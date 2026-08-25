@@ -61,6 +61,7 @@ resource "google_sql_database_instance" "estimator" {
   depends_on          = [google_service_networking_connection.private_vpc]
 
   settings {
+    edition           = "ENTERPRISE" # db-custom-* tiers (document 01 §13.3); the API now defaults new instances to ENTERPRISE_PLUS
     tier              = var.sql_tier
     availability_type = var.sql_availability_type # ZONAL dev/staging, REGIONAL production
     disk_type         = "PD_SSD"
