@@ -1,0 +1,74 @@
+"""Translate database rule violations into named errors (TRD-API-004).
+
+The database enforces the rules (TRD-ARC-004); the API's job is to surface a
+violation as the rule in its own words, never as a generic failure. Constraint
+names map where PostgreSQL provides them; trigger- and function-raised errors
+map by their message text, which the schema writes as the rule itself (UI
+brief §6 requires exactly those words to reach the user).
+"""
+import re
+
+import psycopg
+from fastapi import HTTPException
+
+# constraint name -> (error code, HTTP status, rule text)
+CONSTRAINT_RULES = {
+    "scope_item_natural_key": (
+        "DUPLICATE_COMPOSITE_KEY", 409,
+        "A Scope Item with this Platform, Group and Template already exists.",
+    ),
+    "line_override_needs_reason": (
+        "OVERRIDE_NEEDS_REASON", 422,
+        "An hours override requires a reason.",
+    ),
+    "scope_item_hours_monotonic": (
+        "HOURS_NOT_MONOTONIC", 422,
+        "Level 1 Hours must not exceed Level 2 Hours, which must not exceed Level 3 Hours.",
+    ),
+    "capability_release_one_current": (
+        "RELEASE_ALREADY_CURRENT", 409,
+        "Exactly one catalogue release can be current.",
+    ),
+    "estimate_revision_estimate_id_revision_no_key": (
+        "REVISION_NUMBER_TAKEN", 409,
+        "This revision number already exists for the estimate.",
+    ),
+    "app_user_email_check": (
+        "EMAIL_NOT_ZENNIFY", 403,
+        "This workspace is restricted to Zennify accounts.",
+    ),
+}
+
+# (pattern in the raised message, error code, HTTP status); the raised message
+# itself is returned as the rule text — the schema states the rule there.
+MESSAGE_RULES = [
+    (r"is not bridged to platform", "L3_NOT_BRIDGED_TO_PLATFORM", 409),
+    (r"Cannot approve group bridge", "PLATFORM_BRIDGE_NOT_APPROVED", 409),
+    (r"cannot be linked wider than its Group", "ITEM_LINK_WIDENS_GROUP", 409),
+    (r"Cannot approve item feature", "GROUP_BRIDGE_NOT_APPROVED", 409),
+    (r"only APPROVED candidates publish", "CANDIDATE_NOT_APPROVED", 409),
+    (r"Natural key already exists", "DUPLICATE_COMPOSITE_KEY", 409),
+    (r"Unknown GSIM platform|No key counter initialised", "PLATFORM_KEY_COUNTER_MISSING", 500),
+]
+
+
+def translate_db_error(exc: psycopg.Error) -> HTTPException:
+    diag = getattr(exc, "diag", None)
+    constraint = getattr(diag, "constraint_name", None)
+    message = (getattr(diag, "message_primary", None) or str(exc)).strip()
+
+    if constraint and constraint in CONSTRAINT_RULES:
+        code, status, rule = CONSTRAINT_RULES[constraint]
+        return HTTPException(status_code=status, detail={"code": code, "rule": rule})
+
+    for pattern, code, status in MESSAGE_RULES:
+        if re.search(pattern, message):
+            return HTTPException(status_code=status, detail={"code": code, "rule": message})
+
+    if isinstance(exc, psycopg.errors.InsufficientPrivilege):
+        return HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Not permitted."})
+
+    return HTTPException(
+        status_code=500,
+        detail={"code": "DATABASE_ERROR", "rule": "The change was rejected by the database."},
+    )

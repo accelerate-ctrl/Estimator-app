@@ -1,0 +1,361 @@
+"""Capability Mapping Review (flow F11): Platform bridges, Group bridges,
+item feature links and capability classifications.
+
+The database enforces the structure — an L4 row whose L3 is not bridged to
+the Group's Platform is rejected, and nothing approves before its
+prerequisite (triggers trg_check_group_l4 / trg_check_item_feature); those
+violations surface here as named errors in the rule's own words. Every
+decision is audited. Only APPROVED rows feed the filters, so approvals take
+effect immediately through the derived views.
+"""
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from ..db import current_release_id, get_db
+from ..events import record_audit
+from ..identity import User, require_roles
+
+router = APIRouter(tags=["mapping-review"])
+
+REVIEWERS = ("CAPABILITY_MAPPING_REVIEWER", "ADMIN")
+PROPOSERS = ("GSIM_STEWARD", "CAPABILITY_MAPPING_REVIEWER", "ADMIN")
+DECIDABLE = ("PROPOSED", "IN_REVIEW", "STALE")
+
+
+class PlatformLinkProposal(BaseModel):
+    platform_name: str
+    l3_id: str
+    rationale: str | None = None
+
+
+class GroupLinkProposal(BaseModel):
+    platform_name: str
+    group_name: str
+    l4_key: str
+    evidence: str | None = None
+
+
+class ItemLinkProposal(BaseModel):
+    si_id: str
+    l4_key: str
+    rationale: str | None = None
+
+
+class ClassificationProposal(BaseModel):
+    si_id: str
+    rationale: str | None = None
+
+
+class Decision(BaseModel):
+    decision: str = Field(pattern="^(APPROVE|REJECT)$")
+
+
+def _status_for(decision: str) -> str:
+    return "APPROVED" if decision == "APPROVE" else "REJECTED"
+
+
+def _decide_stale(db, table, where, params, decision, actor):
+    """A STALE row's catalogue target vanished from the current release: it can
+    be rejected (clearing the queue), never approved — the reviewer proposes a
+    replacement row on the current release instead (TRD-LNK-008)."""
+    stale = db.execute(
+        f"SELECT 1 FROM {table} WHERE {where} AND mapping_status = 'STALE'", params  # noqa: S608 — fixed identifiers
+    ).fetchone()
+    if not stale:
+        return None
+    if decision == "APPROVE":
+        raise HTTPException(status_code=409, detail={
+            "code": "STALE_TARGET_GONE",
+            "rule": "This row is STALE: its catalogue target no longer exists in the current release. Propose a replacement row; rejecting this one clears it from the queue."})
+    return db.execute(
+        f"UPDATE {table} SET mapping_status = 'REJECTED', reviewed_by = %(actor)s, reviewed_at = now() WHERE {where} AND mapping_status = 'STALE' RETURNING *",  # noqa: S608
+        {**params, "actor": actor},
+    ).fetchone()
+
+
+@router.get("/mapping/pending")
+def pending_review(db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
+    rows = db.execute("SELECT * FROM dq.v_pending_review ORDER BY kind, subject").fetchall()
+    return {"pending": rows}
+
+
+# ---------------- platform bridges ----------------
+
+@router.get("/mapping/platform-links")
+def list_platform_links(platform: str | None = None, status: str | None = None,
+                        db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
+    rel = current_release_id(db)
+    rows = db.execute(
+        """
+        SELECT b.*, l3.vendor, l3.platform_name AS l3_platform_name
+          FROM mapping.platform_l3_link b
+          JOIN capref.l3_platform l3 ON l3.release_id = b.release_id AND l3.l3_id = b.l3_id
+         WHERE (b.release_id = %(rel)s OR b.mapping_status = 'STALE')
+           AND (%(platform)s::text IS NULL OR b.platform_name = %(platform)s)
+           AND (%(status)s::text IS NULL OR b.mapping_status::text = %(status)s)
+         ORDER BY b.platform_name, b.l3_id
+        """,
+        {"rel": rel, "platform": platform, "status": status},
+    ).fetchall()
+    return {"release_id": rel, "links": rows}
+
+
+@router.post("/mapping/platform-links", status_code=201)
+def propose_platform_link(body: PlatformLinkProposal,
+                          db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
+    rel = current_release_id(db)
+    row = db.execute(
+        """
+        INSERT INTO mapping.platform_l3_link (platform_name, release_id, l3_id, mapping_status, origin, rationale, proposed_by)
+        VALUES (%s, %s, %s, 'PROPOSED', 'USER', %s, %s)
+        ON CONFLICT (platform_name, release_id, l3_id) DO NOTHING
+        RETURNING *
+        """,
+        (body.platform_name, rel, body.l3_id, body.rationale, user.user_id),
+    ).fetchone()
+    if row is None:  # idempotent: the natural key already exists
+        row = db.execute(
+            "SELECT * FROM mapping.platform_l3_link WHERE platform_name = %s AND release_id = %s AND l3_id = %s",
+            (body.platform_name, rel, body.l3_id),
+        ).fetchone()
+        return row
+    record_audit(db, user.user_id, "PROPOSE_PLATFORM_LINK", "mapping.platform_l3_link",
+                 f"{body.platform_name}/{body.l3_id}", {"release_id": rel})
+    return row
+
+
+@router.post("/mapping/platform-links/{platform_name}/{l3_id}/decision")
+def decide_platform_link(platform_name: str, l3_id: str, body: Decision,
+                         db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    rel = current_release_id(db)
+    row = db.execute(
+        """
+        UPDATE mapping.platform_l3_link
+           SET mapping_status = %(status)s, reviewed_by = %(actor)s, reviewed_at = now()
+         WHERE platform_name = %(platform)s AND release_id = %(rel)s AND l3_id = %(l3)s
+           AND mapping_status::text = ANY(%(decidable)s)
+        RETURNING *
+        """,
+        {"status": _status_for(body.decision), "actor": user.user_id,
+         "platform": platform_name, "rel": rel, "l3": l3_id, "decidable": list(DECIDABLE)},
+    ).fetchone()
+    if row is None:
+        row = _decide_stale(db, "mapping.platform_l3_link",
+                            "platform_name = %(platform)s AND l3_id = %(l3)s",
+                            {"platform": platform_name, "l3": l3_id}, body.decision, user.user_id)
+    if row is None:
+        _not_decidable(db, "mapping.platform_l3_link",
+                       "platform_name = %s AND l3_id = %s", (platform_name, l3_id))
+    record_audit(db, user.user_id, f"PLATFORM_LINK_{body.decision}", "mapping.platform_l3_link",
+                 f"{platform_name}/{l3_id}", {"release_id": row["release_id"]})
+    return row
+
+
+# ---------------- group bridges ----------------
+
+@router.get("/mapping/group-links")
+def list_group_links(platform: str | None = None, group: str | None = None, status: str | None = None,
+                     db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
+    rel = current_release_id(db)
+    rows = db.execute(
+        """
+        SELECT b.*, l4.feature_name, l4.l3_id, l4.sub_cap_id,
+               l2.sub_cap_name, l2.l1_key, l1.l1_name,
+               pb.mapping_status AS platform_bridge_status,
+               (pb.mapping_status = 'APPROVED') AS approvable
+          FROM mapping.group_l4_link b
+          JOIN capref.l4_feature l4 ON l4.release_id = b.release_id AND l4.l4_key = b.l4_key
+          JOIN capref.l2_subcapability l2 ON l2.release_id = b.release_id AND l2.sub_cap_id = l4.sub_cap_id
+          JOIN capref.l1_capability l1 ON l1.release_id = b.release_id AND l1.l1_key = l2.l1_key
+          LEFT JOIN mapping.platform_l3_link pb
+            ON pb.platform_name = b.platform_name AND pb.release_id = b.release_id AND pb.l3_id = l4.l3_id
+         WHERE (b.release_id = %(rel)s OR b.mapping_status = 'STALE')
+           AND (%(platform)s::text IS NULL OR b.platform_name = %(platform)s)
+           AND (%(group)s::text IS NULL OR b.group_name = %(group)s)
+           AND (%(status)s::text IS NULL OR b.mapping_status::text = %(status)s)
+         ORDER BY b.platform_name, b.group_name, l4.sub_cap_id, l4.feature_name
+        """,
+        {"rel": rel, "platform": platform, "group": group, "status": status},
+    ).fetchall()
+    return {"release_id": rel, "links": rows}
+
+
+@router.post("/mapping/group-links", status_code=201)
+def propose_group_link(body: GroupLinkProposal,
+                       db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
+    rel = current_release_id(db)
+    row = db.execute(
+        """
+        INSERT INTO mapping.group_l4_link (platform_name, group_name, release_id, l4_key, mapping_status, origin, evidence, proposed_by)
+        VALUES (%s, %s, %s, %s, 'PROPOSED', 'USER', %s, %s)
+        ON CONFLICT (platform_name, group_name, release_id, l4_key) DO NOTHING RETURNING *
+        """,
+        (body.platform_name, body.group_name, rel, body.l4_key, body.evidence, user.user_id),
+    ).fetchone()
+    if row is None:  # idempotent: the row already exists
+        return db.execute(
+            "SELECT * FROM mapping.group_l4_link WHERE platform_name = %s AND group_name = %s AND release_id = %s AND l4_key = %s",
+            (body.platform_name, body.group_name, rel, body.l4_key),
+        ).fetchone()
+    record_audit(db, user.user_id, "PROPOSE_GROUP_LINK", "mapping.group_l4_link",
+                 f"{body.platform_name}/{body.group_name}/{body.l4_key}", {"release_id": rel})
+    return row
+
+
+@router.post("/mapping/group-links/{platform_name}/{group_name}/{l4_key}/decision")
+def decide_group_link_row(platform_name: str, group_name: str, l4_key: str, body: Decision,
+                          db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    rel = current_release_id(db)
+    # the trigger re-checks structure on UPDATE: approving before the Platform
+    # bridge is APPROVED raises and surfaces as PLATFORM_BRIDGE_NOT_APPROVED
+    row = db.execute(
+        """
+        UPDATE mapping.group_l4_link
+           SET mapping_status = %(status)s, reviewed_by = %(actor)s, reviewed_at = now()
+         WHERE platform_name = %(platform)s AND group_name = %(group)s AND release_id = %(rel)s AND l4_key = %(l4)s
+           AND mapping_status::text = ANY(%(decidable)s)
+        RETURNING *
+        """,
+        {"status": _status_for(body.decision), "actor": user.user_id, "platform": platform_name,
+         "group": group_name, "rel": rel, "l4": l4_key, "decidable": list(DECIDABLE)},
+    ).fetchone()
+    if row is None:
+        row = _decide_stale(db, "mapping.group_l4_link",
+                            "platform_name = %(platform)s AND group_name = %(group)s AND l4_key = %(l4)s",
+                            {"platform": platform_name, "group": group_name, "l4": l4_key},
+                            body.decision, user.user_id)
+    if row is None:
+        _not_decidable(db, "mapping.group_l4_link",
+                       "platform_name = %s AND group_name = %s AND l4_key = %s",
+                       (platform_name, group_name, l4_key))
+    record_audit(db, user.user_id, f"GROUP_LINK_{body.decision}", "mapping.group_l4_link",
+                 f"{platform_name}/{group_name}/{l4_key}", {"release_id": row["release_id"]})
+    return row
+
+
+# ---------------- item feature links ----------------
+
+@router.get("/mapping/item-links")
+def list_item_links(si_id: str | None = None, status: str | None = None,
+                    db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
+    rel = current_release_id(db)
+    rows = db.execute(
+        """
+        SELECT f.*, l4.feature_name, l4.l3_id, l4.sub_cap_id,
+               g.mapping_status AS group_bridge_status,
+               (g.mapping_status = 'APPROVED') AS approvable
+          FROM mapping.scope_item_feature_link f
+          JOIN gsim.scope_item s ON s.si_id = f.si_id
+          JOIN capref.l4_feature l4 ON l4.release_id = f.release_id AND l4.l4_key = f.l4_key
+          LEFT JOIN mapping.group_l4_link g
+            ON g.platform_name = s.platform_name AND g.group_name = s.group_name
+           AND g.release_id = f.release_id AND g.l4_key = f.l4_key
+         WHERE (f.release_id = %(rel)s OR f.mapping_status = 'STALE')
+           AND (%(si)s::text IS NULL OR f.si_id = %(si)s)
+           AND (%(status)s::text IS NULL OR f.mapping_status::text = %(status)s)
+         ORDER BY f.si_id, l4.sub_cap_id, l4.feature_name
+        """,
+        {"rel": rel, "si": si_id, "status": status},
+    ).fetchall()
+    return {"release_id": rel, "links": rows}
+
+
+@router.post("/mapping/item-links", status_code=201)
+def propose_item_link(body: ItemLinkProposal,
+                      db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
+    rel = current_release_id(db)
+    # the trigger rejects a row outside the item's Group bridge (never widened)
+    row = db.execute(
+        """
+        INSERT INTO mapping.scope_item_feature_link (si_id, release_id, l4_key, mapping_status, origin, rationale, proposed_by)
+        VALUES (%s, %s, %s, 'PROPOSED', 'USER', %s, %s)
+        ON CONFLICT (si_id, release_id, l4_key) DO NOTHING RETURNING *
+        """,
+        (body.si_id, rel, body.l4_key, body.rationale, user.user_id),
+    ).fetchone()
+    if row is None:
+        return db.execute(
+            "SELECT * FROM mapping.scope_item_feature_link WHERE si_id = %s AND release_id = %s AND l4_key = %s",
+            (body.si_id, rel, body.l4_key),
+        ).fetchone()
+    record_audit(db, user.user_id, "PROPOSE_ITEM_LINK", "mapping.scope_item_feature_link",
+                 f"{body.si_id}/{body.l4_key}", {"release_id": rel})
+    return row
+
+
+@router.post("/mapping/item-links/{si_id}/{l4_key}/decision")
+def decide_item_link(si_id: str, l4_key: str, body: Decision,
+                     db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    rel = current_release_id(db)
+    row = db.execute(
+        """
+        UPDATE mapping.scope_item_feature_link
+           SET mapping_status = %(status)s, reviewed_by = %(actor)s, reviewed_at = now()
+         WHERE si_id = %(si)s AND release_id = %(rel)s AND l4_key = %(l4)s
+           AND mapping_status::text = ANY(%(decidable)s)
+        RETURNING *
+        """,
+        {"status": _status_for(body.decision), "actor": user.user_id,
+         "si": si_id, "rel": rel, "l4": l4_key, "decidable": list(DECIDABLE)},
+    ).fetchone()
+    if row is None:
+        row = _decide_stale(db, "mapping.scope_item_feature_link",
+                            "si_id = %(si)s AND l4_key = %(l4)s",
+                            {"si": si_id, "l4": l4_key}, body.decision, user.user_id)
+    if row is None:
+        _not_decidable(db, "mapping.scope_item_feature_link",
+                       "si_id = %s AND l4_key = %s", (si_id, l4_key))
+    record_audit(db, user.user_id, f"ITEM_LINK_{body.decision}", "mapping.scope_item_feature_link",
+                 f"{si_id}/{l4_key}", {"release_id": row["release_id"]})
+    return row
+
+
+# ---------------- capability classifications ----------------
+
+@router.post("/mapping/capability-classifications", status_code=201)
+def propose_capability_classification(body: ClassificationProposal,
+                                      db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
+    row = db.execute(
+        """
+        INSERT INTO mapping.scope_item_classification (si_id, domain, classification, rationale, mapping_status, origin, proposed_by)
+        VALUES (%s, 'CAPABILITY', 'NO_CAPABILITY_LINK', %s, 'PROPOSED', 'USER', %s)
+        ON CONFLICT (si_id, domain) DO NOTHING RETURNING *
+        """,
+        (body.si_id, body.rationale, user.user_id),
+    ).fetchone()
+    if row is None:
+        return db.execute(
+            "SELECT * FROM mapping.scope_item_classification WHERE si_id = %s AND domain = 'CAPABILITY'",
+            (body.si_id,),
+        ).fetchone()
+    record_audit(db, user.user_id, "PROPOSE_CAPABILITY_CLASSIFICATION", "mapping.scope_item_classification",
+                 f"{body.si_id}/CAPABILITY", None)
+    return row
+
+
+@router.post("/mapping/capability-classifications/{si_id}/decision")
+def decide_capability_classification(si_id: str, body: Decision,
+                                     db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    row = db.execute(
+        """
+        UPDATE mapping.scope_item_classification
+           SET mapping_status = %(status)s, reviewed_by = %(actor)s, reviewed_at = now()
+         WHERE si_id = %(si)s AND domain = 'CAPABILITY' AND mapping_status::text = ANY(%(decidable)s)
+        RETURNING *
+        """,
+        {"status": _status_for(body.decision), "actor": user.user_id, "si": si_id, "decidable": list(DECIDABLE)},
+    ).fetchone()
+    if row is None:
+        _not_decidable(db, "mapping.scope_item_classification",
+                       "si_id = %s AND domain = 'CAPABILITY'", (si_id,))
+    record_audit(db, user.user_id, f"CAPABILITY_CLASSIFICATION_{body.decision}",
+                 "mapping.scope_item_classification", f"{si_id}/CAPABILITY", None)
+    return row
+
+
+def _not_decidable(db, table, where, params):
+    exists = db.execute(f"SELECT 1 FROM {table} WHERE {where}", params).fetchone()  # noqa: S608 — fixed identifiers
+    if exists:
+        raise HTTPException(status_code=409, detail={
+            "code": "NOT_AWAITING_REVIEW", "rule": "This row is not awaiting review."})
+    raise HTTPException(status_code=404, detail={"code": "ROW_NOT_FOUND", "rule": "No such mapping row."})

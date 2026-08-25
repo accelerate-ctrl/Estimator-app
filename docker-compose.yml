@@ -1,0 +1,21 @@
+# Local development database (document 01 §13.2: the Local environment).
+# The application service is added in Phase 1; Phase 0 needs only PostgreSQL 16.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: pg
+      POSTGRES_DB: estimator
+    ports:
+      - "5432:5432"
+    volumes:
+      - estimator-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d estimator"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  estimator-pgdata:

@@ -1,0 +1,324 @@
+# Zennify Estimator — Version 1 Build Plan
+
+Status: **approved by the product owner on 2026-08-25** ("The plan is comprehensive and approved — build it in phases as you QA test the build"). The approval covered the section-9 approaches: the prototype evidence extracted from the asset embedded in the standalone HTML, GitHub Actions as the test CI, Terraform for the environments, and the handoff committed to the repository. Phase gates and outcomes are recorded in `BUILD_LOG.md`.
+
+Sources read in full before writing this plan, in the prescribed order: `CLAUDE.md`, `FACTS_REGISTER.json`, `schema.sql`, `validation.sql`, documents 01, 04, 07, 06, 03, 02, `load_backend.py`, the three prototype reference files, and the source workbooks. All seven SHA-256 checksums in `handoff/sources/SHA256SUMS.txt` verify against the delivered files. Every number quoted below was re-verified directly against the real workbooks, not copied from the documents.
+
+---
+
+## 1. The data model, restated
+
+### 1.1 The GSIM is a tree; the composite key is a catalogue address
+
+Each of the 387 Scope Items carries exactly thirteen source fields. Three of them are not independent attributes — they are a path through the Capability Catalogue's hierarchy:
+
+- **Platform** is the catalogue's **L3** level: a vendor platform such as Data Cloud. There are 10 of them.
+- **Scope Item Group Name** is the catalogue's **L4** level: a feature area within that platform. There are 72 distinct (Platform, Group) pairs — the Platform is part of the node's identity, so "Financial Services Specific Configuration" under Marketing Cloud Next and under Salesforce Personalization is two distinct nodes.
+- **Scope Item Template Name** is the leaf — the Scope Item itself, a level the catalogue does not have.
+
+The triple (Platform, Group, Template) is unique across all 387 items and is the business identity. `SI_ID` (`SI-{ABBR}-{nnn}`, e.g. `SI-DC-037`) is the immutable surrogate; every other table references it. Both identities are unique constraints on `gsim.scope_item`. The table holds the 13 source fields plus technical metadata and **nothing else** — no capability, level, feature or offering column, and the acceptance tests assert that structurally.
+
+The other ten fields: Description (required), Assumptions (188 legitimately blank), Estimating Factor (149 distinct free-text values, 13 blank, "Fixed Estimate" on 184 items), Role (6 values), Level 1/2/3 Hours (complexity tiers Low/Moderate/High, *not* catalogue levels; monotonic non-negative decimals, three non-integer values preserved), Scoping Guidance (109 blank), Scoping Questions (239 blank). Blanks stay NULL forever; they are reported by `dq` views, never filled.
+
+### 1.2 Two reviewed bridges; everything else derived
+
+People review exactly two things:
+
+1. **`mapping.platform_l3_link`** — which catalogue L3 platforms a GSIM Platform *is*. Seeded with 61 PROPOSED rows covering 8 of the 10 platforms (Change Management and Data Migration have no L3 in v7.1, by decision).
+2. **`mapping.group_l4_link`** — which catalogue L4 feature rows a Group covers, many-to-many. Seeded with 191 PROPOSED rows covering 69 of 72 groups, each row recording the items that witnessed it.
+
+Every catalogue L4 row already carries its own L2 (`sub_cap_id`) and its L3 (`l3_id`). So once a Group is bridged, every item under it *inherits*: its L2 sub-capabilities, its L1 roll-up (the L1 key is derived from the L2 code prefix, e.g. `P4C1.4.2` → `P4C1.4`, because the source has no L1 identifier), its L3 justification, and — through `offref.offering_l2_link` (the catalogue's Tab 12, the *only* offering evidence) — its Productised Offerings.
+
+`mapping.scope_item_feature_link` (637 PROPOSED rows for 360 items) is an optional per-item **narrowing**: an item may keep an approved *subset* of its Group's rows, never rows outside them. The effective-feature view resolves this: if an item has any approved own rows for the release, its effective set is the intersection of those with the Group's approved rows (`ITEM_SUBSET`); otherwise it inherits the Group's full approved set (`GROUP_INHERITED`).
+
+None of L1, L2, L3 or offerings is ever stored on the item. They come only from the derived views: `mapping.v_scope_item_feature` → `v_scope_item_capability` → `v_scope_item_offering_derived` / `v_scope_item_offering` (approved EXCLUDE removed, approved INCLUDE added) → `v_scope_item_trace` (one row per published item for the current release — what cards, the trace panel and estimate-line attribution read).
+
+### 1.3 The three filters are database functions
+
+`mapping.filter_by_platform` (GSIM columns directly), `mapping.filter_by_capability` (L1, optionally narrowed to L2; the item's L3 is the justification, its L4 rows the evidence) and `mapping.filter_by_offering` each return **distinct** `si_id` over the same published set. The application calls them and displays what they return; it never re-implements them, which is why the rails always agree and counts never double through the many-to-many fan-out. Only APPROVED rows feed the capability and offering paths. No filter depends on L4 names or on Pillar — asserted by the acceptance tests against `pg_proc`.
+
+### 1.4 Rules the database enforces; the API surfaces them
+
+The database, not application code, enforces: composite-key uniqueness; hour ordering and non-negativity; override-needs-reason (`line_override_needs_reason` check); the group-bridge trigger (an L4 row whose L3 is not bridged to the Group's Platform is rejected; a Group row cannot be APPROVED while its Platform bridge is not APPROVED); the item-feature trigger (a row outside the item's Group bridge is rejected — narrowing never widens — and cannot be APPROVED before the Group row is); exactly one current catalogue release (partial unique index); the per-platform key counter advanced only under row lock by `gsim.next_si_id()`; and `govern.publish_candidate()` performing publication in one transaction. The API's job is to translate these database errors into the rule's own words (section 6.4), never to duplicate the enforcement or to be its only location.
+
+### 1.5 "Seamless" publication
+
+A candidate published under a Group with an approved bridge inherits capability and offerings the instant `publish_candidate()` commits — **zero per-item mapping rows are written**; inheritance is the Group view doing its work on the new row. Under an unbridged Group the function inserts a PROPOSED `NO_CAPABILITY_LINK` classification so the gap is visible on Data Quality. Change Management and Data Migration items (12) are `NO_CAPABILITY_LINK` by standing decision; 15 further delivery activities are seeded PROPOSED the same way (27 total).
+
+### 1.6 Estimates never move
+
+Adding a line copies all 13 source fields into `snap_*` columns and freezes capability and offering attribution into two attribution tables in the same transaction. Lines are read from snapshots, never from `gsim`; a later GSIM or bridge change never reprices or re-attributes a saved estimate. `estimate.line_resolved_hours()` is the whole of the version-1 rule: adjusted hours if present, else tier hours × quantity. Revisions supersede, never mutate; nothing is deleted. The `insight` schema appends an event for every change and exposes `insight.v_training_line` — one self-describing row per saved line with the owner pseudonymised (SHA-256) and no client name — so the collective store is a training dataset from day one.
+
+### 1.7 Worked example, traced through the real data
+
+Verified by reading the delivered workbooks and the prototype evidence directly (not quoted from the documents):
+
+| Step | Real value |
+|---|---|
+| GSIM row | `SI-DC-037` — Data Cloud / Identity Resolution / "Identity Resolution Ruleset - Accounts & Households"; Role Consultant; hours 8 / 16 / 40; Estimating Factor "Fixed Estimate"; Assumptions blank (stays blank). Siblings in the Group: SI-DC-038, -039, -040 |
+| Platform bridge | Data Cloud → 6 L3s in the prototype crosswalk, including **`L3-SF-DATA-CLOUD`** (Tab 4: Salesforce / Salesforce Data Cloud) |
+| Group bridge | Identity Resolution → the L4 row "Calculated Insight for Identity Resolution & Unified Customer Profile" on (`P4C1.4.2`, `L3-SF-DATA-CLOUD`) — an exact catalogue feature-name match, witnessed by all four items SI-DC-037..040 |
+| Inherited L2 | **`P4C1.4.2`** "Identity Resolution & Unified Customer Profile" (Pillar 4 Tab 2, status Active) |
+| Derived L1 | **`P4C1.4`** "Master & Reference Data Management" (prefix of the L2 code; category `P4C1`) |
+| L3 justification | **`L3-SF-DATA-CLOUD`** — on the L4 row, and bridged to Data Cloud by construction |
+| Offerings | Tab 12 maps 7 offerings to `P4C1.4.2` (canonical P1 codes): OFF-DATA-MOD "Data Modernization & AI Platform", OFF-FSC-PLATFORM, OFF-AGENTIC-WORKFORCE, OFF-PERSONALIZED-ENGAGEMENT, OFF-DAO, OFF-FRAUD-COMP, OFF-PMI — **seven offerings**, exactly what document 01 §11 records for the published test item |
+| Publication test | Data Cloud counter max is 57 → the validation candidate publishes as **`SI-DC-058`** and inherits all of the above with no mapping step |
+
+**Differences from `01_ESTIMATOR_BACKEND_SCHEMA.md`: none found.** My restatement matches the document at every point I could verify against the schema and the real data. Two reading confirmations (not differences) I want on the record: (a) validation asserts identifiers match `SI-[A-Z]+-[0-9]{3}$` exactly (three digits) while the schema constraint allows 3+ digits — I read the constraint as deliberately future-proof for a platform passing 999 and will not "fix" either; (b) I read the narrowing view's semantics as intersection-with-Group when any own approved rows exist, as described in 1.2 — this matches the SQL and the validation narrowing test.
+
+### 1.8 A discovery about the prototype evidence input (please confirm, Q1)
+
+`load_backend.py` reads the prototype's `const DATA = {...}` script from a working path that is not part of the handoff (`/home/claude/proto/755636da….txt`). That file **is** in the handoff, but embedded: `reference/prototype_estimator_standalone.html` carries it as a gzip-compressed, base64-encoded asset under the key `755636da-b2d2-4d29-9de9-f9f229811a85`. I decoded it and verified it exactly matches the facts register: 387 items, 8 crosswalk platforms → 61 platform-L3 rows, 575 item links, 27 `svc=1` items. The seed pipeline will extract this script from the standalone HTML with a checksum-pinned extraction step (section 4.2). This is consistent with the rules: the prototype is never a *data* source for GSIM or catalogue content, but its mapping evidence is explicitly designated as the source of the PROPOSED bridge rows (TRD-DAT-012, prompt §3.7).
+
+---
+
+## 2. Technology choices
+
+All constraints are accepted; no deviations from the mandated stack.
+
+| Layer | Choice | Notes |
+|---|---|---|
+| Database | PostgreSQL 16 (Cloud SQL in cloud, `postgres:16` in Docker Compose locally and in CI) | As mandated |
+| Backend | Python 3.12, FastAPI | As mandated |
+| SQL access | **psycopg 3** with plain SQL (connection pool via `psycopg_pool`) | Chosen over SQLAlchemy Core: the database already *is* the API (views, functions, triggers); hand-written SQL keeps that visible. No ORM, no ORM-generated DDL anywhere. The seed loader keeps its original psycopg2 usage so its logic is untouched (CLAUDE.md: adapt paths, not logic) |
+| Migrations | Plain `.sql` files applied in order by a ~100-line Python runner (`db/migrate.py`): each file in one transaction, recorded in a `public.schema_migrations` table (filename, sha256, applied_at) | Zero extra toolchain in the container; the runner is trivial and tested. If you prefer an off-the-shelf tool (golang-migrate / Flyway) say so — the migration files themselves are identical either way |
+| Frontend | React 18 + TypeScript + Vite | As mandated. Built into the same container; FastAPI serves the static bundle and the API under `/api`; no separate front-end deployment (TRD-ARC-005) |
+| Excel | `openpyxl` for SDW parsing and XLSX export | Pure-Python, no system deps |
+| Container | Single multi-stage Dockerfile (Node build stage → Python 3.12 runtime), built by **Cloud Build**, promoted by tag (TRD-OPS-006) | As mandated |
+| Tests | pytest + httpx for API contract tests; Playwright for the PRD-AC browser tests; `validation.sql` run verbatim via psql | |
+| CI | **GitHub Actions** for the test pipeline (postgres:16 service container → migrate → seed → `validation.sql` → backend/contract/e2e tests). Cloud Build remains the *image* build/deploy path per the TRD | The TRD names Cloud Build for container builds but does not name a test-CI platform; the repository lives on GitHub, so Actions is the natural place for the merge gate. Deviation flagged as Q2 |
+| Infra | Terraform for Development / Staging / Production (Phase 5) | Prompt allows "Terraform or gcloud"; Terraform keeps three near-identical environments honest. Preference check in Q3 |
+
+---
+
+## 3. Repository layout
+
+```
+/
+├── CLAUDE.md                  # copied verbatim from handoff/CLAUDE.md (per handoff README)
+├── PLAN.md                    # this document
+├── BUILD_LOG.md               # created at Phase 0; every gate output recorded
+├── RUNBOOK.md                 # end of v1: local start, deploy, sync, restore test, monthly snapshot
+├── handoff/                   # the delivered package, committed bit-for-bit; read-only reference & source of record
+├── db/
+│   ├── migrations/            # 0001_schema.sql (byte-identical to handoff/database/schema.sql) + future numbered files
+│   ├── migrate.py             # ordered runner with checksum ledger
+│   └── bootstrap/             # environment-level SQL not in the schema of record: database roles & grants
+├── seed/
+│   ├── verify_sources.py      # sha256sum -c against handoff/sources/SHA256SUMS.txt; hard stop on mismatch
+│   ├── extract_prototype_data.py  # decodes the embedded 755636da… script from the standalone HTML (checksum-pinned)
+│   └── load_backend.py        # the reference loader, paths parameterised; logic unchanged
+├── backend/
+│   ├── app/
+│   │   ├── main.py            # FastAPI app; serves /api + built frontend
+│   │   ├── identity.py        # IAP header/JWT handling + local dev stub
+│   │   ├── db.py              # psycopg pool, transaction helpers, DB-error → named-rule translation
+│   │   ├── modules/           # one package per TRD module (section 5)
+│   │   └── jobs/              # sync job, export worker, nightly insight stats — runnable as CLI entrypoints
+│   └── tests/                 # unit + contract tests against the seeded database
+├── frontend/                  # React + TS + Vite (src/screens per UI brief §5, tokens from §7)
+├── e2e/                       # Playwright: PRD-AC-001..011
+├── infra/                     # Terraform: dev/, staging/, prod/ (Phase 5)
+├── docker-compose.yml         # postgres:16 + app for local development
+├── Dockerfile
+├── Makefile                   # db-reset = verify-sources → migrate → seed → validate; the daily loop
+└── .github/workflows/ci.yml
+```
+
+---
+
+## 4. Database build plan (Phase 0)
+
+### 4.1 `schema.sql` → migrations without rewriting DDL
+
+Migration `0001_schema.sql` is **byte-identical** to `handoff/database/schema.sql`. CI asserts `sha256(db/migrations/0001_schema.sql) == sha256(handoff/database/schema.sql)` so no rewrite can slip in. Splitting the file into per-schema migrations was considered and rejected: it adds transcription risk and buys nothing on a greenfield database. Any future DDL change is a new numbered migration file — and per CLAUDE.md is first proposed in this document and approved.
+
+Database roles and grants (application role read-only on `capref`/`offref`, write elsewhere; sync role; read-only role; insight events append-only for the app role) are environment bootstrap (`db/bootstrap/`), not part of the schema of record — `schema.sql` contains no GRANTs and must not be edited to add them. Local compose and CI apply the same bootstrap so the read-only rules are tested from Phase 0, not discovered in the cloud.
+
+### 4.2 Seed step from `load_backend.py`
+
+The loader's logic is kept as delivered; only its wiring is parameterised:
+
+1. `verify_sources.py` — verifies all seven checksums in `SHA256SUMS.txt`. Any mismatch or absent file stops the pipeline with a report (CLAUDE.md hard rule).
+2. `extract_prototype_data.py` — locates asset `755636da-b2d2-4d29-9de9-f9f229811a85` inside `handoff/reference/prototype_estimator_standalone.html`, gunzips it to a scratch file, and asserts the extracted `DATA` matches the facts register (387 items, 61 crosswalk rows, 575 links, 27 `svc=1`) before the loader may read it.
+3. `seed/load_backend.py` — the delivered loader with: paths pointed at `handoff/sources/` and the extracted prototype script; connection parameters from the environment; and its inline `cur.execute(open('schema.sql').read())` removed because migrations own DDL (a wiring change, not a logic change — every load/derivation statement stays as delivered). Its unresolved-witness output is written to the scratch directory and compared against the delivered `prototype_witness_unresolved.json` as an extra fidelity check.
+
+Seeding writes: 387 GSIM rows (blanks preserved), release v7.1 with the four file checksums (136 L1 keys / 851 L2 / 24 aliases / 143 L3 / 5,358 L2-L3 pairs / 12,201 L4), 13 offerings + 52 aliases + 854 offering-L2 links, the PROPOSED prototype evidence (61 / 191 / 637 / 27), and the two rule versions. Nothing APPROVED; no invented estimate, user or offering.
+
+### 4.3 `validation.sql` in CI
+
+A workflow job on every push: start `postgres:16` → bootstrap roles → `db/migrate.py` → seed pipeline → `psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql` (the delivered file, unmodified) → a small checker fails the build if any check row reports `f`, any `FAIL:` notice appears, or any expected `PASS(n)` rejection notice is missing. The full psql output of the first green run is recorded in `BUILD_LOG.md` as the Phase 0 gate record; the same suite runs on every subsequent push (TRD-TST-007).
+
+### 4.4 Local development database
+
+`docker-compose.yml`: `postgres:16` with healthcheck + named volume; `make db-reset` runs the identical verify → migrate → seed → validate chain the CI runs. One pipeline, three consumers (local, CI, cloud environments).
+
+---
+
+## 5. Module plan (TRD-ARC-001 → document 01 §15)
+
+One FastAPI package per module; all share the one database; reads are views/functions, writes are tables. "Audit" in the write column means `audit.audit_event`; estimate-changing modules also append `insight.estimate_event`.
+
+| Module | Reads (views / functions) | Writes (tables) |
+|---|---|---|
+| Authentication & authorisation | IAP-asserted identity; `auth.app_user`, `auth.user_role`, `auth.app_role` | `auth.app_user` (upsert on sign-in), `auth.user_role` (admin), audit |
+| GSIM catalogue | `mapping.filter_by_platform/capability/offering` (via the functions), `mapping.v_scope_item_trace`, `v_scope_item_capability`, `v_scope_item_feature`, `gsim.platform/scope_item_group/role/estimating_factor`, counts computed in SQL | none |
+| Capability reference synchronisation | staged Pillar files, `capref.*`, current release | `capref.capability_release`, `release_source_file`, `l1_capability`, `l2_subcapability`, `l2_alias`, `l3_platform(+variant)`, `l2_l3_link`, `l4_feature`, `capability_sync_run/issue`; `mapping.*` STALE transitions; audit |
+| Capability linkage | `dq.v_pending_review`, `mapping.platform_l3_link`, `group_l4_link`, `scope_item_feature_link`, `capref.l4_feature` | status transitions on those three tables + `mapping.scope_item_classification` (CAPABILITY domain), audit |
+| Offering synchronisation | offering tabs of the four files, `offref.*` | `offref.productised_offering`, `offering_alias`, `offering_l2_link`, `offering_sync_run`; audit |
+| Offering linkage | `mapping.v_scope_item_offering_derived`, `v_scope_item_offering` | `mapping.scope_item_offering_exception`, `scope_item_classification` (OFFERING domain), audit |
+| Estimate management | `estimate.estimate/estimate_revision/estimate_line`, `mapping.v_scope_item_trace` (at add-time only) | `estimate.estimate`, `estimate_revision`, `estimate_line`, `estimate_line_capability_attribution`, `estimate_line_offering_attribution`; `insight.estimate_event`; audit |
+| Effort resolution | `estimate.line_resolved_hours()` | `estimate.estimate_line.resolved_hours` (during calculate) |
+| Calculation seam | lines of the revision, `estimate.calculation_rule_version` | `estimate.calculation_run`, `calculation_result` (v1 columns only; v2 columns stay NULL); insight event |
+| Import | `gsim.scope_item` (matching), `estimate.import_job/import_row` | `estimate.import_job`, `import_row`; on confirm: lines + attribution as Estimate management; audit |
+| Export | `estimate.calculation_result`, lines + attribution | `estimate.export_job`, file to storage; audit |
+| Custom Scope Item governance | `govern.scope_item_candidate/candidate_review`, group capability profile (Group's approved rows + sibling share), dq checks | `govern.scope_item_candidate`, `candidate_group_l4_proposal`, `candidate_review`, `publication_event` via `govern.publish_candidate()` (which also writes `gsim.scope_item`, counter, classification, line link, audit) |
+| Data quality | the nine `dq.*` views | none |
+| Audit | `audit.audit_event` | `audit.audit_event` (every mutating module appends) |
+| Insight events & statistics | `insight.v_training_line`, `estimate_event` | `insight.estimate_event` (from estimate modules), `scope_item_usage_stats`, `scope_item_cooccurrence`, `pattern_change`, `dataset_snapshot` (jobs); never writes `gsim` |
+
+Storage abstraction: one small interface with a local-filesystem implementation (dev/CI) and a GCS implementation (cloud) for SDW uploads, exports and dataset snapshots — the bucket names and signed-link behaviour of TRD-EXP-001 attach in Phase 5 without changing module code.
+
+---
+
+## 6. API plan (TRD §6)
+
+Internal REST under `/api`, OpenAPI generated by FastAPI and committed as a build artifact. Conventions applied to every endpoint, then the endpoint tables.
+
+**Permissions** — enforced per document 01 §12.1 by a role dependency resolved from `auth.user_role`; a denial returns 403 with a safe message and no data (TRD-API-003). Reads of scope items / capabilities / offerings / trace: all roles. Estimates: owner (plus Estimate Approver and Administrator for visibility and approval). Candidate approve/publish: GSIM Steward, Administrator. Bridge approvals: Capability Mapping Reviewer / Administrator (propose: + GSIM Steward). Offering exceptions/classifications: Offering Mapping Reviewer, Administrator. Sync + role administration: Administrator. Audit: Auditor, Administrator.
+
+**Idempotency (TRD-API-001)** — natural keys or client-supplied UUIDs; no extra tables (which would need a DDL change): create-estimate/revision/line accept a client-generated UUID primary key (retry hits the PK and returns the existing resource); revisions also carry the natural key `(estimate_id, revision_no)`, lines `(revision_id, line_no)`; status transitions (submit, approve, bridge approve/reject) are idempotent state machines — repeating returns the current state; `publish` of an already-PUBLISHED candidate returns its existing `si_id`; import confirm is guarded by `import_job.status`; calculate always records a new run but the input hash proves identical inputs (TRD-CAL-003).
+
+**Audit (TRD-API-002)** — every mutating endpoint appends `audit.audit_event` (actor from IAP, action verb, entity, id, detail) in the same transaction; estimate mutations also append the matching `insight.estimate_event` type.
+
+**Conflicts (TRD-API-004)** — see 6.4: database violations become named errors carrying the rule's own words.
+
+### 6.1 Read endpoints (Phase 1)
+
+| Endpoint | Backing |
+|---|---|
+| `GET /api/me` | identity + roles |
+| `GET /api/reference/release` | current `capref.capability_release` (header badge) |
+| `GET /api/scope-items?platform=&group=&l1=&l2=&offering=&q=` | the three filter functions (mutually exclusive rail params) intersected with search over template/description/guidance/questions; returns items from `v_scope_item_trace` + distinct counts computed in SQL (TRD-API-005) |
+| `GET /api/scope-items/{si_id}` | `v_scope_item_trace` |
+| `GET /api/scope-items/{si_id}/capabilities` | `v_scope_item_capability` (L2 rows with L1, L3 justification, evidence features, basis) |
+| `GET /api/scope-items/{si_id}/offerings` | `v_scope_item_offering` (+ alignment, display order) |
+| `GET /api/capabilities/l1` / `GET /api/capabilities/l1/{l1_key}/l2` | `capref` reference + distinct item counts via `filter_by_capability` |
+| `GET /api/capabilities/l2/{sub_cap_id}/scope-items` | `filter_by_capability(release, l1, l2)` |
+| `GET /api/offerings` / `GET /api/offerings/{id}/scope-items` | `offref` + `filter_by_offering` |
+| `GET /api/data-quality` | the nine `dq.*` views with counts |
+
+### 6.2 Estimate endpoints (Phase 2)
+
+| Endpoint | Behaviour highlights |
+|---|---|
+| `POST /api/estimates`, `GET /api/estimates`, `GET /api/estimates/{id}`, `POST /api/estimates/{id}/archive` | owner-scoped; archive hides, never deletes |
+| `POST /api/estimates/{id}/revisions` | creates revision N+1, supersedes the previous non-terminal revision in the same transaction; carries release/rule in force |
+| `PUT /api/revisions/{id}/settings` | deal settings; SETTINGS_CHANGED event |
+| `POST /api/revisions/{id}/lines` | copies the 13 fields into `snap_*` and freezes both attribution tables **in one transaction** from `v_scope_item_trace`; LINE_ADDED event |
+| `PATCH /api/lines/{id}` / `DELETE` | tier / quantity / deal assumptions / override(+reason); the override-without-reason check surfaces as `OVERRIDE_NEEDS_REASON`; per-field events |
+| `POST /api/revisions/{id}/validate` | warnings: blank Estimating Factor, custom lines, overrides (TRD-CAL-004); blocking only for a missing value a confirmed rule requires |
+| `POST /api/revisions/{id}/calculate` | rule `v1-hours-only`: resolve each line via `estimate.line_resolved_hours()`, aggregate by role and platform; run recorded with sha256 of the canonical validated-input snapshot (sorted, whitespace-free JSON of line snapshots, configs and settings + rule version) — same input ⇒ same hash; v2 columns stay NULL |
+| `POST /api/revisions/{id}/submit` / `/approve` | status machine; approve restricted to Estimate Approver/Admin; approved ⇒ immutable |
+| `POST /api/revisions/{id}/export` | requires a run; writes XLSX (Full Estimate + reserved Phases sheet), records `export_job`, returns signed/expiring link (local: time-limited token route) |
+| `POST /api/imports` → `GET /api/imports/{id}` → `POST /api/imports/{id}/confirm\|reject` | prototype parse semantics exactly (sheet containing "scope" else first; "Platform" header in first 20 rows; match Platform+name then name-only; leading "new" stripped; override detected when worksheet hours differ from tier×qty); nothing written to the revision until confirm |
+
+### 6.3 Governance endpoints (Phase 3)
+
+| Endpoint | Behaviour highlights |
+|---|---|
+| `POST /api/candidates`, `GET`, `PATCH`, `POST /submit` | 13 user-supplied values, blanks stay blank; duplicate-composite-key and possible-existing-id checks recorded on the candidate |
+| `POST /api/candidates/{id}/review` (approve / return / reject) | GSIM Steward; `candidate_review` row + audit |
+| `POST /api/candidates/{id}/publish` | calls `govern.publish_candidate()`; response carries the new `si_id` and inherited-linkage or NO_CAPABILITY_LINK outcome |
+| `GET/POST /api/mapping/platform-links`, `/group-links`, `/item-feature-links` + `POST …/approve\|reject` | propose + review; trigger violations → named errors; every decision audited |
+| `GET/POST /api/mapping/classifications`, `/offering-exceptions` + approve/reject | offering review flow F12 |
+| `POST /api/sync/capability`, `/api/sync/offering`, `GET /api/sync/runs`, `GET /api/sync/runs/{id}` | Administrator; triggers the Cloud Run job (locally: the same CLI in-process); impact report on the run record |
+| `GET /api/audit?actor=&action=&entity=&from=&to=` | Auditor/Admin |
+| `GET/PUT /api/admin/users/{id}/roles` | Administrator |
+
+### 6.4 Database rule violations → named errors
+
+A single translation layer around every write maps PostgreSQL errors to stable error codes with the rule spoken in its own words (UI brief §6: "shown as the rule, not as a code"):
+
+| Database signal | API error (HTTP 409 unless noted) |
+|---|---|
+| unique `scope_item_natural_key` / publish duplicate check | `DUPLICATE_COMPOSITE_KEY` — "A Scope Item with this Platform, Group and Template already exists" |
+| check `line_override_needs_reason` | `OVERRIDE_NEEDS_REASON` (422) — "An hours override requires a reason" |
+| trigger: L4 not bridged to platform | `L3_NOT_BRIDGED_TO_PLATFORM` — the trigger's message verbatim, e.g. "this L4 feature sits on Salesforce Financial Services Cloud, which is not bridged to Data Cloud" |
+| trigger: approve group row before platform bridge | `PLATFORM_BRIDGE_NOT_APPROVED` |
+| trigger: item row outside its Group bridge | `ITEM_LINK_WIDENS_GROUP` — "an item cannot be linked wider than its Group" |
+| trigger: approve item row before group row | `GROUP_BRIDGE_NOT_APPROVED` |
+| check `scope_item_hours_monotonic` (also candidate check) | `HOURS_NOT_MONOTONIC` (422) |
+| `publish_candidate`: not APPROVED | `CANDIDATE_NOT_APPROVED` |
+| `next_si_id`: unknown platform / no counter | `PLATFORM_KEY_COUNTER_MISSING` (500, alerts — should not occur) |
+| one-current-release unique index | `RELEASE_ALREADY_CURRENT` |
+| superseded/approved revision write attempt (status guard) | `REVISION_IMMUTABLE` |
+| unknown-role/permission failure | 403 `FORBIDDEN` (safe message, no data) |
+
+Translation is by constraint/trigger name where PostgreSQL provides it and by the trigger's `RAISE` text otherwise; contract tests pin each mapping (TRD-TST-004).
+
+---
+
+## 7. UI plan (document 02)
+
+Same shell as the prototype — left navigation with role-based visibility, persistent header with current release and estimate context — with the three-pane catalogue workspace (rail column / results grid / trace panel), four rails, cart, settings drawer and results screen kept, and the prototype's data-source mistakes not repeated: no embedded data copy (everything from the API), no localStorage persistence (the database is the store), no mock sign-in (IAP; local stub only in dev), no random `SIC-` keys (governed candidates), no sample rates or financial figures (panel present, disabled, labelled version 2), no filled blanks or truncated text (verbatim fields with blank markers).
+
+| Screen (brief §5) | Endpoints |
+|---|---|
+| Sign-in / access denied | IAP; `GET /api/me` |
+| My Estimates | `GET /api/estimates` (latest revision, status, scope hours of latest run) |
+| Scope Catalogue — Platform / Capability / Offering rails | `GET /api/scope-items?...`, `GET /api/capabilities/l1(...)`, `GET /api/offerings` — counts always the API's distinct counts |
+| Sales Play rail | static reserved message (table exists, empty) |
+| Scope Item card + trace panel | `GET /api/scope-items/{id}` + `/capabilities` + `/offerings` — Source ("From the GSIM", 13 fields verbatim, blank markers) separated from Capability (L1→L2, Justification = L3, Evidence = features, basis, release) and Offerings (display order, alignment, exceptions, classification) |
+| Estimate workspace: cart, line editor, settings drawer | estimates/revisions/lines/settings endpoints; override field reveals mandatory reason; inline validation warnings |
+| Custom line + Add to GSIM | `POST /api/candidates` (+ group-bridge proposal picker for new Groups) |
+| Results | `POST /calculate`, run id + rule version + input hash displayed; financial panel disabled, "Available in version 2"; Export enabled once a run exists |
+| Imports | imports endpoints; preview table with per-row match method; overrides need a reason before confirm |
+| GSIM Administration | candidates queue + review + publish |
+| Capability Mapping Review | three tabs (Platform / Group / Item links) over `GET /api/mapping/*` + `dq.v_pending_review`; locked rows show the prerequisite rule |
+| Offering Mapping Review | derived offerings + exceptions + classifications endpoints |
+| Data Quality | `GET /api/data-quality`, each card linking to its resolution screen |
+| Reference Synchronisation | sync endpoints: releases, checksums, runs, impact report |
+| Audit | `GET /api/audit` with filters |
+| Settings | `GET /api/me` (roles read-only) |
+
+Design tokens from brief §7 as CSS custom properties; DM Sans; badges per the brief; WCAG AA contrast; keyboard reachability; desktop-first with the documented narrow-screen degradations.
+
+---
+
+## 8. Vertical slice and phase gates
+
+### 8.1 The vertical slice (proves the foundation before Phase 2 closes)
+
+An automated end-to-end test on the seeded database, with the Data Cloud platform bridge, the Identity Resolution group bridge and the classification set approved inside a test fixture (test transaction — approval in production remains a human act):
+
+1. `SI-DC-037` returned by all three filters — Platform (Data Cloud / Identity Resolution), Capability (L1 `P4C1.4` → L2 `P4C1.4.2`), Offering (e.g. OFF-DATA-MOD) — with the identical trace each way.
+2. Added to an estimate: 13 fields snapshotted, attribution frozen (L2 `P4C1.4.2` / L1 `P4C1.4` / L3 `L3-SF-DATA-CLOUD`; the 7 offerings); tier Moderate, quantity 3 ⇒ resolved hours = 16 × 3 = **48**.
+3. Calculated with `v1-hours-only`: run recorded with input hash; result carries hours by role (Consultant) and platform (Data Cloud).
+4. Saved as revision 1; a GSIM value changed underneath in the test; reopen shows the saved values bit-for-bit.
+5. Revision 2 created, revision 1 SUPERSEDED; recalculated; both retained and reproducible.
+6. A custom line promoted to a candidate under Data Cloud / Identity Resolution, approved, published: receives **`SI-DC-058`**, inherits L1/L2/L3 and the seven offerings with zero mapping steps.
+
+### 8.2 Phase gates (each recorded in `BUILD_LOG.md` before the next phase starts)
+
+| Phase | Gate |
+|---|---|
+| **0 — Database** | `validation.sql` passes end-to-end on a fresh database: all section-A fidelity checks true; the four section-B rejections fire; section-C convergence passes in the simulated-approval transaction (69 groups, 375 items with capability, 342 with offerings, 1,188 pairs); publication yields `SI-DC-058` and rolls back; section-D insight checks pass. Full psql output into `BUILD_LOG.md`; suite wired into CI permanently |
+| **1 — Backend foundation** | Contract tests green against the seeded database; IAP identity + local stub + `auth.app_user` upsert + role enforcement proven; with all proposed bridges approved in a test transaction, the capability and offering endpoints return exactly the sets `validation.sql` predicts (375 / 342), all counts distinct and database-computed |
+| **2 — Estimates** | The vertical slice above, plus: identical reopen after an underlying GSIM change; same input ⇒ same input hash; override without reason refused with `OVERRIDE_NEEDS_REASON` naming the rule; one saved line ⇒ exactly one `insight.v_training_line` row, owner pseudonymised; import preview/confirm semantics and export job recorded |
+| **3 — Governance** | Flows F10–F14 covered by end-to-end tests; re-running the sync job on the same four files produces zero changes; a candidate under a bridged Group inherits linkage, under an unbridged Group is classified; every decision audited; stale-marking demonstrated |
+| **4 — Interface** | PRD-AC-001 … PRD-AC-011 pass as Playwright tests against the seeded database with fixture-approved bridges |
+| **5 — Google Cloud** | The migrate + seed pipeline runs against the Development Cloud SQL instance and `validation.sql` passes there; IAP, jobs, scheduler, buckets, secrets, registry, build and the two alert policies stand as per document 01 §13 |
+
+---
+
+## 9. Open questions for the product owner
+
+Only Q1 gates Phase 0; none of these concerns business content, and nothing will proceed on an assumption about business content.
+
+1. **Prototype evidence input (see 1.8).** The seed's prototype-evidence input will be the `const DATA` script embedded (gzip+base64, key `755636da-…`) inside `handoff/reference/prototype_estimator_standalone.html`, extracted by a checksum-pinned step and verified against the facts register before use. Please confirm this is the intended source, or supply the standalone `.txt`/`.js` script file if you prefer the seed to read it directly.
+2. **Test CI on GitHub Actions.** Cloud Build builds and promotes the container images per the TRD; the merge-gate test pipeline (migrations, seeds, `validation.sql`, contract and browser tests) runs on GitHub Actions where the repository lives. Confirm, or name the required CI system.
+3. **Infrastructure tooling.** The prompt allows "Terraform or `gcloud` scripts"; I propose Terraform for the three environments. Confirm or state a preference.
+4. **Committing the handoff.** The handoff package (including the source workbooks, ~20 MB) is committed to this private repository so the seed and CI are reproducible from a clean clone, as the build prompt's structure implies. Confirm this is acceptable for the business data involved.
+
+No schema (DDL) changes are proposed. If any becomes necessary during the build it will be added to this document and approved before implementation, per CLAUDE.md.

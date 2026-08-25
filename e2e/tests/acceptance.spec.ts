@@ -1,0 +1,285 @@
+/** The eleven acceptance criteria PRD-AC-001..011 as browser tests against
+ * the seeded database, with bridges approved in a test fixture (PRD-AC gate).
+ * Serial: the fixture state builds forward — proposed-state criteria first,
+ * then approval, then the synchronisation criterion last (it applies v7.2). */
+import { execFileSync } from "child_process";
+import { APIRequestContext, Page, expect, test } from "@playwright/test";
+
+const ADMIN = { "X-Dev-User": "e2e-admin@zennify.com" };
+const ESTIMATOR = { "X-Dev-User": "e2e-estimator@zennify.com" };
+
+test.describe.configure({ mode: "serial" });
+test.use({ extraHTTPHeaders: ADMIN });
+
+function psql(sql: string): string {
+  return execFileSync(
+    "psql",
+    ["-t", "-A", "-v", "ON_ERROR_STOP=1", "-h", process.env.PGHOST ?? "localhost", "-U", process.env.PGUSER ?? "postgres", "-d", process.env.PGDATABASE ?? "estimator", "-c", sql],
+    { env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? "pg" } },
+  ).toString().trim();
+}
+
+async function openTrace(page: Page, siId: string) {
+  await page.getByTestId(`open-${siId}`).click();
+  await expect(page.getByTestId("trace-panel")).toBeVisible();
+}
+
+test("AC-001: the loaded master shows 387 items with fields verbatim and blanks blank", async ({ page }) => {
+  await page.goto("/catalogue");
+  await expect(page.getByTestId("release-badge")).toHaveText(/v7\.1/);
+  await expect(page.getByTestId("distinct-count")).toHaveText("387");
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await expect(page.getByTestId("distinct-count")).toHaveText("1");
+  await openTrace(page, "SI-DC-037");
+  await expect(page.getByTestId("trace-panel")).toContainText("Identity Resolution Ruleset - Accounts & Households");
+  await expect(page.getByTestId("trace-panel")).toContainText("blank in the source"); // Assumptions stays blank
+});
+
+test("AC-004: a Group row cannot be approved before its Platform bridge, and the rule is named", async ({ page }) => {
+  await page.goto("/admin/capability");
+  await page.getByTestId("tab-group").click();
+  await page.getByTestId("group-group-filter").fill("Identity Resolution");
+  const lock = page.locator('[data-testid^="locked-"]').first();
+  await expect(lock).toContainText("PROPOSED"); // shown locked with the reason
+  const approve = page.locator('[data-testid^="approve-group-"]').first();
+  await approve.click();
+  await expect(page.getByTestId("error-notice")).toContainText(/platform bridge is PROPOSED/i);
+});
+
+test("AC-005: an item cannot be linked to a feature row outside its Group's bridge", async ({ request }) => {
+  const outsideKey = psql(
+    `SELECT f.l4_key FROM capref.l4_feature f
+      WHERE f.release_id = 1 AND f.l3_id = 'L3-SF-DC-CORE'
+        AND NOT EXISTS (SELECT 1 FROM mapping.group_l4_link g WHERE g.l4_key = f.l4_key) LIMIT 1`,
+  );
+  const res = await request.post("/api/mapping/item-links", {
+    data: { si_id: "SI-DC-037", l4_key: outsideKey },
+  });
+  expect(res.status()).toBe(409);
+  const body = await res.json();
+  expect(body.detail.code).toBe("ITEM_LINK_WIDENS_GROUP");
+  expect(body.detail.rule).toContain("cannot be linked wider than its Group");
+});
+
+test("fixture: approve every seeded bridge and classification through the review API", async ({ request }) => {
+  test.setTimeout(600_000);
+  const decide = async (path: string) => {
+    const res = await request.post(path, { data: { decision: "APPROVE" } });
+    expect(res.ok(), `${path}: ${res.status()}`).toBeTruthy();
+  };
+  const platforms = (await (await request.get("/api/mapping/platform-links?status=PROPOSED")).json()).links;
+  for (const link of platforms) {
+    await decide(`/api/mapping/platform-links/${encodeURIComponent(link.platform_name)}/${encodeURIComponent(link.l3_id)}/decision`);
+  }
+  const groups = (await (await request.get("/api/mapping/group-links?status=PROPOSED")).json()).links;
+  for (const link of groups) {
+    await decide(`/api/mapping/group-links/${encodeURIComponent(link.platform_name)}/${encodeURIComponent(link.group_name)}/${encodeURIComponent(link.l4_key)}/decision`);
+  }
+  const pending = (await (await request.get("/api/mapping/pending")).json()).pending;
+  for (const row of pending.filter((r: any) => r.kind === "CLASSIFICATION" && r.subject.endsWith("CAPABILITY"))) {
+    await decide(`/api/mapping/capability-classifications/${encodeURIComponent(row.subject.split(" / ")[0])}/decision`);
+  }
+  expect(platforms.length).toBe(61);
+  expect(groups.length).toBe(191);
+});
+
+test("AC-002: filtering by an L2 returns every item of the bridged Group once, with justification and evidence", async ({ page }) => {
+  await page.goto("/catalogue");
+  await page.getByTestId("rail-capability").click();
+  await page.getByTestId("l1-P4C1.4").click();
+  await page.getByTestId("l2-P4C1.4.2").click();
+  // 13 distinct items carry this L2 across the bridged Data Cloud groups;
+  // every item of the Identity Resolution group appears among them, once each
+  await expect(page.getByTestId("distinct-count")).toHaveText("13");
+  for (const si of ["SI-DC-037", "SI-DC-038", "SI-DC-039", "SI-DC-040"]) {
+    await expect(page.getByTestId(`card-${si}`)).toHaveCount(1);
+  }
+  await openTrace(page, "SI-DC-037");
+  await expect(page.getByTestId("l3-justification")).toContainText("L3-SF-DATA-CLOUD");
+  await expect(page.getByTestId("l4-evidence")).toContainText("Calculated Insight for Identity Resolution");
+});
+
+test("AC-003: the trace reached through the Offering rail equals the Capability rail's", async ({ page }) => {
+  const read = async () => {
+    // the panel loads its three sections progressively; wait for both
+    await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(7);
+    await expect(page.locator('[data-testid="capability-row"]').first()).toBeVisible();
+    return {
+      caps: await page.locator('[data-testid="capability-row"]').allInnerTexts(),
+      offs: await page.locator('[data-testid="offering-row"]').allInnerTexts(),
+    };
+  };
+  await page.goto("/catalogue");
+  await page.getByTestId("rail-offering").click();
+  await page.getByTestId("offering-OFF-DATA-MOD").click();
+  await openTrace(page, "SI-DC-037");
+  const viaOffering = await read();
+
+  await page.goto("/catalogue");
+  await page.getByTestId("rail-capability").click();
+  await page.getByTestId("l1-P4C1.4").click();
+  await openTrace(page, "SI-DC-037");
+  const viaCapability = await read();
+  expect(viaOffering).toEqual(viaCapability);
+});
+
+let estimateUrl = "";
+
+test("AC-006 setup: an estimate calculates 48 hours from the snapshot", async ({ browser }) => {
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByTestId("new-estimate-name").fill("AC estimate");
+  await page.getByTestId("new-estimate-client").fill("Acceptance client");
+  await page.getByTestId("new-estimate").click();
+  await expect(page.getByTestId("revision-heading")).toContainText("Revision 1");
+  estimateUrl = page.url();
+
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByLabel("Quantity for SI-DC-037").fill("3");
+  await page.getByTestId("add-SI-DC-037").click();
+  await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
+  await page.getByTestId("calculate").click();
+  await expect(page.getByTestId("scope-hours")).toHaveText("48"); // Level 2 Hours 16 x 3
+  await expect(page.getByTestId("run-provenance")).toContainText("v1-hours-only");
+  await expect(page.getByTestId("v2-panel")).toContainText("version 2"); // financial panel disabled, honest
+  await context.close();
+});
+
+test("AC-006: the saved revision reopens identically after the master changes underneath", async ({ browser }) => {
+  psql("UPDATE gsim.scope_item SET description = 'MOVED UNDERNEATH', level_2_hours = 20 WHERE si_id = 'SI-DC-037'");
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto(estimateUrl);
+  await expect(page.getByTestId("resolved-1")).toHaveText("48 h"); // snapshot, not 20 x 3
+  await page.getByTestId("calculate").click();
+  await expect(page.getByTestId("scope-hours")).toHaveText("48");
+  psql("UPDATE gsim.scope_item SET description = 'restored for later tests', level_2_hours = 16 WHERE si_id = 'SI-DC-037'");
+  await context.close();
+});
+
+test("AC-007: an override without a reason is refused", async ({ browser }) => {
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto(estimateUrl);
+  await page.getByTestId("override-1").fill("99");
+  await page.getByTestId("apply-override-1").click();
+  await expect(page.getByTestId("error-notice")).toContainText(/override requires a reason/i);
+  await page.getByTestId("override-reason-1").fill("client capped the effort");
+  await page.getByTestId("apply-override-1").click();
+  await expect(page.getByTestId("error-notice")).toHaveCount(0);
+  await page.getByTestId("calculate").click();
+  await expect(page.getByTestId("scope-hours")).toHaveText("99"); // the override wins over tier x quantity
+  await context.close();
+});
+
+test("AC-008: an approved candidate under a bridged Group publishes as the next identifier with full linkage", async ({ page }) => {
+  await page.goto(estimateUrl);
+  await page.getByTestId("open-custom").click();
+  await page.getByTestId("cf-name").fill("Identity Resolution Ruleset - Acceptance");
+  await page.getByTestId("cf-platform").selectOption("Data Cloud");
+  await page.getByTestId("cf-group").fill("Identity Resolution");
+  await page.getByTestId("cf-description").fill("Acceptance candidate under a bridged Group");
+  await page.getByTestId("cf-h1").fill("2");
+  await page.getByTestId("cf-h2").fill("4");
+  await page.getByTestId("cf-h3").fill("8");
+  await page.getByTestId("cf-add").click();
+  await page
+    .locator(".line-item", { hasText: "Identity Resolution Ruleset - Acceptance" })
+    .locator('[data-testid^="promote-"]')
+    .click();
+  await expect(page.getByTestId("notice")).toContainText("Candidate created");
+
+  await page.goto("/admin/gsim");
+  await page.getByTestId("approve-Identity Resolution Ruleset - Acceptance").click();
+  await page.locator(".segmented button", { hasText: "APPROVED" }).click();
+  await page.getByTestId("publish-Identity Resolution Ruleset - Acceptance").click();
+  await expect(page.getByTestId("notice")).toContainText("Published as SI-DC-058");
+  await expect(page.getByTestId("notice")).toContainText("no mapping step");
+
+  await page.goto("/catalogue");
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Acceptance");
+  await openTrace(page, "SI-DC-058");
+  await expect(page.getByTestId("trace-panel")).toContainText("P4C1.4.2");
+  await expect(page.getByTestId("trace-panel")).toContainText("Master & Reference Data Management");
+  await expect(page.getByTestId("l3-justification")).toContainText("L3-SF-DATA-CLOUD");
+  expect(await page.locator('[data-testid="offering-row"]').count()).toBe(7);
+});
+
+test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, visible on Data Quality", async ({ page, request }) => {
+  await page.goto(estimateUrl);
+  await page.getByTestId("open-custom").click();
+  await page.getByTestId("cf-name").fill("Brand New Territory Item");
+  await page.getByTestId("cf-platform").selectOption("Data Cloud");
+  await page.getByTestId("cf-group").fill("Brand New Territory");
+  await page.getByTestId("cf-description").fill("Acceptance candidate under an unbridged Group");
+  await page.getByTestId("cf-h1").fill("1");
+  await page.getByTestId("cf-h2").fill("2");
+  await page.getByTestId("cf-h3").fill("3");
+  await page.getByTestId("cf-add").click();
+  await page
+    .locator(".line-item", { hasText: "Brand New Territory Item" })
+    .locator('[data-testid^="promote-"]')
+    .click();
+  await expect(page.getByTestId("notice")).toContainText("Candidate created");
+
+  await page.goto("/admin/gsim");
+  await page.getByTestId("approve-Brand New Territory Item").click();
+  await page.locator(".segmented button", { hasText: "APPROVED" }).click();
+  await page.getByTestId("publish-Brand New Territory Item").click();
+  await expect(page.getByTestId("notice")).toContainText("NO_CAPABILITY_LINK");
+  await expect(page.getByTestId("notice")).toContainText("SI-DC-059");
+
+  const pending = (await (await request.get("/api/mapping/pending")).json()).pending;
+  expect(pending.some((r: any) => r.subject === "SI-DC-059 / CAPABILITY" && r.mapping_status === "PROPOSED")).toBe(true);
+  await page.goto("/data-quality");
+  // the gap is visible: the item sits in "items without capability" until the
+  // classification (queued for review above) is approved
+  await page.getByTestId("dq-v_items_without_capability").click();
+  await expect(page.getByTestId("dq-rows-v_items_without_capability")).toContainText("SI-DC-059");
+});
+
+test("AC-011: identities outside the workspace are denied before the application loads", async ({ browser }) => {
+  const denied = await browser.newContext({ extraHTTPHeaders: { "X-Dev-User": "intruder@gmail.com" } });
+  const page = await denied.newPage();
+  await page.goto("/");
+  await expect(page.getByTestId("access-denied")).toContainText(/restricted to Zennify accounts/i);
+  await denied.close();
+
+  // no identity at all: the sign-in panel, never the application shell
+  // (extraHTTPHeaders is cleared explicitly — newContext inherits test.use options)
+  const anonymous = await browser.newContext({ extraHTTPHeaders: {} });
+  const anonPage = await anonymous.newPage();
+  await anonPage.goto("/");
+  await expect(anonPage.getByRole("button", { name: "Sign in with Google Workspace" })).toBeVisible();
+  await anonymous.close();
+  // membership of the Estimator Workspace group itself is enforced by the
+  // Identity-Aware Proxy in front of the service (Phase 5), before any request
+  // reaches the application
+});
+
+test("AC-010: a new release reports the rename, stales affected bridges, and moves no estimate", async ({ page }) => {
+  test.setTimeout(600_000);
+  await page.goto("/sync");
+  page.on("dialog", (d) => d.accept());
+  await page.getByTestId("run-capability-sync").click();
+  await expect(page.getByTestId("release-badge")).toHaveText(/v7\.1/); // header still shows the release the shell loaded with
+  await expect(page.getByTestId(`release-v7.2`)).toContainText("current", { timeout: 300_000 });
+
+  await page.locator("table.grid button", { hasText: "Impact" }).first().click();
+  await expect(page.getByTestId("impact-report")).toContainText("renamed");
+  await expect(page.getByTestId("impact-report")).toContainText("P4C1.4.2");
+
+  // the orphaned witness rows are back in the reviewer's queue as STALE
+  await page.goto("/admin/capability");
+  await page.getByTestId("tab-group").click();
+  await page.getByTestId("group-group-filter").fill("Identity Resolution");
+  await expect(page.locator(".badge.stale").first()).toBeVisible();
+
+  // and the saved estimate did not move
+  const context = await page.context().browser()!.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const estPage = await context.newPage();
+  await estPage.goto(estimateUrl);
+  await expect(estPage.getByTestId("resolved-1")).toHaveText("99 h"); // the overridden snapshot line, untouched
+  await context.close();
+});

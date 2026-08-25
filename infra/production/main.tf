@@ -1,0 +1,28 @@
+# Production environment: regional (HA) Cloud SQL, 2 vCPU / 7.5 GB, min one instance.
+terraform {
+  backend "gcs" {} # configure: terraform init -backend-config="bucket=<state bucket>"
+}
+
+variable "project_id" { type = string }
+variable "image" { type = string }
+variable "iap_client_id" { type = string }
+variable "iap_client_secret" {
+  type      = string
+  sensitive = true
+}
+variable "iap_members" { type = list(string) }
+variable "domain" { type = string }
+
+module "estimator" {
+  source                = "../modules/estimator"
+  project_id            = var.project_id
+  environment           = "production"
+  sql_tier              = "db-custom-2-7680" # 2 vCPU, 7.5 GB (document 01 §13.3)
+  sql_availability_type = "REGIONAL"
+  run_min_instances     = 1
+  image                 = var.image
+  iap_client_id         = var.iap_client_id
+  iap_client_secret     = var.iap_client_secret
+  iap_members           = var.iap_members
+  domain                = var.domain
+}

@@ -1,0 +1,586 @@
+"""Estimate management: estimates, revisions, lines, settings, lifecycle.
+
+Adding a line copies all 13 source fields into the snap_* columns and freezes
+capability and offering attribution in the same transaction; lines are read
+from snapshots, never from the GSIM (document 01 §10.2). A change to a saved
+estimate happens through a new revision; the previous one becomes SUPERSEDED
+and is never edited. Every change appends an insight event and an audit event.
+"""
+from decimal import Decimal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from ..db import current_release_id, get_db
+from ..events import record_audit, record_event
+from ..identity import User, current_user, require_roles
+
+router = APIRouter(tags=["estimates"])
+
+WRITERS = ("ESTIMATOR", "GSIM_STEWARD", "ADMIN")
+APPROVERS = ("ESTIMATE_APPROVER", "ADMIN")
+EDITABLE_REVISION_STATUSES = ("DRAFT", "CALCULATED")
+
+LINE_COLUMNS = """
+  line_id, revision_id, line_no, line_kind, si_id,
+  snap_platform, snap_group, snap_template_name, snap_description, snap_assumptions,
+  snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
+  snap_scoping_guidance, snap_scoping_questions, snap_source_row_hash,
+  selected_complexity, quantity, deal_assumptions, adjusted_hours, adjustment_reason,
+  resolved_hours, story_name
+"""
+
+
+class EstimateCreate(BaseModel):
+    estimate_name: str = Field(min_length=1)
+    client_name: str | None = None
+    estimate_id: UUID | None = None  # client-supplied idempotency key
+
+
+class SettingsUpdate(BaseModel):
+    overall_complexity: str = Field(pattern="^(Low|Medium|High)$")
+    overall_size: str = Field(pattern="^(Small|Medium|Large)$")
+    risk_level: str = Field(pattern="^(Low|Medium|High)$")
+    new_logo: bool
+    delivery_location: str = Field(pattern="^(Onshore|Nearshore|Offshore)$")
+
+
+class GsimLineCreate(BaseModel):
+    si_id: str
+    selected_complexity: int = Field(2, ge=1, le=3)
+    quantity: Decimal = Field(Decimal(1), gt=0)
+    deal_assumptions: str | None = None
+    story_name: str | None = None
+    line_id: UUID | None = None  # idempotency key
+
+
+class CustomLineCreate(BaseModel):
+    template_name: str = Field(min_length=1)
+    platform: str = Field(min_length=1)
+    group: str = "Custom"
+    description: str | None = None
+    assumptions: str | None = None
+    estimating_factor: str | None = None
+    role: str = "Consultant"
+    level_1_hours: Decimal = Field(ge=0)
+    level_2_hours: Decimal = Field(ge=0)
+    level_3_hours: Decimal = Field(ge=0)
+    selected_complexity: int = Field(2, ge=1, le=3)
+    quantity: Decimal = Field(Decimal(1), gt=0)
+    story_name: str | None = None
+    line_id: UUID | None = None
+
+
+class LineUpdate(BaseModel):
+    selected_complexity: int | None = Field(None, ge=1, le=3)
+    quantity: Decimal | None = Field(None, gt=0)
+    deal_assumptions: str | None = None
+    adjusted_hours: Decimal | None = Field(None, ge=0)
+    adjustment_reason: str | None = None
+    story_name: str | None = None
+    clear_override: bool = False
+
+
+# ---------------- access helpers ----------------
+
+def _estimate_for(db, user: User, estimate_id, write: bool = False):
+    est = db.execute(
+        "SELECT * FROM estimate.estimate WHERE estimate_id = %s", (estimate_id,)
+    ).fetchone()
+    if est is None:
+        raise HTTPException(status_code=404, detail={"code": "ESTIMATE_NOT_FOUND", "rule": "No such estimate."})
+    privileged = user.roles & set(APPROVERS)
+    if est["owner_user_id"] != user.user_id and not privileged:
+        raise HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Estimates are visible to their owner, approvers and administrators."})
+    if write and est["owner_user_id"] != user.user_id and "ADMIN" not in user.roles:
+        raise HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Only the owner may change this estimate."})
+    if write and est["status"] == "ARCHIVED":
+        raise HTTPException(status_code=409, detail={"code": "ESTIMATE_ARCHIVED", "rule": "An archived estimate is read-only."})
+    return est
+
+
+def _revision_for(db, user: User, revision_id, write: bool = False):
+    rev = db.execute(
+        "SELECT * FROM estimate.estimate_revision WHERE revision_id = %s", (revision_id,)
+    ).fetchone()
+    if rev is None:
+        raise HTTPException(status_code=404, detail={"code": "REVISION_NOT_FOUND", "rule": "No such revision."})
+    est = _estimate_for(db, user, rev["estimate_id"], write=write)
+    if write and rev["status"] not in EDITABLE_REVISION_STATUSES:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "REVISION_IMMUTABLE",
+                    "rule": f"A {rev['status']} revision is never edited; create a new revision instead."},
+        )
+    return rev, est
+
+
+def _active_rule(db) -> str:
+    return db.execute(
+        "SELECT rule_version FROM estimate.calculation_rule_version WHERE is_active"
+    ).fetchone()["rule_version"]
+
+
+def _next_line_no(db, revision_id) -> int:
+    return db.execute(
+        "SELECT coalesce(max(line_no), 0) + 1 AS n FROM estimate.estimate_line WHERE revision_id = %s",
+        (revision_id,),
+    ).fetchone()["n"]
+
+
+def _freeze_attribution(db, line_id, si_id):
+    db.execute(
+        """
+        INSERT INTO estimate.estimate_line_capability_attribution
+        SELECT %(line)s, c.release_id, c.l1_key, c.l1_name, c.sub_cap_id, c.sub_cap_name, c.l3_id
+          FROM mapping.v_scope_item_capability c
+          JOIN capref.capability_release r ON r.release_id = c.release_id AND r.is_current
+         WHERE c.si_id = %(si)s
+        """,
+        {"line": line_id, "si": si_id},
+    )
+    db.execute(
+        """
+        INSERT INTO estimate.estimate_line_offering_attribution
+        SELECT %(line)s, o.release_id, o.offering_id, po.offering_name, o.is_primary, o.mapping_basis::text
+          FROM mapping.v_scope_item_offering o
+          JOIN capref.capability_release r ON r.release_id = o.release_id AND r.is_current
+          JOIN offref.productised_offering po ON po.release_id = o.release_id AND po.offering_id = o.offering_id
+         WHERE o.si_id = %(si)s
+        """,
+        {"line": line_id, "si": si_id},
+    )
+
+
+def _revision_payload(db, rev):
+    lines = db.execute(
+        f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no",
+        (rev["revision_id"],),
+    ).fetchall()
+    for line in lines:
+        line["capability_attribution"] = db.execute(
+            "SELECT release_id, l1_key, l1_name, sub_cap_id, sub_cap_name, l3_id FROM estimate.estimate_line_capability_attribution WHERE line_id = %s ORDER BY sub_cap_id, l3_id",
+            (line["line_id"],),
+        ).fetchall()
+        line["offering_attribution"] = db.execute(
+            "SELECT release_id, offering_id, offering_name, is_primary, mapping_basis FROM estimate.estimate_line_offering_attribution WHERE line_id = %s ORDER BY is_primary DESC, offering_id",
+            (line["line_id"],),
+        ).fetchall()
+    run = db.execute(
+        """
+        SELECT r.run_id, r.rule_version, r.input_hash, r.status, r.warnings, r.run_at,
+               c.scope_hours, c.hours_by_role, c.hours_by_platform
+          FROM estimate.calculation_run r
+          LEFT JOIN estimate.calculation_result c ON c.run_id = r.run_id
+         WHERE r.revision_id = %s ORDER BY r.run_at DESC LIMIT 1
+        """,
+        (rev["revision_id"],),
+    ).fetchone()
+    return {**rev, "lines": lines, "latest_run": run}
+
+
+# ---------------- estimates ----------------
+
+@router.post("/estimates", status_code=201)
+def create_estimate(body: EstimateCreate, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+    if body.estimate_id:
+        existing = db.execute(
+            "SELECT estimate_id, owner_user_id FROM estimate.estimate WHERE estimate_id = %s",
+            (body.estimate_id,),
+        ).fetchone()
+        if existing:  # idempotent retry
+            if existing["owner_user_id"] != user.user_id:
+                raise HTTPException(status_code=409, detail={"code": "ID_TAKEN", "rule": "This estimate id belongs to another owner."})
+            return get_estimate(existing["estimate_id"], db, user)
+    est = db.execute(
+        """
+        INSERT INTO estimate.estimate (estimate_id, estimate_name, client_name, owner_user_id)
+        VALUES (coalesce(%s, gen_random_uuid()), %s, %s, %s) RETURNING *
+        """,
+        (body.estimate_id, body.estimate_name, body.client_name, user.user_id),
+    ).fetchone()
+    rev = db.execute(
+        """
+        INSERT INTO estimate.estimate_revision (estimate_id, revision_no, capability_release_id, rule_version, created_by)
+        VALUES (%s, 1, %s, %s, %s) RETURNING *
+        """,
+        (est["estimate_id"], current_release_id(db), _active_rule(db), user.user_id),
+    ).fetchone()
+    record_event(db, user.user_id, "ESTIMATE_CREATED", est["estimate_id"],
+                 after={"estimate_name": est["estimate_name"], "client_name": est["client_name"]})
+    record_event(db, user.user_id, "REVISION_CREATED", est["estimate_id"], rev["revision_id"],
+                 after={"revision_no": 1})
+    record_audit(db, user.user_id, "CREATE_ESTIMATE", "estimate.estimate", est["estimate_id"],
+                 {"name": est["estimate_name"]})
+    return {**est, "revisions": [rev]}
+
+
+@router.get("/estimates")
+def list_estimates(scope: str = "mine", include_archived: bool = False,
+                   db=Depends(get_db), user: User = Depends(current_user)):
+    if scope == "all" and not (user.roles & set(APPROVERS)):
+        raise HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Only approvers and administrators list all estimates."})
+    rows = db.execute(
+        """
+        SELECT e.estimate_id, e.estimate_name, e.client_name, e.owner_user_id, e.status,
+               e.created_at, e.updated_at,
+               r.revision_id AS latest_revision_id, r.revision_no AS latest_revision_no,
+               r.status AS latest_revision_status,
+               (SELECT c.scope_hours FROM estimate.calculation_run cr
+                 JOIN estimate.calculation_result c ON c.run_id = cr.run_id
+                WHERE cr.revision_id = r.revision_id ORDER BY cr.run_at DESC LIMIT 1) AS scope_hours
+          FROM estimate.estimate e
+          JOIN LATERAL (SELECT * FROM estimate.estimate_revision x
+                         WHERE x.estimate_id = e.estimate_id ORDER BY x.revision_no DESC LIMIT 1) r ON true
+         WHERE (%(all)s OR e.owner_user_id = %(uid)s)
+           AND (%(archived)s OR e.status <> 'ARCHIVED')
+         ORDER BY e.updated_at DESC
+        """,
+        {"all": scope == "all", "uid": user.user_id, "archived": include_archived},
+    ).fetchall()
+    return {"estimates": rows}
+
+
+@router.get("/estimates/{estimate_id}")
+def get_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
+    est = _estimate_for(db, user, estimate_id)
+    revisions = db.execute(
+        "SELECT * FROM estimate.estimate_revision WHERE estimate_id = %s ORDER BY revision_no",
+        (estimate_id,),
+    ).fetchall()
+    return {**est, "revisions": revisions}
+
+
+@router.post("/estimates/{estimate_id}/archive")
+def archive_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+    est = _estimate_for(db, user, estimate_id, write=True)
+    db.execute(
+        "UPDATE estimate.estimate SET status = 'ARCHIVED', updated_at = now() WHERE estimate_id = %s",
+        (estimate_id,),
+    )
+    record_event(db, user.user_id, "ARCHIVED", estimate_id, before={"status": est["status"]}, after={"status": "ARCHIVED"})
+    record_audit(db, user.user_id, "ARCHIVE_ESTIMATE", "estimate.estimate", estimate_id)
+    return {"estimate_id": estimate_id, "status": "ARCHIVED"}
+
+
+# ---------------- revisions ----------------
+
+@router.post("/estimates/{estimate_id}/revisions", status_code=201)
+def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+    _estimate_for(db, user, estimate_id, write=True)
+    prev = db.execute(
+        "SELECT * FROM estimate.estimate_revision WHERE estimate_id = %s ORDER BY revision_no DESC LIMIT 1 FOR UPDATE",
+        (estimate_id,),
+    ).fetchone()
+    rev = db.execute(
+        """
+        INSERT INTO estimate.estimate_revision
+          (estimate_id, revision_no, overall_complexity, overall_size, risk_level, new_logo, delivery_location,
+           capability_release_id, rule_version, created_by)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *
+        """,
+        (estimate_id, prev["revision_no"] + 1, prev["overall_complexity"], prev["overall_size"],
+         prev["risk_level"], prev["new_logo"], prev["delivery_location"],
+         current_release_id(db), _active_rule(db), user.user_id),
+    ).fetchone()
+    # carry the lines forward FROM THEIR SNAPSHOTS — never re-read from gsim
+    old_lines = db.execute(
+        f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no",
+        (prev["revision_id"],),
+    ).fetchall()
+    for old in old_lines:
+        new_line = db.execute(
+            """
+            INSERT INTO estimate.estimate_line
+              (revision_id, line_no, line_kind, si_id,
+               snap_platform, snap_group, snap_template_name, snap_description, snap_assumptions,
+               snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
+               snap_scoping_guidance, snap_scoping_questions, snap_source_row_hash,
+               selected_complexity, quantity, deal_assumptions, adjusted_hours, adjustment_reason, story_name)
+            VALUES (%(rev)s, %(line_no)s, %(line_kind)s, %(si_id)s,
+                    %(snap_platform)s, %(snap_group)s, %(snap_template_name)s, %(snap_description)s, %(snap_assumptions)s,
+                    %(snap_estimating_factor)s, %(snap_role)s, %(snap_level_1_hours)s, %(snap_level_2_hours)s, %(snap_level_3_hours)s,
+                    %(snap_scoping_guidance)s, %(snap_scoping_questions)s, %(snap_source_row_hash)s,
+                    %(selected_complexity)s, %(quantity)s, %(deal_assumptions)s, %(adjusted_hours)s, %(adjustment_reason)s, %(story_name)s)
+            RETURNING line_id
+            """,
+            {**old, "rev": rev["revision_id"]},
+        ).fetchone()
+        db.execute(
+            """
+            INSERT INTO estimate.estimate_line_capability_attribution
+              (line_id, release_id, l1_key, l1_name, sub_cap_id, sub_cap_name, l3_id)
+            SELECT %(new)s, release_id, l1_key, l1_name, sub_cap_id, sub_cap_name, l3_id
+              FROM estimate.estimate_line_capability_attribution WHERE line_id = %(old)s
+            """,
+            {"new": new_line["line_id"], "old": old["line_id"]},
+        )
+        db.execute(
+            """
+            INSERT INTO estimate.estimate_line_offering_attribution
+              (line_id, release_id, offering_id, offering_name, is_primary, mapping_basis)
+            SELECT %(new)s, release_id, offering_id, offering_name, is_primary, mapping_basis
+              FROM estimate.estimate_line_offering_attribution WHERE line_id = %(old)s
+            """,
+            {"new": new_line["line_id"], "old": old["line_id"]},
+        )
+    if prev["status"] not in ("SUPERSEDED",):
+        db.execute(
+            "UPDATE estimate.estimate_revision SET status = 'SUPERSEDED' WHERE revision_id = %s",
+            (prev["revision_id"],),
+        )
+    db.execute("UPDATE estimate.estimate SET status = 'DRAFT', updated_at = now() WHERE estimate_id = %s", (estimate_id,))
+    record_event(db, user.user_id, "REVISION_CREATED", estimate_id, rev["revision_id"],
+                 after={"revision_no": rev["revision_no"], "supersedes": prev["revision_no"]})
+    record_audit(db, user.user_id, "CREATE_REVISION", "estimate.estimate_revision", rev["revision_id"],
+                 {"revision_no": rev["revision_no"]})
+    return _revision_payload(db, rev)
+
+
+@router.get("/revisions/{revision_id}")
+def get_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
+    rev, _ = _revision_for(db, user, revision_id)
+    return _revision_payload(db, rev)
+
+
+@router.put("/revisions/{revision_id}/settings")
+def update_settings(revision_id: UUID, body: SettingsUpdate,
+                    db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+    rev, _ = _revision_for(db, user, revision_id, write=True)
+    before = {k: rev[k] for k in ("overall_complexity", "overall_size", "risk_level", "new_logo", "delivery_location")}
+    after = body.model_dump()
+    db.execute(
+        """
+        UPDATE estimate.estimate_revision
+           SET overall_complexity = %(overall_complexity)s, overall_size = %(overall_size)s,
+               risk_level = %(risk_level)s, new_logo = %(new_logo)s, delivery_location = %(delivery_location)s
+         WHERE revision_id = %(rev)s
+        """,
+        {**after, "rev": revision_id},
+    )
+    changed = {k: v for k, v in after.items() if before[k] != v}
+    if changed:
+        record_event(db, user.user_id, "SETTINGS_CHANGED", rev["estimate_id"], revision_id,
+                     before={k: before[k] for k in changed}, after=changed)
+        record_audit(db, user.user_id, "UPDATE_SETTINGS", "estimate.estimate_revision", revision_id, changed)
+    return {"revision_id": revision_id, **after}
+
+
+# ---------------- lines ----------------
+
+@router.post("/revisions/{revision_id}/lines", status_code=201)
+def add_gsim_line(revision_id: UUID, body: GsimLineCreate,
+                  db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+    rev, _ = _revision_for(db, user, revision_id, write=True)
+    if body.line_id:
+        existing = db.execute(
+            f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (body.line_id,)
+        ).fetchone()
+        if existing:
+            if existing["revision_id"] != revision_id:
+                raise HTTPException(status_code=409, detail={
+                    "code": "ID_TAKEN", "rule": "This line id belongs to another revision."})
+            return existing  # idempotent retry on this revision
+    line = db.execute(
+        """
+        INSERT INTO estimate.estimate_line
+          (line_id, revision_id, line_no, line_kind, si_id,
+           snap_platform, snap_group, snap_template_name, snap_description, snap_assumptions,
+           snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
+           snap_scoping_guidance, snap_scoping_questions, snap_source_row_hash,
+           selected_complexity, quantity, deal_assumptions, story_name)
+        SELECT coalesce(%(line_id)s, gen_random_uuid()), %(rev)s, %(line_no)s, 'GSIM', s.si_id,
+               s.platform_name, s.group_name, s.template_name, s.description, s.assumptions,
+               s.estimating_factor, s.role_name, s.level_1_hours, s.level_2_hours, s.level_3_hours,
+               s.scoping_guidance, s.scoping_questions, s.source_row_hash,
+               %(tier)s, %(qty)s, coalesce(%(assumptions)s, s.assumptions), %(story)s
+          FROM gsim.scope_item s
+         WHERE s.si_id = %(si)s AND s.lifecycle_status = 'PUBLISHED'
+        RETURNING *
+        """,
+        {"line_id": body.line_id, "rev": revision_id, "line_no": _next_line_no(db, revision_id),
+         "si": body.si_id, "tier": body.selected_complexity, "qty": body.quantity,
+         "assumptions": body.deal_assumptions, "story": body.story_name},
+    ).fetchone()
+    if line is None:
+        raise HTTPException(status_code=404, detail={"code": "SCOPE_ITEM_NOT_FOUND", "rule": f"No published Scope Item {body.si_id}."})
+    _freeze_attribution(db, line["line_id"], body.si_id)
+    record_event(db, user.user_id, "LINE_ADDED", rev["estimate_id"], revision_id, line["line_id"], body.si_id,
+                 after={"si_id": body.si_id, "selected_complexity": body.selected_complexity, "quantity": str(body.quantity)})
+    record_audit(db, user.user_id, "ADD_LINE", "estimate.estimate_line", line["line_id"],
+                 {"si_id": body.si_id, "revision_id": str(revision_id)})
+    return line
+
+
+@router.post("/revisions/{revision_id}/lines/custom", status_code=201)
+def add_custom_line(revision_id: UUID, body: CustomLineCreate,
+                    db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+    rev, _ = _revision_for(db, user, revision_id, write=True)
+    if not (body.level_1_hours <= body.level_2_hours <= body.level_3_hours):
+        raise HTTPException(status_code=422, detail={
+            "code": "HOURS_NOT_MONOTONIC",
+            "rule": "Level 1 Hours must not exceed Level 2 Hours, which must not exceed Level 3 Hours."})
+    if body.line_id:
+        existing = db.execute(
+            f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (body.line_id,)
+        ).fetchone()
+        if existing:
+            if existing["revision_id"] != revision_id:
+                raise HTTPException(status_code=409, detail={
+                    "code": "ID_TAKEN", "rule": "This line id belongs to another revision."})
+            return existing  # idempotent retry on this revision
+    line = db.execute(
+        """
+        INSERT INTO estimate.estimate_line
+          (line_id, revision_id, line_no, line_kind, si_id,
+           snap_platform, snap_group, snap_template_name, snap_description, snap_assumptions,
+           snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
+           selected_complexity, quantity, deal_assumptions, story_name)
+        VALUES (coalesce(%(line_id)s, gen_random_uuid()), %(rev)s, %(line_no)s, 'CUSTOM', NULL,
+                %(platform)s, %(group)s, %(template)s, %(description)s, %(assumptions)s,
+                %(factor)s, %(role)s, %(h1)s, %(h2)s, %(h3)s,
+                %(tier)s, %(qty)s, %(assumptions)s, %(story)s)
+        RETURNING *
+        """,
+        {"line_id": body.line_id, "rev": revision_id, "line_no": _next_line_no(db, revision_id),
+         "platform": body.platform, "group": body.group, "template": body.template_name,
+         "description": body.description, "assumptions": body.assumptions, "factor": body.estimating_factor,
+         "role": body.role, "h1": body.level_1_hours, "h2": body.level_2_hours, "h3": body.level_3_hours,
+         "tier": body.selected_complexity, "qty": body.quantity, "story": body.story_name},
+    ).fetchone()
+    record_event(db, user.user_id, "LINE_ADDED", rev["estimate_id"], revision_id, line["line_id"], None,
+                 after={"line_kind": "CUSTOM", "template_name": body.template_name, "platform": body.platform})
+    record_audit(db, user.user_id, "ADD_CUSTOM_LINE", "estimate.estimate_line", line["line_id"],
+                 {"template_name": body.template_name})
+    return line
+
+
+@router.patch("/lines/{line_id}")
+def update_line(line_id: UUID, body: LineUpdate,
+                db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+    line = db.execute(
+        f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (line_id,)
+    ).fetchone()
+    if line is None:
+        raise HTTPException(status_code=404, detail={"code": "LINE_NOT_FOUND", "rule": "No such line."})
+    rev, _ = _revision_for(db, user, line["revision_id"], write=True)
+
+    updates, events = {}, []
+    if body.selected_complexity is not None and body.selected_complexity != line["selected_complexity"]:
+        updates["selected_complexity"] = body.selected_complexity
+        events.append(("LINE_TIER_CHANGED", {"selected_complexity": line["selected_complexity"]},
+                       {"selected_complexity": body.selected_complexity}))
+    if body.quantity is not None and body.quantity != line["quantity"]:
+        updates["quantity"] = body.quantity
+        events.append(("LINE_QTY_CHANGED", {"quantity": str(line["quantity"])}, {"quantity": str(body.quantity)}))
+    if body.deal_assumptions is not None and body.deal_assumptions != line["deal_assumptions"]:
+        updates["deal_assumptions"] = body.deal_assumptions
+    if body.story_name is not None and body.story_name != line["story_name"]:
+        updates["story_name"] = body.story_name
+    if body.clear_override:
+        updates["adjusted_hours"] = None
+        updates["adjustment_reason"] = None
+        events.append(("LINE_OVERRIDDEN",
+                       {"adjusted_hours": str(line["adjusted_hours"]) if line["adjusted_hours"] is not None else None},
+                       {"adjusted_hours": None}))
+    elif body.adjusted_hours is not None:
+        # a new or changed override needs its own reason; it never inherits the
+        # reason written for a different value
+        if not (body.adjustment_reason or "").strip():
+            raise HTTPException(status_code=422, detail={
+                "code": "OVERRIDE_NEEDS_REASON", "rule": "An hours override requires a reason."})
+        updates["adjusted_hours"] = body.adjusted_hours
+        updates["adjustment_reason"] = body.adjustment_reason
+        events.append(("LINE_OVERRIDDEN",
+                       {"adjusted_hours": str(line["adjusted_hours"]) if line["adjusted_hours"] is not None else None},
+                       {"adjusted_hours": str(body.adjusted_hours), "has_reason": True}))
+    elif body.adjustment_reason is not None and line["adjusted_hours"] is not None \
+            and body.adjustment_reason != line["adjustment_reason"]:
+        if not body.adjustment_reason.strip():
+            raise HTTPException(status_code=422, detail={
+                "code": "OVERRIDE_NEEDS_REASON", "rule": "An hours override requires a reason."})
+        updates["adjustment_reason"] = body.adjustment_reason
+
+    if not updates:
+        return line
+    sets = ", ".join(f"{col} = %({col})s" for col in updates)
+    updated = db.execute(
+        f"UPDATE estimate.estimate_line SET {sets} WHERE line_id = %(line_id)s RETURNING *",
+        {**updates, "line_id": line_id},
+    ).fetchone()
+    for event_type, before, after in events:
+        record_event(db, user.user_id, event_type, rev["estimate_id"], rev["revision_id"], line_id,
+                     line["si_id"], before=before, after=after)
+    record_audit(db, user.user_id, "UPDATE_LINE", "estimate.estimate_line", line_id,
+                 {k: str(v) for k, v in updates.items()})
+    return updated
+
+
+@router.delete("/lines/{line_id}")
+def remove_line(line_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+    line = db.execute(
+        "SELECT line_id, revision_id, si_id, line_no, snap_template_name FROM estimate.estimate_line WHERE line_id = %s",
+        (line_id,),
+    ).fetchone()
+    if line is None:
+        raise HTTPException(status_code=404, detail={"code": "LINE_NOT_FOUND", "rule": "No such line."})
+    rev, _ = _revision_for(db, user, line["revision_id"], write=True)
+    db.execute("DELETE FROM estimate.estimate_line WHERE line_id = %s", (line_id,))  # attribution cascades
+    record_event(db, user.user_id, "LINE_REMOVED", rev["estimate_id"], rev["revision_id"], line_id,
+                 line["si_id"], before={"line_no": line["line_no"], "template_name": line["snap_template_name"]})
+    record_audit(db, user.user_id, "REMOVE_LINE", "estimate.estimate_line", line_id)
+    return {"removed": line_id}
+
+
+# ---------------- lifecycle ----------------
+
+@router.post("/revisions/{revision_id}/submit")
+def submit_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+    rev, est = _revision_for(db, user, revision_id, write=True)
+    db.execute(
+        "UPDATE estimate.estimate_revision SET status = 'SUBMITTED', submitted_at = now() WHERE revision_id = %s",
+        (revision_id,),
+    )
+    db.execute("UPDATE estimate.estimate SET status = 'SUBMITTED', updated_at = now() WHERE estimate_id = %s",
+               (rev["estimate_id"],))
+    record_event(db, user.user_id, "SUBMITTED", rev["estimate_id"], revision_id,
+                 before={"status": rev["status"]}, after={"status": "SUBMITTED"})
+    record_audit(db, user.user_id, "SUBMIT_REVISION", "estimate.estimate_revision", revision_id)
+    return {"revision_id": revision_id, "status": "SUBMITTED"}
+
+
+@router.post("/revisions/{revision_id}/approve")
+def approve_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*APPROVERS))):
+    rev, est = _revision_for(db, user, revision_id)
+    if est["status"] == "ARCHIVED":
+        raise HTTPException(status_code=409, detail={"code": "ESTIMATE_ARCHIVED", "rule": "An archived estimate is read-only."})
+    if rev["status"] != "SUBMITTED":
+        raise HTTPException(status_code=409, detail={
+            "code": "REVISION_NOT_SUBMITTED", "rule": "Only a submitted revision can be approved."})
+    db.execute(
+        "UPDATE estimate.estimate_revision SET status = 'APPROVED', approved_by = %s, approved_at = now() WHERE revision_id = %s",
+        (user.user_id, revision_id),
+    )
+    db.execute("UPDATE estimate.estimate SET status = 'APPROVED', updated_at = now() WHERE estimate_id = %s",
+               (rev["estimate_id"],))
+    record_event(db, user.user_id, "APPROVED", rev["estimate_id"], revision_id,
+                 before={"status": "SUBMITTED"}, after={"status": "APPROVED"})
+    record_audit(db, user.user_id, "APPROVE_REVISION", "estimate.estimate_revision", revision_id)
+    return {"revision_id": revision_id, "status": "APPROVED"}
+
+
+@router.post("/revisions/{revision_id}/reject")
+def reject_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*APPROVERS))):
+    rev, est = _revision_for(db, user, revision_id)
+    if est["status"] == "ARCHIVED":
+        raise HTTPException(status_code=409, detail={"code": "ESTIMATE_ARCHIVED", "rule": "An archived estimate is read-only."})
+    if rev["status"] != "SUBMITTED":
+        raise HTTPException(status_code=409, detail={
+            "code": "REVISION_NOT_SUBMITTED", "rule": "Only a submitted revision can be rejected."})
+    db.execute("UPDATE estimate.estimate_revision SET status = 'REJECTED' WHERE revision_id = %s", (revision_id,))
+    db.execute("UPDATE estimate.estimate SET status = 'DRAFT', updated_at = now() WHERE estimate_id = %s",
+               (rev["estimate_id"],))
+    # the insight event vocabulary has no rejection type; the audit trail records it
+    record_audit(db, user.user_id, "REJECT_REVISION", "estimate.estimate_revision", revision_id)
+    return {"revision_id": revision_id, "status": "REJECTED"}

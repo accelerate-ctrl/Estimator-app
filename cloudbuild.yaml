@@ -1,0 +1,53 @@
+# Cloud Build: image from a tagged commit, migrations + seed + validation
+# against the environment's database, then deploy (TRD-OPS-006). The image is
+# built once and promoted by tag between environments; only the deploy step
+# differs per project.
+substitutions:
+  _REGION: us-central1
+  _REPO: estimator
+  _IAP_AUDIENCE: "" # terraform output iap_audience for the target environment
+
+steps:
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/estimator:$TAG_NAME
+      - .
+
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args: [push, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/estimator:$TAG_NAME"]
+
+  # migrations and seeds are applied only through the pipeline (TRD-OPS-004);
+  # validation.sql must pass before the interface is connected (TRD-TST-007)
+  - id: migrate-seed-validate
+    name: ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/estimator:$TAG_NAME
+    entrypoint: sh
+    args:
+      - -c
+      - |
+        python db/migrate.py &&
+        psql "$$DATABASE_URL" -f db/bootstrap/roles.sql &&
+        python seed/verify_sources.py &&
+        python seed/extract_prototype_data.py &&
+        python seed/load_backend.py &&
+        psql "$$DATABASE_URL" -v ON_ERROR_STOP=1 -f handoff/database/validation.sql | tee /workspace/validation.txt &&
+        python db/check_validation.py /workspace/validation.txt
+    env:
+      - DATABASE_URL=$_DATABASE_URL
+
+  - id: deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - estimator
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/estimator:$TAG_NAME
+      - --region=${_REGION}
+      - --update-env-vars=ESTIMATOR_IAP_AUDIENCE=${_IAP_AUDIENCE}
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/estimator:$TAG_NAME

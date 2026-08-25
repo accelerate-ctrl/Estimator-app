@@ -1,0 +1,84 @@
+erDiagram
+    %% ===== gsim (operational master; SOURCE) =====
+    PLATFORM ||--o{ SCOPE_ITEM_GROUP : "L3 level > L4 level"
+    SCOPE_ITEM_GROUP ||--o{ SCOPE_ITEM : "L4 level > leaf (one-to-many)"
+    ROLE ||--o{ SCOPE_ITEM : Role
+    ESTIMATING_FACTOR o|--o{ SCOPE_ITEM : "Estimating Factor (13 blank)"
+    SOURCE_SNAPSHOT ||--o{ SCOPE_ITEM : loaded_from
+    PLATFORM ||--|| SI_KEY_COUNTER : "next SI-ABBR-nnn"
+    SCOPE_ITEM {
+        text si_id PK "SI_ID immutable"
+        text platform_name FK "composite key 1/3"
+        text group_name FK "composite key 2/3"
+        text template_name "composite key 3/3"
+        text description
+        text assumptions "nullable"
+        text estimating_factor "nullable"
+        text role_name FK
+        numeric level_1_hours "complexity tier"
+        numeric level_2_hours
+        numeric level_3_hours
+        text scoping_guidance "nullable"
+        text scoping_questions "nullable"
+    }
+
+    %% ===== capref (catalogue projection, versioned) =====
+    CAPABILITY_RELEASE ||--o{ RELEASE_SOURCE_FILE : sha256
+    CAPABILITY_RELEASE ||--o{ L1_CAPABILITY : ""
+    L1_CAPABILITY ||--o{ L2_SUBCAPABILITY : "derived l1_key"
+    L2_SUBCAPABILITY ||--o{ L2_ALIAS : "v5.0 ids (splits)"
+    L2_SUBCAPABILITY ||--o{ L2_L3_LINK : "Tab 2"
+    L3_PLATFORM ||--o{ L2_L3_LINK : ""
+    L3_PLATFORM ||--o{ L3_PLATFORM_VARIANT : "per-file text"
+    L2_L3_LINK ||--o{ L4_FEATURE : "Tab 5 rows carry L2 + L3"
+    L1_CAPABILITY { text l1_key PK "DERIVED P4C2.4" text l1_name  text category_code "lineage" text pillar_code "lineage" }
+    L2_SUBCAPABILITY { text sub_cap_id PK "EXTREF" text sub_cap_name  text source_status "Zennify_Status" }
+    L3_PLATFORM { text l3_id PK "EXTREF" text vendor  text platform_name }
+    L4_FEATURE { text l4_key PK "TECH hash+ordinal" text sub_cap_id FK  text l3_id FK  text feature_name }
+
+    %% ===== offref =====
+    CAPABILITY_RELEASE ||--o{ PRODUCTISED_OFFERING : ""
+    PRODUCTISED_OFFERING ||--o{ OFFERING_ALIAS : "4 editions"
+    PRODUCTISED_OFFERING ||--o{ OFFERING_L2_LINK : "Tab 12 (854)"
+    L2_SUBCAPABILITY ||--o{ OFFERING_L2_LINK : ""
+    PRODUCTISED_OFFERING { text offering_id PK "canonical" text offering_name  text tiers  text source_status }
+
+    %% ===== mapping: two reviewed bridges, rest derived =====
+    PLATFORM ||--o{ PLATFORM_L3_LINK : "BRIDGE 1 (reviewed)"
+    L3_PLATFORM ||--o{ PLATFORM_L3_LINK : ""
+    SCOPE_ITEM_GROUP ||--o{ GROUP_L4_LINK : "BRIDGE 2 (reviewed, M:N)"
+    L4_FEATURE ||--o{ GROUP_L4_LINK : ""
+    SCOPE_ITEM ||--o{ SCOPE_ITEM_FEATURE_LINK : "optional narrowing (subset of Group rows)"
+    L4_FEATURE ||--o{ SCOPE_ITEM_FEATURE_LINK : ""
+    SCOPE_ITEM ||--o{ SCOPE_ITEM_CLASSIFICATION : "NO_CAPABILITY_LINK etc."
+    SCOPE_ITEM ||--o{ SCOPE_ITEM_OFFERING_EXCEPTION : "INCLUDE / EXCLUDE / set_primary"
+    PRODUCTISED_OFFERING ||--o{ SCOPE_ITEM_OFFERING_EXCEPTION : ""
+    SALES_PLAY ||--o{ SCOPE_ITEM_SALES_PLAY_LINK : "reserved"
+    SCOPE_ITEM ||--o{ SCOPE_ITEM_SALES_PLAY_LINK : ""
+    PLATFORM_L3_LINK { text platform_name PK  text l3_id PK  enum mapping_status  enum origin }
+    GROUP_L4_LINK { text platform_name PK  text group_name PK  text l4_key PK  enum mapping_status  text evidence }
+    SCOPE_ITEM_FEATURE_LINK { text si_id PK  text l4_key PK  enum mapping_status }
+    V_SCOPE_ITEM_CAPABILITY { text si_id "DERIVED VIEW" text sub_cap_id "L2" text l1_key "L1" text l3_id "justification" text_array evidence_features "L4" }
+    V_SCOPE_ITEM_OFFERING { text si_id "DERIVED VIEW" text offering_id  int overlap_count  enum alignment_status  boolean is_primary "only if unique" }
+    SCOPE_ITEM ||..o{ V_SCOPE_ITEM_CAPABILITY : "derived from Group L4 rows"
+    V_SCOPE_ITEM_CAPABILITY ||..o{ V_SCOPE_ITEM_OFFERING : "x Tab 12"
+
+    %% ===== estimate / govern =====
+    ESTIMATE ||--o{ ESTIMATE_REVISION : revisions
+    ESTIMATE_REVISION ||--o{ ESTIMATE_LINE : "lines with 13-field snapshot"
+    SCOPE_ITEM |o--o{ ESTIMATE_LINE : "si_id (NULL for custom)"
+    ESTIMATE_LINE ||--o{ ESTIMATE_LINE_CAPABILITY_ATTRIBUTION : frozen
+    ESTIMATE_LINE ||--o{ ESTIMATE_LINE_OFFERING_ATTRIBUTION : frozen
+    ESTIMATE_REVISION ||--o{ CALCULATION_RUN : ""
+    CALCULATION_RUN ||--|| CALCULATION_RESULT : "v1 hours; v2 timeline+financials"
+    CALCULATION_RULE_VERSION ||--o{ CALCULATION_RUN : ""
+    RATE_CARD_VERSION ||--o{ RATE_CARD_RATE : "v2 (empty in v1)"
+    ESTIMATE_REVISION ||--o{ IMPORT_JOB : SDW
+    IMPORT_JOB ||--o{ IMPORT_ROW : ""
+    ESTIMATE_REVISION ||--o{ EXPORT_JOB : XLSX
+    ESTIMATE_LINE |o--o| SCOPE_ITEM_CANDIDATE : "Add to GSIM"
+    SCOPE_ITEM_CANDIDATE ||--o{ CANDIDATE_GROUP_L4_PROPOSAL : "only if new Group"
+    SCOPE_ITEM_CANDIDATE ||--o{ CANDIDATE_REVIEW : ""
+    SCOPE_ITEM_CANDIDATE ||--o| PUBLICATION_EVENT : "publish_candidate() -> new SI_ID"
+    APP_USER ||--o{ USER_ROLE : ""
+    APP_ROLE ||--o{ USER_ROLE : "8 roles"

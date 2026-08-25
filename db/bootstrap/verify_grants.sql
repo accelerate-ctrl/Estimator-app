@@ -1,0 +1,66 @@
+-- Grant smoke test: proves the read-only and append-only rules hold for the
+-- application role, and that the permitted write paths actually work for both
+-- the application and synchronisation roles. Runs with ON_ERROR_STOP; an
+-- unexpected success raises, and a failed positive probe aborts the pipeline.
+-- Everything is rolled back — nothing persists.
+\set ON_ERROR_STOP on
+
+-- ---------- application role ----------
+BEGIN;
+SET LOCAL ROLE estimator_app;
+
+-- negative probes: what the app role must NOT be able to do
+DO $$ BEGIN
+  BEGIN
+    UPDATE capref.l2_subcapability SET sub_cap_name = sub_cap_name;
+    RAISE EXCEPTION 'FAIL: application role wrote to capref';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G1) app role cannot write capref'; END;
+  BEGIN
+    UPDATE offref.productised_offering SET offering_name = offering_name;
+    RAISE EXCEPTION 'FAIL: application role wrote to offref';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G2) app role cannot write offref'; END;
+  BEGIN
+    UPDATE audit.audit_event SET action = action;
+    RAISE EXCEPTION 'FAIL: application role updated audit events';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G3) audit is append-only for the app role'; END;
+  BEGIN
+    DELETE FROM insight.estimate_event;
+    RAISE EXCEPTION 'FAIL: application role deleted insight events';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G4) insight events are append-only for the app role'; END;
+END $$;
+
+-- positive probes: the write paths the application depends on (rolled back)
+INSERT INTO audit.audit_event (actor, action, entity, entity_id)
+VALUES ('grant-check', 'GRANT_SMOKE', 'bootstrap', 'verify_grants');
+INSERT INTO insight.estimate_event (actor_user_id, estimate_id, event_type)
+VALUES ('grant-check', '00000000-0000-0000-0000-00000000dead', 'ESTIMATE_CREATED');
+INSERT INTO estimate.estimate (estimate_name, owner_user_id)
+VALUES ('grant-check (rolled back)', 'grant-check');
+UPDATE mapping.platform_l3_link SET rationale = rationale;
+UPDATE gsim.scope_item SET updated_at = updated_at WHERE si_id = 'SI-DC-037';
+SELECT 'PASS(G5) app role write paths work (audit insert, event insert, estimate insert, mapping/gsim update)' AS probe;
+
+-- positive reads
+SELECT count(*) AS app_can_read_scope_items FROM gsim.scope_item;
+SELECT count(*) AS app_can_read_l4 FROM capref.l4_feature;
+ROLLBACK;
+
+-- ---------- synchronisation role ----------
+BEGIN;
+SET LOCAL ROLE estimator_sync;
+
+-- negative probe: sync must not write estimate data
+DO $$ BEGIN
+  BEGIN
+    UPDATE estimate.calculation_rule_version SET description = description;
+    RAISE EXCEPTION 'FAIL: sync role wrote to estimate';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G6) sync role cannot write estimate'; END;
+END $$;
+
+-- positive probes: reference writes and the STALE-marking path (rolled back)
+UPDATE capref.capability_release SET notes = notes;
+UPDATE mapping.platform_l3_link SET mapping_status = mapping_status;
+INSERT INTO audit.audit_event (actor, action, entity, entity_id)
+VALUES ('grant-check', 'GRANT_SMOKE', 'bootstrap', 'verify_grants_sync');
+SELECT 'PASS(G7) sync role write paths work (capref update, stale marking, audit insert)' AS probe;
+ROLLBACK;

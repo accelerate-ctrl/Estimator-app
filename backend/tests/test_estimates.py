@@ -1,0 +1,135 @@
+"""Estimate lifecycle: snapshots on add, frozen attribution, identical reopen,
+revisions that supersede, the override rule, events, and the training view."""
+from conftest import TESTER, grant, make_estimate
+
+
+def test_create_estimate_creates_revision_1(client, writer):
+    body = client.post(
+        "/api/estimates", headers=TESTER, json={"estimate_name": "Acme rollout", "client_name": "Acme"}
+    ).json()
+    assert body["status"] == "DRAFT"
+    (rev,) = body["revisions"]
+    assert rev["revision_no"] == 1
+    assert rev["rule_version"] == "v1-hours-only"
+    assert rev["capability_release_id"] == 1
+
+
+def test_create_estimate_requires_writer_role(client):
+    r = client.post("/api/estimates", headers=TESTER, json={"estimate_name": "x"})
+    assert r.status_code == 403
+
+
+def test_add_line_snapshots_and_freezes_attribution(client, conn, writer, approved):
+    _, rev = make_estimate(client)
+    line = client.post(
+        f"/api/revisions/{rev}/lines", headers=TESTER,
+        json={"si_id": "SI-DC-037", "selected_complexity": 2, "quantity": 3},
+    ).json()
+    assert line["snap_template_name"] == "Identity Resolution Ruleset - Accounts & Households"
+    assert [line["snap_level_1_hours"], line["snap_level_2_hours"], line["snap_level_3_hours"]] == [8, 16, 40]
+    assert line["snap_assumptions"] is None  # the blank stays blank in the snapshot
+
+    got = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
+    (line_out,) = got["lines"]
+    caps = line_out["capability_attribution"]
+    assert [(c["sub_cap_id"], c["l1_key"], c["l3_id"]) for c in caps] == [("P4C1.4.2", "P4C1.4", "L3-SF-DATA-CLOUD")]
+    assert caps[0]["l1_name"] == "Master & Reference Data Management"
+    offs = line_out["offering_attribution"]
+    assert len(offs) == 7 and offs[0]["offering_id"] == "OFF-AGENTIC-WORKFORCE" and offs[0]["is_primary"]
+
+
+def test_line_added_without_approval_freezes_empty_attribution(client, writer):
+    _, rev = make_estimate(client)
+    line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"}).json()
+    got = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
+    assert got["lines"][0]["capability_attribution"] == []  # nothing approved, nothing attributed
+    assert line["snap_source_row_hash"]
+
+
+def test_reopen_is_identical_after_gsim_change(client, conn, writer):
+    _, rev = make_estimate(client)
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 3})
+    conn.execute(
+        "UPDATE gsim.scope_item SET description = 'CHANGED UNDERNEATH', level_2_hours = 17 WHERE si_id = 'SI-DC-037'"
+    )
+    got = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
+    (line,) = got["lines"]
+    assert line["snap_description"].startswith("Create Account-based")  # not re-read from gsim
+    assert line["snap_level_2_hours"] == 16
+    run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    assert run["scope_hours"] == 48  # 16 x 3 from the snapshot, not 17
+
+
+def test_override_without_reason_is_refused_naming_the_rule(client, writer):
+    _, rev = make_estimate(client)
+    line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"}).json()
+    r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"adjusted_hours": 99})
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "OVERRIDE_NEEDS_REASON"
+    assert "reason" in r.json()["detail"]["rule"].lower()
+    ok = client.patch(
+        f"/api/lines/{line['line_id']}", headers=TESTER,
+        json={"adjusted_hours": 99, "adjustment_reason": "client capped the effort"},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["adjusted_hours"] == 99
+
+
+def test_new_revision_supersedes_and_carries_snapshots(client, writer):
+    est, rev1 = make_estimate(client)
+    client.post(f"/api/revisions/{rev1}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 2})
+    rev2 = client.post(f"/api/estimates/{est}/revisions", headers=TESTER).json()
+    assert rev2["revision_no"] == 2
+    assert len(rev2["lines"]) == 1
+    assert rev2["lines"][0]["snap_level_2_hours"] == 16
+    statuses = {r["revision_no"]: r["status"] for r in client.get(f"/api/estimates/{est}", headers=TESTER).json()["revisions"]}
+    assert statuses == {1: "SUPERSEDED", 2: "DRAFT"}
+    r = client.post(f"/api/revisions/{rev1}/lines", headers=TESTER, json={"si_id": "SI-DC-038"})
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "REVISION_IMMUTABLE"
+
+
+def test_submit_approve_flow_and_roles(client, conn, writer, approver):
+    est, rev = make_estimate(client)
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"})
+    assert client.post(f"/api/revisions/{rev}/approve", headers=TESTER).status_code == 403  # owner is no approver
+    assert client.post(f"/api/revisions/{rev}/submit", headers=TESTER).json()["status"] == "SUBMITTED"
+    approved_body = client.post(f"/api/revisions/{rev}/approve", headers=approver).json()
+    assert approved_body["status"] == "APPROVED"
+    r = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-038"})
+    assert r.status_code == 409  # approved revision is immutable
+
+
+def test_estimates_are_owner_scoped(client, conn, writer):
+    est, _ = make_estimate(client)
+    grant(conn, "other@zennify.com", "ESTIMATOR")
+    other = {"X-Dev-User": "other@zennify.com"}
+    assert client.get(f"/api/estimates/{est}", headers=other).status_code == 403
+    assert client.get("/api/estimates", headers=other).json()["estimates"] == []
+    assert client.get("/api/estimates", headers=other, params={"scope": "all"}).status_code == 403
+
+
+def test_every_change_appends_an_insight_event(client, conn, writer):
+    est, rev = make_estimate(client)
+    line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"}).json()
+    client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"selected_complexity": 3, "quantity": 2})
+    client.delete(f"/api/lines/{line['line_id']}", headers=TESTER)
+    types = [r["event_type"] for r in conn.execute(
+        "SELECT event_type FROM insight.estimate_event WHERE estimate_id = %s ORDER BY event_id", (est,)
+    ).fetchall()]
+    assert types == ["ESTIMATE_CREATED", "REVISION_CREATED", "LINE_ADDED",
+                     "LINE_TIER_CHANGED", "LINE_QTY_CHANGED", "LINE_REMOVED"]
+
+
+def test_one_saved_line_is_one_training_row(client, conn, writer):
+    est, rev = make_estimate(client)
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER,
+                json={"si_id": "SI-DC-037", "selected_complexity": 2, "quantity": 3})
+    rows = conn.execute(
+        "SELECT * FROM insight.v_training_line WHERE estimate_id = %s", (est,)
+    ).fetchall()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["resolved_hours"] == row["snap_level_2_hours"] * 3
+    assert row["owner_hash"] != "tester@zennify.com" and len(row["owner_hash"]) == 64
+    assert "client_name" not in row and "owner_user_id" not in row
