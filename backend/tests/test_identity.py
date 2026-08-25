@@ -1,0 +1,61 @@
+"""Flow F01: identity from the proxy headers, user upsert, role enforcement."""
+from conftest import TESTER, grant
+
+
+def test_request_without_identity_is_rejected(client):
+    r = client.get("/api/scope-items")
+    assert r.status_code == 401
+    assert r.json()["detail"]["code"] == "NOT_AUTHENTICATED"
+
+
+def test_non_zennify_account_is_rejected(client):
+    r = client.get("/api/me", headers={"X-Dev-User": "intruder@gmail.com"})
+    assert r.status_code == 403
+    assert r.json()["detail"]["code"] == "EMAIL_NOT_ZENNIFY"
+
+
+def test_iap_prefixed_header_is_accepted(client, conn):
+    r = client.get("/api/me", headers={"X-Goog-Authenticated-User-Email": "accounts.google.com:iap-user@zennify.com"})
+    assert r.status_code == 200
+    assert r.json()["email"] == "iap-user@zennify.com"
+
+
+def test_sign_in_upserts_the_user_record(client, conn):
+    assert client.get("/api/me", headers=TESTER).status_code == 200
+    row = conn.execute("SELECT email, is_active FROM auth.app_user WHERE user_id='tester@zennify.com'").fetchone()
+    assert row == {"email": "tester@zennify.com", "is_active": True}
+
+
+def test_roles_are_read_from_user_role(client, conn):
+    grant(conn, "steward@zennify.com", "GSIM_STEWARD")
+    r = client.get("/api/me", headers={"X-Dev-User": "steward@zennify.com"})
+    assert r.json()["roles"] == ["GSIM_STEWARD"]
+
+
+def test_inactive_user_is_rejected(client, conn):
+    conn.execute("INSERT INTO auth.app_user (user_id, email, is_active) VALUES ('gone@zennify.com','gone@zennify.com',false)")
+    r = client.get("/api/me", headers={"X-Dev-User": "gone@zennify.com"})
+    assert r.status_code == 403
+    assert r.json()["detail"]["code"] == "USER_INACTIVE"
+
+
+def test_auth_fails_closed_without_explicit_local_env(monkeypatch):
+    from app import config
+
+    monkeypatch.delenv("ESTIMATOR_AUTH_MODE", raising=False)
+    monkeypatch.delenv("ESTIMATOR_ENV", raising=False)
+    assert config.auth_mode() == "iap"
+
+
+def test_stub_headers_are_refused_in_iap_mode(client, monkeypatch):
+    monkeypatch.setenv("ESTIMATOR_AUTH_MODE", "iap")
+    r = client.get("/api/me", headers=TESTER)
+    assert r.status_code == 401  # no verified proxy assertion, no identity
+
+
+def test_data_quality_needs_steward_role(client, conn):
+    assert client.get("/api/data-quality", headers=TESTER).status_code == 403
+    grant(conn, "steward@zennify.com", "GSIM_STEWARD")
+    r = client.get("/api/data-quality", headers={"X-Dev-User": "steward@zennify.com"})
+    assert r.status_code == 200
+    assert r.json()["v_blank_estimating_factor"]["count"] == 13

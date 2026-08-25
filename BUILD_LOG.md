@@ -40,7 +40,34 @@ Every phase gate is recorded here before the next phase begins (CLAUDE.md: defin
 
 Five findings, all fixed and re-verified: (1) `psql | tee` masked psql's exit code — Makefile now runs bash with `pipefail`, and `check_validation.py` additionally rejects any `ERROR:` line (negative test: validation against an unseeded database exits non-zero); (2) an inherited `DATABASE_URL` could redirect the python steps away from the pipeline's database — the Makefile blanks it; (3) the schema-of-record byte-identity guard in `migrate.py` fired only when `0001_schema.sql` sorted first — it now fires unconditionally and aborts if the file is missing; (4) CI ran twice per PR commit — push trigger narrowed to `main`; (5) the grant smoke test had no positive probes — it now proves the permitted write paths for both the app role (audit insert, event insert, estimate insert, mapping/gsim update: G5) and the sync role (capref update, STALE marking, audit insert: G6–G7). Final gate re-run after all fixes: **PASSED**.
 
-### Full validation.sql output
+---
+
+## Phase 1 — Backend foundation
+
+**Date:** 2026-08-25 · **Environment:** Python 3.12.3 venv · FastAPI · psycopg 3 (pool) · PostgreSQL 16.13 (seeded via `make db-gate`)
+
+### What was built
+
+- `backend/app`: FastAPI service. `identity.py` reads the Identity-Aware Proxy assertion headers (`X-Goog-Authenticated-User-Email`/`-Id`), with the local stub accepting the same headers plus `X-Dev-User` — the identity contract is identical, no mock sign-in. Every request upserts `auth.app_user` and reads `auth.user_role` (flow F01); non-zennify.com accounts and inactive users are refused with named errors.
+- Read endpoints (13 OpenAPI paths): `/api/me`, `/api/reference/release`, `/api/scope-items` (one rail at a time — platform/group, L1/L2, offering — plus search over template, description, guidance, questions), `/api/scope-items/platforms` (rail tree with distinct counts), `/api/scope-items/{id}` (+`/capabilities` with L3 justification, L4 evidence and basis; +`/offerings` in display order), `/api/capabilities/l1` (+L2 drilldown, +items per L2), `/api/offerings` (+items per offering), `/api/data-quality` (role-gated: GSIM Steward, Administrator).
+- Item sets come from the three database filter functions; counts are distinct identifiers computed in SQL over the same views the functions read (TRD-API-005). The interface computes nothing.
+- `errors.py`: the database-rule → named-error translation layer (constraint names + trigger message patterns), wired as a global psycopg exception handler (TRD-API-004).
+- Connection pool per app instance (lifespan-owned); request-scoped transactions.
+
+### Gate result: PASSED — 23 contract tests green against the seeded database
+
+- Identity: request without identity → 401; non-zennify account → 403 `EMAIL_NOT_ZENNIFY`; IAP-prefixed header accepted; sign-in upserts the user record; roles read from `auth.user_role`; inactive user refused; data quality requires the steward role.
+- With every proposed bridge approved in the test transaction (rolled back, as in validation.sql): the union of the capability endpoints' item sets across all 136 L1 keys is **375**; the union across all 13 offerings is **342** through **1,188** item-offering pairs — exactly what validation.sql predicts; every per-node count equals its distinct id set (database-computed).
+- `SI-DC-037` returns the identical trace via all three rails; its trace panel shows L2 `P4C1.4.2` → L1 `P4C1.4` "Master & Reference Data Management" with **L3 justification** `L3-SF-DATA-CLOUD` and the **L4 evidence** feature, basis GROUP_INHERITED; its 7 offerings arrive in display order with the first marked primary.
+- Before approval the capability rail is empty and `SI-DC-037` shows linkage status PROPOSED; Change Management items show NO_CAPABILITY_LINK once classified.
+- Live-server smoke test (uvicorn): identity, platform rail and OpenAPI (13 paths) verified over HTTP.
+- CI extended: the contract tests now run after the database gate on every PR.
+
+### Code review of the phase (independent pass + fixes, tests re-run after)
+
+Six findings, all fixed: (1) auth failed open — an unset `ESTIMATOR_ENV` now defaults to production, so the identity stub exists only when the environment is explicitly local (test added); (2) plain IAP headers are spoofable — iap mode now verifies the signed `x-goog-iap-jwt-assertion` against Google's IAP public keys and the configured audience, and refuses stub headers (test added); (3) identity was keyed inconsistently (IAP subject vs e-mail) — now keyed on the lowercased e-mail, the workspace invariant the database itself enforces; (4) search treated `%`/`_`/`\` as LIKE wildcards — metacharacters are escaped, verified against the two source rows that contain a literal `%` (test added); (5) an unseeded database crashed the release endpoint with a raw 500 — it now uses the guarded release lookup; (6) the app never assumed the restricted database role, leaving the Phase 0 grant boundary inert — every pooled connection now runs `SET ROLE estimator_app` (configurable via `ESTIMATOR_DB_ROLE`), and the contract tests run under that role too, so the capref/offref read-only and append-only rules are exercised on every test run. Final suite after all fixes: **26 passed**.
+
+### Full validation.sql output (Phase 0)
 
 ```
 Output format is aligned.

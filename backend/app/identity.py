@@ -1,0 +1,129 @@
+"""Identity from Identity-Aware Proxy, with the local development stub.
+
+Production (auth_mode "iap"): the signed x-goog-iap-jwt-assertion header is
+verified against Google's IAP public keys and the configured audience — the
+plain X-Goog-* headers are spoofable by anything that reaches the service
+without passing through the proxy, so they are never trusted on their own
+(TRD-SEC-001/002). Local (auth_mode "stub", only when ESTIMATOR_ENV=local):
+the same identity headers are accepted unverified, plus X-Dev-User as a
+shorthand — the identity contract is identical, there is no mock sign-in.
+
+Identity is keyed on the e-mail address (lowercased): it is the workspace
+invariant, auth.app_user enforces its uniqueness and the @zennify.com domain,
+and a single key rules out the same person arriving under two identities.
+Every request upserts the user record and reads its roles (flow F01); role
+assignment itself is an Administrator action.
+"""
+from dataclasses import dataclass, field
+
+from fastapi import Depends, HTTPException, Request
+
+from . import config
+from .db import get_db
+
+IAP_JWT_HEADER = "x-goog-iap-jwt-assertion"
+IAP_EMAIL_HEADER = "x-goog-authenticated-user-email"
+DEV_HEADER = "x-dev-user"
+IAP_CERTS_URL = "https://www.gstatic.com/iap/verify/public_key"
+
+_NOT_AUTHENTICATED = HTTPException(
+    status_code=401,
+    detail={"code": "NOT_AUTHENTICATED", "rule": "Sign in with your Zennify Google Workspace account."},
+)
+
+
+@dataclass
+class User:
+    user_id: str
+    email: str
+    display_name: str | None = None
+    roles: set[str] = field(default_factory=set)
+
+
+def _strip_iap_prefix(value: str) -> str:
+    # IAP asserts values as "accounts.google.com:<subject>"
+    return value.split(":", 1)[1] if ":" in value else value
+
+
+def _email_from_verified_assertion(request: Request) -> str:
+    assertion = request.headers.get(IAP_JWT_HEADER)
+    if not assertion:
+        raise _NOT_AUTHENTICATED
+    audience = config.iap_audience()
+    if not audience:
+        raise HTTPException(
+            status_code=500,
+            detail={"code": "IAP_NOT_CONFIGURED", "rule": "ESTIMATOR_IAP_AUDIENCE must be set in iap auth mode."},
+        )
+    from google.auth.transport import requests as google_requests
+    from google.oauth2 import id_token
+
+    try:
+        claims = id_token.verify_token(
+            assertion, google_requests.Request(), audience=audience, certs_url=IAP_CERTS_URL
+        )
+    except Exception:
+        raise _NOT_AUTHENTICATED
+    email = claims.get("email")
+    if not email:
+        raise _NOT_AUTHENTICATED
+    return email
+
+
+def _email_from_stub_headers(request: Request) -> str:
+    email = request.headers.get(IAP_EMAIL_HEADER) or request.headers.get(DEV_HEADER)
+    if not email:
+        raise _NOT_AUTHENTICATED
+    return _strip_iap_prefix(email)
+
+
+def _asserted_email(request: Request) -> str:
+    if config.auth_mode() == "iap":
+        email = _email_from_verified_assertion(request)
+    else:
+        email = _email_from_stub_headers(request)
+    return email.strip().lower()
+
+
+def current_user(request: Request, db=Depends(get_db)) -> User:
+    email = _asserted_email(request)
+    if not email.endswith("@zennify.com"):
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "EMAIL_NOT_ZENNIFY", "rule": "This workspace is restricted to Zennify accounts."},
+        )
+    row = db.execute(
+        """
+        INSERT INTO auth.app_user (user_id, email)
+        VALUES (%(email)s, %(email)s)
+        ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email
+        RETURNING user_id, email, display_name, is_active
+        """,
+        {"email": email},
+    ).fetchone()
+    if not row["is_active"]:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "USER_INACTIVE", "rule": "This account has been deactivated."},
+        )
+    roles = {
+        r["role_code"]
+        for r in db.execute(
+            "SELECT role_code FROM auth.user_role WHERE user_id = %s", (email,)
+        ).fetchall()
+    }
+    return User(user_id=row["user_id"], email=row["email"], display_name=row["display_name"], roles=roles)
+
+
+def require_roles(*codes: str):
+    allowed = set(codes)
+
+    def check(user: User = Depends(current_user)) -> User:
+        if not (user.roles & allowed):
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "FORBIDDEN", "rule": "Your roles do not permit this action."},
+            )
+        return user
+
+    return check

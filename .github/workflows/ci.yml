@@ -49,6 +49,17 @@ jobs:
           PGPASSWORD: pg
           PGDATABASE: estimator
 
+      - name: Install backend and run contract tests against the seeded database
+        run: |
+          pip install --quiet -e "backend[test]"
+          cd backend && python -m pytest tests -q
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: pg
+          PGDATABASE: estimator
+
       - name: Upload validation output
         if: always()
         uses: actions/upload-artifact@v4
