@@ -7,3 +7,8 @@ frontend/dist/
 e2e/test-results/
 e2e/playwright-report/
 *.egg-info/
+
+# Terraform: local variable files carry the IAP OAuth secret — never committed
+*.tfvars
+.terraform/
+*.tfstate*
