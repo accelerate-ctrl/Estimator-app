@@ -16,9 +16,23 @@ them except the container image, promoted by tag.
   80, min instances 0 dev / 1 prod) behind **Identity-Aware Proxy**; ingress
   restricted to the load balancer; the app verifies the signed IAP assertion
   against `ESTIMATOR_IAP_AUDIENCE`.
+- Database connectivity: the service and jobs use **Direct VPC egress**, and
+  the container entrypoint starts the Cloud SQL Auth Proxy
+  (`CLOUDSQL_INSTANCE`, `CLOUDSQL_AUTO_IAM=1`) which serves the
+  `/cloudsql/<connection name>` socket against the private address with
+  automatic IAM database authentication. `DATABASE_URL` is unchanged from the
+  managed-socket form; nothing in the application knows the difference.
 - Cloud Run jobs + Cloud Scheduler: `catalogue-sync` (weekly, sources bucket
   mounted read-only), `insight-nightly` (nightly statistics and pattern
   changes), `dataset-snapshot` (monthly, Production only by application guard).
+- `estimator-db-gate`: the migration pipeline as an unscheduled in-VPC job.
+  On an empty database it runs migrate → roles → IAM-user grants → seed →
+  `validation.sql` → checker (the Phase 5 gate); on an initialised database it
+  verifies migrations, re-applies roles and never re-seeds. It authenticates
+  as the built-in `postgres` user, whose Terraform-generated password lives in
+  Secret Manager (`estimator-db-admin-password`). Cloud Build executes this
+  job instead of connecting to the database itself, so no database credential
+  ever enters the build.
 - Four buckets: `sources` (immutable, versioned), `sdw-uploads`, `exports`,
   `datasets`; Secret Manager (`estimator-download-secret`); Artifact Registry;
   log-based alerts for failed synchronisation runs and failed logins.
@@ -33,7 +47,8 @@ terraform apply \
   -var image=us-central1-docker.pkg.dev/<project>/estimator/estimator:<tag> \
   -var iap_client_id=<oauth client id> \
   -var iap_client_secret=<oauth client secret> \
-  -var 'iap_members=["group:estimator-users@zennify.com"]'
+  -var 'iap_members=["group:estimator-users@zennify.com"]' \
+  -var domain=<hostname, e.g. estimator-dev.zennify.com>
 ```
 
 Prerequisites done once per project by an organisation admin: the project
@@ -41,22 +56,55 @@ itself, a Terraform state bucket, and the OAuth consent screen + client for
 IAP (created in the console; IAP for Cloud Run is then enabled on the load
 balancer fronting the service).
 
+### First deployment order
+
+The Cloud Run resources reference `var.image`, which must exist before the
+full apply, and the image lives in the Artifact Registry this stack creates —
+so the first deployment is staged:
+
+1. `terraform apply -target=module.estimator.google_artifact_registry_repository.images`
+   (creates the enabled APIs and the registry only).
+2. `gcloud builds submit --tag us-central1-docker.pkg.dev/<project>/estimator/estimator:<tag> .`
+   (build + push only; the full `cloudbuild.yaml` needs the gate job, which
+   does not exist yet).
+3. Full `terraform apply` with `-var image=...:<tag>` — Cloud SQL takes
+   10–15 minutes; the service deploys but stays unhealthy until the gate runs
+   and `ESTIMATOR_IAP_AUDIENCE` is set (it fails closed by design).
+4. `gcloud run jobs execute estimator-db-gate --region us-central1 --wait` —
+   the migration pipeline (next section); its `validation.sql` output in the
+   job's logs is **the Phase 5 gate**, recorded in BUILD_LOG.md.
+5. `gcloud run services update estimator --region us-central1 --update-env-vars=ESTIMATOR_IAP_AUDIENCE=$(terraform output -raw iap_audience)`
+6. Point the DNS A record for `var.domain` at `terraform output load_balancer_ip`;
+   the managed certificate provisions once the record resolves (up to ~1 h).
+
+Subsequent deployments are a single `gcloud builds submit --config
+cloudbuild.yaml` from a tagged commit: build → push → gate job → deploy.
+The Cloud Build service account needs `roles/run.admin` (update and execute
+the gate job, deploy the service) and `roles/iam.serviceAccountUser` on the
+two runtime service accounts.
+
 ## Database roles and the pipeline
 
 The Cloud SQL instance authenticates the two service accounts as IAM database
-users. After `terraform apply`, run the migration pipeline once against the
-instance (Cloud Build step `migrate-seed-validate`, or locally through the
-Cloud SQL Auth Proxy):
+users; the runtime containers reach the private-IP instance through Direct
+VPC egress and the entrypoint's Cloud SQL Auth Proxy (automatic IAM
+authentication — no password exists for the runtime identities). Migrations
+and seeds are applied only by the `estimator-db-gate` job (TRD-OPS-004),
+which connects as the built-in `postgres` user (password in Secret Manager)
+and runs, on an empty database:
 
 1. `python db/migrate.py` — the schema of record, byte-identical.
-2. `psql -f db/bootstrap/roles.sql` — in-database roles and grants; then grant
-   the IAM users their roles:
-   `GRANT estimator_app TO "estimator-api@<project>.iam";`
-   `GRANT estimator_sync TO "estimator-jobs@<project>.iam";`
+2. `psql -f db/bootstrap/roles.sql` — in-database roles and grants — then
+   `GRANT estimator_app TO "estimator-api@<project>.iam"` and
+   `GRANT estimator_sync TO "estimator-jobs@<project>.iam"`.
 3. `python seed/verify_sources.py && python seed/extract_prototype_data.py && python seed/load_backend.py`
-4. `psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql` — **the Phase 5
-   gate: the full pass list against the environment's instance**, recorded in
-   BUILD_LOG.md.
+4. `psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql` piped through
+   `db/check_validation.py` — **the Phase 5 gate: the full pass list against
+   the environment's instance**, recorded in BUILD_LOG.md.
+
+On an already-initialised database the job verifies the migration ledger,
+re-applies roles and grants, and never re-seeds or re-runs the fresh-database
+metrics.
 
 ## Operations
 

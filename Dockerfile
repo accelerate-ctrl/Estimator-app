@@ -12,9 +12,16 @@ RUN npm run build
 FROM python:3.12-slim AS runtime
 WORKDIR /srv
 ENV PYTHONUNBUFFERED=1
-# psql: the Cloud Build gate step (roles.sql + validation.sql) runs in this image
+# psql: the db-gate job (roles.sql + validation.sql) runs in this image
 RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client \
     && rm -rf /var/lib/apt/lists/*
+# Cloud SQL Auth Proxy: the entrypoint starts it when CLOUDSQL_INSTANCE is set,
+# serving the /cloudsql/<connection name> unix socket against the private-IP
+# instance (TRD-SEC-003) with automatic IAM database authentication
+ARG CLOUD_SQL_PROXY_VERSION=2.16.0
+ADD https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v${CLOUD_SQL_PROXY_VERSION}/cloud-sql-proxy.linux.amd64 /usr/local/bin/cloud-sql-proxy
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/cloud-sql-proxy /usr/local/bin/entrypoint.sh
 COPY backend/pyproject.toml backend/
 COPY backend/app backend/app
 RUN pip install --no-cache-dir ./backend psycopg2-binary
@@ -28,4 +35,5 @@ COPY handoff/discovery/prototype_witness_unresolved.json handoff/discovery/proto
 
 ENV PORT=8080
 EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["sh", "-c", "uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port ${PORT}"]

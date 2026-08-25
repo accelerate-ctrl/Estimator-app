@@ -6,6 +6,7 @@
 terraform {
   required_providers {
     google = { source = "hashicorp/google", version = "~> 6.0" }
+    random = { source = "hashicorp/random", version = "~> 3.6" }
   }
 }
 
@@ -151,6 +152,41 @@ resource "google_project_iam_member" "jobs_sql" {
   member  = "serviceAccount:${google_service_account.jobs.email}"
 }
 
+# the migration/seed identity: the built-in postgres user, used only by the
+# db-gate job (document 01 §13.3 — "the migration/seed role is the connection
+# owner"); its password lives in Secret Manager and is never an app credential
+resource "random_password" "postgres" {
+  length  = 32
+  special = false
+}
+
+resource "google_sql_user" "postgres" {
+  project  = var.project_id
+  instance = google_sql_database_instance.estimator.name
+  name     = "postgres"
+  password = random_password.postgres.result
+}
+
+resource "google_secret_manager_secret" "db_admin_password" {
+  project   = var.project_id
+  secret_id = "estimator-db-admin-password"
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret_version" "db_admin_password" {
+  secret      = google_secret_manager_secret.db_admin_password.id
+  secret_data = random_password.postgres.result
+}
+
+resource "google_secret_manager_secret_iam_member" "gate_db_admin_password" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.db_admin_password.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.jobs.email}"
+}
+
 # ---------------- the three buckets (sources, uploads, exports) + datasets ----------------
 
 resource "google_storage_bucket" "buckets" {
@@ -224,6 +260,18 @@ resource "google_cloud_run_v2_service" "api" {
       max_instance_count = 4
     }
     max_instance_request_concurrency = 80
+
+    # the instance has no public IP (TRD-SEC-003): the entrypoint's Cloud SQL
+    # Auth Proxy (CLOUDSQL_INSTANCE, automatic IAM authentication) serves the
+    # /cloudsql socket and reaches the private address through this VPC egress
+    vpc_access {
+      network_interfaces {
+        network    = google_compute_network.vpc.name
+        subnetwork = google_compute_network.vpc.name # auto-mode subnets carry the network's name
+      }
+      egress = "PRIVATE_RANGES_ONLY"
+    }
+
     containers {
       image = var.image
       env {
@@ -239,6 +287,14 @@ resource "google_cloud_run_v2_service" "api" {
         value = "host=/cloudsql/${google_sql_database_instance.estimator.connection_name} dbname=estimator user=${google_sql_user.api.name} sslmode=disable"
       }
       env {
+        name  = "CLOUDSQL_INSTANCE"
+        value = google_sql_database_instance.estimator.connection_name
+      }
+      env {
+        name  = "CLOUDSQL_AUTO_IAM"
+        value = "1"
+      }
+      env {
         name = "ESTIMATOR_DOWNLOAD_SECRET"
         value_source {
           secret_key_ref {
@@ -246,16 +302,6 @@ resource "google_cloud_run_v2_service" "api" {
             version = "latest"
           }
         }
-      }
-      volume_mounts {
-        name       = "cloudsql"
-        mount_path = "/cloudsql"
-      }
-    }
-    volumes {
-      name = "cloudsql"
-      cloud_sql_instance {
-        instances = [google_sql_database_instance.estimator.connection_name]
       }
     }
   }
@@ -353,9 +399,18 @@ resource "google_cloud_run_v2_job" "jobs" {
   template {
     template {
       service_account = google_service_account.jobs.email
+      vpc_access {
+        network_interfaces {
+          network    = google_compute_network.vpc.name
+          subnetwork = google_compute_network.vpc.name
+        }
+        egress = "PRIVATE_RANGES_ONLY"
+      }
       containers {
-        image   = var.image
-        command = each.value
+        image = var.image
+        # args, not command: the image entrypoint must run first — it starts
+        # the Cloud SQL Auth Proxy that serves the private-IP instance's socket
+        args = each.value
         env {
           name  = "ESTIMATOR_ENV"
           value = var.environment
@@ -365,12 +420,16 @@ resource "google_cloud_run_v2_job" "jobs" {
           value = "host=/cloudsql/${google_sql_database_instance.estimator.connection_name} dbname=estimator user=${google_sql_user.jobs.name} sslmode=disable"
         }
         env {
+          name  = "CLOUDSQL_INSTANCE"
+          value = google_sql_database_instance.estimator.connection_name
+        }
+        env {
+          name  = "CLOUDSQL_AUTO_IAM"
+          value = "1"
+        }
+        env {
           name  = "ESTIMATOR_STORAGE_DIR"
           value = "/gcs/storage"
-        }
-        volume_mounts {
-          name       = "cloudsql"
-          mount_path = "/cloudsql"
         }
         volume_mounts {
           name       = "sources"
@@ -379,12 +438,6 @@ resource "google_cloud_run_v2_job" "jobs" {
         volume_mounts {
           name       = "datasets"
           mount_path = "/gcs/storage/datasets"
-        }
-      }
-      volumes {
-        name = "cloudsql"
-        cloud_sql_instance {
-          instances = [google_sql_database_instance.estimator.connection_name]
         }
       }
       volumes {
@@ -399,6 +452,90 @@ resource "google_cloud_run_v2_job" "jobs" {
         gcs {
           bucket    = google_storage_bucket.buckets["datasets"].name
           read_only = false
+        }
+      }
+    }
+  }
+}
+
+# the migration pipeline as an in-VPC job (TRD-OPS-004): Cloud Build cannot
+# reach the private-IP instance from its default pool, so the gate step
+# executes this job instead. On an empty database it runs the whole pipeline —
+# migrate, roles, IAM-user grants, seed, validation.sql, checker (the Phase 5
+# gate, TRD-TST-007); on an initialised database it verifies migrations and
+# re-applies roles, and never re-seeds. It authenticates as the built-in
+# postgres user (the migration/seed identity, document 01 §13.3 step 7).
+resource "google_cloud_run_v2_job" "db_gate" {
+  project  = var.project_id
+  location = var.region
+  name     = "estimator-db-gate"
+
+  template {
+    template {
+      service_account = google_service_account.jobs.email
+      timeout         = "1800s"
+      max_retries     = 0
+      vpc_access {
+        network_interfaces {
+          network    = google_compute_network.vpc.name
+          subnetwork = google_compute_network.vpc.name
+        }
+        egress = "PRIVATE_RANGES_ONLY"
+      }
+      containers {
+        image = var.image
+        # sh has no pipefail: a psql failure inside the tee pipe surfaces via
+        # check_validation.py, which rejects any truncated or ERROR: output
+        args = ["sh", "-c", <<-EOT
+          set -e
+          python db/migrate.py
+          psql -v ON_ERROR_STOP=1 -f db/bootstrap/roles.sql
+          psql -v ON_ERROR_STOP=1 \
+            -c 'GRANT estimator_app TO "${google_sql_user.api.name}"' \
+            -c 'GRANT estimator_sync TO "${google_sql_user.jobs.name}"'
+          if [ "$(psql -tAc 'SELECT count(*) FROM gsim.scope_item')" = "387" ]; then
+            echo "GSIM already seeded; migrations verified, roles re-applied, gate complete"
+          else
+            python seed/verify_sources.py
+            python seed/extract_prototype_data.py
+            python seed/load_backend.py
+            psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql | tee /tmp/validation.txt
+            python db/check_validation.py /tmp/validation.txt
+          fi
+        EOT
+        ]
+        resources {
+          limits = {
+            cpu    = "1"
+            memory = "2Gi"
+          }
+        }
+        env {
+          name  = "PGHOST"
+          value = "/cloudsql/${google_sql_database_instance.estimator.connection_name}"
+        }
+        env {
+          name  = "PGDATABASE"
+          value = "estimator"
+        }
+        env {
+          name  = "PGUSER"
+          value = "postgres"
+        }
+        env {
+          name = "PGPASSWORD"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.db_admin_password.secret_id
+              version = "latest"
+            }
+          }
+        }
+        # no CLOUDSQL_AUTO_IAM: this job authenticates with the postgres
+        # password, so the proxy must pass the credential through untouched
+        env {
+          name  = "CLOUDSQL_INSTANCE"
+          value = google_sql_database_instance.estimator.connection_name
         }
       }
     }

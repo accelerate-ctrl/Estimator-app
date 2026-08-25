@@ -32,14 +32,19 @@ mismatch, a missing source file, or any failed validation check.
 
 ## 2. Deployment (Development → Staging → Production)
 
-1. Provision the environment once: `infra/README.md` (Terraform per project).
+1. Provision the environment once: `infra/README.md` (Terraform per project;
+   the **first** deployment is staged — registry first, image, full apply,
+   gate job, IAP audience, DNS — see "First deployment order" there).
 2. Tag a commit. Cloud Build (`cloudbuild.yaml`) builds the image, pushes it
-   to Artifact Registry, runs **migrate → roles → seed → validation.sql**
-   against the environment's database (the deploy stops if any check fails),
-   and deploys the Cloud Run service. Promotion to Staging/Production reuses
-   the same image tag; only the target project changes.
-3. Record the environment's validation.sql output in BUILD_LOG.md — that is
-   the Phase 5 gate for that environment.
+   to Artifact Registry, executes the in-VPC `estimator-db-gate` job —
+   **migrate → roles → seed → validation.sql** against the environment's
+   database (the deploy stops if the job fails; on an already-initialised
+   database it verifies migrations and does not re-seed) — and deploys the
+   Cloud Run service. Promotion to Staging/Production reuses the same image
+   tag; only the target project changes.
+3. Record the environment's validation.sql output (in the gate job's logs:
+   `gcloud logging read 'resource.labels.job_name="estimator-db-gate"'`) in
+   BUILD_LOG.md — that is the Phase 5 gate for that environment.
 
 Rollback: redeploy the previous image tag (`gcloud run services
 update-traffic` / `gcloud run deploy --image ...:<previous tag>`); the

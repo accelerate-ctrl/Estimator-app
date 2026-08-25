@@ -168,6 +168,37 @@ Six findings, all fixed: (1) the SPA fallback allowed path traversal outside the
 
 The Phase 5 gate — `validation.sql` passing against the **Development Cloud SQL instance** after the migration and seed pipeline runs there — executes at first deployment (`cloudbuild.yaml` step `migrate-seed-validate` runs and enforces it; `infra/README.md` §Database records the procedure). It cannot run from this environment, which has no Google Cloud project; every fidelity assertion it makes has passed here on PostgreSQL 16 on every push. When the Development environment is provisioned, record its validation output in this log to close the gate.
 
+### Amendment (2026-08-25, post-merge): private-IP database connectivity
+
+Preparing the first real deployment surfaced a connectivity gap in the merged
+Phase 5 infrastructure: the instance is private-IP only (TRD-SEC-003), but the
+Cloud Run service and jobs had no VPC egress and no mechanism for IAM
+database-authentication tokens, and the Cloud Build `migrate-seed-validate`
+step cannot reach a private-IP instance from the default build pool at all.
+Resolved without touching application code or DDL:
+
+- `docker/entrypoint.sh` + `Dockerfile`: the container entrypoint starts the
+  Cloud SQL Auth Proxy (v2.16.0, pinned) when `CLOUDSQL_INSTANCE` is set,
+  serving the same `/cloudsql/<connection name>` socket `DATABASE_URL` always
+  pointed at, with `--auto-iam-authn` when `CLOUDSQL_AUTO_IAM=1`. Local and
+  CI runs are untouched (variable unset → direct exec; verified).
+- `infra/modules/estimator`: Direct VPC egress on the service and all jobs;
+  managed Cloud SQL volumes replaced by the entrypoint proxy; jobs invoke
+  their module entry points via `args` so the entrypoint still runs; new
+  unscheduled `estimator-db-gate` job runs the migration pipeline in-VPC as
+  the built-in `postgres` user (Terraform-generated password in Secret
+  Manager, `estimator-db-admin-password`), including the IAM-user role grants
+  that were previously a manual step; on an initialised database it verifies
+  migrations and re-applies roles, never re-seeds.
+- `cloudbuild.yaml`: the gate step now updates and executes `estimator-db-gate`
+  (`--wait`; a failed execution still stops the build before deploy —
+  TRD-TST-007). The `_DATABASE_URL` substitution is gone: no database
+  credential enters the build.
+
+Validation here: all `.tf` files parse; `cloudbuild.yaml` parses; entrypoint
+passthrough and failure branches exercised. The image build and the gate run
+themselves are validated by Cloud Build at the first deployment, as before.
+
 ---
 
 ## Readiness statement (version 1)

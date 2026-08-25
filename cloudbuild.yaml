@@ -6,6 +6,8 @@ substitutions:
   _REGION: us-central1
   _REPO: estimator
   _IAP_AUDIENCE: "" # terraform output iap_audience for the target environment
+# no database credential enters the build: the db-gate job holds its own
+# connection (Secret Manager) and runs inside the VPC
 
 steps:
   - id: build
@@ -20,23 +22,26 @@ steps:
     name: gcr.io/cloud-builders/docker
     args: [push, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/estimator:$TAG_NAME"]
 
-  # migrations and seeds are applied only through the pipeline (TRD-OPS-004);
-  # validation.sql must pass before the interface is connected (TRD-TST-007)
-  - id: migrate-seed-validate
-    name: ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/estimator:$TAG_NAME
-    entrypoint: sh
+  # migrations and seeds are applied only through the pipeline (TRD-OPS-004):
+  # the estimator-db-gate Cloud Run job (Terraform) runs migrate → roles →
+  # seed → validation.sql inside the VPC, the only place that can reach the
+  # private-IP instance; validation.sql must pass before the interface is
+  # connected (TRD-TST-007) — a failed execution stops this build here
+  - id: update-db-gate
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
     args:
-      - -c
-      - |
-        python db/migrate.py &&
-        psql "$$DATABASE_URL" -f db/bootstrap/roles.sql &&
-        python seed/verify_sources.py &&
-        python seed/extract_prototype_data.py &&
-        python seed/load_backend.py &&
-        psql "$$DATABASE_URL" -v ON_ERROR_STOP=1 -f handoff/database/validation.sql | tee /workspace/validation.txt &&
-        python db/check_validation.py /workspace/validation.txt
-    env:
-      - DATABASE_URL=$_DATABASE_URL
+      - run
+      - jobs
+      - update
+      - estimator-db-gate
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/estimator:$TAG_NAME
+      - --region=${_REGION}
+
+  - id: migrate-seed-validate
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args: [run, jobs, execute, estimator-db-gate, "--region=${_REGION}", --wait]
 
   - id: deploy
     name: gcr.io/google.com/cloudsdktool/cloud-sdk
