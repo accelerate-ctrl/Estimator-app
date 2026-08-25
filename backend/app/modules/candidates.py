@@ -15,7 +15,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from ..db import get_db
+from ..db import current_release_id, get_db
 from ..events import record_audit
 from ..identity import User, require_roles
 from .estimates import WRITERS
@@ -41,6 +41,15 @@ class PromoteBody(BaseModel):
 class ReviewBody(BaseModel):
     decision: str = Field(pattern="^(APPROVE|REJECT|RETURN)$")
     comment: str | None = None
+
+
+class GroupProposalRow(BaseModel):
+    l4_key: str
+    rationale: str | None = None
+
+
+class GroupProposalsBody(BaseModel):
+    proposals: list[GroupProposalRow] = Field(min_length=1)
 
 
 @router.post("/lines/{line_id}/promote", status_code=201)
@@ -130,6 +139,77 @@ def get_candidate(candidate_id: UUID, db=Depends(get_db), user: User = Depends(r
         (candidate_id,),
     ).fetchall()
     return {**candidate, "reviews": reviews}
+
+
+@router.get("/candidates/{candidate_id}/group-suggestions")
+def group_suggestions(candidate_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+    """Bridge suggestions for a new Group: the approved L4 rows of sibling
+    Groups under the same Platform, with the share of sibling items carrying
+    them (the group capability profile, document 01 §9.1)."""
+    candidate = db.execute(
+        "SELECT platform_name, group_name, is_new_group FROM govern.scope_item_candidate WHERE candidate_id = %s",
+        (candidate_id,),
+    ).fetchone()
+    if candidate is None:
+        raise HTTPException(status_code=404, detail={"code": "CANDIDATE_NOT_FOUND", "rule": "No such candidate."})
+    rows = db.execute(
+        """
+        SELECT g.l4_key, l4.feature_name, l4.l3_id, l4.sub_cap_id, l2.sub_cap_name,
+               count(DISTINCT g.group_name) AS sibling_groups_using,
+               count(DISTINCT s.si_id) AS sibling_items_carrying
+          FROM mapping.group_l4_link g
+          JOIN capref.capability_release r ON r.release_id = g.release_id AND r.is_current
+          JOIN capref.l4_feature l4 ON l4.release_id = g.release_id AND l4.l4_key = g.l4_key
+          JOIN capref.l2_subcapability l2 ON l2.release_id = g.release_id AND l2.sub_cap_id = l4.sub_cap_id
+          LEFT JOIN gsim.scope_item s ON s.platform_name = g.platform_name AND s.group_name = g.group_name
+         WHERE g.platform_name = %(platform)s AND g.mapping_status = 'APPROVED'
+         GROUP BY g.l4_key, l4.feature_name, l4.l3_id, l4.sub_cap_id, l2.sub_cap_name
+         ORDER BY sibling_items_carrying DESC, l4.feature_name
+        """,
+        {"platform": candidate["platform_name"]},
+    ).fetchall()
+    return {"candidate_id": candidate_id, "platform_name": candidate["platform_name"],
+            "is_new_group": candidate["is_new_group"], "suggestions": rows}
+
+
+@router.post("/candidates/{candidate_id}/group-proposals", status_code=201)
+def propose_group_bridge(candidate_id: UUID, body: GroupProposalsBody,
+                         db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+    """For a new-Group candidate: the proposed Group-to-L4 rows that
+    publish_candidate() inserts as PROPOSED bridge rows (PRD-FR-032)."""
+    candidate = db.execute(
+        "SELECT is_new_group, status FROM govern.scope_item_candidate WHERE candidate_id = %s", (candidate_id,)
+    ).fetchone()
+    if candidate is None:
+        raise HTTPException(status_code=404, detail={"code": "CANDIDATE_NOT_FOUND", "rule": "No such candidate."})
+    if not candidate["is_new_group"]:
+        raise HTTPException(status_code=409, detail={
+            "code": "GROUP_NOT_NEW", "rule": "Bridge proposals are only for a candidate whose Group is new; an existing Group's bridge is reviewed in Capability Mapping Review."})
+    if candidate["status"] == "PUBLISHED":
+        raise HTTPException(status_code=409, detail={
+            "code": "CANDIDATE_PUBLISHED", "rule": "This candidate is already published."})
+    rel = current_release_id(db)
+    inserted = 0
+    for proposal in body.proposals:
+        # a re-proposal re-points an existing row at the current release
+        row = db.execute(
+            """
+            INSERT INTO govern.candidate_group_l4_proposal (candidate_id, release_id, l4_key, rationale)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (candidate_id, l4_key)
+            DO UPDATE SET release_id = EXCLUDED.release_id, rationale = EXCLUDED.rationale
+            RETURNING 1
+            """,
+            (candidate_id, rel, proposal.l4_key, proposal.rationale),
+        ).fetchone()
+        inserted += 1 if row else 0
+    record_audit(db, user.user_id, "PROPOSE_CANDIDATE_GROUP_BRIDGE", "govern.candidate_group_l4_proposal",
+                 candidate_id, {"rows": inserted})
+    proposals = db.execute(
+        "SELECT release_id, l4_key, rationale FROM govern.candidate_group_l4_proposal WHERE candidate_id = %s ORDER BY l4_key",
+        (candidate_id,),
+    ).fetchall()
+    return {"candidate_id": candidate_id, "proposals": proposals}
 
 
 @router.post("/candidates/{candidate_id}/review")

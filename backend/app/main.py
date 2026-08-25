@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from .db import create_pool
 from .errors import translate_db_error
 from .modules import (
+    audit_log,
     calculation,
     candidates,
     capabilities,
@@ -20,10 +21,13 @@ from .modules import (
     estimates,
     exports,
     imports,
+    mapping_review,
     me,
+    offering_review,
     offerings,
     reference,
     scope_items,
+    sync,
 )
 
 
@@ -44,7 +48,8 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json",
     )
     for module in (me, reference, scope_items, capabilities, offerings, data_quality,
-                   estimates, calculation, imports, exports, candidates):
+                   estimates, calculation, imports, exports, candidates,
+                   mapping_review, offering_review, sync, audit_log):
         app.include_router(module.router, prefix="/api")
 
     @app.exception_handler(psycopg.Error)

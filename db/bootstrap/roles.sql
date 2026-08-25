@@ -36,7 +36,9 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA gsim, mapping, estimate, govern, 
 -- synchronisation job role: the only writer of the reference projections
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA capref, offref TO estimator_sync;
 GRANT SELECT ON ALL TABLES IN SCHEMA gsim, mapping, estimate, dq TO estimator_sync;
-GRANT UPDATE ON mapping.platform_l3_link, mapping.group_l4_link, mapping.scope_item_feature_link TO estimator_sync;  -- STALE marking only
+GRANT INSERT, UPDATE ON mapping.platform_l3_link, mapping.group_l4_link, mapping.scope_item_feature_link TO estimator_sync;  -- carry-forward on a new release + STALE marking
+GRANT SELECT ON ALL TABLES IN SCHEMA govern TO estimator_sync;
+GRANT UPDATE, DELETE ON govern.candidate_group_l4_proposal TO estimator_sync;  -- re-point/drop pre-decision proposals on a new release
 GRANT INSERT ON audit.audit_event TO estimator_sync;
 GRANT INSERT ON insight.scope_item_usage_stats, insight.scope_item_cooccurrence,
                 insight.pattern_change, insight.dataset_snapshot TO estimator_sync;   -- nightly/monthly jobs

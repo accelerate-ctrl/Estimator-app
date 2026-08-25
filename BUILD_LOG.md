@@ -97,7 +97,35 @@ Also proven: same input ⇒ same hash (and a changed input changes it); override
 
 Six findings, all fixed with regression tests: (1) the line idempotency lookup could return a line from another owner's revision — it now refuses a line id that belongs to a different revision (`ID_TAKEN`); (2) a changed override silently inherited the reason written for a different value, and a reason-only edit was ignored — a new override value now requires its own reason and a reason-only edit works; (3) export paired the "latest" run with current lines by timestamp — it now selects the run whose **input hash matches the lines as they stand**, refusing `CALCULATION_STALE` otherwise (timestamps proved ambiguous inside one transaction); (4) import confirm could snapshot values the preview never showed — confirm now re-verifies each matched row (still published, override flag unchanged) and refuses `IMPORT_PREVIEW_STALE`; (5) approving/rejecting a revision of an archived estimate resurrected it — both now refuse `ESTIMATE_ARCHIVED`; (6) the revision-copy attribution insert relied on physical column order — rewritten with explicit column lists. Final suite: **53 passed**.
 
-### Full validation.sql output (Phase 0)
+---
+
+## Phase 3 — Governance
+
+**Date:** 2026-08-25 · **Environment:** as Phase 2, plus pandas for the synchronisation staging
+
+### What was built
+
+- **Capability Mapping Review** (`mapping_review.py`, F11): the pending queue (`dq.v_pending_review`), Platform/Group/item-link listings with the implied L2/L1/L3 per row and the structural-check state (rows locked while the Platform bridge is unapproved), propose and decide endpoints. The database triggers stay the enforcement point — violations surface as the rule's own words (`PLATFORM_BRIDGE_NOT_APPROVED`, `ITEM_LINK_WIDENS_GROUP`, …). Every decision audited.
+- **Offering Mapping Review** (`offering_review.py`, F12): derived membership with overlap and display order, include/exclude exceptions (always with a rationale), offering classifications with the domain-correct vocabulary; approvals feed the Offering rail instantly through the effective view.
+- **Candidate governance completed** (F10): new-Group candidates carry Group-to-L4 bridge proposals (inserted as PROPOSED rows by `publish_candidate()`); sibling-group suggestions (the group capability profile); the unbridged path classifies `NO_CAPABILITY_LINK` so the gap is visible.
+- **Reference Synchronisation** (`jobs/catalogue_staging.py` + `jobs/sync_catalogue.py` + `sync.py`, F13): staging parses the four Pillar files with the seed loader's exact expressions (parity is what makes re-runs no-ops); validation checks identifiers, parents, cached status cells and offering-tab drift; the impact report lists added/removed/renamed L2/L3/L4, alias and offering changes; a changed release applies **whole in one transaction** — reference rows, current-flag flip, reviewed bridge rows carried forward where their target survives (origin SYNC, decision provenance preserved) and marked STALE on the old release where it does not; nothing reviewed is ever deleted; runs and issues recorded; identical files ⇒ recorded run, zero changes; changed content under an unchanged label is refused. Runs under the synchronisation role — the app role cannot write the reference schemas.
+- **Audit screen** (`audit_log.py`): filterable log, Auditor/Administrator only.
+
+### Gate result: PASSED — 75 tests green after a fresh `make db-gate` (CI parity)
+
+- F10: candidate under a bridged Group inherits linkage (Phase 2 slice); under an unbridged Group it is classified `NO_CAPABILITY_LINK` (PRD-AC-009); new-Group proposals become PROPOSED bridge rows on publication.
+- F11: the queue lists exactly the seeded 61/191/637/27 proposals; a Group row cannot be approved before its Platform bridge (PRD-AC-004, named by the trigger); approval order platform→group makes the capability filter return the Group's items instantly; an item cannot be linked wider than its Group (PRD-AC-005); narrowing flips the item to ITEM_SUBSET while siblings stay GROUP_INHERITED; stewards propose but cannot approve; every decision audited.
+- F12: EXCLUDE removes the offering from trace and rail together; INCLUDE appears as COMMERCIAL_EXCEPTION; an approved classification clears the data-quality gap (absence is a reviewed state); rationale mandatory.
+- F13: re-running on the same files produces zero changes twice, both runs recorded; a v7.2 apply carries approved bridges (origin SYNC, reviewer preserved), marks the orphaned Identity Resolution rows STALE back into the queue, reports the L2 rename (PRD-AC-010), keeps both releases, and leaves the saved estimate line and its revision's release untouched; a validation failure applies nothing; offering sync reports the P3/P4 drift without applying.
+- F14: data quality (Phase 1) + audit screen role-gated and filterable.
+
+### Code review of the phase (independent pass + fixes, tests re-run after)
+
+Eight findings, all fixed: (1) staging hard-pinned the v7.1 filenames and label, making the new-release path unreachable in production — the four Pillar files and their common label are now discovered by glob from what is actually present; (2) candidate group-bridge proposals pinned an old release id forever — a sync now re-points unpublished proposals whose target survives and drops (with an audit record) the ones whose target vanished, and re-proposing re-points at the current release; (3) carried rows' old-release copies stayed in the review queue undecidable — they are now RETIRED (a status transition, nothing deleted; STALE rows remain for re-review), so the queue holds one actionable copy per row; (4) the offering-only sync silently dropped offering-status ERRORs — the issue vocabulary now keeps them in the offering filter; (5) four proposers had a select-then-insert race — all now use `ON CONFLICT DO NOTHING` with an idempotent re-read; (6) the unchanged-release check compared checksum *sets* — now the exact per-file map; (7) an unknown sync-run id returned an empty 200 — now 404; (8) an inline current-release query lost the seeded-database guard — replaced with the shared helper. Final suite: **75 passed** after `make bootstrap` re-applied the extended sync-role grants.
+
+---
+
+## Appendix — Full validation.sql output (Phase 0)
 
 ```
 Output format is aligned.
