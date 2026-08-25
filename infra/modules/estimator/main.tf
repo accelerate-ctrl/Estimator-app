@@ -596,9 +596,11 @@ resource "google_logging_metric" "failed_logins" {
 }
 
 resource "google_monitoring_alert_policy" "alerts" {
+  # resource.type must be an exact match (Monitoring rejects negations) and
+  # names the monitored resource each log-based metric draws from
   for_each = {
-    failed-sync   = google_logging_metric.failed_sync.name
-    failed-logins = google_logging_metric.failed_logins.name
+    failed-sync   = { metric = google_logging_metric.failed_sync.name, resource_type = "cloud_run_job" }
+    failed-logins = { metric = google_logging_metric.failed_logins.name, resource_type = "cloud_run_revision" }
   }
   project      = var.project_id
   display_name = "Estimator ${each.key}"
@@ -606,7 +608,7 @@ resource "google_monitoring_alert_policy" "alerts" {
   conditions {
     display_name = each.key
     condition_threshold {
-      filter          = "metric.type=\"logging.googleapis.com/user/${each.value}\" AND resource.type!=\"none\""
+      filter          = "metric.type=\"logging.googleapis.com/user/${each.value.metric}\" AND resource.type=\"${each.value.resource_type}\""
       comparison      = "COMPARISON_GT"
       threshold_value = 0
       duration        = "0s"
