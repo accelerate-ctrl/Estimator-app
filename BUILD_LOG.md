@@ -170,6 +170,19 @@ The Phase 5 gate — `validation.sql` passing against the **Development Cloud SQ
 
 ---
 
+## Readiness statement (version 1)
+
+Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 78-test contract suite and the 13-test acceptance suite:
+
+- **The GSIM contains only the 387 supplied Scope Items with their 13 supplied fields.** The seed is generated from the checksum-verified workbook by the reference loader; the composite key and identifiers are the workbook's; the 13/188/109/239 blanks are preserved as NULL and reported, never filled.
+- **No field value, capability relationship or offering relationship has been invented.** Reference data is the four checksum-verified Pillar files; every bridge, item link and classification seeded from the prototype's evidence is PROPOSED, and only human decisions through the review screens approve anything; offering membership derives solely from the catalogue's Offering-to-L2 mapping, with deviations only as reviewed exceptions carrying a rationale.
+- **Capability traceability runs from `SI_ID` through the Group's L4 rows to L2 and rolls up to L1, with L3 as the justification.** The three filters are the database's functions over the same derived views; the same item shows the same trace on every rail (AC-002/003), and a published candidate inherits the whole chain through its Group with no per-item mapping (AC-008, `SI-DC-058`).
+- **No filter depends on L4 names or on pillars** — asserted structurally by the acceptance tests against the catalog of filter functions and derived views on every build.
+
+Open before go-live: the Phase 5 gate (validation.sql against the Development Cloud SQL instance) closes at first deployment; the steward work named in document 01 §17 (approving the seeded bridges and classifications, filling the 13 known-blank Estimating Factors) is operational, not design.
+
+---
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
