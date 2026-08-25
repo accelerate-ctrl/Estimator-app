@@ -1,0 +1,99 @@
+{
+ "verified_on": "PostgreSQL 16.15, local rebuild from the real files, August 2026 (database/validation.sql: all checks pass)",
+ "gsim": {
+  "rows": 387,
+  "columns": 13,
+  "platforms": 10,
+  "roles": 6,
+  "groups_platform_group": 72,
+  "estimating_factor_distinct": 149,
+  "fixed_estimate_count": 184,
+  "blank_estimating_factor": 13,
+  "blank_assumptions": 188,
+  "blank_scoping_guidance": 109,
+  "blank_scoping_questions": 239,
+  "non_integer_hour_values": 3,
+  "si_id_pattern": "SI-{ABBR}-{nnn}",
+  "max_sequence_per_platform_initialises_key_counter": true,
+  "abbreviations": {
+   "Agentforce": "AGF",
+   "Change Management": "CHM",
+   "Data Cloud": "DC",
+   "Data Migration": "DMG",
+   "Experience Cloud": "EXP",
+   "Financial Services Cloud": "FSC",
+   "Marketing Cloud": "MC",
+   "Marketing Cloud Next": "MCN",
+   "MuleSoft": "MS",
+   "Salesforce Personalization": "PERS"
+  },
+  "composite_key": [
+   "Platform",
+   "Scope Item Group Name",
+   "Scope Item Template Name"
+  ],
+  "workbook_sha256": "92c906b66024d4bd764ba9d1b6b05de5d9b36e909b56ad246d362529744bf55b"
+ },
+ "catalogue_v7_1": {
+  "files": 4,
+  "l1_keys": 136,
+  "l1_names": 135,
+  "l2": 851,
+  "l2_alias_rows": 24,
+  "l2_alias_prior_ids": 17,
+  "l3": 143,
+  "l3_defined_in_multiple_files": 56,
+  "l3_name_variants": 11,
+  "l2_l3_pairs": 5358,
+  "l4_rows": 12201,
+  "l4_duplicate_triples": 2,
+  "l4_has_no_source_identifier": true,
+  "offerings": 13,
+  "offering_alias_rows": 52,
+  "offering_l2_links": 854,
+  "l2_without_offering": 393,
+  "status_columns_are_formula_driven": "read Zennify_Status (input) as authoritative; verify cached effective-status values before accepting a release"
+ },
+ "prototype_evidence_loaded_as_PROPOSED": {
+  "platform_l3_rows": 61,
+  "platforms_bridged": 8,
+  "group_l4_rows": 191,
+  "groups_bridged": 69,
+  "item_feature_rows": 637,
+  "prototype_item_links": 575,
+  "resolved_by_exact_feature_name": 532,
+  "resolved_by_l2_l3_pair": 43,
+  "no_capability_link_items": 27,
+  "prototype_scope_item_data_not_usable_as_seed": "13 blank Estimating Factors filled, 89 descriptions and 73 assumptions truncated, Scoping Guidance and Questions dropped"
+ },
+ "simulated_approval_results": {
+  "items_with_capability": 375,
+  "items_with_offering": 342,
+  "item_offering_pairs": 1188,
+  "groups_without_bridge": 3,
+  "groups_without_bridge_names": [
+   "Change Management / Change Management Assessment",
+   "Change Management / Change Management Delivery",
+   "Data Migration / Data Migration"
+  ],
+  "items_unclassified": 0,
+  "published_test_item": "SI-DC-058 (rolled back)"
+ },
+ "decisions_applied": {
+  "platform_is_L3_level": true,
+  "group_is_L4_level": true,
+  "template_is_leaf": true,
+  "pillar_and_category_are_lineage_attributes_only": true,
+  "L4_is_display_and_evidence_only": true,
+  "offering_edition_canonical": "Pillar 1 edition (P1-P3 codes); Pillar 4 codes and names stored as aliases",
+  "primary_offering": "prototype rule: highest overlap count, then offering_id; display order only, not a business decision",
+  "unlinked_items": "NO_CAPABILITY_LINK classification (Change Management, Data Migration)",
+  "engine_rates_financials": "version 2; version 1 resolves hours only",
+  "sales_play": "reserved, tables empty"
+ },
+ "prototype_defects_recorded": {
+  "DEF-01": "GSIM roles Architect and Solution Architect priced at Consultant rate (normRole)",
+  "DEF-02": "lineHours ignores Estimating Factor (tier hours x quantity always)",
+  "DEF-03": "custom items written to shared library with random SIC- keys and no review; closed by governed publication"
+ }
+}

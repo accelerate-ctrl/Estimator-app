@@ -1,0 +1,303 @@
+[
+ [
+  "SI-AGF-007",
+  "P4C2.7.4",
+  "L3-SF-PROMPT-BUILDER",
+  "Agent Actions for Agent Control Plane & Action Governance",
+  2
+ ],
+ [
+  "SI-AGF-007",
+  "P4C2.7.3",
+  "L3-SF-PROMPT-BUILDER",
+  "Agent Actions for Reasoning Engine & Chain of Thought",
+  2
+ ],
+ [
+  "SI-DC-007",
+  "P2C4.4.3",
+  "L3-SF-DC-ACT",
+  "Data Stream",
+  2
+ ],
+ [
+  "SI-FSC-001",
+  "P2C3.4.1",
+  "L3-SF-SC-CORE",
+  "Capacity Model",
+  3
+ ],
+ [
+  "SI-FSC-002",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-003",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-004",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-007",
+  "P2C3.6.1",
+  "L3-SF-SC-CORE",
+  "Capacity Model",
+  3
+ ],
+ [
+  "SI-FSC-038",
+  "P3C1.5.1",
+  "L3-SF-INDUSTRIES-COMMON",
+  "Subflow",
+  5
+ ],
+ [
+  "SI-FSC-061",
+  "P2C3.4.1",
+  "L3-SF-SC-CORE",
+  "Capacity Model",
+  3
+ ],
+ [
+  "SI-FSC-065",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-066",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-067",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-068",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-069",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-070",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-071",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-072",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-073",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-074",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-076",
+  "P2C3.4.1",
+  "L3-SF-FSC-BANK",
+  "Capacity Model",
+  2
+ ],
+ [
+  "SI-FSC-122",
+  "P1C2.8.5",
+  "L3-SF-CRMA",
+  "Apex",
+  1
+ ],
+ [
+  "SI-FSC-132",
+  "P3C3.5.1",
+  "L3-SF-SHIELD",
+  "Subflow",
+  4
+ ],
+ [
+  "SI-FSC-133",
+  "P3C3.5.1",
+  "L3-SF-SHIELD",
+  "Subflow",
+  4
+ ],
+ [
+  "SI-FSC-133",
+  "P1C2.6.1",
+  "L3-SF-SHIELD",
+  "Service Console",
+  4
+ ],
+ [
+  "SI-FSC-134",
+  "P3C3.5.1",
+  "L3-SF-SHIELD",
+  "Subflow",
+  4
+ ],
+ [
+  "SI-FSC-134",
+  "P1C2.6.1",
+  "L3-SF-SHIELD",
+  "Service Console",
+  4
+ ],
+ [
+  "SI-FSC-135",
+  "P1C2.6.1",
+  "L3-SF-SHIELD",
+  "Service Console",
+  4
+ ],
+ [
+  "SI-FSC-136",
+  "P1C2.6.1",
+  "L3-SF-SHIELD",
+  "Service Console",
+  4
+ ],
+ [
+  "SI-MC-025",
+  "P2C1.5.1",
+  "L3-SF-MC-PERS",
+  "Email Studio",
+  2
+ ],
+ [
+  "SI-MC-029",
+  "P2C1.6.5",
+  "L3-SF-MC-INTEL",
+  "Email Studio",
+  2
+ ],
+ [
+  "SI-MC-029",
+  "P2C1.6.2",
+  "L3-SF-MC-INTEL",
+  "Email Studio",
+  2
+ ],
+ [
+  "SI-MC-035",
+  "P2C1.6.5",
+  "L3-SF-MC-INTEL",
+  "Email Studio",
+  2
+ ],
+ [
+  "SI-MC-035",
+  "P2C1.6.2",
+  "L3-SF-MC-INTEL",
+  "Email Studio",
+  2
+ ],
+ [
+  "SI-MC-036",
+  "P2C1.6.5",
+  "L3-SF-MC-INTEL",
+  "Email Studio",
+  2
+ ],
+ [
+  "SI-MC-036",
+  "P2C1.6.2",
+  "L3-SF-MC-INTEL",
+  "Email Studio",
+  2
+ ],
+ [
+  "SI-MC-037",
+  "P2C1.6.5",
+  "L3-SF-MC-INTEL",
+  "Email Studio",
+  2
+ ],
+ [
+  "SI-MC-037",
+  "P2C1.6.2",
+  "L3-SF-MC-INTEL",
+  "Email Studio",
+  2
+ ],
+ [
+  "SI-MC-040",
+  "P2C1.6.5",
+  "L3-SF-MC-INTEL",
+  "Email Studio",
+  2
+ ],
+ [
+  "SI-MC-040",
+  "P2C1.6.2",
+  "L3-SF-MC-INTEL",
+  "Email Studio",
+  2
+ ],
+ [
+  "SI-MC-043",
+  "P2C4.2.7",
+  "L3-SF-MC-PERS",
+  "Email Studio",
+  2
+ ],
+ [
+  "SI-MC-048",
+  "P2C4.2.7",
+  "L3-SF-MC-PERS",
+  "Email Studio",
+  2
+ ],
+ [
+  "SI-MCN-002",
+  "P2C1.6.2",
+  "L3-SF-EINSTEIN-MKT",
+  "Email Studio",
+  2
+ ]
+]
