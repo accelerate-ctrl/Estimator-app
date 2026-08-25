@@ -307,6 +307,18 @@ resource "google_cloud_run_v2_service" "api" {
   }
 }
 
+# the IAP load balancer carries no Cloud Run identity, so the service must
+# accept unauthenticated invocation; access control is the load-balancer-only
+# ingress + IAP (TRD-SEC-001/002), and the app still verifies the signed IAP
+# assertion itself, failing closed without it
+resource "google_cloud_run_v2_service_iam_member" "lb_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.api.name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
 data "google_project" "this" {
   project_id = var.project_id
 }
