@@ -67,6 +67,36 @@ Five findings, all fixed and re-verified: (1) `psql | tee` masked psql's exit co
 
 Six findings, all fixed: (1) auth failed open — an unset `ESTIMATOR_ENV` now defaults to production, so the identity stub exists only when the environment is explicitly local (test added); (2) plain IAP headers are spoofable — iap mode now verifies the signed `x-goog-iap-jwt-assertion` against Google's IAP public keys and the configured audience, and refuses stub headers (test added); (3) identity was keyed inconsistently (IAP subject vs e-mail) — now keyed on the lowercased e-mail, the workspace invariant the database itself enforces; (4) search treated `%`/`_`/`\` as LIKE wildcards — metacharacters are escaped, verified against the two source rows that contain a literal `%` (test added); (5) an unseeded database crashed the release endpoint with a raw 500 — it now uses the guarded release lookup; (6) the app never assumed the restricted database role, leaving the Phase 0 grant boundary inert — every pooled connection now runs `SET ROLE estimator_app` (configurable via `ESTIMATOR_DB_ROLE`), and the contract tests run under that role too, so the capref/offref read-only and append-only rules are exercised on every test run. Final suite after all fixes: **26 passed**.
 
+---
+
+## Phase 2 — Estimates
+
+**Date:** 2026-08-25 · **Environment:** as Phase 1, plus openpyxl for the worksheet import and Excel export
+
+### What was built
+
+- **Estimate management** (`estimates.py`): estimates with revision 1 on create; adding a GSIM line copies all 13 source fields into `snap_*` columns and freezes capability and offering attribution **in the same transaction** from the derived views; custom lines carry user values (monotonic hours enforced); line edits (tier, quantity, deal assumptions, override with mandatory reason, story) with per-field insight events; new revision copies lines **from their snapshots** (never re-read from gsim) including attribution, supersedes the previous revision; submit/approve/reject with the approver role; archive hides, never deletes; estimates owner-scoped with approver/admin visibility.
+- **Calculation seam** (`calculation.py`): rule `v1-hours-only` resolves each line via `estimate.line_resolved_hours()` and aggregates hours by role and platform **inside the database** (no float round-trips); every run records the rule version and a sha256 of the canonical validated-input snapshot; validate reports the three warning kinds (blank Estimating Factor, custom line, override present), nothing blocks in v1; v2 columns stay NULL.
+- **Import** (`imports.py`): the prototype's parse exactly — "scope" sheet else first, "Platform" header in the first 20 rows, platform+name then name-only matching with the leading "new –" marker stripped, override flagged when |master tier×qty − sheet| > 0.01; preview stored in `import_job`/`import_row`; **nothing written until confirm**, and every flagged override needs a reason at confirmation; unmatched rows become custom lines with per-unit base hours.
+- **Export** (`exports.py`): Full Estimate sheet (lines, tier, quantity, resolved hours, attribution — no rates, no financials) plus the reserved Phases sheet; recorded in `export_job`; served through a signed, expiring link (HMAC token locally, GCS signed URLs in Phase 5).
+- **Publication path of F10** (`candidates.py`, completing the vertical slice; full review screens in Phase 3): promote a custom line to a candidate (13 user values, blanks stay blank, duplicate checks recorded), steward review, `govern.publish_candidate()` publication, idempotent on retry.
+- Every change appends an `insight.estimate_event` and an `audit.audit_event` in the same transaction.
+
+### Gate result: PASSED — 49 tests green, including the vertical slice end-to-end
+
+1. `SI-DC-037` found through all three filters with the identical trace (L2 `P4C1.4.2`, L1 `P4C1.4`, L3 `L3-SF-DATA-CLOUD`, 7 offerings).
+2. Added at Moderate × 3: snapshot exact, attribution frozen, resolved hours **48 = Level 2 Hours × 3**.
+3. Calculated with `v1-hours-only`: run recorded with a 64-char input hash; hours by role {Consultant: 48} and platform {Data Cloud: 48}.
+4. GSIM changed underneath (description + hours): revision reopens **identically**; recalculation still 48 from the snapshot.
+5. Revision 2 supersedes revision 1; both retained; superseded revision refuses edits (`REVISION_IMMUTABLE`).
+6. Custom line under Data Cloud / Identity Resolution promoted, approved, published as **`SI-DC-058`**, inheriting L1/L2/L3 and the 7 offerings with zero mapping steps; the originating line linked with its snapshot untouched; publish idempotent.
+
+Also proven: same input ⇒ same hash (and a changed input changes it); override without reason refused as `OVERRIDE_NEEDS_REASON` naming the rule (database check surfaced through the translation layer); one saved line ⇒ exactly one pseudonymised `insight.v_training_line` row; the event log records the full change history in order; import preview/confirm/reject semantics and double-confirm refusal; export workbook carries no rate or revenue column anywhere.
+
+### Code review of the phase (independent pass + fixes, tests re-run after)
+
+Six findings, all fixed with regression tests: (1) the line idempotency lookup could return a line from another owner's revision — it now refuses a line id that belongs to a different revision (`ID_TAKEN`); (2) a changed override silently inherited the reason written for a different value, and a reason-only edit was ignored — a new override value now requires its own reason and a reason-only edit works; (3) export paired the "latest" run with current lines by timestamp — it now selects the run whose **input hash matches the lines as they stand**, refusing `CALCULATION_STALE` otherwise (timestamps proved ambiguous inside one transaction); (4) import confirm could snapshot values the preview never showed — confirm now re-verifies each matched row (still published, override flag unchanged) and refuses `IMPORT_PREVIEW_STALE`; (5) approving/rejecting a revision of an archived estimate resurrected it — both now refuse `ESTIMATE_ARCHIVED`; (6) the revision-copy attribution insert relied on physical column order — rewritten with explicit column lists. Final suite: **53 passed**.
+
 ### Full validation.sql output (Phase 0)
 
 ```

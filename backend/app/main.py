@@ -12,7 +12,19 @@ from fastapi.responses import JSONResponse
 
 from .db import create_pool
 from .errors import translate_db_error
-from .modules import capabilities, data_quality, me, offerings, reference, scope_items
+from .modules import (
+    calculation,
+    candidates,
+    capabilities,
+    data_quality,
+    estimates,
+    exports,
+    imports,
+    me,
+    offerings,
+    reference,
+    scope_items,
+)
 
 
 @asynccontextmanager
@@ -31,7 +43,8 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
-    for module in (me, reference, scope_items, capabilities, offerings, data_quality):
+    for module in (me, reference, scope_items, capabilities, offerings, data_quality,
+                   estimates, calculation, imports, exports, candidates):
         app.include_router(module.router, prefix="/api")
 
     @app.exception_handler(psycopg.Error)
