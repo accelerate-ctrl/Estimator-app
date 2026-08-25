@@ -1,6 +1,6 @@
 # Zennify Estimator — Version 1 Build Plan
 
-Status: **awaiting product-owner approval**. No application code has been written. This plan is the first deliverable required by the build prompt; building begins only after it is approved, phase by phase, with each gate passing before the next phase starts.
+Status: **approved by the product owner on 2026-08-25** ("The plan is comprehensive and approved — build it in phases as you QA test the build"). The approval covered the section-9 approaches: the prototype evidence extracted from the asset embedded in the standalone HTML, GitHub Actions as the test CI, Terraform for the environments, and the handoff committed to the repository. Phase gates and outcomes are recorded in `BUILD_LOG.md`.
 
 Sources read in full before writing this plan, in the prescribed order: `CLAUDE.md`, `FACTS_REGISTER.json`, `schema.sql`, `validation.sql`, documents 01, 04, 07, 06, 03, 02, `load_backend.py`, the three prototype reference files, and the source workbooks. All seven SHA-256 checksums in `handoff/sources/SHA256SUMS.txt` verify against the delivered files. Every number quoted below was re-verified directly against the real workbooks, not copied from the documents.
 

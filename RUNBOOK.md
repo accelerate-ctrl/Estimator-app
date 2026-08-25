@@ -1,0 +1,102 @@
+# RUNBOOK — Zennify Estimator (version 1)
+
+## 1. Local start
+
+Prerequisites: Docker (or a local PostgreSQL 16), Python 3.12, Node 22.
+
+```sh
+docker compose up -d db          # PostgreSQL 16 on localhost:5432 (postgres/pg)
+python3.12 -m venv .venv && .venv/bin/pip install -e "backend[test]"
+make db-gate                     # fresh DB -> migrate -> bootstrap -> seed -> validation.sql -> grants
+cd frontend && npm ci && npm run build && cd ..
+ESTIMATOR_ENV=local .venv/bin/uvicorn app.main:app --app-dir backend --port 8000
+```
+
+Open http://localhost:8000. On localhost the sign-in panel offers the
+development identity stub (the same header contract as the Identity-Aware
+Proxy; there is no mock sign-in in any deployed environment). Grant roles in
+the database, e.g.:
+
+```sql
+INSERT INTO auth.app_user (user_id, email) VALUES ('you@zennify.com','you@zennify.com') ON CONFLICT DO NOTHING;
+INSERT INTO auth.user_role (user_id, role_code, granted_by) VALUES ('you@zennify.com','ADMIN','bootstrap');
+```
+
+Tests: `cd backend && ../.venv/bin/python -m pytest tests` (contract suite,
+rolled back). Acceptance suite: `make db-gate` first, then
+`cd e2e && npm ci && npx playwright test` (mutates the local database; reset
+with `make db-gate` afterwards).
+
+`make db-gate` is the definition-of-done check: it stops on a checksum
+mismatch, a missing source file, or any failed validation check.
+
+## 2. Deployment (Development → Staging → Production)
+
+1. Provision the environment once: `infra/README.md` (Terraform per project).
+2. Tag a commit. Cloud Build (`cloudbuild.yaml`) builds the image, pushes it
+   to Artifact Registry, runs **migrate → roles → seed → validation.sql**
+   against the environment's database (the deploy stops if any check fails),
+   and deploys the Cloud Run service. Promotion to Staging/Production reuses
+   the same image tag; only the target project changes.
+3. Record the environment's validation.sql output in BUILD_LOG.md — that is
+   the Phase 5 gate for that environment.
+
+Rollback: redeploy the previous image tag (`gcloud run services
+update-traffic` / `gcloud run deploy --image ...:<previous tag>`); the
+database schema of record does not change within version 1, so images are
+freely interchangeable across v1 tags.
+
+## 3. Reference synchronisation (catalogue releases)
+
+- Weekly by Cloud Scheduler, or on demand from the Reference Synchronisation
+  screen (Administrator), or `python -m app.jobs.sync_catalogue <sources dir>`.
+- New releases arrive as the four Pillar files uploaded to the `sources`
+  bucket (versioned, immutable). The job stages and validates them
+  (identifiers, parents, cached status cells, offering-tab drift), produces
+  the impact report, and applies the release whole or not at all. Identical
+  files produce a recorded run and zero changes. Reviewed bridge rows are
+  carried forward where their targets survive and marked STALE where they do
+  not; stale rows reappear in the Capability Mapping Review queue. Estimates
+  never move.
+- A FAILED run raises the `estimator-failed-sync` alert; read the run's
+  issues on the Reference Synchronisation screen, fix the source files, and
+  re-run. Nothing was applied.
+
+## 4. Backup restore test (monthly, TRD-OPS-002)
+
+```sh
+gcloud sql backups list --instance=estimator-production
+gcloud sql instances clone estimator-production estimator-restore-test \
+  --point-in-time <RFC3339 within the 7-day PITR window>
+# through the Cloud SQL Auth Proxy against the clone:
+psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql | tee restore-validation.txt
+python db/check_validation.py restore-validation.txt
+gcloud sql instances delete estimator-restore-test
+```
+
+The full pass list is the acceptance criterion; record the output and date in
+BUILD_LOG.md.
+
+## 5. Monthly dataset snapshot (document 07 §9)
+
+Runs monthly by scheduler (`estimator-dataset-snapshot`, Production only —
+the job refuses other environments) or on demand:
+`python -m app.jobs.dataset_snapshot`. It writes a pseudonymised JSONL
+extract of `insight.v_training_line` to the datasets bucket and registers it
+(row count, checksum, GSIM snapshot and release in force) in
+`insight.dataset_snapshot`. The extract carries no user identity, client name
+or free-text override reason. BigQuery loading and model training are
+version 2; the register and files accumulate from version 1.
+
+Nightly, `estimator-insight-nightly` computes per-item usage statistics and
+co-occurrence and fills the pattern-change queue for the GSIM Steward
+(Data Quality → pending review; `insight.pattern_change`).
+
+## 6. Access
+
+Users reach the app only through the Identity-Aware Proxy as members of the
+Estimator Workspace group. Roles are assigned in the application database by
+an Administrator (`auth.user_role`). Deactivate a user by setting
+`auth.app_user.is_active = false`; a deletion request removes the user record
+and re-pseudonymises events per TRD-INT-007 — estimate lines carry no
+personal data and stay.

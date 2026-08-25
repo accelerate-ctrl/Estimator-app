@@ -54,6 +54,25 @@ def _status_for(decision: str) -> str:
     return "APPROVED" if decision == "APPROVE" else "REJECTED"
 
 
+def _decide_stale(db, table, where, params, decision, actor):
+    """A STALE row's catalogue target vanished from the current release: it can
+    be rejected (clearing the queue), never approved — the reviewer proposes a
+    replacement row on the current release instead (TRD-LNK-008)."""
+    stale = db.execute(
+        f"SELECT 1 FROM {table} WHERE {where} AND mapping_status = 'STALE'", params  # noqa: S608 — fixed identifiers
+    ).fetchone()
+    if not stale:
+        return None
+    if decision == "APPROVE":
+        raise HTTPException(status_code=409, detail={
+            "code": "STALE_TARGET_GONE",
+            "rule": "This row is STALE: its catalogue target no longer exists in the current release. Propose a replacement row; rejecting this one clears it from the queue."})
+    return db.execute(
+        f"UPDATE {table} SET mapping_status = 'REJECTED', reviewed_by = %(actor)s, reviewed_at = now() WHERE {where} AND mapping_status = 'STALE' RETURNING *",  # noqa: S608
+        {**params, "actor": actor},
+    ).fetchone()
+
+
 @router.get("/mapping/pending")
 def pending_review(db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
     rows = db.execute("SELECT * FROM dq.v_pending_review ORDER BY kind, subject").fetchall()
@@ -71,7 +90,7 @@ def list_platform_links(platform: str | None = None, status: str | None = None,
         SELECT b.*, l3.vendor, l3.platform_name AS l3_platform_name
           FROM mapping.platform_l3_link b
           JOIN capref.l3_platform l3 ON l3.release_id = b.release_id AND l3.l3_id = b.l3_id
-         WHERE b.release_id = %(rel)s
+         WHERE (b.release_id = %(rel)s OR b.mapping_status = 'STALE')
            AND (%(platform)s::text IS NULL OR b.platform_name = %(platform)s)
            AND (%(status)s::text IS NULL OR b.mapping_status::text = %(status)s)
          ORDER BY b.platform_name, b.l3_id
@@ -121,10 +140,14 @@ def decide_platform_link(platform_name: str, l3_id: str, body: Decision,
          "platform": platform_name, "rel": rel, "l3": l3_id, "decidable": list(DECIDABLE)},
     ).fetchone()
     if row is None:
+        row = _decide_stale(db, "mapping.platform_l3_link",
+                            "platform_name = %(platform)s AND l3_id = %(l3)s",
+                            {"platform": platform_name, "l3": l3_id}, body.decision, user.user_id)
+    if row is None:
         _not_decidable(db, "mapping.platform_l3_link",
-                       "platform_name = %s AND release_id = %s AND l3_id = %s", (platform_name, rel, l3_id))
+                       "platform_name = %s AND l3_id = %s", (platform_name, l3_id))
     record_audit(db, user.user_id, f"PLATFORM_LINK_{body.decision}", "mapping.platform_l3_link",
-                 f"{platform_name}/{l3_id}", {"release_id": rel})
+                 f"{platform_name}/{l3_id}", {"release_id": row["release_id"]})
     return row
 
 
@@ -146,7 +169,7 @@ def list_group_links(platform: str | None = None, group: str | None = None, stat
           JOIN capref.l1_capability l1 ON l1.release_id = b.release_id AND l1.l1_key = l2.l1_key
           LEFT JOIN mapping.platform_l3_link pb
             ON pb.platform_name = b.platform_name AND pb.release_id = b.release_id AND pb.l3_id = l4.l3_id
-         WHERE b.release_id = %(rel)s
+         WHERE (b.release_id = %(rel)s OR b.mapping_status = 'STALE')
            AND (%(platform)s::text IS NULL OR b.platform_name = %(platform)s)
            AND (%(group)s::text IS NULL OR b.group_name = %(group)s)
            AND (%(status)s::text IS NULL OR b.mapping_status::text = %(status)s)
@@ -197,11 +220,16 @@ def decide_group_link_row(platform_name: str, group_name: str, l4_key: str, body
          "group": group_name, "rel": rel, "l4": l4_key, "decidable": list(DECIDABLE)},
     ).fetchone()
     if row is None:
+        row = _decide_stale(db, "mapping.group_l4_link",
+                            "platform_name = %(platform)s AND group_name = %(group)s AND l4_key = %(l4)s",
+                            {"platform": platform_name, "group": group_name, "l4": l4_key},
+                            body.decision, user.user_id)
+    if row is None:
         _not_decidable(db, "mapping.group_l4_link",
-                       "platform_name = %s AND group_name = %s AND release_id = %s AND l4_key = %s",
-                       (platform_name, group_name, rel, l4_key))
+                       "platform_name = %s AND group_name = %s AND l4_key = %s",
+                       (platform_name, group_name, l4_key))
     record_audit(db, user.user_id, f"GROUP_LINK_{body.decision}", "mapping.group_l4_link",
-                 f"{platform_name}/{group_name}/{l4_key}", {"release_id": rel})
+                 f"{platform_name}/{group_name}/{l4_key}", {"release_id": row["release_id"]})
     return row
 
 
@@ -222,7 +250,7 @@ def list_item_links(si_id: str | None = None, status: str | None = None,
           LEFT JOIN mapping.group_l4_link g
             ON g.platform_name = s.platform_name AND g.group_name = s.group_name
            AND g.release_id = f.release_id AND g.l4_key = f.l4_key
-         WHERE f.release_id = %(rel)s
+         WHERE (f.release_id = %(rel)s OR f.mapping_status = 'STALE')
            AND (%(si)s::text IS NULL OR f.si_id = %(si)s)
            AND (%(status)s::text IS NULL OR f.mapping_status::text = %(status)s)
          ORDER BY f.si_id, l4.sub_cap_id, l4.feature_name
@@ -271,10 +299,14 @@ def decide_item_link(si_id: str, l4_key: str, body: Decision,
          "si": si_id, "rel": rel, "l4": l4_key, "decidable": list(DECIDABLE)},
     ).fetchone()
     if row is None:
+        row = _decide_stale(db, "mapping.scope_item_feature_link",
+                            "si_id = %(si)s AND l4_key = %(l4)s",
+                            {"si": si_id, "l4": l4_key}, body.decision, user.user_id)
+    if row is None:
         _not_decidable(db, "mapping.scope_item_feature_link",
-                       "si_id = %s AND release_id = %s AND l4_key = %s", (si_id, rel, l4_key))
+                       "si_id = %s AND l4_key = %s", (si_id, l4_key))
     record_audit(db, user.user_id, f"ITEM_LINK_{body.decision}", "mapping.scope_item_feature_link",
-                 f"{si_id}/{l4_key}", {"release_id": rel})
+                 f"{si_id}/{l4_key}", {"release_id": row["release_id"]})
     return row
 
 

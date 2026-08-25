@@ -5,10 +5,14 @@ the static bundle mounts here in Phase 4. Database rule violations surface as
 named errors through the psycopg exception handler (TRD-API-004).
 """
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import psycopg
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
 from .db import create_pool
 from .errors import translate_db_error
@@ -56,6 +60,22 @@ def create_app() -> FastAPI:
     async def db_error_handler(request: Request, exc: psycopg.Error):
         translated = translate_db_error(exc)
         return JSONResponse(status_code=translated.status_code, content={"detail": translated.detail})
+
+    # the interface is served by the same service (TRD-ARC-005); the SPA
+    # fallback never shadows /api, which is matched first
+    if FRONTEND_DIST.exists():
+        app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        async def spa(path: str):
+            if path.startswith("api/"):
+                return JSONResponse(status_code=404, content={"detail": {"code": "NOT_FOUND", "rule": "No such API path."}})
+            candidate = (FRONTEND_DIST / path).resolve()
+            # only files inside the built bundle are served; anything else
+            # (including dot-segment traversal) falls back to the SPA shell
+            if path and candidate.is_file() and candidate.is_relative_to(FRONTEND_DIST.resolve()):
+                return FileResponse(candidate)
+            return FileResponse(FRONTEND_DIST / "index.html")
 
     return app
 

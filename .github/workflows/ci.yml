@@ -51,14 +51,31 @@ jobs:
 
       - name: Install backend and run contract tests against the seeded database
         run: |
-          pip install --quiet -e "backend[test]"
-          cd backend && python -m pytest tests -q
+          python -m venv .venv                     # the same layout local dev and e2e use
+          .venv/bin/pip install --quiet -e "backend[test]"
+          cd backend && ../.venv/bin/python -m pytest tests -q
         env:
           PGHOST: localhost
           PGPORT: "5432"
           PGUSER: postgres
           PGPASSWORD: pg
           PGDATABASE: estimator
+
+      - name: Build the frontend (type-checked)
+        run: |
+          cd frontend && npm ci --no-audit --no-fund && npm run build
+
+      - name: Run the acceptance suite (PRD-AC-001..011, fresh database)
+        run: |
+          make db-fresh migrate bootstrap seed > /dev/null
+          cd e2e && npm ci --no-audit --no-fund && npx playwright install --with-deps chromium && npx playwright test
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: pg
+          PGDATABASE: estimator
+          CI: "true"
 
       - name: Upload validation output
         if: always()

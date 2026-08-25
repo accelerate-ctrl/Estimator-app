@@ -1,0 +1,28 @@
+# Staging environment: zonal Cloud SQL, 1 vCPU / 3.75 GB, scale to zero.
+terraform {
+  backend "gcs" {} # configure: terraform init -backend-config="bucket=<state bucket>"
+}
+
+variable "project_id" { type = string }
+variable "image" { type = string }
+variable "iap_client_id" { type = string }
+variable "iap_client_secret" {
+  type      = string
+  sensitive = true
+}
+variable "iap_members" { type = list(string) }
+variable "domain" { type = string }
+
+module "estimator" {
+  source                = "../modules/estimator"
+  project_id            = var.project_id
+  environment           = "staging"
+  sql_tier              = "db-custom-1-3840" # 1 vCPU, 3.75 GB (document 01 §13.3)
+  sql_availability_type = "ZONAL"
+  run_min_instances     = 0
+  image                 = var.image
+  iap_client_id         = var.iap_client_id
+  iap_client_secret     = var.iap_client_secret
+  iap_members           = var.iap_members
+  domain                = var.domain
+}

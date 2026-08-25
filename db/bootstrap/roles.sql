@@ -40,6 +40,7 @@ GRANT INSERT, UPDATE ON mapping.platform_l3_link, mapping.group_l4_link, mapping
 GRANT SELECT ON ALL TABLES IN SCHEMA govern TO estimator_sync;
 GRANT UPDATE, DELETE ON govern.candidate_group_l4_proposal TO estimator_sync;  -- re-point/drop pre-decision proposals on a new release
 GRANT INSERT ON audit.audit_event TO estimator_sync;
+GRANT SELECT ON ALL TABLES IN SCHEMA insight TO estimator_sync;                       -- jobs read the training view
 GRANT INSERT ON insight.scope_item_usage_stats, insight.scope_item_cooccurrence,
                 insight.pattern_change, insight.dataset_snapshot TO estimator_sync;   -- nightly/monthly jobs
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA capref, offref, audit, insight TO estimator_sync;

@@ -125,6 +125,51 @@ Eight findings, all fixed: (1) staging hard-pinned the v7.1 filenames and label,
 
 ---
 
+## Phase 4 — Interface
+
+**Date:** 2026-08-25 · **Environment:** React 18 + TypeScript + Vite (Node 22), served by the same FastAPI service (TRD-ARC-005); Playwright with the preinstalled Chromium
+
+### What was built
+
+- The shell with role-based left navigation and the persistent header showing the current catalogue release; the sign-in panel with the access-denied state (no email field, no mock chooser; the localhost-only development stub sets the same header the proxy would).
+- **Scope Catalogue**: the three-pane workspace — rail column (segmented Platform / Capability / Offering / Sales Play‑reserved), results grid with distinct counts from the database, and the trace panel with its three sections: *From the GSIM* (13 fields verbatim, blank markers), *Capability* (L1→L2 with the L3 platform as **Justification**, feature names as **Evidence**, and the basis), *Offerings* (display order, primary marker, alignment, classification when absent).
+- **Estimate workspace**: catalogue left two-thirds, cart right third, actions bar (Validate, Calculate, Save, New revision, Import, Export, Submit, Settings, Custom line); cart lines with tier/quantity/deal-assumptions/override-with-mandatory-reason, inline warnings, frozen attribution; settings drawer with risk labelled *reference only* and the release and rule in force read-only; custom-line form (13 fields, monotonic hours); SDW import preview with per-row match method and required override reasons; **Results** with run id, rule version and input hash, and the financial panel present, disabled, labelled *Available in version 2* with no sample figures.
+- Governance screens: GSIM Administration (candidate queue, checks, review, publish with the inherited-linkage or NO_CAPABILITY_LINK notice), Capability Mapping Review (three tabs, locked rows naming the unapproved prerequisite), Offering Mapping Review, Data Quality (nine views with owner routing), Reference Synchronisation (releases, runs, impact report), Audit.
+- Design tokens from the brief §7 (the prototype palette, DM Sans); database rule violations surface as the rule's own words in the error notices.
+
+### Performance fix found by the acceptance tests
+
+The catalogue endpoints originally joined `mapping.v_scope_item_trace` per row; under full approval the correlated subqueries made a 200-item page take ~9 s and even a single-item trace ~8 s — far beyond TRD-PRF-001's one-second budget, and the browser tests caught it as stuck panels. The API now computes the identical linkage **set-based** (each derived view evaluated once per request): 200-item page ≈ 60 ms, single-item trace ≈ 65 ms. The schema of record is untouched; `validation.sql` still proves the views, and the contract tests prove the API returns exactly the sets the views define.
+
+### Gate result: PASSED — 13/13 Playwright tests green (after `make db-gate`, with the 78-test contract suite green in the same run)
+
+PRD-AC-001 (387 items, fields verbatim, blanks marked) · AC-002 (an L2 filter returns every item of the bridged Group once, with L3 justification and L4 evidence in the panel) · AC-003 (identical trace via the Offering and Capability rails) · AC-004 (a Group row cannot be approved before its Platform bridge — refused with the trigger's own words, and shown locked with the reason) · AC-005 (`ITEM_LINK_WIDENS_GROUP` named on an out-of-bridge item link) · AC-006 (16×3 = 48 hours; the master changed underneath; the revision reopened and recalculated identically) · AC-007 (override without a reason refused; with a reason the override wins: 99 hours) · AC-008 (candidate under the bridged Group published as **SI-DC-058** with L1/L2/L3 and 7 offerings, no mapping step) · AC-009 (unbridged Group ⇒ proposed `NO_CAPABILITY_LINK`, the item visible in Data Quality's items-without-capability) · AC-010 (**a real v7.2 release applied through the UI** from value-frozen copies of the actual files with a renamed L2 and a reworked witness feature: the impact report lists the rename, the orphaned Identity Resolution rows return to the review queue as STALE, both releases retained, and the saved estimate still shows its snapshot-resolved 99 hours) · AC-011 (non-Zennify identity sees access denied; no identity sees only the sign-in panel; group membership itself is IAP, in front of the service).
+
+Issues the browser suite caught and this phase fixed: the two trace-performance defects above; a promote-then-navigate race that cancelled the in-flight request; "Add to GSIM" still offered on a custom line already linked to its published identifier; the review listings hid STALE rows (they live on the old release by design — listings now include them, rejecting a stale row clears the queue, and approving one is refused with `STALE_TARGET_GONE` since its target no longer exists); an anonymous test context silently inheriting the suite's identity headers.
+
+### Code review of the phase (independent pass + fixes, full chain re-run after)
+
+Six findings, all fixed: (1) the SPA fallback allowed path traversal outside the built bundle — now resolved-path-checked; (2) the Cloud Build gate step needed `psql` and the pipeline scripts in the image — the Dockerfile now installs postgresql-client and psycopg2 and carries `db/`, `seed/` and the pipeline inputs; (3) the CI acceptance step assumed a repo-root venv that CI never created — CI now builds the same `.venv` layout local dev uses; (4) the set-based list invented a primary offering when no surviving row carried the marker — now `FILTER (WHERE is_primary)`, NULL exactly when the trace view is NULL; (5) resolved pattern-change records re-opened every night — dedupe now keys on evidence, so only genuinely new evidence re-queues an item; (6) the co-occurrence thresholds were dead constants — the minimum-support gate and the lift-shift detection now exist.
+
+---
+
+## Phase 5 — Google Cloud
+
+**Date:** 2026-08-25
+
+### What was built
+
+- `infra/modules/estimator` + `infra/{development,staging,production}`: per-project Terraform for the topology of document 01 §13 — VPC with private services access; Cloud SQL 16 (private IP only, IAM authentication, backups 02:00 ×14, 7-day PITR, deletion protection, flags `log_min_duration_statement=500` / `max_connections=100` / pgaudit `ddl,write`; zonal `db-custom-1-3840` dev/staging, regional `db-custom-2-7680` production); the Cloud Run service (concurrency 80, min 0/1) behind an **IAP-enabled HTTPS load balancer** (serverless NEG → IAP backend service → managed certificate), ingress restricted to the load balancer, the app verifying the signed IAP assertion; Cloud Run jobs + Scheduler (`catalogue-sync` weekly with the sources bucket mounted read-only, `insight-nightly`, `dataset-snapshot` monthly); the four buckets (sources versioned-immutable, sdw-uploads, exports, datasets); Secret Manager; Artifact Registry; log-based alerts for failed synchronisation runs and failed logins. All `.tf` files parse-validated.
+- `cloudbuild.yaml`: image from a tagged commit → push → **migrate + roles + seed + validation.sql against the environment's database** (the deploy stops on any failure — TRD-TST-007) → Cloud Run deploy with the IAP audience from the Terraform output. Promotion between environments reuses the image tag.
+- The insight jobs the intelligence layer requires in v1 (document 07 §13): `insight_stats` (nightly per-item usage statistics for 90/365/all windows, co-occurrence with lift, hours-drift flag, and pattern-change records with evidence — GSIM hours changed, item retired, override trend, tier/quantity shifts; never touches GSIM hours) and `dataset_snapshot` (monthly pseudonymised JSONL extract of the training view — no identity, client name or free-text reasons — registered with row count, checksum, GSIM snapshot and release; refuses non-production environments).
+- `RUNBOOK.md`: local start, deployment and rollback, synchronisation operations, the monthly backup restore test, the monthly dataset snapshot, access management. `docs/openapi.json`: the generated API specification (59 paths). `Dockerfile`: one container for the service and the jobs.
+
+### Gate status
+
+The Phase 5 gate — `validation.sql` passing against the **Development Cloud SQL instance** after the migration and seed pipeline runs there — executes at first deployment (`cloudbuild.yaml` step `migrate-seed-validate` runs and enforces it; `infra/README.md` §Database records the procedure). It cannot run from this environment, which has no Google Cloud project; every fidelity assertion it makes has passed here on PostgreSQL 16 on every push. When the Development environment is provisioned, record its validation output in this log to close the gate.
+
+---
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

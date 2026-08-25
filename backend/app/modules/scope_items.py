@@ -28,27 +28,19 @@ SEARCH_CLAUSE = """
 """
 
 # Badge for the card's linkage strip: approved linkage, an explicit reviewed
-# absence, or the review state of the Group's bridge rows.
-LINKAGE_STATUS = """
-  CASE WHEN t.capability_classification = 'NO_CAPABILITY_LINK' THEN 'NO_CAPABILITY_LINK'
-       WHEN t.sub_cap_ids IS NOT NULL THEN 'APPROVED'
+# absence, or the review state of the Group's bridge rows. The _SET variant
+# reads the set-based list query's aliases instead of the trace view's columns.
+LINKAGE_STATUS_SET = """
+  CASE WHEN kc.classification = 'NO_CAPABILITY_LINK' THEN 'NO_CAPABILITY_LINK'
+       WHEN cap.sub_cap_ids IS NOT NULL THEN 'APPROVED'
        WHEN EXISTS (SELECT 1 FROM mapping.group_l4_link g
                      WHERE g.platform_name = t.platform_name AND g.group_name = t.group_name
-                       AND g.release_id = t.release_id AND g.mapping_status = 'STALE') THEN 'STALE'
+                       AND g.release_id = rel.release_id AND g.mapping_status = 'STALE') THEN 'STALE'
        WHEN EXISTS (SELECT 1 FROM mapping.group_l4_link g
                      WHERE g.platform_name = t.platform_name AND g.group_name = t.group_name
-                       AND g.release_id = t.release_id AND g.mapping_status IN ('PROPOSED','IN_REVIEW')) THEN 'PROPOSED'
+                       AND g.release_id = rel.release_id AND g.mapping_status IN ('PROPOSED','IN_REVIEW')) THEN 'PROPOSED'
        ELSE 'NONE' END
 """
-
-TRACE_COLUMNS = """
-  t.si_id, t.platform_name, t.group_name, t.template_name, t.description, t.assumptions,
-  t.estimating_factor, t.role_name, t.level_1_hours, t.level_2_hours, t.level_3_hours,
-  t.scoping_guidance, t.scoping_questions, t.release_id, t.release_label,
-  t.l1_keys, t.sub_cap_ids, t.l3_ids, t.l4_keys, t.offering_ids, t.primary_offering_id,
-  t.capability_classification, t.offering_classification
-"""
-
 RAIL_SQL = {
     "all": "SELECT si_id FROM mapping.filter_by_platform(NULL, NULL)",
     "platform": "SELECT si_id FROM mapping.filter_by_platform(%(platform)s, %(group)s)",
@@ -89,19 +81,62 @@ def list_scope_items(
 
     ids = RAIL_SQL[rail]
     total = db.execute(
-        f"SELECT count(*) AS n FROM ({ids}) ids JOIN mapping.v_scope_item_trace t USING (si_id) WHERE true {SEARCH_CLAUSE}",
+        f"""
+        SELECT count(*) AS n FROM ({ids}) ids
+          JOIN gsim.scope_item t ON t.si_id = ids.si_id AND t.lifecycle_status = 'PUBLISHED'
+         WHERE true {SEARCH_CLAUSE}
+        """,
         params,
     ).fetchone()["n"]
-    items = db.execute(
+    return {"total": total, "items": _select_items(db, ids, params), "rail": rail}
+
+
+def _select_items(db, ids_sql: str, params: dict):
+    # the same linkage the trace view exposes, computed set-based: each derived
+    # view is evaluated once for the page instead of once per row per column,
+    # which keeps the full catalogue under the one-second budget (TRD-PRF-001)
+    return db.execute(
         f"""
-        SELECT {TRACE_COLUMNS}, {LINKAGE_STATUS} AS linkage_status
-          FROM ({ids}) ids JOIN mapping.v_scope_item_trace t USING (si_id)
-         WHERE true {SEARCH_CLAUSE}
+        WITH ids AS ({ids_sql}),
+        rel AS (SELECT release_id, release_label FROM capref.capability_release WHERE is_current),
+        cap AS (
+          SELECT c.si_id, array_agg(DISTINCT c.l1_key) AS l1_keys,
+                 array_agg(DISTINCT c.sub_cap_id) AS sub_cap_ids, array_agg(DISTINCT c.l3_id) AS l3_ids
+            FROM mapping.v_scope_item_capability c JOIN rel ON rel.release_id = c.release_id
+           GROUP BY c.si_id),
+        l4s AS (
+          SELECT f.si_id, array_agg(DISTINCT f.l4_key) AS l4_keys
+            FROM mapping.v_scope_item_feature f JOIN rel ON rel.release_id = f.release_id
+           GROUP BY f.si_id),
+        off AS (
+          SELECT o.si_id,
+                 array_agg(o.offering_id ORDER BY o.is_primary DESC, o.overlap_count DESC, o.offering_id) AS offering_ids,
+                 -- as in the trace view: NULL unless a surviving row carries the marker
+                 max(o.offering_id) FILTER (WHERE o.is_primary) AS primary_offering_id
+            FROM mapping.v_scope_item_offering o JOIN rel ON rel.release_id = o.release_id
+           GROUP BY o.si_id)
+        SELECT t.si_id, t.platform_name, t.group_name, t.template_name, t.description, t.assumptions,
+               t.estimating_factor, t.role_name, t.level_1_hours, t.level_2_hours, t.level_3_hours,
+               t.scoping_guidance, t.scoping_questions, rel.release_id, rel.release_label,
+               cap.l1_keys, cap.sub_cap_ids, cap.l3_ids, l4s.l4_keys,
+               off.offering_ids, off.primary_offering_id,
+               kc.classification AS capability_classification, ko.classification AS offering_classification,
+               {LINKAGE_STATUS_SET} AS linkage_status
+          FROM gsim.scope_item t
+          JOIN ids ON ids.si_id = t.si_id
+          CROSS JOIN rel
+          LEFT JOIN cap ON cap.si_id = t.si_id
+          LEFT JOIN l4s ON l4s.si_id = t.si_id
+          LEFT JOIN off ON off.si_id = t.si_id
+          LEFT JOIN mapping.scope_item_classification kc
+            ON kc.si_id = t.si_id AND kc.domain = 'CAPABILITY' AND kc.mapping_status = 'APPROVED'
+          LEFT JOIN mapping.scope_item_classification ko
+            ON ko.si_id = t.si_id AND ko.domain = 'OFFERING' AND ko.mapping_status = 'APPROVED'
+         WHERE t.lifecycle_status = 'PUBLISHED' {SEARCH_CLAUSE}
          ORDER BY t.si_id LIMIT %(limit)s OFFSET %(offset)s
         """,
         params,
     ).fetchall()
-    return {"total": total, "items": items, "rail": rail}
 
 
 @router.get("/scope-items/platforms")
@@ -123,13 +158,13 @@ def platform_rail(db=Depends(get_db), user=Depends(current_user)):
 
 @router.get("/scope-items/{si_id}")
 def get_scope_item(si_id: str, db=Depends(get_db), user=Depends(current_user)):
-    row = db.execute(
-        f"SELECT {TRACE_COLUMNS}, {LINKAGE_STATUS} AS linkage_status FROM mapping.v_scope_item_trace t WHERE t.si_id = %s",
-        (si_id,),
-    ).fetchone()
-    if row is None:
+    rows = _select_items(
+        db, "SELECT %(one_si)s::text AS si_id",
+        {"one_si": si_id, "q": None, "limit": 1, "offset": 0},
+    )
+    if not rows:
         raise HTTPException(status_code=404, detail={"code": "SCOPE_ITEM_NOT_FOUND", "rule": f"No published Scope Item {si_id}."})
-    return row
+    return rows[0]
 
 
 @router.get("/scope-items/{si_id}/capabilities")

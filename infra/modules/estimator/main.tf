@@ -1,0 +1,471 @@
+# Zennify Estimator — one environment (document 01 §13, TRD §9-§11).
+# Development, Staging and Production are separate projects instantiating this
+# module; nothing is shared between them except the container image, promoted
+# by tag (TRD-OPS-006).
+
+terraform {
+  required_providers {
+    google = { source = "hashicorp/google", version = "~> 6.0" }
+  }
+}
+
+locals {
+  services = [
+    "sqladmin.googleapis.com", "run.googleapis.com", "secretmanager.googleapis.com",
+    "cloudscheduler.googleapis.com", "artifactregistry.googleapis.com", "cloudbuild.googleapis.com",
+    "servicenetworking.googleapis.com", "compute.googleapis.com", "iap.googleapis.com",
+    "monitoring.googleapis.com", "logging.googleapis.com",
+  ]
+}
+
+resource "google_project_service" "apis" {
+  for_each           = toset(local.services)
+  project            = var.project_id
+  service            = each.value
+  disable_on_destroy = false
+}
+
+# ---------------- network: private services access, no public database IP ----------------
+
+resource "google_compute_network" "vpc" {
+  project                 = var.project_id
+  name                    = "estimator-vpc"
+  auto_create_subnetworks = true
+  depends_on              = [google_project_service.apis]
+}
+
+resource "google_compute_global_address" "private_services" {
+  project       = var.project_id
+  name          = "estimator-private-services"
+  purpose       = "VPC_PEERING"
+  address_type  = "INTERNAL"
+  prefix_length = 16
+  network       = google_compute_network.vpc.id
+}
+
+resource "google_service_networking_connection" "private_vpc" {
+  network                 = google_compute_network.vpc.id
+  service                 = "servicenetworking.googleapis.com"
+  reserved_peering_ranges = [google_compute_global_address.private_services.name]
+}
+
+# ---------------- Cloud SQL for PostgreSQL 16 (document 01 §13.3 steps 3-7) ----------------
+
+resource "google_sql_database_instance" "estimator" {
+  project             = var.project_id
+  name                = "estimator-${var.environment}"
+  database_version    = "POSTGRES_16"
+  region              = var.region
+  deletion_protection = true
+  depends_on          = [google_service_networking_connection.private_vpc]
+
+  settings {
+    tier              = var.sql_tier
+    availability_type = var.sql_availability_type # ZONAL dev/staging, REGIONAL production
+    disk_type         = "PD_SSD"
+    disk_size         = 20
+    disk_autoresize   = true
+
+    ip_configuration {
+      ipv4_enabled    = false # private IP only (TRD-SEC-003)
+      private_network = google_compute_network.vpc.id
+    }
+
+    backup_configuration {
+      enabled                        = true
+      start_time                     = "02:00"
+      point_in_time_recovery_enabled = true
+      transaction_log_retention_days = 7
+      backup_retention_settings {
+        retained_backups = 14
+      }
+    }
+
+    database_flags {
+      name  = "cloudsql.iam_authentication"
+      value = "on"
+    }
+    database_flags {
+      name  = "log_min_duration_statement"
+      value = "500"
+    }
+    database_flags {
+      name  = "max_connections"
+      value = "100"
+    }
+    database_flags {
+      name  = "cloudsql.enable_pgaudit"
+      value = "on"
+    }
+    database_flags {
+      name  = "pgaudit.log"
+      value = "ddl,write"
+    }
+  }
+}
+
+resource "google_sql_database" "estimator" {
+  project  = var.project_id
+  instance = google_sql_database_instance.estimator.name
+  name     = "estimator"
+}
+
+# service accounts as IAM database users; in-database roles (estimator_app,
+# estimator_sync, estimator_readonly) come from db/bootstrap/roles.sql applied
+# by the migration pipeline, never by hand
+resource "google_service_account" "api" {
+  project      = var.project_id
+  account_id   = "estimator-api"
+  display_name = "Estimator API service"
+}
+
+resource "google_service_account" "jobs" {
+  project      = var.project_id
+  account_id   = "estimator-jobs"
+  display_name = "Estimator synchronisation and insight jobs"
+}
+
+resource "google_sql_user" "api" {
+  project  = var.project_id
+  instance = google_sql_database_instance.estimator.name
+  name     = trimsuffix(google_service_account.api.email, ".gserviceaccount.com")
+  type     = "CLOUD_IAM_SERVICE_ACCOUNT"
+}
+
+resource "google_sql_user" "jobs" {
+  project  = var.project_id
+  instance = google_sql_database_instance.estimator.name
+  name     = trimsuffix(google_service_account.jobs.email, ".gserviceaccount.com")
+  type     = "CLOUD_IAM_SERVICE_ACCOUNT"
+}
+
+resource "google_project_iam_member" "api_sql" {
+  project = var.project_id
+  role    = "roles/cloudsql.client"
+  member  = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_project_iam_member" "jobs_sql" {
+  project = var.project_id
+  role    = "roles/cloudsql.client"
+  member  = "serviceAccount:${google_service_account.jobs.email}"
+}
+
+# ---------------- the three buckets (sources, uploads, exports) + datasets ----------------
+
+resource "google_storage_bucket" "buckets" {
+  for_each                    = toset(["sources", "sdw-uploads", "exports", "datasets"])
+  project                     = var.project_id
+  name                        = "${var.project_id}-estimator-${each.value}"
+  location                    = var.region
+  uniform_bucket_level_access = true
+  versioning {
+    enabled = true # immutable, versioned source files (document 01 §13.1)
+  }
+}
+
+resource "google_storage_bucket_iam_member" "api_buckets" {
+  for_each = toset(["sdw-uploads", "exports"])
+  bucket   = google_storage_bucket.buckets[each.value].name
+  role     = "roles/storage.objectAdmin"
+  member   = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_storage_bucket_iam_member" "jobs_sources" {
+  bucket = google_storage_bucket.buckets["sources"].name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.jobs.email}"
+}
+
+resource "google_storage_bucket_iam_member" "jobs_datasets" {
+  bucket = google_storage_bucket.buckets["datasets"].name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.jobs.email}"
+}
+
+# ---------------- secrets ----------------
+
+resource "google_secret_manager_secret" "download_secret" {
+  project   = var.project_id
+  secret_id = "estimator-download-secret"
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret_iam_member" "api_download_secret" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.download_secret.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api.email}"
+}
+
+# ---------------- artifact registry ----------------
+
+resource "google_artifact_registry_repository" "images" {
+  project       = var.project_id
+  location      = var.region
+  repository_id = "estimator"
+  format        = "DOCKER"
+}
+
+# ---------------- Cloud Run service behind Identity-Aware Proxy ----------------
+
+resource "google_cloud_run_v2_service" "api" {
+  project  = var.project_id
+  location = var.region
+  name     = "estimator"
+  ingress  = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" # only the IAP load balancer reaches it
+
+  template {
+    service_account = google_service_account.api.email
+    scaling {
+      min_instance_count = var.run_min_instances
+      max_instance_count = 4
+    }
+    max_instance_request_concurrency = 80
+    containers {
+      image = var.image
+      env {
+        name  = "ESTIMATOR_ENV"
+        value = var.environment
+      }
+      # ESTIMATOR_IAP_AUDIENCE is set at deploy time (cloudbuild.yaml) from the
+      # iap_audience output: the backend-service id it contains is only known
+      # after this stack applies, and referencing it here would be a cycle.
+      # The app fails closed (IAP_NOT_CONFIGURED) until it is set.
+      env {
+        name  = "DATABASE_URL"
+        value = "host=/cloudsql/${google_sql_database_instance.estimator.connection_name} dbname=estimator user=${google_sql_user.api.name} sslmode=disable"
+      }
+      env {
+        name = "ESTIMATOR_DOWNLOAD_SECRET"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.download_secret.secret_id
+            version = "latest"
+          }
+        }
+      }
+      volume_mounts {
+        name       = "cloudsql"
+        mount_path = "/cloudsql"
+      }
+    }
+    volumes {
+      name = "cloudsql"
+      cloud_sql_instance {
+        instances = [google_sql_database_instance.estimator.connection_name]
+      }
+    }
+  }
+}
+
+data "google_project" "this" {
+  project_id = var.project_id
+}
+
+# the HTTPS load balancer that fronts Cloud Run with IAP: only members of the
+# Estimator Workspace group get past it (TRD-SEC-001/002)
+
+resource "google_compute_region_network_endpoint_group" "api" {
+  project               = var.project_id
+  region                = var.region
+  name                  = "estimator-neg"
+  network_endpoint_type = "SERVERLESS"
+  cloud_run {
+    service = google_cloud_run_v2_service.api.name
+  }
+}
+
+resource "google_compute_backend_service" "api" {
+  project               = var.project_id
+  name                  = "estimator-backend"
+  protocol              = "HTTPS"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  backend {
+    group = google_compute_region_network_endpoint_group.api.id
+  }
+  iap {
+    enabled              = true
+    oauth2_client_id     = var.iap_client_id
+    oauth2_client_secret = var.iap_client_secret
+  }
+}
+
+resource "google_compute_url_map" "api" {
+  project         = var.project_id
+  name            = "estimator-lb"
+  default_service = google_compute_backend_service.api.id
+}
+
+resource "google_compute_managed_ssl_certificate" "api" {
+  project = var.project_id
+  name    = "estimator-cert"
+  managed {
+    domains = [var.domain]
+  }
+}
+
+resource "google_compute_target_https_proxy" "api" {
+  project          = var.project_id
+  name             = "estimator-https"
+  url_map          = google_compute_url_map.api.id
+  ssl_certificates = [google_compute_managed_ssl_certificate.api.id]
+}
+
+resource "google_compute_global_address" "lb" {
+  project = var.project_id
+  name    = "estimator-lb-ip"
+}
+
+resource "google_compute_global_forwarding_rule" "api" {
+  project               = var.project_id
+  name                  = "estimator-https-rule"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  target                = google_compute_target_https_proxy.api.id
+  ip_address            = google_compute_global_address.lb.id
+  port_range            = "443"
+}
+
+resource "google_iap_web_backend_service_iam_member" "estimator_users" {
+  for_each            = toset(var.iap_members)
+  project             = var.project_id
+  web_backend_service = google_compute_backend_service.api.name
+  role                = "roles/iap.httpsResourceAccessor"
+  member              = each.value
+}
+
+# ---------------- jobs and their schedules ----------------
+
+resource "google_cloud_run_v2_job" "jobs" {
+  for_each = {
+    # the sources bucket is mounted read-only; the sync job reads the same
+    # files the bucket holds, exactly as it reads handoff/sources locally
+    catalogue-sync   = ["python", "-m", "app.jobs.sync_catalogue", "/gcs/sources"]
+    insight-nightly  = ["python", "-m", "app.jobs.insight_stats"]
+    dataset-snapshot = ["python", "-m", "app.jobs.dataset_snapshot"]
+  }
+  project  = var.project_id
+  location = var.region
+  name     = "estimator-${each.key}"
+
+  template {
+    template {
+      service_account = google_service_account.jobs.email
+      containers {
+        image   = var.image
+        command = each.value
+        env {
+          name  = "ESTIMATOR_ENV"
+          value = var.environment
+        }
+        env {
+          name  = "DATABASE_URL"
+          value = "host=/cloudsql/${google_sql_database_instance.estimator.connection_name} dbname=estimator user=${google_sql_user.jobs.name} sslmode=disable"
+        }
+        env {
+          name  = "ESTIMATOR_STORAGE_DIR"
+          value = "/gcs/storage"
+        }
+        volume_mounts {
+          name       = "cloudsql"
+          mount_path = "/cloudsql"
+        }
+        volume_mounts {
+          name       = "sources"
+          mount_path = "/gcs/sources"
+        }
+        volume_mounts {
+          name       = "datasets"
+          mount_path = "/gcs/storage/datasets"
+        }
+      }
+      volumes {
+        name = "cloudsql"
+        cloud_sql_instance {
+          instances = [google_sql_database_instance.estimator.connection_name]
+        }
+      }
+      volumes {
+        name = "sources"
+        gcs {
+          bucket    = google_storage_bucket.buckets["sources"].name
+          read_only = true
+        }
+      }
+      volumes {
+        name = "datasets"
+        gcs {
+          bucket    = google_storage_bucket.buckets["datasets"].name
+          read_only = false
+        }
+      }
+    }
+  }
+}
+
+resource "google_cloud_scheduler_job" "schedules" {
+  for_each = {
+    catalogue-sync   = "0 6 * * 1" # weekly (document 01 §14.3)
+    insight-nightly  = "0 3 * * *" # nightly statistics (TRD-INT-020)
+    dataset-snapshot = "0 4 1 * *" # monthly snapshot (document 07 §9)
+  }
+  project   = var.project_id
+  region    = var.region
+  name      = "estimator-${each.key}"
+  schedule  = each.value
+  time_zone = "Etc/UTC"
+
+  http_target {
+    http_method = "POST"
+    uri         = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${var.region}/jobs/estimator-${each.key}:run"
+    oauth_token {
+      service_account_email = google_service_account.jobs.email
+    }
+  }
+}
+
+resource "google_project_iam_member" "jobs_run_invoker" {
+  project = var.project_id
+  role    = "roles/run.invoker"
+  member  = "serviceAccount:${google_service_account.jobs.email}"
+}
+
+# ---------------- alerts: failed synchronisation runs and failed logins ----------------
+
+resource "google_logging_metric" "failed_sync" {
+  project = var.project_id
+  name    = "estimator-failed-sync"
+  filter  = "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"estimator-catalogue-sync\" AND severity>=ERROR"
+}
+
+resource "google_logging_metric" "failed_logins" {
+  project = var.project_id
+  name    = "estimator-failed-logins"
+  filter  = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"estimator\" AND jsonPayload.code=\"NOT_AUTHENTICATED\""
+}
+
+resource "google_monitoring_alert_policy" "alerts" {
+  for_each = {
+    failed-sync   = google_logging_metric.failed_sync.name
+    failed-logins = google_logging_metric.failed_logins.name
+  }
+  project      = var.project_id
+  display_name = "Estimator ${each.key}"
+  combiner     = "OR"
+  conditions {
+    display_name = each.key
+    condition_threshold {
+      filter          = "metric.type=\"logging.googleapis.com/user/${each.value}\" AND resource.type!=\"none\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0
+      duration        = "0s"
+      aggregations {
+        alignment_period   = "300s"
+        per_series_aligner = "ALIGN_SUM"
+      }
+    }
+  }
+  notification_channels = var.alert_notification_channels
+}

@@ -3,3 +3,7 @@ __pycache__/
 *.pyc
 .venv/
 node_modules/
+frontend/dist/
+e2e/test-results/
+e2e/playwright-report/
+*.egg-info/
