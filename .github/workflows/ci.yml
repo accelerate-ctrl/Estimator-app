@@ -1,0 +1,58 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  database-gate:
+    name: "Phase 0 gate: migrate, seed, validation.sql on a fresh PostgreSQL 16"
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: pg
+          POSTGRES_DB: estimator
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pipeline dependencies
+        run: pip install --quiet psycopg2-binary pandas openpyxl
+
+      - name: Assert migration 0001 is byte-identical to the schema of record
+        run: |
+          a=$(sha256sum handoff/database/schema.sql | cut -d' ' -f1)
+          b=$(sha256sum db/migrations/0001_schema.sql | cut -d' ' -f1)
+          test "$a" = "$b" || { echo "0001_schema.sql differs from schema.sql"; exit 1; }
+
+      - name: Run the database gate (fresh DB, migrate, bootstrap, seed, validation.sql, grants)
+        run: make db-gate
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: pg
+          PGDATABASE: estimator
+
+      - name: Upload validation output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-output
+          path: build/validation_output.txt
+          if-no-files-found: ignore

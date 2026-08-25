@@ -1,0 +1,60 @@
+# Zennify Estimator — build pipeline.
+# The same chain runs locally, in CI and against cloud environments:
+#   verify-sources -> extract-proto -> migrate -> bootstrap -> seed -> validate
+# `make db-gate` runs it end to end on a FRESH database (the Phase 0 gate).
+
+# pipefail so `psql | tee` cannot mask a psql failure
+SHELL      := /bin/bash
+.SHELLFLAGS := -o pipefail -ec
+
+PGHOST     ?= localhost
+PGPORT     ?= 5432
+PGUSER     ?= postgres
+PGPASSWORD ?= pg
+PGDATABASE ?= estimator
+# DATABASE_URL is blanked so an inherited value can never redirect the python
+# steps away from the database this pipeline dropped, created and validates
+PG_ENV      = DATABASE_URL= PGHOST=$(PGHOST) PGPORT=$(PGPORT) PGUSER=$(PGUSER) PGPASSWORD=$(PGPASSWORD)
+PSQL        = $(PG_ENV) psql -q -v ON_ERROR_STOP=1 -h $(PGHOST) -p $(PGPORT) -U $(PGUSER)
+
+.PHONY: verify-sources extract-proto db-fresh migrate bootstrap seed validate verify-grants db-gate
+
+verify-sources:
+	python3 seed/verify_sources.py
+
+extract-proto:
+	python3 seed/extract_prototype_data.py
+
+db-fresh:
+	$(PSQL) -d postgres -c "DROP DATABASE IF EXISTS $(PGDATABASE)"
+	$(PSQL) -d postgres -c "CREATE DATABASE $(PGDATABASE)"
+
+migrate:
+	$(PG_ENV) PGDATABASE=$(PGDATABASE) python3 db/migrate.py
+
+bootstrap:
+	$(PSQL) -d $(PGDATABASE) -f db/bootstrap/roles.sql
+
+seed: verify-sources extract-proto
+	$(PG_ENV) PGDATABASE=$(PGDATABASE) python3 seed/load_backend.py
+	@diff -q build/prototype_witness_unresolved.json handoff/discovery/prototype_witness_unresolved.json \
+	  && echo "witness-resolution fidelity: matches the delivered discovery output" \
+	  || (echo "ABORT: witness resolution differs from the delivered discovery output" && exit 1)
+
+validate:
+	mkdir -p build
+	$(PG_ENV) psql -v ON_ERROR_STOP=1 -h $(PGHOST) -p $(PGPORT) -U $(PGUSER) -d $(PGDATABASE) \
+	  -f handoff/database/validation.sql 2>&1 | tee build/validation_output.txt
+	python3 db/check_validation.py build/validation_output.txt
+
+verify-grants:
+	$(PSQL) -d $(PGDATABASE) -f db/bootstrap/verify_grants.sql
+
+db-gate:
+	$(MAKE) db-fresh
+	$(MAKE) migrate
+	$(MAKE) bootstrap
+	$(MAKE) seed
+	$(MAKE) validate
+	$(MAKE) verify-grants
+	@echo "PHASE 0 GATE: PASSED on a fresh database"

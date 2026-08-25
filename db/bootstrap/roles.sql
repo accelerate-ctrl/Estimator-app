@@ -1,0 +1,43 @@
+-- Environment bootstrap: database roles and grants (document 01 §13.3 step 7).
+-- Deliberately NOT part of the schema of record — schema.sql carries no GRANTs
+-- and must not be edited. Applied after migrations in every environment (local,
+-- CI, cloud) so the read-only and append-only rules are enforced from Phase 0.
+--
+-- Three roles:
+--   estimator_app       the application: DML on all schemas EXCEPT capref/offref
+--                       (read-only, TRD-SEC-004); audit and insight events
+--                       append-only (TRD-SEC-007, TRD-INT-004)
+--   estimator_sync      the synchronisation job: the only writer of capref/offref;
+--                       may mark bridge rows STALE and record runs and audit rows
+--   estimator_readonly  auditors and reporting: SELECT everywhere
+-- The migration/seed role is the connection owner (Cloud SQL IAM user in cloud,
+-- postgres locally) and is not created here.
+
+DO $$ BEGIN CREATE ROLE estimator_app NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE estimator_sync NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE estimator_readonly NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+GRANT USAGE ON SCHEMA gsim, capref, offref, mapping, estimate, govern, auth, audit, dq, insight
+  TO estimator_app, estimator_sync, estimator_readonly;
+
+-- read-only role
+GRANT SELECT ON ALL TABLES IN SCHEMA gsim, capref, offref, mapping, estimate, govern, auth, audit, dq, insight
+  TO estimator_readonly;
+
+-- application role
+GRANT SELECT ON ALL TABLES IN SCHEMA capref, offref, dq, audit, insight TO estimator_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA gsim, mapping, estimate, govern, auth TO estimator_app;
+GRANT INSERT ON audit.audit_event TO estimator_app;                    -- append-only: no UPDATE/DELETE
+GRANT INSERT ON insight.estimate_event TO estimator_app;               -- append-only: no UPDATE/DELETE
+GRANT INSERT, UPDATE ON insight.suggestion, insight.suggestion_feedback,
+                        insight.estimate_outcome, insight.pattern_change TO estimator_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA gsim, mapping, estimate, govern, auth, audit, insight TO estimator_app;
+
+-- synchronisation job role: the only writer of the reference projections
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA capref, offref TO estimator_sync;
+GRANT SELECT ON ALL TABLES IN SCHEMA gsim, mapping, estimate, dq TO estimator_sync;
+GRANT UPDATE ON mapping.platform_l3_link, mapping.group_l4_link, mapping.scope_item_feature_link TO estimator_sync;  -- STALE marking only
+GRANT INSERT ON audit.audit_event TO estimator_sync;
+GRANT INSERT ON insight.scope_item_usage_stats, insight.scope_item_cooccurrence,
+                insight.pattern_change, insight.dataset_snapshot TO estimator_sync;   -- nightly/monthly jobs
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA capref, offref, audit, insight TO estimator_sync;
