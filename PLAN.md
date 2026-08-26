@@ -339,7 +339,7 @@ prototype (`handoff/reference/prototype_estimator_standalone.html`, SHA-256
 | Q7 | The interface added surfaces the prototype does not have (governance rail, extra toolbar actions) and omitted controls it does have | see 9.5 | High |
 | Q8 | Navigation is incomplete: no back affordance on several screens | prototype has "← My estimates" on build, "← Edit scope" and "My estimates" on results, "sign out" on home | High |
 | Q9 | 12 Scope Items carry no capability | Change Management (11) + Data Migration (1); the catalogue's 143 L3s are technology platforms and contain neither | Accepted exception |
-| Q10 | 33 Scope Items carry a capability but no offering | their sub-capabilities have **zero** rows in the catalogue's own Offering matrix, which reaches 458 of 851 sub-capabilities | Source gap, not a build defect |
+| Q10 | 33 Scope Items carry a capability but no offering — **my finding was wrong** | the catalogue maps offerings **two ways**, and the seed reads only one: Tab 12 maps an offering to sub-capabilities (854 rows, 458 of 851 L2s), and Tab 10 declares each offering's own **`L3_Platforms_Used`** (173 offering-to-L3 pairs over 64 L3s), which the loader names in its column list and then discards. Using both, offering coverage rises from 343 to **377 of 387**, and the only items left are the twelve whose Platform has no L3 at all | **Blocking** — S8 |
 | Q11 | Estimates are already private per owner and already accumulate in one store for the intelligence layer | `owner_user_id` filter; `insight.v_training_line` | Correct as built |
 | Q12 | Authentication is enforced but was invisible; there was no front door | IAP assertion verified per request | Fixed |
 
@@ -373,7 +373,8 @@ updated to match only once the product owner approves this section.
 | S4 | **Alter** the `mapping.scope_item_classification` check to admit `SERVICE_ACTIVITY` | Q4 |
 | S5 | **Replace** `mapping.v_scope_item_capability` to read the binding tables; **replace** `mapping.v_scope_item_feature` so it returns the evidence features for a binding rather than being the binding | Q1, Q3 |
 | S6 | **Retain, retire from the rails** `mapping.group_l4_link` and `mapping.scope_item_feature_link` — kept for history and for the catalogue-release staleness check, no longer read by any filter | reversibility |
-| S7 | Unchanged: `platform_l3_link`, the offering views and exceptions, every `estimate.*`, `govern.*`, `auth.*`, `audit.*`, `dq.*` and `insight.*` object | the defect is confined to one edge |
+| S7 | Unchanged: `platform_l3_link`, the offering exceptions, every `estimate.*`, `govern.*`, `auth.*`, `audit.*`, `dq.*` and `insight.*` object | the defect is confined to two edges |
+| S8 | **New** `offref.offering_l3_link (offering_id, release_id, l3_id)` seeded from Tab 10's `L3_Platforms_Used`, and `mapping.v_scope_item_offering_derived` extended to union the two catalogue paths, each row carrying its basis — `CAPABILITY_MATRIX` when the item's L2 is in the offering's Tab 12 rows, `PLATFORM_DECLARED` when the item's justifying L3 is one the offering declares it uses | Q10: an offering states the platforms it is delivered on; ignoring that is why capabilities appeared to have no offering |
 
 `validation.sql` is amended in the same change: the convergence checks assert
 per-item bindings (375 items with a capability, and **no two items in a Group
@@ -447,14 +448,14 @@ No improvement is started until the phase before it is accepted.
 
 | Stage | Contents | Accepted when |
 |---|---|---|
-| **A · Linkage** | S1–S5 as migration 0002; seed the 575 item bindings and the Group defaults from the item-level evidence; designate the 27 service activities; amend `validation.sql` | a fresh database passes; per-item bindings average 1.49, not 3.2; 375 items carry a capability; items within a Group differ where the evidence differs |
+| **A · Linkage** | S1–S5 and S8 as migration 0002; seed the 575 item bindings, the Group defaults, the 27 service designations and the 173 offering-to-L3 declarations; amend `validation.sql` | a fresh database passes; per-item bindings average 1.49, not 3.2; 375 items carry a capability; **every item with a capability carries an offering**; items within a Group differ where the evidence differs |
 | **B · Interface parity** | every screen and control in 9.5, navigation included; nothing beyond the prototype except the admin entry point | each control in the table above is present and reachable; the acceptance suite passes |
 | **C · Admin layer** | the seven governed screens behind one entry point, with add-to-library carrying the designation and the sub-capability picker | a Steward can add a Scope Item and publish it; a non-admin sees no governance surface |
 | **D · Review the seeded bindings** | return the bulk-approved rows to proposed; approve per Group with catalogue evidence beside each row | no linkage row reaches a rail without a named reviewer |
-| **E · Improvements** | only now: the pattern-change queue, performance budgets in CI, Staging and Production, the offering exceptions for the 33 | — |
+| **E · Improvements** | only now: the pattern-change queue, performance budgets in CI, Staging and Production | — |
 
 ### 9.7 Decisions still needed from the product owner
 
 1. **Approve section 9.3** (the schema change register). Nothing in stage A starts without it.
-2. **The 33 items with a capability but no offering**: extend Tab 12 at source, or record a reviewed commercial exception per item.
+2. ~~The 33 items with a capability but no offering~~ — **answered by S8**: the catalogue already carries the second mapping; nothing needs extending at source and no exception is needed. Every item that carries a capability will carry an offering.
 3. **The bulk-approved bindings**: stage D returns them to proposed for real review — confirm that is wanted, or say to leave them approved.
