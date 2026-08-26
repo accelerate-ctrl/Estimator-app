@@ -19,6 +19,14 @@ function psql(sql: string): string {
   ).toString().trim();
 }
 
+/** The application opens through its own front door: the proxy has already
+ * authenticated, and the landing names the account before the workspace. */
+async function enter(page: Page) {
+  const door = page.getByTestId("enter-app");
+  await door.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
+  if (await door.count()) await door.click();
+}
+
 async function openTrace(page: Page, siId: string) {
   await page.getByTestId(`open-${siId}`).click();
   await expect(page.getByTestId("trace-panel")).toBeVisible();
@@ -129,6 +137,7 @@ test("AC-006 setup: an estimate calculates 48 hours from the snapshot", async ({
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
   await page.goto("/");
+  await enter(page);
   await page.getByTestId("new-estimate-name").fill("AC estimate");
   await page.getByTestId("new-estimate-client").fill("Acceptance client");
   await page.getByTestId("new-estimate").click();

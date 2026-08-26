@@ -31,8 +31,17 @@ const GOVERNANCE: Array<{ to: string; label: string; roles?: string[] }> = [
   { to: "/settings", label: "Settings" },
 ];
 
+const ENTERED = "estimator-entered";
+
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
+  const [entered, setEntered] = useState<boolean>(() => {
+    try {
+      return window.sessionStorage.getItem(ENTERED) === "1";
+    } catch {
+      return false;
+    }
+  });
   const [release, setRelease] = useState<any>(null);
   const [authError, setAuthError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(true);
@@ -59,6 +68,26 @@ export default function App() {
   // an authenticated user never sees this: the landing appears only when the
   // proxy identity is missing or refused.
   if (authError || !me) return <Landing error={authError} onRetry={load} />;
+  // the proxy has authenticated; the workspace still opens through its own
+  // front door, so who you are signed in as is never a mystery. A deep link
+  // (a shared estimate, a review queue) goes straight through — the door is
+  // the front of the application, not a toll on every URL.
+  if (!entered && window.location.pathname === "/")
+    return (
+      <Landing
+        error={null}
+        onRetry={load}
+        me={me}
+        onEnter={() => {
+          try {
+            window.sessionStorage.setItem(ENTERED, "1");
+          } catch {
+            /* a private window simply asks again next time */
+          }
+          setEntered(true);
+        }}
+      />
+    );
 
   return (
     <div>
@@ -128,10 +157,16 @@ function GoogleMark({ size = 19 }: { size?: number }) {
  * the right. The Identity-Aware Proxy performs the actual sign-in before the
  * application loads, so this appears only when that identity is missing or
  * refused — the button simply retries. */
-function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => void }) {
+function Landing({ error, onRetry, me, onEnter }: {
+  error: ApiError | null;
+  onRetry: () => void;
+  me?: Me;
+  onEnter?: () => void;
+}) {
   const denied = error && error.status === 403;
   const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
   const [stub, setStub] = useState(devUser() ?? "");
+  const initial = (me?.display_name || me?.email || "Z").trim().charAt(0).toUpperCase();
   return (
     <div className="landing">
       <div className="pitch">
@@ -168,6 +203,34 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
       <div className="gate">
         <div className="col">
           <div className="card-l">
+            {me && onEnter ? (
+              <div data-testid="signed-in">
+                <h2>Signed in</h2>
+                <p className="sub">Estimates you build are stored under your address and are private to you.</p>
+                <div className="account">
+                  <span className="avatar">{initial}</span>
+                  <span className="who">
+                    <b>{me.display_name || me.email.split("@")[0]}</b>
+                    <span className="addr">{me.email}</span>
+                  </span>
+                  <GoogleMark size={16} />
+                </div>
+                <p>
+                  <button className="google-btn primary-btn" onClick={onEnter} data-testid="enter-app">
+                    Continue to the Estimator
+                  </button>
+                </p>
+                <p className="restricted">
+                  {me.roles.length
+                    ? <>Your roles: <b>{me.roles.map((r) => r.replaceAll("_", " ").toLowerCase()).join(", ")}</b>.</>
+                    : <>No role assigned yet — you can browse the catalogue; an Administrator grants the rest.</>}
+                </p>
+                <p className="restricted">
+                  Not you? <a href="/?gcp-iap-mode=CLEAR_LOGIN_COOKIE">Sign out of the workspace</a>.
+                </p>
+              </div>
+            ) : (
+            <>
             <h2>Sign in</h2>
             <p className="sub">Use your Zennify Google account. Estimates are stored under your address.</p>
             {denied ? (
@@ -198,7 +261,9 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
             <p className="restricted">
               Access is limited to <b>@zennify.com</b> accounts.
             </p>
-            {isLocal && (
+            </>
+            )}
+            {isLocal && !me && (
               <div className="stub">
                 <span className="muted small">Local development identity (the same header contract as the proxy):</span>
                 <input
