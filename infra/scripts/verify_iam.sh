@@ -46,18 +46,51 @@ for pair in "estimator-download-secret:$API:$JOBS" "estimator-db-admin-password:
   [ "$vers" -ge 1 ] && ok "$secret has $vers enabled version(s)" || bad "$secret has an enabled version"
 done
 
-echo "== Secret Manager: no project-wide secret roles =="
+echo "== Secret Manager: no project-wide path to the secrets =="
 proj=$(gcloud projects get-iam-policy "$PROJECT" --format=json)
-if printf '%s' "$proj" | grep -qE '"roles/secretmanager\.(admin|secretAccessor|secretVersionManager)"'; then
-  warn "project-level Secret Manager role present - review who holds it:"
-  printf '%s' "$proj" | python3 -c 'import json,sys
-p=json.load(sys.stdin)
-for b in p.get("bindings",[]):
-    if b["role"].startswith("roles/secretmanager"):
-        print("        ", b["role"], "->", ", ".join(b.get("members",[])))'
+# explicit Secret Manager roles, the basic roles that contain them, and the
+# deploy-as escalation path (act as an identity that already has access)
+printf '%s' "$proj" | python3 -c '
+import json, sys
+p = json.load(sys.stdin)
+direct, basic, escalate = [], [], []
+for b in p.get("bindings", []):
+    r, m = b["role"], b.get("members", [])
+    if r.startswith("roles/secretmanager"):
+        direct.append((r, m))
+    elif r in ("roles/owner", "roles/editor"):
+        basic.append((r, m))
+    elif r in ("roles/run.admin", "roles/iam.serviceAccountUser", "roles/iam.serviceAccountAdmin"):
+        escalate.append((r, m))
+def show(label, rows):
+    if rows:
+        print(label)
+        for r, m in rows:
+            for x in m:
+                print("         ", r, "->", x)
+show("DIRECT", direct); show("BASIC", basic); show("ESCALATE", escalate)
+' > /tmp/secret_reach.txt 2>/dev/null
+
+if grep -q DIRECT /tmp/secret_reach.txt; then
+  bad "no project-level Secret Manager role"
+  sed -n "/DIRECT/,/^\(BASIC\|ESCALATE\)/p" /tmp/secret_reach.txt | grep -v '^\(BASIC\|ESCALATE\)'
 else
-  ok "no project-level Secret Manager roles (per-secret grants only)"
+  ok "no project-level Secret Manager role"
 fi
+if grep -q BASIC /tmp/secret_reach.txt; then
+  warn "basic role (owner/editor) held - these usually include secretmanager.versions.access:"
+  sed -n "/BASIC/,/^ESCALATE/p" /tmp/secret_reach.txt | grep -v '^ESCALATE'
+  echo "        confirm: gcloud iam roles describe roles/editor --format='value(includedPermissions)' | tr ';' '\\n' | grep secretmanager"
+else
+  ok "no basic roles (owner/editor) on the project"
+fi
+if grep -q ESCALATE /tmp/secret_reach.txt; then
+  warn "identities that can deploy as, or act as, a service account can reach whatever it can read:"
+  sed -n "/ESCALATE/,\$p" /tmp/secret_reach.txt
+else
+  ok "no deploy-as path to the runtime identities"
+fi
+rm -f /tmp/secret_reach.txt
 
 echo "== Cloud Run service: IAP may invoke, the public may not =="
 svc=$(gcloud run services get-iam-policy estimator --region "$REGION" --project "$PROJECT" --format=json 2>/dev/null)
