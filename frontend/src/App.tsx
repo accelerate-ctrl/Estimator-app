@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { ApiError, api, devUser, setDevUser } from "./api";
+import Admin from "./screens/Admin";
 import Audit from "./screens/Audit";
 import CapabilityReview from "./screens/CapabilityReview";
 import DataQuality from "./screens/DataQuality";
@@ -20,12 +21,13 @@ export type Me = { user_id: string; email: string; display_name: string | null; 
  * governed screens are reviewer/steward territory. */
 const GOVERNANCE: Array<{ to: string; label: string; roles?: string[] }> = [
   { to: "/catalogue", label: "Scope Catalogue (read-only)" },
-  { to: "/admin/gsim", label: "GSIM Administration", roles: ["GSIM_STEWARD", "ADMIN"] },
+  { to: "/admin/gsim", label: "Scope Item Administration", roles: ["GSIM_STEWARD", "ADMIN"] },
   { to: "/admin/capability", label: "Capability Mapping Review", roles: ["CAPABILITY_MAPPING_REVIEWER", "GSIM_STEWARD", "ADMIN"] },
   { to: "/admin/offering", label: "Offering Mapping Review", roles: ["OFFERING_MAPPING_REVIEWER", "ADMIN"] },
   { to: "/data-quality", label: "Data Quality", roles: ["GSIM_STEWARD", "ADMIN"] },
   { to: "/sync", label: "Reference Synchronisation", roles: ["ADMIN"] },
   { to: "/audit", label: "Audit", roles: ["AUDITOR", "ADMIN"] },
+  { to: "/admin/access", label: "Access administration", roles: ["ADMIN"] },
   { to: "/settings", label: "Settings" },
 ];
 
@@ -72,6 +74,7 @@ export default function App() {
         <Route path="/data-quality" element={<Framed><DataQuality /></Framed>} />
         <Route path="/sync" element={<Framed><Sync /></Framed>} />
         <Route path="/audit" element={<Framed><Audit /></Framed>} />
+        <Route path="/admin/access" element={<Framed><Admin me={me} /></Framed>} />
         <Route path="/settings" element={<Framed><Settings me={me} /></Framed>} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
@@ -90,7 +93,9 @@ function Topbar({ me, release }: { me: Me; release: any }) {
   const visible = GOVERNANCE.filter((n) => !n.roles || n.roles.some((r) => me.roles.includes(r)));
   return (
     <div className="topbar">
-      <button className="brand" onClick={() => nav("/")}>Zennify</button>
+      <button className="brand" onClick={() => nav("/")} aria-label="Zennify Estimator — home">
+        <img src="/brand/zennify-wordmark-light.png" alt="Zennify" />
+      </button>
       <span className="divider" />
       <span className="wordmark-sm">ESTIMATOR</span>
       <span className="spacer" />
@@ -130,8 +135,10 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
   return (
     <div className="landing">
       <div className="pitch">
+        <img className="art art-main" src="/brand/landing-illustration.png" alt="" aria-hidden="true" />
+        <img className="art art-swoosh" src="/brand/landing-swoosh.png" alt="" aria-hidden="true" />
         <div className="mark">
-          <span className="zen">Zennify</span>
+          <img className="zen" src="/brand/zennify-wordmark-dark.png" alt="Zennify" />
           <span className="bar" />
           <span className="est">ESTIMATOR</span>
         </div>

@@ -373,6 +373,53 @@ Gate re-run after the change: fresh database PASSED; 78 contract tests green;
 all 13 acceptance tests green (AC-011 now asserts the prototype's own button
 wording, "Sign in with Google").
 
+### Interface rebuilt from the prototype's own assets and template (2026-08-26, second pass)
+
+The first alignment pass matched the prototype's measurements but not its
+substance: no logo, no artwork, the wrong typeface, an oversized approval
+badge the design never had, no way to add scope of your own, and no named
+full-estimate structure. The prototype's standalone HTML carries all of it in
+a bundler manifest; it was extracted and used directly (behavioural and visual
+reference only — never a data source).
+
+**Assets now served by the application itself** (`frontend/public/brand/`): the
+Zennify wordmark in both weights, the mark used as the favicon, the two landing
+illustrations, and the four DM Sans woff2 files. The interface no longer links
+to Google Fonts at all — nothing behind the Identity-Aware Proxy should depend
+on an external host, and the typeface was the reason the deployed application
+did not look like the prototype.
+
+**Screens rebuilt to the extracted template**: the landing (wordmark, artwork,
+the 46px headline and the account gate); the 48px shell bar carrying the
+wordmark; home; and the build screen — compact item cards with the L1/L2/L3
+hour chips, the Add control with its quantity, an inline Traceability
+expander instead of a side panel, and the small state pills the prototype
+uses (an approved item says nothing at all; only an exception speaks).
+
+**The two ways of adding scope of your own, which were missing entirely**:
+"+ Custom (this estimate)" adds a custom line, and "+ Add to library" proposes
+a Scope Item for the Global Scope Item Master. Both are governed: a proposal
+creates a `govern.scope_item_candidate` (new endpoint `POST /api/candidates`,
+`origin_line_id` NULL — no DDL change), never a GSIM row. Publication remains
+the GSIM Steward's decision and still inherits the Group's approved linkage.
+
+**Full estimate**: the results screen now carries the prototype's named
+sections — phases, role summary, week-by-week allocation — with the version 2
+columns present, empty and labelled, plus Export to Excel.
+
+**Administration**: `POST/GET /api/admin/*` and the Access administration
+screen assign roles inside the application (PRD-NFR-003, TRD-SEC-002 — closes
+the gap recorded in PLAN.md §10 stage 7.1). The last active Administrator
+cannot be removed or deactivated. Scope Item Administration gains an "Add a
+Scope Item" form so the steward group can propose straight into the queue.
+
+Gate re-run after the change: fresh database PASSED; 90 contract tests
+(12 new: access administration and library proposals) and all 13 acceptance
+tests green. One defect the acceptance suite caught during the rebuild: the
+rewritten catalogue sent `l1_key`/`sub_cap_id`/`offering_id` where the API
+takes `l1`/`l2`/`offering`, so the Capability and Offering rails returned the
+whole catalogue — fixed and covered by AC-002/AC-003.
+
 ---
 
 ## Readiness statement (version 1)

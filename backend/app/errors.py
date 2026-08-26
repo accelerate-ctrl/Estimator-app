@@ -33,6 +33,10 @@ CONSTRAINT_RULES = {
         "REVISION_NUMBER_TAKEN", 409,
         "This revision number already exists for the estimate.",
     ),
+    "scope_item_candidate_check": (
+        "HOURS_NOT_MONOTONIC", 422,
+        "Level 1 Hours must not exceed Level 2 Hours, which must not exceed Level 3 Hours.",
+    ),
     "app_user_email_check": (
         "EMAIL_NOT_ZENNIFY", 403,
         "This workspace is restricted to Zennify accounts.",

@@ -1,6 +1,11 @@
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
-import { useLoad } from "../components/common";
+import { ErrorNotice, Notice, useLoad } from "../components/common";
+
+/* the prototype's delivery phases: the shape of the version 2 timeline, shown
+ * as the reserved structure it is — no invented weeks, no invented split */
+const PHASES = ["Pre-Kickoff", "Discovery", "Sprint 0", "Build", "UAT", "Training", "Go Live", "Post Go-Live"];
 
 /** Results, in the prototype's shape (UI brief §5.5): the bar you came in
  * through, the headline, the figures as cards, then hours by role and by
@@ -10,6 +15,8 @@ export default function Results() {
   const { estimateId, revisionId } = useParams();
   const nav = useNavigate();
   const [revision] = useLoad<any>(() => api.get(`/api/revisions/${revisionId}`), [revisionId]);
+  const [error, setError] = useState<any>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   if (!revision) return <div className="content">Loading…</div>;
   const run = revision.latest_run;
   const roles = Object.entries(run?.hours_by_role ?? {});
@@ -22,10 +29,28 @@ export default function Results() {
         <span className="name">Full estimate · revision {revision.revision_no}</span>
         <span className="client">{revision.lines.length} lines</span>
         <span className="spacer" />
+        <button
+          className="secondary"
+          data-testid="export-full"
+          onClick={async () => {
+            setError(null);
+            try {
+              const job = await api.post(`/api/revisions/${revisionId}/export`);
+              window.open(job.download_url, "_blank");
+              setNotice(`Export recorded (${job.file_name}); the link expires in ${job.expires_in_seconds}s.`);
+            } catch (e) {
+              setError(e);
+            }
+          }}
+        >
+          Export to Excel
+        </button>
         <button className="secondary" onClick={() => nav("/")}>My estimates</button>
       </div>
 
       <div className="results">
+        <ErrorNotice error={error} onDismiss={() => setError(null)} />
+        <Notice text={notice} onDismiss={() => setNotice(null)} />
         <div className="headline">
           {run ? `${run.scope_hours} hours of scope across ${platforms.length} platforms` : "Not calculated yet"}
         </div>
@@ -97,6 +122,44 @@ export default function Results() {
             </p>
           </>
         )}
+
+        <div className="eyebrow quiet section">PHASES · VERSION 2</div>
+        <div className="phasestrip" aria-hidden="true">
+          {PHASES.map((p) => (
+            <div className="phase" key={p}>
+              <div className="nm">{p}</div>
+              <div className="wk">— wks</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="eyebrow quiet section">ROLE SUMMARY</div>
+        <div className="panel">
+          <table className="grid">
+            <thead>
+              <tr>
+                <th>Role</th><th>Hours</th><th>Active weeks</th><th>Rate</th><th>Revenue</th>
+              </tr>
+            </thead>
+            <tbody>
+              {roles.map(([role, hours]) => (
+                <tr key={role}>
+                  <td>{role}</td>
+                  <td>{hours as number}</td>
+                  <td className="reserved">version 2</td>
+                  <td className="reserved">version 2</td>
+                  <td className="reserved">version 2</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="eyebrow quiet section">WEEK-BY-WEEK ALLOCATION · VERSION 2</div>
+        <div className="disabled-panel">
+          The allocation grid arrives with the timeline engine. Version 1 resolves hours; it does not spread them
+          across weeks.
+        </div>
 
         <div className="eyebrow quiet section">TIMELINE, STAFFING AND FINANCIALS</div>
         <div className="disabled-panel" data-testid="v2-panel">

@@ -162,6 +162,7 @@ test("AC-007: an override without a reason is refused", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
   await page.goto(estimateUrl);
+  await page.getByTestId("line-1").locator(".line-head").click(); // prototype rows open on click
   await page.getByTestId("override-1").fill("99");
   await page.getByTestId("apply-override-1").click();
   await expect(page.getByTestId("error-notice")).toContainText(/override requires a reason/i);
@@ -184,10 +185,9 @@ test("AC-008: an approved candidate under a bridged Group publishes as the next 
   await page.getByTestId("cf-h2").fill("4");
   await page.getByTestId("cf-h3").fill("8");
   await page.getByTestId("cf-add").click();
-  await page
-    .locator(".line-item", { hasText: "Identity Resolution Ruleset - Acceptance" })
-    .locator('[data-testid^="promote-"]')
-    .click();
+  const acceptanceLine = page.locator(".cart-line", { hasText: "Identity Resolution Ruleset - Acceptance" });
+  await acceptanceLine.locator(".line-head").click();
+  await acceptanceLine.locator('[data-testid^="promote-"]').click();
   await expect(page.getByTestId("notice")).toContainText("Candidate created");
 
   await page.goto("/admin/gsim");
@@ -217,10 +217,9 @@ test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, 
   await page.getByTestId("cf-h2").fill("2");
   await page.getByTestId("cf-h3").fill("3");
   await page.getByTestId("cf-add").click();
-  await page
-    .locator(".line-item", { hasText: "Brand New Territory Item" })
-    .locator('[data-testid^="promote-"]')
-    .click();
+  const territoryLine = page.locator(".cart-line", { hasText: "Brand New Territory Item" });
+  await territoryLine.locator(".line-head").click();
+  await territoryLine.locator('[data-testid^="promote-"]').click();
   await expect(page.getByTestId("notice")).toContainText("Candidate created");
 
   await page.goto("/admin/gsim");

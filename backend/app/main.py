@@ -18,6 +18,7 @@ FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "di
 from .db import create_pool
 from .errors import translate_db_error
 from .modules import (
+    admin,
     audit_log,
     calculation,
     candidates,
@@ -54,7 +55,7 @@ def create_app() -> FastAPI:
     )
     for module in (me, reference, scope_items, capabilities, offerings, data_quality,
                    estimates, calculation, imports, exports, candidates,
-                   mapping_review, offering_review, sync, audit_log):
+                   mapping_review, offering_review, sync, audit_log, admin):
         app.include_router(module.router, prefix="/api")
 
     @app.exception_handler(psycopg.Error)

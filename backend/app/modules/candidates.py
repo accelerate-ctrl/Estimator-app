@@ -117,6 +117,74 @@ def promote_line(line_id: UUID, body: PromoteBody,
     return candidate
 
 
+class CandidateBody(BaseModel):
+    """The 13 GSIM fields as the proposer supplies them. Blanks stay blank:
+    an optional field left empty is stored NULL, never filled for the user."""
+    platform_name: str
+    group_name: str
+    template_name: str
+    description: str
+    role_name: str
+    level_1_hours: Decimal = Field(ge=0)
+    level_2_hours: Decimal = Field(ge=0)
+    level_3_hours: Decimal = Field(ge=0)
+    assumptions: str | None = None
+    estimating_factor: str | None = None
+    scoping_guidance: str | None = None
+    scoping_questions: str | None = None
+
+
+@router.post("/candidates", status_code=201)
+def create_candidate(body: CandidateBody, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+    """Propose a Scope Item for the shared library directly — the interface's
+    "Add to library". It creates a candidate, never a GSIM row: publication
+    remains the GSIM Steward's decision through govern.publish_candidate()."""
+    if db.execute("SELECT 1 FROM gsim.platform WHERE platform_name = %s", (body.platform_name,)).fetchone() is None:
+        raise HTTPException(status_code=422, detail={
+            "code": "UNKNOWN_PLATFORM",
+            "rule": f"'{body.platform_name}' is not one of the 10 GSIM Platforms; adding a Platform is a governance decision."})
+    if db.execute("SELECT 1 FROM gsim.role WHERE role_name = %s", (body.role_name,)).fetchone() is None:
+        raise HTTPException(status_code=422, detail={
+            "code": "UNKNOWN_ROLE", "rule": f"'{body.role_name}' is not one of the 6 GSIM Roles."})
+    if not body.description.strip():
+        raise HTTPException(status_code=422, detail={
+            "code": "DESCRIPTION_REQUIRED", "rule": "A candidate needs a Description; it is a required GSIM field."})
+
+    is_new_group = db.execute(
+        "SELECT 1 FROM gsim.scope_item_group WHERE platform_name = %s AND group_name = %s",
+        (body.platform_name, body.group_name),
+    ).fetchone() is None
+    duplicate = db.execute(
+        "SELECT si_id FROM gsim.scope_item WHERE platform_name = %s AND group_name = %s AND template_name = %s",
+        (body.platform_name, body.group_name, body.template_name),
+    ).fetchone()
+    similar = db.execute(
+        "SELECT si_id FROM gsim.scope_item WHERE lower(template_name) = lower(%s) ORDER BY si_id LIMIT 1",
+        (body.template_name,),
+    ).fetchone()
+
+    candidate = db.execute(
+        """
+        INSERT INTO govern.scope_item_candidate
+          (origin_line_id, status, platform_name, group_name, template_name, description, assumptions,
+           estimating_factor, role_name, level_1_hours, level_2_hours, level_3_hours,
+           scoping_guidance, scoping_questions, is_new_group, duplicate_natural_key,
+           possible_existing_si_id, created_by)
+        VALUES (NULL, 'SUBMITTED', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        RETURNING *
+        """,
+        (body.platform_name, body.group_name, body.template_name, body.description,
+         body.assumptions, body.estimating_factor, body.role_name,
+         body.level_1_hours, body.level_2_hours, body.level_3_hours,
+         body.scoping_guidance, body.scoping_questions,
+         is_new_group, duplicate is not None, similar["si_id"] if similar else None,
+         user.user_id),
+    ).fetchone()
+    record_audit(db, user.user_id, "PROPOSE_CANDIDATE", "govern.scope_item_candidate",
+                 candidate["candidate_id"], {"template": body.template_name, "platform": body.platform_name})
+    return candidate
+
+
 @router.get("/candidates")
 def list_candidates(status: str | None = None,
                     db=Depends(get_db), user: User = Depends(require_roles(*STEWARDS))):
