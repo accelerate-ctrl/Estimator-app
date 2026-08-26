@@ -14,6 +14,7 @@ and a single key rules out the same person arriving under two identities.
 Every request upserts the user record and reads its roles (flow F01); role
 assignment itself is an Administrator action.
 """
+import logging
 from dataclasses import dataclass, field
 
 from fastapi import Depends, HTTPException, Request
@@ -63,6 +64,11 @@ def _email_from_verified_assertion(request: Request) -> str:
             assertion, google_requests.Request(), audience=audience, certs_url=IAP_CERTS_URL
         )
     except Exception:
+        # the client still gets a bare 401, but the reason must reach the logs:
+        # a swallowed cause here reduces every sign-in failure to guesswork
+        logging.getLogger("estimator.identity").exception(
+            "IAP assertion rejected (audience=%r)", audience
+        )
         raise _NOT_AUTHENTICATED
     email = claims.get("email")
     if not email:
