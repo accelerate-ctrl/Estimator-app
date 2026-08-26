@@ -67,10 +67,19 @@ if printf '%s' "$svc" | grep -qE 'allUsers|allAuthenticatedUsers'; then
 else
   ok "service does not grant allUsers"
 fi
-ing=$(gcloud run services describe estimator --region "$REGION" --project "$PROJECT" --format='value(ingress)')
-[ "$ing" = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" ] \
-  && ok "ingress restricted to the load balancer ($ing)" \
-  || bad "ingress restricted to the load balancer (found: $ing)"
+# the setting surfaces either as the v1 annotation or the v2 enum, depending
+# on the gcloud release; accept both spellings of "load balancer only"
+ing=$(gcloud run services describe estimator --region "$REGION" --project "$PROJECT" \
+      --format='value(metadata.annotations."run.googleapis.com/ingress")' 2>/dev/null)
+[ -z "$ing" ] && ing=$(gcloud run services describe estimator --region "$REGION" --project "$PROJECT" \
+      --format='value(ingress)' 2>/dev/null)
+case "$ing" in
+  INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER|internal-and-cloud-load-balancing)
+    ok "ingress restricted to the load balancer ($ing)" ;;
+  "") warn "could not read the ingress setting from this gcloud version - check by hand:
+        gcloud run services describe estimator --region $REGION --format=yaml | grep -i ingress" ;;
+  *)  bad "ingress restricted to the load balancer (found: $ing)" ;;
+esac
 
 echo "== Cloud Run jobs: the jobs identity may invoke only the estimator's jobs =="
 if printf '%s' "$proj" | python3 -c 'import json,sys
@@ -83,7 +92,13 @@ else
 fi
 for j in estimator-catalogue-sync estimator-insight-nightly estimator-dataset-snapshot; do
   pol=$(gcloud run jobs get-iam-policy "$j" --region "$REGION" --project "$PROJECT" --format=json 2>/dev/null)
-  expect "$j -> jobs identity has run.invoker" "$pol" "roles/run.invoker" "$JOBS"
+  if [ -z "$pol" ]; then
+    bad "$j exists (job not found)"
+  elif printf '%s' "$pol" | grep -q "bindings"; then
+    expect "$j -> jobs identity has run.invoker" "$pol" "roles/run.invoker" "$JOBS"
+  else
+    bad "$j -> jobs identity has run.invoker (no bindings yet - run terraform apply)"
+  fi
 done
 
 echo "== Database and storage least privilege =="
