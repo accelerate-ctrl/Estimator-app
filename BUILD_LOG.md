@@ -420,6 +420,21 @@ rewritten catalogue sent `l1_key`/`sub_cap_id`/`offering_id` where the API
 takes `l1`/`l2`/`offering`, so the Capability and Offering rails returned the
 whole catalogue — fixed and covered by AC-002/AC-003.
 
+### Nightly insight job: cause and clearance (2026-08-26)
+
+The `estimator-insight-nightly` job failed its 03:05 and 03:06 UTC runs with
+`FATAL: Cloud SQL IAM service account authentication failed for user
+"estimator-jobs@drive-indexer-493611.iam"` — the same missing
+`cloudsql.instances.login` permission that stopped the API earlier, for the
+jobs identity. The grant (`roles/cloudsql.instanceUser`, in the module as
+`jobs_sql_login`) landed after those runs; nothing else was wrong. Verified on
+the deployed project: both IAM database users exist on the instance, the jobs
+identity holds `cloudsql.client` and `cloudsql.instanceUser`, and a manual
+execution (`estimator-insight-nightly-hs246`) **completed successfully**. The
+job's own code was never at fault — it ran clean against a seeded database
+locally throughout. `catalogue-sync` (Mondays 06:00 UTC) and `dataset-snapshot`
+(monthly, production-guarded) had simply never executed yet.
+
 ---
 
 ## Readiness statement (version 1)
