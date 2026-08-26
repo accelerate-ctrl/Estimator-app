@@ -130,6 +130,21 @@ The service accepts traffic only from the load balancer
 the application independently verifies the signed IAP assertion — three
 independent gates, none of which relies on the others.
 
+### Bootstrapping the first Administrator
+
+Roles live in the application (Access administration), but the first account
+needs one before it can reach that screen. Once, per environment:
+
+```sh
+infra/scripts/grant_roles.sh <project-id> <name>@zennify.com
+```
+
+It grants ADMIN, ESTIMATOR and GSIM_STEWARD through the in-VPC gate job and
+prints the account's roles. Every later grant belongs in the application,
+where it is audited against the Administrator who made it. The job's arguments
+are the `psql` invocation itself, deliberately without a `sh -c` wrapper: a
+shell would expand `$$` and any other dollar inside the statement.
+
 Verify the deployed state at any time (read-only):
 
 ```sh
