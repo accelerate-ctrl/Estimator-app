@@ -540,13 +540,22 @@ resource "google_cloud_run_v2_job" "db_gate" {
             -c 'GRANT estimator_app TO "${google_sql_user.api.name}"' \
             -c 'GRANT estimator_sync TO "${google_sql_user.jobs.name}"'
           if [ "$(psql -tAc 'SELECT count(*) FROM gsim.scope_item')" = "387" ]; then
-            echo "GSIM already seeded; migrations verified, roles re-applied, gate complete"
+            echo "GSIM already holds 387 items; not re-seeding"
           else
             python seed/verify_sources.py
             python seed/extract_prototype_data.py
             python seed/load_backend.py
-            psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql | tee /tmp/validation.txt
+          fi
+          # the gate asserts the fresh-database pass list, so it applies only
+          # while the seed is pristine; once stewards approve bridges the
+          # metrics legitimately differ and the assertion no longer holds.
+          # 2>&1: the four structural rejections arrive as psql NOTICEs on
+          # stderr, exactly as the Makefile captures them locally
+          if [ "$(psql -tAc "SELECT count(*) FROM mapping.platform_l3_link WHERE mapping_status = 'APPROVED'")" = "0" ]; then
+            psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql 2>&1 | tee /tmp/validation.txt
             python db/check_validation.py /tmp/validation.txt
+          else
+            echo "governance decisions exist in this database; the fresh-database gate does not apply"
           fi
         EOT
         ]
