@@ -268,7 +268,10 @@ resource "google_cloud_run_v2_service" "api" {
   name     = "estimator"
   # the container mounts the secret at version "latest", which resolves only
   # once a version exists; the secret_id reference alone creates no edge
-  depends_on = [google_secret_manager_secret_version.download_secret]
+  depends_on = [
+    google_secret_manager_secret_version.download_secret,
+    google_secret_manager_secret_iam_member.api_download_secret, # Cloud Run reports an unreadable secret as "not found"
+  ]
   # stateless and rebuilt from the image by the pipeline: it must stay
   # replaceable (the database keeps its deletion protection)
   deletion_protection = false
@@ -505,7 +508,10 @@ resource "google_cloud_run_v2_job" "db_gate" {
   project  = var.project_id
   location = var.region
   name     = "estimator-db-gate"
-  depends_on = [google_secret_manager_secret_version.db_admin_password]
+  depends_on = [
+    google_secret_manager_secret_version.db_admin_password,
+    google_secret_manager_secret_iam_member.gate_db_admin_password,
+  ]
   # stateless and rebuilt from the image by the pipeline: it must stay
   # replaceable (the database keeps its deletion protection)
   deletion_protection = false
