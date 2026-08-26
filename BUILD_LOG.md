@@ -269,6 +269,37 @@ checker saw no PASS notices and failed an otherwise clean run; and validation
 sat inside the not-yet-seeded branch, so a second execution would skip it.
 Both fixed — see the gate record above, which that corrected job produced.
 
+### Access review (2026-08-26)
+
+Reviewed after the Development deployment, on the product owner's request,
+with attention to Secret Manager. `infra/scripts/verify_iam.sh` was added to
+make the check repeatable and read-only; it runs against the live project.
+
+The application's own grants were correct: each secret readable by exactly one
+identity (`estimator-download-secret` by the API, `estimator-db-admin-password`
+by the jobs identity), per-secret rather than project-wide, neither exposed to
+`allUsers`, and each with one enabled version; the sources bucket read-only to
+the jobs identity; no public IP on the database.
+
+Two grants of ours were wider than the work needs, both narrowed:
+`roles/run.invoker` for the jobs identity was project-level (it could invoke
+every Cloud Run service in the project, which matters where the project hosts
+other applications) and is now scoped to the estimator's three scheduled jobs;
+and the service still granted `allUsers` `run.invoker`, redundant once the IAP
+service agent had its own binding, now removed.
+
+The review also surfaced a retired application's deployer service account
+holding `roles/secretmanager.admin` project-wide, plus `run.admin` and
+`iam.serviceAccountUser` — a deploy-as path to whatever the runtime identities
+could read. The product owner deleted the account and its stale bindings.
+`roles/owner` (two named people) and `roles/editor` (the default compute
+service account) remain and are expected; a purpose-built build identity is
+the right answer for Production rather than the default with Editor.
+
+The verification script now reports all three classes of reach — explicit
+Secret Manager roles, basic roles, and deploy-as paths — so the reachable set
+is visible rather than implied. Final run: all checks pass.
+
 ---
 
 ## Readiness statement (version 1)
