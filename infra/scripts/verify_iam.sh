@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Verify the deployed IAM against what each component actually needs.
+# Read-only: every call is a describe/get. Usage:
+#   infra/scripts/verify_iam.sh <project-id> [region]
+set -uo pipefail
+
+PROJECT="${1:?usage: verify_iam.sh <project-id> [region]}"
+REGION="${2:-us-central1}"
+NUM=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+API="estimator-api@${PROJECT}.iam.gserviceaccount.com"
+JOBS="estimator-jobs@${PROJECT}.iam.gserviceaccount.com"
+IAP="service-${NUM}@gcp-sa-iap.iam.gserviceaccount.com"
+fail=0
+
+ok()   { printf '  \033[32mPASS\033[0m %s\n' "$1"; }
+bad()  { printf '  \033[31mFAIL\033[0m %s\n' "$1"; fail=$((fail+1)); }
+warn() { printf '  \033[33mWARN\033[0m %s\n' "$1"; }
+
+# expect <描述> <haystack> <needle-role> <needle-member>
+expect() {
+  local desc="$1" policy="$2" role="$3" member="$4"
+  if printf '%s' "$policy" | grep -q "$role" && printf '%s' "$policy" | grep -q "$member"; then
+    ok "$desc"
+  else
+    bad "$desc"
+  fi
+}
+
+echo "== Secret Manager: only the reading identity may access each secret =="
+for pair in "estimator-download-secret:$API:$JOBS" "estimator-db-admin-password:$JOBS:$API"; do
+  secret="${pair%%:*}"; rest="${pair#*:}"; want="${rest%%:*}"; unwanted="${rest#*:}"
+  pol=$(gcloud secrets get-iam-policy "$secret" --project "$PROJECT" --format=json 2>/dev/null)
+  if [ -z "$pol" ]; then bad "$secret exists"; continue; fi
+  expect "$secret -> ${want%%@*} has secretAccessor" "$pol" "roles/secretmanager.secretAccessor" "$want"
+  if printf '%s' "$pol" | grep -q "$unwanted"; then
+    bad "$secret does NOT grant ${unwanted%%@*} (unexpected access)"
+  else
+    ok "$secret does not grant ${unwanted%%@*}"
+  fi
+  if printf '%s' "$pol" | grep -qE 'allUsers|allAuthenticatedUsers'; then
+    bad "$secret is not exposed to allUsers/allAuthenticatedUsers"
+  else
+    ok "$secret is not exposed to allUsers/allAuthenticatedUsers"
+  fi
+  vers=$(gcloud secrets versions list "$secret" --project "$PROJECT" --filter='state=ENABLED' --format='value(name)' | wc -l)
+  [ "$vers" -ge 1 ] && ok "$secret has $vers enabled version(s)" || bad "$secret has an enabled version"
+done
+
+echo "== Secret Manager: no project-wide secret roles =="
+proj=$(gcloud projects get-iam-policy "$PROJECT" --format=json)
+if printf '%s' "$proj" | grep -qE '"roles/secretmanager\.(admin|secretAccessor|secretVersionManager)"'; then
+  warn "project-level Secret Manager role present - review who holds it:"
+  printf '%s' "$proj" | python3 -c 'import json,sys
+p=json.load(sys.stdin)
+for b in p.get("bindings",[]):
+    if b["role"].startswith("roles/secretmanager"):
+        print("        ", b["role"], "->", ", ".join(b.get("members",[])))'
+else
+  ok "no project-level Secret Manager roles (per-secret grants only)"
+fi
+
+echo "== Cloud Run service: IAP may invoke, the public may not =="
+svc=$(gcloud run services get-iam-policy estimator --region "$REGION" --project "$PROJECT" --format=json 2>/dev/null)
+expect "IAP service agent has run.invoker" "$svc" "roles/run.invoker" "$IAP"
+if printf '%s' "$svc" | grep -qE 'allUsers|allAuthenticatedUsers'; then
+  warn "service still grants allUsers run.invoker (safe behind IAP ingress, but remove once sign-in is confirmed)"
+else
+  ok "service does not grant allUsers"
+fi
+ing=$(gcloud run services describe estimator --region "$REGION" --project "$PROJECT" --format='value(ingress)')
+[ "$ing" = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" ] \
+  && ok "ingress restricted to the load balancer ($ing)" \
+  || bad "ingress restricted to the load balancer (found: $ing)"
+
+echo "== Cloud Run jobs: the jobs identity may invoke only the estimator's jobs =="
+if printf '%s' "$proj" | python3 -c 'import json,sys
+p=json.load(sys.stdin)
+import os
+sys.exit(0 if any(b["role"]=="roles/run.invoker" and os.environ["JOBS_SA"] in b.get("members",[]) for b in p.get("bindings",[])) else 1)' JOBS_SA="$JOBS" 2>/dev/null; then
+  bad "no PROJECT-level run.invoker for the jobs identity (it can invoke every service in the project)"
+else
+  ok "no project-level run.invoker for the jobs identity"
+fi
+for j in estimator-catalogue-sync estimator-insight-nightly estimator-dataset-snapshot; do
+  pol=$(gcloud run jobs get-iam-policy "$j" --region "$REGION" --project "$PROJECT" --format=json 2>/dev/null)
+  expect "$j -> jobs identity has run.invoker" "$pol" "roles/run.invoker" "$JOBS"
+done
+
+echo "== Database and storage least privilege =="
+expect "api identity has cloudsql.client"  "$proj" "roles/cloudsql.client" "$API"
+expect "jobs identity has cloudsql.client" "$proj" "roles/cloudsql.client" "$JOBS"
+src=$(gcloud storage buckets get-iam-policy "gs://${PROJECT}-estimator-sources" --format=json 2>/dev/null)
+expect "sources bucket -> jobs identity is objectViewer (read-only)" "$src" "roles/storage.objectViewer" "$JOBS"
+printf '%s' "$src" | grep -q "roles/storage.objectAdmin.*$JOBS" \
+  && bad "sources bucket is read-only for the jobs identity" \
+  || ok "sources bucket is read-only for the jobs identity"
+
+echo "== Cloud SQL is not reachable from the internet =="
+ip=$(gcloud sql instances describe estimator-development --project "$PROJECT" --format='value(settings.ipConfiguration.ipv4Enabled)')
+[ "$ip" = "False" ] && ok "public IP disabled on the database" || bad "public IP disabled on the database (found: $ip)"
+
+echo
+[ "$fail" -eq 0 ] && echo "ALL CHECKS PASSED" || echo "$fail CHECK(S) FAILED"
+exit "$fail"

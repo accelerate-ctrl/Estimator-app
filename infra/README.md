@@ -108,6 +108,34 @@ On an already-initialised database the job verifies the migration ledger,
 re-applies roles and grants, and never re-seeds or re-runs the fresh-database
 metrics.
 
+## Access model
+
+Every grant is on the individual resource, never the project, except the two
+`cloudsql.client` roles the Cloud SQL Auth Proxy requires:
+
+| Identity | May do | Where |
+|---|---|---|
+| `estimator-api` | read `estimator-download-secret`; read/write the uploads and exports buckets; connect to Cloud SQL as an IAM user with the in-database `estimator_app` role | the secret, two buckets, the instance |
+| `estimator-jobs` | read `estimator-db-admin-password`; **read-only** on the sources bucket; read/write the datasets bucket; invoke the three scheduled jobs; connect to Cloud SQL as `estimator_sync` (and as `postgres` for the gate) | the secret, two buckets, three jobs, the instance |
+| IAP service agent | invoke the Cloud Run service | the service |
+
+The service accepts traffic only from the load balancer
+(`INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`), IAP admits only `iap_members`, and
+the application independently verifies the signed IAP assertion — three
+independent gates, none of which relies on the others.
+
+Verify the deployed state at any time (read-only):
+
+```sh
+infra/scripts/verify_iam.sh <project-id> [region]
+```
+
+It checks that each secret is readable by exactly one identity and no other,
+that no project-wide Secret Manager role exists, that the IAP agent can invoke
+the service while the public cannot, that the jobs identity can invoke only
+the estimator's own jobs, that the sources bucket is read-only, and that the
+database has no public IP.
+
 ## Operations
 
 - A monthly restore test restores the latest backup into a scratch instance

@@ -350,18 +350,6 @@ resource "google_cloud_run_v2_service_iam_member" "iap_invoker" {
   member   = "serviceAccount:${google_project_service_identity.iap.email}"
 }
 
-# the IAP load balancer carries no Cloud Run identity, so the service must
-# accept unauthenticated invocation; access control is the load-balancer-only
-# ingress + IAP (TRD-SEC-001/002), and the app still verifies the signed IAP
-# assertion itself, failing closed without it
-resource "google_cloud_run_v2_service_iam_member" "lb_invoker" {
-  project  = var.project_id
-  location = var.region
-  name     = google_cloud_run_v2_service.api.name
-  role     = "roles/run.invoker"
-  member   = "allUsers"
-}
-
 data "google_project" "this" {
   project_id = var.project_id
 }
@@ -645,10 +633,16 @@ resource "google_cloud_scheduler_job" "schedules" {
   }
 }
 
-resource "google_project_iam_member" "jobs_run_invoker" {
-  project = var.project_id
-  role    = "roles/run.invoker"
-  member  = "serviceAccount:${google_service_account.jobs.email}"
+# scoped to the estimator's own jobs: a project-level grant would let this
+# identity invoke every Cloud Run service in the project, which matters where
+# the project hosts other applications
+resource "google_cloud_run_v2_job_iam_member" "jobs_run_invoker" {
+  for_each = google_cloud_run_v2_job.jobs
+  project  = var.project_id
+  location = var.region
+  name     = each.value.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.jobs.email}"
 }
 
 # ---------------- alerts: failed synchronisation runs and failed logins ----------------
