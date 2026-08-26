@@ -42,8 +42,8 @@ gcloud run jobs create estimator-dbcheck --region "$REGION" --project "$PROJECT"
   --image="$IMAGE" --service-account="$API" \
   --network=estimator-vpc --subnet=estimator-vpc --vpc-egress=private-ranges-only \
   --max-retries=0 --task-timeout=3m \
-  --set-env-vars="^@^CLOUDSQL_INSTANCE=$INST@CLOUDSQL_AUTO_IAM=1@PGHOST=/cloudsql/$INST@PGDATABASE=estimator@PGUSER=$PGUSER_IAM" \
-  --args="^@^sh@-c@psql -tAc 'select current_user' && echo DBCHECK_LOGIN_OK" \
+  --set-env-vars="^~^CLOUDSQL_INSTANCE=$INST~CLOUDSQL_AUTO_IAM=1~PGHOST=/cloudsql/$INST~PGDATABASE=estimator~PGUSER=$PGUSER_IAM" \
+  --args="^~^sh~-c~psql -tAc 'select current_user' && echo DBCHECK_LOGIN_OK" \
   || { echo "    job create FAILED (see error above)"; exit 1; }
 
 gcloud run jobs execute estimator-dbcheck --region "$REGION" --project "$PROJECT" --wait \

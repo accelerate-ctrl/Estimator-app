@@ -75,7 +75,13 @@ so the first deployment is staged:
 4. `gcloud run jobs execute estimator-db-gate --region us-central1 --wait` —
    the migration pipeline (next section); its `validation.sql` output in the
    job's logs is **the Phase 5 gate**, recorded in BUILD_LOG.md.
-5. `gcloud run services update estimator --region us-central1 --update-env-vars=ESTIMATOR_IAP_AUDIENCE=$(terraform output -raw iap_audience)`
+5. Put the audience under Terraform's control — **not** `gcloud run services
+   update`, which the next apply silently reverts, leaving the service failing
+   closed with `IAP_NOT_CONFIGURED`:
+   `terraform output -raw iap_audience` → add as `iap_audience = "..."` in
+   `terraform.tfvars` → `terraform apply`. The value contains the
+   backend-service id, which exists only after the first apply, so it is
+   supplied on the second.
 6. Point the DNS A record for `var.domain` at `terraform output load_balancer_ip`;
    the managed certificate provisions once the record resolves (up to ~1 h).
 

@@ -16,6 +16,10 @@ variable "iap_client_secret" {
 }
 variable "iap_members" { type = list(string) }
 variable "domain" { type = string }
+variable "iap_audience" {
+  type    = string
+  default = null # set from `terraform output iap_audience` after the first apply
+}
 
 module "estimator" {
   source                = "../modules/estimator"
@@ -29,6 +33,7 @@ module "estimator" {
   iap_client_secret     = var.iap_client_secret
   iap_members           = var.iap_members
   domain                = var.domain
+  iap_audience          = var.iap_audience
 }
 
 # module outputs are not root outputs unless re-exported

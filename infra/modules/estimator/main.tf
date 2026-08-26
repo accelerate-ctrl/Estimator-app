@@ -320,10 +320,19 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "ESTIMATOR_ENV"
         value = var.environment
       }
-      # ESTIMATOR_IAP_AUDIENCE is set at deploy time (cloudbuild.yaml) from the
-      # iap_audience output: the backend-service id it contains is only known
-      # after this stack applies, and referencing it here would be a cycle.
-      # The app fails closed (IAP_NOT_CONFIGURED) until it is set.
+      # The audience contains the backend-service id, which exists only after
+      # this stack applies, so it cannot be referenced here without a cycle.
+      # Supply it as a variable on the SECOND apply (terraform output
+      # iap_audience) so Terraform owns it: setting it out of band works until
+      # the next apply silently removes it again, leaving the app failing
+      # closed with IAP_NOT_CONFIGURED and no trace of why.
+      dynamic "env" {
+        for_each = var.iap_audience == null ? [] : [var.iap_audience]
+        content {
+          name  = "ESTIMATOR_IAP_AUDIENCE"
+          value = env.value
+        }
+      }
       env {
         name  = "DATABASE_URL"
         value = "host=/cloudsql/${google_sql_database_instance.estimator.connection_name} dbname=estimator user=${google_sql_user.api.name} sslmode=disable"

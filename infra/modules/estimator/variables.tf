@@ -48,3 +48,10 @@ variable "alert_notification_channels" {
   type    = list(string)
   default = []
 }
+
+# Set on the second apply from `terraform output iap_audience`. Until it is
+# set the service fails closed; once set, Terraform keeps it in place.
+variable "iap_audience" {
+  type    = string
+  default = null
+}
