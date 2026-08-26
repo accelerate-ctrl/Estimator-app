@@ -26,3 +26,12 @@ module "estimator" {
   iap_members           = var.iap_members
   domain                = var.domain
 }
+
+# module outputs are not root outputs unless re-exported
+output "sql_connection_name" { value = module.estimator.sql_connection_name }
+output "run_service_uri" { value = module.estimator.run_service_uri }
+output "api_service_account" { value = module.estimator.api_service_account }
+output "jobs_service_account" { value = module.estimator.jobs_service_account }
+output "buckets" { value = module.estimator.buckets }
+output "load_balancer_ip" { value = module.estimator.load_balancer_ip }
+output "iap_audience" { value = module.estimator.iap_audience }
