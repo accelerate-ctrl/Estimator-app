@@ -45,16 +45,18 @@ terraform init -backend-config="bucket=<your tf-state bucket>" -backend-config="
 terraform apply \
   -var project_id=<project> \
   -var image=us-central1-docker.pkg.dev/<project>/estimator/estimator:<tag> \
-  -var iap_client_id=<oauth client id> \
-  -var iap_client_secret=<oauth client secret> \
   -var 'iap_members=["group:estimator-users@zennify.com"]' \
   -var domain=<hostname, e.g. estimator-dev.zennify.com>
 ```
 
+IAP uses a **Google-managed OAuth client** by default — nothing to create.
+`iap_client_id` and `iap_client_secret` exist for the rare case that a custom
+client is mandated; set both or neither. A client created by hand in the
+Credentials console is not registered with the project's IAP brand and IAP
+rejects it with "Error code 11", so prefer the managed client.
+
 Prerequisites done once per project by an organisation admin: the project
-itself, a Terraform state bucket, and the OAuth consent screen + client for
-IAP (created in the console; IAP for Cloud Run is then enabled on the load
-balancer fronting the service).
+itself and a Terraform state bucket.
 
 ### First deployment order
 
