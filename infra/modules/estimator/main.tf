@@ -230,6 +230,20 @@ resource "google_secret_manager_secret" "download_secret" {
   }
 }
 
+# the HMAC key the application signs download links with (app/storage.py).
+# Generated once per environment: it authenticates links this deployment
+# issued, so it must exist before the service starts and never be shared
+# between environments.
+resource "random_password" "download_secret" {
+  length  = 48
+  special = false
+}
+
+resource "google_secret_manager_secret_version" "download_secret" {
+  secret      = google_secret_manager_secret.download_secret.id
+  secret_data = random_password.download_secret.result
+}
+
 resource "google_secret_manager_secret_iam_member" "api_download_secret" {
   project   = var.project_id
   secret_id = google_secret_manager_secret.download_secret.secret_id
