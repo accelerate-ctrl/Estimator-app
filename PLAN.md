@@ -392,3 +392,82 @@ feedback loop and BigQuery export (TRD-INT-030…036 — version 1 builds only t
 storage, events, training view, snapshot register and nightly statistics that
 feed them); the Sales Play rail; and the prototype's two engine defects, which
 are recorded and neither reproduced nor silently fixed.
+
+---
+
+## 11. Correction: the linkage binds the Scope Item to L2, not the Group to L4 (proposed 2026-08-26)
+
+**This proposes a change to the schema of record and is not implemented pending
+approval (CLAUDE.md).**
+
+### What is wrong today
+
+`mapping.group_l4_link` binds a Scope Item **Group** to catalogue **L4 feature**
+rows, and `mapping.v_scope_item_capability` derives L2, L1 and the L3 from those
+features. Two consequences, both measured on the seeded database:
+
+- **Item accuracy is lost.** Every item in a Group inherits the Group's whole
+  union of sub-capabilities: 3.2 per item on average, identical within the
+  Group. SI-AGF-001 carries **9** sub-capabilities. The source evidence gives it
+  **one** (`P4C2.7.4`, justified by `L3-SF-AGENTFORCE`). Across the 387 items
+  the evidence is 575 item-level rows, 1 to 3 per item, and **35 of the 72
+  Groups contain items whose sub-capability sets differ from one another** —
+  variation the Group-level bridge cannot express.
+- **It joins on the wrong vocabulary.** Binding to L4 features forces the
+  catalogue's feature names into the join, where the schema's own comment
+  concedes that GSIM Group names and catalogue feature names do not name-join
+  (5 of 72 exact). The Scope Item vocabulary and the catalogue vocabulary are
+  different vocabularies; nothing should require them to agree.
+
+### The model to build instead
+
+The GSIM's own hierarchy already occupies the catalogue's levels: **Platform is
+the L3 level, Scope Item Group is the L4 level, the Scope Item Template is the
+leaf.** So:
+
+| Element | Role | Source |
+|---|---|---|
+| Scope Item → **L2 sub-capability** | the binding, 1..n per item | reviewed, seeded 575 rows from the item-level evidence |
+| **L1 capability** | roll-up of the bound L2 | catalogue, derived |
+| **L3** | the **justification**: the catalogue platform the binding rests on, and it must be one of the item's Platform's bridged L3s | catalogue + `platform_l3_link` |
+| **L4 features** | the **evidence** shown for the binding: the catalogue features under (L2, L3) | catalogue, displayed, never a join key |
+| Offerings | Tab 12 on the item's own L2s | catalogue, derived |
+
+The Group keeps one job: it supplies the default binding a newly published item
+inherits, so publication still needs no per-item mapping step.
+
+### The change
+
+One additive table, no rewrite of anything else:
+
+```sql
+CREATE TABLE mapping.scope_item_l2_link (
+  si_id           text NOT NULL REFERENCES gsim.scope_item(si_id),
+  release_id      integer NOT NULL,
+  sub_cap_id      text NOT NULL,
+  l3_id           text NOT NULL,                      -- the justification
+  mapping_status  mapping.mapping_status NOT NULL DEFAULT 'PROPOSED',
+  origin          mapping.mapping_origin NOT NULL,
+  evidence        text,
+  proposed_by     text NOT NULL, proposed_at timestamptz NOT NULL DEFAULT now(),
+  reviewed_by     text, reviewed_at timestamptz,
+  PRIMARY KEY (si_id, release_id, sub_cap_id, l3_id),
+  FOREIGN KEY (release_id, sub_cap_id) REFERENCES capref.l2_subcapability(release_id, sub_cap_id),
+  FOREIGN KEY (release_id, l3_id) REFERENCES capref.l3_platform(release_id, l3_id)
+);
+```
+
+with a trigger refusing any row whose `l3_id` is not bridged to the item's
+Platform, and whose (sub_cap_id, l3_id) pair the catalogue does not witness with
+at least one L4 feature — the same two rules the current triggers enforce, moved
+to the level where the decision is actually made. `v_scope_item_capability`
+reads this table; `v_scope_item_offering` is unchanged because it already reads
+the item's L2s. `group_l4_link` stays for the publication default and for the
+catalogue-release staleness check.
+
+### What it changes in the data
+
+Per-item bindings become the source's 1–3 rather than the Group's union; the
+count of items carrying a capability is unchanged (375) because the evidence
+covers the same items; offerings are recomputed per item and become narrower and
+correct rather than the Group's union.

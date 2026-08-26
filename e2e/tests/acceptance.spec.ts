@@ -149,6 +149,7 @@ test("AC-006 setup: an estimate calculates 48 hours from the snapshot", async ({
   await page.getByTestId("add-SI-DC-037").click();
   await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
   await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click(); // the five deal settings, then the estimate
   await expect(page.getByTestId("scope-hours")).toHaveText("48"); // Level 2 Hours 16 x 3
   await expect(page.getByTestId("run-provenance")).toContainText("v1-hours-only");
   await expect(page.getByTestId("v2-panel")).toContainText("version 2"); // financial panel disabled, honest
@@ -162,6 +163,7 @@ test("AC-006: the saved revision reopens identically after the master changes un
   await page.goto(estimateUrl);
   await expect(page.getByTestId("resolved-1")).toHaveText("48 h"); // snapshot, not 20 x 3
   await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click();
   await expect(page.getByTestId("scope-hours")).toHaveText("48");
   psql("UPDATE gsim.scope_item SET description = 'restored for later tests', level_2_hours = 16 WHERE si_id = 'SI-DC-037'");
   await context.close();
@@ -179,6 +181,7 @@ test("AC-007: an override without a reason is refused", async ({ browser }) => {
   await page.getByTestId("apply-override-1").click();
   await expect(page.getByTestId("error-notice")).toHaveCount(0);
   await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click();
   await expect(page.getByTestId("scope-hours")).toHaveText("99"); // the override wins over tier x quantity
   await context.close();
 });

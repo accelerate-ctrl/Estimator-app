@@ -93,7 +93,7 @@ function PlatformTab({ act, reloadKey }: any) {
 }
 
 function GroupTab({ act, reloadKey }: any) {
-  const [platform, setPlatform] = useState("Data Cloud");
+  const [platform, setPlatform] = useState(""); // every platform, not one
   const [group, setGroup] = useState("");
   const params = new URLSearchParams();
   if (platform) params.set("platform", platform);

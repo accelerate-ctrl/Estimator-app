@@ -91,9 +91,6 @@ export default function Workspace({ me }: { me: Me }) {
           )}>
             Submit
           </button>
-          <button className="secondary" onClick={() => setSettingsOpen(true)} data-testid="open-settings">
-            Settings
-          </button>
         </div>
       </div>
 
@@ -175,17 +172,26 @@ export default function Workspace({ me }: { me: Me }) {
           className="proceed"
           disabled={revision.lines.length === 0}
           data-testid="calculate"
-          onClick={() => act(async () => {
-            await api.post(`/api/revisions/${revision.revision_id}/calculate`);
-            nav(`/estimates/${estimateId}/results/${revision.revision_id}`);
-          })}
+          onClick={() => setSettingsOpen(true)}
         >
           Proceed to full estimate →
         </button>
       </div>
 
       {settingsOpen && (
-        <SettingsModal revision={revision} onClose={() => setSettingsOpen(false)} act={act} editable={editable} />
+        <SettingsModal
+          revision={revision}
+          onClose={() => setSettingsOpen(false)}
+          act={act}
+          editable={editable}
+          onProceed={async (form: any) => {
+            await act(async () => {
+              if (editable) await api.put(`/api/revisions/${revision.revision_id}/settings`, form);
+              await api.post(`/api/revisions/${revision.revision_id}/calculate`);
+              nav(`/estimates/${estimateId}/results/${revision.revision_id}`);
+            });
+          }}
+        />
       )}
       {libraryOpen && (
         <AddToLibrary
@@ -383,7 +389,7 @@ function CartLine({ line, editable, act }: { line: any; editable: boolean; act: 
   );
 }
 
-function SettingsModal({ revision, onClose, act, editable }: any) {
+function SettingsModal({ revision, onClose, act, editable, onProceed }: any) {
   const [form, setForm] = useState({
     overall_complexity: revision.overall_complexity,
     overall_size: revision.overall_size,
@@ -397,8 +403,8 @@ function SettingsModal({ revision, onClose, act, editable }: any) {
       <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="settings-drawer">
         <h2>Project settings</h2>
         <p className="small muted">
-          The five settings the estimation engine asks for. Risk is captured for reference and does not affect the
-          calculation.
+          The five settings the estimation engine asks for before it produces the full estimate. Risk is captured
+          for reference and does not affect the calculation.
         </p>
         <div className="row"><label>Overall complexity</label>
           <select disabled={!editable} value={form.overall_complexity} onChange={(e) => set("overall_complexity", e.target.value)}>
@@ -429,13 +435,10 @@ function SettingsModal({ revision, onClose, act, editable }: any) {
           Catalogue release {revision.capability_release_id} and rule {revision.rule_version} are in force (read-only).
         </p>
         <div className="modal-foot">
-          {editable && (
-            <button className="primary" onClick={() =>
-              act(() => api.put(`/api/revisions/${revision.revision_id}/settings`, form), "Settings saved.").then(onClose)}>
-              Save settings
-            </button>
-          )}
-          <button className="secondary" onClick={onClose}>Close</button>
+          <button className="primary" data-testid="settings-proceed" onClick={() => onProceed(form)}>
+            Produce the full estimate →
+          </button>
+          <button className="secondary" onClick={onClose}>Cancel</button>
         </div>
       </div>
     </div>
