@@ -333,6 +333,46 @@ populates the capability and offering rails, per the APPROVED-only rule.
 Gate re-run after the change: fresh database PASSED; 78 contract tests and
 all 13 acceptance tests green against the new interface.
 
+### Interface rebuilt against the prototype's own stylesheet (2026-08-26)
+
+The product owner reported that the deployed application did not look like the
+prototype: no landing screen, navigation the prototype does not have, and no
+design to speak of. Two causes, both now addressed.
+
+**What is deployed is v1.0.0** — the first image, built before the interface
+work. It carries the original left-hand governance rail, which is what "features
+that were not in the prototype" refers to. Nothing after that image has reached
+Cloud Run.
+
+**The interface itself was aligned by eye, not by measurement.** The prototype's
+real design is embedded in `handoff/reference/prototype_estimator_standalone.html`
+as its own HTML template with inline styles; it was extracted and used as the
+specification (behavioural and visual reference only — never a data source):
+
+- **Landing** — the prototype's two-panel sign-in: the pitch on the left
+  (wordmark, `INTERNAL TOOL · SCOPE & ESTIMATION`, the 46px headline, the three
+  capability chips) and the account gate on the right, with the Google mark on
+  the button. The copy states version 1's truth — hours only, no rates or
+  timeline — rather than the prototype's mockup wording.
+- **Shell** — the 48px dark-teal bar: wordmark, `ESTIMATOR`, the release in
+  force, the signed-in address, and the governed screens behind one menu.
+- **Home** — eyebrow, 38px greeting, the live library count, `New estimate`,
+  `MY ESTIMATES · SAVED UNDER …`, the dashed empty state and the estimate rows
+  with their revision, status and hours.
+- **Workspace** — the prototype's build bar (back to My estimates, the estimate
+  identity, every action) over the 274px facet rail with its pill facets and
+  `FIND SCOPE BY` label, the search above the item cards, and the cart panel.
+- **Results** — the bar you came in through, the headline figure, the statistic
+  cards, hours by platform, the lines in the revision, the run provenance, and
+  the version 2 panel, present and disabled with no sample figures.
+- **Tokens** — the palette, type scale, radii and spacing are the prototype's
+  own values (`#f5faf9` ground, `#1c4a4d` ink, `#185f60` primary, 8px controls,
+  12px cards, the 10px letter-spaced labels), replacing the approximation.
+
+Gate re-run after the change: fresh database PASSED; 78 contract tests green;
+all 13 acceptance tests green (AC-011 now asserts the prototype's own button
+wording, "Sign in with Google").
+
 ---
 
 ## Readiness statement (version 1)

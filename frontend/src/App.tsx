@@ -52,7 +52,7 @@ export default function App() {
     load();
   }, []);
 
-  if (loading) return <div className="landing">Loading…</div>;
+  if (loading) return <div className="landing loading">Loading…</div>;
   // Identity-Aware Proxy authenticates before any request reaches the app, so
   // an authenticated user never sees this: the landing appears only when the
   // proxy identity is missing or refused.
@@ -61,37 +61,43 @@ export default function App() {
   return (
     <div>
       <Topbar me={me} release={release} />
-      <div className="content">
-        <Routes>
-          <Route path="/" element={<Home me={me} />} />
-          <Route path="/catalogue" element={<ScopeCatalogue />} />
-          <Route path="/estimates/:estimateId" element={<Workspace me={me} />} />
-          <Route path="/estimates/:estimateId/results/:revisionId" element={<Results />} />
-          <Route path="/admin/gsim" element={<GsimAdmin />} />
-          <Route path="/admin/capability" element={<CapabilityReview />} />
-          <Route path="/admin/offering" element={<OfferingReview />} />
-          <Route path="/data-quality" element={<DataQuality />} />
-          <Route path="/sync" element={<Sync />} />
-          <Route path="/audit" element={<Audit />} />
-          <Route path="/settings" element={<Settings me={me} />} />
-          <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
-      </div>
+      <Routes>
+        <Route path="/" element={<Home me={me} />} />
+        <Route path="/catalogue" element={<Framed><ScopeCatalogue /></Framed>} />
+        <Route path="/estimates/:estimateId" element={<Workspace me={me} />} />
+        <Route path="/estimates/:estimateId/results/:revisionId" element={<Framed><Results /></Framed>} />
+        <Route path="/admin/gsim" element={<Framed><GsimAdmin /></Framed>} />
+        <Route path="/admin/capability" element={<Framed><CapabilityReview /></Framed>} />
+        <Route path="/admin/offering" element={<Framed><OfferingReview /></Framed>} />
+        <Route path="/data-quality" element={<Framed><DataQuality /></Framed>} />
+        <Route path="/sync" element={<Framed><Sync /></Framed>} />
+        <Route path="/audit" element={<Framed><Audit /></Framed>} />
+        <Route path="/settings" element={<Framed><Settings me={me} /></Framed>} />
+        <Route path="*" element={<Navigate to="/" />} />
+      </Routes>
     </div>
   );
 }
 
+function Framed({ children }: { children: React.ReactNode }) {
+  return <div className="content">{children}</div>;
+}
+
+/** The prototype's slim dark bar: the wordmark, the release in force, who you
+ * are, and the governed screens behind a role-gated menu. */
 function Topbar({ me, release }: { me: Me; release: any }) {
   const nav = useNavigate();
   const visible = GOVERNANCE.filter((n) => !n.roles || n.roles.some((r) => me.roles.includes(r)));
   return (
     <div className="topbar">
-      <span className="brand" onClick={() => nav("/")}>Zennify Estimator</span>
-      <span className="release" data-testid="release-badge">Catalogue {release?.release_label ?? "…"}</span>
+      <button className="brand" onClick={() => nav("/")}>Zennify</button>
+      <span className="divider" />
+      <span className="wordmark-sm">ESTIMATOR</span>
       <span className="spacer" />
+      <span className="release" data-testid="release-badge">Catalogue {release?.release_label ?? "…"}</span>
       <span className="who">{me.email}</span>
       <details className="gov">
-        <summary>Governance ▾</summary>
+        <summary>Governance</summary>
         <div className="menu">
           {visible.map((n) => (
             <Link key={n.to} to={n.to}>{n.label}</Link>
@@ -102,57 +108,115 @@ function Topbar({ me, release }: { me: Me; release: any }) {
   );
 }
 
+function GoogleMark({ size = 19 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.6 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.2 17.7 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.5 24.5c0-1.6-.15-3.2-.44-4.7H24v9h12.7c-.55 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.2 6.9-17.4z" />
+      <path fill="#FBBC05" d="M10.4 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C1 16.4 0 20.1 0 24s1 7.6 2.6 10.8l7.8-6.1z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.8 2.3-8.3 2.3-6.3 0-11.7-3.7-13.6-9.8l-7.8 6.1C6.5 42.6 14.6 48 24 48z" />
+    </svg>
+  );
+}
+
+/** The prototype's sign-in screen: the pitch on the left, the account gate on
+ * the right. The Identity-Aware Proxy performs the actual sign-in before the
+ * application loads, so this appears only when that identity is missing or
+ * refused — the button simply retries. */
 function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => void }) {
   const denied = error && error.status === 403;
   const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
   const [stub, setStub] = useState(devUser() ?? "");
   return (
     <div className="landing">
-      <div className="card-l">
-        <div className="wordmark">Zennify Estimator</div>
-        <p className="tagline">Your estimates, built from scope Zennify already knows how to deliver.</p>
-        {denied ? (
-          <div data-testid="access-denied">
-            <p className="error-notice">{error!.message}</p>
-            <p className="muted small">
-              Access is restricted to the Estimator Workspace group. Contact your administrator for access.
-            </p>
+      <div className="pitch">
+        <div className="mark">
+          <span className="zen">Zennify</span>
+          <span className="bar" />
+          <span className="est">ESTIMATOR</span>
+        </div>
+        <div className="middle">
+          <div className="eyebrow">INTERNAL TOOL · SCOPE &amp; ESTIMATION</div>
+          <h1>
+            Scope it once,<br />
+            estimate it <em>the same way every time.</em>
+          </h1>
+          <p className="lede">
+            Pick Scope Items from the shared library or import a Scope Definition Worksheet. Version 1
+            resolves hours by role and by platform from the governed catalogue, keeps the capability and
+            offering trace on every line, and exports the full estimate to Excel.
+          </p>
+          <div className="chips">
+            <span>Shared scope library</span>
+            <span>SDW import</span>
+            <span>Excel export</span>
           </div>
-        ) : error ? (
-          <div data-testid="signin-error">
-            <p className="error-notice">{error.message}</p>
-            <p className="muted small">
-              {error.code ? `${error.code} — s` : "S"}igning in again will not clear this; it needs an
-              administrator.
-            </p>
-          </div>
-        ) : null}
-        <p>
-          <button className="google-btn" onClick={onRetry}>
-            Continue with Google Workspace
-          </button>
-        </p>
-        <p className="restricted">This workspace is restricted to @zennify.com accounts.</p>
-        {isLocal && (
-          <div className="small muted" style={{ borderTop: "1px solid var(--line)", paddingTop: "0.8rem" }}>
-            <p>Local development identity stub (same header contract as the proxy):</p>
-            <input
-              placeholder="you@zennify.com"
-              value={stub}
-              onChange={(e) => setStub(e.target.value)}
-              data-testid="dev-stub-email"
-            />{" "}
-            <button
-              className="secondary"
-              onClick={() => {
-                setDevUser(stub || null);
-                onRetry();
-              }}
-            >
-              Use identity
+        </div>
+        <div className="foot">
+          Version 1 resolves hours only. Rates, timeline, revenue and margin arrive with version 2; the
+          columns exist and stay empty until then.
+        </div>
+      </div>
+
+      <div className="gate">
+        <div className="col">
+          <div className="card-l">
+            <h2>Sign in</h2>
+            <p className="sub">Use your Zennify Google account. Estimates are stored under your address.</p>
+            {denied ? (
+              <div data-testid="access-denied" style={{ marginBottom: "14px" }}>
+                <p className="error-notice">{error!.message}</p>
+                <p className="muted small">
+                  Access is restricted to the Estimator Workspace group. Contact your administrator for access.
+                </p>
+              </div>
+            ) : error ? (
+              <div data-testid="signin-error" style={{ marginBottom: "14px" }}>
+                <p className="error-notice">{error.message}</p>
+                <p className="muted small">
+                  {error.code ? `${error.code} — s` : "S"}igning in again will not clear this; it needs an
+                  administrator.
+                </p>
+              </div>
+            ) : null}
+            <button className="google-btn" onClick={onRetry}>
+              <GoogleMark />
+              Sign in with Google
             </button>
+            <div className="split">
+              <span className="rule" />
+              <span className="label">ZENNIFY WORKSPACE</span>
+              <span className="rule" />
+            </div>
+            <p className="restricted">
+              Access is limited to <b>@zennify.com</b> accounts.
+            </p>
+            {isLocal && (
+              <div className="stub">
+                <span className="muted small">Local development identity (the same header contract as the proxy):</span>
+                <input
+                  placeholder="you@zennify.com"
+                  value={stub}
+                  onChange={(e) => setStub(e.target.value)}
+                  data-testid="dev-stub-email"
+                />
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    setDevUser(stub || null);
+                    onRetry();
+                  }}
+                >
+                  Use identity
+                </button>
+              </div>
+            )}
           </div>
-        )}
+          <div className="note">
+            SIGN-IN IS PERFORMED BY THE IDENTITY-AWARE PROXY BEFORE THE APPLICATION LOADS · THIS PANEL
+            APPEARS ONLY WHEN THAT IDENTITY IS MISSING OR REFUSED
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -44,18 +44,17 @@ export default function Workspace({ me }: { me: Me }) {
 
   return (
     <div>
-      <div style={{ display: "flex", gap: "0.8rem", alignItems: "baseline", flexWrap: "wrap" }}>
-        <h1>
-          {estimate.estimate_name} <span className="muted">· {estimate.client_name}</span>
-        </h1>
-        <span data-testid="revision-heading">
+      {/* the prototype's build bar: where you came from, what you are building,
+          and every action on the estimate — sticky under the shell's own bar */}
+      <div className="workbar">
+        <button className="secondary" onClick={() => nav("/")}>← My estimates</button>
+        <span className="name">{estimate.estimate_name}</span>
+        <span className="client">{estimate.client_name || "No client"}</span>
+        <span className="client" data-testid="revision-heading">
           Revision {revision.revision_no} <Badge status={revision.status} />
         </span>
-      </div>
-      <ErrorNotice error={error} onDismiss={() => setError(null)} />
-      <Notice text={notice} onDismiss={() => setNotice(null)} />
-
-      <div className="actions-bar">
+        <span className="spacer" />
+        <div className="actions-bar">
         <button className="secondary" data-testid="validate" onClick={() => act(async () => {
           const v = await api.post(`/api/revisions/${revision.revision_id}/validate`);
           setWarnings(v.warnings);
@@ -99,7 +98,12 @@ export default function Workspace({ me }: { me: Me }) {
         <button className="secondary" onClick={() => nav(`/estimates/${estimateId}/results/${revision.revision_id}`)}>
           Results
         </button>
+        </div>
       </div>
+
+      <div className="content">
+      <ErrorNotice error={error} onDismiss={() => setError(null)} />
+      <Notice text={notice} onDismiss={() => setNotice(null)} />
 
       {warnings && (
         <div className={warnings.length ? "error-notice" : "notice"} data-testid="validation-summary">
@@ -129,6 +133,7 @@ export default function Workspace({ me }: { me: Me }) {
           ))}
           {revision.lines.length === 0 && <div className="muted">Add Scope Items from the catalogue.</div>}
         </div>
+      </div>
       </div>
 
       {settingsOpen && (

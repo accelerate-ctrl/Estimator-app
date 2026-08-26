@@ -251,7 +251,7 @@ test("AC-011: identities outside the workspace are denied before the application
   const anonymous = await browser.newContext({ extraHTTPHeaders: {} });
   const anonPage = await anonymous.newPage();
   await anonPage.goto("/");
-  await expect(anonPage.getByRole("button", { name: "Continue with Google Workspace" })).toBeVisible();
+  await expect(anonPage.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await anonymous.close();
   // membership of the Estimator Workspace group itself is enforced by the
   // Identity-Aware Proxy in front of the service (Phase 5), before any request

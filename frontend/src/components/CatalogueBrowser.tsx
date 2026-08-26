@@ -44,25 +44,24 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
 
   return (
     <div>
-      <div className="segmented" role="tablist">
-        {(["platform", "capability", "offering", "salesplay"] as Rail[]).map((r) => (
-          <button key={r} className={rail === r ? "active" : ""} onClick={() => setRail(r)} data-testid={`rail-${r}`}>
-            {r === "salesplay" ? "Sales Play" : r[0].toUpperCase() + r.slice(1)}
-          </button>
-        ))}
-      </div>
-      <div className="small muted" style={{ marginBottom: "0.5rem" }}>{railNote}</div>
-      <div style={{ marginBottom: "0.6rem" }}>
-        <input
-          placeholder="Search template name, description, guidance, questions"
-          style={{ width: "min(420px, 100%)" }}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          data-testid="catalogue-search"
-        />
-      </div>
+      {/* the prototype's build layout: the facets and the rail on the left,
+          the search and the item cards on the right */}
       <div className="catalogue-panes">
         <div className="rail">
+          <div className="eyebrow quiet" style={{ marginBottom: "9px" }}>FIND SCOPE BY</div>
+          <div className="segmented" role="tablist">
+            {(["platform", "capability", "offering", "salesplay"] as Rail[]).map((r) => (
+              <button
+                key={r}
+                className={rail === r ? "active" : ""}
+                disabled={r === "salesplay"}
+                onClick={() => setRail(r)}
+                data-testid={`rail-${r}`}
+              >
+                {r === "salesplay" ? "Sales Play" : r[0].toUpperCase() + r.slice(1)}
+              </button>
+            ))}
+          </div>
           {rail === "platform" && (
             <PlatformRail platform={platform} group={group} onPick={(p, g) => (setPlatform(p), setGroup(g))} />
           )}
@@ -74,8 +73,21 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
               <p className="muted small">Sales Play definitions arrive in a later version; nothing is invented here.</p>
             </div>
           )}
+          <div className="small muted" style={{ marginTop: "14px", fontSize: "10.5px", lineHeight: 1.65 }}>{railNote}</div>
         </div>
         <div className="results-grid">
+          <div style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
+            <input
+              placeholder="Search template name, description, guidance, questions"
+              style={{ flex: 1, minWidth: 0, padding: "11px 14px", fontSize: "14px" }}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              data-testid="catalogue-search"
+            />
+            {q && (
+              <button className="secondary" onClick={() => setQ("")}>Clear</button>
+            )}
+          </div>
           {rail !== "salesplay" && (
             <>
               <div style={{ marginBottom: "0.5rem" }}>
@@ -104,7 +116,10 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
                   <div className="inline-fields small">
                     <span className="muted">
                       {(item.sub_cap_ids?.length ?? 0)} sub-capabilities ·{" "}
-                      {item.offering_ids?.length ? item.offering_ids.join(", ") : "no offerings"}
+                      {item.offering_ids?.length
+                        ? item.offering_ids.slice(0, 3).join(", ") +
+                          (item.offering_ids.length > 3 ? ` +${item.offering_ids.length - 3} more` : "")
+                        : "no offerings"}
                     </span>
                   </div>
                   <div className="inline-fields">
