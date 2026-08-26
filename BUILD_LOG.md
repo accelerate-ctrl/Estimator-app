@@ -300,6 +300,39 @@ The verification script now reports all three classes of reach — explicit
 Secret Manager roles, basic roles, and deploy-as paths — so the reachable set
 is visible rather than implied. Final run: all checks pass.
 
+### Prototype alignment and linkage coverage (2026-08-26)
+
+On the product owner's direction after first use of the Development
+environment: follow the prototype's interface, keep every mapping
+database-driven, and prove the linkage coverage rule.
+
+**Linkage coverage, proven on the seeded data under full bridge approval:**
+387 items; 375 carry >=1 L1 capability and >=1 L2 sub-capability; the 12
+without are exactly the out-of-catalogue exception, enumerated per group
+(Change Management Assessment 5, Change Management Delivery 6, Data
+Migration 1), each classified NO_CAPABILITY_LINK; unexplained gaps: 0.
+342 items also carry >=1 offering; the 33 with capability but no offering are
+a source-data fact - their L2s (e.g. P4C1.1.5, P2C1.4.1) have no offering
+link in the catalogue's own Tab 12, which maps 458 of 851 L2s - surfaced on
+Data Quality for reviewed commercial-exception INCLUDEs, never invented.
+New-item seamlessness is the Group-inheritance design, proven by the
+SI-DC-058 publication inheriting L2 -> L1 -> L3 -> 7 offerings with zero
+mapping steps, locally and on the deployed instance.
+
+**Interface restructured to the prototype's shape** (reference only - no
+prototype data): the landing card (shown only when the Identity-Aware Proxy
+identity is missing or refused; IAP + Okta federation performs the actual
+Zennify sign-in), the home screen with the prototype's hero, live library
+count, primary actions and MY ESTIMATES cards, and a slim topbar with the
+governance screens behind a role-gated menu. Workspace and Results keep their
+database-driven rails, trace, cart and settings drawer, which already follow
+the prototype's behaviour. Steward approval of the seeded bridges
+(infra/scripts/approve_seeded_bridges.sh, run as a named reviewer) is what
+populates the capability and offering rails, per the APPROVED-only rule.
+
+Gate re-run after the change: fresh database PASSED; 78 contract tests and
+all 13 acceptance tests green against the new interface.
+
 ---
 
 ## Readiness statement (version 1)

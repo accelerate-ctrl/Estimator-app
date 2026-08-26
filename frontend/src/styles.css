@@ -136,3 +136,46 @@ table.grid tr:nth-child(even) td { background: var(--light-teal); }
   .rail, .trace-panel, .workspace .cart { width: 100%; }
   .nav { width: 64px; } .nav .brand, .nav a span.label { display: none; }
 }
+
+/* ---- prototype-aligned shell: slim topbar, landing, home ---- */
+.topbar {
+  display: flex; align-items: center; gap: 1rem; padding: 0.55rem 1.2rem;
+  background: var(--deep-teal); color: #fff; position: sticky; top: 0; z-index: 20;
+}
+.topbar .brand { font-weight: 700; font-size: 1rem; color: #fff; cursor: pointer; letter-spacing: 0.2px; }
+.topbar .spacer { flex: 1; }
+.topbar .who { color: #d8e8e8; font-size: 0.85rem; }
+.topbar .release { background: rgba(255,255,255,0.14); color: #fff; border-radius: 6px; padding: 0.15rem 0.55rem; font-size: 0.78rem; }
+.topbar details.gov { position: relative; }
+.topbar details.gov summary { list-style: none; cursor: pointer; color: #d8e8e8; font-size: 0.85rem; padding: 0.25rem 0.55rem; border: 1px solid rgba(255,255,255,0.25); border-radius: 6px; }
+.topbar details.gov summary::-webkit-details-marker { display: none; }
+.topbar details.gov[open] summary { background: rgba(255,255,255,0.12); }
+.topbar details.gov .menu {
+  position: absolute; right: 0; top: calc(100% + 6px); background: #fff; color: var(--dark-teal);
+  border: 1px solid var(--line); border-radius: 8px; min-width: 240px; box-shadow: 0 8px 24px rgba(28,74,77,0.18); padding: 0.3rem;
+}
+.topbar details.gov .menu a { display: block; padding: 0.45rem 0.7rem; color: var(--dark-teal); text-decoration: none; border-radius: 6px; font-size: 0.88rem; }
+.topbar details.gov .menu a:hover { background: var(--light-teal); }
+
+.landing { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: var(--bg); }
+.landing .card-l { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 2.6rem 2.4rem; width: 420px; text-align: center; }
+.landing .wordmark { color: var(--deep-teal); font-size: 1.6rem; font-weight: 700; margin-bottom: 0.2rem; }
+.landing .tagline { color: #567a7c; margin: 0.2rem 0 1.4rem; }
+.landing .google-btn {
+  display: inline-flex; align-items: center; gap: 0.6rem; background: var(--deep-teal); color: #fff;
+  border: none; border-radius: 8px; padding: 0.7rem 1.3rem; font-size: 0.95rem; font-weight: 600; cursor: pointer;
+}
+.landing .restricted { color: #9fb6b7; font-size: 0.78rem; margin-top: 1.2rem; }
+
+.home { max-width: 1060px; margin: 0 auto; padding: 2.2rem 1.4rem 3rem; }
+.home .hero { color: var(--deep-teal); font-size: 1.65rem; font-weight: 700; line-height: 1.25; max-width: 640px; }
+.home .library-line { color: #567a7c; margin: 0.6rem 0 1.4rem; max-width: 640px; }
+.home .actions { display: flex; gap: 0.7rem; flex-wrap: wrap; align-items: center; margin-bottom: 2.2rem; }
+.home .actions input { min-width: 200px; }
+.home .saved-under { color: #9fb6b7; font-size: 0.75rem; letter-spacing: 0.12em; font-weight: 700; margin: 0 0 0.8rem; }
+.est-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0.8rem; }
+.est-card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 0.95rem 1.05rem; cursor: pointer; transition: box-shadow 0.15s; }
+.est-card:hover { box-shadow: 0 6px 18px rgba(28,74,77,0.12); }
+.est-card .name { font-weight: 600; color: var(--dark-teal); }
+.est-card .sub { color: #567a7c; font-size: 0.82rem; margin-top: 0.15rem; }
+.est-card .stat { color: var(--deep-teal); font-size: 0.82rem; margin-top: 0.5rem; display: flex; gap: 0.6rem; align-items: center; }
