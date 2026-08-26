@@ -154,6 +154,23 @@ resource "google_project_iam_member" "jobs_sql" {
   member  = "serviceAccount:${google_service_account.jobs.email}"
 }
 
+# IAM database authentication needs BOTH roles: cloudsql.client lets the
+# proxy connect to the instance; actually logging in as an IAM database user
+# needs cloudsql.instances.login, which only instanceUser carries. Without it
+# every connection dies with "Cloud SQL IAM service account authentication
+# failed" while password logins (the gate's postgres user) work fine.
+resource "google_project_iam_member" "api_sql_login" {
+  project = var.project_id
+  role    = "roles/cloudsql.instanceUser"
+  member  = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_project_iam_member" "jobs_sql_login" {
+  project = var.project_id
+  role    = "roles/cloudsql.instanceUser"
+  member  = "serviceAccount:${google_service_account.jobs.email}"
+}
+
 # the migration/seed identity: the built-in postgres user, used only by the
 # db-gate job (document 01 §13.3 — "the migration/seed role is the connection
 # owner"); its password lives in Secret Manager and is never an app credential

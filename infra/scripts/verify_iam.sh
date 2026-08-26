@@ -137,6 +137,9 @@ done
 echo "== Database and storage least privilege =="
 expect "api identity has cloudsql.client"  "$proj" "roles/cloudsql.client" "$API"
 expect "jobs identity has cloudsql.client" "$proj" "roles/cloudsql.client" "$JOBS"
+# client alone connects but cannot log in as an IAM database user
+expect "api identity has cloudsql.instanceUser (IAM database login)"  "$proj" "roles/cloudsql.instanceUser" "$API"
+expect "jobs identity has cloudsql.instanceUser (IAM database login)" "$proj" "roles/cloudsql.instanceUser" "$JOBS"
 src=$(gcloud storage buckets get-iam-policy "gs://${PROJECT}-estimator-sources" --format=json 2>/dev/null)
 expect "sources bucket -> jobs identity is objectViewer (read-only)" "$src" "roles/storage.objectViewer" "$JOBS"
 printf '%s' "$src" | grep -q "roles/storage.objectAdmin.*$JOBS" \
