@@ -266,6 +266,9 @@ resource "google_cloud_run_v2_service" "api" {
   project  = var.project_id
   location = var.region
   name     = "estimator"
+  # stateless and rebuilt from the image by the pipeline: it must stay
+  # replaceable (the database keeps its deletion protection)
+  deletion_protection = false
   ingress  = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" # only the IAP load balancer reaches it
 
   template {
@@ -422,6 +425,9 @@ resource "google_cloud_run_v2_job" "jobs" {
   project  = var.project_id
   location = var.region
   name     = "estimator-${each.key}"
+  # stateless and rebuilt from the image by the pipeline: it must stay
+  # replaceable (the database keeps its deletion protection)
+  deletion_protection = false
 
   template {
     template {
@@ -496,6 +502,9 @@ resource "google_cloud_run_v2_job" "db_gate" {
   project  = var.project_id
   location = var.region
   name     = "estimator-db-gate"
+  # stateless and rebuilt from the image by the pipeline: it must stay
+  # replaceable (the database keeps its deletion protection)
+  deletion_protection = false
 
   template {
     template {
