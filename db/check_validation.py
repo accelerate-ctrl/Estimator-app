@@ -16,8 +16,16 @@ EXPECTED_REJECTIONS = 4  # PASS(1)..PASS(4) notices from section B
 EXPECTED_METRICS = {
     "groups bridged": "69",
     "items with capability (inherited from Group)": "375",
-    "items with >=1 offering": "342",
-    "offering rows (many-to-many, item x offering)": "1188",
+    "items with >=1 offering": "375",
+    "offering rows (many-to-many, item x offering)": "1518",
+    # C2: the item's own narrowing, approved - per-item accuracy
+    "items with capability when items are narrowed": "375",
+    "average sub-capabilities per item when narrowed": "1.75",
+    "groups whose items carry different sub-capability sets": "29",
+    "items with an offering when narrowed": "375",
+    "items with a capability but no offering": "0",
+    "items reached through the sub-capability matrix": "329",
+    "items reached only through the offering platform declaration": "46",
     "items without capability and unclassified (need NO_CAPABILITY_LINK review)": "0",
     "groups still without a bridge": "3",
 }

@@ -46,8 +46,28 @@ def test_approved_include_adds_a_commercial_exception(client, approved, owner):
     assert "SI-DC-037" in client.get("/api/offerings/OFF-LOYALTY/scope-items", headers=owner).json()["si_ids"]
 
 
+def test_no_linked_item_is_left_without_an_offering(client, conn, approved):
+    """The corrected derivation closes the gap the classification exists for:
+    an item with a capability always reaches an offering, by its sub-capabilities
+    or by the platforms the offering declares."""
+    assert conn.execute("SELECT count(*) AS n FROM dq.v_items_without_offering").fetchone()["n"] == 0
+
+
 def test_classification_clears_the_data_quality_gap(client, conn, approved, owner):
-    item = conn.execute("SELECT si_id FROM dq.v_items_without_offering ORDER BY si_id LIMIT 1").fetchone()
+    # make one item offering-less on purpose, so the classification path is
+    # exercised on real data rather than on a gap that no longer exists
+    victim = conn.execute("SELECT si_id FROM mapping.v_scope_item_offering ORDER BY si_id LIMIT 1").fetchone()["si_id"]
+    conn.execute(
+        """
+        INSERT INTO mapping.scope_item_offering_exception
+          (si_id, release_id, offering_id, exception_type, rationale, mapping_status, proposed_by)
+        SELECT si_id, release_id, offering_id, 'EXCLUDE', 'test: force the gap', 'APPROVED', 'test'
+          FROM mapping.v_scope_item_offering WHERE si_id = %s
+        """,
+        (victim,),
+    )
+    item = conn.execute(
+        "SELECT si_id FROM dq.v_items_without_offering WHERE si_id = %s", (victim,)).fetchone()
     client.post("/api/mapping/offering-classifications", headers=owner, json={
         "si_id": item["si_id"], "classification": "NO_CURRENT_OFFERING", "rationale": "no offering covers it"})
     still_there = conn.execute(

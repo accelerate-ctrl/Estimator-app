@@ -437,6 +437,73 @@ locally throughout. `catalogue-sync` (Mondays 06:00 UTC) and `dataset-snapshot`
 
 ---
 
+## Corrective Stage A — per-item accuracy and the second offering path (2026-08-26)
+
+The product owner's QA found two defects. Both are fixed; `PLAN.md` §9 is the
+plan of record and §9.3 records which of its proposed schema changes survived
+contact with the database.
+
+**Defect 1 — every item carried its whole Group's sub-capabilities.**
+`mapping.scope_item_feature_link` already holds 637 rows that narrow an item
+onto the subset of its Group's L4 features that names it, seeded from the
+prototype's item-level evidence. `infra/scripts/approve_seeded_bridges.sh`
+never approved them, so `v_scope_item_capability` fell back to the Group for
+every item. No new table was needed — the earlier plan's S1, S2, S3, S5 and S6
+are withdrawn. Approving them, on a fresh database:
+
+| Metric | Group-inherited (section C) | Item-narrowed (section C2) |
+|---|---|---|
+| Items with a capability | 375 | 375 |
+| Average sub-capabilities per item | 3.18 | **1.75** |
+| Groups whose items carry differing sets | 0 | **29** of 69 |
+| `SI-AGF-001` | 9 sub-capabilities | **exactly `P4C2.7.4` via `L3-SF-AGENTFORCE`** |
+
+The direction of the read is the one the product owner specified: the item binds
+to **L1 and L2**, the Platform's bridged **L3 is the justification**, and the
+catalogue **L4 feature is the evidence** — the Scope Item Template sits at L4,
+so the template name and the feature name together are what makes the binding
+checkable. Nothing joins on a name; the two vocabularies never have to agree.
+
+**Defect 2 — capabilities with no offering.** The catalogue declares an
+offering's platforms in Tab 10 `L3_Platforms_Used` as well as its
+sub-capabilities in Tab 12, and the loader read only Tab 12. New
+`offref.offering_l3_link` (135 rows, 13 offerings, 58 L3s) carries the second
+path, and `mapping.v_scope_item_offering` unions it as a **fallback**, not a
+peer: the sub-capability matrix is the primary evidence and the platform
+declaration speaks only for an item the matrix does not reach at all. Without
+that guard the union produced 3,604 pairs against the register's 1,188. With it:
+**375 items carry an offering, 329 through the matrix, 46 only through the
+platform declaration, and none has a capability without an offering.** The 12
+Change Management and Data Migration items remain outside, as they always were —
+their platforms have no catalogue L3 at all, which is the accepted exception,
+and stating it properly is S4, still open.
+
+Two migrations, because PostgreSQL refuses to use an enum label in the
+transaction that adds it: `0002_offering_basis_values.sql` adds
+`CATALOGUE_L3` and `PLATFORM_DECLARED`; `0003_offering_platform_link.sql`
+creates the table and replaces the view. No DDL in `handoff/database/schema.sql`
+was edited.
+
+**Bulk approval, kept but gated.** The product owner asked for the bulk approval
+to remain with proper review and QA behind it. `approve_seeded_bridges.sh` now
+approves the narrowing rows as well, and refuses to write anything unless three
+review queries come back clean — R1 no narrowing row outside its own Group's
+approved bridge, R2 no row off the current release, R3 no item narrowed to
+nothing — then reports the same metrics `validation.sql` §C2 asserts, so the two
+can be compared. The acceptance fixture does the same through the review API and
+checks each row's `approvable` flag before deciding it.
+
+**Also fixed:** `backend/pyproject.toml` now sets `pythonpath = ["."]`. Without
+it pytest left the backend directory off `sys.path`, an older copy of `app`
+installed in the environment won, and the whole of `/api/admin` answered 404 in
+12 tests that were testing a build nobody had made.
+
+**Gate:** `make db-gate` passes on a fresh database; 91 contract tests pass; all
+13 acceptance tests pass.
+
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 78-test contract suite and the 13-test acceptance suite:

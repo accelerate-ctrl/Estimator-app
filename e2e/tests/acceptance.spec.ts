@@ -83,12 +83,37 @@ test("fixture: approve every seeded bridge and classification through the review
   for (const link of groups) {
     await decide(`/api/mapping/group-links/${encodeURIComponent(link.platform_name)}/${encodeURIComponent(link.group_name)}/${encodeURIComponent(link.l4_key)}/decision`);
   }
+  // the per-item narrowing rows: each binds one item to one L4 feature inside
+  // its Group's approved bridge, which is what makes the item's sub-capability
+  // its own rather than its whole Group's. Reviewed before approval: the API
+  // reports each row's Group bridge status, and a row whose bridge is not
+  // APPROVED is not approvable and must not be waved through.
+  const items = (await (await request.get("/api/mapping/item-links?status=PROPOSED")).json()).links;
+  const unreviewable = items.filter((l: any) => !l.approvable);
+  expect(unreviewable, `narrowing rows outside an approved Group bridge: ${unreviewable.length}`).toEqual([]);
+  for (const link of items) {
+    await decide(`/api/mapping/item-links/${encodeURIComponent(link.si_id)}/${encodeURIComponent(link.l4_key)}/decision`);
+  }
+
   const pending = (await (await request.get("/api/mapping/pending")).json()).pending;
   for (const row of pending.filter((r: any) => r.kind === "CLASSIFICATION" && r.subject.endsWith("CAPABILITY"))) {
     await decide(`/api/mapping/capability-classifications/${encodeURIComponent(row.subject.split(" / ")[0])}/decision`);
   }
   expect(platforms.length).toBe(61);
   expect(groups.length).toBe(191);
+  expect(items.length).toBe(637);
+  // QA after approval: the narrowing holds the item to one sub-capability on
+  // average under two, and no item is narrowed outside its Group's bridge
+  expect(psql(`SELECT round(avg(n), 2)::text FROM (
+      SELECT count(DISTINCT sub_cap_id) AS n FROM mapping.v_scope_item_capability
+       WHERE release_id = 1 GROUP BY si_id) c`)).toBe("1.75");
+  expect(psql(`SELECT count(*)::text FROM mapping.v_scope_item_feature f
+      JOIN gsim.scope_item s ON s.si_id = f.si_id
+      WHERE f.release_id = 1 AND NOT EXISTS (
+        SELECT 1 FROM mapping.group_l4_link g
+         WHERE g.release_id = f.release_id AND g.l4_key = f.l4_key
+           AND g.platform_name = s.platform_name AND g.group_name = s.group_name
+           AND g.mapping_status = 'APPROVED')`)).toBe("0");
 });
 
 test("AC-002: filtering by an L2 returns every item of the bridged Group once, with justification and evidence", async ({ page }) => {
@@ -96,9 +121,11 @@ test("AC-002: filtering by an L2 returns every item of the bridged Group once, w
   await page.getByTestId("rail-capability").click();
   await page.getByTestId("l1-P4C1.4").click();
   await page.getByTestId("l2-P4C1.4.2").click();
-  // 13 distinct items carry this L2 across the bridged Data Cloud groups;
-  // every item of the Identity Resolution group appears among them, once each
-  await expect(page.getByTestId("distinct-count")).toHaveText("13");
+  // 8 distinct items are narrowed onto this L2; every item of the Identity
+  // Resolution group appears among them, once each. Before the per-item
+  // narrowing rows were approved this read 13, because five further items
+  // inherited the L2 from their Group rather than carrying it themselves.
+  await expect(page.getByTestId("distinct-count")).toHaveText("8");
   for (const si of ["SI-DC-037", "SI-DC-038", "SI-DC-039", "SI-DC-040"]) {
     await expect(page.getByTestId(`card-${si}`)).toHaveCount(1);
   }
@@ -215,7 +242,9 @@ test("AC-008: an approved candidate under a bridged Group publishes as the next 
   await expect(page.getByTestId("trace-panel")).toContainText("P4C1.4.2");
   await expect(page.getByTestId("trace-panel")).toContainText("Master & Reference Data Management");
   await expect(page.getByTestId("l3-justification")).toContainText("L3-SF-DATA-CLOUD");
-  expect(await page.locator('[data-testid="offering-row"]').count()).toBe(7);
+  // the panel fills its three sections progressively, so this waits rather
+  // than counting once: the published item inherits its Group's seven offerings
+  await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(7);
 });
 
 test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, visible on Data Quality", async ({ page, request }) => {

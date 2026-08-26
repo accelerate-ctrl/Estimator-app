@@ -114,6 +114,27 @@ for p in PILLARS:
     for _, r in offs[p].iterrows():
         alias.append((rel, r.Offering_ID, r.Offering_Name, PILLAR_TITLE[p], XW.get(r.Offering_ID, r.Offering_ID)))
 ex.execute_values(cur, "INSERT INTO offref.offering_alias VALUES %s", alias)
+# The catalogue declares an offering's platforms as well as its sub-capabilities:
+# Tab 10's L3_Platforms_Used is the second path from an item to an offering, and
+# reading only the sub-capability matrix left items on a bridged Platform with no
+# offering at all. Tokens are taken verbatim; anything that is not a catalogue L3
+# in this release is skipped rather than guessed at.
+ol3 = []
+for p in PILLARS:
+    for _, r in offs[p].iterrows():
+        for tok in re.split(r"[,;]", str(r["L3_Platforms_Used"] or "")):
+            tok = tok.strip()
+            if tok:
+                ol3.append((rel, XW.get(r.Offering_ID, r.Offering_ID), tok, PILLAR_TITLE[p]))
+cur.execute("SELECT l3_id FROM capref.l3_platform WHERE release_id = %s", (rel,))
+known_l3 = {row[0] for row in cur.fetchall()}
+ol3 = sorted({(a, b_, c, d_) for (a, b_, c, d_) in ol3 if c in known_l3})
+seen_pk = set(); ol3_unique = []
+for row in ol3:
+    if (row[0], row[1], row[2]) not in seen_pk:
+        seen_pk.add((row[0], row[1], row[2])); ol3_unique.append(row)
+ex.execute_values(cur, "INSERT INTO offref.offering_l3_link VALUES %s", ol3_unique)
+
 mx = pd.concat([rd(p, "12_Offering_SubCap_Matrix").assign(_f=PILLAR_TITLE[p]) for p in PILLARS]); mx = mx[mx.Sub_Cap_ID.notna()]
 ex.execute_values(cur, "INSERT INTO offref.offering_l2_link VALUES %s",
     [(rel, XW.get(r.Offering_ID, r.Offering_ID), str(r.Sub_Cap_ID), nz(r.iloc[4]), nz(r.iloc[5]), nz(r.Capabilities_Addressing_SubCap), nz(r.Reference_URL),
@@ -157,4 +178,4 @@ json.dump(unresolved, open(UNRESOLVED_OUT, "w"), indent=1)
 links = item_rows; feats = item_rows
 con.commit()
 print(json.dumps({"gsim_rows": len(df), "release_id": rel, "l1": len(l1), "l2": len(cm), "l3": len(canon), "l2_l3_pairs": len(pairs), "l4": len(l4rows),
-                  "offerings": len(b), "aliases": len(alias), "offering_l2": len(mx), "group_l4_rows": len(group_rows), "item_feature_rows": len(set(item_rows)), "prototype_links": sum(len(it["subs"]) for it in D["items"]), "witness_resolved_by_pair": len(unresolved)}, indent=1))
+                  "offerings": len(b), "aliases": len(alias), "offering_l2": len(mx), "offering_l3": len(ol3_unique), "group_l4_rows": len(group_rows), "item_feature_rows": len(set(item_rows)), "prototype_links": sum(len(it["subs"]) for it in D["items"]), "witness_resolved_by_pair": len(unresolved)}, indent=1))

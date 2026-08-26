@@ -361,25 +361,47 @@ The two vocabularies never have to agree, because nothing joins on a name.
 
 ### 9.3 Schema change register
 
-The earlier statement that no DDL change was proposed is withdrawn. Version 1
-requires these, applied as migration `0002_l2_binding.sql`; `schema.sql` is
-updated to match only once the product owner approves this section.
+The earlier statement that no DDL change was proposed is withdrawn; so, after
+building Stage A, is most of the change list that replaced it. Measuring the
+database rather than reasoning about it showed that the binding the plan wanted
+to introduce **already exists**: `mapping.scope_item_feature_link` carries 637
+rows that narrow an item onto the subset of its Group's L4 features that names
+it, and they were left PROPOSED by the seeding script, so every item inherited
+its whole Group. Approving them is the fix. The five tables, triggers and view
+replacements below are therefore withdrawn — a second binding table would have
+duplicated a working one, and duplicating it was the reason the earlier plan
+read as a redesign rather than a correction.
 
-| # | Change | Reason |
-|---|---|---|
-| S1 | **New** `mapping.scope_item_l2_link (si_id, release_id, sub_cap_id, l3_id, mapping_status, origin, evidence, proposed_by/at, reviewed_by/at)` | the binding, at the level the decision is actually made (Q1, Q2) |
-| S2 | **New** `mapping.group_l2_link` — same shape, keyed by (platform_name, group_name) | the Group default a published candidate inherits, replacing the L4-level default |
-| S3 | **New** trigger `mapping.trg_check_l2_binding` — refuses a row whose `l3_id` is not bridged to the item's Platform, and whose `(sub_cap_id, l3_id)` pair no catalogue L4 feature witnesses | keeps the two rules that make a binding legal, at the new level |
-| S4 | **Alter** the `mapping.scope_item_classification` check to admit `SERVICE_ACTIVITY` | Q4 |
-| S5 | **Replace** `mapping.v_scope_item_capability` to read the binding tables; **replace** `mapping.v_scope_item_feature` so it returns the evidence features for a binding rather than being the binding | Q1, Q3 |
-| S6 | **Retain, retire from the rails** `mapping.group_l4_link` and `mapping.scope_item_feature_link` — kept for history and for the catalogue-release staleness check, no longer read by any filter | reversibility |
-| S7 | Unchanged: `platform_l3_link`, the offering exceptions, every `estimate.*`, `govern.*`, `auth.*`, `audit.*`, `dq.*` and `insight.*` object | the defect is confined to two edges |
-| S8 | **New** `offref.offering_l3_link (offering_id, release_id, l3_id)` seeded from Tab 10's `L3_Platforms_Used`, and `mapping.v_scope_item_offering_derived` extended to union the two catalogue paths, each row carrying its basis — `CAPABILITY_MATRIX` when the item's L2 is in the offering's Tab 12 rows, `PLATFORM_DECLARED` when the item's justifying L3 is one the offering declares it uses | Q10: an offering states the platforms it is delivered on; ignoring that is why capabilities appeared to have no offering |
+What version 1 actually required is **S4** (still open) and **S8** (built,
+applied as two migrations because PostgreSQL refuses to use an enum label in
+the transaction that adds it).
 
-`validation.sql` is amended in the same change: the convergence checks assert
-per-item bindings (375 items with a capability, and **no two items in a Group
-forced to share a set**), and the four structural rejections are re-expressed
-against the new trigger.
+| # | Change | Status | Reason |
+|---|---|---|---|
+| S1 | New `mapping.scope_item_l2_link` | **withdrawn** | `scope_item_feature_link` is the binding; each row's L4 resolves to exactly one (L2, L3), so the item's sub-capability is already per-item. Approved, average sub-capabilities per item falls 3.18 → **1.75** and 29 of 69 groups carry differing sets |
+| S2 | New `mapping.group_l2_link` | **withdrawn** | `group_l4_link` is already the Group default a published candidate inherits; AC-008 proves a new item is linked the moment it is saved |
+| S3 | New trigger `trg_check_l2_binding` | **withdrawn** | `mapping.trg_item_link_within_group` already refuses a row outside the item's Group bridge (AC-005, error `ITEM_LINK_WIDENS_GROUP`) |
+| S4 | **Alter** `mapping.scope_item_classification` to admit `SERVICE_ACTIVITY` | **open — Stage B** | Q4: the 12 Change Management / Data Migration items are service activity, not platform build; today they are an accepted absence rather than a stated one |
+| S5 | Replace `v_scope_item_capability` / `v_scope_item_feature` | **withdrawn** | both already derive from the narrowing rows and fall back to the Group only where an item has none — the inheritance AC-008 depends on |
+| S6 | Retire `group_l4_link` and `scope_item_feature_link` from the rails | **withdrawn** | they are the rails |
+| S7 | Unchanged: `platform_l3_link`, the offering exceptions, every `estimate.*`, `govern.*`, `auth.*`, `audit.*`, `dq.*` and `insight.*` object | unchanged | the defect was confined to one edge and one unread source tab |
+| S8 | **New** `offref.offering_l3_link (release_id, offering_id, l3_id, source_file)` seeded from Tab 10 `L3_Platforms_Used`, and `mapping.v_scope_item_offering` extended to union the two catalogue paths, each row naming its basis | **built** — `db/migrations/0002_offering_basis_values.sql` (enum labels `CATALOGUE_L3`, `PLATFORM_DECLARED`) and `0003_offering_platform_link.sql` | Q10: an offering states the platforms it is delivered on; the loader read only Tab 12, which is why capabilities appeared to have no offering |
+
+S8's second path is deliberately a **fallback, not a peer**: the sub-capability
+matrix is the primary evidence, and an offering's platform declaration speaks
+only for an item the matrix does not reach at all. Without that guard the two
+paths together produced 3,604 item×offering pairs against the register's 1,188;
+with it, section C reports 1,518 pairs over 375 items, and section C2 (per-item
+narrowing approved) reports 1,282 pairs over the same 375 items — **329 reached
+through the matrix, 46 reached only through the platform declaration, and none
+left with a capability but no offering.**
+
+`validation.sql` is amended in the same change. Section C is unchanged and still
+proves inheritance; a new **section C2** approves the narrowing rows as well and
+asserts the per-item numbers above, that `SI-AGF-001` binds to exactly
+`P4C2.7.4` via `L3-SF-AGENTFORCE`, that no narrowed item reaches outside its
+Group's approved rows, and that every offering row names the catalogue path it
+came from. Both sections roll back.
 
 ### 9.4 Estimates, and the intelligence layer they feed
 
@@ -448,10 +470,10 @@ No improvement is started until the phase before it is accepted.
 
 | Stage | Contents | Accepted when |
 |---|---|---|
-| **A · Linkage** | S1–S5 and S8 as migration 0002; seed the 575 item bindings, the Group defaults, the 27 service designations and the 173 offering-to-L3 declarations; amend `validation.sql` | a fresh database passes; per-item bindings average 1.49, not 3.2; 375 items carry a capability; **every item with a capability carries an offering**; items within a Group differ where the evidence differs |
+| **A · Linkage** | **done.** S1–S3, S5 and S6 withdrawn (the binding already existed); S8 built as migrations 0002 and 0003; the 135 offering-to-L3 declarations loaded from Tab 10; the 637 item narrowing rows approved through the reviewed bulk approval; `validation.sql` section C2 added | a fresh `make db-gate` passes; per-item bindings average **1.75**, not 3.18; 375 items carry a capability; **every item with a capability carries an offering** (329 via the matrix, 46 via the platform declaration, 0 without); 29 of 69 groups carry differing sets; 91 contract tests and 13 acceptance tests pass |
 | **B · Interface parity** | every screen and control in 9.5, navigation included; nothing beyond the prototype except the admin entry point | each control in the table above is present and reachable; the acceptance suite passes |
 | **C · Admin layer** | the seven governed screens behind one entry point, with add-to-library carrying the designation and the sub-capability picker | a Steward can add a Scope Item and publish it; a non-admin sees no governance surface |
-| **D · Review the seeded bindings** | return the bulk-approved rows to proposed; approve per Group with catalogue evidence beside each row | no linkage row reaches a rail without a named reviewer |
+| **D · Review the seeded bindings** | the bulk approval stays — it is how 889 rows reach a rail at all — but it is gated: `approve_seeded_bridges.sh` refuses to write unless R1 (no narrowing row outside its Group's approved bridge), R2 (no row off the current release) and R3 (no item narrowed to nothing) all pass, and reports the QA metrics section C2 asserts. On top of that, a per-Group review screen showing the catalogue evidence beside each row, so a steward can correct what the bulk pass got wrong | no linkage row reaches a rail without a named reviewer and a passing review gate; every Group has been looked at once |
 | **E · Improvements** | only now: the pattern-change queue, performance budgets in CI, Staging and Production | — |
 
 ### 9.7 Decisions still needed from the product owner
