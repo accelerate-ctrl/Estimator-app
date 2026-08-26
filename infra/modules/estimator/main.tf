@@ -383,9 +383,15 @@ resource "google_compute_url_map" "api" {
 
 resource "google_compute_managed_ssl_certificate" "api" {
   project = var.project_id
-  name    = "estimator-cert"
+  # a managed certificate cannot be re-domained in place, and the proxy holds a
+  # reference while it is in use: derive the name from the domain and create the
+  # replacement before destroying the old one, so the proxy can switch over
+  name = "estimator-cert-${substr(sha256(var.domain), 0, 8)}"
   managed {
     domains = [var.domain]
+  }
+  lifecycle {
+    create_before_destroy = true
   }
 }
 
