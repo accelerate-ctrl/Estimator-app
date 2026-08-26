@@ -107,6 +107,15 @@ function SignIn({ error, onRetry }: { error: ApiError | null; onRetry: () => voi
               Access is restricted to the Estimator Workspace group. Contact your administrator for access.
             </p>
           </div>
+        ) : error ? (
+          // any other failure: name it, or signing in again just loops back here
+          <div data-testid="signin-error">
+            <p className="error-notice">{error.message}</p>
+            <p className="muted small">
+              {error.code ? `${error.code} — s` : "S"}igning in again will not clear this; it needs an
+              administrator.
+            </p>
+          </div>
         ) : (
           <p className="muted">Sign in with your Zennify Google Workspace account.</p>
         )}
