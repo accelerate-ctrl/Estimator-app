@@ -322,3 +322,73 @@ Only Q1 gates Phase 0; none of these concerns business content, and nothing will
 4. **Committing the handoff.** The handoff package (including the source workbooks, ~20 MB) is committed to this private repository so the seed and CI are reproducible from a clean clone, as the build prompt's structure implies. Confirm this is acceptable for the business data involved.
 
 No schema (DDL) changes are proposed. If any becomes necessary during the build it will be added to this document and approved before implementation, per CLAUDE.md.
+
+---
+
+## 10. Remaining work after the Phase 5 gate (analysis, 2026-08-26)
+
+The six phase gates of §8.2 are closed and recorded in `BUILD_LOG.md`, and the
+Development environment runs in Google Cloud. What remains was found by walking
+every requirement identifier in documents 03, 04 and 07 against the built
+surface — the 59 API paths of `docs/openapi.json`, the eleven screens, the 78
+contract tests, the thirteen acceptance tests, the Terraform module and CI —
+and falls into four stages. No schema change is proposed by any of them.
+
+### Stage 6 — make the Development deployment usable (configuration, not code)
+
+1. **No one holds an application role.** `auth.user_role` is empty on a freshly
+   seeded database: nothing in the migration, the bootstrap or the seed grants a
+   role, and the only rows that exist locally are the e2e fixtures. Because the
+   governance menu and the estimate actions are role-gated, a signed-in user
+   sees the read-only Scope Catalogue and nothing else. Roles are granted through
+   the gate job as an Administrator (`auth.app_user` + `auth.user_role`), which
+   is also the workaround until stage 7.1 exists.
+2. **The seeded bridges are still PROPOSED** — 61 platform, 191 group, 27
+   classifications — so the Capability and Offering rails are empty by the
+   APPROVED-only rule. `infra/scripts/approve_seeded_bridges.sh` closes it.
+3. **The service still runs `estimator:v1.0.0`**, which predates the sign-in
+   observability fixes and the prototype-aligned interface.
+4. **Confirm Terraform owns `iap_audience`.** If the tfvars entry has not been
+   applied, the next apply strips the environment variable and the service
+   returns to `IAP_NOT_CONFIGURED`.
+
+### Stage 7 — version 1 requirements with no surface (the remaining code work)
+
+| # | Gap | Requirements | State today |
+|---|---|---|---|
+| 7.1 | Role administration inside the application | PRD-NFR-003, TRD-SEC-002 | Settings shows roles read-only; the runbook assigns them by SQL. Needs an Administration screen and grant/revoke endpoints, audited like every other mutation |
+| 7.2 | The steward's pattern-change queue | TRD-INT-022, TRD-INT-023 | The nightly job writes `insight.pattern_change` with evidence and an OPEN/REVIEWED/DISMISSED status, but no endpoint reads it and no screen shows it, so drift flags can never be reviewed or dismissed |
+| 7.3 | Structured logs, and the failed-login alert that depends on them | TRD-OPS-005 | The alert filters `jsonPayload.code="NOT_AUTHENTICATED"`; the application emits plain-text logs and never writes that field, so the alert cannot fire. No request log carries the actor and the estimate and Scope Item identifiers. The synchronisation-failure alert is sound |
+| 7.4 | Performance budgets unmeasured | PRD-NFR-001/002, TRD-PRF-001/002/003 | No timing assertion exists in the 91 tests; the Phase 4 trace defect was caught by hand. Three timed tests would hold the one-second and five-second budgets on every push |
+| 7.5 | Prototype styling for Workspace and Results | PRD-NFR-006 | Behaviour matches the prototype; the visual shell does not yet. Results stays hours-only |
+
+### Stage 8 — steward decisions (business work, document 01 §17)
+
+Approve the 61 platform and 191 group bridges and the 27 classifications; decide
+whether the 637 item feature rows stay PROPOSED (whole-Group inheritance, the
+current design) or are narrowed per item; decide the commercial-exception
+INCLUDEs for the 33 items that carry a capability but no offering, whose L2s
+have no link in the catalogue's own Tab 12; populate the 13 blank Estimating
+Factors. Nothing here may be inferred by the application.
+
+### Stage 9 — Staging and Production (TRD-OPS-003, TRD-OPS-006)
+
+`infra/staging` and `infra/production` are complete and have never been applied.
+They need: projects and state buckets (separate projects for Production);
+real `zennify.com` hostnames with the A record in place before the managed
+certificate provisions (Development runs on nip.io); the Estimator Workspace
+Google group as `iap_members`; a purpose-built Cloud Build identity instead of
+the default compute service account, which holds project Editor; then promotion
+of the same image tag through each environment, the gate job running against
+each database first. The two operational drills — the monthly restore test
+(TRD-OPS-002) and the monthly dataset snapshot — are written in `RUNBOOK.md` and
+have never been exercised.
+
+### Deliberately not built (the version 2 seam)
+
+Rate card, revenue, cost, margin and the MARGIN_VIEWER role; weeks, sprints,
+phases and allocated hours; the intelligence models, workspace suggestions,
+feedback loop and BigQuery export (TRD-INT-030…036 — version 1 builds only the
+storage, events, training view, snapshot register and nightly statistics that
+feed them); the Sales Play rail; and the prototype's two engine defects, which
+are recorded and neither reproduced nor silently fixed.
