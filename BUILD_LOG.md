@@ -166,7 +166,46 @@ Six findings, all fixed: (1) the SPA fallback allowed path traversal outside the
 
 ### Gate status
 
-The Phase 5 gate — `validation.sql` passing against the **Development Cloud SQL instance** after the migration and seed pipeline runs there — executes at first deployment (`cloudbuild.yaml` step `migrate-seed-validate` runs and enforces it; `infra/README.md` §Database records the procedure). It cannot run from this environment, which has no Google Cloud project; every fidelity assertion it makes has passed here on PostgreSQL 16 on every push. When the Development environment is provisioned, record its validation output in this log to close the gate.
+**CLOSED — 2026-08-26.** The Development environment was provisioned in
+Google Cloud project `drive-indexer-493611` and the migration pipeline ran
+against its Cloud SQL instance `drive-indexer-493611:us-central1:estimator-development`
+(PostgreSQL 16, Enterprise edition, private IP only) as the `estimator-db-gate`
+Cloud Run job. Execution `estimator-db-gate-6j27n` **succeeded**: migrate →
+roles + IAM-user grants → seed → `validation.sql` → `check_validation.py`.
+
+Recorded from that execution's logs:
+
+- **Migration:** `applied 0001_schema.sql (edd2b21a419b…)` — the byte-identity
+  guard against the schema of record passed in the cloud exactly as locally.
+- **Sources:** all 7 checksums verified; prototype extraction
+  `sha256 6dc6bb876784383e69a191fdb4e5ed93dfb81158f3b9717149752924c1e0cfa7`
+  (387 items / 61 crosswalk rows over 8 platforms / 575 item links / 27 service items).
+- **Seed:** 387 GSIM rows; release 1 with 851 L2 / 136 L1 / 143 L3 / 5,358 L2–L3
+  pairs / 12,201 L4; 13 offerings / 52 aliases / 854 offering-to-L2 links;
+  191 group→L4 and 637 item→L4 proposals; 43 witnesses resolved by pair.
+- **Every `validation.sql` check returned `t`**, including: GSIM = 387;
+  SI_ID unique and well-formed; composite Platform+Group+Template unique;
+  10 platforms / 6 roles / 72 groups / 149 factors; blanks preserved
+  13 EF / 188 Assumptions / 109 Guidance / 239 Questions; no capability,
+  offering or L-columns on `gsim.scope_item`; catalogue and offering counts as
+  above; every L4 row on a Tab-2 (L2,L3) pair; no filter depends on L4 names or
+  Pillar; derived views empty while nothing is approved; bridges PROPOSED only
+  with **0 APPROVED anywhere**; no derived view joins on display names.
+- **All four structural rejections fired** as `PASS(1)`–`PASS(4)` notices:
+  L4 on an unbridged L3; item linked wider than its Group; group bridge approved
+  before its platform bridge; hours override without a reason.
+- **Simulated approval, then rolled back:** 69 groups bridged, 375 items with
+  capability (375 GROUP_INHERITED / 0 ITEM_SUBSET), 342 items with offerings,
+  1,188 item×offering rows, **0** items needing NO_CAPABILITY_LINK review,
+  3 groups still unbridged; platforms without an L3 counterpart are exactly
+  Change Management and Data Migration.
+- **Publication:** `SI-DC-058` — the next Data Cloud sequence — inherited
+  `P4C1.4` → `P4C1.4.2` → `L3-SF-DATA-CLOUD` → 7 offerings with zero mapping
+  steps, and the audit event was written; state after rollback: nothing
+  approved, 387 items.
+
+The gate no longer depends on this repository's local PostgreSQL: the same
+pass list now holds on the deployed database.
 
 ### Amendment (2026-08-25, post-merge): private-IP database connectivity
 
@@ -196,8 +235,39 @@ Resolved without touching application code or DDL:
   credential enters the build.
 
 Validation here: all `.tf` files parse; `cloudbuild.yaml` parses; entrypoint
-passthrough and failure branches exercised. The image build and the gate run
-themselves are validated by Cloud Build at the first deployment, as before.
+passthrough and failure branches exercised.
+
+The first real deployment (2026-08-26) then exposed six further faults, each
+fixed at the source and re-applied:
+
+1. **Alert policies** used `resource.type!="none"`; Cloud Monitoring rejects
+   negated resource-type restrictions. Now names the monitored resource each
+   log-based metric draws from (`cloud_run_job`, `cloud_run_revision`).
+2. **Cloud SQL edition**: new instances default to Enterprise Plus, which
+   rejects the `db-custom-*` tiers document 01 §13.3 specifies. Pinned to
+   `ENTERPRISE`, keeping the designed tier and cost.
+3. **Load balancer could not invoke Cloud Run**: a serverless NEG carries no
+   Cloud Run identity, so every request through IAP would have been refused.
+   Added the invoker grant; access control remains the load-balancer-only
+   ingress plus IAP plus the app's own assertion check.
+4. **The download-signing secret had no version**, so the container could not
+   start — `version = "latest"` resolved to nothing. Terraform now generates
+   the HMAC key once per environment.
+5. **No graph edge to the secret versions or their IAM grants**: the service
+   and the gate job referenced only the secret container, so Terraform was
+   free to deploy before either existed (Cloud Run reports an unreadable
+   secret as "not found", indistinguishable from a missing version). Both are
+   now explicit dependencies.
+6. **Cloud Run deletion protection** (provider 6.x default) wedged the stack
+   after a failed create: Terraform planned a replacement and its own
+   protection refused it. The stateless service and jobs are now replaceable;
+   Cloud SQL keeps its protection.
+
+Two further faults in the gate job itself: the four structural rejections
+arrive as psql NOTICEs on **stderr**, but only stdout was captured, so the
+checker saw no PASS notices and failed an otherwise clean run; and validation
+sat inside the not-yet-seeded branch, so a second execution would skip it.
+Both fixed — see the gate record above, which that corrected job produced.
 
 ---
 
@@ -210,7 +280,7 @@ Stated truthfully, on the evidence of `validation.sql` passing end-to-end on eve
 - **Capability traceability runs from `SI_ID` through the Group's L4 rows to L2 and rolls up to L1, with L3 as the justification.** The three filters are the database's functions over the same derived views; the same item shows the same trace on every rail (AC-002/003), and a published candidate inherits the whole chain through its Group with no per-item mapping (AC-008, `SI-DC-058`).
 - **No filter depends on L4 names or on pillars** — asserted structurally by the acceptance tests against the catalog of filter functions and derived views on every build.
 
-Open before go-live: the Phase 5 gate (validation.sql against the Development Cloud SQL instance) closes at first deployment; the steward work named in document 01 §17 (approving the seeded bridges and classifications, filling the 13 known-blank Estimating Factors) is operational, not design.
+The Phase 5 gate closed on 2026-08-26 against the Development Cloud SQL instance (see Phase 5 above). What remains before go-live is operational, not design: the steward work named in document 01 §17 — approving the seeded bridges and classifications, and filling the 13 known-blank Estimating Factors.
 
 ---
 
