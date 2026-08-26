@@ -369,9 +369,11 @@ resource "google_compute_backend_service" "api" {
     group = google_compute_region_network_endpoint_group.api.id
   }
   iap {
-    enabled              = true
-    oauth2_client_id     = var.iap_client_id
-    oauth2_client_secret = var.iap_client_secret
+    enabled = true
+    # trimmed: a client id pasted with trailing whitespace is accepted by the
+    # API and then rejected at sign-in as "Error code 11"
+    oauth2_client_id     = var.iap_client_id == null ? null : trimspace(var.iap_client_id)
+    oauth2_client_secret = var.iap_client_secret == null ? null : trimspace(var.iap_client_secret)
   }
 }
 
