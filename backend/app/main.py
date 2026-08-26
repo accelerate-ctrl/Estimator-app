@@ -7,6 +7,7 @@ named errors through the psycopg exception handler (TRD-API-004).
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import logging
 import psycopg
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -59,6 +60,11 @@ def create_app() -> FastAPI:
     @app.exception_handler(psycopg.Error)
     async def db_error_handler(request: Request, exc: psycopg.Error):
         translated = translate_db_error(exc)
+        # a translated rule violation is expected traffic; anything else is a
+        # fault (connection, permission, bug) and must not vanish silently -
+        # without this a 500 reaches the client with nothing in the logs
+        if translated.status_code >= 500:
+            logging.getLogger("estimator.db").exception("unhandled database error on %s", request.url.path)
         return JSONResponse(status_code=translated.status_code, content={"detail": translated.detail})
 
     # the interface is served by the same service (TRD-ARC-005); the SPA
