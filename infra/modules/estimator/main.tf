@@ -5,8 +5,9 @@
 
 terraform {
   required_providers {
-    google = { source = "hashicorp/google", version = "~> 6.0" }
-    random = { source = "hashicorp/random", version = "~> 3.6" }
+    google      = { source = "hashicorp/google", version = "~> 6.0" }
+    google-beta = { source = "hashicorp/google-beta", version = "~> 6.0" } # service identity
+    random      = { source = "hashicorp/random", version = "~> 3.6" }
   }
 }
 
@@ -329,6 +330,24 @@ resource "google_cloud_run_v2_service" "api" {
       }
     }
   }
+}
+
+# IAP calls Cloud Run as its own service agent, which does not exist in a
+# project until it is asked for; without it every request fails with "The IAP
+# service account is not provisioned"
+resource "google_project_service_identity" "iap" {
+  provider   = google-beta
+  project    = var.project_id
+  service    = "iap.googleapis.com"
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_cloud_run_v2_service_iam_member" "iap_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.api.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_project_service_identity.iap.email}"
 }
 
 # the IAP load balancer carries no Cloud Run identity, so the service must
