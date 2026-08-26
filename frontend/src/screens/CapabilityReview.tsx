@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
+import { BackLink, Badge, ErrorNotice, Notice, useLoad } from "../components/common";
 
 /** Capability Mapping Review (UI brief §5.8): three tabs — Platform bridges,
  * Group bridges, Item feature links. Rows that cannot be approved because the
@@ -25,6 +25,7 @@ export default function CapabilityReview() {
 
   return (
     <div>
+      <BackLink />
       <h1>Capability Mapping Review</h1>
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
       <Notice text={notice} onDismiss={() => setNotice(null)} />

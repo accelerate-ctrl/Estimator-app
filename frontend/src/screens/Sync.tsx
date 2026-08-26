@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
+import { BackLink, Badge, ErrorNotice, Notice, useLoad } from "../components/common";
 
 /** Reference Synchronisation (UI brief §5.11): releases with checksums, runs
  * with status, the latest impact report; running requires confirmation. */
@@ -32,6 +32,7 @@ export default function Sync() {
 
   return (
     <div>
+      <BackLink />
       <h1>Reference Synchronisation</h1>
       <ErrorNotice error={error ?? loadError} onDismiss={() => setError(null)} />
       <Notice text={notice} onDismiss={() => setNotice(null)} />

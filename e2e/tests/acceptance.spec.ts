@@ -28,7 +28,21 @@ async function enter(page: Page) {
 }
 
 async function openTrace(page: Page, siId: string) {
-  await page.getByTestId(`open-${siId}`).click();
+  // the catalogue shows a page at a time and offers the rest, so an item far
+  // down a long rail is reached by paging rather than by assuming a page size
+  const card = page.getByTestId(`open-${siId}`);
+  const cards = page.locator('[data-testid^="card-"]');
+  for (let i = 0; i < 12; i++) {
+    if (await card.count()) break;
+    const more = page.getByTestId("show-more");
+    if ((await more.count()) === 0) break;
+    const before = await cards.count();
+    await more.click();
+    await page
+      .waitForFunction((n) => document.querySelectorAll('[data-testid^="card-"]').length > n, before, { timeout: 15_000 })
+      .catch(() => {});
+  }
+  await card.click();
   await expect(page.getByTestId("trace-panel")).toBeVisible();
 }
 
@@ -296,6 +310,101 @@ test("AC-011: identities outside the workspace are denied before the application
   // membership of the Estimator Workspace group itself is enforced by the
   // Identity-Aware Proxy in front of the service (Phase 5), before any request
   // reaches the application
+});
+
+test("AC-012: the admin layer is closed to an account that holds no governed role", async ({ browser }) => {
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("/");
+  await enter(page);
+  // the bar offers no way in, because there is nothing this account may administer
+  await expect(page.getByTestId("admin-entry")).toHaveCount(0);
+  await expect(page.getByTestId("sign-out")).toBeVisible();
+
+  // and typing the address does not get them there either
+  for (const route of ["/admin/gsim", "/admin/capability", "/admin/offering", "/data-quality", "/sync", "/audit", "/admin/access"]) {
+    await page.goto(route);
+    await expect(page.getByTestId("admin-denied"), `${route} must be refused`).toBeVisible();
+  }
+  // /admin itself is honest rather than blank: it names what they would need
+  await page.goto("/admin");
+  await expect(page.getByTestId("admin-nothing")).toBeVisible();
+
+  // adding to the shared library is not offered on their own estimate...
+  await page.goto("/");
+  await page.getByTestId("new-estimate-name").fill("Estimator's own estimate");
+  await page.getByTestId("new-estimate").click();
+  await expect(page.getByTestId("open-custom")).toBeVisible();      // a custom line is theirs to make
+  await expect(page.getByTestId("open-library")).toHaveCount(0);    // the library is not
+
+  // ...and the interface hiding it is not the only thing stopping them
+  const refused = await page.request.post("/api/candidates", {
+    headers: ESTIMATOR,
+    data: {
+      platform_name: "Data Cloud", group_name: "Identity Resolution", template_name: "Straight at the API",
+      description: "bypassing the interface", role_name: "Consultant",
+      level_1_hours: 1, level_2_hours: 2, level_3_hours: 3,
+    },
+  });
+  expect(refused.status()).toBe(403);
+  await context.close();
+});
+
+test("AC-013: every governed screen sits behind the one Administration entry point", async ({ page }) => {
+  await page.goto("/");
+  await enter(page);
+  await page.getByTestId("admin-entry").click();
+  await expect(page).toHaveURL(/\/admin$/);
+  // all seven, and each one reachable and reversible
+  const areas = ["/admin/gsim", "/admin/capability", "/admin/offering", "/data-quality", "/sync", "/audit", "/admin/access"];
+  for (const to of areas) {
+    await expect(page.getByTestId(`admin-card-${to}`)).toBeVisible();
+  }
+  await page.getByTestId("admin-card-/admin/capability").click();
+  await expect(page.getByRole("heading", { name: "Capability Mapping Review" })).toBeVisible();
+  await page.getByTestId("back-link").click();          // the navigation complaint: every screen has a way out
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByTestId("admin-back").click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("AC-014: a Scope Item added to the library carries its designation and its own binding", async ({ page }) => {
+  await page.goto("/");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("Library addition");
+  await page.getByTestId("new-estimate").click();
+  await page.getByTestId("open-library").click();
+
+  await page.getByTestId("gf-name").fill("Household Reconciliation Ruleset");
+  await page.getByTestId("gf-platform").selectOption("Data Cloud");
+  await page.getByTestId("gf-group").fill("Identity Resolution");
+  await page.getByTestId("gf-description").fill("Reconcile household membership across sources.");
+  await page.getByTestId("gf-h1").fill("8");
+  await page.getByTestId("gf-h2").fill("16");
+  await page.getByTestId("gf-h3").fill("24");
+
+  // the legal set is the Group's own bridge, not everything the platform can reach
+  await expect(page.getByTestId("gf-bind-label")).toContainText("IDENTITY RESOLUTION GROUP BRIDGE");
+  await page.getByTestId("gf-defaults").click();                  // "Use group defaults"
+  await expect(page.getByTestId("gf-chosen-P4C1.4.2")).toBeVisible();
+  // offerings are computed from that choice, never tagged
+  await expect(page.getByTestId("gf-derived")).toContainText("Data Modernization & AI Platform");
+  await page.getByTestId("gf-submit").click();
+  await expect(page.getByTestId("notice")).toContainText("Proposed for the library");
+
+  await page.goto("/admin/gsim");
+  await page.getByTestId("approve-Household Reconciliation Ruleset").click();
+  await page.locator(".segmented button", { hasText: "APPROVED" }).click();
+  await page.getByTestId("publish-Household Reconciliation Ruleset").click();
+  await expect(page.getByTestId("notice")).toContainText("Published as SI-DC-060");
+
+  // the published item carries the binding that was chosen for it — as a
+  // PROPOSED narrowing row, so it shows the Group's linkage until a reviewer
+  // approves its own
+  await page.goto("/admin/capability");
+  await page.getByTestId("tab-item").click();
+  await page.getByTestId("item-filter").fill("SI-DC-060");
+  await expect(page.locator('[data-testid^="approve-item-"]').first()).toBeVisible();
 });
 
 test("AC-010: a new release reports the rename, stales affected bridges, and moves no estimate", async ({ page }) => {

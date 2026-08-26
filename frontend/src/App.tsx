@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { ApiError, api, devUser, setDevUser } from "./api";
 import Admin from "./screens/Admin";
+import AdminHome from "./screens/AdminHome";
 import Audit from "./screens/Audit";
 import CapabilityReview from "./screens/CapabilityReview";
 import DataQuality from "./screens/DataQuality";
@@ -10,26 +11,69 @@ import Home from "./screens/MyEstimates";
 import OfferingReview from "./screens/OfferingReview";
 import Results from "./screens/Results";
 import ScopeCatalogue from "./screens/ScopeCatalogue";
-import Settings from "./screens/Settings";
 import Sync from "./screens/Sync";
 import Workspace from "./screens/Workspace";
 
 export type Me = { user_id: string; email: string; display_name: string | null; roles: string[] };
 
-/* Governance screens live behind a menu rather than a permanent rail: the
- * prototype's day-to-day surface is home -> build -> results, and the
- * governed screens are reviewer/steward territory. */
-const GOVERNANCE: Array<{ to: string; label: string; roles?: string[] }> = [
-  { to: "/catalogue", label: "Scope Catalogue (read-only)" },
-  { to: "/admin/gsim", label: "Scope Item Administration", roles: ["GSIM_STEWARD", "ADMIN"] },
-  { to: "/admin/capability", label: "Capability Mapping Review", roles: ["CAPABILITY_MAPPING_REVIEWER", "GSIM_STEWARD", "ADMIN"] },
-  { to: "/admin/offering", label: "Offering Mapping Review", roles: ["OFFERING_MAPPING_REVIEWER", "ADMIN"] },
-  { to: "/data-quality", label: "Data Quality", roles: ["GSIM_STEWARD", "ADMIN"] },
-  { to: "/sync", label: "Reference Synchronisation", roles: ["ADMIN"] },
-  { to: "/audit", label: "Audit", roles: ["AUDITOR", "ADMIN"] },
-  { to: "/admin/access", label: "Access administration", roles: ["ADMIN"] },
-  { to: "/settings", label: "Settings" },
+/** The admin layer. Everything governed lives behind one entry point and one
+ * rule: you reach a screen only if you hold a role for it, and an Administrator
+ * holds them all. This list is the single source of truth — the Administration
+ * link in the bar, the cards on /admin, and the route guards all read it, so a
+ * screen can never be reachable without being listed here with its roles. */
+export const ADMIN_AREAS: Array<{ to: string; label: string; blurb: string; roles: string[] }> = [
+  {
+    to: "/admin/gsim",
+    label: "Scope Item Administration",
+    blurb: "Add a Scope Item to the shared library, and review and publish the candidates others proposed.",
+    roles: ["GSIM_STEWARD", "ADMIN"],
+  },
+  {
+    to: "/admin/capability",
+    label: "Capability Mapping Review",
+    blurb: "Approve the Platform→L3 bridges, the Group→L4 bridges and each item's own narrowing.",
+    roles: ["CAPABILITY_MAPPING_REVIEWER", "GSIM_STEWARD", "ADMIN"],
+  },
+  {
+    to: "/admin/offering",
+    label: "Offering Mapping Review",
+    blurb: "Approve the commercial exceptions and classifications that deviate from the catalogue.",
+    roles: ["OFFERING_MAPPING_REVIEWER", "ADMIN"],
+  },
+  {
+    to: "/data-quality",
+    label: "Data Quality",
+    blurb: "The gaps the database can see: items without a capability, without an offering, blanks in the source.",
+    roles: ["GSIM_STEWARD", "ADMIN"],
+  },
+  {
+    to: "/sync",
+    label: "Reference Synchronisation",
+    blurb: "Load a new Capability Catalogue release and read its impact before anything moves.",
+    roles: ["ADMIN"],
+  },
+  {
+    to: "/audit",
+    label: "Audit",
+    blurb: "Every governed action, who took it and when.",
+    roles: ["AUDITOR", "ADMIN"],
+  },
+  {
+    to: "/admin/access",
+    label: "Access administration",
+    blurb: "Grant and revoke the eight roles. Every change is recorded against you.",
+    roles: ["ADMIN"],
+  },
 ];
+
+export function areasFor(me: Me) {
+  return ADMIN_AREAS.filter((a) => a.roles.some((r) => me.roles.includes(r)));
+}
+
+/** Adding a Scope Item to the shared library is the admin layer's, not an
+ * estimator's — the same rule the API enforces (candidates.LIBRARIANS). */
+export const LIBRARY_ROLES = ["GSIM_STEWARD", "ADMIN"];
+export const canUseLibrary = (me: Me) => LIBRARY_ROLES.some((r) => me.roles.includes(r));
 
 const ENTERED = "estimator-entered";
 
@@ -97,14 +141,15 @@ export default function App() {
         <Route path="/catalogue" element={<Framed><ScopeCatalogue /></Framed>} />
         <Route path="/estimates/:estimateId" element={<Workspace me={me} />} />
         <Route path="/estimates/:estimateId/results/:revisionId" element={<Framed><Results /></Framed>} />
-        <Route path="/admin/gsim" element={<Framed><GsimAdmin /></Framed>} />
-        <Route path="/admin/capability" element={<Framed><CapabilityReview /></Framed>} />
-        <Route path="/admin/offering" element={<Framed><OfferingReview /></Framed>} />
-        <Route path="/data-quality" element={<Framed><DataQuality /></Framed>} />
-        <Route path="/sync" element={<Framed><Sync /></Framed>} />
-        <Route path="/audit" element={<Framed><Audit /></Framed>} />
-        <Route path="/admin/access" element={<Framed><Admin me={me} /></Framed>} />
-        <Route path="/settings" element={<Framed><Settings me={me} /></Framed>} />
+        <Route path="/admin" element={<Framed><AdminHome me={me} /></Framed>} />
+        {/* every governed screen is guarded by the same list the menu reads */}
+        <Route path="/admin/gsim" element={<Guard me={me} to="/admin/gsim"><GsimAdmin /></Guard>} />
+        <Route path="/admin/capability" element={<Guard me={me} to="/admin/capability"><CapabilityReview /></Guard>} />
+        <Route path="/admin/offering" element={<Guard me={me} to="/admin/offering"><OfferingReview /></Guard>} />
+        <Route path="/data-quality" element={<Guard me={me} to="/data-quality"><DataQuality /></Guard>} />
+        <Route path="/sync" element={<Guard me={me} to="/sync"><Sync /></Guard>} />
+        <Route path="/audit" element={<Guard me={me} to="/audit"><Audit /></Guard>} />
+        <Route path="/admin/access" element={<Guard me={me} to="/admin/access"><Admin me={me} /></Guard>} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </div>
@@ -115,11 +160,36 @@ function Framed({ children }: { children: React.ReactNode }) {
   return <div className="content">{children}</div>;
 }
 
+/** A governed screen renders only for a role that holds it. Someone without it
+ * is told so plainly and sent back — never shown the screen with its actions
+ * failing one by one against the API. The API refuses them independently; this
+ * is the interface keeping the same promise. */
+function Guard({ me, to, children }: { me: Me; to: string; children: React.ReactNode }) {
+  const area = ADMIN_AREAS.find((a) => a.to === to)!;
+  const allowed = area.roles.some((r) => me.roles.includes(r));
+  if (allowed) return <div className="content">{children}</div>;
+  return (
+    <div className="content">
+      <div className="admin-denied" data-testid="admin-denied">
+        <div className="eyebrow">ADMINISTRATION</div>
+        <h1>{area.label} is not open to your account</h1>
+        <p>
+          This screen needs {area.roles.map((r) => r.replaceAll("_", " ").toLowerCase()).join(" or ")}. Your account
+          holds {me.roles.length ? me.roles.map((r) => r.replaceAll("_", " ").toLowerCase()).join(", ") : "no roles"}.
+        </p>
+        <p className="muted small">An Administrator grants roles under Access administration.</p>
+        <Link className="primary-btn" to="/">← Back to my estimates</Link>
+      </div>
+    </div>
+  );
+}
+
 /** The prototype's slim dark bar: the wordmark, the release in force, who you
- * are, and the governed screens behind a role-gated menu. */
+ * are, the way out, and — for an account that holds a governed role — the one
+ * entry point to the admin layer. Nothing governed appears here for anyone else. */
 function Topbar({ me, release }: { me: Me; release: any }) {
   const nav = useNavigate();
-  const visible = GOVERNANCE.filter((n) => !n.roles || n.roles.some((r) => me.roles.includes(r)));
+  const areas = areasFor(me);
   return (
     <div className="topbar">
       <button className="brand" onClick={() => nav("/")} aria-label="Zennify Estimator — home">
@@ -130,14 +200,12 @@ function Topbar({ me, release }: { me: Me; release: any }) {
       <span className="spacer" />
       <span className="release" data-testid="release-badge">Catalogue {release?.release_label ?? "…"}</span>
       <span className="who">{me.email}</span>
-      <details className="gov">
-        <summary>Governance</summary>
-        <div className="menu">
-          {visible.map((n) => (
-            <Link key={n.to} to={n.to}>{n.label}</Link>
-          ))}
-        </div>
-      </details>
+      {areas.length > 0 && (
+        <Link className="admin-entry" to="/admin" data-testid="admin-entry">
+          Administration
+        </Link>
+      )}
+      <a className="signout" href="/?gcp-iap-mode=CLEAR_LOGIN_COOKIE" data-testid="sign-out">sign out</a>
     </div>
   );
 }

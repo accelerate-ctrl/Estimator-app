@@ -504,6 +504,101 @@ installed in the environment won, and the whole of `/api/admin` answered 404 in
 
 ---
 
+## Corrective Stages B and C — the prototype's interface, and one admin layer (2026-08-26)
+
+Built against the prototype's own markup, extracted from
+`handoff/reference/prototype_estimator_standalone.html` rather than from memory
+of it, and against `handoff/reference/prototype_ui_source.js` for the behaviour.
+`PLAN.md` §9.5 is the control-by-control specification; §9.6 records what each
+stage delivered.
+
+### Stage B — interface parity
+
+The build screen is the prototype's two bars again: a dark 44px bar carrying
+**← My estimates**, and a white row beneath it with the estimate's own **name**
+and **client** — editable, which they were not before — **Import SDW…**,
+**View full estimate** once a calculation exists, and **Proceed to full
+estimate →**. The **Validate / Export / New revision / Submit** toolbar is gone
+from that bar; those are a revision's lifecycle and now sit on the full
+estimate, where a revision is finished. Project settings is the prototype's
+modal of option pills ending in **Calculate full estimate**, not a Settings
+button in the bar — they are the deal's shape, not the application's
+preferences, which is what made them confusing where they were.
+
+**Add to library** is the prototype's form, control for control: name,
+platform (which fixes the legal L3 set), group, description, assumptions,
+estimating factor with its unit label, role, three rising level hours, scoping
+guidance and questions, the **designation** — *Platform build · maps to
+capabilities* or *Service activity · no binding* — the **capability binding**
+picker with **Use group defaults**, the **derived offerings** computed as the
+bindings are chosen, and *Also add it to this estimate*. One form serves both
+the build screen and Scope Item Administration, so there is one set of rules.
+
+The picker is stricter than the prototype's, in the direction the database
+requires: where a Group already has a bridge, **that bridge is the legal set**,
+because an item is never linked wider than its Group. A Group nobody has
+bridged yet falls back to the Platform's approved L3s, and those choices become
+the Group's proposed bridge when the item publishes. What the picker offers,
+the proposal accepts — both resolve the legal set with the same rule, and a
+contract test holds them to it.
+
+Also: **Import SDW…** on Home (it opens a new estimate already asking for the
+file), **Show more** on the catalogue so a rail longer than a page does not look
+complete when it is not, and a way out of every screen — the navigation
+complaint.
+
+### Stage C — the admin layer
+
+Seven governed screens, one entry point, one rule. `ADMIN_AREAS` in
+`frontend/src/App.tsx` is the single source of truth: the **Administration**
+link in the bar, the cards on `/admin` and the route guards all read it, so a
+screen cannot be reachable without being listed there with its roles. The
+governance menu is gone from the top bar; so is the standalone Settings screen,
+whose content (who you are, what you hold) is named on the landing and on the
+Administration index instead.
+
+**The library is the admin layer's.** Adding a Scope Item to the Global Scope
+Item Master — proposing one, or promoting a custom line into one — now requires
+`GSIM_STEWARD` or `ADMIN`. It was open to any `ESTIMATOR`. This is enforced in
+three places and tested in all three: the button is not rendered, the route is
+refused, and `POST /api/candidates` and `POST /api/lines/{id}/promote` return
+403. An Estimator still builds estimates and adds custom lines to their own —
+nothing they do reaches the shared master.
+
+### What the tests found
+
+- **A service activity collected ten offerings.** The platform-declared offering
+  path added in Stage A reaches an item through its Platform alone, so an item
+  designated a service activity — which the sub-capability matrix never reaches,
+  by construction — picked up every offering its Platform is delivered on.
+  Both derived views now honour the designation.
+- **The first `legal-set` query took minutes, not milliseconds**, and held its
+  transaction while every other request queued behind the identity upsert. It
+  aggregated all 12,201 catalogue features and re-evaluated a correlated
+  subquery per group. Reading the catalogue's 5,358 L2-to-L3 pairs instead, with
+  one witness feature fetched laterally, answers in 13–38 ms. A contract test
+  now holds it to the one-second interface budget (TRD-PRF-001), and the form
+  waits for typing to settle rather than asking per keystroke.
+- **The catalogue's page size was invisible in the acceptance suite.** An item
+  beyond the first page simply could not be found; the suite now pages until it
+  is, and the control never asks for more than the API will serve.
+
+### Schema
+
+`db/migrations/0004_candidate_designation_and_bindings.sql` — the candidate's
+`designation` column, `govern.candidate_l4_binding`, a replaced
+`govern.publish_candidate()`, and the two view changes. Registered in `PLAN.md`
+§9.3 as S9 and S10; S4 turned out to need no DDL at all. No DDL in
+`handoff/database/schema.sql` was edited.
+
+**Gate:** `make db-gate` passes on a fresh database; 106 contract tests pass;
+all 16 acceptance tests pass, including the three new ones — AC-012 (the admin
+layer is closed), AC-013 (one entry point holds all seven screens), AC-014 (a
+Scope Item added to the library carries its designation and its own binding).
+
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 78-test contract suite and the 13-test acceptance suite:

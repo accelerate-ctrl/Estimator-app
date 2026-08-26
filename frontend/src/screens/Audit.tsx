@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import { ErrorNotice, useLoad } from "../components/common";
+import { BackLink, ErrorNotice, useLoad } from "../components/common";
 
 /** Audit (UI brief §5.12): a filterable log by actor, action, entity, date. */
 export default function Audit() {
@@ -11,6 +11,7 @@ export default function Audit() {
 
   return (
     <div>
+      <BackLink />
       <h1>Audit</h1>
       <ErrorNotice error={error} />
       <div className="inline-fields" style={{ marginBottom: "0.6rem" }}>

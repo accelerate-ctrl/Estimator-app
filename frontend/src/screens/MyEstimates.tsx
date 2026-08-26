@@ -22,13 +22,13 @@ export default function Home({ me }: { me: Me }) {
     [platforms],
   );
 
-  const create = async () => {
+  const create = async (importing = false) => {
     try {
       const created = await api.post("/api/estimates", {
-        estimate_name: name || "Untitled estimate",
+        estimate_name: name || (importing ? "Imported estimate" : "Untitled estimate"),
         client_name: client || null,
       });
-      nav(`/estimates/${created.estimate_id}`);
+      nav(`/estimates/${created.estimate_id}${importing ? "?import=1" : ""}`);
     } catch (e) {
       setError(e);
     }
@@ -40,7 +40,7 @@ export default function Home({ me }: { me: Me }) {
       <div className="hero">Your estimates, built from scope Zennify already knows how to deliver.</div>
       <p className="library-line">
         {itemCount != null ? `${itemCount} Scope Items in the shared library. ` : ""}
-        Build a new estimate, import a Scope Definition Worksheet inside the workspace, or reopen one of yours.
+        Build a new estimate, import a Scope Definition Worksheet, or reopen one of yours.
       </p>
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
       {canWrite ? (
@@ -58,8 +58,11 @@ export default function Home({ me }: { me: Me }) {
             onChange={(e) => setClient(e.target.value)}
             data-testid="new-estimate-client"
           />
-          <button className="primary" onClick={create} data-testid="new-estimate">
+          <button className="primary" onClick={() => create()} data-testid="new-estimate">
             New estimate
+          </button>
+          <button className="secondary" onClick={() => create(true)} data-testid="import-sdw">
+            Import SDW…
           </button>
         </div>
       ) : (

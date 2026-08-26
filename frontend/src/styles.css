@@ -124,33 +124,59 @@ label { font-weight: 500; }
 .topbar .spacer { flex: 1; }
 .topbar .release { font-variant-numeric: tabular-nums; font-size: 11px; letter-spacing: 0.6px; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); }
 .topbar .who { font-variant-numeric: tabular-nums; font-size: 11.5px; color: rgba(255, 255, 255, 0.85); }
-.topbar details.gov { position: relative; }
-.topbar details.gov summary {
-  list-style: none; cursor: pointer; font-size: 12.5px; color: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.25); border-radius: var(--r-control); padding: 4px 10px;
+/* the one entry point to the admin layer, and the way out of the workspace —
+   the only two things in the bar besides who you are */
+.topbar .admin-entry {
+  font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, 0.9); text-decoration: none;
+  border: 1px solid rgba(255, 255, 255, 0.28); border-radius: var(--r-control); padding: 4px 11px;
+  white-space: nowrap;
 }
-.topbar details.gov summary::-webkit-details-marker { display: none; }
-.topbar details.gov[open] summary { background: rgba(255, 255, 255, 0.12); color: #fff; }
-.topbar details.gov .menu {
-  position: absolute; right: 0; top: calc(100% + 8px); background: var(--paper); color: var(--ink);
-  border: 1px solid var(--line); border-radius: var(--r-card); min-width: 262px; padding: 6px;
-  box-shadow: 0 10px 30px rgba(28, 74, 77, 0.18); animation: zfade 0.16s ease-out;
+.topbar .admin-entry:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.topbar .signout {
+  font-size: 12.5px; color: rgba(255, 255, 255, 0.6); text-decoration: underline; white-space: nowrap;
 }
-.topbar details.gov .menu a {
-  display: block; padding: 8px 10px; color: var(--ink); text-decoration: none;
-  border-radius: var(--r-control); font-size: 13px;
-}
-.topbar details.gov .menu a:hover { background: var(--light-teal); }
+.topbar .signout:hover { color: #fff; }
 
-/* the screen's own bar, under the topbar: estimate identity and its actions */
+/* the screen's own bar, under the topbar. The prototype makes this dark on both
+   the build screen and the full estimate — the way out sits on the left of it,
+   and the estimate's own fields sit on the white row beneath. */
 .workbar {
-  background: var(--paper); border-bottom: 1px solid var(--line); padding: 9px 16px;
-  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+  background: var(--ink); color: #fff; padding: 0 16px; min-height: 44px;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   position: sticky; top: 48px; z-index: 25;
 }
-.workbar .name { font-size: 14.5px; font-weight: 600; }
-.workbar .client { font-size: 12.5px; color: var(--muted); }
+.workbar .name { font-size: 14.5px; font-weight: 600; color: #fff; }
+.workbar .client { font-size: 12.5px; color: rgba(255, 255, 255, 0.72); }
 .workbar .spacer { flex: 1; }
+.workbar .divider { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.2); }
+.workbar .wordmark-sm {
+  font-variant-numeric: tabular-nums; font-size: 9.5px; letter-spacing: 2.2px; color: rgba(255, 255, 255, 0.55);
+}
+.workbar .linklike { color: rgba(255, 255, 255, 0.85); font-size: 13px; font-weight: 600; }
+.workbar .linklike:hover { color: #fff; }
+.workbar button.secondary {
+  border-color: rgba(255, 255, 255, 0.28); background: transparent; color: #fff; padding: 7px 14px;
+}
+.workbar button.secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.5); }
+.workbar .badge { border-color: rgba(255, 255, 255, 0.3); }
+
+/* the white row beneath it: what the estimate is called, and the way forward */
+.estbar {
+  background: var(--paper); border-bottom: 1px solid var(--line); padding: 9px 16px;
+  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+  position: sticky; top: 92px; z-index: 24;
+}
+.estbar .spacer { flex: 1; }
+.estbar input.est-name {
+  border: 1px solid var(--line); border-radius: var(--r-control); padding: 8px 11px;
+  font-size: 13.5px; font-weight: 600; width: 210px; color: var(--ink); background: var(--paper);
+}
+.estbar input.est-client {
+  border: 1px solid var(--line); border-radius: var(--r-control); padding: 8px 11px;
+  font-size: 13.5px; width: 160px; color: var(--ink); background: var(--paper);
+}
+.estbar .saved-hint { font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); }
+.estbar .proceed.compact { padding: 8px 16px; font-size: 13px; }
 
 .content { padding: 18px 16px 60px; }
 
@@ -572,3 +598,109 @@ td.reserved { color: var(--faint); font-size: 11.5px; font-style: italic; }
 }
 .landing .google-btn.primary-btn { background: var(--deep-teal); color: #fff; border-color: var(--deep-teal); }
 .landing .google-btn.primary-btn:hover { background: var(--ink); border-color: var(--ink); }
+
+
+/* ---------- the admin layer ---------- */
+.backlink {
+  display: inline-block; margin-bottom: 12px; font-size: 13px; font-weight: 600;
+  color: var(--deep-teal); text-decoration: none;
+}
+.backlink:hover { text-decoration: underline; }
+
+.adminhome { max-width: 1000px; }
+.adminhome h1 { font-size: 30px; font-weight: 500; letter-spacing: -0.7px; margin: 10px 0 8px; }
+.adminhome .lede { font-size: 14px; color: var(--ink-2); line-height: 1.6; max-width: 720px; margin: 0 0 22px; }
+.adminhome .empty {
+  border: 1px dashed var(--faint); border-radius: var(--r-card); padding: 24px 20px;
+  color: var(--muted); font-size: 13.5px; background: var(--paper);
+}
+.adminhome .foot {
+  margin-top: 34px; font-variant-numeric: tabular-nums; font-size: 9.5px; letter-spacing: 0.4px;
+  line-height: 1.8; color: var(--faint);
+}
+.admin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(272px, 1fr)); gap: 12px; }
+.admin-card {
+  display: block; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-card);
+  padding: 16px 17px; text-decoration: none; color: var(--ink);
+  transition: transform 0.16s, border-color 0.16s, box-shadow 0.16s;
+}
+.admin-card:hover { transform: translateY(-1px); border-color: var(--bright-teal); box-shadow: 0 8px 22px rgba(28, 74, 77, 0.09); }
+.admin-card .t { font-size: 14.5px; font-weight: 600; margin-bottom: 5px; }
+.admin-card .b { font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+.admin-card .q {
+  margin-top: 9px; font-variant-numeric: tabular-nums; font-size: 10.5px; letter-spacing: 0.3px;
+  color: var(--deep-gold); background: var(--notice-bg); border: 1px solid var(--notice-line);
+  border-radius: 999px; padding: 3px 9px; display: inline-block;
+}
+.admin-card.locked { background: transparent; border-style: dashed; color: var(--muted); cursor: default; }
+.admin-card.locked:hover { transform: none; border-color: var(--line); box-shadow: none; }
+.muted-grid { opacity: 0.75; }
+
+.admin-denied { max-width: 620px; }
+.admin-denied h1 { font-size: 25px; font-weight: 500; letter-spacing: -0.5px; margin: 10px 0 10px; }
+.admin-denied p { font-size: 13.5px; color: var(--ink-2); line-height: 1.6; }
+.admin-denied .primary-btn {
+  display: inline-block; margin-top: 14px; background: var(--deep-teal); color: #fff;
+  border-radius: var(--r-control); padding: 10px 18px; font-size: 13.5px; font-weight: 600; text-decoration: none;
+}
+
+/* ---------- project settings, as option pills ---------- */
+.setting-row { margin-bottom: 12px; }
+.setting-row .eyebrow { margin-bottom: 6px; }
+.optionpills { display: flex; gap: 6px; }
+.optionpills button {
+  flex: 1; padding: 8px 0; border-radius: var(--r-control); font-size: 12.5px; font-weight: 600;
+  cursor: pointer; border: 1px solid var(--line); background: var(--paper); color: var(--ink);
+}
+.optionpills button.active { border-color: var(--deep-teal); background: var(--deep-teal); color: #fff; }
+.optionpills button:disabled { cursor: default; opacity: 0.6; }
+
+/* ---------- add to library: designation and capability binding ---------- */
+.designation { display: flex; gap: 7px; margin-bottom: 10px; }
+.designation button {
+  flex: 1; padding: 9px 6px; border-radius: var(--r-control); font-size: 12.5px; font-weight: 600;
+  cursor: pointer; border: 1px solid var(--line); background: var(--paper); color: var(--ink);
+}
+.designation button.active { border-color: var(--deep-teal); background: var(--deep-teal); color: #fff; }
+.designation button:disabled { cursor: default; opacity: 0.55; }
+.service-note {
+  background: var(--light-teal); border: 1px solid var(--line); border-radius: var(--r-control);
+  padding: 9px 11px; margin: 0 0 12px; line-height: 1.55; color: var(--muted);
+}
+.binding { margin-bottom: 12px; }
+.binding-head { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+.binding-head .eyebrow { margin: 0; }
+.binding-head .dashed.tiny {
+  margin-left: auto; border-radius: 999px; padding: 3px 10px; font-size: 10.5px; white-space: nowrap;
+}
+.binding .chosen { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
+.binding .chosen-row {
+  display: flex; gap: 8px; align-items: flex-start; background: var(--light-teal);
+  border: 1px solid var(--bright-teal); border-radius: var(--r-control); padding: 7px 10px; font-size: 12px;
+}
+.binding .chosen-row .grow { flex: 1; min-width: 0; }
+.binding > input { width: 100%; box-sizing: border-box; margin-bottom: 6px; font-size: 12.5px; }
+.candlist {
+  max-height: 190px; overflow-y: auto; border: 1px solid var(--line);
+  border-radius: var(--r-control); background: var(--paper);
+}
+.candlist .cand {
+  display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; border: none;
+  border-bottom: 1px solid var(--light-teal); background: none; padding: 8px 10px; cursor: pointer;
+  color: var(--ink); font-family: inherit; font-size: 12px;
+}
+.candlist .cand:hover { background: var(--app-bg); }
+.candlist .cand .grow { flex: 1; min-width: 0; }
+.candlist .cand .plus { color: var(--deep-teal); font-weight: 600; flex-shrink: 0; }
+.candlist .pad { padding: 12px 11px; }
+.derived { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.derived .off {
+  font-variant-numeric: tabular-nums; font-size: 10px; letter-spacing: 0.3px; padding: 4px 9px;
+  border-radius: 999px; background: var(--app-bg); border: 1px solid var(--line); color: var(--muted);
+  white-space: nowrap;
+}
+.derived .off.primary { background: var(--light-teal); border-color: var(--bright-teal); color: var(--ink); }
+
+.showmore { display: block; width: 100%; margin: 10px 0; }
+.check { display: flex; gap: 9px; align-items: center; font-size: 12.5px; margin: 8px 0 14px; cursor: pointer; }
+.check input { accent-color: var(--deep-teal); width: 15px; height: 15px; }

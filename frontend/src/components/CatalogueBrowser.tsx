@@ -32,6 +32,11 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
   const [openTrace, setOpenTrace] = useState<string | null>(null);
   const [qty, setQty] = useState<Record<string, number>>({});
   const [added, setAdded] = useState<Record<string, boolean>>({});
+  // the prototype shows 40 and offers the rest; without this a rail with more
+  // items than the page size looks complete when it is not
+  const PAGE = 40;
+  const MAX = 500;   // the API's own ceiling; never ask for more than it will serve
+  const [shown, setShown] = useState(PAGE);
 
   const params = new URLSearchParams();
   params.set("rail", rail);
@@ -41,11 +46,15 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
   else if (l1) params.set("l1", l1);
   if (offering) params.set("offering", offering);
   if (q) params.set("q", q);
+  params.set("limit", String(shown));
 
   const [result] = useLoad<any>(
     () => (rail === "salesplay" ? Promise.resolve(null) : api.get(`/api/scope-items?${params.toString()}`)),
-    [rail, platform, group, l1, l2, offering, q],
+    [rail, platform, group, l1, l2, offering, q, shown],
   );
+
+  /* changing what is being asked for starts the page count again */
+  const reset = <T,>(setter: (v: T) => void) => (v: T) => { setShown(PAGE); setter(v); };
 
   const railNote =
     rail === "platform"
@@ -66,7 +75,7 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
               key={r}
               className={rail === r ? "active" : ""}
               disabled={r === "salesplay"}
-              onClick={() => setRail(r)}
+              onClick={() => reset(setRail)(r)}
               data-testid={`rail-${r}`}
             >
               {r === "salesplay" ? "Sales Play" : r[0].toUpperCase() + r.slice(1)}
@@ -74,10 +83,10 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
           ))}
         </div>
         {rail === "platform" && (
-          <PlatformRail platform={platform} group={group} onPick={(p, g) => (setPlatform(p), setGroup(g))} />
+          <PlatformRail platform={platform} group={group} onPick={(p, g) => (reset(setPlatform)(p), reset(setGroup)(g))} />
         )}
-        {rail === "capability" && <CapabilityRail l1={l1} l2={l2} onPick={(a, b) => (setL1(a), setL2(b))} />}
-        {rail === "offering" && <OfferingRail offering={offering} onPick={setOffering} />}
+        {rail === "capability" && <CapabilityRail l1={l1} l2={l2} onPick={(a, b) => (reset(setL1)(a), reset(setL2)(b))} />}
+        {rail === "offering" && <OfferingRail offering={offering} onPick={reset(setOffering)} />}
         {rail === "salesplay" && (
           <div className="reserved-note" data-testid="salesplay-reserved">
             <span className="pill quiet">RESERVED</span>
@@ -92,10 +101,10 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
           <input
             placeholder="Search template name, description, guidance, questions"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => reset(setQ)(e.target.value)}
             data-testid="catalogue-search"
           />
-          {q && <button className="secondary" onClick={() => setQ("")}>Clear</button>}
+          {q && <button className="secondary" onClick={() => reset(setQ)("")}>Clear</button>}
         </div>
         {rail !== "salesplay" && (
           <>
@@ -103,6 +112,13 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
               <b data-testid="distinct-count">{result?.total ?? "…"}</b>{" "}
               <span className="muted">distinct Scope Items</span>
             </div>
+            {result && result.total > result.items.length && (
+              <button className="secondary showmore" data-testid="show-more"
+                      onClick={() => setShown(Math.min(MAX, shown + PAGE))}>
+                Show {Math.min(PAGE, result.total - result.items.length)} more · {result.items.length} of{" "}
+                {result.total} shown
+              </button>
+            )}
             {result?.items.length === 0 && (
               <div className="empty">
                 Nothing matches this filter. Only approved linkage reaches the Capability and Offering rails.

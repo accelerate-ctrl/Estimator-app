@@ -45,7 +45,9 @@ export default function Results() {
         >
           Export to Excel
         </button>
-        <button className="secondary" onClick={() => nav("/")}>My estimates</button>
+        <RevisionActions revisionId={revisionId!} estimateId={estimateId!} revision={revision}
+                         onError={setError} onNotice={setNotice} />
+        <button className="secondary" data-testid="results-home" onClick={() => nav("/")}>My estimates</button>
       </div>
 
       <div className="results">
@@ -168,5 +170,64 @@ export default function Results() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Validate, a new revision, and submit for approval: the revision's own
+ * lifecycle. The prototype's build bar carries none of this — it belongs with
+ * the finished estimate, where a reviewer is looking at what they are deciding
+ * on (PLAN.md §9.5, "Removed": the Validate / Export / New revision / Submit
+ * toolbar moves to where it belongs). */
+function RevisionActions({ revisionId, estimateId, revision, onError, onNotice }: any) {
+  const nav = useNavigate();
+  const [warnings, setWarnings] = useState<any[] | null>(null);
+  const run = async (fn: () => Promise<any>) => {
+    onError(null);
+    try {
+      return await fn();
+    } catch (e) {
+      onError(e);
+      return null;
+    }
+  };
+  const open = ["DRAFT", "CALCULATED"].includes(revision.status);
+  return (
+    <>
+      <button className="secondary" data-testid="validate" onClick={() => run(async () => {
+        const v = await api.post(`/api/revisions/${revisionId}/validate`);
+        setWarnings(v.warnings);
+      })}>
+        Validate
+      </button>
+      {open && (
+        <button className="secondary" data-testid="submit" onClick={() => run(async () => {
+          await api.post(`/api/revisions/${revisionId}/submit`);
+          onNotice("Revision submitted for approval.");
+        })}>
+          Submit
+        </button>
+      )}
+      <button className="secondary" data-testid="new-revision" onClick={() => run(async () => {
+        await api.post(`/api/estimates/${estimateId}/revisions`);
+        nav(`/estimates/${estimateId}`);
+      })}>
+        New revision
+      </button>
+      {warnings && (
+        <div className="modal-backdrop" onClick={() => setWarnings(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="validation-summary">
+            <h2>Validation</h2>
+            {warnings.length === 0
+              ? <p>Validation passed with no warnings.</p>
+              : warnings.map((w: any, i: number) => (
+                  <p key={i} className="warn">Line {w.line_no} ({w.si_id ?? "custom"}): {w.warning}</p>
+                ))}
+            <div className="modal-foot">
+              <button className="secondary" onClick={() => setWarnings(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

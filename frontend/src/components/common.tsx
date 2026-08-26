@@ -1,5 +1,16 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { ApiError } from "../api";
+
+/** Every screen has a way out. `to` is where the user came from — the admin
+ * layer for a governed screen, home for the rest. */
+export function BackLink({ to = "/admin", label = "← Administration" }: { to?: string; label?: string }) {
+  return (
+    <Link className="backlink" to={to} data-testid="back-link">
+      {label}
+    </Link>
+  );
+}
 
 export function Badge({ status }: { status: string | null | undefined }) {
   if (!status) return null;

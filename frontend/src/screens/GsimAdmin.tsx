@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
-import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
+import AddToLibrary from "../components/AddToLibrary";
+import { BackLink, Badge, ErrorNotice, Notice, useLoad } from "../components/common";
 
 /** GSIM Administration (UI brief §5.7): the candidate queue, the 13 proposed
  * fields beside the checks, review actions, publication with the inherited
@@ -26,13 +27,14 @@ export default function GsimAdmin() {
 
   return (
     <div>
+      <BackLink />
       <h1>Scope Item Administration</h1>
       <p className="small muted">
         The queue of Scope Items proposed for the Global Scope Item Master. Publishing assigns the next identifier for
         the item's Platform and inherits its Group's approved capability and offering linkage in one transaction — no
         per-item mapping step. Blanks stay blank.
       </p>
-      <AddScopeItem onAdded={(name: string) => { setStatus("SUBMITTED"); setNotice(`${name} proposed; it is in the queue below.`); reload(); }} onError={setError} />
+      <AddScopeItem onAdded={(message: string) => { setStatus("SUBMITTED"); setNotice(message); reload(); }} onError={setError} />
       <ErrorNotice error={error ?? loadError} onDismiss={() => setError(null)} />
       <Notice text={notice} onDismiss={() => setNotice(null)} />
       <div className="segmented">
@@ -123,21 +125,11 @@ function CandidateDetail({ id }: { id: string }) {
   );
 }
 
-/** The steward's own way in: propose a Scope Item straight into the queue,
- * without going through an estimate line. It creates a candidate — the GSIM
- * row appears only on publication. */
+/** The steward's own way in: the same form the build screen offers, without an
+ * estimate to add the item to. One form means one set of rules — the same
+ * designation, the same legal set, the same computed offerings. */
 function AddScopeItem({ onAdded, onError }: { onAdded: (name: string) => void; onError: (e: any) => void }) {
   const [open, setOpen] = useState(false);
-  const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
-  const [form, setForm] = useState<any>({
-    platform_name: "", group_name: "", template_name: "", description: "", assumptions: "",
-    estimating_factor: "", role_name: "Consultant", level_1_hours: 0, level_2_hours: 0, level_3_hours: 0,
-    scoping_guidance: "", scoping_questions: "",
-  });
-  const set = (k: string, v: any) => setForm({ ...form, [k]: v });
-  const groups = platforms?.platforms.find((p: any) => p.platform_name === form.platform_name)?.groups ?? [];
-  const missing = !form.platform_name || !form.group_name || !form.template_name || !form.description;
-
   if (!open) {
     return (
       <p>
@@ -148,82 +140,18 @@ function AddScopeItem({ onAdded, onError }: { onAdded: (name: string) => void; o
     );
   }
   return (
-    <div className="card addform" data-testid="add-scope-item">
-      <div className="eyebrow quiet">NEW SCOPE ITEM · THE 13 SOURCE FIELDS</div>
-      <div className="two">
-        <div>
-          <label className="small muted">Platform *</label>
-          <select data-testid="asi-platform" value={form.platform_name} onChange={(e) => set("platform_name", e.target.value)}>
-            <option value="">choose…</option>
-            {platforms?.platforms.map((p: any) => <option key={p.platform_name}>{p.platform_name}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="small muted">Scope Item Group *</label>
-          <input list="asi-groups" data-testid="asi-group" value={form.group_name} onChange={(e) => set("group_name", e.target.value)} />
-          <datalist id="asi-groups">
-            {groups.map((g: any) => <option key={g.group_name} value={g.group_name} />)}
-          </datalist>
-        </div>
-      </div>
-      <label className="small muted">Scope Item Template Name *</label>
-      <input data-testid="asi-name" value={form.template_name} onChange={(e) => set("template_name", e.target.value)} />
-      <label className="small muted">Description *</label>
-      <textarea rows={2} data-testid="asi-description" value={form.description} onChange={(e) => set("description", e.target.value)} />
-      <label className="small muted">Assumptions</label>
-      <textarea rows={2} value={form.assumptions} onChange={(e) => set("assumptions", e.target.value)} />
-      <div className="two">
-        <div>
-          <label className="small muted">Estimating Factor</label>
-          <input value={form.estimating_factor} onChange={(e) => set("estimating_factor", e.target.value)} />
-        </div>
-        <div>
-          <label className="small muted">Role *</label>
-          <select value={form.role_name} onChange={(e) => set("role_name", e.target.value)}>
-            {["Consultant", "Developer", "Solution Architect", "Data Architect", "Data Migration Consultant",
-              "Change Management Consultant"].map((r) => <option key={r}>{r}</option>)}
-          </select>
-        </div>
-      </div>
-      <label className="small muted">Level 1 / 2 / 3 Hours *</label>
-      <div className="three">
-        <input type="number" data-testid="asi-h1" value={form.level_1_hours} onChange={(e) => set("level_1_hours", Number(e.target.value))} />
-        <input type="number" data-testid="asi-h2" value={form.level_2_hours} onChange={(e) => set("level_2_hours", Number(e.target.value))} />
-        <input type="number" data-testid="asi-h3" value={form.level_3_hours} onChange={(e) => set("level_3_hours", Number(e.target.value))} />
-      </div>
-      <label className="small muted">Scoping Guidance</label>
-      <textarea rows={2} value={form.scoping_guidance} onChange={(e) => set("scoping_guidance", e.target.value)} />
-      <label className="small muted">Scoping Questions</label>
-      <textarea rows={2} value={form.scoping_questions} onChange={(e) => set("scoping_questions", e.target.value)} />
-      <div className="form-foot">
-        <button
-          className="primary"
-          disabled={missing}
-          data-testid="asi-submit"
-          onClick={async () => {
-            try {
-              await api.post("/api/candidates", {
-                ...form,
-                assumptions: form.assumptions || null,
-                estimating_factor: form.estimating_factor || null,
-                scoping_guidance: form.scoping_guidance || null,
-                scoping_questions: form.scoping_questions || null,
-              });
-              onAdded(form.template_name);
-              setOpen(false);
-            } catch (e) {
-              onError(e);
-            }
-          }}
-        >
-          Propose for the library
-        </button>
-        <button className="linklike" onClick={() => setOpen(false)}>Cancel</button>
-      </div>
-      <p className="small muted">
-        Left-blank optional fields are stored blank — nothing is filled for you. Publishing is the next step, from the
-        queue below.
-      </p>
-    </div>
+    <AddToLibrary
+      onClose={() => setOpen(false)}
+      act={async (fn: () => Promise<any>, message: string) => {
+        try {
+          const out = await fn();
+          onAdded(message);
+          return out;
+        } catch (e) {
+          onError(e);
+          return null;   // the form stays open with what was typed in it
+        }
+      }}
+    />
   );
 }

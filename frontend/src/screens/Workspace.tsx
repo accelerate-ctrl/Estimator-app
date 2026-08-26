@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import type { Me } from "../App";
+import { canUseLibrary, type Me } from "../App";
+import AddToLibrary from "../components/AddToLibrary";
 import CatalogueBrowser from "../components/CatalogueBrowser";
 import { Badge, ErrorNotice, Notice, TIER_LABELS, useLoad } from "../components/common";
 
@@ -50,48 +51,46 @@ export default function Workspace({ me }: { me: Me }) {
   return (
     <div className="build">
       <div className="workbar">
-        <button className="linklike" onClick={() => nav("/")}>← My estimates</button>
+        <button className="linklike" onClick={() => nav("/")} data-testid="back-to-estimates">← My estimates</button>
         <span className="divider" />
-        <span className="name">{estimate.estimate_name}</span>
-        <span className="client">{estimate.client_name || "No client"}</span>
+        <span className="wordmark-sm">ESTIMATOR</span>
+        <span className="spacer" />
         <span className="client" data-testid="revision-heading">
           Revision {revision.revision_no} <Badge status={revision.status} />
         </span>
+      </div>
+
+      {/* the estimate's own bar: what it is called, who it is for, and the two
+          ways forward — exactly the prototype's second row */}
+      <div className="estbar">
+        <EstimateHeader estimate={estimate} editable={editable} act={act} />
+        <ImportControl
+          revisionId={revision.revision_id}
+          autoOpen={search.get("import") === "1"}
+          onOpened={() => { search.delete("import"); setSearch(search, { replace: true }); }}
+          onDone={() => reloadRevision()}
+          onError={setError}
+          disabled={!editable}
+        />
         <span className="spacer" />
-        <div className="actions-bar">
-          <button className="secondary" data-testid="validate" onClick={() => act(async () => {
-            const v = await api.post(`/api/revisions/${revision.revision_id}/validate`);
-            setWarnings(v.warnings);
-          })}>
-            Validate
+        <span className="saved-hint">every change is saved as you make it</span>
+        {run && (
+          <button
+            className="secondary"
+            data-testid="view-full-estimate"
+            onClick={() => nav(`/estimates/${estimateId}/results/${revision.revision_id}`)}
+          >
+            View full estimate
           </button>
-          <ImportControl
-            revisionId={revision.revision_id}
-            autoOpen={search.get("import") === "1"}
-            onOpened={() => { search.delete("import"); setSearch(search, { replace: true }); }}
-            onDone={() => reloadRevision()}
-            onError={setError}
-            disabled={!editable}
-          />
-          <button className="secondary" data-testid="export" onClick={() => act(async () => {
-            const job = await api.post(`/api/revisions/${revision.revision_id}/export`);
-            window.open(job.download_url, "_blank");
-            setNotice(`Export recorded (${job.file_name}); the link expires in ${job.expires_in_seconds}s.`);
-          })}>
-            Export
-          </button>
-          <button className="secondary" data-testid="new-revision" onClick={() => act(
-            () => api.post(`/api/estimates/${estimateId}/revisions`),
-            "New revision created; the previous one is superseded and kept.",
-          )}>
-            New revision
-          </button>
-          <button className="secondary" data-testid="submit" onClick={() => act(
-            () => api.post(`/api/revisions/${revision.revision_id}/submit`), "Revision submitted for approval.",
-          )}>
-            Submit
-          </button>
-        </div>
+        )}
+        <button
+          className="proceed compact"
+          disabled={revision.lines.length === 0}
+          data-testid="proceed-top"
+          onClick={() => setSettingsOpen(true)}
+        >
+          Proceed to full estimate →
+        </button>
       </div>
 
       <div className="build-body">
@@ -126,9 +125,11 @@ export default function Workspace({ me }: { me: Me }) {
               <button className="dashed" onClick={() => setCustomOpen(!customOpen)} data-testid="open-custom">
                 + Custom (this estimate)
               </button>
-              <button className="primary compact" onClick={() => setLibraryOpen(true)} data-testid="open-library">
-                + Add to library
-              </button>
+              {canUseLibrary(me) && (
+                <button className="primary compact" onClick={() => setLibraryOpen(true)} data-testid="open-library">
+                  + Add to library
+                </button>
+              )}
             </div>
 
             {customOpen && (
@@ -144,7 +145,7 @@ export default function Workspace({ me }: { me: Me }) {
             )}
             <div className="cart-lines">
               {revision.lines.map((line: any) => (
-                <CartLine key={line.line_id} line={line} editable={editable} act={act} />
+                <CartLine key={line.line_id} line={line} editable={editable} act={act} me={me} />
               ))}
             </div>
           </div>
@@ -204,10 +205,45 @@ export default function Workspace({ me }: { me: Me }) {
   );
 }
 
+/** The estimate's name and client, editable in the bar as the prototype has
+ * them. There is nothing to "save": each field is written when you leave it,
+ * so the bar says so rather than offering a button that does nothing. */
+function EstimateHeader({ estimate, editable, act }: { estimate: any; editable: boolean; act: any }) {
+  const [name, setName] = useState(estimate.estimate_name);
+  const [client, setClient] = useState(estimate.client_name ?? "");
+  useEffect(() => {
+    setName(estimate.estimate_name);
+    setClient(estimate.client_name ?? "");
+  }, [estimate.estimate_name, estimate.client_name]);
+  const save = (patch: any) => act(() => api.patch(`/api/estimates/${estimate.estimate_id}`, patch));
+  return (
+    <>
+      <input
+        className="est-name"
+        placeholder="Estimate name"
+        disabled={!editable}
+        value={name}
+        data-testid="estimate-name"
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => name.trim() && name !== estimate.estimate_name && save({ estimate_name: name })}
+      />
+      <input
+        className="est-client"
+        placeholder="Client"
+        disabled={!editable}
+        value={client}
+        data-testid="estimate-client"
+        onChange={(e) => setClient(e.target.value)}
+        onBlur={() => client !== (estimate.client_name ?? "") && save({ client_name: client })}
+      />
+    </>
+  );
+}
+
 /** One line, in the prototype's collapsed-row shape: the name and its hours,
  * opening to the complexity tier, the quantity, the deal assumptions and the
  * adjustment with its mandatory reason. */
-function CartLine({ line, editable, act }: { line: any; editable: boolean; act: any }) {
+function CartLine({ line, editable, act, me }: { line: any; editable: boolean; act: any; me: Me }) {
   const [open, setOpen] = useState(false);
   const [override, setOverride] = useState<string>(line.adjusted_hours ?? "");
   const [reason, setReason] = useState<string>(line.adjustment_reason ?? "");
@@ -365,7 +401,7 @@ function CartLine({ line, editable, act }: { line: any; editable: boolean; act: 
           </details>
 
           <div className="line-foot">
-            {line.line_kind === "CUSTOM" && line.si_id === null && editable && !promoted && (
+            {line.line_kind === "CUSTOM" && line.si_id === null && editable && !promoted && canUseLibrary(me) && (
               <button
                 className="linklike"
                 data-testid={`promote-${line.line_no}`}
@@ -389,54 +425,61 @@ function CartLine({ line, editable, act }: { line: any; editable: boolean; act: 
   );
 }
 
-function SettingsModal({ revision, onClose, act, editable, onProceed }: any) {
-  const [form, setForm] = useState({
+/* The five settings the engine asks for, in the prototype's shape: one row of
+ * option pills each, and one primary action that is the calculation itself.
+ * They are the deal's shape, not the application's preferences — which is why
+ * they belong here, in the way to the full estimate, and not behind a Settings
+ * button in the bar. */
+const SETTING_ROWS: Array<[string, string, string[]]> = [
+  ["overall_complexity", "OVERALL COMPLEXITY", ["Low", "Medium", "High"]],
+  ["overall_size", "OVERALL SIZE", ["Small", "Medium", "Large"]],
+  ["risk_level", "RISK LEVEL (REFERENCE ONLY)", ["Low", "Medium", "High"]],
+  ["new_logo", "NEW LOGO CLIENT?", ["Yes", "No"]],
+  ["delivery_location", "DEVELOPMENT TEAM LOCATION", ["Onshore", "Nearshore", "Offshore"]],
+];
+
+function SettingsModal({ revision, onClose, editable, onProceed }: any) {
+  const [form, setForm] = useState<any>({
     overall_complexity: revision.overall_complexity,
     overall_size: revision.overall_size,
     risk_level: revision.risk_level,
     new_logo: revision.new_logo,
     delivery_location: revision.delivery_location,
   });
-  const set = (k: string, v: any) => setForm({ ...form, [k]: v });
+  const valueOf = (k: string) => (k === "new_logo" ? (form.new_logo ? "Yes" : "No") : form[k]);
+  const set = (k: string, v: string) => setForm({ ...form, [k]: k === "new_logo" ? v === "Yes" : v });
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="settings-drawer">
         <h2>Project settings</h2>
         <p className="small muted">
-          The five settings the estimation engine asks for before it produces the full estimate. Risk is captured
-          for reference and does not affect the calculation.
+          The five settings the estimation engine asks for. Risk is captured for reference and does not affect the
+          calculation.
         </p>
-        <div className="row"><label>Overall complexity</label>
-          <select disabled={!editable} value={form.overall_complexity} onChange={(e) => set("overall_complexity", e.target.value)}>
-            {["Low", "Medium", "High"].map((v) => <option key={v}>{v}</option>)}
-          </select>
-        </div>
-        <div className="row"><label>Overall size</label>
-          <select disabled={!editable} value={form.overall_size} onChange={(e) => set("overall_size", e.target.value)}>
-            {["Small", "Medium", "Large"].map((v) => <option key={v}>{v}</option>)}
-          </select>
-        </div>
-        <div className="row"><label>Risk level <span className="muted small">(reference only)</span></label>
-          <select disabled={!editable} value={form.risk_level} onChange={(e) => set("risk_level", e.target.value)}>
-            {["Low", "Medium", "High"].map((v) => <option key={v}>{v}</option>)}
-          </select>
-        </div>
-        <div className="row"><label>New logo</label>
-          <select disabled={!editable} value={form.new_logo ? "Yes" : "No"} onChange={(e) => set("new_logo", e.target.value === "Yes")}>
-            <option>No</option><option>Yes</option>
-          </select>
-        </div>
-        <div className="row"><label>Development team location</label>
-          <select disabled={!editable} value={form.delivery_location} onChange={(e) => set("delivery_location", e.target.value)}>
-            {["Onshore", "Nearshore", "Offshore"].map((v) => <option key={v}>{v}</option>)}
-          </select>
-        </div>
+        {SETTING_ROWS.map(([key, label, options]) => (
+          <div className="setting-row" key={key}>
+            <div className="eyebrow quiet">{label}</div>
+            <div className="optionpills">
+              {options.map((o) => (
+                <button
+                  key={o}
+                  className={valueOf(key) === o ? "active" : ""}
+                  disabled={!editable}
+                  data-testid={`set-${key}-${o}`}
+                  onClick={() => set(key, o)}
+                >
+                  {o}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
         <p className="small muted">
           Catalogue release {revision.capability_release_id} and rule {revision.rule_version} are in force (read-only).
         </p>
         <div className="modal-foot">
           <button className="primary" data-testid="settings-proceed" onClick={() => onProceed(form)}>
-            Produce the full estimate →
+            Calculate full estimate
           </button>
           <button className="secondary" onClick={onClose}>Cancel</button>
         </div>
@@ -501,108 +544,6 @@ function CustomLineForm({ revisionId, onClose, act }: any) {
       <p className="small muted">
         Belongs to this estimate. Once added you can propose it for the shared library from the line.
       </p>
-    </div>
-  );
-}
-
-/** "+ Add to library": a proposal for the Global Scope Item Master. It creates
- * a candidate — never a GSIM row — which the GSIM Steward reviews and
- * publishes; publication inherits the Group's approved capability linkage. */
-function AddToLibrary({ revisionId, onClose, act }: any) {
-  const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
-  const [form, setForm] = useState<any>({
-    platform_name: "", group_name: "", template_name: "", description: "", assumptions: "",
-    estimating_factor: "", role_name: "Consultant",
-    level_1_hours: 0, level_2_hours: 0, level_3_hours: 0,
-  });
-  const [alsoCart, setAlsoCart] = useState(true);
-  const set = (k: string, v: any) => setForm({ ...form, [k]: v });
-  const groups = platforms?.platforms.find((p: any) => p.platform_name === form.platform_name)?.groups ?? [];
-  const missing = !form.platform_name || !form.group_name || !form.template_name || !form.description;
-
-  const submit = () =>
-    act(async () => {
-      await api.post("/api/candidates", {
-        ...form,
-        assumptions: form.assumptions || null,
-        estimating_factor: form.estimating_factor || null,
-      });
-      if (alsoCart) {
-        await api.post(`/api/revisions/${revisionId}/lines/custom`, {
-          template_name: form.template_name, platform: form.platform_name, group: form.group_name,
-          description: form.description, assumptions: form.assumptions || null,
-          estimating_factor: form.estimating_factor || null, role: form.role_name,
-          level_1_hours: form.level_1_hours, level_2_hours: form.level_2_hours, level_3_hours: form.level_3_hours,
-          quantity: 1,
-        });
-      }
-    }, "Proposed for the library. A GSIM Steward reviews it in Scope Item Administration; nothing is added to the master until it is published.").then(onClose);
-
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal wide" onClick={(e) => e.stopPropagation()} data-testid="add-to-library">
-        <h2>Add to the Global Scope Item library</h2>
-        <p className="small muted">
-          This is a proposal. A GSIM Steward reviews it and publishes it; on publication it takes the next identifier
-          for its Platform and inherits its Group's approved capability and offering linkage with no mapping step.
-        </p>
-        <div className="two">
-          <div>
-            <div className="eyebrow quiet">PLATFORM * · FIXES THE LEGAL L3 SET</div>
-            <select data-testid="gf-platform" value={form.platform_name}
-                    onChange={(e) => set("platform_name", e.target.value)}>
-              <option value="">choose…</option>
-              {platforms?.platforms.map((p: any) => <option key={p.platform_name}>{p.platform_name}</option>)}
-            </select>
-          </div>
-          <div>
-            <div className="eyebrow quiet">SCOPE ITEM GROUP * · THE L4 UNIT</div>
-            <input list="known-groups" data-testid="gf-group" value={form.group_name}
-                   placeholder="e.g. Case Management" onChange={(e) => set("group_name", e.target.value)} />
-            <datalist id="known-groups">
-              {groups.map((g: any) => <option key={g.group_name} value={g.group_name} />)}
-            </datalist>
-          </div>
-        </div>
-        <div className="eyebrow quiet">SCOPE ITEM TEMPLATE NAME *</div>
-        <input data-testid="gf-name" value={form.template_name} onChange={(e) => set("template_name", e.target.value)} />
-        <div className="eyebrow quiet">DESCRIPTION *</div>
-        <textarea rows={2} data-testid="gf-description" value={form.description}
-                  onChange={(e) => set("description", e.target.value)} />
-        <div className="eyebrow quiet">ASSUMPTIONS</div>
-        <textarea rows={2} value={form.assumptions} onChange={(e) => set("assumptions", e.target.value)} />
-        <div className="two">
-          <div>
-            <div className="eyebrow quiet">ESTIMATING FACTOR</div>
-            <input value={form.estimating_factor} onChange={(e) => set("estimating_factor", e.target.value)}
-                   placeholder="e.g. Fixed Estimate, # of Record Types" />
-          </div>
-          <div>
-            <div className="eyebrow quiet">ROLE *</div>
-            <select value={form.role_name} onChange={(e) => set("role_name", e.target.value)}>
-              {["Consultant", "Developer", "Solution Architect", "Data Architect", "Data Migration Consultant",
-                "Change Management Consultant"].map((r) => <option key={r}>{r}</option>)}
-            </select>
-          </div>
-        </div>
-        <div className="eyebrow quiet">HOURS · LOW / MODERATE / HIGH *</div>
-        <div className="three">
-          <input type="number" data-testid="gf-h1" value={form.level_1_hours} onChange={(e) => set("level_1_hours", Number(e.target.value))} />
-          <input type="number" data-testid="gf-h2" value={form.level_2_hours} onChange={(e) => set("level_2_hours", Number(e.target.value))} />
-          <input type="number" data-testid="gf-h3" value={form.level_3_hours} onChange={(e) => set("level_3_hours", Number(e.target.value))} />
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={alsoCart} onChange={(e) => setAlsoCart(e.target.checked)} />
-          Also add it to this estimate as a custom line
-        </label>
-        <div className="modal-foot">
-          <button className="primary" disabled={missing} data-testid="gf-submit" onClick={submit}>
-            Propose for the library
-          </button>
-          <button className="secondary" onClick={onClose}>Cancel</button>
-        </div>
-        {missing && <p className="small muted">Platform, Group, Template name and Description are required.</p>}
-      </div>
     </div>
   );
 }

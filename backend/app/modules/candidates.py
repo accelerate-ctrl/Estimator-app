@@ -18,11 +18,15 @@ from pydantic import BaseModel, Field
 from ..db import current_release_id, get_db
 from ..events import record_audit
 from ..identity import User, require_roles
-from .estimates import WRITERS
 
 router = APIRouter(tags=["candidates"])
 
 STEWARDS = ("GSIM_STEWARD", "ADMIN")
+# The shared library is the admin layer's, not an estimator's: adding a Scope
+# Item to it — proposing one, or promoting a custom line into one — is a
+# Steward's or an Administrator's act. An Estimator builds estimates and adds
+# custom lines to their own estimate; nothing they do reaches the library.
+LIBRARIANS = STEWARDS
 
 
 class PromoteBody(BaseModel):
@@ -54,7 +58,7 @@ class GroupProposalsBody(BaseModel):
 
 @router.post("/lines/{line_id}/promote", status_code=201)
 def promote_line(line_id: UUID, body: PromoteBody,
-                 db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+                 db=Depends(get_db), user: User = Depends(require_roles(*LIBRARIANS))):
     line = db.execute("SELECT * FROM estimate.estimate_line WHERE line_id = %s", (line_id,)).fetchone()
     if line is None:
         raise HTTPException(status_code=404, detail={"code": "LINE_NOT_FOUND", "rule": "No such line."})
@@ -132,10 +136,16 @@ class CandidateBody(BaseModel):
     estimating_factor: str | None = None
     scoping_guidance: str | None = None
     scoping_questions: str | None = None
+    # PLAN.md §9.2: exactly one path. A platform build binds to capabilities; a
+    # service activity is sold as delivery work and deliberately binds to none.
+    designation: str = Field(default="PLATFORM_BUILD", pattern="^(PLATFORM_BUILD|SERVICE_ACTIVITY)$")
+    # the sub-capabilities the proposer picked from the legal set; resolved here
+    # to the L4 features that witness them, which are the item's evidence rows
+    sub_cap_ids: list[str] = Field(default_factory=list, max_length=6)
 
 
 @router.post("/candidates", status_code=201)
-def create_candidate(body: CandidateBody, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+def create_candidate(body: CandidateBody, db=Depends(get_db), user: User = Depends(require_roles(*LIBRARIANS))):
     """Propose a Scope Item for the shared library directly — the interface's
     "Add to library". It creates a candidate, never a GSIM row: publication
     remains the GSIM Steward's decision through govern.publish_candidate()."""
@@ -169,8 +179,8 @@ def create_candidate(body: CandidateBody, db=Depends(get_db), user: User = Depen
           (origin_line_id, status, platform_name, group_name, template_name, description, assumptions,
            estimating_factor, role_name, level_1_hours, level_2_hours, level_3_hours,
            scoping_guidance, scoping_questions, is_new_group, duplicate_natural_key,
-           possible_existing_si_id, created_by)
-        VALUES (NULL, 'SUBMITTED', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+           possible_existing_si_id, created_by, designation)
+        VALUES (NULL, 'SUBMITTED', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING *
         """,
         (body.platform_name, body.group_name, body.template_name, body.description,
@@ -178,11 +188,65 @@ def create_candidate(body: CandidateBody, db=Depends(get_db), user: User = Depen
          body.level_1_hours, body.level_2_hours, body.level_3_hours,
          body.scoping_guidance, body.scoping_questions,
          is_new_group, duplicate is not None, similar["si_id"] if similar else None,
-         user.user_id),
+         user.user_id, body.designation),
     ).fetchone()
+    bound = _record_bindings(db, candidate["candidate_id"], body)
     record_audit(db, user.user_id, "PROPOSE_CANDIDATE", "govern.scope_item_candidate",
-                 candidate["candidate_id"], {"template": body.template_name, "platform": body.platform_name})
-    return candidate
+                 candidate["candidate_id"], {"template": body.template_name, "platform": body.platform_name,
+                                             "designation": body.designation, "bound_features": bound})
+    return {**candidate, "bound_features": bound}
+
+
+def _record_bindings(db, candidate_id, body: CandidateBody) -> int:
+    """Resolve the chosen sub-capabilities to the L4 features that witness them,
+    inside the legal set for this Platform and Group, and record them against the
+    candidate. Publication turns them into the item's own narrowing rows.
+
+    A sub-capability outside the legal set is refused rather than silently
+    dropped: the picker offers only legal choices, so a rejected one means the
+    request did not come from the picker."""
+    if body.designation == "SERVICE_ACTIVITY":
+        if body.sub_cap_ids:
+            raise HTTPException(status_code=422, detail={
+                "code": "SERVICE_ACTIVITY_BINDS_NOTHING",
+                "rule": "A service activity carries no capability binding; remove the sub-capabilities or designate it a platform build."})
+        return 0
+    if not body.sub_cap_ids:
+        return 0
+    rel = current_release_id(db)
+    scoped = db.execute(
+        "SELECT count(*) AS n FROM mapping.group_l4_link WHERE platform_name = %s AND group_name = %s AND release_id = %s",
+        (body.platform_name, body.group_name, rel),
+    ).fetchone()["n"]
+    legal = ("""SELECT g.l4_key FROM mapping.group_l4_link g
+                 WHERE g.platform_name = %(p)s AND g.group_name = %(g)s AND g.release_id = %(rel)s"""
+             if scoped else
+             """SELECT f.l4_key FROM capref.l4_feature f
+                  JOIN mapping.platform_l3_link b ON b.l3_id = f.l3_id AND b.release_id = f.release_id
+                   AND b.platform_name = %(p)s AND b.mapping_status = 'APPROVED'
+                 WHERE f.release_id = %(rel)s""")
+    rows = db.execute(
+        f"""
+        WITH legal AS ({legal})
+        SELECT l4.l4_key, l4.sub_cap_id
+          FROM legal JOIN capref.l4_feature l4 ON l4.release_id = %(rel)s AND l4.l4_key = legal.l4_key
+         WHERE l4.sub_cap_id = ANY(%(subs)s)
+        """,
+        {"p": body.platform_name, "g": body.group_name, "rel": rel, "subs": body.sub_cap_ids},
+    ).fetchall()
+    reached = {r["sub_cap_id"] for r in rows}
+    outside = [s for s in body.sub_cap_ids if s not in reached]
+    if outside:
+        raise HTTPException(status_code=422, detail={
+            "code": "BINDING_OUTSIDE_LEGAL_SET",
+            "rule": f"{', '.join(sorted(outside))} is not legal for {body.platform_name} / {body.group_name}; "
+                    "an item is never linked wider than its Group, and a new Group is limited to its Platform's bridged L3s."})
+    for row in rows:
+        db.execute(
+            "INSERT INTO govern.candidate_l4_binding (candidate_id, release_id, l4_key) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+            (candidate_id, rel, row["l4_key"]),
+        )
+    return len(rows)
 
 
 @router.get("/candidates")
@@ -196,7 +260,7 @@ def list_candidates(status: str | None = None,
 
 
 @router.get("/candidates/{candidate_id}")
-def get_candidate(candidate_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+def get_candidate(candidate_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*LIBRARIANS))):
     candidate = db.execute(
         "SELECT * FROM govern.scope_item_candidate WHERE candidate_id = %s", (candidate_id,)
     ).fetchone()
@@ -210,7 +274,7 @@ def get_candidate(candidate_id: UUID, db=Depends(get_db), user: User = Depends(r
 
 
 @router.get("/candidates/{candidate_id}/group-suggestions")
-def group_suggestions(candidate_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+def group_suggestions(candidate_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*LIBRARIANS))):
     """Bridge suggestions for a new Group: the approved L4 rows of sibling
     Groups under the same Platform, with the share of sibling items carrying
     them (the group capability profile, document 01 §9.1)."""
@@ -242,7 +306,7 @@ def group_suggestions(candidate_id: UUID, db=Depends(get_db), user: User = Depen
 
 @router.post("/candidates/{candidate_id}/group-proposals", status_code=201)
 def propose_group_bridge(candidate_id: UUID, body: GroupProposalsBody,
-                         db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+                         db=Depends(get_db), user: User = Depends(require_roles(*LIBRARIANS))):
     """For a new-Group candidate: the proposed Group-to-L4 rows that
     publish_candidate() inserts as PROPOSED bridge rows (PRD-FR-032)."""
     candidate = db.execute(

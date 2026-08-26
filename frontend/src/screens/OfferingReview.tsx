@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
+import { BackLink, Badge, ErrorNotice, Notice, useLoad } from "../components/common";
 
 /** Productised Offering Mapping Review (UI brief §5.9): derived offerings per
  * item with overlapping sub-capabilities, include/exclude exceptions with a
@@ -31,6 +31,7 @@ export default function OfferingReview() {
 
   return (
     <div>
+      <BackLink />
       <h1>Productised Offering Mapping Review</h1>
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
       <Notice text={notice} onDismiss={() => setNotice(null)} />
