@@ -641,6 +641,53 @@ alone opens nothing.
 
 ---
 
+## Stage D — reviewing the seeded linkage, a Group at a time (2026-08-27)
+
+Stage A approved 889 linkage rows in one act, and Stage A's own script stamped
+`reviewed_by` on every one of them. That is how the rails got populated at all,
+and it is the right trade — but it means the database cannot answer the question
+Stage D is accepted on, because `reviewed_by` says "reviewed" the moment the bulk
+pass runs. Stage D separates the two: **approving a row is not looking at it.**
+
+**`mapping.group_review`** (migration 0005, register entry S11) is the record of
+the looking — one row per Group per catalogue release, written only when a person
+opens that Group and gives a verdict. `dq.v_groups_awaiting_review` is the
+worklist. Keyed per release, so a Group returns to the queue when the catalogue
+moves under it.
+
+**Capability Mapping Review now opens on a By Group worklist.** Each Group shows
+its items, its approved L4 rows, how many sub-capabilities those imply, how many
+of its items are narrowed onto a subset, and its Platform's bridge status —
+enough to see at a glance which Groups are worth opening. Opening one shows the
+three things a reviewer has to weigh, in the order the model reads:
+
+- the **justification** — the Platform's bridged catalogue L3s;
+- the **evidence** — the Group's L4 rows, each carrying the catalogue's own
+  feature name, its customization level and a link to the catalogue reference,
+  the L2 and L1 it implies, the L3 that justifies it, and how many of the
+  Group's items are narrowed onto it;
+- **the items**, each with the sub-capabilities it actually ends up carrying and
+  whether that came from its own narrowing or from inheriting the whole Group.
+
+Then: *Confirm this Group*, or *Record a correction* — which is refused without a
+note, because a correction nobody explained is not reviewable by the next person.
+Progress is on the screen as a bar and a sentence: "N of M Groups reviewed for
+this catalogue release", ending in "every Group has been looked at" when it is
+true. `approve_seeded_bridges.sh` now closes its own report with the same number,
+so the bulk pass says out loud how much looking it did not do.
+
+**The test that states the rule:** with all 191 Group bridge rows APPROVED, all
+72 Groups still read as awaiting review. AC-017 does the same through the
+interface, and also proves a refused correction leaves the panel open with what
+was typed in it — a small bug found while writing it, where any decision closed
+the panel whether or not it had worked.
+
+**Gate:** `make db-gate` passes on a fresh database; 116 contract tests pass; all
+19 acceptance tests pass.
+
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 78-test contract suite and the 13-test acceptance suite:

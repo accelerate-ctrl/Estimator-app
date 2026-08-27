@@ -359,3 +359,171 @@ def _not_decidable(db, table, where, params):
         raise HTTPException(status_code=409, detail={
             "code": "NOT_AWAITING_REVIEW", "rule": "This row is not awaiting review."})
     raise HTTPException(status_code=404, detail={"code": "ROW_NOT_FOUND", "rule": "No such mapping row."})
+
+
+# ---------------- Stage D: reviewing the linkage a Group at a time ----------------
+
+class GroupVerdict(BaseModel):
+    verdict: str = Field(pattern="^(CONFIRMED|CORRECTED)$")
+    note: str | None = None
+
+
+@router.get("/mapping/groups")
+def list_groups_for_review(reviewed: bool | None = None, platform: str | None = None,
+                           db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
+    """The Group worklist: every (Platform, Group) with what its linkage looks
+    like and whether anyone has actually looked at it for this release.
+
+    The bulk approval stamps `reviewed_by` on the rows, so that field cannot
+    answer "has this Group been looked at" — mapping.group_review can, because
+    only a person opening the Group writes to it.
+    """
+    rel = current_release_id(db)
+    rows = db.execute(
+        """
+        SELECT g.platform_name, g.group_name,
+               count(DISTINCT s.si_id) AS items,
+               count(DISTINCT l.l4_key) AS l4_rows,
+               count(DISTINCT l.l4_key) FILTER (WHERE l.mapping_status = 'APPROVED') AS approved_l4_rows,
+               count(DISTINCT f.sub_cap_id) FILTER (WHERE l.mapping_status = 'APPROVED') AS sub_capabilities,
+               count(DISTINCT n.si_id) FILTER (WHERE n.mapping_status = 'APPROVED') AS narrowed_items,
+               b.mapping_status::text AS platform_bridge_status,
+               v.verdict, v.note, v.reviewed_by, v.reviewed_at
+          FROM gsim.scope_item_group g
+          LEFT JOIN gsim.scope_item s
+            ON s.platform_name = g.platform_name AND s.group_name = g.group_name AND s.lifecycle_status = 'PUBLISHED'
+          LEFT JOIN mapping.group_l4_link l
+            ON l.platform_name = g.platform_name AND l.group_name = g.group_name AND l.release_id = %(rel)s
+          LEFT JOIN capref.l4_feature f ON f.release_id = %(rel)s AND f.l4_key = l.l4_key
+          LEFT JOIN mapping.scope_item_feature_link n ON n.si_id = s.si_id AND n.release_id = %(rel)s
+          LEFT JOIN LATERAL (
+            SELECT min(p.mapping_status::text)::mapping.mapping_status AS mapping_status
+              FROM mapping.platform_l3_link p
+             WHERE p.platform_name = g.platform_name AND p.release_id = %(rel)s
+          ) b ON true
+          LEFT JOIN mapping.group_review v
+            ON v.platform_name = g.platform_name AND v.group_name = g.group_name AND v.release_id = %(rel)s
+         WHERE (%(platform)s::text IS NULL OR g.platform_name = %(platform)s)
+         GROUP BY g.platform_name, g.group_name, b.mapping_status, v.verdict, v.note, v.reviewed_by, v.reviewed_at
+         ORDER BY (v.reviewed_at IS NOT NULL), g.platform_name, g.group_name
+        """,
+        {"rel": rel, "platform": platform},
+    ).fetchall()
+    if reviewed is not None:
+        rows = [r for r in rows if (r["reviewed_at"] is not None) == reviewed]
+    return {
+        "release_id": rel,
+        "total": len(rows),
+        "awaiting_review": sum(1 for r in rows if r["reviewed_at"] is None),
+        "groups": rows,
+    }
+
+
+@router.get("/mapping/groups/{platform_name}/{group_name}")
+def group_for_review(platform_name: str, group_name: str,
+                     db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
+    """One Group, with the catalogue evidence beside every row a reviewer has to
+    judge: the Platform's L3 bridges (the justification), the Group's L4 rows
+    (the evidence), and each item's own narrowing onto a subset of them."""
+    rel = current_release_id(db)
+    if db.execute(
+        "SELECT 1 FROM gsim.scope_item_group WHERE platform_name = %s AND group_name = %s",
+        (platform_name, group_name),
+    ).fetchone() is None:
+        raise HTTPException(status_code=404, detail={
+            "code": "GROUP_NOT_FOUND", "rule": f"No Scope Item Group '{group_name}' under '{platform_name}'."})
+
+    platform_links = db.execute(
+        """
+        SELECT p.l3_id, l3.platform_name AS l3_platform_name, l3.vendor, l3.description,
+               p.mapping_status::text AS mapping_status, p.origin::text AS origin, p.rationale
+          FROM mapping.platform_l3_link p
+          JOIN capref.l3_platform l3 ON l3.release_id = p.release_id AND l3.l3_id = p.l3_id
+         WHERE p.platform_name = %(p)s AND p.release_id = %(rel)s
+         ORDER BY p.l3_id
+        """,
+        {"p": platform_name, "rel": rel},
+    ).fetchall()
+
+    l4_rows = db.execute(
+        """
+        SELECT l.l4_key, l.mapping_status::text AS mapping_status, l.origin::text AS origin, l.evidence,
+               f.feature_name, f.sub_cap_id, s2.sub_cap_name, s2.l1_key, l1.l1_name, f.l3_id,
+               f.customization_level, f.reference_url,
+               (SELECT p.mapping_status::text FROM mapping.platform_l3_link p
+                 WHERE p.platform_name = %(p)s AND p.release_id = %(rel)s AND p.l3_id = f.l3_id) AS platform_bridge_status,
+               count(DISTINCT n.si_id) FILTER (WHERE n.mapping_status = 'APPROVED') AS items_narrowed_onto_it
+          FROM mapping.group_l4_link l
+          JOIN capref.l4_feature f ON f.release_id = l.release_id AND f.l4_key = l.l4_key
+          JOIN capref.l2_subcapability s2 ON s2.release_id = l.release_id AND s2.sub_cap_id = f.sub_cap_id
+          JOIN capref.l1_capability l1 ON l1.release_id = l.release_id AND l1.l1_key = s2.l1_key
+          LEFT JOIN mapping.scope_item_feature_link n ON n.release_id = l.release_id AND n.l4_key = l.l4_key
+         WHERE l.platform_name = %(p)s AND l.group_name = %(g)s AND l.release_id = %(rel)s
+         GROUP BY l.l4_key, l.mapping_status, l.origin, l.evidence, f.feature_name, f.sub_cap_id,
+                  s2.sub_cap_name, s2.l1_key, l1.l1_name, f.l3_id, f.customization_level, f.reference_url
+         ORDER BY f.sub_cap_id, f.feature_name
+        """,
+        {"p": platform_name, "g": group_name, "rel": rel},
+    ).fetchall()
+
+    items = db.execute(
+        """
+        SELECT s.si_id, s.template_name, s.role_name,
+               coalesce(json_agg(DISTINCT jsonb_build_object(
+                 'l4_key', n.l4_key, 'feature_name', f.feature_name,
+                 'sub_cap_id', f.sub_cap_id, 'mapping_status', n.mapping_status::text
+               )) FILTER (WHERE n.l4_key IS NOT NULL), '[]') AS narrowing,
+               (SELECT array_agg(DISTINCT c.sub_cap_id ORDER BY c.sub_cap_id)
+                  FROM mapping.v_scope_item_capability c
+                 WHERE c.si_id = s.si_id AND c.release_id = %(rel)s) AS effective_sub_cap_ids
+          FROM gsim.scope_item s
+          LEFT JOIN mapping.scope_item_feature_link n ON n.si_id = s.si_id AND n.release_id = %(rel)s
+          LEFT JOIN capref.l4_feature f ON f.release_id = %(rel)s AND f.l4_key = n.l4_key
+         WHERE s.platform_name = %(p)s AND s.group_name = %(g)s AND s.lifecycle_status = 'PUBLISHED'
+         GROUP BY s.si_id, s.template_name, s.role_name
+         ORDER BY s.si_id
+        """,
+        {"p": platform_name, "g": group_name, "rel": rel},
+    ).fetchall()
+
+    review = db.execute(
+        "SELECT verdict, note, reviewed_by, reviewed_at FROM mapping.group_review "
+        "WHERE platform_name = %s AND group_name = %s AND release_id = %s",
+        (platform_name, group_name, rel),
+    ).fetchone()
+
+    return {"release_id": rel, "platform_name": platform_name, "group_name": group_name,
+            "platform_links": platform_links, "l4_rows": l4_rows, "items": items, "review": review}
+
+
+@router.post("/mapping/groups/{platform_name}/{group_name}/review")
+def record_group_review(platform_name: str, group_name: str, body: GroupVerdict,
+                        db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    """"I have looked at this Group." CONFIRMED means the seeded evidence was
+    right; CORRECTED means it was not and the reviewer changed it first — which
+    is why a note is required for that verdict."""
+    rel = current_release_id(db)
+    if db.execute(
+        "SELECT 1 FROM gsim.scope_item_group WHERE platform_name = %s AND group_name = %s",
+        (platform_name, group_name),
+    ).fetchone() is None:
+        raise HTTPException(status_code=404, detail={
+            "code": "GROUP_NOT_FOUND", "rule": f"No Scope Item Group '{group_name}' under '{platform_name}'."})
+    if body.verdict == "CORRECTED" and not (body.note or "").strip():
+        raise HTTPException(status_code=422, detail={
+            "code": "CORRECTION_REQUIRES_A_NOTE",
+            "rule": "Say what you corrected — a correction without a reason is not reviewable by the next person."})
+    row = db.execute(
+        """
+        INSERT INTO mapping.group_review (platform_name, group_name, release_id, verdict, note, reviewed_by)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        ON CONFLICT (platform_name, group_name, release_id)
+        DO UPDATE SET verdict = EXCLUDED.verdict, note = EXCLUDED.note,
+                      reviewed_by = EXCLUDED.reviewed_by, reviewed_at = now()
+        RETURNING *
+        """,
+        (platform_name, group_name, rel, body.verdict, (body.note or "").strip() or None, user.user_id),
+    ).fetchone()
+    record_audit(db, user.user_id, "REVIEW_GROUP_LINKAGE", "mapping.group_review",
+                 f"{platform_name}/{group_name}", {"release_id": rel, "verdict": body.verdict})
+    return row

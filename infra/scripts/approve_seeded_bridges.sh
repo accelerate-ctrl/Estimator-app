@@ -23,7 +23,11 @@
 #   R3  an item narrowed to nothing (every candidate row rejected upstream)
 #
 # and after the write it reports the QA metrics that validation.sql section C2
-# asserts, so the numbers can be compared against the gate.
+# asserts, so the numbers can be compared against the gate — ending with the
+# number of Groups nobody has looked at yet. Approving a row is not reviewing it:
+# this pass stamps reviewed_by on 889 rows without reading one of them, and the
+# Group review screen (Capability Mapping Review → By Group) is where a person
+# actually does, one Group at a time.
 #
 #   infra/scripts/approve_seeded_bridges.sh <project-id> <reviewer-email> [region]
 set -uo pipefail
@@ -86,7 +90,8 @@ UNION ALL SELECT 'avg sub-capabilities/item', (SELECT round(avg(n),2)::text FROM
 UNION ALL SELECT 'items with an offering',    count(DISTINCT si_id)::text FROM mapping.v_scope_item_offering
 UNION ALL SELECT 'item x offering pairs',     count(*)::text FROM mapping.v_scope_item_offering
 UNION ALL SELECT 'capability but no offering',(SELECT count(*)::text FROM (
-             SELECT si_id FROM mapping.v_scope_item_capability EXCEPT SELECT si_id FROM mapping.v_scope_item_offering) z);
+             SELECT si_id FROM mapping.v_scope_item_capability EXCEPT SELECT si_id FROM mapping.v_scope_item_offering) z)
+UNION ALL SELECT 'GROUPS STILL AWAITING REVIEW', (SELECT count(*)::text FROM dq.v_groups_awaiting_review);
 "
 
 echo "Reviewing and approving the seeded linkage in $PROJECT as $REVIEWER ..."

@@ -474,6 +474,33 @@ test("AC-014: a Scope Item added to the library carries its designation and its 
   await expect(page.locator('[data-testid^="approve-item-"]').first()).toBeVisible();
 });
 
+test("AC-017: the linkage is reviewed a Group at a time, and approving is not reviewing", async ({ page }) => {
+  await page.goto("/admin/capability");
+  // The screen opens on the Group worklist: every Group, none of them looked at,
+  // in spite of the fixture having approved every seeded row. The denominator is
+  // whatever the Groups number by now — earlier criteria publish new ones.
+  await expect(page.getByTestId("group-review-progress")).toContainText(/\b0 of \d+ Groups reviewed/);
+
+  await page.getByTestId("gr-platform-filter").fill("Data Cloud");
+  await page.getByTestId("gr-open-Identity Resolution").click();
+  const detail = page.getByTestId("gr-detail");
+  await expect(detail).toBeVisible();
+  // the justification, the evidence and what each item ends up carrying, together
+  await expect(detail).toContainText("L3-SF-DATA-CLOUD");
+  await expect(detail).toContainText("P4C1.4.2");
+  await expect(detail).toContainText("Master & Reference Data Management");
+  await expect(page.getByTestId("gr-item-SI-DC-037")).toContainText("P4C1.4.2");
+
+  // a correction has to say what was corrected
+  await page.getByTestId("gr-corrected").click();
+  await expect(page.getByTestId("error-notice")).toContainText(/what you corrected/i);
+
+  await page.getByTestId("gr-confirm").click();
+  await expect(page.getByTestId("group-review-progress")).toContainText(/\b1 of \d+ Groups reviewed/);
+  await page.getByTestId("gr-filter-reviewed").click();
+  await expect(page.getByTestId("gr-row-Identity Resolution")).toContainText("e2e-admin@zennify.com");
+});
+
 test("AC-010: a new release reports the rename, stales affected bridges, and moves no estimate", async ({ page }) => {
   test.setTimeout(600_000);
   await page.goto("/sync");
