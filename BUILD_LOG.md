@@ -833,7 +833,7 @@ grant probes G8/G9); 169 contract tests pass; all 22 acceptance tests pass; 22 o
 
 ## Readiness statement (version 1)
 
-Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 78-test contract suite and the 13-test acceptance suite:
+Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 169-test contract suite, the 22-test acceptance suite and the 22 measured interaction budgets:
 
 - **The GSIM contains only the 387 supplied Scope Items with their 13 supplied fields.** The seed is generated from the checksum-verified workbook by the reference loader; the composite key and identifiers are the workbook's; the 13/188/109/239 blanks are preserved as NULL and reported, never filled.
 - **No field value, capability relationship or offering relationship has been invented.** Reference data is the four checksum-verified Pillar files; every bridge, item link and classification seeded from the prototype's evidence is PROPOSED, and only human decisions through the review screens approve anything; offering membership derives solely from the catalogue's Offering-to-L2 mapping, with deviations only as reviewed exceptions carrying a rationale.
@@ -841,6 +841,30 @@ Stated truthfully, on the evidence of `validation.sql` passing end-to-end on eve
 - **No filter depends on L4 names or on pillars** — asserted structurally by the acceptance tests against the catalog of filter functions and derived views on every build.
 
 The Phase 5 gate closed on 2026-08-26 against the Development Cloud SQL instance (see Phase 5 above). What remains before go-live is operational, not design: the steward work named in document 01 §17 — approving the seeded bridges and classifications, and filling the 13 known-blank Estimating Factors.
+
+### Release QA — merged to `main` (2026-08-27, v1.3.0)
+
+Run against the merged tree at `194a1a6`, not the branch:
+
+| Check | Result |
+|---|---|
+| Working tree clean, `0001_schema.sql` byte-identical to `handoff/database/schema.sql` | MATCH — the schema of record was not rewritten |
+| All 7 source checksums (`seed/verify_sources.py`) | verified |
+| `make db-gate` on a fresh database — migrations 0001–0006, roles, seed, `validation.sql`, grant probes | PASSED |
+| Contract tests | 169 passed |
+| Frontend build (type-checked) | built |
+| Interaction budgets (TRD-PRF-001) | 22 of 22 inside budget |
+| Acceptance suite (browser, fresh database) | 22 passed |
+| Upgrade path: 0001–0005 + roles.sql, then 0006 + roles.sql — the order the `estimator-db-gate` job runs | `estimator_app` holds SELECT, INSERT and nothing else on `govern.scope_item_deletion`; probes U1–U4 pass |
+| Secrets scan (client IDs, `client_secret`, private keys, API keys) over tracked files | clean |
+
+The upgrade check matters because Development, Staging and Production already
+hold initialised databases. Migration 0006 creates the deletion record, and
+`roles.sql` — which the gate job re-runs immediately after — grants the whole
+`govern` schema to the application before revoking `UPDATE`/`DELETE` on that one
+table. Proving that ordering on a database that already had roles, rather than
+only on a fresh one, is what says the deployed environments will come out
+append-only too.
 
 ---
 
