@@ -6,8 +6,16 @@ cell equals "Platform" within the first 20 rows, matching by Platform and
 template name then by name alone with a leading "new –" marker stripped, an
 override flagged when the worksheet hours differ from tier hours × quantity
 by more than 0.01, and unmatched rows becoming custom lines with per-unit
-base hours. Nothing is written to the revision until the user confirms the
-preview — and an override needs a reason at confirmation (UI brief §5.6).
+base hours.
+
+What changed in v1.3.2: a worksheet is the agreed output of requirements and
+scoping, so it is the scope rather than a proposal about it. Upload parses and
+commits in the same request — there is no preview to confirm and no modal to
+scroll — and where the worksheet's hours differ from the library's, the line
+arrives adjusted with the worksheet itself, file name and row number, as the
+reason. The rule that an adjustment carries a reason is untouched; the
+application writes the one the file already gives rather than stopping to ask a
+person to retype it row by row.
 """
 import hashlib
 import io

@@ -299,10 +299,8 @@ function Topbar({ me, release }: { me: Me; release: any }) {
             </div>
             <div className="roles">
               {admin
-                ? "Administrator — the governed screens are open to you."
-                : me.roles.includes("ESTIMATOR")
-                  ? "Estimator — your estimates are private to you."
-                  : "No role assigned yet. An Administrator grants roles."}
+                ? "Administrator — the Admin Console is open to you, and your estimates are your own."
+                : "Your estimates are private to you. The Admin Console is the only thing a role opens."}
             </div>
             <Link to="/" role="menuitem" onClick={() => setMenuOpen(false)}>My estimates</Link>
             <Link to="/catalogue" role="menuitem" onClick={() => setMenuOpen(false)}>Scope catalogue</Link>

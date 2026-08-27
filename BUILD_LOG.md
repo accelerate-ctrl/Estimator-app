@@ -997,6 +997,35 @@ true — signing in is all you need to build estimates.
 73-path API well before this change; it now matches, and no longer advertises
 the submit/approve/reject and import confirm/reject endpoints that are gone.
 
+### QA sweep — what the two rounds left behind
+
+A deliberate hunt for copies of each fix that were missed, rather than a re-run
+of the same tests. Five things were found and fixed; the sweep itself is
+recorded so the next one starts from what was already checked.
+
+- **The estimate's name and client still wrote themselves on blur.** The lines
+  became a working set; the two fields above them did not, so tabbing out of the
+  name wrote to the database while the bar said "3 unsaved changes". They are in
+  the set now — counted, saved by Save, put back by Discard — and the acceptance
+  test asserts the count reaches two before anything is written.
+- **The account menu still told a role-less account "No role assigned yet. An
+  Administrator grants roles."** — the same false statement as the reported
+  defect, in the last place it survived.
+- **The Add-to-library hours took `step="0.5"`**, so a browser refused 8.25 on a
+  `numeric(8,2)` column. The same class of defect as the quantity one.
+- **`imports.py`'s module docstring** still described the preview the change
+  removed ("Nothing is written to the revision until the user confirms").
+- **`RUNBOOK.md` §6** still read as though a role were needed to use the
+  application. It now states the entitlement model in one line.
+
+Checked and found clean: no estimate endpoint still requires a role; no numeric
+input still refuses a decimal; no screen renders a mapping origin raw; every
+screen except the home screen (which is the root) carries a back control; no
+remnant of the SDW preview modal in code, tests or styles; `schema.sql` and
+`0001_schema.sql` are still byte-identical to each other and unchanged against
+`main`; no OAuth client id or secret anywhere in the tree; `docs/openapi.json`
+matches the running application exactly.
+
 **Gate:** `make db-gate` passes end to end on a fresh database (validation.sql
 clean, all seven grant probes fired); **177 contract tests pass**; **all 23
 acceptance tests pass**; all 22 measured interaction budgets are inside

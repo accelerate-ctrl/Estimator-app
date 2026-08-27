@@ -176,11 +176,11 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
 
         <div className="eyebrow quiet">HOURS BY COMPLEXITY LEVEL *{perUnit ? " (PER UNIT)" : ""}</div>
         <div className="three">
-          <input type="number" min={0} step="0.5" placeholder="Level 1" data-testid="gf-h1"
+          <input type="number" min={0} step="any" placeholder="Level 1" data-testid="gf-h1"
                  value={form.level_1_hours} onChange={(e) => set("level_1_hours", e.target.value)} />
-          <input type="number" min={0} step="0.5" placeholder="Level 2" data-testid="gf-h2"
+          <input type="number" min={0} step="any" placeholder="Level 2" data-testid="gf-h2"
                  value={form.level_2_hours} onChange={(e) => set("level_2_hours", e.target.value)} />
-          <input type="number" min={0} step="0.5" placeholder="Level 3" data-testid="gf-h3"
+          <input type="number" min={0} step="any" placeholder="Level 3" data-testid="gf-h3"
                  value={form.level_3_hours} onChange={(e) => set("level_3_hours", e.target.value)} />
         </div>
 

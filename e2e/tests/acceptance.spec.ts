@@ -477,7 +477,10 @@ test("AC-016: an estimate can be saved and exported from the scope it is built o
   await page.getByTestId("override-reason-d1").fill("one integration only, agreed on the call");
   await page.getByTestId("apply-override-d1").click();
 
+  // the name and the client are in the same working set as the lines: typing
+  // here counts as a change and writes nothing until Save
   await page.getByTestId("estimate-client").fill("A client typed but not tabbed away from");
+  await expect(page.getByTestId("saved-hint")).toContainText("2 unsaved changes");
   await page.getByTestId("save-estimate").click();
   await expect(page.getByTestId("notice")).toContainText("Saved");
   await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");

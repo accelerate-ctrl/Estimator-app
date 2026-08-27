@@ -21,7 +21,7 @@ export default function Workspace({ me }: { me: Me }) {
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [warnings, setWarnings] = useState<any[] | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
-  const headerRef = useRef<{ flush: () => Promise<void> } | null>(null);
+  const headerRef = useRef<{ flush: () => Promise<void>; reset: () => void } | null>(null);
 
   const [estimate, reloadEstimate] = useLoad<any>(() => api.get(`/api/estimates/${estimateId}`), [estimateId]);
   const latest = useMemo(
@@ -44,7 +44,8 @@ export default function Workspace({ me }: { me: Me }) {
   const [adds, setAdds] = useState<any[]>([]);
   const [removes, setRemoves] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
-  const pending = Object.keys(edits).length + adds.length + removes.length;
+  const [headerEdits, setHeaderEdits] = useState(0);
+  const pending = Object.keys(edits).length + adds.length + removes.length + headerEdits;
 
   const stage = (id: string, patch: any) =>
     id.startsWith("draft:")
@@ -86,10 +87,13 @@ export default function Workspace({ me }: { me: Me }) {
       : (setRemoves((prev) => [...prev, id]),
          setEdits((prev) => { const { [id]: _drop, ...rest } = prev; return rest; }));
 
-  const discard = () => { setEdits({}); setAdds([]); setRemoves([]); };
+  const discard = () => {
+    setEdits({}); setAdds([]); setRemoves([]);
+    headerRef.current?.reset();      // the name and client are in the set too
+  };
 
   const saveAll = async () => {
-    if (!pending && !headerRef.current) return true;
+    if (!pending) return true;
     setSaving(true);
     setError(null);
     try {
@@ -186,6 +190,7 @@ export default function Workspace({ me }: { me: Me }) {
           editable={editable}
           act={act}
           onSaved={() => setSavedAt(new Date())}
+          onDirty={setHeaderEdits}
         />
         <span className="spacer" />
         <span className={pending ? "saved-hint unsaved" : "saved-hint"} data-testid="saved-hint">
@@ -386,11 +391,13 @@ export default function Workspace({ me }: { me: Me }) {
 }
 
 /** The estimate's name and client, editable in the bar as the prototype has
- * them. Each field is written when you leave it, so nothing is ever lost — and
- * Save flushes whatever is still in the box and says so, for anyone who would
- * rather press a button than trust a hint. */
+ * them. They are part of the same working set as the lines: typing here changes
+ * what is in front of you and nothing else, the bar counts the change, Save
+ * commits it and Discard puts it back. A field that wrote itself the moment you
+ * tabbed out of it would contradict everything the panel below says. */
 const EstimateHeader = forwardRef(function EstimateHeader(
-  { estimate, editable, act, onSaved }: { estimate: any; editable: boolean; act: any; onSaved?: () => void },
+  { estimate, editable, act, onSaved, onDirty }:
+  { estimate: any; editable: boolean; act: any; onSaved?: () => void; onDirty?: (n: number) => void },
   ref,
 ) {
   const [name, setName] = useState(estimate.estimate_name);
@@ -400,15 +407,24 @@ const EstimateHeader = forwardRef(function EstimateHeader(
     setClient(estimate.client_name ?? "");
   }, [estimate.estimate_name, estimate.client_name]);
 
-  const dirty = () => name.trim() !== estimate.estimate_name || client !== (estimate.client_name ?? "");
+  const changes =
+    (name.trim() !== estimate.estimate_name ? 1 : 0) + (client !== (estimate.client_name ?? "") ? 1 : 0);
+  useEffect(() => {
+    onDirty?.(changes);
+  }, [changes]);
+
   const flush = async () => {
-    if (!editable || !dirty() || !name.trim()) return;
+    if (!editable || !changes || !name.trim()) return;
     await act(() => api.patch(`/api/estimates/${estimate.estimate_id}`, {
       estimate_name: name.trim(), client_name: client,
     }));
     onSaved?.();
   };
-  useImperativeHandle(ref, () => ({ flush }));
+  const reset = () => {
+    setName(estimate.estimate_name);
+    setClient(estimate.client_name ?? "");
+  };
+  useImperativeHandle(ref, () => ({ flush, reset }));
 
   return (
     <>
@@ -419,7 +435,6 @@ const EstimateHeader = forwardRef(function EstimateHeader(
         value={name}
         data-testid="estimate-name"
         onChange={(e) => setName(e.target.value)}
-        onBlur={flush}
       />
       <input
         className="est-client"
@@ -428,7 +443,6 @@ const EstimateHeader = forwardRef(function EstimateHeader(
         value={client}
         data-testid="estimate-client"
         onChange={(e) => setClient(e.target.value)}
-        onBlur={flush}
       />
     </>
   );
