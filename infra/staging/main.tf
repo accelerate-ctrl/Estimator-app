@@ -44,3 +44,6 @@ output "jobs_service_account" { value = module.estimator.jobs_service_account }
 output "buckets" { value = module.estimator.buckets }
 output "load_balancer_ip" { value = module.estimator.load_balancer_ip }
 output "iap_audience" { value = module.estimator.iap_audience }
+# what this environment is running: read by infra/scripts/release.sh when promoting
+# it to the next environment, so the image moves rather than being rebuilt
+output "deployed_image" { value = var.image }

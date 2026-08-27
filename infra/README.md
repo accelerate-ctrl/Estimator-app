@@ -120,6 +120,26 @@ account needs `roles/run.admin` (update and execute the gate job, deploy the
 service) and `roles/iam.serviceAccountUser` on the two runtime service
 accounts.
 
+### Promoting to staging and production
+
+Staging and production do **not** rebuild. They run the image that was already
+built and tested, resolved to its digest — a tag can be moved, a digest cannot,
+so what production runs is exactly what staging was tested on:
+
+```sh
+infra/scripts/release.sh <project-id> staging    --promote-from development
+infra/scripts/release.sh <project-id> production --promote-from staging
+```
+
+The three stacks differ only where document 01 §13.3 says they should:
+development and staging are zonal Cloud SQL at 1 vCPU / 3.75 GB scaling to zero;
+production is regional (HA) at 2 vCPU / 7.5 GB with one instance always warm.
+Everything else — the module, the image, the jobs, the buckets — is identical, so
+a difference between environments is a difference in data or in configuration,
+never in code.
+
+Each stack exports `deployed_image`, which is what the promotion reads.
+
 ### Granting the first Administrator
 
 The admin layer is gated on one role, `ADMIN`. Nothing governed — the shared

@@ -47,6 +47,9 @@ validate:
 	  -f handoff/database/validation.sql 2>&1 | tee build/validation_output.txt
 	python3 db/check_validation.py build/validation_output.txt
 
+perf:
+	$(PG_ENV) PGDATABASE=$(PGDATABASE) .venv/bin/python db/measure_budgets.py
+
 verify-grants:
 	$(PSQL) -d $(PGDATABASE) -f db/bootstrap/verify_grants.sql
 

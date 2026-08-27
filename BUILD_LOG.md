@@ -688,6 +688,68 @@ the panel whether or not it had worked.
 
 ---
 
+## Stage E — the pattern-change queue, budgets that are measured, promotion by digest (2026-08-27)
+
+### The pattern-change queue
+
+`app.jobs.insight_stats` has detected pattern changes since Phase 2 and written
+them to `insight.pattern_change` with their evidence — master hours that moved
+under estimates already built on them, tier shares drifting between the 90-day
+and 365-day windows, quantity distributions shifting, override trends,
+co-occurrence moving. **Nothing read that table**, so the half of TRD-INT-023
+that says "reviewed or dismissed by the GSIM Steward" had no way to happen.
+
+`/admin/patterns` is that half: each record with the item it is about, its master
+hours, the job's own figures rendered as labelled facts rather than raw JSON, and
+a sentence saying what the detection means in the reviewer's language — a queue
+nobody understands is a queue nobody uses. Reviewing says "seen, and acted on if
+it needed it"; dismissing says "noise". Either way the record and its evidence
+stay. A decision is made once. A contract test asserts that every `change_type`
+the schema admits has a meaning, read out of the CHECK constraint, so adding a
+detection without explaining it fails the build.
+
+### Performance budgets, measured the way production runs
+
+The first attempt measured through the contract tests' fixture — one long-lived
+transaction with the whole linkage approved inside it and no statistics. The
+numbers were nonsense: `limit=500` swung between 0.25s and 18s there while the
+same call is a steady 0.14s against a committed database. That harness was
+measuring the fixture. `db/measure_budgets.py` now commits the approval,
+analyses, and measures through the application's own connection pool, one
+connection per request; `make perf` runs it and CI runs it on the database the
+gate just built, printing every figure so "slower but still passing" is visible.
+
+It found two real things:
+
+- **The Offering rail took 1.67s against a one-second budget.** `_select_items`
+  evaluated the three derived views over all 387 items to render a page of 40.
+  The page is now chosen first and the views restricted to it: **1.67s → 0.36s**,
+  and the whole catalogue at the API's 500-item ceiling went 5.1s → 0.14s.
+- **The catalogue took 18 seconds right after a bulk approval** — the planner
+  choosing plans for tables it believed were empty, because ~900 rows had just
+  been written and nothing had analysed them. `approve_seeded_bridges.sh` now
+  ends with `ANALYZE` on the four tables it wrote, which is the ordinary end of a
+  bulk load, and the acceptance fixture does the same. This was also the cause of
+  an intermittent "…" in AC-002 that had looked like a test flake.
+
+All 17 measured interactions are inside budget; the slowest is the Offering rail
+at 0.38s.
+
+### Staging and Production
+
+Both stacks already existed and differ from development only where document 01
+§13.3 says they should. What was missing was a way to move a tested image up
+without rebuilding it: `release.sh <project> staging --promote-from development`
+reads what the source environment is running, resolves the tag to its **digest**
+— a tag can be moved, a digest cannot — and applies that. Each stack exports
+`deployed_image` for it to read.
+
+**Gate:** `make db-gate` passes on a fresh database; 125 contract tests pass; all
+20 acceptance tests pass; 17 of 17 interactions inside their budget.
+
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 78-test contract suite and the 13-test acceptance suite:

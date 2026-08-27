@@ -9,6 +9,7 @@ import DataQuality from "./screens/DataQuality";
 import GsimAdmin from "./screens/GsimAdmin";
 import Home from "./screens/MyEstimates";
 import OfferingReview from "./screens/OfferingReview";
+import PatternChanges from "./screens/PatternChanges";
 import Results from "./screens/Results";
 import ScopeCatalogue from "./screens/ScopeCatalogue";
 import Sync from "./screens/Sync";
@@ -43,6 +44,12 @@ export const ADMIN_AREAS: Array<{ to: string; label: string; blurb: string; role
     to: "/admin/offering",
     label: "Offering Mapping Review",
     blurb: "Approve the commercial exceptions and classifications that deviate from the catalogue.",
+    roles: ["ADMIN"],
+  },
+  {
+    to: "/admin/patterns",
+    label: "Pattern changes",
+    blurb: "What the collective store noticed: hours that moved under live estimates, tiers and quantities drifting, override trends.",
     roles: ["ADMIN"],
   },
   {
@@ -151,6 +158,7 @@ export default function App() {
         <Route path="/admin/gsim" element={<Guard me={me} to="/admin/gsim"><GsimAdmin /></Guard>} />
         <Route path="/admin/capability" element={<Guard me={me} to="/admin/capability"><CapabilityReview /></Guard>} />
         <Route path="/admin/offering" element={<Guard me={me} to="/admin/offering"><OfferingReview /></Guard>} />
+        <Route path="/admin/patterns" element={<Guard me={me} to="/admin/patterns"><PatternChanges /></Guard>} />
         <Route path="/data-quality" element={<Guard me={me} to="/data-quality"><DataQuality /></Guard>} />
         <Route path="/sync" element={<Guard me={me} to="/sync"><Sync /></Guard>} />
         <Route path="/audit" element={<Guard me={me} to="/audit"><Audit /></Guard>} />

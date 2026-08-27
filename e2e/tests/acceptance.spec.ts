@@ -113,6 +113,12 @@ test("fixture: approve every seeded bridge and classification through the review
     await decide(`/api/mapping/item-links/${encodeURIComponent(link.si_id)}/${encodeURIComponent(link.l4_key)}/decision`);
   }
 
+  // The ordinary end of a bulk write: analyse what was just written, exactly as
+  // infra/scripts/approve_seeded_bridges.sh does. Without it the planner chooses
+  // plans for tables it believes are empty and the catalogue takes seconds.
+  psql("ANALYZE mapping.platform_l3_link, mapping.group_l4_link, " +
+       "mapping.scope_item_feature_link, mapping.scope_item_classification");
+
   const pending = (await (await request.get("/api/mapping/pending")).json()).pending;
   for (const row of pending.filter((r: any) => r.kind === "CLASSIFICATION" && r.subject.endsWith("CAPABILITY"))) {
     await decide(`/api/mapping/capability-classifications/${encodeURIComponent(row.subject.split(" / ")[0])}/decision`);
@@ -499,6 +505,30 @@ test("AC-017: the linkage is reviewed a Group at a time, and approving is not re
   await expect(page.getByTestId("group-review-progress")).toContainText(/\b1 of \d+ Groups under Data Cloud reviewed/);
   await page.getByTestId("gr-filter-reviewed").click();
   await expect(page.getByTestId("gr-row-Identity Resolution")).toContainText("e2e-admin@zennify.com");
+});
+
+test("AC-018: what the collective store notices reaches a person who can decide", async ({ page }) => {
+  // the nightly job's own finding, as it writes it
+  psql(`INSERT INTO insight.pattern_change (si_id, change_type, evidence)
+        VALUES ('SI-DC-037', 'OVERRIDE_TREND', '{"override_rate":"0.71","median_ratio":"1.4"}'::jsonb)`);
+
+  await page.goto("/admin");
+  await expect(page.getByTestId("admin-card-/admin/patterns")).toBeVisible();
+  await page.getByTestId("admin-card-/admin/patterns").click();
+  await expect(page).toHaveURL(/\/admin\/patterns$/);
+
+  const row = page.locator('[data-testid^="pattern-change-"]').first();
+  await expect(row).toContainText("Override trend");
+  await expect(row).toContainText("Identity Resolution Ruleset");     // which item
+  await expect(row).toContainText("adjusting this item");             // what it means
+  await expect(row).toContainText("0.71");                            // the job's own evidence
+
+  // deciding takes it out of the queue and keeps the record
+  await page.locator('[data-testid^="pattern-review-"]').first().click();
+  await expect(page.getByTestId("notice")).toContainText(/reviewed/i);
+  await expect(page.getByTestId("pattern-empty")).toBeVisible();
+  await page.getByTestId("pc-filter-REVIEWED").click();
+  await expect(page.locator('[data-testid^="pattern-change-"]').first()).toContainText("e2e-admin@zennify.com");
 });
 
 test("AC-010: a new release reports the rename, stales affected bridges, and moves no estimate", async ({ page }) => {

@@ -31,6 +31,7 @@ from .modules import (
     me,
     offering_review,
     offerings,
+    pattern_changes,
     reference,
     scope_items,
     sync,
@@ -55,7 +56,7 @@ def create_app() -> FastAPI:
     )
     for module in (me, reference, scope_items, capabilities, offerings, data_quality,
                    estimates, calculation, imports, exports, candidates,
-                   mapping_review, offering_review, sync, audit_log, admin):
+                   mapping_review, offering_review, sync, audit_log, admin, pattern_changes):
         app.include_router(module.router, prefix="/api")
 
     @app.exception_handler(psycopg.Error)
