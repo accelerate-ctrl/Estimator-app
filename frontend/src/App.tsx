@@ -94,61 +94,39 @@ export function areasFor(me: Me) {
 export const LIBRARY_ROLES = ["ADMIN"];
 export const canUseLibrary = (me: Me) => LIBRARY_ROLES.some((r) => me.roles.includes(r));
 
-/* The sign-in sequence, and why it is written this way.
+/* Sign-in, sign-out, and the shape the Identity-Aware Proxy forces.
  *
- * The Identity-Aware Proxy authenticates before a single request reaches this
- * application, so `/api/me` succeeds on the very first load and the account is
- * already known. That has one consequence worth stating plainly: signing out
- * cannot be left to the proxy alone. `CLEAR_LOGIN_COOKIE` drops the proxy's
- * cookie, but the Google session in the browser is untouched, so the redirect
- * straight back to "/" re-authenticates silently and you are inside again
- * without ever being asked who you are. That is what "sign out does nothing"
- * was: not a failure to return to the landing page, but a return to it with the
- * proxy's answer already filled in.
+ * The proxy authenticates before a single request reaches this application. It
+ * is not a library this code calls; it is a gate in front of the whole origin.
+ * Two things follow, and v1.4.1 got both of them wrong by assuming otherwise:
  *
- * So the sign-out is remembered here, in the one place the proxy cannot
- * overwrite: a mark in this tab's sessionStorage, set before the redirect and
- * surviving it. While it stands, this application shows the front door whatever
- * the proxy says — and the only thing on that door is "Sign in with Google",
- * which hands you to Google's account chooser so you pick the Zennify address
- * yourself. Choosing it is what clears the mark. */
-const SIGNED_OUT = "estimator-signed-out";
+ * 1. THIS APPLICATION CANNOT RENDER A SIGNED-OUT PAGE. If the proxy has no
+ *    session it never serves our HTML at all — the browser goes to Google.
+ *    Remembering "they signed out" on our side and showing a front door was
+ *    therefore either unreachable, or reached only *after* Google had already
+ *    signed the person back in, which made it a second, pointless sign-in step.
+ *
+ * 2. THERE IS NO SIGN-IN BUTTON WE CAN OWN. Google documents
+ *    CLEAR_LOGIN_COOKIE as clearing the proxy's cookies and navigating to the
+ *    application URL; the proxy then meets that request without a cookie and
+ *    hands the browser to Google. Landing on Google's sign-in screen IS the
+ *    sign-out, and it is the honest one: the next person at this browser has to
+ *    authenticate. Sending them anywhere else first only adds a step.
+ *
+ * So sign-out is the proxy's own mechanism and nothing more, and the sign-in
+ * button — which behind the proxy is only ever reached when identity is missing
+ * or refused, and locally where there is no proxy at all — asks the application
+ * again rather than guessing at a Google endpoint. An earlier version pointed it
+ * at accounts.google.com/AccountChooser, which answers 400. */
 const IAP_SIGN_OUT = "/?gcp-iap-mode=CLEAR_LOGIN_COOKIE";
 
 export function signOut() {
-  try {
-    window.sessionStorage.setItem(SIGNED_OUT, "1");
-  } catch {
-    /* a private window cannot remember; the proxy still clears its cookie */
-  }
   setDevUser(null);                       // locally, sign-out means the same thing
   window.location.assign(IAP_SIGN_OUT);
 }
 
-/** Google's own account chooser, returning here once an address is picked. The
- * proxy accepts whichever account comes back, and refuses it at the door if it
- * is not a Zennify one. */
-export function signIn() {
-  try {
-    window.sessionStorage.removeItem(SIGNED_OUT);
-  } catch {
-    /* nothing was remembered; carry on to the chooser */
-  }
-  window.location.assign(
-    "https://accounts.google.com/AccountChooser?continue=" +
-      encodeURIComponent(window.location.origin + "/"),
-  );
-}
-
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
-  const [signedOut] = useState<boolean>(() => {
-    try {
-      return window.sessionStorage.getItem(SIGNED_OUT) === "1";
-    } catch {
-      return false;
-    }
-  });
   const [release, setRelease] = useState<any>(null);
   const [authError, setAuthError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(true);
@@ -171,12 +149,10 @@ export default function App() {
   }, []);
 
   if (loading) return <div className="landing loading">Loading…</div>;
-  // The front door is the signed-out page and nothing else. You see it when the
-  // proxy has no identity for you, when it refuses the one you have, or when you
-  // signed out — and in that last case whatever the proxy says, because it will
-  // say you are signed in. Otherwise you are signed in, so you are in: there is
-  // no "continue" step between being known and being able to work.
-  if (authError || !me || signedOut) return <Landing error={authError} onRetry={load} />;
+  // Behind the proxy you only reach this when identity is missing or refused;
+  // locally it is the development front door. Being signed in means being in —
+  // there is no "continue" step between being known and being able to work.
+  if (authError || !me) return <Landing error={authError} onRetry={load} />;
 
   return (
     <div>
@@ -444,7 +420,7 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
                 address you are. Locally there is no Google and no proxy, so the
                 same button simply asks the application again. */}
             <button className="google-btn primary-btn" data-testid="sign-in"
-                    onClick={() => (isLocal ? onRetry() : signIn())}>
+                    onClick={() => (isLocal ? onRetry() : window.location.assign("/"))}>
               <GoogleMark />
               Sign in with Google
             </button>
@@ -469,7 +445,6 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
                 <button
                   className="secondary"
                   onClick={() => {
-                    try { window.sessionStorage.removeItem(SIGNED_OUT); } catch { /* nothing to clear */ }
                     setDevUser(stub || null);
                     onRetry();
                   }}

@@ -786,3 +786,39 @@ awaiting a real review on the By Group screen.
 
 **Priority 3** (the candidate proposer for a brand-new Group) still awaits a
 decision.
+
+---
+
+## 11. A sign-in page this application owns (proposed, 2026-08-27)
+
+**Wanted:** the landing page shows *Sign in with Google*; clicking it goes to
+Google to pick a Zennify address; signing out returns to that landing page.
+
+**Why it is not simply a code change.** The Identity-Aware Proxy guards the whole
+origin. It authenticates before this application is reached, so there is no
+request at which we could serve a signed-out page: with no proxy session the
+browser is sent to Google, not to us. v1.4.1 tried to do it in the application
+and could not; v1.5.1 removed that attempt.
+
+**What would work.** One unauthenticated page, served outside IAP, that sign-out
+lands on and whose single button enters the protected application:
+
+- IAP is enabled per backend service, so the load balancer's URL map would route
+  one path — say `/welcome` — to a second, unprotected backend serving a static
+  page, and everything else to the IAP-protected Cloud Run service as today.
+  *(This is the standard pattern as I understand it; it is stated here as the
+  proposal to verify, not as a checked fact — `docs.cloud.google.com` is not
+  reachable from the build environment.)*
+- `signOut()` becomes `/welcome?gcp-iap-mode=CLEAR_LOGIN_COOKIE`, so the proxy
+  clears its cookies and returns to a page it does not guard.
+- That page's button links to `/`, which the proxy meets without a cookie and
+  hands to Google — the account selection the product owner asked for, arrived
+  at from our own page.
+
+**Cost and risk.** A new backend service, a bucket or tiny service to hold the
+page, a URL-map rule, and the brand assets duplicated outside the application
+bundle. The page is public by definition, so it carries no data — only the
+wordmark, one sentence and the button. The alternative is to accept Google's
+screen as the sign-out, which is what v1.5.1 ships and what IAP is designed to do.
+
+Not built. Awaiting the product owner's decision.

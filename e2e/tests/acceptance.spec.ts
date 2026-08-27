@@ -539,7 +539,7 @@ test("AC-016: an estimate can be saved and exported from the scope it is built o
   await context.close();
 });
 
-test("AC-021: the home list shows five and offers the rest, an accident is deleted, and signing out returns to the door", async ({ browser }) => {
+test("AC-021: the home list shows five and offers the rest, an accident is deleted, and signing out clears the proxy session", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
   // seven more under this account, so the cap is a real cap and not an artefact
@@ -565,13 +565,17 @@ test("AC-021: the home list shows five and offers the rest, an accident is delet
   await expect(page.getByTestId("estimate-Bulk 7")).toHaveCount(0);
   await expect(page.locator(".est-row")).toHaveCount(total - 1);
 
-  // signing out closes the front door behind you: coming back you are at the
-  // landing, not inside a shell you are no longer signed in to
   await page.getByTestId("account-menu").click();
-  await page.getByTestId("sign-out").click();
-  // the front door, and the only thing on it is the way back in
-  await expect(page.getByTestId("sign-in")).toBeVisible();
-  await expect(page.getByTestId("sign-in")).toContainText("Sign in with Google");
+  // Signing out is the proxy's own mechanism, and there is nothing this
+  // application can put in front of it: CLEAR_LOGIN_COOKIE drops the proxy's
+  // cookies and navigates to the application URL, which the proxy then meets
+  // without a cookie and hands to Google. Landing on Google's sign-in screen is
+  // the sign-out. There is no proxy in front of a local build, so what can be
+  // asserted from here is that the control invokes that mechanism and nothing
+  // else — the round trip through Google is only observable in a deployed
+  // environment, and BUILD_LOG says so rather than pretending otherwise.
+  await expect(page.getByTestId("sign-out"))
+    .toHaveAttribute("href", "/?gcp-iap-mode=CLEAR_LOGIN_COOKIE");
   await context.close();
 });
 

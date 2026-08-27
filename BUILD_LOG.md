@@ -1283,6 +1283,62 @@ seed or infrastructure file changes in this release.
 
 ---
 
+## The front door, corrected (2026-08-27, v1.5.1)
+
+v1.4.1 was built on a premise that is wrong, and the deployed result proved it:
+signing out landed on Google's sign-in screen rather than this application's
+landing page, and the landing page's "Sign in with Google" button answered **400**.
+
+### What was actually wrong
+
+**The button.** It pointed at `accounts.google.com/AccountChooser?continue=…`.
+That endpoint was chosen without being tested — BUILD_LOG said at the time that
+the hop could not be verified locally — and Google answers 400 for it. A guess,
+shipped, and it broke in front of the product owner.
+
+**The design.** The Identity-Aware Proxy is not a library this application calls;
+it is a gate in front of the whole origin. Google's documentation on
+`CLEAR_LOGIN_COOKIE` is explicit: it clears the proxy's cookies and *navigates
+the browser to the application URL*. The proxy then meets that request without a
+cookie and hands the browser to Google. Two consequences that v1.4.1 assumed
+away:
+
+- **This application cannot render a signed-out page.** With no proxy session,
+  our HTML is never served. The `sessionStorage` mark added in v1.4.1 was
+  therefore either unreachable, or reached only *after* Google had already
+  signed the person back in — an extra sign-in page shown to someone who had
+  just signed in.
+- **There is no sign-in button this application can own.** Landing on Google's
+  screen **is** the sign-out, and it is the honest one: the next person at that
+  browser has to authenticate.
+
+### What it is now
+
+Sign-out is the proxy's mechanism and nothing more. The mark, the
+sign-out-aware landing and the guessed Google endpoint are gone. The sign-in
+button — reachable behind the proxy only when identity is missing or refused,
+and locally where there is no proxy — asks the application again instead of
+guessing at Google.
+
+The request that started this ("the landing page should only have Sign in with
+Google, then Google account selection") cannot be met while the whole origin sits
+behind IAP: IAP owns that step and runs it before this application exists.
+Meeting it needs an unauthenticated page served outside IAP for sign-out to land
+on. That is infrastructure work and a real design decision, so it is **proposed,
+not built** — see PLAN.md §11.
+
+### What is asserted, and what is not
+
+AC-021 now asserts the sign-out control invokes `?gcp-iap-mode=CLEAR_LOGIN_COOKIE`
+and nothing else. It does not assert the round trip through Google, because
+there is no proxy in front of a local build and no Google in the loop — the same
+limit as before, but this time the test claims only what it can see.
+
+**Gate:** 25 acceptance tests pass on a fresh database. No backend, database,
+seed or infrastructure file changes.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:
