@@ -25,7 +25,7 @@ export type Me = { user_id: string; email: string; display_name: string | null; 
  * ADMIN opens anything here, which is what the API enforces too
  * (backend/app/identity.py, GOVERNED).
  *
- * This list is the single source of truth: the Administration link in the bar,
+ * This list is the single source of truth: the Admin Console link in the bar,
  * the cards on /admin and the route guards all read it, so a screen can never
  * be reachable without being listed here. */
 export const ADMIN_AREAS: Array<{ to: string; label: string; blurb: string; roles: string[] }> = [
@@ -192,7 +192,7 @@ function Guard({ me, to, children }: { me: Me; to: string; children: React.React
   return (
     <div className="content">
       <div className="admin-denied" data-testid="admin-denied">
-        <div className="eyebrow">ADMINISTRATION</div>
+        <div className="eyebrow">ADMIN CONSOLE</div>
         <h1>{area.label} is not open to your account</h1>
         <p>
           The whole administration layer is the <b>Administrator</b>'s. Your account holds{" "}
@@ -215,7 +215,7 @@ function Guard({ me, to, children }: { me: Me; to: string; children: React.React
  * One bar, always in the same place, carrying every destination the account can
  * reach: the wordmark goes home, the links name where they go and light up
  * where you are, and the account menu holds who you are and the way out. An
- * account that is not an Administrator sees no Administration link, because
+ * account that is not an Administrator sees no Admin Console link, because
  * there is nothing behind it for them.
  */
 function Topbar({ me, release }: { me: Me; release: any }) {
@@ -228,7 +228,7 @@ function Topbar({ me, release }: { me: Me; release: any }) {
     { to: "/", label: "My estimates", match: (p) => p === "/" || p.startsWith("/estimates") },
     { to: "/catalogue", label: "Scope catalogue", match: (p) => p.startsWith("/catalogue") },
   ];
-  if (admin) links.push({ to: "/admin", label: "Administration", match: (p) => p.startsWith("/admin") || ["/data-quality", "/sync", "/audit"].includes(p) });
+  if (admin) links.push({ to: "/admin", label: "Admin Console", match: (p) => p.startsWith("/admin") || ["/data-quality", "/sync", "/audit"].includes(p) });
 
   // a click anywhere else closes the account menu
   useEffect(() => {
@@ -290,7 +290,7 @@ function Topbar({ me, release }: { me: Me; release: any }) {
             </div>
             <Link to="/" role="menuitem" onClick={() => setMenuOpen(false)}>My estimates</Link>
             <Link to="/catalogue" role="menuitem" onClick={() => setMenuOpen(false)}>Scope catalogue</Link>
-            {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Administration</Link>}
+            {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Admin Console</Link>}
             <a className="out" href="/?gcp-iap-mode=CLEAR_LOGIN_COOKIE" role="menuitem" data-testid="sign-out">
               Sign out
             </a>
@@ -301,10 +301,31 @@ function Topbar({ me, release }: { me: Me; release: any }) {
   );
 }
 
-/** Where you are, and every step back to home — one line, every screen. */
-export function Breadcrumbs({ trail }: { trail: Array<{ label: string; to?: string }> }) {
+/** Where you are, how to get back one step, and every step back to home — one
+ * line, every screen. The arrow is history-aware (it undoes the last move, which
+ * is what people mean by "back"); the trail is structural (it names the parents,
+ * which is what they mean by "up"). Both, because they answer different
+ * questions and a screen with only the second one strands you. */
+export function BackLink({ to, label = "Back" }: { to?: string; label?: string }) {
+  const nav = useNavigate();
+  return (
+    <button
+      type="button"
+      className="backbtn"
+      data-testid="back"
+      aria-label={label}
+      onClick={() => (to ? nav(to) : window.history.length > 1 ? nav(-1) : nav("/"))}
+    >
+      <span aria-hidden="true">←</span> {label}
+    </button>
+  );
+}
+
+export function Breadcrumbs({ trail, back }: { trail: Array<{ label: string; to?: string }>; back?: string }) {
   return (
     <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
+      <BackLink to={back} />
+      <span className="sep" aria-hidden="true">/</span>
       <Link to="/">My estimates</Link>
       {trail.map((c, i) => (
         <span key={i}>

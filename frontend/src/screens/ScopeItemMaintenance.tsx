@@ -28,8 +28,8 @@ export default function ScopeItemMaintenance() {
 
   return (
     <div className="simaint">
-      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Scope Item Maintenance" }]} />
-      <div className="eyebrow">ADMINISTRATION</div>
+      <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Scope Item Maintenance" }]} />
+      <div className="eyebrow">ADMIN CONSOLE</div>
       <h1>Scope Item Maintenance</h1>
       <p className="lede">
         Map an item onto the sub-capabilities it actually delivers, retire one that should no longer be offered, or

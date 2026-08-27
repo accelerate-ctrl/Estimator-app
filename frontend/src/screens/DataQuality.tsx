@@ -24,7 +24,7 @@ export default function DataQuality() {
   if (!data) return <div>Loading…</div>;
   return (
     <div>
-      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Data Quality" }]} />
+      <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Data Quality" }]} />
       <h1>Data Quality</h1>
       <p className="muted small">Blanks are reported, never filled; absence becomes a reviewed state, not a gap.</p>
       <div className="stat-cards">

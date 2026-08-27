@@ -27,7 +27,7 @@ export default function Admin({ me }: { me: Me }) {
 
   return (
     <div>
-      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Access administration" }]} />
+      <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Access administration" }]} />
       <h1>Access administration</h1>
       <p className="small muted">
         Sign-in is Google Workspace through the Identity-Aware Proxy; roles decide what an account may do here.

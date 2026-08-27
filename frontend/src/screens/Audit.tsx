@@ -12,7 +12,7 @@ export default function Audit() {
 
   return (
     <div>
-      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Audit" }]} />
+      <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Audit" }]} />
       <h1>Audit</h1>
       <ErrorNotice error={error} />
       <div className="inline-fields" style={{ marginBottom: "0.6rem" }}>

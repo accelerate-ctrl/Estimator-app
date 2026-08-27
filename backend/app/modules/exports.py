@@ -15,9 +15,9 @@ from fastapi.responses import Response
 from .. import storage
 from ..db import get_db
 from ..events import record_audit
-from ..identity import User, current_user, require_roles
+from ..identity import User, current_user
 from .calculation import _input_hash, _input_snapshot, _lines
-from .estimates import WRITERS, _revision_for
+from .estimates import _revision_for
 
 router = APIRouter(tags=["exports"])
 
@@ -62,7 +62,7 @@ def _build_workbook(est, rev, lines, result) -> bytes:
 
 
 @router.post("/revisions/{revision_id}/export", status_code=201)
-def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
     rev, est = _revision_for(db, user, revision_id)
     # the exported workbook must be internally consistent: the run it cites
     # must have calculated exactly the lines as they stand now, proven by the

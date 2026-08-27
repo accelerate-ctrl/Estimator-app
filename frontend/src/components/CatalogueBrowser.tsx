@@ -21,7 +21,13 @@ const LINKAGE_PILL: Record<string, { label: string; cls: string } | null> = {
   NONE: { label: "NOT LINKED", cls: "quiet" },
 };
 
-export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: number) => void }) {
+/** `inEstimate` is the set of SI_IDs the estimate panel is holding right now —
+ * saved lines and unsaved additions alike, minus anything staged for removal.
+ * The Add button reads that set rather than remembering its own clicks, so
+ * discarding a draft puts the button back to "Add" along with everything else. */
+export default function CatalogueBrowser({ onAdd, inEstimate }:
+                                         { onAdd?: (item: any, qty: number) => void;
+                                           inEstimate?: Set<string> }) {
   const [rail, setRail] = useState<Rail>("platform");
   const [platform, setPlatform] = useState<string | null>(null);
   const [group, setGroup] = useState<string | null>(null);
@@ -31,7 +37,6 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
   const [q, setQ] = useState("");
   const [openTrace, setOpenTrace] = useState<string | null>(null);
   const [qty, setQty] = useState<Record<string, number>>({});
-  const [added, setAdded] = useState<Record<string, boolean>>({});
   // the prototype shows 40 and offers the rest; without this a rail with more
   // items than the page size looks complete when it is not
   const PAGE = 40;
@@ -161,21 +166,22 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
                       {onAdd && (
                         <>
                           <button
-                            className={added[item.si_id] ? "secondary" : "primary compact"}
-                            disabled={added[item.si_id]}
-                            onClick={() => {
-                              onAdd(item, qty[item.si_id] ?? 1);
-                              setAdded({ ...added, [item.si_id]: true });
-                            }}
+                            className={inEstimate?.has(item.si_id) ? "secondary" : "primary compact"}
+                            disabled={inEstimate?.has(item.si_id)}
+                            onClick={() => onAdd(item, Number(qty[item.si_id]) > 0 ? Number(qty[item.si_id]) : 1)}
                             data-testid={`add-${item.si_id}`}
                           >
-                            {added[item.si_id] ? "Added" : "Add"}
+                            {inEstimate?.has(item.si_id) ? "Added" : "Add"}
                           </button>
                           <div className="qtyrow">
                             <span className="lbl">QTY</span>
+                            {/* half a day of configuration, 2.5 integrations: the
+                                column is numeric(10,2) and always has been */}
                             <input
                               type="number"
-                              min={1}
+                              min={0.01}
+                              step="any"
+                              inputMode="decimal"
                               value={qty[item.si_id] ?? 1}
                               onChange={(e) => setQty({ ...qty, [item.si_id]: Number(e.target.value) })}
                               aria-label={`Quantity for ${item.si_id}`}

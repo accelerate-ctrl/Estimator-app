@@ -849,3 +849,25 @@ td.reserved { color: var(--faint); font-size: 11.5px; font-style: italic; }
 .removal .confirm input { flex: 1; min-width: 180px; font-variant-numeric: tabular-nums; }
 .service-note.contradiction { background: var(--notice-bg); border-color: var(--notice-line); color: var(--ink-2); }
 .si-detail .candlist .cand:disabled { opacity: 0.5; cursor: default; }
+
+/* ---------- the way back: one control, every screen ---------- */
+.crumbs .backbtn {
+  display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line);
+  background: var(--paper); color: var(--deep-teal); border-radius: 999px;
+  padding: 3px 11px 3px 9px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.crumbs .backbtn:hover { border-color: var(--bright-teal); background: var(--light-teal); }
+.crumbs .backbtn span { font-size: 13px; line-height: 1; }
+.origin { color: var(--muted); }
+
+/* ---------- the draft: unsaved work says so ---------- */
+.estbar .saved-hint.unsaved { color: var(--deep-gold); font-weight: 600; }
+.cart-line.draft { background: var(--notice-bg); }
+.cart-line.draft .line-head { border-left: 3px solid var(--gold); }
+.cart-line.edited .line-head { border-left: 3px solid var(--bright-teal); }
+.cart-line .pill.draftmark {
+  background: var(--notice-bg); border-color: var(--notice-line); color: var(--deep-gold);
+  font-size: 9.5px; padding: 2px 7px;
+}
+.adjust .inline-fields input.grow { flex: 1; min-width: 220px; }
+.adjust .inline-fields input[type="number"] { width: 96px; }

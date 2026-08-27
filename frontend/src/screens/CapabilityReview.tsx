@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
-import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
+import { Badge, ErrorNotice, Notice, Origin, useLoad } from "../components/common";
 
 /** Capability Mapping Review (UI brief §5.8): three tabs — Platform bridges,
  * Group bridges, Item feature links. Rows that cannot be approved because the
@@ -31,7 +31,7 @@ export default function CapabilityReview() {
 
   return (
     <div>
-      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Capability Mapping Review" }]} />
+      <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Capability Mapping Review" }]} />
       <h1>Capability Mapping Review</h1>
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
       <Notice text={notice} onDismiss={() => setNotice(null)} />
@@ -86,7 +86,7 @@ function PlatformTab({ act, reloadKey }: any) {
             <tr key={`${l.platform_name}|${l.l3_id}`} data-testid={`plink-${l.platform_name}-${l.l3_id}`}>
               <td>{l.platform_name}</td>
               <td>{l.l3_id} — {l.l3_platform_name}</td>
-              <td className="small">{l.origin}</td>
+              <td className="small"><Origin value={l.origin} /></td>
               <td><Badge status={l.mapping_status} /></td>
               <td className="small muted">{l.rationale}</td>
               <td>

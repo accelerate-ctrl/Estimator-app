@@ -33,6 +33,112 @@ export default function Workspace({ me }: { me: Me }) {
     [latest?.revision_id],
   );
 
+  /* Nothing you type here reaches the database until you press Save.
+   *
+   * The panel is a working set: adding from the catalogue, changing a tier or a
+   * quantity, writing an adjustment and removing a line all change what is in
+   * front of you and nothing else. Save commits the whole set in one go. That is
+   * what "draft" has to mean for the word to be worth anything — an estimate you
+   * are still thinking about should not already be on the record. */
+  const [edits, setEdits] = useState<Record<string, any>>({});
+  const [adds, setAdds] = useState<any[]>([]);
+  const [removes, setRemoves] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const pending = Object.keys(edits).length + adds.length + removes.length;
+
+  const stage = (id: string, patch: any) =>
+    id.startsWith("draft:")
+      ? setAdds((prev) => prev.map((d) => (d.line_id === id ? { ...d, ...patch } : d)))
+      : setEdits((prev) => ({ ...prev, [id]: { ...(prev[id] ?? {}), ...patch } }));
+
+  const stageAdd = (item: any, qty: number) =>
+    setAdds((prev) => [...prev, {
+      line_id: `draft:${item.si_id}:${Date.now()}:${prev.length}`,
+      draft: true, line_kind: "GSIM", si_id: item.si_id,
+      snap_platform: item.platform_name, snap_group: item.group_name,
+      snap_template_name: item.template_name, snap_description: item.description,
+      snap_assumptions: item.assumptions ?? null, snap_estimating_factor: item.estimating_factor ?? null,
+      snap_role: item.role_name,
+      snap_level_1_hours: item.level_1_hours, snap_level_2_hours: item.level_2_hours,
+      snap_level_3_hours: item.level_3_hours,
+      selected_complexity: 2, quantity: qty, deal_assumptions: null,
+      adjusted_hours: null, adjustment_reason: null, resolved_hours: null,
+      capability_attribution: [], offering_attribution: [],
+    }]);
+
+  const stageAddCustom = (form: any) =>
+    setAdds((prev) => [...prev, {
+      line_id: `draft:custom:${Date.now()}:${prev.length}`,
+      draft: true, custom: form, line_kind: "CUSTOM", si_id: null,
+      snap_platform: form.platform, snap_group: form.group, snap_template_name: form.template_name,
+      snap_description: form.description || null, snap_assumptions: form.assumptions || null,
+      snap_estimating_factor: form.estimating_factor || null, snap_role: form.role,
+      snap_level_1_hours: form.level_1_hours, snap_level_2_hours: form.level_2_hours,
+      snap_level_3_hours: form.level_3_hours,
+      selected_complexity: 2, quantity: form.quantity, deal_assumptions: null,
+      adjusted_hours: null, adjustment_reason: null, resolved_hours: null,
+      capability_attribution: [], offering_attribution: [],
+    }]);
+
+  const stageRemove = (id: string) =>
+    id.startsWith("draft:")
+      ? setAdds((prev) => prev.filter((d) => d.line_id !== id))
+      : (setRemoves((prev) => [...prev, id]),
+         setEdits((prev) => { const { [id]: _drop, ...rest } = prev; return rest; }));
+
+  const discard = () => { setEdits({}); setAdds([]); setRemoves([]); };
+
+  const saveAll = async () => {
+    if (!pending && !headerRef.current) return true;
+    setSaving(true);
+    setError(null);
+    try {
+      for (const d of adds) {
+        const created = d.custom
+          ? await api.post(`/api/revisions/${revision.revision_id}/lines/custom`, {
+              ...d.custom, quantity: Number(d.quantity),
+              selected_complexity: d.selected_complexity,
+              description: d.custom.description || null,
+              assumptions: d.custom.assumptions || null,
+              estimating_factor: d.custom.estimating_factor || null,
+            })
+          : await api.post(`/api/revisions/${revision.revision_id}/lines`, {
+              si_id: d.si_id, quantity: Number(d.quantity),
+              selected_complexity: d.selected_complexity,
+              deal_assumptions: d.deal_assumptions ?? null,
+            });
+        // a draft can be opened and worked on before it is ever saved: the
+        // adjustment made there is part of the line, not something to be typed
+        // again after Save. The create endpoints take the line, so the
+        // adjustment follows immediately on the line they returned.
+        const after: any = {};
+        if (d.adjusted_hours !== null && d.adjusted_hours !== undefined) {
+          after.adjusted_hours = Number(d.adjusted_hours);
+          after.adjustment_reason = d.adjustment_reason;
+        }
+        if (d.custom && (d.deal_assumptions ?? null) !== (d.custom.assumptions || null)) {
+          after.deal_assumptions = d.deal_assumptions ?? null;
+        }
+        if (Object.keys(after).length) await api.patch(`/api/lines/${created.line_id}`, after);
+      }
+      for (const [id, patch] of Object.entries(edits)) {
+        await api.patch(`/api/lines/${id}`, patch);
+      }
+      for (const id of removes) await api.del(`/api/lines/${id}`);
+      await headerRef.current?.flush();
+      discard();
+      setSavedAt(new Date());
+      reloadRevision();
+      reloadEstimate();
+      return true;
+    } catch (e) {
+      setError(e);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const act = async (fn: () => Promise<any>, message?: string) => {
     setError(null);
     try {
@@ -49,11 +155,20 @@ export default function Workspace({ me }: { me: Me }) {
   if (!estimate || !revision) return <div className="content">Loading…</div>;
   const editable = ["DRAFT", "CALCULATED"].includes(revision.status) && estimate.status !== "ARCHIVED";
   const run = revision.latest_run;
+  const lines = [
+    ...revision.lines
+      .filter((l: any) => !removes.includes(l.line_id))
+      .map((l: any) => (edits[l.line_id] ? { ...l, ...edits[l.line_id], edited: true } : l)),
+    ...adds,
+  ].map((l: any, i: number) => ({ ...l, line_no: l.line_no ?? `d${i + 1}` }));
+  // what the catalogue's Add button reads: the panel as it stands, drafts and
+  // removals included, so it never claims an item is added that Discard took back
+  const inEstimate = new Set<string>(lines.map((l: any) => l.si_id).filter(Boolean));
 
   return (
     <div className="build">
       <div className="workbar">
-        <button className="linklike" onClick={() => nav("/")} data-testid="back-to-estimates">← My estimates</button>
+        <button className="linklike" onClick={() => nav("/")} data-testid="back" aria-label="Back to my estimates">← My estimates</button>
         <span className="divider" />
         <span className="name">{estimate.estimate_name}</span>
         <span className="spacer" />
@@ -73,32 +188,50 @@ export default function Workspace({ me }: { me: Me }) {
           onSaved={() => setSavedAt(new Date())}
         />
         <span className="spacer" />
-        <span className="saved-hint" data-testid="saved-hint">
-          {savedAt ? `saved ${savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "saved automatically"}
+        <span className={pending ? "saved-hint unsaved" : "saved-hint"} data-testid="saved-hint">
+          {pending
+            ? `${pending} unsaved change${pending === 1 ? "" : "s"}`
+            : savedAt
+              ? `saved ${savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+              : "All changes saved"}
         </span>
+        {pending > 0 && editable && (
+          <button className="secondary" data-testid="discard-changes" onClick={discard}>
+            Discard
+          </button>
+        )}
         <button
-          className="secondary"
-          disabled={!editable}
+          className={pending ? "primary" : "secondary"}
+          disabled={!editable || saving}
           data-testid="save-estimate"
           onClick={async () => {
-            await headerRef.current?.flush();
-            setSavedAt(new Date());
-            setNotice("Saved. Find it again under My estimates.");
+            const n = pending;
+            if (await saveAll()) {
+              setNotice(n ? `Saved ${n} change${n === 1 ? "" : "s"}. Find it again under My estimates.`
+                          : "Saved. Find it again under My estimates.");
+            }
           }}
         >
-          Save
+          {saving ? "Saving…" : "Save"}
         </button>
         <ImportControl
           revisionId={revision.revision_id}
           autoOpen={search.get("import") === "1"}
           onOpened={() => { search.delete("import"); setSearch(search, { replace: true }); }}
-          onDone={() => reloadRevision()}
+          onDone={(out: any) => {
+            reloadRevision();
+            setNotice(
+              `Imported ${out.lines_created} line${out.lines_created === 1 ? "" : "s"} from the worksheet` +
+              (out.unmatched_count ? ` (${out.unmatched_count} had no match in the library and arrived as custom lines)` : "") +
+              ". They are estimate lines now — edit them like any other.");
+          }}
           onError={setError}
           disabled={!editable}
         />
         <button
           className="secondary"
-          disabled={revision.lines.length === 0}
+          disabled={lines.length === 0 || pending > 0}
+          title={pending ? "Save your changes first — the export reads what is saved" : undefined}
           data-testid="export-lines"
           onClick={() => act(async () => {
             const job = await api.post(`/api/revisions/${revision.revision_id}/export`);
@@ -118,7 +251,7 @@ export default function Workspace({ me }: { me: Me }) {
         )}
         <button
           className="proceed compact"
-          disabled={revision.lines.length === 0}
+          disabled={lines.length === 0}
           data-testid="proceed-top"
           onClick={() => setSettingsOpen(true)}
         >
@@ -144,10 +277,11 @@ export default function Workspace({ me }: { me: Me }) {
         <div className="workspace">
           <div className="catalogue">
             <CatalogueBrowser
-              onAdd={editable ? (item, qty) => act(
-                () => api.post(`/api/revisions/${revision.revision_id}/lines`, { si_id: item.si_id, quantity: qty }),
-                `${item.si_id} added; its 13 fields are snapshotted and its attribution frozen.`,
-              ) : undefined}
+              inEstimate={inEstimate}
+              onAdd={editable ? (item, qty) => {
+                stageAdd(item, qty);
+                setNotice(`${item.si_id} added to the draft — press Save to commit it.`);
+              } : undefined}
             />
           </div>
 
@@ -167,18 +301,28 @@ export default function Workspace({ me }: { me: Me }) {
 
             {customOpen && (
               <CustomLineForm
-                revisionId={revision.revision_id}
                 onClose={() => setCustomOpen(false)}
-                act={act}
+                onAdd={(form: any) => {
+                  stageAddCustom(form);
+                  setNotice("Custom line added to the draft — press Save to commit it.");
+                }}
               />
             )}
 
-            {revision.lines.length === 0 && !customOpen && (
+            {lines.length === 0 && !customOpen && (
               <div className="cart-empty">Add items from the catalogue, import an SDW, or create a custom line.</div>
             )}
             <div className="cart-lines">
-              {revision.lines.map((line: any) => (
-                <CartLine key={line.line_id} line={line} editable={editable} act={act} me={me} />
+              {lines.map((line: any) => (
+                <CartLine
+                  key={line.line_id}
+                  line={line}
+                  editable={editable}
+                  act={act}
+                  me={me}
+                  onStage={(patch: any) => stage(line.line_id, patch)}
+                  onRemove={() => stageRemove(line.line_id)}
+                />
               ))}
             </div>
           </div>
@@ -201,14 +345,14 @@ export default function Workspace({ me }: { me: Me }) {
               ))
             : <span className="quiet">Calculate to resolve hours from the frozen snapshots</span>}
         </div>
-        <span className="lines">{revision.lines.length} {revision.lines.length === 1 ? "line" : "lines"}</span>
+        <span className="lines">{lines.length} {lines.length === 1 ? "line" : "lines"}{pending ? " · unsaved" : ""}</span>
         <button
           className="proceed"
-          disabled={revision.lines.length === 0}
+          disabled={lines.length === 0}
           data-testid="calculate"
           onClick={() => setSettingsOpen(true)}
         >
-          Proceed to full estimate →
+          {pending ? "Save & proceed →" : "Proceed to full estimate →"}
         </button>
       </div>
 
@@ -219,6 +363,9 @@ export default function Workspace({ me }: { me: Me }) {
           act={act}
           editable={editable}
           onProceed={async (form: any) => {
+            // the calculation reads what is saved, so the draft is committed
+            // first — deliberately, on a press you just made, not behind your back
+            if (pending && !(await saveAll())) return;
             await act(async () => {
               if (editable) await api.put(`/api/revisions/${revision.revision_id}/settings`, form);
               await api.post(`/api/revisions/${revision.revision_id}/calculate`);
@@ -290,7 +437,9 @@ const EstimateHeader = forwardRef(function EstimateHeader(
 /** One line, in the prototype's collapsed-row shape: the name and its hours,
  * opening to the complexity tier, the quantity, the deal assumptions and the
  * adjustment with its mandatory reason. */
-function CartLine({ line, editable, act, me }: { line: any; editable: boolean; act: any; me: Me }) {
+function CartLine({ line, editable, act, me, onStage, onRemove }:
+                  { line: any; editable: boolean; act: any; me: Me;
+                    onStage: (patch: any) => void; onRemove: () => void }) {
   const [open, setOpen] = useState(false);
   const [override, setOverride] = useState<string>(line.adjusted_hours ?? "");
   const [reason, setReason] = useState<string>(line.adjustment_reason ?? "");
@@ -301,7 +450,8 @@ function CartLine({ line, editable, act, me }: { line: any; editable: boolean; a
   ];
 
   return (
-    <div className="cart-line" data-testid={`line-${line.line_no}`}>
+    <div className={`cart-line${line.draft ? " draft" : ""}${line.edited ? " edited" : ""}`}
+         data-testid={`line-${line.line_no}`}>
       <button className={`line-head ${open ? "open" : ""}`} onClick={() => setOpen(!open)}>
         <span className="grow">
           <span className="nm">
@@ -330,7 +480,7 @@ function CartLine({ line, editable, act, me }: { line: any; editable: boolean; a
                     className={line.selected_complexity === t ? "active" : ""}
                     disabled={!editable}
                     data-testid={t === 1 ? `tier-${line.line_no}` : undefined}
-                    onClick={() => act(() => api.patch(`/api/lines/${line.line_id}`, { selected_complexity: t }))}
+                    onClick={() => onStage({ selected_complexity: t })}
                   >
                     {TIER_LABELS[t]}
                   </button>
@@ -343,24 +493,32 @@ function CartLine({ line, editable, act, me }: { line: any; editable: boolean; a
           <div className="qtystep">
             <button
               className="secondary"
-              disabled={!editable || line.quantity <= 1}
-              onClick={() => act(() => api.patch(`/api/lines/${line.line_id}`, { quantity: Number(line.quantity) - 1 }))}
+              disabled={!editable || Number(line.quantity) <= 1}
+              onClick={() => onStage({ quantity: Math.max(0.01, Number(line.quantity) - 1) })}
             >
               −
             </button>
+            {/* a quantity is not always whole: half a day of configuration, 2.5
+                integrations. The column is numeric(10,2) and always has been;
+                only this input insisted on integers. */}
             <input
               type="number"
-              min={1}
+              min={0.01}
+              step="any"
+              inputMode="decimal"
               disabled={!editable}
+              key={`qty-${line.line_id}-${line.quantity}`}
               defaultValue={line.quantity}
               data-testid={`qty-${line.line_no}`}
-              onBlur={(e) => Number(e.target.value) !== Number(line.quantity) &&
-                act(() => api.patch(`/api/lines/${line.line_id}`, { quantity: Number(e.target.value) }))}
+              onBlur={(e) => {
+                const next = Number(e.target.value);
+                if (Number.isFinite(next) && next > 0 && next !== Number(line.quantity)) onStage({ quantity: next });
+              }}
             />
             <button
               className="secondary"
               disabled={!editable}
-              onClick={() => act(() => api.patch(`/api/lines/${line.line_id}`, { quantity: Number(line.quantity) + 1 }))}
+              onClick={() => onStage({ quantity: Number(line.quantity) + 1 })}
             >
               +
             </button>
@@ -375,20 +533,28 @@ function CartLine({ line, editable, act, me }: { line: any; editable: boolean; a
             disabled={!editable}
             value={assumptions}
             onChange={(e) => setAssumptions(e.target.value)}
-            onBlur={() => assumptions !== (line.deal_assumptions ?? "") &&
-              act(() => api.patch(`/api/lines/${line.line_id}`, { deal_assumptions: assumptions }))}
+            onBlur={() => assumptions !== (line.deal_assumptions ?? "") && onStage({ deal_assumptions: assumptions })}
           />
           {line.snap_assumptions && <div className="small muted">Source assumptions kept: {line.snap_assumptions}</div>}
 
+          {/* Adjusting the hours is ordinary work, not an exception: the library
+              holds a typical figure and this deal is not always typical. The
+              reason is still required — it is what tells the next person why the
+              numbers differ, and it is what the override-trend detection reads —
+              but it is asked for up front, beside the number, instead of being
+              discovered as a rejection after the fact. */}
           <div className={`adjust ${override !== "" ? "on" : ""}`}>
-            <div className="eyebrow quiet">ADJUSTED HOURS · REASON REQUIRED</div>
+            <div className="eyebrow quiet">ADJUSTED HOURS FOR THIS DEAL</div>
             <p className="small muted">
-              Leave blank to use the library hours. Enter a number only when your judgement for this deal differs —
-              the adjustment and its reason are recorded.
+              Leave blank to use the library hours ({tierHours ?? "—"} h). Enter your own figure when your judgement
+              for this deal differs, and say why in a few words.
             </p>
             <div className="inline-fields">
               <input
                 type="number"
+                min={0}
+                step="any"
+                inputMode="decimal"
                 placeholder={String(tierHours ?? "")}
                 disabled={!editable}
                 value={override}
@@ -397,7 +563,8 @@ function CartLine({ line, editable, act, me }: { line: any; editable: boolean; a
               />
               {override !== "" && (
                 <input
-                  placeholder="Reason (required)"
+                  className="grow"
+                  placeholder="Why these hours? e.g. two legacy systems in scope"
                   disabled={!editable}
                   value={reason}
                   data-testid={`override-reason-${line.line_no}`}
@@ -406,29 +573,38 @@ function CartLine({ line, editable, act, me }: { line: any; editable: boolean; a
               )}
               {editable && (
                 <button
-                  className="secondary"
+                  className="primary compact"
                   data-testid={`apply-override-${line.line_no}`}
+                  disabled={override !== "" && !reason.trim()}
                   onClick={() =>
-                    act(() =>
-                      override === ""
-                        ? api.patch(`/api/lines/${line.line_id}`, { clear_override: true })
-                        : api.patch(`/api/lines/${line.line_id}`, {
-                            adjusted_hours: Number(override),
-                            adjustment_reason: reason || null,
-                          }),
-                    )
+                    override === ""
+                      ? (onStage({ clear_override: true, adjusted_hours: null, adjustment_reason: null }),
+                         setReason(""))
+                      : onStage({ adjusted_hours: Number(override), adjustment_reason: reason.trim() })
                   }
                 >
-                  Apply
+                  {override === "" ? "Use library hours" : "Apply"}
                 </button>
               )}
             </div>
+            {override !== "" && !reason.trim() && (
+              <p className="small warn" data-testid={`override-hint-${line.line_no}`}>
+                Add a reason to apply this adjustment.
+              </p>
+            )}
           </div>
 
           {line.snap_estimating_factor === null && (
             <div className="warn small">Estimating Factor is blank in the source</div>
           )}
 
+          {line.draft && (
+            <p className="small muted" data-testid={`draft-note-${line.line_no}`}>
+              Not saved yet. Its thirteen fields are snapshotted and its attribution frozen when you press Save.
+            </p>
+          )}
+
+          {!line.draft && (
           <details className="frozen">
             <summary>Frozen attribution</summary>
             <div className="small" data-testid={`attribution-${line.line_no}`}>
@@ -446,9 +622,10 @@ function CartLine({ line, editable, act, me }: { line: any; editable: boolean; a
               </div>
             </div>
           </details>
+          )}
 
           <div className="line-foot">
-            {line.line_kind === "CUSTOM" && line.si_id === null && editable && !promoted && canUseLibrary(me) && (
+            {!line.draft && line.line_kind === "CUSTOM" && line.si_id === null && editable && !promoted && canUseLibrary(me) && (
               <button
                 className="linklike"
                 data-testid={`promote-${line.line_no}`}
@@ -461,7 +638,7 @@ function CartLine({ line, editable, act, me }: { line: any; editable: boolean; a
               </button>
             )}
             {editable && (
-              <button className="linklike danger" onClick={() => act(() => api.del(`/api/lines/${line.line_id}`))}>
+              <button className="linklike danger" data-testid={`remove-${line.line_no}`} onClick={onRemove}>
                 Remove
               </button>
             )}
@@ -537,7 +714,7 @@ function SettingsModal({ revision, onClose, editable, onProceed }: any) {
 
 /** A custom line for this estimate only — the prototype's inline form, with
  * the 13 GSIM fields it needs. Blanks stay blank. */
-function CustomLineForm({ revisionId, onClose, act }: any) {
+function CustomLineForm({ onClose, onAdd }: any) {
   const [form, setForm] = useState<any>({
     template_name: "", platform: "", group: "Custom", description: "", assumptions: "",
     estimating_factor: "Fixed Estimate", role: "Consultant", level_1_hours: 0, level_2_hours: 0, level_3_hours: 0,
@@ -569,21 +746,19 @@ function CustomLineForm({ revisionId, onClose, act }: any) {
       <div className="two">
         <input placeholder="Estimating Factor" value={form.estimating_factor}
                onChange={(e) => set("estimating_factor", e.target.value)} />
-        <input type="number" min={1} placeholder="Quantity" value={form.quantity}
+        <input type="number" min={0.01} step="any" inputMode="decimal" placeholder="Quantity" value={form.quantity}
                onChange={(e) => set("quantity", Number(e.target.value))} />
       </div>
       <div className="eyebrow quiet">HOURS · LOW / MODERATE / HIGH</div>
       <div className="three">
-        <input type="number" data-testid="cf-h1" value={form.level_1_hours} onChange={(e) => set("level_1_hours", Number(e.target.value))} />
-        <input type="number" data-testid="cf-h2" value={form.level_2_hours} onChange={(e) => set("level_2_hours", Number(e.target.value))} />
-        <input type="number" data-testid="cf-h3" value={form.level_3_hours} onChange={(e) => set("level_3_hours", Number(e.target.value))} />
+        <input type="number" min={0} step="any" inputMode="decimal" data-testid="cf-h1" value={form.level_1_hours} onChange={(e) => set("level_1_hours", Number(e.target.value))} />
+        <input type="number" min={0} step="any" inputMode="decimal" data-testid="cf-h2" value={form.level_2_hours} onChange={(e) => set("level_2_hours", Number(e.target.value))} />
+        <input type="number" min={0} step="any" inputMode="decimal" data-testid="cf-h3" value={form.level_3_hours} onChange={(e) => set("level_3_hours", Number(e.target.value))} />
       </div>
       <div className="form-foot">
-        <button className="primary compact" data-testid="cf-add" onClick={() =>
-          act(() => api.post(`/api/revisions/${revisionId}/lines/custom`, {
-            ...form, description: form.description || null, assumptions: form.assumptions || null,
-            estimating_factor: form.estimating_factor || null,
-          }), "Custom line added; promote it from the line to propose it for the library.").then(onClose)}>
+        <button className="primary compact" data-testid="cf-add"
+                disabled={!form.template_name.trim() || !form.platform}
+                onClick={() => { onAdd(form); onClose(); }}>
           Add to estimate
         </button>
         <button className="linklike" onClick={onClose}>Cancel</button>
@@ -595,10 +770,19 @@ function CustomLineForm({ revisionId, onClose, act }: any) {
   );
 }
 
+/** Import a Scope Definition Worksheet.
+ *
+ * A worksheet is the agreed output of requirements and scoping — it is the
+ * scope, not a proposal about it. So it becomes estimate lines directly and you
+ * read and edit them in the panel where every other line lives, rather than in a
+ * modal that could not scroll and asked you to retype, row by row, a reason the
+ * file itself already gives. Where its hours differ from the library's, the line
+ * arrives with the adjustment already made and the worksheet recorded as its
+ * reason; change it like any other line.
+ */
 function ImportControl({ revisionId, onDone, onError, disabled, autoOpen, onOpened }: any) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<any>(null);
-  const [reasons, setReasons] = useState<Record<number, string>>({});
+  const [busy, setBusy] = useState(false);
   const opened = useRef(false);
 
   if (autoOpen && !opened.current) {
@@ -612,27 +796,15 @@ function ImportControl({ revisionId, onDone, onError, disabled, autoOpen, onOpen
   const upload = async (file: File) => {
     const form = new FormData();
     form.append("file", file);
+    setBusy(true);
     try {
-      setPreview(await api.postForm(`/api/revisions/${revisionId}/imports`, form));
+      const out = await api.postForm(`/api/revisions/${revisionId}/imports`, form);
+      onDone(out);
     } catch (e) {
       onError(e);
-    }
-  };
-  const confirm = async () => {
-    try {
-      await api.post(`/api/imports/${preview.import_id}/confirm`, { override_reasons: reasons });
-      setPreview(null);
-      onDone();
-    } catch (e) {
-      onError(e);
-    }
-  };
-  const reject = async () => {
-    try {
-      await api.post(`/api/imports/${preview.import_id}/reject`);
-      setPreview(null);
-    } catch (e) {
-      onError(e);
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
     }
   };
 
@@ -640,45 +812,10 @@ function ImportControl({ revisionId, onDone, onError, disabled, autoOpen, onOpen
     <>
       <input ref={fileRef} type="file" accept=".xlsx" style={{ display: "none" }}
              onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} data-testid="import-file" />
-      <button className="secondary" disabled={disabled} onClick={() => fileRef.current?.click()} data-testid="import">
-        Import SDW…
+      <button className="secondary" disabled={disabled || busy}
+              onClick={() => fileRef.current?.click()} data-testid="import">
+        {busy ? "Importing…" : "Import SDW…"}
       </button>
-      {preview && (
-        <div className="modal-backdrop">
-          <div className="modal wide" data-testid="import-preview">
-            <h2>Import preview — nothing is written until you confirm</h2>
-            <p className="small muted">
-              Sheet “{preview.sheet_name}”: {preview.matched_count} matched, {preview.unmatched_count} custom.
-            </p>
-            <div className="tablewrap">
-              <table className="grid">
-                <thead><tr><th>#</th><th>Platform</th><th>Item</th><th>Match</th><th>Hours</th><th>Override reason</th></tr></thead>
-                <tbody>
-                  {preview.rows.map((r: any) => (
-                    <tr key={r.row_no}>
-                      <td>{r.row_no}</td>
-                      <td>{r.raw_platform}</td>
-                      <td>{r.matched_si_id ? `${r.matched_si_id} — ${r.matched_template_name}` : `${r.raw_item} (custom)`}</td>
-                      <td className="small">{r.match_method}</td>
-                      <td>{r.raw_hours}{r.override_detected && <span className="warn"> override</span>}</td>
-                      <td>
-                        {r.override_detected && (
-                          <input placeholder="required" value={reasons[r.row_no] ?? ""} data-testid={`import-reason-${r.row_no}`}
-                                 onChange={(e) => setReasons({ ...reasons, [r.row_no]: e.target.value })} />
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="modal-foot">
-              <button className="primary" onClick={confirm} data-testid="import-confirm">Confirm</button>
-              <button className="danger-outline" onClick={reject}>Reject</button>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 }

@@ -16,22 +16,21 @@ from uuid import UUID
 
 import openpyxl
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
-from pydantic import BaseModel
 
 from .. import storage
 from ..db import get_db
 from ..events import record_audit, record_event
-from ..identity import User, require_roles
-from .estimates import WRITERS, _freeze_attribution, _next_line_no, _revision_for
+from ..identity import User, current_user
+from .estimates import _freeze_attribution, _next_line_no, _revision_for
 
 router = APIRouter(tags=["imports"])
 
 NEW_MARKER = re.compile(r"^new\s*[–-]\s*", re.IGNORECASE)
 
 
-class ConfirmBody(BaseModel):
-    # row_no -> reason for rows flagged as overrides
-    override_reasons: dict[int, str] = {}
+def _positive_quantity(value: float) -> float:
+    """A quantity the worksheet actually states, or one when it states none."""
+    return value if value > 0 else 1.0
 
 
 def _parse_sdw(data: bytes):
@@ -89,7 +88,11 @@ def _parse_sdw(data: bytes):
             "role": role or "Consultant",
             "level": min(3, max(1, level)),
             "factor": cell(row, c_factor),
-            "qty": max(1.0, number(row[c_qty] if 0 <= c_qty < len(row) else 0)),
+            # a worksheet may scope a fraction of a unit - half a day of
+            # configuration, 0.5 of an integration - and quantity has been
+            # numeric(10,2) since the schema of record. Only a blank or a
+            # nonsense value falls back to one.
+            "qty": _positive_quantity(number(row[c_qty] if 0 <= c_qty < len(row) else 0)),
             "hours": hours,
             "assumptions": cell(row, c_assumptions),
             "story": cell(row, c_story),
@@ -99,7 +102,7 @@ def _parse_sdw(data: bytes):
 
 @router.post("/revisions/{revision_id}/imports", status_code=201)
 async def create_import(revision_id: UUID, file: UploadFile,
-                        db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+                        db=Depends(get_db), user: User = Depends(current_user)):
     rev, _ = _revision_for(db, user, revision_id, write=True)
     data = await file.read()
     sheet_name, parsed = _parse_sdw(data)
@@ -160,13 +163,23 @@ async def create_import(revision_id: UUID, file: UploadFile,
         "UPDATE estimate.import_job SET matched_count = %s, unmatched_count = %s WHERE import_id = %s",
         (matched, unmatched, job["import_id"]),
     )
-    record_audit(db, user.user_id, "CREATE_IMPORT", "estimate.import_job", job["import_id"],
-                 {"file": file.filename, "matched": matched, "unmatched": unmatched})
-    return get_import(job["import_id"], db, user)
+    # A worksheet is not a proposal to be reviewed in a modal: it is the scope,
+    # already agreed. It becomes estimate lines here, in the same request, and is
+    # edited in the estimate like any other line (BUILD_LOG.md, v1.3.2 - the
+    # product owner's decision: "import straight into editable estimate lines").
+    full = db.execute("SELECT * FROM estimate.import_job WHERE import_id = %s", (job["import_id"],)).fetchone()
+    rows = db.execute(
+        "SELECT * FROM estimate.import_row WHERE import_id = %s ORDER BY row_no", (job["import_id"],)
+    ).fetchall()
+    created = _commit_rows(db, user, rev, full, rows)
+    record_audit(db, user.user_id, "IMPORT_SDW", "estimate.import_job", job["import_id"],
+                 {"file": file.filename, "matched": matched, "unmatched": unmatched,
+                  "lines_created": len(created)})
+    return {**get_import(job["import_id"], db, user), "lines_created": len(created)}
 
 
 @router.get("/imports/{import_id}")
-def get_import(import_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+def get_import(import_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
     job = db.execute("SELECT * FROM estimate.import_job WHERE import_id = %s", (import_id,)).fetchone()
     if job is None:
         raise HTTPException(status_code=404, detail={"code": "IMPORT_NOT_FOUND", "rule": "No such import."})
@@ -184,59 +197,31 @@ def get_import(import_id: UUID, db=Depends(get_db), user: User = Depends(require
     return {**job, "rows": rows}
 
 
-@router.post("/imports/{import_id}/confirm")
-def confirm_import(import_id: UUID, body: ConfirmBody,
-                   db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
-    job = db.execute(
-        "SELECT * FROM estimate.import_job WHERE import_id = %s FOR UPDATE", (import_id,)
-    ).fetchone()
-    if job is None:
-        raise HTTPException(status_code=404, detail={"code": "IMPORT_NOT_FOUND", "rule": "No such import."})
-    if job["status"] != "PARSED":
-        raise HTTPException(status_code=409, detail={
-            "code": "IMPORT_NOT_PENDING", "rule": f"This import is already {job['status']}."})
-    rev, _ = _revision_for(db, user, job["revision_id"], write=True)
-    rows = db.execute(
-        "SELECT * FROM estimate.import_row WHERE import_id = %s ORDER BY row_no", (import_id,)
-    ).fetchall()
+def _provenance_reason(job, row) -> str:
+    """A Scope Definition Worksheet is the agreed output of requirements and
+    scoping, so its hours are a decision that has already been taken. The rule
+    that an override carries a reason still holds — the reason is simply the
+    worksheet itself, and the application writes it rather than stopping to ask
+    a person to retype what the file already says."""
+    return (f"Hours as scoped: taken from the Scope Definition Worksheet "
+            f"'{job['file_name']}' row {row['row_no']}, the agreed output of requirements and scoping. "
+            f"Edit the hours here to change them for this estimate.")
 
-    missing = [r["row_no"] for r in rows
-               if r["override_detected"] and not (body.override_reasons.get(r["row_no"], "").strip())]
-    if missing:
-        raise HTTPException(status_code=422, detail={
-            "code": "OVERRIDE_NEEDS_REASON",
-            "rule": "An hours override requires a reason.",
-            "rows": missing})
 
-    # the confirmed lines must be what the preview showed: if a matched item
-    # was retired or its tier hours changed since parse, the preview is stale
-    stale = []
-    for r in rows:
-        if not r["matched_si_id"]:
-            continue
-        master = db.execute(
-            "SELECT level_1_hours, level_2_hours, level_3_hours FROM gsim.scope_item WHERE si_id = %s AND lifecycle_status = 'PUBLISHED'",
-            (r["matched_si_id"],),
-        ).fetchone()
-        if master is None:
-            stale.append(r["row_no"])
-            continue
-        level = min(3, max(1, round(float(r["raw_level"] or 2))))
-        qty = max(1.0, float(r["raw_quantity"] or 1))
-        hours = float(r["raw_hours"] or 0)
-        override_now = abs(float(master[f"level_{level}_hours"]) * qty - hours) > 0.01 and hours > 0
-        if override_now != r["override_detected"]:
-            stale.append(r["row_no"])
-    if stale:
-        raise HTTPException(status_code=409, detail={
-            "code": "IMPORT_PREVIEW_STALE",
-            "rule": "The master changed since this preview was produced; upload the worksheet again.",
-            "rows": stale})
+def _commit_rows(db, user, rev, job, rows) -> list:
+    """Turn the parsed worksheet into ordinary estimate lines.
 
+    Nothing about these lines is special afterwards: the tier, the quantity, the
+    assumptions and the hours are all editable exactly as a line added from the
+    catalogue is. Where the worksheet's hours differ from the master's, that is
+    recorded as an adjustment with the worksheet as its reason — not refused.
+    """
     created = []
     for r in rows:
         level = min(3, max(1, round(float(r["raw_level"] or 2))))
-        qty = max(1.0, float(r["raw_quantity"] or 1))
+        # the worksheet may scope a fraction of a unit; the column is numeric(10,2)
+        # and the only rule is that it is positive
+        qty = max(0.01, float(r["raw_quantity"] or 1))
         hours = float(r["raw_hours"] or 0)
         if r["matched_si_id"]:
             line = db.execute(
@@ -260,7 +245,7 @@ def confirm_import(import_id: UUID, body: ConfirmBody,
                  "si": r["matched_si_id"], "tier": level, "qty": qty,
                  "assumptions": r["raw_assumptions"],
                  "adjusted": hours if r["override_detected"] else None,
-                 "reason": body.override_reasons.get(r["row_no"], "").strip() or None if r["override_detected"] else None,
+                 "reason": _provenance_reason(job, r) if r["override_detected"] else None,
                  "story": r["raw_story"]},
             ).fetchone()
             _freeze_attribution(db, line["line_id"], line["si_id"])
@@ -288,25 +273,7 @@ def confirm_import(import_id: UUID, body: ConfirmBody,
         created.append(line["line_id"])
         record_event(db, user.user_id, "LINE_ADDED", rev["estimate_id"], rev["revision_id"],
                      line["line_id"], line["si_id"],
-                     after={"source": "SDW_IMPORT", "import_id": str(import_id), "row_no": r["row_no"]})
+                     after={"source": "SDW_IMPORT", "import_id": str(job["import_id"]), "row_no": r["row_no"]})
 
-    db.execute("UPDATE estimate.import_job SET status = 'CONFIRMED' WHERE import_id = %s", (import_id,))
-    record_audit(db, user.user_id, "CONFIRM_IMPORT", "estimate.import_job", import_id,
-                 {"lines_created": len(created)})
-    return {"import_id": import_id, "status": "CONFIRMED", "lines_created": len(created)}
-
-
-@router.post("/imports/{import_id}/reject")
-def reject_import(import_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
-    job = db.execute(
-        "SELECT * FROM estimate.import_job WHERE import_id = %s FOR UPDATE", (import_id,)
-    ).fetchone()
-    if job is None:
-        raise HTTPException(status_code=404, detail={"code": "IMPORT_NOT_FOUND", "rule": "No such import."})
-    if job["status"] != "PARSED":
-        raise HTTPException(status_code=409, detail={
-            "code": "IMPORT_NOT_PENDING", "rule": f"This import is already {job['status']}."})
-    _revision_for(db, user, job["revision_id"], write=True)
-    db.execute("UPDATE estimate.import_job SET status = 'REJECTED' WHERE import_id = %s", (import_id,))
-    record_audit(db, user.user_id, "REJECT_IMPORT", "estimate.import_job", import_id)
-    return {"import_id": import_id, "status": "REJECTED"}
+    db.execute("UPDATE estimate.import_job SET status = 'CONFIRMED' WHERE import_id = %s", (job["import_id"],))
+    return created

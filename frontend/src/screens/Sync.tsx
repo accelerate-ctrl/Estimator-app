@@ -33,7 +33,7 @@ export default function Sync() {
 
   return (
     <div>
-      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Reference Synchronisation" }]} />
+      <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Reference Synchronisation" }]} />
       <h1>Reference Synchronisation</h1>
       <ErrorNotice error={error ?? loadError} onDismiss={() => setError(null)} />
       <Notice text={notice} onDismiss={() => setNotice(null)} />

@@ -44,12 +44,11 @@ def test_export_refuses_a_stale_calculation(client, writer):
     assert client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()["status"] == "DONE"
 
 
-def test_approving_an_archived_estimate_is_refused(client, writer, approver):
+def test_an_archived_estimate_is_read_only(client, writer):
     est, rev = make_estimate(client)
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"})
-    client.post(f"/api/revisions/{rev}/submit", headers=TESTER)
     client.post(f"/api/estimates/{est}/archive", headers=TESTER)
-    r = client.post(f"/api/revisions/{rev}/approve", headers=approver)
+    r = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-038"})
     assert r.status_code == 409
     assert r.json()["detail"]["code"] == "ESTIMATE_ARCHIVED"
     assert client.get(f"/api/estimates/{est}", headers=TESTER).json()["status"] == "ARCHIVED"

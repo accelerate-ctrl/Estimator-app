@@ -831,9 +831,136 @@ grant probes G8/G9); 169 contract tests pass; all 22 acceptance tests pass; 22 o
 
 ---
 
+## Eight defects from first real use (2026-08-27, v1.3.2)
+
+Reported by the product owner against the deployed Development environment.
+Four of them needed a decision rather than a fix, and were put to them before
+anything was written; their answers are recorded with each item.
+
+### 1. A colleague who signed in could not create an estimate
+
+`estimates.WRITERS` demanded `ESTIMATOR`, `GSIM_STEWARD` or `ADMIN`. Roles are
+granted by an Administrator, so an account signing in for the first time held
+**none** — and could not create an estimate, while an Administrator could. That
+is backwards: the admin console is the exception, not the entitlement.
+
+Building estimates is now what signing in buys. The Identity-Aware Proxy has
+already established a @zennify.com account by the time a request arrives, and
+nothing further is asked of it: every estimate, line, calculation, import and
+export endpoint is gated on authentication alone. `ADMIN` is the one role that
+adds anything, and what it adds is the console. Two kinds of account, as asked.
+
+An estimate is still its owner's — an Administrator can see across them, nobody
+else can — and the admin console is still closed to every account without ADMIN,
+asserted endpoint by endpoint.
+
+### 2. "Administration" → "Admin Console"
+
+Relabelled in the bar, the account menu, the entry page and every breadcrumb.
+
+### 3. No way back
+
+Breadcrumbs named the parents but nothing undid the last move. `BackLink` is a
+history-aware control at the head of every breadcrumb bar; the workspace and the
+results screen carry the same control in their own bars, all under one testid.
+
+### 4. The Platform bridge read "PROTOTYPE" as its origin
+
+Not a leftover: `mapping.mapping_origin` records where a row came from, and
+`PROTOTYPE` genuinely means "seeded from the evidence gathered during
+discovery" — which is why those rows are PROPOSED and in front of a reviewer.
+Printing the enum label raw made the deployed application look like it was still
+wired to a prototype. The screen now says what the value means; the database
+keeps what it recorded, because provenance that can be edited is not provenance.
+
+### 5. Estimate lines auto-saved
+
+Every tier click, quantity change and assumption blur wrote to the database
+immediately. The panel is now a **working set**: adding from the catalogue,
+editing a line, adding a custom line and removing a line all change what is in
+front of you and nothing else, and Save commits the set in one transaction per
+line. Unsaved work is counted in the bar, marked on the row, and Discard puts it
+back. *Product owner's decision: a refresh discards the draft silently — no
+prompt, no restore.*
+
+The two places that read committed state say so rather than working around it:
+Export stays shut while anything is unsaved, and Proceed reads "Save & proceed"
+and commits first.
+
+Two things the working set exposed, found in QA rather than reported:
+
+- A draft is a whole line, so an adjustment made on it *before* it is ever saved
+  is part of what Save commits. The create endpoints take the line but not its
+  adjustment, so Save now follows the create with the adjustment on the line it
+  returned. Without this the reason and the hours were silently dropped.
+- The catalogue's Add button remembered its own clicks in local state and stayed
+  "Added" for good. With Discard that became a lie: the line was gone and the
+  button still refused. It now reads the panel as it stands — saved lines and
+  unsaved additions, minus anything staged for removal — so Discard puts it back
+  along with everything else.
+
+### 6. A Scope Definition Worksheet could not be imported usefully
+
+Three faults in one flow. The preview sat in a modal that could not scroll; the
+worksheet's own hours were refused unless a reason was retyped row by row; and
+the result was not treated as ordinary estimate lines.
+
+*Product owner's decision: import straight into editable estimate lines.* The
+modal is gone — with it the scrolling problem — and `POST /revisions/{id}/imports`
+now parses and commits in one step. A worksheet is the agreed output of
+requirements and scoping: it is the scope, not a proposal about it.
+
+Where its hours differ from the library's, the line arrives with the adjustment
+already made and **the worksheet itself as the reason** — file name and row
+number. The rule that an adjustment carries a reason is untouched; the
+application simply writes the one the file already gives instead of stopping to
+ask a person to retype it. Afterwards the line is ordinary: hours, tier and
+quantity all editable.
+
+### 7. Adjusting hours "assumed there were expected reasons"
+
+The reason field appeared only after a number was typed, and the rejection
+arrived from the server after pressing Apply — so the edit read as refused
+rather than incomplete.
+
+*Product owner's decision: keep the rule, remove the friction.* No schema change.
+The reason sits beside the number, Apply is disabled with a hint until it is
+filled, and the edit is never rejected mid-typing. `line_override_needs_reason`
+still stands in the schema of record, and the override-trend detection still has
+something to read.
+
+### 8. Quantity would not take a decimal
+
+`estimate_line.quantity` has been `numeric(10,2)` since the schema of record and
+the API took a `Decimal` all along. Three places above it insisted on whole
+numbers, and all three are fixed: the line's own quantity input and the custom
+line form (`min={1}`, no `step`), the catalogue's QTY box beside Add, and — found
+in QA, not reported — the worksheet parser, which clamped with
+`max(1.0, quantity)` and so turned a scoped 0.5 into 1 before anything else saw
+it. A blank quantity still means one; a stated fraction is now kept.
+
+Half a day of configuration and 2.5 integrations go in as themselves, wherever
+they are typed or imported.
+
+### Removed: the sign-off step
+
+Submit / Approve / Reject were gated on `ESTIMATE_APPROVER`, a role no account
+was ever granted, so the buttons did nothing. *Product owner's decision: remove
+it* — a sign-off nobody performs is worse than none, because the interface
+implies one happened. The three endpoints and the button are gone;
+`estimate_revision` keeps SUBMITTED/APPROVED/REJECTED in its CHECK (the schema of
+record does not change for this) and version 1 simply never writes them.
+
+**Gate:** `make db-gate` passes end to end on a fresh database (validation.sql
+clean, all seven grant probes fired); **173 contract tests pass**; **all 22
+acceptance tests pass**; all 22 measured interaction budgets are inside
+TRD-PRF-001. Version bumped to 1.3.2, so the release tag names this build.
+
+---
+
 ## Readiness statement (version 1)
 
-Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 169-test contract suite, the 22-test acceptance suite and the 22 measured interaction budgets:
+Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 173-test contract suite, the 22-test acceptance suite and the 22 measured interaction budgets:
 
 - **The GSIM contains only the 387 supplied Scope Items with their 13 supplied fields.** The seed is generated from the checksum-verified workbook by the reference loader; the composite key and identifiers are the workbook's; the 13/188/109/239 blanks are preserved as NULL and reported, never filled.
 - **No field value, capability relationship or offering relationship has been invented.** Reference data is the four checksum-verified Pillar files; every bridge, item link and classification seeded from the prototype's evidence is PROPOSED, and only human decisions through the review screens approve anything; offering membership derives solely from the catalogue's Offering-to-L2 mapping, with deviations only as reviewed exceptions carrying a rationale.

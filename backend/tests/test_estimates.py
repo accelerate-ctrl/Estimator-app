@@ -14,9 +14,12 @@ def test_create_estimate_creates_revision_1(client, writer):
     assert rev["capability_release_id"] == 1
 
 
-def test_create_estimate_requires_writer_role(client):
+def test_creating_an_estimate_needs_only_a_signed_in_zennify_account(client):
+    """The `writer` fixture is deliberately absent: this account has never been
+    granted anything. It still estimates, because that is what the application
+    is for. What it must not do is reach the admin console — asserted below."""
     r = client.post("/api/estimates", headers=TESTER, json={"estimate_name": "x"})
-    assert r.status_code == 403
+    assert r.status_code == 201
 
 
 def test_add_line_snapshots_and_freezes_attribution(client, conn, writer, approved):
@@ -89,20 +92,19 @@ def test_new_revision_supersedes_and_carries_snapshots(client, writer):
     assert r.json()["detail"]["code"] == "REVISION_IMMUTABLE"
 
 
-def test_submit_approve_flow_and_roles(client, conn, writer, approver):
+def test_there_is_no_sign_off_step(client, writer):
+    """Submit / Approve / Reject were gated on a role no account was granted, so
+    the buttons did nothing. An estimate belongs to the person who built it."""
     est, rev = make_estimate(client)
-    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"})
-    assert client.post(f"/api/revisions/{rev}/approve", headers=TESTER).status_code == 403  # owner is no approver
-    assert client.post(f"/api/revisions/{rev}/submit", headers=TESTER).json()["status"] == "SUBMITTED"
-    approved_body = client.post(f"/api/revisions/{rev}/approve", headers=approver).json()
-    assert approved_body["status"] == "APPROVED"
-    r = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-038"})
-    assert r.status_code == 409  # approved revision is immutable
+    for path in (f"/api/revisions/{rev}/submit", f"/api/revisions/{rev}/approve", f"/api/revisions/{rev}/reject"):
+        # the SPA fallback answers an unknown path, so a removed POST route is
+        # 404 (no such path) or 405 (the fallback is a GET) — never a success
+        assert client.post(path, headers=TESTER).status_code in (404, 405), f"{path} should no longer exist"
 
 
 def test_estimates_are_owner_scoped(client, conn, writer):
     est, _ = make_estimate(client)
-    grant(conn, "other@zennify.com", "ESTIMATOR")
+    grant(conn, "other@zennify.com")          # any signed-in Zennify account
     other = {"X-Dev-User": "other@zennify.com"}
     assert client.get(f"/api/estimates/{est}", headers=other).status_code == 403
     assert client.get("/api/estimates", headers=other).json()["estimates"] == []
@@ -133,3 +135,40 @@ def test_one_saved_line_is_one_training_row(client, conn, writer):
     assert row["resolved_hours"] == row["snap_level_2_hours"] * 3
     assert row["owner_hash"] != "tester@zennify.com" and len(row["owner_hash"]) == 64
     assert "client_name" not in row and "owner_user_id" not in row
+
+
+def test_signing_in_is_all_it_takes_to_estimate(client, conn):
+    """The defect this replaces: WRITERS demanded ESTIMATOR, GSIM_STEWARD or
+    ADMIN, and roles are granted by an Administrator — so a colleague who signed
+    in for the first time held nothing and could not create an estimate, while
+    an Administrator could. Building estimates is what the application is for."""
+    grant(conn, "newcomer@zennify.com")            # authenticated, no roles at all
+    who = {"X-Dev-User": "newcomer@zennify.com"}
+    assert client.get("/api/me", headers=who).json()["roles"] == []
+
+    est = client.post("/api/estimates", headers=who,
+                      json={"estimate_name": "First estimate", "client_name": "A client"})
+    assert est.status_code == 201
+    rev = est.json()["revisions"][0]["revision_id"]
+
+    assert client.post(f"/api/revisions/{rev}/lines", headers=who,
+                       json={"si_id": "SI-DC-037", "quantity": 2}).status_code == 201
+    assert client.post(f"/api/revisions/{rev}/calculate", headers=who).status_code == 200
+    assert client.get(f"/api/revisions/{rev}", headers=who).json()["lines"][0]["si_id"] == "SI-DC-037"
+
+
+def test_the_admin_console_is_still_closed_to_that_account(client, conn):
+    grant(conn, "newcomer2@zennify.com")
+    who = {"X-Dev-User": "newcomer2@zennify.com"}
+    for path in ("/api/admin/users", "/api/mapping/pending", "/api/candidates",
+                 "/api/admin/scope-items", "/api/audit", "/api/data-quality"):
+        assert client.get(path, headers=who).status_code == 403, f"{path} must stay closed"
+
+
+def test_a_quantity_may_be_fractional(client, writer):
+    _, rev = make_estimate(client)
+    line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER,
+                       json={"si_id": "SI-DC-037", "quantity": 1.5}).json()
+    assert float(line["quantity"]) == 1.5
+    patched = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"quantity": 0.25})
+    assert patched.status_code == 200 and float(patched.json()["quantity"]) == 0.25

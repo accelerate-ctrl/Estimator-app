@@ -25,7 +25,8 @@ export default function Results() {
   return (
     <div>
       <div className="workbar">
-        <button className="secondary" onClick={() => nav(`/estimates/${estimateId}`)}>← Edit scope</button>
+        <button className="secondary" data-testid="back" aria-label="Back to the scope"
+                onClick={() => nav(`/estimates/${estimateId}`)}>← Edit scope</button>
         <span className="name">Full estimate · revision {revision.revision_no}</span>
         <span className="client">{revision.lines.length} lines</span>
         <span className="spacer" />
@@ -173,11 +174,10 @@ export default function Results() {
   );
 }
 
-/** Validate, a new revision, and submit for approval: the revision's own
- * lifecycle. The prototype's build bar carries none of this — it belongs with
- * the finished estimate, where a reviewer is looking at what they are deciding
- * on (PLAN.md §9.5, "Removed": the Validate / Export / New revision / Submit
- * toolbar moves to where it belongs). */
+/** Validate and start a new revision: the revision's own lifecycle. There is no
+ * submit-for-approval step — an estimate belongs to the person who built it, and
+ * a sign-off nobody performs is worse than none because the interface implies one
+ * happened (product owner, v1.3.2). */
 function RevisionActions({ revisionId, estimateId, revision, onError, onNotice }: any) {
   const nav = useNavigate();
   const [warnings, setWarnings] = useState<any[] | null>(null);
@@ -190,7 +190,6 @@ function RevisionActions({ revisionId, estimateId, revision, onError, onNotice }
       return null;
     }
   };
-  const open = ["DRAFT", "CALCULATED"].includes(revision.status);
   return (
     <>
       <button className="secondary" data-testid="validate" onClick={() => run(async () => {
@@ -199,14 +198,6 @@ function RevisionActions({ revisionId, estimateId, revision, onError, onNotice }
       })}>
         Validate
       </button>
-      {open && (
-        <button className="secondary" data-testid="submit" onClick={() => run(async () => {
-          await api.post(`/api/revisions/${revisionId}/submit`);
-          onNotice("Revision submitted for approval.");
-        })}>
-          Submit
-        </button>
-      )}
       <button className="secondary" data-testid="new-revision" onClick={() => run(async () => {
         await api.post(`/api/estimates/${estimateId}/revisions`);
         nav(`/estimates/${estimateId}`);

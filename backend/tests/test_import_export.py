@@ -1,4 +1,12 @@
-"""SDW import (prototype parse semantics, preview, confirm) and Excel export."""
+"""SDW import and Excel export.
+
+A Scope Definition Worksheet is the agreed output of requirements and scoping,
+so it is the scope rather than a proposal about it: uploading it produces
+ordinary estimate lines in one step, editable like any other. Where its hours
+differ from the library's the line arrives adjusted, with the worksheet itself
+recorded as the reason — the rule that an adjustment carries a reason still
+holds, the application just writes the one the file already gives.
+"""
 import io
 
 import openpyxl
@@ -32,60 +40,103 @@ def _upload(client, rev):
     ).json()
 
 
-def test_import_parses_and_matches_like_the_prototype(client, writer):
+def test_a_worksheet_becomes_estimate_lines_in_one_step(client, writer):
     _, rev = make_estimate(client)
     job = _upload(client, rev)
     assert job["sheet_name"] == "Client Scope Definition"
-    assert job["status"] == "PARSED"
+    assert job["status"] == "CONFIRMED"                     # no preview to confirm
     assert (job["matched_count"], job["unmatched_count"]) == (3, 1)
+    assert job["lines_created"] == 4
+
     by_row = {r["row_no"]: r for r in job["rows"]}
     assert by_row[1]["match_method"] == "PLATFORM_AND_NAME" and by_row[1]["override_detected"] is False
     assert by_row[2]["match_method"] == "PLATFORM_AND_NAME" and by_row[2]["override_detected"] is True
-    assert by_row[2]["matched_si_id"] == "SI-DC-037"  # leading "new –" marker stripped before matching
+    assert by_row[2]["matched_si_id"] == "SI-DC-037"        # leading "new –" marker stripped before matching
     assert by_row[3]["match_method"] == "NAME_ONLY"
     assert by_row[4]["match_method"] == "NONE" and by_row[4]["matched_si_id"] is None
 
-
-def test_confirm_requires_a_reason_for_each_override(client, writer):
-    _, rev = make_estimate(client)
-    job = _upload(client, rev)
-    r = client.post(f"/api/imports/{job['import_id']}/confirm", headers=TESTER, json={"override_reasons": {}})
-    assert r.status_code == 422
-    assert r.json()["detail"]["code"] == "OVERRIDE_NEEDS_REASON"
-    assert r.json()["detail"]["rows"] == [2]
-    # nothing was written to the revision
-    assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"] == []
-
-
-def test_confirm_writes_matched_custom_and_override_lines(client, writer):
-    _, rev = make_estimate(client)
-    job = _upload(client, rev)
-    done = client.post(
-        f"/api/imports/{job['import_id']}/confirm", headers=TESTER,
-        json={"override_reasons": {"2": "from worksheet"}},
-    ).json()
-    assert done["status"] == "CONFIRMED" and done["lines_created"] == 4
     lines = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"]
     l1, l2, l3, l4 = lines
     assert l1["si_id"] == "SI-DC-037" and l1["quantity"] == 3 and l1["adjusted_hours"] is None
-    assert l2["adjusted_hours"] == 99 and l2["adjustment_reason"] == "from worksheet"
     assert l3["si_id"] == "SI-DC-037" and l3["selected_complexity"] == 1
     assert l4["line_kind"] == "CUSTOM" and l4["si_id"] is None
-    assert l4["snap_level_2_hours"] == 10  # per-unit base: 20 hours / qty 2
+    assert l4["snap_level_2_hours"] == 10                   # per-unit base: 20 hours / qty 2
     assert l4["story_name"] == "CUST-1"
     run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
     assert run["scope_hours"] == 48 + 99 + 8 + 20
-    # confirming twice does not duplicate
-    again = client.post(f"/api/imports/{job['import_id']}/confirm", headers=TESTER,
-                        json={"override_reasons": {"2": "x"}})
-    assert again.status_code == 409
 
 
-def test_reject_writes_nothing(client, writer):
+def test_the_worksheets_own_hours_are_never_refused(client, writer):
+    """Row 2 scopes 99 hours where the library says 16. That is the point of a
+    worksheet: it carries what requirements and scoping agreed. The import used
+    to stop and demand a typed reason for it, which blocked the whole file."""
     _, rev = make_estimate(client)
-    job = _upload(client, rev)
-    assert client.post(f"/api/imports/{job['import_id']}/reject", headers=TESTER).json()["status"] == "REJECTED"
-    assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"] == []
+    _upload(client, rev)
+    line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][1]
+    assert line["adjusted_hours"] == 99
+    assert "Scope Definition Worksheet" in line["adjustment_reason"]
+    assert "sdw.xlsx" in line["adjustment_reason"] and "row 2" in line["adjustment_reason"]
+
+
+def test_an_imported_line_is_an_ordinary_line(client, writer):
+    """Nothing about an imported line is special afterwards: its hours, tier and
+    quantity are editable exactly as a line added from the catalogue is."""
+    _, rev = make_estimate(client)
+    _upload(client, rev)
+    line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][1]
+
+    changed = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER,
+                           json={"adjusted_hours": 120, "adjustment_reason": "two legacy systems in scope"})
+    assert changed.status_code == 200
+    assert changed.json()["adjusted_hours"] == 120
+
+    # and it can be put back on the library's hours
+    cleared = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"clear_override": True})
+    assert cleared.status_code == 200 and cleared.json()["adjusted_hours"] is None
+
+
+def _one_row_sdw(quantity, hours) -> bytes:
+    """A worksheet with a single matched row, so a quantity can be varied without
+    disturbing the totals the other tests assert on."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Client Scope Definition"
+    ws.append(["Platform", "Scope Item", "Role", "Level", "Estimating Factor",
+               "Quantity", "Total Hours", "Assumptions", "Story Name"])
+    ws.append(["Data Cloud", DC_ITEM, "Consultant", 2, "", quantity, hours, "", ""])
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def test_a_worksheet_quantity_may_be_fractional(client, writer):
+    """Scoping does not always land on whole units — half a day of configuration,
+    2.5 integrations. estimate_line.quantity is numeric(10,2) and always was."""
+    _, rev = make_estimate(client)
+    client.post(
+        f"/api/revisions/{rev}/imports", headers=TESTER,
+        files={"file": ("sdw.xlsx", _one_row_sdw(0.5, 8),
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
+    assert float(line["quantity"]) == 0.5          # not rounded up to a whole unit
+    assert line["adjusted_hours"] is None          # 16 x 0.5 is exactly the worksheet's 8
+    assert client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()["scope_hours"] == 8
+
+    # and it stays fractional when edited afterwards
+    more = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"quantity": 2.5})
+    assert more.status_code == 200 and float(more.json()["quantity"]) == 2.5
+
+
+def test_a_blank_worksheet_quantity_still_means_one(client, writer):
+    _, rev = make_estimate(client)
+    client.post(
+        f"/api/revisions/{rev}/imports", headers=TESTER,
+        files={"file": ("sdw.xlsx", _one_row_sdw("", 16),
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
+    assert float(line["quantity"]) == 1
 
 
 def test_export_requires_a_run_then_produces_the_workbook(client, writer, approved):

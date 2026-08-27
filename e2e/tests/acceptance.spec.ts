@@ -63,6 +63,18 @@ test("AC-001: the loaded master shows 387 items with fields verbatim and blanks 
 
 test("AC-004: a Group row cannot be approved before its Platform bridge, and the rule is named", async ({ page }) => {
   await page.goto("/admin/capability");
+
+  // provenance is shown in the words a reviewer needs. PROTOTYPE is what the
+  // database recorded and what it keeps — it means "seeded from the evidence
+  // gathered during discovery", which is exactly why the row is PROPOSED — but
+  // printing the enum raw made the application read as still wired to a prototype
+  await page.getByTestId("tab-platform").click();
+  await page.getByTestId("platform-filter").fill("Data Cloud");
+  const bridge = page.locator('[data-testid^="plink-"]').first();
+  await expect(bridge).toContainText("Seeded from discovery evidence");
+  await expect(bridge).not.toContainText("PROTOTYPE");
+  await expect(bridge.locator(".origin")).toHaveAttribute("data-origin", "PROTOTYPE");
+
   await page.getByTestId("tab-group").click();
   await page.getByTestId("group-group-filter").fill("Identity Resolution");
   const lock = page.locator('[data-testid^="locked-"]').first();
@@ -198,6 +210,11 @@ test("AC-006 setup: an estimate calculates 48 hours from the snapshot", async ({
   await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
   await page.getByLabel("Quantity for SI-DC-037").fill("3");
   await page.getByTestId("add-SI-DC-037").click();
+  // nothing reaches the database until Save: the line is in the draft, and the
+  // panel says so before it says anything else
+  await expect(page.getByTestId("saved-hint")).toContainText("1 unsaved change");
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
   await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
   await page.getByTestId("calculate").click();
   await page.getByTestId("settings-proceed").click(); // the five deal settings, then the estimate
@@ -220,20 +237,29 @@ test("AC-006: the saved revision reopens identically after the master changes un
   await context.close();
 });
 
-test("AC-007: an override without a reason is refused", async ({ browser }) => {
+test("AC-007: adjusting the hours asks for the reason up front, and never refuses the edit", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
   await page.goto(estimateUrl);
   await page.getByTestId("line-1").locator(".line-head").click(); // prototype rows open on click
+
   await page.getByTestId("override-1").fill("99");
-  await page.getByTestId("apply-override-1").click();
-  await expect(page.getByTestId("error-notice")).toContainText(/override requires a reason/i);
+  // the rule still holds — but it is a disabled button and a hint beside the
+  // field, not a rejection discovered after the fact
+  await expect(page.getByTestId("apply-override-1")).toBeDisabled();
+  await expect(page.getByTestId("override-hint-1")).toContainText(/add a reason/i);
+
   await page.getByTestId("override-reason-1").fill("client capped the effort");
+  await expect(page.getByTestId("apply-override-1")).toBeEnabled();
   await page.getByTestId("apply-override-1").click();
   await expect(page.getByTestId("error-notice")).toHaveCount(0);
+  await expect(page.getByTestId("saved-hint")).toContainText("unsaved");
+
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
   await page.getByTestId("calculate").click();
   await page.getByTestId("settings-proceed").click();
-  await expect(page.getByTestId("scope-hours")).toHaveText("99"); // the override wins over tier x quantity
+  await expect(page.getByTestId("scope-hours")).toHaveText("99"); // the adjustment wins over tier x quantity
   await context.close();
 });
 
@@ -248,6 +274,11 @@ test("AC-008: an approved candidate under a bridged Group publishes as the next 
   await page.getByTestId("cf-h2").fill("4");
   await page.getByTestId("cf-h3").fill("8");
   await page.getByTestId("cf-add").click();
+  // a custom line is a draft like any other addition; promoting it to the
+  // shared library needs a line that exists, so it is saved first
+  await expect(page.getByTestId("saved-hint")).toContainText("unsaved");
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
   const acceptanceLine = page.locator(".cart-line", { hasText: "Identity Resolution Ruleset - Acceptance" });
   await acceptanceLine.locator(".line-head").click();
   await acceptanceLine.locator('[data-testid^="promote-"]').click();
@@ -282,6 +313,11 @@ test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, 
   await page.getByTestId("cf-h2").fill("2");
   await page.getByTestId("cf-h3").fill("3");
   await page.getByTestId("cf-add").click();
+  // a custom line is a draft like any other addition; promoting it to the
+  // shared library needs a line that exists, so it is saved first
+  await expect(page.getByTestId("saved-hint")).toContainText("unsaved");
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
   const territoryLine = page.locator(".cart-line", { hasText: "Brand New Territory Item" });
   await territoryLine.locator(".line-head").click();
   await territoryLine.locator('[data-testid^="promote-"]').click();
@@ -331,7 +367,7 @@ test("AC-012: the admin layer is the Administrator's, and closed to everyone els
   await expect(page.getByTestId("nav-admin")).toHaveCount(0);
   await page.getByTestId("account-menu").click();
   await expect(page.getByTestId("sign-out")).toBeVisible();          // the way out is always reachable
-  await expect(page.getByRole("menuitem", { name: "Administration" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Admin Console" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.mouse.click(5, 300);
 
@@ -390,9 +426,18 @@ test("AC-015: the navigation bar reaches every destination the account holds", a
   // the account menu holds who you are and the way out
   await page.getByTestId("account-menu").click();
   await expect(page.getByTestId("sign-out")).toBeVisible();
-  await page.getByRole("menuitem", { name: "Administration" }).click();
+  await page.getByRole("menuitem", { name: "Admin Console" }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByTestId("nav-admin")).toHaveAttribute("aria-current", "page");
+
+  // and every screen undoes the last move, which is what people mean by "back":
+  // two steps in, two steps out, without reaching for the browser
+  await page.getByTestId("admin-card-/admin/capability").click();
+  await expect(page).toHaveURL(/\/admin\/capability$/);
+  await page.getByTestId("back").click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByTestId("back").click();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("AC-016: an estimate can be saved and exported from the scope it is built on", async ({ browser }) => {
@@ -410,20 +455,45 @@ test("AC-016: an estimate can be saved and exported from the scope it is built o
   await expect(page.getByTestId("export-lines")).toBeDisabled();
   await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
   await page.getByTestId("add-SI-DC-037").click();
-  await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
-  await expect(page.getByTestId("export-lines")).toBeEnabled();
+  // a staged addition is numbered as a draft until Save gives it a line number
+  await expect(page.getByTestId("line-d1")).toContainText("SI-DC-037");
 
-  // Save commits what is still in the box and says so
+  // the line is a draft: it is in front of you, and it is not in the database.
+  // The export reads what is saved, so it stays shut until the draft is committed
+  await expect(page.getByTestId("saved-hint")).toContainText("1 unsaved change");
+  await expect(page.getByTestId("export-lines")).toBeDisabled();
+
+  // Discard puts the panel back, and writes nothing either way
+  await page.getByTestId("discard-changes").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  await expect(page.getByTestId("line-d1")).toHaveCount(0);
+
+  await page.getByTestId("add-SI-DC-037").click();
+
+  // a draft is a whole line, not a placeholder: an adjustment made on it before
+  // it is ever saved is part of what Save commits, not something to retype after
+  await page.getByTestId("line-d1").locator(".line-head").click();
+  await page.getByTestId("override-d1").fill("7");
+  await page.getByTestId("override-reason-d1").fill("one integration only, agreed on the call");
+  await page.getByTestId("apply-override-d1").click();
+
   await page.getByTestId("estimate-client").fill("A client typed but not tabbed away from");
   await page.getByTestId("save-estimate").click();
   await expect(page.getByTestId("notice")).toContainText("Saved");
-  await expect(page.getByTestId("saved-hint")).toContainText("saved");
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  await expect(page.getByTestId("export-lines")).toBeEnabled();
+
+  // and it survives the round trip through the database
+  await page.reload();
+  await page.getByTestId("line-1").locator(".line-head").click();
+  await expect(page.getByTestId("override-1")).toHaveValue("7");
+  await expect(page.getByTestId("override-reason-1")).toHaveValue("one integration only, agreed on the call");
   await page.goto("/");
   await expect(page.getByTestId("estimate-Save and export")).toContainText("A client typed but not tabbed away from");
   await context.close();
 });
 
-test("AC-013: every governed screen sits behind the one Administration entry point", async ({ page }) => {
+test("AC-013: every governed screen sits behind the one Admin Console entry point", async ({ page }) => {
   await page.goto("/");
   await enter(page);
   await page.getByTestId("nav-admin").click();
@@ -437,7 +507,7 @@ test("AC-013: every governed screen sits behind the one Administration entry poi
   await page.getByTestId("admin-card-/admin/capability").click();
   await expect(page.getByRole("heading", { name: "Capability Mapping Review" })).toBeVisible();
   // the navigation complaint: every screen says where it is and every step back is a link
-  await page.getByTestId("breadcrumbs").getByRole("link", { name: "Administration" }).click();
+  await page.getByTestId("breadcrumbs").getByRole("link", { name: "Admin Console" }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await page.getByTestId("breadcrumbs").getByRole("link", { name: "My estimates" }).click();
   await expect(page).toHaveURL(/\/$/);
@@ -677,6 +747,16 @@ test("AC-010: a new release reports the rename, stales affected bridges, and mov
 
   // the orphaned witness rows are back in the reviewer's queue as STALE
   await page.goto("/admin/capability");
+
+  // provenance follows the release: a row the synchronisation carried forward
+  // says exactly that, in the same plain words the seeded rows use
+  await page.getByTestId("tab-platform").click();
+  await page.getByTestId("platform-filter").fill("Data Cloud");
+  const carried = page.getByTestId("plink-Data Cloud-L3-SF-DATA-CLOUD");
+  await expect(carried).toContainText("Carried forward by a catalogue release");
+  await expect(carried).not.toContainText("SYNC");
+  await expect(carried.locator(".origin")).toHaveAttribute("data-origin", "SYNC");
+
   await page.getByTestId("tab-group").click();
   await page.getByTestId("group-group-filter").fill("Identity Resolution");
   await expect(page.locator(".badge.stale").first()).toBeVisible();
