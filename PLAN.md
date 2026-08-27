@@ -775,5 +775,14 @@ That assertion encoded the same defect, so one line of it now reads
 place. Nothing else in either file changed. Say the word if that is not wanted
 and it reverts in one commit.
 
-Priority 2 (approve the 637 narrowing rows) and priority 3 (the candidate
-proposer) are unchanged and still await a decision.
+**Priority 2 — approved (product owner, 2026-08-27).** The 637 narrowing rows
+are approved through `infra/scripts/approve_seeded_bridges.sh` at deployment;
+rehearsed on a fresh v1.4.0 database with the exact payload the script sends
+(R1/R2/R3 all zero, 61 + 191 + 637 + 27 rows approved, 360 items with a
+capability at 1.60 sub-capabilities each, 360 with an offering, 0 with a
+capability but no offering, 27 delivery/service — 387 accounted for, no gaps).
+It stamps 916 rows without anyone reading one, and it says so: 72 Groups remain
+awaiting a real review on the By Group screen.
+
+**Priority 3** (the candidate proposer for a brand-new Group) still awaits a
+decision.

@@ -1152,6 +1152,40 @@ changed. `db/check_validation.py`'s convergence metrics moved with it
 (375 → 360, 1518 → 1432, 1.75 → 1.60, 329 → 315, 46 → 45), each documented in
 place beside the reason.
 
+### The seeded linkage is approved (product owner, 2026-08-27)
+
+Priority 2 of PLAN.md §10.7 — approve the 637 item-level narrowing rows —
+**approved**. It is a steward action rather than a code change, run against the
+environment's database by `infra/scripts/approve_seeded_bridges.sh`, which
+approves all four layers in the order the triggers require and refuses to write
+anything if its three review queries find a defect.
+
+Rehearsed against a fresh v1.4.0 database with the exact payload the script
+sends to the gate job, before it is run anywhere real:
+
+| | |
+|---|---|
+| R1 narrowing rows outside their Group bridge | 0 |
+| R2 narrowing rows off the current release | 0 |
+| R3 items narrowed to nothing | 0 |
+| Platform bridges / Group bridges / narrowing rows / classifications approved | 61 / 191 / 637 / 27 |
+| Items with a capability | **360** |
+| Average sub-capabilities per item | **1.60** |
+| Items with an offering | **360** |
+| Items with a capability but no offering | **0** |
+| Delivery / service activities | **27** |
+| **Accounted for** | **360 + 27 = 387 of 387** |
+| Unexplained gaps (`dq.v_items_without_capability`) | **0** |
+
+`SI-AGF-011` — "Executive Readout" — carries zero capabilities and zero
+offerings afterwards, where before it carried nine and ten.
+
+The script says the honest thing about itself and it stays true: it stamps
+`reviewed_by` on 916 rows without a person reading one of them, and it reports
+**72 Groups still awaiting review**. Approving is not reviewing. The By Group
+screen is where that work is done, one Group at a time, and it is unaffected by
+this pass.
+
 **Gate:** `make db-gate` passes end to end on a fresh database; **183 contract
 tests pass**; **all 24 acceptance tests pass**; 22 of 22 interaction budgets
 inside TRD-PRF-001.
