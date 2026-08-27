@@ -1026,6 +1026,52 @@ remnant of the SDW preview modal in code, tests or styles; `schema.sql` and
 `main`; no OAuth client id or secret anywhere in the tree; `docs/openapi.json`
 matches the running application exactly.
 
+### The Platform bridge question, answered with the data
+
+The product owner pushed back on defect 4: if the row says PROTOTYPE, did the
+mapping take the prototype's answer instead of the database's? Checked rather
+than argued.
+
+**The content did come from the prototype's crosswalk.** `load_backend.py`
+inserts the 61 Platform rows straight from `DATA.xwalk`, and the row says so:
+`rationale = 'Prototype DATA.xwalk'`.
+
+**There is no other join to run, which is why there is no migration.** Nothing in
+the supplied reference data relates a GSIM Platform to a catalogue L3. Document
+01 §142 specifies this seed in those words — "61 proposed rows for 8 platforms,
+taken from the prototype's crosswalk and verified against real L3 identifiers" —
+and §146 gives the reason: the two are different vocabularies, and only 5 of the
+72 Groups have an exact name match among their platform's features. If a join
+existed, `mapping.platform_l3_link` would not need to be a table.
+
+**What the database does guarantee**, measured on a fresh seed:
+
+| | |
+|---|---|
+| Platform rows whose L3 is a real catalogue L3 (enforced by FK) | 61 of 61 |
+| `platform_l3_link` after seeding | 61 PROPOSED, 0 approved |
+| `group_l4_link` / `scope_item_feature_link` | 191 / 637, all PROPOSED |
+| `v_scope_item_capability` — what every filter reads | **0 rows** |
+
+Nothing prototype-derived reaches a filter, a trace or an estimate line until a
+person approves it. That is the whole point of the bridge being a table.
+
+**Where the last fix fell short.** Relabelling the enum was right, but the word
+had been doing work: it was the only thing on screen suggesting these rows were
+unreviewed, so reading it as "this came from the prototype" was correct. What the
+screen never answered was the question actually being asked — *has anyone
+approved this?* The Platform tab now carries a **Reviewed** column (the approver
+and the date, or "not yet reviewed") and a line above the table reading "N of 61
+reviewed and approved. An unapproved row feeds no filter and no estimate — the
+database refuses it." AC-004 asserts both at the point in the run where nothing
+is approved yet.
+
+The open item this exposes is operational, not structural: if Development still
+holds 61 PROPOSED rows, its Capability and Offering rails are empty by design.
+`infra/scripts/approve_seeded_bridges.sh` is the bulk pass, and it says plainly
+that approving is not reviewing — the By Group screen is where a person reads
+one Group at a time.
+
 **Gate:** `make db-gate` passes end to end on a fresh database (validation.sql
 clean, all seven grant probes fired); **177 contract tests pass**; **all 23
 acceptance tests pass**; all 22 measured interaction budgets are inside

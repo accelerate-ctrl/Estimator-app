@@ -74,6 +74,10 @@ test("AC-004: a Group row cannot be approved before its Platform bridge, and the
   await expect(bridge).toContainText("Seeded from discovery evidence");
   await expect(bridge).not.toContainText("PROTOTYPE");
   await expect(bridge.locator(".origin")).toHaveAttribute("data-origin", "PROTOTYPE");
+  // where a row came from and whether anyone has checked it are two different
+  // questions, and the screen answers both: nothing is approved at this point
+  await expect(bridge).toContainText("not yet reviewed");
+  await expect(page.getByTestId("platform-review-progress")).toContainText("0 of ");
 
   await page.getByTestId("tab-group").click();
   await page.getByTestId("group-group-filter").fill("Identity Resolution");
