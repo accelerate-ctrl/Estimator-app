@@ -21,10 +21,11 @@ function psql(sql: string): string {
 
 /** The application opens through its own front door: the proxy has already
  * authenticated, and the landing names the account before the workspace. */
+/** There is no door any more: being signed in is being in. This waits for the
+ * application shell rather than clicking through a "continue" step, and fails
+ * loudly if the sign-in page is showing when it should not be. */
 async function enter(page: Page) {
-  const door = page.getByTestId("enter-app");
-  await door.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
-  if (await door.count()) await door.click();
+  await expect(page.getByTestId("sign-in")).toHaveCount(0, { timeout: 15_000 });
 }
 
 async function openTrace(page: Page, siId: string) {
@@ -558,7 +559,9 @@ test("AC-021: the home list shows five and offers the rest, an accident is delet
   // landing, not inside a shell you are no longer signed in to
   await page.getByTestId("account-menu").click();
   await page.getByTestId("sign-out").click();
-  await expect(page.getByTestId("enter-app")).toBeVisible();
+  // the front door, and the only thing on it is the way back in
+  await expect(page.getByTestId("sign-in")).toBeVisible();
+  await expect(page.getByTestId("sign-in")).toContainText("Sign in with Google");
   await context.close();
 });
 

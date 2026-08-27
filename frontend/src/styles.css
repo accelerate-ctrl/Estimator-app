@@ -626,21 +626,7 @@ button.dashed:hover { background: var(--light-teal); }
 .phasestrip .wk { font-variant-numeric: tabular-nums; font-size: 10px; }
 td.reserved { color: var(--faint); font-size: 11.5px; font-style: italic; }
 
-/* the signed-in front door: who the proxy recognised, before the workspace */
-.landing .account {
-  display: flex; align-items: center; gap: 12px; border: 1px solid var(--line);
-  border-radius: var(--r-control); padding: 10px 12px; margin-bottom: 16px; background: var(--app-bg);
-}
-.landing .account .avatar {
-  width: 34px; height: 34px; border-radius: 50%; background: var(--deep-teal); color: #fff;
-  display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; flex-shrink: 0;
-}
-.landing .account .who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.landing .account .who b { font-size: 13.5px; font-weight: 500; }
-.landing .account .addr {
-  font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted);
-  overflow: hidden; text-overflow: ellipsis;
-}
+/* the front door is the signed-out page, and its one action carries the weight */
 .landing .google-btn.primary-btn { background: var(--deep-teal); color: #fff; border-color: var(--deep-teal); }
 .landing .google-btn.primary-btn:hover { background: var(--ink); border-color: var(--ink); }
 

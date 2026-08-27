@@ -1192,6 +1192,55 @@ inside TRD-PRF-001.
 
 ---
 
+## The front door (2026-08-27, v1.4.1)
+
+Reported against Development: signing out did not land on the landing page, and
+the landing should show *Sign in with Google* first, with Google's account
+chooser as the next step — "currently that sequence is breaking".
+
+### One cause, both symptoms
+
+The Identity-Aware Proxy authenticates before a single request reaches this
+application, so `/api/me` succeeds on the very first load and `me` is always
+set. Two consequences followed, and neither was visible from the code alone:
+
+1. **The "Sign in with Google" card was unreachable in production.** It rendered
+   only when `authError || !me`, which behind the proxy never happens. What you
+   always saw was the other card — "Signed in — Continue to the Estimator".
+2. **Sign-out could not work.** `CLEAR_LOGIN_COOKIE` drops the proxy's cookie,
+   but the Google session in the browser is untouched, so the redirect back to
+   `/` re-authenticated silently. You did return to the landing; it simply had
+   the proxy's answer already filled in, so it read as "sign-out does nothing".
+
+### What it is now
+
+The landing **is** the signed-out page and carries one action. Being signed in
+means being in — the "Continue to the Estimator" step is gone entirely, which
+also removes a click nobody asked for.
+
+- `signOut()` writes a mark into this tab's `sessionStorage` **before** the
+  redirect, where the proxy cannot overwrite it. It survives the round trip, and
+  while it stands the application shows the front door whatever the proxy says.
+  That is what makes sign-out land somewhere.
+- The one button hands you to Google's account chooser
+  (`accounts.google.com/AccountChooser`) with a `continue` back here, so you pick
+  the Zennify address yourself. Choosing it clears the mark.
+- On localhost there is no proxy and no Google, so the same button asks the
+  application again and the development identity stub still works — the e2e
+  suite drives the same page.
+
+### What is verified, and what is not
+
+Verified locally and by the acceptance suite: the landing shows *Sign in with
+Google*, sign-out returns to it, and no screen is reachable behind it.
+
+**Not verifiable here:** the hop to Google's account chooser and back through the
+proxy. There is no Identity-Aware Proxy in front of a local build and no Google
+in the loop, so that step can only be confirmed in a deployed environment. It is
+called out rather than assumed.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:

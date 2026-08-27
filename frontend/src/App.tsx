@@ -94,29 +94,57 @@ export function areasFor(me: Me) {
 export const LIBRARY_ROLES = ["ADMIN"];
 export const canUseLibrary = (me: Me) => LIBRARY_ROLES.some((r) => me.roles.includes(r));
 
-const ENTERED = "estimator-entered";
-const SIGN_OUT = "/?gcp-iap-mode=CLEAR_LOGIN_COOKIE";
+/* The sign-in sequence, and why it is written this way.
+ *
+ * The Identity-Aware Proxy authenticates before a single request reaches this
+ * application, so `/api/me` succeeds on the very first load and the account is
+ * already known. That has one consequence worth stating plainly: signing out
+ * cannot be left to the proxy alone. `CLEAR_LOGIN_COOKIE` drops the proxy's
+ * cookie, but the Google session in the browser is untouched, so the redirect
+ * straight back to "/" re-authenticates silently and you are inside again
+ * without ever being asked who you are. That is what "sign out does nothing"
+ * was: not a failure to return to the landing page, but a return to it with the
+ * proxy's answer already filled in.
+ *
+ * So the sign-out is remembered here, in the one place the proxy cannot
+ * overwrite: a mark in this tab's sessionStorage, set before the redirect and
+ * surviving it. While it stands, this application shows the front door whatever
+ * the proxy says — and the only thing on that door is "Sign in with Google",
+ * which hands you to Google's account chooser so you pick the Zennify address
+ * yourself. Choosing it is what clears the mark. */
+const SIGNED_OUT = "estimator-signed-out";
+const IAP_SIGN_OUT = "/?gcp-iap-mode=CLEAR_LOGIN_COOKIE";
 
-/** Signing out has to land you back at the front door, not at a shell you are
- * no longer signed in to. The Identity-Aware Proxy clears its own cookie; what
- * it cannot know is that this tab already walked through the door, so the door
- * is closed here first. The development identity stub goes with it, so signing
- * out means the same thing locally as it does behind the proxy. */
 export function signOut() {
   try {
-    window.sessionStorage.removeItem(ENTERED);
+    window.sessionStorage.setItem(SIGNED_OUT, "1");
   } catch {
-    /* a private window had nothing to clear */
+    /* a private window cannot remember; the proxy still clears its cookie */
   }
-  setDevUser(null);
-  window.location.assign(SIGN_OUT);
+  setDevUser(null);                       // locally, sign-out means the same thing
+  window.location.assign(IAP_SIGN_OUT);
+}
+
+/** Google's own account chooser, returning here once an address is picked. The
+ * proxy accepts whichever account comes back, and refuses it at the door if it
+ * is not a Zennify one. */
+export function signIn() {
+  try {
+    window.sessionStorage.removeItem(SIGNED_OUT);
+  } catch {
+    /* nothing was remembered; carry on to the chooser */
+  }
+  window.location.assign(
+    "https://accounts.google.com/AccountChooser?continue=" +
+      encodeURIComponent(window.location.origin + "/"),
+  );
 }
 
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
-  const [entered, setEntered] = useState<boolean>(() => {
+  const [signedOut] = useState<boolean>(() => {
     try {
-      return window.sessionStorage.getItem(ENTERED) === "1";
+      return window.sessionStorage.getItem(SIGNED_OUT) === "1";
     } catch {
       return false;
     }
@@ -143,30 +171,12 @@ export default function App() {
   }, []);
 
   if (loading) return <div className="landing loading">Loading…</div>;
-  // Identity-Aware Proxy authenticates before any request reaches the app, so
-  // an authenticated user never sees this: the landing appears only when the
-  // proxy identity is missing or refused.
-  if (authError || !me) return <Landing error={authError} onRetry={load} />;
-  // the proxy has authenticated; the workspace still opens through its own
-  // front door, so who you are signed in as is never a mystery. A deep link
-  // (a shared estimate, a review queue) goes straight through — the door is
-  // the front of the application, not a toll on every URL.
-  if (!entered && window.location.pathname === "/")
-    return (
-      <Landing
-        error={null}
-        onRetry={load}
-        me={me}
-        onEnter={() => {
-          try {
-            window.sessionStorage.setItem(ENTERED, "1");
-          } catch {
-            /* a private window simply asks again next time */
-          }
-          setEntered(true);
-        }}
-      />
-    );
+  // The front door is the signed-out page and nothing else. You see it when the
+  // proxy has no identity for you, when it refuses the one you have, or when you
+  // signed out — and in that last case whatever the proxy says, because it will
+  // say you are signed in. Otherwise you are signed in, so you are in: there is
+  // no "continue" step between being known and being able to work.
+  if (authError || !me || signedOut) return <Landing error={authError} onRetry={load} />;
 
   return (
     <div>
@@ -307,7 +317,7 @@ function Topbar({ me, release }: { me: Me; release: any }) {
             {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Admin Console</Link>}
             <a
               className="out"
-              href={SIGN_OUT}
+              href={IAP_SIGN_OUT}
               role="menuitem"
               data-testid="sign-out"
               onClick={(e) => { e.preventDefault(); signOut(); }}
@@ -372,16 +382,10 @@ function GoogleMark({ size = 19 }: { size?: number }) {
  * the right. The Identity-Aware Proxy performs the actual sign-in before the
  * application loads, so this appears only when that identity is missing or
  * refused — the button simply retries. */
-function Landing({ error, onRetry, me, onEnter }: {
-  error: ApiError | null;
-  onRetry: () => void;
-  me?: Me;
-  onEnter?: () => void;
-}) {
+function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => void }) {
   const denied = error && error.status === 403;
   const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
   const [stub, setStub] = useState(devUser() ?? "");
-  const initial = (me?.display_name || me?.email || "Z").trim().charAt(0).toUpperCase();
   return (
     <div className="landing">
       <div className="pitch">
@@ -393,7 +397,7 @@ function Landing({ error, onRetry, me, onEnter }: {
           <span className="est">ESTIMATOR</span>
         </div>
         <div className="middle">
-          <div className="eyebrow">INTERNAL TOOL · SCOPE &amp; ESTIMATION</div>
+          <div className="eyebrow">INTERNAL TOOL &middot; SCOPE &amp; ESTIMATION</div>
           <h1>
             Scope it once,<br />
             estimate it <em>the same way every time.</em>
@@ -418,39 +422,6 @@ function Landing({ error, onRetry, me, onEnter }: {
       <div className="gate">
         <div className="col">
           <div className="card-l">
-            {me && onEnter ? (
-              <div data-testid="signed-in">
-                <h2>Signed in</h2>
-                <p className="sub">Estimates you build are stored under your address and are private to you.</p>
-                <div className="account">
-                  <span className="avatar">{initial}</span>
-                  <span className="who">
-                    <b>{me.display_name || me.email.split("@")[0]}</b>
-                    <span className="addr">{me.email}</span>
-                  </span>
-                  <GoogleMark size={16} />
-                </div>
-                <p>
-                  <button className="google-btn primary-btn" onClick={onEnter} data-testid="enter-app">
-                    Continue to the Estimator
-                  </button>
-                </p>
-                <p className="restricted">
-                  {me.roles.length
-                    ? <>Your roles: <b>{me.roles.map((r) => r.replaceAll("_", " ").toLowerCase()).join(", ")}</b>.</>
-                    : <>Signing in is all you need to build estimates. The admin console is the one thing
-                        an Administrator has to grant.</>}
-                </p>
-                <p className="restricted">
-                  Not you?{" "}
-                  <a href={SIGN_OUT} data-testid="sign-out-landing"
-                     onClick={(e) => { e.preventDefault(); signOut(); }}>
-                    Sign out of the workspace
-                  </a>.
-                </p>
-              </div>
-            ) : (
-            <>
             <h2>Sign in</h2>
             <p className="sub">Use your Zennify Google account. Estimates are stored under your address.</p>
             {denied ? (
@@ -469,7 +440,11 @@ function Landing({ error, onRetry, me, onEnter }: {
                 </p>
               </div>
             ) : null}
-            <button className="google-btn" onClick={onRetry}>
+            {/* One button, and the next thing you see is Google asking which
+                address you are. Locally there is no Google and no proxy, so the
+                same button simply asks the application again. */}
+            <button className="google-btn primary-btn" data-testid="sign-in"
+                    onClick={() => (isLocal ? onRetry() : signIn())}>
               <GoogleMark />
               Sign in with Google
             </button>
@@ -479,11 +454,10 @@ function Landing({ error, onRetry, me, onEnter }: {
               <span className="rule" />
             </div>
             <p className="restricted">
-              Access is limited to <b>@zennify.com</b> accounts.
+              Access is limited to <b>@zennify.com</b> accounts. Signing in is all you need to build
+              estimates; the Admin Console is the one thing an Administrator has to grant.
             </p>
-            </>
-            )}
-            {isLocal && !me && (
+            {isLocal && (
               <div className="stub">
                 <span className="muted small">Local development identity (the same header contract as the proxy):</span>
                 <input
@@ -495,6 +469,7 @@ function Landing({ error, onRetry, me, onEnter }: {
                 <button
                   className="secondary"
                   onClick={() => {
+                    try { window.sessionStorage.removeItem(SIGNED_OUT); } catch { /* nothing to clear */ }
                     setDevUser(stub || null);
                     onRetry();
                   }}
