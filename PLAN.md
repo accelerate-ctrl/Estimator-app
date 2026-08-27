@@ -622,3 +622,109 @@ Two additions, neither of which changes `handoff/database/schema.sql`:
 
 Neither is built. CLAUDE.md requires a schema proposal to wait for approval, and
 `0007` is a schema change.
+
+### 10.6 Accuracy audit before approving anything (2026-08-27)
+
+**Asked by the product owner:** before approving a schema change, check the
+accuracy across all Scope Items and confirm every GSIM entry is tied to a
+capability and a sub-capability — because those two are what a person filters on
+while building an estimate, and because the reason for tying the GSIM to the
+catalogue at all is traceability and a correct mapping to the Productised
+Offerings.
+
+Run on a freshly seeded database with the linkage approved inside a rolled-back
+transaction, so nothing was written.
+
+#### Coverage — 375 of 387, and the 12 are a decision on the record
+
+| | |
+|---|---|
+| Published Scope Items | 387 |
+| Reaching an L1 **and** an L2 | **375 (96.9%)** |
+| Reaching at least one Productised Offering | **375 (96.9%)** |
+| Reaching neither | 12 — Change Management (11) and Data Migration (1) |
+
+The 12 are exactly the two GSIM Platforms with no L3 counterpart in catalogue
+v7.1, each already carrying a recorded `NO_CAPABILITY_LINK` (document 01 §142,
+§8.4). They are not a gap in the mapping; they are the mapping saying so.
+
+#### Precision — the filters are usable
+
+| Measure | Group inherited | Item narrowed |
+|---|---|---|
+| Sub-capabilities per item — median / mean / p90 | 3 / 3.2 / 9 | **2 / 1.75 / 3** |
+| L1 capabilities per item — median / max | 2 / 6 | — |
+| Items returned by one sub-capability filter — median / p90 / max | — | **4 / 16 / 41** |
+| Items returned by one L1 filter — median / max | — | 9 / 46 |
+
+98 sub-capabilities and 41 L1 capabilities return anything at all; the 387 items
+do not cover the whole 851-row catalogue and were never going to. **Approving the
+637 item-level narrowing rows matters**: it takes the average item from 3.2
+sub-capabilities to 1.75, and 360 of the 375 items are narrowed by it.
+
+#### Structural accuracy — clean
+
+| Check | Defects |
+|---|---|
+| An item's L3 not bridged to its Platform | **0** |
+| A narrowing row outside its own Group's bridge | **0** |
+| An item narrowed to nothing | **0** |
+| A non-Active sub-capability attributed | **0** |
+
+#### One real defect: 15 service activities are tied to capabilities they do not have
+
+The discovery evidence marked 27 items as delivery or service activities and the
+database records `NO_CAPABILITY_LINK` for each. Twelve of them genuinely have
+none. **The other fifteen inherit capabilities anyway**, because they sit inside
+a Group whose bridge is broad. Seven carry **nine sub-capabilities across five or
+six L1 capabilities**:
+
+> Agentforce — Deployment · Discovery & Ideation Workshops · Executive Readout ·
+> Readiness & Prerequisites · Solution Design
+> Marketing Cloud — API Consulting · Manual Imports – Training
+
+and eight more with one to three each (Initial Discovery & Design, Personalization
+Training, Use Case Ideation, Training, MCE Migration Assessment & Transition Plan,
+C4E / Reuse Operating Model, License & Edition Assessment, Implementation
+Blueprint & Use Case Prioritisation).
+
+Between them they produce **86 Productised Offering rows, 8.2 offerings each** —
+pollution in exactly the mapping this exercise exists to get right. Filter the
+catalogue by a sub-capability while building an estimate and "Executive Readout"
+comes back beside the capabilities it was written to deliver.
+
+The database already knows. `mapping.scope_item_classification` says
+`NO_CAPABILITY_LINK` for all fifteen, and `dq.v_items_without_capability`
+excludes classified items because they are explained rather than missing. But
+`mapping.v_scope_item_capability` never reads the classification: it was authored
+as a statement about a gap, not as a rule that suppresses.
+
+**Cost of fixing it:** items carrying a capability 375 → 360, capability rows
+667 → 575. Nothing that should be traceable stops being traceable; fifteen
+service activities stop claiming capabilities they do not deliver, and 86
+spurious offering rows disappear.
+
+### 10.7 Revised proposal — the order has changed
+
+The audit moves the candidate proposer down the list. It is not the accuracy
+problem; this is.
+
+**Priority 1 — migration `0007`: the classification suppresses.**
+`CREATE OR REPLACE VIEW mapping.v_scope_item_capability` so an item with an
+APPROVED `CAPABILITY` classification is excluded from the capability view, and
+therefore from `v_scope_item_offering`, `filter_by_capability` and
+`filter_by_offering`. `v_scope_item_trace` keeps showing the classification and
+its rationale, so the item still explains itself. Deterministic, no ranking, no
+judgement — it makes the database honour a decision it already holds. Replacing a
+schema.sql view in a migration is the established pattern here: `0003` and `0004`
+already do it for `v_scope_item_offering` and `v_scope_item_feature`.
+
+**Priority 2 — approve the 637 item-level narrowing rows.** Not a schema change;
+a steward action. It is what takes the average item from 3.2 sub-capabilities to
+1.75 and makes the filter sharp.
+
+**Priority 3 — the candidate proposer of §10.5.** Still worth building, still
+evidence and never an approval, but it addresses a *new-Group* gap rather than an
+accuracy defect in the 387 items that exist.
+
+Nothing in 10.7 is built. All three await the product owner's decision.
