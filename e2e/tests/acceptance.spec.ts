@@ -479,7 +479,7 @@ test("AC-017: the linkage is reviewed a Group at a time, and approving is not re
   // The screen opens on the Group worklist: every Group, none of them looked at,
   // in spite of the fixture having approved every seeded row. The denominator is
   // whatever the Groups number by now — earlier criteria publish new ones.
-  await expect(page.getByTestId("group-review-progress")).toContainText(/\b0 of \d+ Groups reviewed/);
+  await expect(page.getByTestId("group-review-progress")).toContainText(/\b0 of \d+ Groups.* reviewed/);
 
   await page.getByTestId("gr-platform-filter").fill("Data Cloud");
   await page.getByTestId("gr-open-Identity Resolution").click();
@@ -496,7 +496,7 @@ test("AC-017: the linkage is reviewed a Group at a time, and approving is not re
   await expect(page.getByTestId("error-notice")).toContainText(/what you corrected/i);
 
   await page.getByTestId("gr-confirm").click();
-  await expect(page.getByTestId("group-review-progress")).toContainText(/\b1 of \d+ Groups reviewed/);
+  await expect(page.getByTestId("group-review-progress")).toContainText(/\b1 of \d+ Groups under Data Cloud reviewed/);
   await page.getByTestId("gr-filter-reviewed").click();
   await expect(page.getByTestId("gr-row-Identity Resolution")).toContainText("e2e-admin@zennify.com");
 });

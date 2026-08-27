@@ -208,6 +208,8 @@ function GroupReviewTab({ act, reloadKey }: any) {
     () => api.get(`/api/mapping/groups${platform ? `?platform=${encodeURIComponent(platform)}` : ""}`),
     [platform, reloadKey, localKey],
   );
+  // the progress figure follows the filter, so it has to say when it is filtered
+  const scope = platform.trim() ? ` under ${platform.trim()}` : "";
   const groups = (data?.groups ?? []).filter((g: any) =>
     filter === "all" ? true : filter === "awaiting" ? !g.reviewed_at : !!g.reviewed_at,
   );
@@ -220,8 +222,8 @@ function GroupReviewTab({ act, reloadKey }: any) {
         </div>
         <div className="label">
           {data
-            ? <><b>{data.total - data.awaiting_review}</b> of <b>{data.total}</b> Groups reviewed for this catalogue release
-              {data.awaiting_review === 0 && <span className="done"> · every Group has been looked at</span>}</>
+            ? <><b>{data.total - data.awaiting_review}</b> of <b>{data.total}</b> Groups{scope} reviewed for this catalogue release
+              {data.awaiting_review === 0 && <span className="done"> · every Group{scope} has been looked at</span>}</>
             : "…"}
         </div>
       </div>
