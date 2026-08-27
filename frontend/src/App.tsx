@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, api, devUser, setDevUser } from "./api";
 import Admin from "./screens/Admin";
 import AdminHome from "./screens/AdminHome";
@@ -17,34 +17,39 @@ import Workspace from "./screens/Workspace";
 export type Me = { user_id: string; email: string; display_name: string | null; roles: string[] };
 
 /** The admin layer. Everything governed lives behind one entry point and one
- * rule: you reach a screen only if you hold a role for it, and an Administrator
- * holds them all. This list is the single source of truth — the Administration
- * link in the bar, the cards on /admin, and the route guards all read it, so a
- * screen can never be reachable without being listed here with its roles. */
+ * rule: **you are an Administrator, or you are not in it**. The finer role
+ * codes still exist in the database and are recorded on accounts — they are the
+ * vocabulary for delegating parts of this layer in version 2 — but today only
+ * ADMIN opens anything here, which is what the API enforces too
+ * (backend/app/identity.py, GOVERNED).
+ *
+ * This list is the single source of truth: the Administration link in the bar,
+ * the cards on /admin and the route guards all read it, so a screen can never
+ * be reachable without being listed here. */
 export const ADMIN_AREAS: Array<{ to: string; label: string; blurb: string; roles: string[] }> = [
   {
     to: "/admin/gsim",
     label: "Scope Item Administration",
     blurb: "Add a Scope Item to the shared library, and review and publish the candidates others proposed.",
-    roles: ["GSIM_STEWARD", "ADMIN"],
+    roles: ["ADMIN"],
   },
   {
     to: "/admin/capability",
     label: "Capability Mapping Review",
     blurb: "Approve the Platform→L3 bridges, the Group→L4 bridges and each item's own narrowing.",
-    roles: ["CAPABILITY_MAPPING_REVIEWER", "GSIM_STEWARD", "ADMIN"],
+    roles: ["ADMIN"],
   },
   {
     to: "/admin/offering",
     label: "Offering Mapping Review",
     blurb: "Approve the commercial exceptions and classifications that deviate from the catalogue.",
-    roles: ["OFFERING_MAPPING_REVIEWER", "ADMIN"],
+    roles: ["ADMIN"],
   },
   {
     to: "/data-quality",
     label: "Data Quality",
     blurb: "The gaps the database can see: items without a capability, without an offering, blanks in the source.",
-    roles: ["GSIM_STEWARD", "ADMIN"],
+    roles: ["ADMIN"],
   },
   {
     to: "/sync",
@@ -56,7 +61,7 @@ export const ADMIN_AREAS: Array<{ to: string; label: string; blurb: string; role
     to: "/audit",
     label: "Audit",
     blurb: "Every governed action, who took it and when.",
-    roles: ["AUDITOR", "ADMIN"],
+    roles: ["ADMIN"],
   },
   {
     to: "/admin/access",
@@ -71,8 +76,8 @@ export function areasFor(me: Me) {
 }
 
 /** Adding a Scope Item to the shared library is the admin layer's, not an
- * estimator's — the same rule the API enforces (candidates.LIBRARIANS). */
-export const LIBRARY_ROLES = ["GSIM_STEWARD", "ADMIN"];
+ * estimator's — the same rule the API enforces (identity.GOVERNED). */
+export const LIBRARY_ROLES = ["ADMIN"];
 export const canUseLibrary = (me: Me) => LIBRARY_ROLES.some((r) => me.roles.includes(r));
 
 const ENTERED = "estimator-entered";
@@ -174,39 +179,124 @@ function Guard({ me, to, children }: { me: Me; to: string; children: React.React
         <div className="eyebrow">ADMINISTRATION</div>
         <h1>{area.label} is not open to your account</h1>
         <p>
-          This screen needs {area.roles.map((r) => r.replaceAll("_", " ").toLowerCase()).join(" or ")}. Your account
-          holds {me.roles.length ? me.roles.map((r) => r.replaceAll("_", " ").toLowerCase()).join(", ") : "no roles"}.
+          The whole administration layer is the <b>Administrator</b>'s. Your account holds{" "}
+          {me.roles.length
+            ? <b>{me.roles.map((r) => r.replaceAll("_", " ").toLowerCase()).join(", ")}</b>
+            : <b>no roles</b>}
+          , which does not include it.
         </p>
-        <p className="muted small">An Administrator grants roles under Access administration.</p>
+        <p className="muted small">
+          An Administrator grants the role under Access administration; the first one is granted at deployment.
+        </p>
         <Link className="primary-btn" to="/">← Back to my estimates</Link>
       </div>
     </div>
   );
 }
 
-/** The prototype's slim dark bar: the wordmark, the release in force, who you
- * are, the way out, and — for an account that holds a governed role — the one
- * entry point to the admin layer. Nothing governed appears here for anyone else. */
+/** The navigation bar.
+ *
+ * One bar, always in the same place, carrying every destination the account can
+ * reach: the wordmark goes home, the links name where they go and light up
+ * where you are, and the account menu holds who you are and the way out. An
+ * account that is not an Administrator sees no Administration link, because
+ * there is nothing behind it for them.
+ */
 function Topbar({ me, release }: { me: Me; release: any }) {
   const nav = useNavigate();
-  const areas = areasFor(me);
+  const { pathname } = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const admin = areasFor(me).length > 0;
+
+  const links: Array<{ to: string; label: string; match: (p: string) => boolean }> = [
+    { to: "/", label: "My estimates", match: (p) => p === "/" || p.startsWith("/estimates") },
+    { to: "/catalogue", label: "Scope catalogue", match: (p) => p.startsWith("/catalogue") },
+  ];
+  if (admin) links.push({ to: "/admin", label: "Administration", match: (p) => p.startsWith("/admin") || ["/data-quality", "/sync", "/audit"].includes(p) });
+
+  // a click anywhere else closes the account menu
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = () => setMenuOpen(false);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [menuOpen]);
+
   return (
-    <div className="topbar">
+    <nav className="topbar" aria-label="Primary">
       <button className="brand" onClick={() => nav("/")} aria-label="Zennify Estimator — home">
         <img src="/brand/zennify-wordmark-light.png" alt="Zennify" />
       </button>
       <span className="divider" />
       <span className="wordmark-sm">ESTIMATOR</span>
+
+      <div className="navlinks">
+        {links.map((l) => (
+          <Link
+            key={l.to}
+            to={l.to}
+            className={l.match(pathname) ? "navlink active" : "navlink"}
+            aria-current={l.match(pathname) ? "page" : undefined}
+            data-testid={`nav-${l.to === "/" ? "estimates" : l.to.replace(/\//g, "")}`}
+          >
+            {l.label}
+          </Link>
+        ))}
+      </div>
+
       <span className="spacer" />
       <span className="release" data-testid="release-badge">Catalogue {release?.release_label ?? "…"}</span>
-      <span className="who">{me.email}</span>
-      {areas.length > 0 && (
-        <Link className="admin-entry" to="/admin" data-testid="admin-entry">
-          Administration
-        </Link>
-      )}
-      <a className="signout" href="/?gcp-iap-mode=CLEAR_LOGIN_COOKIE" data-testid="sign-out">sign out</a>
-    </div>
+
+      <div className="account" onClick={(e) => e.stopPropagation()}>
+        <button
+          className={menuOpen ? "account-btn open" : "account-btn"}
+          onClick={() => setMenuOpen(!menuOpen)}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          data-testid="account-menu"
+        >
+          <span className="avatar">{(me.display_name || me.email).trim().charAt(0).toUpperCase()}</span>
+          <span className="addr">{me.email}</span>
+          <span className="caret">▾</span>
+        </button>
+        {menuOpen && (
+          <div className="menu" role="menu">
+            <div className="who">
+              <b>{me.display_name || me.email.split("@")[0]}</b>
+              <span>{me.email}</span>
+            </div>
+            <div className="roles">
+              {admin
+                ? "Administrator — the governed screens are open to you."
+                : me.roles.includes("ESTIMATOR")
+                  ? "Estimator — your estimates are private to you."
+                  : "No role assigned yet. An Administrator grants roles."}
+            </div>
+            <Link to="/" role="menuitem" onClick={() => setMenuOpen(false)}>My estimates</Link>
+            <Link to="/catalogue" role="menuitem" onClick={() => setMenuOpen(false)}>Scope catalogue</Link>
+            {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Administration</Link>}
+            <a className="out" href="/?gcp-iap-mode=CLEAR_LOGIN_COOKIE" role="menuitem" data-testid="sign-out">
+              Sign out
+            </a>
+          </div>
+        )}
+      </div>
+    </nav>
+  );
+}
+
+/** Where you are, and every step back to home — one line, every screen. */
+export function Breadcrumbs({ trail }: { trail: Array<{ label: string; to?: string }> }) {
+  return (
+    <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
+      <Link to="/">My estimates</Link>
+      {trail.map((c, i) => (
+        <span key={i}>
+          <span className="sep" aria-hidden="true">/</span>
+          {c.to ? <Link to={c.to}>{c.label}</Link> : <span aria-current="page">{c.label}</span>}
+        </span>
+      ))}
+    </nav>
   );
 }
 

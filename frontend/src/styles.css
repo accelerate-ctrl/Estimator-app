@@ -124,18 +124,56 @@ label { font-weight: 500; }
 .topbar .spacer { flex: 1; }
 .topbar .release { font-variant-numeric: tabular-nums; font-size: 11px; letter-spacing: 0.6px; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); }
 .topbar .who { font-variant-numeric: tabular-nums; font-size: 11.5px; color: rgba(255, 255, 255, 0.85); }
-/* the one entry point to the admin layer, and the way out of the workspace —
-   the only two things in the bar besides who you are */
-.topbar .admin-entry {
-  font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, 0.9); text-decoration: none;
-  border: 1px solid rgba(255, 255, 255, 0.28); border-radius: var(--r-control); padding: 4px 11px;
-  white-space: nowrap;
+/* ---------- navigation ---------- */
+.topbar .navlinks { display: flex; align-items: center; gap: 2px; margin-left: 10px; }
+.topbar .navlink {
+  color: rgba(255, 255, 255, 0.72); text-decoration: none; font-size: 13px; font-weight: 500;
+  padding: 6px 12px; border-radius: var(--r-control); white-space: nowrap;
+  transition: background 0.14s, color 0.14s;
 }
-.topbar .admin-entry:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
-.topbar .signout {
-  font-size: 12.5px; color: rgba(255, 255, 255, 0.6); text-decoration: underline; white-space: nowrap;
+.topbar .navlink:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.topbar .navlink.active { background: rgba(255, 255, 255, 0.14); color: #fff; font-weight: 600; }
+
+.topbar .account { position: relative; }
+.topbar .account-btn {
+  display: flex; align-items: center; gap: 8px; background: none; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 999px; padding: 3px 10px 3px 3px;
+  color: rgba(255, 255, 255, 0.88); font-family: inherit; font-size: 12px;
 }
-.topbar .signout:hover { color: #fff; }
+.topbar .account-btn:hover, .topbar .account-btn.open { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.topbar .account-btn .avatar {
+  width: 24px; height: 24px; border-radius: 50%; background: var(--bright-teal); color: var(--ink);
+  display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0;
+}
+.topbar .account-btn .addr { font-variant-numeric: tabular-nums; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .account-btn .caret { font-size: 9px; opacity: 0.7; }
+.topbar .account .menu {
+  position: absolute; right: 0; top: calc(100% + 8px); min-width: 250px; padding: 6px;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-card);
+  box-shadow: 0 12px 34px rgba(28, 74, 77, 0.2); animation: zfade 0.14s ease-out; z-index: 40;
+}
+.topbar .account .menu .who { padding: 9px 10px 4px; display: flex; flex-direction: column; gap: 1px; }
+.topbar .account .menu .who b { font-size: 13.5px; }
+.topbar .account .menu .who span { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.topbar .account .menu .roles {
+  padding: 0 10px 9px; font-size: 11.5px; color: var(--muted); line-height: 1.5;
+  border-bottom: 1px solid var(--line); margin-bottom: 5px;
+}
+.topbar .account .menu a {
+  display: block; padding: 8px 10px; color: var(--ink); text-decoration: none;
+  border-radius: var(--r-control); font-size: 13px;
+}
+.topbar .account .menu a:hover { background: var(--light-teal); }
+.topbar .account .menu a.out { border-top: 1px solid var(--line); margin-top: 5px; color: var(--muted); }
+
+.crumbs {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0; margin-bottom: 12px;
+  font-size: 12.5px; color: var(--muted);
+}
+.crumbs a { color: var(--deep-teal); text-decoration: none; font-weight: 500; }
+.crumbs a:hover { text-decoration: underline; }
+.crumbs .sep { margin: 0 8px; color: var(--faint); }
+.crumbs [aria-current="page"] { color: var(--ink); font-weight: 600; }
 
 /* the screen's own bar, under the topbar. The prototype makes this dark on both
    the build screen and the full estimate — the way out sits on the left of it,
@@ -704,3 +742,5 @@ td.reserved { color: var(--faint); font-size: 11.5px; font-style: italic; }
 .showmore { display: block; width: 100%; margin: 10px 0; }
 .check { display: flex; gap: 9px; align-items: center; font-size: 12.5px; margin: 8px 0 14px; cursor: pointer; }
 .check input { accent-color: var(--deep-teal); width: 15px; height: 15px; }
+
+.lede { font-size: 14px; color: var(--ink-2); line-height: 1.6; max-width: 720px; margin: 6px 0 18px; }

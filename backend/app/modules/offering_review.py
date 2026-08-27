@@ -11,12 +11,12 @@ from pydantic import BaseModel, Field
 
 from ..db import current_release_id, get_db
 from ..events import record_audit
-from ..identity import User, require_roles
+from ..identity import GOVERNED, User, require_roles
 from .mapping_review import DECIDABLE, _not_decidable, _status_for
 
 router = APIRouter(tags=["offering-review"])
 
-REVIEWERS = ("OFFERING_MAPPING_REVIEWER", "ADMIN")
+REVIEWERS = GOVERNED   # the admin layer is the Administrator's (identity.GOVERNED)
 
 OFFERING_CLASSIFICATIONS = ("NO_CURRENT_OFFERING", "NOT_COMMERCIALLY_PACKAGED", "COMMERCIAL_EXCEPTION", "NO_MATCH")
 

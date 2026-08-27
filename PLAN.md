@@ -487,6 +487,17 @@ would either do nothing or imply the rest was unsaved, so the build bar says
 "every change is saved as you make it" instead, and the estimate's name and
 client are editable in place.
 
+### 9.6b Changes made before Stage D (product owner, 2026-08-27)
+
+| Change | What was done |
+|---|---|
+| **The admin layer is the Administrator's, not everyone's** | `identity.GOVERNED = ("ADMIN",)` is the one gate. Every governed endpoint reads it, and `ADMIN_AREAS` in the interface is gated the same way. A GSIM Steward, a Capability or Offering Mapping Reviewer, or an Auditor who is not also an Administrator now reaches **nothing** — not the queue, not a decision, not the shared library. The seven other role codes stay in `auth.app_role` and are still recorded on accounts: they are the vocabulary for delegating parts of the layer in version 2, and they open nothing on their own today. The first Administrator is granted at deployment with `infra/scripts/grant_roles.sh <project> <email> ADMIN`. |
+| **A real navigation bar** | One bar on every screen: the wordmark goes home, named links for My estimates · Scope catalogue · Administration (the last only for an Administrator) light up where you are, and an account menu holds who you are, what your account may do, and the way out. Breadcrumbs beneath it name the screen and make every step back a link. The bespoke back-links are gone. |
+| **Save on the estimate** | Every field was already written on blur; Save now flushes whatever is still in the box, stamps the time in the bar and confirms in a notice — so the promise is visible rather than implied. |
+| **Export to Excel from the scope you are building** | Not only from the full estimate: the estimate bar exports the lines as they stand, disabled until there is a line to export, and the export is recorded in Audit like any other. |
+| **Import SDW on the estimate** | It was on Home and in the bar; it is now unmistakably one of the four actions on the estimate bar, beside Save and Export. |
+| **The image can no longer be stale** | `VERSION` plus `infra/scripts/release.sh <project> [environment]`: it builds the working tree (the Dockerfile compiles `frontend/dist` into the image, landing page included), pushes it as `v<VERSION>-<short commit>`, applies Terraform with **that** reference, and prints the image the service actually ended up running. No tag is typed at deploy time. |
+
 ### 9.7 Decisions still needed from the product owner
 
 1. **Approve section 9.3** (the schema change register). Nothing in stage A starts without it.

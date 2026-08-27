@@ -6,7 +6,7 @@ reported, never filled.
 from fastapi import APIRouter, Depends
 
 from ..db import get_db
-from ..identity import require_roles
+from ..identity import GOVERNED, require_roles
 
 router = APIRouter(tags=["data-quality"])
 
@@ -26,7 +26,7 @@ ROW_CAP = 1000
 
 
 @router.get("/data-quality")
-def data_quality(db=Depends(get_db), user=Depends(require_roles("GSIM_STEWARD", "ADMIN"))):
+def data_quality(db=Depends(get_db), user=Depends(require_roles(*GOVERNED))):
     result = {}
     for view in DQ_VIEWS:
         rows = db.execute(f"SELECT * FROM dq.{view} LIMIT {ROW_CAP}").fetchall()  # noqa: S608 — fixed identifier list

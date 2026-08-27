@@ -5,8 +5,16 @@ from conftest import grant
 
 @pytest.fixture
 def owner(conn):
-    grant(conn, "offowner@zennify.com", "OFFERING_MAPPING_REVIEWER")
+    """As in capability review: the admin layer is the Administrator's."""
+    grant(conn, "offowner@zennify.com", "OFFERING_MAPPING_REVIEWER", "ADMIN")
     return {"X-Dev-User": "offowner@zennify.com"}
+
+
+def test_the_offering_reviewer_role_alone_opens_nothing(client, conn):
+    grant(conn, "offering.only@zennify.com", "OFFERING_MAPPING_REVIEWER")
+    headers = {"X-Dev-User": "offering.only@zennify.com"}
+    r = client.get("/api/offering-review/items", headers=headers, params={"si_id": "SI-DC-037"})
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "FORBIDDEN"
 
 
 def test_derived_offerings_show_overlap_and_display_order(client, approved, owner):

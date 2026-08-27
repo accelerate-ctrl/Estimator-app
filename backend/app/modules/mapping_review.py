@@ -13,12 +13,12 @@ from pydantic import BaseModel, Field
 
 from ..db import current_release_id, get_db
 from ..events import record_audit
-from ..identity import User, require_roles
+from ..identity import GOVERNED, User, require_roles
 
 router = APIRouter(tags=["mapping-review"])
 
-REVIEWERS = ("CAPABILITY_MAPPING_REVIEWER", "ADMIN")
-PROPOSERS = ("GSIM_STEWARD", "CAPABILITY_MAPPING_REVIEWER", "ADMIN")
+REVIEWERS = GOVERNED   # the admin layer is the Administrator's (identity.GOVERNED)
+PROPOSERS = GOVERNED
 DECIDABLE = ("PROPOSED", "IN_REVIEW", "STALE")
 
 

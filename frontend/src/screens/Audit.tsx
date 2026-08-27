@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
-import { BackLink, ErrorNotice, useLoad } from "../components/common";
+import { Breadcrumbs } from "../App";
+import { ErrorNotice, useLoad } from "../components/common";
 
 /** Audit (UI brief §5.12): a filterable log by actor, action, entity, date. */
 export default function Audit() {
@@ -11,7 +12,7 @@ export default function Audit() {
 
   return (
     <div>
-      <BackLink />
+      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Audit" }]} />
       <h1>Audit</h1>
       <ErrorNotice error={error} />
       <div className="inline-fields" style={{ marginBottom: "0.6rem" }}>

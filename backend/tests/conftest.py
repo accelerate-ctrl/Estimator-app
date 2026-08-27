@@ -66,8 +66,18 @@ def writer(conn):
 
 @pytest.fixture
 def steward(conn):
-    grant(conn, "steward@zennify.com", "GSIM_STEWARD")
+    """The person who runs the governed screens. Under the admin-layer rule that
+    means an Administrator: ADMIN is what opens the layer, and GSIM_STEWARD is
+    recorded alongside it as the vocabulary for delegating part of it later."""
+    grant(conn, "steward@zennify.com", "GSIM_STEWARD", "ADMIN")
     return {"X-Dev-User": "steward@zennify.com"}
+
+
+@pytest.fixture
+def steward_only(conn):
+    """A GSIM Steward who is not an Administrator — which today opens nothing."""
+    grant(conn, "steward.only@zennify.com", "GSIM_STEWARD")
+    return {"X-Dev-User": "steward.only@zennify.com"}
 
 
 @pytest.fixture

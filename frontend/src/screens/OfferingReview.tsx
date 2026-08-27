@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
-import { BackLink, Badge, ErrorNotice, Notice, useLoad } from "../components/common";
+import { Breadcrumbs } from "../App";
+import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
 
 /** Productised Offering Mapping Review (UI brief §5.9): derived offerings per
  * item with overlapping sub-capabilities, include/exclude exceptions with a
@@ -31,7 +32,7 @@ export default function OfferingReview() {
 
   return (
     <div>
-      <BackLink />
+      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Offering Mapping Review" }]} />
       <h1>Productised Offering Mapping Review</h1>
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
       <Notice text={notice} onDismiss={() => setNotice(null)} />

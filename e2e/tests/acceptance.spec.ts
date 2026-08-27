@@ -32,15 +32,19 @@ async function openTrace(page: Page, siId: string) {
   // down a long rail is reached by paging rather than by assuming a page size
   const card = page.getByTestId(`open-${siId}`);
   const cards = page.locator('[data-testid^="card-"]');
+  // The list has to have loaded before "is the item here?" means anything: while
+  // it is still loading there are no cards AND no Show-more control, which reads
+  // exactly like a short list that has already been paged to the end.
+  await expect(page.getByTestId("distinct-count")).not.toHaveText("…", { timeout: 20_000 });
   for (let i = 0; i < 12; i++) {
     if (await card.count()) break;
     const more = page.getByTestId("show-more");
     if ((await more.count()) === 0) break;
     const before = await cards.count();
     await more.click();
-    await page
-      .waitForFunction((n) => document.querySelectorAll('[data-testid^="card-"]').length > n, before, { timeout: 15_000 })
-      .catch(() => {});
+    // wait for the page to actually grow before deciding to ask for more, with
+    // the auto-retrying assertion rather than a hand-rolled poll
+    await expect(cards).not.toHaveCount(before, { timeout: 15_000 });
   }
   await card.click();
   await expect(page.getByTestId("trace-panel")).toBeVisible();
@@ -312,14 +316,18 @@ test("AC-011: identities outside the workspace are denied before the application
   // reaches the application
 });
 
-test("AC-012: the admin layer is closed to an account that holds no governed role", async ({ browser }) => {
+test("AC-012: the admin layer is the Administrator's, and closed to everyone else", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
   await page.goto("/");
   await enter(page);
   // the bar offers no way in, because there is nothing this account may administer
-  await expect(page.getByTestId("admin-entry")).toHaveCount(0);
-  await expect(page.getByTestId("sign-out")).toBeVisible();
+  await expect(page.getByTestId("nav-admin")).toHaveCount(0);
+  await page.getByTestId("account-menu").click();
+  await expect(page.getByTestId("sign-out")).toBeVisible();          // the way out is always reachable
+  await expect(page.getByRole("menuitem", { name: "Administration" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 300);
 
   // and typing the address does not get them there either
   for (const route of ["/admin/gsim", "/admin/capability", "/admin/offering", "/data-quality", "/sync", "/audit", "/admin/access"]) {
@@ -347,13 +355,71 @@ test("AC-012: the admin layer is closed to an account that holds no governed rol
     },
   });
   expect(refused.status()).toBe(403);
+  // a specialist role is not an Administrator: granting one opens nothing
+  psql("INSERT INTO auth.user_role (user_id, role_code, granted_by) VALUES " +
+       "('e2e-estimator@zennify.com','GSIM_STEWARD','ac-012'), " +
+       "('e2e-estimator@zennify.com','CAPABILITY_MAPPING_REVIEWER','ac-012') ON CONFLICT DO NOTHING");
+  await page.goto("/admin");
+  await expect(page.getByTestId("admin-nothing")).toBeVisible();
+  await page.goto("/admin/gsim");
+  await expect(page.getByTestId("admin-denied")).toBeVisible();
+  expect((await page.request.get("/api/mapping/pending", { headers: ESTIMATOR })).status()).toBe(403);
+  psql("DELETE FROM auth.user_role WHERE user_id='e2e-estimator@zennify.com' AND granted_by='ac-012'");
+  await context.close();
+});
+
+test("AC-015: the navigation bar reaches every destination the account holds", async ({ page }) => {
+  await page.goto("/");
+  await enter(page);
+  // the bar names where you can go, and says where you are
+  await expect(page.getByTestId("nav-estimates")).toHaveAttribute("aria-current", "page");
+  await page.getByTestId("nav-catalogue").click();
+  await expect(page).toHaveURL(/\/catalogue$/);
+  await expect(page.getByTestId("nav-catalogue")).toHaveAttribute("aria-current", "page");
+  // breadcrumbs get you back without the browser button
+  await expect(page.getByTestId("breadcrumbs")).toContainText("Scope catalogue");
+  await page.getByTestId("breadcrumbs").getByRole("link", { name: "My estimates" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  // the account menu holds who you are and the way out
+  await page.getByTestId("account-menu").click();
+  await expect(page.getByTestId("sign-out")).toBeVisible();
+  await page.getByRole("menuitem", { name: "Administration" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByTestId("nav-admin")).toHaveAttribute("aria-current", "page");
+});
+
+test("AC-016: an estimate can be saved and exported from the scope it is built on", async ({ browser }) => {
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("/");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("Save and export");
+  await page.getByTestId("new-estimate").click();
+
+  // Import SDW is offered on the estimate itself, not only on the way in
+  await expect(page.getByTestId("import")).toBeVisible();
+
+  // export needs a line to export
+  await expect(page.getByTestId("export-lines")).toBeDisabled();
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByTestId("add-SI-DC-037").click();
+  await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
+  await expect(page.getByTestId("export-lines")).toBeEnabled();
+
+  // Save commits what is still in the box and says so
+  await page.getByTestId("estimate-client").fill("A client typed but not tabbed away from");
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("notice")).toContainText("Saved");
+  await expect(page.getByTestId("saved-hint")).toContainText("saved");
+  await page.goto("/");
+  await expect(page.getByTestId("estimate-Save and export")).toContainText("A client typed but not tabbed away from");
   await context.close();
 });
 
 test("AC-013: every governed screen sits behind the one Administration entry point", async ({ page }) => {
   await page.goto("/");
   await enter(page);
-  await page.getByTestId("admin-entry").click();
+  await page.getByTestId("nav-admin").click();
   await expect(page).toHaveURL(/\/admin$/);
   // all seven, and each one reachable and reversible
   const areas = ["/admin/gsim", "/admin/capability", "/admin/offering", "/data-quality", "/sync", "/audit", "/admin/access"];
@@ -362,9 +428,10 @@ test("AC-013: every governed screen sits behind the one Administration entry poi
   }
   await page.getByTestId("admin-card-/admin/capability").click();
   await expect(page.getByRole("heading", { name: "Capability Mapping Review" })).toBeVisible();
-  await page.getByTestId("back-link").click();          // the navigation complaint: every screen has a way out
+  // the navigation complaint: every screen says where it is and every step back is a link
+  await page.getByTestId("breadcrumbs").getByRole("link", { name: "Administration" }).click();
   await expect(page).toHaveURL(/\/admin$/);
-  await page.getByTestId("admin-back").click();
+  await page.getByTestId("breadcrumbs").getByRole("link", { name: "My estimates" }).click();
   await expect(page).toHaveURL(/\/$/);
 });
 

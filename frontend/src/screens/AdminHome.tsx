@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { ADMIN_AREAS, areasFor, type Me } from "../App";
+import { ADMIN_AREAS, Breadcrumbs, areasFor, type Me } from "../App";
 import { useLoad } from "../components/common";
 
 /** The admin layer's one entry point.
@@ -26,7 +26,7 @@ export default function AdminHome({ me }: { me: Me }) {
 
   return (
     <div className="adminhome">
-      <Link className="backlink" to="/" data-testid="admin-back">← My estimates</Link>
+      <Breadcrumbs trail={[{ label: "Administration" }]} />
       <div className="eyebrow">ADMINISTRATION</div>
       <h1>Governed screens</h1>
       <p className="lede">

@@ -599,6 +599,48 @@ Scope Item added to the library carries its designation and its own binding).
 
 ---
 
+## Product-owner changes before Stage D (2026-08-27)
+
+**The admin layer is the Administrator's.** One role gates all of it —
+`backend/app/identity.py`, `GOVERNED = ("ADMIN",)` — and every governed
+endpoint and every governed route reads that one constant. Previously a GSIM
+Steward opened Scope Item Administration and Data Quality, a Capability Mapping
+Reviewer opened the mapping queue, an Auditor opened Audit. None of them do now.
+The other seven role codes remain in `auth.app_role` and are still granted and
+recorded; they are the vocabulary for delegating parts of the layer in version 2
+and open nothing on their own. Tested from both sides: the specialist role alone
+is refused at the API and at the route, and the Administrator passes.
+
+**A navigation bar, and breadcrumbs.** One bar on every screen carrying every
+destination the account can reach, with the current one marked
+(`aria-current="page"`); an account menu holding the address, a plain sentence
+about what the account may do, and Sign out; breadcrumbs under it naming the
+screen with every step back a link. The seven bespoke back-links are gone.
+
+**Save, Export and Import on the estimate.** The estimate bar now carries all
+four actions — Save, Import SDW…, Export to Excel, Proceed to full estimate.
+Save flushes the name and client fields that have not been left yet, stamps the
+time and confirms; Export writes the lines as they stand and is recorded in
+Audit; Import was already there and is now beside them rather than tucked in.
+
+**The deployed image can no longer be stale.** The repository carries a
+`VERSION`, and `infra/scripts/release.sh <project> [environment]` builds the
+working tree, pushes it as `v<VERSION>-<short commit>` (`-dirty` when the tree
+is not clean), applies Terraform with that exact reference, and then prints the
+image the service is actually running so a failed apply cannot pass unnoticed.
+Nothing is typed at deploy time. The Dockerfile has always compiled
+`frontend/dist` into the image, so the landing page is in every image built this
+way — the deployment that lacked it was running an older tag.
+
+**Gate:** `make db-gate` passes on a fresh database; 107 contract tests pass; all
+18 acceptance tests pass, including AC-015 (the navigation bar reaches every
+destination the account holds) and AC-016 (an estimate can be saved and exported
+from the scope it is built on), with AC-012 extended to prove a specialist role
+alone opens nothing.
+
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 78-test contract suite and the 13-test acceptance suite:

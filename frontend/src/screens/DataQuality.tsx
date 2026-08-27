@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
-import { BackLink, ErrorNotice, useLoad } from "../components/common";
+import { Breadcrumbs } from "../App";
+import { ErrorNotice, useLoad } from "../components/common";
 
 /** Data Quality (UI brief §5.10): cards per view with counts, expanding to
  * tables; blanks are reported, never filled; each issue names its owner. */
@@ -23,7 +24,7 @@ export default function DataQuality() {
   if (!data) return <div>Loading…</div>;
   return (
     <div>
-      <BackLink />
+      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Data Quality" }]} />
       <h1>Data Quality</h1>
       <p className="muted small">Blanks are reported, never filled; absence becomes a reviewed state, not a gap.</p>
       <div className="stat-cards">

@@ -13,11 +13,11 @@ from pydantic import BaseModel, Field
 
 from ..db import get_db
 from ..events import record_audit
-from ..identity import User, require_roles
+from ..identity import GOVERNED, User, require_roles
 
 router = APIRouter(tags=["admin"])
 
-ADMINS = ("ADMIN",)
+ADMINS = GOVERNED
 
 
 class UserBody(BaseModel):

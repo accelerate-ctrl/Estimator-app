@@ -72,7 +72,10 @@ def test_group_proposals_refused_for_existing_group(client, writer, steward, app
 def test_audit_screen_is_role_gated_and_filterable(client, conn, writer, steward, approved):
     _, rev = make_estimate(client)
     assert client.get("/api/audit", headers=TESTER).status_code == 403
-    grant(conn, "auditor@zennify.com", "AUDITOR")
+    # AUDITOR alone opens nothing: the admin layer is the Administrator's
+    grant(conn, "auditor.only@zennify.com", "AUDITOR")
+    assert client.get("/api/audit", headers={"X-Dev-User": "auditor.only@zennify.com"}).status_code == 403
+    grant(conn, "auditor@zennify.com", "AUDITOR", "ADMIN")
     auditor = {"X-Dev-User": "auditor@zennify.com"}
     log = client.get("/api/audit", headers=auditor, params={"action": "CREATE_ESTIMATE"}).json()
     assert log["total"] >= 1

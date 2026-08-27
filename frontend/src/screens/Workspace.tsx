@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { canUseLibrary, type Me } from "../App";
@@ -20,6 +20,8 @@ export default function Workspace({ me }: { me: Me }) {
   const [customOpen, setCustomOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [warnings, setWarnings] = useState<any[] | null>(null);
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+  const headerRef = useRef<{ flush: () => Promise<void> } | null>(null);
 
   const [estimate, reloadEstimate] = useLoad<any>(() => api.get(`/api/estimates/${estimateId}`), [estimateId]);
   const latest = useMemo(
@@ -53,17 +55,39 @@ export default function Workspace({ me }: { me: Me }) {
       <div className="workbar">
         <button className="linklike" onClick={() => nav("/")} data-testid="back-to-estimates">← My estimates</button>
         <span className="divider" />
-        <span className="wordmark-sm">ESTIMATOR</span>
+        <span className="name">{estimate.estimate_name}</span>
         <span className="spacer" />
         <span className="client" data-testid="revision-heading">
           Revision {revision.revision_no} <Badge status={revision.status} />
         </span>
       </div>
 
-      {/* the estimate's own bar: what it is called, who it is for, and the two
-          ways forward — exactly the prototype's second row */}
+      {/* the estimate's own bar: what it is called, who it is for, and every
+          action that belongs to the scope you are building */}
       <div className="estbar">
-        <EstimateHeader estimate={estimate} editable={editable} act={act} />
+        <EstimateHeader
+          ref={headerRef}
+          estimate={estimate}
+          editable={editable}
+          act={act}
+          onSaved={() => setSavedAt(new Date())}
+        />
+        <span className="spacer" />
+        <span className="saved-hint" data-testid="saved-hint">
+          {savedAt ? `saved ${savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "saved automatically"}
+        </span>
+        <button
+          className="secondary"
+          disabled={!editable}
+          data-testid="save-estimate"
+          onClick={async () => {
+            await headerRef.current?.flush();
+            setSavedAt(new Date());
+            setNotice("Saved. Find it again under My estimates.");
+          }}
+        >
+          Save
+        </button>
         <ImportControl
           revisionId={revision.revision_id}
           autoOpen={search.get("import") === "1"}
@@ -72,8 +96,17 @@ export default function Workspace({ me }: { me: Me }) {
           onError={setError}
           disabled={!editable}
         />
-        <span className="spacer" />
-        <span className="saved-hint">every change is saved as you make it</span>
+        <button
+          className="secondary"
+          disabled={revision.lines.length === 0}
+          data-testid="export-lines"
+          onClick={() => act(async () => {
+            const job = await api.post(`/api/revisions/${revision.revision_id}/export`);
+            window.open(job.download_url, "_blank");
+          }, "Exported to Excel — the download opens in a new tab and the link is recorded in Audit.")}
+        >
+          Export to Excel
+        </button>
         {run && (
           <button
             className="secondary"
@@ -168,7 +201,7 @@ export default function Workspace({ me }: { me: Me }) {
               ))
             : <span className="quiet">Calculate to resolve hours from the frozen snapshots</span>}
         </div>
-        <span className="lines">{revision.lines.length} lines</span>
+        <span className="lines">{revision.lines.length} {revision.lines.length === 1 ? "line" : "lines"}</span>
         <button
           className="proceed"
           disabled={revision.lines.length === 0}
@@ -206,16 +239,30 @@ export default function Workspace({ me }: { me: Me }) {
 }
 
 /** The estimate's name and client, editable in the bar as the prototype has
- * them. There is nothing to "save": each field is written when you leave it,
- * so the bar says so rather than offering a button that does nothing. */
-function EstimateHeader({ estimate, editable, act }: { estimate: any; editable: boolean; act: any }) {
+ * them. Each field is written when you leave it, so nothing is ever lost — and
+ * Save flushes whatever is still in the box and says so, for anyone who would
+ * rather press a button than trust a hint. */
+const EstimateHeader = forwardRef(function EstimateHeader(
+  { estimate, editable, act, onSaved }: { estimate: any; editable: boolean; act: any; onSaved?: () => void },
+  ref,
+) {
   const [name, setName] = useState(estimate.estimate_name);
   const [client, setClient] = useState(estimate.client_name ?? "");
   useEffect(() => {
     setName(estimate.estimate_name);
     setClient(estimate.client_name ?? "");
   }, [estimate.estimate_name, estimate.client_name]);
-  const save = (patch: any) => act(() => api.patch(`/api/estimates/${estimate.estimate_id}`, patch));
+
+  const dirty = () => name.trim() !== estimate.estimate_name || client !== (estimate.client_name ?? "");
+  const flush = async () => {
+    if (!editable || !dirty() || !name.trim()) return;
+    await act(() => api.patch(`/api/estimates/${estimate.estimate_id}`, {
+      estimate_name: name.trim(), client_name: client,
+    }));
+    onSaved?.();
+  };
+  useImperativeHandle(ref, () => ({ flush }));
+
   return (
     <>
       <input
@@ -225,7 +272,7 @@ function EstimateHeader({ estimate, editable, act }: { estimate: any; editable: 
         value={name}
         data-testid="estimate-name"
         onChange={(e) => setName(e.target.value)}
-        onBlur={() => name.trim() && name !== estimate.estimate_name && save({ estimate_name: name })}
+        onBlur={flush}
       />
       <input
         className="est-client"
@@ -234,11 +281,11 @@ function EstimateHeader({ estimate, editable, act }: { estimate: any; editable: 
         value={client}
         data-testid="estimate-client"
         onChange={(e) => setClient(e.target.value)}
-        onBlur={() => client !== (estimate.client_name ?? "") && save({ client_name: client })}
+        onBlur={flush}
       />
     </>
   );
-}
+});
 
 /** One line, in the prototype's collapsed-row shape: the name and its hours,
  * opening to the complexity tier, the quantity, the deal assumptions and the

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
-import type { Me } from "../App";
-import { BackLink, ErrorNotice, Notice, useLoad } from "../components/common";
+import { Breadcrumbs, type Me } from "../App";
+import { ErrorNotice, Notice, useLoad } from "../components/common";
 
 /** Access administration (PRD-NFR-003, TRD-SEC-002): the Administrator's own
  * screen. Identity is the Identity-Aware Proxy's; this decides what a
@@ -27,7 +27,7 @@ export default function Admin({ me }: { me: Me }) {
 
   return (
     <div>
-      <BackLink />
+      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Access administration" }]} />
       <h1>Access administration</h1>
       <p className="small muted">
         Sign-in is Google Workspace through the Identity-Aware Proxy; roles decide what an account may do here.

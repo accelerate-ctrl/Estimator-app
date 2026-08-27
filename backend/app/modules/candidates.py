@@ -17,11 +17,11 @@ from pydantic import BaseModel, Field
 
 from ..db import current_release_id, get_db
 from ..events import record_audit
-from ..identity import User, require_roles
+from ..identity import GOVERNED, User, require_roles
 
 router = APIRouter(tags=["candidates"])
 
-STEWARDS = ("GSIM_STEWARD", "ADMIN")
+STEWARDS = GOVERNED    # the admin layer is the Administrator's (identity.GOVERNED)
 # The shared library is the admin layer's, not an estimator's: adding a Scope
 # Item to it — proposing one, or promoting a custom line into one — is a
 # Steward's or an Administrator's act. An Estimator builds estimates and adds

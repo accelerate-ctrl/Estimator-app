@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { api } from "../api";
+import { Breadcrumbs } from "../App";
 import AddToLibrary from "../components/AddToLibrary";
-import { BackLink, Badge, ErrorNotice, Notice, useLoad } from "../components/common";
+import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
 
 /** GSIM Administration (UI brief §5.7): the candidate queue, the 13 proposed
  * fields beside the checks, review actions, publication with the inherited
@@ -27,7 +28,7 @@ export default function GsimAdmin() {
 
   return (
     <div>
-      <BackLink />
+      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Scope Item Administration" }]} />
       <h1>Scope Item Administration</h1>
       <p className="small muted">
         The queue of Scope Items proposed for the Global Scope Item Master. Publishing assigns the next identifier for

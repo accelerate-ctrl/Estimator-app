@@ -53,9 +53,13 @@ def test_stub_headers_are_refused_in_iap_mode(client, monkeypatch):
     assert r.status_code == 401  # no verified proxy assertion, no identity
 
 
-def test_data_quality_needs_steward_role(client, conn):
+def test_data_quality_is_the_administrator_s(client, conn):
+    """Data Quality is part of the admin layer, and the admin layer is gated on
+    one role. Holding GSIM_STEWARD is not holding ADMIN."""
     assert client.get("/api/data-quality", headers=TESTER).status_code == 403
-    grant(conn, "steward@zennify.com", "GSIM_STEWARD")
-    r = client.get("/api/data-quality", headers={"X-Dev-User": "steward@zennify.com"})
+    grant(conn, "steward.only@zennify.com", "GSIM_STEWARD")
+    assert client.get("/api/data-quality", headers={"X-Dev-User": "steward.only@zennify.com"}).status_code == 403
+    grant(conn, "admin@zennify.com", "ADMIN")
+    r = client.get("/api/data-quality", headers={"X-Dev-User": "admin@zennify.com"})
     assert r.status_code == 200
     assert r.json()["v_blank_estimating_factor"]["count"] == 13

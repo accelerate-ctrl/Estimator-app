@@ -85,11 +85,54 @@ so the first deployment is staged:
 6. Point the DNS A record for `var.domain` at `terraform output load_balancer_ip`;
    the managed certificate provisions once the record resolves (up to ~1 h).
 
-Subsequent deployments are a single `gcloud builds submit --config
-cloudbuild.yaml` from a tagged commit: build → push → gate job → deploy.
-The Cloud Build service account needs `roles/run.admin` (update and execute
-the gate job, deploy the service) and `roles/iam.serviceAccountUser` on the
-two runtime service accounts.
+### Deploying a change
+
+**One command, and the tag is derived rather than typed:**
+
+```sh
+infra/scripts/release.sh <project-id>            # development
+infra/scripts/release.sh <project-id> staging
+```
+
+It builds the image from the working tree — the Dockerfile compiles
+`frontend/dist` into it, so the interface in the image is the interface in the
+commit, landing page included — pushes it as
+`v<VERSION>-<short commit>` (with `-dirty` when the tree is not clean), then
+runs `terraform apply` with **that** reference and prints the image the service
+actually ended up running. If the printed image is not the one just built, the
+apply did not take.
+
+The version lives in the repository's `VERSION` file; the commit comes from
+git. Neither is typed at deploy time, which is what stops a stale
+`-var image=...` from being applied by hand.
+
+`infra/scripts/release.sh <project> <env> --print-image` prints the reference
+without building — useful for scripting or for checking what is current.
+
+Terraform variables the script cannot derive (`iap_members`, `domain`,
+`iap_audience`) belong in the environment's own `terraform.tfvars`; the script
+passes only `project_id` and `image`, and forwards anything after the third
+argument straight to `terraform apply`.
+
+The alternative remains `gcloud builds submit --config cloudbuild.yaml` from a
+tagged commit: build → push → gate job → deploy. The Cloud Build service
+account needs `roles/run.admin` (update and execute the gate job, deploy the
+service) and `roles/iam.serviceAccountUser` on the two runtime service
+accounts.
+
+### Granting the first Administrator
+
+The admin layer is gated on one role, `ADMIN`. Nothing governed — the shared
+library, the two mapping reviews, Data Quality, Reference Synchronisation,
+Audit, Access administration — opens for any other role. Grant the first one
+through the in-VPC gate job:
+
+```sh
+infra/scripts/grant_roles.sh <project-id> someone@zennify.com ADMIN ESTIMATOR
+```
+
+Every later grant belongs in the application, under Access administration,
+where it is audited against the Administrator who made it.
 
 ## Database roles and the pipeline
 
