@@ -1241,6 +1241,48 @@ called out rather than assumed.
 
 ---
 
+## Removing a line, and adding an Administrator (2026-08-27, v1.5.0)
+
+### An × on the line, where the line is
+
+Removing a Scope Item cost three moves: expand the row, find Remove at the
+bottom of the body, click it. The row head is a button that opens the row, and a
+button cannot be nested inside a button — which is why the remove had been put
+inside the body in the first place.
+
+The head and the × are now siblings in one flex row: the head still opens the
+row, and the × removes the line where it sits, closed or open. It is a draft
+action like every other one in the panel — it stages, the bar counts it, Save
+commits it and Discard puts the line back — so it needs no confirmation. The
+expanded body keeps its labelled **Remove** for anyone who looks for it there;
+the two are the same act, and the acceptance test drives the × on a row nobody
+expanded.
+
+### Adding Administrators — already built, now proven in the browser
+
+Asked for, and already there: **Admin Console → Access administration** lets an
+Administrator register an account **by e-mail before it has ever signed in**,
+grant it any role including `ADMIN` from the database's own role vocabulary, take
+a role back, and deactivate the account. `auth.app_user` is normally written on
+first sign-in, so registering first is what makes the roles ready before the
+person arrives.
+
+Nothing was built for it. What was missing was proof at the level the request was
+made — in the interface — so **AC-023** now registers `second.admin@zennify.com`,
+grants it ADMIN, and takes it back. The database-level guard that refuses to
+remove the *last* active Administrator stays where it belongs, in
+`test_the_last_administrator_cannot_be_removed`; AC-023 says so rather than
+implying it demonstrates it.
+
+Also corrected: the Access screen described a role-less account as
+"none — read-only", which stopped being true in v1.3.2. It now reads
+"none — builds estimates, no Admin Console".
+
+**Gate:** **25 acceptance tests pass** on a fresh database. No backend, database,
+seed or infrastructure file changes in this release.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:

@@ -466,6 +466,11 @@ function CartLine({ line, editable, act, me, onStage, onRemove }:
   return (
     <div className={`cart-line${line.draft ? " draft" : ""}${line.edited ? " edited" : ""}`}
          data-testid={`line-${line.line_no}`}>
+      {/* Removing a line should cost one click, not three. The head stays a
+          button that opens the row, and the × sits beside it as its own
+          control — a button cannot be nested inside a button, and a remove
+          hidden behind an expand is a remove you have to go looking for. */}
+      <div className={`line-row ${open ? "open" : ""}`}>
       <button className={`line-head ${open ? "open" : ""}`} onClick={() => setOpen(!open)}>
         <span className="grow">
           <span className="nm">
@@ -481,6 +486,18 @@ function CartLine({ line, editable, act, me, onStage, onRemove }:
           {line.resolved_hours != null ? `${line.resolved_hours} h` : `${tierHours ?? "—"} × ${line.quantity}`}
         </span>
       </button>
+        {editable && (
+          <button
+            className="line-remove"
+            data-testid={`remove-${line.line_no}`}
+            aria-label={`Remove ${line.snap_template_name} from this estimate`}
+            title="Remove from this estimate"
+            onClick={onRemove}
+          >
+            ×
+          </button>
+        )}
+      </div>
 
       {open && (
         <div className="line-body">
@@ -652,7 +669,7 @@ function CartLine({ line, editable, act, me, onStage, onRemove }:
               </button>
             )}
             {editable && (
-              <button className="linklike danger" data-testid={`remove-${line.line_no}`} onClick={onRemove}>
+              <button className="linklike danger" data-testid={`remove-expanded-${line.line_no}`} onClick={onRemove}>
                 Remove
               </button>
             )}

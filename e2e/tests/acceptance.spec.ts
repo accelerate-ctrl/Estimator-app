@@ -521,6 +521,16 @@ test("AC-016: an estimate can be saved and exported from the scope it is built o
 
   // and it survives the round trip through the database
   await page.reload();
+
+  // the x removes a line where it sits. The row is closed — that is the point:
+  // removing something should not cost an expand, a scroll and a second click
+  await expect(page.getByTestId("line-1")).toBeVisible();
+  await page.getByTestId("remove-1").click();
+  await expect(page.getByTestId("line-1")).toHaveCount(0);
+  await expect(page.getByTestId("saved-hint")).toContainText("1 unsaved change");
+  await page.getByTestId("discard-changes").click();        // and nothing was written
+  await expect(page.getByTestId("line-1")).toBeVisible();
+
   await page.getByTestId("line-1").locator(".line-head").click();
   await expect(page.getByTestId("override-1")).toHaveValue("7");
   await expect(page.getByTestId("override-reason-1")).toHaveValue("one integration only, agreed on the call");
@@ -583,6 +593,31 @@ test("AC-013: every governed screen sits behind the one Admin Console entry poin
   await expect(page).toHaveURL(/\/admin$/);
   await page.getByTestId("breadcrumbs").getByRole("link", { name: "My estimates" }).click();
   await expect(page).toHaveURL(/\/$/);
+});
+
+test("AC-023: an Administrator makes someone else an Administrator, before they have ever signed in", async ({ page }) => {
+  await page.goto("/admin/access");
+
+  // an account is registered before it has ever signed in, so its roles are
+  // ready the moment it arrives
+  await page.getByTestId("admin-new-user").fill("second.admin@zennify.com");
+  await page.getByTestId("admin-add-user").click();
+  const row = page.getByTestId("user-second.admin@zennify.com");
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("builds estimates, no Admin Console");   // no role yet
+
+  // ADMIN comes from the database's own role vocabulary, not a list in the interface
+  await page.getByTestId("grant-second.admin@zennify.com").selectOption("ADMIN");
+  await expect(page.getByTestId("revoke-second.admin@zennify.com-ADMIN")).toBeVisible();
+
+  // and it can be taken back. Two Administrators exist at this point, so this
+  // revoke is allowed; the guard that refuses to remove the *last* active
+  // Administrator is a database-level rule, covered by the contract test
+  // test_the_last_administrator_cannot_be_removed rather than from here.
+  await page.getByTestId("revoke-second.admin@zennify.com-ADMIN").click();
+  await expect(page.getByTestId("revoke-second.admin@zennify.com-ADMIN")).toHaveCount(0);
+  await expect(page.getByTestId("user-second.admin@zennify.com"))
+    .toContainText("builds estimates, no Admin Console");
 });
 
 test("AC-014: a Scope Item added to the library carries its designation and its own binding", async ({ page }) => {

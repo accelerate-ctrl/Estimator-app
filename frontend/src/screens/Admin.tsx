@@ -85,7 +85,8 @@ export default function Admin({ me }: { me: Me }) {
                 </td>
                 <td>
                   <div className="rolechips">
-                    {u.roles.length === 0 && <span className="muted small">none — read-only</span>}
+                    {u.roles.length === 0 &&
+                      <span className="muted small">none — builds estimates, no Admin Console</span>}
                     {u.roles.map((r: string) => (
                       <button
                         key={r}

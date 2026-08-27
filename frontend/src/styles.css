@@ -515,11 +515,22 @@ button.dashed:hover { background: var(--light-teal); }
 .cart-empty { padding: 24px 16px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 .cart-lines { max-height: calc(100vh - 300px); overflow-y: auto; }
 .cart-line { border-bottom: 1px solid var(--light-teal); }
+/* the head opens the row; the × removes it, without opening anything */
+.cart-line .line-row { display: flex; align-items: stretch; background: var(--paper); }
+.cart-line .line-row.open { background: var(--light-teal); }
 .cart-line .line-head {
-  width: 100%; text-align: left; background: var(--paper); border: none; padding: 10px 14px;
+  flex: 1; min-width: 0; text-align: left; background: transparent; border: none; padding: 10px 14px;
   cursor: pointer; display: flex; gap: 10px; align-items: center; font-family: inherit; color: var(--ink);
 }
-.cart-line .line-head.open { background: var(--light-teal); }
+.cart-line .line-head.open { background: transparent; }
+.cart-line .line-remove {
+  flex: 0 0 auto; width: 34px; border: none; background: transparent; cursor: pointer;
+  color: var(--faint); font-size: 19px; line-height: 1; padding: 0;
+  transition: color 0.14s, background 0.14s;
+}
+.cart-line .line-remove:hover, .cart-line .line-remove:focus-visible {
+  color: var(--danger, #b3261e); background: rgba(179, 38, 30, 0.08);
+}
 .cart-line .line-head .grow { flex: 1; min-width: 0; }
 .cart-line .nm { font-size: 13px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
 .cart-line .nm .siid { font-variant-numeric: tabular-nums; font-size: 10.5px; color: var(--deep-teal); }
