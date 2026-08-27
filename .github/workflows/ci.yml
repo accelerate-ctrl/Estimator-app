@@ -64,7 +64,6 @@ jobs:
       - name: Measure every interaction against its budget (TRD-PRF-001)
         run: .venv/bin/python db/measure_budgets.py
         env:
-          ESTIMATOR_ENV: ci
           PGHOST: localhost
           PGPORT: "5432"
           PGUSER: postgres

@@ -13,7 +13,16 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
-os.environ.setdefault("ESTIMATOR_ENV", "local")
+# This has to call the API as somebody, and the only way to be somebody without a
+# verified Identity-Aware Proxy assertion in front of the service is the local
+# dev-identity stub — which app.identity honours only when ESTIMATOR_ENV is
+# "local". So this sets it, before app.config is imported, rather than inheriting
+# whatever the caller had: an earlier version ran in CI with ESTIMATOR_ENV=ci and
+# every measured call came back 401.
+#
+# The safety this script needs is not a mode name — it is "do not do this to a
+# database anyone cares about", which is checked against the connection below.
+os.environ["ESTIMATOR_ENV"] = "local"
 
 import psycopg  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -60,9 +69,11 @@ def main() -> int:
     scratch database — CI runs it on the one `make db-gate` just built — and it
     refuses to run against anything that looks like production.
     """
-    if os.environ.get("ESTIMATOR_ENV") not in (None, "", "local", "ci"):
-        print(f"refusing: ESTIMATOR_ENV={os.environ['ESTIMATOR_ENV']!r}; this approves every linkage row "
-              "and is for a scratch database only", file=sys.stderr)
+    host = os.environ.get("PGHOST", "localhost")
+    if host not in ("localhost", "127.0.0.1", "::1") and not os.environ.get("ESTIMATOR_BUDGETS_ALLOW_REMOTE"):
+        print(f"refusing: PGHOST={host!r} is not a local scratch database. This approves every linkage row "
+              "and analyses four tables; set ESTIMATOR_BUDGETS_ALLOW_REMOTE=1 only if you mean it.",
+              file=sys.stderr)
         return 2
 
     con = psycopg.connect(config.conninfo(), row_factory=dict_row)
