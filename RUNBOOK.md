@@ -67,6 +67,59 @@ freely interchangeable across v1 tags.
   issues on the Reference Synchronisation screen, fix the source files, and
   re-run. Nothing was applied.
 
+## 3a. Removing a Scope Item from the master
+
+Scope Item Maintenance (`/admin/scope-items`, Administrator). Two removals,
+and they are not interchangeable.
+
+- **Retire** the item when it should no longer be offered. It leaves the
+  catalogue, the three rails and the estimate picker immediately, and the row
+  stays — every estimate line, import match and publication event pointing at
+  it still resolves, and it can be restored from the same screen. This is the
+  normal answer, and it is reversible.
+- **Delete permanently** only for an item that should never have been in the
+  master. The row and its mapping rows go in one transaction. It is refused
+  while anything still points at the item (estimate lines, the append-only
+  estimate journal, import matches, publication events, computed usage
+  figures, pattern changes) — the screen names each one. Confirmation is
+  typing the identifier back.
+
+Both require a reason. A permanent deletion is recorded in
+`govern.scope_item_deletion` with the item's thirteen source fields, the
+linkage removed with it, the reason and the account; the application can
+write that record and cannot rewrite it. Read it back on the screen's
+"Deleted permanently" tab, or:
+
+```sql
+SELECT si_id, template_name, reason, deleted_by, deleted_at
+  FROM govern.scope_item_deletion ORDER BY deleted_at DESC;
+```
+
+A deletion does not return the identifier to the pool: `gsim.si_key_counter`
+only counts up, so the next item on that Platform takes the next number and
+the deleted identifier is never reissued.
+
+## 3b. Mapping a Scope Item by hand
+
+Same screen. An item inherits its Group's approved bridge by default; mapping
+it by hand narrows it to the sub-capabilities it actually delivers, writing
+the item's own `mapping.scope_item_feature_link` rows with the reason on each.
+Saving replaces the item's rows outright; saving with nothing chosen clears
+them and returns the item to its Group.
+
+The Group's bridge is the boundary — the database refuses an item row outside
+it. To reach a capability the Group does not have, use **Bring a
+sub-capability into this Group** on the same screen: that widens the *Group*,
+so it also reaches the Group's other items, and the screen says how many
+before and after. A sub-capability the Platform does not carry is refused;
+approving a Platform bridge stays a Capability Mapping Review decision.
+
+Offerings are never set by hand anywhere. They derive from the item's
+sub-capabilities through the catalogue's Offering-to-L2 matrix, and the screen
+shows them change as the mapping changes. Commercial deviations remain
+include/exclude exceptions with a rationale, on the Offering Mapping Review
+screen.
+
 ## 4. Backup restore test (monthly, TRD-OPS-002)
 
 ```sh

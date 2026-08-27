@@ -798,3 +798,54 @@ td.reserved { color: var(--faint); font-size: 11.5px; font-style: italic; }
 }
 .evidence .fact b { font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--ink); }
 .pc-foot { display: flex; gap: 8px; margin-top: 12px; }
+
+/* ---------- Scope Item Maintenance: mapping by hand, retiring, deleting ---------- */
+.simaint h1 { font-size: 30px; font-weight: 500; letter-spacing: -0.7px; margin: 10px 0 8px; }
+.simaint .empty {
+  border: 1px dashed var(--faint); border-radius: var(--r-card); padding: 24px 20px;
+  color: var(--muted); font-size: 13.5px; margin: 12px 0; line-height: 1.6; max-width: 720px;
+}
+.simaint td.siid { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--deep-teal); font-weight: 600; white-space: nowrap; }
+.simaint td.detailcell { background: var(--app-bg); padding: 16px 18px; }
+
+.si-detail .eyebrow.section:first-child { margin-top: 0; }
+.si-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 20px; margin-bottom: 4px; }
+.si-fields > div { display: flex; flex-direction: column; gap: 2px; }
+.si-fields i { font-style: normal; font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.si-fields span { font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+.si-fields span.num { font-variant-numeric: tabular-nums; }
+
+.si-detail .maprule { max-width: 760px; line-height: 1.6; margin: 0 0 10px; }
+.si-detail .binding > .candlist { max-height: 232px; }
+.si-detail .candlist .cand .tick {
+  width: 16px; height: 16px; flex-shrink: 0; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--paper); font-size: 11px; line-height: 15px; text-align: center; color: transparent;
+}
+.si-detail .candlist .cand .tick.on { background: var(--deep-teal); border-color: var(--deep-teal); color: #fff; }
+.saverow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.saverow input { flex: 1; min-width: 240px; }
+
+.widen { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); padding: 14px 16px; }
+.widen > p:first-child { margin-top: 0; max-width: 760px; line-height: 1.6; }
+.widen > input { width: 100%; box-sizing: border-box; margin-bottom: 6px; font-size: 12.5px; }
+.widen .candlist { max-height: 200px; }
+
+.classify .designation { margin-bottom: 8px; }
+.classify > input { width: 100%; box-sizing: border-box; max-width: 640px; }
+.classify p { max-width: 760px; line-height: 1.6; margin-top: 8px; }
+
+.removal-reason { width: 100%; box-sizing: border-box; max-width: 760px; margin-bottom: 12px; }
+.removal { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.removal .opt {
+  border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); padding: 14px 16px;
+}
+.removal .opt .t { font-size: 13.5px; font-weight: 600; margin-bottom: 5px; }
+.removal .opt p { line-height: 1.6; margin: 0 0 10px; }
+.removal .opt.danger { border-color: var(--danger-line); background: var(--danger-bg); }
+.removal .opt.danger .t { color: var(--danger); }
+.removal .blocked { line-height: 1.6; color: var(--ink-2); }
+.removal .blocked ul { margin: 6px 0 8px; padding-left: 18px; }
+.removal .confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.removal .confirm input { flex: 1; min-width: 180px; font-variant-numeric: tabular-nums; }
+.service-note.contradiction { background: var(--notice-bg); border-color: var(--notice-line); color: var(--ink-2); }
+.si-detail .candlist .cand:disabled { opacity: 0.5; cursor: default; }

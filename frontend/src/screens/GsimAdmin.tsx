@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
 import AddToLibrary from "../components/AddToLibrary";
@@ -33,7 +34,8 @@ export default function GsimAdmin() {
       <p className="small muted">
         The queue of Scope Items proposed for the Global Scope Item Master. Publishing assigns the next identifier for
         the item's Platform and inherits its Group's approved capability and offering linkage in one transaction — no
-        per-item mapping step. Blanks stay blank.
+        per-item mapping step. Blanks stay blank. An item that is already published is mapped, retired or deleted
+        under <Link to="/admin/scope-items">Scope Item Maintenance</Link>.
       </p>
       <AddScopeItem onAdded={(message: string) => { setStatus("SUBMITTED"); setNotice(message); reload(); }} onError={setError} />
       <ErrorNotice error={error ?? loadError} onDismiss={() => setError(null)} />

@@ -27,6 +27,14 @@ DO $$ BEGIN
     DELETE FROM insight.estimate_event;
     RAISE EXCEPTION 'FAIL: application role deleted insight events';
   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G4) insight events are append-only for the app role'; END;
+  BEGIN
+    UPDATE govern.scope_item_deletion SET reason = reason;
+    RAISE EXCEPTION 'FAIL: application role rewrote a deletion record';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G8) deletion records are append-only for the app role'; END;
+  BEGIN
+    DELETE FROM govern.scope_item_deletion;
+    RAISE EXCEPTION 'FAIL: application role unwrote a deletion record';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G9) a deletion record cannot be deleted by the app role'; END;
 END $$;
 
 -- positive probes: the write paths the application depends on (rolled back)
@@ -38,7 +46,12 @@ INSERT INTO estimate.estimate (estimate_name, owner_user_id)
 VALUES ('grant-check (rolled back)', 'grant-check');
 UPDATE mapping.platform_l3_link SET rationale = rationale;
 UPDATE gsim.scope_item SET updated_at = updated_at WHERE si_id = 'SI-DC-037';
-SELECT 'PASS(G5) app role write paths work (audit insert, event insert, estimate insert, mapping/gsim update)' AS probe;
+INSERT INTO govern.scope_item_deletion
+  (si_id, platform_name, group_name, template_name, description, role_name,
+   level_1_hours, level_2_hours, level_3_hours, lifecycle_status, removed_linkage, reason, deleted_by)
+VALUES ('SI-XX-000', 'grant-check', 'grant-check', 'grant-check (rolled back)', 'grant-check', 'grant-check',
+        0, 0, 0, 'PUBLISHED', '{}'::jsonb, 'grant smoke test', 'grant-check');
+SELECT 'PASS(G5) app role write paths work (audit insert, event insert, estimate insert, mapping/gsim update, deletion record insert)' AS probe;
 
 -- positive reads
 SELECT count(*) AS app_can_read_scope_items FROM gsim.scope_item;

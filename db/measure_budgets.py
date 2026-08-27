@@ -51,6 +51,11 @@ CALLS = [
     ("legal set (Platform fallback)", "/api/capabilities/legal-set?platform=Data Cloud&group=A New Group", 1.0),
     ("Data Quality", "/api/data-quality", 3.0),
     ("pattern-change queue", "/api/pattern-changes", 1.0),
+    ("maintenance search", "/api/admin/scope-items?q=identity", 1.0),
+    ("maintenance search, unfiltered", "/api/admin/scope-items?limit=200", 1.0),
+    ("one item with its dependants", "/api/admin/scope-items/SI-DC-037", 1.0),
+    ("one item's mapping and legal set", "/api/admin/scope-items/SI-DC-037/mapping", 1.0),
+    ("the deletion record", "/api/admin/scope-items/deletions", 1.0),
 ]
 
 

@@ -1,0 +1,665 @@
+"""Scope Item maintenance — the Administrator's hands on an item that already
+exists in the Global Scope Item Master.
+
+Two things live here that nothing else in the application can do.
+
+**Removing an item.** Retirement is the reversible one: gsim.scope_item carries
+PUBLISHED and RETIRED, and every view, filter and rail reads only PUBLISHED, so
+a retired item leaves the catalogue, the rails and the add-to-estimate picker
+at once while its row stays where estimate lines, import matches and publication
+events still point at it. Permanent deletion is the other one, for an item that
+should never have been in the master: it takes the row, and it is refused while
+anything still points at it — the API names what, rather than cascading through
+an estimate's frozen attribution. What went, and why, is recorded in
+govern.scope_item_deletion, which the application can write once and never
+rewrite.
+
+**Mapping an item by hand.** The seeded linkage binds an item through its Group;
+manual mapping is how an Administrator says "this particular item is these
+sub-capabilities and not the rest of its Group's". It writes the same
+mapping.scope_item_feature_link narrowing rows the review queue does, in one
+transaction, with the reason on every row — never a new column on the item, and
+never wider than the Group's own bridge, which the database enforces on its own
+(trg_check_item_feature). Widening is possible, deliberately separate, and
+states its consequence: it changes the Group, so it reaches the Group's other
+items too.
+
+Offerings are not set here because they are not set anywhere: they are derived
+from the item's sub-capabilities through the catalogue's own matrix. Mapping the
+capability is how the offerings change, which is why the effective offerings are
+returned with every mapping read and write.
+"""
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+from psycopg.types.json import Jsonb
+from pydantic import AfterValidator, BaseModel, Field
+
+from ..db import current_release_id, get_db
+from ..events import record_audit
+from ..identity import GOVERNED, User, require_roles
+from .scope_items import _like_escape
+
+router = APIRouter(tags=["scope-item-admin"])
+
+ADMINS = GOVERNED   # the admin layer is the Administrator's (identity.GOVERNED)
+
+# A permanent deletion is refused while any of these still points at the item.
+# The first four are records of what people and jobs did with it; rewriting or
+# cascading through them would rewrite history to make a delete convenient.
+BLOCKERS = (
+    ("estimate_lines", "estimate lines have been built from it"),
+    ("estimate_events", "the append-only estimate journal names it, so the record could never be corrected"),
+    ("import_rows", "an imported Scope Definition Worksheet matched it"),
+    ("publication_events", "it was published from a candidate, and that publication is on the record"),
+    ("candidates", "a Scope Item candidate names it as what it became"),
+    ("usage_stats", "the usage statistics job has computed figures for it"),
+    ("pattern_changes", "the pattern layer has raised a change about it"),
+)
+# These go with the item, in the same transaction: they say nothing without it.
+REMOVED_WITH_ITEM = ("narrowing_rows", "classifications", "offering_exceptions", "sales_play_links")
+
+CAPABILITY_CLASSIFICATIONS = ("NO_CAPABILITY_LINK", "SERVICE_ACTIVITY")
+
+
+def _stated(value: str) -> str:
+    """A reason has to say something. Whitespace passes a minimum length and
+    says nothing, so it is rejected here rather than stored as an empty
+    rationale on every row it was supposed to explain."""
+    text = value.strip()
+    if not text:
+        raise ValueError("say why — a change without a reason is not reviewable by the next person")
+    return text
+
+
+Reason = Annotated[str, AfterValidator(_stated)]
+
+
+class LifecycleBody(BaseModel):
+    status: str = Field(pattern="^(PUBLISHED|RETIRED)$")
+    reason: Reason
+
+
+class DeleteBody(BaseModel):
+    reason: Reason
+    confirm_si_id: Reason
+
+
+class MappingBody(BaseModel):
+    """The sub-capabilities this item is bound to. An empty list clears the
+    item's own rows and returns it to its Group's defaults — which is a
+    different statement from "no capability", and is why it is not a delete."""
+    sub_cap_ids: list[str] = Field(default_factory=list, max_length=40)
+    reason: Reason
+
+
+class WidenBody(BaseModel):
+    sub_cap_ids: list[str] = Field(min_length=1, max_length=20)
+    reason: Reason
+
+
+class ClassificationBody(BaseModel):
+    classification: str | None = None
+    reason: Reason
+
+
+# ---------------- shared reads ----------------
+
+def _item(db, si_id: str, lock: bool = False):
+    """`lock` takes FOR UPDATE on the row. Inserting an estimate line takes
+    FOR KEY SHARE on the item it points at, so holding FOR UPDATE across the
+    "is anything using this?" check and the delete makes the two orderings the
+    only ones possible: the line is added and the delete is refused, or the
+    delete happens and the line insert fails. Without it the check can pass
+    against a line that commits a moment later."""
+    row = db.execute(
+        f"""
+        SELECT si_id, platform_name, group_name, template_name, description, assumptions,
+               estimating_factor, role_name, level_1_hours, level_2_hours, level_3_hours,
+               scoping_guidance, scoping_questions, lifecycle_status, source_row_hash,
+               created_at, updated_at
+          FROM gsim.scope_item WHERE si_id = %s {'FOR UPDATE' if lock else ''}
+        """,  # noqa: S608 — a fixed literal chosen by a boolean
+        (si_id,),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail={
+            "code": "SCOPE_ITEM_NOT_FOUND", "rule": f"No Scope Item {si_id} in the Global Scope Item Master."})
+    return row
+
+
+def _dependants(db, si_id: str) -> dict:
+    """Everything in the database that points at this item, counted in one pass."""
+    return db.execute(
+        """
+        SELECT
+          (SELECT count(*) FROM estimate.estimate_line WHERE si_id = %(si)s)                    AS estimate_lines,
+          (SELECT count(DISTINCT r.estimate_id) FROM estimate.estimate_line l
+             JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
+            WHERE l.si_id = %(si)s)                                                             AS estimates,
+          (SELECT count(*) FROM insight.estimate_event WHERE si_id = %(si)s)                    AS estimate_events,
+          (SELECT count(*) FROM estimate.import_row WHERE matched_si_id = %(si)s)               AS import_rows,
+          (SELECT count(*) FROM govern.publication_event WHERE si_id = %(si)s)                  AS publication_events,
+          (SELECT count(*) FROM govern.scope_item_candidate WHERE published_si_id = %(si)s)     AS candidates,
+          (SELECT count(*) FROM insight.scope_item_usage_stats WHERE si_id = %(si)s)            AS usage_stats,
+          (SELECT count(*) FROM insight.pattern_change WHERE si_id = %(si)s)                    AS pattern_changes,
+          (SELECT count(*) FROM mapping.scope_item_feature_link WHERE si_id = %(si)s)           AS narrowing_rows,
+          (SELECT count(*) FROM mapping.scope_item_classification WHERE si_id = %(si)s)         AS classifications,
+          (SELECT count(*) FROM mapping.scope_item_offering_exception WHERE si_id = %(si)s)     AS offering_exceptions,
+          (SELECT count(*) FROM mapping.scope_item_sales_play_link WHERE si_id = %(si)s)        AS sales_play_links
+        """,
+        {"si": si_id},
+    ).fetchone()
+
+
+def _blocking(dependants: dict) -> list[dict]:
+    return [{"kind": kind, "count": dependants[kind], "because": because}
+            for kind, because in BLOCKERS if dependants[kind]]
+
+
+def _resolves_without_classification(db, si_id: str, rel: int) -> list[str]:
+    """What the item would resolve to with no classification in the way.
+
+    mapping.v_scope_item_capability cannot answer this while a SERVICE_ACTIVITY
+    row is excluding the item from it — reading the view would report "nothing"
+    for exactly the item whose classification is the thing being changed. This
+    is the view's own rule with that one clause left out: the Group's approved
+    rows, narrowed to the item's own where it has any.
+    """
+    rows = db.execute(
+        """
+        SELECT DISTINCT l4.sub_cap_id
+          FROM gsim.scope_item s
+          JOIN mapping.group_l4_link g
+            ON g.platform_name = s.platform_name AND g.group_name = s.group_name
+           AND g.release_id = %(rel)s AND g.mapping_status = 'APPROVED'
+          JOIN capref.l4_feature l4 ON l4.release_id = g.release_id AND l4.l4_key = g.l4_key
+         WHERE s.si_id = %(si)s AND s.lifecycle_status = 'PUBLISHED'
+           AND (NOT EXISTS (SELECT 1 FROM mapping.scope_item_feature_link f
+                             WHERE f.si_id = s.si_id AND f.release_id = %(rel)s AND f.mapping_status = 'APPROVED')
+                OR EXISTS (SELECT 1 FROM mapping.scope_item_feature_link f
+                            WHERE f.si_id = s.si_id AND f.release_id = %(rel)s AND f.l4_key = g.l4_key
+                              AND f.mapping_status = 'APPROVED'))
+         ORDER BY l4.sub_cap_id
+        """,
+        {"si": si_id, "rel": rel},
+    ).fetchall()
+    return [r["sub_cap_id"] for r in rows]
+
+
+def _effective_mapping(db, si_id: str, rel: int) -> dict:
+    """What the item resolves to today: its sub-capabilities with the L3 that
+    justifies each and the L4 features that evidence them, the offerings those
+    sub-capabilities reach, and whether the binding is the item's own or its
+    Group's. The same views the catalogue card and the trace panel read."""
+    capabilities = db.execute(
+        """
+        SELECT c.sub_cap_id, c.sub_cap_name, c.l1_key, c.l1_name, c.l3_id, c.l3_platform_name,
+               c.evidence_features, c.item_narrowed
+          FROM mapping.v_scope_item_capability c
+         WHERE c.si_id = %(si)s AND c.release_id = %(rel)s
+         ORDER BY c.sub_cap_id
+        """,
+        {"si": si_id, "rel": rel},
+    ).fetchall()
+    offerings = db.execute(
+        """
+        SELECT o.offering_id, po.offering_name, o.mapping_basis::text AS mapping_basis,
+               o.alignment_status::text AS alignment_status, o.overlap_count, o.item_l2_count, o.is_primary
+          FROM mapping.v_scope_item_offering o
+          JOIN offref.productised_offering po ON po.release_id = o.release_id AND po.offering_id = o.offering_id
+         WHERE o.si_id = %(si)s AND o.release_id = %(rel)s
+         ORDER BY o.is_primary DESC, o.overlap_count DESC, o.offering_id
+        """,
+        {"si": si_id, "rel": rel},
+    ).fetchall()
+    narrowing = db.execute(
+        """
+        SELECT f.l4_key, f.mapping_status::text AS mapping_status, f.origin::text AS origin, f.rationale,
+               f.proposed_by, f.proposed_at, f.reviewed_by, f.reviewed_at,
+               l4.feature_name, l4.sub_cap_id, l4.l3_id
+          FROM mapping.scope_item_feature_link f
+          JOIN capref.l4_feature l4 ON l4.release_id = f.release_id AND l4.l4_key = f.l4_key
+         WHERE f.si_id = %(si)s AND f.release_id = %(rel)s
+         ORDER BY l4.sub_cap_id, l4.feature_name
+        """,
+        {"si": si_id, "rel": rel},
+    ).fetchall()
+    classification = db.execute(
+        """
+        SELECT domain::text AS domain, classification, rationale, mapping_status::text AS mapping_status,
+               origin::text AS origin, proposed_by, reviewed_by, reviewed_at
+          FROM mapping.scope_item_classification
+         WHERE si_id = %s AND domain = 'CAPABILITY'
+        """,
+        (si_id,),
+    ).fetchone()
+    sub_cap_ids = [c["sub_cap_id"] for c in capabilities]
+    return {
+        "capabilities": capabilities,
+        "offerings": offerings,
+        "narrowing": narrowing,
+        "classification": classification,
+        "basis": "ITEM_SUBSET" if any(c["item_narrowed"] for c in capabilities) else "GROUP_INHERITED",
+        "sub_cap_ids": sub_cap_ids,
+        # An item cannot both map to nothing and resolve to something. This
+        # endpoint refuses to create that state, but approving a Group's bridge
+        # under Capability Mapping Review can reach it from the other side — for
+        # an item that was classified while its Group had no approved bridge. So
+        # it is reported wherever the item is read, rather than only guarded
+        # against here.
+        "contradiction": (
+            bool(sub_cap_ids)
+            and (classification or {}).get("classification") == "NO_CAPABILITY_LINK"
+            and (classification or {}).get("mapping_status") == "APPROVED"
+        ),
+    }
+
+
+# ---------------- the library, as an Administrator sees it ----------------
+
+@router.get("/admin/scope-items")
+def search_scope_items(q: str | None = None, platform: str | None = None, group: str | None = None,
+                       lifecycle: str | None = None, limit: int = 50, offset: int = 0,
+                       db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Find an item to work on. Unlike the catalogue, this reads every lifecycle
+    state — a retired item has to be findable to be restored."""
+    rel = current_release_id(db)
+    limit = max(1, min(limit, 200))
+    offset = max(0, offset)
+    # %, _ and \ are LIKE metacharacters; a search is for the literal text typed,
+    # by the catalogue's own rule rather than a second copy of it
+    escaped = _like_escape((q or "").strip().lower())
+    like = f"%{escaped}%" if escaped else None
+    where = """
+         WHERE (%(like)s::text IS NULL
+                OR lower(s.si_id) LIKE %(like)s
+                OR lower(s.template_name) LIKE %(like)s
+                OR lower(s.description) LIKE %(like)s)
+           AND (%(platform)s::text IS NULL OR s.platform_name = %(platform)s)
+           AND (%(group)s::text IS NULL OR s.group_name = %(group)s)
+           AND (%(lifecycle)s::text IS NULL OR s.lifecycle_status = %(lifecycle)s)
+    """
+    params = {"like": like, "platform": platform, "group": group, "lifecycle": lifecycle,
+              "rel": rel, "limit": limit, "offset": offset}
+    total = db.execute(f"SELECT count(*) AS n FROM gsim.scope_item s {where}", params).fetchone()["n"]  # noqa: S608
+    rows = db.execute(
+        f"""
+        SELECT s.si_id, s.platform_name, s.group_name, s.template_name, s.role_name,
+               s.level_1_hours, s.level_2_hours, s.level_3_hours, s.lifecycle_status, s.updated_at,
+               EXISTS (SELECT 1 FROM mapping.scope_item_feature_link f
+                        WHERE f.si_id = s.si_id AND f.release_id = %(rel)s
+                          AND f.mapping_status = 'APPROVED') AS manually_mapped,
+               (SELECT k.classification FROM mapping.scope_item_classification k
+                 WHERE k.si_id = s.si_id AND k.domain = 'CAPABILITY' AND k.mapping_status = 'APPROVED') AS classification
+          FROM gsim.scope_item s
+          {where}
+         ORDER BY s.si_id
+         LIMIT %(limit)s OFFSET %(offset)s
+        """,  # noqa: S608 — `where` is a fixed fragment; every value is bound
+        params,
+    ).fetchall()
+    return {"release_id": rel, "total": total, "limit": limit, "offset": offset, "scope_items": rows}
+
+
+@router.get("/admin/scope-items/deletions")
+def list_deletions(limit: int = 50, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """What has been permanently deleted, and why. Declared before the {si_id}
+    route so "deletions" is never read as an identifier."""
+    rows = db.execute(
+        """
+        SELECT deletion_id, si_id, platform_name, group_name, template_name, role_name,
+               level_1_hours, level_2_hours, level_3_hours, lifecycle_status,
+               removed_linkage, reason, deleted_by, deleted_at
+          FROM govern.scope_item_deletion
+         ORDER BY deleted_at DESC, deletion_id DESC
+         LIMIT %s
+        """,
+        (max(1, min(limit, 200)),),
+    ).fetchall()
+    return {"deletions": rows}
+
+
+@router.get("/admin/scope-items/{si_id}")
+def get_scope_item_for_admin(si_id: str, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """One item with everything a removal decision needs: its thirteen fields,
+    what it resolves to, and everything in the database that points at it."""
+    rel = current_release_id(db)
+    item = _item(db, si_id)
+    dependants = _dependants(db, si_id)
+    blocking = _blocking(dependants)
+    return {
+        "release_id": rel,
+        "scope_item": item,
+        "mapping": _effective_mapping(db, si_id, rel),
+        "dependants": dependants,
+        "blocking_deletion": blocking,
+        "can_delete": not blocking,
+        "removes_with_it": {k: dependants[k] for k in REMOVED_WITH_ITEM},
+    }
+
+
+# ---------------- removal ----------------
+
+@router.post("/admin/scope-items/{si_id}/lifecycle")
+def set_lifecycle(si_id: str, body: LifecycleBody,
+                  db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Retire an item, or restore a retired one. Reversible, and the row stays:
+    an estimate line that already points at it still resolves, and its own
+    frozen snapshot was never going to be re-read anyway."""
+    item = _item(db, si_id)
+    if item["lifecycle_status"] == body.status:
+        raise HTTPException(status_code=409, detail={
+            "code": "LIFECYCLE_UNCHANGED", "rule": f"{si_id} is already {body.status}."})
+    row = db.execute(
+        "UPDATE gsim.scope_item SET lifecycle_status = %s, updated_at = now() WHERE si_id = %s "
+        "RETURNING si_id, platform_name, group_name, template_name, lifecycle_status, updated_at",
+        (body.status, si_id),
+    ).fetchone()
+    record_audit(db, user.user_id,
+                 "RETIRE_SCOPE_ITEM" if body.status == "RETIRED" else "RESTORE_SCOPE_ITEM",
+                 "gsim.scope_item", si_id,
+                 {"from": item["lifecycle_status"], "to": body.status, "reason": body.reason})
+    return row
+
+
+@router.delete("/admin/scope-items/{si_id}")
+def delete_scope_item(si_id: str, body: DeleteBody,
+                      db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Delete an item permanently, with its mapping rows, in one transaction.
+
+    Refused while anything points at it: an estimate line, an import match, a
+    publication event or a figure a job computed is a record of something that
+    happened, and a delete that cascaded through those would be rewriting it.
+    Retirement is the removal for an item with a history."""
+    rel = current_release_id(db)
+    item = _item(db, si_id, lock=True)
+    if body.confirm_si_id.upper() != si_id.upper():
+        raise HTTPException(status_code=422, detail={
+            "code": "CONFIRMATION_DOES_NOT_MATCH",
+            "rule": f"Type {si_id} to confirm — a permanent deletion is not undone by a second click."})
+
+    dependants = _dependants(db, si_id)
+    blocking = _blocking(dependants)
+    if blocking:
+        raise HTTPException(status_code=409, detail={
+            "code": "SCOPE_ITEM_IN_USE",
+            "rule": f"{si_id} cannot be deleted because " + "; ".join(
+                f"{b['count']} {b['kind'].replace('_', ' ')} — {b['because']}" for b in blocking)
+                + ". Retire it instead: it leaves the catalogue and the rails, and what points at it still resolves.",
+            "blocking": blocking})
+
+    mapping_before = _effective_mapping(db, si_id, rel)
+    removed = {
+        "release_id": rel,
+        "sub_cap_ids": mapping_before["sub_cap_ids"],
+        "offering_ids": [o["offering_id"] for o in mapping_before["offerings"]],
+        "narrowing_l4_keys": [n["l4_key"] for n in mapping_before["narrowing"]],
+        "classification": (mapping_before["classification"] or {}).get("classification"),
+        "counts": {k: dependants[k] for k in REMOVED_WITH_ITEM},
+    }
+    # the record first, so the row's own values are still readable when it is written
+    db.execute(
+        """
+        INSERT INTO govern.scope_item_deletion
+          (si_id, platform_name, group_name, template_name, description, assumptions, estimating_factor,
+           role_name, level_1_hours, level_2_hours, level_3_hours, scoping_guidance, scoping_questions,
+           lifecycle_status, source_row_hash, removed_linkage, reason, deleted_by)
+        VALUES (%(si)s, %(p)s, %(g)s, %(t)s, %(d)s, %(a)s, %(f)s, %(r)s, %(h1)s, %(h2)s, %(h3)s,
+                %(sg)s, %(sq)s, %(lc)s, %(hash)s, %(removed)s, %(reason)s, %(actor)s)
+        """,
+        {"si": si_id, "p": item["platform_name"], "g": item["group_name"], "t": item["template_name"],
+         "d": item["description"], "a": item["assumptions"], "f": item["estimating_factor"],
+         "r": item["role_name"], "h1": item["level_1_hours"], "h2": item["level_2_hours"],
+         "h3": item["level_3_hours"], "sg": item["scoping_guidance"], "sq": item["scoping_questions"],
+         "lc": item["lifecycle_status"], "hash": item["source_row_hash"],
+         "removed": Jsonb(removed), "reason": body.reason, "actor": user.user_id},
+    )
+    for table in ("mapping.scope_item_feature_link", "mapping.scope_item_classification",
+                  "mapping.scope_item_offering_exception", "mapping.scope_item_sales_play_link"):
+        db.execute(f"DELETE FROM {table} WHERE si_id = %s", (si_id,))  # noqa: S608 — fixed identifiers
+    db.execute("DELETE FROM gsim.scope_item WHERE si_id = %s", (si_id,))
+    record_audit(db, user.user_id, "DELETE_SCOPE_ITEM", "gsim.scope_item", si_id,
+                 {"reason": body.reason, "removed": removed,
+                  "template_name": item["template_name"], "platform_name": item["platform_name"]})
+    return {"si_id": si_id, "deleted": True, "removed": removed,
+            "group_left_empty": db.execute(
+                "SELECT NOT EXISTS (SELECT 1 FROM gsim.scope_item WHERE platform_name = %s AND group_name = %s) AS empty",
+                (item["platform_name"], item["group_name"]),
+            ).fetchone()["empty"]}
+
+
+# ---------------- manual mapping ----------------
+
+def _group_rows_for(db, item, rel: int, sub_cap_ids: list[str]):
+    """The Group's own bridge rows that carry the requested sub-capabilities.
+    The Group's bridge is the legal set: the database refuses an item row
+    outside it, and refuses an APPROVED item row over an unapproved Group row."""
+    return db.execute(
+        """
+        SELECT g.l4_key, g.mapping_status::text AS mapping_status, l4.sub_cap_id, l4.feature_name
+          FROM mapping.group_l4_link g
+          JOIN capref.l4_feature l4 ON l4.release_id = g.release_id AND l4.l4_key = g.l4_key
+         WHERE g.platform_name = %(p)s AND g.group_name = %(g)s AND g.release_id = %(rel)s
+           AND l4.sub_cap_id = ANY(%(subs)s)
+         ORDER BY l4.sub_cap_id, l4.feature_name
+        """,
+        {"p": item["platform_name"], "g": item["group_name"], "rel": rel, "subs": sub_cap_ids},
+    ).fetchall()
+
+
+@router.get("/admin/scope-items/{si_id}/mapping")
+def read_mapping(si_id: str, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """The item's mapping and the set it may be mapped within."""
+    rel = current_release_id(db)
+    item = _item(db, si_id)
+    legal = db.execute(
+        """
+        SELECT l4.sub_cap_id, l2.sub_cap_name, l2.l1_key, l1.l1_name,
+               bool_or(g.mapping_status = 'APPROVED') AS group_approved,
+               count(*) AS l4_rows
+          FROM mapping.group_l4_link g
+          JOIN capref.l4_feature l4 ON l4.release_id = g.release_id AND l4.l4_key = g.l4_key
+          JOIN capref.l2_subcapability l2 ON l2.release_id = g.release_id AND l2.sub_cap_id = l4.sub_cap_id
+          JOIN capref.l1_capability l1 ON l1.release_id = g.release_id AND l1.l1_key = l2.l1_key
+         WHERE g.platform_name = %(p)s AND g.group_name = %(g)s AND g.release_id = %(rel)s
+         GROUP BY l4.sub_cap_id, l2.sub_cap_name, l2.l1_key, l1.l1_name
+         ORDER BY l2.sub_cap_name
+        """,
+        {"p": item["platform_name"], "g": item["group_name"], "rel": rel},
+    ).fetchall()
+    siblings = db.execute(
+        "SELECT count(*) AS n FROM gsim.scope_item WHERE platform_name = %s AND group_name = %s "
+        "AND si_id <> %s AND lifecycle_status = 'PUBLISHED'",
+        (item["platform_name"], item["group_name"], si_id),
+    ).fetchone()["n"]
+    return {
+        "release_id": rel,
+        "scope_item": item,
+        "mapping": _effective_mapping(db, si_id, rel),
+        "legal_set": legal,
+        "group_siblings": siblings,
+        "classifications": list(CAPABILITY_CLASSIFICATIONS),
+    }
+
+
+@router.put("/admin/scope-items/{si_id}/mapping")
+def set_mapping(si_id: str, body: MappingBody,
+                db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Bind this item to these sub-capabilities, and to nothing else.
+
+    An empty list clears the item's own rows so it inherits its Group again.
+    Anything outside the Group's bridge is refused by name — widening the Group
+    is a separate decision because it reaches the Group's other items too."""
+    rel = current_release_id(db)
+    item = _item(db, si_id)
+    before = _effective_mapping(db, si_id, rel)
+    requested = sorted(dict.fromkeys(s.strip() for s in body.sub_cap_ids if s.strip()))
+
+    to_insert: list[str] = []
+    if requested:
+        rows = _group_rows_for(db, item, rel, requested)
+        reached = {r["sub_cap_id"] for r in rows}
+        outside = [s for s in requested if s not in reached]
+        if outside:
+            raise HTTPException(status_code=422, detail={
+                "code": "BINDING_OUTSIDE_LEGAL_SET",
+                "rule": f"{', '.join(outside)} is not in the bridge for {item['platform_name']} / "
+                        f"{item['group_name']}, and an item is never linked wider than its Group. "
+                        "Widen the Group's bridge first — that reaches its other items too.",
+                "outside": outside})
+        approved_subs = {r["sub_cap_id"] for r in rows if r["mapping_status"] == "APPROVED"}
+        unapproved = [s for s in requested if s not in approved_subs]
+        if unapproved:
+            raise HTTPException(status_code=409, detail={
+                "code": "GROUP_BRIDGE_NOT_APPROVED",
+                "rule": f"The Group's bridge rows for {', '.join(unapproved)} are not approved yet, and an item's "
+                        "own row cannot be approved before the Group's. Approve them under Capability Mapping Review.",
+                "unapproved": unapproved})
+        to_insert = [r["l4_key"] for r in rows if r["mapping_status"] == "APPROVED"]
+
+    # replace, never merge: the rows are the whole statement of what this item is
+    db.execute("DELETE FROM mapping.scope_item_feature_link WHERE si_id = %s AND release_id = %s", (si_id, rel))
+    for l4_key in to_insert:
+        db.execute(
+            """
+            INSERT INTO mapping.scope_item_feature_link
+              (si_id, release_id, l4_key, mapping_status, origin, rationale, proposed_by, reviewed_by, reviewed_at)
+            VALUES (%s, %s, %s, 'APPROVED', 'USER', %s, %s, %s, now())
+            """,
+            (si_id, rel, l4_key, body.reason, user.user_id, user.user_id),
+        )
+    after = _effective_mapping(db, si_id, rel)
+    record_audit(db, user.user_id, "SET_SCOPE_ITEM_MAPPING", "mapping.scope_item_feature_link", si_id,
+                 {"release_id": rel, "reason": body.reason,
+                  "before_sub_cap_ids": before["sub_cap_ids"], "after_sub_cap_ids": after["sub_cap_ids"],
+                  "l4_rows_written": len(to_insert)})
+    return {"release_id": rel, "si_id": si_id, "l4_rows_written": len(to_insert),
+            "reset_to_group_defaults": not requested, "mapping": after}
+
+
+@router.post("/admin/scope-items/{si_id}/mapping/group-bridge", status_code=201)
+def widen_group_bridge(si_id: str, body: WidenBody,
+                       db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Bring a sub-capability into this item's Group so the item can be bound to it.
+
+    This changes the Group, not the item: every other item in the Group that has
+    no narrowing of its own inherits the new rows, which is why the response says
+    how many that is. The catalogue features that may be added are those on an L3
+    already bridged to the Platform and approved — the database refuses the rest
+    (trg_check_group_l4), and approving a Platform bridge is Capability Mapping
+    Review's decision, not this screen's."""
+    rel = current_release_id(db)
+    item = _item(db, si_id)
+    requested = sorted(dict.fromkeys(s.strip() for s in body.sub_cap_ids if s.strip()))
+    if not requested:
+        raise HTTPException(status_code=422, detail={
+            "code": "NOTHING_TO_ADD", "rule": "Name at least one sub-capability to bring into the Group."})
+
+    reachable = db.execute(
+        """
+        SELECT f.sub_cap_id, count(*) AS features
+          FROM capref.l4_feature f
+          JOIN mapping.platform_l3_link b
+            ON b.release_id = f.release_id AND b.l3_id = f.l3_id
+           AND b.platform_name = %(p)s AND b.mapping_status = 'APPROVED'
+         WHERE f.release_id = %(rel)s AND f.sub_cap_id = ANY(%(subs)s)
+         GROUP BY f.sub_cap_id
+        """,
+        {"p": item["platform_name"], "rel": rel, "subs": requested},
+    ).fetchall()
+    reached = {r["sub_cap_id"] for r in reachable}
+    unreachable = [s for s in requested if s not in reached]
+    if unreachable:
+        raise HTTPException(status_code=409, detail={
+            "code": "NOT_ON_A_BRIDGED_PLATFORM_L3",
+            "rule": f"{', '.join(unreachable)} sits on no catalogue L3 that is approved-bridged to "
+                    f"{item['platform_name']}. Approve that Platform bridge under Capability Mapping Review first — "
+                    "a Group cannot claim a capability its Platform does not carry.",
+            "unreachable": unreachable})
+
+    added = db.execute(
+        """
+        INSERT INTO mapping.group_l4_link
+          (platform_name, group_name, release_id, l4_key, mapping_status, origin, evidence,
+           proposed_by, reviewed_by, reviewed_at)
+        SELECT %(p)s, %(g)s, %(rel)s, f.l4_key, 'APPROVED', 'USER', %(reason)s, %(actor)s, %(actor)s, now()
+          FROM capref.l4_feature f
+          JOIN mapping.platform_l3_link b
+            ON b.release_id = f.release_id AND b.l3_id = f.l3_id
+           AND b.platform_name = %(p)s AND b.mapping_status = 'APPROVED'
+         WHERE f.release_id = %(rel)s AND f.sub_cap_id = ANY(%(subs)s)
+        ON CONFLICT (platform_name, group_name, release_id, l4_key) DO NOTHING
+        RETURNING l4_key
+        """,
+        {"p": item["platform_name"], "g": item["group_name"], "rel": rel, "subs": requested,
+         "reason": body.reason, "actor": user.user_id},
+    ).fetchall()
+    siblings = db.execute(
+        """
+        SELECT count(*) AS n FROM gsim.scope_item s
+         WHERE s.platform_name = %(p)s AND s.group_name = %(g)s AND s.si_id <> %(si)s
+           AND s.lifecycle_status = 'PUBLISHED'
+           AND NOT EXISTS (SELECT 1 FROM mapping.scope_item_feature_link f
+                            WHERE f.si_id = s.si_id AND f.release_id = %(rel)s AND f.mapping_status = 'APPROVED')
+        """,
+        {"p": item["platform_name"], "g": item["group_name"], "si": si_id, "rel": rel},
+    ).fetchone()["n"]
+    record_audit(db, user.user_id, "WIDEN_GROUP_BRIDGE", "mapping.group_l4_link",
+                 f"{item['platform_name']}/{item['group_name']}",
+                 {"release_id": rel, "sub_cap_ids": requested, "l4_rows_added": len(added),
+                  "reason": body.reason, "for_si_id": si_id, "siblings_inheriting": siblings})
+    return {"release_id": rel, "platform_name": item["platform_name"], "group_name": item["group_name"],
+            "sub_cap_ids": requested, "l4_rows_added": len(added), "siblings_inheriting": siblings}
+
+
+@router.put("/admin/scope-items/{si_id}/classification")
+def set_classification(si_id: str, body: ClassificationBody,
+                       db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Say what this item is when it is not a capability binding.
+
+    SERVICE_ACTIVITY is sold as delivery work: the derived views drop it, so it
+    reaches no capability and no offering however its Group is bridged.
+    NO_CAPABILITY_LINK is the record that an item genuinely maps to nothing —
+    which is a statement about an item that resolves to nothing, so it is refused
+    on an item that still resolves to something. Passing null clears it."""
+    rel = current_release_id(db)
+    _item(db, si_id)
+    target = (body.classification or "").strip().upper() or None
+    if target is not None and target not in CAPABILITY_CLASSIFICATIONS:
+        raise HTTPException(status_code=422, detail={
+            "code": "UNKNOWN_CLASSIFICATION",
+            "rule": f"'{body.classification}' is not a capability classification; "
+                    f"use one of {', '.join(CAPABILITY_CLASSIFICATIONS)} or clear it."})
+
+    if target is None:
+        db.execute("DELETE FROM mapping.scope_item_classification WHERE si_id = %s AND domain = 'CAPABILITY'", (si_id,))
+        record_audit(db, user.user_id, "CLEAR_CAPABILITY_CLASSIFICATION", "mapping.scope_item_classification",
+                     f"{si_id}/CAPABILITY", {"reason": body.reason})
+        return {"si_id": si_id, "classification": None, "mapping": _effective_mapping(db, si_id, rel)}
+
+    if target == "NO_CAPABILITY_LINK":
+        would_resolve = _resolves_without_classification(db, si_id, rel)
+        if would_resolve:
+            raise HTTPException(status_code=409, detail={
+                "code": "CLASSIFICATION_CONTRADICTS_MAPPING",
+                "rule": f"{si_id} resolves to {', '.join(would_resolve)}, so it does not have no capability link. "
+                        "Clear its binding — or its Group's bridge — before recording that.",
+                "sub_cap_ids": would_resolve})
+
+    row = db.execute(
+        """
+        INSERT INTO mapping.scope_item_classification
+          (si_id, domain, classification, rationale, mapping_status, origin, proposed_by, reviewed_by, reviewed_at)
+        VALUES (%s, 'CAPABILITY', %s, %s, 'APPROVED', 'USER', %s, %s, now())
+        ON CONFLICT (si_id, domain) DO UPDATE
+           SET classification = EXCLUDED.classification, rationale = EXCLUDED.rationale,
+               mapping_status = 'APPROVED', origin = 'USER',
+               reviewed_by = EXCLUDED.reviewed_by, reviewed_at = now()
+        RETURNING si_id, domain::text AS domain, classification, rationale, mapping_status::text AS mapping_status
+        """,
+        (si_id, target, body.reason, user.user_id, user.user_id),
+    ).fetchone()
+    record_audit(db, user.user_id, "SET_CAPABILITY_CLASSIFICATION", "mapping.scope_item_classification",
+                 f"{si_id}/CAPABILITY", {"classification": target, "reason": body.reason})
+    return {**row, "mapping": _effective_mapping(db, si_id, rel)}

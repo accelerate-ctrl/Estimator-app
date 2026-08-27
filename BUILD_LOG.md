@@ -750,6 +750,87 @@ reads what the source environment is running, resolves the tag to its **digest**
 
 ---
 
+## Scope Item Maintenance — mapping an item by hand, and removing one (2026-08-27)
+
+Two things the admin layer could not do. An item already in the master could be
+mapped only by proposing one `l4_key` at a time in the review queue and approving
+it in a second step — an Administrator does not know `l4_key`s — and an item that
+should not be in the master could not be removed at all.
+
+### Removal: two of them, because they are different acts
+
+`gsim.scope_item.lifecycle_status` has carried `PUBLISHED` and `RETIRED` since the
+schema of record, and every view, filter and rail already reads only `PUBLISHED`.
+So **retirement** needed no DDL: it takes the item out of the catalogue, the rails
+and the estimate picker at once, keeps the row, and is reversible. Every estimate
+line, import match and publication event pointing at it still resolves — and the
+line was reading its own frozen snapshot anyway.
+
+**Permanent deletion** is the other act, for an item that should never have been
+in the master. It takes the row and its mapping rows in one transaction, and it is
+**refused while anything still points at the item** — an estimate line, an entry in
+the append-only estimate journal, an import match, a publication event, a figure a
+job computed, a pattern change. Those are records of things that happened;
+cascading through them, or nulling the reference, would be rewriting history to
+make a delete convenient. The refusal names each blocker with its count and says
+what to do instead. The confirmation is typing the identifier back, because a
+permanent deletion is not undone by a second click.
+
+What went and why is `govern.scope_item_deletion` (migration `0006`): the thirteen
+source fields as they stood, the linkage removed with them, the reason, and the
+account. `roles.sql` revokes `UPDATE` and `DELETE` on it from `estimator_app` —
+the blanket `govern` grant would otherwise hand the application the power to
+rewrite the record of what it deleted — and `verify_grants.sql` proves it on every
+build (probes G8, G9).
+
+### Mapping: the Group's bridge is the set, and the database says so
+
+`PUT /api/admin/scope-items/{si_id}/mapping` takes the sub-capabilities the item
+delivers and writes them as `mapping.scope_item_feature_link` rows — the same
+narrowing rows Stage A approved in bulk — APPROVED in one transaction with the
+reason on every row. It **replaces** rather than merges: the rows are the whole
+statement of what the item is. An empty list clears them and the item inherits its
+Group again, which is a different statement from "no capability" and so is not a
+delete.
+
+Nothing new enforces the boundary. `trg_check_item_feature` already refuses a row
+outside the item's Group and refuses an approved item row over an unapproved Group
+row; the API pre-checks both so the reviewer gets `BINDING_OUTSIDE_LEGAL_SET` or
+`GROUP_BRIDGE_NOT_APPROVED` with the offending sub-capabilities named, rather than
+a constraint message.
+
+Reaching a capability the Group does not have is therefore a **Group** decision,
+and it is presented as one: widening adds the catalogue features of that
+sub-capability that sit on an L3 already approved-bridged to the Platform, and the
+response says how many of the Group's other items inherit them. A sub-capability
+the Platform does not carry is refused (`NOT_ON_A_BRIDGED_PLATFORM_L3`) — approving
+a Platform bridge stays Capability Mapping Review's decision.
+
+Offerings are not set on this screen because they are not set anywhere: they are
+derived from the item's sub-capabilities through the catalogue's own matrix. The
+screen shows them changing as the mapping changes, which is the point.
+
+`SERVICE_ACTIVITY` and `NO_CAPABILITY_LINK` are the two things an item can be
+instead of a binding. `NO_CAPABILITY_LINK` is refused on an item that still
+resolves — and the check reads what the item would resolve to **with no
+classification in the way**, because a `SERVICE_ACTIVITY` row excludes the item
+from the effective view and reading that view would report "nothing" for exactly
+the item whose classification is being changed.
+
+### Access
+
+Nine areas now, all `roles: ["ADMIN"]`, all behind `identity.GOVERNED`. The
+acceptance suite's closure test walks every one of the nine routes as an Estimator
+and requires `admin-denied` on each, and calls the API directly to prove the
+interface is not the only thing stopping them.
+
+**Gate:** `make db-gate` passes on a fresh database (including migration `0006` and
+grant probes G8/G9); 169 contract tests pass; all 22 acceptance tests pass; 22 of
+22 measured interactions inside their budget — the new screen's heaviest read is
+0.10s against a 1.0s budget.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 78-test contract suite and the 13-test acceptance suite:

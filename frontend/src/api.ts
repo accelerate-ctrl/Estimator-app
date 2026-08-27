@@ -57,5 +57,5 @@ export const api = {
   postForm: (path: string, form: FormData) => request("POST", path, undefined, form),
   put: (path: string, body: any) => request("PUT", path, body),
   patch: (path: string, body: any) => request("PATCH", path, body),
-  del: (path: string) => request("DELETE", path),
+  del: (path: string, body?: any) => request("DELETE", path, body),
 };

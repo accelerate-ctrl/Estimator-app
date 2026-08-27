@@ -12,6 +12,7 @@ import OfferingReview from "./screens/OfferingReview";
 import PatternChanges from "./screens/PatternChanges";
 import Results from "./screens/Results";
 import ScopeCatalogue from "./screens/ScopeCatalogue";
+import ScopeItemMaintenance from "./screens/ScopeItemMaintenance";
 import Sync from "./screens/Sync";
 import Workspace from "./screens/Workspace";
 
@@ -32,6 +33,12 @@ export const ADMIN_AREAS: Array<{ to: string; label: string; blurb: string; role
     to: "/admin/gsim",
     label: "Scope Item Administration",
     blurb: "Add a Scope Item to the shared library, and review and publish the candidates others proposed.",
+    roles: ["ADMIN"],
+  },
+  {
+    to: "/admin/scope-items",
+    label: "Scope Item Maintenance",
+    blurb: "Map an existing Scope Item by hand, retire one that should no longer be offered, or delete one permanently.",
     roles: ["ADMIN"],
   },
   {
@@ -156,6 +163,7 @@ export default function App() {
         <Route path="/admin" element={<Framed><AdminHome me={me} /></Framed>} />
         {/* every governed screen is guarded by the same list the menu reads */}
         <Route path="/admin/gsim" element={<Guard me={me} to="/admin/gsim"><GsimAdmin /></Guard>} />
+        <Route path="/admin/scope-items" element={<Guard me={me} to="/admin/scope-items"><ScopeItemMaintenance /></Guard>} />
         <Route path="/admin/capability" element={<Guard me={me} to="/admin/capability"><CapabilityReview /></Guard>} />
         <Route path="/admin/offering" element={<Guard me={me} to="/admin/offering"><OfferingReview /></Guard>} />
         <Route path="/admin/patterns" element={<Guard me={me} to="/admin/patterns"><PatternChanges /></Guard>} />
