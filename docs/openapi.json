@@ -132,6 +132,16 @@
       }
      },
      {
+      "name": "delivery_service",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Delivery Service"
+      }
+     },
+     {
       "name": "q",
       "in": "query",
       "required": false,

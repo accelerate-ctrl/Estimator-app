@@ -143,10 +143,15 @@ test("fixture: approve every seeded bridge and classification through the review
   expect(groups.length).toBe(191);
   expect(items.length).toBe(637);
   // QA after approval: the narrowing holds the item to one sub-capability on
-  // average under two, and no item is narrowed outside its Group's bridge
+  // average under two, and no item is narrowed outside its Group's bridge.
+  // 1.60 rather than the 1.75 it was: the mean is no longer inflated by the 15
+  // delivery activities that used to inherit their Group's whole bridge.
   expect(psql(`SELECT round(avg(n), 2)::text FROM (
       SELECT count(DISTINCT sub_cap_id) AS n FROM mapping.v_scope_item_capability
-       WHERE release_id = 1 GROUP BY si_id) c`)).toBe("1.75");
+       WHERE release_id = 1 GROUP BY si_id) c`)).toBe("1.60");
+  // and every published item is now either mapped or named: 360 + 27 = 387
+  expect(psql(`SELECT (SELECT count(DISTINCT si_id) FROM mapping.v_scope_item_capability)
+                    + (SELECT count(*) FROM mapping.filter_delivery_service())`)).toBe("387");
   expect(psql(`SELECT count(*)::text FROM mapping.v_scope_item_feature f
       JOIN gsim.scope_item s ON s.si_id = f.si_id
       WHERE f.release_id = 1 AND NOT EXISTS (
@@ -172,6 +177,29 @@ test("AC-002: filtering by an L2 returns every item of the bridged Group once, w
   await openTrace(page, "SI-DC-037");
   await expect(page.getByTestId("l3-justification")).toContainText("L3-SF-DATA-CLOUD");
   await expect(page.getByTestId("l4-evidence")).toContainText("Calculated Insight for Identity Resolution");
+});
+
+test("AC-022: delivery and service activities are named in the capability rail, not dropped from it", async ({ page }) => {
+  await page.goto("/catalogue");
+  await page.getByTestId("rail-capability").click();
+
+  // beside the capabilities, not inside them: it is scope with hours that
+  // delivers no capability, and an item that quietly vanished would read as a
+  // mapping gap rather than as what it is
+  const rail = page.getByTestId("rail-delivery-service");
+  await expect(rail).toContainText("Delivery & Service Activities");
+  await expect(rail).toContainText("27");
+
+  await rail.click();
+  await expect(page.getByTestId("distinct-count")).toHaveText("27");
+  await page.getByTestId("catalogue-search").fill("Executive Readout");
+  await expect(page.getByTestId("distinct-count")).toHaveText("1");
+  // the card says what the item is rather than what it lacks
+  await expect(page.locator('[data-testid^="card-"]').first()).toContainText("DELIVERY / SERVICE");
+
+  // and it reaches no capability and no offering, however its Group is bridged
+  await openTrace(page, "SI-AGF-011");
+  await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(0);
 });
 
 test("AC-003: the trace reached through the Offering rail equals the Capability rail's", async ({ page }) => {

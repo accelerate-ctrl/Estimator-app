@@ -1079,6 +1079,85 @@ TRD-PRF-001. Version bumped to 1.3.2, so the release tag names this build.
 
 ---
 
+## Delivery and service activities (2026-08-27, v1.4.0)
+
+The product owner asked, before approving any schema change, for an accuracy
+audit across all 387 Scope Items: is every GSIM entry tied to a capability and a
+sub-capability, since those are what a person filters on while building an
+estimate, and since the reason for tying the GSIM to the catalogue at all is
+traceability and a correct mapping to the Productised Offerings.
+
+The audit (PLAN.md §10.6) found coverage at 375 of 387 and the structural checks
+clean — and one real defect underneath it.
+
+### The defect was one string
+
+Migration `0004` had already built the suppression a service activity needs:
+`v_scope_item_feature` and `v_scope_item_offering` both drop an item whose
+CAPABILITY classification is an APPROVED `SERVICE_ACTIVITY`. The seed, written
+before that vocabulary existed, files the prototype's `svc=1` evidence under
+`NO_CAPABILITY_LINK` — a code the suppression does not read. So it never fired.
+
+Fifteen delivery activities inherited their Group's whole bridge. Seven carried
+**nine sub-capabilities across five or six L1 capabilities**: Deployment,
+Discovery & Ideation Workshops, Executive Readout, Readiness & Prerequisites,
+Solution Design, API Consulting, Manual Imports – Training. Between the fifteen
+they produced **86 Productised Offering rows, 8.2 each**. Filter the catalogue by
+a sub-capability and "Executive Readout" came back beside the capabilities it was
+written to deliver.
+
+### What the product owner decided
+
+> *"For every component that has no capability link, classify it as a Delivery /
+> Service activity because that is what they are and they are not a must to be
+> mapped to capabilities and offerings. So when being filtered in the
+> capabilities section it should indicate delivery / service."*
+
+Better than what was proposed. Suppressing an item makes it vanish, and a
+vanished item reads as an unfinished mapping. Naming it says what it is.
+
+### What was built
+
+- `seed/load_backend.py` writes `SERVICE_ACTIVITY`. Same selection (`svc == 1`),
+  same rationale text; only the code moves to the vocabulary that now exists.
+- **Migration `0007`** corrects a database that was already seeded — an
+  idempotent UPDATE matched on the rationale — and adds
+  `mapping.v_delivery_service_item` and `mapping.filter_delivery_service()`.
+  **No DDL in `handoff/database/schema.sql` changes.**
+- A fourth rail: `GET /api/scope-items?delivery_service=true`, a
+  `delivery_service` block on `GET /api/capabilities/l1`, and a
+  `DELIVERY_SERVICE` linkage badge. The Capability rail carries **Delivery &
+  Service Activities** above the L1 capabilities with its count and how many
+  await review; the card reads "DELIVERY / SERVICE".
+
+### The number that matters
+
+| | |
+|---|---|
+| Tied to a capability and a sub-capability | **360** |
+| Named as delivery / service work | **27** |
+| **Total published Scope Items** | **387** |
+
+Nothing is unexplained. Offering rows fell from 1,518 to 1,432 — exactly the 86
+the audit predicted — and the average sub-capabilities per narrowed item from
+1.75 to 1.60, because the mean is no longer inflated by items that were never
+capabilities.
+
+### Files of record that moved with it
+
+`handoff/database/validation.sql` is order-of-authority #1 and asserted
+`count(classification='NO_CAPABILITY_LINK') = 27`. That assertion encoded the
+same defect; one line now reads `SERVICE_ACTIVITY`, and nothing else in the file
+changed. `db/check_validation.py`'s convergence metrics moved with it
+(375 → 360, 1518 → 1432, 1.75 → 1.60, 329 → 315, 46 → 45), each documented in
+place beside the reason.
+
+**Gate:** `make db-gate` passes end to end on a fresh database; **183 contract
+tests pass**; **all 24 acceptance tests pass**; 22 of 22 interaction budgets
+inside TRD-PRF-001.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:

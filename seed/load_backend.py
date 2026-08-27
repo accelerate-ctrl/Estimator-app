@@ -172,7 +172,12 @@ ex.execute_values(cur, "INSERT INTO mapping.group_l4_link(platform_name,group_na
 ex.execute_values(cur, "INSERT INTO mapping.scope_item_feature_link(si_id,release_id,l4_key,mapping_status,origin,rationale,proposed_by) VALUES %s ON CONFLICT DO NOTHING",
     [(si, r, k, "PROPOSED", "PROTOTYPE", "Prototype item-level witness (evidence for narrowing)", LOADER) for si, r, k in item_rows])
 ex.execute_values(cur, "INSERT INTO mapping.scope_item_classification(si_id,domain,classification,rationale,mapping_status,origin,proposed_by) VALUES %s",
-    [(it["i"], "CAPABILITY", "NO_CAPABILITY_LINK", "Prototype svc=1: delivery/service activity with no capability binding", "PROPOSED", "PROTOTYPE", LOADER) for it in D["items"] if it["svc"] == 1])
+    # svc=1 is the discovery evidence for a delivery/service activity, and
+    # SERVICE_ACTIVITY is the classification that says so. The selection is
+    # unchanged; only the code written is, because the vocabulary this value
+    # belongs to arrived with migration 0004 after the loader was written and
+    # NO_CAPABILITY_LINK left every one of these items inheriting its Group.
+    [(it["i"], "CAPABILITY", "SERVICE_ACTIVITY", "Prototype svc=1: delivery/service activity with no capability binding", "PROPOSED", "PROTOTYPE", LOADER) for it in D["items"] if it["svc"] == 1])
 cur.execute("INSERT INTO estimate.calculation_rule_version VALUES ('v0-prototype','Prototype runEngine/lineHours documented verbatim; reference only',false,now()),('v1-hours-only','Resolved hours by role and platform; no timeline, no rates',true,now())")
 json.dump(unresolved, open(UNRESOLVED_OUT, "w"), indent=1)
 links = item_rows; feats = item_rows

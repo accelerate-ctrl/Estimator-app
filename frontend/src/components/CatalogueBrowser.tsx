@@ -17,6 +17,7 @@ const LINKAGE_PILL: Record<string, { label: string; cls: string } | null> = {
   APPROVED: null,
   PROPOSED: { label: "LINK PENDING REVIEW", cls: "pending" },
   STALE: { label: "LINK STALE", cls: "stale" },
+  DELIVERY_SERVICE: { label: "DELIVERY / SERVICE", cls: "service" },
   NO_CAPABILITY_LINK: { label: "NO CAPABILITY LINK", cls: "quiet" },
   NONE: { label: "NOT LINKED", cls: "quiet" },
 };
@@ -34,6 +35,9 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
   const [l1, setL1] = useState<string | null>(null);
   const [l2, setL2] = useState<string | null>(null);
   const [offering, setOffering] = useState<string | null>(null);
+  // the fourth thing you can ask the catalogue for, and the only one that is
+  // not a level of anything: work that is delivered rather than built
+  const [service, setService] = useState(false);
   const [q, setQ] = useState("");
   const [openTrace, setOpenTrace] = useState<string | null>(null);
   const [qty, setQty] = useState<Record<string, number>>({});
@@ -50,12 +54,13 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
   if (l2) params.set("l2", l2);
   else if (l1) params.set("l1", l1);
   if (offering) params.set("offering", offering);
+  if (service) params.set("delivery_service", "true");
   if (q) params.set("q", q);
   params.set("limit", String(shown));
 
   const [result] = useLoad<any>(
     () => (rail === "salesplay" ? Promise.resolve(null) : api.get(`/api/scope-items?${params.toString()}`)),
-    [rail, platform, group, l1, l2, offering, q, shown],
+    [rail, platform, group, l1, l2, offering, service, q, shown],
   );
 
   /* changing what is being asked for starts the page count again */
@@ -65,7 +70,9 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
     rail === "platform"
       ? "Platform is the catalogue L3 level; a Group is its L4 feature area."
       : rail === "capability"
-        ? "Capability filters through L1 and L2; each item's L3 platform is its justification."
+        ? (service
+            ? "Delivery and service activities carry hours and belong in an estimate; they deliver no capability and are not obliged to."
+            : "Capability filters through L1 and L2; each item's L3 platform is its justification.")
         : rail === "offering"
           ? "An offering reaches every item whose sub-capabilities the catalogue maps to it."
           : "Sales Play is reserved and not developed in version 1.";
@@ -90,7 +97,13 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
         {rail === "platform" && (
           <PlatformRail platform={platform} group={group} onPick={(p, g) => (reset(setPlatform)(p), reset(setGroup)(g))} />
         )}
-        {rail === "capability" && <CapabilityRail l1={l1} l2={l2} onPick={(a, b) => (reset(setL1)(a), reset(setL2)(b))} />}
+        {rail === "capability" && (
+          <CapabilityRail
+            l1={l1} l2={l2} service={service}
+            onPick={(a, b) => (reset(setService)(false), reset(setL1)(a), reset(setL2)(b))}
+            onPickService={(on: boolean) => (reset(setL1)(null), reset(setL2)(null), reset(setService)(on))}
+          />
+        )}
         {rail === "offering" && <OfferingRail offering={offering} onPick={reset(setOffering)} />}
         {rail === "salesplay" && (
           <div className="reserved-note" data-testid="salesplay-reserved">
@@ -244,11 +257,33 @@ function PlatformRail({ platform, group, onPick }: { platform: string | null; gr
   );
 }
 
-function CapabilityRail({ l1, l2, onPick }: { l1: string | null; l2: string | null; onPick: (l1: string | null, l2: string | null) => void }) {
+function CapabilityRail({ l1, l2, service, onPick, onPickService }:
+                       { l1: string | null; l2: string | null; service: boolean;
+                         onPick: (l1: string | null, l2: string | null) => void;
+                         onPickService: (on: boolean) => void }) {
   const [data] = useLoad<any>(() => api.get("/api/capabilities/l1"), []);
   const [l2s] = useLoad<any>(() => (l1 ? api.get(`/api/capabilities/l1/${l1}/l2`) : Promise.resolve(null)), [l1]);
+  const ds = data?.delivery_service;
   return (
     <div className="scroll-rail">
+      {/* Beside the capabilities, not inside them, and above them because an
+          absence you have to scroll to find reads as an oversight. */}
+      {ds && (ds.item_count > 0 || ds.awaiting_review > 0) && (
+        <button
+          className={`node service ${service ? "active" : ""}`}
+          onClick={() => onPickService(!service)}
+          title={ds.note}
+          data-testid="rail-delivery-service"
+        >
+          <span className="ellipsis">
+            <span className="id">SERVICE</span> {ds.label}
+          </span>
+          <span className="count">
+            {ds.item_count}
+            {ds.awaiting_review > 0 && <em title={`${ds.awaiting_review} awaiting review`}> +{ds.awaiting_review}</em>}
+          </span>
+        </button>
+      )}
       {data?.l1
         .filter((r: any) => r.item_count > 0)
         .map((r: any) => (
@@ -285,7 +320,11 @@ function CapabilityRail({ l1, l2, onPick }: { l1: string | null; l2: string | nu
           </div>
         ))}
       {data && data.l1.every((r: any) => r.item_count === 0) && (
-        <div className="muted small">No bridges approved yet — the Capability rail fills as reviews approve them.</div>
+        <div className="muted small">
+          No bridges approved yet — the Capability rail fills as reviews approve them.
+          {ds?.awaiting_review > 0 &&
+            ` ${ds.awaiting_review} delivery and service activities are waiting on the same review.`}
+        </div>
       )}
     </div>
   );

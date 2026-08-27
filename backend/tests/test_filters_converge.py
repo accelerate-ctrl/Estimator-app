@@ -1,7 +1,10 @@
 """Phase 1 gate: with every proposed bridge approved in the test transaction,
-the capability and offering endpoints return the item sets validation.sql
-predicts (375 items with capability, 342 with offerings), all counts distinct,
-and the same item shows the same trace on every rail."""
+the capability and offering endpoints return the same item sets, all counts
+distinct, and the same item shows the same trace on every rail.
+
+360 of the 387 items carry a capability and an offering; the other 27 are
+delivery and service activities, named on their own rail and carrying neither by
+design (product owner, v1.4.0). 360 + 27 = 387: nothing is unexplained."""
 from conftest import TESTER
 
 
@@ -18,7 +21,7 @@ def test_capability_endpoints_union_is_375(client, approved):
         ids = [i["si_id"] for i in body["items"]]
         assert body["total"] == row["item_count"] == len(set(ids))  # distinct, database-computed
         union.update(ids)
-    assert len(union) == 375
+    assert len(union) == 360        # + 27 delivery/service = 387
 
 
 def test_offering_endpoints_union_is_every_linked_item(client, approved):
@@ -34,8 +37,11 @@ def test_offering_endpoints_union_is_every_linked_item(client, approved):
     # every item that carries a capability carries an offering: the catalogue
     # maps offerings both by sub-capability (tab 12) and by the platforms the
     # offering declares it is delivered on (tab 10)
-    assert len(union) == 375
-    assert pairs == 1518  # item x offering pairs, many-to-many
+    assert len(union) == 360
+    # 1,432 item x offering pairs, many-to-many. It was 1,518 while the 27
+    # delivery activities were mis-classified: exactly the 86 spurious rows
+    # the audit found, 8.2 offerings each across the 15 that sat in a bridged Group.
+    assert pairs == 1432
 
 
 def test_same_item_same_trace_on_every_rail(client, approved):
@@ -73,11 +79,16 @@ def test_trace_panel_shows_l3_justification_and_l4_evidence(client, approved):
     assert offs[0]["is_primary"] is True
 
 
-def test_no_capability_items_carry_their_classification(client, approved):
+def test_delivery_activities_are_named_as_what_they_are(client, conn, approved):
+    """Change Management has no catalogue L3 in v7.1, so nothing there could ever
+    bridge. The card says "delivery / service" rather than "no capability link":
+    the first is what the item is, the second reads like an unfinished mapping."""
+    conn.execute("UPDATE mapping.scope_item_classification SET mapping_status = 'APPROVED'")
     r = client.get(
         "/api/scope-items", headers=TESTER, params={"platform": "Change Management", "limit": 500}
     ).json()
-    assert all(i["linkage_status"] == "NO_CAPABILITY_LINK" for i in r["items"])
+    assert r["total"] == 11
+    assert all(i["linkage_status"] == "DELIVERY_SERVICE" for i in r["items"])
 
 
 def test_linkage_status_is_proposed_before_approval(client):

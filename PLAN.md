@@ -727,4 +727,53 @@ a steward action. It is what takes the average item from 3.2 sub-capabilities to
 evidence and never an approval, but it addresses a *new-Group* gap rather than an
 accuracy defect in the 387 items that exist.
 
-Nothing in 10.7 is built. All three await the product owner's decision.
+### 10.8 Approved and built — but the fix was smaller than the proposal (v1.4.0)
+
+**Product owner, 2026-08-27:** *"for every component that has no capability
+link, classify it as a Delivery / Service activity because that is what they are
+and they are not a must to be mapped to capabilities and offerings. So when
+being filtered in the capabilities section it should indicate delivery /
+service."*
+
+Approved — and the refinement is better than what was proposed. Suppressing an
+item makes it vanish, and a vanished item reads as an unfinished mapping. Naming
+it says what it is.
+
+**Priority 1 needed no new view at all.** Migration `0004` had already built
+exactly this suppression: `v_scope_item_feature` and `v_scope_item_offering`
+both drop an item whose CAPABILITY classification is an APPROVED
+`SERVICE_ACTIVITY`. The seed, written before that vocabulary existed, files the
+prototype's `svc=1` evidence under `NO_CAPABILITY_LINK` — a code the suppression
+does not read. **The defect was one string.** Correcting it moves items with a
+capability from 375 to 360 and offering rows from 1,518 to 1,432 — exactly the
+86 spurious rows the audit predicted.
+
+What was built:
+
+- `seed/load_backend.py` writes `SERVICE_ACTIVITY`. Same selection (`svc == 1`),
+  same rationale text; only the classification code moves to the vocabulary that
+  now exists.
+- **Migration `0007`** corrects a database that was already seeded (idempotent
+  UPDATE matched on the rationale), and adds `mapping.v_delivery_service_item`
+  and `mapping.filter_delivery_service()` — the register and the fourth filter.
+  No DDL in `handoff/database/schema.sql` changes.
+- A fourth rail. `GET /api/scope-items?delivery_service=true`, a
+  `delivery_service` block on `GET /api/capabilities/l1`, and a
+  `DELIVERY_SERVICE` linkage badge. In the interface the Capability rail carries
+  **Delivery & Service Activities** above the L1 capabilities, with its count and
+  how many are still awaiting review, and the card reads "DELIVERY / SERVICE".
+
+**360 + 27 = 387.** Every GSIM entry is now either tied to a capability and a
+sub-capability, or named as the delivery work it is. Nothing is unexplained,
+which is the state the estimation process needs to stand on.
+
+**One thing to know about:** `handoff/database/validation.sql` is order-of-
+authority #1 and it asserted `count(classification='NO_CAPABILITY_LINK') = 27`.
+That assertion encoded the same defect, so one line of it now reads
+`SERVICE_ACTIVITY`. `db/check_validation.py`'s convergence metrics moved with it
+(375 → 360, 1518 → 1432, 1.75 → 1.60, 329 → 315, 46 → 45), each documented in
+place. Nothing else in either file changed. Say the word if that is not wanted
+and it reverts in one commit.
+
+Priority 2 (approve the 637 narrowing rows) and priority 3 (the candidate
+proposer) are unchanged and still await a decision.

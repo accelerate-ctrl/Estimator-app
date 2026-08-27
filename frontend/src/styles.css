@@ -878,3 +878,11 @@ td.reserved { color: var(--faint); font-size: 11.5px; font-style: italic; }
 }
 .adjust .inline-fields input.grow { flex: 1; min-width: 220px; }
 .adjust .inline-fields input[type="number"] { width: 96px; }
+
+/* Delivery and service activities: named in the capability rail rather than
+   missing from it, because they are scope with hours that delivers no
+   capability — and an item that quietly vanished would read as a mapping gap. */
+.rail .node.service { border-left: 3px solid var(--deep-gold); }
+.rail .node.service .id { color: var(--deep-gold); letter-spacing: 0.6px; }
+.rail .node.service .count em { font-style: normal; color: var(--deep-gold); }
+.linkage-pill.service, .pill.service { background: var(--pale-gold, #fdf3e0); color: var(--deep-gold); }

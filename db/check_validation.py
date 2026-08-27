@@ -13,19 +13,33 @@ from pathlib import Path
 EXPECTED_REJECTIONS = 4  # PASS(1)..PASS(4) notices from section B
 
 # metric label (verbatim from validation.sql) -> exact expected value
+#
+# The 375s became 360s in v1.4.0, and that is a correction rather than a
+# regression. The 27 items the discovery evidence marks svc=1 are delivery and
+# service activities; the seed filed them under NO_CAPABILITY_LINK, a code the
+# suppression built in migration 0004 does not read, so 15 of them inherited
+# their Group's whole bridge - seven carrying nine sub-capabilities across five
+# or six L1 capabilities, and 86 Productised Offering rows between them. They now
+# carry SERVICE_ACTIVITY, the views drop them as they were always meant to, and
+# every one of these figures moves by exactly that population:
+#
+#   360 items with a capability + 27 delivery/service = 387. Nothing unexplained.
+#   1,518 - 1,432 = 86, the spurious offering rows, 8.2 each across the 15.
+#   1.75 -> 1.60 average sub-capabilities: the mean stops being inflated by
+#          items that were never capabilities.
 EXPECTED_METRICS = {
     "groups bridged": "69",
-    "items with capability (inherited from Group)": "375",
-    "items with >=1 offering": "375",
-    "offering rows (many-to-many, item x offering)": "1518",
+    "items with capability (inherited from Group)": "360",
+    "items with >=1 offering": "360",
+    "offering rows (many-to-many, item x offering)": "1432",
     # C2: the item's own narrowing, approved - per-item accuracy
-    "items with capability when items are narrowed": "375",
-    "average sub-capabilities per item when narrowed": "1.75",
+    "items with capability when items are narrowed": "360",
+    "average sub-capabilities per item when narrowed": "1.60",
     "groups whose items carry different sub-capability sets": "29",
-    "items with an offering when narrowed": "375",
+    "items with an offering when narrowed": "360",
     "items with a capability but no offering": "0",
-    "items reached through the sub-capability matrix": "329",
-    "items reached only through the offering platform declaration": "46",
+    "items reached through the sub-capability matrix": "315",
+    "items reached only through the offering platform declaration": "45",
     "items without capability and unclassified (need NO_CAPABILITY_LINK review)": "0",
     "groups still without a bridge": "3",
 }
