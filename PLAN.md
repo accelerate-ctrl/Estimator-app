@@ -506,3 +506,119 @@ client are editable in place.
 1. **Approve section 9.3** (the schema change register). Nothing in stage A starts without it.
 2. ~~The 33 items with a capability but no offering~~ — **answered by S8**: the catalogue already carries the second mapping; nothing needs extending at source and no exception is needed. Every item that carries a capability will carry an offering.
 3. **The bulk-approved bindings**: stage D returns them to proposed for real review — confirm that is wanted, or say to leave them approved.
+
+---
+
+## 10. The GSIM → Capability Catalogue reasoning logic (analysis, 2026-08-27)
+
+**Asked by the product owner:** establish a grounded, persistent reasoning logic
+that uses `SI_ID` and its composite key `(Platform, Scope Item Group, Scope Item
+Template)` to map the GSIM onto the Capability Catalogue accurately, and that
+keeps working for custom Scope Items added later.
+
+### 10.1 The structural model is correct, and the schema already holds it
+
+> Platform is the catalogue L3 level, Scope Item Group is the L4 level, Scope
+> Item Template is the leaf. `(Platform, Group, Template)` is unique; `SI_ID` is
+> the immutable reference key. — CLAUDE.md
+
+Measured end to end on a seeded database with the bridges approved in a rolled
+back transaction, `SI-DC-037` resolves exactly as the model says it should:
+
+| Composite key | Catalogue |
+|---|---|
+| Platform `Data Cloud` | L3 `L3-SF-DATA-CLOUD` — Salesforce Data Cloud (Data 360) |
+| Group `Identity Resolution` | L4 feature rows, which carry the L2 |
+| Template `Identity Resolution Ruleset - Accounts & Households` | the leaf, and the evidence |
+| **derived** | L2 `P4C1.4.2` Identity Resolution & Unified Profile → L1 `P4C1.4` Master & Reference Data Management, 7 offerings |
+
+The roll-up is not a proposal: `mapping.v_scope_item_capability` computes L2, L1,
+the L3 justification and the L4 evidence from the two approved bridges, and
+`v_scope_item_offering` computes the offerings from the catalogue's own
+Offering-to-L2 mapping. No capability value is stored on the GSIM row.
+
+### 10.2 Persistence for later custom items is already built
+
+`govern.publish_candidate()` inserts the new GSIM row and it **immediately
+inherits its Group's approved L4 rows with no per-item mapping step**. Proven
+live and asserted by acceptance test AC-008: a candidate under Data Cloud /
+Identity Resolution published as `SI-DC-058` and inherited `P4C1.4.2`, `P4C1.4`,
+`L3-SF-DATA-CLOUD` and seven offerings with nothing mapped by hand. A later item
+under a Group that has never been bridged gets a proposed `NO_CAPABILITY_LINK`
+classification, so the gap is visible rather than silent.
+
+So of the chain the product owner describes, four of the five steps are already
+derived, deterministic and persistent. Exactly one step is a judgement: **which
+catalogue L4 feature rows a Scope Item Group covers.**
+
+### 10.3 Can that one step be derived from the two sheets? Measured, five ways
+
+The GSIM workbook has 13 columns and **none of them carries a capability,
+sub-capability, L1, L2, L3 or feature reference** — verified against the file
+header, not the loader. The only bridging material is the three names and the
+prose. Every rule below was run against the seeded database.
+
+| Rule | Result |
+|---|---|
+| GSIM Platform name = catalogue L3 platform name, exact | **2 of 10** platforms |
+| …including every preserved name variant, vendor prefix normalised | **5 of 10** platforms |
+| …best containment rule, scored against the 61 seeded rows | **30 of 61 rows corroborated, 0 contradicted**; the other 31 are judgement |
+| Group name = L4 feature name, exact | **5 of 72** groups |
+| Template name = L4 feature name, exact | **10 of 385** templates |
+| Group ↔ L4 by any shared significant word (most generous possible) | 50 of 72 groups reached, but a **median of 63 candidate L4 rows each** — a search result, not a mapping |
+
+Then a proper information-retrieval attempt. Both sides carry real prose: every
+one of the 12,201 L4 rows has a description (241 chars average), a configuration
+path (136) and validated customisation patterns (344); every Scope Item has a
+description (314). TF-IDF over English lexemes, candidates constrained to the
+item's bridged L3s, Template weighted above Group weighted above prose:
+
+| Formulation | Expert answer at rank 1 | at rank 5 | at rank 20 |
+|---|---|---|---|
+| Item → L4 rows, full L4 text | 5.3% | 14.7% | 28.3% |
+| Item → L2 sub-capability, weighted key | **16.4%** | 36.9% | 63.3% |
+| Group → L2 sub-capability, pooled over the Group's items | **26.1%** | 50.7% | 76.8% |
+
+For scale: 409 L2 sub-capabilities are reachable from an average item's Platform
+bridge and the expert assigns 1.6 of them, so random guessing scores 0.56%. The
+best rule is a **29× lift over chance** — real signal, and nowhere near an
+oracle. Where the expert's answer actually landed, per item: 59 at rank 1, 74 at
+2–5, 95 at 6–20, 104 at 21–100, and 23 beyond rank 100.
+
+### 10.4 Conclusion
+
+**The composite key cannot select the sub-capability by itself, because the two
+vocabularies do not share words often enough.** A GSIM Template names a
+deliverable ("Identity Resolution Ruleset — Accounts & Households"); a catalogue
+L2 names a capability ("Identity Resolution & Unified Profile"). They agree
+often enough to rank, never often enough to decide. Any rule that decided
+automatically would be inventing linkage, which is the one thing this database
+exists to prevent.
+
+The grounded, persistent logic is therefore the chain that already exists, with
+its single judgement made **once per Group** and inherited by every Scope Item in
+that Group forever after — which is exactly the persistence asked for.
+
+### 10.5 Proposed, and awaiting the product owner's approval
+
+Two additions, neither of which changes `handoff/database/schema.sql`:
+
+1. **A candidate proposer for the one judgement step** — new migration `0007`, a
+   view `mapping.v_group_l4_candidate` implementing the Group→L2 formulation
+   above, exposed on Capability Mapping Review → By Group as a ranked shortlist
+   with its score and the terms that matched. **Evidence for a reviewer, never
+   an approval.** It earns its place on the numbers above: a reviewer reading 20
+   ranked rows finds the answer in 77% of Groups instead of reading 409. Its
+   accuracy would be stated on the screen so nobody mistakes it for a decision.
+   This is also what a brand-new Group gets, where today it gets nothing.
+
+2. **Re-state the seeded bridges' provenance.** Where the derived rule
+   corroborates a seeded Platform row (30 of 61), record that on the row as
+   independent evidence rather than leaving `Prototype DATA.xwalk` alone. The 31
+   judgement rows — 17 of them under Financial Services Cloud, reaching Sales
+   Cloud, Service Cloud, Flow, OmniStudio, Shield, Identity and CRM Analytics —
+   stay, and are flagged as the ones a reviewer must actually read. Deriving the
+   bridge from names instead would delete them and thin every FSC item's trace.
+
+Neither is built. CLAUDE.md requires a schema proposal to wait for approval, and
+`0007` is a schema change.
