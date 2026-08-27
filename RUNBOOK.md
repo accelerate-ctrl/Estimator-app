@@ -46,6 +46,18 @@ mismatch, a missing source file, or any failed validation check.
    `gcloud logging read 'resource.labels.job_name="estimator-db-gate"'`) in
    BUILD_LOG.md — that is the Phase 5 gate for that environment.
 
+**Redeploying an environment that is already in use.** The gate job decides
+what to do from the database, not from a count. It re-seeds only when
+`gsim.source_snapshot` holds no APPLIED row — that is, only on a database the
+master has never been loaded into — and it asserts the fresh-database
+`validation.sql` pass list only while the database is still exactly what the
+seed made it (nothing approved, and the GSIM still holding the row count the
+snapshot recorded). A database where stewards have approved bridges, published
+candidates or deleted Scope Items redeploys through both guards untouched, and
+its job log says so in those words. If you ever see `duplicate key value
+violates unique constraint` from the gate job, it is trying to re-seed a
+populated database: stop, and check `SELECT * FROM gsim.source_snapshot`.
+
 Rollback: redeploy the previous image tag (`gcloud run services
 update-traffic` / `gcloud run deploy --image ...:<previous tag>`); the
 database schema of record does not change within version 1, so images are

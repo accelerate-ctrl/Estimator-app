@@ -580,23 +580,33 @@ resource "google_cloud_run_v2_job" "db_gate" {
           psql -v ON_ERROR_STOP=1 \
             -c 'GRANT estimator_app TO "${google_sql_user.api.name}"' \
             -c 'GRANT estimator_sync TO "${google_sql_user.jobs.name}"'
-          if [ "$(psql -tAc 'SELECT count(*) FROM gsim.scope_item')" = "387" ]; then
-            echo "GSIM already holds 387 items; not re-seeding"
+          # "Has the master ever been loaded here?", not "does it hold exactly
+          # 387 items?". The count is not a seed marker: publishing a candidate
+          # raises it and deleting a Scope Item lowers it, and on either the old
+          # test the job re-ran the loader against a populated database, which
+          # fails on the first duplicate key and stops the deploy. The loader
+          # writes gsim.source_snapshot itself and nothing in the application
+          # touches it, so it answers the question that was actually meant.
+          if [ "$(psql -tAc "SELECT count(*) FROM gsim.source_snapshot WHERE load_status = 'APPLIED'")" != "0" ]; then
+            echo "the Global Scope Item Master has already been loaded here; not re-seeding"
           else
             python seed/verify_sources.py
             python seed/extract_prototype_data.py
             python seed/load_backend.py
           fi
-          # the gate asserts the fresh-database pass list, so it applies only
-          # while the seed is pristine; once stewards approve bridges the
-          # metrics legitimately differ and the assertion no longer holds.
+          # The gate asserts the fresh-database pass list, so it applies only
+          # while the database is still exactly what the seed made: no approvals
+          # (stewards' decisions legitimately change the metrics) and a GSIM that
+          # still holds the row count the snapshot recorded (a published or
+          # deleted Scope Item legitimately changes the 387).
           # 2>&1: the four structural rejections arrive as psql NOTICEs on
           # stderr, exactly as the Makefile captures them locally
-          if [ "$(psql -tAc "SELECT count(*) FROM mapping.platform_l3_link WHERE mapping_status = 'APPROVED'")" = "0" ]; then
+          PRISTINE="$(psql -tAc "SELECT NOT EXISTS (SELECT 1 FROM mapping.platform_l3_link WHERE mapping_status = 'APPROVED') AND (SELECT count(*) FROM gsim.scope_item) = (SELECT max(row_count) FROM gsim.source_snapshot WHERE load_status = 'APPLIED')")"
+          if [ "$PRISTINE" = "t" ]; then
             psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql 2>&1 | tee /tmp/validation.txt
             python db/check_validation.py /tmp/validation.txt
           else
-            echo "governance decisions exist in this database; the fresh-database gate does not apply"
+            echo "this database has been used (approvals, or Scope Items published or deleted); the fresh-database gate does not apply"
           fi
         EOT
         ]

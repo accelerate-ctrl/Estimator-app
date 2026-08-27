@@ -866,6 +866,56 @@ table. Proving that ordering on a database that already had roles, rather than
 only on a fresh one, is what says the deployed environments will come out
 append-only too.
 
+### The redeploy blocker this found (2026-08-27)
+
+Analysing the redeploy rather than the build turned up a defect in the
+`estimator-db-gate` Cloud Run job that would have stopped the next deployment of
+every environment anyone had used.
+
+Its reseed guard asked **"does the GSIM hold exactly 387 items?"** and re-ran
+`seed/load_backend.py` when it did not. But the count is not a seed marker:
+publishing a Scope Item candidate raises it, and — since this release — deleting
+a Scope Item lowers it. On either, the job ran the loader against a populated
+database, where the very first statement fails on a duplicate key. Reproduced
+against a database in exactly that state:
+
+```
+psycopg2.errors.UniqueViolation: duplicate key value violates unique constraint "platform_pkey"
+DETAIL:  Key (platform_name)=(Agentforce) already exists.
+```
+
+No data is lost — the loader is one transaction and rolls back — but the job
+exits non-zero, Cloud Build's `--wait` fails the step, and **nothing deploys**.
+The environment stays on its old image with no way forward until the guard is
+fixed. It was reachable before this release through publication alone; the
+delete feature adds a second route to it, which is why it is fixed here.
+
+The guard now asks the question that was meant — **"has the master ever been
+loaded here?"** — against `gsim.source_snapshot`, which the loader writes itself
+and no application path touches. The validation guard has the same correction:
+the fresh-database pass list is asserted only while the database is still what
+the seed made it, which is now "nothing approved **and** the GSIM still holds the
+row count the snapshot recorded", not "nothing approved" alone.
+
+Verified by extracting the job's own script from the Terraform and running it,
+not by reading it: `sh -n` and `dash -n` clean, then executed against four
+database states.
+
+| State | Reseed | Run `validation.sql` | Outcome |
+|---|---|---|---|
+| Empty database (first deployment) | yes | yes | seeded, gate passed, exit 0 |
+| Freshly seeded, nothing approved | no | yes | gate passed, exit 0 |
+| Seeded, nothing approved, one item deleted | no | no | exit 0 (**old guard: re-seeded and failed**) |
+| Used: approvals present, one item deleted | no | no | exit 0 (**old guard: re-seeded and failed**) |
+
+After the simulated redeploy the used database still held its 386 items, its 61
+approved platform bridges and `SELECT, INSERT` — and nothing more — on
+`govern.scope_item_deletion`.
+
+Rollback was checked in the same pass and is unaffected: `db/migrate.py` iterates
+the files on disk and ignores a ledger row with no file, so an older image
+reports "already in place" and never touches the new table.
+
 ---
 
 ## Appendix — Full validation.sql output (Phase 0)
