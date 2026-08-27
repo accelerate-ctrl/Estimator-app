@@ -95,6 +95,22 @@ export const LIBRARY_ROLES = ["ADMIN"];
 export const canUseLibrary = (me: Me) => LIBRARY_ROLES.some((r) => me.roles.includes(r));
 
 const ENTERED = "estimator-entered";
+const SIGN_OUT = "/?gcp-iap-mode=CLEAR_LOGIN_COOKIE";
+
+/** Signing out has to land you back at the front door, not at a shell you are
+ * no longer signed in to. The Identity-Aware Proxy clears its own cookie; what
+ * it cannot know is that this tab already walked through the door, so the door
+ * is closed here first. The development identity stub goes with it, so signing
+ * out means the same thing locally as it does behind the proxy. */
+export function signOut() {
+  try {
+    window.sessionStorage.removeItem(ENTERED);
+  } catch {
+    /* a private window had nothing to clear */
+  }
+  setDevUser(null);
+  window.location.assign(SIGN_OUT);
+}
 
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -291,7 +307,13 @@ function Topbar({ me, release }: { me: Me; release: any }) {
             <Link to="/" role="menuitem" onClick={() => setMenuOpen(false)}>My estimates</Link>
             <Link to="/catalogue" role="menuitem" onClick={() => setMenuOpen(false)}>Scope catalogue</Link>
             {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Admin Console</Link>}
-            <a className="out" href="/?gcp-iap-mode=CLEAR_LOGIN_COOKIE" role="menuitem" data-testid="sign-out">
+            <a
+              className="out"
+              href={SIGN_OUT}
+              role="menuitem"
+              data-testid="sign-out"
+              onClick={(e) => { e.preventDefault(); signOut(); }}
+            >
               Sign out
             </a>
           </div>
@@ -418,10 +440,15 @@ function Landing({ error, onRetry, me, onEnter }: {
                 <p className="restricted">
                   {me.roles.length
                     ? <>Your roles: <b>{me.roles.map((r) => r.replaceAll("_", " ").toLowerCase()).join(", ")}</b>.</>
-                    : <>No role assigned yet — you can browse the catalogue; an Administrator grants the rest.</>}
+                    : <>Signing in is all you need to build estimates. The admin console is the one thing
+                        an Administrator has to grant.</>}
                 </p>
                 <p className="restricted">
-                  Not you? <a href="/?gcp-iap-mode=CLEAR_LOGIN_COOKIE">Sign out of the workspace</a>.
+                  Not you?{" "}
+                  <a href={SIGN_OUT} data-testid="sign-out-landing"
+                     onClick={(e) => { e.preventDefault(); signOut(); }}>
+                    Sign out of the workspace
+                  </a>.
                 </p>
               </div>
             ) : (

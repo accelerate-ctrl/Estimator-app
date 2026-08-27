@@ -295,6 +295,89 @@ def archive_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends
     return {"estimate_id": estimate_id, "status": "ARCHIVED"}
 
 
+# What makes an estimate un-deletable. Both are things outside the estimate that
+# would be left pointing at nothing, and neither is the estimate's to erase — so
+# the answer is to archive instead, exactly as with a used Scope Item.
+_DELETION_BLOCKERS = (
+    ("""
+     SELECT 1 FROM govern.scope_item_candidate c
+       JOIN estimate.estimate_line l ON l.line_id = c.origin_line_id
+       JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
+      WHERE r.estimate_id = %s LIMIT 1
+     """,
+     "A Scope Item was proposed for the shared library from a line in this estimate, "
+     "so where it came from is on the record."),
+    # v1 never writes an outcome — there is no endpoint for it — so this can only
+    # bite later, which is exactly when it should. The collective store's tables
+    # are insert-and-update for the application role and never delete; widening
+    # that to remove one estimate would be the wrong trade.
+    ("SELECT 1 FROM insight.estimate_outcome WHERE estimate_id = %s",
+     "A commercial outcome has been recorded against this estimate, and the "
+     "collective store learns from it."),
+)
+
+
+@router.delete("/estimates/{estimate_id}")
+def delete_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
+    """Remove an estimate outright — for the one saved by accident.
+
+    Archiving is the reversible act: the estimate stays, read-only, and its
+    revisions stay with it. This is the other one, and it is permanent, so it is
+    the owner's alone (an Administrator may do it on their behalf) and it is
+    refused when something outside the estimate would be left pointing at it.
+
+    Two things deliberately survive. `insight.estimate_event` carries no foreign
+    key to the estimate — the collective store is decoupled by design — so the
+    journal of what was done keeps its rows and the pattern layer keeps its
+    history. And `audit.audit_event` records the deletion itself, because the
+    insight vocabulary has no event type for it and a permanent removal that
+    left no trace would not be reviewable by the next person.
+    """
+    est = db.execute(
+        "SELECT * FROM estimate.estimate WHERE estimate_id = %s FOR UPDATE", (estimate_id,)
+    ).fetchone()
+    if est is None:
+        raise HTTPException(status_code=404, detail={"code": "ESTIMATE_NOT_FOUND", "rule": "No such estimate."})
+    if est["owner_user_id"] != user.user_id and "ADMIN" not in user.roles:
+        raise HTTPException(status_code=403, detail={
+            "code": "FORBIDDEN", "rule": "Only the person who built an estimate may delete it."})
+
+    for sql, why in _DELETION_BLOCKERS:
+        if db.execute(sql, (estimate_id,)).fetchone():
+            raise HTTPException(status_code=409, detail={
+                "code": "ESTIMATE_STILL_REFERENCED",
+                "rule": f"{why} Archive it instead — that keeps the estimate and its record, read-only."})
+
+    revisions = [r["revision_id"] for r in db.execute(
+        "SELECT revision_id FROM estimate.estimate_revision WHERE estimate_id = %s", (estimate_id,)
+    ).fetchall()]
+    lines = 0
+    if revisions:
+        lines = db.execute(
+            "SELECT count(*) AS n FROM estimate.estimate_line WHERE revision_id = ANY(%s)", (revisions,)
+        ).fetchone()["n"]
+        # inwards from the leaves; the attribution, import rows and allocations
+        # follow their parents by ON DELETE CASCADE
+        db.execute("DELETE FROM estimate.export_job WHERE revision_id = ANY(%s)", (revisions,))
+        db.execute(
+            """
+            DELETE FROM estimate.calculation_result WHERE run_id IN
+              (SELECT run_id FROM estimate.calculation_run WHERE revision_id = ANY(%s))
+            """,
+            (revisions,),
+        )
+        db.execute("DELETE FROM estimate.calculation_run WHERE revision_id = ANY(%s)", (revisions,))
+        db.execute("DELETE FROM estimate.import_job WHERE revision_id = ANY(%s)", (revisions,))
+        db.execute("DELETE FROM estimate.estimate_line WHERE revision_id = ANY(%s)", (revisions,))
+        db.execute("DELETE FROM estimate.estimate_revision WHERE estimate_id = %s", (estimate_id,))
+    db.execute("DELETE FROM estimate.estimate WHERE estimate_id = %s", (estimate_id,))
+    record_audit(db, user.user_id, "DELETE_ESTIMATE", "estimate.estimate", estimate_id,
+                 {"estimate_name": est["estimate_name"], "client_name": est["client_name"],
+                  "status": est["status"], "revisions": len(revisions), "lines": lines,
+                  "owner": est["owner_user_id"]})
+    return {"deleted": estimate_id, "revisions": len(revisions), "lines": lines}
+
+
 # ---------------- revisions ----------------
 
 @router.post("/estimates/{estimate_id}/revisions", status_code=201)

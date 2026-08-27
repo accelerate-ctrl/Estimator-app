@@ -300,6 +300,13 @@ label { font-weight: 500; }
 .est-row .name { font-weight: 600; font-size: 14.5px; }
 .est-row .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .est-row .stat { font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+/* the list shows five and offers the rest; expanded it scrolls in place rather
+   than pushing the page furniture off the bottom of the screen */
+.est-list.scrolling { max-height: 52vh; overflow-y: auto; padding-right: 6px; }
+.home .saved-under .count { float: right; letter-spacing: 0.6px; text-transform: none; font-size: 10.5px; }
+.home .more { display: inline-block; margin-top: 10px; font-size: 12.5px; }
+.est-row .confirm-inline { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.est-row .confirm-inline .small { color: var(--deep-gold); font-weight: 600; }
 .home .foot { font-variant-numeric: tabular-nums; margin-top: 38px; font-size: 9.5px; line-height: 1.7; color: var(--muted); }
 
 /* ---------- catalogue and workspace ---------- */

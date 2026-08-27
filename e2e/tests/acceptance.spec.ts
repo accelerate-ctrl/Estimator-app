@@ -493,6 +493,40 @@ test("AC-016: an estimate can be saved and exported from the scope it is built o
   await context.close();
 });
 
+test("AC-021: the home list shows five and offers the rest, an accident is deleted, and signing out returns to the door", async ({ browser }) => {
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  // seven more under this account, so the cap is a real cap and not an artefact
+  // of how many happen to exist by this point in the run
+  for (let i = 1; i <= 7; i++) {
+    await context.request.post("/api/estimates", { data: { estimate_name: `Bulk ${i}` } });
+  }
+  await page.goto("/");
+  await enter(page);
+
+  await expect(page.getByTestId("estimate-count")).toContainText("5 most recent of");
+  await expect(page.locator(".est-row")).toHaveCount(5);
+  await page.getByTestId("show-more-estimates").click();
+  await expect(page.getByTestId("estimate-count")).toContainText("all ");
+  await expect(page.getByTestId("est-list")).toHaveClass(/scrolling/);   // the rest scroll in place
+  const total = await page.locator(".est-row").count();
+  expect(total).toBeGreaterThan(5);
+
+  // an estimate saved by accident is deleted — asked once, in place
+  await page.getByTestId("delete-Bulk 7").click();
+  await page.getByTestId("confirm-delete-Bulk 7").click();
+  await expect(page.getByTestId("notice")).toContainText("deleted");
+  await expect(page.getByTestId("estimate-Bulk 7")).toHaveCount(0);
+  await expect(page.locator(".est-row")).toHaveCount(total - 1);
+
+  // signing out closes the front door behind you: coming back you are at the
+  // landing, not inside a shell you are no longer signed in to
+  await page.getByTestId("account-menu").click();
+  await page.getByTestId("sign-out").click();
+  await expect(page.getByTestId("enter-app")).toBeVisible();
+  await context.close();
+});
+
 test("AC-013: every governed screen sits behind the one Admin Console entry point", async ({ page }) => {
   await page.goto("/");
   await enter(page);

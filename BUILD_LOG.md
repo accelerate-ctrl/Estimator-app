@@ -951,8 +951,54 @@ implies one happened. The three endpoints and the button are gone;
 `estimate_revision` keeps SUBMITTED/APPROVED/REJECTED in its CHECK (the schema of
 record does not change for this) and version 1 simply never writes them.
 
+### Second round, same sitting
+
+Four more, on the same reading of the deployed application.
+
+**The home screen still refused a colleague.** The role gate came out of the API
+but a copy of it was left in the interface: `MyEstimates` computed `canWrite`
+from the same three roles and, without one, showed "estimates are read-only"
+instead of the New estimate form. Fixed at the source of the reading — signing
+in is what the home screen asks for now, and nothing else.
+
+**My estimates shows five, and offers the rest.** The list is what you came back
+for, not what you scroll past. Five most recent, a count that says so, and "Show
+all N estimates" which expands the list in place, scrolling rather than pushing
+the page furniture off the bottom of the screen.
+
+**An estimate saved by accident is deleted.** `DELETE /api/estimates/{id}`,
+asked once in place on the row. It is the owner's act (an Administrator may do it
+on their behalf) and it is permanent, so it is refused when something outside the
+estimate would be left pointing at nothing: a Scope Item proposed for the shared
+library from one of its lines, or a recorded commercial outcome. Archive stays as
+the reversible answer, and the refusal says so.
+
+Two things deliberately survive a deletion. `insight.estimate_event` carries no
+foreign key to the estimate — the collective store is decoupled by design — so
+the journal keeps its rows and the pattern layer keeps its history.
+`audit.audit_event` records the deletion itself with the name, the owner and the
+counts, because the insight vocabulary has no event type for it and a permanent
+removal that left no trace would not be reviewable by the next person. **No grant
+was widened to make this work**: the application role has never held DELETE on
+the insight tables and still does not, which is exactly why a recorded outcome
+blocks rather than cascades.
+
+**Signing out returns you to the front door.** The link cleared the proxy's
+cookie but not this application's own "you have walked through the door" mark,
+which lives in `sessionStorage` — so coming back dropped you into a shell you
+were no longer signed in to. Sign-out now closes that door first, and takes the
+development identity stub with it so it means the same thing locally.
+
+Also corrected here: the landing still told an account with no roles it could
+"browse the catalogue; an Administrator grants the rest". It now says what is
+true — signing in is all you need to build estimates.
+
+`docs/openapi.json` was regenerated. It had drifted to 59 paths against a
+73-path API well before this change; it now matches, and no longer advertises
+the submit/approve/reject and import confirm/reject endpoints that are gone.
+
 **Gate:** `make db-gate` passes end to end on a fresh database (validation.sql
-clean, all seven grant probes fired); **173 contract tests pass**; **all 22
+clean, all seven grant probes fired); **177 contract tests pass**; **all 23
 acceptance tests pass**; all 22 measured interaction budgets are inside
 TRD-PRF-001. Version bumped to 1.3.2, so the release tag names this build.
 
@@ -960,7 +1006,7 @@ TRD-PRF-001. Version bumped to 1.3.2, so the release tag names this build.
 
 ## Readiness statement (version 1)
 
-Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 173-test contract suite, the 22-test acceptance suite and the 22 measured interaction budgets:
+Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:
 
 - **The GSIM contains only the 387 supplied Scope Items with their 13 supplied fields.** The seed is generated from the checksum-verified workbook by the reference loader; the composite key and identifiers are the workbook's; the 13/188/109/239 blanks are preserved as NULL and reported, never filled.
 - **No field value, capability relationship or offering relationship has been invented.** Reference data is the four checksum-verified Pillar files; every bridge, item link and classification seeded from the prototype's evidence is PROPOSED, and only human decisions through the review screens approve anything; offering membership derives solely from the catalogue's Offering-to-L2 mapping, with deviations only as reviewed exceptions carrying a rationale.

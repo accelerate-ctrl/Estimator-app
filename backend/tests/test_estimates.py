@@ -172,3 +172,62 @@ def test_a_quantity_may_be_fractional(client, writer):
     assert float(line["quantity"]) == 1.5
     patched = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"quantity": 0.25})
     assert patched.status_code == 200 and float(patched.json()["quantity"]) == 0.25
+
+
+# ---------------- deleting one saved by accident ----------------
+
+def test_an_estimate_saved_by_accident_can_be_deleted(client, conn, writer):
+    est, rev = make_estimate(client, name="Saved by accident")
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 2})
+    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    client.post(f"/api/revisions/{rev}/export", headers=TESTER)
+
+    gone = client.delete(f"/api/estimates/{est}", headers=TESTER)
+    assert gone.status_code == 200
+    assert gone.json()["revisions"] == 1 and gone.json()["lines"] == 1
+    assert client.get(f"/api/estimates/{est}", headers=TESTER).status_code == 404
+    assert all(e["estimate_id"] != str(est) for e in client.get("/api/estimates", headers=TESTER).json()["estimates"])
+
+    # the journal is decoupled from the estimate by design, so what was done
+    # stays on the record for the pattern layer even though the estimate is gone
+    events = conn.execute(
+        "SELECT count(*) AS n FROM insight.estimate_event WHERE estimate_id = %s", (est,)
+    ).fetchone()["n"]
+    assert events > 0
+    audited = conn.execute(
+        "SELECT detail FROM audit.audit_event WHERE action = 'DELETE_ESTIMATE' AND entity_id = %s", (str(est),)
+    ).fetchone()
+    assert audited["detail"]["estimate_name"] == "Saved by accident"
+
+
+def test_only_the_person_who_built_it_may_delete_it(client, conn, writer):
+    est, _ = make_estimate(client)
+    grant(conn, "someone.else@zennify.com")
+    r = client.delete(f"/api/estimates/{est}", headers={"X-Dev-User": "someone.else@zennify.com"})
+    assert r.status_code == 403
+    assert client.get(f"/api/estimates/{est}", headers=TESTER).status_code == 200
+
+
+def test_deleting_an_estimate_a_candidate_came_from_is_refused(client, conn, writer):
+    est, rev = make_estimate(client)
+    line = client.post(
+        f"/api/revisions/{rev}/lines/custom", headers=TESTER,
+        json={"template_name": "Something bespoke", "platform": "Data Cloud", "group": "Custom",
+              "description": "d", "role": "Consultant",
+              "level_1_hours": 1, "level_2_hours": 2, "level_3_hours": 3},
+    ).json()
+    grant(conn, "tester@zennify.com", "GSIM_STEWARD", "ADMIN")   # the library is the admin layer's
+    promoted = client.post(f"/api/lines/{line['line_id']}/promote", headers=TESTER, json={})
+    assert promoted.status_code == 201, promoted.text
+
+    r = client.delete(f"/api/estimates/{est}", headers=TESTER)
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "ESTIMATE_STILL_REFERENCED"
+    # archiving is the way out, and it keeps the record
+    assert client.post(f"/api/estimates/{est}/archive", headers=TESTER).json()["status"] == "ARCHIVED"
+
+
+def test_an_archived_estimate_may_still_be_deleted(client, writer):
+    est, _ = make_estimate(client)
+    client.post(f"/api/estimates/{est}/archive", headers=TESTER)
+    assert client.delete(f"/api/estimates/{est}", headers=TESTER).status_code == 200
