@@ -97,28 +97,38 @@ export const canUseLibrary = (me: Me) => LIBRARY_ROLES.some((r) => me.roles.incl
 /* Sign-in, sign-out, and the shape the Identity-Aware Proxy forces.
  *
  * The proxy authenticates before a single request reaches this application. It
- * is not a library this code calls; it is a gate in front of the whole origin.
- * Two things follow, and v1.4.1 got both of them wrong by assuming otherwise:
+ * is not a library this code calls; it is a gate in front of every path it is
+ * attached to. Two earlier versions got this wrong in opposite directions —
+ * one tried to remember "signed out" in this application, which the proxy never
+ * lets you render; the other pointed a sign-in button at an endpoint of
+ * Google's, which answers 400. Neither guessed correctly because neither
+ * changed the only thing that decides it: which paths the proxy sits on.
  *
- * 1. THIS APPLICATION CANNOT RENDER A SIGNED-OUT PAGE. If the proxy has no
- *    session it never serves our HTML at all — the browser goes to Google.
- *    Remembering "they signed out" on our side and showing a front door was
- *    therefore either unreachable, or reached only *after* Google had already
- *    signed the person back in, which made it a second, pointless sign-in step.
+ * That is now split, and the split is what makes the sequence work:
  *
- * 2. THERE IS NO SIGN-IN BUTTON WE CAN OWN. Google documents
- *    CLEAR_LOGIN_COOKIE as clearing the proxy's cookies and navigating to the
- *    application URL; the proxy then meets that request without a cookie and
- *    hands the browser to Google. Landing on Google's sign-in screen IS the
- *    sign-out, and it is the honest one: the next person at this browser has to
- *    authenticate. Sending them anywhere else first only adds a step.
+ *   /            the welcome page, served with the proxy OFF. The address a
+ *                person clicks, and the address they come back to.
+ *   /app, /api   this application, served with the proxy ON.
  *
- * So sign-out is the proxy's own mechanism and nothing more, and the sign-in
- * button — which behind the proxy is only ever reached when identity is missing
- * or refused, and locally where there is no proxy at all — asks the application
- * again rather than guessing at a Google endpoint. An earlier version pointed it
- * at accounts.google.com/AccountChooser, which answers 400. */
-const IAP_SIGN_OUT = "/?gcp-iap-mode=CLEAR_LOGIN_COOKIE";
+ * SIGN-IN is therefore a link from the welcome page to /app. Following it meets
+ * the proxy without a cookie, and the proxy — not this code — hands the browser
+ * to Google, where the account chooser offers the Zennify addresses. No Google
+ * endpoint is named anywhere in this repository, which is the point.
+ *
+ * SIGN-OUT is /_gcp_iap/clear_login_cookie, which Google documents as clearing
+ * every cookie the proxy issued for this application and then navigating the
+ * browser to the application's own URL. That URL is the root — and the root is
+ * now the welcome page with the proxy off, so the browser lands there instead
+ * of being intercepted straight back into Google. The redirect target is the
+ * proxy's to choose, not ours; what this change controls is that wherever it
+ * lands, the root of this origin is a signed-out page.
+ *
+ * Locally there is no proxy. The same path serves the same welcome page through
+ * the catch-all in backend/app/main.py, so the whole sequence — front door,
+ * sign in, sign out, back to the front door — is exercised by the acceptance
+ * suite without one.
+ */
+const IAP_SIGN_OUT = "/_gcp_iap/clear_login_cookie";
 
 export function signOut() {
   setDevUser(null);                       // locally, sign-out means the same thing
@@ -416,13 +426,19 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
                 </p>
               </div>
             ) : null}
-            {/* One button, and the next thing you see is Google asking which
-                address you are. Locally there is no Google and no proxy, so the
-                same button simply asks the application again. */}
+            {/* Behind the proxy this panel is only ever reached with an
+                identity that was refused, so the way forward is never "try the
+                same account again": a refused account has to be put down before
+                another can be picked up, and only the proxy can do that. So the
+                button clears the proxy's cookie — which returns to the welcome
+                page, where signing in offers the account chooser again. With no
+                identity at all it is simply the way back to the front door.
+                Locally there is neither proxy nor Google, and the same button
+                asks the application again with whatever stub identity is set. */}
             <button className="google-btn primary-btn" data-testid="sign-in"
-                    onClick={() => (isLocal ? onRetry() : window.location.assign("/"))}>
+                    onClick={() => (isLocal ? onRetry() : window.location.assign(denied ? IAP_SIGN_OUT : "/"))}>
               <GoogleMark />
-              Sign in with Google
+              {denied ? "Sign in with a different account" : "Sign in with Google"}
             </button>
             <div className="split">
               <span className="rule" />
@@ -455,8 +471,9 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
             )}
           </div>
           <div className="note">
-            SIGN-IN IS PERFORMED BY THE IDENTITY-AWARE PROXY BEFORE THE APPLICATION LOADS · THIS PANEL
-            APPEARS ONLY WHEN THAT IDENTITY IS MISSING OR REFUSED
+            THE FRONT DOOR IS THIS SITE'S ROOT ADDRESS · SIGN-IN IS PERFORMED BY THE IDENTITY-AWARE
+            PROXY BEFORE THE APPLICATION LOADS · THIS PANEL APPEARS ONLY WHEN THAT IDENTITY IS
+            MISSING OR REFUSED
           </div>
         </div>
       </div>

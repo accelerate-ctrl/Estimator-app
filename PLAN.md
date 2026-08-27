@@ -789,36 +789,99 @@ decision.
 
 ---
 
-## 11. A sign-in page this application owns (proposed, 2026-08-27)
+## 11. The front door (built, 2026-08-27, supersedes the proposal that stood here)
 
-**Wanted:** the landing page shows *Sign in with Google*; clicking it goes to
-Google to pick a Zennify address; signing out returns to that landing page.
+**Wanted, in the product owner's words:** *"when someone clicks the url, they
+land on the welcoming page that I call landing page, then they get to sign in
+with Google and only zennify emails are allowed which then authenticates, then
+they log in. In case a user signs out, they land on the same welcoming page and
+they cannot click back arrow and get into the application."*
 
-**Why it is not simply a code change.** The Identity-Aware Proxy guards the whole
-origin. It authenticates before this application is reached, so there is no
-request at which we could serve a signed-out page: with no proxy session the
-browser is sent to Google, not to us. v1.4.1 tried to do it in the application
-and could not; v1.5.1 removed that attempt.
+### Why two earlier attempts could not have worked
 
-**What would work.** One unauthenticated page, served outside IAP, that sign-out
-lands on and whose single button enters the protected application:
+The Identity-Aware Proxy is not a library this application calls. It is a gate
+attached to a **backend service**, and the load balancer picks a backend service
+**by path**. Until this change one backend service carried every path, so:
 
-- IAP is enabled per backend service, so the load balancer's URL map would route
-  one path — say `/welcome` — to a second, unprotected backend serving a static
-  page, and everything else to the IAP-protected Cloud Run service as today.
-  *(This is the standard pattern as I understand it; it is stated here as the
-  proposal to verify, not as a checked fact — `docs.cloud.google.com` is not
-  reachable from the build environment.)*
-- `signOut()` becomes `/welcome?gcp-iap-mode=CLEAR_LOGIN_COOKIE`, so the proxy
-  clears its cookies and returns to a page it does not guard.
-- That page's button links to `/`, which the proxy meets without a cookie and
-  hands to Google — the account selection the product owner asked for, arrived
-  at from our own page.
+- v1.4.1 remembered "signed out" inside the application and rendered a front
+  door. Unreachable: with no proxy session the proxy never serves our HTML.
+- v1.5.0 pointed the sign-in button at `accounts.google.com/AccountChooser`.
+  That endpoint answers **400**, and it broke in front of the product owner.
+  It was shipped having been flagged as unverifiable, which was the real fault.
 
-**Cost and risk.** A new backend service, a bucket or tiny service to hold the
-page, a URL-map rule, and the brand assets duplicated outside the application
-bundle. The page is public by definition, so it carries no data — only the
-wordmark, one sentence and the button. The alternative is to accept Google's
-screen as the sign-out, which is what v1.5.1 ships and what IAP is designed to do.
+Neither attempt changed the only thing that decides the outcome: which paths the
+proxy sits on. This one does.
 
-Not built. Awaiting the product owner's decision.
+### The split
+
+| Path | Backend | IAP | Serves |
+|---|---|---|---|
+| `/`, `/welcome` | `estimator-public` | **off** | the welcome page |
+| `/brand/*` | `estimator-public` | **off** | wordmarks, illustrations, DM Sans |
+| **everything else** (default) | `estimator-backend` | **on** | `/app`, `/assets`, `/api`, and anything added later |
+
+The URL map's `default_service` is the protected backend, in both the map and
+the path matcher. A path is protected unless it is named public, never the other
+way round — so forgetting to list something fails closed.
+
+### The four requirements, and what satisfies each
+
+1. **The bare URL lands on the welcome page.** `/` routes to the unprotected
+   backend, which serves `frontend/public/welcome.html`. The page carries no
+   script bundle and no stylesheet link, because `/assets` stays protected and a
+   page served before sign-in cannot fetch from it: its CSS is inline, its
+   Google mark is inline SVG, and it reaches only for `/brand/*`.
+2. **Sign in with Google, Zennify only.** The button is an `<a href="/app">`.
+   `/app` is protected, so following it meets the proxy without a cookie and the
+   **proxy** hands the browser to Google. No Google endpoint is named anywhere in
+   this repository — that is deliberate, and it is what v1.5.0 got wrong. The
+   Zennify restriction is enforced twice and independently: IAP membership at
+   the gate, and `identity.current_user` rejecting any address that does not end
+   `@zennify.com` (401/403), on a **cryptographically verified** assertion.
+3. **Sign-out returns to the same welcome page.** `signOut()` navigates to
+   `/_gcp_iap/clear_login_cookie` — Google's documented path for clearing every
+   cookie the proxy issued, after which the proxy navigates the browser to the
+   application's own URL. That URL is the root, and the root is now a page the
+   proxy does not guard. Nothing about the redirect target is invented here: what
+   this change controls is that wherever the proxy lands, the root of this origin
+   is a signed-out page.
+4. **The Back arrow cannot get back in.** Two mechanisms, because one is not
+   reliable across browsers: the shell is served
+   `Cache-Control: no-store, no-cache, must-revalidate`, which keeps it out of
+   the back/forward cache in Chrome and Firefox; and `main.tsx` reloads on
+   `pageshow` when `event.persisted`, for anything that restores it anyway. A
+   reload is a network request, a network request meets the proxy, and the proxy
+   without its cookie goes to Google.
+
+### The cost, stated plainly
+
+A backend service without IAP presents no caller identity to Cloud Run, so the
+service must accept an anonymous invocation. `roles/run.invoker` is therefore
+granted to `allUsers`. What that does **not** open:
+
+- `ingress` stays `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`, so the `run.app` URL
+  and the open internet still cannot reach the service — only a load balancer in
+  this project, and there is one.
+- That load balancer defaults to the IAP backend, so anonymous traffic reaches
+  the named public paths and nothing else.
+- **The API does not depend on either of those.** Every `/api` route depends on
+  `identity.current_user`, which requires `x-goog-iap-jwt-assertion` verified
+  against Google's IAP public keys and this deployment's audience. A request the
+  proxy did not sign gets 401 whatever the load balancer did. That, not the URL
+  map, is the boundary the catalogue and the estimates sit behind — and AC-024
+  asserts it directly.
+
+### What was verified where
+
+Verified locally, by AC-024 and by curl against the built bundle: `/` answers
+200 to a request carrying no identity at all and renders the sign-in page;
+`/api/me` answers 401 to that same caller; `/app` is the shell and is served
+`no-store`; the sign-in control is a link to `/app`; the sign-out control names
+`/_gcp_iap/clear_login_cookie`; an unknown path falls back to the front door
+rather than to the workspace shell.
+
+**Not verifiable without the deployment**, and to be checked on it: that the
+proxy intercepts `/app` and produces the account chooser, and where exactly the
+proxy returns the browser after clearing its cookie. The mechanism is Google's
+documented one, but the redirect target is theirs to choose, not ours.
+

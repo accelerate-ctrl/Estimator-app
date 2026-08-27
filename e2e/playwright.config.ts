@@ -19,7 +19,11 @@ export default defineConfig({
   timeout: 120_000,
   globalSetup: "./global-setup.ts",
   use: {
-    baseURL: "http://localhost:8123",
+    // The workspace lives under /app and the root is the signed-out welcome
+    // page (frontend/src/main.tsx). The trailing slash matters: page.goto("x")
+    // then resolves under /app, while an absolute page.goto("/") still reaches
+    // the front door — which is exactly the pair the sign-out tests need.
+    baseURL: "http://localhost:8123/app/",
     launchOptions: { executablePath: chromiumPath() },
   },
   webServer: {

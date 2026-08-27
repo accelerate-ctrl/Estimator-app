@@ -410,10 +410,106 @@ resource "google_compute_backend_service" "api" {
   }
 }
 
+# THE FRONT DOOR: the same Cloud Run service, reached through a backend service
+# that IAP is NOT attached to.
+#
+# This is the only unauthenticated surface in the deployment, and it exists
+# because IAP is attached per backend service and a backend service is chosen by
+# path. Without a second one there is no address a person can open before
+# authenticating — which is why the bare URL used to go straight to Google, and
+# why signing out used to land there too.
+#
+# What it may serve is fixed by url_map.api below, and it is the welcome page
+# and the brand files that page draws. No API, no application bundle, no shell.
+#
+# It gets its own network endpoint group pointing at the same Cloud Run service:
+# whether one NEG may be shared by two backend services is documented neither
+# way, and a rejected apply costs a deployment cycle to find out.
+resource "google_compute_region_network_endpoint_group" "public" {
+  project               = var.project_id
+  region                = var.region
+  name                  = "estimator-public-neg"
+  network_endpoint_type = "SERVERLESS"
+  cloud_run {
+    service = google_cloud_run_v2_service.api.name
+  }
+}
+
+resource "google_compute_backend_service" "public" {
+  project               = var.project_id
+  name                  = "estimator-public"
+  protocol              = "HTTPS"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  backend {
+    group = google_compute_region_network_endpoint_group.public.id
+  }
+  # deliberately no iap block: this backend is the signed-out one. Adding IAP
+  # here would restore the old behaviour in which no page exists before sign-in.
+}
+
+# A backend service without IAP presents no caller identity to Cloud Run, so the
+# service has to accept an anonymous invocation for the welcome page to render at
+# all. Three things bound what that opens up, and they are worth stating rather
+# than assuming:
+#
+#   1. ingress stays INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER, so the run.app URL
+#      and the open internet still cannot reach the service. Only a load
+#      balancer in this project can, and there is one.
+#   2. That load balancer's url_map defaults to the IAP backend. Anonymous
+#      traffic reaches exactly the paths named public there and nothing else.
+#   3. The API does not rely on either of those. Every route under /api depends
+#      on identity.current_user, which requires the x-goog-iap-jwt-assertion
+#      header verified against Google's IAP public keys and this deployment's
+#      audience (backend/app/identity.py). A request the proxy did not sign gets
+#      401 whatever the load balancer did — the plain X-Goog-* headers are never
+#      trusted on their own. That, not the url_map, is the boundary the
+#      catalogue and the estimates sit behind.
+resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.api.name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+# THE DEFAULT IS THE PROTECTED BACKEND. Every path not named below — every API
+# route, the application shell, the bundle, anything added in future and
+# forgotten here — is served through IAP. A new path is protected by default and
+# has to be named to become public, never the other way round.
 resource "google_compute_url_map" "api" {
   project         = var.project_id
   name            = "estimator-lb"
   default_service = google_compute_backend_service.api.id
+
+  host_rule {
+    hosts        = ["*"]
+    path_matcher = "estimator"
+  }
+
+  path_matcher {
+    name            = "estimator"
+    default_service = google_compute_backend_service.api.id
+
+    # 1. The root, exactly. Not "/*" — that would be the whole site. This is the
+    #    address people are given, and the address IAP returns them to when
+    #    /_gcp_iap/clear_login_cookie clears their session, which is what makes
+    #    signing out land on a signed-out page.
+    path_rule {
+      paths   = ["/", "/welcome"]
+      service = google_compute_backend_service.public.id
+    }
+
+    # 2. The brand files the welcome page draws: two wordmarks, the mark, two
+    #    illustrations and the DM Sans faces. The page cannot fetch its styling
+    #    from /assets, because /assets is the application bundle and stays
+    #    protected — so it inlines its CSS and reaches only for these. They are
+    #    logos and typefaces; nothing about the catalogue, the estimates or any
+    #    person is reachable through this rule.
+    path_rule {
+      paths   = ["/brand/*"]
+      service = google_compute_backend_service.public.id
+    }
+  }
 }
 
 resource "google_compute_managed_ssl_certificate" "api" {

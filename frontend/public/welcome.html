@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Zennify Estimator</title>
+<link rel="icon" href="/brand/zennify-mark.png" />
+<!--
+  THE FRONT DOOR, AND WHY IT IS A PLAIN HTML FILE.
+
+  Everything else this service serves sits behind the Identity-Aware Proxy.
+  This page does not: it is the one address a person can open without having
+  authenticated, so it is what they see when they click the link, and it is
+  where the proxy returns them when they sign out.
+
+  That is exactly why it carries no script bundle and no stylesheet link. The
+  application's bundle lives under /assets, which is protected; a page served
+  before sign-in cannot fetch it. So the styling is inline, the Google mark is
+  inline SVG, and the only external files are the brand images and fonts under
+  /brand — which the load balancer serves publicly for this page alone.
+
+  Sign in is a link, not a script: /app is protected, so following it hands the
+  browser to the proxy, and the proxy hands it to Google.
+-->
+<style>
+@font-face {
+  font-family: "DM Sans"; font-style: normal; font-weight: 300 900; font-display: swap;
+  src: url("/brand/dm-sans-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "DM Sans"; font-style: italic; font-weight: 300 900; font-display: swap;
+  src: url("/brand/dm-sans-latin-italic.woff2") format("woff2");
+}
+:root {
+  --paper: #ffffff;
+  --ink: #1c4a4d;
+  --deep-teal: #185f60;
+  --bright-teal: #27bbaf;
+  --ink-2: #2f6366;
+  --muted: #567a7c;
+  --light-teal: #e8f7f6;
+  --line: #d6e4e4;
+  --r-card: 12px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font-family: "DM Sans", system-ui, sans-serif; font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2 { margin: 0 0 0.5rem; color: var(--ink); letter-spacing: -0.2px; }
+.landing { min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--paper); }
+.landing .pitch {
+  flex: 1 1 480px; min-width: 320px; padding: 44px 48px 40px;
+  display: flex; flex-direction: column; color: var(--ink);
+  position: relative; overflow: hidden;
+}
+.landing .art { position: absolute; pointer-events: none; user-select: none; }
+.landing .art-main { right: -70px; bottom: -30px; width: 460px; max-width: 95%; opacity: 0.85; }
+.landing .art-swoosh { right: -30px; top: 40px; width: 420px; opacity: 0.5; }
+.landing .pitch > *:not(.art) { position: relative; }
+.landing .pitch .mark { display: flex; align-items: center; gap: 12px; }
+.landing .pitch .mark .zen { height: 26px; width: auto; display: block; flex-shrink: 0; }
+.landing .pitch .mark .bar { width: 1px; height: 18px; background: rgba(28, 74, 77, 0.14); }
+.landing .pitch .mark .est { font-variant-numeric: tabular-nums; font-size: 10.5px; letter-spacing: 2.6px; color: var(--muted); }
+.landing .pitch .middle { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 56px 0 34px; max-width: 560px; }
+.landing .pitch .eyebrow { font-variant-numeric: tabular-nums; font-size: 10px; letter-spacing: 2px; color: var(--deep-teal); }
+.landing .pitch h1 {
+  font-size: 46px; font-weight: 500; line-height: 1.06; letter-spacing: -0.028em;
+  margin: 18px 0 20px; text-wrap: pretty;
+}
+.landing .pitch h1 em { font-style: normal; color: var(--bright-teal); }
+.landing .pitch p.lede { font-size: 17px; line-height: 1.6; color: var(--ink-2); max-width: 470px; margin: 0; text-wrap: pretty; }
+.landing .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 30px; }
+.landing .chips span {
+  font-variant-numeric: tabular-nums; font-size: 11px; letter-spacing: 0.6px;
+  padding: 6px 13px; border-radius: 999px; border: 1px solid rgba(28, 74, 77, 0.14);
+  background: var(--paper); color: var(--ink-2);
+}
+.landing .pitch .foot { font-size: 12.5px; color: var(--muted); line-height: 1.6; max-width: 470px; }
+.landing .gate {
+  flex: 1 1 400px; min-width: 320px; display: flex; align-items: center; justify-content: center;
+  padding: 44px 32px; background: var(--light-teal);
+}
+.landing .gate .col { width: 388px; max-width: 100%; }
+.landing .card-l { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-card); padding: 26px 26px 22px; }
+.landing .card-l h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.2px; margin: 0 0 4px; }
+.landing .card-l p.sub { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0 0 18px; }
+.landing .google-btn {
+  width: 100%; display: flex; align-items: center; justify-content: center; gap: 12px;
+  border: 1px solid var(--line); background: var(--paper); border-radius: var(--r-card);
+  padding: 12px 16px; font-size: 14.5px; font-weight: 600; color: var(--ink); cursor: pointer;
+  text-decoration: none; transition: border-color 0.16s, transform 0.16s;
+}
+.landing .google-btn:hover { border-color: var(--bright-teal); transform: translateY(-1px); }
+.landing .split { display: flex; align-items: center; gap: 10px; margin: 18px 0 14px; }
+.landing .split .rule { height: 1px; background: var(--line); flex: 1; }
+.landing .split .label { font-variant-numeric: tabular-nums; font-size: 9.5px; letter-spacing: 1.4px; color: var(--muted); white-space: nowrap; }
+.landing .restricted { font-size: 12px; color: var(--muted); line-height: 1.55; margin: 0; }
+.landing .restricted b { font-weight: 500; font-size: 11.5px; color: var(--deep-teal); }
+.landing .note { font-variant-numeric: tabular-nums; font-size: 9.5px; line-height: 1.7; color: var(--muted); text-align: center; margin-top: 16px; }
+.landing .signed-out {
+  display: none; margin: 0 0 16px; padding: 10px 13px; border-radius: var(--r-card);
+  background: var(--light-teal); border: 1px solid var(--line);
+  font-size: 12.5px; line-height: 1.55; color: var(--ink-2);
+}
+</style>
+</head>
+<body>
+<div class="landing">
+  <div class="pitch">
+    <img class="art art-main" src="/brand/landing-illustration.png" alt="" aria-hidden="true" />
+    <img class="art art-swoosh" src="/brand/landing-swoosh.png" alt="" aria-hidden="true" />
+    <div class="mark">
+      <img class="zen" src="/brand/zennify-wordmark-dark.png" alt="Zennify" />
+      <span class="bar"></span>
+      <span class="est">ESTIMATOR</span>
+    </div>
+    <div class="middle">
+      <div class="eyebrow">INTERNAL TOOL &middot; SCOPE &amp; ESTIMATION</div>
+      <h1>Scope it once,<br />estimate it <em>the same way every time.</em></h1>
+      <p class="lede">
+        Pick Scope Items from the shared library or import a Scope Definition Worksheet. Version 1
+        resolves hours by role and by platform from the governed catalogue, keeps the capability and
+        offering trace on every line, and exports the full estimate to Excel.
+      </p>
+      <div class="chips">
+        <span>Shared scope library</span>
+        <span>SDW import</span>
+        <span>Excel export</span>
+      </div>
+    </div>
+    <div class="foot">
+      Version 1 resolves hours only. Rates, timeline, revenue and margin arrive with version 2; the
+      columns exist and stay empty until then.
+    </div>
+  </div>
+
+  <div class="gate">
+    <div class="col">
+      <div class="card-l">
+        <div class="signed-out" id="signed-out" data-testid="signed-out-notice">
+          You have been signed out. Your estimates are saved. Sign in again to carry on.
+        </div>
+        <h2>Sign in</h2>
+        <p class="sub">Use your Zennify Google account. Estimates are stored under your address.</p>
+        <!-- A link, deliberately. /app is behind the proxy, so following it is
+             what produces the Google account chooser: no endpoint of Google's
+             is named here, because naming one is what broke before. -->
+        <a class="google-btn" href="/app" data-testid="sign-in" rel="nofollow">
+          <svg width="19" height="19" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.6 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.2 17.7 9.5 24 9.5z" />
+            <path fill="#4285F4" d="M46.5 24.5c0-1.6-.15-3.2-.44-4.7H24v9h12.7c-.55 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.2 6.9-17.4z" />
+            <path fill="#FBBC05" d="M10.4 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C1 16.4 0 20.1 0 24s1 7.6 2.6 10.8l7.8-6.1z" />
+            <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.8 2.3-8.3 2.3-6.3 0-11.7-3.7-13.6-9.8l-7.8 6.1C6.5 42.6 14.6 48 24 48z" />
+          </svg>
+          Sign in with Google
+        </a>
+        <div class="split">
+          <span class="rule"></span>
+          <span class="label">ZENNIFY WORKSPACE</span>
+          <span class="rule"></span>
+        </div>
+        <p class="restricted">
+          Access is limited to <b>@zennify.com</b> accounts. Signing in is all you need to build
+          estimates; the Admin Console is the one thing an Administrator has to grant.
+        </p>
+      </div>
+      <div class="note">
+        THIS PAGE IS THE ONLY ADDRESS SERVED BEFORE SIGN-IN &middot; EVERYTHING ELSE IS BEHIND THE
+        IDENTITY-AWARE PROXY
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  /* Two small things, and nothing else.
+
+     1. Say so when the proxy has just sent someone here after signing out, so
+        the page reads as a consequence rather than as a dead end. The proxy
+        drops them on the bare URL, so the referrer is all there is to go on;
+        when there is none the page simply reads as the front door.
+     2. Never be shown from the back/forward cache with stale content. This
+        page has none to go stale, but the pairing matters: the application
+        shell does the same, which is what stops the Back arrow after a
+        sign-out from re-entering the workspace. */
+  (function () {
+    try {
+      if (document.referrer && new URL(document.referrer).origin === location.origin) {
+        document.getElementById("signed-out").style.display = "block";
+      }
+    } catch (e) { /* an unparseable referrer just means no notice */ }
+    window.addEventListener("pageshow", function (e) { if (e.persisted) location.reload(); });
+  })();
+</script>
+</body>
+</html>

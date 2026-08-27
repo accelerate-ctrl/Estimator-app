@@ -1339,6 +1339,119 @@ seed or infrastructure file changes.
 
 ---
 
+## The front door, built (2026-08-27, v1.6.0)
+
+The product owner asked for the whole sequence: *"when someone clicks the url,
+they land on the welcoming page … then they get to sign in with Google and only
+zennify emails are allowed which then authenticates, then they log in. In case a
+user signs out, they land on the same welcoming page and they cannot click back
+arrow and get into the application."*
+
+v1.5.1 recorded that this could not be met while the whole origin sat behind IAP,
+and proposed the infrastructure change. This release makes it.
+
+### The one fact that changes everything
+
+IAP is attached **per backend service**, and the load balancer picks a backend
+service **by path**. So a page can be served before sign-in if — and only if — it
+has a path of its own on a backend the proxy is not on. Nothing in v1.4.1 or
+v1.5.0 changed that, which is why neither could have worked whatever the code
+said.
+
+### The split
+
+| Path | Backend | IAP | Serves |
+|---|---|---|---|
+| `/`, `/welcome` | `estimator-public` | **off** | the welcome page |
+| `/brand/*` | `estimator-public` | **off** | wordmarks, illustrations, DM Sans |
+| everything else (**default**) | `estimator-backend` | **on** | `/app`, `/assets`, `/api`, anything added later |
+
+`default_service` on both the URL map and the path matcher is the protected
+backend: a path is protected unless it is named public, so forgetting to list
+something fails closed.
+
+### What was built
+
+- **`frontend/public/welcome.html`** — the front door, as a plain document. No
+  script bundle and no stylesheet link, because `/assets` stays protected and a
+  page served before sign-in cannot fetch from it: CSS inline, Google mark inline
+  SVG, and the only external files are `/brand/*`. Same pitch, same palette, same
+  type as the panel it replaces.
+- **The application moved to `/app`** — `BrowserRouter basename="/app"`, so every
+  `<Link to="/">` and `navigate("/catalogue")` in the application is untouched
+  and resolves under it. `backend/app/main.py` serves the shell at `/app` and
+  `/app/*`, the welcome page at `/` and `/welcome`, and — deliberately — the
+  welcome page for an unknown path too: an address this service does not have
+  must not imply an authenticated one.
+- **Sign-in is a link to `/app`.** Following it meets the proxy without a cookie
+  and the **proxy** hands the browser to Google. No Google endpoint is named
+  anywhere in this repository. That is the direct correction of v1.5.0's 400.
+- **Sign-out is `/_gcp_iap/clear_login_cookie`** — Google's documented path for
+  clearing every cookie the proxy issued, after which the proxy navigates to the
+  application's own URL. What changed is where that URL leads: the root is now a
+  page the proxy does not guard.
+- **The Back arrow, twice over.** The shell is served
+  `Cache-Control: no-store, no-cache, must-revalidate`, keeping it out of the
+  back/forward cache; and `main.tsx` reloads on `pageshow` when `event.persisted`
+  for anything that restores it anyway. A reload is a network request; a network
+  request meets the proxy; the proxy without its cookie goes to Google.
+- **`infra/modules/estimator/main.tf`** — `estimator-public-neg`,
+  `estimator-public` (no `iap` block), the path matcher above, and
+  `roles/run.invoker` for `allUsers`.
+
+### The cost, stated plainly
+
+A backend service without IAP presents no caller identity to Cloud Run, so the
+service must accept an anonymous invocation — hence `allUsers`. What that does
+**not** open, in order of how much each one carries:
+
+1. **The API does not depend on the load balancer at all.** Every `/api` route
+   depends on `identity.current_user`, which requires `x-goog-iap-jwt-assertion`
+   verified against Google's IAP public keys and this deployment's audience. A
+   request the proxy did not sign gets 401 whatever the load balancer did; the
+   plain `X-Goog-*` headers are never trusted on their own. That, not the URL
+   map, is the boundary the catalogue and the estimates sit behind. **AC-024
+   asserts it directly**: an anonymous caller gets 200 at `/` and 401 at
+   `/api/me`.
+2. `ingress` stays `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`, so the `run.app` URL
+   and the open internet still cannot reach the service.
+3. The load balancer defaults to the IAP backend, so anonymous traffic reaches
+   the named public paths and nothing else.
+
+### What is asserted, and what is not
+
+**Verified locally**, by AC-024 and by curl against the built bundle: `/` answers
+200 to a caller with no identity and renders the sign-in page with no application
+shell on it; `/api/me` answers 401 to that same caller; `/app` is the shell and
+carries `no-store`; sign-in is a link to `/app`; sign-out names
+`/_gcp_iap/clear_login_cookie` and, locally, lands back on the front door with
+the signed-out notice; an unknown path falls back to the front door. AC-011 now
+checks both addresses refuse an outside identity, in the two different ways they
+should.
+
+**Not verifiable without the deployment**, and to be checked on it: that the
+proxy intercepts `/app` and produces the Zennify account chooser, and where
+exactly the proxy returns the browser after clearing its cookie. The mechanism is
+Google's documented one; the redirect target is theirs to choose, not ours. This
+is said here before deployment rather than after, which is the lesson v1.5.0 cost.
+
+### One thing the new test caught in itself
+
+AC-024's first draft opened its "anonymous" browser context with a bare
+`newContext()`. Playwright inherits the file's `test.use` options, so that
+context was still the administrator — and step 1 passed anyway, because the front
+door renders for anyone and therefore could not tell the difference. Step 2
+could: `/api/me` answered 200 where it should have answered 401. The context now
+clears `extraHTTPHeaders` explicitly, as AC-011 already did, and the assertion
+means what it says. Worth recording because the failure mode is the interesting
+one: a test that passes for a reason unrelated to what it claims to prove.
+
+**Gate:** `make db-gate` passes end to end on a fresh database; 183 contract
+tests pass; 26 acceptance tests pass on a fresh seed. No database, schema,
+migration or seed file changed.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:

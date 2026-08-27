@@ -52,7 +52,7 @@ async function openTrace(page: Page, siId: string) {
 }
 
 test("AC-001: the loaded master shows 387 items with fields verbatim and blanks blank", async ({ page }) => {
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await expect(page.getByTestId("release-badge")).toHaveText(/v7\.1/);
   await expect(page.getByTestId("distinct-count")).toHaveText("387");
   await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
@@ -63,7 +63,7 @@ test("AC-001: the loaded master shows 387 items with fields verbatim and blanks 
 });
 
 test("AC-004: a Group row cannot be approved before its Platform bridge, and the rule is named", async ({ page }) => {
-  await page.goto("/admin/capability");
+  await page.goto("admin/capability");
 
   // provenance is shown in the words a reviewer needs. PROTOTYPE is what the
   // database recorded and what it keeps — it means "seeded from the evidence
@@ -163,7 +163,7 @@ test("fixture: approve every seeded bridge and classification through the review
 });
 
 test("AC-002: filtering by an L2 returns every item of the bridged Group once, with justification and evidence", async ({ page }) => {
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await page.getByTestId("rail-capability").click();
   await page.getByTestId("l1-P4C1.4").click();
   await page.getByTestId("l2-P4C1.4.2").click();
@@ -181,7 +181,7 @@ test("AC-002: filtering by an L2 returns every item of the bridged Group once, w
 });
 
 test("AC-022: delivery and service activities are named in the capability rail, not dropped from it", async ({ page }) => {
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await page.getByTestId("rail-capability").click();
 
   // beside the capabilities, not inside them: it is scope with hours that
@@ -213,13 +213,13 @@ test("AC-003: the trace reached through the Offering rail equals the Capability 
       offs: await page.locator('[data-testid="offering-row"]').allInnerTexts(),
     };
   };
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await page.getByTestId("rail-offering").click();
   await page.getByTestId("offering-OFF-DATA-MOD").click();
   await openTrace(page, "SI-DC-037");
   const viaOffering = await read();
 
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await page.getByTestId("rail-capability").click();
   await page.getByTestId("l1-P4C1.4").click();
   await openTrace(page, "SI-DC-037");
@@ -232,7 +232,7 @@ let estimateUrl = "";
 test("AC-006 setup: an estimate calculates 48 hours from the snapshot", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
-  await page.goto("/");
+  await page.goto("");
   await enter(page);
   await page.getByTestId("new-estimate-name").fill("AC estimate");
   await page.getByTestId("new-estimate-client").fill("Acceptance client");
@@ -317,14 +317,14 @@ test("AC-008: an approved candidate under a bridged Group publishes as the next 
   await acceptanceLine.locator('[data-testid^="promote-"]').click();
   await expect(page.getByTestId("notice")).toContainText("Candidate created");
 
-  await page.goto("/admin/gsim");
+  await page.goto("admin/gsim");
   await page.getByTestId("approve-Identity Resolution Ruleset - Acceptance").click();
   await page.locator(".segmented button", { hasText: "APPROVED" }).click();
   await page.getByTestId("publish-Identity Resolution Ruleset - Acceptance").click();
   await expect(page.getByTestId("notice")).toContainText("Published as SI-DC-058");
   await expect(page.getByTestId("notice")).toContainText("no mapping step");
 
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Acceptance");
   await openTrace(page, "SI-DC-058");
   await expect(page.getByTestId("trace-panel")).toContainText("P4C1.4.2");
@@ -356,7 +356,7 @@ test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, 
   await territoryLine.locator('[data-testid^="promote-"]').click();
   await expect(page.getByTestId("notice")).toContainText("Candidate created");
 
-  await page.goto("/admin/gsim");
+  await page.goto("admin/gsim");
   await page.getByTestId("approve-Brand New Territory Item").click();
   await page.locator(".segmented button", { hasText: "APPROVED" }).click();
   await page.getByTestId("publish-Brand New Territory Item").click();
@@ -365,7 +365,7 @@ test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, 
 
   const pending = (await (await request.get("/api/mapping/pending")).json()).pending;
   expect(pending.some((r: any) => r.subject === "SI-DC-059 / CAPABILITY" && r.mapping_status === "PROPOSED")).toBe(true);
-  await page.goto("/data-quality");
+  await page.goto("data-quality");
   // the gap is visible: the item sits in "items without capability" until the
   // classification (queued for review above) is approved
   await page.getByTestId("dq-v_items_without_capability").click();
@@ -375,16 +375,26 @@ test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, 
 test("AC-011: identities outside the workspace are denied before the application loads", async ({ browser }) => {
   const denied = await browser.newContext({ extraHTTPHeaders: { "X-Dev-User": "intruder@gmail.com" } });
   const page = await denied.newPage();
-  await page.goto("/");
+  await page.goto("");
   await expect(page.getByTestId("access-denied")).toContainText(/restricted to Zennify accounts/i);
   await denied.close();
 
-  // no identity at all: the sign-in panel, never the application shell
+  // No identity at all, at both addresses, because they answer differently now
+  // and both answers have to be the right one.
   // (extraHTTPHeaders is cleared explicitly — newContext inherits test.use options)
   const anonymous = await browser.newContext({ extraHTTPHeaders: {} });
   const anonPage = await anonymous.newPage();
+  // the root is the front door: it renders for anybody, and it is not the
+  // application — no navigation bar, nothing of the catalogue, nothing of anyone
   await anonPage.goto("/");
-  await expect(anonPage.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  await expect(anonPage.getByRole("link", { name: "Sign in with Google" })).toBeVisible();
+  await expect(anonPage.locator(".topbar")).toHaveCount(0);
+  // and /app, which in the deployment the proxy would never let them reach at
+  // all, still refuses on its own: the shell loads, /api/me answers 401, and the
+  // sign-in panel is what they get — never the workspace
+  await anonPage.goto("");
+  await expect(anonPage.getByTestId("signin-error")).toBeVisible();
+  await expect(anonPage.locator(".topbar")).toHaveCount(0);
   await anonymous.close();
   // membership of the Estimator Workspace group itself is enforced by the
   // Identity-Aware Proxy in front of the service (Phase 5), before any request
@@ -394,7 +404,7 @@ test("AC-011: identities outside the workspace are denied before the application
 test("AC-012: the admin layer is the Administrator's, and closed to everyone else", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
-  await page.goto("/");
+  await page.goto("");
   await enter(page);
   // the bar offers no way in, because there is nothing this account may administer
   await expect(page.getByTestId("nav-admin")).toHaveCount(0);
@@ -405,17 +415,17 @@ test("AC-012: the admin layer is the Administrator's, and closed to everyone els
   await page.mouse.click(5, 300);
 
   // and typing the address does not get them there either
-  for (const route of ["/admin/gsim", "/admin/scope-items", "/admin/capability", "/admin/offering", "/admin/patterns",
-                       "/data-quality", "/sync", "/audit", "/admin/access"]) {
+  for (const route of ["admin/gsim", "admin/scope-items", "admin/capability", "admin/offering", "admin/patterns",
+                       "data-quality", "sync", "audit", "admin/access"]) {
     await page.goto(route);
     await expect(page.getByTestId("admin-denied"), `${route} must be refused`).toBeVisible();
   }
   // /admin itself is honest rather than blank: it names what they would need
-  await page.goto("/admin");
+  await page.goto("admin");
   await expect(page.getByTestId("admin-nothing")).toBeVisible();
 
   // adding to the shared library is not offered on their own estimate...
-  await page.goto("/");
+  await page.goto("");
   await page.getByTestId("new-estimate-name").fill("Estimator's own estimate");
   await page.getByTestId("new-estimate").click();
   await expect(page.getByTestId("open-custom")).toBeVisible();      // a custom line is theirs to make
@@ -435,9 +445,9 @@ test("AC-012: the admin layer is the Administrator's, and closed to everyone els
   psql("INSERT INTO auth.user_role (user_id, role_code, granted_by) VALUES " +
        "('e2e-estimator@zennify.com','GSIM_STEWARD','ac-012'), " +
        "('e2e-estimator@zennify.com','CAPABILITY_MAPPING_REVIEWER','ac-012') ON CONFLICT DO NOTHING");
-  await page.goto("/admin");
+  await page.goto("admin");
   await expect(page.getByTestId("admin-nothing")).toBeVisible();
-  await page.goto("/admin/gsim");
+  await page.goto("admin/gsim");
   await expect(page.getByTestId("admin-denied")).toBeVisible();
   expect((await page.request.get("/api/mapping/pending", { headers: ESTIMATOR })).status()).toBe(403);
   psql("DELETE FROM auth.user_role WHERE user_id='e2e-estimator@zennify.com' AND granted_by='ac-012'");
@@ -445,7 +455,7 @@ test("AC-012: the admin layer is the Administrator's, and closed to everyone els
 });
 
 test("AC-015: the navigation bar reaches every destination the account holds", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("");
   await enter(page);
   // the bar names where you can go, and says where you are
   await expect(page.getByTestId("nav-estimates")).toHaveAttribute("aria-current", "page");
@@ -455,7 +465,7 @@ test("AC-015: the navigation bar reaches every destination the account holds", a
   // breadcrumbs get you back without the browser button
   await expect(page.getByTestId("breadcrumbs")).toContainText("Scope catalogue");
   await page.getByTestId("breadcrumbs").getByRole("link", { name: "My estimates" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/app\/?$/);
   // the account menu holds who you are and the way out
   await page.getByTestId("account-menu").click();
   await expect(page.getByTestId("sign-out")).toBeVisible();
@@ -470,13 +480,13 @@ test("AC-015: the navigation bar reaches every destination the account holds", a
   await page.getByTestId("back").click();
   await expect(page).toHaveURL(/\/admin$/);
   await page.getByTestId("back").click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/app\/?$/);
 });
 
 test("AC-016: an estimate can be saved and exported from the scope it is built on", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
-  await page.goto("/");
+  await page.goto("");
   await enter(page);
   await page.getByTestId("new-estimate-name").fill("Save and export");
   await page.getByTestId("new-estimate").click();
@@ -534,7 +544,7 @@ test("AC-016: an estimate can be saved and exported from the scope it is built o
   await page.getByTestId("line-1").locator(".line-head").click();
   await expect(page.getByTestId("override-1")).toHaveValue("7");
   await expect(page.getByTestId("override-reason-1")).toHaveValue("one integration only, agreed on the call");
-  await page.goto("/");
+  await page.goto("");
   await expect(page.getByTestId("estimate-Save and export")).toContainText("A client typed but not tabbed away from");
   await context.close();
 });
@@ -547,7 +557,7 @@ test("AC-021: the home list shows five and offers the rest, an accident is delet
   for (let i = 1; i <= 7; i++) {
     await context.request.post("/api/estimates", { data: { estimate_name: `Bulk ${i}` } });
   }
-  await page.goto("/");
+  await page.goto("");
   await enter(page);
 
   await expect(page.getByTestId("estimate-count")).toContainText("5 most recent of");
@@ -566,21 +576,21 @@ test("AC-021: the home list shows five and offers the rest, an accident is delet
   await expect(page.locator(".est-row")).toHaveCount(total - 1);
 
   await page.getByTestId("account-menu").click();
-  // Signing out is the proxy's own mechanism, and there is nothing this
-  // application can put in front of it: CLEAR_LOGIN_COOKIE drops the proxy's
-  // cookies and navigates to the application URL, which the proxy then meets
-  // without a cookie and hands to Google. Landing on Google's sign-in screen is
-  // the sign-out. There is no proxy in front of a local build, so what can be
-  // asserted from here is that the control invokes that mechanism and nothing
-  // else — the round trip through Google is only observable in a deployed
-  // environment, and BUILD_LOG says so rather than pretending otherwise.
+  // Signing out is the proxy's own mechanism and this application does not try
+  // to put anything in front of it: /_gcp_iap/clear_login_cookie is Google's
+  // documented path for dropping every cookie the proxy issued, after which the
+  // proxy navigates the browser to this application's own URL. What changed is
+  // where that URL now leads — the root is the welcome page, served by a backend
+  // the proxy is not attached to, so the browser arrives at a signed-out page
+  // instead of being handed straight back to Google. AC-024 walks the whole
+  // sequence; this asserts the control names that path and nothing invented.
   await expect(page.getByTestId("sign-out"))
-    .toHaveAttribute("href", "/?gcp-iap-mode=CLEAR_LOGIN_COOKIE");
+    .toHaveAttribute("href", "/_gcp_iap/clear_login_cookie");
   await context.close();
 });
 
 test("AC-013: every governed screen sits behind the one Admin Console entry point", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("");
   await enter(page);
   await page.getByTestId("nav-admin").click();
   await expect(page).toHaveURL(/\/admin$/);
@@ -596,11 +606,11 @@ test("AC-013: every governed screen sits behind the one Admin Console entry poin
   await page.getByTestId("breadcrumbs").getByRole("link", { name: "Admin Console" }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await page.getByTestId("breadcrumbs").getByRole("link", { name: "My estimates" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/app\/?$/);
 });
 
 test("AC-023: an Administrator makes someone else an Administrator, before they have ever signed in", async ({ page }) => {
-  await page.goto("/admin/access");
+  await page.goto("admin/access");
 
   // an account is registered before it has ever signed in, so its roles are
   // ready the moment it arrives
@@ -625,7 +635,7 @@ test("AC-023: an Administrator makes someone else an Administrator, before they 
 });
 
 test("AC-014: a Scope Item added to the library carries its designation and its own binding", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("");
   await enter(page);
   await page.getByTestId("new-estimate-name").fill("Library addition");
   await page.getByTestId("new-estimate").click();
@@ -648,7 +658,7 @@ test("AC-014: a Scope Item added to the library carries its designation and its 
   await page.getByTestId("gf-submit").click();
   await expect(page.getByTestId("notice")).toContainText("Proposed for the library");
 
-  await page.goto("/admin/gsim");
+  await page.goto("admin/gsim");
   await page.getByTestId("approve-Household Reconciliation Ruleset").click();
   await page.locator(".segmented button", { hasText: "APPROVED" }).click();
   await page.getByTestId("publish-Household Reconciliation Ruleset").click();
@@ -657,14 +667,14 @@ test("AC-014: a Scope Item added to the library carries its designation and its 
   // the published item carries the binding that was chosen for it — as a
   // PROPOSED narrowing row, so it shows the Group's linkage until a reviewer
   // approves its own
-  await page.goto("/admin/capability");
+  await page.goto("admin/capability");
   await page.getByTestId("tab-item").click();
   await page.getByTestId("item-filter").fill("SI-DC-060");
   await expect(page.locator('[data-testid^="approve-item-"]').first()).toBeVisible();
 });
 
 test("AC-017: the linkage is reviewed a Group at a time, and approving is not reviewing", async ({ page }) => {
-  await page.goto("/admin/capability");
+  await page.goto("admin/capability");
   // The screen opens on the Group worklist: every Group, none of them looked at,
   // in spite of the fixture having approved every seeded row. The denominator is
   // whatever the Groups number by now — earlier criteria publish new ones.
@@ -695,7 +705,7 @@ test("AC-018: what the collective store notices reaches a person who can decide"
   psql(`INSERT INTO insight.pattern_change (si_id, change_type, evidence)
         VALUES ('SI-DC-037', 'OVERRIDE_TREND', '{"override_rate":"0.71","median_ratio":"1.4"}'::jsonb)`);
 
-  await page.goto("/admin");
+  await page.goto("admin");
   await expect(page.getByTestId("admin-card-/admin/patterns")).toBeVisible();
   await page.getByTestId("admin-card-/admin/patterns").click();
   await expect(page).toHaveURL(/\/admin\/patterns$/);
@@ -730,7 +740,7 @@ test("AC-019: an item is mapped by hand onto part of its Group, and the offering
   ).split("|");
   expect(siId).toMatch(/^SI-/);
 
-  await page.goto("/admin");
+  await page.goto("admin");
   await page.getByTestId("admin-card-/admin/scope-items").click();
   await expect(page).toHaveURL(/\/admin\/scope-items$/);
 
@@ -784,7 +794,7 @@ test("AC-019: an item is mapped by hand onto part of its Group, and the offering
 });
 
 test("AC-020: an item that has been used is retired, not deleted; one that has not is deleted with its reason", async ({ page }) => {
-  await page.goto("/admin/scope-items");
+  await page.goto("admin/scope-items");
 
   // SI-DC-037 carries an estimate behind it, so the delete is refused by name
   await page.getByTestId("si-search").fill("SI-DC-037");
@@ -819,11 +829,11 @@ test("AC-020: an item that has been used is retired, not deleted; one that has n
   );
   expect(doomed).toMatch(/^SI-/);
 
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await expect(page.getByTestId("distinct-count")).not.toHaveText("…", { timeout: 20_000 });
   const before = Number(await page.getByTestId("distinct-count").innerText());
 
-  await page.goto("/admin/scope-items");
+  await page.goto("admin/scope-items");
   await page.getByTestId("si-search").fill(doomed);
   await page.getByTestId(`si-open-${doomed}`).click();
   await expect(page.getByTestId("delete-blocked")).toHaveCount(0);
@@ -836,17 +846,83 @@ test("AC-020: an item that has been used is retired, not deleted; one that has n
   await expect(page.getByTestId("notice")).toContainText(/deleted permanently/);
 
   // it is out of the catalogue, and what it was and why it went is on the record
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await expect(page.getByTestId("distinct-count")).toHaveText(String(before - 1), { timeout: 20_000 });
-  await page.goto("/admin/scope-items");
+  await page.goto("admin/scope-items");
   await page.getByTestId("tab-deleted").click();
   await expect(page.getByTestId(`deletion-${doomed}`)).toContainText("never belonged in the master");
   await expect(page.getByTestId(`deletion-${doomed}`)).toContainText("e2e-admin@zennify.com");
 });
 
+test("AC-024: the front door — the root is a signed-out page, the workspace is not, and the shell is never cached", async ({ browser }) => {
+  // WHAT A LOCAL BUILD CAN AND CANNOT PROVE.
+  //
+  // There is no Identity-Aware Proxy in front of a local build, so nothing here
+  // observes the round trip through Google. What it does observe is the shape
+  // that makes the round trip land where it should, and that shape is entirely
+  // ours: which address serves the signed-out page, which address serves the
+  // application, where the sign-out control points, and whether the shell may
+  // sit in the back/forward cache. Every one of those was wrong before, and
+  // every one of them is checkable without a proxy. The deployed halves — the
+  // proxy intercepting /app, and where it returns the browser after clearing
+  // its cookie — are named in BUILD_LOG as verified on deployment, not here.
+
+  // 1. The root is the welcome page, and it is served to a request carrying no
+  //    identity at all. This is the whole point: before this change there was
+  //    no address that answered without one.
+  // extraHTTPHeaders must be cleared explicitly: newContext inherits the file's
+  // test.use options, so a bare newContext() is still the administrator — which
+  // is exactly how the first draft of this test passed step 1 for the wrong
+  // reason (the front door renders for anyone, so it could not tell)
+  const anon = await browser.newContext({ extraHTTPHeaders: {} });
+  const anonPage = await anon.newPage();
+  const front = await anonPage.goto("/");
+  expect(front!.status()).toBe(200);
+  await expect(anonPage.getByTestId("sign-in")).toBeVisible();
+  await expect(anonPage.locator(".topbar")).toHaveCount(0);   // no application shell on the front door
+
+  // 2. ...and being open is not being unguarded. The same anonymous caller gets
+  //    nothing from the API, which is where the catalogue and the estimates
+  //    actually live (identity.current_user).
+  const denied = await anon.request.get("/api/me");
+  expect(denied.status()).toBe(401);
+  await anon.close();
+
+  // 3. Sign in is a link to /app, not a guess at an endpoint of Google's. A
+  //    named Google endpoint is what answered 400 in v1.5.0; following our own
+  //    protected path is what produces the account chooser in the deployment.
+  const ctx = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await ctx.newPage();
+  await page.goto("/");
+  await expect(page.getByTestId("sign-in")).toHaveAttribute("href", "/app");
+  await page.getByTestId("sign-in").click();
+  await expect(page).toHaveURL(/\/app\/?$/);
+  await enter(page);                                     // the workspace, under /app
+
+  // 4. The shell is served no-store, which is what keeps it out of the
+  //    back/forward cache. That is the half of "the Back arrow must not get you
+  //    in" that does not need a proxy: with no cached copy the browser has to
+  //    ask again, and in the deployment asking again means meeting the proxy
+  //    with its cookie cleared.
+  const shell = await ctx.request.get("/app");
+  expect(shell.headers()["cache-control"]).toContain("no-store");
+
+  // 5. Sign out names the proxy's own path, and locally that path lands back on
+  //    the same front door — the same page, by the same address, as step 1.
+  await page.getByTestId("account-menu").click();
+  const out = page.getByTestId("sign-out");
+  await expect(out).toHaveAttribute("href", "/_gcp_iap/clear_login_cookie");
+  await out.click();
+  await expect(page).toHaveURL(/\/_gcp_iap\/clear_login_cookie$/);
+  await expect(page.getByTestId("sign-in")).toBeVisible();
+  await expect(page.getByTestId("signed-out-notice")).toBeVisible();  // and it says why you are here
+  await expect(page.locator(".topbar")).toHaveCount(0);
+  await ctx.close();
+});
+
 test("AC-010: a new release reports the rename, stales affected bridges, and moves no estimate", async ({ page }) => {
   test.setTimeout(600_000);
-  await page.goto("/sync");
+  await page.goto("sync");
   page.on("dialog", (d) => d.accept());
   await page.getByTestId("run-capability-sync").click();
   await expect(page.getByTestId("release-badge")).toHaveText(/v7\.1/); // header still shows the release the shell loaded with
@@ -857,7 +933,7 @@ test("AC-010: a new release reports the rename, stales affected bridges, and mov
   await expect(page.getByTestId("impact-report")).toContainText("P4C1.4.2");
 
   // the orphaned witness rows are back in the reviewer's queue as STALE
-  await page.goto("/admin/capability");
+  await page.goto("admin/capability");
 
   // provenance follows the release: a row the synchronisation carried forward
   // says exactly that, in the same plain words the seeded rows use
