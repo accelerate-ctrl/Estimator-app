@@ -1,0 +1,555 @@
+import { Fragment, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { api } from "../api";
+import { Badge, BlankAware, ErrorNotice, Notice, useLoad } from "../components/common";
+import { Breadcrumbs } from "../App";
+
+/** Scope Item Maintenance — the Administrator's hands on an item that is already
+ * in the Global Scope Item Master.
+ *
+ * Two things happen here and nowhere else: an item is mapped by hand onto the
+ * sub-capabilities it actually delivers, and an item that should not be in the
+ * master is removed. Both are stated the way the database states them — a
+ * binding is never wider than the item's Group, a removal is refused while
+ * anything still points at the item, and neither happens without a reason.
+ */
+export default function ScopeItemMaintenance() {
+  const [tab, setTab] = useState<"LIBRARY" | "DELETED">("LIBRARY");
+  const [q, setQ] = useState("");
+  const [lifecycle, setLifecycle] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<any>(null);
+
+  const [found, reload, loadError] = useLoad<any>(
+    () => api.get(`/api/admin/scope-items?limit=50${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}` +
+                  (lifecycle ? `&lifecycle=${lifecycle}` : "")),
+    [q, lifecycle, tab]);
+
+  return (
+    <div className="simaint">
+      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Scope Item Maintenance" }]} />
+      <div className="eyebrow">ADMINISTRATION</div>
+      <h1>Scope Item Maintenance</h1>
+      <p className="lede">
+        Map an item onto the sub-capabilities it actually delivers, retire one that should no longer be offered, or
+        delete one that should never have been in the master. Offerings are not set here because they are not set
+        anywhere — they follow from the capability mapping through the catalogue's own matrix, and you can watch them
+        change as you map. New items are proposed and published under{" "}
+        <Link to="/admin/gsim">Scope Item Administration</Link>.
+      </p>
+
+      <ErrorNotice error={error ?? loadError} onDismiss={() => setError(null)} />
+      <Notice text={notice} onDismiss={() => setNotice(null)} />
+
+      <div className="tabs">
+        <button className={tab === "LIBRARY" ? "active" : ""} data-testid="tab-library"
+                onClick={() => { setTab("LIBRARY"); setOpen(null); }}>
+          The library
+        </button>
+        <button className={tab === "DELETED" ? "active" : ""} data-testid="tab-deleted"
+                onClick={() => { setTab("DELETED"); setOpen(null); }}>
+          Deleted permanently
+        </button>
+      </div>
+
+      {tab === "DELETED" ? <Deletions /> : (
+        <>
+          <div className="searchrow">
+            <input placeholder="Search by identifier, template name or description…" data-testid="si-search"
+                   value={q} onChange={(e) => { setQ(e.target.value); setOpen(null); }} />
+          </div>
+          <div className="segmented">
+            {[["", "All"], ["PUBLISHED", "Published"], ["RETIRED", "Retired"]].map(([v, label]) => (
+              <button key={v || "all"} className={lifecycle === v ? "active" : ""}
+                      data-testid={`life-${v || "ALL"}`}
+                      onClick={() => { setLifecycle(v); setOpen(null); }}>{label}</button>
+            ))}
+          </div>
+
+          {found && (
+            <div className="countline" data-testid="si-count">
+              <b>{found.total}</b> Scope Item{found.total === 1 ? "" : "s"}
+              {found.total > found.scope_items.length && <span className="muted"> · showing the first {found.scope_items.length}</span>}
+            </div>
+          )}
+
+          <div className="tablewrap">
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th>Identifier</th><th>Template</th><th>Platform / Group</th>
+                  <th>Mapping</th><th>State</th><th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {found?.scope_items.map((s: any) => (
+                  <Fragment key={s.si_id}>
+                    <tr data-testid={`si-row-${s.si_id}`}>
+                      <td className="siid">{s.si_id}</td>
+                      <td>{s.template_name}</td>
+                      <td className="small muted">{s.platform_name} / {s.group_name}</td>
+                      <td className="small">
+                        {s.classification
+                          ? <Badge status={s.classification} />
+                          : s.manually_mapped
+                            ? <span className="pill quiet">mapped by hand</span>
+                            : <span className="muted">inherits its Group</span>}
+                      </td>
+                      <td><Badge status={s.lifecycle_status} /></td>
+                      <td>
+                        <button className="secondary small" data-testid={`si-open-${s.si_id}`}
+                                onClick={() => setOpen(open === s.si_id ? null : s.si_id)}>
+                          {open === s.si_id ? "Close" : "Open"}
+                        </button>
+                      </td>
+                    </tr>
+                    {open === s.si_id && (
+                      <tr>
+                        <td className="detailcell" colSpan={6}>
+                          <ItemDetail
+                            siId={s.si_id}
+                            onDone={(m) => { setNotice(m); reload(); }}
+                            onGone={(m) => { setNotice(m); setOpen(null); reload(); }}
+                            onError={setError}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+                {found && found.scope_items.length === 0 && (
+                  <tr><td colSpan={6} className="muted" data-testid="si-empty">
+                    No Scope Item matches that search.
+                  </td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** One item: what it is, what it maps to, and what removing it would mean. */
+function ItemDetail({ siId, onDone, onGone, onError }:
+                    { siId: string; onDone: (m: string) => void; onGone: (m: string) => void; onError: (e: any) => void }) {
+  const [detail, reloadDetail] = useLoad<any>(() => api.get(`/api/admin/scope-items/${siId}`), [siId]);
+  const [mapping, reloadMapping] = useLoad<any>(() => api.get(`/api/admin/scope-items/${siId}/mapping`), [siId]);
+  const reload = () => { reloadDetail(); reloadMapping(); };
+
+  const act = async (fn: () => Promise<any>, message: (r: any) => string, gone = false) => {
+    try {
+      const out = await fn();
+      (gone ? onGone : onDone)(message(out));
+      if (!gone) reload();
+      return true;
+    } catch (e) {
+      onError(e);
+      return false;
+    }
+  };
+
+  if (!detail || !mapping) return <div className="muted small">Loading…</div>;
+  const item = detail.scope_item;
+
+  return (
+    <div className="si-detail" data-testid="si-detail">
+      <div className="eyebrow">THE ITEM AS THE SOURCE HAS IT</div>
+      <div className="si-fields">
+        <div><i>Description</i><span>{item.description}</span></div>
+        <div><i>Role</i><span>{item.role_name}</span></div>
+        <div><i>Hours 1 / 2 / 3</i><span className="num">{item.level_1_hours} / {item.level_2_hours} / {item.level_3_hours}</span></div>
+        <div><i>Estimating factor</i><span><BlankAware value={item.estimating_factor} /></span></div>
+        <div><i>Assumptions</i><span><BlankAware value={item.assumptions} /></span></div>
+        <div><i>Scoping guidance</i><span><BlankAware value={item.scoping_guidance} /></span></div>
+      </div>
+
+      <Mapping
+        key={`${siId}:${item.lifecycle_status}:${mapping.mapping.basis}:${(mapping.mapping.sub_cap_ids ?? []).join(",")}`}
+        siId={siId} mapping={mapping} act={act}
+      />
+      <Removal siId={siId} detail={detail} act={act} />
+    </div>
+  );
+}
+
+/** The capability binding, and the offerings that follow from it. */
+function Mapping({ siId, mapping, act }:
+                 { siId: string; mapping: any; act: (fn: () => Promise<any>, m: (r: any) => string, gone?: boolean) => Promise<boolean> }) {
+  const legal: any[] = mapping.legal_set ?? [];
+  const current: string[] = mapping.mapping.sub_cap_ids ?? [];
+  const [chosen, setChosen] = useState<string[]>(current);
+  const [reason, setReason] = useState("");
+  const [widening, setWidening] = useState(false);
+  const changed = useMemo(
+    () => JSON.stringify([...chosen].sort()) !== JSON.stringify([...current].sort()),
+    [chosen, current]);
+  const classification = mapping.mapping.classification?.classification ?? null;
+  // a service activity reaches nothing however its Group is bridged, so a
+  // binding written here would be a row with no effect and a screen that lies
+  const inert = classification === "SERVICE_ACTIVITY";
+  // a retired item is out of every view, so what it "resolves to" is nothing
+  // until it is restored — the picker still works, it just is not live yet
+  const retired = mapping.scope_item.lifecycle_status === "RETIRED";
+
+  const toggle = (id: string) =>
+    !inert && setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+
+  return (
+    <>
+      <div className="eyebrow section">CAPABILITY MAPPING</div>
+      <p className="small muted maprule">
+        The item's Group bridges to {legal.length} sub-capabilit{legal.length === 1 ? "y" : "ies"}; an item is never
+        mapped wider than its Group, so that is the set it can be bound to. Choosing none returns it to its Group's
+        defaults, which is a different statement from "no capability".
+        {mapping.group_siblings > 0 && ` ${mapping.group_siblings} other item${mapping.group_siblings === 1 ? "" : "s"} sit${mapping.group_siblings === 1 ? "s" : ""} in this Group.`}
+      </p>
+
+      {retired && (
+        <div className="service-note small" data-testid="retired-note">
+          This item is <b>retired</b>, so it is out of the catalogue, the rails and every derived view. A mapping saved
+          here is recorded and takes effect when the item is restored below.
+        </div>
+      )}
+
+      {classification && (
+        <div className={mapping.mapping.contradiction ? "service-note small contradiction" : "service-note small"}
+             data-testid="classification-note">
+          Classified <b>{classification.replaceAll("_", " ").toLowerCase()}</b>
+          {inert && " — it is sold as delivery work, so it reaches no capability and no offering however its Group is bridged. Clear the classification below to map it."}
+          {classification === "NO_CAPABILITY_LINK" && !mapping.mapping.contradiction &&
+            " — the record that this item genuinely maps to nothing."}
+          {mapping.mapping.contradiction && (
+            <span data-testid="classification-contradiction">
+              {" "}— but it now resolves to <b>{mapping.mapping.sub_cap_ids.join(", ")}</b>, so the two disagree. Its
+              Group's bridge was approved after the classification was recorded. Clear the classification below, or
+              narrow the item to nothing of its Group's.
+            </span>
+          )}
+        </div>
+      )}
+
+      <div className="binding">
+        <div className="binding-head">
+          <div className="eyebrow quiet" data-testid="map-basis">
+            {inert
+              ? `CLASSIFIED SERVICE ACTIVITY · IT REACHES NOTHING`
+              : `${chosen.length} OF ${legal.length} CHOSEN · CURRENTLY ${mapping.mapping.basis === "ITEM_SUBSET" ? "MAPPED BY HAND" : "INHERITING ITS GROUP"}`}
+          </div>
+          {/* one control, named for what saving it would do: an item that has its
+              own rows goes back to its Group; an item that has none is being
+              narrowed, and picking three of ten should not mean unticking seven */}
+          {!inert && chosen.length > 0 && (
+            <button className="dashed tiny" data-testid="map-clear" onClick={() => setChosen([])}>
+              {mapping.mapping.basis === "ITEM_SUBSET" ? "Return to group defaults" : "Start from none"}
+            </button>
+          )}
+        </div>
+
+        <div className="candlist">
+          {legal.map((c: any) => (
+            <button key={c.sub_cap_id} className="cand" data-testid={`map-sub-${c.sub_cap_id}`}
+                    disabled={inert} aria-pressed={chosen.includes(c.sub_cap_id)}
+                    onClick={() => toggle(c.sub_cap_id)}>
+              <span className={chosen.includes(c.sub_cap_id) ? "tick on" : "tick"} aria-hidden="true">
+                {chosen.includes(c.sub_cap_id) ? "✓" : ""}
+              </span>
+              <div className="grow">
+                <div><span className="siid">{c.sub_cap_id}</span> {c.sub_cap_name}</div>
+                <div className="small muted ellipsis">
+                  {c.l1_name} · {c.l4_rows} catalogue feature{c.l4_rows === 1 ? "" : "s"} in this Group
+                  {!c.group_approved && <span className="warn"> · the Group's rows here are not approved yet</span>}
+                </div>
+              </div>
+            </button>
+          ))}
+          {legal.length === 0 && (
+            <div className="small muted pad" data-testid="map-nolegal">
+              This item's Group has no bridge at all, so there is nothing it can be bound to yet. Bring a
+              sub-capability into the Group below, or approve its bridge under Capability Mapping Review.
+            </div>
+          )}
+        </div>
+
+        <div className="eyebrow quiet">OFFERINGS · COMPUTED FROM THE MAPPING, NOT TAGGED</div>
+        <div className="derived" data-testid="map-offerings">
+          {mapping.mapping.offerings.map((o: any) => (
+            <span key={o.offering_id} className={o.is_primary ? "off primary" : "off"}>
+              {o.is_primary ? "★ " : ""}{o.offering_name}
+            </span>
+          ))}
+          {mapping.mapping.offerings.length === 0 && (
+            <span className="small muted">This item reaches no offering today.</span>
+          )}
+        </div>
+
+        <div className="saverow">
+          <input placeholder="Why this mapping? Recorded on every row." data-testid="map-reason"
+                 value={reason} onChange={(e) => setReason(e.target.value)} />
+          <button className="primary" data-testid="map-save" disabled={inert || !changed || !reason.trim()}
+                  onClick={() => act(
+                    () => api.put(`/api/admin/scope-items/${siId}/mapping`,
+                                  { sub_cap_ids: chosen, reason: reason.trim() }),
+                    (r) => r.reset_to_group_defaults
+                      ? `${siId} returns to its Group's defaults; it now resolves to ${r.mapping.sub_cap_ids.length} sub-capabilities.`
+                      : `${siId} is mapped to ${r.mapping.sub_cap_ids.length} sub-capabilit${r.mapping.sub_cap_ids.length === 1 ? "y" : "ies"} across ${r.l4_rows_written} catalogue features.`)
+                    .then((ok) => ok && setReason(""))}>
+            Save mapping
+          </button>
+        </div>
+        {!inert && !changed && <p className="small muted">Nothing to save — this is what it already resolves to.</p>}
+      </div>
+
+      <div className="eyebrow section">WHEN THE RIGHT CAPABILITY IS NOT IN THE GROUP</div>
+      {widening
+        ? <Widen siId={siId} mapping={mapping} act={act} onClose={() => setWidening(false)} />
+        : (
+          <p className="small muted">
+            An item cannot be bound outside its Group's bridge. Bringing a sub-capability into the Group is the way —
+            and it changes the Group, so it reaches the Group's other items too.{" "}
+            <button className="linklike" data-testid="widen-open" onClick={() => setWidening(true)}>
+              Bring a sub-capability into this Group
+            </button>
+          </p>
+        )}
+
+      <div className="eyebrow section">WHEN IT IS NOT A CAPABILITY AT ALL</div>
+      <Classify siId={siId} current={classification} act={act} />
+    </>
+  );
+}
+
+/** Widening the Group's bridge — a Group decision, taken from the item's screen,
+ * with its reach stated before it is taken. */
+function Widen({ siId, mapping, act, onClose }:
+               { siId: string; mapping: any; act: (fn: () => Promise<any>, m: (r: any) => string, gone?: boolean) => Promise<boolean>; onClose: () => void }) {
+  const platform = mapping.scope_item.platform_name;
+  const [candidates] = useLoad<any>(
+    () => api.get(`/api/capabilities/legal-set?platform=${encodeURIComponent(platform)}`), [platform]);
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [reason, setReason] = useState("");
+
+  const already = new Set((mapping.legal_set ?? []).map((c: any) => c.sub_cap_id));
+  const visible = (candidates?.sub_capabilities ?? [])
+    .filter((c: any) => !already.has(c.sub_cap_id))
+    .filter((c: any) => !query.trim() ||
+      `${c.sub_cap_id} ${c.sub_cap_name} ${c.l1_name}`.toLowerCase().includes(query.trim().toLowerCase()))
+    .slice(0, 40);
+
+  return (
+    <div className="widen" data-testid="widen-panel">
+      <p className="small muted">
+        Only a sub-capability sitting on an L3 already approved-bridged to <b>{platform}</b> can be brought in — a Group
+        cannot claim a capability its Platform does not carry. Approving a Platform bridge is{" "}
+        <Link to="/admin/capability">Capability Mapping Review</Link>'s decision.
+      </p>
+      <input placeholder={`Search sub-capabilities carried by ${platform}…`} data-testid="widen-search"
+             value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="candlist">
+        {visible.map((c: any) => (
+          <button key={c.sub_cap_id} className="cand" data-testid={`widen-pick-${c.sub_cap_id}`}
+                  aria-pressed={picked.includes(c.sub_cap_id)}
+                  onClick={() => setPicked(picked.includes(c.sub_cap_id)
+                    ? picked.filter((x) => x !== c.sub_cap_id) : [...picked, c.sub_cap_id])}>
+            <span className={picked.includes(c.sub_cap_id) ? "tick on" : "tick"} aria-hidden="true">
+              {picked.includes(c.sub_cap_id) ? "✓" : ""}
+            </span>
+            <div className="grow">
+              <div><span className="siid">{c.sub_cap_id}</span> {c.sub_cap_name}</div>
+              <div className="small muted ellipsis">{c.l1_name} · witness: {c.witness_feature}</div>
+            </div>
+          </button>
+        ))}
+        {candidates && visible.length === 0 && (
+          <div className="small muted pad">
+            Nothing else on {platform}'s approved bridges matches that search.
+          </div>
+        )}
+        {!candidates && <div className="small muted pad">Loading what {platform} carries…</div>}
+      </div>
+      <div className="saverow">
+        <input placeholder="Why does this Group cover it?" data-testid="widen-reason"
+               value={reason} onChange={(e) => setReason(e.target.value)} />
+        <button className="primary" data-testid="widen-save" disabled={!picked.length || !reason.trim()}
+                onClick={() => act(
+                  () => api.post(`/api/admin/scope-items/${siId}/mapping/group-bridge`,
+                                 { sub_cap_ids: picked, reason: reason.trim() }),
+                  (r) => `${r.group_name} now bridges to ${r.sub_cap_ids.join(", ")} across ${r.l4_rows_added} catalogue features` +
+                         (r.siblings_inheriting
+                           ? `; ${r.siblings_inheriting} other item${r.siblings_inheriting === 1 ? "" : "s"} in the Group inherit${r.siblings_inheriting === 1 ? "s" : ""} them.`
+                           : "."))
+                  .then((ok) => { if (ok) { setPicked([]); setReason(""); onClose(); } })}>
+          Bring into the Group
+        </button>
+        <button className="secondary" onClick={onClose}>Cancel</button>
+      </div>
+      {picked.length > 0 && (
+        <p className="small warn" data-testid="widen-warning">
+          This changes the Group, not just {siId}: every item in it without a mapping of its own inherits the new rows.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The two things an item can be instead of a capability binding. */
+function Classify({ siId, current, act }:
+                  { siId: string; current: string | null; act: (fn: () => Promise<any>, m: (r: any) => string, gone?: boolean) => Promise<boolean> }) {
+  const [reason, setReason] = useState("");
+  const set = (value: string | null) => act(
+    () => api.put(`/api/admin/scope-items/${siId}/classification`, { classification: value, reason: reason.trim() }),
+    () => value
+      ? `${siId} is recorded as ${value.replaceAll("_", " ").toLowerCase()}.`
+      : `${siId} is no longer classified; it resolves through its mapping again.`)
+    .then((ok) => ok && setReason(""));
+
+  return (
+    <div className="classify">
+      <div className="designation">
+        <button className={current === "SERVICE_ACTIVITY" ? "active" : ""} data-testid="classify-SERVICE_ACTIVITY"
+                disabled={!reason.trim() || current === "SERVICE_ACTIVITY"} onClick={() => set("SERVICE_ACTIVITY")}>
+          Service activity
+        </button>
+        <button className={current === "NO_CAPABILITY_LINK" ? "active" : ""} data-testid="classify-NO_CAPABILITY_LINK"
+                disabled={!reason.trim() || current === "NO_CAPABILITY_LINK"} onClick={() => set("NO_CAPABILITY_LINK")}>
+          No capability link
+        </button>
+        <button className={!current ? "active" : ""} data-testid="classify-CLEAR"
+                disabled={!reason.trim() || !current} onClick={() => set(null)}>
+          Neither — clear it
+        </button>
+      </div>
+      <input placeholder="Why? A classification without a reason is not reviewable." data-testid="classify-reason"
+             value={reason} onChange={(e) => setReason(e.target.value)} />
+      <p className="small muted">
+        A <b>service activity</b> is sold as delivery work: the derived views drop it, so it reaches no capability and
+        no offering however its Group is bridged. <b>No capability link</b> records that an item genuinely maps to
+        nothing, so it is refused while the item still resolves to something.
+      </p>
+    </div>
+  );
+}
+
+/** Retire, restore, delete — and what each of them means. */
+function Removal({ siId, detail, act }:
+                 { siId: string; detail: any; act: (fn: () => Promise<any>, m: (r: any) => string, gone?: boolean) => Promise<boolean> }) {
+  const [reason, setReason] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [confirm, setConfirm] = useState("");
+  const retired = detail.scope_item.lifecycle_status === "RETIRED";
+  const blocking: any[] = detail.blocking_deletion ?? [];
+  const removes = detail.removes_with_it ?? {};
+  const goesWithIt = Object.entries(removes).filter(([, n]) => (n as number) > 0);
+
+  return (
+    <>
+      <div className="eyebrow section">REMOVAL</div>
+      <input className="removal-reason" placeholder="Why is this item being removed? Required for either."
+             data-testid="removal-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <div className="removal">
+        <div className="opt">
+          <div className="t">{retired ? "Restore it" : "Retire it"}</div>
+          <p className="small muted">
+            {retired
+              ? "It returns to the catalogue, the rails and the estimate picker."
+              : "It leaves the catalogue, the rails and the estimate picker at once. The row stays, so every estimate line, import match and publication event that points at it still resolves — and it can be restored."}
+          </p>
+          <button className={retired ? "primary" : "secondary"} data-testid={retired ? "restore-btn" : "retire-btn"}
+                  disabled={!reason.trim()}
+                  onClick={() => act(
+                    () => api.post(`/api/admin/scope-items/${siId}/lifecycle`,
+                                   { status: retired ? "PUBLISHED" : "RETIRED", reason: reason.trim() }),
+                    () => retired ? `${siId} is published again.` : `${siId} is retired; it has left the catalogue and the rails.`)
+                    .then((ok) => ok && setReason(""))}>
+            {retired ? "Restore" : "Retire"}
+          </button>
+        </div>
+
+        <div className="opt danger">
+          <div className="t">Delete it permanently</div>
+          {blocking.length > 0 ? (
+            <div className="blocked small" data-testid="delete-blocked">
+              <b>Cannot be deleted.</b>
+              <ul>
+                {blocking.map((b) => (
+                  <li key={b.kind}>{b.count} {b.kind.replaceAll("_", " ")} — {b.because}</li>
+                ))}
+              </ul>
+              Retire it instead: it leaves the catalogue and the rails, and what points at it still resolves.
+            </div>
+          ) : (
+            <>
+              <p className="small muted">
+                The row goes, and with it{" "}
+                {goesWithIt.length
+                  ? goesWithIt.map(([k, n]) => `${n} ${k.replaceAll("_", " ")}`).join(", ")
+                  : "no mapping rows — it has none"}
+                . Nothing points at this item, so nothing breaks. What it was and why it went is recorded and cannot be
+                rewritten. This is not undone by a second click.
+              </p>
+              {!confirming ? (
+                <button className="danger-outline" data-testid="delete-open" disabled={!reason.trim()}
+                        onClick={() => setConfirming(true)}>
+                  Delete permanently…
+                </button>
+              ) : (
+                <div className="confirm">
+                  <input placeholder={`Type ${siId} to confirm`} data-testid="delete-confirm-input"
+                         value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+                  <button className="danger-outline" data-testid="delete-confirm"
+                          disabled={confirm.trim().toUpperCase() !== siId.toUpperCase() || !reason.trim()}
+                          onClick={() => act(
+                            () => api.del(`/api/admin/scope-items/${siId}`,
+                                          { reason: reason.trim(), confirm_si_id: confirm.trim() }),
+                            (r) => `${siId} is deleted permanently.` +
+                                   (r.group_left_empty ? " Its Group now holds no items." : ""),
+                            true)}>
+                    Delete {siId}
+                  </button>
+                  <button className="secondary" onClick={() => { setConfirming(false); setConfirm(""); }}>Cancel</button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** What has been deleted, and why. The record the application can write once. */
+function Deletions() {
+  const [data] = useLoad<any>(() => api.get("/api/admin/scope-items/deletions"), []);
+  if (!data) return <div className="muted small">Loading…</div>;
+  if (data.deletions.length === 0) {
+    return (
+      <div className="empty" data-testid="deletions-empty">
+        Nothing has been deleted permanently. Removal is normally retirement, which keeps the row.
+      </div>
+    );
+  }
+  return (
+    <div className="tablewrap">
+      <table className="grid">
+        <thead>
+          <tr><th>Identifier</th><th>Template</th><th>Platform / Group</th><th>Reason</th><th>By</th><th>When</th></tr>
+        </thead>
+        <tbody>
+          {data.deletions.map((d: any) => (
+            <tr key={d.deletion_id} data-testid={`deletion-${d.si_id}`}>
+              <td className="siid">{d.si_id}</td>
+              <td>{d.template_name}</td>
+              <td className="small muted">{d.platform_name} / {d.group_name}</td>
+              <td className="small">{d.reason}</td>
+              <td className="small muted">{d.deleted_by}</td>
+              <td className="small muted">{new Date(d.deleted_at).toLocaleString()}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

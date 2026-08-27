@@ -33,6 +33,10 @@ CONSTRAINT_RULES = {
         "REVISION_NUMBER_TAKEN", 409,
         "This revision number already exists for the estimate.",
     ),
+    "scope_item_candidate_check": (
+        "HOURS_NOT_MONOTONIC", 422,
+        "Level 1 Hours must not exceed Level 2 Hours, which must not exceed Level 3 Hours.",
+    ),
     "app_user_email_check": (
         "EMAIL_NOT_ZENNIFY", 403,
         "This workspace is restricted to Zennify accounts.",
@@ -64,6 +68,14 @@ def translate_db_error(exc: psycopg.Error) -> HTTPException:
     for pattern, code, status in MESSAGE_RULES:
         if re.search(pattern, message):
             return HTTPException(status_code=status, detail={"code": code, "rule": message})
+
+    # the last line of defence for a removal: every path that deletes a row
+    # checks what points at it first, so reaching here means something was
+    # written between that check and the delete. It is still "in use", not a fault.
+    if isinstance(exc, psycopg.errors.ForeignKeyViolation):
+        return HTTPException(status_code=409, detail={
+            "code": "STILL_REFERENCED",
+            "rule": "Something still points at this row, so it cannot be removed. Reload and look again."})
 
     if isinstance(exc, psycopg.errors.InsufficientPrivilege):
         return HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Not permitted."})

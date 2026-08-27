@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import { Breadcrumbs } from "../App";
 import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
 
 /** Reference Synchronisation (UI brief §5.11): releases with checksums, runs
@@ -32,6 +33,7 @@ export default function Sync() {
 
   return (
     <div>
+      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Reference Synchronisation" }]} />
       <h1>Reference Synchronisation</h1>
       <ErrorNotice error={error ?? loadError} onDismiss={() => setError(null)} />
       <Notice text={notice} onDismiss={() => setNotice(null)} />

@@ -13,12 +13,12 @@ from psycopg.rows import dict_row
 
 from .. import config
 from ..db import get_db
-from ..identity import User, require_roles
+from ..identity import GOVERNED, User, require_roles
 from ..jobs import sync_catalogue
 
 router = APIRouter(tags=["sync"])
 
-ADMIN = ("ADMIN",)
+ADMIN = GOVERNED
 
 
 def _sources_dir() -> str:

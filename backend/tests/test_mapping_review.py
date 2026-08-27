@@ -5,7 +5,9 @@ from conftest import grant
 
 @pytest.fixture
 def reviewer(conn):
-    grant(conn, "reviewer@zennify.com", "CAPABILITY_MAPPING_REVIEWER")
+    """The person who decides these rows. The admin layer is the Administrator's,
+    so that is what opens it; the specialist code is recorded alongside."""
+    grant(conn, "reviewer@zennify.com", "CAPABILITY_MAPPING_REVIEWER", "ADMIN")
     return {"X-Dev-User": "reviewer@zennify.com"}
 
 
@@ -95,7 +97,19 @@ def test_propose_platform_link_is_idempotent_and_steward_can_propose(client, con
     assert count == 1
 
 
-def test_steward_cannot_approve(client, steward):
-    r = client.post("/api/mapping/platform-links/Data Cloud/L3-SF-DATA-CLOUD/decision",
-                    headers=steward, json={"decision": "APPROVE"})
-    assert r.status_code == 403
+def test_a_specialist_role_alone_opens_nothing(client, steward_only, conn):
+    """The admin-layer rule. A GSIM Steward, and a Capability Mapping Reviewer,
+    who are not Administrators reach none of this — not the queue, not a
+    decision. Only ADMIN opens the layer, and an Administrator grants it."""
+    for headers in (steward_only, _specialist(conn, "CAPABILITY_MAPPING_REVIEWER")):
+        assert client.get("/api/mapping/pending", headers=headers).status_code == 403
+        assert client.get("/api/mapping/platform-links", headers=headers).status_code == 403
+        r = client.post("/api/mapping/platform-links/Data Cloud/L3-SF-DATA-CLOUD/decision",
+                        headers=headers, json={"decision": "APPROVE"})
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "FORBIDDEN"
+
+
+def _specialist(conn, role):
+    email = f"{role.lower()}@zennify.com"
+    grant(conn, email, role)
+    return {"X-Dev-User": email}

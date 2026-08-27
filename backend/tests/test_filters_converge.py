@@ -21,7 +21,7 @@ def test_capability_endpoints_union_is_375(client, approved):
     assert len(union) == 375
 
 
-def test_offering_endpoints_union_is_342(client, approved):
+def test_offering_endpoints_union_is_every_linked_item(client, approved):
     offerings = client.get("/api/offerings", headers=TESTER).json()["offerings"]
     assert len(offerings) == 13
     union: set[str] = set()
@@ -31,8 +31,11 @@ def test_offering_endpoints_union_is_342(client, approved):
         assert body["total"] == row["item_count"] == len(set(body["si_ids"]))
         union.update(body["si_ids"])
         pairs += body["total"]
-    assert len(union) == 342
-    assert pairs == 1188  # item x offering pairs, many-to-many
+    # every item that carries a capability carries an offering: the catalogue
+    # maps offerings both by sub-capability (tab 12) and by the platforms the
+    # offering declares it is delivered on (tab 10)
+    assert len(union) == 375
+    assert pairs == 1518  # item x offering pairs, many-to-many
 
 
 def test_same_item_same_trace_on_every_rail(client, approved):

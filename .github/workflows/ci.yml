@@ -61,6 +61,15 @@ jobs:
           PGPASSWORD: pg
           PGDATABASE: estimator
 
+      - name: Measure every interaction against its budget (TRD-PRF-001)
+        run: .venv/bin/python db/measure_budgets.py
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: pg
+          PGDATABASE: estimator
+
       - name: Build the frontend (type-checked)
         run: |
           cd frontend && npm ci --no-audit --no-fund && npm run build

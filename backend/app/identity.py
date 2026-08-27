@@ -14,6 +14,7 @@ and a single key rules out the same person arriving under two identities.
 Every request upserts the user record and reads its roles (flow F01); role
 assignment itself is an Administrator action.
 """
+import logging
 from dataclasses import dataclass, field
 
 from fastapi import Depends, HTTPException, Request
@@ -63,6 +64,11 @@ def _email_from_verified_assertion(request: Request) -> str:
             assertion, google_requests.Request(), audience=audience, certs_url=IAP_CERTS_URL
         )
     except Exception:
+        # the client still gets a bare 401, but the reason must reach the logs:
+        # a swallowed cause here reduces every sign-in failure to guesswork
+        logging.getLogger("estimator.identity").exception(
+            "IAP assertion rejected (audience=%r)", audience
+        )
         raise _NOT_AUTHENTICATED
     email = claims.get("email")
     if not email:
@@ -113,6 +119,16 @@ def current_user(request: Request, db=Depends(get_db)) -> User:
         ).fetchall()
     }
     return User(user_id=row["user_id"], email=row["email"], display_name=row["display_name"], roles=roles)
+
+
+# The admin layer is the Administrator's. Every governed surface — the two
+# mapping reviews, the shared library, Data Quality, Reference Synchronisation,
+# Audit and Access administration — is gated on this one role, granted per
+# account by an Administrator (or, for the first one, by the bootstrap script).
+# The finer role codes stay in auth.app_role and are recorded on accounts; they
+# are the vocabulary for delegating parts of the layer in version 2, and they do
+# not open anything on their own today.
+GOVERNED = ("ADMIN",)
 
 
 def require_roles(*codes: str):

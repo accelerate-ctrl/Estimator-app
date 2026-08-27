@@ -58,7 +58,7 @@ def test_vertical_slice_end_to_end(client, conn, writer, steward, approved):
         "description": "Vertical-slice candidate", "role": "Consultant",
         "level_1_hours": 2, "level_2_hours": 4, "level_3_hours": 8,
     }).json()
-    candidate = client.post(f"/api/lines/{custom['line_id']}/promote", headers=TESTER, json={}).json()
+    candidate = client.post(f"/api/lines/{custom['line_id']}/promote", headers=steward, json={}).json()
     assert candidate["status"] == "SUBMITTED"
     assert candidate["is_new_group"] is False and candidate["duplicate_natural_key"] is False
     assert client.post(f"/api/candidates/{candidate['candidate_id']}/review", headers=steward,

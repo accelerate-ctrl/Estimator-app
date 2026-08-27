@@ -24,10 +24,17 @@ variable "iap_members" {
   description = "The Estimator Workspace group(s) allowed through IAP, e.g. [\"group:estimator-users@zennify.com\"]"
   type        = list(string)
 }
-variable "iap_client_id" { type = string }
+# IAP uses a Google-managed OAuth client when these are null (recommended): a
+# hand-created client is not registered with the project's IAP brand and is
+# rejected with "Error code 11". Set both only to force a custom client.
+variable "iap_client_id" {
+  type    = string
+  default = null
+}
 variable "iap_client_secret" {
   type      = string
   sensitive = true
+  default   = null
 }
 variable "image" {
   description = "Container image tag promoted into this environment"
@@ -40,4 +47,11 @@ variable "run_min_instances" {
 variable "alert_notification_channels" {
   type    = list(string)
   default = []
+}
+
+# Set on the second apply from `terraform output iap_audience`. Until it is
+# set the service fails closed; once set, Terraform keeps it in place.
+variable "iap_audience" {
+  type    = string
+  default = null
 }

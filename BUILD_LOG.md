@@ -166,7 +166,668 @@ Six findings, all fixed: (1) the SPA fallback allowed path traversal outside the
 
 ### Gate status
 
-The Phase 5 gate — `validation.sql` passing against the **Development Cloud SQL instance** after the migration and seed pipeline runs there — executes at first deployment (`cloudbuild.yaml` step `migrate-seed-validate` runs and enforces it; `infra/README.md` §Database records the procedure). It cannot run from this environment, which has no Google Cloud project; every fidelity assertion it makes has passed here on PostgreSQL 16 on every push. When the Development environment is provisioned, record its validation output in this log to close the gate.
+**CLOSED — 2026-08-26.** The Development environment was provisioned in
+Google Cloud project `drive-indexer-493611` and the migration pipeline ran
+against its Cloud SQL instance `drive-indexer-493611:us-central1:estimator-development`
+(PostgreSQL 16, Enterprise edition, private IP only) as the `estimator-db-gate`
+Cloud Run job. Execution `estimator-db-gate-6j27n` **succeeded**: migrate →
+roles + IAM-user grants → seed → `validation.sql` → `check_validation.py`.
+
+Recorded from that execution's logs:
+
+- **Migration:** `applied 0001_schema.sql (edd2b21a419b…)` — the byte-identity
+  guard against the schema of record passed in the cloud exactly as locally.
+- **Sources:** all 7 checksums verified; prototype extraction
+  `sha256 6dc6bb876784383e69a191fdb4e5ed93dfb81158f3b9717149752924c1e0cfa7`
+  (387 items / 61 crosswalk rows over 8 platforms / 575 item links / 27 service items).
+- **Seed:** 387 GSIM rows; release 1 with 851 L2 / 136 L1 / 143 L3 / 5,358 L2–L3
+  pairs / 12,201 L4; 13 offerings / 52 aliases / 854 offering-to-L2 links;
+  191 group→L4 and 637 item→L4 proposals; 43 witnesses resolved by pair.
+- **Every `validation.sql` check returned `t`**, including: GSIM = 387;
+  SI_ID unique and well-formed; composite Platform+Group+Template unique;
+  10 platforms / 6 roles / 72 groups / 149 factors; blanks preserved
+  13 EF / 188 Assumptions / 109 Guidance / 239 Questions; no capability,
+  offering or L-columns on `gsim.scope_item`; catalogue and offering counts as
+  above; every L4 row on a Tab-2 (L2,L3) pair; no filter depends on L4 names or
+  Pillar; derived views empty while nothing is approved; bridges PROPOSED only
+  with **0 APPROVED anywhere**; no derived view joins on display names.
+- **All four structural rejections fired** as `PASS(1)`–`PASS(4)` notices:
+  L4 on an unbridged L3; item linked wider than its Group; group bridge approved
+  before its platform bridge; hours override without a reason.
+- **Simulated approval, then rolled back:** 69 groups bridged, 375 items with
+  capability (375 GROUP_INHERITED / 0 ITEM_SUBSET), 342 items with offerings,
+  1,188 item×offering rows, **0** items needing NO_CAPABILITY_LINK review,
+  3 groups still unbridged; platforms without an L3 counterpart are exactly
+  Change Management and Data Migration.
+- **Publication:** `SI-DC-058` — the next Data Cloud sequence — inherited
+  `P4C1.4` → `P4C1.4.2` → `L3-SF-DATA-CLOUD` → 7 offerings with zero mapping
+  steps, and the audit event was written; state after rollback: nothing
+  approved, 387 items.
+
+The gate no longer depends on this repository's local PostgreSQL: the same
+pass list now holds on the deployed database.
+
+### Amendment (2026-08-25, post-merge): private-IP database connectivity
+
+Preparing the first real deployment surfaced a connectivity gap in the merged
+Phase 5 infrastructure: the instance is private-IP only (TRD-SEC-003), but the
+Cloud Run service and jobs had no VPC egress and no mechanism for IAM
+database-authentication tokens, and the Cloud Build `migrate-seed-validate`
+step cannot reach a private-IP instance from the default build pool at all.
+Resolved without touching application code or DDL:
+
+- `docker/entrypoint.sh` + `Dockerfile`: the container entrypoint starts the
+  Cloud SQL Auth Proxy (v2.16.0, pinned) when `CLOUDSQL_INSTANCE` is set,
+  serving the same `/cloudsql/<connection name>` socket `DATABASE_URL` always
+  pointed at, with `--auto-iam-authn` when `CLOUDSQL_AUTO_IAM=1`. Local and
+  CI runs are untouched (variable unset → direct exec; verified).
+- `infra/modules/estimator`: Direct VPC egress on the service and all jobs;
+  managed Cloud SQL volumes replaced by the entrypoint proxy; jobs invoke
+  their module entry points via `args` so the entrypoint still runs; new
+  unscheduled `estimator-db-gate` job runs the migration pipeline in-VPC as
+  the built-in `postgres` user (Terraform-generated password in Secret
+  Manager, `estimator-db-admin-password`), including the IAM-user role grants
+  that were previously a manual step; on an initialised database it verifies
+  migrations and re-applies roles, never re-seeds.
+- `cloudbuild.yaml`: the gate step now updates and executes `estimator-db-gate`
+  (`--wait`; a failed execution still stops the build before deploy —
+  TRD-TST-007). The `_DATABASE_URL` substitution is gone: no database
+  credential enters the build.
+
+Validation here: all `.tf` files parse; `cloudbuild.yaml` parses; entrypoint
+passthrough and failure branches exercised.
+
+The first real deployment (2026-08-26) then exposed six further faults, each
+fixed at the source and re-applied:
+
+1. **Alert policies** used `resource.type!="none"`; Cloud Monitoring rejects
+   negated resource-type restrictions. Now names the monitored resource each
+   log-based metric draws from (`cloud_run_job`, `cloud_run_revision`).
+2. **Cloud SQL edition**: new instances default to Enterprise Plus, which
+   rejects the `db-custom-*` tiers document 01 §13.3 specifies. Pinned to
+   `ENTERPRISE`, keeping the designed tier and cost.
+3. **Load balancer could not invoke Cloud Run**: a serverless NEG carries no
+   Cloud Run identity, so every request through IAP would have been refused.
+   Added the invoker grant; access control remains the load-balancer-only
+   ingress plus IAP plus the app's own assertion check.
+4. **The download-signing secret had no version**, so the container could not
+   start — `version = "latest"` resolved to nothing. Terraform now generates
+   the HMAC key once per environment.
+5. **No graph edge to the secret versions or their IAM grants**: the service
+   and the gate job referenced only the secret container, so Terraform was
+   free to deploy before either existed (Cloud Run reports an unreadable
+   secret as "not found", indistinguishable from a missing version). Both are
+   now explicit dependencies.
+6. **Cloud Run deletion protection** (provider 6.x default) wedged the stack
+   after a failed create: Terraform planned a replacement and its own
+   protection refused it. The stateless service and jobs are now replaceable;
+   Cloud SQL keeps its protection.
+
+Two further faults in the gate job itself: the four structural rejections
+arrive as psql NOTICEs on **stderr**, but only stdout was captured, so the
+checker saw no PASS notices and failed an otherwise clean run; and validation
+sat inside the not-yet-seeded branch, so a second execution would skip it.
+Both fixed — see the gate record above, which that corrected job produced.
+
+### Access review (2026-08-26)
+
+Reviewed after the Development deployment, on the product owner's request,
+with attention to Secret Manager. `infra/scripts/verify_iam.sh` was added to
+make the check repeatable and read-only; it runs against the live project.
+
+The application's own grants were correct: each secret readable by exactly one
+identity (`estimator-download-secret` by the API, `estimator-db-admin-password`
+by the jobs identity), per-secret rather than project-wide, neither exposed to
+`allUsers`, and each with one enabled version; the sources bucket read-only to
+the jobs identity; no public IP on the database.
+
+Two grants of ours were wider than the work needs, both narrowed:
+`roles/run.invoker` for the jobs identity was project-level (it could invoke
+every Cloud Run service in the project, which matters where the project hosts
+other applications) and is now scoped to the estimator's three scheduled jobs;
+and the service still granted `allUsers` `run.invoker`, redundant once the IAP
+service agent had its own binding, now removed.
+
+The review also surfaced a retired application's deployer service account
+holding `roles/secretmanager.admin` project-wide, plus `run.admin` and
+`iam.serviceAccountUser` — a deploy-as path to whatever the runtime identities
+could read. The product owner deleted the account and its stale bindings.
+`roles/owner` (two named people) and `roles/editor` (the default compute
+service account) remain and are expected; a purpose-built build identity is
+the right answer for Production rather than the default with Editor.
+
+The verification script now reports all three classes of reach — explicit
+Secret Manager roles, basic roles, and deploy-as paths — so the reachable set
+is visible rather than implied. Final run: all checks pass.
+
+### Prototype alignment and linkage coverage (2026-08-26)
+
+On the product owner's direction after first use of the Development
+environment: follow the prototype's interface, keep every mapping
+database-driven, and prove the linkage coverage rule.
+
+**Linkage coverage, proven on the seeded data under full bridge approval:**
+387 items; 375 carry >=1 L1 capability and >=1 L2 sub-capability; the 12
+without are exactly the out-of-catalogue exception, enumerated per group
+(Change Management Assessment 5, Change Management Delivery 6, Data
+Migration 1), each classified NO_CAPABILITY_LINK; unexplained gaps: 0.
+342 items also carry >=1 offering; the 33 with capability but no offering are
+a source-data fact - their L2s (e.g. P4C1.1.5, P2C1.4.1) have no offering
+link in the catalogue's own Tab 12, which maps 458 of 851 L2s - surfaced on
+Data Quality for reviewed commercial-exception INCLUDEs, never invented.
+New-item seamlessness is the Group-inheritance design, proven by the
+SI-DC-058 publication inheriting L2 -> L1 -> L3 -> 7 offerings with zero
+mapping steps, locally and on the deployed instance.
+
+**Interface restructured to the prototype's shape** (reference only - no
+prototype data): the landing card (shown only when the Identity-Aware Proxy
+identity is missing or refused; IAP + Okta federation performs the actual
+Zennify sign-in), the home screen with the prototype's hero, live library
+count, primary actions and MY ESTIMATES cards, and a slim topbar with the
+governance screens behind a role-gated menu. Workspace and Results keep their
+database-driven rails, trace, cart and settings drawer, which already follow
+the prototype's behaviour. Steward approval of the seeded bridges
+(infra/scripts/approve_seeded_bridges.sh, run as a named reviewer) is what
+populates the capability and offering rails, per the APPROVED-only rule.
+
+Gate re-run after the change: fresh database PASSED; 78 contract tests and
+all 13 acceptance tests green against the new interface.
+
+### Interface rebuilt against the prototype's own stylesheet (2026-08-26)
+
+The product owner reported that the deployed application did not look like the
+prototype: no landing screen, navigation the prototype does not have, and no
+design to speak of. Two causes, both now addressed.
+
+**What is deployed is v1.0.0** — the first image, built before the interface
+work. It carries the original left-hand governance rail, which is what "features
+that were not in the prototype" refers to. Nothing after that image has reached
+Cloud Run.
+
+**The interface itself was aligned by eye, not by measurement.** The prototype's
+real design is embedded in `handoff/reference/prototype_estimator_standalone.html`
+as its own HTML template with inline styles; it was extracted and used as the
+specification (behavioural and visual reference only — never a data source):
+
+- **Landing** — the prototype's two-panel sign-in: the pitch on the left
+  (wordmark, `INTERNAL TOOL · SCOPE & ESTIMATION`, the 46px headline, the three
+  capability chips) and the account gate on the right, with the Google mark on
+  the button. The copy states version 1's truth — hours only, no rates or
+  timeline — rather than the prototype's mockup wording.
+- **Shell** — the 48px dark-teal bar: wordmark, `ESTIMATOR`, the release in
+  force, the signed-in address, and the governed screens behind one menu.
+- **Home** — eyebrow, 38px greeting, the live library count, `New estimate`,
+  `MY ESTIMATES · SAVED UNDER …`, the dashed empty state and the estimate rows
+  with their revision, status and hours.
+- **Workspace** — the prototype's build bar (back to My estimates, the estimate
+  identity, every action) over the 274px facet rail with its pill facets and
+  `FIND SCOPE BY` label, the search above the item cards, and the cart panel.
+- **Results** — the bar you came in through, the headline figure, the statistic
+  cards, hours by platform, the lines in the revision, the run provenance, and
+  the version 2 panel, present and disabled with no sample figures.
+- **Tokens** — the palette, type scale, radii and spacing are the prototype's
+  own values (`#f5faf9` ground, `#1c4a4d` ink, `#185f60` primary, 8px controls,
+  12px cards, the 10px letter-spaced labels), replacing the approximation.
+
+Gate re-run after the change: fresh database PASSED; 78 contract tests green;
+all 13 acceptance tests green (AC-011 now asserts the prototype's own button
+wording, "Sign in with Google").
+
+### Interface rebuilt from the prototype's own assets and template (2026-08-26, second pass)
+
+The first alignment pass matched the prototype's measurements but not its
+substance: no logo, no artwork, the wrong typeface, an oversized approval
+badge the design never had, no way to add scope of your own, and no named
+full-estimate structure. The prototype's standalone HTML carries all of it in
+a bundler manifest; it was extracted and used directly (behavioural and visual
+reference only — never a data source).
+
+**Assets now served by the application itself** (`frontend/public/brand/`): the
+Zennify wordmark in both weights, the mark used as the favicon, the two landing
+illustrations, and the four DM Sans woff2 files. The interface no longer links
+to Google Fonts at all — nothing behind the Identity-Aware Proxy should depend
+on an external host, and the typeface was the reason the deployed application
+did not look like the prototype.
+
+**Screens rebuilt to the extracted template**: the landing (wordmark, artwork,
+the 46px headline and the account gate); the 48px shell bar carrying the
+wordmark; home; and the build screen — compact item cards with the L1/L2/L3
+hour chips, the Add control with its quantity, an inline Traceability
+expander instead of a side panel, and the small state pills the prototype
+uses (an approved item says nothing at all; only an exception speaks).
+
+**The two ways of adding scope of your own, which were missing entirely**:
+"+ Custom (this estimate)" adds a custom line, and "+ Add to library" proposes
+a Scope Item for the Global Scope Item Master. Both are governed: a proposal
+creates a `govern.scope_item_candidate` (new endpoint `POST /api/candidates`,
+`origin_line_id` NULL — no DDL change), never a GSIM row. Publication remains
+the GSIM Steward's decision and still inherits the Group's approved linkage.
+
+**Full estimate**: the results screen now carries the prototype's named
+sections — phases, role summary, week-by-week allocation — with the version 2
+columns present, empty and labelled, plus Export to Excel.
+
+**Administration**: `POST/GET /api/admin/*` and the Access administration
+screen assign roles inside the application (PRD-NFR-003, TRD-SEC-002 — closes
+the gap recorded in PLAN.md §10 stage 7.1). The last active Administrator
+cannot be removed or deactivated. Scope Item Administration gains an "Add a
+Scope Item" form so the steward group can propose straight into the queue.
+
+Gate re-run after the change: fresh database PASSED; 90 contract tests
+(12 new: access administration and library proposals) and all 13 acceptance
+tests green. One defect the acceptance suite caught during the rebuild: the
+rewritten catalogue sent `l1_key`/`sub_cap_id`/`offering_id` where the API
+takes `l1`/`l2`/`offering`, so the Capability and Offering rails returned the
+whole catalogue — fixed and covered by AC-002/AC-003.
+
+### Nightly insight job: cause and clearance (2026-08-26)
+
+The `estimator-insight-nightly` job failed its 03:05 and 03:06 UTC runs with
+`FATAL: Cloud SQL IAM service account authentication failed for user
+"estimator-jobs@drive-indexer-493611.iam"` — the same missing
+`cloudsql.instances.login` permission that stopped the API earlier, for the
+jobs identity. The grant (`roles/cloudsql.instanceUser`, in the module as
+`jobs_sql_login`) landed after those runs; nothing else was wrong. Verified on
+the deployed project: both IAM database users exist on the instance, the jobs
+identity holds `cloudsql.client` and `cloudsql.instanceUser`, and a manual
+execution (`estimator-insight-nightly-hs246`) **completed successfully**. The
+job's own code was never at fault — it ran clean against a seeded database
+locally throughout. `catalogue-sync` (Mondays 06:00 UTC) and `dataset-snapshot`
+(monthly, production-guarded) had simply never executed yet.
+
+---
+
+## Corrective Stage A — per-item accuracy and the second offering path (2026-08-26)
+
+The product owner's QA found two defects. Both are fixed; `PLAN.md` §9 is the
+plan of record and §9.3 records which of its proposed schema changes survived
+contact with the database.
+
+**Defect 1 — every item carried its whole Group's sub-capabilities.**
+`mapping.scope_item_feature_link` already holds 637 rows that narrow an item
+onto the subset of its Group's L4 features that names it, seeded from the
+prototype's item-level evidence. `infra/scripts/approve_seeded_bridges.sh`
+never approved them, so `v_scope_item_capability` fell back to the Group for
+every item. No new table was needed — the earlier plan's S1, S2, S3, S5 and S6
+are withdrawn. Approving them, on a fresh database:
+
+| Metric | Group-inherited (section C) | Item-narrowed (section C2) |
+|---|---|---|
+| Items with a capability | 375 | 375 |
+| Average sub-capabilities per item | 3.18 | **1.75** |
+| Groups whose items carry differing sets | 0 | **29** of 69 |
+| `SI-AGF-001` | 9 sub-capabilities | **exactly `P4C2.7.4` via `L3-SF-AGENTFORCE`** |
+
+The direction of the read is the one the product owner specified: the item binds
+to **L1 and L2**, the Platform's bridged **L3 is the justification**, and the
+catalogue **L4 feature is the evidence** — the Scope Item Template sits at L4,
+so the template name and the feature name together are what makes the binding
+checkable. Nothing joins on a name; the two vocabularies never have to agree.
+
+**Defect 2 — capabilities with no offering.** The catalogue declares an
+offering's platforms in Tab 10 `L3_Platforms_Used` as well as its
+sub-capabilities in Tab 12, and the loader read only Tab 12. New
+`offref.offering_l3_link` (135 rows, 13 offerings, 58 L3s) carries the second
+path, and `mapping.v_scope_item_offering` unions it as a **fallback**, not a
+peer: the sub-capability matrix is the primary evidence and the platform
+declaration speaks only for an item the matrix does not reach at all. Without
+that guard the union produced 3,604 pairs against the register's 1,188. With it:
+**375 items carry an offering, 329 through the matrix, 46 only through the
+platform declaration, and none has a capability without an offering.** The 12
+Change Management and Data Migration items remain outside, as they always were —
+their platforms have no catalogue L3 at all, which is the accepted exception,
+and stating it properly is S4, still open.
+
+Two migrations, because PostgreSQL refuses to use an enum label in the
+transaction that adds it: `0002_offering_basis_values.sql` adds
+`CATALOGUE_L3` and `PLATFORM_DECLARED`; `0003_offering_platform_link.sql`
+creates the table and replaces the view. No DDL in `handoff/database/schema.sql`
+was edited.
+
+**Bulk approval, kept but gated.** The product owner asked for the bulk approval
+to remain with proper review and QA behind it. `approve_seeded_bridges.sh` now
+approves the narrowing rows as well, and refuses to write anything unless three
+review queries come back clean — R1 no narrowing row outside its own Group's
+approved bridge, R2 no row off the current release, R3 no item narrowed to
+nothing — then reports the same metrics `validation.sql` §C2 asserts, so the two
+can be compared. The acceptance fixture does the same through the review API and
+checks each row's `approvable` flag before deciding it.
+
+**Also fixed:** `backend/pyproject.toml` now sets `pythonpath = ["."]`. Without
+it pytest left the backend directory off `sys.path`, an older copy of `app`
+installed in the environment won, and the whole of `/api/admin` answered 404 in
+12 tests that were testing a build nobody had made.
+
+**Gate:** `make db-gate` passes on a fresh database; 91 contract tests pass; all
+13 acceptance tests pass.
+
+
+---
+
+## Corrective Stages B and C — the prototype's interface, and one admin layer (2026-08-26)
+
+Built against the prototype's own markup, extracted from
+`handoff/reference/prototype_estimator_standalone.html` rather than from memory
+of it, and against `handoff/reference/prototype_ui_source.js` for the behaviour.
+`PLAN.md` §9.5 is the control-by-control specification; §9.6 records what each
+stage delivered.
+
+### Stage B — interface parity
+
+The build screen is the prototype's two bars again: a dark 44px bar carrying
+**← My estimates**, and a white row beneath it with the estimate's own **name**
+and **client** — editable, which they were not before — **Import SDW…**,
+**View full estimate** once a calculation exists, and **Proceed to full
+estimate →**. The **Validate / Export / New revision / Submit** toolbar is gone
+from that bar; those are a revision's lifecycle and now sit on the full
+estimate, where a revision is finished. Project settings is the prototype's
+modal of option pills ending in **Calculate full estimate**, not a Settings
+button in the bar — they are the deal's shape, not the application's
+preferences, which is what made them confusing where they were.
+
+**Add to library** is the prototype's form, control for control: name,
+platform (which fixes the legal L3 set), group, description, assumptions,
+estimating factor with its unit label, role, three rising level hours, scoping
+guidance and questions, the **designation** — *Platform build · maps to
+capabilities* or *Service activity · no binding* — the **capability binding**
+picker with **Use group defaults**, the **derived offerings** computed as the
+bindings are chosen, and *Also add it to this estimate*. One form serves both
+the build screen and Scope Item Administration, so there is one set of rules.
+
+The picker is stricter than the prototype's, in the direction the database
+requires: where a Group already has a bridge, **that bridge is the legal set**,
+because an item is never linked wider than its Group. A Group nobody has
+bridged yet falls back to the Platform's approved L3s, and those choices become
+the Group's proposed bridge when the item publishes. What the picker offers,
+the proposal accepts — both resolve the legal set with the same rule, and a
+contract test holds them to it.
+
+Also: **Import SDW…** on Home (it opens a new estimate already asking for the
+file), **Show more** on the catalogue so a rail longer than a page does not look
+complete when it is not, and a way out of every screen — the navigation
+complaint.
+
+### Stage C — the admin layer
+
+Seven governed screens, one entry point, one rule. `ADMIN_AREAS` in
+`frontend/src/App.tsx` is the single source of truth: the **Administration**
+link in the bar, the cards on `/admin` and the route guards all read it, so a
+screen cannot be reachable without being listed there with its roles. The
+governance menu is gone from the top bar; so is the standalone Settings screen,
+whose content (who you are, what you hold) is named on the landing and on the
+Administration index instead.
+
+**The library is the admin layer's.** Adding a Scope Item to the Global Scope
+Item Master — proposing one, or promoting a custom line into one — now requires
+`GSIM_STEWARD` or `ADMIN`. It was open to any `ESTIMATOR`. This is enforced in
+three places and tested in all three: the button is not rendered, the route is
+refused, and `POST /api/candidates` and `POST /api/lines/{id}/promote` return
+403. An Estimator still builds estimates and adds custom lines to their own —
+nothing they do reaches the shared master.
+
+### What the tests found
+
+- **A service activity collected ten offerings.** The platform-declared offering
+  path added in Stage A reaches an item through its Platform alone, so an item
+  designated a service activity — which the sub-capability matrix never reaches,
+  by construction — picked up every offering its Platform is delivered on.
+  Both derived views now honour the designation.
+- **The first `legal-set` query took minutes, not milliseconds**, and held its
+  transaction while every other request queued behind the identity upsert. It
+  aggregated all 12,201 catalogue features and re-evaluated a correlated
+  subquery per group. Reading the catalogue's 5,358 L2-to-L3 pairs instead, with
+  one witness feature fetched laterally, answers in 13–38 ms. A contract test
+  now holds it to the one-second interface budget (TRD-PRF-001), and the form
+  waits for typing to settle rather than asking per keystroke.
+- **The catalogue's page size was invisible in the acceptance suite.** An item
+  beyond the first page simply could not be found; the suite now pages until it
+  is, and the control never asks for more than the API will serve.
+
+### Schema
+
+`db/migrations/0004_candidate_designation_and_bindings.sql` — the candidate's
+`designation` column, `govern.candidate_l4_binding`, a replaced
+`govern.publish_candidate()`, and the two view changes. Registered in `PLAN.md`
+§9.3 as S9 and S10; S4 turned out to need no DDL at all. No DDL in
+`handoff/database/schema.sql` was edited.
+
+**Gate:** `make db-gate` passes on a fresh database; 106 contract tests pass;
+all 16 acceptance tests pass, including the three new ones — AC-012 (the admin
+layer is closed), AC-013 (one entry point holds all seven screens), AC-014 (a
+Scope Item added to the library carries its designation and its own binding).
+
+
+---
+
+## Product-owner changes before Stage D (2026-08-27)
+
+**The admin layer is the Administrator's.** One role gates all of it —
+`backend/app/identity.py`, `GOVERNED = ("ADMIN",)` — and every governed
+endpoint and every governed route reads that one constant. Previously a GSIM
+Steward opened Scope Item Administration and Data Quality, a Capability Mapping
+Reviewer opened the mapping queue, an Auditor opened Audit. None of them do now.
+The other seven role codes remain in `auth.app_role` and are still granted and
+recorded; they are the vocabulary for delegating parts of the layer in version 2
+and open nothing on their own. Tested from both sides: the specialist role alone
+is refused at the API and at the route, and the Administrator passes.
+
+**A navigation bar, and breadcrumbs.** One bar on every screen carrying every
+destination the account can reach, with the current one marked
+(`aria-current="page"`); an account menu holding the address, a plain sentence
+about what the account may do, and Sign out; breadcrumbs under it naming the
+screen with every step back a link. The seven bespoke back-links are gone.
+
+**Save, Export and Import on the estimate.** The estimate bar now carries all
+four actions — Save, Import SDW…, Export to Excel, Proceed to full estimate.
+Save flushes the name and client fields that have not been left yet, stamps the
+time and confirms; Export writes the lines as they stand and is recorded in
+Audit; Import was already there and is now beside them rather than tucked in.
+
+**The deployed image can no longer be stale.** The repository carries a
+`VERSION`, and `infra/scripts/release.sh <project> [environment]` builds the
+working tree, pushes it as `v<VERSION>-<short commit>` (`-dirty` when the tree
+is not clean), applies Terraform with that exact reference, and then prints the
+image the service is actually running so a failed apply cannot pass unnoticed.
+Nothing is typed at deploy time. The Dockerfile has always compiled
+`frontend/dist` into the image, so the landing page is in every image built this
+way — the deployment that lacked it was running an older tag.
+
+**Gate:** `make db-gate` passes on a fresh database; 107 contract tests pass; all
+18 acceptance tests pass, including AC-015 (the navigation bar reaches every
+destination the account holds) and AC-016 (an estimate can be saved and exported
+from the scope it is built on), with AC-012 extended to prove a specialist role
+alone opens nothing.
+
+
+---
+
+## Stage D — reviewing the seeded linkage, a Group at a time (2026-08-27)
+
+Stage A approved 889 linkage rows in one act, and Stage A's own script stamped
+`reviewed_by` on every one of them. That is how the rails got populated at all,
+and it is the right trade — but it means the database cannot answer the question
+Stage D is accepted on, because `reviewed_by` says "reviewed" the moment the bulk
+pass runs. Stage D separates the two: **approving a row is not looking at it.**
+
+**`mapping.group_review`** (migration 0005, register entry S11) is the record of
+the looking — one row per Group per catalogue release, written only when a person
+opens that Group and gives a verdict. `dq.v_groups_awaiting_review` is the
+worklist. Keyed per release, so a Group returns to the queue when the catalogue
+moves under it.
+
+**Capability Mapping Review now opens on a By Group worklist.** Each Group shows
+its items, its approved L4 rows, how many sub-capabilities those imply, how many
+of its items are narrowed onto a subset, and its Platform's bridge status —
+enough to see at a glance which Groups are worth opening. Opening one shows the
+three things a reviewer has to weigh, in the order the model reads:
+
+- the **justification** — the Platform's bridged catalogue L3s;
+- the **evidence** — the Group's L4 rows, each carrying the catalogue's own
+  feature name, its customization level and a link to the catalogue reference,
+  the L2 and L1 it implies, the L3 that justifies it, and how many of the
+  Group's items are narrowed onto it;
+- **the items**, each with the sub-capabilities it actually ends up carrying and
+  whether that came from its own narrowing or from inheriting the whole Group.
+
+Then: *Confirm this Group*, or *Record a correction* — which is refused without a
+note, because a correction nobody explained is not reviewable by the next person.
+Progress is on the screen as a bar and a sentence: "N of M Groups reviewed for
+this catalogue release", ending in "every Group has been looked at" when it is
+true. `approve_seeded_bridges.sh` now closes its own report with the same number,
+so the bulk pass says out loud how much looking it did not do.
+
+**The test that states the rule:** with all 191 Group bridge rows APPROVED, all
+72 Groups still read as awaiting review. AC-017 does the same through the
+interface, and also proves a refused correction leaves the panel open with what
+was typed in it — a small bug found while writing it, where any decision closed
+the panel whether or not it had worked.
+
+**Gate:** `make db-gate` passes on a fresh database; 116 contract tests pass; all
+19 acceptance tests pass.
+
+
+---
+
+## Stage E — the pattern-change queue, budgets that are measured, promotion by digest (2026-08-27)
+
+### The pattern-change queue
+
+`app.jobs.insight_stats` has detected pattern changes since Phase 2 and written
+them to `insight.pattern_change` with their evidence — master hours that moved
+under estimates already built on them, tier shares drifting between the 90-day
+and 365-day windows, quantity distributions shifting, override trends,
+co-occurrence moving. **Nothing read that table**, so the half of TRD-INT-023
+that says "reviewed or dismissed by the GSIM Steward" had no way to happen.
+
+`/admin/patterns` is that half: each record with the item it is about, its master
+hours, the job's own figures rendered as labelled facts rather than raw JSON, and
+a sentence saying what the detection means in the reviewer's language — a queue
+nobody understands is a queue nobody uses. Reviewing says "seen, and acted on if
+it needed it"; dismissing says "noise". Either way the record and its evidence
+stay. A decision is made once. A contract test asserts that every `change_type`
+the schema admits has a meaning, read out of the CHECK constraint, so adding a
+detection without explaining it fails the build.
+
+### Performance budgets, measured the way production runs
+
+The first attempt measured through the contract tests' fixture — one long-lived
+transaction with the whole linkage approved inside it and no statistics. The
+numbers were nonsense: `limit=500` swung between 0.25s and 18s there while the
+same call is a steady 0.14s against a committed database. That harness was
+measuring the fixture. `db/measure_budgets.py` now commits the approval,
+analyses, and measures through the application's own connection pool, one
+connection per request; `make perf` runs it and CI runs it on the database the
+gate just built, printing every figure so "slower but still passing" is visible.
+
+It found two real things:
+
+- **The Offering rail took 1.67s against a one-second budget.** `_select_items`
+  evaluated the three derived views over all 387 items to render a page of 40.
+  The page is now chosen first and the views restricted to it: **1.67s → 0.36s**,
+  and the whole catalogue at the API's 500-item ceiling went 5.1s → 0.14s.
+- **The catalogue took 18 seconds right after a bulk approval** — the planner
+  choosing plans for tables it believed were empty, because ~900 rows had just
+  been written and nothing had analysed them. `approve_seeded_bridges.sh` now
+  ends with `ANALYZE` on the four tables it wrote, which is the ordinary end of a
+  bulk load, and the acceptance fixture does the same. This was also the cause of
+  an intermittent "…" in AC-002 that had looked like a test flake.
+
+All 17 measured interactions are inside budget; the slowest is the Offering rail
+at 0.38s.
+
+### Staging and Production
+
+Both stacks already existed and differ from development only where document 01
+§13.3 says they should. What was missing was a way to move a tested image up
+without rebuilding it: `release.sh <project> staging --promote-from development`
+reads what the source environment is running, resolves the tag to its **digest**
+— a tag can be moved, a digest cannot — and applies that. Each stack exports
+`deployed_image` for it to read.
+
+**Gate:** `make db-gate` passes on a fresh database; 125 contract tests pass; all
+20 acceptance tests pass; 17 of 17 interactions inside their budget.
+
+
+---
+
+## Scope Item Maintenance — mapping an item by hand, and removing one (2026-08-27)
+
+Two things the admin layer could not do. An item already in the master could be
+mapped only by proposing one `l4_key` at a time in the review queue and approving
+it in a second step — an Administrator does not know `l4_key`s — and an item that
+should not be in the master could not be removed at all.
+
+### Removal: two of them, because they are different acts
+
+`gsim.scope_item.lifecycle_status` has carried `PUBLISHED` and `RETIRED` since the
+schema of record, and every view, filter and rail already reads only `PUBLISHED`.
+So **retirement** needed no DDL: it takes the item out of the catalogue, the rails
+and the estimate picker at once, keeps the row, and is reversible. Every estimate
+line, import match and publication event pointing at it still resolves — and the
+line was reading its own frozen snapshot anyway.
+
+**Permanent deletion** is the other act, for an item that should never have been
+in the master. It takes the row and its mapping rows in one transaction, and it is
+**refused while anything still points at the item** — an estimate line, an entry in
+the append-only estimate journal, an import match, a publication event, a figure a
+job computed, a pattern change. Those are records of things that happened;
+cascading through them, or nulling the reference, would be rewriting history to
+make a delete convenient. The refusal names each blocker with its count and says
+what to do instead. The confirmation is typing the identifier back, because a
+permanent deletion is not undone by a second click.
+
+What went and why is `govern.scope_item_deletion` (migration `0006`): the thirteen
+source fields as they stood, the linkage removed with them, the reason, and the
+account. `roles.sql` revokes `UPDATE` and `DELETE` on it from `estimator_app` —
+the blanket `govern` grant would otherwise hand the application the power to
+rewrite the record of what it deleted — and `verify_grants.sql` proves it on every
+build (probes G8, G9).
+
+### Mapping: the Group's bridge is the set, and the database says so
+
+`PUT /api/admin/scope-items/{si_id}/mapping` takes the sub-capabilities the item
+delivers and writes them as `mapping.scope_item_feature_link` rows — the same
+narrowing rows Stage A approved in bulk — APPROVED in one transaction with the
+reason on every row. It **replaces** rather than merges: the rows are the whole
+statement of what the item is. An empty list clears them and the item inherits its
+Group again, which is a different statement from "no capability" and so is not a
+delete.
+
+Nothing new enforces the boundary. `trg_check_item_feature` already refuses a row
+outside the item's Group and refuses an approved item row over an unapproved Group
+row; the API pre-checks both so the reviewer gets `BINDING_OUTSIDE_LEGAL_SET` or
+`GROUP_BRIDGE_NOT_APPROVED` with the offending sub-capabilities named, rather than
+a constraint message.
+
+Reaching a capability the Group does not have is therefore a **Group** decision,
+and it is presented as one: widening adds the catalogue features of that
+sub-capability that sit on an L3 already approved-bridged to the Platform, and the
+response says how many of the Group's other items inherit them. A sub-capability
+the Platform does not carry is refused (`NOT_ON_A_BRIDGED_PLATFORM_L3`) — approving
+a Platform bridge stays Capability Mapping Review's decision.
+
+Offerings are not set on this screen because they are not set anywhere: they are
+derived from the item's sub-capabilities through the catalogue's own matrix. The
+screen shows them changing as the mapping changes, which is the point.
+
+`SERVICE_ACTIVITY` and `NO_CAPABILITY_LINK` are the two things an item can be
+instead of a binding. `NO_CAPABILITY_LINK` is refused on an item that still
+resolves — and the check reads what the item would resolve to **with no
+classification in the way**, because a `SERVICE_ACTIVITY` row excludes the item
+from the effective view and reading that view would report "nothing" for exactly
+the item whose classification is being changed.
+
+### Access
+
+Nine areas now, all `roles: ["ADMIN"]`, all behind `identity.GOVERNED`. The
+acceptance suite's closure test walks every one of the nine routes as an Estimator
+and requires `admin-denied` on each, and calls the API directly to prove the
+interface is not the only thing stopping them.
+
+**Gate:** `make db-gate` passes on a fresh database (including migration `0006` and
+grant probes G8/G9); 169 contract tests pass; all 22 acceptance tests pass; 22 of
+22 measured interactions inside their budget — the new screen's heaviest read is
+0.10s against a 1.0s budget.
 
 ---
 
@@ -179,7 +840,7 @@ Stated truthfully, on the evidence of `validation.sql` passing end-to-end on eve
 - **Capability traceability runs from `SI_ID` through the Group's L4 rows to L2 and rolls up to L1, with L3 as the justification.** The three filters are the database's functions over the same derived views; the same item shows the same trace on every rail (AC-002/003), and a published candidate inherits the whole chain through its Group with no per-item mapping (AC-008, `SI-DC-058`).
 - **No filter depends on L4 names or on pillars** — asserted structurally by the acceptance tests against the catalog of filter functions and derived views on every build.
 
-Open before go-live: the Phase 5 gate (validation.sql against the Development Cloud SQL instance) closes at first deployment; the steward work named in document 01 §17 (approving the seeded bridges and classifications, filling the 13 known-blank Estimating Factors) is operational, not design.
+The Phase 5 gate closed on 2026-08-26 against the Development Cloud SQL instance (see Phase 5 above). What remains before go-live is operational, not design: the steward work named in document 01 §17 — approving the seeded bridges and classifications, and filling the 13 known-blank Estimating Factors.
 
 ---
 

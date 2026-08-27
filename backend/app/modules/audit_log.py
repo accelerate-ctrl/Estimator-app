@@ -4,7 +4,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query
 
 from ..db import get_db
-from ..identity import require_roles
+from ..identity import GOVERNED, require_roles
 
 router = APIRouter(tags=["audit"])
 
@@ -14,7 +14,7 @@ def audit_log(actor: str | None = None, action: str | None = None, entity: str |
               entity_id: str | None = None,
               date_from: datetime | None = Query(None), date_to: datetime | None = Query(None),
               limit: int = Query(100, ge=1, le=1000), offset: int = Query(0, ge=0),
-              db=Depends(get_db), user=Depends(require_roles("AUDITOR", "ADMIN"))):
+              db=Depends(get_db), user=Depends(require_roles(*GOVERNED))):
     params = {"actor": actor, "action": action, "entity": entity, "entity_id": entity_id,
               "from": date_from, "to": date_to, "limit": limit, "offset": offset}
     where = """

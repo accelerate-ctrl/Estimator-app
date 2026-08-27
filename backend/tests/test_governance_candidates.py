@@ -10,11 +10,11 @@ def test_candidate_under_new_group_is_classified_on_publication(client, conn, wr
         "group": "Brand New Group", "description": "new group candidate",
         "role": "Consultant", "level_1_hours": 4, "level_2_hours": 8, "level_3_hours": 16,
     }).json()
-    candidate = client.post(f"/api/lines/{custom['line_id']}/promote", headers=TESTER, json={}).json()
+    candidate = client.post(f"/api/lines/{custom['line_id']}/promote", headers=steward, json={}).json()
     assert candidate["is_new_group"] is True
 
     suggestions = client.get(f"/api/candidates/{candidate['candidate_id']}/group-suggestions",
-                             headers=TESTER).json()["suggestions"]
+                             headers=steward).json()["suggestions"]
     assert suggestions and all(s["sibling_items_carrying"] >= 1 for s in suggestions)
 
     client.post(f"/api/candidates/{candidate['candidate_id']}/review", headers=steward,
@@ -38,10 +38,10 @@ def test_new_group_bridge_proposals_become_proposed_rows_on_publication(client, 
         "group": "Second New Group", "description": "with bridge proposals",
         "role": "Consultant", "level_1_hours": 1, "level_2_hours": 2, "level_3_hours": 3,
     }).json()
-    candidate = client.post(f"/api/lines/{custom['line_id']}/promote", headers=TESTER, json={}).json()
+    candidate = client.post(f"/api/lines/{custom['line_id']}/promote", headers=steward, json={}).json()
     suggestion = client.get(f"/api/candidates/{candidate['candidate_id']}/group-suggestions",
-                            headers=TESTER).json()["suggestions"][0]
-    proposals = client.post(f"/api/candidates/{candidate['candidate_id']}/group-proposals", headers=TESTER,
+                            headers=steward).json()["suggestions"][0]
+    proposals = client.post(f"/api/candidates/{candidate['candidate_id']}/group-proposals", headers=steward,
                             json={"proposals": [{"l4_key": suggestion["l4_key"],
                                                  "rationale": "same feature as siblings"}]}).json()
     assert len(proposals["proposals"]) == 1
@@ -62,8 +62,8 @@ def test_group_proposals_refused_for_existing_group(client, writer, steward, app
         "group": "Identity Resolution", "description": "existing group",
         "role": "Consultant", "level_1_hours": 1, "level_2_hours": 2, "level_3_hours": 3,
     }).json()
-    candidate = client.post(f"/api/lines/{custom['line_id']}/promote", headers=TESTER, json={}).json()
-    r = client.post(f"/api/candidates/{candidate['candidate_id']}/group-proposals", headers=TESTER,
+    candidate = client.post(f"/api/lines/{custom['line_id']}/promote", headers=steward, json={}).json()
+    r = client.post(f"/api/candidates/{candidate['candidate_id']}/group-proposals", headers=steward,
                     json={"proposals": [{"l4_key": "whatever"}]})
     assert r.status_code == 409
     assert r.json()["detail"]["code"] == "GROUP_NOT_NEW"
@@ -72,7 +72,10 @@ def test_group_proposals_refused_for_existing_group(client, writer, steward, app
 def test_audit_screen_is_role_gated_and_filterable(client, conn, writer, steward, approved):
     _, rev = make_estimate(client)
     assert client.get("/api/audit", headers=TESTER).status_code == 403
-    grant(conn, "auditor@zennify.com", "AUDITOR")
+    # AUDITOR alone opens nothing: the admin layer is the Administrator's
+    grant(conn, "auditor.only@zennify.com", "AUDITOR")
+    assert client.get("/api/audit", headers={"X-Dev-User": "auditor.only@zennify.com"}).status_code == 403
+    grant(conn, "auditor@zennify.com", "AUDITOR", "ADMIN")
     auditor = {"X-Dev-User": "auditor@zennify.com"}
     log = client.get("/api/audit", headers=auditor, params={"action": "CREATE_ESTIMATE"}).json()
     assert log["total"] >= 1

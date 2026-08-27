@@ -1,5 +1,8 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api";
+import { Breadcrumbs } from "../App";
+import AddToLibrary from "../components/AddToLibrary";
 import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
 
 /** GSIM Administration (UI brief §5.7): the candidate queue, the 13 proposed
@@ -26,7 +29,15 @@ export default function GsimAdmin() {
 
   return (
     <div>
-      <h1>GSIM Administration — candidates</h1>
+      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Scope Item Administration" }]} />
+      <h1>Scope Item Administration</h1>
+      <p className="small muted">
+        The queue of Scope Items proposed for the Global Scope Item Master. Publishing assigns the next identifier for
+        the item's Platform and inherits its Group's approved capability and offering linkage in one transaction — no
+        per-item mapping step. Blanks stay blank. An item that is already published is mapped, retired or deleted
+        under <Link to="/admin/scope-items">Scope Item Maintenance</Link>.
+      </p>
+      <AddScopeItem onAdded={(message: string) => { setStatus("SUBMITTED"); setNotice(message); reload(); }} onError={setError} />
       <ErrorNotice error={error ?? loadError} onDismiss={() => setError(null)} />
       <Notice text={notice} onDismiss={() => setNotice(null)} />
       <div className="segmented">
@@ -114,5 +125,36 @@ function CandidateDetail({ id }: { id: string }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** The steward's own way in: the same form the build screen offers, without an
+ * estimate to add the item to. One form means one set of rules — the same
+ * designation, the same legal set, the same computed offerings. */
+function AddScopeItem({ onAdded, onError }: { onAdded: (name: string) => void; onError: (e: any) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <p>
+        <button className="primary" data-testid="open-add-scope-item" onClick={() => setOpen(true)}>
+          + Add a Scope Item
+        </button>
+      </p>
+    );
+  }
+  return (
+    <AddToLibrary
+      onClose={() => setOpen(false)}
+      act={async (fn: () => Promise<any>, message: string) => {
+        try {
+          const out = await fn();
+          onAdded(message);
+          return out;
+        } catch (e) {
+          onError(e);
+          return null;   // the form stays open with what was typed in it
+        }
+      }}
+    />
   );
 }

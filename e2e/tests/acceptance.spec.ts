@@ -19,8 +19,34 @@ function psql(sql: string): string {
   ).toString().trim();
 }
 
+/** The application opens through its own front door: the proxy has already
+ * authenticated, and the landing names the account before the workspace. */
+async function enter(page: Page) {
+  const door = page.getByTestId("enter-app");
+  await door.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
+  if (await door.count()) await door.click();
+}
+
 async function openTrace(page: Page, siId: string) {
-  await page.getByTestId(`open-${siId}`).click();
+  // the catalogue shows a page at a time and offers the rest, so an item far
+  // down a long rail is reached by paging rather than by assuming a page size
+  const card = page.getByTestId(`open-${siId}`);
+  const cards = page.locator('[data-testid^="card-"]');
+  // The list has to have loaded before "is the item here?" means anything: while
+  // it is still loading there are no cards AND no Show-more control, which reads
+  // exactly like a short list that has already been paged to the end.
+  await expect(page.getByTestId("distinct-count")).not.toHaveText("…", { timeout: 20_000 });
+  for (let i = 0; i < 12; i++) {
+    if (await card.count()) break;
+    const more = page.getByTestId("show-more");
+    if ((await more.count()) === 0) break;
+    const before = await cards.count();
+    await more.click();
+    // wait for the page to actually grow before deciding to ask for more, with
+    // the auto-retrying assertion rather than a hand-rolled poll
+    await expect(cards).not.toHaveCount(before, { timeout: 15_000 });
+  }
+  await card.click();
   await expect(page.getByTestId("trace-panel")).toBeVisible();
 }
 
@@ -75,12 +101,43 @@ test("fixture: approve every seeded bridge and classification through the review
   for (const link of groups) {
     await decide(`/api/mapping/group-links/${encodeURIComponent(link.platform_name)}/${encodeURIComponent(link.group_name)}/${encodeURIComponent(link.l4_key)}/decision`);
   }
+  // the per-item narrowing rows: each binds one item to one L4 feature inside
+  // its Group's approved bridge, which is what makes the item's sub-capability
+  // its own rather than its whole Group's. Reviewed before approval: the API
+  // reports each row's Group bridge status, and a row whose bridge is not
+  // APPROVED is not approvable and must not be waved through.
+  const items = (await (await request.get("/api/mapping/item-links?status=PROPOSED")).json()).links;
+  const unreviewable = items.filter((l: any) => !l.approvable);
+  expect(unreviewable, `narrowing rows outside an approved Group bridge: ${unreviewable.length}`).toEqual([]);
+  for (const link of items) {
+    await decide(`/api/mapping/item-links/${encodeURIComponent(link.si_id)}/${encodeURIComponent(link.l4_key)}/decision`);
+  }
+
+  // The ordinary end of a bulk write: analyse what was just written, exactly as
+  // infra/scripts/approve_seeded_bridges.sh does. Without it the planner chooses
+  // plans for tables it believes are empty and the catalogue takes seconds.
+  psql("ANALYZE mapping.platform_l3_link, mapping.group_l4_link, " +
+       "mapping.scope_item_feature_link, mapping.scope_item_classification");
+
   const pending = (await (await request.get("/api/mapping/pending")).json()).pending;
   for (const row of pending.filter((r: any) => r.kind === "CLASSIFICATION" && r.subject.endsWith("CAPABILITY"))) {
     await decide(`/api/mapping/capability-classifications/${encodeURIComponent(row.subject.split(" / ")[0])}/decision`);
   }
   expect(platforms.length).toBe(61);
   expect(groups.length).toBe(191);
+  expect(items.length).toBe(637);
+  // QA after approval: the narrowing holds the item to one sub-capability on
+  // average under two, and no item is narrowed outside its Group's bridge
+  expect(psql(`SELECT round(avg(n), 2)::text FROM (
+      SELECT count(DISTINCT sub_cap_id) AS n FROM mapping.v_scope_item_capability
+       WHERE release_id = 1 GROUP BY si_id) c`)).toBe("1.75");
+  expect(psql(`SELECT count(*)::text FROM mapping.v_scope_item_feature f
+      JOIN gsim.scope_item s ON s.si_id = f.si_id
+      WHERE f.release_id = 1 AND NOT EXISTS (
+        SELECT 1 FROM mapping.group_l4_link g
+         WHERE g.release_id = f.release_id AND g.l4_key = f.l4_key
+           AND g.platform_name = s.platform_name AND g.group_name = s.group_name
+           AND g.mapping_status = 'APPROVED')`)).toBe("0");
 });
 
 test("AC-002: filtering by an L2 returns every item of the bridged Group once, with justification and evidence", async ({ page }) => {
@@ -88,9 +145,11 @@ test("AC-002: filtering by an L2 returns every item of the bridged Group once, w
   await page.getByTestId("rail-capability").click();
   await page.getByTestId("l1-P4C1.4").click();
   await page.getByTestId("l2-P4C1.4.2").click();
-  // 13 distinct items carry this L2 across the bridged Data Cloud groups;
-  // every item of the Identity Resolution group appears among them, once each
-  await expect(page.getByTestId("distinct-count")).toHaveText("13");
+  // 8 distinct items are narrowed onto this L2; every item of the Identity
+  // Resolution group appears among them, once each. Before the per-item
+  // narrowing rows were approved this read 13, because five further items
+  // inherited the L2 from their Group rather than carrying it themselves.
+  await expect(page.getByTestId("distinct-count")).toHaveText("8");
   for (const si of ["SI-DC-037", "SI-DC-038", "SI-DC-039", "SI-DC-040"]) {
     await expect(page.getByTestId(`card-${si}`)).toHaveCount(1);
   }
@@ -129,6 +188,7 @@ test("AC-006 setup: an estimate calculates 48 hours from the snapshot", async ({
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
   await page.goto("/");
+  await enter(page);
   await page.getByTestId("new-estimate-name").fill("AC estimate");
   await page.getByTestId("new-estimate-client").fill("Acceptance client");
   await page.getByTestId("new-estimate").click();
@@ -140,6 +200,7 @@ test("AC-006 setup: an estimate calculates 48 hours from the snapshot", async ({
   await page.getByTestId("add-SI-DC-037").click();
   await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
   await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click(); // the five deal settings, then the estimate
   await expect(page.getByTestId("scope-hours")).toHaveText("48"); // Level 2 Hours 16 x 3
   await expect(page.getByTestId("run-provenance")).toContainText("v1-hours-only");
   await expect(page.getByTestId("v2-panel")).toContainText("version 2"); // financial panel disabled, honest
@@ -153,6 +214,7 @@ test("AC-006: the saved revision reopens identically after the master changes un
   await page.goto(estimateUrl);
   await expect(page.getByTestId("resolved-1")).toHaveText("48 h"); // snapshot, not 20 x 3
   await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click();
   await expect(page.getByTestId("scope-hours")).toHaveText("48");
   psql("UPDATE gsim.scope_item SET description = 'restored for later tests', level_2_hours = 16 WHERE si_id = 'SI-DC-037'");
   await context.close();
@@ -162,6 +224,7 @@ test("AC-007: an override without a reason is refused", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
   await page.goto(estimateUrl);
+  await page.getByTestId("line-1").locator(".line-head").click(); // prototype rows open on click
   await page.getByTestId("override-1").fill("99");
   await page.getByTestId("apply-override-1").click();
   await expect(page.getByTestId("error-notice")).toContainText(/override requires a reason/i);
@@ -169,6 +232,7 @@ test("AC-007: an override without a reason is refused", async ({ browser }) => {
   await page.getByTestId("apply-override-1").click();
   await expect(page.getByTestId("error-notice")).toHaveCount(0);
   await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click();
   await expect(page.getByTestId("scope-hours")).toHaveText("99"); // the override wins over tier x quantity
   await context.close();
 });
@@ -184,10 +248,9 @@ test("AC-008: an approved candidate under a bridged Group publishes as the next 
   await page.getByTestId("cf-h2").fill("4");
   await page.getByTestId("cf-h3").fill("8");
   await page.getByTestId("cf-add").click();
-  await page
-    .locator(".line-item", { hasText: "Identity Resolution Ruleset - Acceptance" })
-    .locator('[data-testid^="promote-"]')
-    .click();
+  const acceptanceLine = page.locator(".cart-line", { hasText: "Identity Resolution Ruleset - Acceptance" });
+  await acceptanceLine.locator(".line-head").click();
+  await acceptanceLine.locator('[data-testid^="promote-"]').click();
   await expect(page.getByTestId("notice")).toContainText("Candidate created");
 
   await page.goto("/admin/gsim");
@@ -203,7 +266,9 @@ test("AC-008: an approved candidate under a bridged Group publishes as the next 
   await expect(page.getByTestId("trace-panel")).toContainText("P4C1.4.2");
   await expect(page.getByTestId("trace-panel")).toContainText("Master & Reference Data Management");
   await expect(page.getByTestId("l3-justification")).toContainText("L3-SF-DATA-CLOUD");
-  expect(await page.locator('[data-testid="offering-row"]').count()).toBe(7);
+  // the panel fills its three sections progressively, so this waits rather
+  // than counting once: the published item inherits its Group's seven offerings
+  await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(7);
 });
 
 test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, visible on Data Quality", async ({ page, request }) => {
@@ -217,10 +282,9 @@ test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, 
   await page.getByTestId("cf-h2").fill("2");
   await page.getByTestId("cf-h3").fill("3");
   await page.getByTestId("cf-add").click();
-  await page
-    .locator(".line-item", { hasText: "Brand New Territory Item" })
-    .locator('[data-testid^="promote-"]')
-    .click();
+  const territoryLine = page.locator(".cart-line", { hasText: "Brand New Territory Item" });
+  await territoryLine.locator(".line-head").click();
+  await territoryLine.locator('[data-testid^="promote-"]').click();
   await expect(page.getByTestId("notice")).toContainText("Candidate created");
 
   await page.goto("/admin/gsim");
@@ -251,11 +315,352 @@ test("AC-011: identities outside the workspace are denied before the application
   const anonymous = await browser.newContext({ extraHTTPHeaders: {} });
   const anonPage = await anonymous.newPage();
   await anonPage.goto("/");
-  await expect(anonPage.getByRole("button", { name: "Sign in with Google Workspace" })).toBeVisible();
+  await expect(anonPage.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await anonymous.close();
   // membership of the Estimator Workspace group itself is enforced by the
   // Identity-Aware Proxy in front of the service (Phase 5), before any request
   // reaches the application
+});
+
+test("AC-012: the admin layer is the Administrator's, and closed to everyone else", async ({ browser }) => {
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("/");
+  await enter(page);
+  // the bar offers no way in, because there is nothing this account may administer
+  await expect(page.getByTestId("nav-admin")).toHaveCount(0);
+  await page.getByTestId("account-menu").click();
+  await expect(page.getByTestId("sign-out")).toBeVisible();          // the way out is always reachable
+  await expect(page.getByRole("menuitem", { name: "Administration" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 300);
+
+  // and typing the address does not get them there either
+  for (const route of ["/admin/gsim", "/admin/scope-items", "/admin/capability", "/admin/offering", "/admin/patterns",
+                       "/data-quality", "/sync", "/audit", "/admin/access"]) {
+    await page.goto(route);
+    await expect(page.getByTestId("admin-denied"), `${route} must be refused`).toBeVisible();
+  }
+  // /admin itself is honest rather than blank: it names what they would need
+  await page.goto("/admin");
+  await expect(page.getByTestId("admin-nothing")).toBeVisible();
+
+  // adding to the shared library is not offered on their own estimate...
+  await page.goto("/");
+  await page.getByTestId("new-estimate-name").fill("Estimator's own estimate");
+  await page.getByTestId("new-estimate").click();
+  await expect(page.getByTestId("open-custom")).toBeVisible();      // a custom line is theirs to make
+  await expect(page.getByTestId("open-library")).toHaveCount(0);    // the library is not
+
+  // ...and the interface hiding it is not the only thing stopping them
+  const refused = await page.request.post("/api/candidates", {
+    headers: ESTIMATOR,
+    data: {
+      platform_name: "Data Cloud", group_name: "Identity Resolution", template_name: "Straight at the API",
+      description: "bypassing the interface", role_name: "Consultant",
+      level_1_hours: 1, level_2_hours: 2, level_3_hours: 3,
+    },
+  });
+  expect(refused.status()).toBe(403);
+  // a specialist role is not an Administrator: granting one opens nothing
+  psql("INSERT INTO auth.user_role (user_id, role_code, granted_by) VALUES " +
+       "('e2e-estimator@zennify.com','GSIM_STEWARD','ac-012'), " +
+       "('e2e-estimator@zennify.com','CAPABILITY_MAPPING_REVIEWER','ac-012') ON CONFLICT DO NOTHING");
+  await page.goto("/admin");
+  await expect(page.getByTestId("admin-nothing")).toBeVisible();
+  await page.goto("/admin/gsim");
+  await expect(page.getByTestId("admin-denied")).toBeVisible();
+  expect((await page.request.get("/api/mapping/pending", { headers: ESTIMATOR })).status()).toBe(403);
+  psql("DELETE FROM auth.user_role WHERE user_id='e2e-estimator@zennify.com' AND granted_by='ac-012'");
+  await context.close();
+});
+
+test("AC-015: the navigation bar reaches every destination the account holds", async ({ page }) => {
+  await page.goto("/");
+  await enter(page);
+  // the bar names where you can go, and says where you are
+  await expect(page.getByTestId("nav-estimates")).toHaveAttribute("aria-current", "page");
+  await page.getByTestId("nav-catalogue").click();
+  await expect(page).toHaveURL(/\/catalogue$/);
+  await expect(page.getByTestId("nav-catalogue")).toHaveAttribute("aria-current", "page");
+  // breadcrumbs get you back without the browser button
+  await expect(page.getByTestId("breadcrumbs")).toContainText("Scope catalogue");
+  await page.getByTestId("breadcrumbs").getByRole("link", { name: "My estimates" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  // the account menu holds who you are and the way out
+  await page.getByTestId("account-menu").click();
+  await expect(page.getByTestId("sign-out")).toBeVisible();
+  await page.getByRole("menuitem", { name: "Administration" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByTestId("nav-admin")).toHaveAttribute("aria-current", "page");
+});
+
+test("AC-016: an estimate can be saved and exported from the scope it is built on", async ({ browser }) => {
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("/");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("Save and export");
+  await page.getByTestId("new-estimate").click();
+
+  // Import SDW is offered on the estimate itself, not only on the way in
+  await expect(page.getByTestId("import")).toBeVisible();
+
+  // export needs a line to export
+  await expect(page.getByTestId("export-lines")).toBeDisabled();
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByTestId("add-SI-DC-037").click();
+  await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
+  await expect(page.getByTestId("export-lines")).toBeEnabled();
+
+  // Save commits what is still in the box and says so
+  await page.getByTestId("estimate-client").fill("A client typed but not tabbed away from");
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("notice")).toContainText("Saved");
+  await expect(page.getByTestId("saved-hint")).toContainText("saved");
+  await page.goto("/");
+  await expect(page.getByTestId("estimate-Save and export")).toContainText("A client typed but not tabbed away from");
+  await context.close();
+});
+
+test("AC-013: every governed screen sits behind the one Administration entry point", async ({ page }) => {
+  await page.goto("/");
+  await enter(page);
+  await page.getByTestId("nav-admin").click();
+  await expect(page).toHaveURL(/\/admin$/);
+  // all nine, and each one reachable and reversible
+  const areas = ["/admin/gsim", "/admin/scope-items", "/admin/capability", "/admin/offering", "/admin/patterns",
+                 "/data-quality", "/sync", "/audit", "/admin/access"];
+  for (const to of areas) {
+    await expect(page.getByTestId(`admin-card-${to}`)).toBeVisible();
+  }
+  await page.getByTestId("admin-card-/admin/capability").click();
+  await expect(page.getByRole("heading", { name: "Capability Mapping Review" })).toBeVisible();
+  // the navigation complaint: every screen says where it is and every step back is a link
+  await page.getByTestId("breadcrumbs").getByRole("link", { name: "Administration" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByTestId("breadcrumbs").getByRole("link", { name: "My estimates" }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("AC-014: a Scope Item added to the library carries its designation and its own binding", async ({ page }) => {
+  await page.goto("/");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("Library addition");
+  await page.getByTestId("new-estimate").click();
+  await page.getByTestId("open-library").click();
+
+  await page.getByTestId("gf-name").fill("Household Reconciliation Ruleset");
+  await page.getByTestId("gf-platform").selectOption("Data Cloud");
+  await page.getByTestId("gf-group").fill("Identity Resolution");
+  await page.getByTestId("gf-description").fill("Reconcile household membership across sources.");
+  await page.getByTestId("gf-h1").fill("8");
+  await page.getByTestId("gf-h2").fill("16");
+  await page.getByTestId("gf-h3").fill("24");
+
+  // the legal set is the Group's own bridge, not everything the platform can reach
+  await expect(page.getByTestId("gf-bind-label")).toContainText("IDENTITY RESOLUTION GROUP BRIDGE");
+  await page.getByTestId("gf-defaults").click();                  // "Use group defaults"
+  await expect(page.getByTestId("gf-chosen-P4C1.4.2")).toBeVisible();
+  // offerings are computed from that choice, never tagged
+  await expect(page.getByTestId("gf-derived")).toContainText("Data Modernization & AI Platform");
+  await page.getByTestId("gf-submit").click();
+  await expect(page.getByTestId("notice")).toContainText("Proposed for the library");
+
+  await page.goto("/admin/gsim");
+  await page.getByTestId("approve-Household Reconciliation Ruleset").click();
+  await page.locator(".segmented button", { hasText: "APPROVED" }).click();
+  await page.getByTestId("publish-Household Reconciliation Ruleset").click();
+  await expect(page.getByTestId("notice")).toContainText("Published as SI-DC-060");
+
+  // the published item carries the binding that was chosen for it — as a
+  // PROPOSED narrowing row, so it shows the Group's linkage until a reviewer
+  // approves its own
+  await page.goto("/admin/capability");
+  await page.getByTestId("tab-item").click();
+  await page.getByTestId("item-filter").fill("SI-DC-060");
+  await expect(page.locator('[data-testid^="approve-item-"]').first()).toBeVisible();
+});
+
+test("AC-017: the linkage is reviewed a Group at a time, and approving is not reviewing", async ({ page }) => {
+  await page.goto("/admin/capability");
+  // The screen opens on the Group worklist: every Group, none of them looked at,
+  // in spite of the fixture having approved every seeded row. The denominator is
+  // whatever the Groups number by now — earlier criteria publish new ones.
+  await expect(page.getByTestId("group-review-progress")).toContainText(/\b0 of \d+ Groups.* reviewed/);
+
+  await page.getByTestId("gr-platform-filter").fill("Data Cloud");
+  await page.getByTestId("gr-open-Identity Resolution").click();
+  const detail = page.getByTestId("gr-detail");
+  await expect(detail).toBeVisible();
+  // the justification, the evidence and what each item ends up carrying, together
+  await expect(detail).toContainText("L3-SF-DATA-CLOUD");
+  await expect(detail).toContainText("P4C1.4.2");
+  await expect(detail).toContainText("Master & Reference Data Management");
+  await expect(page.getByTestId("gr-item-SI-DC-037")).toContainText("P4C1.4.2");
+
+  // a correction has to say what was corrected
+  await page.getByTestId("gr-corrected").click();
+  await expect(page.getByTestId("error-notice")).toContainText(/what you corrected/i);
+
+  await page.getByTestId("gr-confirm").click();
+  await expect(page.getByTestId("group-review-progress")).toContainText(/\b1 of \d+ Groups under Data Cloud reviewed/);
+  await page.getByTestId("gr-filter-reviewed").click();
+  await expect(page.getByTestId("gr-row-Identity Resolution")).toContainText("e2e-admin@zennify.com");
+});
+
+test("AC-018: what the collective store notices reaches a person who can decide", async ({ page }) => {
+  // the nightly job's own finding, as it writes it
+  psql(`INSERT INTO insight.pattern_change (si_id, change_type, evidence)
+        VALUES ('SI-DC-037', 'OVERRIDE_TREND', '{"override_rate":"0.71","median_ratio":"1.4"}'::jsonb)`);
+
+  await page.goto("/admin");
+  await expect(page.getByTestId("admin-card-/admin/patterns")).toBeVisible();
+  await page.getByTestId("admin-card-/admin/patterns").click();
+  await expect(page).toHaveURL(/\/admin\/patterns$/);
+
+  const row = page.locator('[data-testid^="pattern-change-"]').first();
+  await expect(row).toContainText("Override trend");
+  await expect(row).toContainText("Identity Resolution Ruleset");     // which item
+  await expect(row).toContainText("adjusting this item");             // what it means
+  await expect(row).toContainText("0.71");                            // the job's own evidence
+
+  // deciding takes it out of the queue and keeps the record
+  await page.locator('[data-testid^="pattern-review-"]').first().click();
+  await expect(page.getByTestId("notice")).toContainText(/reviewed/i);
+  await expect(page.getByTestId("pattern-empty")).toBeVisible();
+  await page.getByTestId("pc-filter-REVIEWED").click();
+  await expect(page.locator('[data-testid^="pattern-change-"]').first()).toContainText("e2e-admin@zennify.com");
+});
+
+test("AC-019: an item is mapped by hand onto part of its Group, and the offerings follow", async ({ page }) => {
+  // an item whose Group bridges onto more than one sub-capability — the only
+  // kind narrowing can say anything about
+  const [siId, subCap] = psql(
+    `SELECT s.si_id || '|' || min(l4.sub_cap_id)
+       FROM gsim.scope_item s
+       JOIN mapping.group_l4_link g
+         ON g.platform_name = s.platform_name AND g.group_name = s.group_name AND g.mapping_status = 'APPROVED'
+       JOIN capref.l4_feature l4 ON l4.release_id = g.release_id AND l4.l4_key = g.l4_key
+      WHERE s.lifecycle_status = 'PUBLISHED' AND s.group_name <> 'Identity Resolution'
+      GROUP BY s.si_id
+     HAVING count(DISTINCT l4.sub_cap_id) >= 3
+      ORDER BY s.si_id LIMIT 1`,
+  ).split("|");
+  expect(siId).toMatch(/^SI-/);
+
+  await page.goto("/admin");
+  await page.getByTestId("admin-card-/admin/scope-items").click();
+  await expect(page).toHaveURL(/\/admin\/scope-items$/);
+
+  await page.getByTestId("si-search").fill(siId);
+  await page.getByTestId(`si-open-${siId}`).click();
+  await expect(page.getByTestId("si-detail")).toBeVisible();
+
+  // the seeded narrowing is this item's own; clearing it hands the item back to
+  // its Group, which is a different statement from "no capability"
+  if (await page.getByTestId("map-clear").count()) {
+    await page.getByTestId("map-clear").click();
+    await page.getByTestId("map-reason").fill("checking what the Group alone gives it");
+    await page.getByTestId("map-save").click();
+    await expect(page.getByTestId("notice")).toContainText(/returns to its Group's defaults/);
+  }
+  await expect(page.getByTestId("map-basis")).toContainText("INHERITING ITS GROUP");
+  const offeringsBefore = await page.getByTestId("map-offerings").locator(".off").count();
+
+  // narrowing to one starts from none rather than unticking the rest
+  await page.getByTestId("map-clear").click();
+  await expect(page.getByTestId("map-basis")).toContainText("0 OF ");
+
+  // a mapping without a reason cannot be saved — the same rule as an hours override
+  await page.getByTestId(`map-sub-${subCap}`).click();
+  await expect(page.getByTestId("map-save")).toBeDisabled();
+  await page.getByTestId("map-reason").fill("reviewed with the practice lead: this item only delivers this one");
+  await page.getByTestId("map-save").click();
+  await expect(page.getByTestId("notice")).toContainText(/mapped to 1 sub-capability/);
+
+  // the panel and the row both reload in place, and both say what changed
+  await expect(page.getByTestId(`si-row-${siId}`)).toContainText("mapped by hand");
+  await expect(page.getByTestId("map-basis")).toContainText("MAPPED BY HAND");
+  // the offerings followed the mapping down; nothing was tagged
+  expect(await page.getByTestId("map-offerings").locator(".off").count()).toBeLessThanOrEqual(offeringsBefore);
+
+  // and the rule that stops it being mapped wider than its Group is the database's
+  const outside = psql(
+    `SELECT l2.sub_cap_id FROM capref.l2_subcapability l2
+      WHERE l2.release_id = 1 AND l2.sub_cap_id NOT IN (
+              SELECT l4.sub_cap_id FROM mapping.group_l4_link g
+                JOIN capref.l4_feature l4 ON l4.release_id = g.release_id AND l4.l4_key = g.l4_key
+                JOIN gsim.scope_item s ON s.platform_name = g.platform_name AND s.group_name = g.group_name
+               WHERE s.si_id = '${siId}')
+      ORDER BY l2.sub_cap_id LIMIT 1`,
+  );
+  const refused = await page.request.put(`/api/admin/scope-items/${siId}/mapping`, {
+    data: { sub_cap_ids: [outside], reason: "straight at the API" },
+  });
+  expect(refused.status()).toBe(422);
+  expect((await refused.json()).detail.code).toBe("BINDING_OUTSIDE_LEGAL_SET");
+});
+
+test("AC-020: an item that has been used is retired, not deleted; one that has not is deleted with its reason", async ({ page }) => {
+  await page.goto("/admin/scope-items");
+
+  // SI-DC-037 carries an estimate behind it, so the delete is refused by name
+  await page.getByTestId("si-search").fill("SI-DC-037");
+  await page.getByTestId("si-open-SI-DC-037").click();
+  await expect(page.getByTestId("delete-blocked")).toContainText("estimate lines");
+  await expect(page.getByTestId("delete-blocked")).toContainText("Retire it instead");
+  const refused = await page.request.delete("/api/admin/scope-items/SI-DC-037", {
+    data: { reason: "straight at the API", confirm_si_id: "SI-DC-037" },
+  });
+  expect(refused.status()).toBe(409);
+  expect((await refused.json()).detail.code).toBe("SCOPE_ITEM_IN_USE");
+
+  // retiring is the removal it does have: reversible, and the row stays
+  await page.getByTestId("removal-reason").fill("superseded, pending the Data Cloud rework");
+  await page.getByTestId("retire-btn").click();
+  await expect(page.getByTestId("notice")).toContainText(/left the catalogue/);
+  await expect(page.getByTestId("si-row-SI-DC-037")).toContainText("RETIRED");
+  await page.getByTestId("removal-reason").fill("the rework was cancelled");
+  await page.getByTestId("restore-btn").click();
+  await expect(page.getByTestId("notice")).toContainText(/published again/);
+
+  // an item nothing points at can go, and typing its identifier is what confirms it
+  const doomed = psql(
+    `SELECT s.si_id FROM gsim.scope_item s
+      WHERE s.lifecycle_status = 'PUBLISHED'
+        AND NOT EXISTS (SELECT 1 FROM estimate.estimate_line l WHERE l.si_id = s.si_id)
+        AND NOT EXISTS (SELECT 1 FROM insight.estimate_event e WHERE e.si_id = s.si_id)
+        AND NOT EXISTS (SELECT 1 FROM estimate.import_row i WHERE i.matched_si_id = s.si_id)
+        AND NOT EXISTS (SELECT 1 FROM govern.publication_event p WHERE p.si_id = s.si_id)
+        AND NOT EXISTS (SELECT 1 FROM insight.pattern_change c WHERE c.si_id = s.si_id)
+      ORDER BY s.si_id DESC LIMIT 1`,
+  );
+  expect(doomed).toMatch(/^SI-/);
+
+  await page.goto("/catalogue");
+  await expect(page.getByTestId("distinct-count")).not.toHaveText("…", { timeout: 20_000 });
+  const before = Number(await page.getByTestId("distinct-count").innerText());
+
+  await page.goto("/admin/scope-items");
+  await page.getByTestId("si-search").fill(doomed);
+  await page.getByTestId(`si-open-${doomed}`).click();
+  await expect(page.getByTestId("delete-blocked")).toHaveCount(0);
+  await page.getByTestId("removal-reason").fill("duplicated by another Platform's item; never belonged in the master");
+  await page.getByTestId("delete-open").click();
+  await page.getByTestId("delete-confirm-input").fill("SI-XX-000");
+  await expect(page.getByTestId("delete-confirm")).toBeDisabled();   // the wrong identifier confirms nothing
+  await page.getByTestId("delete-confirm-input").fill(doomed);
+  await page.getByTestId("delete-confirm").click();
+  await expect(page.getByTestId("notice")).toContainText(/deleted permanently/);
+
+  // it is out of the catalogue, and what it was and why it went is on the record
+  await page.goto("/catalogue");
+  await expect(page.getByTestId("distinct-count")).toHaveText(String(before - 1), { timeout: 20_000 });
+  await page.goto("/admin/scope-items");
+  await page.getByTestId("tab-deleted").click();
+  await expect(page.getByTestId(`deletion-${doomed}`)).toContainText("never belonged in the master");
+  await expect(page.getByTestId(`deletion-${doomed}`)).toContainText("e2e-admin@zennify.com");
 });
 
 test("AC-010: a new release reports the rename, stales affected bridges, and moves no estimate", async ({ page }) => {

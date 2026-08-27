@@ -5,7 +5,9 @@
 
 terraform {
   required_providers {
-    google = { source = "hashicorp/google", version = "~> 6.0" }
+    google      = { source = "hashicorp/google", version = "~> 6.0" }
+    google-beta = { source = "hashicorp/google-beta", version = "~> 6.0" } # service identity
+    random      = { source = "hashicorp/random", version = "~> 3.6" }
   }
 }
 
@@ -60,6 +62,7 @@ resource "google_sql_database_instance" "estimator" {
   depends_on          = [google_service_networking_connection.private_vpc]
 
   settings {
+    edition           = "ENTERPRISE" # db-custom-* tiers (document 01 §13.3); the API now defaults new instances to ENTERPRISE_PLUS
     tier              = var.sql_tier
     availability_type = var.sql_availability_type # ZONAL dev/staging, REGIONAL production
     disk_type         = "PD_SSD"
@@ -151,6 +154,58 @@ resource "google_project_iam_member" "jobs_sql" {
   member  = "serviceAccount:${google_service_account.jobs.email}"
 }
 
+# IAM database authentication needs BOTH roles: cloudsql.client lets the
+# proxy connect to the instance; actually logging in as an IAM database user
+# needs cloudsql.instances.login, which only instanceUser carries. Without it
+# every connection dies with "Cloud SQL IAM service account authentication
+# failed" while password logins (the gate's postgres user) work fine.
+resource "google_project_iam_member" "api_sql_login" {
+  project = var.project_id
+  role    = "roles/cloudsql.instanceUser"
+  member  = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_project_iam_member" "jobs_sql_login" {
+  project = var.project_id
+  role    = "roles/cloudsql.instanceUser"
+  member  = "serviceAccount:${google_service_account.jobs.email}"
+}
+
+# the migration/seed identity: the built-in postgres user, used only by the
+# db-gate job (document 01 §13.3 — "the migration/seed role is the connection
+# owner"); its password lives in Secret Manager and is never an app credential
+resource "random_password" "postgres" {
+  length  = 32
+  special = false
+}
+
+resource "google_sql_user" "postgres" {
+  project  = var.project_id
+  instance = google_sql_database_instance.estimator.name
+  name     = "postgres"
+  password = random_password.postgres.result
+}
+
+resource "google_secret_manager_secret" "db_admin_password" {
+  project   = var.project_id
+  secret_id = "estimator-db-admin-password"
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret_version" "db_admin_password" {
+  secret      = google_secret_manager_secret.db_admin_password.id
+  secret_data = random_password.postgres.result
+}
+
+resource "google_secret_manager_secret_iam_member" "gate_db_admin_password" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.db_admin_password.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.jobs.email}"
+}
+
 # ---------------- the three buckets (sources, uploads, exports) + datasets ----------------
 
 resource "google_storage_bucket" "buckets" {
@@ -193,6 +248,20 @@ resource "google_secret_manager_secret" "download_secret" {
   }
 }
 
+# the HMAC key the application signs download links with (app/storage.py).
+# Generated once per environment: it authenticates links this deployment
+# issued, so it must exist before the service starts and never be shared
+# between environments.
+resource "random_password" "download_secret" {
+  length  = 48
+  special = false
+}
+
+resource "google_secret_manager_secret_version" "download_secret" {
+  secret      = google_secret_manager_secret.download_secret.id
+  secret_data = random_password.download_secret.result
+}
+
 resource "google_secret_manager_secret_iam_member" "api_download_secret" {
   project   = var.project_id
   secret_id = google_secret_manager_secret.download_secret.secret_id
@@ -215,6 +284,15 @@ resource "google_cloud_run_v2_service" "api" {
   project  = var.project_id
   location = var.region
   name     = "estimator"
+  # the container mounts the secret at version "latest", which resolves only
+  # once a version exists; the secret_id reference alone creates no edge
+  depends_on = [
+    google_secret_manager_secret_version.download_secret,
+    google_secret_manager_secret_iam_member.api_download_secret, # Cloud Run reports an unreadable secret as "not found"
+  ]
+  # stateless and rebuilt from the image by the pipeline: it must stay
+  # replaceable (the database keeps its deletion protection)
+  deletion_protection = false
   ingress  = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" # only the IAP load balancer reaches it
 
   template {
@@ -224,19 +302,48 @@ resource "google_cloud_run_v2_service" "api" {
       max_instance_count = 4
     }
     max_instance_request_concurrency = 80
+
+    # the instance has no public IP (TRD-SEC-003): the entrypoint's Cloud SQL
+    # Auth Proxy (CLOUDSQL_INSTANCE, automatic IAM authentication) serves the
+    # /cloudsql socket and reaches the private address through this VPC egress
+    vpc_access {
+      network_interfaces {
+        network    = google_compute_network.vpc.name
+        subnetwork = google_compute_network.vpc.name # auto-mode subnets carry the network's name
+      }
+      egress = "PRIVATE_RANGES_ONLY"
+    }
+
     containers {
       image = var.image
       env {
         name  = "ESTIMATOR_ENV"
         value = var.environment
       }
-      # ESTIMATOR_IAP_AUDIENCE is set at deploy time (cloudbuild.yaml) from the
-      # iap_audience output: the backend-service id it contains is only known
-      # after this stack applies, and referencing it here would be a cycle.
-      # The app fails closed (IAP_NOT_CONFIGURED) until it is set.
+      # The audience contains the backend-service id, which exists only after
+      # this stack applies, so it cannot be referenced here without a cycle.
+      # Supply it as a variable on the SECOND apply (terraform output
+      # iap_audience) so Terraform owns it: setting it out of band works until
+      # the next apply silently removes it again, leaving the app failing
+      # closed with IAP_NOT_CONFIGURED and no trace of why.
+      dynamic "env" {
+        for_each = var.iap_audience == null ? [] : [var.iap_audience]
+        content {
+          name  = "ESTIMATOR_IAP_AUDIENCE"
+          value = env.value
+        }
+      }
       env {
         name  = "DATABASE_URL"
         value = "host=/cloudsql/${google_sql_database_instance.estimator.connection_name} dbname=estimator user=${google_sql_user.api.name} sslmode=disable"
+      }
+      env {
+        name  = "CLOUDSQL_INSTANCE"
+        value = google_sql_database_instance.estimator.connection_name
+      }
+      env {
+        name  = "CLOUDSQL_AUTO_IAM"
+        value = "1"
       }
       env {
         name = "ESTIMATOR_DOWNLOAD_SECRET"
@@ -247,18 +354,26 @@ resource "google_cloud_run_v2_service" "api" {
           }
         }
       }
-      volume_mounts {
-        name       = "cloudsql"
-        mount_path = "/cloudsql"
-      }
-    }
-    volumes {
-      name = "cloudsql"
-      cloud_sql_instance {
-        instances = [google_sql_database_instance.estimator.connection_name]
-      }
     }
   }
+}
+
+# IAP calls Cloud Run as its own service agent, which does not exist in a
+# project until it is asked for; without it every request fails with "The IAP
+# service account is not provisioned"
+resource "google_project_service_identity" "iap" {
+  provider   = google-beta
+  project    = var.project_id
+  service    = "iap.googleapis.com"
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_cloud_run_v2_service_iam_member" "iap_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.api.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_project_service_identity.iap.email}"
 }
 
 data "google_project" "this" {
@@ -287,9 +402,11 @@ resource "google_compute_backend_service" "api" {
     group = google_compute_region_network_endpoint_group.api.id
   }
   iap {
-    enabled              = true
-    oauth2_client_id     = var.iap_client_id
-    oauth2_client_secret = var.iap_client_secret
+    enabled = true
+    # trimmed: a client id pasted with trailing whitespace is accepted by the
+    # API and then rejected at sign-in as "Error code 11"
+    oauth2_client_id     = var.iap_client_id == null ? null : trimspace(var.iap_client_id)
+    oauth2_client_secret = var.iap_client_secret == null ? null : trimspace(var.iap_client_secret)
   }
 }
 
@@ -301,9 +418,15 @@ resource "google_compute_url_map" "api" {
 
 resource "google_compute_managed_ssl_certificate" "api" {
   project = var.project_id
-  name    = "estimator-cert"
+  # a managed certificate cannot be re-domained in place, and the proxy holds a
+  # reference while it is in use: derive the name from the domain and create the
+  # replacement before destroying the old one, so the proxy can switch over
+  name = "estimator-cert-${substr(sha256(var.domain), 0, 8)}"
   managed {
     domains = [var.domain]
+  }
+  lifecycle {
+    create_before_destroy = true
   }
 }
 
@@ -349,13 +472,25 @@ resource "google_cloud_run_v2_job" "jobs" {
   project  = var.project_id
   location = var.region
   name     = "estimator-${each.key}"
+  # stateless and rebuilt from the image by the pipeline: it must stay
+  # replaceable (the database keeps its deletion protection)
+  deletion_protection = false
 
   template {
     template {
       service_account = google_service_account.jobs.email
+      vpc_access {
+        network_interfaces {
+          network    = google_compute_network.vpc.name
+          subnetwork = google_compute_network.vpc.name
+        }
+        egress = "PRIVATE_RANGES_ONLY"
+      }
       containers {
-        image   = var.image
-        command = each.value
+        image = var.image
+        # args, not command: the image entrypoint must run first — it starts
+        # the Cloud SQL Auth Proxy that serves the private-IP instance's socket
+        args = each.value
         env {
           name  = "ESTIMATOR_ENV"
           value = var.environment
@@ -365,12 +500,16 @@ resource "google_cloud_run_v2_job" "jobs" {
           value = "host=/cloudsql/${google_sql_database_instance.estimator.connection_name} dbname=estimator user=${google_sql_user.jobs.name} sslmode=disable"
         }
         env {
+          name  = "CLOUDSQL_INSTANCE"
+          value = google_sql_database_instance.estimator.connection_name
+        }
+        env {
+          name  = "CLOUDSQL_AUTO_IAM"
+          value = "1"
+        }
+        env {
           name  = "ESTIMATOR_STORAGE_DIR"
           value = "/gcs/storage"
-        }
-        volume_mounts {
-          name       = "cloudsql"
-          mount_path = "/cloudsql"
         }
         volume_mounts {
           name       = "sources"
@@ -379,12 +518,6 @@ resource "google_cloud_run_v2_job" "jobs" {
         volume_mounts {
           name       = "datasets"
           mount_path = "/gcs/storage/datasets"
-        }
-      }
-      volumes {
-        name = "cloudsql"
-        cloud_sql_instance {
-          instances = [google_sql_database_instance.estimator.connection_name]
         }
       }
       volumes {
@@ -399,6 +532,106 @@ resource "google_cloud_run_v2_job" "jobs" {
         gcs {
           bucket    = google_storage_bucket.buckets["datasets"].name
           read_only = false
+        }
+      }
+    }
+  }
+}
+
+# the migration pipeline as an in-VPC job (TRD-OPS-004): Cloud Build cannot
+# reach the private-IP instance from its default pool, so the gate step
+# executes this job instead. On an empty database it runs the whole pipeline —
+# migrate, roles, IAM-user grants, seed, validation.sql, checker (the Phase 5
+# gate, TRD-TST-007); on an initialised database it verifies migrations and
+# re-applies roles, and never re-seeds. It authenticates as the built-in
+# postgres user (the migration/seed identity, document 01 §13.3 step 7).
+resource "google_cloud_run_v2_job" "db_gate" {
+  project  = var.project_id
+  location = var.region
+  name     = "estimator-db-gate"
+  depends_on = [
+    google_secret_manager_secret_version.db_admin_password,
+    google_secret_manager_secret_iam_member.gate_db_admin_password,
+  ]
+  # stateless and rebuilt from the image by the pipeline: it must stay
+  # replaceable (the database keeps its deletion protection)
+  deletion_protection = false
+
+  template {
+    template {
+      service_account = google_service_account.jobs.email
+      timeout         = "1800s"
+      max_retries     = 0
+      vpc_access {
+        network_interfaces {
+          network    = google_compute_network.vpc.name
+          subnetwork = google_compute_network.vpc.name
+        }
+        egress = "PRIVATE_RANGES_ONLY"
+      }
+      containers {
+        image = var.image
+        # sh has no pipefail: a psql failure inside the tee pipe surfaces via
+        # check_validation.py, which rejects any truncated or ERROR: output
+        args = ["sh", "-c", <<-EOT
+          set -e
+          python db/migrate.py
+          psql -v ON_ERROR_STOP=1 -f db/bootstrap/roles.sql
+          psql -v ON_ERROR_STOP=1 \
+            -c 'GRANT estimator_app TO "${google_sql_user.api.name}"' \
+            -c 'GRANT estimator_sync TO "${google_sql_user.jobs.name}"'
+          if [ "$(psql -tAc 'SELECT count(*) FROM gsim.scope_item')" = "387" ]; then
+            echo "GSIM already holds 387 items; not re-seeding"
+          else
+            python seed/verify_sources.py
+            python seed/extract_prototype_data.py
+            python seed/load_backend.py
+          fi
+          # the gate asserts the fresh-database pass list, so it applies only
+          # while the seed is pristine; once stewards approve bridges the
+          # metrics legitimately differ and the assertion no longer holds.
+          # 2>&1: the four structural rejections arrive as psql NOTICEs on
+          # stderr, exactly as the Makefile captures them locally
+          if [ "$(psql -tAc "SELECT count(*) FROM mapping.platform_l3_link WHERE mapping_status = 'APPROVED'")" = "0" ]; then
+            psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql 2>&1 | tee /tmp/validation.txt
+            python db/check_validation.py /tmp/validation.txt
+          else
+            echo "governance decisions exist in this database; the fresh-database gate does not apply"
+          fi
+        EOT
+        ]
+        resources {
+          limits = {
+            cpu    = "1"
+            memory = "2Gi"
+          }
+        }
+        env {
+          name  = "PGHOST"
+          value = "/cloudsql/${google_sql_database_instance.estimator.connection_name}"
+        }
+        env {
+          name  = "PGDATABASE"
+          value = "estimator"
+        }
+        env {
+          name  = "PGUSER"
+          value = "postgres"
+        }
+        env {
+          name = "PGPASSWORD"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.db_admin_password.secret_id
+              version = "latest"
+            }
+          }
+        }
+        # no CLOUDSQL_AUTO_IAM: this job authenticates with the postgres
+        # password, so the proxy must pass the credential through untouched
+        env {
+          name  = "CLOUDSQL_INSTANCE"
+          value = google_sql_database_instance.estimator.connection_name
         }
       }
     }
@@ -426,10 +659,16 @@ resource "google_cloud_scheduler_job" "schedules" {
   }
 }
 
-resource "google_project_iam_member" "jobs_run_invoker" {
-  project = var.project_id
-  role    = "roles/run.invoker"
-  member  = "serviceAccount:${google_service_account.jobs.email}"
+# scoped to the estimator's own jobs: a project-level grant would let this
+# identity invoke every Cloud Run service in the project, which matters where
+# the project hosts other applications
+resource "google_cloud_run_v2_job_iam_member" "jobs_run_invoker" {
+  for_each = google_cloud_run_v2_job.jobs
+  project  = var.project_id
+  location = var.region
+  name     = each.value.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.jobs.email}"
 }
 
 # ---------------- alerts: failed synchronisation runs and failed logins ----------------
@@ -447,9 +686,11 @@ resource "google_logging_metric" "failed_logins" {
 }
 
 resource "google_monitoring_alert_policy" "alerts" {
+  # resource.type must be an exact match (Monitoring rejects negations) and
+  # names the monitored resource each log-based metric draws from
   for_each = {
-    failed-sync   = google_logging_metric.failed_sync.name
-    failed-logins = google_logging_metric.failed_logins.name
+    failed-sync   = { metric = google_logging_metric.failed_sync.name, resource_type = "cloud_run_job" }
+    failed-logins = { metric = google_logging_metric.failed_logins.name, resource_type = "cloud_run_revision" }
   }
   project      = var.project_id
   display_name = "Estimator ${each.key}"
@@ -457,7 +698,7 @@ resource "google_monitoring_alert_policy" "alerts" {
   conditions {
     display_name = each.key
     condition_threshold {
-      filter          = "metric.type=\"logging.googleapis.com/user/${each.value}\" AND resource.type!=\"none\""
+      filter          = "metric.type=\"logging.googleapis.com/user/${each.value.metric}\" AND resource.type=\"${each.value.resource_type}\""
       comparison      = "COMPARISON_GT"
       threshold_value = 0
       duration        = "0s"

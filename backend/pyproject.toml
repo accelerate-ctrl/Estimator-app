@@ -29,3 +29,8 @@ include = ["app*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The tests must exercise the source tree, never a copy of `app` that happens
+# to be installed in the environment: without this pytest leaves the backend
+# directory off sys.path and an older site-packages build wins, which silently
+# drops whole routers (the whole of /api/admin) and fails as a 404.
+pythonpath = ["."]

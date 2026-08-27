@@ -312,13 +312,197 @@ An automated end-to-end test on the seeded database, with the Data Cloud platfor
 
 ---
 
-## 9. Open questions for the product owner
+## 9. Version 1 corrective plan (2026-08-26, supersedes the earlier sections 9 to 11)
 
-Only Q1 gates Phase 0; none of these concerns business content, and nothing will proceed on an assumption about business content.
+The build reached its six phase gates and is deployed, but a review with the
+product owner found the linkage model, the interface and the plan itself to be
+wrong in ways the gates could not catch: the gates tested that the build matched
+the schema of record, and the schema of record itself carries the defect. This
+section replaces the earlier "open questions" (which stated that no DDL change
+was proposed — no longer true), the remaining-work analysis and the first
+correction note. It is the plan of record for version 1.
 
-1. **Prototype evidence input (see 1.8).** The seed's prototype-evidence input will be the `const DATA` script embedded (gzip+base64, key `755636da-…`) inside `handoff/reference/prototype_estimator_standalone.html`, extracted by a checksum-pinned step and verified against the facts register before use. Please confirm this is the intended source, or supply the standalone `.txt`/`.js` script file if you prefer the seed to read it directly.
-2. **Test CI on GitHub Actions.** Cloud Build builds and promotes the container images per the TRD; the merge-gate test pipeline (migrations, seeds, `validation.sql`, contract and browser tests) runs on GitHub Actions where the repository lives. Confirm, or name the required CI system.
-3. **Infrastructure tooling.** The prompt allows "Terraform or `gcloud` scripts"; I propose Terraform for the three environments. Confirm or state a preference.
-4. **Committing the handoff.** The handoff package (including the source workbooks, ~20 MB) is committed to this private repository so the seed and CI are reproducible from a clean clone, as the build prompt's structure implies. Confirm this is acceptable for the business data involved.
+### 9.1 What the QA found
 
-No schema (DDL) changes are proposed. If any becomes necessary during the build it will be added to this document and approved before implementation, per CLAUDE.md.
+Measured on a pristine seed with every seeded bridge approved, and against the
+prototype (`handoff/reference/prototype_estimator_standalone.html`, SHA-256
+`25af65ee…`, byte-identical to the file the product owner supplied).
+
+| # | Finding | Evidence | Severity |
+|---|---|---|---|
+| Q1 | The linkage binds **Group → catalogue L4 feature**, so every item in a Group inherits the Group's union of sub-capabilities | 3.2 sub-capabilities per item, identical within a Group; SI-AGF-001 carries 9 where the source evidence gives 1 | **Blocking** |
+| Q2 | The source evidence is per item and finer than the model can express | 575 item→sub-capability rows, 1 to 3 per item (avg 1.49); **35 of 72 Groups** contain items whose sets differ | **Blocking** |
+| Q3 | The join runs through the catalogue's *feature* vocabulary, which does not name-join with the GSIM's | schema comment: 5 of 72 Group names match a feature name exactly | **Blocking** |
+| Q4 | Service activities cannot be designated when a Scope Item is added; the seed can only infer them | 27 items carry `svc=1` in the source; the interface has no equivalent of the prototype's "Service activity · no binding" | High |
+| Q5 | The Group tab of Capability Mapping Review defaulted its filter to "Data Cloud", hiding 191 bridges behind one platform | `useState("Data Cloud")` | High — **fixed** |
+| Q6 | The five deal settings were presented as application settings rather than as the step before the full estimate | prototype: Proceed → Project settings → "Calculate full estimate" | High — **fixed** |
+| Q7 | The interface added surfaces the prototype does not have (governance rail, extra toolbar actions) and omitted controls it does have | see 9.5 | High |
+| Q8 | Navigation is incomplete: no back affordance on several screens | prototype has "← My estimates" on build, "← Edit scope" and "My estimates" on results, "sign out" on home | High |
+| Q9 | 12 Scope Items carry no capability | Change Management (11) + Data Migration (1); the catalogue's 143 L3s are technology platforms and contain neither | Accepted exception |
+| Q10 | 33 Scope Items carry a capability but no offering — **my finding was wrong** | the catalogue maps offerings **two ways**, and the seed reads only one: Tab 12 maps an offering to sub-capabilities (854 rows, 458 of 851 L2s), and Tab 10 declares each offering's own **`L3_Platforms_Used`** (173 offering-to-L3 pairs over 64 L3s), which the loader names in its column list and then discards. Using both, offering coverage rises from 343 to **377 of 387**, and the only items left are the twelve whose Platform has no L3 at all | **Blocking** — S8 |
+| Q11 | Estimates are already private per owner and already accumulate in one store for the intelligence layer | `owner_user_id` filter; `insight.v_training_line` | Correct as built |
+| Q12 | Authentication is enforced but was invisible; there was no front door | IAP assertion verified per request | Fixed |
+
+### 9.2 The corrected linkage model
+
+The GSIM's own hierarchy occupies the catalogue's levels: **Platform is the L3
+level, Scope Item Group is the L4 level, the Scope Item Template is the leaf.**
+The two vocabularies never have to agree, because nothing joins on a name.
+
+| Element | Role | Where it comes from |
+|---|---|---|
+| Scope Item → **L2 sub-capability** | **the binding**, 1..n per item | reviewed; seeded from the 575 item-level evidence rows |
+| **L1 capability** | roll-up of the bound L2 | catalogue, derived |
+| **L3** | the **justification** the binding rests on; must be one of the item's Platform's bridged L3s | catalogue + `mapping.platform_l3_link` (unchanged) |
+| **L4 features** | the **evidence** displayed for a binding: catalogue features under (L2, L3) | catalogue; never a join key |
+| **Offerings** | the item's own L2s through the catalogue's Offering matrix | catalogue, derived |
+| **Group default binding** | what a newly published item inherits when it has no binding of its own | reviewed, per Group |
+| **Designation** | `PLATFORM_BUILD` binds to capabilities; `SERVICE_ACTIVITY` deliberately binds to none and reaches no offering | set when the item is proposed |
+
+### 9.3 Schema change register
+
+The earlier statement that no DDL change was proposed is withdrawn; so, after
+building Stage A, is most of the change list that replaced it. Measuring the
+database rather than reasoning about it showed that the binding the plan wanted
+to introduce **already exists**: `mapping.scope_item_feature_link` carries 637
+rows that narrow an item onto the subset of its Group's L4 features that names
+it, and they were left PROPOSED by the seeding script, so every item inherited
+its whole Group. Approving them is the fix. The five tables, triggers and view
+replacements below are therefore withdrawn — a second binding table would have
+duplicated a working one, and duplicating it was the reason the earlier plan
+read as a redesign rather than a correction.
+
+What version 1 actually required is **S4** (still open) and **S8** (built,
+applied as two migrations because PostgreSQL refuses to use an enum label in
+the transaction that adds it).
+
+| # | Change | Status | Reason |
+|---|---|---|---|
+| S1 | New `mapping.scope_item_l2_link` | **withdrawn** | `scope_item_feature_link` is the binding; each row's L4 resolves to exactly one (L2, L3), so the item's sub-capability is already per-item. Approved, average sub-capabilities per item falls 3.18 → **1.75** and 29 of 69 groups carry differing sets |
+| S2 | New `mapping.group_l2_link` | **withdrawn** | `group_l4_link` is already the Group default a published candidate inherits; AC-008 proves a new item is linked the moment it is saved |
+| S3 | New trigger `trg_check_l2_binding` | **withdrawn** | `mapping.trg_item_link_within_group` already refuses a row outside the item's Group bridge (AC-005, error `ITEM_LINK_WIDENS_GROUP`) |
+| S4 | Admit `SERVICE_ACTIVITY` as a capability classification | **no DDL needed — built** | `mapping.scope_item_classification.classification` is free text with the vocabulary in a comment, not a CHECK. The designation is recorded there, and both derived views honour it (S10). The 12 Change Management / Data Migration items keep the classification they carry today; reclassifying them is a review decision, so it belongs to Stage D |
+| S5 | Replace `v_scope_item_capability` / `v_scope_item_feature` | **withdrawn** | both already derive from the narrowing rows and fall back to the Group only where an item has none — the inheritance AC-008 depends on |
+| S6 | Retire `group_l4_link` and `scope_item_feature_link` from the rails | **withdrawn** | they are the rails |
+| S7 | Unchanged: `platform_l3_link`, the offering exceptions, every `estimate.*`, `govern.*`, `auth.*`, `audit.*`, `dq.*` and `insight.*` object | unchanged | the defect was confined to one edge and one unread source tab |
+| S8 | **New** `offref.offering_l3_link (release_id, offering_id, l3_id, source_file)` seeded from Tab 10 `L3_Platforms_Used`, and `mapping.v_scope_item_offering` extended to union the two catalogue paths, each row naming its basis | **built** — `db/migrations/0002_offering_basis_values.sql` (enum labels `CATALOGUE_L3`, `PLATFORM_DECLARED`) and `0003_offering_platform_link.sql` | Q10: an offering states the platforms it is delivered on; the loader read only Tab 12, which is why capabilities appeared to have no offering |
+
+| S9 | **Alter** `govern.scope_item_candidate` — add `designation` (`PLATFORM_BUILD` \| `SERVICE_ACTIVITY`, checked) | **built** — `db/migrations/0004_candidate_designation_and_bindings.sql` | The prototype's form asks for it and §9.2 gives it meaning; the candidate is where it belongs, because the GSIM keeps its 13 supplied fields and nothing else |
+| S10 | **New** `govern.candidate_l4_binding`, and `govern.publish_candidate()` replaced to apply it; `mapping.v_scope_item_feature` and `mapping.v_scope_item_offering` exclude an item classified `SERVICE_ACTIVITY` | **built** — same migration | The 1–6 sub-capabilities a proposer picks become the published item's **own** narrowing rows (PROPOSED, for a reviewer), instead of leaving every new item to inherit its whole Group. Without the view change a service activity published into a bridged Group would inherit that Group's capabilities, and — through the platform-declared path added in S8 — collect every offering its Platform is delivered on |
+
+| S11 | **New** `mapping.group_review (platform_name, group_name, release_id, verdict, note, reviewed_by, reviewed_at)` and `dq.v_groups_awaiting_review` | **built** — `db/migrations/0005_group_review.sql` | Stage D is accepted on "every Group has been looked at once", and `reviewed_by` on the linkage rows cannot answer that: the bulk approval stamps all 889 of them without reading one. Only a person opening a Group writes here. Keyed per release, so a Group returns to the worklist when the catalogue moves under it |
+| S12 | **New** `govern.scope_item_deletion` — the thirteen source fields of a permanently deleted item, the linkage removed with it, the reason and the account; `roles.sql` revokes `UPDATE`/`DELETE` on it from `estimator_app` | **built** — `db/migrations/0006_scope_item_deletion.sql` | Retiring an item needed no DDL (`lifecycle_status` already carries `RETIRED` and every view reads `PUBLISHED` only). A permanent deletion takes the row, and with it the answer to "what was SI-XXX-000, and who decided it should go?" — which a governed catalogue has to keep. Nothing else changed: mapping an item by hand writes the `mapping.scope_item_feature_link` rows that already existed, and the item is still never linked wider than its Group |
+
+S8's second path is deliberately a **fallback, not a peer**: the sub-capability
+matrix is the primary evidence, and an offering's platform declaration speaks
+only for an item the matrix does not reach at all. Without that guard the two
+paths together produced 3,604 item×offering pairs against the register's 1,188;
+with it, section C reports 1,518 pairs over 375 items, and section C2 (per-item
+narrowing approved) reports 1,282 pairs over the same 375 items — **329 reached
+through the matrix, 46 reached only through the platform declaration, and none
+left with a capability but no offering.**
+
+`validation.sql` is amended in the same change. Section C is unchanged and still
+proves inheritance; a new **section C2** approves the narrowing rows as well and
+asserts the per-item numbers above, that `SI-AGF-001` binds to exactly
+`P4C2.7.4` via `L3-SF-AGENTFORCE`, that no narrowed item reaches outside its
+Group's approved rows, and that every offering row names the catalogue path it
+came from. Both sections roll back.
+
+### 9.4 Estimates, and the intelligence layer they feed
+
+Already correct and unchanged by the above; recorded here because it is a
+requirement in its own right. Every estimate lives in the one database, owned by
+the person who built it (`estimate.estimate.owner_user_id`), private to them —
+listing anyone else's requires the Estimate Approver or Administrator role.
+Every saved line keeps its 13-field snapshot and frozen attribution, so a
+revision reopens exactly as saved.
+
+`insight.v_training_line` is the estimation-function training set: one row per
+saved line carrying the pseudonymised owner, the snapshot, the chosen tier and
+quantity, whether the hours were overridden and whether a reason was given, the
+resolved hours, the five deal settings, the catalogue release, the rule version,
+and the line's sub-capability and offering attribution. `insight.dataset_snapshot`
+registers each export with its row count, checksum and source release, so a
+model can always name the data it was trained on. Nothing further is needed in
+version 1; the models themselves are version 2.
+
+### 9.5 Interface: the prototype, and one admin layer
+
+The prototype is the specification. The only addition is an administrative
+layer; everything else matches it screen for screen. Controls verified against
+the extracted template.
+
+**Screens and their navigation**
+
+| Screen | Chrome | Navigation out |
+|---|---|---|
+| Sign in | split panel: pitch left, account gate right | Google sign-in; "Back" from the account chooser |
+| Home | 48px bar: wordmark, ESTIMATOR, address, **sign out** | New estimate · Import SDW… · Open an estimate |
+| Build | 44px bar: **← My estimates**, wordmark, address; then the estimate bar | ← My estimates · View full estimate (when one exists) · Proceed to full estimate → |
+| Project settings | modal over Build, five rows of option pills | **Calculate full estimate** · Cancel |
+| Full estimate | 48px bar: **← Edit scope**, title, Export to Excel, Save, **My estimates** | ← Edit scope · My estimates |
+| Administration *(added)* | reached from the Home bar, Administrator and Steward only | back to Home from every page |
+
+**Build screen, control by control**: facet pills (Platform · Capability ·
+Offering · Sales Play reserved); the rail; search with Clear; item cards with
+the L1/L2/L3 hour chips, Add with quantity, and an inline "▸ Traceability"
+expander showing the capability address and derived offerings; the Estimate
+lines panel with **+ Custom (this estimate)** and **+ Add to library**;
+collapsible lines with complexity pills, quantity stepper, deal assumptions,
+adjusted hours with its mandatory reason, **↑ Add to shared library** and
+Remove; the fixed scope bar with SCOPE TOTAL, hours by role, line count and
+Proceed.
+
+**Add to library form**: platform, group, template name, description,
+assumptions, estimating factor, unit label, role, the three hour levels, the
+**designation** (Platform build · maps to capabilities / Service activity · no
+binding), the sub-capability picker restricted to the platform's legal set with
+**Use group defaults**, the derived offerings shown as they are computed, and
+"Also add it to this estimate".
+
+**The admin layer holds**: add a Scope Item to the library and the candidate
+queue; Capability Mapping Review; Offering Mapping Review; Data Quality;
+Reference Synchronisation; Audit; Access administration. Nothing governed
+appears anywhere else in the application.
+
+**Removed**: the governance menu in the top bar, the Validate / Export / New
+revision / Submit toolbar, and the standalone Settings button. Each moves to
+where the prototype puts it, or into the admin layer.
+
+### 9.6 Delivery sequence — the bare minimum first
+
+No improvement is started until the phase before it is accepted.
+
+| Stage | Contents | Accepted when |
+|---|---|---|
+| **A · Linkage** | **done.** S1–S3, S5 and S6 withdrawn (the binding already existed); S8 built as migrations 0002 and 0003; the 135 offering-to-L3 declarations loaded from Tab 10; the 637 item narrowing rows approved through the reviewed bulk approval; `validation.sql` section C2 added | a fresh `make db-gate` passes; per-item bindings average **1.75**, not 3.18; 375 items carry a capability; **every item with a capability carries an offering** (329 via the matrix, 46 via the platform declaration, 0 without); 29 of 69 groups carry differing sets; 91 contract tests and 13 acceptance tests pass |
+| **B · Interface parity** | **done.** The build screen in the prototype's two bars, with View full estimate and the estimate's own name and client; Project settings as option pills ending in Calculate full estimate; the Add-to-library form complete with its designation, its legal-set picker, Use group defaults and its computed offerings; Import SDW on Home; Show more on the catalogue; the Validate / Export / New revision / Submit toolbar moved to the full estimate where a revision is finished; a way out of every screen | every control in §9.5 present and reachable; AC-014 exercises the library form end to end; 16 acceptance tests and 106 contract tests pass |
+| **C · Admin layer** | **done.** One Administration entry point holding all seven governed screens, role-gated in the bar, on the index and at every route; the governance menu gone; the standalone Settings screen gone (the account and its roles are named on the landing and on the Administration index); adding to the shared library restricted to GSIM Steward and Administrator at the API as well as in the interface | AC-012: an Estimator sees no entry point, is refused at every governed route, is not offered the library, and is refused at the API when they ask for it directly. AC-013: all seven screens reachable from the one entry point, each with a way back |
+| **D · Review the seeded bindings** | **done.** The bulk approval stays and is gated — `approve_seeded_bridges.sh` refuses to write unless R1 (no narrowing row outside its Group's approved bridge), R2 (no row off the current release) and R3 (no item narrowed to nothing) all pass, and it now ends its report with the number of Groups nobody has looked at. On top of it, **Capability Mapping Review opens on a By Group worklist**: one Group at a time, its Platform's L3 bridges as the justification, its L4 rows as the evidence with the catalogue's own feature names, customization level and reference URL beside each, and every item with what it actually ends up carrying. A reviewer confirms the Group or records a correction — and a correction without a note is refused. Progress is a number on the screen | 9 contract tests and AC-017. The decisive one: with every seeded row APPROVED, all 72 Groups still read as awaiting review — approving is not looking |
+| **E · Improvements** | **done.** The pattern-change queue (the nightly job always detected them; nothing read them, so nobody could act on one); performance budgets measured in CI the way production runs, which found and fixed a 1.67s Offering rail and an 18s catalogue after a bulk approval; Staging and Production promoted by digest rather than rebuilt | 17 of 17 interactions inside their budget on every CI run, printed; 9 contract tests and AC-018 for the queue; `release.sh --promote-from` moves the tested image, pinned to its digest |
+
+**One deliberate departure from §9.5.** The full-estimate bar carries *Export to
+Excel*, *← Edit scope* and *My estimates*, but no *Save*. In the prototype the
+estimate lives in the browser, so Save is what writes it; here every change is
+written when it is made and a saved revision is never edited. A Save button
+would either do nothing or imply the rest was unsaved, so the build bar says
+"every change is saved as you make it" instead, and the estimate's name and
+client are editable in place.
+
+### 9.6b Changes made before Stage D (product owner, 2026-08-27)
+
+| Change | What was done |
+|---|---|
+| **The admin layer is the Administrator's, not everyone's** | `identity.GOVERNED = ("ADMIN",)` is the one gate. Every governed endpoint reads it, and `ADMIN_AREAS` in the interface is gated the same way. A GSIM Steward, a Capability or Offering Mapping Reviewer, or an Auditor who is not also an Administrator now reaches **nothing** — not the queue, not a decision, not the shared library. The seven other role codes stay in `auth.app_role` and are still recorded on accounts: they are the vocabulary for delegating parts of the layer in version 2, and they open nothing on their own today. The first Administrator is granted at deployment with `infra/scripts/grant_roles.sh <project> <email> ADMIN`. |
+| **A real navigation bar** | One bar on every screen: the wordmark goes home, named links for My estimates · Scope catalogue · Administration (the last only for an Administrator) light up where you are, and an account menu holds who you are, what your account may do, and the way out. Breadcrumbs beneath it name the screen and make every step back a link. The bespoke back-links are gone. |
+| **Save on the estimate** | Every field was already written on blur; Save now flushes whatever is still in the box, stamps the time in the bar and confirms in a notice — so the promise is visible rather than implied. |
+| **Export to Excel from the scope you are building** | Not only from the full estimate: the estimate bar exports the lines as they stand, disabled until there is a line to export, and the export is recorded in Audit like any other. |
+| **Import SDW on the estimate** | It was on Home and in the bar; it is now unmistakably one of the four actions on the estimate bar, beside Save and Export. |
+| **The image can no longer be stale** | `VERSION` plus `infra/scripts/release.sh <project> [environment]`: it builds the working tree (the Dockerfile compiles `frontend/dist` into the image, landing page included), pushes it as `v<VERSION>-<short commit>`, applies Terraform with **that** reference, and prints the image the service actually ended up running. No tag is typed at deploy time. |
+
+### 9.7 Decisions still needed from the product owner
+
+1. **Approve section 9.3** (the schema change register). Nothing in stage A starts without it.
+2. ~~The 33 items with a capability but no offering~~ — **answered by S8**: the catalogue already carries the second mapping; nothing needs extending at source and no exception is needed. Every item that carries a capability will carry an offering.
+3. **The bulk-approved bindings**: stage D returns them to proposed for real review — confirm that is wanted, or say to leave them approved.

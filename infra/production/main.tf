@@ -5,13 +5,21 @@ terraform {
 
 variable "project_id" { type = string }
 variable "image" { type = string }
-variable "iap_client_id" { type = string }
+variable "iap_client_id" {
+  type    = string
+  default = null # null = Google-managed OAuth client
+}
 variable "iap_client_secret" {
   type      = string
   sensitive = true
+  default   = null
 }
 variable "iap_members" { type = list(string) }
 variable "domain" { type = string }
+variable "iap_audience" {
+  type    = string
+  default = null # set from `terraform output iap_audience` after the first apply
+}
 
 module "estimator" {
   source                = "../modules/estimator"
@@ -25,4 +33,17 @@ module "estimator" {
   iap_client_secret     = var.iap_client_secret
   iap_members           = var.iap_members
   domain                = var.domain
+  iap_audience          = var.iap_audience
 }
+
+# module outputs are not root outputs unless re-exported
+output "sql_connection_name" { value = module.estimator.sql_connection_name }
+output "run_service_uri" { value = module.estimator.run_service_uri }
+output "api_service_account" { value = module.estimator.api_service_account }
+output "jobs_service_account" { value = module.estimator.jobs_service_account }
+output "buckets" { value = module.estimator.buckets }
+output "load_balancer_ip" { value = module.estimator.load_balancer_ip }
+output "iap_audience" { value = module.estimator.iap_audience }
+# what this environment is running: read by infra/scripts/release.sh when promoting
+# it to the next environment, so the image moves rather than being rebuilt
+output "deployed_image" { value = var.image }

@@ -252,6 +252,34 @@ def get_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(cur
     return {**est, "revisions": revisions}
 
 
+class EstimateHeader(BaseModel):
+    """What the build bar edits: the estimate's own name and its client. The
+    revisions, their lines and their snapshots are untouched by a rename."""
+    estimate_name: str | None = None
+    client_name: str | None = None
+
+
+@router.patch("/estimates/{estimate_id}")
+def rename_estimate(estimate_id: UUID, body: EstimateHeader,
+                    db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+    est = _estimate_for(db, user, estimate_id, write=True)
+    name = (body.estimate_name if body.estimate_name is not None else est["estimate_name"]).strip()
+    if not name:
+        raise HTTPException(status_code=422, detail={
+            "code": "ESTIMATE_NAME_REQUIRED", "rule": "Name the estimate — it is how you find it again."})
+    client = body.client_name if body.client_name is not None else est["client_name"]
+    client = (client or "").strip() or None
+    updated = db.execute(
+        "UPDATE estimate.estimate SET estimate_name = %s, client_name = %s, updated_at = now() WHERE estimate_id = %s RETURNING *",
+        (name, client, estimate_id),
+    ).fetchone()
+    # the audit event only: insight.estimate_event is the estimation-function's
+    # training signal and a rename carries none, so it stays out of the dataset
+    record_audit(db, user.user_id, "RENAME_ESTIMATE", "estimate.estimate", estimate_id,
+                 {"estimate_name": name, "client_name": client})
+    return updated
+
+
 @router.post("/estimates/{estimate_id}/archive")
 def archive_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
     est = _estimate_for(db, user, estimate_id, write=True)

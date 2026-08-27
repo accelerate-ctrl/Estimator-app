@@ -33,6 +33,16 @@ GRANT INSERT, UPDATE ON insight.suggestion, insight.suggestion_feedback,
                         insight.estimate_outcome, insight.pattern_change TO estimator_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA gsim, mapping, estimate, govern, auth, audit, insight TO estimator_app;
 
+-- A permanent deletion is recorded once and never rewritten: the blanket govern
+-- grant above would otherwise hand the application UPDATE and DELETE on the
+-- record of what it deleted. Guarded because bootstrap may run against a
+-- database that has not yet applied migration 0006.
+DO $del$ BEGIN
+  IF to_regclass('govern.scope_item_deletion') IS NOT NULL THEN
+    REVOKE UPDATE, DELETE ON govern.scope_item_deletion FROM estimator_app;
+  END IF;
+END $del$;
+
 -- synchronisation job role: the only writer of the reference projections
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA capref, offref TO estimator_sync;
 GRANT SELECT ON ALL TABLES IN SCHEMA gsim, mapping, estimate, dq TO estimator_sync;

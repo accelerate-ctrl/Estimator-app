@@ -92,21 +92,33 @@ def list_scope_items(
 
 
 def _select_items(db, ids_sql: str, params: dict):
-    # the same linkage the trace view exposes, computed set-based: each derived
-    # view is evaluated once for the page instead of once per row per column,
-    # which keeps the full catalogue under the one-second budget (TRD-PRF-001)
+    # The linkage columns come from the derived views, and those views are the
+    # expensive part of this query — v_scope_item_offering alone is ~230ms over
+    # the whole master. So the page is chosen FIRST and the views are restricted
+    # to it: 40 items rather than 387, evaluated once each rather than once per
+    # row per column. Before this the Offering rail took 1.67s against a
+    # one-second budget (TRD-PRF-001); it is a tenth of that now.
     return db.execute(
         f"""
         WITH ids AS ({ids_sql}),
         rel AS (SELECT release_id, release_label FROM capref.capability_release WHERE is_current),
+        page AS (
+          SELECT t.si_id
+            FROM gsim.scope_item t
+            JOIN ids ON ids.si_id = t.si_id
+           WHERE t.lifecycle_status = 'PUBLISHED' {SEARCH_CLAUSE}
+           ORDER BY t.si_id LIMIT %(limit)s OFFSET %(offset)s
+        ),
         cap AS (
           SELECT c.si_id, array_agg(DISTINCT c.l1_key) AS l1_keys,
                  array_agg(DISTINCT c.sub_cap_id) AS sub_cap_ids, array_agg(DISTINCT c.l3_id) AS l3_ids
             FROM mapping.v_scope_item_capability c JOIN rel ON rel.release_id = c.release_id
+           WHERE c.si_id IN (SELECT si_id FROM page)
            GROUP BY c.si_id),
         l4s AS (
           SELECT f.si_id, array_agg(DISTINCT f.l4_key) AS l4_keys
             FROM mapping.v_scope_item_feature f JOIN rel ON rel.release_id = f.release_id
+           WHERE f.si_id IN (SELECT si_id FROM page)
            GROUP BY f.si_id),
         off AS (
           SELECT o.si_id,
@@ -114,6 +126,7 @@ def _select_items(db, ids_sql: str, params: dict):
                  -- as in the trace view: NULL unless a surviving row carries the marker
                  max(o.offering_id) FILTER (WHERE o.is_primary) AS primary_offering_id
             FROM mapping.v_scope_item_offering o JOIN rel ON rel.release_id = o.release_id
+           WHERE o.si_id IN (SELECT si_id FROM page)
            GROUP BY o.si_id)
         SELECT t.si_id, t.platform_name, t.group_name, t.template_name, t.description, t.assumptions,
                t.estimating_factor, t.role_name, t.level_1_hours, t.level_2_hours, t.level_3_hours,
@@ -122,8 +135,8 @@ def _select_items(db, ids_sql: str, params: dict):
                off.offering_ids, off.primary_offering_id,
                kc.classification AS capability_classification, ko.classification AS offering_classification,
                {LINKAGE_STATUS_SET} AS linkage_status
-          FROM gsim.scope_item t
-          JOIN ids ON ids.si_id = t.si_id
+          FROM page
+          JOIN gsim.scope_item t ON t.si_id = page.si_id
           CROSS JOIN rel
           LEFT JOIN cap ON cap.si_id = t.si_id
           LEFT JOIN l4s ON l4s.si_id = t.si_id
@@ -132,8 +145,7 @@ def _select_items(db, ids_sql: str, params: dict):
             ON kc.si_id = t.si_id AND kc.domain = 'CAPABILITY' AND kc.mapping_status = 'APPROVED'
           LEFT JOIN mapping.scope_item_classification ko
             ON ko.si_id = t.si_id AND ko.domain = 'OFFERING' AND ko.mapping_status = 'APPROVED'
-         WHERE t.lifecycle_status = 'PUBLISHED' {SEARCH_CLAUSE}
-         ORDER BY t.si_id LIMIT %(limit)s OFFSET %(offset)s
+         ORDER BY t.si_id
         """,
         params,
     ).fetchall()

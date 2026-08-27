@@ -93,6 +93,43 @@ SELECT 'published item inherited capability and offerings with zero mapping step
 UNION ALL SELECT 'new SI_ID = next Data Cloud sequence (SI-DC-058)', (SELECT published_si_id='SI-DC-058' FROM govern.scope_item_candidate)
 UNION ALL SELECT 'audit event written', EXISTS (SELECT 1 FROM audit.audit_event WHERE action='PUBLISH_SCOPE_ITEM');
 ROLLBACK;
+
+-- ============ C2. Per-item accuracy: the item's own narrowing, approved ============
+-- Section C proves inheritance: with no item narrowed, a Group's whole set flows
+-- to every item, which is what makes a newly published item linked the moment it
+-- is saved. This section proves the other half: where the source carries item
+-- level evidence, the item binds to its own sub-capabilities and no longer to
+-- its neighbours'. Both are rolled back.
+BEGIN;
+UPDATE mapping.platform_l3_link SET mapping_status='APPROVED', reviewed_by='sim', reviewed_at=now();
+UPDATE mapping.group_l4_link   SET mapping_status='APPROVED', reviewed_by='sim', reviewed_at=now();
+UPDATE mapping.scope_item_feature_link SET mapping_status='APPROVED', reviewed_by='sim', reviewed_at=now();
+UPDATE mapping.scope_item_classification SET mapping_status='APPROVED';
+
+SELECT 'items with capability when items are narrowed' AS metric, count(DISTINCT si_id)::text AS value FROM mapping.v_scope_item_capability
+UNION ALL SELECT 'average sub-capabilities per item when narrowed', round(avg(c),2)::text FROM (SELECT si_id, count(DISTINCT sub_cap_id) c FROM mapping.v_scope_item_capability GROUP BY 1) x
+UNION ALL SELECT 'groups whose items carry different sub-capability sets', count(*)::text FROM (
+  SELECT s.platform_name, s.group_name
+    FROM gsim.scope_item s
+    JOIN LATERAL (SELECT string_agg(DISTINCT c.sub_cap_id, ',') AS sig FROM mapping.v_scope_item_capability c WHERE c.si_id=s.si_id) g ON true
+   WHERE g.sig IS NOT NULL GROUP BY 1,2 HAVING count(DISTINCT g.sig) > 1) d
+UNION ALL SELECT 'items with an offering when narrowed', count(DISTINCT si_id)::text FROM mapping.v_scope_item_offering
+UNION ALL SELECT 'items with a capability but no offering', count(*)::text FROM (SELECT si_id FROM mapping.v_scope_item_capability EXCEPT SELECT si_id FROM mapping.v_scope_item_offering) z
+UNION ALL SELECT 'items reached through the sub-capability matrix', (SELECT count(DISTINCT si_id) FROM mapping.v_scope_item_offering WHERE mapping_basis='CATALOGUE_L2')::text
+UNION ALL SELECT 'items reached only through the offering platform declaration', (SELECT count(DISTINCT si_id) FROM mapping.v_scope_item_offering WHERE mapping_basis='CATALOGUE_L3')::text;
+
+-- the witness the product owner named: one Agentforce item, one sub-capability
+SELECT 'SI-AGF-001 binds to exactly its own evidence (P4C2.7.4 via L3-SF-AGENTFORCE)' AS check,
+       (SELECT count(*)=1 AND bool_and(sub_cap_id='P4C2.7.4' AND l3_id='L3-SF-AGENTFORCE')
+          FROM mapping.v_scope_item_capability WHERE si_id='SI-AGF-001') AS pass
+UNION ALL SELECT 'every narrowed item stays inside its Group''s approved rows',
+       NOT EXISTS (SELECT 1 FROM mapping.v_scope_item_feature f JOIN gsim.scope_item s ON s.si_id=f.si_id
+                    WHERE NOT EXISTS (SELECT 1 FROM mapping.group_l4_link g
+                                       WHERE g.platform_name=s.platform_name AND g.group_name=s.group_name
+                                         AND g.release_id=f.release_id AND g.l4_key=f.l4_key AND g.mapping_status='APPROVED'))
+UNION ALL SELECT 'every offering row names the catalogue path it came from',
+       NOT EXISTS (SELECT 1 FROM mapping.v_scope_item_offering WHERE mapping_basis IS NULL);
+ROLLBACK;
 SELECT 'state after rollback: nothing approved, 387 items' AS check, (SELECT count(*) FROM mapping.group_l4_link WHERE mapping_status='APPROVED')=0 AND (SELECT count(*) FROM gsim.scope_item)=387 AS pass;
 
 -- ============ D. Insight schema (collective dataset seam) ============

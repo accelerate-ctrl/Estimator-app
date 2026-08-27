@@ -7,6 +7,7 @@ named errors through the psycopg exception handler (TRD-API-004).
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import logging
 import psycopg
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -17,6 +18,7 @@ FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "di
 from .db import create_pool
 from .errors import translate_db_error
 from .modules import (
+    admin,
     audit_log,
     calculation,
     candidates,
@@ -29,7 +31,9 @@ from .modules import (
     me,
     offering_review,
     offerings,
+    pattern_changes,
     reference,
+    scope_item_admin,
     scope_items,
     sync,
 )
@@ -53,12 +57,18 @@ def create_app() -> FastAPI:
     )
     for module in (me, reference, scope_items, capabilities, offerings, data_quality,
                    estimates, calculation, imports, exports, candidates,
-                   mapping_review, offering_review, sync, audit_log):
+                   mapping_review, offering_review, sync, audit_log, admin, pattern_changes,
+                   scope_item_admin):
         app.include_router(module.router, prefix="/api")
 
     @app.exception_handler(psycopg.Error)
     async def db_error_handler(request: Request, exc: psycopg.Error):
         translated = translate_db_error(exc)
+        # a translated rule violation is expected traffic; anything else is a
+        # fault (connection, permission, bug) and must not vanish silently -
+        # without this a 500 reaches the client with nothing in the logs
+        if translated.status_code >= 500:
+            logging.getLogger("estimator.db").exception("unhandled database error on %s", request.url.path)
         return JSONResponse(status_code=translated.status_code, content={"detail": translated.detail})
 
     # the interface is served by the same service (TRD-ARC-005); the SPA
