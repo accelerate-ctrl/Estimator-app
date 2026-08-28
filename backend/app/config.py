@@ -36,6 +36,13 @@ than producing a request Google will reject:
                                   which a client controls and could point the
                                   authorization round trip somewhere else.
 
+ESTIMATOR_OWNER_EMAIL: the one account no Administrator can demote — the
+workspace's owner. It is configuration, not data, on purpose: an Administrator
+can reach every row of auth.* through the application, so an owner flag stored
+there would be exactly as removable as the powers it is meant to protect. This
+value can only be changed by someone who can change the deployment. Unset means
+no owner, and the access screen behaves as it did before.
+
 ESTIMATOR_DB_ROLE: database role assumed by every pooled connection (default
 estimator_app, the restricted application role from db/bootstrap/roles.sql —
 TRD-SEC-004). Set empty only when the connection user itself is the
@@ -81,6 +88,11 @@ def public_url() -> str | None:
     request choose where the authorization round trip lands.
     """
     return (os.environ.get("ESTIMATOR_PUBLIC_URL") or "").strip().rstrip("/") or None
+
+
+def owner_email() -> str | None:
+    """The workspace owner's address, lowercased. None when unset."""
+    return (os.environ.get("ESTIMATOR_OWNER_EMAIL") or "").strip().lower() or None
 
 
 def db_role() -> str | None:

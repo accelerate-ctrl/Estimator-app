@@ -628,6 +628,12 @@ button.dashed:hover { background: var(--light-teal); }
 .rolechips { display: flex; flex-wrap: wrap; gap: 4px; }
 .pill.role { cursor: pointer; background: var(--light-teal); border-color: var(--bright-teal); color: var(--deep-teal); font-weight: 600; }
 .pill.role:hover { background: var(--notice-bg); border-color: var(--notice-line); color: var(--deep-gold); }
+/* the owner's ADMIN is set in the deployment: it reads as a statement, not a
+   control, so it does not offer the hover a removable role does */
+.pill.role.fixed { cursor: default; background: var(--deep-teal); color: #fff; border-color: var(--deep-teal); }
+.pill.role.fixed:hover { background: var(--deep-teal); border-color: var(--deep-teal); color: #fff; }
+.pill.owner { background: var(--deep-teal); color: #fff; border-color: var(--deep-teal); font-weight: 600; }
+button.linklike:disabled { cursor: default; opacity: 0.55; text-decoration: none; }
 .eyebrow.section { display: block; margin: 22px 0 7px; }
 
 @media (max-width: 1100px) {

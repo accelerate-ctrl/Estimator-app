@@ -16,7 +16,7 @@ import ScopeItemMaintenance from "./screens/ScopeItemMaintenance";
 import Sync from "./screens/Sync";
 import Workspace from "./screens/Workspace";
 
-export type Me = { user_id: string; email: string; display_name: string | null; roles: string[] };
+export type Me = { user_id: string; email: string; display_name: string | null; roles: string[]; is_owner?: boolean };
 
 /** The admin layer. Everything governed lives behind one entry point and one
  * rule: **you are an Administrator, or you are not in it**. The finer role

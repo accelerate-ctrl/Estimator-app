@@ -33,6 +33,9 @@ export default defineConfig({
     timeout: 60_000,
     env: {
       ESTIMATOR_ENV: "local",
+      // the workspace owner is configuration in every environment, this one
+      // included: AC-030 exercises what that protects
+      ESTIMATOR_OWNER_EMAIL: "e2e-owner@zennify.com",
       ESTIMATOR_SOURCES_DIR: `${process.cwd()}/../build/e2e-sources-v72`,
       PGHOST: process.env.PGHOST ?? "localhost",
       PGPORT: process.env.PGPORT ?? "5432",

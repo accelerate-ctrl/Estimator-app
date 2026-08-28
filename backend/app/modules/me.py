@@ -13,4 +13,5 @@ def me(user: User = Depends(current_user)):
         "email": user.email,
         "display_name": user.display_name,
         "roles": sorted(user.roles),
+        "is_owner": user.is_owner,
     }

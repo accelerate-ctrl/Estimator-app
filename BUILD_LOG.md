@@ -1974,6 +1974,61 @@ form opens from an unsaved workspace with no estimate ever written, and AC-029
 checkbox ticked, and the estimate that results holding both lines. Interface
 only; no backend, database or migration changed.
 
+## The workspace owner (2026-08-28, v1.10.0)
+
+Asked for: an account no Administrator can demote, and a way to remove an
+address registered by mistake. Both are now in place, and the first one is
+deliberately **not** in the database.
+
+### Why configuration and not a column
+
+Every Administrator can reach `auth.app_user` and `auth.user_role` through this
+application — that is what the access screen is. An `is_owner` column would
+therefore be exactly as removable as the powers it was meant to protect: the
+first Administrator to think of it could clear the flag and then the role. So
+the owner is named by **`ESTIMATOR_OWNER_EMAIL`**, a Terraform variable
+(`owner_email`) that reaches the container as an environment variable. Changing
+who the owner is takes an apply, which is a different set of hands from signing
+in.
+
+### Restored, not merely defended
+
+`identity.current_user` re-establishes the owner's standing on **every
+request**: if the ADMIN grant is missing it is re-inserted (`granted_by =
+'configuration'`), and if the account was deactivated it is reactivated, each
+written to the audit ledger as `OWNER_ADMIN_RESTORED` / `OWNER_REACTIVATED`.
+The endpoint guards refuse those acts outright (`OWNER_PROTECTED`, 409), but the
+protection does not depend on having caught every route — a change made
+directly in the database is undone at the owner's next request, and there is a
+test that does exactly that.
+
+### Deleting an account
+
+The owner's alone (`OWNER_ONLY`, 403 for anyone else), and refused for an
+account with work behind it (`ACCOUNT_HAS_WORK`, 409, naming what it holds).
+`estimate.estimate.owner_user_id` and `govern.scope_item_candidate.created_by`
+are plain text with no foreign key, so the database would happily let the row
+go and leave that work naming an address the workspace can no longer explain —
+deactivation is what that case is for. An address registered by mistake owns
+nothing, which is precisely the case this opens. The audit ledger keeps the
+deleted address either way: it records what happened, not who currently exists.
+
+### Setting it
+
+`owner_email = "someone@zennify.com"` in the environment's own
+`terraform.tfvars` — the gitignored file the OAuth client secret already lives
+in. Empty means no owner, and the access screen behaves as it did before, which
+is what every environment does until the value is set.
+
+**Gate:** **226 contract tests** (10 new: the owner is an Administrator without
+anyone granting it, both refusals, recovery from a change made directly in the
+database, the access list's flag, owner-only deletion, deletion of a mistaken
+address, the refusal for an account holding an estimate, and no owner
+configured changing nothing); **33 acceptance tests** (AC-030 new). No DDL, no
+migration, no seed change.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:

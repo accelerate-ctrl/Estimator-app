@@ -56,6 +56,27 @@ variable "auth_mode" {
     error_message = "auth_mode must be \"oauth\" or \"iap\"."
   }
 }
+variable "owner_email" {
+  description = <<-EOT
+    The workspace owner: the one account whose Administrator role no
+    Administrator can revoke and whose account none can deactivate. It lives
+    here, in the deployment, and not in the database on purpose — an
+    Administrator can reach every row of auth.* through the application, so an
+    owner flag stored there would be exactly as removable as the powers it is
+    meant to protect. Changing it takes an apply.
+
+    It is also the only account that may delete another outright, and only one
+    that holds no estimates and no library proposals.
+
+    Empty means no owner and the access screen behaves as it did before.
+  EOT
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.owner_email == "" || endswith(var.owner_email, "@zennify.com")
+    error_message = "owner_email must be a @zennify.com address, or empty for no owner."
+  }
+}
 variable "image" {
   description = "Container image tag promoted into this environment"
   type        = string

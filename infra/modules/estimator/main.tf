@@ -368,6 +368,11 @@ resource "google_cloud_run_v2_service" "api" {
         value = "https://${var.domain}"
       }
       env {
+        # the workspace owner, named where no one who signs in can change it
+        name  = "ESTIMATOR_OWNER_EMAIL"
+        value = var.owner_email
+      }
+      env {
         name  = "ESTIMATOR_OAUTH_CLIENT_ID"
         value = var.iap_client_id == null ? "" : trimspace(var.iap_client_id)
       }

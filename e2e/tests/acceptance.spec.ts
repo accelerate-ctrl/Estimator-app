@@ -1199,3 +1199,45 @@ test("AC-029: an Administrator proposes from an unsaved workspace, and asking fo
   await expect(page.getByTestId("line-1")).toContainText("Draft line kept through the proposal");
   await expect(page.getByTestId("line-2")).toContainText("Consent Preference Sync");
 });
+
+test("AC-030: the workspace owner outranks every Administrator, and removes an address registered by mistake", async ({ browser }) => {
+  // The owner is named in the deployment (ESTIMATOR_OWNER_EMAIL), not in a row
+  // an Administrator can reach: an owner flag in auth.* would be exactly as
+  // removable as the powers it is meant to protect.
+  const OWNER = { "X-Dev-User": "e2e-owner@zennify.com" };
+  const context = await browser.newContext({ extraHTTPHeaders: OWNER });
+  const page = await context.newPage();
+  await page.goto("admin/access");
+  await enter(page);
+
+  // the owner arrives an Administrator without anyone granting it
+  await expect(page.getByTestId("owner-e2e-owner@zennify.com")).toBeVisible();
+  const ownerRow = page.getByTestId("user-e2e-owner@zennify.com");
+  await expect(ownerRow.getByTestId("revoke-e2e-owner@zennify.com-ADMIN")).toBeDisabled();
+  await expect(ownerRow.getByTestId("active-e2e-owner@zennify.com")).toBeDisabled();
+
+  // an address registered by mistake goes, roles and all
+  await page.getByTestId("admin-new-user").fill("typo.address@zennify.com");
+  await page.getByTestId("admin-add-user").click();
+  await expect(page.getByTestId("user-typo.address@zennify.com")).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.getByTestId("delete-typo.address@zennify.com").click();
+  await expect(page.getByTestId("user-typo.address@zennify.com")).toHaveCount(0);
+
+  // but an account with work behind it is deactivated, never deleted — the
+  // estimates it owns would otherwise name an address the workspace has lost
+  page.once("dialog", (d) => d.accept());
+  await page.getByTestId("delete-e2e-estimator@zennify.com").click();
+  await expect(page.getByTestId("error-notice")).toContainText("deactivate the account instead");
+  await expect(page.getByTestId("user-e2e-estimator@zennify.com")).toBeVisible();
+
+  // and an ordinary Administrator is offered none of it
+  const adminContext = await browser.newContext({ extraHTTPHeaders: ADMIN });
+  const adminPage = await adminContext.newPage();
+  await adminPage.goto("admin/access");
+  await enter(adminPage);
+  await expect(adminPage.getByTestId("owner-e2e-owner@zennify.com")).toBeVisible();
+  await expect(adminPage.getByTestId("delete-typo.address@zennify.com")).toHaveCount(0);
+  await adminContext.close();
+  await context.close();
+});

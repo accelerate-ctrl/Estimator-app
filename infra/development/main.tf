@@ -25,6 +25,11 @@ variable "auth_mode" {
   type        = string
   default     = "oauth"
 }
+variable "owner_email" {
+  description = "The workspace owner, protected from every Administrator. See the module variable."
+  type        = string
+  default     = ""
+}
 
 module "estimator" {
   source                = "../modules/estimator"
@@ -40,6 +45,7 @@ module "estimator" {
   domain                = var.domain
   iap_audience          = var.iap_audience
   auth_mode             = var.auth_mode
+  owner_email           = var.owner_email
 }
 
 # module outputs are not root outputs unless re-exported
