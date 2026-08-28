@@ -549,6 +549,55 @@ test("AC-016: an estimate can be saved and exported from the scope it is built o
   await context.close();
 });
 
+test("AC-025: no estimate is written until someone has named one", async ({ browser }) => {
+  // The home screen used to default the name — "Untitled estimate", or
+  // "Imported estimate" on the SDW path — so a click wrote a row to the database
+  // before an estimate existed in anybody's head. The list filled with estimates
+  // nobody had made. The workspace has always held the opposite rule (nothing
+  // reaches the database until Save); this is that rule one screen earlier.
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("");
+  await enter(page);
+  // count only once the list has actually rendered: a count taken mid-fetch
+  // would make the comparison below meaningless
+  await expect(page.getByTestId("est-list").or(page.locator(".home .empty"))).toBeVisible();
+  const before = await page.locator(".est-row").count();
+
+  // with no name, neither button will start anything, and the screen says why
+  await expect(page.getByTestId("new-estimate")).toBeDisabled();
+  await expect(page.getByTestId("import-sdw")).toBeDisabled();
+  await expect(page.getByTestId("needs-name")).toBeVisible();
+
+  // whitespace is not a name
+  await page.getByTestId("new-estimate-name").fill("   ");
+  await expect(page.getByTestId("new-estimate")).toBeDisabled();
+
+  // and nothing was written while all that was going on
+  await page.reload();
+  await expect(page.locator(".est-row")).toHaveCount(before);
+
+  // a name opens the door, and the trimmed name is what is stored
+  await page.getByTestId("new-estimate-name").fill("  Named on purpose  ");
+  await expect(page.getByTestId("needs-name")).toHaveCount(0);
+  await page.getByTestId("new-estimate").click();
+  await expect(page).toHaveURL(/\/estimates\//);
+  // the trimmed name is what was stored — asserted on the workspace it opened,
+  // not on the home list, which shows only the most recent few
+  await expect(page.getByTestId("estimate-name")).toHaveValue("Named on purpose");
+
+  // and no default was ever written, by this run or any before it
+  await page.goto("");
+  // the list shows the most recent few until asked for the rest; the control
+  // only exists when there is a rest to show
+  const more = page.getByTestId("show-more-estimates");
+  if (await more.count()) await more.click();
+  await expect(page.getByTestId("estimate-Untitled estimate")).toHaveCount(0);
+  await expect(page.getByTestId("estimate-Imported estimate")).toHaveCount(0);
+  await expect(page.getByTestId("estimate-Named on purpose")).toBeVisible();
+  await context.close();
+});
+
 test("AC-021: the home list shows five and offers the rest, an accident is deleted, and signing out clears the proxy session", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();

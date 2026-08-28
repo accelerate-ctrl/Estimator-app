@@ -31,11 +31,23 @@ export default function Home({ me }: { me: Me }) {
     [platforms],
   );
 
+  /** Nothing is written until someone has said what they are building.
+   *
+   * This used to default the name — "Untitled estimate", or "Imported estimate"
+   * for the SDW path — which meant a click wrote a row to the database before
+   * any estimate existed in the person's head, let alone on the screen. The
+   * list then filled with estimates nobody had made. The workspace below has
+   * held the opposite rule from the start (nothing reaches the database until
+   * Save); this is the same rule applied one screen earlier. A name is the
+   * smallest thing that makes a row worth keeping, so it is what is asked for,
+   * and the buttons stay shut until it is there. */
+  const named = name.trim();
   const create = async (importing = false) => {
+    if (!named) return;                      // the button is disabled; this is the guard behind it
     try {
       const created = await api.post("/api/estimates", {
-        estimate_name: name || (importing ? "Imported estimate" : "Untitled estimate"),
-        client_name: client || null,
+        estimate_name: named,
+        client_name: client.trim() || null,
       });
       nav(`/estimates/${created.estimate_id}${importing ? "?import=1" : ""}`);
     } catch (e) {
@@ -89,13 +101,30 @@ export default function Home({ me }: { me: Me }) {
           onChange={(e) => setClient(e.target.value)}
           data-testid="new-estimate-client"
         />
-        <button className="primary" onClick={() => create()} data-testid="new-estimate">
+        <button
+          className="primary"
+          onClick={() => create()}
+          disabled={!named}
+          title={named ? undefined : "Name the estimate first — nothing is saved until it has one."}
+          data-testid="new-estimate"
+        >
           New estimate
         </button>
-        <button className="secondary" onClick={() => create(true)} data-testid="import-sdw">
+        <button
+          className="secondary"
+          onClick={() => create(true)}
+          disabled={!named}
+          title={named ? undefined : "Name the estimate first — nothing is saved until it has one."}
+          data-testid="import-sdw"
+        >
           Import SDW…
         </button>
       </div>
+      {!named && (
+        <p className="muted small needs-name" data-testid="needs-name">
+          Give the estimate a name to start one. Nothing is saved until it has one.
+        </p>
+      )}
 
       <div className="saved-under">
         MY ESTIMATES · SAVED UNDER {me.email.toUpperCase()}

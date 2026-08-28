@@ -1452,6 +1452,66 @@ migration or seed file changed.
 
 ---
 
+## No estimate until someone names one, and a diagnosis for the empty rails (2026-08-28, v1.6.1)
+
+Three defects reported against v1.6.0 on the deployment. One is fixed here; one
+needed evidence before a line was written; one is still awaiting it.
+
+### Fixed: the home screen wrote estimates nobody had made
+
+`MyEstimates.create()` defaulted the name — `"Untitled estimate"`, or
+`"Imported estimate"` on the SDW path — so clicking **New estimate** wrote a row
+to the database at the moment of the click, before an estimate existed in the
+person's head, let alone on the screen. The list then filled with estimates
+nobody had made, which is what "auto-saving when no estimate is created" is.
+
+Both buttons are now shut until the name is non-empty; whitespace is not a name;
+the name is trimmed before it is stored; and the screen says why rather than
+leaving a dead button. The workspace has held the opposite rule from the start —
+nothing reaches the database until Save — so this is that rule applied one screen
+earlier, not a new idea. **AC-025** proves nothing is written while a person sits
+on that screen, and that no defaulted name exists anywhere in the list.
+
+### Diagnosed, not yet fixed: Capability and Offering return nothing, Platform works
+
+The three rails do not rest on the same thing, which is exactly why one survives
+alone:
+
+- `mapping.filter_by_platform` reads the GSIM directly — no bridges, no release.
+- `mapping.filter_by_capability` and `mapping.filter_by_offering` both read
+  `mapping.v_scope_item_feature`, which joins `mapping.group_l4_link` **ON
+  `mapping_status = 'APPROVED'`**, and both are keyed on a `release_id`
+  (`handoff/database/schema.sql:479-487`, `563-571`).
+
+So those two go empty for exactly two reasons, and they need telling apart before
+anything is changed: either the Group bridges are not APPROVED on that database,
+or they are APPROVED against a release that is no longer current — a catalogue
+synchronisation moved it forward underneath them, which `estimator-catalogue-sync`
+is scheduled to do.
+
+`infra/scripts/railcheck.sh` answers it without changing anything: a read-only
+one-off Cloud Run job that reports the current release, every bridge table's
+status counts **by release**, and what each rail can currently return. The API
+code was read first and is not at fault — every endpoint resolves
+`current_release_id` consistently.
+
+### Awaiting evidence: sign-out still does not land on the welcome page
+
+v1.6.0 pointed sign-out at `/_gcp_iap/clear_login_cookie`, Google's documented
+path. It does not land where it should on the deployment. Two guesses have already
+been shipped and broken in front of the product owner (v1.4.1's premise, v1.5.0's
+400), so a third is not being written. What is needed is what IAP does with that
+path — `curl -w "%{redirect_url}"` against it says whether IAP owns the path or
+treats it as one more protected address — and where the address bar settles after
+a real sign-out. The likely fix puts the destination under this application's
+control rather than IAP's (clear the cookie with a same-origin fetch, then
+navigate to `/welcome`), but it is not being written until the evidence says so.
+
+**Gate:** 27 acceptance tests pass on a fresh seed. No database, schema, migration
+or seed file changed.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:
