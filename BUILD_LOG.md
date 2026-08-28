@@ -1916,6 +1916,17 @@ tables, the 30/17/14 grounding split, demotion and idempotency of
 per-unit toggle, live total, unit-labelled quantity, calculated hours).
 No DDL in `schema.sql` changed; the seed loader's logic is untouched.
 
+### Reading the result on a deployed database
+
+`migrate.py` applies each file through psycopg2 and never echoes result rows, so
+the two functions at the end of 0008 run silently: the deploy log says the
+migration applied and nothing more. `infra/scripts/groundcheck.sh <project>`
+reads the effect instead of the intention — the factor classification, the
+grounding split, the bridge statuses, that no unverifiable bridge is still
+APPROVED, that nothing in the mapping layer still cites the prototype, and that
+the three rails still return what they returned before. Read-only, in the same
+one-off-job shape as `railcheck.sh` and `dbcheck.sh`.
+
 ---
 
 ## Readiness statement (version 1)
