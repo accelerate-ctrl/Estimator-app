@@ -18,7 +18,7 @@
 set -uo pipefail
 PROJECT="${1:?usage: groundcheck.sh <project-id> [region] [tag]}"
 REGION="${2:-us-central1}"
-TAG="${3:-v1.9.0-cf4e73b}"
+TAG="${3:-v1.9.1-7882c7d}"
 INST="$PROJECT:$REGION:estimator-development"
 API="estimator-api@$PROJECT.iam.gserviceaccount.com"
 PGUSER_IAM="estimator-api@$PROJECT.iam"
@@ -87,9 +87,27 @@ gcloud run jobs execute estimator-groundcheck --region "$REGION" --project "$PRO
 
 echo
 echo "== what it printed =="
-sleep 5
-gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"estimator-groundcheck\"" \
-  --project "$PROJECT" --limit 60 --freshness=10m --format='value(textPayload)' \
-  | grep -vE "Accepted connection|closed the connection|Authorizing with|Listening on|proxy has started|The proxy has"
+# Cloud Logging ingests asynchronously: a job that has only just exited usually
+# has nothing readable yet, and a fixed short wait prints an empty table while
+# the numbers sit in Logging unread. Poll until the first row of the result
+# appears (up to ~90s), and read oldest-first so the table reads top to bottom.
+LOGS=""
+for _ in $(seq 1 18); do
+  LOGS="$(gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"estimator-groundcheck\"" \
+    --project "$PROJECT" --limit 60 --freshness=10m --order=asc --format='value(textPayload)' 2>/dev/null \
+    | grep -vE "Accepted connection|closed the connection|Authorizing with|Listening on|proxy has started|The proxy has")"
+  case "$LOGS" in
+    *"A current release"*) break ;;
+    *"ERROR:"*)            break ;;
+  esac
+  sleep 5
+done
+if [ -z "$LOGS" ]; then
+  echo "    (Cloud Logging has not surfaced the output yet — re-read it with:)"
+  echo "    gcloud logging read 'resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"estimator-groundcheck\"' \\"
+  echo "      --project $PROJECT --limit 60 --freshness=30m --order=asc --format='value(textPayload)'"
+else
+  printf '%s\n' "$LOGS"
+fi
 
 gcloud run jobs delete estimator-groundcheck --region "$REGION" --project "$PROJECT" --quiet >/dev/null 2>&1
