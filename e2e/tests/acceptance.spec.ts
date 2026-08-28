@@ -830,11 +830,10 @@ test("AC-014: a Scope Item added to the library carries its designation and its 
   await enter(page);
   await page.getByTestId("new-estimate-name").fill("Library addition");
   await page.getByTestId("new-estimate").click();
-  // a proposal to the shared library records the estimate it came from, so the
-  // control waits for there to be one — an unsaved workspace is not an estimate
-  await expect(page.getByTestId("open-library")).toBeDisabled();
-  await page.getByTestId("save-estimate").click();
-  await expect(page).not.toHaveURL(/\/estimates\/new/);
+  // Proposing to the library is not an act upon this estimate — the candidate
+  // records no line — so an Administrator reaches it from an unsaved workspace,
+  // without an estimate ever being written.
+  await expect(page.getByTestId("open-library")).toBeEnabled();
   await page.getByTestId("open-library").click();
 
   await page.getByTestId("gf-name").fill("Household Reconciliation Ruleset");
@@ -1155,4 +1154,48 @@ test("AC-010: a new release reports the rename, stales affected bridges, and mov
   await estPage.goto(estimateUrl);
   await expect(estPage.getByTestId("resolved-1")).toHaveText("99 h"); // the overridden snapshot line, untouched
   await context.close();
+});
+
+test("AC-029: an Administrator proposes from an unsaved workspace, and asking for the line is what creates the estimate", async ({ page }) => {
+  // The reported defect: "+ Add to library" sat disabled on a new workspace, so
+  // the control read as broken for the people it exists for. The proposal was
+  // never an act upon an estimate — govern.scope_item_candidate takes
+  // origin_line_id NULL on this route — and AC-014 proves that half. This is the
+  // other half: the one thing that does need an estimate, "also add it to this
+  // estimate", brings it into existence and carries the staged lines with it.
+  await page.goto("");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("Proposed and used");
+  await page.getByTestId("new-estimate").click();
+
+  // something already staged in the workspace, so the save that follows has to
+  // carry it rather than strand it
+  await page.getByTestId("open-custom").click();
+  await page.getByTestId("cf-name").fill("Draft line kept through the proposal");
+  await page.getByTestId("cf-platform").selectOption("Data Cloud");
+  await page.getByTestId("cf-description").fill("staged before the library proposal");
+  await page.getByTestId("cf-hours").fill("5");
+  await page.getByTestId("cf-add").click();
+
+  await page.getByTestId("open-library").click();
+  await page.getByTestId("gf-name").fill("Consent Preference Sync");
+  await page.getByTestId("gf-platform").selectOption("Data Cloud");
+  await page.getByTestId("gf-group").fill("Identity Resolution");
+  await page.getByTestId("gf-description").fill("Synchronise consent preferences across sources.");
+  await page.getByTestId("gf-h1").fill("4");
+  await page.getByTestId("gf-h2").fill("8");
+  await page.getByTestId("gf-h3").fill("12");
+  // delivery work, so no capability binding is in question here — this test is
+  // about what creates the estimate, and AC-014 already covers the bindings
+  await page.getByTestId("gf-service").click();
+  // opt in to the one thing that needs an estimate
+  await page.getByRole("checkbox").check();
+  await page.getByTestId("gf-submit").click();
+  await expect(page.getByTestId("notice")).toContainText("Proposed for the library");
+
+  // the estimate now exists — the address says so — and holds both lines: the
+  // one staged before, and the one the proposal asked for
+  await expect(page).not.toHaveURL(/\/estimates\/new/);
+  await expect(page.getByTestId("line-1")).toContainText("Draft line kept through the proposal");
+  await expect(page.getByTestId("line-2")).toContainText("Consent Preference Sync");
 });

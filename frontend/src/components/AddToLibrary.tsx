@@ -16,7 +16,7 @@ import { useLoad } from "./common";
 // typed here. A hardcoded list is how this form came to offer a role the
 // database does not have and to miss one it does (QA 2026-08-28, F3).
 
-export default function AddToLibrary({ revisionId, onClose, act }: any) {
+export default function AddToLibrary({ revisionId, ensureRevision, onClose, act }: any) {
   const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
   const [vocab] = useLoad<any>(() => api.get("/api/reference/vocabulary"), []);
   const [form, setForm] = useState<any>({
@@ -28,6 +28,9 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
   const [designation, setDesignation] = useState<"PLATFORM_BUILD" | "SERVICE_ACTIVITY">("PLATFORM_BUILD");
   const [subs, setSubs] = useState<string[]>([]);
   const [query, setQuery] = useState("");
+  // Ticked by default only where there is already an estimate to add to. On an
+  // unsaved workspace the Administrator came here to propose to the library, so
+  // creating an estimate is opt-in, not a side effect of proposing.
   const [alsoCart, setAlsoCart] = useState(!!revisionId);
   const [derived, setDerived] = useState<any[]>([]);
   const set = (k: string, v: any) => setForm({ ...form, [k]: v });
@@ -86,6 +89,11 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
 
   const submit = () =>
     act(async () => {
+      // The estimate comes first when a line is wanted: a proposal that had
+      // already been written could not be taken back if creating the estimate
+      // then failed for want of a name.
+      let rid = revisionId;
+      if (alsoCart && !rid && ensureRevision) rid = await ensureRevision();
       await api.post("/api/candidates", {
         platform_name: form.platform_name, group_name: form.group_name.trim(),
         template_name: form.template_name.trim(), description: form.description.trim(),
@@ -98,8 +106,8 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
         designation: service ? "SERVICE_ACTIVITY" : "PLATFORM_BUILD",
         sub_cap_ids: service ? [] : subs,
       });
-      if (alsoCart && revisionId) {
-        await api.post(`/api/revisions/${revisionId}/lines/custom`, {
+      if (alsoCart && rid) {
+        await api.post(`/api/revisions/${rid}/lines/custom`, {
           template_name: form.template_name.trim(), platform: form.platform_name, group: form.group_name.trim(),
           description: form.description.trim(), assumptions: form.assumptions.trim() || null,
           estimating_factor: perUnit ? (form.unit_label.trim() || "Per unit") : (form.estimating_factor || null),
@@ -292,7 +300,7 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
           </div>
         )}
 
-        {revisionId && (
+        {(revisionId || ensureRevision) && (
           <label className="check">
             <input type="checkbox" checked={alsoCart} onChange={(e) => setAlsoCart(e.target.checked)} />
             Also add it to this estimate

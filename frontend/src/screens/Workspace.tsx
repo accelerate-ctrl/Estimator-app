@@ -418,13 +418,14 @@ export default function Workspace({ me }: { me: Me }) {
                 + Custom (this estimate)
               </button>
               {canUseLibrary(me) && (
+                // An Administrator proposing a reusable item to the shared
+                // library is not doing anything to this estimate: the candidate
+                // records no line (candidates.create_candidate writes
+                // origin_line_id NULL). This used to wait for a saved estimate
+                // on a rule that does not exist, which read as a dead control.
                 <button
                   className="primary compact"
                   onClick={() => setLibraryOpen(true)}
-                  // proposing to the shared library records which estimate the
-                  // proposal came from, so there has to be one to record
-                  disabled={isNew && !madeId}
-                  title={isNew && !madeId ? "Save this estimate first — a proposal records where it came from." : undefined}
                   data-testid="open-library"
                 >
                   + Add to library
@@ -516,6 +517,20 @@ export default function Workspace({ me }: { me: Me }) {
       {libraryOpen && (
         <AddToLibrary
           revisionId={revision.revision_id}
+          // The proposal itself needs no estimate; only "also add it to this
+          // estimate" does, so that is the single path that brings one into
+          // existence — and it saves the staged lines with it, rather than
+          // creating an estimate that silently leaves them behind.
+          ensureRevision={async () => {
+            const saved = await saveAll();
+            if (!saved) {
+              throw new ApiError(422, {
+                code: "ESTIMATE_NEEDS_A_NAME",
+                rule: "Give this estimate a name before adding a line to it — the proposal itself does not need one.",
+              });
+            }
+            return saved === true ? revision.revision_id : saved;
+          }}
           onClose={() => setLibraryOpen(false)}
           act={act}
         />

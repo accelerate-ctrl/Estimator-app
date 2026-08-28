@@ -1949,6 +1949,31 @@ database or test file changed.
 
 ---
 
+## Add to library was never an act upon an estimate (2026-08-28, v1.9.2)
+
+Reported: "+ Add to library" should work for Administrators. It did not — it
+sat disabled on a new workspace behind a rule I had written into the interface
+and nowhere else. `POST /api/candidates` inserts
+`govern.scope_item_candidate` with **`origin_line_id NULL`**: proposing a
+reusable item to the shared library records no line, no revision, no estimate.
+The tooltip claiming "a proposal records where it came from" described the
+other route (a custom line promoted from inside an estimate), not this one, and
+the control it disabled was the only way an Administrator reaches the form.
+
+The gate is gone. What genuinely needs an estimate is the optional "Also add it
+to this estimate" — one checkbox — and that now brings the estimate into
+existence through the same `saveAll()` every other server-bound action uses, so
+the staged lines are carried in with it rather than stranded beside it. The
+estimate is created **before** the candidate is posted, because a proposal
+already written could not be taken back if the creation then failed for want of
+a name.
+
+**Gate:** 216 contract tests; **32 acceptance tests** — AC-014 now asserts the
+form opens from an unsaved workspace with no estimate ever written, and AC-029
+(new) covers the other half: a line staged, the proposal made with the
+checkbox ticked, and the estimate that results holding both lines. Interface
+only; no backend, database or migration changed.
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:
