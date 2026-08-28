@@ -1,12 +1,20 @@
 """Identity from Identity-Aware Proxy, with the local development stub.
 
-Production (auth_mode "iap"): the signed x-goog-iap-jwt-assertion header is
+Deployed (auth_mode "oauth"): the session cookie this application issued after
+signing the person in with Google, verified by its HMAC and its own expiry
+(app/session.py, app/modules/auth.py). Nothing else on the request is
+identity — a cookie that this application did not sign is not a session.
+
+Also supported (auth_mode "iap"): the signed x-goog-iap-jwt-assertion header,
 verified against Google's IAP public keys and the configured audience — the
 plain X-Goog-* headers are spoofable by anything that reaches the service
 without passing through the proxy, so they are never trusted on their own
-(TRD-SEC-001/002). Local (auth_mode "stub", only when ESTIMATOR_ENV=local):
-the same identity headers are accepted unverified, plus X-Dev-User as a
-shorthand — the identity contract is identical, there is no mock sign-in.
+(TRD-SEC-001/002). Kept working so a deployment can be put back on the proxy
+without a code change.
+
+Local (auth_mode "stub", only when ESTIMATOR_ENV=local): the same identity
+headers are accepted unverified, plus X-Dev-User as a shorthand — the identity
+contract is identical, there is no mock sign-in.
 
 Identity is keyed on the e-mail address (lowercased): it is the workspace
 invariant, auth.app_user enforces its uniqueness and the @zennify.com domain,
@@ -83,8 +91,19 @@ def _email_from_stub_headers(request: Request) -> str:
     return _strip_iap_prefix(email)
 
 
+def _email_from_session_cookie(request: Request) -> str:
+    from . import session as app_session
+    email = app_session.read(request.cookies.get(app_session.COOKIE_NAME))
+    if not email:
+        raise _NOT_AUTHENTICATED
+    return email
+
+
 def _asserted_email(request: Request) -> str:
-    if config.auth_mode() == "iap":
+    mode = config.auth_mode()
+    if mode == "oauth":
+        email = _email_from_session_cookie(request)
+    elif mode == "iap":
         email = _email_from_verified_assertion(request)
     else:
         email = _email_from_stub_headers(request)

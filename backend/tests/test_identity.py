@@ -40,11 +40,16 @@ def test_inactive_user_is_rejected(client, conn):
 
 
 def test_auth_fails_closed_without_explicit_local_env(monkeypatch):
+    """The invariant is not which mode is the default — that changed with
+    v1.8.0, from the proxy to this application's own sign-in — it is that an
+    unset environment never reaches the development stub. The stub trusts a
+    header, so a deployment that fell back to it would trust anybody."""
     from app import config
 
     monkeypatch.delenv("ESTIMATOR_AUTH_MODE", raising=False)
     monkeypatch.delenv("ESTIMATOR_ENV", raising=False)
-    assert config.auth_mode() == "iap"
+    assert config.auth_mode() != "stub"
+    assert config.auth_mode() == "oauth"
 
 
 def test_stub_headers_are_refused_in_iap_mode(client, monkeypatch):

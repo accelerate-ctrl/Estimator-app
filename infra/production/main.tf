@@ -20,6 +20,11 @@ variable "iap_audience" {
   type    = string
   default = null # set from `terraform output iap_audience` after the first apply
 }
+variable "auth_mode" {
+  description = "oauth (this application signs people in) or iap (the proxy does). See the module variable."
+  type        = string
+  default     = "oauth"
+}
 
 module "estimator" {
   source                = "../modules/estimator"
@@ -34,6 +39,7 @@ module "estimator" {
   iap_members           = var.iap_members
   domain                = var.domain
   iap_audience          = var.iap_audience
+  auth_mode             = var.auth_mode
 }
 
 # module outputs are not root outputs unless re-exported

@@ -727,16 +727,12 @@ test("AC-021: the home list shows five and offers the rest, an accident is delet
   await expect(page.locator(".est-row")).toHaveCount(total - 1);
 
   await page.getByTestId("account-menu").click();
-  // Signing out is the proxy's own mechanism and this application does not try
-  // to put anything in front of it: /_gcp_iap/clear_login_cookie is Google's
-  // documented path for dropping every cookie the proxy issued, after which the
-  // proxy navigates the browser to this application's own URL. What changed is
-  // where that URL now leads — the root is the welcome page, served by a backend
-  // the proxy is not attached to, so the browser arrives at a signed-out page
-  // instead of being handed straight back to Google. AC-024 walks the whole
-  // sequence; this asserts the control names that path and nothing invented.
-  await expect(page.getByTestId("sign-out"))
-    .toHaveAttribute("href", "/_gcp_iap/clear_login_cookie");
+  // Signing out is this application's own endpoint now, not a proxy mechanism
+  // it has to hope lands well: /auth/logout deletes the session cookie this
+  // deployment signed and returns to the welcome page. It asks Google nothing,
+  // because the person's Google account is not ours to end. AC-024 walks the
+  // sequence; this asserts the control names our endpoint.
+  await expect(page.getByTestId("sign-out")).toHaveAttribute("href", "/auth/logout");
   await context.close();
 });
 
@@ -1044,15 +1040,18 @@ test("AC-024: the front door — the root is a signed-out page, the workspace is
   expect(denied.status()).toBe(401);
   await anon.close();
 
-  // 3. Sign in is a link to /app, not a guess at an endpoint of Google's. A
-  //    named Google endpoint is what answered 400 in v1.5.0; following our own
-  //    protected path is what produces the account chooser in the deployment.
+  // 3. Sign in is a link to this application's own endpoint, which builds the
+  //    Google URL server-side with prompt=select_account. No endpoint of
+  //    Google's is named in the page — naming one is what answered 400 in
+  //    v1.5.0 — and the client id stays on the server where it belongs.
   const ctx = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await ctx.newPage();
   await page.goto("/");
-  await expect(page.getByTestId("sign-in")).toHaveAttribute("href", "/app");
-  await page.getByTestId("sign-in").click();
-  await expect(page).toHaveURL(/\/app\/?$/);
+  await expect(page.getByTestId("sign-in")).toHaveAttribute("href", "/auth/login");
+  // a local build runs in stub mode, where there is no Google to send anyone to,
+  // so the workspace is reached directly; the round trip itself is covered by
+  // the contract tests in backend/tests/test_auth_oauth.py
+  await page.goto("");
   await enter(page);                                     // the workspace, under /app
 
   // 4. The shell is served no-store, which is what keeps it out of the
@@ -1067,9 +1066,11 @@ test("AC-024: the front door — the root is a signed-out page, the workspace is
   //    the same front door — the same page, by the same address, as step 1.
   await page.getByTestId("account-menu").click();
   const out = page.getByTestId("sign-out");
-  await expect(out).toHaveAttribute("href", "/_gcp_iap/clear_login_cookie");
+  await expect(out).toHaveAttribute("href", "/auth/logout");
   await out.click();
-  await expect(page).toHaveURL(/\/_gcp_iap\/clear_login_cookie$/);
+  // and it lands on the welcome page, by our own redirect, every time — the
+  // thing four releases against the proxy could not promise
+  await expect(page).toHaveURL(/\/welcome$/);
   await expect(page.getByTestId("sign-in")).toBeVisible();
   await expect(page.getByTestId("signed-out-notice")).toBeVisible();  // and it says why you are here
   await expect(page.locator(".topbar")).toHaveCount(0);

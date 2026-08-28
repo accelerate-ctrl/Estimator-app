@@ -19,6 +19,7 @@ from .db import create_pool
 from .errors import translate_db_error
 from .modules import (
     admin,
+    auth,
     audit_log,
     calculation,
     candidates,
@@ -55,6 +56,11 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
+    # Sign-in is not under /api: it is a browser round trip, not an interface
+    # call, and the welcome page links straight to it. Registered before the SPA
+    # routes below so /auth/* is never swallowed by the catch-all.
+    app.include_router(auth.router)
+
     for module in (me, reference, scope_items, capabilities, offerings, data_quality,
                    estimates, calculation, imports, exports, candidates,
                    mapping_review, offering_review, sync, audit_log, admin, pattern_changes,

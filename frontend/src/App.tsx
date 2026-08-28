@@ -94,50 +94,44 @@ export function areasFor(me: Me) {
 export const LIBRARY_ROLES = ["ADMIN"];
 export const canUseLibrary = (me: Me) => LIBRARY_ROLES.some((r) => me.roles.includes(r));
 
-/* Sign-in, sign-out, and the shape the Identity-Aware Proxy forces.
+/* Sign-in and sign-out, now that this application owns the session.
  *
- * The proxy authenticates before a single request reaches this application. It
- * is not a library this code calls; it is a gate in front of every path it is
- * attached to. Two earlier versions got this wrong in opposite directions —
- * one tried to remember "signed out" in this application, which the proxy never
- * lets you render; the other pointed a sign-in button at an endpoint of
- * Google's, which answers 400. Neither guessed correctly because neither
- * changed the only thing that decides it: which paths the proxy sits on.
+ * Three versions were built against the Identity-Aware Proxy and none of them
+ * could do what was asked, for one reason: the proxy owned the session. It
+ * chose where the browser went after signing out, and it started the round trip
+ * to Google, so it decided whether an address was ever offered. v1.4.1 tried to
+ * remember "signed out" here, which the proxy never let us render; v1.5.0
+ * guessed at a Google endpoint and got 400; v1.6.0 moved the front door onto a
+ * backend the proxy is not attached to, which fixed the address but not the
+ * session.
  *
- * That is now split, and the split is what makes the sequence work:
+ * From v1.8.0 this application signs people in itself (backend/app/modules/auth.py),
+ * with the product owner's approval to change TRD-SEC-001. Both controls are now
+ * ordinary links to our own endpoints, and both do exactly what they say:
  *
- *   /            the welcome page, served with the proxy OFF. The address a
- *                person clicks, and the address they come back to.
- *   /app, /api   this application, served with the proxy ON.
+ *   /auth/login    starts the round trip with prompt=select_account, so Google
+ *                  asks which address every time, and hd=zennify.com so the
+ *                  Zennify ones are offered first.
+ *   /auth/logout   deletes this application's session cookie and lands on the
+ *                  welcome page. It asks Google nothing: the person's Google
+ *                  account is still theirs and still signed in elsewhere, which
+ *                  is what "end the app session only" means.
  *
- * SIGN-IN is therefore a link from the welcome page to /app. Following it meets
- * the proxy without a cookie, and the proxy — not this code — hands the browser
- * to Google, where the account chooser offers the Zennify addresses. No Google
- * endpoint is named anywhere in this repository, which is the point.
- *
- * SIGN-OUT is /_gcp_iap/clear_login_cookie, which Google documents as clearing
- * every cookie the proxy issued for this application and then navigating the
- * browser to the application's own URL. That URL is the root — and the root is
- * now the welcome page with the proxy off, so the browser lands there instead
- * of being intercepted straight back into Google. The redirect target is the
- * proxy's to choose, not ours; what this change controls is that wherever it
- * lands, the root of this origin is a signed-out page.
- *
- * Locally there is no proxy. The same path serves the same welcome page through
- * the catch-all in backend/app/main.py, so the whole sequence — front door,
- * sign in, sign out, back to the front door — is exercised by the acceptance
- * suite without one.
+ * Locally there is no Google and no session cookie: the stub identity header is
+ * the whole contract, so sign-out clears it and returns to the same front door
+ * through the same address.
  */
-const IAP_SIGN_OUT = "/_gcp_iap/clear_login_cookie";
+const SIGN_IN = "/auth/login";
+const SIGN_OUT = "/auth/logout";
 
 export function signOut() {
-  setDevUser(null);                       // locally, sign-out means the same thing
+  setDevUser(null);                       // locally, the stub header is the session
   // replace, not assign: the workspace must not be left sitting one Back press
   // behind the front door. It is not the whole answer — the shell is served
   // no-store and reloads out of the back/forward cache (main.tsx), so an older
   // entry cannot render it either — but leaving the address in history at all
   // is an invitation this does not need to extend.
-  window.location.replace(IAP_SIGN_OUT);
+  window.location.replace(SIGN_OUT);
 }
 
 export default function App() {
@@ -308,7 +302,7 @@ function Topbar({ me, release }: { me: Me; release: any }) {
             {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Admin Console</Link>}
             <a
               className="out"
-              href={IAP_SIGN_OUT}
+              href={SIGN_OUT}
               role="menuitem"
               data-testid="sign-out"
               onClick={(e) => { e.preventDefault(); signOut(); }}
@@ -441,7 +435,7 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
                 Locally there is neither proxy nor Google, and the same button
                 asks the application again with whatever stub identity is set. */}
             <button className="google-btn primary-btn" data-testid="sign-in"
-                    onClick={() => (isLocal ? onRetry() : window.location.assign(denied ? IAP_SIGN_OUT : "/"))}>
+                    onClick={() => (isLocal ? onRetry() : window.location.assign(SIGN_IN))}>
               <GoogleMark />
               {denied ? "Sign in with a different account" : "Sign in with Google"}
             </button>
@@ -476,9 +470,8 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
             )}
           </div>
           <div className="note">
-            THE FRONT DOOR IS THIS SITE'S ROOT ADDRESS · SIGN-IN IS PERFORMED BY THE IDENTITY-AWARE
-            PROXY BEFORE THE APPLICATION LOADS · THIS PANEL APPEARS ONLY WHEN THAT IDENTITY IS
-            MISSING OR REFUSED
+            THE FRONT DOOR IS THIS SITE'S ROOT ADDRESS · SIGNING IN GOES THROUGH GOOGLE AND ASKS
+            WHICH ADDRESS TO USE · THIS PANEL APPEARS ONLY WHEN THE SESSION IS MISSING OR REFUSED
           </div>
         </div>
       </div>

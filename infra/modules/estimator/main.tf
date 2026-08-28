@@ -354,8 +354,96 @@ resource "google_cloud_run_v2_service" "api" {
           }
         }
       }
+
+      # ---- signing in, which this application now does itself (PLAN.md §12) ----
+      env {
+        name  = "ESTIMATOR_AUTH_MODE"
+        value = var.auth_mode
+      }
+      # The origin Google redirects back to. From configuration, never from the
+      # Host header: the redirect_uri is part of what Google checks, and a header
+      # a caller supplies must not be able to choose where the round trip lands.
+      env {
+        name  = "ESTIMATOR_PUBLIC_URL"
+        value = "https://${var.domain}"
+      }
+      env {
+        name  = "ESTIMATOR_OAUTH_CLIENT_ID"
+        value = var.iap_client_id == null ? "" : trimspace(var.iap_client_id)
+      }
+      env {
+        name = "ESTIMATOR_OAUTH_CLIENT_SECRET"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.oauth_client_secret.secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "ESTIMATOR_SESSION_SECRET"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.session_secret.secret_id
+            version = "latest"
+          }
+        }
+      }
     }
   }
+}
+
+# The OAuth client's secret, which the token exchange needs and which must never
+# be a Terraform output, a container argument or a file in the repository. It is
+# supplied as a variable from the environment's own gitignored terraform.tfvars
+# and lands only here.
+resource "google_secret_manager_secret" "oauth_client_secret" {
+  project   = var.project_id
+  secret_id = "estimator-oauth-client-secret"
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret_version" "oauth_client_secret" {
+  secret      = google_secret_manager_secret.oauth_client_secret.id
+  secret_data = var.iap_client_secret == null ? "unset" : trimspace(var.iap_client_secret)
+}
+
+# The key this deployment's session cookies are signed with. Generated here and
+# never seen by anyone: nothing needs to read it but the service. Rotating it
+# signs everybody out at once, which is the only revocation a signed cookie has
+# and is worth knowing before it is needed.
+resource "google_secret_manager_secret" "session_secret" {
+  project   = var.project_id
+  secret_id = "estimator-session-secret"
+  replication {
+    auto {}
+  }
+}
+
+resource "random_password" "session_secret" {
+  length  = 64
+  special = false
+}
+
+resource "google_secret_manager_secret_version" "session_secret" {
+  secret      = google_secret_manager_secret.session_secret.id
+  secret_data = random_password.session_secret.result
+}
+
+resource "google_secret_manager_secret_iam_member" "api_oauth_client_secret" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.oauth_client_secret.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "api_session_secret" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.session_secret.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api.email}"
 }
 
 # IAP calls Cloud Run as its own service agent, which does not exist in a
@@ -401,69 +489,46 @@ resource "google_compute_backend_service" "api" {
   backend {
     group = google_compute_region_network_endpoint_group.api.id
   }
-  iap {
-    enabled = true
-    # trimmed: a client id pasted with trailing whitespace is accepted by the
-    # API and then rejected at sign-in as "Error code 11"
-    oauth2_client_id     = var.iap_client_id == null ? null : trimspace(var.iap_client_id)
-    oauth2_client_secret = var.iap_client_secret == null ? null : trimspace(var.iap_client_secret)
+  # THE PROXY IS OFF IN OAUTH MODE, WHICH IS THE POINT OF OAUTH MODE.
+  #
+  # The application signs people in itself and owns the session, so a proxy in
+  # front would be a second sign-in nobody asked for — and it is precisely the
+  # proxy's ownership of the session that made signing out land on Google and
+  # signing in skip the address chooser (PLAN.md §12).
+  #
+  # Setting auth_mode = "iap" puts it back, with the same OAuth client, and the
+  # application follows: config.auth_mode reads the same value through the
+  # service's environment. That is the whole rollback.
+  dynamic "iap" {
+    for_each = var.auth_mode == "iap" ? [1] : []
+    content {
+      enabled = true
+      # trimmed: a client id pasted with trailing whitespace is accepted by the
+      # API and then rejected at sign-in as "Error code 11"
+      oauth2_client_id     = var.iap_client_id == null ? null : trimspace(var.iap_client_id)
+      oauth2_client_secret = var.iap_client_secret == null ? null : trimspace(var.iap_client_secret)
+    }
   }
-}
-
-# THE FRONT DOOR: the same Cloud Run service, reached through a backend service
-# that IAP is NOT attached to.
-#
-# This is the only unauthenticated surface in the deployment, and it exists
-# because IAP is attached per backend service and a backend service is chosen by
-# path. Without a second one there is no address a person can open before
-# authenticating — which is why the bare URL used to go straight to Google, and
-# why signing out used to land there too.
-#
-# What it may serve is fixed by url_map.api below, and it is the welcome page
-# and the brand files that page draws. No API, no application bundle, no shell.
-#
-# It gets its own network endpoint group pointing at the same Cloud Run service:
-# whether one NEG may be shared by two backend services is documented neither
-# way, and a rejected apply costs a deployment cycle to find out.
-resource "google_compute_region_network_endpoint_group" "public" {
-  project               = var.project_id
-  region                = var.region
-  name                  = "estimator-public-neg"
-  network_endpoint_type = "SERVERLESS"
-  cloud_run {
-    service = google_cloud_run_v2_service.api.name
-  }
-}
-
-resource "google_compute_backend_service" "public" {
-  project               = var.project_id
-  name                  = "estimator-public"
-  protocol              = "HTTPS"
-  load_balancing_scheme = "EXTERNAL_MANAGED"
-  backend {
-    group = google_compute_region_network_endpoint_group.public.id
-  }
-  # deliberately no iap block: this backend is the signed-out one. Adding IAP
-  # here would restore the old behaviour in which no page exists before sign-in.
 }
 
 # A backend service without IAP presents no caller identity to Cloud Run, so the
-# service has to accept an anonymous invocation for the welcome page to render at
-# all. Three things bound what that opens up, and they are worth stating rather
-# than assuming:
+# service must accept an anonymous invocation. In oauth mode that is not a
+# concession, it is the design: the load balancer is a router, and the
+# application is the gate. What bounds it:
 #
 #   1. ingress stays INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER, so the run.app URL
-#      and the open internet still cannot reach the service. Only a load
-#      balancer in this project can, and there is one.
-#   2. That load balancer's url_map defaults to the IAP backend. Anonymous
-#      traffic reaches exactly the paths named public there and nothing else.
-#   3. The API does not rely on either of those. Every route under /api depends
-#      on identity.current_user, which requires the x-goog-iap-jwt-assertion
-#      header verified against Google's IAP public keys and this deployment's
-#      audience (backend/app/identity.py). A request the proxy did not sign gets
-#      401 whatever the load balancer did — the plain X-Goog-* headers are never
-#      trusted on their own. That, not the url_map, is the boundary the
-#      catalogue and the estimates sit behind.
+#      and the open internet cannot reach the service — only a load balancer in
+#      this project, and there is one.
+#   2. Every route under /api depends on identity.current_user, which requires
+#      a session cookie this deployment signed and has not expired
+#      (backend/app/session.py). A request without one gets 401 whatever reached
+#      the service.
+#   3. /auth/callback will not issue a session for an address that is not a
+#      verified @zennify.com account, and will not act on a callback whose state
+#      does not match the sign-in cookie that started it.
+#
+# The unauthenticated surface is therefore the welcome page, the bundle and the
+# sign-in round trip — never data.
 resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
   project  = var.project_id
   location = var.region
@@ -472,44 +537,16 @@ resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
   member   = "allUsers"
 }
 
-# THE DEFAULT IS THE PROTECTED BACKEND. Every path not named below — every API
-# route, the application shell, the bundle, anything added in future and
-# forgotten here — is served through IAP. A new path is protected by default and
-# has to be named to become public, never the other way round.
+# ONE BACKEND, because there is nothing left to separate.
+#
+# v1.6.0 split this into a protected default and an unprotected front door,
+# which was the only way to have an address the proxy was not sitting on. With
+# the proxy gone the application decides what needs a session, path by path, and
+# a second backend service would be two things to keep in step for no gain.
 resource "google_compute_url_map" "api" {
   project         = var.project_id
   name            = "estimator-lb"
   default_service = google_compute_backend_service.api.id
-
-  host_rule {
-    hosts        = ["*"]
-    path_matcher = "estimator"
-  }
-
-  path_matcher {
-    name            = "estimator"
-    default_service = google_compute_backend_service.api.id
-
-    # 1. The root, exactly. Not "/*" — that would be the whole site. This is the
-    #    address people are given, and the address IAP returns them to when
-    #    /_gcp_iap/clear_login_cookie clears their session, which is what makes
-    #    signing out land on a signed-out page.
-    path_rule {
-      paths   = ["/", "/welcome"]
-      service = google_compute_backend_service.public.id
-    }
-
-    # 2. The brand files the welcome page draws: two wordmarks, the mark, two
-    #    illustrations and the DM Sans faces. The page cannot fetch its styling
-    #    from /assets, because /assets is the application bundle and stays
-    #    protected — so it inlines its CSS and reaches only for these. They are
-    #    logos and typefaces; nothing about the catalogue, the estimates or any
-    #    person is reachable through this rule.
-    path_rule {
-      paths   = ["/brand/*"]
-      service = google_compute_backend_service.public.id
-    }
-  }
 }
 
 resource "google_compute_managed_ssl_certificate" "api" {
@@ -547,8 +584,12 @@ resource "google_compute_global_forwarding_rule" "api" {
   port_range            = "443"
 }
 
+# Who the PROXY admits, and only in the mode where the proxy is in front. In
+# oauth mode admission is the application's: any verified @zennify.com account
+# signs in, and roles are granted inside the application by an Administrator
+# (the product owner's decision, PLAN.md §12).
 resource "google_iap_web_backend_service_iam_member" "estimator_users" {
-  for_each            = toset(var.iap_members)
+  for_each            = var.auth_mode == "iap" ? toset(var.iap_members) : toset([])
   project             = var.project_id
   web_backend_service = google_compute_backend_service.api.name
   role                = "roles/iap.httpsResourceAccessor"

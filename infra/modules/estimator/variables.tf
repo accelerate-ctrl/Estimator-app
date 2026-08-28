@@ -36,6 +36,26 @@ variable "iap_client_secret" {
   sensitive = true
   default   = null
 }
+variable "auth_mode" {
+  description = <<-EOT
+    How people sign in. "oauth" (the default from v1.8.0) means this application
+    signs them in with Google itself and owns the session — which is what lets
+    signing out land on the welcome page and signing in offer the address
+    chooser. "iap" puts the Identity-Aware Proxy back in front of the load
+    balancer instead; the application code still supports it, so this variable
+    is the whole rollback.
+
+    The OAuth client is the same one either way: iap_client_id and
+    iap_client_secret are reused, so only the client's authorised redirect URI
+    differs between the two modes.
+  EOT
+  type        = string
+  default     = "oauth"
+  validation {
+    condition     = contains(["oauth", "iap"], var.auth_mode)
+    error_message = "auth_mode must be \"oauth\" or \"iap\"."
+  }
+}
 variable "image" {
   description = "Container image tag promoted into this environment"
   type        = string

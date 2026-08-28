@@ -100,6 +100,7 @@ h1, h2 { margin: 0 0 0.5rem; color: var(--ink); letter-spacing: -0.2px; }
 .landing .restricted { font-size: 12px; color: var(--muted); line-height: 1.55; margin: 0; }
 .landing .restricted b { font-weight: 500; font-size: 11.5px; color: var(--deep-teal); }
 .landing .note { font-variant-numeric: tabular-nums; font-size: 9.5px; line-height: 1.7; color: var(--muted); text-align: center; margin-top: 16px; }
+.landing .signed-out.refused { display: none; background: #faeceb; border-color: #e3c0be; color: #b03a3a; }
 .landing .signed-out {
   display: none; margin: 0 0 16px; padding: 10px 13px; border-radius: var(--r-card);
   background: var(--light-teal); border: 1px solid var(--line);
@@ -143,12 +144,14 @@ h1, h2 { margin: 0 0 0.5rem; color: var(--ink); letter-spacing: -0.2px; }
         <div class="signed-out" id="signed-out" data-testid="signed-out-notice">
           You have been signed out. Your estimates are saved. Sign in again to carry on.
         </div>
+        <div class="signed-out refused" id="sign-in-error" data-testid="sign-in-error"></div>
         <h2>Sign in</h2>
         <p class="sub">Use your Zennify Google account. Estimates are stored under your address.</p>
-        <!-- A link, deliberately. /app is behind the proxy, so following it is
-             what produces the Google account chooser: no endpoint of Google's
-             is named here, because naming one is what broke before. -->
-        <a class="google-btn" href="/app" data-testid="sign-in" rel="nofollow">
+        <!-- A link to this application's own sign-in, which starts the round
+             trip to Google with prompt=select_account so the account chooser
+             always appears. No endpoint of Google's is named in this page:
+             /auth/login builds that URL server-side, where the client id lives. -->
+        <a class="google-btn" href="/auth/login" data-testid="sign-in" rel="nofollow">
           <svg width="19" height="19" viewBox="0 0 48 48" aria-hidden="true">
             <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.6 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.2 17.7 9.5 24 9.5z" />
             <path fill="#4285F4" d="M46.5 24.5c0-1.6-.15-3.2-.44-4.7H24v9h12.7c-.55 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.2 6.9-17.4z" />
@@ -186,11 +189,26 @@ h1, h2 { margin: 0 0 0.5rem; color: var(--ink); letter-spacing: -0.2px; }
         shell does the same, which is what stops the Back arrow after a
         sign-out from re-entering the workspace. */
   (function () {
+    /* Why you are here, when this page can tell. A refusal arrives as
+       ?error=<code> from /auth/callback, which never puts a reason in the URL
+       beyond these codes — the specifics stay in the logs, where they cannot
+       tell a caller which half of an attempt failed. */
+    var REASONS = {
+      not_zennify: "That account is not a Zennify address. Sign in with your @zennify.com account.",
+      expired: "That sign-in took too long or was started somewhere else. Please try again.",
+      cancelled: "Sign-in was cancelled. Try again when you are ready.",
+      failed: "Sign-in could not be completed. Try again, and tell an administrator if it keeps happening."
+    };
     try {
-      if (document.referrer && new URL(document.referrer).origin === location.origin) {
+      var code = new URLSearchParams(location.search).get("error");
+      if (code && REASONS[code]) {
+        var box = document.getElementById("sign-in-error");
+        box.textContent = REASONS[code];
+        box.style.display = "block";
+      } else if (document.referrer && new URL(document.referrer).origin === location.origin) {
         document.getElementById("signed-out").style.display = "block";
       }
-    } catch (e) { /* an unparseable referrer just means no notice */ }
+    } catch (e) { /* an unparseable referrer or search string just means no notice */ }
     window.addEventListener("pageshow", function (e) { if (e.persisted) location.reload(); });
   })();
 </script>

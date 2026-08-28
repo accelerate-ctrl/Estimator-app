@@ -4,14 +4,37 @@ ESTIMATOR_ENV: local | development | staging | production. Defaults to
 "production" so an unset environment FAILS CLOSED: the development identity
 stub is available only when ESTIMATOR_ENV is explicitly "local".
 
-ESTIMATOR_AUTH_MODE: "iap" verifies the Identity-Aware Proxy's signed
-x-goog-iap-jwt-assertion (TRD-SEC-001); "stub" accepts the same identity
-headers unverified plus X-Dev-User for local development (document 01 §13.4 —
-the stub is a header, not a mock sign-in screen).
+ESTIMATOR_AUTH_MODE: how identity arrives.
+
+  "oauth"  this application signs people in itself, with Google (the deployed
+           mode from v1.8.0). It owns the session, which is the whole point:
+           only a session this application issued can be ended by this
+           application, so signing out can land where we say and signing in can
+           ask which address to use. See app/modules/auth.py.
+  "iap"    the Identity-Aware Proxy's signed x-goog-iap-jwt-assertion, verified
+           against Google's keys (TRD-SEC-001, superseded by PLAN.md §12 with
+           the product owner's approval). Kept so a deployment can be put back
+           on the proxy without a code change.
+  "stub"   the same identity headers unverified, plus X-Dev-User, for local
+           development (document 01 §13.4 — a header, not a mock sign-in
+           screen). Only reachable when ESTIMATOR_ENV is explicitly "local".
 
 ESTIMATOR_IAP_AUDIENCE: the IAP JWT audience string
 (/projects/NUMBER/apps/PROJECT_ID or the backend-service form); required in
 "iap" mode.
+
+OAuth mode reads four more, and refuses to start a sign-in without them rather
+than producing a request Google will reject:
+
+  ESTIMATOR_OAUTH_CLIENT_ID       the web client's id
+  ESTIMATOR_OAUTH_CLIENT_SECRET   its secret, from Secret Manager, never a file
+  ESTIMATOR_SESSION_SECRET        the key this application's session cookie is
+                                  signed with; rotating it signs everyone out
+  ESTIMATOR_PUBLIC_URL            the origin Google redirects back to, e.g.
+                                  https://estimator-dev.example.com. Taken from
+                                  configuration and never from the Host header,
+                                  which a client controls and could point the
+                                  authorization round trip somewhere else.
 
 ESTIMATOR_DB_ROLE: database role assumed by every pooled connection (default
 estimator_app, the restricted application role from db/bootstrap/roles.sql —
@@ -27,11 +50,37 @@ def env() -> str:
 
 
 def auth_mode() -> str:
-    return os.environ.get("ESTIMATOR_AUTH_MODE", "stub" if env() == "local" else "iap")
+    return os.environ.get("ESTIMATOR_AUTH_MODE", "stub" if env() == "local" else "oauth")
 
 
 def iap_audience() -> str | None:
     return os.environ.get("ESTIMATOR_IAP_AUDIENCE")
+
+
+def oauth_client_id() -> str | None:
+    return (os.environ.get("ESTIMATOR_OAUTH_CLIENT_ID") or "").strip() or None
+
+
+def oauth_client_secret() -> str | None:
+    # trimmed for the same reason the IAP client id is: a value pasted with a
+    # trailing newline is accepted by every tool that stores it and then
+    # rejected by Google at the token exchange, with a message that names
+    # nothing useful
+    return (os.environ.get("ESTIMATOR_OAUTH_CLIENT_SECRET") or "").strip() or None
+
+
+def session_secret() -> str | None:
+    return (os.environ.get("ESTIMATOR_SESSION_SECRET") or "").strip() or None
+
+
+def public_url() -> str | None:
+    """The origin Google returns to. Configuration, never the Host header.
+
+    The redirect_uri is part of what Google checks, and a Host header is
+    supplied by whoever is calling. Deriving the redirect from it would let a
+    request choose where the authorization round trip lands.
+    """
+    return (os.environ.get("ESTIMATOR_PUBLIC_URL") or "").strip().rstrip("/") or None
 
 
 def db_role() -> str | None:

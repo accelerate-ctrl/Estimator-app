@@ -1742,6 +1742,86 @@ on a guess until it comes back.
 
 ---
 
+## This application signs people in (2026-08-28, v1.8.0)
+
+The product owner named the pattern they wanted: Deal Desk, which is on a
+`*.run.app` URL and therefore cannot be behind the Identity-Aware Proxy — it
+signs people in itself. Approved on 2026-08-28 as a deliberate change to
+TRD-SEC-001, with admission set to any verified `@zennify.com` account.
+PLAN.md §12 carries the decision, the reasoning and the cost.
+
+### Why four releases could not fix this
+
+Every version since v1.4.1 worked around the same fact rather than changing it:
+**the proxy owns the session**. Sign-out landing, the address chooser, and
+"end the app session only" are all decisions that belong to whoever owns the
+session, and it was never us. That is not four unlucky bugs; it is one
+architectural constraint reported four times.
+
+### The round trip, and what is checked at each step
+
+- `/auth/login` seals a fresh `state` and `nonce` with the return path into a
+  signed 10-minute cookie, then sends the browser to Google with
+  **`prompt=select_account`** — the chooser that never appeared — and
+  `hd=zennify.com` as a hint, not as the enforcement.
+- `/auth/callback` requires the returned `state` to equal the sealed one (CSRF),
+  exchanges the code over the back channel, **verifies** the `id_token` against
+  Google's keys rather than decoding it, requires the verified `nonce` to match
+  the sign-in that asked for it (replay), and requires `email_verified` **and**
+  an `@zennify.com` address before issuing anything.
+- `/auth/logout` deletes the session cookie and lands on `/welcome`, asking
+  Google nothing. The person stays signed in to Google elsewhere, which is what
+  "end the app session only" means.
+
+### The session, and what it costs
+
+An HMAC-signed cookie carrying an address and an expiry. The expiry is inside
+the signature, not only in the cookie's Max-Age, so a browser that ignores the
+Max-Age still cannot hold a session for ever. No roles in it: roles are read
+from the database on every request, so a role revoked at 10:00 is gone at 10:00.
+The cost, written in the module rather than discovered later: a signed cookie
+cannot be revoked one at a time — rotating `ESTIMATOR_SESSION_SECRET` ends every
+session at once.
+
+### Not trusted
+
+The `Host` header (the redirect origin is configuration; a header a caller
+supplies must not choose where the round trip lands), an `id_token`'s contents
+without verification, an unverified address, a `next` that is not a path on this
+site, and the `X-Goog-*` headers the proxy used to send — nothing strips those
+now, and oauth mode ignores them. Each has a test.
+
+### Infrastructure
+
+IAP comes off the backend service, and with it the v1.6.0 split into a protected
+default and an unprotected front door — that existed only to have an address the
+proxy was not on. `allUsers` keeps `run.invoker`: in this design that is not a
+concession but the shape of it, with the load balancer as a router, the
+application as the gate, and `ingress` still `INTERNAL_LOAD_BALANCER`. Two
+Secret Manager entries are added — the OAuth client secret and a generated
+session key. **Rollback is one variable**: `auth_mode = "iap"` puts the proxy
+back and the application follows, because it reads the same value.
+
+**This apply destroys resources**, which no apply in this project has done
+before: `estimator-public`, `estimator-public-neg`, and the IAP members list.
+That is expected and is called out here so a plan showing destroys is not a
+surprise.
+
+### The one step Terraform cannot take
+
+The OAuth client's **Authorised redirect URI** must include
+`https://<domain>/auth/callback`, set in the Google Cloud console. It is a
+property of a manually created client. Without it Google refuses with
+`redirect_uri_mismatch` before this application is reached at all.
+
+**Gate:** `make db-gate` passes on a fresh database; **207 contract tests**
+(21 new, covering CSRF, nonce replay, domain and verification refusals, open
+redirect, forged, tampered and expired sessions, header spoofing, and that
+signing out actually ends the session); 30 acceptance tests on a fresh seed. No
+database, schema, migration or seed file changed.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:

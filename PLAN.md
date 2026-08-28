@@ -885,3 +885,82 @@ proxy intercepts `/app` and produces the account chooser, and where exactly the
 proxy returns the browser after clearing its cookie. The mechanism is Google's
 documented one, but the redirect target is theirs to choose, not ours.
 
+
+
+## 12. This application signs people in (approved 2026-08-28, supersedes TRD-SEC-001)
+
+**Approved by the product owner**, who named the pattern: Deal Desk
+(`deal-desk-…​.run.app`) does Google sign-in inside the application, and asked for
+the same. Admission: **any verified `@zennify.com` account**; roles stay an
+Administrator's to grant inside the application.
+
+### Why the proxy could not deliver what was asked
+
+Three requirements, and each fails on the same fact — **the Identity-Aware Proxy
+owns the session**:
+
+| Asked for | Why IAP cannot |
+|---|---|
+| Sign-out lands on the welcome page | The proxy decides where the browser goes after it clears its cookie. We can only choose what is at the destination it picks. |
+| Sign-in offers the Zennify address to choose | The proxy starts the round trip to Google, so the prompt is its call. With one Google account in the browser, Google signs straight in. |
+| Sign-out ends the app session only | The proxy's session *is* the app session; there is no smaller thing to end. |
+
+Four releases were spent working around this — v1.4.1 remembered "signed out"
+where the proxy would never serve us; v1.5.0 guessed a Google endpoint and got
+400; v1.6.0 moved the front door to a backend the proxy was not on, which fixed
+the address but not the session; v1.6.3 removed the two likeliest remaining
+causes and still could not promise the outcome. The pattern in that list is not
+bad luck. It is a thing the architecture does not permit.
+
+### What replaces it
+
+`backend/app/modules/auth.py` and `backend/app/session.py`.
+
+- **`GET /auth/login`** mints a random `state` and `nonce`, seals them with the
+  return path into a signed 10-minute cookie, and sends the browser to Google
+  with **`prompt=select_account`** (always ask which address — this is the
+  chooser that never appeared) and `hd=zennify.com` (offer Zennify first; a hint,
+  not the enforcement).
+- **`GET /auth/callback`** requires the returned `state` to equal the sealed one
+  (CSRF), exchanges the code over the back channel with the client secret,
+  **verifies** the `id_token` against Google's public keys rather than decoding
+  it, requires the verified `nonce` to match the sign-in that asked for it
+  (replay), and only then requires `email_verified` **and** an `@zennify.com`
+  address before issuing a session.
+- **`GET /auth/logout`** deletes the session cookie and lands on `/welcome`.
+  It asks Google nothing: the person's Google account is theirs, and stays
+  signed in elsewhere. That is "end the app session only", exactly.
+
+The session is an HMAC-signed cookie carrying an address and an expiry, nothing
+more. No roles in it — roles are read from the database every request, so a role
+revoked at 10:00 is gone at 10:00. The honest cost is stated in the module: a
+signed cookie cannot be revoked one at a time; rotating `ESTIMATOR_SESSION_SECRET`
+ends every session at once.
+
+### What is deliberately not trusted
+
+The `Host` header (the redirect origin is configuration — a header a caller
+supplies must not choose where the round trip lands), an `id_token`'s contents
+without verification, an unverified email address, a `next` that is not a path on
+this site (`//host` is another origin), and the `X-Goog-*` headers the proxy used
+to send — nothing strips those now, and `oauth` mode ignores them.
+
+### Infrastructure
+
+IAP comes off the backend service, and with it the v1.6.0 split into a protected
+default and an unprotected front door: that existed only to have an address the
+proxy was not on, and there is no proxy. `allUsers` keeps `run.invoker`, which in
+this design is not a concession — the load balancer is a router and the
+application is the gate, with `ingress` still `INTERNAL_LOAD_BALANCER`. Two
+Secret Manager entries are added: the OAuth client secret (from the environment's
+gitignored tfvars, never a tracked file) and a generated session signing key.
+
+**Rollback is one variable.** `auth_mode = "iap"` puts the proxy back and the
+application follows, because it reads the same value.
+
+### The one step Terraform cannot take
+
+The OAuth client's **Authorised redirect URI** must include
+`https://<domain>/auth/callback`. It is a property of a manually created client
+and has to be set in the Google Cloud console. Without it Google refuses with
+`redirect_uri_mismatch` before this application is reached at all.
