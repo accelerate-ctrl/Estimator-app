@@ -65,8 +65,10 @@ select 'J items the OFFERING rail can return', count(distinct o.si_id)::text
 union all
 select 'K items the PLATFORM rail returns', count(*)::text from mapping.filter_by_platform(NULL, NULL)
 union all
-select 'L migrations applied', string_agg(filename, ', ' order by filename)
-  from public.schema_migrations where filename like '0008%'
+select 'L migration 0008 objects present',
+       (to_regclass('mapping.v_platform_bridge_verification') is not null
+        and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                     where n.nspname = 'gsim' and p.proname = 'sync_estimating_factor_config'))::text
 order by 1;
 "
 
