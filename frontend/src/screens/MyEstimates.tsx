@@ -135,7 +135,10 @@ export default function Home({ me }: { me: Me }) {
         )}
       </div>
       {data && all.length === 0 && (
-        <div className="empty">Nothing saved yet. Estimates you save appear here and stay under your name.</div>
+        <div className="empty">
+          Nothing saved yet. An estimate appears here once it has scope on it and you have pressed
+          Save — opening one and leaving it empty does not put it on this list.
+        </div>
       )}
       <div className={expanded ? "est-list scrolling" : "est-list"} data-testid="est-list">
         {shown.map((e: any) => (

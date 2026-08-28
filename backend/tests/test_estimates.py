@@ -231,3 +231,53 @@ def test_an_archived_estimate_may_still_be_deleted(client, writer):
     est, _ = make_estimate(client)
     client.post(f"/api/estimates/{est}/archive", headers=TESTER)
     assert client.delete(f"/api/estimates/{est}", headers=TESTER).status_code == 200
+
+
+# ---------------- an estimate with no saved lines is not an estimate ----------------
+#
+# The workspace writes an estimate the moment it opens, because the catalogue,
+# the import and the line endpoints all need a revision to write against. The
+# product owner's rule for the home list is the honest one: it holds estimates
+# that have lines and were saved.
+
+def test_the_list_holds_only_estimates_that_have_saved_lines(client, writer, approved):
+    empty_id, _ = make_estimate(client, name="Opened and abandoned")
+    built_id, built_rev = make_estimate(client, name="Actually built")
+    client.post(
+        f"/api/revisions/{built_rev}/lines", headers=TESTER,
+        json={"si_id": "SI-DC-037", "selected_complexity": 2, "quantity": 1},
+    )
+
+    listed = client.get("/api/estimates", headers=TESTER).json()["estimates"]
+    ids = {e["estimate_id"] for e in listed}
+    assert built_id in ids, "an estimate with a saved line belongs on the list"
+    assert empty_id not in ids, "an estimate opened and never built does not"
+
+    # HIDDEN IS NOT DESTROYED, and the difference matters: creating another
+    # estimate must never reach back and delete one whose workspace is still
+    # open. An earlier draft of this reclaimed empties on every create, and this
+    # assertion is what caught it — the abandoned estimate is still addressable
+    # by whoever holds its id, so a Save in that tab still lands.
+    assert client.get(f"/api/estimates/{empty_id}", headers=TESTER).status_code == 200
+
+
+def test_leaving_an_untouched_estimate_deletes_it(client, writer, approved):
+    """The one safe moment to take an empty estimate back is when the person
+    walks out of it — an explicit act, on a workspace they have just left. The
+    interface calls the ordinary delete, so ownership and the deletion blockers
+    apply exactly as they do anywhere else."""
+    empty_id, _ = make_estimate(client, name="Walked out of")
+    assert client.delete(f"/api/estimates/{empty_id}", headers=TESTER).status_code == 200
+    assert client.get(f"/api/estimates/{empty_id}", headers=TESTER).status_code == 404
+
+
+def test_an_estimate_with_a_line_is_listed_again_after_the_line_is_saved(client, writer, approved):
+    """The rule is about what is saved, not about the order things happened in:
+    an estimate that was invisible while empty appears the moment it has scope."""
+    est, rev = make_estimate(client, name="Filled in later")
+    assert est not in {e["estimate_id"] for e in client.get("/api/estimates", headers=TESTER).json()["estimates"]}
+    client.post(
+        f"/api/revisions/{rev}/lines", headers=TESTER,
+        json={"si_id": "SI-DC-037", "selected_complexity": 2, "quantity": 1},
+    )
+    assert est in {e["estimate_id"] for e in client.get("/api/estimates", headers=TESTER).json()["estimates"]}

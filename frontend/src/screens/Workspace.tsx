@@ -157,6 +157,41 @@ export default function Workspace({ me }: { me: Me }) {
     }
   };
   if (!estimate || !revision) return <div className="content">Loading…</div>;
+  /** Walking out of an estimate nothing was ever put into takes it back.
+   *
+   * The row has to exist before you can build in it — the catalogue, the import
+   * and the line endpoints all write against a revision — so opening the
+   * workspace writes one. My estimates already refuses to list an estimate with
+   * no saved lines, which is the rule the product owner set. This is the other
+   * half: what is not listed must not linger either, or the table fills with
+   * rows nobody can see and nobody can reach.
+   *
+   * Leaving is the one safe moment to do it. An earlier attempt reclaimed
+   * empties whenever anyone started a new estimate, and the contract tests
+   * caught it destroying an estimate whose workspace was still open — a Save
+   * that lands on nothing. Here the person has just walked out, so there is no
+   * such workspace, and it is their own estimate, deleted through the ordinary
+   * endpoint with the ordinary ownership and blocker rules.
+   *
+   * Unsaved changes are not a reason to keep it: leaving discards them anyway,
+   * so the estimate is empty either way. And if the delete is refused — a
+   * candidate was proposed from it, an outcome recorded — the estimate simply
+   * stays, which is what the refusal is for. Leaving must never fail because of
+   * housekeeping, so the navigation happens whatever the answer.
+   */
+  const untouched = revision.lines.length === 0 && !revision.latest_run && estimate.status === "DRAFT";
+  const leave = async () => {
+    if (untouched) {
+      try {
+        await api.del(`/api/estimates/${estimateId}`);
+      } catch {
+        /* refused, or already gone: either way the way out is still the way out */
+      }
+    }
+    nav("/");
+  };
+
+
   const editable = ["DRAFT", "CALCULATED"].includes(revision.status) && estimate.status !== "ARCHIVED";
   const run = revision.latest_run;
   const lines = [
@@ -172,7 +207,7 @@ export default function Workspace({ me }: { me: Me }) {
   return (
     <div className="build">
       <div className="workbar">
-        <button className="linklike" onClick={() => nav("/")} data-testid="back" aria-label="Back to my estimates">← My estimates</button>
+        <button className="linklike" onClick={leave} data-testid="back" aria-label="Back to my estimates">← My estimates</button>
         <span className="divider" />
         <span className="name">{estimate.estimate_name}</span>
         <span className="spacer" />
@@ -211,9 +246,16 @@ export default function Workspace({ me }: { me: Me }) {
           data-testid="save-estimate"
           onClick={async () => {
             const n = pending;
+            // My estimates lists estimates that have lines and were saved, so
+            // promising it will be findable there is only true once it has any.
+            // Saying so is the point: an estimate with no scope on it is not
+            // hidden by accident, and the way to put it on the list is named.
+            const willList = lines.length > 0;
             if (await saveAll()) {
-              setNotice(n ? `Saved ${n} change${n === 1 ? "" : "s"}. Find it again under My estimates.`
-                          : "Saved. Find it again under My estimates.");
+              const what = n ? `Saved ${n} change${n === 1 ? "" : "s"}.` : "Saved.";
+              setNotice(willList
+                ? `${what} Find it again under My estimates.`
+                : `${what} Add scope to it and save again — My estimates lists estimates that have lines.`);
             }
           }}
         >

@@ -238,6 +238,22 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
                          WHERE x.estimate_id = e.estimate_id ORDER BY x.revision_no DESC LIMIT 1) r ON true
          WHERE (%(all)s OR e.owner_user_id = %(uid)s)
            AND (%(archived)s OR e.status <> 'ARCHIVED')
+           -- AN ESTIMATE WITH NO SAVED LINES IS NOT AN ESTIMATE.
+           --
+           -- Opening the workspace used to be enough to put a row on this list:
+           -- the estimate was written the moment the button was pressed, so the
+           -- list filled with names of things nobody had built. The rule the
+           -- product owner set is the honest one — this list is estimates that
+           -- have lines and were saved — and it is the same rule the workspace
+           -- has always applied to its own contents: nothing counts until Save.
+           --
+           -- "Any revision", not the latest: a superseded revision's lines are
+           -- still work that was done, and an estimate does not vanish from the
+           -- list because its newest revision happens to be empty.
+           AND EXISTS (SELECT 1
+                         FROM estimate.estimate_revision xr
+                         JOIN estimate.estimate_line xl ON xl.revision_id = xr.revision_id
+                        WHERE xr.estimate_id = e.estimate_id)
          ORDER BY e.updated_at DESC
         """,
         {"all": scope == "all", "uid": user.user_id, "archived": include_archived},

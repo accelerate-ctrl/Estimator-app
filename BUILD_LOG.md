@@ -1457,7 +1457,7 @@ migration or seed file changed.
 Three defects reported against v1.6.0 on the deployment. One is fixed here; one
 needed evidence before a line was written; one is still awaiting it.
 
-### Fixed: the home screen wrote estimates nobody had made
+### Fixed: the home screen wrote estimates nobody had made (extended in v1.6.2)
 
 `MyEstimates.create()` defaulted the name — `"Untitled estimate"`, or
 `"Imported estimate"` on the SDW path — so clicking **New estimate** wrote a row
@@ -1509,6 +1509,66 @@ navigate to `/welcome`), but it is not being written until the evidence says so.
 
 **Gate:** 27 acceptance tests pass on a fresh seed. No database, schema, migration
 or seed file changed.
+
+---
+
+## An estimate with no saved lines is not an estimate (2026-08-28, v1.6.2)
+
+v1.6.1 required a name before anything was written. That was the smaller half of
+what the product owner meant. The rule, in their words: *"they were appearing on
+the my estimate lists even when i did not create any estimate lines. That list
+should only consist of estimates that have estimate lines and were saved only."*
+
+### Why the row exists at all
+
+The workspace cannot hold a brand-new estimate entirely in the browser: the
+catalogue's Add, the SDW import and every line endpoint write against a
+`revision_id`, so opening the workspace has to write an estimate and a revision
+first. That is not going to change in v1 — making it lazy would push the import
+path and the calculation flow through a state neither was built for. So the rule
+has to be enforced where it is actually stated: on the list, and on what becomes
+of the rows the list will not show.
+
+### The two halves
+
+**What the list shows.** `GET /api/estimates` now requires at least one saved
+line, on any revision — superseded included, because a superseded revision's
+lines are still work that was done, and an estimate should not vanish because its
+newest revision happens to be empty.
+
+**What becomes of the rest.** Walking out of an untouched estimate takes it back.
+The workspace's "← My estimates" calls the ordinary delete when the estimate has
+no saved lines, no calculation run and is still DRAFT — so ownership and the
+deletion blockers apply exactly as they do anywhere else, and a refusal simply
+leaves the estimate alone. Leaving never fails because of housekeeping.
+
+### The design that was written and then removed, because the tests caught it
+
+The first attempt reclaimed every empty estimate whenever anyone started a new
+one. It was wrong, and `test_the_list_holds_only_estimates_that_have_saved_lines`
+failed on it immediately: creating a second estimate destroyed the first while
+its workspace was still open, so a Save in that tab would have landed on nothing.
+That is a data-loss-shaped failure, and it is worth recording that the assertion
+which caught it — *hidden is not destroyed* — is now a permanent part of the test,
+with the reason written next to it.
+
+Leaving is the one safe moment: the person has just walked out, so there is no
+workspace to strand. Unsaved changes are not a reason to keep the row, because
+leaving discards them anyway and the estimate is empty either way.
+
+### Copy that would otherwise have lied
+
+The workspace's Save notice used to promise "Find it again under My estimates."
+On an estimate with no lines that is now false, so it says the other thing
+instead: add scope to it and save again. The home screen's empty state says the
+same rule in the same words. A rule the interface enforces silently and describes
+wrongly is worse than no rule.
+
+**Gate:** `make db-gate` passes end to end on a fresh database; 186 contract tests
+pass (four new); 28 acceptance tests pass on a fresh seed (AC-026 new, AC-021's
+premise corrected — its seven bulk estimates now carry lines, because seven empty
+ones are seven the list is right to hide). No database, schema, migration or seed
+file changed.
 
 ---
 

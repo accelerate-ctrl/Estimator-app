@@ -583,28 +583,73 @@ test("AC-025: no estimate is written until someone has named one", async ({ brow
   await page.getByTestId("new-estimate").click();
   await expect(page).toHaveURL(/\/estimates\//);
   // the trimmed name is what was stored — asserted on the workspace it opened,
-  // not on the home list, which shows only the most recent few
+  // which is the only place a brand-new estimate shows at all
   await expect(page.getByTestId("estimate-name")).toHaveValue("Named on purpose");
 
-  // and no default was ever written, by this run or any before it
+  // This test stops here, deliberately. Whether the estimate then reaches My
+  // estimates is a different rule with a different answer — it needs a saved
+  // line — and AC-026 is where that is asserted. Checking the list from here
+  // would have this test failing for something it never claimed.
+  await context.close();
+});
+
+test("AC-026: My estimates holds estimates that have lines and were saved, and nothing else", async ({ browser }) => {
+  // The rule the product owner set, in their words: that list should only
+  // consist of estimates that have estimate lines and were saved. The workspace
+  // row has to exist before anything can be built in it — the catalogue, the
+  // import and the line endpoints all write against a revision — so this is
+  // about what the list shows and what becomes of the rest. Both halves, in one
+  // walk, because separately either one is a half-truth.
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+
+  // 1. an estimate opened and left with nothing in it is not on the list...
   await page.goto("");
-  // the list shows the most recent few until asked for the rest; the control
-  // only exists when there is a rest to show
-  const more = page.getByTestId("show-more-estimates");
-  if (await more.count()) await more.click();
-  await expect(page.getByTestId("estimate-Untitled estimate")).toHaveCount(0);
-  await expect(page.getByTestId("estimate-Imported estimate")).toHaveCount(0);
-  await expect(page.getByTestId("estimate-Named on purpose")).toBeVisible();
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("Opened and abandoned");
+  await page.getByTestId("new-estimate").click();
+  await expect(page).toHaveURL(/\/estimates\//);
+  await page.getByTestId("back").click();               // ...and walking out takes it back
+  await expect(page).toHaveURL(/\/app\/?$/);
+  await expect(page.getByTestId("estimate-Opened and abandoned")).toHaveCount(0);
+  await page.reload();                                  // gone from the database, not just the screen
+  await expect(page.getByTestId("estimate-Opened and abandoned")).toHaveCount(0);
+
+  // 2. an estimate with scope on it, saved, is on the list
+  await page.getByTestId("new-estimate-name").fill("Has real scope");
+  await page.getByTestId("new-estimate").click();
+  await expect(page).toHaveURL(/\/estimates\//);
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByTestId("add-SI-DC-037").click();
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  await page.getByTestId("back").click();               // it has a line now, so leaving keeps it
+  await expect(page.getByTestId("estimate-Has real scope")).toBeVisible();
+
+  // 3. and reopening it and leaving again does not take it back: the rule is
+  //    about what is saved, not about how you happened to leave
+  await page.getByTestId("open-Has real scope").click();
+  await expect(page).toHaveURL(/\/estimates\//);
+  await page.getByTestId("back").click();
+  await expect(page.getByTestId("estimate-Has real scope")).toBeVisible();
   await context.close();
 });
 
 test("AC-021: the home list shows five and offers the rest, an accident is deleted, and signing out clears the proxy session", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
-  // seven more under this account, so the cap is a real cap and not an artefact
-  // of how many happen to exist by this point in the run
+  // Seven more under this account, so the cap is a real cap and not an artefact
+  // of how many happen to exist by this point in the run — and each with a line
+  // on it, because My estimates lists estimates that have lines and were saved
+  // (AC-026). Seven empty ones would be seven estimates the list is right to
+  // hide, and this test would be measuring the wrong thing.
   for (let i = 1; i <= 7; i++) {
-    await context.request.post("/api/estimates", { data: { estimate_name: `Bulk ${i}` } });
+    const est = await (await context.request.post("/api/estimates", {
+      data: { estimate_name: `Bulk ${i}` },
+    })).json();
+    await context.request.post(`/api/revisions/${est.revisions[0].revision_id}/lines`, {
+      data: { si_id: "SI-DC-037", selected_complexity: 2, quantity: 1 },
+    });
   }
   await page.goto("");
   await enter(page);
