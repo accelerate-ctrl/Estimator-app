@@ -964,3 +964,70 @@ The OAuth client's **Authorised redirect URI** must include
 `https://<domain>/auth/callback`. It is a property of a manually created client
 and has to be set in the Google Cloud console. Without it Google refuses with
 `redirect_uri_mismatch` before this application is reached at all.
+
+---
+
+## 13. The prototype is not a data source (directed 2026-08-28)
+
+**Directed by the product owner**, in these words: the prototype "was to help
+you with the frontend appearance not to help you think". It is a behavioural
+and visual reference. It is never evidence, and never a rationale for a
+mapping, a value or a configuration. Anything previously derived from it is
+re-verified against the GSIM and the Capability Catalogue, or it is marked
+unverified and returned to a person.
+
+Carried out in migration `0008` (v1.9.0):
+
+- **Every Platform → L3 bridge re-verified against the catalogue alone.** 30 of
+  61 are grounded by name (the catalogue's own `l3_platform` row names the
+  Platform), 17 more by structure (Groups of that Platform link L4 features
+  sitting under the L3). The remaining **14 cannot be verified from the data**;
+  where such a row had been approved it returns to `IN_REVIEW` so a person
+  decides. The reverse direction was checked too: no name-matching L3 is left
+  unbridged, so nothing had to be invented.
+- **Every seeded rationale rewritten from catalogue facts** — 61 platform
+  rationales, 191 Group evidences, 637 item narrowings, 27 service
+  classifications. `Prototype DATA.xwalk` and its siblings are gone; a contract
+  test asserts zero prototype-citing rows across all four mapping tables. Texts
+  a reviewer wrote, and a synchronisation's carry-forward notes, are guarded and
+  never overwritten.
+
+### 13.1 The estimating factor is a mode, not a label (decisions 1 and 2)
+
+**Decision 2 — approved.** Every one of the 149 governed factor texts is
+classified two ways: `Fixed Estimate` is `FIXED` (1 row); the other 148 are
+`PER_UNIT`, each carrying its own text as the unit label.
+`gsim.estimating_factor_config` was designed for exactly this and stood empty.
+
+**Decision 1, option A — approved.** Publishing a Scope Item whose estimating
+factor is new to the vocabulary seeds it rather than refusing it. The foreign
+key on `gsim.scope_item.estimating_factor` had been rejecting every publication
+that named a unit outside the 149 source texts; the vocabulary now grows with
+publication, classified by the decision-2 rule.
+
+The 13 source blanks stay NULL. The prototype had silently filled them, which is
+precisely the kind of help this section forbids.
+
+## 14. The workspace owner (directed 2026-08-28)
+
+**Directed by the product owner**: one account no Administrator can demote, and
+a way to remove an address registered by mistake.
+
+**The owner is configuration, not data.** Every Administrator can reach
+`auth.app_user` and `auth.user_role` through the access screen — that screen is
+those tables — so an `is_owner` column would be exactly as removable as the
+powers it protects. The owner is named by `ESTIMATOR_OWNER_EMAIL`, set through
+the Terraform variable `owner_email` in the environment's own gitignored
+`terraform.tfvars`. Changing it takes an apply, which is a different set of
+hands from signing in.
+
+**Restored, not merely defended.** `identity.current_user` re-establishes the
+owner's ADMIN grant and active status on every request, auditing each repair, so
+the protection does not depend on the endpoint guards having caught every route
+— including a change made directly in the database.
+
+**Deletion is the owner's alone**, and only for an account holding no estimates
+and no library proposals. Those name their owner in plain text with no foreign
+key, so deleting such an account would leave work the workspace cannot explain;
+deactivation is what that case is for. The audit ledger keeps the deleted
+address either way.
