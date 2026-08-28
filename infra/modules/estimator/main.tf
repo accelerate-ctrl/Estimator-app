@@ -499,15 +499,18 @@ resource "google_compute_backend_service" "api" {
   # Setting auth_mode = "iap" puts it back, with the same OAuth client, and the
   # application follows: config.auth_mode reads the same value through the
   # service's environment. That is the whole rollback.
-  dynamic "iap" {
-    for_each = var.auth_mode == "iap" ? [1] : []
-    content {
-      enabled = true
-      # trimmed: a client id pasted with trailing whitespace is accepted by the
-      # API and then rejected at sign-in as "Error code 11"
-      oauth2_client_id     = var.iap_client_id == null ? null : trimspace(var.iap_client_id)
-      oauth2_client_secret = var.iap_client_secret == null ? null : trimspace(var.iap_client_secret)
-    }
+  # ALWAYS PRESENT, WITH `enabled` AS THE SWITCH — never a block that appears and
+  # disappears. An absent iap block does not turn IAP off: the provider reads it
+  # as "not managed here" and leaves whatever is on the backend service alone.
+  # v1.8.0's first apply learned that the hard way, producing no diff on this
+  # resource at all while the member bindings below were destroyed — IAP still
+  # in front, and nobody left who was allowed through it.
+  iap {
+    enabled = var.auth_mode == "iap"
+    # trimmed: a client id pasted with trailing whitespace is accepted by the
+    # API and then rejected at sign-in as "Error code 11"
+    oauth2_client_id     = var.iap_client_id == null ? null : trimspace(var.iap_client_id)
+    oauth2_client_secret = var.iap_client_secret == null ? null : trimspace(var.iap_client_secret)
   }
 }
 
