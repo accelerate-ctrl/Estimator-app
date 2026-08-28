@@ -508,12 +508,20 @@ button.dashed:hover { background: var(--light-teal); }
 .pill.quiet { background: #f2f4f9; color: var(--ink); border-color: #c7d3ec; }
 
 /* ---------- estimate lines panel ---------- */
-.workspace .cart { padding: 0; overflow: hidden; align-self: flex-start; position: sticky; top: 104px; }
-.cart-head { padding: 11px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; }
+/* Sticky with overflow hidden means the panel's own bottom can never scroll
+   into view, so the panel must never outgrow its narrowest home: at page top it
+   flows at ~151px with the fixed scopebar (~53px) below, so 212px is spoken
+   for; pinned while scrolling it only gains room. The regions inside (the
+   custom form, the line list) scroll themselves within the cap. */
+.workspace .cart {
+  padding: 0; overflow: hidden; align-self: flex-start; position: sticky; top: 104px;
+  display: flex; flex-direction: column; max-height: calc(100vh - 212px);
+}
+.cart-head { padding: 11px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .cart-head .title { font-weight: 600; font-size: 15.5px; letter-spacing: -0.2px; }
 .cart-head .spacer { flex: 1; }
 .cart-empty { padding: 24px 16px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
-.cart-lines { max-height: calc(100vh - 300px); overflow-y: auto; }
+.cart-lines { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 .cart-line { border-bottom: 1px solid var(--light-teal); }
 /* the head opens the row; the × removes it, without opening anything */
 .cart-line .line-row { display: flex; align-items: stretch; background: var(--paper); }
@@ -558,7 +566,7 @@ button.dashed:hover { background: var(--light-teal); }
 .cart-line .line-foot { display: flex; gap: 16px; margin-top: 10px; }
 
 /* the custom-line form sits inside the panel, as in the prototype */
-.custom-form { padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--light-teal); display: flex; flex-direction: column; gap: 7px; }
+.custom-form { padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--light-teal); display: flex; flex-direction: column; gap: 7px; flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 .custom-form input, .custom-form select, .custom-form textarea { width: 100%; }
 .custom-form .two { display: flex; gap: 7px; }
 .custom-form .three { display: flex; gap: 7px; }

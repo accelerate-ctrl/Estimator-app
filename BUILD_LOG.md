@@ -1929,6 +1929,26 @@ one-off-job shape as `railcheck.sh` and `dbcheck.sh`.
 
 ---
 
+## The cart panel learns its own height (2026-08-28, v1.9.1)
+
+Deployed v1.9.0 showed the factor toggle and then cut the form off below it:
+no way to reach Add to estimate on a short window. The mechanism, not the
+symptom: the estimate-lines panel is sticky with `overflow: hidden` and had no
+height cap, and a sticky panel taller than its viewport slot can never scroll
+its own bottom into view — the fixed scope bar then sits on top of whatever
+falls below. The line list had privately worked around this with its own
+`max-height`; the custom form, newly taller, had no such escape.
+
+The panel is now capped to its narrowest home — the space between its natural
+position at page top (~151px) and the scope bar (~53px) — as a flex column, and
+the two regions inside (the custom form, the line list) scroll themselves
+within it. Verified by measurement in a real browser at a 660px-tall viewport:
+panel bottom 599, scope bar top 607, Add to estimate reachable by scrolling the
+form. CSS only; **31 acceptance tests** pass on a fresh seed; no backend,
+database or test file changed.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:
