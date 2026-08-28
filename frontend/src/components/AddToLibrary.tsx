@@ -12,11 +12,13 @@ import { useLoad } from "./common";
  * approved bridge that bridge is the legal set. Offerings are computed from the
  * bindings and shown as they are chosen; there is nothing to tag by hand.
  */
-const GSIM_ROLES = ["Consultant", "Developer", "Solution Architect", "Data Architect",
-                    "Data Migration Consultant", "Change Management Consultant"];
+// Roles come from /api/reference/vocabulary — the database's list, not one
+// typed here. A hardcoded list is how this form came to offer a role the
+// database does not have and to miss one it does (QA 2026-08-28, F3).
 
 export default function AddToLibrary({ revisionId, onClose, act }: any) {
   const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
+  const [vocab] = useLoad<any>(() => api.get("/api/reference/vocabulary"), []);
   const [form, setForm] = useState<any>({
     platform_name: "", group_name: "", template_name: "", description: "", assumptions: "",
     estimating_factor: "Fixed Estimate", unit_label: "", role_name: "Consultant",
@@ -162,14 +164,17 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
           {perUnit && (
             <div>
               <div className="eyebrow quiet">UNIT LABEL *</div>
-              <input data-testid="gf-unit" placeholder="e.g. Record Types, # of APIs" value={form.unit_label}
-                     onChange={(e) => set("unit_label", e.target.value)} />
+              <input data-testid="gf-unit" placeholder="e.g. Record Types, # of Dashboards" list="gf-known-units"
+                     value={form.unit_label} onChange={(e) => set("unit_label", e.target.value)} />
+              <datalist id="gf-known-units">
+                {(vocab?.units ?? []).map((u: string) => <option key={u} value={u} />)}
+              </datalist>
             </div>
           )}
           <div>
             <div className="eyebrow quiet">ROLE *</div>
             <select value={form.role_name} onChange={(e) => set("role_name", e.target.value)}>
-              {GSIM_ROLES.map((r) => <option key={r}>{r}</option>)}
+              {(vocab?.roles ?? ["Consultant"]).map((r: string) => <option key={r}>{r}</option>)}
             </select>
           </div>
         </div>

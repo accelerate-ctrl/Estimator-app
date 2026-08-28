@@ -40,6 +40,10 @@ seed: verify-sources extract-proto
 	@diff -q build/prototype_witness_unresolved.json handoff/discovery/prototype_witness_unresolved.json \
 	  && echo "witness-resolution fidelity: matches the delivered discovery output" \
 	  || (echo "ABORT: witness resolution differs from the delivered discovery output" && exit 1)
+	@# ground the seeded provenance in the catalogue and classify the factors
+	@# (functions from migration 0008; the seed's own logic is untouched)
+	$(PG_ENV) psql -v ON_ERROR_STOP=1 -h $(PGHOST) -p $(PGPORT) -U $(PGUSER) -d $(PGDATABASE) \
+	  -c "SELECT gsim.sync_estimating_factor_config(); SELECT mapping.ground_provenance();"
 
 validate:
 	mkdir -p build

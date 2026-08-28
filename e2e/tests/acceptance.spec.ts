@@ -350,9 +350,8 @@ test("AC-008: an approved candidate under a bridged Group publishes as the next 
   await page.getByTestId("cf-platform").selectOption("Data Cloud");
   await page.getByTestId("cf-group").fill("Identity Resolution");
   await page.getByTestId("cf-description").fill("Acceptance candidate under a bridged Group");
-  await page.getByTestId("cf-h1").fill("2");
-  await page.getByTestId("cf-h2").fill("4");
-  await page.getByTestId("cf-h3").fill("8");
+  await page.getByTestId("cf-hours").fill("4");
+  await expect(page.getByTestId("cf-total")).toHaveText("= 4 h");
   await page.getByTestId("cf-add").click();
   // a custom line is a draft like any other addition; promoting it to the
   // shared library needs a line that exists, so it is saved first
@@ -389,9 +388,7 @@ test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, 
   await page.getByTestId("cf-platform").selectOption("Data Cloud");
   await page.getByTestId("cf-group").fill("Brand New Territory");
   await page.getByTestId("cf-description").fill("Acceptance candidate under an unbridged Group");
-  await page.getByTestId("cf-h1").fill("1");
-  await page.getByTestId("cf-h2").fill("2");
-  await page.getByTestId("cf-h3").fill("3");
+  await page.getByTestId("cf-hours").fill("2");
   await page.getByTestId("cf-add").click();
   // a custom line is a draft like any other addition; promoting it to the
   // shared library needs a line that exists, so it is saved first
@@ -646,6 +643,53 @@ test("AC-025b: walking out of an unsaved workspace leaves nothing behind", async
   await expect(page).toHaveURL(/\/app\/?$/);
   await page.reload();
   await expect(page.getByTestId("estimate-Opened then abandoned")).toHaveCount(0);
+  await context.close();
+});
+
+test("AC-028: a per-unit custom scope item — the estimating factor is a mode, not a label", async ({ browser }) => {
+  // The reported defect: the custom form had no way to say "these hours are per
+  // unit of a thing". Now it is the prototype's own shape — a Fixed / Per-unit
+  // toggle, a unit name, a quantity and ONE hours figure — and the line that
+  // results says what its quantity counts.
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("Per-unit acceptance");
+  await page.getByTestId("new-estimate").click();
+
+  await page.getByTestId("open-custom").click();
+  await page.getByTestId("cf-name").fill("Custom record type build");
+  await page.getByTestId("cf-platform").selectOption("Data Cloud");
+  await page.getByTestId("cf-description").fill("eight hours for each record type");
+
+  // the mode, the unit, and the arithmetic shown before anything is added
+  await page.getByTestId("cf-per-unit").click();
+  await page.getByTestId("cf-unit").fill("Record Types");
+  await page.getByTestId("cf-qty").fill("3");
+  await page.getByTestId("cf-hours").fill("8");
+  await expect(page.getByTestId("cf-total")).toHaveText("= 24 h");
+
+  // the role list is the database's, not a hardcoded one: the role the old
+  // list invented is absent, the one it omitted is present
+  const roles = page.getByTestId("cf-role").locator("option");
+  await expect(roles.filter({ hasText: "Architect" }).first()).toBeAttached();
+  await expect(roles.filter({ hasText: "Data Migration Consultant" })).toHaveCount(0);
+
+  await page.getByTestId("cf-add").click();
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+
+  // before any calculation the line shows its own arithmetic — base × units —
+  // and the quantity says what it counts
+  await expect(page.getByTestId("resolved-1")).toHaveText("8 × 3");
+  await page.getByTestId("line-1").locator(".line-head").click();
+  await expect(page.getByTestId("qty-label-1")).toContainText("QUANTITY · RECORD TYPES");
+
+  // and the calculation resolves it: 8 hours per record type × 3 record types
+  await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click();
+  await expect(page.getByTestId("scope-hours")).toHaveText("24");
   await context.close();
 });
 

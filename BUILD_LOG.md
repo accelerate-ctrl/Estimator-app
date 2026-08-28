@@ -1822,6 +1822,102 @@ database, schema, migration or seed file changed.
 
 ---
 
+## The estimating factor becomes a mode, and the prototype stops being a witness (2026-08-28, v1.9.0)
+
+Two product-owner directives drove this release. First: the estimating factor
+was being flattened. The source has 184 items marked `Fixed Estimate`, 190
+whose factor names a unit (`Environments`, `Record Types`, `# of Reports`…),
+and 13 legitimately blank — but the custom-line form offered one hours box and
+no way to say *per what*. Second, and standing from now on: **the prototype is
+a front-end appearance reference only**. It is never a data source and never
+the rationale for a backend decision, and anything that was derived from it
+must be re-verified against the GSIM and capability-catalogue structures
+themselves.
+
+### Decision 2 — every factor classified, from the source texts
+
+`gsim.estimating_factor_config` existed for exactly this and held nothing.
+Migration `0008` adds `gsim.sync_estimating_factor_config()`: every governed
+factor text is classified `FIXED` (the one text `Fixed Estimate`) or
+`PER_UNIT` with the text itself as the unit label — 149 rows, 1 + 148,
+inserted idempotently and re-run after every seed by the Makefile (the seed
+logic itself is untouched). Nothing here re-reads the prototype: the
+classification is a `CASE` on the source text.
+
+### Decision 1 (option A) — publication grows the vocabulary
+
+Publishing a candidate whose factor was not among the 149 source texts crashed
+with a raw foreign-key error (`scope_item_estimating_factor_fkey`, reproduced
+live with `# of QA Widgets`). `govern.publish_candidate` now seeds the factor
+into `gsim.estimating_factor` and classifies it in the config before creating
+the item — a new unit becomes part of the governed vocabulary by being
+published, which is the approval the governance layer already provides.
+
+**The lesson this migration nearly shipped:** the first draft replaced
+`publish_candidate` with the schema-of-record body plus the factor step —
+silently erasing migration `0004`'s designation handling, proposer bindings
+and new-group bridge. AC-014 caught it (a published item with no narrowing
+rows). The function in `0008` is now `0004`'s body verbatim plus the one
+insertion, and the file's header records the rule: a migration that replaces
+a function starts from the **latest migrated body**, never from `schema.sql`.
+
+### The prototype's fingerprints, removed from the mapping layer
+
+Every rationale and evidence text in `mapping.*` cited the prototype
+(`Prototype DATA.xwalk`, `witnessed by SI-…`, `Prototype svc=1…`). The bridges
+themselves were seeded from it, so `0008` adds
+`mapping.v_platform_bridge_verification`, which verifies each platform bridge
+against the catalogue alone: **30 of 61** are name-grounded (the L3's name and
+the Platform's name contain one another), **17** are structure-grounded (Group
+bridges under the same L3 witness the pairing), **14 cannot be verified from
+the catalogue at all**. Zero name-matching L3s are unbridged, so nothing is
+missing — but nothing unverifiable stays silently approved:
+`mapping.ground_provenance()` rewrites all 61 platform rationales, 191 group
+evidence texts, 637 narrowing rationales and 27 service-activity
+classifications from catalogue facts, and demotes any APPROVED platform bridge
+that is unverified and witness-less back to IN_REVIEW for a human decision.
+On a fresh seed nothing is approved yet, so the demotion count is 0; **on the
+deployed database the 14 unverifiable approved bridges will demote and appear
+in the review queue** — filters and traces are unaffected, because both rails
+still have their approved, witnessed bridges. Guards keep the rewrite honest:
+only the seeded or self-written patterns are touched; a rationale typed by a
+reviewer, or carried forward by SYNC, is never rewritten. The function is
+idempotent and runs after every seed.
+
+### The interface catches up with the database
+
+The custom-line form is rebuilt on the prototype's shape — its legitimate use,
+appearance: a Fixed Estimate / Per unit toggle, a unit field with the known
+units suggested, quantity, hours per unit, and a live `= N h` total. A
+per-unit line stores the unit text as its factor and shows
+`QUANTITY · RECORD TYPES` (or whatever the unit is) on the line; resolution
+was never wrong — `estimate.line_resolved_hours` already multiplied — the form
+just never let anyone say the unit. Roles and units now come from a new
+`GET /reference/vocabulary` endpoint reading `gsim.role` and the factor
+config; the hand-typed role list in two components — which offered a role the
+database does not have and omitted one it does — is gone.
+
+### Accuracy defects from the QA sweep, fixed
+
+- A worksheet row with a blank factor imported as blank, not as an invented
+  default (the 13 source blanks stay NULL; the prototype had filled them —
+  our database is now more faithful than the reference).
+- `scope_item_estimating_factor_fkey` and the role FKs translate to
+  `UNKNOWN_ESTIMATING_FACTOR` / `UNKNOWN_ROLE` 422s naming the value; the
+  generic foreign-key fallback no longer claims "cannot be removed" on an
+  insert (it said so regardless of direction).
+
+**Gate:** `make db-gate` passes on a fresh database; **216 contract tests**
+(9 new: the 1 + 148 classification, the vocabulary endpoint, publication
+growing the vocabulary, zero prototype-citing rows in all four mapping
+tables, the 30/17/14 grounding split, demotion and idempotency of
+`ground_provenance()`, and a per-unit custom line resolving 8 × 3 = 24);
+**31 acceptance tests** (AC-028 new: the factor is a mode, not a label —
+per-unit toggle, live total, unit-labelled quantity, calculated hours).
+No DDL in `schema.sql` changed; the seed loader's logic is untouched.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:

@@ -658,7 +658,12 @@ function CartLine({ line, editable, act, me, onStage, onRemove }:
             </>
           )}
 
-          <div className="eyebrow quiet">QUANTITY</div>
+          {/* the prototype's own label: a per-unit quantity says what one unit
+              is, so adjusting it is never a guess about what is being counted */}
+          <div className="eyebrow quiet" data-testid={`qty-label-${line.line_no}`}>
+            QUANTITY{line.snap_estimating_factor && line.snap_estimating_factor !== "Fixed Estimate"
+              ? ` · ${String(line.snap_estimating_factor).toUpperCase()}` : ""}
+          </div>
           <div className="qtystep">
             <button
               className="secondary"
@@ -881,16 +886,48 @@ function SettingsModal({ revision, onClose, editable, onProceed }: any) {
   );
 }
 
-/** A custom line for this estimate only — the prototype's inline form, with
- * the 13 GSIM fields it needs. Blanks stay blank. */
+/** A custom line for this estimate only — the prototype's inline form.
+ *
+ * The estimating factor is a MODE, not a label (QA 2026-08-28, F1). A custom
+ * line is either a Fixed Estimate — the hours are the whole item — or Per unit,
+ * where the hours are per unit of a named thing and the quantity is how many
+ * units. Either way there is ONE hours number; the prototype stores it at every
+ * complexity level, and so does this (the level buttons on a custom line all
+ * show the same figure, which is the honest rendering of "this line has no
+ * complexity tiers of its own").
+ *
+ * Roles and known units come from /api/reference/vocabulary — the database's
+ * own lists — because a list typed into this component is how the form came to
+ * offer a role the database does not have. A unit not yet in the list is
+ * allowed: publication grows the vocabulary (product owner decision 1).
+ */
 function CustomLineForm({ onClose, onAdd }: any) {
   const [form, setForm] = useState<any>({
     template_name: "", platform: "", group: "Custom", description: "", assumptions: "",
-    estimating_factor: "Fixed Estimate", role: "Consultant", level_1_hours: 0, level_2_hours: 0, level_3_hours: 0,
-    quantity: 1,
+    factor_mode: "fixed", unit_label: "", hours: 0, quantity: 1, role: "Consultant",
   });
   const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
+  const [vocab] = useLoad<any>(() => api.get("/api/reference/vocabulary"), []);
   const set = (k: string, v: any) => setForm({ ...form, [k]: v });
+  const perUnit = form.factor_mode === "per_unit";
+  const total = (Number(form.hours) || 0) * (Number(form.quantity) || 1);
+  const ready = form.template_name.trim() && form.platform && Number(form.hours) > 0
+    && (!perUnit || form.unit_label.trim());
+
+  const submit = () => {
+    const hours = Number(form.hours) || 0;
+    onAdd({
+      template_name: form.template_name, platform: form.platform, group: form.group,
+      description: form.description, assumptions: form.assumptions,
+      // the factor the line carries: the unit's name, or the fixed marker —
+      // exactly what the source workbook itself does
+      estimating_factor: perUnit ? form.unit_label.trim() : "Fixed Estimate",
+      role: form.role, quantity: form.quantity,
+      level_1_hours: hours, level_2_hours: hours, level_3_hours: hours,
+    });
+    onClose();
+  };
+
   return (
     <div className="custom-form" data-testid="custom-line-form">
       <div className="eyebrow quiet">CUSTOM SCOPE ITEM · THIS ESTIMATE</div>
@@ -903,31 +940,51 @@ function CustomLineForm({ onClose, onAdd }: any) {
           <option value="">Platform…</option>
           {platforms?.platforms.map((p: any) => <option key={p.platform_name}>{p.platform_name}</option>)}
         </select>
-        <select value={form.role} onChange={(e) => set("role", e.target.value)}>
-          {["Consultant", "Developer", "Solution Architect", "Data Architect", "Data Migration Consultant",
-            "Change Management Consultant"].map((r) => <option key={r}>{r}</option>)}
+        <select data-testid="cf-role" value={form.role} onChange={(e) => set("role", e.target.value)}>
+          {(vocab?.roles ?? ["Consultant"]).map((r: string) => <option key={r}>{r}</option>)}
         </select>
       </div>
       <textarea rows={2} placeholder="Description" data-testid="cf-description" value={form.description}
                 onChange={(e) => set("description", e.target.value)} />
       <input placeholder="Assumptions (optional)" value={form.assumptions}
              onChange={(e) => set("assumptions", e.target.value)} />
-      <div className="two">
-        <input placeholder="Estimating Factor" value={form.estimating_factor}
-               onChange={(e) => set("estimating_factor", e.target.value)} />
-        <input type="number" min={0.01} step="any" inputMode="decimal" placeholder="Quantity" value={form.quantity}
-               onChange={(e) => set("quantity", Number(e.target.value))} />
+
+      <div className="eyebrow quiet">ESTIMATING FACTOR</div>
+      <div className="factor-row">
+        <div className="segmented" role="tablist">
+          <button type="button" className={perUnit ? "" : "active"} data-testid="cf-fixed"
+                  onClick={() => set("factor_mode", "fixed")}>Fixed Estimate</button>
+          <button type="button" className={perUnit ? "active" : ""} data-testid="cf-per-unit"
+                  onClick={() => set("factor_mode", "per_unit")}>Per unit</button>
+        </div>
+        {perUnit && (
+          <>
+            <input placeholder="Unit (e.g. Record Types)" data-testid="cf-unit" list="known-units"
+                   value={form.unit_label} onChange={(e) => set("unit_label", e.target.value)} />
+            <datalist id="known-units">
+              {(vocab?.units ?? []).map((u: string) => <option key={u} value={u} />)}
+            </datalist>
+          </>
+        )}
       </div>
-      <div className="eyebrow quiet">HOURS · LOW / MODERATE / HIGH</div>
-      <div className="three">
-        <input type="number" min={0} step="any" inputMode="decimal" data-testid="cf-h1" value={form.level_1_hours} onChange={(e) => set("level_1_hours", Number(e.target.value))} />
-        <input type="number" min={0} step="any" inputMode="decimal" data-testid="cf-h2" value={form.level_2_hours} onChange={(e) => set("level_2_hours", Number(e.target.value))} />
-        <input type="number" min={0} step="any" inputMode="decimal" data-testid="cf-h3" value={form.level_3_hours} onChange={(e) => set("level_3_hours", Number(e.target.value))} />
+      <div className="two arith-row">
+        <div>
+          <div className="eyebrow quiet">QUANTITY</div>
+          <input type="number" min={0.01} step="any" inputMode="decimal" data-testid="cf-qty"
+                 value={form.quantity} onChange={(e) => set("quantity", Number(e.target.value))} />
+        </div>
+        <div>
+          <div className="eyebrow quiet">{perUnit ? "HOURS PER UNIT" : "HOURS"}</div>
+          <div className="hours-with-total">
+            <input type="number" min={0} step="any" inputMode="decimal" data-testid="cf-hours"
+                   value={form.hours} onChange={(e) => set("hours", Number(e.target.value))} />
+            <span className="arith" data-testid="cf-total">= {Number.isFinite(total) ? total : 0} h</span>
+          </div>
+        </div>
       </div>
+
       <div className="form-foot">
-        <button className="primary compact" data-testid="cf-add"
-                disabled={!form.template_name.trim() || !form.platform}
-                onClick={() => { onAdd(form); onClose(); }}>
+        <button className="primary compact" data-testid="cf-add" disabled={!ready} onClick={submit}>
           Add to estimate
         </button>
         <button className="linklike" onClick={onClose}>Cancel</button>

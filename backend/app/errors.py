@@ -41,6 +41,21 @@ CONSTRAINT_RULES = {
         "EMAIL_NOT_ZENNIFY", 403,
         "This workspace is restricted to Zennify accounts.",
     ),
+    # named FK rules: a violated reference is described as what it means, not
+    # as a generic failure about some other operation
+    "scope_item_estimating_factor_fkey": (
+        "UNKNOWN_ESTIMATING_FACTOR", 422,
+        "This estimating factor is not in the governed vocabulary. Publication adds new units automatically; "
+        "if you see this, the publication path skipped that step.",
+    ),
+    "scope_item_role_name_fkey": (
+        "UNKNOWN_ROLE", 422,
+        "This role is not one of the governed GSIM roles.",
+    ),
+    "scope_item_candidate_role_name_fkey": (
+        "UNKNOWN_ROLE", 422,
+        "This role is not one of the governed GSIM roles.",
+    ),
 }
 
 # (pattern in the raised message, error code, HTTP status); the raised message
@@ -69,13 +84,17 @@ def translate_db_error(exc: psycopg.Error) -> HTTPException:
         if re.search(pattern, message):
             return HTTPException(status_code=status, detail={"code": code, "rule": message})
 
-    # the last line of defence for a removal: every path that deletes a row
-    # checks what points at it first, so reaching here means something was
-    # written between that check and the delete. It is still "in use", not a fault.
+    # An unmapped foreign-key violation can be either direction: a delete met a
+    # row that still points here, or an insert named a row that does not exist.
+    # The old text assumed the first and told a person publishing a candidate
+    # that something "cannot be removed" (QA 2026-08-28, F2) — the fallback now
+    # states the fact without guessing the operation. Named constraints above
+    # say the precise rule.
     if isinstance(exc, psycopg.errors.ForeignKeyViolation):
         return HTTPException(status_code=409, detail={
-            "code": "STILL_REFERENCED",
-            "rule": "Something still points at this row, so it cannot be removed. Reload and look again."})
+            "code": "REFERENCE_VIOLATION",
+            "rule": "This change refers to a row that does not exist, or something still depends on this row. "
+                    "Reload and look again."})
 
     if isinstance(exc, psycopg.errors.InsufficientPrivilege):
         return HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Not permitted."})

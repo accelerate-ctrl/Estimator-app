@@ -275,7 +275,9 @@ def _commit_rows(db, user, rev, job, rows) -> list:
                 """,
                 {"rev": rev["revision_id"], "line_no": _next_line_no(db, rev["revision_id"]),
                  "platform": r["raw_platform"], "name": clean, "assumptions": r["raw_assumptions"],
-                 "factor": r["raw_factor"] or "Fixed Estimate", "role": r["raw_role"] or "Consultant",
+                 # a blank worksheet factor stays blank — the register never
+                 # invents a value for a blank source field (QA 2026-08-28, F6)
+                 "factor": r["raw_factor"] or None, "role": r["raw_role"] or "Consultant",
                  "h": base_hours, "tier": level, "qty": qty, "story": r["raw_story"]},
             ).fetchone()
         created.append(line["line_id"])
