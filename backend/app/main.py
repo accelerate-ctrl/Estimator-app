@@ -92,10 +92,13 @@ def create_app() -> FastAPI:
         WELCOME = FRONTEND_DIST / "welcome.html"
 
         def _welcome() -> FileResponse:
-            # cacheable, because it is the same for everyone and holds nothing
-            # about anybody; short, because it is the first thing a release
-            # changes
-            return FileResponse(WELCOME, headers={"Cache-Control": "public, max-age=300"})
+            # REVALIDATED, NEVER SERVED STALE. This address used to serve the
+            # application shell, so a browser that visited before the split can
+            # be holding that in its cache — and a front door showing the last
+            # release is a front door that lies about which release is running.
+            # no-cache still allows the ETag round trip, so the page is cheap;
+            # it just may never be answered from cache without asking.
+            return FileResponse(WELCOME, headers={"Cache-Control": "no-cache"})
 
         def _shell() -> FileResponse:
             # THE BACK ARROW AFTER SIGN-OUT. no-store keeps the shell out of the

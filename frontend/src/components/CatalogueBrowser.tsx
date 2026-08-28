@@ -47,24 +47,51 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
   const MAX = 500;   // the API's own ceiling; never ask for more than it will serve
   const [shown, setShown] = useState(PAGE);
 
+  /* THE REQUEST CARRIES THE RAIL YOU ARE ON, AND NOTHING FROM A RAIL YOU ARE NOT.
+   *
+   * The API filters by one rail at a time and refuses any combination with 422
+   * ONE_RAIL_AT_A_TIME — the rails are different questions, and an item set that
+   * answered two of them at once would answer neither. This used to build the
+   * query from every piece of state at once, so picking a Platform and then
+   * switching to Capability sent both, and every request after that was refused.
+   * With the error swallowed (see below) the previous rail's cards simply stayed
+   * on screen — which is exactly what "the capability filter does nothing" looked
+   * like from the outside.
+   *
+   * Reading the rail here, rather than trusting the state to have been cleared,
+   * is deliberate: it is one place, it sits next to the rule it enforces, and it
+   * cannot be defeated by a later change somewhere else. Clearing on switch is
+   * still done below — that is about a rail not showing a stale selection — but
+   * the request no longer depends on it having happened. */
   const params = new URLSearchParams();
-  params.set("rail", rail);
-  if (platform) params.set("platform", platform);
-  if (group) params.set("group", group);
-  if (l2) params.set("l2", l2);
-  else if (l1) params.set("l1", l1);
-  if (offering) params.set("offering", offering);
-  if (service) params.set("delivery_service", "true");
+  if (rail === "platform") {
+    if (platform) params.set("platform", platform);
+    if (group) params.set("group", group);
+  } else if (rail === "capability") {
+    if (service) params.set("delivery_service", "true");
+    else if (l2) params.set("l2", l2);
+    else if (l1) params.set("l1", l1);
+  } else if (rail === "offering") {
+    if (offering) params.set("offering", offering);
+  }
   if (q) params.set("q", q);
   params.set("limit", String(shown));
 
-  const [result] = useLoad<any>(
+  const [result, , loadError] = useLoad<any>(
     () => (rail === "salesplay" ? Promise.resolve(null) : api.get(`/api/scope-items?${params.toString()}`)),
     [rail, platform, group, l1, l2, offering, service, q, shown],
   );
 
   /* changing what is being asked for starts the page count again */
   const reset = <T,>(setter: (v: T) => void) => (v: T) => { setShown(PAGE); setter(v); };
+
+  /* Picking in one rail puts down whatever was picked in another. Without this
+   * the rail you left keeps its selection lit, which reads as two filters in
+   * force at once — and it is what fed the two-rail request above. */
+  const clearSelections = () => {
+    setPlatform(null); setGroup(null); setL1(null); setL2(null); setOffering(null); setService(false);
+  };
+  const pick = (apply: () => void) => { setShown(PAGE); clearSelections(); apply(); };
 
   const railNote =
     rail === "platform"
@@ -87,7 +114,7 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
               key={r}
               className={rail === r ? "active" : ""}
               disabled={r === "salesplay"}
-              onClick={() => reset(setRail)(r)}
+              onClick={() => pick(() => setRail(r))}
               data-testid={`rail-${r}`}
             >
               {r === "salesplay" ? "Sales Play" : r[0].toUpperCase() + r.slice(1)}
@@ -95,16 +122,17 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
           ))}
         </div>
         {rail === "platform" && (
-          <PlatformRail platform={platform} group={group} onPick={(p, g) => (reset(setPlatform)(p), reset(setGroup)(g))} />
+          <PlatformRail platform={platform} group={group}
+                        onPick={(p, g) => pick(() => { setPlatform(p); setGroup(g); })} />
         )}
         {rail === "capability" && (
           <CapabilityRail
             l1={l1} l2={l2} service={service}
-            onPick={(a, b) => (reset(setService)(false), reset(setL1)(a), reset(setL2)(b))}
-            onPickService={(on: boolean) => (reset(setL1)(null), reset(setL2)(null), reset(setService)(on))}
+            onPick={(a, b) => pick(() => { setL1(a); setL2(b); })}
+            onPickService={(on: boolean) => pick(() => setService(on))}
           />
         )}
-        {rail === "offering" && <OfferingRail offering={offering} onPick={reset(setOffering)} />}
+        {rail === "offering" && <OfferingRail offering={offering} onPick={(o) => pick(() => setOffering(o))} />}
         {rail === "salesplay" && (
           <div className="reserved-note" data-testid="salesplay-reserved">
             <span className="pill quiet">RESERVED</span>
@@ -126,23 +154,36 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
         </div>
         {rail !== "salesplay" && (
           <>
+            {/* A FAILED REQUEST MUST NOT LOOK LIKE AN EMPTY RESULT.
+                useLoad keeps the last good data when a request fails, which is
+                right for a flicker and wrong for a refusal: the previous rail's
+                cards stayed on screen and the filter appeared to do nothing. The
+                one it hid was ONE_RAIL_AT_A_TIME, which is now impossible to
+                send — so if this ever renders again it is a new fault, and it
+                will say so instead of lying quietly. */}
+            {loadError && (
+              <div className="error-notice" data-testid="catalogue-error">
+                {loadError.message}
+                {loadError.code ? <span className="muted small"> ({loadError.code})</span> : null}
+              </div>
+            )}
             <div className="countline">
-              <b data-testid="distinct-count">{result?.total ?? "…"}</b>{" "}
+              <b data-testid="distinct-count">{loadError ? "—" : result?.total ?? "…"}</b>{" "}
               <span className="muted">distinct Scope Items</span>
             </div>
-            {result && result.total > result.items.length && (
+            {!loadError && result && result.total > result.items.length && (
               <button className="secondary showmore" data-testid="show-more"
                       onClick={() => setShown(Math.min(MAX, shown + PAGE))}>
                 Show {Math.min(PAGE, result.total - result.items.length)} more · {result.items.length} of{" "}
                 {result.total} shown
               </button>
             )}
-            {result?.items.length === 0 && (
+            {!loadError && result?.items.length === 0 && (
               <div className="empty">
                 Nothing matches this filter. Only approved linkage reaches the Capability and Offering rails.
               </div>
             )}
-            {result?.items.map((item: any) => {
+            {!loadError && result?.items.map((item: any) => {
               const pill = LINKAGE_PILL[item.linkage_status as string];
               const traceOpen = openTrace === item.si_id;
               return (

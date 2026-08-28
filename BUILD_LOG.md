@@ -1572,6 +1572,100 @@ file changed.
 
 ---
 
+## The rails were never a data problem (2026-08-28, v1.6.3)
+
+v1.6.1 diagnosed the empty Capability and Offering rails as a database problem —
+either the Group bridges were not APPROVED, or a catalogue release had moved out
+from under them — and shipped `infra/scripts/railcheck.sh` to tell those apart
+before changing anything. **That diagnosis was wrong, and the script is what
+proved it.** On the deployment:
+
+```
+A current release                      | v7.1 (release_id 1)
+C platform_l3_link by status+release   | APPROVED rel1=61
+D group_l4_link by status+release      | APPROVED rel1=191
+E feature_link by status+release       | APPROVED rel1=637
+F items the CAPABILITY rail can return | 360
+G items the OFFERING rail can return   | 360
+H items the PLATFORM rail returns      | 387
+```
+
+Every bridge approved, on the current release, and both rails able to return 360
+items. The database was doing exactly what it should. The fault was in the
+request the interface was sending, and it took two defects together to hide it.
+
+### One: the request carried a rail you were no longer on
+
+`CatalogueBrowser` built its query from every piece of filter state at once.
+Switching rails changed `rail` and nothing else, so a Platform picked first was
+still in the query when a Capability was picked second — and the API refuses that
+combination outright:
+
+```
+GET /api/scope-items?platform=Data+Cloud&l1=P4C1.4
+→ 422 {"code": "ONE_RAIL_AT_A_TIME"}
+```
+
+Reproduced against a running service before a line was changed, which is the only
+reason this entry can say what the fault was rather than what it might have been.
+Platform is the rail the catalogue opens on, so picking a Platform first is the
+ordinary way to use it — the defect was on the common path, not an edge.
+
+The query is now built from the rail you are on and nothing else, in one place,
+next to the rule it enforces. Picking in any rail also puts down the others'
+selections, so a rail you left cannot sit there highlighted — but the request no
+longer depends on that having happened.
+
+### Two: the refusal was invisible
+
+`useLoad` keeps the last good data when a request fails — right for a flicker,
+wrong for a refusal — and `CatalogueBrowser` destructured only `[result]`,
+discarding the error. So the 422 left the previous rail's cards on screen with no
+message. From the outside that is not "the filter failed", it is "the filter does
+nothing", which is exactly how it was reported. The catalogue now renders the
+error, blanks the count, and shows no cards rather than stale ones.
+
+The pairing is the lesson: a defect that silently substitutes a plausible answer
+costs far more than one that fails loudly. The first defect is now impossible to
+send; the second means that if it ever happens again, it says so.
+
+**AC-027** walks the reported sequence — Platform, pick, switch to Capability,
+pick, back to Platform — and asserts each rail answers with its own count and no
+error, which the old code could not have passed.
+
+### Also in this release
+
+- The front door is served `Cache-Control: no-cache` instead of `max-age=300`.
+  That address served the application shell before v1.6.0, so a browser that
+  visited earlier can be holding it; a front door that shows the last release is
+  a front door that lies about which release is running.
+- Sign-out uses `location.replace` rather than `assign`, so the workspace is not
+  left one Back press behind the welcome page. The shell's `no-store` and the
+  `pageshow` reload already stop an older entry rendering it; this removes the
+  invitation as well.
+
+### Still unexplained: where sign-out lands
+
+`curl` on the deployment settles what IAP does with its own path:
+
+```
+GET /_gcp_iap/clear_login_cookie
+→ 302 https://estimator-dev.136-68-146-177.nip.io/?__gcp_iap_oauth_prompt=1
+```
+
+IAP owns the path and redirects to the site root, and the root is routed to the
+backend IAP is not attached to, so that redirect should land on the welcome page.
+It reportedly does not. The two changes above remove the likeliest causes — a
+cached shell at `/`, and history left pointing into the workspace — but neither
+is confirmed to be the cause, and this entry does not claim they are. What is
+still needed is the address the browser settles on after a real sign-out.
+
+**Gate:** `make db-gate` passes on a fresh database; 186 contract tests; 29
+acceptance tests on a fresh seed. No database, schema, migration or seed file
+changed.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:

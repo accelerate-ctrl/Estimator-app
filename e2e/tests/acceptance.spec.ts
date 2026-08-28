@@ -203,6 +203,48 @@ test("AC-022: delivery and service activities are named in the capability rail, 
   await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(0);
 });
 
+test("AC-027: switching rails filters by the rail you are on, not by the one you left", async ({ page }) => {
+  // The reported defect, walked exactly as it happened: Platform is the rail the
+  // catalogue opens on, so a Platform gets picked first; switching to Capability
+  // then sent platform= AND l1=, which the API refuses with ONE_RAIL_AT_A_TIME,
+  // and the swallowed 422 left the Platform cards on screen. From the outside
+  // that is "the capability filter does nothing" — the request never changed.
+  await page.goto("catalogue");
+  await expect(page.getByTestId("distinct-count")).toHaveText("387");
+
+  // 1. pick a Platform, and hold on to what that rail answers
+  await page.getByTestId("rail-platform").click();
+  await page.getByTestId("platform-Data Cloud").click();
+  await expect(page.getByTestId("distinct-count")).not.toHaveText("387");
+  const platformCount = await page.getByTestId("distinct-count").textContent();
+
+  // 2. switch to Capability with that Platform still picked, and filter
+  await page.getByTestId("rail-capability").click();
+  const l1 = page.locator('[data-testid^="l1-"]').first();
+  await expect(l1).toBeVisible();
+  const l1Count = (await l1.locator(".count").textContent())?.trim();
+  await l1.click();
+
+  // the count is the capability's own, not the platform's and not a stale number
+  await expect(page.getByTestId("catalogue-error")).toHaveCount(0);
+  await expect(page.getByTestId("distinct-count")).toHaveText(l1Count!);
+  expect(l1Count).not.toBe(platformCount);
+
+  // 3. and going back to Platform does not carry the capability with it
+  await page.getByTestId("rail-platform").click();
+  await expect(page.getByTestId("catalogue-error")).toHaveCount(0);
+  await expect(page.getByTestId("distinct-count")).toHaveText("387");   // selection put down on the way out
+
+  // 4. the Offering rail answers on its own terms too
+  await page.getByTestId("rail-offering").click();
+  const off = page.locator('[data-testid^="offering-"]').first();
+  await expect(off).toBeVisible();
+  const offCount = (await off.locator(".count").textContent())?.trim();
+  await off.click();
+  await expect(page.getByTestId("catalogue-error")).toHaveCount(0);
+  await expect(page.getByTestId("distinct-count")).toHaveText(offCount!);
+});
+
 test("AC-003: the trace reached through the Offering rail equals the Capability rail's", async ({ page }) => {
   const read = async () => {
     // the panel loads its three sections progressively; wait for both

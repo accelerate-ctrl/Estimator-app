@@ -132,7 +132,12 @@ const IAP_SIGN_OUT = "/_gcp_iap/clear_login_cookie";
 
 export function signOut() {
   setDevUser(null);                       // locally, sign-out means the same thing
-  window.location.assign(IAP_SIGN_OUT);
+  // replace, not assign: the workspace must not be left sitting one Back press
+  // behind the front door. It is not the whole answer — the shell is served
+  // no-store and reloads out of the back/forward cache (main.tsx), so an older
+  // entry cannot render it either — but leaving the address in history at all
+  // is an invitation this does not need to extend.
+  window.location.replace(IAP_SIGN_OUT);
 }
 
 export default function App() {
