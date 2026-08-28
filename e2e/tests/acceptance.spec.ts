@@ -280,7 +280,9 @@ test("AC-006 setup: an estimate calculates 48 hours from the snapshot", async ({
   await page.getByTestId("new-estimate-client").fill("Acceptance client");
   await page.getByTestId("new-estimate").click();
   await expect(page.getByTestId("revision-heading")).toContainText("Revision 1");
-  estimateUrl = page.url();
+  // the workspace opens with nothing behind it: no estimate, no revision, no
+  // address to come back to — that arrives with the first Save
+  await expect(page).toHaveURL(/\/estimates\/new/);
 
   await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
   await page.getByLabel("Quantity for SI-DC-037").fill("3");
@@ -290,6 +292,9 @@ test("AC-006 setup: an estimate calculates 48 hours from the snapshot", async ({
   await expect(page.getByTestId("saved-hint")).toContainText("1 unsaved change");
   await page.getByTestId("save-estimate").click();
   await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  // and now it has one, which is the address every later test reopens
+  await expect(page).not.toHaveURL(/\/estimates\/new/);
+  estimateUrl = page.url();
   await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
   await page.getByTestId("calculate").click();
   await page.getByTestId("settings-proceed").click(); // the five deal settings, then the estimate
@@ -591,47 +596,56 @@ test("AC-016: an estimate can be saved and exported from the scope it is built o
   await context.close();
 });
 
-test("AC-025: no estimate is written until someone has named one", async ({ browser }) => {
-  // The home screen used to default the name — "Untitled estimate", or
-  // "Imported estimate" on the SDW path — so a click wrote a row to the database
-  // before an estimate existed in anybody's head. The list filled with estimates
-  // nobody had made. The workspace has always held the opposite rule (nothing
-  // reaches the database until Save); this is that rule one screen earlier.
+test("AC-025: New estimate opens a workspace and writes nothing until Save", async ({ browser }) => {
+  // The rule in the product owner's words: users should be able to click create
+  // estimates, build them, and save — that is when they get stored. Two earlier
+  // versions got this wrong in opposite directions: the first wrote the row on
+  // the click, and the second stopped that by disabling the button until a name
+  // was typed, which fixed the symptom by removing the feature.
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
   await page.goto("");
   await enter(page);
-  // count only once the list has actually rendered: a count taken mid-fetch
-  // would make the comparison below meaningless
-  await expect(page.getByTestId("est-list").or(page.locator(".home .empty"))).toBeVisible();
-  const before = await page.locator(".est-row").count();
 
-  // with no name, neither button will start anything, and the screen says why
-  await expect(page.getByTestId("new-estimate")).toBeDisabled();
-  await expect(page.getByTestId("import-sdw")).toBeDisabled();
-  await expect(page.getByTestId("needs-name")).toBeVisible();
+  // 1. both buttons are live with nothing typed. This is the regression that
+  //    made the application unusable, so it is asserted first.
+  await expect(page.getByTestId("new-estimate")).toBeEnabled();
+  await expect(page.getByTestId("import-sdw")).toBeEnabled();
 
-  // whitespace is not a name
-  await page.getByTestId("new-estimate-name").fill("   ");
-  await expect(page.getByTestId("new-estimate")).toBeDisabled();
-
-  // and nothing was written while all that was going on
-  await page.reload();
-  await expect(page.locator(".est-row")).toHaveCount(before);
-
-  // a name opens the door, and the trimmed name is what is stored
-  await page.getByTestId("new-estimate-name").fill("  Named on purpose  ");
-  await expect(page.getByTestId("needs-name")).toHaveCount(0);
+  // 2. clicking opens a workspace that has nothing behind it
+  await page.getByTestId("new-estimate-name").fill("Built before saved");
   await page.getByTestId("new-estimate").click();
-  await expect(page).toHaveURL(/\/estimates\//);
-  // the trimmed name is what was stored — asserted on the workspace it opened,
-  // which is the only place a brand-new estimate shows at all
-  await expect(page.getByTestId("estimate-name")).toHaveValue("Named on purpose");
+  await expect(page).toHaveURL(/\/estimates\/new/);
+  await expect(page.getByTestId("estimate-name")).toHaveValue("Built before saved");
+  await expect(page.getByTestId("revision-heading")).toContainText("Revision 1");
 
-  // This test stops here, deliberately. Whether the estimate then reaches My
-  // estimates is a different rule with a different answer — it needs a saved
-  // line — and AC-026 is where that is asserted. Checking the list from here
-  // would have this test failing for something it never claimed.
+  // 3. build in it, and it is still nowhere but on this screen
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByTestId("add-SI-DC-037").click();
+  await expect(page.getByTestId("saved-hint")).toContainText("unsaved");
+  await expect(page).toHaveURL(/\/estimates\/new/);
+
+  // 4. Save is the moment it is stored, and the address stops saying "new"
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  await expect(page).not.toHaveURL(/\/estimates\/new/);
+  await page.goto("");
+  await expect(page.getByTestId("estimate-Built before saved").first()).toBeVisible();
+  await context.close();
+});
+
+test("AC-025b: walking out of an unsaved workspace leaves nothing behind", async ({ browser }) => {
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("Opened then abandoned");
+  await page.getByTestId("new-estimate").click();
+  await expect(page).toHaveURL(/\/estimates\/new/);
+  await page.getByTestId("back").click();
+  await expect(page).toHaveURL(/\/app\/?$/);
+  await page.reload();
+  await expect(page.getByTestId("estimate-Opened then abandoned")).toHaveCount(0);
   await context.close();
 });
 
@@ -645,17 +659,18 @@ test("AC-026: My estimates holds estimates that have lines and were saved, and n
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
 
-  // 1. an estimate opened and left with nothing in it is not on the list...
+  // 1. an estimate the API created directly, with no lines on it, is not listed.
+  //    The interface no longer makes these — a new workspace writes nothing
+  //    until Save (AC-025) — but the rule is the list's, not the interface's,
+  //    and it has to hold for a row that arrives any other way.
+  const orphan = await (await context.request.post("/api/estimates", {
+    data: { estimate_name: "Row with no lines" },
+  })).json();
   await page.goto("");
   await enter(page);
-  await page.getByTestId("new-estimate-name").fill("Opened and abandoned");
-  await page.getByTestId("new-estimate").click();
-  await expect(page).toHaveURL(/\/estimates\//);
-  await page.getByTestId("back").click();               // ...and walking out takes it back
-  await expect(page).toHaveURL(/\/app\/?$/);
-  await expect(page.getByTestId("estimate-Opened and abandoned")).toHaveCount(0);
-  await page.reload();                                  // gone from the database, not just the screen
-  await expect(page.getByTestId("estimate-Opened and abandoned")).toHaveCount(0);
+  await expect(page.getByTestId("estimate-Row with no lines")).toHaveCount(0);
+  // hidden, not destroyed: whoever holds its id can still reach it
+  expect((await context.request.get(`/api/estimates/${orphan.estimate_id}`)).status()).toBe(200);
 
   // 2. an estimate with scope on it, saved, is on the list
   await page.getByTestId("new-estimate-name").fill("Has real scope");
@@ -775,6 +790,11 @@ test("AC-014: a Scope Item added to the library carries its designation and its 
   await enter(page);
   await page.getByTestId("new-estimate-name").fill("Library addition");
   await page.getByTestId("new-estimate").click();
+  // a proposal to the shared library records the estimate it came from, so the
+  // control waits for there to be one — an unsaved workspace is not an estimate
+  await expect(page.getByTestId("open-library")).toBeDisabled();
+  await page.getByTestId("save-estimate").click();
+  await expect(page).not.toHaveURL(/\/estimates\/new/);
   await page.getByTestId("open-library").click();
 
   await page.getByTestId("gf-name").fill("Household Reconciliation Ruleset");

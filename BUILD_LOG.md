@@ -1666,6 +1666,82 @@ changed.
 
 ---
 
+## New estimate opens a workspace, and nothing is stored until Save (2026-08-28, v1.7.0)
+
+The product owner, plainly: *"the create new estimate should be clickable. What
+would be the essence of creating the app if users cannot create estimates? …
+Users should be able to click create estimates, create their estimates and save
+that is when the estimates get stored."*
+
+### What went wrong, and it was mine
+
+v1.6.1 stopped the home screen writing estimates nobody had built by **disabling
+the button until a name was typed**. That is not what was asked for. Nobody asked
+for a name gate; it fixed a symptom by removing the feature, and on the
+deployment it read as "it is impossible to create new estimates". The gate is
+gone. Both buttons are live with nothing typed, and AC-025 asserts that first,
+because it is the regression that made the application unusable.
+
+### The rule, implemented where it belongs
+
+`/estimates/new` is a workspace with nothing behind it — no estimate row, no
+revision, nothing on anyone's list. You build in it and press Save, and that is
+the moment it is stored. The estimate and revision are synthesised locally, so
+the catalogue, the lines panel, the working set and the summary read the same
+shapes they always did and do not have to know.
+
+Everything that talks to the server about a revision goes through one function,
+`materialise()`, which creates the estimate the first time it is needed and is a
+no-op afterwards. Callers ask without knowing which kind of workspace they are
+in:
+
+| Control | Behaviour on an unsaved workspace |
+|---|---|
+| **Save** | materialises, writes the lines, and the address stops saying `new` |
+| **Import SDW** | materialises first — choosing a worksheet is a commitment, and the file has to land in a revision that exists |
+| **Proceed / Calculate** | saves first (as it always did), then calculates against the revision the save returned, not the synthetic one |
+| **Export** | disabled until saved: it reads what is stored |
+| **Add to library** | disabled until saved: a proposal records the estimate it came from |
+| **← My estimates** | writes nothing and leaves nothing behind |
+
+A name is asked for at `materialise()` and nowhere else — the moment a row is
+actually written, not the moment someone wanted to start. Pressing Save with no
+name says so and focuses the field; it does not take the button away.
+
+### Earlier releases this supersedes
+
+- **v1.6.1's name gate** — removed entirely. It was an invented requirement.
+- **v1.6.2's reclaim-on-leave** — kept, and now the narrower case it always
+  should have been: an unsaved workspace has nothing to reclaim, so it only fires
+  on an estimate that was saved and then left empty.
+- **v1.6.2's list rule** — kept unchanged. It is now belt to the braces rather
+  than the only defence: the interface no longer makes empty rows at all, but the
+  rule still holds for a row that arrives another way, which AC-026 asserts by
+  creating one through the API.
+
+**Gate:** `make db-gate` passes on a fresh database; 186 contract tests; 30
+acceptance tests on a fresh seed (AC-025 rewritten, AC-025b added, AC-006 setup
+and AC-014 updated for the unsaved workspace). No database, schema, migration or
+seed file changed.
+
+### Still open: sign-out, and the account chooser that never appears
+
+Both reported again, and they are one fault, not two. Signing out shows a Google
+page rather than the welcome page; signing in goes straight into the application
+without Google asking which address to use. Both are what a **proxy session that
+was never cleared** looks like: nothing to re-authenticate means no chooser, and
+a live session means the redirect after clearing lands somewhere else.
+
+`/_gcp_iap/clear_login_cookie` answers `302 → /?__gcp_iap_oauth_prompt=1`, and
+`/` is routed to the backend IAP is not attached to, so that redirect should land
+on the welcome page. It does not. The one test not yet run is whether the URL
+map's exact `/` rule still matches when that query string is present — if it does
+not, the request reaches IAP and IAP shows exactly the Google page being
+described. That is one `curl` and it has been asked for; nothing is being changed
+on a guess until it comes back.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 177-test contract suite, the 23-test acceptance suite and the 22 measured interaction budgets:

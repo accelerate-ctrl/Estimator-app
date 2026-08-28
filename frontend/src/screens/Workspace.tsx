@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { api } from "../api";
+import { ApiError, api } from "../api";
 import { canUseLibrary, type Me } from "../App";
 import AddToLibrary from "../components/AddToLibrary";
 import CatalogueBrowser from "../components/CatalogueBrowser";
@@ -21,17 +21,53 @@ export default function Workspace({ me }: { me: Me }) {
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [warnings, setWarnings] = useState<any[] | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
-  const headerRef = useRef<{ flush: () => Promise<void>; reset: () => void } | null>(null);
+  const headerRef = useRef<{
+    flush: () => Promise<void>;
+    reset: () => void;
+    read: () => { name: string; client: string };
+    focusName: () => void;
+  } | null>(null);
 
-  const [estimate, reloadEstimate] = useLoad<any>(() => api.get(`/api/estimates/${estimateId}`), [estimateId]);
-  const latest = useMemo(
-    () => estimate?.revisions?.filter((r: any) => r.status !== "SUPERSEDED").at(-1) ?? estimate?.revisions?.at(-1),
-    [estimate],
+  /* THE UNSAVED ESTIMATE.
+   *
+   * /estimates/new is a workspace with nothing behind it. No estimate row, no
+   * revision, nothing on anyone's list — you build in it, press Save, and that
+   * is the moment it is stored. Until then this screen is the only place it
+   * exists, which is what "draft" has to mean for the word to be worth anything.
+   *
+   * The estimate and revision are synthesised locally so the rest of this screen
+   * does not have to know: the catalogue, the lines panel, the working set and
+   * the summary all read the same shapes they always did. What does have to know
+   * is anything that talks to the server about a revision — Save, Import, Export
+   * and Calculate — and each of those calls materialise() first, which is the
+   * one place the estimate comes into existence.
+   */
+  const isNew = estimateId === "new";
+  const [madeId, setMadeId] = useState<string | null>(null);   // set once materialise() has run
+
+  const [loaded, reloadEstimate] = useLoad<any>(
+    () => (isNew && !madeId ? Promise.resolve(null) : api.get(`/api/estimates/${madeId ?? estimateId}`)),
+    [estimateId, madeId],
   );
-  const [revision, reloadRevision] = useLoad<any>(
+  const estimate = loaded ?? (isNew ? {
+    estimate_id: null,
+    estimate_name: search.get("name") ?? "",
+    client_name: search.get("client") ?? "",
+    status: "DRAFT",
+    revisions: [],
+    unsaved: true,
+  } : null);
+  const latest = useMemo(
+    () => loaded?.revisions?.filter((r: any) => r.status !== "SUPERSEDED").at(-1) ?? loaded?.revisions?.at(-1),
+    [loaded],
+  );
+  const [loadedRevision, reloadRevision] = useLoad<any>(
     () => (latest ? api.get(`/api/revisions/${latest.revision_id}`) : Promise.resolve(null)),
     [latest?.revision_id],
   );
+  const revision = loadedRevision ?? (isNew && !madeId ? {
+    revision_id: null, revision_no: 1, status: "DRAFT", lines: [], latest_run: null, unsaved: true,
+  } : null);
 
   /* Nothing you type here reaches the database until you press Save.
    *
@@ -92,21 +128,56 @@ export default function Workspace({ me }: { me: Me }) {
     headerRef.current?.reset();      // the name and client are in the set too
   };
 
+  /** THE ONE PLACE AN ESTIMATE COMES INTO EXISTENCE.
+   *
+   * Returns the revision every server call needs, creating the estimate first if
+   * this workspace has never been saved. On an estimate that already exists it
+   * is a no-op that hands back what is already there, so every caller can ask
+   * without knowing which kind of workspace it is in.
+   *
+   * A name is required at this moment and not before: the button that opened
+   * this screen must stay clickable, so the ask belongs at the point where a row
+   * is actually written, not at the point where someone wanted to start. */
+  const materialise = async (): Promise<{ estimateId: string; revisionId: string } | null> => {
+    if (!isNew || madeId) return { estimateId: (madeId ?? estimateId)!, revisionId: revision.revision_id };
+    const header = headerRef.current?.read?.() ?? { name: "", client: "" };
+    if (!header.name.trim()) {
+      setError(new ApiError(422, {
+        code: "ESTIMATE_NEEDS_A_NAME",
+        rule: "Give this estimate a name before saving it — it is how you will find it again.",
+      }));
+      headerRef.current?.focusName?.();
+      return null;
+    }
+    const created = await api.post("/api/estimates", {
+      estimate_name: header.name.trim(),
+      client_name: header.client.trim() || null,
+    });
+    setMadeId(created.estimate_id);
+    // the address stops saying "new" the moment it stops being true; replace, so
+    // Back does not lead to a workspace whose contents have moved
+    nav(`/estimates/${created.estimate_id}`, { replace: true });
+    return { estimateId: created.estimate_id, revisionId: created.revisions[0].revision_id };
+  };
+
   const saveAll = async () => {
-    if (!pending) return true;
+    if (!pending && !(isNew && !madeId)) return true;
     setSaving(true);
     setError(null);
     try {
+      const made = await materialise();
+      if (!made) return false;
+      const revisionId = made.revisionId;
       for (const d of adds) {
         const created = d.custom
-          ? await api.post(`/api/revisions/${revision.revision_id}/lines/custom`, {
+          ? await api.post(`/api/revisions/${revisionId}/lines/custom`, {
               ...d.custom, quantity: Number(d.quantity),
               selected_complexity: d.selected_complexity,
               description: d.custom.description || null,
               assumptions: d.custom.assumptions || null,
               estimating_factor: d.custom.estimating_factor || null,
             })
-          : await api.post(`/api/revisions/${revision.revision_id}/lines`, {
+          : await api.post(`/api/revisions/${revisionId}/lines`, {
               si_id: d.si_id, quantity: Number(d.quantity),
               selected_complexity: d.selected_complexity,
               deal_assumptions: d.deal_assumptions ?? null,
@@ -134,7 +205,7 @@ export default function Workspace({ me }: { me: Me }) {
       setSavedAt(new Date());
       reloadRevision();
       reloadEstimate();
-      return true;
+      return revisionId;
     } catch (e) {
       setError(e);
       return false;
@@ -179,7 +250,10 @@ export default function Workspace({ me }: { me: Me }) {
    * stays, which is what the refusal is for. Leaving must never fail because of
    * housekeeping, so the navigation happens whatever the answer.
    */
-  const untouched = revision.lines.length === 0 && !revision.latest_run && estimate.status === "DRAFT";
+  // an unsaved workspace has nothing behind it to take back; a saved one that
+  // was never built in does (v1.6.2)
+  const untouched = !isNew && !madeId
+    && revision.lines.length === 0 && !revision.latest_run && estimate.status === "DRAFT";
   const leave = async () => {
     if (untouched) {
       try {
@@ -241,7 +315,7 @@ export default function Workspace({ me }: { me: Me }) {
           </button>
         )}
         <button
-          className={pending ? "primary" : "secondary"}
+          className={pending || (isNew && !madeId) ? "primary" : "secondary"}
           disabled={!editable || saving}
           data-testid="save-estimate"
           onClick={async () => {
@@ -263,6 +337,10 @@ export default function Workspace({ me }: { me: Me }) {
         </button>
         <ImportControl
           revisionId={revision.revision_id}
+          // choosing a worksheet is a commitment, not browsing, and the file has
+          // to land in a revision that exists — so this is the one control that
+          // brings the estimate into being before it acts
+          materialise={materialise}
           autoOpen={search.get("import") === "1"}
           onOpened={() => { search.delete("import"); setSearch(search, { replace: true }); }}
           onDone={(out: any) => {
@@ -277,8 +355,8 @@ export default function Workspace({ me }: { me: Me }) {
         />
         <button
           className="secondary"
-          disabled={lines.length === 0 || pending > 0}
-          title={pending ? "Save your changes first — the export reads what is saved" : undefined}
+          disabled={lines.length === 0 || pending > 0 || (isNew && !madeId)}
+          title={pending || (isNew && !madeId) ? "Save your changes first — the export reads what is saved" : undefined}
           data-testid="export-lines"
           onClick={() => act(async () => {
             const job = await api.post(`/api/revisions/${revision.revision_id}/export`);
@@ -340,7 +418,15 @@ export default function Workspace({ me }: { me: Me }) {
                 + Custom (this estimate)
               </button>
               {canUseLibrary(me) && (
-                <button className="primary compact" onClick={() => setLibraryOpen(true)} data-testid="open-library">
+                <button
+                  className="primary compact"
+                  onClick={() => setLibraryOpen(true)}
+                  // proposing to the shared library records which estimate the
+                  // proposal came from, so there has to be one to record
+                  disabled={isNew && !madeId}
+                  title={isNew && !madeId ? "Save this estimate first — a proposal records where it came from." : undefined}
+                  data-testid="open-library"
+                >
                   + Add to library
                 </button>
               )}
@@ -410,13 +496,19 @@ export default function Workspace({ me }: { me: Me }) {
           act={act}
           editable={editable}
           onProceed={async (form: any) => {
-            // the calculation reads what is saved, so the draft is committed
-            // first — deliberately, on a press you just made, not behind your back
-            if (pending && !(await saveAll())) return;
+            // The calculation reads what is saved, so the draft is committed
+            // first — deliberately, on a press you just made, not behind your
+            // back. On an unsaved workspace that commit is also what creates the
+            // estimate, so the ids to calculate against come back from the save
+            // rather than from the synthetic revision this screen was showing.
+            const saved = await saveAll();
+            if (!saved) return;
+            const revisionId = saved === true ? revision.revision_id : saved;
+            const id = madeId ?? estimateId;
             await act(async () => {
-              if (editable) await api.put(`/api/revisions/${revision.revision_id}/settings`, form);
-              await api.post(`/api/revisions/${revision.revision_id}/calculate`);
-              nav(`/estimates/${estimateId}/results/${revision.revision_id}`);
+              if (editable) await api.put(`/api/revisions/${revisionId}/settings`, form);
+              await api.post(`/api/revisions/${revisionId}/calculate`);
+              nav(`/estimates/${id}/results/${revisionId}`);
             });
           }}
         />
@@ -444,6 +536,7 @@ const EstimateHeader = forwardRef(function EstimateHeader(
 ) {
   const [name, setName] = useState(estimate.estimate_name);
   const [client, setClient] = useState(estimate.client_name ?? "");
+  const nameRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     setName(estimate.estimate_name);
     setClient(estimate.client_name ?? "");
@@ -456,7 +549,9 @@ const EstimateHeader = forwardRef(function EstimateHeader(
   }, [changes]);
 
   const flush = async () => {
-    if (!editable || !changes || !name.trim()) return;
+    // an estimate that has not been created yet has nothing to patch: its name
+    // and client went in with the row itself (Workspace.materialise)
+    if (!estimate.estimate_id || !editable || !changes || !name.trim()) return;
     await act(() => api.patch(`/api/estimates/${estimate.estimate_id}`, {
       estimate_name: name.trim(), client_name: client,
     }));
@@ -466,11 +561,12 @@ const EstimateHeader = forwardRef(function EstimateHeader(
     setName(estimate.estimate_name);
     setClient(estimate.client_name ?? "");
   };
-  useImperativeHandle(ref, () => ({ flush, reset }));
+  useImperativeHandle(ref, () => ({ flush, reset, read: () => ({ name, client }), focusName: () => nameRef.current?.focus() }));
 
   return (
     <>
       <input
+        ref={nameRef}
         className="est-name"
         placeholder="Estimate name"
         disabled={!editable}
@@ -853,7 +949,7 @@ function CustomLineForm({ onClose, onAdd }: any) {
  * arrives with the adjustment already made and the worksheet recorded as its
  * reason; change it like any other line.
  */
-function ImportControl({ revisionId, onDone, onError, disabled, autoOpen, onOpened }: any) {
+function ImportControl({ revisionId, materialise, onDone, onError, disabled, autoOpen, onOpened }: any) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const opened = useRef(false);
@@ -871,7 +967,12 @@ function ImportControl({ revisionId, onDone, onError, disabled, autoOpen, onOpen
     form.append("file", file);
     setBusy(true);
     try {
-      const out = await api.postForm(`/api/revisions/${revisionId}/imports`, form);
+      // on an unsaved workspace there is no revision yet: the worksheet is the
+      // commitment, so the estimate is created to receive it
+      const made = await materialise?.();
+      if (materialise && !made) return;          // refused (no name): the message is already on screen
+      const target = made?.revisionId ?? revisionId;
+      const out = await api.postForm(`/api/revisions/${target}/imports`, form);
       onDone(out);
     } catch (e) {
       onError(e);
