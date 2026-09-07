@@ -145,6 +145,7 @@ export default function Workspace({ me }: { me: Me }) {
         <div className="workspace">
           <div className="catalogue">
             <CatalogueBrowser
+              inCart={new Set(revision.lines.map((l: any) => l.si_id).filter(Boolean))}
               onAdd={editable ? (item, qty) => act(
                 () => api.post(`/api/revisions/${revision.revision_id}/lines`, { si_id: item.si_id, quantity: qty }),
                 `${item.si_id} added; its 13 fields are snapshotted and its attribution frozen.`,
@@ -558,6 +559,9 @@ function CustomLineForm({ revisionId, onClose, act }: any) {
     quantity: 1,
   });
   const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
+  // the GSIM's six roles, from the database: a list kept here offered a role the
+  // master does not have and omitted one it does
+  const [roles] = useLoad<any>(() => api.get("/api/reference/roles"), []);
   const set = (k: string, v: any) => setForm({ ...form, [k]: v });
   return (
     <div className="custom-form" data-testid="custom-line-form">
@@ -571,9 +575,8 @@ function CustomLineForm({ revisionId, onClose, act }: any) {
           <option value="">Platform…</option>
           {platforms?.platforms.map((p: any) => <option key={p.platform_name}>{p.platform_name}</option>)}
         </select>
-        <select value={form.role} onChange={(e) => set("role", e.target.value)}>
-          {["Consultant", "Developer", "Solution Architect", "Data Architect", "Data Migration Consultant",
-            "Change Management Consultant"].map((r) => <option key={r}>{r}</option>)}
+        <select value={form.role} onChange={(e) => set("role", e.target.value)} data-testid="cf-role">
+          {(roles?.roles ?? ["Consultant"]).map((r: string) => <option key={r}>{r}</option>)}
         </select>
       </div>
       <textarea rows={2} placeholder="Description" data-testid="cf-description" value={form.description}

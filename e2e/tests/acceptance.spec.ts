@@ -28,23 +28,21 @@ async function enter(page: Page) {
 }
 
 async function openTrace(page: Page, siId: string) {
-  // the catalogue shows a page at a time and offers the rest, so an item far
-  // down a long rail is reached by paging rather than by assuming a page size
+  // the catalogue shows fifty at a time with Back and Next, so an item far down
+  // a long rail is reached by paging forward rather than by assuming a page size
   const card = page.getByTestId(`open-${siId}`);
-  const cards = page.locator('[data-testid^="card-"]');
   // The list has to have loaded before "is the item here?" means anything: while
-  // it is still loading there are no cards AND no Show-more control, which reads
-  // exactly like a short list that has already been paged to the end.
+  // it is still loading there are no cards AND no pager, which reads exactly
+  // like a short list on its only page.
   await expect(page.getByTestId("distinct-count")).not.toHaveText("…", { timeout: 20_000 });
   for (let i = 0; i < 12; i++) {
     if (await card.count()) break;
-    const more = page.getByTestId("show-more");
-    if ((await more.count()) === 0) break;
-    const before = await cards.count();
-    await more.click();
-    // wait for the page to actually grow before deciding to ask for more, with
-    // the auto-retrying assertion rather than a hand-rolled poll
-    await expect(cards).not.toHaveCount(before, { timeout: 15_000 });
+    const next = page.getByTestId("catalogue-pager-next");
+    if ((await next.count()) === 0 || (await next.isDisabled())) break;
+    const before = await page.getByTestId("catalogue-pager-position").innerText();
+    await next.click();
+    // wait for the page to actually move before deciding to move again
+    await expect(page.getByTestId("catalogue-pager-position")).not.toHaveText(before, { timeout: 15_000 });
   }
   await card.click();
   await expect(page.getByTestId("trace-panel")).toBeVisible();

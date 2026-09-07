@@ -260,7 +260,7 @@ def confirm_import(import_id: UUID, body: ConfirmBody,
                        s.platform_name, s.group_name, s.template_name, s.description, s.assumptions,
                        s.estimating_factor, s.role_name, s.level_1_hours, s.level_2_hours, s.level_3_hours,
                        s.scoping_guidance, s.scoping_questions, s.source_row_hash,
-                       %(tier)s, %(qty)s, coalesce(%(assumptions)s, s.assumptions),
+                       %(tier)s, %(qty)s, %(assumptions)s,
                        %(adjusted)s, %(reason)s, %(story)s
                   FROM gsim.scope_item s WHERE s.si_id = %(si)s AND s.lifecycle_status = 'PUBLISHED'
                 RETURNING line_id, si_id

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
 import { TIER_SHORT, useLoad } from "./common";
+import { PAGE_SIZE, Pager } from "./Pager";
 import TracePanel from "./TracePanel";
 
 /** The Scope Catalogue in the prototype's build layout: the facets and the
@@ -18,10 +19,16 @@ const LINKAGE_PILL: Record<string, { label: string; cls: string } | null> = {
   PROPOSED: { label: "LINK PENDING REVIEW", cls: "pending" },
   STALE: { label: "LINK STALE", cls: "stale" },
   NO_CAPABILITY_LINK: { label: "NO CAPABILITY LINK", cls: "quiet" },
+  SERVICE_ACTIVITY: { label: "SERVICE ACTIVITY", cls: "quiet" },
   NONE: { label: "NOT LINKED", cls: "quiet" },
 };
 
-export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: number) => void }) {
+export default function CatalogueBrowser({ onAdd, inCart }: {
+  onAdd?: (item: any, qty: number) => void;
+  /** the identifiers already on the estimate: "Added" follows the cart, not a
+      click that happened once in this session */
+  inCart?: Set<string>;
+}) {
   const [rail, setRail] = useState<Rail>("platform");
   const [platform, setPlatform] = useState<string | null>(null);
   const [group, setGroup] = useState<string | null>(null);
@@ -31,12 +38,10 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
   const [q, setQ] = useState("");
   const [openTrace, setOpenTrace] = useState<string | null>(null);
   const [qty, setQty] = useState<Record<string, number>>({});
-  const [added, setAdded] = useState<Record<string, boolean>>({});
-  // the prototype shows 40 and offers the rest; without this a rail with more
-  // items than the page size looks complete when it is not
-  const PAGE = 40;
-  const MAX = 500;   // the API's own ceiling; never ask for more than it will serve
-  const [shown, setShown] = useState(PAGE);
+  // a page at a time, with a way back and a position: the prototype showed 40
+  // and offered the rest, which had no way back and looked complete when it
+  // was not. Fifty per page, the same control as every other list.
+  const [offset, setOffset] = useState(0);
 
   const params = new URLSearchParams();
   params.set("rail", rail);
@@ -46,15 +51,16 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
   else if (l1) params.set("l1", l1);
   if (offering) params.set("offering", offering);
   if (q) params.set("q", q);
-  params.set("limit", String(shown));
+  params.set("limit", String(PAGE_SIZE));
+  params.set("offset", String(offset));
 
   const [result] = useLoad<any>(
     () => (rail === "salesplay" ? Promise.resolve(null) : api.get(`/api/scope-items?${params.toString()}`)),
-    [rail, platform, group, l1, l2, offering, q, shown],
+    [rail, platform, group, l1, l2, offering, q, offset],
   );
 
-  /* changing what is being asked for starts the page count again */
-  const reset = <T,>(setter: (v: T) => void) => (v: T) => { setShown(PAGE); setter(v); };
+  /* changing what is being asked for goes back to the first page */
+  const reset = <T,>(setter: (v: T) => void) => (v: T) => { setOffset(0); setter(v); };
 
   const railNote =
     rail === "platform"
@@ -112,13 +118,7 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
               <b data-testid="distinct-count">{result?.total ?? "…"}</b>{" "}
               <span className="muted">distinct Scope Items</span>
             </div>
-            {result && result.total > result.items.length && (
-              <button className="secondary showmore" data-testid="show-more"
-                      onClick={() => setShown(Math.min(MAX, shown + PAGE))}>
-                Show {Math.min(PAGE, result.total - result.items.length)} more · {result.items.length} of{" "}
-                {result.total} shown
-              </button>
-            )}
+            {result && <Pager total={result.total} offset={offset} onOffset={setOffset} noun="Scope Items" testid="catalogue-pager" />}
             {result?.items.length === 0 && (
               <div className="empty">
                 Nothing matches this filter. Only approved linkage reaches the Capability and Offering rails.
@@ -164,15 +164,12 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
                       {onAdd && (
                         <>
                           <button
-                            className={added[item.si_id] ? "secondary" : "primary compact"}
-                            disabled={added[item.si_id]}
-                            onClick={() => {
-                              onAdd(item, qty[item.si_id] ?? 1);
-                              setAdded({ ...added, [item.si_id]: true });
-                            }}
+                            className={inCart?.has(item.si_id) ? "secondary" : "primary compact"}
+                            onClick={() => onAdd(item, qty[item.si_id] ?? 1)}
                             data-testid={`add-${item.si_id}`}
+                            title={inCart?.has(item.si_id) ? "Already on this estimate — adds another line" : undefined}
                           >
-                            {added[item.si_id] ? "Added" : "Add"}
+                            {inCart?.has(item.si_id) ? "Added · add again" : "Add"}
                           </button>
                           <div className="qtyrow">
                             <span className="lbl">QTY</span>
@@ -196,6 +193,10 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
                 </div>
               );
             })}
+            {result && result.items.length > 0 && (
+              <Pager total={result.total} offset={offset} onOffset={(o) => { setOffset(o); window.scrollTo({ top: 0 }); }}
+                     noun="Scope Items" testid="catalogue-pager-foot" />
+            )}
           </>
         )}
       </div>

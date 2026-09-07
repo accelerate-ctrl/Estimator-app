@@ -964,6 +964,109 @@ Recorded so the next person does not have to find them again:
   database with no `ANALYZE`. It is a build-time check, not a runtime path, and
   the 22 measured interaction budgets are unaffected.
 
+## Stage F — the QA refinements (2026-09-07)
+
+The audit of 2026-09-07 (`docs/QA_REPORT_2026-09-07.md`) named thirty-two
+findings; the product owner asked for all of them fixed with the database kept
+an exact copy of the source. PLAN.md §10 is the plan of record. **No GSIM row,
+no source file and no line of the seed's reading of them changed**: the 387 × 13
+comparison still reports zero mismatches, and `0001_schema.sql` is still the
+schema of record byte for byte.
+
+### A classification of either kind now governs inheritance (F-01, F-17, F-18)
+
+Fifteen delivery activities the prototype left unbound were classified
+`NO_CAPABILITY_LINK` inside Groups that carry an approved bridge, and the
+effective-features view — taught by migration 0004 to honour `SERVICE_ACTIVITY`
+and nothing else — let them inherit their whole Group. Five of them carried nine
+sub-capabilities across five L3s and were the widest items in the master.
+
+Migration `0007_classification_governs_inheritance.sql` (S13) replaces
+`mapping.v_scope_item_feature` and `mapping.v_scope_item_offering` to exclude an
+item with an approved capability classification of either kind. No data row is
+rewritten: the deployed database is corrected by the view on deploy. A new
+`dq.v_classification_overrides_bridge` (S14) lists every item whose approved
+classification suppresses a live bridge, with what the bridge would give it, so
+the disagreement is a Data Quality count with an owner rather than a thing
+found by opening one item. Scope Item Maintenance says the same beside the item.
+
+The convergence metrics moved as a consequence and are asserted anew in
+`db/check_validation.py` and recorded in the facts register, with the reason:
+
+| Metric (simulated approval, rolled back) | Before | After |
+|---|---|---|
+| items with capability / with an offering | 375 / 375 | **360 / 360** |
+| item × offering rows (section C) | 1518 | 1432 |
+| average sub-capabilities per item, narrowed (C2) | 1.75 | 1.60 |
+| reached through the matrix / only through the platform declaration | 329 / 46 | 315 / 45 |
+| widest item | 9 sub-capabilities (a classified one) | 3 |
+| items on the Capability rail while classified | 15 | 0 |
+
+`validation.sql` itself is not edited; its boolean checks all still pass.
+
+### The review screens say what they mean (F-19, F-04, F-02, F-03)
+
+By Group keeps the two facts it always kept — a row's approval, and a person's
+confirmation of the Group — and now names both: "approved in bulk by _name_ on
+_date_ · not yet confirmed", a "Confirmed by a person" column, and the progress
+line counts both. The three row lists were queues of proposed rows, which the
+bulk approval emptied without a word; each is now a browser with every status as
+a filter carrying its count, awaiting-a-decision as the default, and pages.
+
+The seed resolved 43 of the prototype's 575 witnesses by (L2, L3) pair because
+the feature name matched nothing, and those rows were indistinguishable from the
+532 exact matches. `group_for_review` now reads
+`handoff/discovery/prototype_witness_unresolved.json` and marks them, naming the
+items that put them there; they list first. An item whose narrowing rows cover
+its whole Group is labelled as mapped onto every row rather than as a subset.
+
+### One page control everywhere (F-20, F-21, F-23, F-24, F-29)
+
+`components/Pager.tsx`: Back · page N of M · Next, fifty per page. The catalogue
+and the Workspace picker page through the API's own `limit`/`offset`; Scope Item
+Maintenance and Audit (which gains the date filters the API always took) do the
+same; Data Quality, Offering review, the candidate queue, the pattern-change
+queue and the three review tabs page client-side. Nothing truncates silently.
+The acceptance helper that reached a card by "Show more" now pages by Next.
+
+### Everything else
+
+- **Reference links** (§6): labelled "source reference (may have moved)" with
+  the address visible; a Salesforce Help article link is opened with the
+  `type=5` Salesforce's own site links with. The data is untouched.
+- **Roles** (F-05, F-08): `GET /api/reference/roles` reads `gsim.role`; the
+  two forms read it; a custom line naming a role the master does not have is
+  refused with `UNKNOWN_ROLE`.
+- **Approval flow** (F-07, F-31): an approver's Home offers "All estimates";
+  the full estimate carries Approve and Reject for a submitted revision when
+  the account holds the approver role, and says "awaiting an approver" when it
+  does not.
+- **Hygiene**: the estimate list carries `calculation_stale` by the same hash
+  the workspace and the export use (F-06); sign-in reads before it writes
+  (F-09); `docs/openapi.json` regenerated at 79 paths (F-10); the budget script's
+  docstring says it asserts, which it does (F-11); `make validate` runs
+  `ANALYZE` first — the 80-second query is under a second (F-12); a GSIM line's
+  deal assumptions are the deal's, no longer pre-filled from the source (F-13);
+  archiving twice is one archive (F-14); Offering review has no invented
+  default identifier and its buttons wait for one (F-22); the catalogue's Add
+  button follows the cart (F-25); the library form clears bindings when the
+  Group changes (F-26); the impact report is rendered as sections (F-28); the
+  catalogue card names a service activity (was "not linked").
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database — migrations 0001–0007, roles, seed, `validation.sql`, grant probes | PASSED |
+| `0001_schema.sql` byte-identical to `handoff/database/schema.sql` | MATCH |
+| Source workbook vs `gsim.scope_item`, 387 × 13 | 0 mismatches |
+| Contract tests | 191 passed (177 before, 14 added; two convergence assertions re-pointed from 375 to 360) |
+| Frontend build (type-checked) | built |
+
+Not changed: the UI brief (F-32, recorded in the previous entry), the
+bulk-approval script (F-30), the catalogue source files (§6 — a steward's
+correction through the next release).
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 169-test contract suite, the 22-test acceptance suite and the 22 measured interaction budgets:

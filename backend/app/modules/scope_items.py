@@ -31,7 +31,7 @@ SEARCH_CLAUSE = """
 # absence, or the review state of the Group's bridge rows. The _SET variant
 # reads the set-based list query's aliases instead of the trace view's columns.
 LINKAGE_STATUS_SET = """
-  CASE WHEN kc.classification = 'NO_CAPABILITY_LINK' THEN 'NO_CAPABILITY_LINK'
+  CASE WHEN kc.classification IN ('NO_CAPABILITY_LINK', 'SERVICE_ACTIVITY') THEN kc.classification
        WHEN cap.sub_cap_ids IS NOT NULL THEN 'APPROVED'
        WHEN EXISTS (SELECT 1 FROM mapping.group_l4_link g
                      WHERE g.platform_name = t.platform_name AND g.group_name = t.group_name

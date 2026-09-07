@@ -235,24 +235,37 @@ def _effective_mapping(db, si_id: str, rel: int) -> dict:
         (si_id,),
     ).fetchone()
     sub_cap_ids = [c["sub_cap_id"] for c in capabilities]
+    # An approved classification of either kind wins over the Group's bridge in
+    # the derived views (migration 0007). Where the bridge would have given the
+    # item something, the two disagree — the classification was recorded while
+    # the Group had no approved bridge, or the bridge was approved afterwards —
+    # and the disagreement is reported wherever the item is read, with what the
+    # item would carry if the classification were cleared.
+    classified = ((classification or {}).get("mapping_status") == "APPROVED"
+                  and (classification or {}).get("classification") in CAPABILITY_CLASSIFICATIONS)
+    would_resolve_to = _resolves_without_classification(db, si_id, rel) if classified else []
+    # narrowing rows that cover every row of the Group narrow nothing: say so
+    # rather than calling the item "mapped by hand"
+    group_rows = db.execute(
+        """
+        SELECT count(*) AS n
+          FROM mapping.group_l4_link g
+          JOIN gsim.scope_item s ON s.platform_name = g.platform_name AND s.group_name = g.group_name
+         WHERE s.si_id = %s AND g.release_id = %s AND g.mapping_status = 'APPROVED'
+        """,
+        (si_id, rel),
+    ).fetchone()["n"]
+    approved_narrowing = sum(1 for n in narrowing if n["mapping_status"] == "APPROVED")
     return {
         "capabilities": capabilities,
         "offerings": offerings,
         "narrowing": narrowing,
         "classification": classification,
         "basis": "ITEM_SUBSET" if any(c["item_narrowed"] for c in capabilities) else "GROUP_INHERITED",
+        "narrowing_covers_whole_group": approved_narrowing > 0 and approved_narrowing == group_rows,
         "sub_cap_ids": sub_cap_ids,
-        # An item cannot both map to nothing and resolve to something. This
-        # endpoint refuses to create that state, but approving a Group's bridge
-        # under Capability Mapping Review can reach it from the other side — for
-        # an item that was classified while its Group had no approved bridge. So
-        # it is reported wherever the item is read, rather than only guarded
-        # against here.
-        "contradiction": (
-            bool(sub_cap_ids)
-            and (classification or {}).get("classification") == "NO_CAPABILITY_LINK"
-            and (classification or {}).get("mapping_status") == "APPROVED"
-        ),
+        "would_resolve_to": would_resolve_to,
+        "contradiction": bool(would_resolve_to),
     }
 
 
@@ -290,6 +303,14 @@ def search_scope_items(q: str | None = None, platform: str | None = None, group:
                EXISTS (SELECT 1 FROM mapping.scope_item_feature_link f
                         WHERE f.si_id = s.si_id AND f.release_id = %(rel)s
                           AND f.mapping_status = 'APPROVED') AS manually_mapped,
+               -- narrowing rows that cover every approved row of the Group narrow nothing
+               (SELECT count(*) FROM mapping.scope_item_feature_link f
+                 WHERE f.si_id = s.si_id AND f.release_id = %(rel)s AND f.mapping_status = 'APPROVED') > 0
+               AND (SELECT count(*) FROM mapping.scope_item_feature_link f
+                     WHERE f.si_id = s.si_id AND f.release_id = %(rel)s AND f.mapping_status = 'APPROVED')
+                 = (SELECT count(*) FROM mapping.group_l4_link g
+                     WHERE g.platform_name = s.platform_name AND g.group_name = s.group_name
+                       AND g.release_id = %(rel)s AND g.mapping_status = 'APPROVED') AS narrowing_covers_whole_group,
                (SELECT k.classification FROM mapping.scope_item_classification k
                  WHERE k.si_id = s.si_id AND k.domain = 'CAPABILITY' AND k.mapping_status = 'APPROVED') AS classification
           FROM gsim.scope_item s

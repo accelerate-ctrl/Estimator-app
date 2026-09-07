@@ -2,12 +2,14 @@ import { useState } from "react";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
 import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
+import { Pager, paged } from "../components/Pager";
 
 /** Productised Offering Mapping Review (UI brief §5.9): derived offerings per
  * item with overlapping sub-capabilities, include/exclude exceptions with a
  * rationale, and classifications for items that reach no offering. */
 export default function OfferingReview() {
-  const [siId, setSiId] = useState("SI-DC-037");
+  const [siId, setSiId] = useState("");
+  const [offset, setOffset] = useState(0);
   const [error, setError] = useState<any>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -38,7 +40,8 @@ export default function OfferingReview() {
       <Notice text={notice} onDismiss={() => setNotice(null)} />
 
       <h2>Derived offerings for an item</h2>
-      <input placeholder="SI_ID" value={siId} onChange={(e) => setSiId(e.target.value)} data-testid="or-item-filter" />
+      <input placeholder="Type an identifier, e.g. SI-DC-037" value={siId} onChange={(e) => setSiId(e.target.value)} data-testid="or-item-filter" />
+      {!siId && <p className="small muted">Enter a Scope Item identifier to see the offerings the catalogue derives for it.</p>}
       <table className="grid">
         <thead><tr><th>Offering</th><th>Overlap</th><th>Alignment</th><th>Exception</th></tr></thead>
         <tbody>
@@ -65,11 +68,11 @@ export default function OfferingReview() {
           </select>
           <input placeholder="Rationale (required)" style={{ flex: 1 }} value={exc.rationale}
                  onChange={(e) => setExc({ ...exc, rationale: e.target.value })} data-testid="exc-rationale" />
-          <button className="secondary" data-testid="exc-propose" onClick={() =>
+          <button className="secondary" data-testid="exc-propose" disabled={!siId || !exc.offering_id.trim() || !exc.rationale.trim()} onClick={() =>
             act(() => api.post("/api/mapping/offering-exceptions", { si_id: siId, ...exc }), "Exception proposed.")}>
             Propose
           </button>
-          <button className="primary" data-testid="exc-approve" onClick={() =>
+          <button className="primary" data-testid="exc-approve" disabled={!siId || !exc.offering_id.trim()} onClick={() =>
             act(() => api.post(`/api/mapping/offering-exceptions/${encodeURIComponent(siId)}/${encodeURIComponent(exc.offering_id)}/decision`, { decision: "APPROVE" }),
               "Exception approved — the Offering rail reflects it immediately.")}>
             Approve
@@ -87,20 +90,22 @@ export default function OfferingReview() {
           </select>
           <input placeholder="Rationale" style={{ flex: 1 }} value={cls.rationale}
                  onChange={(e) => setCls({ ...cls, rationale: e.target.value })} />
-          <button className="secondary" onClick={() =>
+          <button className="secondary" disabled={!cls.si_id.trim()} onClick={() =>
             act(() => api.post("/api/mapping/offering-classifications", cls), "Classification proposed.")} data-testid="cls-propose">
             Propose
           </button>
-          <button className="primary" onClick={() =>
+          <button className="primary" disabled={!cls.si_id.trim()} onClick={() =>
             act(() => api.post(`/api/mapping/offering-classifications/${encodeURIComponent(cls.si_id)}/decision`, { decision: "APPROVE" }),
               "Classification approved — absence is now a reviewed state.")} data-testid="cls-approve">
             Approve
           </button>
         </div>
+        <p className="small muted">{unlinked?.items_without_offering?.length ?? "…"} items reach no offering and carry no classification.</p>
+        <Pager total={unlinked?.items_without_offering?.length ?? 0} offset={offset} onOffset={setOffset} noun="items" testid="pager-unlinked" />
         <table className="grid">
           <thead><tr><th>Item</th><th>Platform / Group</th></tr></thead>
           <tbody>
-            {unlinked?.items_without_offering?.slice(0, 100).map((i: any) => (
+            {paged((unlinked?.items_without_offering ?? []) as any[], offset).map((i: any) => (
               <tr key={i.si_id}>
                 <td>{i.si_id} — {i.template_name}</td>
                 <td className="small">{i.platform_name} / {i.group_name}</td>

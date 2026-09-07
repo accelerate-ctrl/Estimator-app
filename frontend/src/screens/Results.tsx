@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
+import type { Me } from "../App";
 import { ErrorNotice, Notice, TIER_LABELS, useLoad } from "../components/common";
 
 /* the prototype's delivery phases: the shape of the version 2 timeline, shown
@@ -11,10 +12,10 @@ const PHASES = ["Pre-Kickoff", "Discovery", "Sprint 0", "Build", "UAT", "Trainin
  * through, the headline, the figures as cards, then hours by role and by
  * platform. Version 1 resolves hours only — the timeline and financial panel
  * is present, disabled, and says so, with no sample figures. */
-export default function Results() {
+export default function Results({ me }: { me?: Me }) {
   const { estimateId, revisionId } = useParams();
   const nav = useNavigate();
-  const [revision] = useLoad<any>(() => api.get(`/api/revisions/${revisionId}`), [revisionId]);
+  const [revision, reload] = useLoad<any>(() => api.get(`/api/revisions/${revisionId}`), [revisionId]);
   const [error, setError] = useState<any>(null);
   const [notice, setNotice] = useState<string | null>(null);
   if (!revision) return <div className="content">Loading…</div>;
@@ -46,8 +47,8 @@ export default function Results() {
         >
           Export to Excel
         </button>
-        <RevisionActions revisionId={revisionId!} estimateId={estimateId!} revision={revision}
-                         onError={setError} onNotice={setNotice} />
+        <RevisionActions revisionId={revisionId!} estimateId={estimateId!} revision={revision} me={me}
+                         onError={setError} onNotice={setNotice} onChanged={reload} />
         <button className="secondary" data-testid="results-home" onClick={() => nav("/")}>My estimates</button>
       </div>
 
@@ -189,9 +190,13 @@ export default function Results() {
  * the finished estimate, where a reviewer is looking at what they are deciding
  * on (PLAN.md §9.5, "Removed": the Validate / Export / New revision / Submit
  * toolbar moves to where it belongs). */
-function RevisionActions({ revisionId, estimateId, revision, onError, onNotice }: any) {
+function RevisionActions({ revisionId, estimateId, revision, me, onError, onNotice, onChanged }: any) {
   const nav = useNavigate();
   const [warnings, setWarnings] = useState<any[] | null>(null);
+  // the approver's two decisions on a submitted revision: the endpoints have
+  // existed since Phase 2; this is the first screen that calls them
+  const canApprove = !!me && ["ESTIMATE_APPROVER", "ADMIN"].some((r) => me.roles.includes(r));
+  const submitted = revision.status === "SUBMITTED";
   const run = async (fn: () => Promise<any>) => {
     onError(null);
     try {
@@ -217,6 +222,27 @@ function RevisionActions({ revisionId, estimateId, revision, onError, onNotice }
         })}>
           Submit
         </button>
+      )}
+      {submitted && canApprove && (
+        <>
+          <button className="primary" data-testid="approve-revision" onClick={() => run(async () => {
+            await api.post(`/api/revisions/${revisionId}/approve`);
+            onNotice("Revision approved.");
+            onChanged?.();
+          })}>
+            Approve
+          </button>
+          <button className="danger-outline" data-testid="reject-revision" onClick={() => run(async () => {
+            await api.post(`/api/revisions/${revisionId}/reject`);
+            onNotice("Revision rejected; the estimate returns to draft for a new revision.");
+            onChanged?.();
+          })}>
+            Reject
+          </button>
+        </>
+      )}
+      {submitted && !canApprove && (
+        <span className="small muted" data-testid="awaiting-approval">Submitted · awaiting an approver</span>
       )}
       <button className="secondary" data-testid="new-revision" onClick={() => run(async () => {
         await api.post(`/api/estimates/${estimateId}/revisions`);

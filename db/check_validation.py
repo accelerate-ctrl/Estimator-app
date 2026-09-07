@@ -13,19 +13,24 @@ from pathlib import Path
 EXPECTED_REJECTIONS = 4  # PASS(1)..PASS(4) notices from section B
 
 # metric label (verbatim from validation.sql) -> exact expected value
+# Since migration 0007 an approved capability classification of either kind
+# (NO_CAPABILITY_LINK as well as SERVICE_ACTIVITY) excludes the item from the
+# derived views. The fifteen delivery activities the prototype left unbound no
+# longer inherit their Group under the simulated approval, so 375 became 360 and
+# the widest item fell from 9 sub-capabilities to 3 (PLAN.md §10.2, S13).
 EXPECTED_METRICS = {
     "groups bridged": "69",
-    "items with capability (inherited from Group)": "375",
-    "items with >=1 offering": "375",
-    "offering rows (many-to-many, item x offering)": "1518",
+    "items with capability (inherited from Group)": "360",
+    "items with >=1 offering": "360",
+    "offering rows (many-to-many, item x offering)": "1432",
     # C2: the item's own narrowing, approved - per-item accuracy
-    "items with capability when items are narrowed": "375",
-    "average sub-capabilities per item when narrowed": "1.75",
+    "items with capability when items are narrowed": "360",
+    "average sub-capabilities per item when narrowed": "1.60",
     "groups whose items carry different sub-capability sets": "29",
-    "items with an offering when narrowed": "375",
+    "items with an offering when narrowed": "360",
     "items with a capability but no offering": "0",
-    "items reached through the sub-capability matrix": "329",
-    "items reached only through the offering platform declaration": "46",
+    "items reached through the sub-capability matrix": "315",
+    "items reached only through the offering platform declaration": "45",
     "items without capability and unclassified (need NO_CAPABILITY_LINK review)": "0",
     "groups still without a bridge": "3",
 }

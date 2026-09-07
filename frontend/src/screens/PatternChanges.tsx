@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
 import { Badge, ErrorNotice, Notice, TIER_LABELS, useLoad } from "../components/common";
+import { Pager, paged } from "../components/Pager";
 
 /** The pattern-change queue (TRD-INT-023).
  *
@@ -53,6 +54,7 @@ function Evidence({ evidence }: { evidence: Record<string, any> }) {
 
 export default function PatternChanges() {
   const [status, setStatus] = useState<string>("OPEN");
+  const [offset, setOffset] = useState(0);
   const [error, setError] = useState<any>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -103,8 +105,9 @@ export default function PatternChanges() {
         </div>
       )}
 
+      <Pager total={data?.changes.length ?? 0} offset={offset} onOffset={setOffset} noun="changes" testid="pager-patterns" />
       <div className="pc-list">
-        {data?.changes.map((c: any) => (
+        {paged((data?.changes ?? []) as any[], offset).map((c: any) => (
           <div className="card pc" key={c.change_id} data-testid={`pattern-change-${c.change_id}`}>
             <div className="pc-head">
               <span className="type">{TYPE_LABEL[c.change_type] ?? c.change_type}</span>

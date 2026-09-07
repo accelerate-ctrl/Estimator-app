@@ -853,3 +853,15 @@ td.reserved { color: var(--faint); font-size: 11.5px; font-style: italic; }
 .removal .confirm input { flex: 1; min-width: 180px; font-variant-numeric: tabular-nums; }
 .service-note.contradiction { background: var(--notice-bg); border-color: var(--notice-line); color: var(--ink-2); }
 .si-detail .candlist .cand:disabled { opacity: 0.5; cursor: default; }
+
+/* ---------- paging: one control on every list ---------- */
+.pager { display: flex; align-items: center; gap: 12px; margin: 10px 0; flex-wrap: wrap; }
+.pager .pos { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); }
+.statusbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.statusbar .count { font-variant-numeric: tabular-nums; font-size: 11px; opacity: 0.75; margin-left: 4px; }
+.chip.pair { background: #fbf3dc; color: #8a6508; font-size: 10px; letter-spacing: .6px; padding: 1px 6px; border-radius: 3px; text-transform: uppercase; font-weight: 700; margin-left: 6px; }
+.refurl { word-break: break-all; }
+.impact-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.impact-sections .sec { border: 1px solid var(--line); border-radius: var(--r-card); padding: 8px 10px; background: var(--paper); }
+.impact-sections .sec .t { font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.impact-sections .sec .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; }

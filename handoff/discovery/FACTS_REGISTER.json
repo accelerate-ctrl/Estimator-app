@@ -64,12 +64,13 @@
   "resolved_by_exact_feature_name": 532,
   "resolved_by_l2_l3_pair": 43,
   "no_capability_link_items": 27,
-  "prototype_scope_item_data_not_usable_as_seed": "13 blank Estimating Factors filled, 89 descriptions and 73 assumptions truncated, Scoping Guidance and Questions dropped"
+  "prototype_scope_item_data_not_usable_as_seed": "13 blank Estimating Factors filled, 89 descriptions and 73 assumptions truncated, Scoping Guidance and Questions dropped",
+  "no_capability_link_items_inside_bridged_groups": 15
  },
  "simulated_approval_results": {
-  "items_with_capability": 375,
-  "items_with_offering": 342,
-  "item_offering_pairs": 1188,
+  "items_with_capability": 360,
+  "items_with_offering": 360,
+  "item_offering_pairs": 1432,
   "groups_without_bridge": 3,
   "groups_without_bridge_names": [
    "Change Management / Change Management Assessment",
@@ -77,7 +78,12 @@
    "Data Migration / Data Migration"
   ],
   "items_unclassified": 0,
-  "published_test_item": "SI-DC-058 (rolled back)"
+  "published_test_item": "SI-DC-058 (rolled back)",
+  "items_with_capability_when_narrowed": 360,
+  "average_sub_capabilities_per_item_when_narrowed": 1.6,
+  "item_offering_pairs_when_narrowed": 1196,
+  "classification_overrides_bridge": 15,
+  "revised": "2026-09-07: migration 0007 makes an approved NO_CAPABILITY_LINK exclude the item from the derived views as SERVICE_ACTIVITY already did; the 15 prototype delivery activities inside bridged Groups (5 Agentforce, 6 Marketing Cloud, 2 Marketing Cloud Next, 1 MuleSoft, 1 Salesforce Personalization) no longer inherit their Group. Before: 375 items with capability, 1518 pairs, average 1.75 narrowed, widest item 9 sub-capabilities. After: 360, 1432, 1.60, widest 3."
  },
  "decisions_applied": {
   "platform_is_L3_level": true,

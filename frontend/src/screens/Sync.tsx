@@ -80,7 +80,7 @@ export default function Sync() {
       {runDetail && (
         <div className="card" data-testid="impact-report">
           <h3>Impact report — run {runDetail.sync_run_id}</h3>
-          <pre className="small" style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(runDetail.impact_report, null, 1)}</pre>
+          <ImpactReport report={runDetail.impact_report} />
           {runDetail.issues.length > 0 && (
             <>
               <h3>Issues</h3>
@@ -107,6 +107,59 @@ export default function Sync() {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+
+/** The impact report, read as what it says rather than as JSON: one section
+ * per catalogue level with its added, removed and renamed counts, the bridge
+ * carry-forward, and the release it moved between. Anything unrecognised is
+ * still shown, as text, so nothing the job recorded is hidden. */
+function ImpactReport({ report }: { report: any }) {
+  if (!report) return <p className="small muted">No impact recorded for this run.</p>;
+  if (report.unchanged) {
+    return <p className="small" data-testid="impact-unchanged">The source files were identical to release {report.release_label}: nothing changed.</p>;
+  }
+  const levels = ["l2", "l3", "l4", "offerings", "l2_aliases", "offering_l2_links"];
+  const label: Record<string, string> = {
+    l2: "Sub-capabilities (L2)", l3: "Platforms (L3)", l4: "Features (L4)", offerings: "Offerings",
+    l2_aliases: "L2 aliases", offering_l2_links: "Offering-to-L2 links",
+  };
+  const count = (v: any) => (v == null ? 0 : typeof v === "number" ? v : Array.isArray(v) ? v.length : v.count ?? 0);
+  const rest = Object.keys(report).filter((k) => !levels.includes(k) && !["bridges", "from_release", "to_release"].includes(k));
+  return (
+    <div data-testid="impact-report-sections">
+      {(report.from_release || report.to_release) && (
+        <p className="small">Release <b>{report.from_release ?? "?"}</b> → <b>{report.to_release ?? "?"}</b></p>
+      )}
+      <div className="impact-sections">
+        {levels.filter((k) => report[k]).map((k) => (
+          <div className="sec" key={k}>
+            <div className="t">{label[k] ?? k}</div>
+            <div className="row"><span>added</span><b>{count(report[k].added)}</b></div>
+            <div className="row"><span>removed</span><b>{count(report[k].removed)}</b></div>
+            {report[k].renamed && <div className="row"><span>renamed</span><b>{count(report[k].renamed)}</b></div>}
+          </div>
+        ))}
+        {report.bridges && (
+          <div className="sec">
+            <div className="t">Reviewed bridges carried forward</div>
+            {["platform", "group", "item"].map((k) => report.bridges[k] && (
+              <div className="row" key={k}><span>{k}</span><b>{report.bridges[k].carried} carried · {report.bridges[k].stale} stale</b></div>
+            ))}
+            {report.bridges.retired_old_release_rows != null && (
+              <div className="row"><span>old-release rows retired</span><b>{report.bridges.retired_old_release_rows}</b></div>
+            )}
+          </div>
+        )}
+      </div>
+      {rest.length > 0 && (
+        <details className="small muted" style={{ marginTop: "8px" }}>
+          <summary>Everything else the job recorded</summary>
+          <pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(Object.fromEntries(rest.map((k) => [k, report[k]])), null, 1)}</pre>
+        </details>
+      )}
     </div>
   );
 }

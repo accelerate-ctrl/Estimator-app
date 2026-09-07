@@ -506,3 +506,61 @@ client are editable in place.
 1. **Approve section 9.3** (the schema change register). Nothing in stage A starts without it.
 2. ~~The 33 items with a capability but no offering~~ — **answered by S8**: the catalogue already carries the second mapping; nothing needs extending at source and no exception is needed. Every item that carries a capability will carry an offering.
 3. **The bulk-approved bindings**: stage D returns them to proposed for real review — confirm that is wanted, or say to leave them approved.
+
+## 10. Stage F — QA refinements (2026-09-07)
+
+The QA audit of 2026-09-07 (`docs/QA_REPORT_2026-09-07.md`) is the input; the
+product owner's instruction is to fix everything it found while keeping the
+database an exact copy of the source. This section is the plan of record for
+that work, and §10.2 is the schema change register entry it needs.
+
+### 10.1 Where the application stands
+
+- The Global Scope Item Master is a faithful copy of the workbook: 387 × 13, no
+  mismatches, blanks preserved, keys unique. **Nothing in this stage touches a
+  GSIM row, a source file or the seed's reading of them.**
+- The bridges are structurally sound (every trigger holds, every structural
+  check passes) and the derived views are correct for every item except the
+  fifteen classified `NO_CAPABILITY_LINK` inside a bridged Group, which the
+  views let inherit that Group after approval because they honour only
+  `SERVICE_ACTIVITY` (S10).
+- The review screens are behaving as designed and reading as broken: the Item
+  feature links tab is a queue emptied by the bulk approval, and By Group keeps
+  "approved" and "confirmed by a person" apart without saying so.
+- The catalogue reference links are source data in a form Salesforce has
+  retired.
+- Lists truncate silently in seven places; the catalogue grows to 500 with no
+  way back.
+- Roles are hard-coded wrong in two forms and unchecked on custom lines; the
+  estimate approval endpoints have no screen; the API spec is nineteen paths
+  behind.
+
+### 10.2 Schema change register (continues §9.3)
+
+| Ref | Change | Status | Why |
+|---|---|---|---|
+| S13 | `mapping.v_scope_item_feature` and `mapping.v_scope_item_offering` replaced to exclude an item with an **approved capability classification of either kind** (`NO_CAPABILITY_LINK` as well as `SERVICE_ACTIVITY`) | **built** — `db/migrations/0007_classification_governs_inheritance.sql` | A classification is the reviewed record that an item binds to nothing. S10 taught the views one of the two words; the other let fifteen delivery activities inherit their whole Group and become the widest items in the master. No DDL in `schema.sql` is edited; the seed is unchanged; no data row is rewritten — the deployed database is corrected by the view alone on deploy |
+| S14 | **New** `dq.v_classification_overrides_bridge` — items whose approved classification suppresses a live Group bridge, with the sub-capabilities they would otherwise carry | **built** — same migration | The contradiction was visible only by opening one item; Data Quality must count it, and the owner is the reviewer who decides which side is right |
+
+The convergence metrics change as a consequence and are asserted anew: with
+the fifteen excluded, section C and C2 report **360** items with a capability
+and with an offering. `db/check_validation.py` and
+`handoff/discovery/FACTS_REGISTER.json` carry the new figures with this reason.
+`validation.sql` itself is not edited.
+
+### 10.3 Work, in order
+
+| # | Change | Findings |
+|---|---|---|
+| F1 | Migration 0007 (S13, S14); metrics re-asserted; `_effective_mapping.contradiction` reads the new view's rule; catalogue pill for a service activity | F-01, F-17, F-18 |
+| F2 | By Group: "Confirmed by a person" beside "Approved in bulk by _name_ on _date_", Confirm as the primary action, keyed rows; the three queue tabs become browsers with a status filter, the counts of every status, and pages; rows resolved by (L2, L3) pair are marked from `prototype_witness_unresolved.json` and listed first; an item narrowed onto its whole Group says so | F-19, F-04, F-02, F-03 |
+| F3 | One `Pager` (Back · page N of M · Next), 50 per page: catalogue and Workspace picker, Scope Item Maintenance, Audit (with the date filters the API already takes), Data Quality, Offering review, candidates, pattern changes | F-20, F-21, F-23, F-24, F-29 |
+| F4 | Reference links: labelled "source reference (may have moved)", raw URL visible, `&type=5` appended to Salesforce Help article links | §6 |
+| F5 | `GET /api/reference/roles`; custom lines validated against `gsim.role`; both forms read the roles | F-05, F-08 |
+| F6 | Approvers: "All estimates" on Home for the approver role; Approve and Reject on the full estimate for a submitted revision | F-07, F-31 |
+| F7 | Hygiene: staleness marker on the estimate list; sign-in reads before it writes; `docs/openapi.json` regenerated; the budget script's docstring says what it does; `ANALYZE` before `validation.sql`; deal assumptions no longer pre-filled from the source; archive idempotent; Offering review defaults and guards; the catalogue Add button follows the cart; bindings cleared on a Group change; the impact report rendered as sections | F-06, F-09–F-14, F-22, F-25, F-26, F-28 |
+| F8 | Contract tests for every backend change; the acceptance helper pages by Next; `make db-gate`, the suite and the build green; BUILD_LOG entry | F-30 (noted, script stays untested here) |
+
+Not changed: the UI brief (F-32, recorded), the bulk-approval script (F-30,
+infrastructure), the catalogue source files (§6, a steward's correction
+through the next release).

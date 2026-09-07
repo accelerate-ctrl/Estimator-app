@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Print what each interaction actually costs, against the seeded database.
 
-The budgets themselves are asserted by backend/tests/test_performance_budget.py;
-this prints the numbers so a regression is visible in the CI log rather than only
-in a failure, and so "it got slower but still passes" is something a person can
-see. First call and warm calls are reported separately: the first pays for the
+This script is the assertion: it exits non-zero when any interaction misses its
+budget, and it prints every number so a regression is visible in the CI log
+rather than only in a failure — "it got slower but still passes" is something a
+person can see. First call and warm calls are reported separately: the first pays for the
 connection and the plan, and no user ever sees only first calls.
 """
 import os
@@ -34,12 +34,12 @@ from app.main import create_app  # noqa: E402
 ACTOR = {"X-Dev-User": "budget@zennify.com"}
 
 CALLS = [
-    ("catalogue, first page", "/api/scope-items?limit=40", 1.0),
-    ("Platform rail", "/api/scope-items?platform=Data Cloud&limit=40", 1.0),
-    ("Capability rail (L1)", "/api/scope-items?l1=P4C1.4&limit=40", 1.0),
-    ("Capability rail (L2)", "/api/scope-items?l2=P4C1.4.2&limit=40", 1.0),
-    ("Offering rail", "/api/scope-items?offering=OFF-DATA-MOD&limit=40", 1.0),
-    ("search", "/api/scope-items?q=identity&limit=40", 1.0),
+    ("catalogue, first page", "/api/scope-items?limit=50", 1.0),
+    ("Platform rail", "/api/scope-items?platform=Data Cloud&limit=50", 1.0),
+    ("Capability rail (L1)", "/api/scope-items?l1=P4C1.4&limit=50", 1.0),
+    ("Capability rail (L2)", "/api/scope-items?l2=P4C1.4.2&limit=50", 1.0),
+    ("Offering rail", "/api/scope-items?offering=OFF-DATA-MOD&limit=50", 1.0),
+    ("search", "/api/scope-items?q=identity&limit=50", 1.0),
     ("catalogue at the API ceiling", "/api/scope-items?limit=500", 3.0),
     ("one item's trace", "/api/scope-items/SI-DC-037/capabilities", 1.0),
     ("Platform rail tree", "/api/scope-items/platforms", 1.0),

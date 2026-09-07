@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { Badge, BlankAware, ErrorNotice, Notice, useLoad } from "../components/common";
+import { PAGE_SIZE, Pager } from "../components/Pager";
 import { Breadcrumbs } from "../App";
 
 /** Scope Item Maintenance — the Administrator's hands on an item that is already
@@ -21,10 +22,11 @@ export default function ScopeItemMaintenance() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<any>(null);
 
+  const [offset, setOffset] = useState(0);
   const [found, reload, loadError] = useLoad<any>(
-    () => api.get(`/api/admin/scope-items?limit=50${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}` +
+    () => api.get(`/api/admin/scope-items?limit=${PAGE_SIZE}&offset=${offset}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}` +
                   (lifecycle ? `&lifecycle=${lifecycle}` : "")),
-    [q, lifecycle, tab]);
+    [q, lifecycle, tab, offset]);
 
   return (
     <div className="simaint">
@@ -57,22 +59,22 @@ export default function ScopeItemMaintenance() {
         <>
           <div className="searchrow">
             <input placeholder="Search by identifier, template name or description…" data-testid="si-search"
-                   value={q} onChange={(e) => { setQ(e.target.value); setOpen(null); }} />
+                   value={q} onChange={(e) => { setQ(e.target.value); setOpen(null); setOffset(0); }} />
           </div>
           <div className="segmented">
             {[["", "All"], ["PUBLISHED", "Published"], ["RETIRED", "Retired"]].map(([v, label]) => (
               <button key={v || "all"} className={lifecycle === v ? "active" : ""}
                       data-testid={`life-${v || "ALL"}`}
-                      onClick={() => { setLifecycle(v); setOpen(null); }}>{label}</button>
+                      onClick={() => { setLifecycle(v); setOpen(null); setOffset(0); }}>{label}</button>
             ))}
           </div>
 
           {found && (
             <div className="countline" data-testid="si-count">
               <b>{found.total}</b> Scope Item{found.total === 1 ? "" : "s"}
-              {found.total > found.scope_items.length && <span className="muted"> · showing the first {found.scope_items.length}</span>}
             </div>
           )}
+          {found && <Pager total={found.total} offset={offset} onOffset={(o) => { setOffset(o); setOpen(null); }} noun="Scope Items" testid="pager-maintenance" />}
 
           <div className="tablewrap">
             <table className="grid">
@@ -93,7 +95,7 @@ export default function ScopeItemMaintenance() {
                         {s.classification
                           ? <Badge status={s.classification} />
                           : s.manually_mapped
-                            ? <span className="pill quiet">mapped by hand</span>
+                            ? <span className="pill quiet">{s.narrowing_covers_whole_group ? "mapped by hand · whole Group" : "mapped by hand"}</span>
                             : <span className="muted">inherits its Group</span>}
                       </td>
                       <td><Badge status={s.lifecycle_status} /></td>
@@ -223,9 +225,10 @@ function Mapping({ siId, mapping, act }:
             " — the record that this item genuinely maps to nothing."}
           {mapping.mapping.contradiction && (
             <span data-testid="classification-contradiction">
-              {" "}— but it now resolves to <b>{mapping.mapping.sub_cap_ids.join(", ")}</b>, so the two disagree. Its
-              Group's bridge was approved after the classification was recorded. Clear the classification below, or
-              narrow the item to nothing of its Group's.
+              {" "}— and it wins: the Group's approved bridge would give this item{" "}
+              <b>{mapping.mapping.would_resolve_to.join(", ")}</b>, and the classification keeps it off both rails.
+              If the item really delivers those, clear the classification below; if not, leave it and this note is the
+              record of why.
             </span>
           )}
         </div>
@@ -236,7 +239,10 @@ function Mapping({ siId, mapping, act }:
           <div className="eyebrow quiet" data-testid="map-basis">
             {inert
               ? `CLASSIFIED SERVICE ACTIVITY · IT REACHES NOTHING`
-              : `${chosen.length} OF ${legal.length} CHOSEN · CURRENTLY ${mapping.mapping.basis === "ITEM_SUBSET" ? "MAPPED BY HAND" : "INHERITING ITS GROUP"}`}
+              : `${chosen.length} OF ${legal.length} CHOSEN · CURRENTLY ${
+                mapping.mapping.basis !== "ITEM_SUBSET" ? "INHERITING ITS GROUP"
+                : mapping.mapping.narrowing_covers_whole_group ? "MAPPED BY HAND ONTO EVERY ROW OF ITS GROUP"
+                : "MAPPED BY HAND"}`}
           </div>
           {/* one control, named for what saving it would do: an item that has its
               own rows goes back to its Group; an item that has none is being

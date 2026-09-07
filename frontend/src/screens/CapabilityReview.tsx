@@ -1,12 +1,18 @@
-import { useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
 import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
+import { Pager, clampOffset, paged } from "../components/Pager";
 
-/** Capability Mapping Review (UI brief §5.8): three tabs — Platform bridges,
- * Group bridges, Item feature links. Rows that cannot be approved because the
- * prerequisite is not approved are shown locked with the reason; a refused
- * decision surfaces the database rule in its own words. */
+/** Capability Mapping Review (UI brief §5.8): By Group, then the three row
+ * lists — Platform bridges, Group bridges, Item feature links.
+ *
+ * The three lists used to be queues: proposed and stale rows only. After the
+ * bulk approval every row is APPROVED, so a queue reads as empty and says
+ * nothing about the 889 rows it is not showing. Each is now a browser: every
+ * status is a filter with its count, awaiting-a-decision is the default, and
+ * long lists page. A refused decision still surfaces the database rule in its
+ * own words. */
 export default function CapabilityReview() {
   const [tab, setTab] = useState<"group-review" | "platform" | "group" | "item">("group-review");
   const [error, setError] = useState<any>(null);
@@ -57,6 +63,10 @@ export default function CapabilityReview() {
   );
 }
 
+const DECIDABLE = ["PROPOSED", "IN_REVIEW", "STALE"];
+const STATUSES = ["AWAITING", "APPROVED", "REJECTED", "STALE", "RETIRED", "ALL"] as const;
+type StatusFilter = (typeof STATUSES)[number];
+
 function DecisionButtons({ onDecide, id }: { onDecide: (d: "APPROVE" | "REJECT") => void; id: string }) {
   return (
     <>
@@ -70,27 +80,74 @@ function DecisionButtons({ onDecide, id }: { onDecide: (d: "APPROVE" | "REJECT")
   );
 }
 
+/** The status filter every row list shares: each status with its count, so a
+ * list showing nothing says what it is not showing. AWAITING is the queue the
+ * brief describes (proposed, in review, stale); the rest is the record. */
+function useStatusFilter(rows: any[] | undefined) {
+  const [filter, setFilter] = useState<StatusFilter>("AWAITING");
+  const [offset, setOffset] = useState(0);
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { AWAITING: 0, APPROVED: 0, REJECTED: 0, STALE: 0, RETIRED: 0, ALL: 0 };
+    for (const r of rows ?? []) {
+      c.ALL++;
+      if (DECIDABLE.includes(r.mapping_status)) c.AWAITING++;
+      if (r.mapping_status in c && r.mapping_status !== "ALL") c[r.mapping_status]++;
+    }
+    return c;
+  }, [rows]);
+  const visible = useMemo(() => (rows ?? []).filter((r) =>
+    filter === "ALL" ? true : filter === "AWAITING" ? DECIDABLE.includes(r.mapping_status) : r.mapping_status === filter,
+  ), [rows, filter]);
+  const safeOffset = clampOffset(offset, visible.length);
+  const bar = (
+    <div className="statusbar" role="group" aria-label="Status">
+      {STATUSES.map((s) => (
+        <button key={s} className={filter === s ? "pill role" : "pill quiet"} data-testid={`status-${s}`}
+                onClick={() => { setFilter(s); setOffset(0); }}>
+          {s === "AWAITING" ? "Awaiting a decision" : s.charAt(0) + s.slice(1).toLowerCase()}
+          <span className="count">{counts[s]}</span>
+        </button>
+      ))}
+    </div>
+  );
+  return { filter, bar, visible, page: paged(visible, safeOffset), offset: safeOffset, setOffset, counts };
+}
+
+function EmptyLine({ filter, counts, noun }: { filter: StatusFilter; counts: Record<string, number>; noun: string }) {
+  return (
+    <div className="empty" data-testid="rows-empty">
+      {filter === "AWAITING"
+        ? `Nothing awaiting a decision. ${counts.APPROVED} ${noun} are approved${counts.STALE ? `, ${counts.STALE} stale` : ""}; choose a status above to see them.`
+        : `No ${noun} with this status.`}
+    </div>
+  );
+}
+
 function PlatformTab({ act, reloadKey }: any) {
   const [platform, setPlatform] = useState("");
   const [data] = useLoad<any>(
     () => api.get(`/api/mapping/platform-links${platform ? `?platform=${encodeURIComponent(platform)}` : ""}`),
     [platform, reloadKey],
   );
+  const f = useStatusFilter(data?.links);
   return (
     <div>
-      <input placeholder="Filter by platform" value={platform} onChange={(e) => setPlatform(e.target.value)} data-testid="platform-filter" />
+      <input placeholder="Filter by platform" value={platform} onChange={(e) => { setPlatform(e.target.value); f.setOffset(0); }} data-testid="platform-filter" />
+      {f.bar}
+      {data && f.visible.length === 0 && <EmptyLine filter={f.filter} counts={f.counts} noun="Platform bridges" />}
       <table className="grid">
-        <thead><tr><th>Platform</th><th>L3</th><th>Origin</th><th>Status</th><th>Rationale</th><th></th></tr></thead>
+        <thead><tr><th>Platform</th><th>L3</th><th>Origin</th><th>Status</th><th>Rationale</th><th>Decided by</th><th></th></tr></thead>
         <tbody>
-          {data?.links.map((l: any) => (
+          {f.page.map((l: any) => (
             <tr key={`${l.platform_name}|${l.l3_id}`} data-testid={`plink-${l.platform_name}-${l.l3_id}`}>
               <td>{l.platform_name}</td>
               <td>{l.l3_id} — {l.l3_platform_name}</td>
               <td className="small">{l.origin}</td>
               <td><Badge status={l.mapping_status} /></td>
               <td className="small muted">{l.rationale}</td>
+              <td className="small muted">{l.reviewed_by ?? ""}</td>
               <td>
-                {["PROPOSED", "IN_REVIEW", "STALE"].includes(l.mapping_status) && (
+                {DECIDABLE.includes(l.mapping_status) && (
                   <DecisionButtons id={`${l.platform_name}-${l.l3_id}`} onDecide={(d) =>
                     act(() => api.post(`/api/mapping/platform-links/${encodeURIComponent(l.platform_name)}/${encodeURIComponent(l.l3_id)}/decision`, { decision: d }))} />
                 )}
@@ -99,6 +156,7 @@ function PlatformTab({ act, reloadKey }: any) {
           ))}
         </tbody>
       </table>
+      <Pager total={f.visible.length} offset={f.offset} onOffset={f.setOffset} noun="bridges" testid="pager-platform" />
     </div>
   );
 }
@@ -110,16 +168,19 @@ function GroupTab({ act, reloadKey }: any) {
   if (platform) params.set("platform", platform);
   if (group) params.set("group", group);
   const [data] = useLoad<any>(() => api.get(`/api/mapping/group-links?${params.toString()}`), [platform, group, reloadKey]);
+  const f = useStatusFilter(data?.links);
   return (
     <div>
       <div className="inline-fields">
-        <input placeholder="Platform" value={platform} onChange={(e) => setPlatform(e.target.value)} data-testid="group-platform-filter" />
-        <input placeholder="Group" value={group} onChange={(e) => setGroup(e.target.value)} data-testid="group-group-filter" />
+        <input placeholder="Platform" value={platform} onChange={(e) => { setPlatform(e.target.value); f.setOffset(0); }} data-testid="group-platform-filter" />
+        <input placeholder="Group" value={group} onChange={(e) => { setGroup(e.target.value); f.setOffset(0); }} data-testid="group-group-filter" />
       </div>
+      {f.bar}
+      {data && f.visible.length === 0 && <EmptyLine filter={f.filter} counts={f.counts} noun="Group bridge rows" />}
       <table className="grid">
         <thead><tr><th>Group</th><th>Candidate L4 row</th><th>Implies</th><th>Witness evidence</th><th>Status</th><th></th></tr></thead>
         <tbody>
-          {data?.links.map((l: any) => (
+          {f.page.map((l: any) => (
             <tr key={`${l.platform_name}|${l.group_name}|${l.l4_key}`}>
               <td>{l.platform_name} / {l.group_name}</td>
               <td className="small">{l.feature_name}</td>
@@ -130,14 +191,14 @@ function GroupTab({ act, reloadKey }: any) {
               <td className="small muted">{l.evidence}</td>
               <td>
                 <Badge status={l.mapping_status} />
-                {!l.approvable && ["PROPOSED", "IN_REVIEW", "STALE"].includes(l.mapping_status) && (
+                {!l.approvable && DECIDABLE.includes(l.mapping_status) && (
                   <div className="warn small" data-testid={`locked-${l.l4_key}`}>
                     locked: the Platform bridge for {l.l3_id} is {l.platform_bridge_status ?? "absent"}
                   </div>
                 )}
               </td>
               <td>
-                {["PROPOSED", "IN_REVIEW", "STALE"].includes(l.mapping_status) && (
+                {DECIDABLE.includes(l.mapping_status) && (
                   <DecisionButtons id={`group-${l.l4_key}`} onDecide={(d) =>
                     act(() => api.post(`/api/mapping/group-links/${encodeURIComponent(l.platform_name)}/${encodeURIComponent(l.group_name)}/${encodeURIComponent(l.l4_key)}/decision`, { decision: d }))} />
                 )}
@@ -146,36 +207,43 @@ function GroupTab({ act, reloadKey }: any) {
           ))}
         </tbody>
       </table>
+      <Pager total={f.visible.length} offset={f.offset} onOffset={f.setOffset} noun="rows" testid="pager-group" />
     </div>
   );
 }
 
 function ItemTab({ act, reloadKey }: any) {
   const [siId, setSiId] = useState("");
+  // every row, whatever its status: the filter below decides what is shown,
+  // and says how many rows each status holds
   const [data] = useLoad<any>(
-    () => api.get(`/api/mapping/item-links${siId ? `?si_id=${encodeURIComponent(siId)}` : "?status=PROPOSED"}`),
+    () => api.get(`/api/mapping/item-links${siId ? `?si_id=${encodeURIComponent(siId)}` : ""}`),
     [siId, reloadKey],
   );
+  const f = useStatusFilter(data?.links);
   return (
     <div>
-      <input placeholder="Filter by SI_ID (e.g. SI-DC-037)" value={siId} onChange={(e) => setSiId(e.target.value)} data-testid="item-filter" />
+      <input placeholder="Filter by SI_ID (e.g. SI-DC-037)" value={siId} onChange={(e) => { setSiId(e.target.value); f.setOffset(0); }} data-testid="item-filter" />
       <p className="small muted">An item's own rows narrow it to a subset of its Group's bridge; they never widen it.</p>
+      {f.bar}
+      {data && f.visible.length === 0 && <EmptyLine filter={f.filter} counts={f.counts} noun="item feature links" />}
       <table className="grid">
-        <thead><tr><th>Item</th><th>L4 feature</th><th>L2 / L3</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Item</th><th>L4 feature</th><th>L2 / L3</th><th>Status</th><th>Decided by</th><th></th></tr></thead>
         <tbody>
-          {data?.links.slice(0, 200).map((l: any) => (
+          {f.page.map((l: any) => (
             <tr key={`${l.si_id}|${l.l4_key}`}>
               <td>{l.si_id}</td>
               <td className="small">{l.feature_name}</td>
               <td className="small">{l.sub_cap_id} · {l.l3_id}</td>
               <td>
                 <Badge status={l.mapping_status} />
-                {!l.approvable && ["PROPOSED", "IN_REVIEW", "STALE"].includes(l.mapping_status) && (
+                {!l.approvable && DECIDABLE.includes(l.mapping_status) && (
                   <div className="warn small">locked: the Group bridge row is {l.group_bridge_status ?? "absent"}</div>
                 )}
               </td>
+              <td className="small muted">{l.reviewed_by ?? ""}</td>
               <td>
-                {["PROPOSED", "IN_REVIEW", "STALE"].includes(l.mapping_status) && (
+                {DECIDABLE.includes(l.mapping_status) && (
                   <DecisionButtons id={`item-${l.si_id}-${l.l4_key}`} onDecide={(d) =>
                     act(() => api.post(`/api/mapping/item-links/${encodeURIComponent(l.si_id)}/${encodeURIComponent(l.l4_key)}/decision`, { decision: d }))} />
                 )}
@@ -184,24 +252,25 @@ function ItemTab({ act, reloadKey }: any) {
           ))}
         </tbody>
       </table>
+      <Pager total={f.visible.length} offset={f.offset} onOffset={f.setOffset} noun="links" testid="pager-item" />
     </div>
   );
 }
 
 /** Stage D — reviewing the linkage a Group at a time.
  *
- * The bulk approval put 889 rows onto the rails in one act; it could not look at
- * any of them. This is the looking: one Group, its Platform's L3 bridges as the
- * justification, its L4 rows as the evidence with the catalogue's own words
- * beside each, and each item's narrowing onto a subset of them. A reviewer
- * confirms it or corrects it and says what they corrected — and the worklist
- * shrinks by one, which is how "every Group has been looked at once" becomes a
- * number rather than a hope.
- */
+ * Two facts, kept apart on purpose. "Approved" is the status on each linkage
+ * row, and the bulk approval put 889 rows onto the rails in one act without
+ * reading one of them. "Confirmed" is a named person opening THIS Group, reading
+ * the catalogue's evidence beside every row, and saying either "this is right"
+ * or "this is right now that I have corrected it". The worklist shows both, so
+ * that "everything is approved" and "nobody has looked" can both be true and
+ * both be read. */
 function GroupReviewTab({ act, reloadKey }: any) {
   const [platform, setPlatform] = useState("");
   const [filter, setFilter] = useState<"all" | "awaiting" | "reviewed">("awaiting");
   const [open, setOpen] = useState<{ platform: string; group: string } | null>(null);
+  const [offset, setOffset] = useState(0);
   const [localKey, setLocalKey] = useState(0);
   const bump = () => setLocalKey((k) => k + 1);
   const [data] = useLoad<any>(
@@ -213,6 +282,8 @@ function GroupReviewTab({ act, reloadKey }: any) {
   const groups = (data?.groups ?? []).filter((g: any) =>
     filter === "all" ? true : filter === "awaiting" ? !g.reviewed_at : !!g.reviewed_at,
   );
+  const safeOffset = clampOffset(offset, groups.length);
+  const when = (iso: string) => new Date(iso).toLocaleDateString();
 
   return (
     <div className="groupreview">
@@ -222,24 +293,26 @@ function GroupReviewTab({ act, reloadKey }: any) {
         </div>
         <div className="label">
           {data
-            ? <><b>{data.total - data.awaiting_review}</b> of <b>{data.total}</b> Groups{scope} reviewed for this catalogue release
+            ? <><b>{data.total - data.awaiting_review}</b> of <b>{data.total}</b> Groups{scope} confirmed by a person for this catalogue release
+              {data.approved_not_confirmed > 0 && <> · <b>{data.approved_not_confirmed}</b> approved in bulk and not yet confirmed</>}
               {data.awaiting_review === 0 && <span className="done"> · every Group{scope} has been looked at</span>}</>
             : "…"}
         </div>
       </div>
       <p className="small muted">
-        The bulk approval put every seeded row onto a rail in one act. It could not look at any of them — this is
-        where a person does, one Group at a time, with the catalogue's own evidence beside each row.
+        <b>Approved</b> and <b>confirmed</b> are different facts. The bulk approval put every seeded row onto a rail in
+        one act and could not look at any of them. Confirming is the looking: one person, one Group, the catalogue's own
+        evidence beside each row — and either "this is right" or "this is right now that I have corrected it".
       </p>
 
       <div className="inline-fields">
-        <input placeholder="Filter by platform" value={platform} onChange={(e) => setPlatform(e.target.value)}
+        <input placeholder="Filter by platform" value={platform} onChange={(e) => { setPlatform(e.target.value); setOffset(0); }}
                data-testid="gr-platform-filter" />
         <div className="segmented">
           {(["awaiting", "reviewed", "all"] as const).map((f) => (
-            <button key={f} className={filter === f ? "active" : ""} onClick={() => setFilter(f)}
+            <button key={f} className={filter === f ? "active" : ""} onClick={() => { setFilter(f); setOffset(0); }}
                     data-testid={`gr-filter-${f}`}>
-              {f === "awaiting" ? "Awaiting review" : f === "reviewed" ? "Reviewed" : "All"}
+              {f === "awaiting" ? "Not yet confirmed" : f === "reviewed" ? "Confirmed" : "All"}
             </button>
           ))}
         </div>
@@ -247,21 +320,21 @@ function GroupReviewTab({ act, reloadKey }: any) {
 
       {groups.length === 0 && (
         <div className="empty" data-testid="gr-empty">
-          {filter === "awaiting" ? "Nothing awaiting review here." : "No Groups match this filter."}
+          {filter === "awaiting" ? "Every Group here has been confirmed by a person." : "No Groups match this filter."}
         </div>
       )}
 
       <table className="grid">
         <thead>
           <tr><th>Group</th><th>Items</th><th>Approved L4 rows</th><th>Sub-capabilities</th>
-              <th>Narrowed items</th><th>Reviewed</th><th></th></tr>
+              <th>Narrowed items</th><th>Confirmed by a person</th><th></th></tr>
         </thead>
         <tbody>
-          {groups.map((g: any) => {
+          {paged(groups, safeOffset).map((g: any) => {
             const isOpen = open?.platform === g.platform_name && open?.group === g.group_name;
             return (
-              <>
-                <tr key={`${g.platform_name}|${g.group_name}`} data-testid={`gr-row-${g.group_name}`}>
+              <Fragment key={`${g.platform_name}|${g.group_name}`}>
+                <tr data-testid={`gr-row-${g.group_name}`}>
                   <td>
                     <b>{g.group_name}</b>
                     <div className="muted small">{g.platform_name}</div>
@@ -270,36 +343,61 @@ function GroupReviewTab({ act, reloadKey }: any) {
                   <td>
                     {g.approved_l4_rows}
                     {g.approved_l4_rows === 0 && <div className="warn small">no approved bridge</div>}
+                    {g.approved_l4_rows > 0 && g.approved_by && (
+                      <div className="muted small" data-testid={`gr-approved-by-${g.group_name}`}>
+                        approved by {g.approved_by}{g.approved_at ? ` on ${when(g.approved_at)}` : ""}
+                      </div>
+                    )}
                   </td>
                   <td>{g.sub_capabilities}</td>
                   <td>{g.narrowed_items}</td>
                   <td className="small">
                     {g.reviewed_at
-                      ? <><Badge status={g.verdict} /><div className="muted">{g.reviewed_by}</div></>
-                      : <span className="muted">not yet</span>}
+                      ? <><Badge status={g.verdict} /><div className="muted">{g.reviewed_by} · {when(g.reviewed_at)}</div></>
+                      : <span className="warn" data-testid={`gr-unconfirmed-${g.group_name}`}>
+                          {g.approved_l4_rows > 0 ? "approved in bulk · not yet confirmed" : "not yet"}
+                        </span>}
                   </td>
                   <td>
-                    <button className="secondary" data-testid={`gr-open-${g.group_name}`}
+                    <button className={g.reviewed_at ? "secondary" : "primary compact"} data-testid={`gr-open-${g.group_name}`}
                             onClick={() => setOpen(isOpen ? null : { platform: g.platform_name, group: g.group_name })}>
-                      {isOpen ? "Close" : "Review"}
+                      {isOpen ? "Close" : g.reviewed_at ? "Open" : "Confirm…"}
                     </button>
                   </td>
                 </tr>
                 {isOpen && (
-                  <tr key={`${g.platform_name}|${g.group_name}|detail`}>
+                  <tr>
                     <td colSpan={7} className="detailcell">
                       <GroupDetail platform={g.platform_name} group={g.group_name} act={act}
                                    onReviewed={() => { setOpen(null); bump(); }} />
                     </td>
                   </tr>
                 )}
-              </>
+              </Fragment>
             );
           })}
         </tbody>
       </table>
+      <Pager total={groups.length} offset={safeOffset} onOffset={setOffset} noun="Groups" testid="pager-groups" />
     </div>
   );
+}
+
+/** A catalogue reference is source data: the Pillar files' Reference_URL, copied
+ * verbatim. Many are in the Salesforce Help form Salesforce has since retired,
+ * so the link is labelled as what it is and the address is visible. For a Help
+ * article the `type=5` Salesforce's own site links with is added — a change to
+ * how the link is opened, not to the data. */
+function referenceHref(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.hostname === "help.salesforce.com" && u.pathname.includes("/articleView") && !u.searchParams.has("type")) {
+      u.searchParams.set("type", "5");
+    }
+    return u.toString();
+  } catch {
+    return url;
+  }
 }
 
 function GroupDetail({ platform, group, act, onReviewed }: any) {
@@ -314,6 +412,7 @@ function GroupDetail({ platform, group, act, onReviewed }: any) {
     act(() => api.post(`/api/mapping/groups/${encodeURIComponent(platform)}/${encodeURIComponent(group)}/review`,
                        { verdict, note: note.trim() || null }))
       .then((ok: boolean) => ok && onReviewed());
+  const pairRows = d.l4_rows.filter((r: any) => r.resolved_by_pair).length;
 
   return (
     <div className="gr-detail" data-testid="gr-detail">
@@ -336,15 +435,31 @@ function GroupDetail({ platform, group, act, onReviewed }: any) {
           confirm it if the Group really is unmapped, or add the rows in the Group bridges tab first.
         </div>
       )}
+      {pairRows > 0 && (
+        <p className="small warn" data-testid="gr-pair-note">
+          {pairRows} of {d.l4_rows.length} rows were not matched by feature name: the prototype's witness named a
+          feature the catalogue does not have, so the seed took every feature of that sub-capability on that
+          platform. They are listed first — they are the rows most worth a person's eye.
+        </p>
+      )}
       <table className="grid tight">
         <tbody>
           {d.l4_rows.map((r: any) => (
-            <tr key={r.l4_key}>
+            <tr key={r.l4_key} data-testid={r.resolved_by_pair ? "gr-row-pair" : "gr-row-exact"}>
               <td>
-                <div>{r.feature_name}</div>
+                <div>
+                  {r.feature_name}
+                  {r.resolved_by_pair && <span className="chip pair" title={`witnessed by ${r.pair_witnesses.join(", ")}`}>resolved by pair</span>}
+                </div>
                 <div className="muted small">
                   {r.customization_level && <>{r.customization_level} · </>}
-                  {r.reference_url && <a href={r.reference_url} target="_blank" rel="noreferrer">catalogue reference</a>}
+                  {r.reference_url && (
+                    <>
+                      source reference (may have moved):{" "}
+                      <a className="refurl" href={referenceHref(r.reference_url)} target="_blank" rel="noreferrer"
+                         data-testid="reference-link">{r.reference_url}</a>
+                    </>
+                  )}
                 </div>
               </td>
               <td className="small">
@@ -391,7 +506,7 @@ function GroupDetail({ platform, group, act, onReviewed }: any) {
       </div>
       {d.review && (
         <p className="small muted">
-          Last reviewed by {d.review.reviewed_by} · {new Date(d.review.reviewed_at).toLocaleString()} ·{" "}
+          Last confirmed by {d.review.reviewed_by} · {new Date(d.review.reviewed_at).toLocaleString()} ·{" "}
           {d.review.verdict}{d.review.note ? ` — ${d.review.note}` : ""}
         </p>
       )}

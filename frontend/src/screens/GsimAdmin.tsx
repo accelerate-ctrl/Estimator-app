@@ -4,6 +4,7 @@ import { api } from "../api";
 import { Breadcrumbs } from "../App";
 import AddToLibrary from "../components/AddToLibrary";
 import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
+import { Pager, paged } from "../components/Pager";
 
 /** GSIM Administration (UI brief §5.7): the candidate queue, the 13 proposed
  * fields beside the checks, review actions, publication with the inherited
@@ -13,6 +14,7 @@ export default function GsimAdmin() {
   const [data, reload, loadError] = useLoad<any>(
     () => api.get(`/api/candidates${status ? `?status=${status}` : ""}`), [status]);
   const [open, setOpen] = useState<string | null>(null);
+  const [offset, setOffset] = useState(0);
   const [error, setError] = useState<any>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -42,12 +44,13 @@ export default function GsimAdmin() {
       <Notice text={notice} onDismiss={() => setNotice(null)} />
       <div className="segmented">
         {["SUBMITTED", "APPROVED", "PUBLISHED", "REJECTED", ""].map((s) => (
-          <button key={s || "all"} className={status === s ? "active" : ""} onClick={() => setStatus(s)}>
+          <button key={s || "all"} className={status === s ? "active" : ""} onClick={() => { setStatus(s); setOffset(0); }}>
             {s || "All"}
           </button>
         ))}
       </div>
-      {data?.candidates.map((c: any) => (
+      <Pager total={data?.candidates.length ?? 0} offset={offset} onOffset={setOffset} noun="candidates" testid="pager-candidates" />
+      {paged((data?.candidates ?? []) as any[], offset).map((c: any) => (
         <div className="card" key={c.candidate_id} data-testid={`candidate-${c.template_name}`}>
           <div style={{ display: "flex", justifyContent: "space-between" }}>
             <div>

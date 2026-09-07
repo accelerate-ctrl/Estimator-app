@@ -43,6 +43,26 @@
     }
    }
   },
+  "/api/reference/roles": {
+   "get": {
+    "tags": [
+     "reference"
+    ],
+    "summary": "Gsim Roles",
+    "description": "The six GSIM roles, from gsim.role. The forms used to carry their own\nlist, which offered a role the master does not have and omitted one it does.",
+    "operationId": "gsim_roles_api_reference_roles_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/scope-items": {
    "get": {
     "tags": [
@@ -431,6 +451,63 @@
     }
    }
   },
+  "/api/capabilities/legal-set": {
+   "get": {
+    "tags": [
+     "capabilities"
+    ],
+    "summary": "Legal Binding Set",
+    "description": "The sub-capabilities a new Scope Item under (Platform, Group) may bind to.\n\nThe prototype's picker calls this \"the legal set fixed by the platform\". The\ndatabase is stricter than that, and in the right direction: an item is never\nlinked wider than its own Group, so where the Group already has a bridge that\nbridge IS the legal set. A Group nobody has bridged yet falls back to the\nPlatform's approved L3s, and those choices become the Group's proposed bridge\nwhen the item publishes.\n\n`in_group_default` marks the sub-capabilities the Group's approved rows\nalready carry \u2014 what \"Use group defaults\" fills in.",
+    "operationId": "legal_binding_set_api_capabilities_legal_set_get",
+    "parameters": [
+     {
+      "name": "platform",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Platform"
+      }
+     },
+     {
+      "name": "group",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Group"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/offerings": {
    "get": {
     "tags": [
@@ -468,6 +545,46 @@
       }
      }
     ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/offerings/derive": {
+   "post": {
+    "tags": [
+     "offerings"
+    ],
+    "summary": "Derive Offerings",
+    "description": "The offerings a set of sub-capabilities reaches, computed the way the\nderived view computes them \u2014 through the catalogue's Offering-to-L2 matrix,\nranked by how much of the set each offering covers. This is a preview for\nthe Add-to-library form: nothing is tagged by hand, so the proposer sees\nwhat their capability choices imply before they make them.",
+    "operationId": "derive_offerings_api_offerings_derive_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeriveBody"
+       }
+      }
+     },
+     "required": true
+    },
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -616,6 +733,55 @@
       }
      }
     ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "estimates"
+    ],
+    "summary": "Rename Estimate",
+    "operationId": "rename_estimate_api_estimates__estimate_id__patch",
+    "parameters": [
+     {
+      "name": "estimate_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Estimate Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EstimateHeader"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -1536,6 +1702,44 @@
    }
   },
   "/api/candidates": {
+   "post": {
+    "tags": [
+     "candidates"
+    ],
+    "summary": "Create Candidate",
+    "description": "Propose a Scope Item for the shared library directly \u2014 the interface's\n\"Add to library\". It creates a candidate, never a GSIM row: publication\nremains the GSIM Steward's decision through govern.publish_candidate().",
+    "operationId": "create_candidate_api_candidates_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CandidateBody"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
    "get": {
     "tags": [
      "candidates"
@@ -1960,7 +2164,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/Decision"
+        "$ref": "#/components/schemas/app__modules__mapping_review__Decision"
        }
       }
      }
@@ -2144,7 +2348,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/Decision"
+        "$ref": "#/components/schemas/app__modules__mapping_review__Decision"
        }
       }
      }
@@ -2303,7 +2507,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/Decision"
+        "$ref": "#/components/schemas/app__modules__mapping_review__Decision"
        }
       }
      }
@@ -2392,7 +2596,181 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/Decision"
+        "$ref": "#/components/schemas/app__modules__mapping_review__Decision"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/mapping/groups": {
+   "get": {
+    "tags": [
+     "mapping-review"
+    ],
+    "summary": "List Groups For Review",
+    "description": "The Group worklist: every (Platform, Group) with what its linkage looks\nlike and whether anyone has actually looked at it for this release.\n\nThe bulk approval stamps `reviewed_by` on the rows, so that field cannot\nanswer \"has this Group been looked at\" \u2014 mapping.group_review can, because\nonly a person opening the Group writes to it.",
+    "operationId": "list_groups_for_review_api_mapping_groups_get",
+    "parameters": [
+     {
+      "name": "reviewed",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Reviewed"
+      }
+     },
+     {
+      "name": "platform",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Platform"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/mapping/groups/{platform_name}/{group_name}": {
+   "get": {
+    "tags": [
+     "mapping-review"
+    ],
+    "summary": "Group For Review",
+    "description": "One Group, with the catalogue evidence beside every row a reviewer has to\njudge: the Platform's L3 bridges (the justification), the Group's L4 rows\n(the evidence), and each item's own narrowing onto a subset of them.",
+    "operationId": "group_for_review_api_mapping_groups__platform_name___group_name__get",
+    "parameters": [
+     {
+      "name": "platform_name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Platform Name"
+      }
+     },
+     {
+      "name": "group_name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Group Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/mapping/groups/{platform_name}/{group_name}/review": {
+   "post": {
+    "tags": [
+     "mapping-review"
+    ],
+    "summary": "Record Group Review",
+    "description": "\"I have looked at this Group.\" CONFIRMED means the seeded evidence was\nright; CORRECTED means it was not and the reviewer changed it first \u2014 which\nis why a note is required for that verdict.",
+    "operationId": "record_group_review_api_mapping_groups__platform_name___group_name__review_post",
+    "parameters": [
+     {
+      "name": "platform_name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Platform Name"
+      }
+     },
+     {
+      "name": "group_name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Group Name"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GroupVerdict"
        }
       }
      }
@@ -2547,7 +2925,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/Decision"
+        "$ref": "#/components/schemas/app__modules__offering_review__Decision"
        }
       }
      }
@@ -2636,7 +3014,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/Decision"
+        "$ref": "#/components/schemas/app__modules__offering_review__Decision"
        }
       }
      }
@@ -2911,10 +3289,864 @@
      }
     }
    }
+  },
+  "/api/admin/roles": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "List Roles",
+    "description": "The role vocabulary, from the database \u2014 never a list in the interface.",
+    "operationId": "list_roles_api_admin_roles_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/users": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "List Users",
+    "operationId": "list_users_api_admin_users_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Add User",
+    "description": "Register an account before its first sign-in so its roles are ready.\nSigning in registers the account too; this is idempotent either way.",
+    "operationId": "add_user_api_admin_users_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UserBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/users/{user_id}/roles": {
+   "post": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Grant Role",
+    "operationId": "grant_role_api_admin_users__user_id__roles_post",
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "User Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoleBody"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/users/{user_id}/roles/{role_code}": {
+   "delete": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Revoke Role",
+    "operationId": "revoke_role_api_admin_users__user_id__roles__role_code__delete",
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "User Id"
+      }
+     },
+     {
+      "name": "role_code",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Role Code"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/users/{user_id}/active": {
+   "post": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Set Active",
+    "operationId": "set_active_api_admin_users__user_id__active_post",
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "User Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ActiveBody"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/pattern-changes": {
+   "get": {
+    "tags": [
+     "pattern changes"
+    ],
+    "summary": "List Pattern Changes",
+    "operationId": "list_pattern_changes_api_pattern_changes_get",
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": "OPEN",
+       "title": "Status"
+      }
+     },
+     {
+      "name": "si_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Si Id"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 200,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/pattern-changes/{change_id}/decision": {
+   "post": {
+    "tags": [
+     "pattern changes"
+    ],
+    "summary": "Decide Pattern Change",
+    "operationId": "decide_pattern_change_api_pattern_changes__change_id__decision_post",
+    "parameters": [
+     {
+      "name": "change_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Change Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/app__modules__pattern_changes__Decision"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/scope-items": {
+   "get": {
+    "tags": [
+     "scope-item-admin"
+    ],
+    "summary": "Search Scope Items",
+    "description": "Find an item to work on. Unlike the catalogue, this reads every lifecycle\nstate \u2014 a retired item has to be findable to be restored.",
+    "operationId": "search_scope_items_api_admin_scope_items_get",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "name": "platform",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Platform"
+      }
+     },
+     {
+      "name": "group",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Group"
+      }
+     },
+     {
+      "name": "lifecycle",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Lifecycle"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 0,
+       "title": "Offset"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/scope-items/deletions": {
+   "get": {
+    "tags": [
+     "scope-item-admin"
+    ],
+    "summary": "List Deletions",
+    "description": "What has been permanently deleted, and why. Declared before the {si_id}\nroute so \"deletions\" is never read as an identifier.",
+    "operationId": "list_deletions_api_admin_scope_items_deletions_get",
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 50,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/scope-items/{si_id}": {
+   "get": {
+    "tags": [
+     "scope-item-admin"
+    ],
+    "summary": "Get Scope Item For Admin",
+    "description": "One item with everything a removal decision needs: its thirteen fields,\nwhat it resolves to, and everything in the database that points at it.",
+    "operationId": "get_scope_item_for_admin_api_admin_scope_items__si_id__get",
+    "parameters": [
+     {
+      "name": "si_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Si Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "scope-item-admin"
+    ],
+    "summary": "Delete Scope Item",
+    "description": "Delete an item permanently, with its mapping rows, in one transaction.\n\nRefused while anything points at it: an estimate line, an import match, a\npublication event or a figure a job computed is a record of something that\nhappened, and a delete that cascaded through those would be rewriting it.\nRetirement is the removal for an item with a history.",
+    "operationId": "delete_scope_item_api_admin_scope_items__si_id__delete",
+    "parameters": [
+     {
+      "name": "si_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Si Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeleteBody"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/scope-items/{si_id}/lifecycle": {
+   "post": {
+    "tags": [
+     "scope-item-admin"
+    ],
+    "summary": "Set Lifecycle",
+    "description": "Retire an item, or restore a retired one. Reversible, and the row stays:\nan estimate line that already points at it still resolves, and its own\nfrozen snapshot was never going to be re-read anyway.",
+    "operationId": "set_lifecycle_api_admin_scope_items__si_id__lifecycle_post",
+    "parameters": [
+     {
+      "name": "si_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Si Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LifecycleBody"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/scope-items/{si_id}/mapping": {
+   "get": {
+    "tags": [
+     "scope-item-admin"
+    ],
+    "summary": "Read Mapping",
+    "description": "The item's mapping and the set it may be mapped within.",
+    "operationId": "read_mapping_api_admin_scope_items__si_id__mapping_get",
+    "parameters": [
+     {
+      "name": "si_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Si Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "scope-item-admin"
+    ],
+    "summary": "Set Mapping",
+    "description": "Bind this item to these sub-capabilities, and to nothing else.\n\nAn empty list clears the item's own rows so it inherits its Group again.\nAnything outside the Group's bridge is refused by name \u2014 widening the Group\nis a separate decision because it reaches the Group's other items too.",
+    "operationId": "set_mapping_api_admin_scope_items__si_id__mapping_put",
+    "parameters": [
+     {
+      "name": "si_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Si Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MappingBody"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/scope-items/{si_id}/mapping/group-bridge": {
+   "post": {
+    "tags": [
+     "scope-item-admin"
+    ],
+    "summary": "Widen Group Bridge",
+    "description": "Bring a sub-capability into this item's Group so the item can be bound to it.\n\nThis changes the Group, not the item: every other item in the Group that has\nno narrowing of its own inherits the new rows, which is why the response says\nhow many that is. The catalogue features that may be added are those on an L3\nalready bridged to the Platform and approved \u2014 the database refuses the rest\n(trg_check_group_l4), and approving a Platform bridge is Capability Mapping\nReview's decision, not this screen's.",
+    "operationId": "widen_group_bridge_api_admin_scope_items__si_id__mapping_group_bridge_post",
+    "parameters": [
+     {
+      "name": "si_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Si Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WidenBody"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/scope-items/{si_id}/classification": {
+   "put": {
+    "tags": [
+     "scope-item-admin"
+    ],
+    "summary": "Set Classification",
+    "description": "Say what this item is when it is not a capability binding.\n\nSERVICE_ACTIVITY is sold as delivery work: the derived views drop it, so it\nreaches no capability and no offering however its Group is bridged.\nNO_CAPABILITY_LINK is the record that an item genuinely maps to nothing \u2014\nwhich is a statement about an item that resolves to nothing, so it is refused\non an item that still resolves to something. Passing null clears it.",
+    "operationId": "set_classification_api_admin_scope_items__si_id__classification_put",
+    "parameters": [
+     {
+      "name": "si_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Si Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClassificationBody"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
   "schemas": {
+   "ActiveBody": {
+    "properties": {
+     "is_active": {
+      "type": "boolean",
+      "title": "Is Active"
+     }
+    },
+    "type": "object",
+    "required": [
+     "is_active"
+    ],
+    "title": "ActiveBody"
+   },
    "Body_create_import_api_revisions__revision_id__imports_post": {
     "properties": {
      "file": {
@@ -2928,6 +4160,164 @@
      "file"
     ],
     "title": "Body_create_import_api_revisions__revision_id__imports_post"
+   },
+   "CandidateBody": {
+    "properties": {
+     "platform_name": {
+      "type": "string",
+      "title": "Platform Name"
+     },
+     "group_name": {
+      "type": "string",
+      "title": "Group Name"
+     },
+     "template_name": {
+      "type": "string",
+      "title": "Template Name"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "role_name": {
+      "type": "string",
+      "title": "Role Name"
+     },
+     "level_1_hours": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+       }
+      ],
+      "title": "Level 1 Hours"
+     },
+     "level_2_hours": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+       }
+      ],
+      "title": "Level 2 Hours"
+     },
+     "level_3_hours": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+       }
+      ],
+      "title": "Level 3 Hours"
+     },
+     "assumptions": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assumptions"
+     },
+     "estimating_factor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Estimating Factor"
+     },
+     "scoping_guidance": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scoping Guidance"
+     },
+     "scoping_questions": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scoping Questions"
+     },
+     "designation": {
+      "type": "string",
+      "pattern": "^(PLATFORM_BUILD|SERVICE_ACTIVITY)$",
+      "title": "Designation",
+      "default": "PLATFORM_BUILD"
+     },
+     "sub_cap_ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 6,
+      "title": "Sub Cap Ids"
+     }
+    },
+    "type": "object",
+    "required": [
+     "platform_name",
+     "group_name",
+     "template_name",
+     "description",
+     "role_name",
+     "level_1_hours",
+     "level_2_hours",
+     "level_3_hours"
+    ],
+    "title": "CandidateBody",
+    "description": "The 13 GSIM fields as the proposer supplies them. Blanks stay blank:\nan optional field left empty is stored NULL, never filled for the user."
+   },
+   "ClassificationBody": {
+    "properties": {
+     "classification": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Classification"
+     },
+     "reason": {
+      "type": "string",
+      "title": "Reason"
+     }
+    },
+    "type": "object",
+    "required": [
+     "reason"
+    ],
+    "title": "ClassificationBody"
    },
    "ClassificationProposal": {
     "properties": {
@@ -3116,19 +4506,37 @@
     ],
     "title": "CustomLineCreate"
    },
-   "Decision": {
+   "DeleteBody": {
     "properties": {
-     "decision": {
+     "reason": {
       "type": "string",
-      "pattern": "^(APPROVE|REJECT)$",
-      "title": "Decision"
+      "title": "Reason"
+     },
+     "confirm_si_id": {
+      "type": "string",
+      "title": "Confirm Si Id"
      }
     },
     "type": "object",
     "required": [
-     "decision"
+     "reason",
+     "confirm_si_id"
     ],
-    "title": "Decision"
+    "title": "DeleteBody"
+   },
+   "DeriveBody": {
+    "properties": {
+     "sub_cap_ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 64,
+      "title": "Sub Cap Ids"
+     }
+    },
+    "type": "object",
+    "title": "DeriveBody"
    },
    "EstimateCreate": {
     "properties": {
@@ -3166,6 +4574,35 @@
      "estimate_name"
     ],
     "title": "EstimateCreate"
+   },
+   "EstimateHeader": {
+    "properties": {
+     "estimate_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Estimate Name"
+     },
+     "client_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Client Name"
+     }
+    },
+    "type": "object",
+    "title": "EstimateHeader",
+    "description": "What the build bar edits: the estimate's own name and its client. The\nrevisions, their lines and their snapshots are untouched by a rename."
    },
    "ExceptionProposal": {
     "properties": {
@@ -3277,6 +4714,31 @@
     ],
     "title": "GroupProposalsBody"
    },
+   "GroupVerdict": {
+    "properties": {
+     "verdict": {
+      "type": "string",
+      "pattern": "^(CONFIRMED|CORRECTED)$",
+      "title": "Verdict"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     }
+    },
+    "type": "object",
+    "required": [
+     "verdict"
+    ],
+    "title": "GroupVerdict"
+   },
    "GsimLineCreate": {
     "properties": {
      "si_id": {
@@ -3387,6 +4849,25 @@
     ],
     "title": "ItemLinkProposal"
    },
+   "LifecycleBody": {
+    "properties": {
+     "status": {
+      "type": "string",
+      "pattern": "^(PUBLISHED|RETIRED)$",
+      "title": "Status"
+     },
+     "reason": {
+      "type": "string",
+      "title": "Reason"
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "reason"
+    ],
+    "title": "LifecycleBody"
+   },
    "LineUpdate": {
     "properties": {
      "selected_complexity": {
@@ -3475,6 +4956,28 @@
     },
     "type": "object",
     "title": "LineUpdate"
+   },
+   "MappingBody": {
+    "properties": {
+     "sub_cap_ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 40,
+      "title": "Sub Cap Ids"
+     },
+     "reason": {
+      "type": "string",
+      "title": "Reason"
+     }
+    },
+    "type": "object",
+    "required": [
+     "reason"
+    ],
+    "title": "MappingBody",
+    "description": "The sub-capabilities this item is bound to. An empty list clears the\nitem's own rows and returns it to its Group's defaults \u2014 which is a\ndifferent statement from \"no capability\", and is why it is not a delete."
    },
    "OfferingClassificationProposal": {
     "properties": {
@@ -3679,6 +5182,19 @@
     ],
     "title": "ReviewBody"
    },
+   "RoleBody": {
+    "properties": {
+     "role_code": {
+      "type": "string",
+      "title": "Role Code"
+     }
+    },
+    "type": "object",
+    "required": [
+     "role_code"
+    ],
+    "title": "RoleBody"
+   },
    "SettingsUpdate": {
     "properties": {
      "overall_complexity": {
@@ -3715,6 +5231,31 @@
      "delivery_location"
     ],
     "title": "SettingsUpdate"
+   },
+   "UserBody": {
+    "properties": {
+     "email": {
+      "type": "string",
+      "minLength": 3,
+      "title": "Email"
+     },
+     "display_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Display Name"
+     }
+    },
+    "type": "object",
+    "required": [
+     "email"
+    ],
+    "title": "UserBody"
    },
    "ValidationError": {
     "properties": {
@@ -3755,6 +5296,71 @@
      "type"
     ],
     "title": "ValidationError"
+   },
+   "WidenBody": {
+    "properties": {
+     "sub_cap_ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Sub Cap Ids"
+     },
+     "reason": {
+      "type": "string",
+      "title": "Reason"
+     }
+    },
+    "type": "object",
+    "required": [
+     "sub_cap_ids",
+     "reason"
+    ],
+    "title": "WidenBody"
+   },
+   "app__modules__mapping_review__Decision": {
+    "properties": {
+     "decision": {
+      "type": "string",
+      "pattern": "^(APPROVE|REJECT)$",
+      "title": "Decision"
+     }
+    },
+    "type": "object",
+    "required": [
+     "decision"
+    ],
+    "title": "Decision"
+   },
+   "app__modules__offering_review__Decision": {
+    "properties": {
+     "decision": {
+      "type": "string",
+      "pattern": "^(APPROVE|REJECT)$",
+      "title": "Decision"
+     }
+    },
+    "type": "object",
+    "required": [
+     "decision"
+    ],
+    "title": "Decision"
+   },
+   "app__modules__pattern_changes__Decision": {
+    "properties": {
+     "decision": {
+      "type": "string",
+      "pattern": "^(REVIEWED|DISMISSED)$",
+      "title": "Decision"
+     }
+    },
+    "type": "object",
+    "required": [
+     "decision"
+    ],
+    "title": "Decision"
    }
   }
  }
