@@ -74,6 +74,31 @@ select 'Scope Items that would lose their offerings if these were demoted' as ch
   join gsim.scope_item s on s.si_id = p.si_id
   join unverified u on u.platform_name = s.platform_name and u.release_id = p.release_id;
 "
+# Why did mapping.ground_provenance() not demote them? Its three guards are
+# grounding = UNVERIFIED, witnessing_l4_rows = 0, and no decision on the bridge
+# in the audit ledger. Query 1 shows the first, query 2 the second; these show
+# the third, and whether the entity_id shape the guard assumes is the shape the
+# ledger actually holds.
+SQL4="
+select coalesce(a.action, '(no audit rows for this entity at all)') as action,
+       count(*)::text as rows, min(a.entity_id) as example_entity_id
+  from audit.audit_event a
+ where a.entity = 'mapping.platform_l3_link'
+ group by a.action
+ order by 1;
+"
+SQL5="
+select b.platform_name, b.l3_id,
+       (select count(*) from audit.audit_event a
+         where a.entity = 'mapping.platform_l3_link'
+           and a.entity_id = b.platform_name || '/' || b.l3_id) as audit_rows_matching_the_guard,
+       coalesce((select string_agg(distinct a.action, ', ') from audit.audit_event a
+                  where a.entity = 'mapping.platform_l3_link'
+                    and a.entity_id = b.platform_name || '/' || b.l3_id), '(none)') as actions
+  from mapping.v_platform_bridge_verification b
+ where b.grounding = 'UNVERIFIED' and b.mapping_status = 'APPROVED'
+ order by 1, 2;
+"
 
 echo "== unverifiable Platform bridges on $INST =="
 echo "   image: $IMAGE"
@@ -83,7 +108,7 @@ gcloud run jobs create estimator-bridgecheck --region "$REGION" --project "$PROJ
   --network=estimator-vpc --subnet=estimator-vpc --vpc-egress=private-ranges-only \
   --max-retries=0 --task-timeout=5m \
   --set-env-vars="^~^CLOUDSQL_INSTANCE=$INST~CLOUDSQL_AUTO_IAM=1~PGHOST=/cloudsql/$INST~PGDATABASE=estimator~PGUSER=$PGUSER_IAM" \
-  --args="^~^sh~-c~psql -v ON_ERROR_STOP=1 -c \"$SQL1\" -c \"$SQL2\" -c \"$SQL3\"" \
+  --args="^~^sh~-c~psql -v ON_ERROR_STOP=1 -c \"$SQL1\" -c \"$SQL2\" -c \"$SQL3\" -c \"$SQL4\" -c \"$SQL5\"" \
   || { echo "    job create FAILED (see error above)"; exit 1; }
 
 EXEC="$(gcloud run jobs execute estimator-bridgecheck --region "$REGION" --project "$PROJECT" --wait \
@@ -108,8 +133,8 @@ for _ in $(seq 1 18); do
     --project "$PROJECT" --limit 100 --freshness=30m --order=asc --format='value(textPayload)' 2>/dev/null \
     | grep -vE "Accepted connection|closed the connection|Authorizing with|Listening on|proxy has started|The proxy has")"
   case "$LOGS" in
-    *"would lose their offerings"*) break ;;   # the last of the three results
-    *"ERROR:"*)                     break ;;
+    *"audit_rows_matching_the_guard"*) break ;;   # the last of the five results
+    *"ERROR:"*)                       break ;;
   esac
   sleep 5
 done
