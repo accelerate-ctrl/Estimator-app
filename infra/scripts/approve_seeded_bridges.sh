@@ -70,9 +70,34 @@ BEGIN
     RAISE EXCEPTION 'review failed - nothing approved';
   END IF;
 END \$do\$;
-UPDATE mapping.platform_l3_link
+-- A Platform bridge the catalogue cannot corroborate is NOT approved here.
+--
+-- The prototype is a front-end reference and never a data source (PLAN.md §13,
+-- product owner, 2026-08-28), so a bridge whose only provenance is the
+-- prototype has to be verified against the catalogue before anyone relies on
+-- it. mapping.v_platform_bridge_verification is that test: NAME (an L3 names
+-- this Platform) or STRUCTURE (a Group of this Platform uses an L4 under that
+-- L3) pass; UNVERIFIED means neither, and those rows stay PROPOSED for a
+-- person to decide on in Capability Mapping Review.
+--
+-- This clause is the reason the bulk pass is defensible at all. Without it the
+-- script approved all 61 bridges including the 14 the catalogue contradicts,
+-- and — because mapping.ground_provenance() only demotes them when migration
+-- 0008 is applied or the seed runs — a bulk approval afterwards silently put
+-- them back. That is exactly what happened on Development (2026-09-07).
+DO \$guard\$
+BEGIN
+  IF to_regclass('mapping.v_platform_bridge_verification') IS NULL THEN
+    RAISE EXCEPTION 'migration 0008 is not applied here: the catalogue verification view is missing, '
+                    'and this script will not approve Platform bridges it cannot verify';
+  END IF;
+END \$guard\$;
+UPDATE mapping.platform_l3_link b
    SET mapping_status='APPROVED', reviewed_by='$REVIEWER', reviewed_at=now()
- WHERE mapping_status='PROPOSED';
+ WHERE b.mapping_status='PROPOSED'
+   AND EXISTS (SELECT 1 FROM mapping.v_platform_bridge_verification v
+                WHERE v.platform_name = b.platform_name AND v.release_id = b.release_id
+                  AND v.l3_id = b.l3_id AND v.grounding <> 'UNVERIFIED');
 UPDATE mapping.group_l4_link
    SET mapping_status='APPROVED', reviewed_by='$REVIEWER', reviewed_at=now()
  WHERE mapping_status='PROPOSED';
@@ -83,6 +108,9 @@ UPDATE mapping.scope_item_classification
    SET mapping_status='APPROVED', reviewed_by='$REVIEWER', reviewed_at=now()
  WHERE mapping_status='PROPOSED';
 SELECT 'platform bridges approved' AS metric, count(*)::text AS value FROM mapping.platform_l3_link WHERE mapping_status='APPROVED'
+UNION ALL SELECT 'platform bridges left for a person (catalogue cannot verify)',
+                 count(*)::text FROM mapping.v_platform_bridge_verification
+                  WHERE grounding = 'UNVERIFIED' AND mapping_status <> 'APPROVED'
 UNION ALL SELECT 'group bridges approved',    count(*)::text FROM mapping.group_l4_link WHERE mapping_status='APPROVED'
 UNION ALL SELECT 'item narrowing approved',   count(*)::text FROM mapping.scope_item_feature_link WHERE mapping_status='APPROVED'
 UNION ALL SELECT 'items with capability',     count(DISTINCT si_id)::text FROM mapping.v_scope_item_capability

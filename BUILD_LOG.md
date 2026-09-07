@@ -2367,6 +2367,104 @@ the live figure from the start, which hid what the quantity counts.
 Pull request #3 is carried by this branch in full — its 26 commits are merged,
 not cherry-picked — and is closed with a note saying so.
 
+### Deployed to Development (2026-09-07, 21:14 UTC)
+
+Merged to `main` as `7a5d6b2` and released with
+`infra/scripts/release.sh drive-indexer-493611 development`. The image is
+`v1.11.0-7a5d6b2` (`sha256:0419c50b…`), built by Cloud Build from that commit —
+the interface compiled into it is the interface in the merge.
+
+**The apply.** 0 to add, 5 to change, 0 to destroy: the Cloud Run service and
+the four jobs moved to the new image, and the `estimator-db-gate` job's script
+gained the one `ANALYZE` line. Nothing touched the instance, the buckets, the
+VPC or the load balancer. Terraform also dropped an all-zero `scaling` block on
+the service; development already scales to zero, so nothing changed by it.
+`deployed_image` reads `v1.11.0-7a5d6b2`, which is what the script built.
+
+**The gate job** (`estimator-db-gate-5cj2f`), recorded from its logs:
+
+- `applied 0009_classification_governs_inheritance.sql (e38fe92acfc6…)` then
+  `migrations complete: 1 applied, 8 already in place` — only the new migration
+  ran, and the byte-identity guard passed on the eight already in the ledger.
+- Roles and grants re-applied; the two IAM users already held `estimator_app`
+  and `estimator_sync`, so the grants were notices rather than changes.
+- `the Global Scope Item Master has already been loaded here; not re-seeding` —
+  the GSIM is untouched, as the redeploy guard intends.
+- `ANALYZE` completed. Its warnings name only shared system catalogues
+  (`pg_authid`, `pg_database` and the rest), which Cloud SQL grants to nobody,
+  including `postgres`; every table the application owns was analysed. This is
+  the 28-second catalogue filter closing on the deployed database.
+- `this database has been used (approvals, or Scope Items published or
+  deleted); the fresh-database gate does not apply` — correct: Development
+  carries the stewards' approvals, and the fresh-database metrics are asserted
+  by CI on every build instead.
+- `Container called exit(0)`.
+
+Migration 0009 replaces two views and adds one. **No data row was written**: on
+the seeded population every capability classification already says
+`SERVICE_ACTIVITY` (migration 0007), which the views honoured before this
+change, so the figures do not move. What 0009 buys is the next
+`NO_CAPABILITY_LINK` a reviewer records — it is now governed the same way.
+
+---
+
+## Fourteen prototype-only bridges, approved by a script (2026-09-07, after the v1.11.0 deploy)
+
+`groundcheck.sh` was run against Development to confirm the deploy. Its row G —
+"unverifiable bridges still APPROVED (must be 0)" — came back **14**.
+
+Getting to that answer took two rounds, because groundcheck read its logs by
+**job name** over a ten-minute window and printed three executions' tables with
+nothing to tell them apart; an old table was read as the current one. Both
+diagnostic scripts now read only their own execution, and both take the image
+the service is actually running rather than a tag written into the file
+(groundcheck's was pinned to `v1.9.1-7882c7d`, two releases stale).
+
+### What was actually wrong
+
+Not the grounding, which works. `mapping.ground_provenance()` demotes an
+APPROVED Platform bridge the catalogue cannot corroborate — but it runs only
+when migration 0008 is applied and in the `seed` target, and
+`approve_seeded_bridges.sh` approved **every** PROPOSED bridge in one
+unconditional statement. A bulk approval after the migration put the
+unverifiable ones back, and nothing demoted them again.
+
+A new `bridgecheck.sh` named them and measured what depends on them:
+
+| | |
+|---|---|
+| Approved bridges the catalogue cannot verify | 14 |
+| Group bridge rows under those L3s | 0 — structural: `UNVERIFIED` *means* no witnessing rows, which is why demoting them cannot orphan a Group |
+| **Scope Items reaching their offerings only through them** | **40** |
+
+`origin = 'PROTOTYPE'` on those rows is not itself the violation: that column
+is provenance, and erasing it would destroy the audit trail. Migration 0008
+already rewrote every rationale so no row justifies itself by the prototype
+(row H is 0). The status was wrong, not the history.
+
+### The fix, and the one thing it must not do
+
+Re-running the grounding on every deploy would have overruled a steward:
+Capability Mapping Review sets `mapping_status` and `reviewed_by` but writes no
+rationale, so a deliberate approval leaves nothing the function can see and the
+next deploy would quietly undo it. The audit ledger is the difference — the
+application writes `PLATFORM_LINK_APPROVE`, the psql script writes nothing — so
+**migration 0010** adds that as a third guard on the demotion. A deploy asserts
+a rule about seeded data; it never overrules a person.
+
+- `approve_seeded_bridges.sh` approves only bridges the catalogue verifies, and
+  refuses to run where migration 0008 is absent rather than approving blindly.
+- The `estimator-db-gate` job calls `ground_provenance()` after its seed branch,
+  beside the `ANALYZE`, so the rule holds on every deploy.
+- **The fourteen rows on Development were left alone** (product owner's
+  decision): a steward decides each one under Capability Mapping Review, where
+  it is audited. The next deploy re-asserts the rule for any still undecided.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database — migrations 0001–0010 | PASSED |
+| Contract tests | 250 passed (one added: a person's decision survives the grounding) |
+
 ---
 
 ## Readiness statement (version 1)

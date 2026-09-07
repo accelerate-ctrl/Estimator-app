@@ -739,6 +739,20 @@ resource "google_cloud_run_v2_job" "db_gate" {
             python seed/extract_prototype_data.py
             python seed/load_backend.py
           fi
+          # Re-assert the grounding, whichever branch ran. mapping.ground_provenance()
+          # rewrites seeded rationales from the catalogue and returns a Platform
+          # bridge the catalogue cannot corroborate to the review queue. It used
+          # to run only when migration 0008 was applied, so a bulk seed approval
+          # afterwards put the unverifiable bridges back to APPROVED and nothing
+          # demoted them again — fourteen of them, on Development, until
+          # 2026-09-07. Running it here closes that loop.
+          #
+          # Safe on every deploy because migration 0010 taught the demotion to
+          # skip any bridge carrying a decision in the audit ledger: a bulk seed
+          # approval leaves no audit trail and is re-asserted; a steward's
+          # decision in Capability Mapping Review leaves one and is left alone.
+          # A deploy asserts a rule about seeded data; it never overrules a person.
+          psql -v ON_ERROR_STOP=1 -c "SELECT mapping.ground_provenance()"
           # Planner statistics, whichever branch ran: a freshly loaded database
           # has none, and the catalogue's sub-capability filter took 28 s
           # without them against 0.15 s with them. Cheap on a populated one.

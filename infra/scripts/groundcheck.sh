@@ -18,11 +18,20 @@
 set -uo pipefail
 PROJECT="${1:?usage: groundcheck.sh <project-id> [region] [tag]}"
 REGION="${2:-us-central1}"
-TAG="${3:-v1.9.1-7882c7d}"
 INST="$PROJECT:$REGION:estimator-development"
 API="estimator-api@$PROJECT.iam.gserviceaccount.com"
 PGUSER_IAM="estimator-api@$PROJECT.iam"
-IMAGE="$REGION-docker.pkg.dev/$PROJECT/estimator/estimator:$TAG"
+
+# The deployed image, not one written into this file: a hardcoded tag goes stale
+# the first time anything is released, and then the check runs on an image the
+# environment stopped using releases ago.
+if [ "${3:-}" != "" ]; then
+  IMAGE="$REGION-docker.pkg.dev/$PROJECT/estimator/estimator:$3"
+else
+  IMAGE="$(gcloud run services describe estimator --project "$PROJECT" --region "$REGION" \
+            --format='value(spec.template.spec.containers[0].image)' 2>/dev/null)"
+  [ -n "$IMAGE" ] || { echo "could not read the deployed image; pass a tag as the third argument"; exit 1; }
+fi
 
 # No '~' anywhere in this SQL: it is the delimiter gcloud uses for --args.
 SQL="
@@ -82,19 +91,28 @@ gcloud run jobs create estimator-groundcheck --region "$REGION" --project "$PROJ
   --args="^~^sh~-c~psql -v ON_ERROR_STOP=1 -c \"$SQL\"" \
   || { echo "    job create FAILED (see error above)"; exit 1; }
 
-gcloud run jobs execute estimator-groundcheck --region "$REGION" --project "$PROJECT" --wait \
-  && echo "    execution reported SUCCESS" || echo "    execution reported FAILURE"
+EXEC="$(gcloud run jobs execute estimator-groundcheck --region "$REGION" --project "$PROJECT" --wait \
+        --format='value(metadata.name)' 2>/dev/null)"
+if [ -z "$EXEC" ]; then
+  echo "    execution FAILED to start"
+  gcloud run jobs delete estimator-groundcheck --region "$REGION" --project "$PROJECT" --quiet >/dev/null 2>&1
+  exit 1
+fi
+echo "    execution $EXEC reported SUCCESS"
 
 echo
 echo "== what it printed =="
-# Cloud Logging ingests asynchronously: a job that has only just exited usually
-# has nothing readable yet, and a fixed short wait prints an empty table while
-# the numbers sit in Logging unread. Poll until the first row of the result
-# appears (up to ~90s), and read oldest-first so the table reads top to bottom.
+# Scoped to THIS execution, not to the job name. Reading by job name pulls in
+# every other run inside the freshness window, so the output becomes several
+# tables with nothing to tell them apart — and on 2026-09-07 an old table was
+# read as the current one because of it. Cloud Logging also ingests
+# asynchronously, so poll until the first row appears (up to ~90s), oldest
+# first, so the table reads top to bottom.
 LOGS=""
 for _ in $(seq 1 18); do
-  LOGS="$(gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"estimator-groundcheck\"" \
-    --project "$PROJECT" --limit 60 --freshness=10m --order=asc --format='value(textPayload)' 2>/dev/null \
+  LOGS="$(gcloud logging read \
+    "resource.type=\"cloud_run_job\" AND labels.\"run.googleapis.com/execution_name\"=\"$EXEC\"" \
+    --project "$PROJECT" --limit 100 --freshness=30m --order=asc --format='value(textPayload)' 2>/dev/null \
     | grep -vE "Accepted connection|closed the connection|Authorizing with|Listening on|proxy has started|The proxy has")"
   case "$LOGS" in
     *"A current release"*) break ;;
@@ -104,8 +122,8 @@ for _ in $(seq 1 18); do
 done
 if [ -z "$LOGS" ]; then
   echo "    (Cloud Logging has not surfaced the output yet — re-read it with:)"
-  echo "    gcloud logging read 'resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"estimator-groundcheck\"' \\"
-  echo "      --project $PROJECT --limit 60 --freshness=30m --order=asc --format='value(textPayload)'"
+  echo "    gcloud logging read 'resource.type=\"cloud_run_job\" AND labels.\"run.googleapis.com/execution_name\"=\"$EXEC\"' \\"
+  echo "      --project $PROJECT --limit 100 --freshness=30m --order=asc --format='value(textPayload)'"
 else
   printf '%s\n' "$LOGS"
 fi
