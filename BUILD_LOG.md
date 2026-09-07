@@ -2367,6 +2367,45 @@ the live figure from the start, which hid what the quantity counts.
 Pull request #3 is carried by this branch in full — its 26 commits are merged,
 not cherry-picked — and is closed with a note saying so.
 
+### Deployed to Development (2026-09-07, 21:14 UTC)
+
+Merged to `main` as `7a5d6b2` and released with
+`infra/scripts/release.sh drive-indexer-493611 development`. The image is
+`v1.11.0-7a5d6b2` (`sha256:0419c50b…`), built by Cloud Build from that commit —
+the interface compiled into it is the interface in the merge.
+
+**The apply.** 0 to add, 5 to change, 0 to destroy: the Cloud Run service and
+the four jobs moved to the new image, and the `estimator-db-gate` job's script
+gained the one `ANALYZE` line. Nothing touched the instance, the buckets, the
+VPC or the load balancer. Terraform also dropped an all-zero `scaling` block on
+the service; development already scales to zero, so nothing changed by it.
+`deployed_image` reads `v1.11.0-7a5d6b2`, which is what the script built.
+
+**The gate job** (`estimator-db-gate-5cj2f`), recorded from its logs:
+
+- `applied 0009_classification_governs_inheritance.sql (e38fe92acfc6…)` then
+  `migrations complete: 1 applied, 8 already in place` — only the new migration
+  ran, and the byte-identity guard passed on the eight already in the ledger.
+- Roles and grants re-applied; the two IAM users already held `estimator_app`
+  and `estimator_sync`, so the grants were notices rather than changes.
+- `the Global Scope Item Master has already been loaded here; not re-seeding` —
+  the GSIM is untouched, as the redeploy guard intends.
+- `ANALYZE` completed. Its warnings name only shared system catalogues
+  (`pg_authid`, `pg_database` and the rest), which Cloud SQL grants to nobody,
+  including `postgres`; every table the application owns was analysed. This is
+  the 28-second catalogue filter closing on the deployed database.
+- `this database has been used (approvals, or Scope Items published or
+  deleted); the fresh-database gate does not apply` — correct: Development
+  carries the stewards' approvals, and the fresh-database metrics are asserted
+  by CI on every build instead.
+- `Container called exit(0)`.
+
+Migration 0009 replaces two views and adds one. **No data row was written**: on
+the seeded population every capability classification already says
+`SERVICE_ACTIVITY` (migration 0007), which the views honoured before this
+change, so the figures do not move. What 0009 buys is the next
+`NO_CAPABILITY_LINK` a reviewer records — it is now governed the same way.
+
 ---
 
 ## Readiness statement (version 1)
