@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
-import { useLoad } from "./common";
+import { TIER_LABELS, useLoad } from "./common";
 
 /** "+ Add to library" — the prototype's form, control for control.
  *
@@ -12,11 +12,10 @@ import { useLoad } from "./common";
  * approved bridge that bridge is the legal set. Offerings are computed from the
  * bindings and shown as they are chosen; there is nothing to tag by hand.
  */
-const GSIM_ROLES = ["Consultant", "Developer", "Solution Architect", "Data Architect",
-                    "Data Migration Consultant", "Change Management Consultant"];
-
 export default function AddToLibrary({ revisionId, onClose, act }: any) {
   const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
+  // the GSIM's roles come from the database, never from a list kept here
+  const [roles] = useLoad<any>(() => api.get("/api/reference/roles"), []);
   const [form, setForm] = useState<any>({
     platform_name: "", group_name: "", template_name: "", description: "", assumptions: "",
     estimating_factor: "Fixed Estimate", unit_label: "", role_name: "Consultant",
@@ -66,8 +65,9 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
     return () => { live = false; };
   }, [subs.join(","), service]);
 
-  // when the Platform changes the legal set changes under the choices, so they go
-  useEffect(() => { setSubs([]); }, [form.platform_name]);
+  // when the Platform or the Group changes the legal set changes under the
+  // choices, so they go: a Group with a bridge narrows the set to that bridge
+  useEffect(() => { setSubs([]); }, [form.platform_name, settled.group]);
 
   const h1 = Number(form.level_1_hours), h2 = Number(form.level_2_hours), h3 = Number(form.level_3_hours);
   const hoursGiven = form.level_1_hours !== "" && form.level_2_hours !== "" && form.level_3_hours !== "";
@@ -78,8 +78,8 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
     && hoursRise && (!perUnit || form.unit_label.trim()) && bindingOk;
 
   const requirement = hoursGiven && !hoursRise
-    ? "Level hours must rise: L1 ≤ L2 ≤ L3."
-    : "Required: platform, group, name, description, three rising level hours" +
+    ? "Complexity hours must rise: Low ≤ Medium ≤ High."
+    : "Required: platform, group, name, description, three rising complexity hours" +
       (perUnit ? ", unit label" : "") + (service ? "." : ", and 1–6 capability bindings.");
 
   const submit = () =>
@@ -168,20 +168,22 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
           )}
           <div>
             <div className="eyebrow quiet">ROLE *</div>
-            <select value={form.role_name} onChange={(e) => set("role_name", e.target.value)}>
-              {GSIM_ROLES.map((r) => <option key={r}>{r}</option>)}
+            <select value={form.role_name} onChange={(e) => set("role_name", e.target.value)} data-testid="gf-role">
+              {(roles?.roles ?? ["Consultant"]).map((r: string) => <option key={r}>{r}</option>)}
             </select>
           </div>
         </div>
 
-        <div className="eyebrow quiet">HOURS BY COMPLEXITY LEVEL *{perUnit ? " (PER UNIT)" : ""}</div>
+        {/* complexity tiers — the L3 named above this is the catalogue's
+            platform level, and the two must not read as the same thing */}
+        <div className="eyebrow quiet">HOURS BY COMPLEXITY TIER *{perUnit ? " (PER UNIT)" : ""}</div>
         <div className="three">
-          <input type="number" min={0} step="0.5" placeholder="Level 1" data-testid="gf-h1"
-                 value={form.level_1_hours} onChange={(e) => set("level_1_hours", e.target.value)} />
-          <input type="number" min={0} step="0.5" placeholder="Level 2" data-testid="gf-h2"
-                 value={form.level_2_hours} onChange={(e) => set("level_2_hours", e.target.value)} />
-          <input type="number" min={0} step="0.5" placeholder="Level 3" data-testid="gf-h3"
-                 value={form.level_3_hours} onChange={(e) => set("level_3_hours", e.target.value)} />
+          <input type="number" min={0} step="0.5" placeholder={TIER_LABELS[1]} aria-label={`${TIER_LABELS[1]} complexity hours`}
+                 data-testid="gf-h1" value={form.level_1_hours} onChange={(e) => set("level_1_hours", e.target.value)} />
+          <input type="number" min={0} step="0.5" placeholder={TIER_LABELS[2]} aria-label={`${TIER_LABELS[2]} complexity hours`}
+                 data-testid="gf-h2" value={form.level_2_hours} onChange={(e) => set("level_2_hours", e.target.value)} />
+          <input type="number" min={0} step="0.5" placeholder={TIER_LABELS[3]} aria-label={`${TIER_LABELS[3]} complexity hours`}
+                 data-testid="gf-h3" value={form.level_3_hours} onChange={(e) => set("level_3_hours", e.target.value)} />
         </div>
 
         <div className="two">

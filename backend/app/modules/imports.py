@@ -6,8 +6,11 @@ cell equals "Platform" within the first 20 rows, matching by Platform and
 template name then by name alone with a leading "new –" marker stripped, an
 override flagged when the worksheet hours differ from tier hours × quantity
 by more than 0.01, and unmatched rows becoming custom lines with per-unit
-base hours. Nothing is written to the revision until the user confirms the
-preview — and an override needs a reason at confirmation (UI brief §5.6).
+base hours. The Level column is read as a complexity tier by number or by
+word, because an estimator writes back the Low / Medium / High the
+application showed them. Nothing is written to the revision until the user
+confirms the preview — and an override needs a reason at confirmation
+(UI brief §5.6).
 """
 import hashlib
 import io
@@ -19,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from .. import storage
+from ..complexity import DEFAULT_TIER, tier_from_cell, tier_label
 from ..db import get_db
 from ..events import record_audit, record_event
 from ..identity import User, require_roles
@@ -82,12 +86,12 @@ def _parse_sdw(data: bytes):
         role = cell(row, c_role)
         if not role and not hours:
             continue
-        level = round(number(row[c_level] if 0 <= c_level < len(row) else 0) or 2)
+        level = tier_from_cell(row[c_level] if 0 <= c_level < len(row) else None)
         parsed.append({
             "platform": platform,
             "item": cell(row, c_item),
             "role": role or "Consultant",
-            "level": min(3, max(1, level)),
+            "level": level,
             "factor": cell(row, c_factor),
             "qty": max(1.0, number(row[c_qty] if 0 <= c_qty < len(row) else 0)),
             "hours": hours,
@@ -181,6 +185,11 @@ def get_import(import_id: UUID, db=Depends(get_db), user: User = Depends(require
         """,
         (import_id,),
     ).fetchall()
+    # the preview says which tier each row was understood as: the Level column
+    # is the one field a worksheet can express several ways, so what was read
+    # from it is shown rather than assumed
+    for row in rows:
+        row["complexity"] = tier_label(tier_from_cell(row["raw_level"]))
     return {**job, "rows": rows}
 
 
@@ -221,7 +230,7 @@ def confirm_import(import_id: UUID, body: ConfirmBody,
         if master is None:
             stale.append(r["row_no"])
             continue
-        level = min(3, max(1, round(float(r["raw_level"] or 2))))
+        level = tier_from_cell(r["raw_level"] or DEFAULT_TIER)
         qty = max(1.0, float(r["raw_quantity"] or 1))
         hours = float(r["raw_hours"] or 0)
         override_now = abs(float(master[f"level_{level}_hours"]) * qty - hours) > 0.01 and hours > 0
@@ -235,7 +244,7 @@ def confirm_import(import_id: UUID, body: ConfirmBody,
 
     created = []
     for r in rows:
-        level = min(3, max(1, round(float(r["raw_level"] or 2))))
+        level = tier_from_cell(r["raw_level"] or DEFAULT_TIER)
         qty = max(1.0, float(r["raw_quantity"] or 1))
         hours = float(r["raw_hours"] or 0)
         if r["matched_si_id"]:
@@ -251,7 +260,7 @@ def confirm_import(import_id: UUID, body: ConfirmBody,
                        s.platform_name, s.group_name, s.template_name, s.description, s.assumptions,
                        s.estimating_factor, s.role_name, s.level_1_hours, s.level_2_hours, s.level_3_hours,
                        s.scoping_guidance, s.scoping_questions, s.source_row_hash,
-                       %(tier)s, %(qty)s, coalesce(%(assumptions)s, s.assumptions),
+                       %(tier)s, %(qty)s, %(assumptions)s,
                        %(adjusted)s, %(reason)s, %(story)s
                   FROM gsim.scope_item s WHERE s.si_id = %(si)s AND s.lifecycle_status = 'PUBLISHED'
                 RETURNING line_id, si_id

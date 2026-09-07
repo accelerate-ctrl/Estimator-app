@@ -21,7 +21,7 @@ def test_vertical_slice_end_to_end(client, conn, writer, steward, approved):
     assert trace(by_platform)[0] == ["P4C1.4.2"]
 
     # 2. added to an estimate: 13 fields snapshotted, attribution frozen,
-    #    Moderate tier, quantity 3 -> resolved hours = Level 2 Hours x 3
+    #    Medium tier, quantity 3 -> resolved hours = Level 2 Hours x 3
     est, rev1 = make_estimate(client, name="Slice estimate", client_name="Slice client")
     line = client.post(f"/api/revisions/{rev1}/lines", headers=TESTER,
                        json={"si_id": "SI-DC-037", "selected_complexity": 2, "quantity": 3}).json()

@@ -43,6 +43,9 @@ seed: verify-sources extract-proto
 
 validate:
 	mkdir -p build
+	# a freshly seeded database has no planner statistics; one validation query
+	# took 80 s without them and under a second with them
+	$(PSQL) -d $(PGDATABASE) -c "ANALYZE"
 	$(PG_ENV) psql -v ON_ERROR_STOP=1 -h $(PGHOST) -p $(PGPORT) -U $(PGUSER) -d $(PGDATABASE) \
 	  -f handoff/database/validation.sql 2>&1 | tee build/validation_output.txt
 	python3 db/check_validation.py build/validation_output.txt

@@ -1,11 +1,12 @@
 """Phase 1 gate: with every proposed bridge approved in the test transaction,
 the capability and offering endpoints return the item sets validation.sql
-predicts (375 items with capability, 342 with offerings), all counts distinct,
+predicts (360 items with capability and with offerings since migration 0007:
+the fifteen classified delivery activities no longer inherit their Group), all counts distinct,
 and the same item shows the same trace on every rail."""
 from conftest import TESTER
 
 
-def test_capability_endpoints_union_is_375(client, approved):
+def test_capability_endpoints_union_is_360(client, approved):
     l1_rows = client.get("/api/capabilities/l1", headers=TESTER).json()["l1"]
     assert len(l1_rows) == 136
     union: set[str] = set()
@@ -18,7 +19,7 @@ def test_capability_endpoints_union_is_375(client, approved):
         ids = [i["si_id"] for i in body["items"]]
         assert body["total"] == row["item_count"] == len(set(ids))  # distinct, database-computed
         union.update(ids)
-    assert len(union) == 375
+    assert len(union) == 360
 
 
 def test_offering_endpoints_union_is_every_linked_item(client, approved):
@@ -34,8 +35,8 @@ def test_offering_endpoints_union_is_every_linked_item(client, approved):
     # every item that carries a capability carries an offering: the catalogue
     # maps offerings both by sub-capability (tab 12) and by the platforms the
     # offering declares it is delivered on (tab 10)
-    assert len(union) == 375
-    assert pairs == 1518  # item x offering pairs, many-to-many
+    assert len(union) == 360
+    assert pairs == 1432  # item x offering pairs, many-to-many (1518 before 0007)
 
 
 def test_same_item_same_trace_on_every_rail(client, approved):

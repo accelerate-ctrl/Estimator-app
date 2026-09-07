@@ -4,7 +4,7 @@ import { api } from "../api";
 import { canUseLibrary, type Me } from "../App";
 import AddToLibrary from "../components/AddToLibrary";
 import CatalogueBrowser from "../components/CatalogueBrowser";
-import { Badge, ErrorNotice, Notice, TIER_LABELS, useLoad } from "../components/common";
+import { Badge, ErrorNotice, Notice, TIERS, TIER_LABELS, useLoad } from "../components/common";
 
 /** The estimate workspace in the prototype's build shape: the build bar, the
  * catalogue with its facet rail, the Estimate lines panel with its two ways of
@@ -49,6 +49,7 @@ export default function Workspace({ me }: { me: Me }) {
   if (!estimate || !revision) return <div className="content">Loading…</div>;
   const editable = ["DRAFT", "CALCULATED"].includes(revision.status) && estimate.status !== "ARCHIVED";
   const run = revision.latest_run;
+  const stale = !!revision.calculation_stale;
 
   return (
     <div className="build">
@@ -144,6 +145,7 @@ export default function Workspace({ me }: { me: Me }) {
         <div className="workspace">
           <div className="catalogue">
             <CatalogueBrowser
+              inCart={new Set(revision.lines.map((l: any) => l.si_id).filter(Boolean))}
               onAdd={editable ? (item, qty) => act(
                 () => api.post(`/api/revisions/${revision.revision_id}/lines`, { si_id: item.si_id, quantity: qty }),
                 `${item.si_id} added; its 13 fields are snapshotted and its attribution frozen.`,
@@ -187,19 +189,26 @@ export default function Workspace({ me }: { me: Me }) {
 
       <div className="scopebar">
         <span className="k">SCOPE TOTAL</span>
-        <span className="v">
+        <span className={`v ${stale ? "stale" : ""}`}>
           {run ? run.scope_hours : "—"}
           <i> hrs</i>
         </span>
         <span className="divider" />
         <div className="roles">
-          {run
-            ? Object.entries(run.hours_by_role ?? {}).map(([role, hours]) => (
-                <span key={role}>
-                  {role}: <b>{hours as number}</b>
-                </span>
-              ))
-            : <span className="quiet">Calculate to resolve hours from the frozen snapshots</span>}
+          {/* a total belongs to the run that produced it: once a line changes,
+              the run describes lines that no longer exist, and saying so is the
+              difference between an out-of-date figure and a wrong one */}
+          {stale
+            ? <span className="warn" data-testid="stale-total">
+                Lines changed since this total was calculated — proceed to the full estimate to recalculate.
+              </span>
+            : run
+              ? Object.entries(run.hours_by_role ?? {}).map(([role, hours]) => (
+                  <span key={role}>
+                    {role}: <b>{hours as number}</b>
+                  </span>
+                ))
+              : <span className="quiet">Calculate to resolve hours from the frozen snapshots</span>}
         </div>
         <span className="lines">{revision.lines.length} {revision.lines.length === 1 ? "line" : "lines"}</span>
         <button
@@ -299,6 +308,12 @@ function CartLine({ line, editable, act, me }: { line: any; editable: boolean; a
   const tierHours = [null, line.snap_level_1_hours, line.snap_level_2_hours, line.snap_level_3_hours][
     line.selected_complexity
   ];
+  /* current_hours is this line as it stands, resolved by the database's own
+     rule; resolved_hours is what the last calculation run wrote and goes out of
+     date the moment a tier, quantity or override changes. The line shows its
+     own figure — the run's total is the thing that needs recalculating, not the
+     line. */
+  const hours = line.current_hours ?? line.resolved_hours;
 
   return (
     <div className="cart-line" data-testid={`line-${line.line_no}`}>
@@ -314,7 +329,7 @@ function CartLine({ line, editable, act, me }: { line: any; editable: boolean; a
           </span>
         </span>
         <span className={`hrs ${line.adjusted_hours != null ? "adjusted" : ""}`} data-testid={`resolved-${line.line_no}`}>
-          {line.resolved_hours != null ? `${line.resolved_hours} h` : `${tierHours ?? "—"} × ${line.quantity}`}
+          {hours != null ? `${hours} h` : `${tierHours ?? "—"} × ${line.quantity}`}
         </span>
       </button>
 
@@ -322,9 +337,9 @@ function CartLine({ line, editable, act, me }: { line: any; editable: boolean; a
         <div className="line-body">
           {line.line_kind !== "CUSTOM" && (
             <>
-              <div className="eyebrow quiet">COMPLEXITY LEVEL</div>
+              <div className="eyebrow quiet">COMPLEXITY TIER</div>
               <div className="tierpills">
-                {[1, 2, 3].map((t) => (
+                {TIERS.map((t) => (
                   <button
                     key={t}
                     className={line.selected_complexity === t ? "active" : ""}
@@ -365,7 +380,7 @@ function CartLine({ line, editable, act, me }: { line: any; editable: boolean; a
               +
             </button>
             <span className="arith">
-              {tierHours ?? "—"} × {line.quantity} = <b>{line.resolved_hours ?? Number(tierHours ?? 0) * Number(line.quantity)} h</b>
+              {tierHours ?? "—"} × {line.quantity} = <b>{hours ?? Number(tierHours ?? 0) * Number(line.quantity)} h</b>
             </span>
           </div>
 
@@ -544,6 +559,9 @@ function CustomLineForm({ revisionId, onClose, act }: any) {
     quantity: 1,
   });
   const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
+  // the GSIM's six roles, from the database: a list kept here offered a role the
+  // master does not have and omitted one it does
+  const [roles] = useLoad<any>(() => api.get("/api/reference/roles"), []);
   const set = (k: string, v: any) => setForm({ ...form, [k]: v });
   return (
     <div className="custom-form" data-testid="custom-line-form">
@@ -557,9 +575,8 @@ function CustomLineForm({ revisionId, onClose, act }: any) {
           <option value="">Platform…</option>
           {platforms?.platforms.map((p: any) => <option key={p.platform_name}>{p.platform_name}</option>)}
         </select>
-        <select value={form.role} onChange={(e) => set("role", e.target.value)}>
-          {["Consultant", "Developer", "Solution Architect", "Data Architect", "Data Migration Consultant",
-            "Change Management Consultant"].map((r) => <option key={r}>{r}</option>)}
+        <select value={form.role} onChange={(e) => set("role", e.target.value)} data-testid="cf-role">
+          {(roles?.roles ?? ["Consultant"]).map((r: string) => <option key={r}>{r}</option>)}
         </select>
       </div>
       <textarea rows={2} placeholder="Description" data-testid="cf-description" value={form.description}
@@ -572,7 +589,7 @@ function CustomLineForm({ revisionId, onClose, act }: any) {
         <input type="number" min={1} placeholder="Quantity" value={form.quantity}
                onChange={(e) => set("quantity", Number(e.target.value))} />
       </div>
-      <div className="eyebrow quiet">HOURS · LOW / MODERATE / HIGH</div>
+      <div className="eyebrow quiet">HOURS BY COMPLEXITY TIER · LOW / MEDIUM / HIGH</div>
       <div className="three">
         <input type="number" data-testid="cf-h1" value={form.level_1_hours} onChange={(e) => set("level_1_hours", Number(e.target.value))} />
         <input type="number" data-testid="cf-h2" value={form.level_2_hours} onChange={(e) => set("level_2_hours", Number(e.target.value))} />
@@ -652,7 +669,7 @@ function ImportControl({ revisionId, onDone, onError, disabled, autoOpen, onOpen
             </p>
             <div className="tablewrap">
               <table className="grid">
-                <thead><tr><th>#</th><th>Platform</th><th>Item</th><th>Match</th><th>Hours</th><th>Override reason</th></tr></thead>
+                <thead><tr><th>#</th><th>Platform</th><th>Item</th><th>Match</th><th>Complexity</th><th>Hours</th><th>Override reason</th></tr></thead>
                 <tbody>
                   {preview.rows.map((r: any) => (
                     <tr key={r.row_no}>
@@ -660,6 +677,10 @@ function ImportControl({ revisionId, onDone, onError, disabled, autoOpen, onOpen
                       <td>{r.raw_platform}</td>
                       <td>{r.matched_si_id ? `${r.matched_si_id} — ${r.matched_template_name}` : `${r.raw_item} (custom)`}</td>
                       <td className="small">{r.match_method}</td>
+                      {/* what the Level column was understood as: a worksheet
+                          may write it as a number or as the word the
+                          application shows, so the reading is not left implied */}
+                      <td className="small">{r.complexity}</td>
                       <td>{r.raw_hours}{r.override_detected && <span className="warn"> override</span>}</td>
                       <td>
                         {r.override_detected && (

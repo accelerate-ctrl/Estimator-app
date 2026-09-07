@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from ..db import current_release_id, get_db
 from ..events import record_audit, record_event
 from ..identity import User, current_user, require_roles
+from ..snapshot import input_hash, input_snapshot, line_rows
 
 router = APIRouter(tags=["estimates"])
 
@@ -154,8 +155,16 @@ def _freeze_attribution(db, line_id, si_id):
 
 
 def _revision_payload(db, rev):
+    # current_hours is what the line says NOW, resolved by the same database
+    # function the calculation uses; resolved_hours is what the last run wrote.
+    # They differ the moment a tier, quantity or override changes after a run,
+    # and the interface must show the line's own figure rather than a total it
+    # no longer belongs to.
     lines = db.execute(
-        f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no",
+        f"""
+        SELECT {LINE_COLUMNS}, estimate.line_resolved_hours(l) AS current_hours
+          FROM estimate.estimate_line l WHERE revision_id = %s ORDER BY line_no
+        """,
         (rev["revision_id"],),
     ).fetchall()
     for line in lines:
@@ -167,17 +176,30 @@ def _revision_payload(db, rev):
             "SELECT release_id, offering_id, offering_name, is_primary, mapping_basis FROM estimate.estimate_line_offering_attribution WHERE line_id = %s ORDER BY is_primary DESC, offering_id",
             (line["line_id"],),
         ).fetchall()
+    # Which run to show, and whether it still describes these lines — asked the
+    # way the export asks it (by input hash, not by timestamp), so a screen and
+    # a workbook can never disagree about whether a total is current.
+    #
+    # Ordering by run_at alone cannot answer it: run_at defaults to now(), which
+    # is the transaction clock, so two runs in one transaction tie and "latest"
+    # becomes arbitrary. Preferring the run whose hash matches the lines in hand
+    # is both deterministic and the question actually being asked.
+    current_hash = input_hash(input_snapshot(rev, lines))
     run = db.execute(
         """
         SELECT r.run_id, r.rule_version, r.input_hash, r.status, r.warnings, r.run_at,
-               c.scope_hours, c.hours_by_role, c.hours_by_platform
+               c.scope_hours, c.hours_by_role, c.hours_by_platform,
+               (r.input_hash = %(hash)s) AS describes_current_lines
           FROM estimate.calculation_run r
           LEFT JOIN estimate.calculation_result c ON c.run_id = r.run_id
-         WHERE r.revision_id = %s ORDER BY r.run_at DESC LIMIT 1
+         WHERE r.revision_id = %(rev)s
+         ORDER BY (r.input_hash = %(hash)s) DESC, r.run_at DESC
+         LIMIT 1
         """,
-        (rev["revision_id"],),
+        {"rev": rev["revision_id"], "hash": current_hash},
     ).fetchone()
-    return {**rev, "lines": lines, "latest_run": run}
+    stale = bool(run) and not run["describes_current_lines"]
+    return {**rev, "lines": lines, "latest_run": run, "calculation_stale": stale}
 
 
 # ---------------- estimates ----------------
@@ -227,9 +249,12 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
                e.created_at, e.updated_at,
                r.revision_id AS latest_revision_id, r.revision_no AS latest_revision_no,
                r.status AS latest_revision_status,
+               r.rule_version, r.capability_release_id, r.overall_complexity, r.overall_size,
+               r.risk_level, r.new_logo, r.delivery_location,
                (SELECT c.scope_hours FROM estimate.calculation_run cr
                  JOIN estimate.calculation_result c ON c.run_id = cr.run_id
-                WHERE cr.revision_id = r.revision_id ORDER BY cr.run_at DESC LIMIT 1) AS scope_hours
+                WHERE cr.revision_id = r.revision_id ORDER BY cr.run_at DESC LIMIT 1) AS scope_hours,
+               EXISTS (SELECT 1 FROM estimate.calculation_run cr WHERE cr.revision_id = r.revision_id) AS has_run
           FROM estimate.estimate e
           JOIN LATERAL (SELECT * FROM estimate.estimate_revision x
                          WHERE x.estimate_id = e.estimate_id ORDER BY x.revision_no DESC LIMIT 1) r ON true
@@ -239,6 +264,21 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
         """,
         {"all": scope == "all", "uid": user.user_id, "archived": include_archived},
     ).fetchall()
+    # the same question the workspace and the export ask: does a run describe
+    # the lines as they stand? Asked by input hash, so the list never shows a
+    # total its own lines contradict without saying so
+    for row in rows:
+        stale = False
+        if row["has_run"]:
+            current = input_hash(input_snapshot(row, line_rows(db, row["latest_revision_id"])))
+            stale = db.execute(
+                "SELECT 1 FROM estimate.calculation_run WHERE revision_id = %s AND input_hash = %s LIMIT 1",
+                (row["latest_revision_id"], current),
+            ).fetchone() is None
+        row["calculation_stale"] = stale
+        for k in ("rule_version", "capability_release_id", "overall_complexity", "overall_size",
+                  "risk_level", "new_logo", "delivery_location", "has_run"):
+            row.pop(k, None)
     return {"estimates": rows}
 
 
@@ -282,7 +322,11 @@ def rename_estimate(estimate_id: UUID, body: EstimateHeader,
 
 @router.post("/estimates/{estimate_id}/archive")
 def archive_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
-    est = _estimate_for(db, user, estimate_id, write=True)
+    est = _estimate_for(db, user, estimate_id)
+    if est["owner_user_id"] != user.user_id and "ADMIN" not in user.roles:
+        raise HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Only the owner may change this estimate."})
+    if est["status"] == "ARCHIVED":  # idempotent: archiving twice is one archive
+        return {"estimate_id": estimate_id, "status": "ARCHIVED"}
     db.execute(
         "UPDATE estimate.estimate SET status = 'ARCHIVED', updated_at = now() WHERE estimate_id = %s",
         (estimate_id,),
@@ -422,7 +466,7 @@ def add_gsim_line(revision_id: UUID, body: GsimLineCreate,
                s.platform_name, s.group_name, s.template_name, s.description, s.assumptions,
                s.estimating_factor, s.role_name, s.level_1_hours, s.level_2_hours, s.level_3_hours,
                s.scoping_guidance, s.scoping_questions, s.source_row_hash,
-               %(tier)s, %(qty)s, coalesce(%(assumptions)s, s.assumptions), %(story)s
+               %(tier)s, %(qty)s, %(assumptions)s, %(story)s
           FROM gsim.scope_item s
          WHERE s.si_id = %(si)s AND s.lifecycle_status = 'PUBLISHED'
         RETURNING *
@@ -448,7 +492,13 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
     if not (body.level_1_hours <= body.level_2_hours <= body.level_3_hours):
         raise HTTPException(status_code=422, detail={
             "code": "HOURS_NOT_MONOTONIC",
-            "rule": "Level 1 Hours must not exceed Level 2 Hours, which must not exceed Level 3 Hours."})
+            "rule": "Complexity hours must rise: Low must not exceed Medium, which must not exceed High."})
+    # a custom line's role is one of the GSIM's six: hours are totalled by role,
+    # and a line that names a role the master does not have would total under a
+    # heading of its own and fail to promote later
+    if db.execute("SELECT 1 FROM gsim.role WHERE role_name = %s", (body.role,)).fetchone() is None:
+        raise HTTPException(status_code=422, detail={
+            "code": "UNKNOWN_ROLE", "rule": f"'{body.role}' is not one of the GSIM Roles."})
     if body.line_id:
         existing = db.execute(
             f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (body.line_id,)

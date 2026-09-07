@@ -13,15 +13,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 
 from .. import storage
+from ..complexity import TIER_LABELS
 from ..db import get_db
 from ..events import record_audit
 from ..identity import User, current_user, require_roles
-from .calculation import _input_hash, _input_snapshot, _lines
+from ..snapshot import input_hash, input_snapshot, line_rows
 from .estimates import WRITERS, _revision_for
 
 router = APIRouter(tags=["exports"])
-
-TIER_LABELS = {1: "Low", 2: "Moderate", 3: "High"}
 
 
 def _build_workbook(est, rev, lines, result) -> bytes:
@@ -67,7 +66,7 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
     # the exported workbook must be internally consistent: the run it cites
     # must have calculated exactly the lines as they stand now, proven by the
     # input hash rather than by timestamps
-    current_hash = _input_hash(_input_snapshot(rev, _lines(db, revision_id)))
+    current_hash = input_hash(input_snapshot(rev, line_rows(db, revision_id)))
     run = db.execute(
         """
         SELECT r.run_id, r.input_hash, c.scope_hours, c.hours_by_role, c.hours_by_platform

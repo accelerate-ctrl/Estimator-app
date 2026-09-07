@@ -98,15 +98,21 @@ def current_user(request: Request, db=Depends(get_db)) -> User:
             status_code=403,
             detail={"code": "EMAIL_NOT_ZENNIFY", "rule": "This workspace is restricted to Zennify accounts."},
         )
+    # a known account is a read; only the first sight of an address writes —
+    # an upsert on every request was a write per GET and row churn for nothing
     row = db.execute(
-        """
-        INSERT INTO auth.app_user (user_id, email)
-        VALUES (%(email)s, %(email)s)
-        ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email
-        RETURNING user_id, email, display_name, is_active
-        """,
-        {"email": email},
+        "SELECT user_id, email, display_name, is_active FROM auth.app_user WHERE user_id = %s", (email,)
     ).fetchone()
+    if row is None:
+        row = db.execute(
+            """
+            INSERT INTO auth.app_user (user_id, email)
+            VALUES (%(email)s, %(email)s)
+            ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email
+            RETURNING user_id, email, display_name, is_active
+            """,
+            {"email": email},
+        ).fetchone()
     if not row["is_active"]:
         raise HTTPException(
             status_code=403,

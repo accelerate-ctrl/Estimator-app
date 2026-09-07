@@ -8,8 +8,6 @@ produces the same hash and the same result (TRD-CAL-003). Timeline, staffing
 and financial columns stay NULL until version 2 (TRD-CAL-005); the prototype
 engine's defects DEF-01/DEF-02 are not reproduced (TRD-CAL-006).
 """
-import hashlib
-import json
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -18,18 +16,10 @@ from psycopg.types.json import Jsonb
 from ..db import get_db
 from ..events import record_audit, record_event
 from ..identity import User, require_roles
+from ..snapshot import input_hash, input_snapshot, line_rows
 from .estimates import WRITERS, _revision_for
 
 router = APIRouter(tags=["calculation"])
-
-# the fields of the validated input snapshot: everything that determines hours
-SNAPSHOT_LINE_FIELDS = (
-    "line_no", "line_kind", "si_id",
-    "snap_platform", "snap_group", "snap_template_name", "snap_role", "snap_estimating_factor",
-    "snap_level_1_hours", "snap_level_2_hours", "snap_level_3_hours",
-    "selected_complexity", "quantity", "adjusted_hours",
-)
-SETTINGS_FIELDS = ("overall_complexity", "overall_size", "risk_level", "new_logo", "delivery_location")
 
 
 def _warnings_for(lines) -> list[dict]:
@@ -46,39 +36,10 @@ def _warnings_for(lines) -> list[dict]:
     return warnings
 
 
-def _input_snapshot(rev, lines) -> dict:
-    return {
-        "rule_version": rev["rule_version"],
-        "capability_release_id": rev["capability_release_id"],
-        "settings": {k: rev[k] for k in SETTINGS_FIELDS},
-        "lines": [
-            {k: line[k] for k in SNAPSHOT_LINE_FIELDS}
-            for line in sorted(lines, key=lambda l: l["line_no"])
-        ],
-    }
-
-
-def _input_hash(snapshot: dict) -> str:
-    canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), default=str)
-    return hashlib.sha256(canonical.encode()).hexdigest()
-
-
-def _lines(db, revision_id):
-    return db.execute(
-        """
-        SELECT line_id, line_no, line_kind, si_id, snap_platform, snap_group, snap_template_name,
-               snap_role, snap_estimating_factor, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
-               selected_complexity, quantity, adjusted_hours, adjustment_reason
-          FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no
-        """,
-        (revision_id,),
-    ).fetchall()
-
-
 @router.post("/revisions/{revision_id}/validate")
 def validate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
     rev, _ = _revision_for(db, user, revision_id)
-    lines = _lines(db, revision_id)
+    lines = line_rows(db, revision_id)
     warnings = _warnings_for(lines)
     # v1 has no confirmed calculation rule that requires a missing value, so
     # nothing blocks (TRD-CAL-004)
@@ -88,10 +49,9 @@ def validate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depend
 @router.post("/revisions/{revision_id}/calculate")
 def calculate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
     rev, _ = _revision_for(db, user, revision_id, write=True)
-    lines = _lines(db, revision_id)
+    lines = line_rows(db, revision_id)
     warnings = _warnings_for(lines)
-    snapshot = _input_snapshot(rev, lines)
-    input_hash = _input_hash(snapshot)
+    snapshot_hash = input_hash(input_snapshot(rev, lines))
 
     db.execute(
         "UPDATE estimate.estimate_line l SET resolved_hours = estimate.line_resolved_hours(l) WHERE l.revision_id = %s",
@@ -102,7 +62,7 @@ def calculate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depen
         INSERT INTO estimate.calculation_run (revision_id, rule_version, rate_card_version, input_hash, status, warnings, run_by)
         VALUES (%s, %s, NULL, %s, 'SUCCEEDED', %s, %s) RETURNING run_id, run_at
         """,
-        (revision_id, rev["rule_version"], input_hash, Jsonb(warnings), user.user_id),
+        (revision_id, rev["rule_version"], snapshot_hash, Jsonb(warnings), user.user_id),
     ).fetchone()
     # aggregation stays in the database end to end; v2 columns (weeks, sprints,
     # phases, allocated/revenue/cost/margin) stay NULL
@@ -127,12 +87,12 @@ def calculate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depen
     if rev["status"] == "DRAFT":
         db.execute("UPDATE estimate.estimate_revision SET status = 'CALCULATED' WHERE revision_id = %s", (revision_id,))
     record_event(db, user.user_id, "CALCULATED", rev["estimate_id"], revision_id,
-                 after={"run_id": str(run["run_id"]), "input_hash": input_hash, "scope_hours": str(totals["scope_hours"])})
+                 after={"run_id": str(run["run_id"]), "input_hash": snapshot_hash, "scope_hours": str(totals["scope_hours"])})
     record_audit(db, user.user_id, "CALCULATE", "estimate.calculation_run", run["run_id"],
-                 {"revision_id": str(revision_id), "input_hash": input_hash})
+                 {"revision_id": str(revision_id), "input_hash": snapshot_hash})
     return {
         "run_id": run["run_id"], "run_at": run["run_at"], "rule_version": rev["rule_version"],
-        "input_hash": input_hash, "status": "SUCCEEDED", "warnings": warnings,
+        "input_hash": snapshot_hash, "status": "SUCCEEDED", "warnings": warnings,
         "scope_hours": totals["scope_hours"], "hours_by_role": totals["hours_by_role"],
         "hours_by_platform": totals["hours_by_platform"],
     }

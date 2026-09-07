@@ -11,7 +11,11 @@ import { Badge, ErrorNotice, useLoad } from "../components/common";
 export default function Home({ me }: { me: Me }) {
   const nav = useNavigate();
   const canWrite = ["ESTIMATOR", "GSIM_STEWARD", "ADMIN"].some((r) => me.roles.includes(r));
-  const [data] = useLoad<any>(() => api.get("/api/estimates"), []);
+  // an approver may list every estimate, which is how a submitted one reaches
+  // them; the list they open on is still their own
+  const canApprove = ["ESTIMATE_APPROVER", "ADMIN"].some((r) => me.roles.includes(r));
+  const [scope, setScope] = useState<"mine" | "all">("mine");
+  const [data] = useLoad<any>(() => api.get(`/api/estimates${scope === "all" ? "?scope=all" : ""}`), [scope]);
   const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
   const [name, setName] = useState("");
   const [client, setClient] = useState("");
@@ -73,7 +77,15 @@ export default function Home({ me }: { me: Me }) {
         </div>
       )}
 
-      <div className="saved-under">MY ESTIMATES · SAVED UNDER {me.email.toUpperCase()}</div>
+      <div className="saved-under">
+        {scope === "mine" ? <>MY ESTIMATES · SAVED UNDER {me.email.toUpperCase()}</> : <>ALL ESTIMATES · FOR APPROVAL</>}
+        {canApprove && (
+          <span className="segmented" style={{ marginLeft: "12px" }}>
+            <button className={scope === "mine" ? "active" : ""} data-testid="scope-mine" onClick={() => setScope("mine")}>Mine</button>
+            <button className={scope === "all" ? "active" : ""} data-testid="scope-all" onClick={() => setScope("all")}>All estimates</button>
+          </span>
+        )}
+      </div>
       {data && data.estimates.length === 0 && (
         <div className="empty">Nothing saved yet. Estimates you save appear here and stay under your name.</div>
       )}
@@ -84,12 +96,17 @@ export default function Home({ me }: { me: Me }) {
               <div className="name">{e.estimate_name}</div>
               <div className="sub">
                 {e.client_name || "No client"} · {new Date(e.updated_at).toLocaleString()}
+                {scope === "all" && <> · {e.owner_user_id}</>}
               </div>
             </div>
             <div className="stat">
               <span>Revision {e.latest_revision_no}</span>
               <Badge status={e.latest_revision_status} />
-              <span>{e.scope_hours != null ? `${e.scope_hours} h` : "not calculated"}</span>
+              <span className={e.calculation_stale ? "warn" : ""} data-testid={`list-hours-${e.estimate_name}`}>
+                {e.scope_hours != null
+                  ? `${e.scope_hours} h${e.calculation_stale ? " · lines changed since" : ""}`
+                  : "not calculated"}
+              </span>
             </div>
             <button className="secondary" onClick={() => nav(`/estimates/${e.estimate_id}`)}>
               Open

@@ -831,9 +831,246 @@ grant probes G8/G9); 169 contract tests pass; all 22 acceptance tests pass; 22 o
 
 ---
 
+## QA audit — the complexity tiers say Low, Medium and High, and a total says when it is out of date (2026-09-07)
+
+A full pass over the application against the schema of record, the discovery
+facts and the delivered documents. Two things it found were worth changing; the
+rest are recorded as findings, not edits.
+
+### The complexity tiers were wearing the catalogue's letters
+
+`SI-DC-037` has three hour figures — 8, 16 and 40 — and the catalogue card
+rendered them as chips reading **L1 8 · L2 16 · L3 40**, six inches from a
+Capability rail whose own note says "Platform is the catalogue L3 level" and
+whose nodes are L1 capabilities and L2 sub-capabilities. One screen, one
+notation, two unrelated meanings: L3 was both the 40-hour tier and a Salesforce
+platform. The library form was worse — "PLATFORM * · FIXES THE LEGAL L3 SET"
+sits eight fields above what was "Level 3", and the form refused bad input with
+"Level hours must rise: L1 ≤ L2 ≤ L3."
+
+The database is untouched. `selected_complexity` is still 1, 2 or 3 and the
+columns are still `level_1_hours`, `level_2_hours` and `level_3_hours` — these
+are tiers, and the numbering is the source's. What changed is every place a
+person reads one. `backend/app/complexity.py` and the `TIER_LABELS` /
+`TIER_SHORT` pair in `frontend/src/components/common.tsx` are now the only
+places the words exist:
+
+| Where | Was | Now |
+|---|---|---|
+| Catalogue card hour chips | `L1` `L2` `L3` | `LOW` `MED` `HIGH` |
+| Cart line tier selector, line summary | Low / **Moderate** / High | Low / **Medium** / High |
+| Results "Tier" column | its own hardcoded `["", "Low", "Moderate", "High"]` | the shared labels |
+| Excel export "Complexity" column | its own hardcoded `{1: "Low", 2: "Moderate", 3: "High"}` | the shared labels |
+| Library form hour fields, and the rising-hours rule | "Level 1/2/3", "L1 ≤ L2 ≤ L3" | "Low ≤ Medium ≤ High" |
+| Custom-line form, GSIM admin, Scope Item Maintenance, pattern changes | "Hours 1 / 2 / 3", bare triples | named Low / Med / High |
+| Trace panel "From the GSIM" | `Level 1 Hours` | `Level 1 Hours (Low complexity)` — the source column name is still verbatim, because that block is the source row; the tier is named beside it so neither reading is guessed at |
+| `HOURS_NOT_MONOTONIC` (API and constraint map) | "Level 1 Hours must not exceed Level 2 Hours…" | "Complexity hours must rise: Low must not exceed Medium…" |
+| Pattern-change `tier_shares_90d` evidence | three unlabelled numbers | `Low 0.1 / Medium 0.7 / High 0.2` |
+
+**Medium, not Moderate.** The interface had both: the deal settings drawer has
+always offered Low / Medium / High (the `overall_complexity` CHECK constraint's
+own words), while the line tier said Moderate. Two complexity controls, two
+vocabularies. The product owner's instruction settles it on Medium, which is
+also what the database already says. This is a deliberate deviation from
+`02_ESTIMATOR_UIUX_BRIEF.md` §5.5 and §5.6, which specify "Low, Moderate and
+High" for the tier; the brief is not edited, and this entry is the record.
+
+**The worksheet had to learn the words too.** `parseSDW` read the Level column
+with `round(number(cell) or 2)`. A cell saying `High` is not a number, so it
+became `0`, so it became **2 — Medium** — silently, on every row. Nobody would
+have written the word before, because the application never showed it; now that
+it does, they will. `complexity.tier_from_cell` reads the column by number or
+by word (`low`/`medium`/`moderate`/`high`, and `l1`/`l2`/`l3` for worksheets
+already in circulation), keeps the prototype's fall back to Medium for anything
+genuinely unreadable, and the import preview gained a **Complexity** column so
+what was read is shown rather than assumed.
+
+### A total that no longer described its own lines
+
+Worse than the labelling, and found while tracing the tier through the
+calculation. `estimate_line.resolved_hours` is written only by `calculate()`.
+Nothing clears it when the line changes afterwards — and the workspace,
+Results and My Estimates all read it.
+
+Add `SI-DC-037` at quantity 3, calculate (48 h), then switch the tier to High.
+The database is right; the screen is not:
+
+- the line reads **48 h** — the High tier is 40 × 3 = **120**
+- the open line renders the arithmetic **"40 × 3 = 48 h"**, contradicting itself
+- the scope bar, Results and My Estimates all show 48
+- and `POST /export` refuses with `CALCULATION_STALE`
+
+The export has always been right about this: it proves a run describes the lines
+in hand by comparing the input hash, and refuses when it does not. The screens
+never asked. So the question moved to where every screen can see it:
+
+- `app/snapshot.py` — the validated input snapshot and its hash, lifted out of
+  `calculation.py` so calculation, export and the revision payload read one
+  definition rather than three that could drift.
+- The revision payload gained `calculation_stale`, answered by that same hash,
+  and each line gained `current_hours` — resolved by `estimate.line_resolved_hours`,
+  the database function the calculation itself uses.
+- A line now shows **its own** hours; a *total* is what needs recalculating, and
+  the scope bar and Results say so instead of showing a figure their own lines
+  contradict. `resolved_hours` is untouched: it is the run's record of what the
+  run calculated, which is exactly what it should be.
+
+Choosing the run by input hash rather than by `run_at` also removed a latent
+ambiguity the fix exposed: `calculation_run.run_at` defaults to `now()`, the
+*transaction* clock, so two runs in one transaction tie and `ORDER BY run_at
+DESC LIMIT 1` picks arbitrarily between them. Preferring the run whose hash
+matches the lines in hand is deterministic and is the question actually being
+asked. No DDL changed.
+
+Reverting a change back to what was calculated is correctly *not* stale — the
+test is whether a run describes these lines, not whether anything was touched.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database — migrations 0001–0006, roles, seed, `validation.sql`, grant probes | PASSED |
+| `0001_schema.sql` byte-identical to `handoff/database/schema.sql` | MATCH — no DDL changed |
+| Contract tests | 177 passed (169 before, 8 added) |
+| Frontend build (type-checked) | built |
+| Acceptance suite (Playwright, fresh seed) | 22 passed — the fixture test now asserts the post-0007 average of 1.60 sub-capabilities per item and that no classified item sits on the capability rail; AC-017 reads the By Group bar's "confirmed by a person" wording; AC-010 reads the renamed entries the sync impact report now lists |
+
+The eight added tests cover the tier vocabulary reaching the workbook, the Level
+column read by word (`High` becomes a High line at 40 h, not a Medium one at 16),
+`current_hours` against `resolved_hours` after a tier change, and the staleness
+flag across calculate / edit / recalculate / revert / new revision.
+
+### Found and not changed
+
+Recorded so the next person does not have to find them again:
+
+- **`GET /api/estimates` still reports the last run's `scope_hours`** for each
+  row, with no staleness marker — the revision payload has one, the list does
+  not. Low harm (the figure is a hint on a list), but the two now disagree.
+- **Adding a GSIM line pre-fills `deal_assumptions` from the source's
+  Assumptions** (`coalesce(%(assumptions)s, s.assumptions)`), and the line then
+  shows the same text twice: once as the editable deal assumption, once as
+  "Source assumptions kept". Deliberate-looking, but it makes a deal-specific
+  field arrive non-empty.
+- **The catalogue's "Add" button latches per item** for the life of the browsing
+  session: remove the line and the card still reads "Added", disabled.
+- **"Show more" stops at 500** (the API's ceiling) but the button keeps offering
+  more on a rail with more than 500 items.
+- **The library form clears the chosen capability bindings when the Platform
+  changes but not when the Group does**, though the Group narrows the legal set.
+  The API re-checks, so this is a confusing form rather than a bad write.
+- **`archive_estimate` returns 409 on an already-archived estimate** rather than
+  being idempotent.
+- **`validation.sql`'s "groups bridged" check took ~80 s** on a freshly seeded
+  database with no `ANALYZE`. It is a build-time check, not a runtime path, and
+  the 22 measured interaction budgets are unaffected.
+
+## Stage F — the QA refinements (2026-09-07)
+
+The audit of 2026-09-07 (`docs/QA_REPORT_2026-09-07.md`) named thirty-two
+findings; the product owner asked for all of them fixed with the database kept
+an exact copy of the source. PLAN.md §10 is the plan of record. **No GSIM row,
+no source file and no line of the seed's reading of them changed**: the 387 × 13
+comparison still reports zero mismatches, and `0001_schema.sql` is still the
+schema of record byte for byte.
+
+### A classification of either kind now governs inheritance (F-01, F-17, F-18)
+
+Fifteen delivery activities the prototype left unbound were classified
+`NO_CAPABILITY_LINK` inside Groups that carry an approved bridge, and the
+effective-features view — taught by migration 0004 to honour `SERVICE_ACTIVITY`
+and nothing else — let them inherit their whole Group. Five of them carried nine
+sub-capabilities across five L3s and were the widest items in the master.
+
+Migration `0007_classification_governs_inheritance.sql` (S13) replaces
+`mapping.v_scope_item_feature` and `mapping.v_scope_item_offering` to exclude an
+item with an approved capability classification of either kind. No data row is
+rewritten: the deployed database is corrected by the view on deploy. A new
+`dq.v_classification_overrides_bridge` (S14) lists every item whose approved
+classification suppresses a live bridge, with what the bridge would give it, so
+the disagreement is a Data Quality count with an owner rather than a thing
+found by opening one item. Scope Item Maintenance says the same beside the item.
+
+The convergence metrics moved as a consequence and are asserted anew in
+`db/check_validation.py` and recorded in the facts register, with the reason:
+
+| Metric (simulated approval, rolled back) | Before | After |
+|---|---|---|
+| items with capability / with an offering | 375 / 375 | **360 / 360** |
+| item × offering rows (section C) | 1518 | 1432 |
+| average sub-capabilities per item, narrowed (C2) | 1.75 | 1.60 |
+| reached through the matrix / only through the platform declaration | 329 / 46 | 315 / 45 |
+| widest item | 9 sub-capabilities (a classified one) | 3 |
+| items on the Capability rail while classified | 15 | 0 |
+
+`validation.sql` itself is not edited; its boolean checks all still pass.
+
+### The review screens say what they mean (F-19, F-04, F-02, F-03)
+
+By Group keeps the two facts it always kept — a row's approval, and a person's
+confirmation of the Group — and now names both: "approved in bulk by _name_ on
+_date_ · not yet confirmed", a "Confirmed by a person" column, and the progress
+line counts both. The three row lists were queues of proposed rows, which the
+bulk approval emptied without a word; each is now a browser with every status as
+a filter carrying its count, awaiting-a-decision as the default, and pages.
+
+The seed resolved 43 of the prototype's 575 witnesses by (L2, L3) pair because
+the feature name matched nothing, and those rows were indistinguishable from the
+532 exact matches. `group_for_review` now reads
+`handoff/discovery/prototype_witness_unresolved.json` and marks them, naming the
+items that put them there; they list first. An item whose narrowing rows cover
+its whole Group is labelled as mapped onto every row rather than as a subset.
+
+### One page control everywhere (F-20, F-21, F-23, F-24, F-29)
+
+`components/Pager.tsx`: Back · page N of M · Next, fifty per page. The catalogue
+and the Workspace picker page through the API's own `limit`/`offset`; Scope Item
+Maintenance and Audit (which gains the date filters the API always took) do the
+same; Data Quality, Offering review, the candidate queue, the pattern-change
+queue and the three review tabs page client-side. Nothing truncates silently.
+The acceptance helper that reached a card by "Show more" now pages by Next.
+
+### Everything else
+
+- **Reference links** (§6): labelled "source reference (may have moved)" with
+  the address visible; a Salesforce Help article link is opened with the
+  `type=5` Salesforce's own site links with. The data is untouched.
+- **Roles** (F-05, F-08): `GET /api/reference/roles` reads `gsim.role`; the
+  two forms read it; a custom line naming a role the master does not have is
+  refused with `UNKNOWN_ROLE`.
+- **Approval flow** (F-07, F-31): an approver's Home offers "All estimates";
+  the full estimate carries Approve and Reject for a submitted revision when
+  the account holds the approver role, and says "awaiting an approver" when it
+  does not.
+- **Hygiene**: the estimate list carries `calculation_stale` by the same hash
+  the workspace and the export use (F-06); sign-in reads before it writes
+  (F-09); `docs/openapi.json` regenerated at 79 paths (F-10); the budget script's
+  docstring says it asserts, which it does (F-11); `make validate` runs
+  `ANALYZE` first — the 80-second query is under a second (F-12); a GSIM line's
+  deal assumptions are the deal's, no longer pre-filled from the source (F-13);
+  archiving twice is one archive (F-14); Offering review has no invented
+  default identifier and its buttons wait for one (F-22); the catalogue's Add
+  button follows the cart (F-25); the library form clears bindings when the
+  Group changes (F-26); the impact report is rendered as sections (F-28); the
+  catalogue card names a service activity (was "not linked").
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database — migrations 0001–0007, roles, seed, `validation.sql`, grant probes | PASSED |
+| `0001_schema.sql` byte-identical to `handoff/database/schema.sql` | MATCH |
+| Source workbook vs `gsim.scope_item`, 387 × 13 | 0 mismatches |
+| Contract tests | 191 passed (177 before, 14 added; two convergence assertions re-pointed from 375 to 360) |
+| Frontend build (type-checked) | built |
+
+Not changed: the UI brief (F-32, recorded in the previous entry), the
+bulk-approval script (F-30), the catalogue source files (§6 — a steward's
+correction through the next release).
+
 ## Readiness statement (version 1)
 
-Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 169-test contract suite, the 22-test acceptance suite and the 22 measured interaction budgets:
+Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 191-test contract suite, the 22-test acceptance suite and the 22 measured interaction budgets:
 
 - **The GSIM contains only the 387 supplied Scope Items with their 13 supplied fields.** The seed is generated from the checksum-verified workbook by the reference loader; the composite key and identifiers are the workbook's; the 13/188/109/239 blanks are preserved as NULL and reported, never filled.
 - **No field value, capability relationship or offering relationship has been invented.** Reference data is the four checksum-verified Pillar files; every bridge, item link and classification seeded from the prototype's evidence is PROPOSED, and only human decisions through the review screens approve anything; offering membership derives solely from the catalogue's Offering-to-L2 mapping, with deviations only as reviewed exceptions carrying a rationale.

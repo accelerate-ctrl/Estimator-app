@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
 import { ErrorNotice, useLoad } from "../components/common";
+import { Pager, paged } from "../components/Pager";
 
 /** Data Quality (UI brief §5.10): cards per view with counts, expanding to
  * tables; blanks are reported, never filled; each issue names its owner. */
@@ -12,6 +13,7 @@ const OWNERS: Record<string, string> = {
   v_groups_without_l4: "Capability Mapping Reviewer — bridge the Group's L4 rows",
   v_items_without_capability: "Capability Mapping Reviewer — bridge or classify NO_CAPABILITY_LINK",
   v_items_without_offering: "Productised Offering Owner — classify or record an exception",
+  v_classification_overrides_bridge: "Capability Mapping Reviewer — the classification wins over the Group's bridge; on Scope Item Maintenance either clear the classification or leave it and say why",
   v_pending_review: "The corresponding review queue",
   v_l4_duplicate_triples: "Capability Catalogue Owner — duplicate feature rows in the source",
   v_failed_sync_runs: "Administrator — investigate and re-run the synchronisation",
@@ -20,6 +22,7 @@ const OWNERS: Record<string, string> = {
 export default function DataQuality() {
   const [data, , error] = useLoad<any>(() => api.get("/api/data-quality"), []);
   const [open, setOpen] = useState<string | null>(null);
+  const [offset, setOffset] = useState(0);
   if (error) return <ErrorNotice error={error} />;
   if (!data) return <div>Loading…</div>;
   return (
@@ -29,7 +32,7 @@ export default function DataQuality() {
       <p className="muted small">Blanks are reported, never filled; absence becomes a reviewed state, not a gap.</p>
       <div className="stat-cards">
         {Object.entries(data).map(([view, v]: [string, any]) => (
-          <div className="stat" key={view} style={{ cursor: "pointer" }} onClick={() => setOpen(open === view ? null : view)}
+          <div className="stat" key={view} style={{ cursor: "pointer" }} onClick={() => { setOpen(open === view ? null : view); setOffset(0); }}
                data-testid={`dq-${view}`}>
             <div className="v">{v.count}</div>
             <div className="k">{view.replace("v_", "").replaceAll("_", " ")}</div>
@@ -40,12 +43,16 @@ export default function DataQuality() {
         <div>
           <h2>{open.replace("v_", "").replaceAll("_", " ")}</h2>
           <p className="small warn">Owner: {OWNERS[open]}</p>
+          {data[open].count > data[open].rows.length && (
+            <p className="small muted">{data[open].count} in all; the first {data[open].rows.length} are listed here.</p>
+          )}
+          <Pager total={data[open].rows.length} offset={offset} onOffset={setOffset} noun="rows" testid="pager-dq" />
           <table className="grid">
             <thead>
               <tr>{Object.keys(data[open].rows[0] ?? { empty: "" }).map((k) => <th key={k}>{k}</th>)}</tr>
             </thead>
             <tbody data-testid={`dq-rows-${open}`}>
-              {data[open].rows.slice(0, 200).map((r: any, i: number) => (
+              {paged(data[open].rows as any[], offset).map((r: any, i: number) => (
                 <tr key={i}>{Object.values(r).map((v: any, j) => <td key={j} className="small">{String(v ?? "—")}</td>)}</tr>
               ))}
             </tbody>

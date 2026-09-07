@@ -8,6 +8,10 @@ violations surface here as named errors in the rule's own words. Every
 decision is audited. Only APPROVED rows feed the filters, so approvals take
 effect immediately through the derived views.
 """
+import functools
+import json
+import os
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -388,6 +392,10 @@ def list_groups_for_review(reviewed: bool | None = None, platform: str | None = 
                count(DISTINCT f.sub_cap_id) FILTER (WHERE l.mapping_status = 'APPROVED') AS sub_capabilities,
                count(DISTINCT n.si_id) FILTER (WHERE n.mapping_status = 'APPROVED') AS narrowed_items,
                b.mapping_status::text AS platform_bridge_status,
+               -- who approved the rows, and when: the bulk pass stamps every row with the
+               -- same name and moment, so min() and max() report that pass faithfully
+               min(l.reviewed_by) FILTER (WHERE l.mapping_status = 'APPROVED') AS approved_by,
+               max(l.reviewed_at) FILTER (WHERE l.mapping_status = 'APPROVED') AS approved_at,
                v.verdict, v.note, v.reviewed_by, v.reviewed_at
           FROM gsim.scope_item_group g
           LEFT JOIN gsim.scope_item s
@@ -415,8 +423,33 @@ def list_groups_for_review(reviewed: bool | None = None, platform: str | None = 
         "release_id": rel,
         "total": len(rows),
         "awaiting_review": sum(1 for r in rows if r["reviewed_at"] is None),
+        "approved_not_confirmed": sum(1 for r in rows if r["reviewed_at"] is None and r["approved_l4_rows"]),
         "groups": rows,
     }
+
+
+# The seed resolved each prototype witness (item, L2, L3, feature name) to one
+# catalogue L4 row. Where the name matched nothing it took EVERY L4 of that
+# (L2, L3) pair — 43 of 575 links — and those rows are weaker evidence than the
+# 532 exact matches. The discovery output records exactly which, so the review
+# screen can say so beside the row instead of showing both kinds alike.
+_UNRESOLVED_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
+    "handoff", "discovery", "prototype_witness_unresolved.json")
+
+
+@functools.lru_cache(maxsize=1)
+def _pair_resolved_witnesses() -> dict[tuple[str, str], list[str]]:
+    """(sub_cap_id, l3_id) -> the items whose witness fell back to the pair."""
+    try:
+        with open(_UNRESOLVED_PATH, encoding="utf-8") as fh:
+            rows = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    out: dict[tuple[str, str], list[str]] = {}
+    for si_id, sub_cap_id, l3_id, _name, _n in rows:
+        out.setdefault((sub_cap_id, l3_id), []).append(si_id)
+    return out
 
 
 @router.get("/mapping/groups/{platform_name}/{group_name}")
@@ -465,6 +498,19 @@ def group_for_review(platform_name: str, group_name: str,
         """,
         {"p": platform_name, "g": group_name, "rel": rel},
     ).fetchall()
+
+    # mark the L4 rows whose witness in this Group was resolved by pair, naming the
+    # items that put them there; those rows list first, because they are the ones
+    # a reviewer most needs to look at
+    pair = _pair_resolved_witnesses()
+    group_items = {r["si_id"] for r in db.execute(
+        "SELECT si_id FROM gsim.scope_item WHERE platform_name = %s AND group_name = %s",
+        (platform_name, group_name)).fetchall()}
+    for row in l4_rows:
+        witnesses = [si for si in pair.get((row["sub_cap_id"], row["l3_id"]), []) if si in group_items]
+        row["resolved_by_pair"] = bool(witnesses)
+        row["pair_witnesses"] = sorted(set(witnesses))
+    l4_rows.sort(key=lambda r: (not r["resolved_by_pair"], r["sub_cap_id"], r["feature_name"]))
 
     items = db.execute(
         """

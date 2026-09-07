@@ -55,7 +55,24 @@ export function useLoad<T>(fn: () => Promise<T>, deps: any[]): [T | null, () => 
   return [data, () => setTick((t) => t + 1), error];
 }
 
-export const TIER_LABELS: Record<number, string> = { 1: "Low", 2: "Moderate", 3: "High" };
+/** The complexity tiers, named the one way the whole interface names them.
+ *
+ * A Scope Item's three hour figures are complexity tiers — Low, Medium and
+ * High. They are NOT the Capability Catalogue's levels, where L1 is a
+ * capability, L2 a sub-capability, L3 a platform and L4 a feature area. Both
+ * appear in the same views (the Capability rail beside the item cards, the
+ * legal-set picker beside the hours fields), so writing a tier as "L1" made one
+ * word mean two things on one screen. Low / Medium / High is also what the
+ * revision's own overall complexity setting uses, so the two now agree.
+ *
+ * Read a tier through these; never spell one out at the call site. */
+export const TIER_LABELS: Record<number, string> = { 1: "Low", 2: "Medium", 3: "High" };
+
+/** The same three, shortened for the catalogue card's hour chips where a full
+ * word does not fit. */
+export const TIER_SHORT: Record<number, string> = { 1: "LOW", 2: "MED", 3: "HIGH" };
+
+export const TIERS = [1, 2, 3];
 
 export function BlankAware({ value }: { value: string | null }) {
   return value ? <>{value}</> : <span className="blank-marker">blank in the source</span>;

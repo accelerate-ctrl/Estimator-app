@@ -159,7 +159,7 @@ export default function App() {
         <Route path="/" element={<Home me={me} />} />
         <Route path="/catalogue" element={<Framed><ScopeCatalogue /></Framed>} />
         <Route path="/estimates/:estimateId" element={<Workspace me={me} />} />
-        <Route path="/estimates/:estimateId/results/:revisionId" element={<Framed><Results /></Framed>} />
+        <Route path="/estimates/:estimateId/results/:revisionId" element={<Framed><Results me={me} /></Framed>} />
         <Route path="/admin" element={<Framed><AdminHome me={me} /></Framed>} />
         {/* every governed screen is guarded by the same list the menu reads */}
         <Route path="/admin/gsim" element={<Guard me={me} to="/admin/gsim"><GsimAdmin /></Guard>} />

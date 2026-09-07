@@ -109,9 +109,60 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     row = [c.value for c in full[5]]
     line = dict(zip(header, row))
     assert line["SI_ID"] == "SI-DC-037" and line["Resolved Hours"] == 48
+    # the workbook names the tier the way every screen does, so a reader never
+    # has to work out whether "L2" meant a sub-capability or the middle hours
+    assert line["Complexity"] == "Medium"
     assert "OFF-AGENTIC-WORKFORCE" in line["Offerings"]
     phases_note = wb["Phases"]["A1"].value
     assert "version 2" in phases_note
 
     bad = client.get(f"/api/exports/{export['export_id']}/file?token=0.deadbeef", headers=TESTER)
     assert bad.status_code == 403
+
+
+# ---- the Level column speaks the words the application shows ---------------
+# The interface names the complexity tiers Low, Medium and High, so an
+# estimator writes those words back into the worksheet's Level column. They used
+# to parse as a number, fail, and fall silently to Medium — every High row
+# arriving as Medium with no sign that anything had been misread.
+
+def _sdw_with_levels(*levels) -> bytes:
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Client Scope Definition"
+    ws.append(["Platform", "Scope Item", "Role", "Level", "Estimating Factor",
+               "Quantity", "Total Hours", "Assumptions", "Story Name"])
+    for level in levels:
+        ws.append(["Data Cloud", DC_ITEM, "Consultant", level, "", 1, 0, "", ""])
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def _upload_levels(client, rev, *levels):
+    return client.post(
+        f"/api/revisions/{rev}/imports", headers=TESTER,
+        files={"file": ("sdw.xlsx", _sdw_with_levels(*levels),
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    ).json()
+
+
+def test_level_column_is_read_by_word_as_well_as_by_number(client, writer):
+    _, rev = make_estimate(client)
+    job = _upload_levels(client, rev, "Low", "Medium", "High", "moderate", 3, "L1", "nonsense")
+    assert [r["complexity"] for r in job["rows"]] == [
+        "Low", "Medium", "High",
+        "Medium",    # the label this application used to use for tier 2
+        "High",      # a plain number still reads as it always did
+        "Low",       # and so does the notation the interface no longer uses
+        "Medium",    # unreadable falls back, as the prototype's parse did
+    ]
+
+
+def test_a_high_row_becomes_a_high_line(client, writer):
+    _, rev = make_estimate(client)
+    job = _upload_levels(client, rev, "High")
+    client.post(f"/api/imports/{job['import_id']}/confirm", headers=TESTER, json={"override_reasons": {}})
+    line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
+    assert line["selected_complexity"] == 3
+    assert line["current_hours"] == 40  # SI-DC-037's High tier, not its Medium 16

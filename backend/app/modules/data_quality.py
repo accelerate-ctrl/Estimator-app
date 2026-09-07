@@ -17,6 +17,7 @@ DQ_VIEWS = [
     "v_groups_without_l4",
     "v_items_without_capability",
     "v_items_without_offering",
+    "v_classification_overrides_bridge",
     "v_pending_review",
     "v_l4_duplicate_triples",
     "v_failed_sync_runs",
