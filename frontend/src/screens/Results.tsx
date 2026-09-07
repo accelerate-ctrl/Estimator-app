@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
-import { ErrorNotice, Notice, useLoad } from "../components/common";
+import { ErrorNotice, Notice, TIER_LABELS, useLoad } from "../components/common";
 
 /* the prototype's delivery phases: the shape of the version 2 timeline, shown
  * as the reserved structure it is — no invented weeks, no invented split */
@@ -19,6 +19,7 @@ export default function Results() {
   const [notice, setNotice] = useState<string | null>(null);
   if (!revision) return <div className="content">Loading…</div>;
   const run = revision.latest_run;
+  const stale = !!revision.calculation_stale;
   const roles = Object.entries(run?.hours_by_role ?? {});
   const platforms = Object.entries(run?.hours_by_platform ?? {});
 
@@ -54,13 +55,23 @@ export default function Results() {
         <ErrorNotice error={error} onDismiss={() => setError(null)} />
         <Notice text={notice} onDismiss={() => setNotice(null)} />
         <div className="headline">
-          {run ? `${run.scope_hours} hours of scope across ${platforms.length} platforms` : "Not calculated yet"}
+          {run
+            ? `${run.scope_hours} hours of scope across ${platforms.length} ${platforms.length === 1 ? "platform" : "platforms"}`
+            : "Not calculated yet"}
         </div>
         <p className="recap">
           {run
             ? "Resolved from each line's frozen snapshot — tier hours × quantity, or the adjusted hours where a reason was given."
             : "Run Calculate in the workspace; the result records its rule version and an input hash so the same input always reproduces it."}
         </p>
+        {/* the same test the export refuses on: this run's input hash no longer
+            matches the lines below it, so the figures are the old lines' */}
+        {stale && (
+          <div className="error-notice" data-testid="stale-run">
+            These figures belong to an earlier calculation — the lines have changed since. Recalculate from the
+            workspace before relying on or exporting them.
+          </div>
+        )}
 
         {run && (
           <>
@@ -109,9 +120,9 @@ export default function Results() {
                       </td>
                       <td>{l.snap_platform} / {l.snap_group}</td>
                       <td>{l.snap_role}</td>
-                      <td>{["", "Low", "Moderate", "High"][l.selected_complexity]}</td>
+                      <td>{TIER_LABELS[l.selected_complexity]}</td>
                       <td>{l.quantity}</td>
-                      <td>{l.resolved_hours ?? "—"}</td>
+                      <td>{l.current_hours ?? l.resolved_hours ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>

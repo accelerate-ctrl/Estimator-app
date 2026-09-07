@@ -559,6 +559,10 @@ button.dashed:hover { background: var(--light-teal); }
 .scopebar .roles { display: flex; gap: 16px; overflow-x: auto; flex: 1; font-variant-numeric: tabular-nums; font-size: 11px; color: rgba(255, 255, 255, 0.88); }
 .scopebar .roles .quiet { color: rgba(255, 255, 255, 0.5); }
 .scopebar .lines { font-variant-numeric: tabular-nums; font-size: 10.5px; color: rgba(255, 255, 255, 0.55); white-space: nowrap; }
+/* a total whose run no longer describes the lines beneath it: dimmed and struck
+   so the figure is still readable but never mistaken for the current one */
+.scopebar .v.stale { color: rgba(255, 255, 255, 0.45); text-decoration: line-through; }
+.scopebar .roles .warn { color: var(--gold); font-weight: 500; }
 .scopebar .proceed {
   border: none; border-radius: var(--r-control); padding: 9px 17px; font-size: 13px; font-weight: 600;
   cursor: pointer; background: var(--gold); color: var(--ink); transition: transform 0.14s;

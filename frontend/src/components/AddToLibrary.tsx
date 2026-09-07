@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
-import { useLoad } from "./common";
+import { TIER_LABELS, useLoad } from "./common";
 
 /** "+ Add to library" — the prototype's form, control for control.
  *
@@ -78,8 +78,8 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
     && hoursRise && (!perUnit || form.unit_label.trim()) && bindingOk;
 
   const requirement = hoursGiven && !hoursRise
-    ? "Level hours must rise: L1 ≤ L2 ≤ L3."
-    : "Required: platform, group, name, description, three rising level hours" +
+    ? "Complexity hours must rise: Low ≤ Medium ≤ High."
+    : "Required: platform, group, name, description, three rising complexity hours" +
       (perUnit ? ", unit label" : "") + (service ? "." : ", and 1–6 capability bindings.");
 
   const submit = () =>
@@ -174,14 +174,16 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
           </div>
         </div>
 
-        <div className="eyebrow quiet">HOURS BY COMPLEXITY LEVEL *{perUnit ? " (PER UNIT)" : ""}</div>
+        {/* complexity tiers — the L3 named above this is the catalogue's
+            platform level, and the two must not read as the same thing */}
+        <div className="eyebrow quiet">HOURS BY COMPLEXITY TIER *{perUnit ? " (PER UNIT)" : ""}</div>
         <div className="three">
-          <input type="number" min={0} step="0.5" placeholder="Level 1" data-testid="gf-h1"
-                 value={form.level_1_hours} onChange={(e) => set("level_1_hours", e.target.value)} />
-          <input type="number" min={0} step="0.5" placeholder="Level 2" data-testid="gf-h2"
-                 value={form.level_2_hours} onChange={(e) => set("level_2_hours", e.target.value)} />
-          <input type="number" min={0} step="0.5" placeholder="Level 3" data-testid="gf-h3"
-                 value={form.level_3_hours} onChange={(e) => set("level_3_hours", e.target.value)} />
+          <input type="number" min={0} step="0.5" placeholder={TIER_LABELS[1]} aria-label={`${TIER_LABELS[1]} complexity hours`}
+                 data-testid="gf-h1" value={form.level_1_hours} onChange={(e) => set("level_1_hours", e.target.value)} />
+          <input type="number" min={0} step="0.5" placeholder={TIER_LABELS[2]} aria-label={`${TIER_LABELS[2]} complexity hours`}
+                 data-testid="gf-h2" value={form.level_2_hours} onChange={(e) => set("level_2_hours", e.target.value)} />
+          <input type="number" min={0} step="0.5" placeholder={TIER_LABELS[3]} aria-label={`${TIER_LABELS[3]} complexity hours`}
+                 data-testid="gf-h3" value={form.level_3_hours} onChange={(e) => set("level_3_hours", e.target.value)} />
         </div>
 
         <div className="two">

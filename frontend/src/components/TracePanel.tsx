@@ -1,5 +1,5 @@
 import { api } from "../api";
-import { Badge, BlankAware, useLoad } from "./common";
+import { Badge, BlankAware, TIER_LABELS, useLoad } from "./common";
 
 /** The trace panel (UI brief §5.3): Source — the 13 fields verbatim under
  * "From the GSIM" with blank markers; Capability — L1→L2 rows with the L3
@@ -21,9 +21,12 @@ export default function TracePanel({ siId, onClose }: { siId: string; onClose: (
     ["Assumptions", item.assumptions],
     ["Estimating Factor", item.estimating_factor],
     ["Role", item.role_name],
-    ["Level 1 Hours", String(item.level_1_hours)],
-    ["Level 2 Hours", String(item.level_2_hours)],
-    ["Level 3 Hours", String(item.level_3_hours)],
+    // the source column names, kept verbatim because this block is the source
+    // row — with the complexity tier named alongside so that "Level 3" here is
+    // never read as the L3 platform two headings below
+    [`Level 1 Hours (${TIER_LABELS[1]} complexity)`, String(item.level_1_hours)],
+    [`Level 2 Hours (${TIER_LABELS[2]} complexity)`, String(item.level_2_hours)],
+    [`Level 3 Hours (${TIER_LABELS[3]} complexity)`, String(item.level_3_hours)],
     ["Scoping Guidance", item.scoping_guidance],
     ["Scoping Questions", item.scoping_questions],
   ];

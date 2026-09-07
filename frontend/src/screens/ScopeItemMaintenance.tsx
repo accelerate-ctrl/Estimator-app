@@ -160,7 +160,7 @@ function ItemDetail({ siId, onDone, onGone, onError }:
       <div className="si-fields">
         <div><i>Description</i><span>{item.description}</span></div>
         <div><i>Role</i><span>{item.role_name}</span></div>
-        <div><i>Hours 1 / 2 / 3</i><span className="num">{item.level_1_hours} / {item.level_2_hours} / {item.level_3_hours}</span></div>
+        <div><i>Hours by complexity tier</i><span className="num">Low {item.level_1_hours} / Med {item.level_2_hours} / High {item.level_3_hours}</span></div>
         <div><i>Estimating factor</i><span><BlankAware value={item.estimating_factor} /></span></div>
         <div><i>Assumptions</i><span><BlankAware value={item.assumptions} /></span></div>
         <div><i>Scoping guidance</i><span><BlankAware value={item.scoping_guidance} /></span></div>

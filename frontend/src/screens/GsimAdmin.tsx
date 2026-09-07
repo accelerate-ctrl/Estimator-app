@@ -59,7 +59,7 @@ export default function GsimAdmin() {
             <Badge status={c.status} />
           </div>
           <div className="small">
-            Hours {c.level_1_hours}/{c.level_2_hours}/{c.level_3_hours} · {c.role_name} ·{" "}
+            Hours Low {c.level_1_hours} / Med {c.level_2_hours} / High {c.level_3_hours} · {c.role_name} ·{" "}
             {c.estimating_factor ?? <span className="blank-marker">factor blank</span>}
           </div>
           <div className="small">

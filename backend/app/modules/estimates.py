@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from ..db import current_release_id, get_db
 from ..events import record_audit, record_event
 from ..identity import User, current_user, require_roles
+from ..snapshot import input_hash, input_snapshot
 
 router = APIRouter(tags=["estimates"])
 
@@ -154,8 +155,16 @@ def _freeze_attribution(db, line_id, si_id):
 
 
 def _revision_payload(db, rev):
+    # current_hours is what the line says NOW, resolved by the same database
+    # function the calculation uses; resolved_hours is what the last run wrote.
+    # They differ the moment a tier, quantity or override changes after a run,
+    # and the interface must show the line's own figure rather than a total it
+    # no longer belongs to.
     lines = db.execute(
-        f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no",
+        f"""
+        SELECT {LINE_COLUMNS}, estimate.line_resolved_hours(l) AS current_hours
+          FROM estimate.estimate_line l WHERE revision_id = %s ORDER BY line_no
+        """,
         (rev["revision_id"],),
     ).fetchall()
     for line in lines:
@@ -167,17 +176,30 @@ def _revision_payload(db, rev):
             "SELECT release_id, offering_id, offering_name, is_primary, mapping_basis FROM estimate.estimate_line_offering_attribution WHERE line_id = %s ORDER BY is_primary DESC, offering_id",
             (line["line_id"],),
         ).fetchall()
+    # Which run to show, and whether it still describes these lines — asked the
+    # way the export asks it (by input hash, not by timestamp), so a screen and
+    # a workbook can never disagree about whether a total is current.
+    #
+    # Ordering by run_at alone cannot answer it: run_at defaults to now(), which
+    # is the transaction clock, so two runs in one transaction tie and "latest"
+    # becomes arbitrary. Preferring the run whose hash matches the lines in hand
+    # is both deterministic and the question actually being asked.
+    current_hash = input_hash(input_snapshot(rev, lines))
     run = db.execute(
         """
         SELECT r.run_id, r.rule_version, r.input_hash, r.status, r.warnings, r.run_at,
-               c.scope_hours, c.hours_by_role, c.hours_by_platform
+               c.scope_hours, c.hours_by_role, c.hours_by_platform,
+               (r.input_hash = %(hash)s) AS describes_current_lines
           FROM estimate.calculation_run r
           LEFT JOIN estimate.calculation_result c ON c.run_id = r.run_id
-         WHERE r.revision_id = %s ORDER BY r.run_at DESC LIMIT 1
+         WHERE r.revision_id = %(rev)s
+         ORDER BY (r.input_hash = %(hash)s) DESC, r.run_at DESC
+         LIMIT 1
         """,
-        (rev["revision_id"],),
+        {"rev": rev["revision_id"], "hash": current_hash},
     ).fetchone()
-    return {**rev, "lines": lines, "latest_run": run}
+    stale = bool(run) and not run["describes_current_lines"]
+    return {**rev, "lines": lines, "latest_run": run, "calculation_stale": stale}
 
 
 # ---------------- estimates ----------------
@@ -448,7 +470,7 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
     if not (body.level_1_hours <= body.level_2_hours <= body.level_3_hours):
         raise HTTPException(status_code=422, detail={
             "code": "HOURS_NOT_MONOTONIC",
-            "rule": "Level 1 Hours must not exceed Level 2 Hours, which must not exceed Level 3 Hours."})
+            "rule": "Complexity hours must rise: Low must not exceed Medium, which must not exceed High."})
     if body.line_id:
         existing = db.execute(
             f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (body.line_id,)

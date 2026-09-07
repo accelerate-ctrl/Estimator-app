@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import { useLoad } from "./common";
+import { TIER_SHORT, useLoad } from "./common";
 import TracePanel from "./TracePanel";
 
 /** The Scope Catalogue in the prototype's build layout: the facets and the
@@ -153,10 +153,13 @@ export default function CatalogueBrowser({ onAdd }: { onAdd?: (item: any, qty: n
                       </button>
                     </div>
                     <div className="side">
-                      <div className="chips">
-                        <span className="chip"><i>L1</i> {item.level_1_hours}</span>
-                        <span className="chip"><i>L2</i> {item.level_2_hours}</span>
-                        <span className="chip"><i>L3</i> {item.level_3_hours}</span>
+                      {/* complexity tiers, not catalogue levels: this card sits
+                          beside a rail whose L1/L2/L3 mean capability, sub-
+                          capability and platform */}
+                      <div className="chips" title="Hours by complexity tier">
+                        <span className="chip"><i>{TIER_SHORT[1]}</i> {item.level_1_hours}</span>
+                        <span className="chip"><i>{TIER_SHORT[2]}</i> {item.level_2_hours}</span>
+                        <span className="chip"><i>{TIER_SHORT[3]}</i> {item.level_3_hours}</span>
                       </div>
                       {onAdd && (
                         <>

@@ -23,7 +23,7 @@ CONSTRAINT_RULES = {
     ),
     "scope_item_hours_monotonic": (
         "HOURS_NOT_MONOTONIC", 422,
-        "Level 1 Hours must not exceed Level 2 Hours, which must not exceed Level 3 Hours.",
+        "Complexity hours must rise: Low must not exceed Medium, which must not exceed High.",
     ),
     "capability_release_one_current": (
         "RELEASE_ALREADY_CURRENT", 409,
@@ -35,7 +35,7 @@ CONSTRAINT_RULES = {
     ),
     "scope_item_candidate_check": (
         "HOURS_NOT_MONOTONIC", 422,
-        "Level 1 Hours must not exceed Level 2 Hours, which must not exceed Level 3 Hours.",
+        "Complexity hours must rise: Low must not exceed Medium, which must not exceed High.",
     ),
     "app_user_email_check": (
         "EMAIL_NOT_ZENNIFY", 403,

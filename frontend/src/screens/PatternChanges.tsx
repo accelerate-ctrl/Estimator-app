@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
-import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
+import { Badge, ErrorNotice, Notice, TIER_LABELS, useLoad } from "../components/common";
 
 /** The pattern-change queue (TRD-INT-023).
  *
@@ -31,12 +31,20 @@ const TYPE_LABEL: Record<string, string> = {
 function Evidence({ evidence }: { evidence: Record<string, any> }) {
   const entries = Object.entries(evidence ?? {});
   if (!entries.length) return <span className="muted small">no figures — the record is the fact itself</span>;
+  /* tier shares arrive as a bare triple in tier order; three unlabelled numbers
+     are not evidence a steward can act on, so each is named */
+  const show = (k: string, v: any) =>
+    Array.isArray(v)
+      ? k.startsWith("tier_shares") && v.length === 3
+        ? v.map((x, i) => `${TIER_LABELS[i + 1]} ${x}`).join(" / ")
+        : v.join(" / ")
+      : String(v);
   return (
     <div className="evidence">
       {entries.map(([k, v]) => (
         <span key={k} className="fact">
           <i>{k.replaceAll("_", " ")}</i>
-          <b>{Array.isArray(v) ? v.join(" / ") : String(v)}</b>
+          <b>{show(k, v)}</b>
         </span>
       ))}
     </div>
@@ -109,7 +117,7 @@ export default function PatternChanges() {
                 ? <><span className="siid">{c.si_id}</span> <b>{c.template_name}</b>
                     <div className="muted small">
                       {c.platform_name} / {c.group_name}
-                      {c.level_2_hours != null && <> · master hours {c.level_1_hours}/{c.level_2_hours}/{c.level_3_hours}</>}
+                      {c.level_2_hours != null && <> · master hours Low {c.level_1_hours} / Med {c.level_2_hours} / High {c.level_3_hours}</>}
                       {c.lifecycle_status && c.lifecycle_status !== "PUBLISHED" && <> · {c.lifecycle_status}</>}
                     </div></>
                 : <span className="muted">no single item — this is about the library as a whole</span>}

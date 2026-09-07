@@ -831,6 +831,139 @@ grant probes G8/G9); 169 contract tests pass; all 22 acceptance tests pass; 22 o
 
 ---
 
+## QA audit — the complexity tiers say Low, Medium and High, and a total says when it is out of date (2026-09-07)
+
+A full pass over the application against the schema of record, the discovery
+facts and the delivered documents. Two things it found were worth changing; the
+rest are recorded as findings, not edits.
+
+### The complexity tiers were wearing the catalogue's letters
+
+`SI-DC-037` has three hour figures — 8, 16 and 40 — and the catalogue card
+rendered them as chips reading **L1 8 · L2 16 · L3 40**, six inches from a
+Capability rail whose own note says "Platform is the catalogue L3 level" and
+whose nodes are L1 capabilities and L2 sub-capabilities. One screen, one
+notation, two unrelated meanings: L3 was both the 40-hour tier and a Salesforce
+platform. The library form was worse — "PLATFORM * · FIXES THE LEGAL L3 SET"
+sits eight fields above what was "Level 3", and the form refused bad input with
+"Level hours must rise: L1 ≤ L2 ≤ L3."
+
+The database is untouched. `selected_complexity` is still 1, 2 or 3 and the
+columns are still `level_1_hours`, `level_2_hours` and `level_3_hours` — these
+are tiers, and the numbering is the source's. What changed is every place a
+person reads one. `backend/app/complexity.py` and the `TIER_LABELS` /
+`TIER_SHORT` pair in `frontend/src/components/common.tsx` are now the only
+places the words exist:
+
+| Where | Was | Now |
+|---|---|---|
+| Catalogue card hour chips | `L1` `L2` `L3` | `LOW` `MED` `HIGH` |
+| Cart line tier selector, line summary | Low / **Moderate** / High | Low / **Medium** / High |
+| Results "Tier" column | its own hardcoded `["", "Low", "Moderate", "High"]` | the shared labels |
+| Excel export "Complexity" column | its own hardcoded `{1: "Low", 2: "Moderate", 3: "High"}` | the shared labels |
+| Library form hour fields, and the rising-hours rule | "Level 1/2/3", "L1 ≤ L2 ≤ L3" | "Low ≤ Medium ≤ High" |
+| Custom-line form, GSIM admin, Scope Item Maintenance, pattern changes | "Hours 1 / 2 / 3", bare triples | named Low / Med / High |
+| Trace panel "From the GSIM" | `Level 1 Hours` | `Level 1 Hours (Low complexity)` — the source column name is still verbatim, because that block is the source row; the tier is named beside it so neither reading is guessed at |
+| `HOURS_NOT_MONOTONIC` (API and constraint map) | "Level 1 Hours must not exceed Level 2 Hours…" | "Complexity hours must rise: Low must not exceed Medium…" |
+| Pattern-change `tier_shares_90d` evidence | three unlabelled numbers | `Low 0.1 / Medium 0.7 / High 0.2` |
+
+**Medium, not Moderate.** The interface had both: the deal settings drawer has
+always offered Low / Medium / High (the `overall_complexity` CHECK constraint's
+own words), while the line tier said Moderate. Two complexity controls, two
+vocabularies. The product owner's instruction settles it on Medium, which is
+also what the database already says. This is a deliberate deviation from
+`02_ESTIMATOR_UIUX_BRIEF.md` §5.5 and §5.6, which specify "Low, Moderate and
+High" for the tier; the brief is not edited, and this entry is the record.
+
+**The worksheet had to learn the words too.** `parseSDW` read the Level column
+with `round(number(cell) or 2)`. A cell saying `High` is not a number, so it
+became `0`, so it became **2 — Medium** — silently, on every row. Nobody would
+have written the word before, because the application never showed it; now that
+it does, they will. `complexity.tier_from_cell` reads the column by number or
+by word (`low`/`medium`/`moderate`/`high`, and `l1`/`l2`/`l3` for worksheets
+already in circulation), keeps the prototype's fall back to Medium for anything
+genuinely unreadable, and the import preview gained a **Complexity** column so
+what was read is shown rather than assumed.
+
+### A total that no longer described its own lines
+
+Worse than the labelling, and found while tracing the tier through the
+calculation. `estimate_line.resolved_hours` is written only by `calculate()`.
+Nothing clears it when the line changes afterwards — and the workspace,
+Results and My Estimates all read it.
+
+Add `SI-DC-037` at quantity 3, calculate (48 h), then switch the tier to High.
+The database is right; the screen is not:
+
+- the line reads **48 h** — the High tier is 40 × 3 = **120**
+- the open line renders the arithmetic **"40 × 3 = 48 h"**, contradicting itself
+- the scope bar, Results and My Estimates all show 48
+- and `POST /export` refuses with `CALCULATION_STALE`
+
+The export has always been right about this: it proves a run describes the lines
+in hand by comparing the input hash, and refuses when it does not. The screens
+never asked. So the question moved to where every screen can see it:
+
+- `app/snapshot.py` — the validated input snapshot and its hash, lifted out of
+  `calculation.py` so calculation, export and the revision payload read one
+  definition rather than three that could drift.
+- The revision payload gained `calculation_stale`, answered by that same hash,
+  and each line gained `current_hours` — resolved by `estimate.line_resolved_hours`,
+  the database function the calculation itself uses.
+- A line now shows **its own** hours; a *total* is what needs recalculating, and
+  the scope bar and Results say so instead of showing a figure their own lines
+  contradict. `resolved_hours` is untouched: it is the run's record of what the
+  run calculated, which is exactly what it should be.
+
+Choosing the run by input hash rather than by `run_at` also removed a latent
+ambiguity the fix exposed: `calculation_run.run_at` defaults to `now()`, the
+*transaction* clock, so two runs in one transaction tie and `ORDER BY run_at
+DESC LIMIT 1` picks arbitrarily between them. Preferring the run whose hash
+matches the lines in hand is deterministic and is the question actually being
+asked. No DDL changed.
+
+Reverting a change back to what was calculated is correctly *not* stale — the
+test is whether a run describes these lines, not whether anything was touched.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database — migrations 0001–0006, roles, seed, `validation.sql`, grant probes | PASSED |
+| `0001_schema.sql` byte-identical to `handoff/database/schema.sql` | MATCH — no DDL changed |
+| Contract tests | 177 passed (169 before, 8 added) |
+| Frontend build (type-checked) | built |
+
+The eight added tests cover the tier vocabulary reaching the workbook, the Level
+column read by word (`High` becomes a High line at 40 h, not a Medium one at 16),
+`current_hours` against `resolved_hours` after a tier change, and the staleness
+flag across calculate / edit / recalculate / revert / new revision.
+
+### Found and not changed
+
+Recorded so the next person does not have to find them again:
+
+- **`GET /api/estimates` still reports the last run's `scope_hours`** for each
+  row, with no staleness marker — the revision payload has one, the list does
+  not. Low harm (the figure is a hint on a list), but the two now disagree.
+- **Adding a GSIM line pre-fills `deal_assumptions` from the source's
+  Assumptions** (`coalesce(%(assumptions)s, s.assumptions)`), and the line then
+  shows the same text twice: once as the editable deal assumption, once as
+  "Source assumptions kept". Deliberate-looking, but it makes a deal-specific
+  field arrive non-empty.
+- **The catalogue's "Add" button latches per item** for the life of the browsing
+  session: remove the line and the card still reads "Added", disabled.
+- **"Show more" stops at 500** (the API's ceiling) but the button keeps offering
+  more on a rail with more than 500 items.
+- **The library form clears the chosen capability bindings when the Platform
+  changes but not when the Group does**, though the Group narrows the legal set.
+  The API re-checks, so this is a confusing form rather than a bad write.
+- **`archive_estimate` returns 409 on an already-archived estimate** rather than
+  being idempotent.
+- **`validation.sql`'s "groups bridged" check took ~80 s** on a freshly seeded
+  database with no `ANALYZE`. It is a build-time check, not a runtime path, and
+  the 22 measured interaction budgets are unaffected.
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 169-test contract suite, the 22-test acceptance suite and the 22 measured interaction budgets:

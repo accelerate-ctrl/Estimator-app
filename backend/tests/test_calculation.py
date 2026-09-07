@@ -76,3 +76,81 @@ def test_custom_line_must_be_monotonic(client, writer):
         "level_1_hours": 9, "level_2_hours": 2, "level_3_hours": 3})
     assert r.status_code == 422
     assert r.json()["detail"]["code"] == "HOURS_NOT_MONOTONIC"
+
+
+# ---- the run and the lines in front of it ----------------------------------
+# A total belongs to the run that produced it. The export has always refused a
+# workbook whose lines no longer match its run; until now every screen showed
+# the same stale figure without saying so, and a line changed after a run read
+# as the old arithmetic — "40 x 3 = 48 h" on the open line.
+
+def test_line_carries_its_current_hours_not_the_last_runs(client, writer):
+    _, rev = _setup(client)
+    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
+    assert line["current_hours"] == line["resolved_hours"] == 48  # Medium 16 x 3
+
+    client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"selected_complexity": 3})
+    line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
+    assert line["current_hours"] == 120        # High 40 x 3, what the line now says
+    assert line["resolved_hours"] == 48        # what the last run wrote, kept as the run's record
+
+
+def test_calculation_stale_tracks_whether_a_run_describes_these_lines(client, writer):
+    _, rev = _setup(client)
+    assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is False
+    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is False
+
+    line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["line_id"]
+    client.patch(f"/api/lines/{line_id}", headers=TESTER, json={"quantity": 4})
+    assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is True
+
+    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is False
+
+
+def test_a_deal_setting_change_makes_the_total_stale(client, writer):
+    _, rev = _setup(client)
+    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    client.put(f"/api/revisions/{rev}/settings", headers=TESTER, json={
+        "overall_complexity": "High", "overall_size": "Large", "risk_level": "Low",
+        "new_logo": True, "delivery_location": "Offshore"})
+    assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is True
+
+
+def test_returning_to_a_calculated_input_is_not_stale(client, writer):
+    """Staleness asks whether a run describes these lines, not whether anything
+    was ever touched — so undoing a change is as good as recalculating."""
+    _, rev = _setup(client)
+    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["line_id"]
+    client.patch(f"/api/lines/{line_id}", headers=TESTER,
+                 json={"adjusted_hours": 99, "adjustment_reason": "capped"})
+    assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is True
+    client.patch(f"/api/lines/{line_id}", headers=TESTER, json={"clear_override": True})
+    assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is False
+
+
+def test_the_shown_run_is_the_one_that_describes_the_lines(client, writer):
+    """calculation_run.run_at defaults to now(), the transaction clock, so two
+    runs in one transaction tie on it and 'the latest' is arbitrary. The run
+    shown is chosen by what it calculated, which is never ambiguous."""
+    _, rev = _setup(client)
+    first = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    client.put(f"/api/revisions/{rev}/settings", headers=TESTER, json={
+        "overall_complexity": "High", "overall_size": "Large", "risk_level": "Low",
+        "new_logo": True, "delivery_location": "Offshore"})
+    second = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    assert first["input_hash"] != second["input_hash"]
+    payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
+    assert payload["latest_run"]["input_hash"] == second["input_hash"]
+    assert payload["calculation_stale"] is False
+
+
+def test_a_new_revision_starts_with_no_run_of_its_own(client, writer):
+    est, rev = _setup(client)
+    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    new = client.post(f"/api/estimates/{est}/revisions", headers=TESTER).json()
+    assert new["latest_run"] is None and new["calculation_stale"] is False
+    assert [l["current_hours"] for l in new["lines"]][0] == 48  # carried forward from the snapshot
