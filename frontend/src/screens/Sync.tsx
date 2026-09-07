@@ -140,6 +140,18 @@ function ImpactReport({ report }: { report: any }) {
             <div className="row"><span>added</span><b>{count(report[k].added)}</b></div>
             <div className="row"><span>removed</span><b>{count(report[k].removed)}</b></div>
             {report[k].renamed && <div className="row"><span>renamed</span><b>{count(report[k].renamed)}</b></div>}
+            {/* what moved, by name: a rename is the change a reviewer has to read */}
+            {Array.isArray(report[k].renamed) && report[k].renamed.slice(0, 20).map((r: any, i: number) => (
+              <div className="small muted" key={i} data-testid="impact-renamed">
+                {r.sub_cap_id ?? r.l3_id}: {r.from} → {r.to}
+              </div>
+            ))}
+            {Array.isArray(report[k].added?.sample) && report[k].added.sample.slice(0, 10).map((id: string) => (
+              <div className="small muted" key={`a-${id}`}>+ {id}</div>
+            ))}
+            {Array.isArray(report[k].removed?.sample) && report[k].removed.sample.slice(0, 10).map((id: string) => (
+              <div className="small muted" key={`r-${id}`}>− {id}</div>
+            ))}
           </div>
         ))}
         {report.bridges && (

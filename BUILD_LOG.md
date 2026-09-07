@@ -933,6 +933,7 @@ test is whether a run describes these lines, not whether anything was touched.
 | `0001_schema.sql` byte-identical to `handoff/database/schema.sql` | MATCH — no DDL changed |
 | Contract tests | 177 passed (169 before, 8 added) |
 | Frontend build (type-checked) | built |
+| Acceptance suite (Playwright, fresh seed) | 22 passed — the fixture test now asserts the post-0007 average of 1.60 sub-capabilities per item and that no classified item sits on the capability rail; AC-017 reads the By Group bar's "confirmed by a person" wording; AC-010 reads the renamed entries the sync impact report now lists |
 
 The eight added tests cover the tier vocabulary reaching the workbook, the Level
 column read by word (`High` becomes a High line at 40 h, not a Medium one at 16),
@@ -1069,7 +1070,7 @@ correction through the next release).
 
 ## Readiness statement (version 1)
 
-Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 169-test contract suite, the 22-test acceptance suite and the 22 measured interaction budgets:
+Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 191-test contract suite, the 22-test acceptance suite and the 22 measured interaction budgets:
 
 - **The GSIM contains only the 387 supplied Scope Items with their 13 supplied fields.** The seed is generated from the checksum-verified workbook by the reference loader; the composite key and identifiers are the workbook's; the 13/188/109/239 blanks are preserved as NULL and reported, never filled.
 - **No field value, capability relationship or offering relationship has been invented.** Reference data is the four checksum-verified Pillar files; every bridge, item link and classification seeded from the prototype's evidence is PROPOSED, and only human decisions through the review screens approve anything; offering membership derives solely from the catalogue's Offering-to-L2 mapping, with deviations only as reviewed exceptions carrying a rationale.

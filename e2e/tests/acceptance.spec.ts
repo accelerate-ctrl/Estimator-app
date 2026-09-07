@@ -125,10 +125,15 @@ test("fixture: approve every seeded bridge and classification through the review
   expect(groups.length).toBe(191);
   expect(items.length).toBe(637);
   // QA after approval: the narrowing holds the item to one sub-capability on
-  // average under two, and no item is narrowed outside its Group's bridge
+  // average under two, and no item is narrowed outside its Group's bridge.
+  // 1.75 before migration 0007; 1.60 once the fifteen classified delivery
+  // activities no longer inherit their Group (PLAN.md §10.2)
   expect(psql(`SELECT round(avg(n), 2)::text FROM (
       SELECT count(DISTINCT sub_cap_id) AS n FROM mapping.v_scope_item_capability
-       WHERE release_id = 1 GROUP BY si_id) c`)).toBe("1.75");
+       WHERE release_id = 1 GROUP BY si_id) c`)).toBe("1.60");
+  // and the classification of either kind governs: none of the fifteen reaches a rail
+  expect(psql(`SELECT count(*)::text FROM mapping.v_scope_item_capability c
+      JOIN mapping.scope_item_classification k ON k.si_id = c.si_id AND k.domain = 'CAPABILITY'`)).toBe("0");
   expect(psql(`SELECT count(*)::text FROM mapping.v_scope_item_feature f
       JOIN gsim.scope_item s ON s.si_id = f.si_id
       WHERE f.release_id = 1 AND NOT EXISTS (
@@ -485,7 +490,7 @@ test("AC-017: the linkage is reviewed a Group at a time, and approving is not re
   // The screen opens on the Group worklist: every Group, none of them looked at,
   // in spite of the fixture having approved every seeded row. The denominator is
   // whatever the Groups number by now — earlier criteria publish new ones.
-  await expect(page.getByTestId("group-review-progress")).toContainText(/\b0 of \d+ Groups.* reviewed/);
+  await expect(page.getByTestId("group-review-progress")).toContainText(/\b0 of \d+ Groups.* confirmed by a person/);
 
   await page.getByTestId("gr-platform-filter").fill("Data Cloud");
   await page.getByTestId("gr-open-Identity Resolution").click();
@@ -502,7 +507,7 @@ test("AC-017: the linkage is reviewed a Group at a time, and approving is not re
   await expect(page.getByTestId("error-notice")).toContainText(/what you corrected/i);
 
   await page.getByTestId("gr-confirm").click();
-  await expect(page.getByTestId("group-review-progress")).toContainText(/\b1 of \d+ Groups under Data Cloud reviewed/);
+  await expect(page.getByTestId("group-review-progress")).toContainText(/\b1 of \d+ Groups under Data Cloud confirmed by a person/);
   await page.getByTestId("gr-filter-reviewed").click();
   await expect(page.getByTestId("gr-row-Identity Resolution")).toContainText("e2e-admin@zennify.com");
 });
