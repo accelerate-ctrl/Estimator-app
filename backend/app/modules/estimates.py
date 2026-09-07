@@ -14,13 +14,15 @@ from pydantic import BaseModel, Field
 
 from ..db import current_release_id, get_db
 from ..events import record_audit, record_event
-from ..identity import User, current_user, require_roles
+from ..identity import User, current_user
 from ..snapshot import input_hash, input_snapshot, line_rows
 
 router = APIRouter(tags=["estimates"])
 
-WRITERS = ("ESTIMATOR", "GSIM_STEWARD", "ADMIN")
-APPROVERS = ("ESTIMATE_APPROVER", "ADMIN")
+# Building estimates is what the application is for, so it is what signing in
+# buys. The Identity-Aware Proxy has already established a @zennify.com account
+# by the time a request arrives; nothing further is asked of it here. ADMIN is
+# the one role that adds anything, and it adds the admin console, not this.
 EDITABLE_REVISION_STATUSES = ("DRAFT", "CALCULATED")
 
 LINE_COLUMNS = """
@@ -91,9 +93,9 @@ def _estimate_for(db, user: User, estimate_id, write: bool = False):
     ).fetchone()
     if est is None:
         raise HTTPException(status_code=404, detail={"code": "ESTIMATE_NOT_FOUND", "rule": "No such estimate."})
-    privileged = user.roles & set(APPROVERS)
-    if est["owner_user_id"] != user.user_id and not privileged:
-        raise HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Estimates are visible to their owner, approvers and administrators."})
+    if est["owner_user_id"] != user.user_id and "ADMIN" not in user.roles:
+        raise HTTPException(status_code=403, detail={
+            "code": "FORBIDDEN", "rule": "An estimate is visible to the person who built it, and to an Administrator."})
     if write and est["owner_user_id"] != user.user_id and "ADMIN" not in user.roles:
         raise HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Only the owner may change this estimate."})
     if write and est["status"] == "ARCHIVED":
@@ -205,7 +207,7 @@ def _revision_payload(db, rev):
 # ---------------- estimates ----------------
 
 @router.post("/estimates", status_code=201)
-def create_estimate(body: EstimateCreate, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+def create_estimate(body: EstimateCreate, db=Depends(get_db), user: User = Depends(current_user)):
     if body.estimate_id:
         existing = db.execute(
             "SELECT estimate_id, owner_user_id FROM estimate.estimate WHERE estimate_id = %s",
@@ -241,8 +243,9 @@ def create_estimate(body: EstimateCreate, db=Depends(get_db), user: User = Depen
 @router.get("/estimates")
 def list_estimates(scope: str = "mine", include_archived: bool = False,
                    db=Depends(get_db), user: User = Depends(current_user)):
-    if scope == "all" and not (user.roles & set(APPROVERS)):
-        raise HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Only approvers and administrators list all estimates."})
+    if scope == "all" and "ADMIN" not in user.roles:
+        raise HTTPException(status_code=403, detail={
+            "code": "FORBIDDEN", "rule": "Only an Administrator lists everyone's estimates; yours are always yours."})
     rows = db.execute(
         """
         SELECT e.estimate_id, e.estimate_name, e.client_name, e.owner_user_id, e.status,
@@ -260,6 +263,22 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
                          WHERE x.estimate_id = e.estimate_id ORDER BY x.revision_no DESC LIMIT 1) r ON true
          WHERE (%(all)s OR e.owner_user_id = %(uid)s)
            AND (%(archived)s OR e.status <> 'ARCHIVED')
+           -- AN ESTIMATE WITH NO SAVED LINES IS NOT AN ESTIMATE.
+           --
+           -- Opening the workspace used to be enough to put a row on this list:
+           -- the estimate was written the moment the button was pressed, so the
+           -- list filled with names of things nobody had built. The rule the
+           -- product owner set is the honest one — this list is estimates that
+           -- have lines and were saved — and it is the same rule the workspace
+           -- has always applied to its own contents: nothing counts until Save.
+           --
+           -- "Any revision", not the latest: a superseded revision's lines are
+           -- still work that was done, and an estimate does not vanish from the
+           -- list because its newest revision happens to be empty.
+           AND EXISTS (SELECT 1
+                         FROM estimate.estimate_revision xr
+                         JOIN estimate.estimate_line xl ON xl.revision_id = xr.revision_id
+                        WHERE xr.estimate_id = e.estimate_id)
          ORDER BY e.updated_at DESC
         """,
         {"all": scope == "all", "uid": user.user_id, "archived": include_archived},
@@ -301,7 +320,7 @@ class EstimateHeader(BaseModel):
 
 @router.patch("/estimates/{estimate_id}")
 def rename_estimate(estimate_id: UUID, body: EstimateHeader,
-                    db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+                    db=Depends(get_db), user: User = Depends(current_user)):
     est = _estimate_for(db, user, estimate_id, write=True)
     name = (body.estimate_name if body.estimate_name is not None else est["estimate_name"]).strip()
     if not name:
@@ -321,7 +340,7 @@ def rename_estimate(estimate_id: UUID, body: EstimateHeader,
 
 
 @router.post("/estimates/{estimate_id}/archive")
-def archive_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+def archive_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
     est = _estimate_for(db, user, estimate_id)
     if est["owner_user_id"] != user.user_id and "ADMIN" not in user.roles:
         raise HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Only the owner may change this estimate."})
@@ -336,10 +355,93 @@ def archive_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends
     return {"estimate_id": estimate_id, "status": "ARCHIVED"}
 
 
+# What makes an estimate un-deletable. Both are things outside the estimate that
+# would be left pointing at nothing, and neither is the estimate's to erase — so
+# the answer is to archive instead, exactly as with a used Scope Item.
+_DELETION_BLOCKERS = (
+    ("""
+     SELECT 1 FROM govern.scope_item_candidate c
+       JOIN estimate.estimate_line l ON l.line_id = c.origin_line_id
+       JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
+      WHERE r.estimate_id = %s LIMIT 1
+     """,
+     "A Scope Item was proposed for the shared library from a line in this estimate, "
+     "so where it came from is on the record."),
+    # v1 never writes an outcome — there is no endpoint for it — so this can only
+    # bite later, which is exactly when it should. The collective store's tables
+    # are insert-and-update for the application role and never delete; widening
+    # that to remove one estimate would be the wrong trade.
+    ("SELECT 1 FROM insight.estimate_outcome WHERE estimate_id = %s",
+     "A commercial outcome has been recorded against this estimate, and the "
+     "collective store learns from it."),
+)
+
+
+@router.delete("/estimates/{estimate_id}")
+def delete_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
+    """Remove an estimate outright — for the one saved by accident.
+
+    Archiving is the reversible act: the estimate stays, read-only, and its
+    revisions stay with it. This is the other one, and it is permanent, so it is
+    the owner's alone (an Administrator may do it on their behalf) and it is
+    refused when something outside the estimate would be left pointing at it.
+
+    Two things deliberately survive. `insight.estimate_event` carries no foreign
+    key to the estimate — the collective store is decoupled by design — so the
+    journal of what was done keeps its rows and the pattern layer keeps its
+    history. And `audit.audit_event` records the deletion itself, because the
+    insight vocabulary has no event type for it and a permanent removal that
+    left no trace would not be reviewable by the next person.
+    """
+    est = db.execute(
+        "SELECT * FROM estimate.estimate WHERE estimate_id = %s FOR UPDATE", (estimate_id,)
+    ).fetchone()
+    if est is None:
+        raise HTTPException(status_code=404, detail={"code": "ESTIMATE_NOT_FOUND", "rule": "No such estimate."})
+    if est["owner_user_id"] != user.user_id and "ADMIN" not in user.roles:
+        raise HTTPException(status_code=403, detail={
+            "code": "FORBIDDEN", "rule": "Only the person who built an estimate may delete it."})
+
+    for sql, why in _DELETION_BLOCKERS:
+        if db.execute(sql, (estimate_id,)).fetchone():
+            raise HTTPException(status_code=409, detail={
+                "code": "ESTIMATE_STILL_REFERENCED",
+                "rule": f"{why} Archive it instead — that keeps the estimate and its record, read-only."})
+
+    revisions = [r["revision_id"] for r in db.execute(
+        "SELECT revision_id FROM estimate.estimate_revision WHERE estimate_id = %s", (estimate_id,)
+    ).fetchall()]
+    lines = 0
+    if revisions:
+        lines = db.execute(
+            "SELECT count(*) AS n FROM estimate.estimate_line WHERE revision_id = ANY(%s)", (revisions,)
+        ).fetchone()["n"]
+        # inwards from the leaves; the attribution, import rows and allocations
+        # follow their parents by ON DELETE CASCADE
+        db.execute("DELETE FROM estimate.export_job WHERE revision_id = ANY(%s)", (revisions,))
+        db.execute(
+            """
+            DELETE FROM estimate.calculation_result WHERE run_id IN
+              (SELECT run_id FROM estimate.calculation_run WHERE revision_id = ANY(%s))
+            """,
+            (revisions,),
+        )
+        db.execute("DELETE FROM estimate.calculation_run WHERE revision_id = ANY(%s)", (revisions,))
+        db.execute("DELETE FROM estimate.import_job WHERE revision_id = ANY(%s)", (revisions,))
+        db.execute("DELETE FROM estimate.estimate_line WHERE revision_id = ANY(%s)", (revisions,))
+        db.execute("DELETE FROM estimate.estimate_revision WHERE estimate_id = %s", (estimate_id,))
+    db.execute("DELETE FROM estimate.estimate WHERE estimate_id = %s", (estimate_id,))
+    record_audit(db, user.user_id, "DELETE_ESTIMATE", "estimate.estimate", estimate_id,
+                 {"estimate_name": est["estimate_name"], "client_name": est["client_name"],
+                  "status": est["status"], "revisions": len(revisions), "lines": lines,
+                  "owner": est["owner_user_id"]})
+    return {"deleted": estimate_id, "revisions": len(revisions), "lines": lines}
+
+
 # ---------------- revisions ----------------
 
 @router.post("/estimates/{estimate_id}/revisions", status_code=201)
-def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
     _estimate_for(db, user, estimate_id, write=True)
     prev = db.execute(
         "SELECT * FROM estimate.estimate_revision WHERE estimate_id = %s ORDER BY revision_no DESC LIMIT 1 FOR UPDATE",
@@ -418,7 +520,7 @@ def get_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(cur
 
 @router.put("/revisions/{revision_id}/settings")
 def update_settings(revision_id: UUID, body: SettingsUpdate,
-                    db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+                    db=Depends(get_db), user: User = Depends(current_user)):
     rev, _ = _revision_for(db, user, revision_id, write=True)
     before = {k: rev[k] for k in ("overall_complexity", "overall_size", "risk_level", "new_logo", "delivery_location")}
     after = body.model_dump()
@@ -443,7 +545,7 @@ def update_settings(revision_id: UUID, body: SettingsUpdate,
 
 @router.post("/revisions/{revision_id}/lines", status_code=201)
 def add_gsim_line(revision_id: UUID, body: GsimLineCreate,
-                  db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+                  db=Depends(get_db), user: User = Depends(current_user)):
     rev, _ = _revision_for(db, user, revision_id, write=True)
     if body.line_id:
         existing = db.execute(
@@ -487,7 +589,7 @@ def add_gsim_line(revision_id: UUID, body: GsimLineCreate,
 
 @router.post("/revisions/{revision_id}/lines/custom", status_code=201)
 def add_custom_line(revision_id: UUID, body: CustomLineCreate,
-                    db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+                    db=Depends(get_db), user: User = Depends(current_user)):
     rev, _ = _revision_for(db, user, revision_id, write=True)
     if not (body.level_1_hours <= body.level_2_hours <= body.level_3_hours):
         raise HTTPException(status_code=422, detail={
@@ -536,7 +638,7 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
 
 @router.patch("/lines/{line_id}")
 def update_line(line_id: UUID, body: LineUpdate,
-                db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+                db=Depends(get_db), user: User = Depends(current_user)):
     line = db.execute(
         f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (line_id,)
     ).fetchone()
@@ -596,7 +698,7 @@ def update_line(line_id: UUID, body: LineUpdate,
 
 
 @router.delete("/lines/{line_id}")
-def remove_line(line_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+def remove_line(line_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
     line = db.execute(
         "SELECT line_id, revision_id, si_id, line_no, snap_template_name FROM estimate.estimate_line WHERE line_id = %s",
         (line_id,),
@@ -611,54 +713,10 @@ def remove_line(line_id: UUID, db=Depends(get_db), user: User = Depends(require_
     return {"removed": line_id}
 
 
-# ---------------- lifecycle ----------------
-
-@router.post("/revisions/{revision_id}/submit")
-def submit_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
-    rev, est = _revision_for(db, user, revision_id, write=True)
-    db.execute(
-        "UPDATE estimate.estimate_revision SET status = 'SUBMITTED', submitted_at = now() WHERE revision_id = %s",
-        (revision_id,),
-    )
-    db.execute("UPDATE estimate.estimate SET status = 'SUBMITTED', updated_at = now() WHERE estimate_id = %s",
-               (rev["estimate_id"],))
-    record_event(db, user.user_id, "SUBMITTED", rev["estimate_id"], revision_id,
-                 before={"status": rev["status"]}, after={"status": "SUBMITTED"})
-    record_audit(db, user.user_id, "SUBMIT_REVISION", "estimate.estimate_revision", revision_id)
-    return {"revision_id": revision_id, "status": "SUBMITTED"}
-
-
-@router.post("/revisions/{revision_id}/approve")
-def approve_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*APPROVERS))):
-    rev, est = _revision_for(db, user, revision_id)
-    if est["status"] == "ARCHIVED":
-        raise HTTPException(status_code=409, detail={"code": "ESTIMATE_ARCHIVED", "rule": "An archived estimate is read-only."})
-    if rev["status"] != "SUBMITTED":
-        raise HTTPException(status_code=409, detail={
-            "code": "REVISION_NOT_SUBMITTED", "rule": "Only a submitted revision can be approved."})
-    db.execute(
-        "UPDATE estimate.estimate_revision SET status = 'APPROVED', approved_by = %s, approved_at = now() WHERE revision_id = %s",
-        (user.user_id, revision_id),
-    )
-    db.execute("UPDATE estimate.estimate SET status = 'APPROVED', updated_at = now() WHERE estimate_id = %s",
-               (rev["estimate_id"],))
-    record_event(db, user.user_id, "APPROVED", rev["estimate_id"], revision_id,
-                 before={"status": "SUBMITTED"}, after={"status": "APPROVED"})
-    record_audit(db, user.user_id, "APPROVE_REVISION", "estimate.estimate_revision", revision_id)
-    return {"revision_id": revision_id, "status": "APPROVED"}
-
-
-@router.post("/revisions/{revision_id}/reject")
-def reject_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*APPROVERS))):
-    rev, est = _revision_for(db, user, revision_id)
-    if est["status"] == "ARCHIVED":
-        raise HTTPException(status_code=409, detail={"code": "ESTIMATE_ARCHIVED", "rule": "An archived estimate is read-only."})
-    if rev["status"] != "SUBMITTED":
-        raise HTTPException(status_code=409, detail={
-            "code": "REVISION_NOT_SUBMITTED", "rule": "Only a submitted revision can be rejected."})
-    db.execute("UPDATE estimate.estimate_revision SET status = 'REJECTED' WHERE revision_id = %s", (revision_id,))
-    db.execute("UPDATE estimate.estimate SET status = 'DRAFT', updated_at = now() WHERE estimate_id = %s",
-               (rev["estimate_id"],))
-    # the insight event vocabulary has no rejection type; the audit trail records it
-    record_audit(db, user.user_id, "REJECT_REVISION", "estimate.estimate_revision", revision_id)
-    return {"revision_id": revision_id, "status": "REJECTED"}
+# There is no sign-off step. An estimate belongs to the person who built it:
+# they add lines, calculate, and export. Submit / Approve / Reject were gated on
+# a role no account was ever granted, so the buttons did nothing — and a sign-off
+# nobody performs is worse than none, because the interface implies one happened.
+# estimate.estimate_revision keeps SUBMITTED / APPROVED / REJECTED in its CHECK
+# (the schema of record does not change for this); version 1 simply never writes
+# them, and a revision moves DRAFT -> CALCULATED and is superseded by the next.

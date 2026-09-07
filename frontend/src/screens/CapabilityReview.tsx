@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
-import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
+import { Badge, ErrorNotice, Notice, Origin, useLoad } from "../components/common";
 import { Pager, clampOffset, paged } from "../components/Pager";
 
 /** Capability Mapping Review (UI brief §5.8): By Group, then the three row
@@ -37,7 +37,7 @@ export default function CapabilityReview() {
 
   return (
     <div>
-      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Capability Mapping Review" }]} />
+      <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Capability Mapping Review" }]} />
       <h1>Capability Mapping Review</h1>
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
       <Notice text={notice} onDismiss={() => setNotice(null)} />
@@ -133,19 +133,33 @@ function PlatformTab({ act, reloadKey }: any) {
   return (
     <div>
       <input placeholder="Filter by platform" value={platform} onChange={(e) => { setPlatform(e.target.value); f.setOffset(0); }} data-testid="platform-filter" />
+      {/* The bridge is a proposal until a person says otherwise, and "where did
+          this come from" and "has anyone checked it" are two different
+          questions. The screen answers both, side by side, rather than leaving
+          the origin to carry a meaning it does not have. */}
+      {data && (
+        <p className="small muted" data-testid="platform-review-progress">
+          {data.links.filter((l: any) => l.mapping_status === "APPROVED").length} of {data.links.length} reviewed
+          and approved. An unapproved row feeds no filter and no estimate — the database refuses it.
+        </p>
+      )}
       {f.bar}
       {data && f.visible.length === 0 && <EmptyLine filter={f.filter} counts={f.counts} noun="Platform bridges" />}
       <table className="grid">
-        <thead><tr><th>Platform</th><th>L3</th><th>Origin</th><th>Status</th><th>Rationale</th><th>Decided by</th><th></th></tr></thead>
+        <thead><tr><th>Platform</th><th>L3</th><th>Origin</th><th>Status</th><th>Reviewed</th><th>Rationale</th><th></th></tr></thead>
         <tbody>
           {f.page.map((l: any) => (
             <tr key={`${l.platform_name}|${l.l3_id}`} data-testid={`plink-${l.platform_name}-${l.l3_id}`}>
               <td>{l.platform_name}</td>
               <td>{l.l3_id} — {l.l3_platform_name}</td>
-              <td className="small">{l.origin}</td>
+              <td className="small"><Origin value={l.origin} /></td>
               <td><Badge status={l.mapping_status} /></td>
+              <td className="small muted">
+                {l.reviewed_by
+                  ? <>{l.reviewed_by}<div>{new Date(l.reviewed_at).toLocaleDateString()}</div></>
+                  : <span className="warn">not yet reviewed</span>}
+              </td>
               <td className="small muted">{l.rationale}</td>
-              <td className="small muted">{l.reviewed_by ?? ""}</td>
               <td>
                 {DECIDABLE.includes(l.mapping_status) && (
                   <DecisionButtons id={`${l.platform_name}-${l.l3_id}`} onDecide={(d) =>

@@ -507,14 +507,550 @@ client are editable in place.
 2. ~~The 33 items with a capability but no offering~~ — **answered by S8**: the catalogue already carries the second mapping; nothing needs extending at source and no exception is needed. Every item that carries a capability will carry an offering.
 3. **The bulk-approved bindings**: stage D returns them to proposed for real review — confirm that is wanted, or say to leave them approved.
 
-## 10. Stage F — QA refinements (2026-09-07)
+---
+
+## 10. The GSIM → Capability Catalogue reasoning logic (analysis, 2026-08-27)
+
+**Asked by the product owner:** establish a grounded, persistent reasoning logic
+that uses `SI_ID` and its composite key `(Platform, Scope Item Group, Scope Item
+Template)` to map the GSIM onto the Capability Catalogue accurately, and that
+keeps working for custom Scope Items added later.
+
+### 10.1 The structural model is correct, and the schema already holds it
+
+> Platform is the catalogue L3 level, Scope Item Group is the L4 level, Scope
+> Item Template is the leaf. `(Platform, Group, Template)` is unique; `SI_ID` is
+> the immutable reference key. — CLAUDE.md
+
+Measured end to end on a seeded database with the bridges approved in a rolled
+back transaction, `SI-DC-037` resolves exactly as the model says it should:
+
+| Composite key | Catalogue |
+|---|---|
+| Platform `Data Cloud` | L3 `L3-SF-DATA-CLOUD` — Salesforce Data Cloud (Data 360) |
+| Group `Identity Resolution` | L4 feature rows, which carry the L2 |
+| Template `Identity Resolution Ruleset - Accounts & Households` | the leaf, and the evidence |
+| **derived** | L2 `P4C1.4.2` Identity Resolution & Unified Profile → L1 `P4C1.4` Master & Reference Data Management, 7 offerings |
+
+The roll-up is not a proposal: `mapping.v_scope_item_capability` computes L2, L1,
+the L3 justification and the L4 evidence from the two approved bridges, and
+`v_scope_item_offering` computes the offerings from the catalogue's own
+Offering-to-L2 mapping. No capability value is stored on the GSIM row.
+
+### 10.2 Persistence for later custom items is already built
+
+`govern.publish_candidate()` inserts the new GSIM row and it **immediately
+inherits its Group's approved L4 rows with no per-item mapping step**. Proven
+live and asserted by acceptance test AC-008: a candidate under Data Cloud /
+Identity Resolution published as `SI-DC-058` and inherited `P4C1.4.2`, `P4C1.4`,
+`L3-SF-DATA-CLOUD` and seven offerings with nothing mapped by hand. A later item
+under a Group that has never been bridged gets a proposed `NO_CAPABILITY_LINK`
+classification, so the gap is visible rather than silent.
+
+So of the chain the product owner describes, four of the five steps are already
+derived, deterministic and persistent. Exactly one step is a judgement: **which
+catalogue L4 feature rows a Scope Item Group covers.**
+
+### 10.3 Can that one step be derived from the two sheets? Measured, five ways
+
+The GSIM workbook has 13 columns and **none of them carries a capability,
+sub-capability, L1, L2, L3 or feature reference** — verified against the file
+header, not the loader. The only bridging material is the three names and the
+prose. Every rule below was run against the seeded database.
+
+| Rule | Result |
+|---|---|
+| GSIM Platform name = catalogue L3 platform name, exact | **2 of 10** platforms |
+| …including every preserved name variant, vendor prefix normalised | **5 of 10** platforms |
+| …best containment rule, scored against the 61 seeded rows | **30 of 61 rows corroborated, 0 contradicted**; the other 31 are judgement |
+| Group name = L4 feature name, exact | **5 of 72** groups |
+| Template name = L4 feature name, exact | **10 of 385** templates |
+| Group ↔ L4 by any shared significant word (most generous possible) | 50 of 72 groups reached, but a **median of 63 candidate L4 rows each** — a search result, not a mapping |
+
+Then a proper information-retrieval attempt. Both sides carry real prose: every
+one of the 12,201 L4 rows has a description (241 chars average), a configuration
+path (136) and validated customisation patterns (344); every Scope Item has a
+description (314). TF-IDF over English lexemes, candidates constrained to the
+item's bridged L3s, Template weighted above Group weighted above prose:
+
+| Formulation | Expert answer at rank 1 | at rank 5 | at rank 20 |
+|---|---|---|---|
+| Item → L4 rows, full L4 text | 5.3% | 14.7% | 28.3% |
+| Item → L2 sub-capability, weighted key | **16.4%** | 36.9% | 63.3% |
+| Group → L2 sub-capability, pooled over the Group's items | **26.1%** | 50.7% | 76.8% |
+
+For scale: 409 L2 sub-capabilities are reachable from an average item's Platform
+bridge and the expert assigns 1.6 of them, so random guessing scores 0.56%. The
+best rule is a **29× lift over chance** — real signal, and nowhere near an
+oracle. Where the expert's answer actually landed, per item: 59 at rank 1, 74 at
+2–5, 95 at 6–20, 104 at 21–100, and 23 beyond rank 100.
+
+### 10.4 Conclusion
+
+**The composite key cannot select the sub-capability by itself, because the two
+vocabularies do not share words often enough.** A GSIM Template names a
+deliverable ("Identity Resolution Ruleset — Accounts & Households"); a catalogue
+L2 names a capability ("Identity Resolution & Unified Profile"). They agree
+often enough to rank, never often enough to decide. Any rule that decided
+automatically would be inventing linkage, which is the one thing this database
+exists to prevent.
+
+The grounded, persistent logic is therefore the chain that already exists, with
+its single judgement made **once per Group** and inherited by every Scope Item in
+that Group forever after — which is exactly the persistence asked for.
+
+### 10.5 Proposed, and awaiting the product owner's approval
+
+Two additions, neither of which changes `handoff/database/schema.sql`:
+
+1. **A candidate proposer for the one judgement step** — new migration `0007`, a
+   view `mapping.v_group_l4_candidate` implementing the Group→L2 formulation
+   above, exposed on Capability Mapping Review → By Group as a ranked shortlist
+   with its score and the terms that matched. **Evidence for a reviewer, never
+   an approval.** It earns its place on the numbers above: a reviewer reading 20
+   ranked rows finds the answer in 77% of Groups instead of reading 409. Its
+   accuracy would be stated on the screen so nobody mistakes it for a decision.
+   This is also what a brand-new Group gets, where today it gets nothing.
+
+2. **Re-state the seeded bridges' provenance.** Where the derived rule
+   corroborates a seeded Platform row (30 of 61), record that on the row as
+   independent evidence rather than leaving `Prototype DATA.xwalk` alone. The 31
+   judgement rows — 17 of them under Financial Services Cloud, reaching Sales
+   Cloud, Service Cloud, Flow, OmniStudio, Shield, Identity and CRM Analytics —
+   stay, and are flagged as the ones a reviewer must actually read. Deriving the
+   bridge from names instead would delete them and thin every FSC item's trace.
+
+Neither is built. CLAUDE.md requires a schema proposal to wait for approval, and
+`0007` is a schema change.
+
+### 10.6 Accuracy audit before approving anything (2026-08-27)
+
+**Asked by the product owner:** before approving a schema change, check the
+accuracy across all Scope Items and confirm every GSIM entry is tied to a
+capability and a sub-capability — because those two are what a person filters on
+while building an estimate, and because the reason for tying the GSIM to the
+catalogue at all is traceability and a correct mapping to the Productised
+Offerings.
+
+Run on a freshly seeded database with the linkage approved inside a rolled-back
+transaction, so nothing was written.
+
+#### Coverage — 375 of 387, and the 12 are a decision on the record
+
+| | |
+|---|---|
+| Published Scope Items | 387 |
+| Reaching an L1 **and** an L2 | **375 (96.9%)** |
+| Reaching at least one Productised Offering | **375 (96.9%)** |
+| Reaching neither | 12 — Change Management (11) and Data Migration (1) |
+
+The 12 are exactly the two GSIM Platforms with no L3 counterpart in catalogue
+v7.1, each already carrying a recorded `NO_CAPABILITY_LINK` (document 01 §142,
+§8.4). They are not a gap in the mapping; they are the mapping saying so.
+
+#### Precision — the filters are usable
+
+| Measure | Group inherited | Item narrowed |
+|---|---|---|
+| Sub-capabilities per item — median / mean / p90 | 3 / 3.2 / 9 | **2 / 1.75 / 3** |
+| L1 capabilities per item — median / max | 2 / 6 | — |
+| Items returned by one sub-capability filter — median / p90 / max | — | **4 / 16 / 41** |
+| Items returned by one L1 filter — median / max | — | 9 / 46 |
+
+98 sub-capabilities and 41 L1 capabilities return anything at all; the 387 items
+do not cover the whole 851-row catalogue and were never going to. **Approving the
+637 item-level narrowing rows matters**: it takes the average item from 3.2
+sub-capabilities to 1.75, and 360 of the 375 items are narrowed by it.
+
+#### Structural accuracy — clean
+
+| Check | Defects |
+|---|---|
+| An item's L3 not bridged to its Platform | **0** |
+| A narrowing row outside its own Group's bridge | **0** |
+| An item narrowed to nothing | **0** |
+| A non-Active sub-capability attributed | **0** |
+
+#### One real defect: 15 service activities are tied to capabilities they do not have
+
+The discovery evidence marked 27 items as delivery or service activities and the
+database records `NO_CAPABILITY_LINK` for each. Twelve of them genuinely have
+none. **The other fifteen inherit capabilities anyway**, because they sit inside
+a Group whose bridge is broad. Seven carry **nine sub-capabilities across five or
+six L1 capabilities**:
+
+> Agentforce — Deployment · Discovery & Ideation Workshops · Executive Readout ·
+> Readiness & Prerequisites · Solution Design
+> Marketing Cloud — API Consulting · Manual Imports – Training
+
+and eight more with one to three each (Initial Discovery & Design, Personalization
+Training, Use Case Ideation, Training, MCE Migration Assessment & Transition Plan,
+C4E / Reuse Operating Model, License & Edition Assessment, Implementation
+Blueprint & Use Case Prioritisation).
+
+Between them they produce **86 Productised Offering rows, 8.2 offerings each** —
+pollution in exactly the mapping this exercise exists to get right. Filter the
+catalogue by a sub-capability while building an estimate and "Executive Readout"
+comes back beside the capabilities it was written to deliver.
+
+The database already knows. `mapping.scope_item_classification` says
+`NO_CAPABILITY_LINK` for all fifteen, and `dq.v_items_without_capability`
+excludes classified items because they are explained rather than missing. But
+`mapping.v_scope_item_capability` never reads the classification: it was authored
+as a statement about a gap, not as a rule that suppresses.
+
+**Cost of fixing it:** items carrying a capability 375 → 360, capability rows
+667 → 575. Nothing that should be traceable stops being traceable; fifteen
+service activities stop claiming capabilities they do not deliver, and 86
+spurious offering rows disappear.
+
+### 10.7 Revised proposal — the order has changed
+
+The audit moves the candidate proposer down the list. It is not the accuracy
+problem; this is.
+
+**Priority 1 — migration `0007`: the classification suppresses.**
+`CREATE OR REPLACE VIEW mapping.v_scope_item_capability` so an item with an
+APPROVED `CAPABILITY` classification is excluded from the capability view, and
+therefore from `v_scope_item_offering`, `filter_by_capability` and
+`filter_by_offering`. `v_scope_item_trace` keeps showing the classification and
+its rationale, so the item still explains itself. Deterministic, no ranking, no
+judgement — it makes the database honour a decision it already holds. Replacing a
+schema.sql view in a migration is the established pattern here: `0003` and `0004`
+already do it for `v_scope_item_offering` and `v_scope_item_feature`.
+
+**Priority 2 — approve the 637 item-level narrowing rows.** Not a schema change;
+a steward action. It is what takes the average item from 3.2 sub-capabilities to
+1.75 and makes the filter sharp.
+
+**Priority 3 — the candidate proposer of §10.5.** Still worth building, still
+evidence and never an approval, but it addresses a *new-Group* gap rather than an
+accuracy defect in the 387 items that exist.
+
+### 10.8 Approved and built — but the fix was smaller than the proposal (v1.4.0)
+
+**Product owner, 2026-08-27:** *"for every component that has no capability
+link, classify it as a Delivery / Service activity because that is what they are
+and they are not a must to be mapped to capabilities and offerings. So when
+being filtered in the capabilities section it should indicate delivery /
+service."*
+
+Approved — and the refinement is better than what was proposed. Suppressing an
+item makes it vanish, and a vanished item reads as an unfinished mapping. Naming
+it says what it is.
+
+**Priority 1 needed no new view at all.** Migration `0004` had already built
+exactly this suppression: `v_scope_item_feature` and `v_scope_item_offering`
+both drop an item whose CAPABILITY classification is an APPROVED
+`SERVICE_ACTIVITY`. The seed, written before that vocabulary existed, files the
+prototype's `svc=1` evidence under `NO_CAPABILITY_LINK` — a code the suppression
+does not read. **The defect was one string.** Correcting it moves items with a
+capability from 375 to 360 and offering rows from 1,518 to 1,432 — exactly the
+86 spurious rows the audit predicted.
+
+What was built:
+
+- `seed/load_backend.py` writes `SERVICE_ACTIVITY`. Same selection (`svc == 1`),
+  same rationale text; only the classification code moves to the vocabulary that
+  now exists.
+- **Migration `0007`** corrects a database that was already seeded (idempotent
+  UPDATE matched on the rationale), and adds `mapping.v_delivery_service_item`
+  and `mapping.filter_delivery_service()` — the register and the fourth filter.
+  No DDL in `handoff/database/schema.sql` changes.
+- A fourth rail. `GET /api/scope-items?delivery_service=true`, a
+  `delivery_service` block on `GET /api/capabilities/l1`, and a
+  `DELIVERY_SERVICE` linkage badge. In the interface the Capability rail carries
+  **Delivery & Service Activities** above the L1 capabilities, with its count and
+  how many are still awaiting review, and the card reads "DELIVERY / SERVICE".
+
+**360 + 27 = 387.** Every GSIM entry is now either tied to a capability and a
+sub-capability, or named as the delivery work it is. Nothing is unexplained,
+which is the state the estimation process needs to stand on.
+
+**One thing to know about:** `handoff/database/validation.sql` is order-of-
+authority #1 and it asserted `count(classification='NO_CAPABILITY_LINK') = 27`.
+That assertion encoded the same defect, so one line of it now reads
+`SERVICE_ACTIVITY`. `db/check_validation.py`'s convergence metrics moved with it
+(375 → 360, 1518 → 1432, 1.75 → 1.60, 329 → 315, 46 → 45), each documented in
+place. Nothing else in either file changed. Say the word if that is not wanted
+and it reverts in one commit.
+
+**Priority 2 — approved (product owner, 2026-08-27).** The 637 narrowing rows
+are approved through `infra/scripts/approve_seeded_bridges.sh` at deployment;
+rehearsed on a fresh v1.4.0 database with the exact payload the script sends
+(R1/R2/R3 all zero, 61 + 191 + 637 + 27 rows approved, 360 items with a
+capability at 1.60 sub-capabilities each, 360 with an offering, 0 with a
+capability but no offering, 27 delivery/service — 387 accounted for, no gaps).
+It stamps 916 rows without anyone reading one, and it says so: 72 Groups remain
+awaiting a real review on the By Group screen.
+
+**Priority 3** (the candidate proposer for a brand-new Group) still awaits a
+decision.
+
+---
+
+## 11. The front door (built, 2026-08-27, supersedes the proposal that stood here)
+
+**Wanted, in the product owner's words:** *"when someone clicks the url, they
+land on the welcoming page that I call landing page, then they get to sign in
+with Google and only zennify emails are allowed which then authenticates, then
+they log in. In case a user signs out, they land on the same welcoming page and
+they cannot click back arrow and get into the application."*
+
+### Why two earlier attempts could not have worked
+
+The Identity-Aware Proxy is not a library this application calls. It is a gate
+attached to a **backend service**, and the load balancer picks a backend service
+**by path**. Until this change one backend service carried every path, so:
+
+- v1.4.1 remembered "signed out" inside the application and rendered a front
+  door. Unreachable: with no proxy session the proxy never serves our HTML.
+- v1.5.0 pointed the sign-in button at `accounts.google.com/AccountChooser`.
+  That endpoint answers **400**, and it broke in front of the product owner.
+  It was shipped having been flagged as unverifiable, which was the real fault.
+
+Neither attempt changed the only thing that decides the outcome: which paths the
+proxy sits on. This one does.
+
+### The split
+
+| Path | Backend | IAP | Serves |
+|---|---|---|---|
+| `/`, `/welcome` | `estimator-public` | **off** | the welcome page |
+| `/brand/*` | `estimator-public` | **off** | wordmarks, illustrations, DM Sans |
+| **everything else** (default) | `estimator-backend` | **on** | `/app`, `/assets`, `/api`, and anything added later |
+
+The URL map's `default_service` is the protected backend, in both the map and
+the path matcher. A path is protected unless it is named public, never the other
+way round — so forgetting to list something fails closed.
+
+### The four requirements, and what satisfies each
+
+1. **The bare URL lands on the welcome page.** `/` routes to the unprotected
+   backend, which serves `frontend/public/welcome.html`. The page carries no
+   script bundle and no stylesheet link, because `/assets` stays protected and a
+   page served before sign-in cannot fetch from it: its CSS is inline, its
+   Google mark is inline SVG, and it reaches only for `/brand/*`.
+2. **Sign in with Google, Zennify only.** The button is an `<a href="/app">`.
+   `/app` is protected, so following it meets the proxy without a cookie and the
+   **proxy** hands the browser to Google. No Google endpoint is named anywhere in
+   this repository — that is deliberate, and it is what v1.5.0 got wrong. The
+   Zennify restriction is enforced twice and independently: IAP membership at
+   the gate, and `identity.current_user` rejecting any address that does not end
+   `@zennify.com` (401/403), on a **cryptographically verified** assertion.
+3. **Sign-out returns to the same welcome page.** `signOut()` navigates to
+   `/_gcp_iap/clear_login_cookie` — Google's documented path for clearing every
+   cookie the proxy issued, after which the proxy navigates the browser to the
+   application's own URL. That URL is the root, and the root is now a page the
+   proxy does not guard. Nothing about the redirect target is invented here: what
+   this change controls is that wherever the proxy lands, the root of this origin
+   is a signed-out page.
+4. **The Back arrow cannot get back in.** Two mechanisms, because one is not
+   reliable across browsers: the shell is served
+   `Cache-Control: no-store, no-cache, must-revalidate`, which keeps it out of
+   the back/forward cache in Chrome and Firefox; and `main.tsx` reloads on
+   `pageshow` when `event.persisted`, for anything that restores it anyway. A
+   reload is a network request, a network request meets the proxy, and the proxy
+   without its cookie goes to Google.
+
+### The cost, stated plainly
+
+A backend service without IAP presents no caller identity to Cloud Run, so the
+service must accept an anonymous invocation. `roles/run.invoker` is therefore
+granted to `allUsers`. What that does **not** open:
+
+- `ingress` stays `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`, so the `run.app` URL
+  and the open internet still cannot reach the service — only a load balancer in
+  this project, and there is one.
+- That load balancer defaults to the IAP backend, so anonymous traffic reaches
+  the named public paths and nothing else.
+- **The API does not depend on either of those.** Every `/api` route depends on
+  `identity.current_user`, which requires `x-goog-iap-jwt-assertion` verified
+  against Google's IAP public keys and this deployment's audience. A request the
+  proxy did not sign gets 401 whatever the load balancer did. That, not the URL
+  map, is the boundary the catalogue and the estimates sit behind — and AC-024
+  asserts it directly.
+
+### What was verified where
+
+Verified locally, by AC-024 and by curl against the built bundle: `/` answers
+200 to a request carrying no identity at all and renders the sign-in page;
+`/api/me` answers 401 to that same caller; `/app` is the shell and is served
+`no-store`; the sign-in control is a link to `/app`; the sign-out control names
+`/_gcp_iap/clear_login_cookie`; an unknown path falls back to the front door
+rather than to the workspace shell.
+
+**Not verifiable without the deployment**, and to be checked on it: that the
+proxy intercepts `/app` and produces the account chooser, and where exactly the
+proxy returns the browser after clearing its cookie. The mechanism is Google's
+documented one, but the redirect target is theirs to choose, not ours.
+
+
+
+## 12. This application signs people in (approved 2026-08-28, supersedes TRD-SEC-001)
+
+**Approved by the product owner**, who named the pattern: Deal Desk
+(`deal-desk-…​.run.app`) does Google sign-in inside the application, and asked for
+the same. Admission: **any verified `@zennify.com` account**; roles stay an
+Administrator's to grant inside the application.
+
+### Why the proxy could not deliver what was asked
+
+Three requirements, and each fails on the same fact — **the Identity-Aware Proxy
+owns the session**:
+
+| Asked for | Why IAP cannot |
+|---|---|
+| Sign-out lands on the welcome page | The proxy decides where the browser goes after it clears its cookie. We can only choose what is at the destination it picks. |
+| Sign-in offers the Zennify address to choose | The proxy starts the round trip to Google, so the prompt is its call. With one Google account in the browser, Google signs straight in. |
+| Sign-out ends the app session only | The proxy's session *is* the app session; there is no smaller thing to end. |
+
+Four releases were spent working around this — v1.4.1 remembered "signed out"
+where the proxy would never serve us; v1.5.0 guessed a Google endpoint and got
+400; v1.6.0 moved the front door to a backend the proxy was not on, which fixed
+the address but not the session; v1.6.3 removed the two likeliest remaining
+causes and still could not promise the outcome. The pattern in that list is not
+bad luck. It is a thing the architecture does not permit.
+
+### What replaces it
+
+`backend/app/modules/auth.py` and `backend/app/session.py`.
+
+- **`GET /auth/login`** mints a random `state` and `nonce`, seals them with the
+  return path into a signed 10-minute cookie, and sends the browser to Google
+  with **`prompt=select_account`** (always ask which address — this is the
+  chooser that never appeared) and `hd=zennify.com` (offer Zennify first; a hint,
+  not the enforcement).
+- **`GET /auth/callback`** requires the returned `state` to equal the sealed one
+  (CSRF), exchanges the code over the back channel with the client secret,
+  **verifies** the `id_token` against Google's public keys rather than decoding
+  it, requires the verified `nonce` to match the sign-in that asked for it
+  (replay), and only then requires `email_verified` **and** an `@zennify.com`
+  address before issuing a session.
+- **`GET /auth/logout`** deletes the session cookie and lands on `/welcome`.
+  It asks Google nothing: the person's Google account is theirs, and stays
+  signed in elsewhere. That is "end the app session only", exactly.
+
+The session is an HMAC-signed cookie carrying an address and an expiry, nothing
+more. No roles in it — roles are read from the database every request, so a role
+revoked at 10:00 is gone at 10:00. The honest cost is stated in the module: a
+signed cookie cannot be revoked one at a time; rotating `ESTIMATOR_SESSION_SECRET`
+ends every session at once.
+
+### What is deliberately not trusted
+
+The `Host` header (the redirect origin is configuration — a header a caller
+supplies must not choose where the round trip lands), an `id_token`'s contents
+without verification, an unverified email address, a `next` that is not a path on
+this site (`//host` is another origin), and the `X-Goog-*` headers the proxy used
+to send — nothing strips those now, and `oauth` mode ignores them.
+
+### Infrastructure
+
+IAP comes off the backend service, and with it the v1.6.0 split into a protected
+default and an unprotected front door: that existed only to have an address the
+proxy was not on, and there is no proxy. `allUsers` keeps `run.invoker`, which in
+this design is not a concession — the load balancer is a router and the
+application is the gate, with `ingress` still `INTERNAL_LOAD_BALANCER`. Two
+Secret Manager entries are added: the OAuth client secret (from the environment's
+gitignored tfvars, never a tracked file) and a generated session signing key.
+
+**Rollback is one variable.** `auth_mode = "iap"` puts the proxy back and the
+application follows, because it reads the same value.
+
+### The one step Terraform cannot take
+
+The OAuth client's **Authorised redirect URI** must include
+`https://<domain>/auth/callback`. It is a property of a manually created client
+and has to be set in the Google Cloud console. Without it Google refuses with
+`redirect_uri_mismatch` before this application is reached at all.
+
+---
+
+## 13. The prototype is not a data source (directed 2026-08-28)
+
+**Directed by the product owner**, in these words: the prototype "was to help
+you with the frontend appearance not to help you think". It is a behavioural
+and visual reference. It is never evidence, and never a rationale for a
+mapping, a value or a configuration. Anything previously derived from it is
+re-verified against the GSIM and the Capability Catalogue, or it is marked
+unverified and returned to a person.
+
+Carried out in migration `0008` (v1.9.0):
+
+- **Every Platform → L3 bridge re-verified against the catalogue alone.** 30 of
+  61 are grounded by name (the catalogue's own `l3_platform` row names the
+  Platform), 17 more by structure (Groups of that Platform link L4 features
+  sitting under the L3). The remaining **14 cannot be verified from the data**;
+  where such a row had been approved it returns to `IN_REVIEW` so a person
+  decides. The reverse direction was checked too: no name-matching L3 is left
+  unbridged, so nothing had to be invented.
+- **Every seeded rationale rewritten from catalogue facts** — 61 platform
+  rationales, 191 Group evidences, 637 item narrowings, 27 service
+  classifications. `Prototype DATA.xwalk` and its siblings are gone; a contract
+  test asserts zero prototype-citing rows across all four mapping tables. Texts
+  a reviewer wrote, and a synchronisation's carry-forward notes, are guarded and
+  never overwritten.
+
+### 13.1 The estimating factor is a mode, not a label (decisions 1 and 2)
+
+**Decision 2 — approved.** Every one of the 149 governed factor texts is
+classified two ways: `Fixed Estimate` is `FIXED` (1 row); the other 148 are
+`PER_UNIT`, each carrying its own text as the unit label.
+`gsim.estimating_factor_config` was designed for exactly this and stood empty.
+
+**Decision 1, option A — approved.** Publishing a Scope Item whose estimating
+factor is new to the vocabulary seeds it rather than refusing it. The foreign
+key on `gsim.scope_item.estimating_factor` had been rejecting every publication
+that named a unit outside the 149 source texts; the vocabulary now grows with
+publication, classified by the decision-2 rule.
+
+The 13 source blanks stay NULL. The prototype had silently filled them, which is
+precisely the kind of help this section forbids.
+
+## 14. The workspace owner (directed 2026-08-28)
+
+**Directed by the product owner**: one account no Administrator can demote, and
+a way to remove an address registered by mistake.
+
+**The owner is configuration, not data.** Every Administrator can reach
+`auth.app_user` and `auth.user_role` through the access screen — that screen is
+those tables — so an `is_owner` column would be exactly as removable as the
+powers it protects. The owner is named by `ESTIMATOR_OWNER_EMAIL`, set through
+the Terraform variable `owner_email` in the environment's own gitignored
+`terraform.tfvars`. Changing it takes an apply, which is a different set of
+hands from signing in.
+
+**Restored, not merely defended.** `identity.current_user` re-establishes the
+owner's ADMIN grant and active status on every request, auditing each repair, so
+the protection does not depend on the endpoint guards having caught every route
+— including a change made directly in the database.
+
+**Deletion is the owner's alone**, and only for an account holding no estimates
+and no library proposals. Those name their owner in plain text with no foreign
+key, so deleting such an account would leave work the workspace cannot explain;
+deactivation is what that case is for. The audit ledger keeps the deleted
+address either way.
+
+---
+
+## 15. Stage F — QA refinements (2026-09-07)
 
 The QA audit of 2026-09-07 (`docs/QA_REPORT_2026-09-07.md`) is the input; the
 product owner's instruction is to fix everything it found while keeping the
 database an exact copy of the source. This section is the plan of record for
-that work, and §10.2 is the schema change register entry it needs.
+that work, and §15.2 is the schema change register entry it needs.
 
-### 10.1 Where the application stands
+*Reconciled 2026-09-07 (BUILD_LOG, v1.11.0):* this stage was planned and built
+against `main` before sections 10 to 14 reached it, and landed on the deployed
+line afterwards. Where the two answered the same defect, both answers are
+kept — 0007 corrects the seeded data, S13 below is **migration 0009** and
+governs the views. Where the deployed line's later decision supersedes an item
+here (no sign-off step, §12's sign-in, the vocabulary endpoint, import without
+a preview, the draft cart), that decision stands and the Stage F change is
+withdrawn; the reconciliation entry in BUILD_LOG lists each.
+
+### 15.1 Where the application stands
 
 - The Global Scope Item Master is a faithful copy of the workbook: 387 × 13, no
   mismatches, blanks preserved, keys unique. **Nothing in this stage touches a
@@ -535,11 +1071,11 @@ that work, and §10.2 is the schema change register entry it needs.
   estimate approval endpoints have no screen; the API spec is nineteen paths
   behind.
 
-### 10.2 Schema change register (continues §9.3)
+### 15.2 Schema change register (continues §9.3)
 
 | Ref | Change | Status | Why |
 |---|---|---|---|
-| S13 | `mapping.v_scope_item_feature` and `mapping.v_scope_item_offering` replaced to exclude an item with an **approved capability classification of either kind** (`NO_CAPABILITY_LINK` as well as `SERVICE_ACTIVITY`) | **built** — `db/migrations/0007_classification_governs_inheritance.sql` | A classification is the reviewed record that an item binds to nothing. S10 taught the views one of the two words; the other let fifteen delivery activities inherit their whole Group and become the widest items in the master. No DDL in `schema.sql` is edited; the seed is unchanged; no data row is rewritten — the deployed database is corrected by the view alone on deploy |
+| S13 | `mapping.v_scope_item_feature` and `mapping.v_scope_item_offering` replaced to exclude an item with an **approved capability classification of either kind** (`NO_CAPABILITY_LINK` as well as `SERVICE_ACTIVITY`) | **built** — `db/migrations/0009_classification_governs_inheritance.sql` | A classification is the reviewed record that an item binds to nothing. S10 taught the views one of the two words; the other let fifteen delivery activities inherit their whole Group and become the widest items in the master. No DDL in `schema.sql` is edited; the seed is unchanged; no data row is rewritten — the deployed database is corrected by the view alone on deploy |
 | S14 | **New** `dq.v_classification_overrides_bridge` — items whose approved classification suppresses a live Group bridge, with the sub-capabilities they would otherwise carry | **built** — same migration | The contradiction was visible only by opening one item; Data Quality must count it, and the owner is the reviewer who decides which side is right |
 
 The convergence metrics change as a consequence and are asserted anew: with
@@ -548,11 +1084,11 @@ and with an offering. `db/check_validation.py` and
 `handoff/discovery/FACTS_REGISTER.json` carry the new figures with this reason.
 `validation.sql` itself is not edited.
 
-### 10.3 Work, in order
+### 15.3 Work, in order
 
 | # | Change | Findings |
 |---|---|---|
-| F1 | Migration 0007 (S13, S14); metrics re-asserted; `_effective_mapping.contradiction` reads the new view's rule; catalogue pill for a service activity | F-01, F-17, F-18 |
+| F1 | Migration 0009 (S13, S14); metrics re-asserted; `_effective_mapping.contradiction` reads the new view's rule; catalogue pill for a service activity | F-01, F-17, F-18 |
 | F2 | By Group: "Confirmed by a person" beside "Approved in bulk by _name_ on _date_", Confirm as the primary action, keyed rows; the three queue tabs become browsers with a status filter, the counts of every status, and pages; rows resolved by (L2, L3) pair are marked from `prototype_witness_unresolved.json` and listed first; an item narrowed onto its whole Group says so | F-19, F-04, F-02, F-03 |
 | F3 | One `Pager` (Back · page N of M · Next), 50 per page: catalogue and Workspace picker, Scope Item Maintenance, Audit (with the date filters the API already takes), Data Quality, Offering review, candidates, pattern changes | F-20, F-21, F-23, F-24, F-29 |
 | F4 | Reference links: labelled "source reference (may have moved)", raw URL visible, `&type=5` appended to Salesforce Help article links | §6 |

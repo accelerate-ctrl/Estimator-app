@@ -1,4 +1,4 @@
--- 0007 — a capability classification of either kind governs inheritance (PLAN.md §10.2, S13 and S14).
+-- 0009 — a capability classification of either kind governs inheritance (PLAN.md §15.2, S13 and S14).
 --
 -- mapping.scope_item_classification records the reviewed decision that an item
 -- binds to nothing: SERVICE_ACTIVITY (sold as delivery work) or NO_CAPABILITY_LINK
@@ -10,12 +10,17 @@
 -- items in the master, reached both rails, and the trace showed capability rows
 -- beside a classification that said there were none.
 --
--- The views now read the classification as what it is: an approved row of either
--- kind means the item carries no capability and no offering, however its Group is
--- bridged. Nothing else changes. No GSIM row, no seed reading, no mapping row is
--- rewritten; the deployed database is corrected by the view alone. Where a
--- classification and a live bridge disagree, the new dq view says so, and the
--- reviewer decides which side is right on Scope Item Maintenance.
+-- Migration 0007 corrected the data half of that defect: the seeded rows that
+-- said NO_CAPABILITY_LINK on the prototype's svc=1 evidence now say
+-- SERVICE_ACTIVITY, which the views already honoured. This migration closes the
+-- other half, in the views: an approved row of EITHER kind means the item
+-- carries no capability and no offering, however its Group is bridged — so a
+-- NO_CAPABILITY_LINK a reviewer records tomorrow, on Scope Item Maintenance or
+-- through publication, is honoured exactly as the seed's rows are. Nothing else
+-- changes. No GSIM row, no seed reading, no mapping row is rewritten; the
+-- deployed database is corrected by the view alone. Where a classification and
+-- a live bridge disagree, the new dq view says so, and the reviewer decides
+-- which side is right on Scope Item Maintenance.
 --
 -- No DDL in handoff/database/schema.sql is edited.
 

@@ -12,10 +12,10 @@ const PHASES = ["Pre-Kickoff", "Discovery", "Sprint 0", "Build", "UAT", "Trainin
  * through, the headline, the figures as cards, then hours by role and by
  * platform. Version 1 resolves hours only — the timeline and financial panel
  * is present, disabled, and says so, with no sample figures. */
-export default function Results({ me }: { me?: Me }) {
+export default function Results(_props: { me?: Me }) {
   const { estimateId, revisionId } = useParams();
   const nav = useNavigate();
-  const [revision, reload] = useLoad<any>(() => api.get(`/api/revisions/${revisionId}`), [revisionId]);
+  const [revision] = useLoad<any>(() => api.get(`/api/revisions/${revisionId}`), [revisionId]);
   const [error, setError] = useState<any>(null);
   const [notice, setNotice] = useState<string | null>(null);
   if (!revision) return <div className="content">Loading…</div>;
@@ -27,7 +27,8 @@ export default function Results({ me }: { me?: Me }) {
   return (
     <div>
       <div className="workbar">
-        <button className="secondary" onClick={() => nav(`/estimates/${estimateId}`)}>← Edit scope</button>
+        <button className="secondary" data-testid="back" aria-label="Back to the scope"
+                onClick={() => nav(`/estimates/${estimateId}`)}>← Edit scope</button>
         <span className="name">Full estimate · revision {revision.revision_no}</span>
         <span className="client">{revision.lines.length} lines</span>
         <span className="spacer" />
@@ -47,8 +48,8 @@ export default function Results({ me }: { me?: Me }) {
         >
           Export to Excel
         </button>
-        <RevisionActions revisionId={revisionId!} estimateId={estimateId!} revision={revision} me={me}
-                         onError={setError} onNotice={setNotice} onChanged={reload} />
+        <RevisionActions revisionId={revisionId!} estimateId={estimateId!} revision={revision}
+                         onError={setError} onNotice={setNotice} />
         <button className="secondary" data-testid="results-home" onClick={() => nav("/")}>My estimates</button>
       </div>
 
@@ -185,18 +186,13 @@ export default function Results({ me }: { me?: Me }) {
   );
 }
 
-/** Validate, a new revision, and submit for approval: the revision's own
- * lifecycle. The prototype's build bar carries none of this — it belongs with
- * the finished estimate, where a reviewer is looking at what they are deciding
- * on (PLAN.md §9.5, "Removed": the Validate / Export / New revision / Submit
- * toolbar moves to where it belongs). */
-function RevisionActions({ revisionId, estimateId, revision, me, onError, onNotice, onChanged }: any) {
+/** Validate and start a new revision: the revision's own lifecycle. There is no
+ * submit-for-approval step — an estimate belongs to the person who built it, and
+ * a sign-off nobody performs is worse than none because the interface implies one
+ * happened (product owner, v1.3.2). */
+function RevisionActions({ revisionId, estimateId, revision, onError, onNotice }: any) {
   const nav = useNavigate();
   const [warnings, setWarnings] = useState<any[] | null>(null);
-  // the approver's two decisions on a submitted revision: the endpoints have
-  // existed since Phase 2; this is the first screen that calls them
-  const canApprove = !!me && ["ESTIMATE_APPROVER", "ADMIN"].some((r) => me.roles.includes(r));
-  const submitted = revision.status === "SUBMITTED";
   const run = async (fn: () => Promise<any>) => {
     onError(null);
     try {
@@ -206,7 +202,6 @@ function RevisionActions({ revisionId, estimateId, revision, me, onError, onNoti
       return null;
     }
   };
-  const open = ["DRAFT", "CALCULATED"].includes(revision.status);
   return (
     <>
       <button className="secondary" data-testid="validate" onClick={() => run(async () => {
@@ -215,35 +210,6 @@ function RevisionActions({ revisionId, estimateId, revision, me, onError, onNoti
       })}>
         Validate
       </button>
-      {open && (
-        <button className="secondary" data-testid="submit" onClick={() => run(async () => {
-          await api.post(`/api/revisions/${revisionId}/submit`);
-          onNotice("Revision submitted for approval.");
-        })}>
-          Submit
-        </button>
-      )}
-      {submitted && canApprove && (
-        <>
-          <button className="primary" data-testid="approve-revision" onClick={() => run(async () => {
-            await api.post(`/api/revisions/${revisionId}/approve`);
-            onNotice("Revision approved.");
-            onChanged?.();
-          })}>
-            Approve
-          </button>
-          <button className="danger-outline" data-testid="reject-revision" onClick={() => run(async () => {
-            await api.post(`/api/revisions/${revisionId}/reject`);
-            onNotice("Revision rejected; the estimate returns to draft for a new revision.");
-            onChanged?.();
-          })}>
-            Reject
-          </button>
-        </>
-      )}
-      {submitted && !canApprove && (
-        <span className="small muted" data-testid="awaiting-approval">Submitted · awaiting an approver</span>
-      )}
       <button className="secondary" data-testid="new-revision" onClick={() => run(async () => {
         await api.post(`/api/estimates/${estimateId}/revisions`);
         nav(`/estimates/${estimateId}`);

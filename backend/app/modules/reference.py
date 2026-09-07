@@ -1,6 +1,10 @@
-"""Reference reads: the current catalogue release for the header badge, and
-the GSIM's own vocabularies — the roles and the platforms a line or a candidate
-may carry — so the interface never keeps a copy of a list the database owns."""
+"""Reference reads: the current catalogue release, and the governed vocabularies.
+
+The role and estimating-factor vocabularies live in the database
+(gsim.role, gsim.estimating_factor + gsim.estimating_factor_config) and every
+form reads them from here. The alternative — a list typed into a component —
+is exactly how the interface came to offer a role the database does not have
+and to miss one it does (QA 2026-08-28, F3)."""
 from fastapi import APIRouter, Depends
 
 from ..db import current_release_id, get_db
@@ -23,9 +27,18 @@ def current_release(db=Depends(get_db), user=Depends(current_user)):
     return {**release, "source_files": files}
 
 
-@router.get("/reference/roles")
-def gsim_roles(db=Depends(get_db), user=Depends(current_user)):
-    """The six GSIM roles, from gsim.role. The forms used to carry their own
-    list, which offered a role the master does not have and omitted one it does."""
-    rows = db.execute("SELECT role_name FROM gsim.role ORDER BY role_name").fetchall()
-    return {"roles": [r["role_name"] for r in rows]}
+@router.get("/reference/vocabulary")
+def vocabulary(db=Depends(get_db), user=Depends(current_user)):
+    """What the governed forms may say: roles, and the estimating factor's two
+    behaviours with the known units. A unit not listed here is still allowed —
+    publication adds it to the vocabulary (product owner decision 1,
+    2026-08-28) — the list is for recognition, not restriction."""
+    roles = [r["role_name"] for r in db.execute(
+        "SELECT role_name FROM gsim.role ORDER BY role_name").fetchall()]
+    units = [u["unit_label"] for u in db.execute(
+        """
+        SELECT unit_label FROM gsim.estimating_factor_config
+         WHERE behaviour = 'PER_UNIT' AND unit_label IS NOT NULL
+         ORDER BY unit_label
+        """).fetchall()]
+    return {"roles": roles, "fixed_factor": "Fixed Estimate", "units": units}

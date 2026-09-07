@@ -15,9 +15,9 @@ from psycopg.types.json import Jsonb
 
 from ..db import get_db
 from ..events import record_audit, record_event
-from ..identity import User, require_roles
+from ..identity import User, current_user
 from ..snapshot import input_hash, input_snapshot, line_rows
-from .estimates import WRITERS, _revision_for
+from .estimates import _revision_for
 
 router = APIRouter(tags=["calculation"])
 
@@ -37,7 +37,7 @@ def _warnings_for(lines) -> list[dict]:
 
 
 @router.post("/revisions/{revision_id}/validate")
-def validate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+def validate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
     rev, _ = _revision_for(db, user, revision_id)
     lines = line_rows(db, revision_id)
     warnings = _warnings_for(lines)
@@ -47,7 +47,7 @@ def validate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depend
 
 
 @router.post("/revisions/{revision_id}/calculate")
-def calculate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*WRITERS))):
+def calculate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
     rev, _ = _revision_for(db, user, revision_id, write=True)
     lines = line_rows(db, revision_id)
     warnings = _warnings_for(lines)

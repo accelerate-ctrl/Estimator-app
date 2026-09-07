@@ -40,6 +40,14 @@ seed: verify-sources extract-proto
 	@diff -q build/prototype_witness_unresolved.json handoff/discovery/prototype_witness_unresolved.json \
 	  && echo "witness-resolution fidelity: matches the delivered discovery output" \
 	  || (echo "ABORT: witness resolution differs from the delivered discovery output" && exit 1)
+	@# ground the seeded provenance in the catalogue and classify the factors
+	@# (functions from migration 0008; the seed's own logic is untouched)
+	$(PG_ENV) psql -v ON_ERROR_STOP=1 -h $(PGHOST) -p $(PGPORT) -U $(PGUSER) -d $(PGDATABASE) \
+	  -c "SELECT gsim.sync_estimating_factor_config(); SELECT mapping.ground_provenance();"
+	@# a freshly loaded database has no planner statistics, and the catalogue's
+	@# sub-capability filter took 28 s without them against 0.15 s with them —
+	@# so the seed leaves the statistics behind rather than the first reader
+	$(PSQL) -d $(PGDATABASE) -c "ANALYZE"
 
 validate:
 	mkdir -p build

@@ -1,12 +1,20 @@
 """Identity from Identity-Aware Proxy, with the local development stub.
 
-Production (auth_mode "iap"): the signed x-goog-iap-jwt-assertion header is
+Deployed (auth_mode "oauth"): the session cookie this application issued after
+signing the person in with Google, verified by its HMAC and its own expiry
+(app/session.py, app/modules/auth.py). Nothing else on the request is
+identity — a cookie that this application did not sign is not a session.
+
+Also supported (auth_mode "iap"): the signed x-goog-iap-jwt-assertion header,
 verified against Google's IAP public keys and the configured audience — the
 plain X-Goog-* headers are spoofable by anything that reaches the service
 without passing through the proxy, so they are never trusted on their own
-(TRD-SEC-001/002). Local (auth_mode "stub", only when ESTIMATOR_ENV=local):
-the same identity headers are accepted unverified, plus X-Dev-User as a
-shorthand — the identity contract is identical, there is no mock sign-in.
+(TRD-SEC-001/002). Kept working so a deployment can be put back on the proxy
+without a code change.
+
+Local (auth_mode "stub", only when ESTIMATOR_ENV=local): the same identity
+headers are accepted unverified, plus X-Dev-User as a shorthand — the identity
+contract is identical, there is no mock sign-in.
 
 Identity is keyed on the e-mail address (lowercased): it is the workspace
 invariant, auth.app_user enforces its uniqueness and the @zennify.com domain,
@@ -21,6 +29,7 @@ from fastapi import Depends, HTTPException, Request
 
 from . import config
 from .db import get_db
+from .events import record_audit
 
 IAP_JWT_HEADER = "x-goog-iap-jwt-assertion"
 IAP_EMAIL_HEADER = "x-goog-authenticated-user-email"
@@ -39,6 +48,19 @@ class User:
     email: str
     display_name: str | None = None
     roles: set[str] = field(default_factory=set)
+    is_owner: bool = False
+
+
+def is_owner(email: str) -> bool:
+    """Is this address the workspace's owner (config.ESTIMATOR_OWNER_EMAIL)?
+
+    Configuration, not a column: an Administrator can reach auth.user_role and
+    auth.app_user through this application, so an owner flag stored there would
+    be exactly as removable as the powers it protects. Changing this one takes
+    a deployment.
+    """
+    owner = config.owner_email()
+    return owner is not None and email.strip().lower() == owner
 
 
 def _strip_iap_prefix(value: str) -> str:
@@ -83,8 +105,19 @@ def _email_from_stub_headers(request: Request) -> str:
     return _strip_iap_prefix(email)
 
 
+def _email_from_session_cookie(request: Request) -> str:
+    from . import session as app_session
+    email = app_session.read(request.cookies.get(app_session.COOKIE_NAME))
+    if not email:
+        raise _NOT_AUTHENTICATED
+    return email
+
+
 def _asserted_email(request: Request) -> str:
-    if config.auth_mode() == "iap":
+    mode = config.auth_mode()
+    if mode == "oauth":
+        email = _email_from_session_cookie(request)
+    elif mode == "iap":
         email = _email_from_verified_assertion(request)
     else:
         email = _email_from_stub_headers(request)
@@ -113,7 +146,29 @@ def current_user(request: Request, db=Depends(get_db)) -> User:
             """,
             {"email": email},
         ).fetchone()
-    if not row["is_active"]:
+    owner = is_owner(email)
+    # The owner's standing is restored on every request rather than merely
+    # defended at the endpoints: whatever an Administrator managed to do to
+    # this account — revoke ADMIN, deactivate it, or reach the table another
+    # way — it is undone the next time the owner is seen.
+    if owner:
+        if not row["is_active"]:
+            row = db.execute(
+                "UPDATE auth.app_user SET is_active = true WHERE user_id = %s "
+                "RETURNING user_id, email, display_name, is_active",
+                (email,),
+            ).fetchone()
+            record_audit(db, email, "OWNER_REACTIVATED", "auth.app_user", email,
+                         {"reason": "the configured owner cannot be deactivated"})
+        granted = db.execute(
+            "INSERT INTO auth.user_role (user_id, role_code, granted_by) VALUES (%s, 'ADMIN', 'configuration') "
+            "ON CONFLICT (user_id, role_code) DO NOTHING RETURNING role_code",
+            (email,),
+        ).fetchone()
+        if granted:
+            record_audit(db, email, "OWNER_ADMIN_RESTORED", "auth.user_role", f"{email}:ADMIN",
+                         {"reason": "ESTIMATOR_OWNER_EMAIL names this account"})
+    elif not row["is_active"]:
         raise HTTPException(
             status_code=403,
             detail={"code": "USER_INACTIVE", "rule": "This account has been deactivated."},
@@ -124,7 +179,20 @@ def current_user(request: Request, db=Depends(get_db)) -> User:
             "SELECT role_code FROM auth.user_role WHERE user_id = %s", (email,)
         ).fetchall()
     }
-    return User(user_id=row["user_id"], email=row["email"], display_name=row["display_name"], roles=roles)
+    if owner:
+        roles.add("ADMIN")
+    return User(user_id=row["user_id"], email=row["email"], display_name=row["display_name"],
+                roles=roles, is_owner=owner)
+
+
+def require_owner(user: User = Depends(current_user)) -> User:
+    """Only the workspace owner. Used for the one irreversible act in the
+    access layer — deleting an account outright."""
+    if not user.is_owner:
+        raise HTTPException(status_code=403, detail={
+            "code": "OWNER_ONLY",
+            "rule": "Only the workspace owner may do this."})
+    return user
 
 
 # The admin layer is the Administrator's. Every governed surface — the two

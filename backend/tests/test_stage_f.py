@@ -1,12 +1,13 @@
-"""Stage F — the QA refinements (PLAN.md §10).
+"""Stage F — the QA refinements (PLAN.md §15).
 
 Each test names the finding it closes. The database is still an exact copy of
 the source throughout: nothing here writes a GSIM row.
 """
 from conftest import TESTER, make_estimate
 
-# the fifteen delivery activities the prototype left unbound, classified
-# NO_CAPABILITY_LINK inside Groups that carry an approved bridge
+# the fifteen delivery activities the prototype left unbound, classified inside
+# Groups that carry an approved bridge (SERVICE_ACTIVITY since migration 0007;
+# migration 0009 makes NO_CAPABILITY_LINK govern the same way)
 FIFTEEN = ("SI-AGF-009", "SI-AGF-010", "SI-AGF-011", "SI-AGF-014", "SI-AGF-016",
            "SI-MC-001", "SI-MC-017", "SI-MC-041", "SI-MC-046", "SI-MC-051", "SI-MC-055",
            "SI-MCN-019", "SI-MCN-027", "SI-MS-003", "SI-PERS-025")
@@ -28,8 +29,24 @@ def test_an_approved_no_capability_link_keeps_the_item_off_both_rails(client, co
 
 def test_the_catalogue_card_names_the_classification_not_an_approved_link(client, approved):
     item = client.get("/api/scope-items/SI-AGF-009", headers=TESTER).json()
+    assert item["linkage_status"] == "DELIVERY_SERVICE"
+    assert item["sub_cap_ids"] is None and item["offering_ids"] is None
+
+
+def test_a_no_capability_link_recorded_by_a_reviewer_governs_like_a_service_activity(client, conn, approved):
+    """The seed's rows say SERVICE_ACTIVITY (0007). A NO_CAPABILITY_LINK a
+    reviewer records later must keep the item off both rails just the same —
+    which is what 0009 makes true in the views, for a row of either kind."""
+    conn.execute(
+        "UPDATE mapping.scope_item_classification SET classification = 'NO_CAPABILITY_LINK' "
+        "WHERE si_id = 'SI-AGF-009' AND domain = 'CAPABILITY'"
+    )
+    item = client.get("/api/scope-items/SI-AGF-009", headers=TESTER).json()
     assert item["linkage_status"] == "NO_CAPABILITY_LINK"
     assert item["sub_cap_ids"] is None and item["offering_ids"] is None
+    caps = client.get("/api/scope-items/SI-AGF-009/capabilities", headers=TESTER).json()["capabilities"]
+    offs = client.get("/api/scope-items/SI-AGF-009/offerings", headers=TESTER).json()["offerings"]
+    assert caps == [] and offs == []
 
 
 def test_the_widest_item_is_no_longer_a_classified_one(conn, approved):
@@ -52,7 +69,7 @@ def test_data_quality_counts_where_a_classification_overrides_a_bridge(client, s
     assert dq["count"] == 15
     assert {r["si_id"] for r in dq["rows"]} == set(FIFTEEN)
     row = next(r for r in dq["rows"] if r["si_id"] == "SI-AGF-009")
-    assert row["classification"] == "NO_CAPABILITY_LINK" and len(row["would_resolve_to"]) == 9
+    assert row["classification"] == "SERVICE_ACTIVITY" and len(row["would_resolve_to"]) == 9
 
 
 def test_maintenance_reports_what_the_bridge_would_give_a_classified_item(client, steward, approved):
@@ -105,7 +122,7 @@ def test_group_worklist_says_who_approved_in_bulk_and_that_nobody_confirmed(clie
 # ---- F-05 / F-08: roles come from the database --------------------------------
 
 def test_the_roles_endpoint_is_the_gsim_role_table(client, conn, writer):
-    roles = client.get("/api/reference/roles", headers=TESTER).json()["roles"]
+    roles = client.get("/api/reference/vocabulary", headers=TESTER).json()["roles"]
     assert roles == [r["role_name"] for r in conn.execute("SELECT role_name FROM gsim.role ORDER BY 1").fetchall()]
     assert "Architect" in roles and "Data Migration Consultant" not in roles
 

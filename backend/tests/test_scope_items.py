@@ -72,3 +72,71 @@ def test_platform_rail_tree_counts_are_distinct_items(client):
 def test_unknown_item_is_404(client):
     r = client.get("/api/scope-items/SI-XX-999", headers=TESTER)
     assert r.status_code == 404
+
+
+# ---------------- delivery and service activities ----------------
+#
+# Product owner, v1.4.0: an item with no capability link is a delivery or
+# service activity. It is not obliged to reach a capability or an offering, and
+# the capability rail names it rather than dropping it — because an item that
+# quietly vanished would read as a mapping gap, and one filed under a capability
+# it does not deliver is worse than either.
+
+def test_the_seed_classifies_service_activities_as_what_they_are(client, conn):
+    """The defect this replaces: the loader recorded the prototype's svc=1
+    evidence as NO_CAPABILITY_LINK, a value migration 0004's suppression does not
+    read — so fifteen delivery activities inherited their Group's whole bridge."""
+    rows = conn.execute(
+        "SELECT classification, count(*) AS n FROM mapping.scope_item_classification "
+        "WHERE domain = 'CAPABILITY' GROUP BY 1"
+    ).fetchall()
+    assert {r["classification"]: r["n"] for r in rows} == {"SERVICE_ACTIVITY": 27}
+
+
+def test_a_service_activity_reaches_no_capability_and_no_offering(client, conn, approved):
+    conn.execute("UPDATE mapping.scope_item_classification SET mapping_status = 'APPROVED'")
+    # SI-AGF-011 is "Executive Readout" — it sits in a bridged Group and would
+    # otherwise inherit nine sub-capabilities across five L1 capabilities
+    assert client.get("/api/scope-items/SI-AGF-011/capabilities", headers=TESTER).json()["capabilities"] == []
+    assert client.get("/api/scope-items/SI-AGF-011/offerings", headers=TESTER).json()["offerings"] == []
+
+
+def test_every_published_item_is_either_mapped_or_named_as_delivery(client, conn, approved):
+    conn.execute("UPDATE mapping.scope_item_classification SET mapping_status = 'APPROVED'")
+    conn.execute("UPDATE mapping.scope_item_feature_link SET mapping_status = 'APPROVED', "
+                 "reviewed_by = 'test', reviewed_at = now()")
+    mapped = conn.execute(
+        "SELECT count(DISTINCT si_id) AS n FROM mapping.v_scope_item_capability").fetchone()["n"]
+    service = conn.execute("SELECT count(*) AS n FROM mapping.filter_delivery_service()").fetchone()["n"]
+    total = conn.execute(
+        "SELECT count(*) AS n FROM gsim.scope_item WHERE lifecycle_status = 'PUBLISHED'").fetchone()["n"]
+    assert mapped == 360 and service == 27
+    assert mapped + service == total == 387          # nothing is unexplained
+
+
+def test_the_capability_rail_names_the_delivery_activities(client, conn):
+    rail = client.get("/api/capabilities/l1", headers=TESTER).json()
+    ds = rail["delivery_service"]
+    assert ds["label"] == "Delivery & Service Activities"
+    assert ds["item_count"] == 0 and ds["awaiting_review"] == 27      # nothing approved yet
+    conn.execute("UPDATE mapping.scope_item_classification SET mapping_status = 'APPROVED'")
+    ds = client.get("/api/capabilities/l1", headers=TESTER).json()["delivery_service"]
+    assert ds["item_count"] == 27 and ds["awaiting_review"] == 0
+
+
+def test_the_delivery_service_rail_returns_exactly_those_items(client, conn):
+    assert client.get("/api/scope-items", headers=TESTER,
+                      params={"delivery_service": "true"}).json()["total"] == 0
+    conn.execute("UPDATE mapping.scope_item_classification SET mapping_status = 'APPROVED'")
+    r = client.get("/api/scope-items", headers=TESTER,
+                   params={"delivery_service": "true", "limit": 500}).json()
+    assert r["total"] == 27 and r["rail"] == "delivery_service"
+    assert {i["linkage_status"] for i in r["items"]} == {"DELIVERY_SERVICE"}
+    assert "SI-AGF-011" in {i["si_id"] for i in r["items"]}
+
+
+def test_delivery_service_is_a_rail_of_its_own(client):
+    r = client.get("/api/scope-items", headers=TESTER,
+                   params={"delivery_service": "true", "l1": "P4C1.4"})
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "ONE_RAIL_AT_A_TIME"
