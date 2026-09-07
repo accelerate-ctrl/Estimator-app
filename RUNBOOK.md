@@ -165,8 +165,13 @@ co-occurrence and fills the pattern-change queue for the GSIM Steward
 ## 6. Access
 
 Users reach the app only through the Identity-Aware Proxy as members of the
-Estimator Workspace group. Roles are assigned in the application database by
-an Administrator (`auth.user_role`). Deactivate a user by setting
+Estimator Workspace group. **Membership is the entitlement**: a @zennify.com
+account that signs in can build, calculate, import and export estimates with no
+role granted at all, and its estimates are its own. `ADMIN` is the one role that
+adds anything, and what it adds is the Admin Console — so the two kinds of
+account are "signed in" and "signed in with ADMIN". Roles are assigned in the
+application database by an Administrator (`auth.user_role`,
+`infra/scripts/grant_roles.sh`). Deactivate a user by setting
 `auth.app_user.is_active = false`; a deletion request removes the user record
 and re-pseudonymises events per TRD-INT-007 — estimate lines carry no
 personal data and stay.

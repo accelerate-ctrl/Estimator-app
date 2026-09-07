@@ -28,7 +28,25 @@ def list_l1(db=Depends(get_db), user=Depends(current_user)):
         """,
         {"rel": rel},
     ).fetchall()
-    return {"release_id": rel, "l1": rows}
+    # Beside the capabilities, not inside them. A delivery or service activity
+    # is real scope with real hours — Deployment, Discovery Workshops, Training —
+    # and it belongs in an estimate; it simply does not deliver a capability and
+    # is not obliged to. Someone filtering the capability rail should see it
+    # named rather than find it missing, or worse, find it filed under a
+    # capability it does not deliver (product owner, v1.4.0).
+    service = db.execute(
+        """
+        SELECT count(*) FILTER (WHERE mapping_status = 'APPROVED') AS item_count,
+               count(*) FILTER (WHERE mapping_status <> 'APPROVED') AS awaiting_review
+          FROM mapping.v_delivery_service_item
+        """
+    ).fetchone()
+    return {"release_id": rel, "l1": rows,
+            "delivery_service": {"label": "Delivery & Service Activities",
+                                 "note": "Work that is delivered rather than built. "
+                                         "These carry hours and belong in an estimate; "
+                                         "they carry no capability and no Productised Offering.",
+                                 **service}}
 
 
 @router.get("/capabilities/l1/{l1_key}/l2")

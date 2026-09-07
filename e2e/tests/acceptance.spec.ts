@@ -21,10 +21,11 @@ function psql(sql: string): string {
 
 /** The application opens through its own front door: the proxy has already
  * authenticated, and the landing names the account before the workspace. */
+/** There is no door any more: being signed in is being in. This waits for the
+ * application shell rather than clicking through a "continue" step, and fails
+ * loudly if the sign-in page is showing when it should not be. */
 async function enter(page: Page) {
-  const door = page.getByTestId("enter-app");
-  await door.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
-  if (await door.count()) await door.click();
+  await expect(page.getByTestId("sign-in")).toHaveCount(0, { timeout: 15_000 });
 }
 
 async function openTrace(page: Page, siId: string) {
@@ -49,7 +50,7 @@ async function openTrace(page: Page, siId: string) {
 }
 
 test("AC-001: the loaded master shows 387 items with fields verbatim and blanks blank", async ({ page }) => {
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await expect(page.getByTestId("release-badge")).toHaveText(/v7\.1/);
   await expect(page.getByTestId("distinct-count")).toHaveText("387");
   await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
@@ -60,7 +61,23 @@ test("AC-001: the loaded master shows 387 items with fields verbatim and blanks 
 });
 
 test("AC-004: a Group row cannot be approved before its Platform bridge, and the rule is named", async ({ page }) => {
-  await page.goto("/admin/capability");
+  await page.goto("admin/capability");
+
+  // provenance is shown in the words a reviewer needs. PROTOTYPE is what the
+  // database recorded and what it keeps — it means "seeded from the evidence
+  // gathered during discovery", which is exactly why the row is PROPOSED — but
+  // printing the enum raw made the application read as still wired to a prototype
+  await page.getByTestId("tab-platform").click();
+  await page.getByTestId("platform-filter").fill("Data Cloud");
+  const bridge = page.locator('[data-testid^="plink-"]').first();
+  await expect(bridge).toContainText("Seeded from discovery evidence");
+  await expect(bridge).not.toContainText("PROTOTYPE");
+  await expect(bridge.locator(".origin")).toHaveAttribute("data-origin", "PROTOTYPE");
+  // where a row came from and whether anyone has checked it are two different
+  // questions, and the screen answers both: nothing is approved at this point
+  await expect(bridge).toContainText("not yet reviewed");
+  await expect(page.getByTestId("platform-review-progress")).toContainText("0 of ");
+
   await page.getByTestId("tab-group").click();
   await page.getByTestId("group-group-filter").fill("Identity Resolution");
   const lock = page.locator('[data-testid^="locked-"]').first();
@@ -126,12 +143,16 @@ test("fixture: approve every seeded bridge and classification through the review
   expect(items.length).toBe(637);
   // QA after approval: the narrowing holds the item to one sub-capability on
   // average under two, and no item is narrowed outside its Group's bridge.
-  // 1.75 before migration 0007; 1.60 once the fifteen classified delivery
-  // activities no longer inherit their Group (PLAN.md §10.2)
+  // 1.60 rather than the 1.75 it was: the mean is no longer inflated by the 15
+  // delivery activities that used to inherit their Group's whole bridge.
   expect(psql(`SELECT round(avg(n), 2)::text FROM (
       SELECT count(DISTINCT sub_cap_id) AS n FROM mapping.v_scope_item_capability
        WHERE release_id = 1 GROUP BY si_id) c`)).toBe("1.60");
-  // and the classification of either kind governs: none of the fifteen reaches a rail
+  // and every published item is now either mapped or named: 360 + 27 = 387
+  expect(psql(`SELECT (SELECT count(DISTINCT si_id) FROM mapping.v_scope_item_capability)
+                    + (SELECT count(*) FROM mapping.filter_delivery_service())`)).toBe("387");
+  // a classification of either kind governs (migration 0009): no classified
+  // item reaches the capability rail, whatever its Group's bridge says
   expect(psql(`SELECT count(*)::text FROM mapping.v_scope_item_capability c
       JOIN mapping.scope_item_classification k ON k.si_id = c.si_id AND k.domain = 'CAPABILITY'`)).toBe("0");
   expect(psql(`SELECT count(*)::text FROM mapping.v_scope_item_feature f
@@ -144,7 +165,7 @@ test("fixture: approve every seeded bridge and classification through the review
 });
 
 test("AC-002: filtering by an L2 returns every item of the bridged Group once, with justification and evidence", async ({ page }) => {
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await page.getByTestId("rail-capability").click();
   await page.getByTestId("l1-P4C1.4").click();
   await page.getByTestId("l2-P4C1.4.2").click();
@@ -161,6 +182,71 @@ test("AC-002: filtering by an L2 returns every item of the bridged Group once, w
   await expect(page.getByTestId("l4-evidence")).toContainText("Calculated Insight for Identity Resolution");
 });
 
+test("AC-022: delivery and service activities are named in the capability rail, not dropped from it", async ({ page }) => {
+  await page.goto("catalogue");
+  await page.getByTestId("rail-capability").click();
+
+  // beside the capabilities, not inside them: it is scope with hours that
+  // delivers no capability, and an item that quietly vanished would read as a
+  // mapping gap rather than as what it is
+  const rail = page.getByTestId("rail-delivery-service");
+  await expect(rail).toContainText("Delivery & Service Activities");
+  await expect(rail).toContainText("27");
+
+  await rail.click();
+  await expect(page.getByTestId("distinct-count")).toHaveText("27");
+  await page.getByTestId("catalogue-search").fill("Executive Readout");
+  await expect(page.getByTestId("distinct-count")).toHaveText("1");
+  // the card says what the item is rather than what it lacks
+  await expect(page.locator('[data-testid^="card-"]').first()).toContainText("DELIVERY / SERVICE");
+
+  // and it reaches no capability and no offering, however its Group is bridged
+  await openTrace(page, "SI-AGF-011");
+  await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(0);
+});
+
+test("AC-027: switching rails filters by the rail you are on, not by the one you left", async ({ page }) => {
+  // The reported defect, walked exactly as it happened: Platform is the rail the
+  // catalogue opens on, so a Platform gets picked first; switching to Capability
+  // then sent platform= AND l1=, which the API refuses with ONE_RAIL_AT_A_TIME,
+  // and the swallowed 422 left the Platform cards on screen. From the outside
+  // that is "the capability filter does nothing" — the request never changed.
+  await page.goto("catalogue");
+  await expect(page.getByTestId("distinct-count")).toHaveText("387");
+
+  // 1. pick a Platform, and hold on to what that rail answers
+  await page.getByTestId("rail-platform").click();
+  await page.getByTestId("platform-Data Cloud").click();
+  await expect(page.getByTestId("distinct-count")).not.toHaveText("387");
+  const platformCount = await page.getByTestId("distinct-count").textContent();
+
+  // 2. switch to Capability with that Platform still picked, and filter
+  await page.getByTestId("rail-capability").click();
+  const l1 = page.locator('[data-testid^="l1-"]').first();
+  await expect(l1).toBeVisible();
+  const l1Count = (await l1.locator(".count").textContent())?.trim();
+  await l1.click();
+
+  // the count is the capability's own, not the platform's and not a stale number
+  await expect(page.getByTestId("catalogue-error")).toHaveCount(0);
+  await expect(page.getByTestId("distinct-count")).toHaveText(l1Count!);
+  expect(l1Count).not.toBe(platformCount);
+
+  // 3. and going back to Platform does not carry the capability with it
+  await page.getByTestId("rail-platform").click();
+  await expect(page.getByTestId("catalogue-error")).toHaveCount(0);
+  await expect(page.getByTestId("distinct-count")).toHaveText("387");   // selection put down on the way out
+
+  // 4. the Offering rail answers on its own terms too
+  await page.getByTestId("rail-offering").click();
+  const off = page.locator('[data-testid^="offering-"]').first();
+  await expect(off).toBeVisible();
+  const offCount = (await off.locator(".count").textContent())?.trim();
+  await off.click();
+  await expect(page.getByTestId("catalogue-error")).toHaveCount(0);
+  await expect(page.getByTestId("distinct-count")).toHaveText(offCount!);
+});
+
 test("AC-003: the trace reached through the Offering rail equals the Capability rail's", async ({ page }) => {
   const read = async () => {
     // the panel loads its three sections progressively; wait for both
@@ -171,13 +257,13 @@ test("AC-003: the trace reached through the Offering rail equals the Capability 
       offs: await page.locator('[data-testid="offering-row"]').allInnerTexts(),
     };
   };
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await page.getByTestId("rail-offering").click();
   await page.getByTestId("offering-OFF-DATA-MOD").click();
   await openTrace(page, "SI-DC-037");
   const viaOffering = await read();
 
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await page.getByTestId("rail-capability").click();
   await page.getByTestId("l1-P4C1.4").click();
   await openTrace(page, "SI-DC-037");
@@ -190,17 +276,27 @@ let estimateUrl = "";
 test("AC-006 setup: an estimate calculates 48 hours from the snapshot", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
-  await page.goto("/");
+  await page.goto("");
   await enter(page);
   await page.getByTestId("new-estimate-name").fill("AC estimate");
   await page.getByTestId("new-estimate-client").fill("Acceptance client");
   await page.getByTestId("new-estimate").click();
   await expect(page.getByTestId("revision-heading")).toContainText("Revision 1");
-  estimateUrl = page.url();
+  // the workspace opens with nothing behind it: no estimate, no revision, no
+  // address to come back to — that arrives with the first Save
+  await expect(page).toHaveURL(/\/estimates\/new/);
 
   await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
   await page.getByLabel("Quantity for SI-DC-037").fill("3");
   await page.getByTestId("add-SI-DC-037").click();
+  // nothing reaches the database until Save: the line is in the draft, and the
+  // panel says so before it says anything else
+  await expect(page.getByTestId("saved-hint")).toContainText("1 unsaved change");
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  // and now it has one, which is the address every later test reopens
+  await expect(page).not.toHaveURL(/\/estimates\/new/);
+  estimateUrl = page.url();
   await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
   await page.getByTestId("calculate").click();
   await page.getByTestId("settings-proceed").click(); // the five deal settings, then the estimate
@@ -223,20 +319,29 @@ test("AC-006: the saved revision reopens identically after the master changes un
   await context.close();
 });
 
-test("AC-007: an override without a reason is refused", async ({ browser }) => {
+test("AC-007: adjusting the hours asks for the reason up front, and never refuses the edit", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
   await page.goto(estimateUrl);
   await page.getByTestId("line-1").locator(".line-head").click(); // prototype rows open on click
+
   await page.getByTestId("override-1").fill("99");
-  await page.getByTestId("apply-override-1").click();
-  await expect(page.getByTestId("error-notice")).toContainText(/override requires a reason/i);
+  // the rule still holds — but it is a disabled button and a hint beside the
+  // field, not a rejection discovered after the fact
+  await expect(page.getByTestId("apply-override-1")).toBeDisabled();
+  await expect(page.getByTestId("override-hint-1")).toContainText(/add a reason/i);
+
   await page.getByTestId("override-reason-1").fill("client capped the effort");
+  await expect(page.getByTestId("apply-override-1")).toBeEnabled();
   await page.getByTestId("apply-override-1").click();
   await expect(page.getByTestId("error-notice")).toHaveCount(0);
+  await expect(page.getByTestId("saved-hint")).toContainText("unsaved");
+
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
   await page.getByTestId("calculate").click();
   await page.getByTestId("settings-proceed").click();
-  await expect(page.getByTestId("scope-hours")).toHaveText("99"); // the override wins over tier x quantity
+  await expect(page.getByTestId("scope-hours")).toHaveText("99"); // the adjustment wins over tier x quantity
   await context.close();
 });
 
@@ -247,23 +352,27 @@ test("AC-008: an approved candidate under a bridged Group publishes as the next 
   await page.getByTestId("cf-platform").selectOption("Data Cloud");
   await page.getByTestId("cf-group").fill("Identity Resolution");
   await page.getByTestId("cf-description").fill("Acceptance candidate under a bridged Group");
-  await page.getByTestId("cf-h1").fill("2");
-  await page.getByTestId("cf-h2").fill("4");
-  await page.getByTestId("cf-h3").fill("8");
+  await page.getByTestId("cf-hours").fill("4");
+  await expect(page.getByTestId("cf-total")).toHaveText("= 4 h");
   await page.getByTestId("cf-add").click();
+  // a custom line is a draft like any other addition; promoting it to the
+  // shared library needs a line that exists, so it is saved first
+  await expect(page.getByTestId("saved-hint")).toContainText("unsaved");
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
   const acceptanceLine = page.locator(".cart-line", { hasText: "Identity Resolution Ruleset - Acceptance" });
   await acceptanceLine.locator(".line-head").click();
   await acceptanceLine.locator('[data-testid^="promote-"]').click();
   await expect(page.getByTestId("notice")).toContainText("Candidate created");
 
-  await page.goto("/admin/gsim");
+  await page.goto("admin/gsim");
   await page.getByTestId("approve-Identity Resolution Ruleset - Acceptance").click();
   await page.locator(".segmented button", { hasText: "APPROVED" }).click();
   await page.getByTestId("publish-Identity Resolution Ruleset - Acceptance").click();
   await expect(page.getByTestId("notice")).toContainText("Published as SI-DC-058");
   await expect(page.getByTestId("notice")).toContainText("no mapping step");
 
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Acceptance");
   await openTrace(page, "SI-DC-058");
   await expect(page.getByTestId("trace-panel")).toContainText("P4C1.4.2");
@@ -281,16 +390,19 @@ test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, 
   await page.getByTestId("cf-platform").selectOption("Data Cloud");
   await page.getByTestId("cf-group").fill("Brand New Territory");
   await page.getByTestId("cf-description").fill("Acceptance candidate under an unbridged Group");
-  await page.getByTestId("cf-h1").fill("1");
-  await page.getByTestId("cf-h2").fill("2");
-  await page.getByTestId("cf-h3").fill("3");
+  await page.getByTestId("cf-hours").fill("2");
   await page.getByTestId("cf-add").click();
+  // a custom line is a draft like any other addition; promoting it to the
+  // shared library needs a line that exists, so it is saved first
+  await expect(page.getByTestId("saved-hint")).toContainText("unsaved");
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
   const territoryLine = page.locator(".cart-line", { hasText: "Brand New Territory Item" });
   await territoryLine.locator(".line-head").click();
   await territoryLine.locator('[data-testid^="promote-"]').click();
   await expect(page.getByTestId("notice")).toContainText("Candidate created");
 
-  await page.goto("/admin/gsim");
+  await page.goto("admin/gsim");
   await page.getByTestId("approve-Brand New Territory Item").click();
   await page.locator(".segmented button", { hasText: "APPROVED" }).click();
   await page.getByTestId("publish-Brand New Territory Item").click();
@@ -299,7 +411,7 @@ test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, 
 
   const pending = (await (await request.get("/api/mapping/pending")).json()).pending;
   expect(pending.some((r: any) => r.subject === "SI-DC-059 / CAPABILITY" && r.mapping_status === "PROPOSED")).toBe(true);
-  await page.goto("/data-quality");
+  await page.goto("data-quality");
   // the gap is visible: the item sits in "items without capability" until the
   // classification (queued for review above) is approved
   await page.getByTestId("dq-v_items_without_capability").click();
@@ -309,16 +421,26 @@ test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, 
 test("AC-011: identities outside the workspace are denied before the application loads", async ({ browser }) => {
   const denied = await browser.newContext({ extraHTTPHeaders: { "X-Dev-User": "intruder@gmail.com" } });
   const page = await denied.newPage();
-  await page.goto("/");
+  await page.goto("");
   await expect(page.getByTestId("access-denied")).toContainText(/restricted to Zennify accounts/i);
   await denied.close();
 
-  // no identity at all: the sign-in panel, never the application shell
+  // No identity at all, at both addresses, because they answer differently now
+  // and both answers have to be the right one.
   // (extraHTTPHeaders is cleared explicitly — newContext inherits test.use options)
   const anonymous = await browser.newContext({ extraHTTPHeaders: {} });
   const anonPage = await anonymous.newPage();
+  // the root is the front door: it renders for anybody, and it is not the
+  // application — no navigation bar, nothing of the catalogue, nothing of anyone
   await anonPage.goto("/");
-  await expect(anonPage.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  await expect(anonPage.getByRole("link", { name: "Sign in with Google" })).toBeVisible();
+  await expect(anonPage.locator(".topbar")).toHaveCount(0);
+  // and /app, which in the deployment the proxy would never let them reach at
+  // all, still refuses on its own: the shell loads, /api/me answers 401, and the
+  // sign-in panel is what they get — never the workspace
+  await anonPage.goto("");
+  await expect(anonPage.getByTestId("signin-error")).toBeVisible();
+  await expect(anonPage.locator(".topbar")).toHaveCount(0);
   await anonymous.close();
   // membership of the Estimator Workspace group itself is enforced by the
   // Identity-Aware Proxy in front of the service (Phase 5), before any request
@@ -328,28 +450,28 @@ test("AC-011: identities outside the workspace are denied before the application
 test("AC-012: the admin layer is the Administrator's, and closed to everyone else", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
-  await page.goto("/");
+  await page.goto("");
   await enter(page);
   // the bar offers no way in, because there is nothing this account may administer
   await expect(page.getByTestId("nav-admin")).toHaveCount(0);
   await page.getByTestId("account-menu").click();
   await expect(page.getByTestId("sign-out")).toBeVisible();          // the way out is always reachable
-  await expect(page.getByRole("menuitem", { name: "Administration" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Admin Console" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.mouse.click(5, 300);
 
   // and typing the address does not get them there either
-  for (const route of ["/admin/gsim", "/admin/scope-items", "/admin/capability", "/admin/offering", "/admin/patterns",
-                       "/data-quality", "/sync", "/audit", "/admin/access"]) {
+  for (const route of ["admin/gsim", "admin/scope-items", "admin/capability", "admin/offering", "admin/patterns",
+                       "data-quality", "sync", "audit", "admin/access"]) {
     await page.goto(route);
     await expect(page.getByTestId("admin-denied"), `${route} must be refused`).toBeVisible();
   }
   // /admin itself is honest rather than blank: it names what they would need
-  await page.goto("/admin");
+  await page.goto("admin");
   await expect(page.getByTestId("admin-nothing")).toBeVisible();
 
   // adding to the shared library is not offered on their own estimate...
-  await page.goto("/");
+  await page.goto("");
   await page.getByTestId("new-estimate-name").fill("Estimator's own estimate");
   await page.getByTestId("new-estimate").click();
   await expect(page.getByTestId("open-custom")).toBeVisible();      // a custom line is theirs to make
@@ -369,9 +491,9 @@ test("AC-012: the admin layer is the Administrator's, and closed to everyone els
   psql("INSERT INTO auth.user_role (user_id, role_code, granted_by) VALUES " +
        "('e2e-estimator@zennify.com','GSIM_STEWARD','ac-012'), " +
        "('e2e-estimator@zennify.com','CAPABILITY_MAPPING_REVIEWER','ac-012') ON CONFLICT DO NOTHING");
-  await page.goto("/admin");
+  await page.goto("admin");
   await expect(page.getByTestId("admin-nothing")).toBeVisible();
-  await page.goto("/admin/gsim");
+  await page.goto("admin/gsim");
   await expect(page.getByTestId("admin-denied")).toBeVisible();
   expect((await page.request.get("/api/mapping/pending", { headers: ESTIMATOR })).status()).toBe(403);
   psql("DELETE FROM auth.user_role WHERE user_id='e2e-estimator@zennify.com' AND granted_by='ac-012'");
@@ -379,7 +501,7 @@ test("AC-012: the admin layer is the Administrator's, and closed to everyone els
 });
 
 test("AC-015: the navigation bar reaches every destination the account holds", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("");
   await enter(page);
   // the bar names where you can go, and says where you are
   await expect(page.getByTestId("nav-estimates")).toHaveAttribute("aria-current", "page");
@@ -389,19 +511,28 @@ test("AC-015: the navigation bar reaches every destination the account holds", a
   // breadcrumbs get you back without the browser button
   await expect(page.getByTestId("breadcrumbs")).toContainText("Scope catalogue");
   await page.getByTestId("breadcrumbs").getByRole("link", { name: "My estimates" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/app\/?$/);
   // the account menu holds who you are and the way out
   await page.getByTestId("account-menu").click();
   await expect(page.getByTestId("sign-out")).toBeVisible();
-  await page.getByRole("menuitem", { name: "Administration" }).click();
+  await page.getByRole("menuitem", { name: "Admin Console" }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByTestId("nav-admin")).toHaveAttribute("aria-current", "page");
+
+  // and every screen undoes the last move, which is what people mean by "back":
+  // two steps in, two steps out, without reaching for the browser
+  await page.getByTestId("admin-card-/admin/capability").click();
+  await expect(page).toHaveURL(/\/admin\/capability$/);
+  await page.getByTestId("back").click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByTestId("back").click();
+  await expect(page).toHaveURL(/\/app\/?$/);
 });
 
 test("AC-016: an estimate can be saved and exported from the scope it is built on", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
-  await page.goto("/");
+  await page.goto("");
   await enter(page);
   await page.getByTestId("new-estimate-name").fill("Save and export");
   await page.getByTestId("new-estimate").click();
@@ -413,21 +544,246 @@ test("AC-016: an estimate can be saved and exported from the scope it is built o
   await expect(page.getByTestId("export-lines")).toBeDisabled();
   await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
   await page.getByTestId("add-SI-DC-037").click();
-  await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
-  await expect(page.getByTestId("export-lines")).toBeEnabled();
+  // a staged addition is numbered as a draft until Save gives it a line number
+  await expect(page.getByTestId("line-d1")).toContainText("SI-DC-037");
 
-  // Save commits what is still in the box and says so
+  // the line is a draft: it is in front of you, and it is not in the database.
+  // The export reads what is saved, so it stays shut until the draft is committed
+  await expect(page.getByTestId("saved-hint")).toContainText("1 unsaved change");
+  await expect(page.getByTestId("export-lines")).toBeDisabled();
+
+  // Discard puts the panel back, and writes nothing either way
+  await page.getByTestId("discard-changes").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  await expect(page.getByTestId("line-d1")).toHaveCount(0);
+
+  await page.getByTestId("add-SI-DC-037").click();
+
+  // a draft is a whole line, not a placeholder: an adjustment made on it before
+  // it is ever saved is part of what Save commits, not something to retype after
+  await page.getByTestId("line-d1").locator(".line-head").click();
+  await page.getByTestId("override-d1").fill("7");
+  await page.getByTestId("override-reason-d1").fill("one integration only, agreed on the call");
+  await page.getByTestId("apply-override-d1").click();
+
+  // the name and the client are in the same working set as the lines: typing
+  // here counts as a change and writes nothing until Save
   await page.getByTestId("estimate-client").fill("A client typed but not tabbed away from");
+  await expect(page.getByTestId("saved-hint")).toContainText("2 unsaved changes");
   await page.getByTestId("save-estimate").click();
   await expect(page.getByTestId("notice")).toContainText("Saved");
-  await expect(page.getByTestId("saved-hint")).toContainText("saved");
-  await page.goto("/");
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  await expect(page.getByTestId("export-lines")).toBeEnabled();
+
+  // and it survives the round trip through the database
+  await page.reload();
+
+  // the x removes a line where it sits. The row is closed — that is the point:
+  // removing something should not cost an expand, a scroll and a second click
+  await expect(page.getByTestId("line-1")).toBeVisible();
+  await page.getByTestId("remove-1").click();
+  await expect(page.getByTestId("line-1")).toHaveCount(0);
+  await expect(page.getByTestId("saved-hint")).toContainText("1 unsaved change");
+  await page.getByTestId("discard-changes").click();        // and nothing was written
+  await expect(page.getByTestId("line-1")).toBeVisible();
+
+  await page.getByTestId("line-1").locator(".line-head").click();
+  await expect(page.getByTestId("override-1")).toHaveValue("7");
+  await expect(page.getByTestId("override-reason-1")).toHaveValue("one integration only, agreed on the call");
+  await page.goto("");
   await expect(page.getByTestId("estimate-Save and export")).toContainText("A client typed but not tabbed away from");
   await context.close();
 });
 
-test("AC-013: every governed screen sits behind the one Administration entry point", async ({ page }) => {
-  await page.goto("/");
+test("AC-025: New estimate opens a workspace and writes nothing until Save", async ({ browser }) => {
+  // The rule in the product owner's words: users should be able to click create
+  // estimates, build them, and save — that is when they get stored. Two earlier
+  // versions got this wrong in opposite directions: the first wrote the row on
+  // the click, and the second stopped that by disabling the button until a name
+  // was typed, which fixed the symptom by removing the feature.
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("");
+  await enter(page);
+
+  // 1. both buttons are live with nothing typed. This is the regression that
+  //    made the application unusable, so it is asserted first.
+  await expect(page.getByTestId("new-estimate")).toBeEnabled();
+  await expect(page.getByTestId("import-sdw")).toBeEnabled();
+
+  // 2. clicking opens a workspace that has nothing behind it
+  await page.getByTestId("new-estimate-name").fill("Built before saved");
+  await page.getByTestId("new-estimate").click();
+  await expect(page).toHaveURL(/\/estimates\/new/);
+  await expect(page.getByTestId("estimate-name")).toHaveValue("Built before saved");
+  await expect(page.getByTestId("revision-heading")).toContainText("Revision 1");
+
+  // 3. build in it, and it is still nowhere but on this screen
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByTestId("add-SI-DC-037").click();
+  await expect(page.getByTestId("saved-hint")).toContainText("unsaved");
+  await expect(page).toHaveURL(/\/estimates\/new/);
+
+  // 4. Save is the moment it is stored, and the address stops saying "new"
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  await expect(page).not.toHaveURL(/\/estimates\/new/);
+  await page.goto("");
+  await expect(page.getByTestId("estimate-Built before saved").first()).toBeVisible();
+  await context.close();
+});
+
+test("AC-025b: walking out of an unsaved workspace leaves nothing behind", async ({ browser }) => {
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("Opened then abandoned");
+  await page.getByTestId("new-estimate").click();
+  await expect(page).toHaveURL(/\/estimates\/new/);
+  await page.getByTestId("back").click();
+  await expect(page).toHaveURL(/\/app\/?$/);
+  await page.reload();
+  await expect(page.getByTestId("estimate-Opened then abandoned")).toHaveCount(0);
+  await context.close();
+});
+
+test("AC-028: a per-unit custom scope item — the estimating factor is a mode, not a label", async ({ browser }) => {
+  // The reported defect: the custom form had no way to say "these hours are per
+  // unit of a thing". Now it is the prototype's own shape — a Fixed / Per-unit
+  // toggle, a unit name, a quantity and ONE hours figure — and the line that
+  // results says what its quantity counts.
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("Per-unit acceptance");
+  await page.getByTestId("new-estimate").click();
+
+  await page.getByTestId("open-custom").click();
+  await page.getByTestId("cf-name").fill("Custom record type build");
+  await page.getByTestId("cf-platform").selectOption("Data Cloud");
+  await page.getByTestId("cf-description").fill("eight hours for each record type");
+
+  // the mode, the unit, and the arithmetic shown before anything is added
+  await page.getByTestId("cf-per-unit").click();
+  await page.getByTestId("cf-unit").fill("Record Types");
+  await page.getByTestId("cf-qty").fill("3");
+  await page.getByTestId("cf-hours").fill("8");
+  await expect(page.getByTestId("cf-total")).toHaveText("= 24 h");
+
+  // the role list is the database's, not a hardcoded one: the role the old
+  // list invented is absent, the one it omitted is present
+  const roles = page.getByTestId("cf-role").locator("option");
+  await expect(roles.filter({ hasText: "Architect" }).first()).toBeAttached();
+  await expect(roles.filter({ hasText: "Data Migration Consultant" })).toHaveCount(0);
+
+  await page.getByTestId("cf-add").click();
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+
+  // before any calculation the line shows its own arithmetic — base × units —
+  // and the quantity says what it counts
+  await expect(page.getByTestId("resolved-1")).toHaveText("8 × 3");
+  await page.getByTestId("line-1").locator(".line-head").click();
+  await expect(page.getByTestId("qty-label-1")).toContainText("QUANTITY · RECORD TYPES");
+
+  // and the calculation resolves it: 8 hours per record type × 3 record types
+  await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click();
+  await expect(page.getByTestId("scope-hours")).toHaveText("24");
+  await context.close();
+});
+
+test("AC-026: My estimates holds estimates that have lines and were saved, and nothing else", async ({ browser }) => {
+  // The rule the product owner set, in their words: that list should only
+  // consist of estimates that have estimate lines and were saved. The workspace
+  // row has to exist before anything can be built in it — the catalogue, the
+  // import and the line endpoints all write against a revision — so this is
+  // about what the list shows and what becomes of the rest. Both halves, in one
+  // walk, because separately either one is a half-truth.
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+
+  // 1. an estimate the API created directly, with no lines on it, is not listed.
+  //    The interface no longer makes these — a new workspace writes nothing
+  //    until Save (AC-025) — but the rule is the list's, not the interface's,
+  //    and it has to hold for a row that arrives any other way.
+  const orphan = await (await context.request.post("/api/estimates", {
+    data: { estimate_name: "Row with no lines" },
+  })).json();
+  await page.goto("");
+  await enter(page);
+  await expect(page.getByTestId("estimate-Row with no lines")).toHaveCount(0);
+  // hidden, not destroyed: whoever holds its id can still reach it
+  expect((await context.request.get(`/api/estimates/${orphan.estimate_id}`)).status()).toBe(200);
+
+  // 2. an estimate with scope on it, saved, is on the list
+  await page.getByTestId("new-estimate-name").fill("Has real scope");
+  await page.getByTestId("new-estimate").click();
+  await expect(page).toHaveURL(/\/estimates\//);
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByTestId("add-SI-DC-037").click();
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  await page.getByTestId("back").click();               // it has a line now, so leaving keeps it
+  await expect(page.getByTestId("estimate-Has real scope")).toBeVisible();
+
+  // 3. and reopening it and leaving again does not take it back: the rule is
+  //    about what is saved, not about how you happened to leave
+  await page.getByTestId("open-Has real scope").click();
+  await expect(page).toHaveURL(/\/estimates\//);
+  await page.getByTestId("back").click();
+  await expect(page.getByTestId("estimate-Has real scope")).toBeVisible();
+  await context.close();
+});
+
+test("AC-021: the home list shows five and offers the rest, an accident is deleted, and signing out clears the proxy session", async ({ browser }) => {
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  // Seven more under this account, so the cap is a real cap and not an artefact
+  // of how many happen to exist by this point in the run — and each with a line
+  // on it, because My estimates lists estimates that have lines and were saved
+  // (AC-026). Seven empty ones would be seven estimates the list is right to
+  // hide, and this test would be measuring the wrong thing.
+  for (let i = 1; i <= 7; i++) {
+    const est = await (await context.request.post("/api/estimates", {
+      data: { estimate_name: `Bulk ${i}` },
+    })).json();
+    await context.request.post(`/api/revisions/${est.revisions[0].revision_id}/lines`, {
+      data: { si_id: "SI-DC-037", selected_complexity: 2, quantity: 1 },
+    });
+  }
+  await page.goto("");
+  await enter(page);
+
+  await expect(page.getByTestId("estimate-count")).toContainText("5 most recent of");
+  await expect(page.locator(".est-row")).toHaveCount(5);
+  await page.getByTestId("show-more-estimates").click();
+  await expect(page.getByTestId("estimate-count")).toContainText("all ");
+  await expect(page.getByTestId("est-list")).toHaveClass(/scrolling/);   // the rest scroll in place
+  const total = await page.locator(".est-row").count();
+  expect(total).toBeGreaterThan(5);
+
+  // an estimate saved by accident is deleted — asked once, in place
+  await page.getByTestId("delete-Bulk 7").click();
+  await page.getByTestId("confirm-delete-Bulk 7").click();
+  await expect(page.getByTestId("notice")).toContainText("deleted");
+  await expect(page.getByTestId("estimate-Bulk 7")).toHaveCount(0);
+  await expect(page.locator(".est-row")).toHaveCount(total - 1);
+
+  await page.getByTestId("account-menu").click();
+  // Signing out is this application's own endpoint now, not a proxy mechanism
+  // it has to hope lands well: /auth/logout deletes the session cookie this
+  // deployment signed and returns to the welcome page. It asks Google nothing,
+  // because the person's Google account is not ours to end. AC-024 walks the
+  // sequence; this asserts the control names our endpoint.
+  await expect(page.getByTestId("sign-out")).toHaveAttribute("href", "/auth/logout");
+  await context.close();
+});
+
+test("AC-013: every governed screen sits behind the one Admin Console entry point", async ({ page }) => {
+  await page.goto("");
   await enter(page);
   await page.getByTestId("nav-admin").click();
   await expect(page).toHaveURL(/\/admin$/);
@@ -440,17 +796,46 @@ test("AC-013: every governed screen sits behind the one Administration entry poi
   await page.getByTestId("admin-card-/admin/capability").click();
   await expect(page.getByRole("heading", { name: "Capability Mapping Review" })).toBeVisible();
   // the navigation complaint: every screen says where it is and every step back is a link
-  await page.getByTestId("breadcrumbs").getByRole("link", { name: "Administration" }).click();
+  await page.getByTestId("breadcrumbs").getByRole("link", { name: "Admin Console" }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await page.getByTestId("breadcrumbs").getByRole("link", { name: "My estimates" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/app\/?$/);
+});
+
+test("AC-023: an Administrator makes someone else an Administrator, before they have ever signed in", async ({ page }) => {
+  await page.goto("admin/access");
+
+  // an account is registered before it has ever signed in, so its roles are
+  // ready the moment it arrives
+  await page.getByTestId("admin-new-user").fill("second.admin@zennify.com");
+  await page.getByTestId("admin-add-user").click();
+  const row = page.getByTestId("user-second.admin@zennify.com");
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("builds estimates, no Admin Console");   // no role yet
+
+  // ADMIN comes from the database's own role vocabulary, not a list in the interface
+  await page.getByTestId("grant-second.admin@zennify.com").selectOption("ADMIN");
+  await expect(page.getByTestId("revoke-second.admin@zennify.com-ADMIN")).toBeVisible();
+
+  // and it can be taken back. Two Administrators exist at this point, so this
+  // revoke is allowed; the guard that refuses to remove the *last* active
+  // Administrator is a database-level rule, covered by the contract test
+  // test_the_last_administrator_cannot_be_removed rather than from here.
+  await page.getByTestId("revoke-second.admin@zennify.com-ADMIN").click();
+  await expect(page.getByTestId("revoke-second.admin@zennify.com-ADMIN")).toHaveCount(0);
+  await expect(page.getByTestId("user-second.admin@zennify.com"))
+    .toContainText("builds estimates, no Admin Console");
 });
 
 test("AC-014: a Scope Item added to the library carries its designation and its own binding", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("");
   await enter(page);
   await page.getByTestId("new-estimate-name").fill("Library addition");
   await page.getByTestId("new-estimate").click();
+  // Proposing to the library is not an act upon this estimate — the candidate
+  // records no line — so an Administrator reaches it from an unsaved workspace,
+  // without an estimate ever being written.
+  await expect(page.getByTestId("open-library")).toBeEnabled();
   await page.getByTestId("open-library").click();
 
   await page.getByTestId("gf-name").fill("Household Reconciliation Ruleset");
@@ -470,7 +855,7 @@ test("AC-014: a Scope Item added to the library carries its designation and its 
   await page.getByTestId("gf-submit").click();
   await expect(page.getByTestId("notice")).toContainText("Proposed for the library");
 
-  await page.goto("/admin/gsim");
+  await page.goto("admin/gsim");
   await page.getByTestId("approve-Household Reconciliation Ruleset").click();
   await page.locator(".segmented button", { hasText: "APPROVED" }).click();
   await page.getByTestId("publish-Household Reconciliation Ruleset").click();
@@ -479,14 +864,14 @@ test("AC-014: a Scope Item added to the library carries its designation and its 
   // the published item carries the binding that was chosen for it — as a
   // PROPOSED narrowing row, so it shows the Group's linkage until a reviewer
   // approves its own
-  await page.goto("/admin/capability");
+  await page.goto("admin/capability");
   await page.getByTestId("tab-item").click();
   await page.getByTestId("item-filter").fill("SI-DC-060");
   await expect(page.locator('[data-testid^="approve-item-"]').first()).toBeVisible();
 });
 
 test("AC-017: the linkage is reviewed a Group at a time, and approving is not reviewing", async ({ page }) => {
-  await page.goto("/admin/capability");
+  await page.goto("admin/capability");
   // The screen opens on the Group worklist: every Group, none of them looked at,
   // in spite of the fixture having approved every seeded row. The denominator is
   // whatever the Groups number by now — earlier criteria publish new ones.
@@ -517,7 +902,7 @@ test("AC-018: what the collective store notices reaches a person who can decide"
   psql(`INSERT INTO insight.pattern_change (si_id, change_type, evidence)
         VALUES ('SI-DC-037', 'OVERRIDE_TREND', '{"override_rate":"0.71","median_ratio":"1.4"}'::jsonb)`);
 
-  await page.goto("/admin");
+  await page.goto("admin");
   await expect(page.getByTestId("admin-card-/admin/patterns")).toBeVisible();
   await page.getByTestId("admin-card-/admin/patterns").click();
   await expect(page).toHaveURL(/\/admin\/patterns$/);
@@ -552,7 +937,7 @@ test("AC-019: an item is mapped by hand onto part of its Group, and the offering
   ).split("|");
   expect(siId).toMatch(/^SI-/);
 
-  await page.goto("/admin");
+  await page.goto("admin");
   await page.getByTestId("admin-card-/admin/scope-items").click();
   await expect(page).toHaveURL(/\/admin\/scope-items$/);
 
@@ -606,7 +991,7 @@ test("AC-019: an item is mapped by hand onto part of its Group, and the offering
 });
 
 test("AC-020: an item that has been used is retired, not deleted; one that has not is deleted with its reason", async ({ page }) => {
-  await page.goto("/admin/scope-items");
+  await page.goto("admin/scope-items");
 
   // SI-DC-037 carries an estimate behind it, so the delete is refused by name
   await page.getByTestId("si-search").fill("SI-DC-037");
@@ -641,11 +1026,11 @@ test("AC-020: an item that has been used is retired, not deleted; one that has n
   );
   expect(doomed).toMatch(/^SI-/);
 
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await expect(page.getByTestId("distinct-count")).not.toHaveText("…", { timeout: 20_000 });
   const before = Number(await page.getByTestId("distinct-count").innerText());
 
-  await page.goto("/admin/scope-items");
+  await page.goto("admin/scope-items");
   await page.getByTestId("si-search").fill(doomed);
   await page.getByTestId(`si-open-${doomed}`).click();
   await expect(page.getByTestId("delete-blocked")).toHaveCount(0);
@@ -658,17 +1043,88 @@ test("AC-020: an item that has been used is retired, not deleted; one that has n
   await expect(page.getByTestId("notice")).toContainText(/deleted permanently/);
 
   // it is out of the catalogue, and what it was and why it went is on the record
-  await page.goto("/catalogue");
+  await page.goto("catalogue");
   await expect(page.getByTestId("distinct-count")).toHaveText(String(before - 1), { timeout: 20_000 });
-  await page.goto("/admin/scope-items");
+  await page.goto("admin/scope-items");
   await page.getByTestId("tab-deleted").click();
   await expect(page.getByTestId(`deletion-${doomed}`)).toContainText("never belonged in the master");
   await expect(page.getByTestId(`deletion-${doomed}`)).toContainText("e2e-admin@zennify.com");
 });
 
+test("AC-024: the front door — the root is a signed-out page, the workspace is not, and the shell is never cached", async ({ browser }) => {
+  // WHAT A LOCAL BUILD CAN AND CANNOT PROVE.
+  //
+  // There is no Identity-Aware Proxy in front of a local build, so nothing here
+  // observes the round trip through Google. What it does observe is the shape
+  // that makes the round trip land where it should, and that shape is entirely
+  // ours: which address serves the signed-out page, which address serves the
+  // application, where the sign-out control points, and whether the shell may
+  // sit in the back/forward cache. Every one of those was wrong before, and
+  // every one of them is checkable without a proxy. The deployed halves — the
+  // proxy intercepting /app, and where it returns the browser after clearing
+  // its cookie — are named in BUILD_LOG as verified on deployment, not here.
+
+  // 1. The root is the welcome page, and it is served to a request carrying no
+  //    identity at all. This is the whole point: before this change there was
+  //    no address that answered without one.
+  // extraHTTPHeaders must be cleared explicitly: newContext inherits the file's
+  // test.use options, so a bare newContext() is still the administrator — which
+  // is exactly how the first draft of this test passed step 1 for the wrong
+  // reason (the front door renders for anyone, so it could not tell)
+  const anon = await browser.newContext({ extraHTTPHeaders: {} });
+  const anonPage = await anon.newPage();
+  const front = await anonPage.goto("/");
+  expect(front!.status()).toBe(200);
+  await expect(anonPage.getByTestId("sign-in")).toBeVisible();
+  await expect(anonPage.locator(".topbar")).toHaveCount(0);   // no application shell on the front door
+
+  // 2. ...and being open is not being unguarded. The same anonymous caller gets
+  //    nothing from the API, which is where the catalogue and the estimates
+  //    actually live (identity.current_user).
+  const denied = await anon.request.get("/api/me");
+  expect(denied.status()).toBe(401);
+  await anon.close();
+
+  // 3. Sign in is a link to this application's own endpoint, which builds the
+  //    Google URL server-side with prompt=select_account. No endpoint of
+  //    Google's is named in the page — naming one is what answered 400 in
+  //    v1.5.0 — and the client id stays on the server where it belongs.
+  const ctx = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await ctx.newPage();
+  await page.goto("/");
+  await expect(page.getByTestId("sign-in")).toHaveAttribute("href", "/auth/login");
+  // a local build runs in stub mode, where there is no Google to send anyone to,
+  // so the workspace is reached directly; the round trip itself is covered by
+  // the contract tests in backend/tests/test_auth_oauth.py
+  await page.goto("");
+  await enter(page);                                     // the workspace, under /app
+
+  // 4. The shell is served no-store, which is what keeps it out of the
+  //    back/forward cache. That is the half of "the Back arrow must not get you
+  //    in" that does not need a proxy: with no cached copy the browser has to
+  //    ask again, and in the deployment asking again means meeting the proxy
+  //    with its cookie cleared.
+  const shell = await ctx.request.get("/app");
+  expect(shell.headers()["cache-control"]).toContain("no-store");
+
+  // 5. Sign out names the proxy's own path, and locally that path lands back on
+  //    the same front door — the same page, by the same address, as step 1.
+  await page.getByTestId("account-menu").click();
+  const out = page.getByTestId("sign-out");
+  await expect(out).toHaveAttribute("href", "/auth/logout");
+  await out.click();
+  // and it lands on the welcome page, by our own redirect, every time — the
+  // thing four releases against the proxy could not promise
+  await expect(page).toHaveURL(/\/welcome$/);
+  await expect(page.getByTestId("sign-in")).toBeVisible();
+  await expect(page.getByTestId("signed-out-notice")).toBeVisible();  // and it says why you are here
+  await expect(page.locator(".topbar")).toHaveCount(0);
+  await ctx.close();
+});
+
 test("AC-010: a new release reports the rename, stales affected bridges, and moves no estimate", async ({ page }) => {
   test.setTimeout(600_000);
-  await page.goto("/sync");
+  await page.goto("sync");
   page.on("dialog", (d) => d.accept());
   await page.getByTestId("run-capability-sync").click();
   await expect(page.getByTestId("release-badge")).toHaveText(/v7\.1/); // header still shows the release the shell loaded with
@@ -679,7 +1135,20 @@ test("AC-010: a new release reports the rename, stales affected bridges, and mov
   await expect(page.getByTestId("impact-report")).toContainText("P4C1.4.2");
 
   // the orphaned witness rows are back in the reviewer's queue as STALE
-  await page.goto("/admin/capability");
+  await page.goto("admin/capability");
+
+  // provenance follows the release: a row the synchronisation carried forward
+  // says exactly that, in the same plain words the seeded rows use
+  await page.getByTestId("tab-platform").click();
+  await page.getByTestId("platform-filter").fill("Data Cloud");
+  // the list opens on the rows awaiting a decision; a carried-forward bridge is
+  // approved, so it is read under that status
+  await page.getByTestId("status-APPROVED").click();
+  const carried = page.getByTestId("plink-Data Cloud-L3-SF-DATA-CLOUD");
+  await expect(carried).toContainText("Carried forward by a catalogue release");
+  await expect(carried).not.toContainText("SYNC");
+  await expect(carried.locator(".origin")).toHaveAttribute("data-origin", "SYNC");
+
   await page.getByTestId("tab-group").click();
   await page.getByTestId("group-group-filter").fill("Identity Resolution");
   await expect(page.locator(".badge.stale").first()).toBeVisible();
@@ -689,5 +1158,91 @@ test("AC-010: a new release reports the rename, stales affected bridges, and mov
   const estPage = await context.newPage();
   await estPage.goto(estimateUrl);
   await expect(estPage.getByTestId("resolved-1")).toHaveText("99 h"); // the overridden snapshot line, untouched
+  await context.close();
+});
+
+test("AC-029: an Administrator proposes from an unsaved workspace, and asking for the line is what creates the estimate", async ({ page }) => {
+  // The reported defect: "+ Add to library" sat disabled on a new workspace, so
+  // the control read as broken for the people it exists for. The proposal was
+  // never an act upon an estimate — govern.scope_item_candidate takes
+  // origin_line_id NULL on this route — and AC-014 proves that half. This is the
+  // other half: the one thing that does need an estimate, "also add it to this
+  // estimate", brings it into existence and carries the staged lines with it.
+  await page.goto("");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("Proposed and used");
+  await page.getByTestId("new-estimate").click();
+
+  // something already staged in the workspace, so the save that follows has to
+  // carry it rather than strand it
+  await page.getByTestId("open-custom").click();
+  await page.getByTestId("cf-name").fill("Draft line kept through the proposal");
+  await page.getByTestId("cf-platform").selectOption("Data Cloud");
+  await page.getByTestId("cf-description").fill("staged before the library proposal");
+  await page.getByTestId("cf-hours").fill("5");
+  await page.getByTestId("cf-add").click();
+
+  await page.getByTestId("open-library").click();
+  await page.getByTestId("gf-name").fill("Consent Preference Sync");
+  await page.getByTestId("gf-platform").selectOption("Data Cloud");
+  await page.getByTestId("gf-group").fill("Identity Resolution");
+  await page.getByTestId("gf-description").fill("Synchronise consent preferences across sources.");
+  await page.getByTestId("gf-h1").fill("4");
+  await page.getByTestId("gf-h2").fill("8");
+  await page.getByTestId("gf-h3").fill("12");
+  // delivery work, so no capability binding is in question here — this test is
+  // about what creates the estimate, and AC-014 already covers the bindings
+  await page.getByTestId("gf-service").click();
+  // opt in to the one thing that needs an estimate
+  await page.getByRole("checkbox").check();
+  await page.getByTestId("gf-submit").click();
+  await expect(page.getByTestId("notice")).toContainText("Proposed for the library");
+
+  // the estimate now exists — the address says so — and holds both lines: the
+  // one staged before, and the one the proposal asked for
+  await expect(page).not.toHaveURL(/\/estimates\/new/);
+  await expect(page.getByTestId("line-1")).toContainText("Draft line kept through the proposal");
+  await expect(page.getByTestId("line-2")).toContainText("Consent Preference Sync");
+});
+
+test("AC-030: the workspace owner outranks every Administrator, and removes an address registered by mistake", async ({ browser }) => {
+  // The owner is named in the deployment (ESTIMATOR_OWNER_EMAIL), not in a row
+  // an Administrator can reach: an owner flag in auth.* would be exactly as
+  // removable as the powers it is meant to protect.
+  const OWNER = { "X-Dev-User": "e2e-owner@zennify.com" };
+  const context = await browser.newContext({ extraHTTPHeaders: OWNER });
+  const page = await context.newPage();
+  await page.goto("admin/access");
+  await enter(page);
+
+  // the owner arrives an Administrator without anyone granting it
+  await expect(page.getByTestId("owner-e2e-owner@zennify.com")).toBeVisible();
+  const ownerRow = page.getByTestId("user-e2e-owner@zennify.com");
+  await expect(ownerRow.getByTestId("revoke-e2e-owner@zennify.com-ADMIN")).toBeDisabled();
+  await expect(ownerRow.getByTestId("active-e2e-owner@zennify.com")).toBeDisabled();
+
+  // an address registered by mistake goes, roles and all
+  await page.getByTestId("admin-new-user").fill("typo.address@zennify.com");
+  await page.getByTestId("admin-add-user").click();
+  await expect(page.getByTestId("user-typo.address@zennify.com")).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.getByTestId("delete-typo.address@zennify.com").click();
+  await expect(page.getByTestId("user-typo.address@zennify.com")).toHaveCount(0);
+
+  // but an account with work behind it is deactivated, never deleted — the
+  // estimates it owns would otherwise name an address the workspace has lost
+  page.once("dialog", (d) => d.accept());
+  await page.getByTestId("delete-e2e-estimator@zennify.com").click();
+  await expect(page.getByTestId("error-notice")).toContainText("deactivate the account instead");
+  await expect(page.getByTestId("user-e2e-estimator@zennify.com")).toBeVisible();
+
+  // and an ordinary Administrator is offered none of it
+  const adminContext = await browser.newContext({ extraHTTPHeaders: ADMIN });
+  const adminPage = await adminContext.newPage();
+  await adminPage.goto("admin/access");
+  await enter(adminPage);
+  await expect(adminPage.getByTestId("owner-e2e-owner@zennify.com")).toBeVisible();
+  await expect(adminPage.getByTestId("delete-typo.address@zennify.com")).toHaveCount(0);
+  await adminContext.close();
   await context.close();
 });

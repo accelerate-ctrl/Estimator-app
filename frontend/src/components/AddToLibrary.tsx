@@ -12,10 +12,13 @@ import { TIER_LABELS, useLoad } from "./common";
  * approved bridge that bridge is the legal set. Offerings are computed from the
  * bindings and shown as they are chosen; there is nothing to tag by hand.
  */
-export default function AddToLibrary({ revisionId, onClose, act }: any) {
+// Roles come from /api/reference/vocabulary — the database's list, not one
+// typed here. A hardcoded list is how this form came to offer a role the
+// database does not have and to miss one it does (QA 2026-08-28, F3).
+
+export default function AddToLibrary({ revisionId, ensureRevision, onClose, act }: any) {
   const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
-  // the GSIM's roles come from the database, never from a list kept here
-  const [roles] = useLoad<any>(() => api.get("/api/reference/roles"), []);
+  const [vocab] = useLoad<any>(() => api.get("/api/reference/vocabulary"), []);
   const [form, setForm] = useState<any>({
     platform_name: "", group_name: "", template_name: "", description: "", assumptions: "",
     estimating_factor: "Fixed Estimate", unit_label: "", role_name: "Consultant",
@@ -25,6 +28,9 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
   const [designation, setDesignation] = useState<"PLATFORM_BUILD" | "SERVICE_ACTIVITY">("PLATFORM_BUILD");
   const [subs, setSubs] = useState<string[]>([]);
   const [query, setQuery] = useState("");
+  // Ticked by default only where there is already an estimate to add to. On an
+  // unsaved workspace the Administrator came here to propose to the library, so
+  // creating an estimate is opt-in, not a side effect of proposing.
   const [alsoCart, setAlsoCart] = useState(!!revisionId);
   const [derived, setDerived] = useState<any[]>([]);
   const set = (k: string, v: any) => setForm({ ...form, [k]: v });
@@ -84,6 +90,11 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
 
   const submit = () =>
     act(async () => {
+      // The estimate comes first when a line is wanted: a proposal that had
+      // already been written could not be taken back if creating the estimate
+      // then failed for want of a name.
+      let rid = revisionId;
+      if (alsoCart && !rid && ensureRevision) rid = await ensureRevision();
       await api.post("/api/candidates", {
         platform_name: form.platform_name, group_name: form.group_name.trim(),
         template_name: form.template_name.trim(), description: form.description.trim(),
@@ -96,8 +107,8 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
         designation: service ? "SERVICE_ACTIVITY" : "PLATFORM_BUILD",
         sub_cap_ids: service ? [] : subs,
       });
-      if (alsoCart && revisionId) {
-        await api.post(`/api/revisions/${revisionId}/lines/custom`, {
+      if (alsoCart && rid) {
+        await api.post(`/api/revisions/${rid}/lines/custom`, {
           template_name: form.template_name.trim(), platform: form.platform_name, group: form.group_name.trim(),
           description: form.description.trim(), assumptions: form.assumptions.trim() || null,
           estimating_factor: perUnit ? (form.unit_label.trim() || "Per unit") : (form.estimating_factor || null),
@@ -162,14 +173,17 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
           {perUnit && (
             <div>
               <div className="eyebrow quiet">UNIT LABEL *</div>
-              <input data-testid="gf-unit" placeholder="e.g. Record Types, # of APIs" value={form.unit_label}
-                     onChange={(e) => set("unit_label", e.target.value)} />
+              <input data-testid="gf-unit" placeholder="e.g. Record Types, # of Dashboards" list="gf-known-units"
+                     value={form.unit_label} onChange={(e) => set("unit_label", e.target.value)} />
+              <datalist id="gf-known-units">
+                {(vocab?.units ?? []).map((u: string) => <option key={u} value={u} />)}
+              </datalist>
             </div>
           )}
           <div>
             <div className="eyebrow quiet">ROLE *</div>
             <select value={form.role_name} onChange={(e) => set("role_name", e.target.value)} data-testid="gf-role">
-              {(roles?.roles ?? ["Consultant"]).map((r: string) => <option key={r}>{r}</option>)}
+              {(vocab?.roles ?? ["Consultant"]).map((r: string) => <option key={r}>{r}</option>)}
             </select>
           </div>
         </div>
@@ -178,11 +192,11 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
             platform level, and the two must not read as the same thing */}
         <div className="eyebrow quiet">HOURS BY COMPLEXITY TIER *{perUnit ? " (PER UNIT)" : ""}</div>
         <div className="three">
-          <input type="number" min={0} step="0.5" placeholder={TIER_LABELS[1]} aria-label={`${TIER_LABELS[1]} complexity hours`}
+          <input type="number" min={0} step="any" placeholder={TIER_LABELS[1]} aria-label={`${TIER_LABELS[1]} complexity hours`}
                  data-testid="gf-h1" value={form.level_1_hours} onChange={(e) => set("level_1_hours", e.target.value)} />
-          <input type="number" min={0} step="0.5" placeholder={TIER_LABELS[2]} aria-label={`${TIER_LABELS[2]} complexity hours`}
+          <input type="number" min={0} step="any" placeholder={TIER_LABELS[2]} aria-label={`${TIER_LABELS[2]} complexity hours`}
                  data-testid="gf-h2" value={form.level_2_hours} onChange={(e) => set("level_2_hours", e.target.value)} />
-          <input type="number" min={0} step="0.5" placeholder={TIER_LABELS[3]} aria-label={`${TIER_LABELS[3]} complexity hours`}
+          <input type="number" min={0} step="any" placeholder={TIER_LABELS[3]} aria-label={`${TIER_LABELS[3]} complexity hours`}
                  data-testid="gf-h3" value={form.level_3_hours} onChange={(e) => set("level_3_hours", e.target.value)} />
         </div>
 
@@ -289,7 +303,7 @@ export default function AddToLibrary({ revisionId, onClose, act }: any) {
           </div>
         )}
 
-        {revisionId && (
+        {(revisionId || ensureRevision) && (
           <label className="check">
             <input type="checkbox" checked={alsoCart} onChange={(e) => setAlsoCart(e.target.checked)} />
             Also add it to this estimate

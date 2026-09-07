@@ -14,9 +14,12 @@ def test_create_estimate_creates_revision_1(client, writer):
     assert rev["capability_release_id"] == 1
 
 
-def test_create_estimate_requires_writer_role(client):
+def test_creating_an_estimate_needs_only_a_signed_in_zennify_account(client):
+    """The `writer` fixture is deliberately absent: this account has never been
+    granted anything. It still estimates, because that is what the application
+    is for. What it must not do is reach the admin console — asserted below."""
     r = client.post("/api/estimates", headers=TESTER, json={"estimate_name": "x"})
-    assert r.status_code == 403
+    assert r.status_code == 201
 
 
 def test_add_line_snapshots_and_freezes_attribution(client, conn, writer, approved):
@@ -89,20 +92,19 @@ def test_new_revision_supersedes_and_carries_snapshots(client, writer):
     assert r.json()["detail"]["code"] == "REVISION_IMMUTABLE"
 
 
-def test_submit_approve_flow_and_roles(client, conn, writer, approver):
+def test_there_is_no_sign_off_step(client, writer):
+    """Submit / Approve / Reject were gated on a role no account was granted, so
+    the buttons did nothing. An estimate belongs to the person who built it."""
     est, rev = make_estimate(client)
-    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"})
-    assert client.post(f"/api/revisions/{rev}/approve", headers=TESTER).status_code == 403  # owner is no approver
-    assert client.post(f"/api/revisions/{rev}/submit", headers=TESTER).json()["status"] == "SUBMITTED"
-    approved_body = client.post(f"/api/revisions/{rev}/approve", headers=approver).json()
-    assert approved_body["status"] == "APPROVED"
-    r = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-038"})
-    assert r.status_code == 409  # approved revision is immutable
+    for path in (f"/api/revisions/{rev}/submit", f"/api/revisions/{rev}/approve", f"/api/revisions/{rev}/reject"):
+        # the SPA fallback answers an unknown path, so a removed POST route is
+        # 404 (no such path) or 405 (the fallback is a GET) — never a success
+        assert client.post(path, headers=TESTER).status_code in (404, 405), f"{path} should no longer exist"
 
 
 def test_estimates_are_owner_scoped(client, conn, writer):
     est, _ = make_estimate(client)
-    grant(conn, "other@zennify.com", "ESTIMATOR")
+    grant(conn, "other@zennify.com")          # any signed-in Zennify account
     other = {"X-Dev-User": "other@zennify.com"}
     assert client.get(f"/api/estimates/{est}", headers=other).status_code == 403
     assert client.get("/api/estimates", headers=other).json()["estimates"] == []
@@ -133,3 +135,149 @@ def test_one_saved_line_is_one_training_row(client, conn, writer):
     assert row["resolved_hours"] == row["snap_level_2_hours"] * 3
     assert row["owner_hash"] != "tester@zennify.com" and len(row["owner_hash"]) == 64
     assert "client_name" not in row and "owner_user_id" not in row
+
+
+def test_signing_in_is_all_it_takes_to_estimate(client, conn):
+    """The defect this replaces: WRITERS demanded ESTIMATOR, GSIM_STEWARD or
+    ADMIN, and roles are granted by an Administrator — so a colleague who signed
+    in for the first time held nothing and could not create an estimate, while
+    an Administrator could. Building estimates is what the application is for."""
+    grant(conn, "newcomer@zennify.com")            # authenticated, no roles at all
+    who = {"X-Dev-User": "newcomer@zennify.com"}
+    assert client.get("/api/me", headers=who).json()["roles"] == []
+
+    est = client.post("/api/estimates", headers=who,
+                      json={"estimate_name": "First estimate", "client_name": "A client"})
+    assert est.status_code == 201
+    rev = est.json()["revisions"][0]["revision_id"]
+
+    assert client.post(f"/api/revisions/{rev}/lines", headers=who,
+                       json={"si_id": "SI-DC-037", "quantity": 2}).status_code == 201
+    assert client.post(f"/api/revisions/{rev}/calculate", headers=who).status_code == 200
+    assert client.get(f"/api/revisions/{rev}", headers=who).json()["lines"][0]["si_id"] == "SI-DC-037"
+
+
+def test_the_admin_console_is_still_closed_to_that_account(client, conn):
+    grant(conn, "newcomer2@zennify.com")
+    who = {"X-Dev-User": "newcomer2@zennify.com"}
+    for path in ("/api/admin/users", "/api/mapping/pending", "/api/candidates",
+                 "/api/admin/scope-items", "/api/audit", "/api/data-quality"):
+        assert client.get(path, headers=who).status_code == 403, f"{path} must stay closed"
+
+
+def test_a_quantity_may_be_fractional(client, writer):
+    _, rev = make_estimate(client)
+    line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER,
+                       json={"si_id": "SI-DC-037", "quantity": 1.5}).json()
+    assert float(line["quantity"]) == 1.5
+    patched = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"quantity": 0.25})
+    assert patched.status_code == 200 and float(patched.json()["quantity"]) == 0.25
+
+
+# ---------------- deleting one saved by accident ----------------
+
+def test_an_estimate_saved_by_accident_can_be_deleted(client, conn, writer):
+    est, rev = make_estimate(client, name="Saved by accident")
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 2})
+    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    client.post(f"/api/revisions/{rev}/export", headers=TESTER)
+
+    gone = client.delete(f"/api/estimates/{est}", headers=TESTER)
+    assert gone.status_code == 200
+    assert gone.json()["revisions"] == 1 and gone.json()["lines"] == 1
+    assert client.get(f"/api/estimates/{est}", headers=TESTER).status_code == 404
+    assert all(e["estimate_id"] != str(est) for e in client.get("/api/estimates", headers=TESTER).json()["estimates"])
+
+    # the journal is decoupled from the estimate by design, so what was done
+    # stays on the record for the pattern layer even though the estimate is gone
+    events = conn.execute(
+        "SELECT count(*) AS n FROM insight.estimate_event WHERE estimate_id = %s", (est,)
+    ).fetchone()["n"]
+    assert events > 0
+    audited = conn.execute(
+        "SELECT detail FROM audit.audit_event WHERE action = 'DELETE_ESTIMATE' AND entity_id = %s", (str(est),)
+    ).fetchone()
+    assert audited["detail"]["estimate_name"] == "Saved by accident"
+
+
+def test_only_the_person_who_built_it_may_delete_it(client, conn, writer):
+    est, _ = make_estimate(client)
+    grant(conn, "someone.else@zennify.com")
+    r = client.delete(f"/api/estimates/{est}", headers={"X-Dev-User": "someone.else@zennify.com"})
+    assert r.status_code == 403
+    assert client.get(f"/api/estimates/{est}", headers=TESTER).status_code == 200
+
+
+def test_deleting_an_estimate_a_candidate_came_from_is_refused(client, conn, writer):
+    est, rev = make_estimate(client)
+    line = client.post(
+        f"/api/revisions/{rev}/lines/custom", headers=TESTER,
+        json={"template_name": "Something bespoke", "platform": "Data Cloud", "group": "Custom",
+              "description": "d", "role": "Consultant",
+              "level_1_hours": 1, "level_2_hours": 2, "level_3_hours": 3},
+    ).json()
+    grant(conn, "tester@zennify.com", "GSIM_STEWARD", "ADMIN")   # the library is the admin layer's
+    promoted = client.post(f"/api/lines/{line['line_id']}/promote", headers=TESTER, json={})
+    assert promoted.status_code == 201, promoted.text
+
+    r = client.delete(f"/api/estimates/{est}", headers=TESTER)
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "ESTIMATE_STILL_REFERENCED"
+    # archiving is the way out, and it keeps the record
+    assert client.post(f"/api/estimates/{est}/archive", headers=TESTER).json()["status"] == "ARCHIVED"
+
+
+def test_an_archived_estimate_may_still_be_deleted(client, writer):
+    est, _ = make_estimate(client)
+    client.post(f"/api/estimates/{est}/archive", headers=TESTER)
+    assert client.delete(f"/api/estimates/{est}", headers=TESTER).status_code == 200
+
+
+# ---------------- an estimate with no saved lines is not an estimate ----------------
+#
+# The workspace writes an estimate the moment it opens, because the catalogue,
+# the import and the line endpoints all need a revision to write against. The
+# product owner's rule for the home list is the honest one: it holds estimates
+# that have lines and were saved.
+
+def test_the_list_holds_only_estimates_that_have_saved_lines(client, writer, approved):
+    empty_id, _ = make_estimate(client, name="Opened and abandoned")
+    built_id, built_rev = make_estimate(client, name="Actually built")
+    client.post(
+        f"/api/revisions/{built_rev}/lines", headers=TESTER,
+        json={"si_id": "SI-DC-037", "selected_complexity": 2, "quantity": 1},
+    )
+
+    listed = client.get("/api/estimates", headers=TESTER).json()["estimates"]
+    ids = {e["estimate_id"] for e in listed}
+    assert built_id in ids, "an estimate with a saved line belongs on the list"
+    assert empty_id not in ids, "an estimate opened and never built does not"
+
+    # HIDDEN IS NOT DESTROYED, and the difference matters: creating another
+    # estimate must never reach back and delete one whose workspace is still
+    # open. An earlier draft of this reclaimed empties on every create, and this
+    # assertion is what caught it — the abandoned estimate is still addressable
+    # by whoever holds its id, so a Save in that tab still lands.
+    assert client.get(f"/api/estimates/{empty_id}", headers=TESTER).status_code == 200
+
+
+def test_leaving_an_untouched_estimate_deletes_it(client, writer, approved):
+    """The one safe moment to take an empty estimate back is when the person
+    walks out of it — an explicit act, on a workspace they have just left. The
+    interface calls the ordinary delete, so ownership and the deletion blockers
+    apply exactly as they do anywhere else."""
+    empty_id, _ = make_estimate(client, name="Walked out of")
+    assert client.delete(f"/api/estimates/{empty_id}", headers=TESTER).status_code == 200
+    assert client.get(f"/api/estimates/{empty_id}", headers=TESTER).status_code == 404
+
+
+def test_an_estimate_with_a_line_is_listed_again_after_the_line_is_saved(client, writer, approved):
+    """The rule is about what is saved, not about the order things happened in:
+    an estimate that was invisible while empty appears the moment it has scope."""
+    est, rev = make_estimate(client, name="Filled in later")
+    assert est not in {e["estimate_id"] for e in client.get("/api/estimates", headers=TESTER).json()["estimates"]}
+    client.post(
+        f"/api/revisions/{rev}/lines", headers=TESTER,
+        json={"si_id": "SI-DC-037", "selected_complexity": 2, "quantity": 1},
+    )
+    assert est in {e["estimate_id"] for e in client.get("/api/estimates", headers=TESTER).json()["estimates"]}

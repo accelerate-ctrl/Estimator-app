@@ -27,7 +27,7 @@ export default function Admin({ me }: { me: Me }) {
 
   return (
     <div>
-      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Access administration" }]} />
+      <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Access administration" }]} />
       <h1>Access administration</h1>
       <p className="small muted">
         Sign-in is Google Workspace through the Identity-Aware Proxy; roles decide what an account may do here.
@@ -63,7 +63,10 @@ export default function Admin({ me }: { me: Me }) {
       <div className="tablewrap">
         <table className="grid">
           <thead>
-            <tr><th>Account</th><th>Status</th><th>Roles</th><th>Grant</th></tr>
+            <tr>
+              <th>Account</th><th>Status</th><th>Roles</th><th>Grant</th>
+              {me.is_owner && <th>Remove</th>}
+            </tr>
           </thead>
           <tbody>
             {users?.users.map((u: any) => (
@@ -71,10 +74,20 @@ export default function Admin({ me }: { me: Me }) {
                 <td>
                   <b>{u.email}</b>
                   {u.email === me.email && <span className="pill quiet" style={{ marginLeft: 6 }}>YOU</span>}
+                  {u.is_owner && (
+                    <span className="pill owner" style={{ marginLeft: 6 }} data-testid={`owner-${u.email}`}>
+                      WORKSPACE OWNER
+                    </span>
+                  )}
                 </td>
                 <td>
                   <button
                     className="linklike"
+                    // the owner cannot be deactivated, here or at the API; the
+                    // control says so rather than offering an act that is refused
+                    disabled={u.is_owner}
+                    title={u.is_owner ? "The workspace owner's account cannot be deactivated." : undefined}
+                    data-testid={`active-${u.email}`}
                     onClick={() => act(
                       () => api.post(`/api/admin/users/${u.user_id}/active`, { is_active: !u.is_active }),
                       `${u.email} ${u.is_active ? "deactivated" : "reactivated"}.`,
@@ -85,21 +98,30 @@ export default function Admin({ me }: { me: Me }) {
                 </td>
                 <td>
                   <div className="rolechips">
-                    {u.roles.length === 0 && <span className="muted small">none — read-only</span>}
-                    {u.roles.map((r: string) => (
-                      <button
-                        key={r}
-                        className="pill role"
-                        title="Revoke this role"
-                        data-testid={`revoke-${u.email}-${r}`}
-                        onClick={() => act(
-                          () => api.del(`/api/admin/users/${u.user_id}/roles/${r}`),
-                          `${r} revoked from ${u.email}.`,
-                        )}
-                      >
-                        {r.replaceAll("_", " ")} ×
-                      </button>
-                    ))}
+                    {u.roles.length === 0 &&
+                      <span className="muted small">none — builds estimates, no Admin Console</span>}
+                    {u.roles.map((r: string) => {
+                      // the owner's ADMIN is theirs by configuration: it is
+                      // restored on their next request even if it were removed
+                      const fixed = u.is_owner && r === "ADMIN";
+                      return (
+                        <button
+                          key={r}
+                          className={fixed ? "pill role fixed" : "pill role"}
+                          disabled={fixed}
+                          title={fixed
+                            ? "The workspace owner's Administrator role is set in the deployment and cannot be revoked here."
+                            : "Revoke this role"}
+                          data-testid={`revoke-${u.email}-${r}`}
+                          onClick={() => act(
+                            () => api.del(`/api/admin/users/${u.user_id}/roles/${r}`),
+                            `${r} revoked from ${u.email}.`,
+                          )}
+                        >
+                          {r.replaceAll("_", " ")}{fixed ? "" : " ×"}
+                        </button>
+                      );
+                    })}
                   </div>
                 </td>
                 <td>
@@ -124,6 +146,31 @@ export default function Admin({ me }: { me: Me }) {
                       ))}
                   </select>
                 </td>
+                {me.is_owner && (
+                  <td>
+                    {/* Deleting an account is the owner's alone and only for one
+                        that owns nothing — an address registered by mistake. The
+                        API refuses the rest; this asks first because it cannot
+                        be undone. */}
+                    {u.is_owner || u.email === me.email ? (
+                      <span className="muted small">—</span>
+                    ) : (
+                      <button
+                        className="linklike danger"
+                        data-testid={`delete-${u.email}`}
+                        onClick={() => {
+                          if (!window.confirm(
+                            `Delete ${u.email}? This removes the account and its roles. ` +
+                            "It is refused if the account holds estimates or library proposals — " +
+                            "deactivate those instead.")) return;
+                          act(() => api.del(`/api/admin/users/${u.user_id}`), `${u.email} deleted.`);
+                        }}
+                      >
+                        delete
+                      </button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -146,7 +193,10 @@ export default function Admin({ me }: { me: Me }) {
       </div>
       <p className="small muted">
         The last active Administrator cannot be removed or deactivated — the workspace would lose control of its own
-        access.
+        access. The workspace owner is named in the deployment, not here: their Administrator role cannot be revoked
+        and their account cannot be deactivated, and their standing is restored on their next request whatever else
+        happens. Deleting an account outright is the owner's alone, and only for an account that holds no estimates
+        and no library proposals; anything else is deactivated, so the work it left behind still names someone.
       </p>
     </div>
   );

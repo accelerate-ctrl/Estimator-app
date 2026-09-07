@@ -31,7 +31,7 @@ export default function GsimAdmin() {
 
   return (
     <div>
-      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Scope Item Administration" }]} />
+      <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Scope Item Administration" }]} />
       <h1>Scope Item Administration</h1>
       <p className="small muted">
         The queue of Scope Items proposed for the Global Scope Item Master. Publishing assigns the next identifier for

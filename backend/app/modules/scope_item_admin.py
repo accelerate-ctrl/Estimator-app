@@ -236,7 +236,7 @@ def _effective_mapping(db, si_id: str, rel: int) -> dict:
     ).fetchone()
     sub_cap_ids = [c["sub_cap_id"] for c in capabilities]
     # An approved classification of either kind wins over the Group's bridge in
-    # the derived views (migration 0007). Where the bridge would have given the
+    # the derived views (migrations 0007 and 0009). Where the bridge would have given the
     # item something, the two disagree — the classification was recorded while
     # the Group had no approved bridge, or the bridge was approved afterwards —
     # and the disagreement is reported wherever the item is read, with what the

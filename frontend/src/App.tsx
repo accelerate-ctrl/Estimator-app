@@ -16,7 +16,7 @@ import ScopeItemMaintenance from "./screens/ScopeItemMaintenance";
 import Sync from "./screens/Sync";
 import Workspace from "./screens/Workspace";
 
-export type Me = { user_id: string; email: string; display_name: string | null; roles: string[] };
+export type Me = { user_id: string; email: string; display_name: string | null; roles: string[]; is_owner?: boolean };
 
 /** The admin layer. Everything governed lives behind one entry point and one
  * rule: **you are an Administrator, or you are not in it**. The finer role
@@ -25,7 +25,7 @@ export type Me = { user_id: string; email: string; display_name: string | null; 
  * ADMIN opens anything here, which is what the API enforces too
  * (backend/app/identity.py, GOVERNED).
  *
- * This list is the single source of truth: the Administration link in the bar,
+ * This list is the single source of truth: the Admin Console link in the bar,
  * the cards on /admin and the route guards all read it, so a screen can never
  * be reachable without being listed here. */
 export const ADMIN_AREAS: Array<{ to: string; label: string; blurb: string; roles: string[] }> = [
@@ -94,17 +94,48 @@ export function areasFor(me: Me) {
 export const LIBRARY_ROLES = ["ADMIN"];
 export const canUseLibrary = (me: Me) => LIBRARY_ROLES.some((r) => me.roles.includes(r));
 
-const ENTERED = "estimator-entered";
+/* Sign-in and sign-out, now that this application owns the session.
+ *
+ * Three versions were built against the Identity-Aware Proxy and none of them
+ * could do what was asked, for one reason: the proxy owned the session. It
+ * chose where the browser went after signing out, and it started the round trip
+ * to Google, so it decided whether an address was ever offered. v1.4.1 tried to
+ * remember "signed out" here, which the proxy never let us render; v1.5.0
+ * guessed at a Google endpoint and got 400; v1.6.0 moved the front door onto a
+ * backend the proxy is not attached to, which fixed the address but not the
+ * session.
+ *
+ * From v1.8.0 this application signs people in itself (backend/app/modules/auth.py),
+ * with the product owner's approval to change TRD-SEC-001. Both controls are now
+ * ordinary links to our own endpoints, and both do exactly what they say:
+ *
+ *   /auth/login    starts the round trip with prompt=select_account, so Google
+ *                  asks which address every time, and hd=zennify.com so the
+ *                  Zennify ones are offered first.
+ *   /auth/logout   deletes this application's session cookie and lands on the
+ *                  welcome page. It asks Google nothing: the person's Google
+ *                  account is still theirs and still signed in elsewhere, which
+ *                  is what "end the app session only" means.
+ *
+ * Locally there is no Google and no session cookie: the stub identity header is
+ * the whole contract, so sign-out clears it and returns to the same front door
+ * through the same address.
+ */
+const SIGN_IN = "/auth/login";
+const SIGN_OUT = "/auth/logout";
+
+export function signOut() {
+  setDevUser(null);                       // locally, the stub header is the session
+  // replace, not assign: the workspace must not be left sitting one Back press
+  // behind the front door. It is not the whole answer — the shell is served
+  // no-store and reloads out of the back/forward cache (main.tsx), so an older
+  // entry cannot render it either — but leaving the address in history at all
+  // is an invitation this does not need to extend.
+  window.location.replace(SIGN_OUT);
+}
 
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
-  const [entered, setEntered] = useState<boolean>(() => {
-    try {
-      return window.sessionStorage.getItem(ENTERED) === "1";
-    } catch {
-      return false;
-    }
-  });
   const [release, setRelease] = useState<any>(null);
   const [authError, setAuthError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(true);
@@ -127,30 +158,10 @@ export default function App() {
   }, []);
 
   if (loading) return <div className="landing loading">Loading…</div>;
-  // Identity-Aware Proxy authenticates before any request reaches the app, so
-  // an authenticated user never sees this: the landing appears only when the
-  // proxy identity is missing or refused.
+  // Behind the proxy you only reach this when identity is missing or refused;
+  // locally it is the development front door. Being signed in means being in —
+  // there is no "continue" step between being known and being able to work.
   if (authError || !me) return <Landing error={authError} onRetry={load} />;
-  // the proxy has authenticated; the workspace still opens through its own
-  // front door, so who you are signed in as is never a mystery. A deep link
-  // (a shared estimate, a review queue) goes straight through — the door is
-  // the front of the application, not a toll on every URL.
-  if (!entered && window.location.pathname === "/")
-    return (
-      <Landing
-        error={null}
-        onRetry={load}
-        me={me}
-        onEnter={() => {
-          try {
-            window.sessionStorage.setItem(ENTERED, "1");
-          } catch {
-            /* a private window simply asks again next time */
-          }
-          setEntered(true);
-        }}
-      />
-    );
 
   return (
     <div>
@@ -192,7 +203,7 @@ function Guard({ me, to, children }: { me: Me; to: string; children: React.React
   return (
     <div className="content">
       <div className="admin-denied" data-testid="admin-denied">
-        <div className="eyebrow">ADMINISTRATION</div>
+        <div className="eyebrow">ADMIN CONSOLE</div>
         <h1>{area.label} is not open to your account</h1>
         <p>
           The whole administration layer is the <b>Administrator</b>'s. Your account holds{" "}
@@ -215,7 +226,7 @@ function Guard({ me, to, children }: { me: Me; to: string; children: React.React
  * One bar, always in the same place, carrying every destination the account can
  * reach: the wordmark goes home, the links name where they go and light up
  * where you are, and the account menu holds who you are and the way out. An
- * account that is not an Administrator sees no Administration link, because
+ * account that is not an Administrator sees no Admin Console link, because
  * there is nothing behind it for them.
  */
 function Topbar({ me, release }: { me: Me; release: any }) {
@@ -228,7 +239,7 @@ function Topbar({ me, release }: { me: Me; release: any }) {
     { to: "/", label: "My estimates", match: (p) => p === "/" || p.startsWith("/estimates") },
     { to: "/catalogue", label: "Scope catalogue", match: (p) => p.startsWith("/catalogue") },
   ];
-  if (admin) links.push({ to: "/admin", label: "Administration", match: (p) => p.startsWith("/admin") || ["/data-quality", "/sync", "/audit"].includes(p) });
+  if (admin) links.push({ to: "/admin", label: "Admin Console", match: (p) => p.startsWith("/admin") || ["/data-quality", "/sync", "/audit"].includes(p) });
 
   // a click anywhere else closes the account menu
   useEffect(() => {
@@ -283,15 +294,19 @@ function Topbar({ me, release }: { me: Me; release: any }) {
             </div>
             <div className="roles">
               {admin
-                ? "Administrator — the governed screens are open to you."
-                : me.roles.includes("ESTIMATOR")
-                  ? "Estimator — your estimates are private to you."
-                  : "No role assigned yet. An Administrator grants roles."}
+                ? "Administrator — the Admin Console is open to you, and your estimates are your own."
+                : "Your estimates are private to you. The Admin Console is the only thing a role opens."}
             </div>
             <Link to="/" role="menuitem" onClick={() => setMenuOpen(false)}>My estimates</Link>
             <Link to="/catalogue" role="menuitem" onClick={() => setMenuOpen(false)}>Scope catalogue</Link>
-            {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Administration</Link>}
-            <a className="out" href="/?gcp-iap-mode=CLEAR_LOGIN_COOKIE" role="menuitem" data-testid="sign-out">
+            {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Admin Console</Link>}
+            <a
+              className="out"
+              href={SIGN_OUT}
+              role="menuitem"
+              data-testid="sign-out"
+              onClick={(e) => { e.preventDefault(); signOut(); }}
+            >
               Sign out
             </a>
           </div>
@@ -301,10 +316,31 @@ function Topbar({ me, release }: { me: Me; release: any }) {
   );
 }
 
-/** Where you are, and every step back to home — one line, every screen. */
-export function Breadcrumbs({ trail }: { trail: Array<{ label: string; to?: string }> }) {
+/** Where you are, how to get back one step, and every step back to home — one
+ * line, every screen. The arrow is history-aware (it undoes the last move, which
+ * is what people mean by "back"); the trail is structural (it names the parents,
+ * which is what they mean by "up"). Both, because they answer different
+ * questions and a screen with only the second one strands you. */
+export function BackLink({ to, label = "Back" }: { to?: string; label?: string }) {
+  const nav = useNavigate();
+  return (
+    <button
+      type="button"
+      className="backbtn"
+      data-testid="back"
+      aria-label={label}
+      onClick={() => (to ? nav(to) : window.history.length > 1 ? nav(-1) : nav("/"))}
+    >
+      <span aria-hidden="true">←</span> {label}
+    </button>
+  );
+}
+
+export function Breadcrumbs({ trail, back }: { trail: Array<{ label: string; to?: string }>; back?: string }) {
   return (
     <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
+      <BackLink to={back} />
+      <span className="sep" aria-hidden="true">/</span>
       <Link to="/">My estimates</Link>
       {trail.map((c, i) => (
         <span key={i}>
@@ -331,16 +367,10 @@ function GoogleMark({ size = 19 }: { size?: number }) {
  * the right. The Identity-Aware Proxy performs the actual sign-in before the
  * application loads, so this appears only when that identity is missing or
  * refused — the button simply retries. */
-function Landing({ error, onRetry, me, onEnter }: {
-  error: ApiError | null;
-  onRetry: () => void;
-  me?: Me;
-  onEnter?: () => void;
-}) {
+function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => void }) {
   const denied = error && error.status === 403;
   const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
   const [stub, setStub] = useState(devUser() ?? "");
-  const initial = (me?.display_name || me?.email || "Z").trim().charAt(0).toUpperCase();
   return (
     <div className="landing">
       <div className="pitch">
@@ -352,7 +382,7 @@ function Landing({ error, onRetry, me, onEnter }: {
           <span className="est">ESTIMATOR</span>
         </div>
         <div className="middle">
-          <div className="eyebrow">INTERNAL TOOL · SCOPE &amp; ESTIMATION</div>
+          <div className="eyebrow">INTERNAL TOOL &middot; SCOPE &amp; ESTIMATION</div>
           <h1>
             Scope it once,<br />
             estimate it <em>the same way every time.</em>
@@ -377,34 +407,6 @@ function Landing({ error, onRetry, me, onEnter }: {
       <div className="gate">
         <div className="col">
           <div className="card-l">
-            {me && onEnter ? (
-              <div data-testid="signed-in">
-                <h2>Signed in</h2>
-                <p className="sub">Estimates you build are stored under your address and are private to you.</p>
-                <div className="account">
-                  <span className="avatar">{initial}</span>
-                  <span className="who">
-                    <b>{me.display_name || me.email.split("@")[0]}</b>
-                    <span className="addr">{me.email}</span>
-                  </span>
-                  <GoogleMark size={16} />
-                </div>
-                <p>
-                  <button className="google-btn primary-btn" onClick={onEnter} data-testid="enter-app">
-                    Continue to the Estimator
-                  </button>
-                </p>
-                <p className="restricted">
-                  {me.roles.length
-                    ? <>Your roles: <b>{me.roles.map((r) => r.replaceAll("_", " ").toLowerCase()).join(", ")}</b>.</>
-                    : <>No role assigned yet — you can browse the catalogue; an Administrator grants the rest.</>}
-                </p>
-                <p className="restricted">
-                  Not you? <a href="/?gcp-iap-mode=CLEAR_LOGIN_COOKIE">Sign out of the workspace</a>.
-                </p>
-              </div>
-            ) : (
-            <>
             <h2>Sign in</h2>
             <p className="sub">Use your Zennify Google account. Estimates are stored under your address.</p>
             {denied ? (
@@ -423,9 +425,19 @@ function Landing({ error, onRetry, me, onEnter }: {
                 </p>
               </div>
             ) : null}
-            <button className="google-btn" onClick={onRetry}>
+            {/* Behind the proxy this panel is only ever reached with an
+                identity that was refused, so the way forward is never "try the
+                same account again": a refused account has to be put down before
+                another can be picked up, and only the proxy can do that. So the
+                button clears the proxy's cookie — which returns to the welcome
+                page, where signing in offers the account chooser again. With no
+                identity at all it is simply the way back to the front door.
+                Locally there is neither proxy nor Google, and the same button
+                asks the application again with whatever stub identity is set. */}
+            <button className="google-btn primary-btn" data-testid="sign-in"
+                    onClick={() => (isLocal ? onRetry() : window.location.assign(SIGN_IN))}>
               <GoogleMark />
-              Sign in with Google
+              {denied ? "Sign in with a different account" : "Sign in with Google"}
             </button>
             <div className="split">
               <span className="rule" />
@@ -433,11 +445,10 @@ function Landing({ error, onRetry, me, onEnter }: {
               <span className="rule" />
             </div>
             <p className="restricted">
-              Access is limited to <b>@zennify.com</b> accounts.
+              Access is limited to <b>@zennify.com</b> accounts. Signing in is all you need to build
+              estimates; the Admin Console is the one thing an Administrator has to grant.
             </p>
-            </>
-            )}
-            {isLocal && !me && (
+            {isLocal && (
               <div className="stub">
                 <span className="muted small">Local development identity (the same header contract as the proxy):</span>
                 <input
@@ -459,8 +470,8 @@ function Landing({ error, onRetry, me, onEnter }: {
             )}
           </div>
           <div className="note">
-            SIGN-IN IS PERFORMED BY THE IDENTITY-AWARE PROXY BEFORE THE APPLICATION LOADS · THIS PANEL
-            APPEARS ONLY WHEN THAT IDENTITY IS MISSING OR REFUSED
+            THE FRONT DOOR IS THIS SITE'S ROOT ADDRESS · SIGNING IN GOES THROUGH GOOGLE AND ASKS
+            WHICH ADDRESS TO USE · THIS PANEL APPEARS ONLY WHEN THE SESSION IS MISSING OR REFUSED
           </div>
         </div>
       </div>

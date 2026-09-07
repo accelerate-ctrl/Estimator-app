@@ -13,11 +13,25 @@ from pathlib import Path
 EXPECTED_REJECTIONS = 4  # PASS(1)..PASS(4) notices from section B
 
 # metric label (verbatim from validation.sql) -> exact expected value
-# Since migration 0007 an approved capability classification of either kind
-# (NO_CAPABILITY_LINK as well as SERVICE_ACTIVITY) excludes the item from the
-# derived views. The fifteen delivery activities the prototype left unbound no
-# longer inherit their Group under the simulated approval, so 375 became 360 and
-# the widest item fell from 9 sub-capabilities to 3 (PLAN.md §10.2, S13).
+#
+# The 375s became 360s in v1.4.0, and that is a correction rather than a
+# regression. The 27 items the discovery evidence marks svc=1 are delivery and
+# service activities; the seed filed them under NO_CAPABILITY_LINK, a code the
+# suppression built in migration 0004 does not read, so 15 of them inherited
+# their Group's whole bridge - seven carrying nine sub-capabilities across five
+# or six L1 capabilities, and 86 Productised Offering rows between them. They now
+# carry SERVICE_ACTIVITY, the views drop them as they were always meant to, and
+# every one of these figures moves by exactly that population:
+#
+#   360 items with a capability + 27 delivery/service = 387. Nothing unexplained.
+#   1,518 - 1,432 = 86, the spurious offering rows, 8.2 each across the 15.
+#   1.75 -> 1.60 average sub-capabilities: the mean stops being inflated by
+#          items that were never capabilities.
+#
+# Migration 0009 (Stage F, S13) closes the other half of the same defect: an
+# approved NO_CAPABILITY_LINK now excludes an item exactly as SERVICE_ACTIVITY
+# does, so a classification of either kind governs inheritance. On the seeded
+# data every such row is already SERVICE_ACTIVITY, and the figures do not move.
 EXPECTED_METRICS = {
     "groups bridged": "69",
     "items with capability (inherited from Group)": "360",

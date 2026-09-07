@@ -77,3 +77,29 @@ export const TIERS = [1, 2, 3];
 export function BlankAware({ value }: { value: string | null }) {
   return value ? <>{value}</> : <span className="blank-marker">blank in the source</span>;
 }
+
+/** What a mapping row's `origin` means, in the words a reviewer needs.
+ *
+ * The stored value is provenance and stays exactly as it is: PROTOTYPE really
+ * does mean "seeded from the evidence gathered during discovery", which is what
+ * makes those rows PROPOSED and in front of a reviewer in the first place.
+ * Printing the enum label raw made the deployed application look like it was
+ * still wired to a prototype, which it is not — so the screen says what the
+ * value means and the database keeps what it recorded.
+ */
+export const ORIGIN_LABELS: Record<string, string> = {
+  PROTOTYPE: "Seeded from discovery evidence",
+  USER: "Proposed by a person",
+  INHERITED: "Inherited from the Group",
+  SYNC: "Carried forward by a catalogue release",
+  PUBLICATION: "Written when the Scope Item was published",
+};
+
+export function Origin({ value }: { value: string | null | undefined }) {
+  if (!value) return null;
+  return (
+    <span className="origin" title={`Recorded in the database as ${value}`} data-origin={value}>
+      {ORIGIN_LABELS[value] ?? value.replaceAll("_", " ").toLowerCase()}
+    </span>
+  );
+}

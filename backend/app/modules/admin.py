@@ -7,13 +7,25 @@ what a signed-in Zennify account may do inside the application. Every change
 is audited like any other mutation, and an Administrator cannot remove the
 last active Administrator — that would lock the workspace out of its own
 access control.
+
+Two powers sit above the Administrator, both belonging to the workspace owner
+named by ESTIMATOR_OWNER_EMAIL (configuration, so no one who signs in can
+change it):
+
+  * The owner's ADMIN role cannot be revoked and their account cannot be
+    deactivated. identity.current_user restores both on every request, so the
+    protection does not depend on this module catching every route.
+  * Deleting an account outright is the owner's alone, and only for an account
+    that owns nothing — an address registered by mistake. An account with
+    estimates or library proposals behind it is deactivated, never deleted:
+    removing it would leave that work naming an owner who no longer exists.
 """
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from ..db import get_db
 from ..events import record_audit
-from ..identity import GOVERNED, User, require_roles
+from ..identity import GOVERNED, User, is_owner, require_owner, require_roles
 
 router = APIRouter(tags=["admin"])
 
@@ -43,7 +55,7 @@ def _normalise(email: str) -> str:
 
 
 def _people(db):
-    return db.execute(
+    rows = db.execute(
         """
         SELECT u.user_id, u.email, u.display_name, u.is_active, u.created_at,
                coalesce(array_agg(r.role_code ORDER BY r.role_code)
@@ -54,6 +66,14 @@ def _people(db):
          ORDER BY u.email
         """
     ).fetchall()
+    return [{**r, "is_owner": is_owner(r["user_id"])} for r in rows]
+
+
+def _refuse_touching_the_owner(address: str, what: str) -> None:
+    if is_owner(address):
+        raise HTTPException(status_code=409, detail={
+            "code": "OWNER_PROTECTED",
+            "rule": f"{address} is the workspace owner; {what} is not something an Administrator can do."})
 
 
 def _active_admins(db) -> list[str]:
@@ -119,6 +139,8 @@ def grant_role(user_id: str, body: RoleBody, db=Depends(get_db), user: User = De
 @router.delete("/admin/users/{user_id}/roles/{role_code}")
 def revoke_role(user_id: str, role_code: str, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
     address = _normalise(user_id)
+    if role_code == "ADMIN":
+        _refuse_touching_the_owner(address, "removing their Administrator role")
     if role_code == "ADMIN" and _active_admins(db) == [address]:
         raise HTTPException(status_code=409, detail={
             "code": "LAST_ADMIN",
@@ -131,6 +153,8 @@ def revoke_role(user_id: str, role_code: str, db=Depends(get_db), user: User = D
 @router.post("/admin/users/{user_id}/active")
 def set_active(user_id: str, body: ActiveBody, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
     address = _normalise(user_id)
+    if not body.is_active:
+        _refuse_touching_the_owner(address, "deactivating their account")
     if not body.is_active and _active_admins(db) == [address]:
         raise HTTPException(status_code=409, detail={
             "code": "LAST_ADMIN",
@@ -143,3 +167,45 @@ def set_active(user_id: str, body: ActiveBody, db=Depends(get_db), user: User = 
         raise HTTPException(status_code=404, detail={"code": "USER_NOT_FOUND", "rule": "No such account."})
     record_audit(db, user.user_id, "SET_USER_ACTIVE", "auth.app_user", address, {"is_active": body.is_active})
     return row
+
+
+@router.delete("/admin/users/{user_id}")
+def delete_user(user_id: str, db=Depends(get_db), user: User = Depends(require_owner)):
+    """Remove an account outright — an address registered by mistake.
+
+    The owner's alone, and refused for an account with work behind it. An
+    estimate names its owner and a candidate names its proposer in plain text,
+    with no foreign key to stop this: deleting the account would leave those
+    rows pointing at an address the workspace can no longer explain. Where that
+    is the case the account is deactivated instead, which is what deactivation
+    is for. The audit trail keeps the deleted address either way — it records
+    what happened, not who currently exists.
+    """
+    address = _normalise(user_id)
+    _refuse_touching_the_owner(address, "deleting their account")
+    if address == user.user_id:
+        raise HTTPException(status_code=409, detail={
+            "code": "CANNOT_DELETE_SELF",
+            "rule": "This is your own account; deleting it would end your access to the workspace."})
+    if db.execute("SELECT 1 FROM auth.app_user WHERE user_id = %s", (address,)).fetchone() is None:
+        raise HTTPException(status_code=404, detail={"code": "USER_NOT_FOUND", "rule": "No such account."})
+
+    estimates = db.execute(
+        "SELECT count(*) AS n FROM estimate.estimate WHERE owner_user_id = %s", (address,)).fetchone()["n"]
+    proposals = db.execute(
+        "SELECT count(*) AS n FROM govern.scope_item_candidate WHERE created_by = %s", (address,)).fetchone()["n"]
+    if estimates or proposals:
+        held = " and ".join(
+            part for part in (
+                f"{estimates} estimate(s)" if estimates else "",
+                f"{proposals} library proposal(s)" if proposals else "",
+            ) if part)
+        raise HTTPException(status_code=409, detail={
+            "code": "ACCOUNT_HAS_WORK",
+            "rule": f"{address} holds {held}; deactivate the account instead — deleting it would leave that "
+                    f"work naming an address the workspace no longer has."})
+
+    db.execute("DELETE FROM auth.user_role WHERE user_id = %s", (address,))
+    db.execute("DELETE FROM auth.app_user WHERE user_id = %s", (address,))
+    record_audit(db, user.user_id, "DELETE_USER", "auth.app_user", address, {"deleted_by_owner": True})
+    return {"user_id": address, "deleted": True}

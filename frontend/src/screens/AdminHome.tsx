@@ -26,8 +26,8 @@ export default function AdminHome({ me }: { me: Me }) {
 
   return (
     <div className="adminhome">
-      <Breadcrumbs trail={[{ label: "Administration" }]} />
-      <div className="eyebrow">ADMINISTRATION</div>
+      <Breadcrumbs trail={[{ label: "Admin Console" }]} />
+      <div className="eyebrow">ADMIN CONSOLE</div>
       <h1>Governed screens</h1>
       <p className="lede">
         The catalogue, the linkage between it and the Global Scope Item Master, and who may change either. Nothing

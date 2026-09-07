@@ -831,6 +831,1202 @@ grant probes G8/G9); 169 contract tests pass; all 22 acceptance tests pass; 22 o
 
 ---
 
+## Eight defects from first real use (2026-08-27, v1.3.2)
+
+Reported by the product owner against the deployed Development environment.
+Four of them needed a decision rather than a fix, and were put to them before
+anything was written; their answers are recorded with each item.
+
+### 1. A colleague who signed in could not create an estimate
+
+`estimates.WRITERS` demanded `ESTIMATOR`, `GSIM_STEWARD` or `ADMIN`. Roles are
+granted by an Administrator, so an account signing in for the first time held
+**none** — and could not create an estimate, while an Administrator could. That
+is backwards: the admin console is the exception, not the entitlement.
+
+Building estimates is now what signing in buys. The Identity-Aware Proxy has
+already established a @zennify.com account by the time a request arrives, and
+nothing further is asked of it: every estimate, line, calculation, import and
+export endpoint is gated on authentication alone. `ADMIN` is the one role that
+adds anything, and what it adds is the console. Two kinds of account, as asked.
+
+An estimate is still its owner's — an Administrator can see across them, nobody
+else can — and the admin console is still closed to every account without ADMIN,
+asserted endpoint by endpoint.
+
+### 2. "Administration" → "Admin Console"
+
+Relabelled in the bar, the account menu, the entry page and every breadcrumb.
+
+### 3. No way back
+
+Breadcrumbs named the parents but nothing undid the last move. `BackLink` is a
+history-aware control at the head of every breadcrumb bar; the workspace and the
+results screen carry the same control in their own bars, all under one testid.
+
+### 4. The Platform bridge read "PROTOTYPE" as its origin
+
+Not a leftover: `mapping.mapping_origin` records where a row came from, and
+`PROTOTYPE` genuinely means "seeded from the evidence gathered during
+discovery" — which is why those rows are PROPOSED and in front of a reviewer.
+Printing the enum label raw made the deployed application look like it was still
+wired to a prototype. The screen now says what the value means; the database
+keeps what it recorded, because provenance that can be edited is not provenance.
+
+### 5. Estimate lines auto-saved
+
+Every tier click, quantity change and assumption blur wrote to the database
+immediately. The panel is now a **working set**: adding from the catalogue,
+editing a line, adding a custom line and removing a line all change what is in
+front of you and nothing else, and Save commits the set in one transaction per
+line. Unsaved work is counted in the bar, marked on the row, and Discard puts it
+back. *Product owner's decision: a refresh discards the draft silently — no
+prompt, no restore.*
+
+The two places that read committed state say so rather than working around it:
+Export stays shut while anything is unsaved, and Proceed reads "Save & proceed"
+and commits first.
+
+Two things the working set exposed, found in QA rather than reported:
+
+- A draft is a whole line, so an adjustment made on it *before* it is ever saved
+  is part of what Save commits. The create endpoints take the line but not its
+  adjustment, so Save now follows the create with the adjustment on the line it
+  returned. Without this the reason and the hours were silently dropped.
+- The catalogue's Add button remembered its own clicks in local state and stayed
+  "Added" for good. With Discard that became a lie: the line was gone and the
+  button still refused. It now reads the panel as it stands — saved lines and
+  unsaved additions, minus anything staged for removal — so Discard puts it back
+  along with everything else.
+
+### 6. A Scope Definition Worksheet could not be imported usefully
+
+Three faults in one flow. The preview sat in a modal that could not scroll; the
+worksheet's own hours were refused unless a reason was retyped row by row; and
+the result was not treated as ordinary estimate lines.
+
+*Product owner's decision: import straight into editable estimate lines.* The
+modal is gone — with it the scrolling problem — and `POST /revisions/{id}/imports`
+now parses and commits in one step. A worksheet is the agreed output of
+requirements and scoping: it is the scope, not a proposal about it.
+
+Where its hours differ from the library's, the line arrives with the adjustment
+already made and **the worksheet itself as the reason** — file name and row
+number. The rule that an adjustment carries a reason is untouched; the
+application simply writes the one the file already gives instead of stopping to
+ask a person to retype it. Afterwards the line is ordinary: hours, tier and
+quantity all editable.
+
+### 7. Adjusting hours "assumed there were expected reasons"
+
+The reason field appeared only after a number was typed, and the rejection
+arrived from the server after pressing Apply — so the edit read as refused
+rather than incomplete.
+
+*Product owner's decision: keep the rule, remove the friction.* No schema change.
+The reason sits beside the number, Apply is disabled with a hint until it is
+filled, and the edit is never rejected mid-typing. `line_override_needs_reason`
+still stands in the schema of record, and the override-trend detection still has
+something to read.
+
+### 8. Quantity would not take a decimal
+
+`estimate_line.quantity` has been `numeric(10,2)` since the schema of record and
+the API took a `Decimal` all along. Three places above it insisted on whole
+numbers, and all three are fixed: the line's own quantity input and the custom
+line form (`min={1}`, no `step`), the catalogue's QTY box beside Add, and — found
+in QA, not reported — the worksheet parser, which clamped with
+`max(1.0, quantity)` and so turned a scoped 0.5 into 1 before anything else saw
+it. A blank quantity still means one; a stated fraction is now kept.
+
+Half a day of configuration and 2.5 integrations go in as themselves, wherever
+they are typed or imported.
+
+### Removed: the sign-off step
+
+Submit / Approve / Reject were gated on `ESTIMATE_APPROVER`, a role no account
+was ever granted, so the buttons did nothing. *Product owner's decision: remove
+it* — a sign-off nobody performs is worse than none, because the interface
+implies one happened. The three endpoints and the button are gone;
+`estimate_revision` keeps SUBMITTED/APPROVED/REJECTED in its CHECK (the schema of
+record does not change for this) and version 1 simply never writes them.
+
+### Second round, same sitting
+
+Four more, on the same reading of the deployed application.
+
+**The home screen still refused a colleague.** The role gate came out of the API
+but a copy of it was left in the interface: `MyEstimates` computed `canWrite`
+from the same three roles and, without one, showed "estimates are read-only"
+instead of the New estimate form. Fixed at the source of the reading — signing
+in is what the home screen asks for now, and nothing else.
+
+**My estimates shows five, and offers the rest.** The list is what you came back
+for, not what you scroll past. Five most recent, a count that says so, and "Show
+all N estimates" which expands the list in place, scrolling rather than pushing
+the page furniture off the bottom of the screen.
+
+**An estimate saved by accident is deleted.** `DELETE /api/estimates/{id}`,
+asked once in place on the row. It is the owner's act (an Administrator may do it
+on their behalf) and it is permanent, so it is refused when something outside the
+estimate would be left pointing at nothing: a Scope Item proposed for the shared
+library from one of its lines, or a recorded commercial outcome. Archive stays as
+the reversible answer, and the refusal says so.
+
+Two things deliberately survive a deletion. `insight.estimate_event` carries no
+foreign key to the estimate — the collective store is decoupled by design — so
+the journal keeps its rows and the pattern layer keeps its history.
+`audit.audit_event` records the deletion itself with the name, the owner and the
+counts, because the insight vocabulary has no event type for it and a permanent
+removal that left no trace would not be reviewable by the next person. **No grant
+was widened to make this work**: the application role has never held DELETE on
+the insight tables and still does not, which is exactly why a recorded outcome
+blocks rather than cascades.
+
+**Signing out returns you to the front door.** The link cleared the proxy's
+cookie but not this application's own "you have walked through the door" mark,
+which lives in `sessionStorage` — so coming back dropped you into a shell you
+were no longer signed in to. Sign-out now closes that door first, and takes the
+development identity stub with it so it means the same thing locally.
+
+Also corrected here: the landing still told an account with no roles it could
+"browse the catalogue; an Administrator grants the rest". It now says what is
+true — signing in is all you need to build estimates.
+
+`docs/openapi.json` was regenerated. It had drifted to 59 paths against a
+73-path API well before this change; it now matches, and no longer advertises
+the submit/approve/reject and import confirm/reject endpoints that are gone.
+
+### QA sweep — what the two rounds left behind
+
+A deliberate hunt for copies of each fix that were missed, rather than a re-run
+of the same tests. Five things were found and fixed; the sweep itself is
+recorded so the next one starts from what was already checked.
+
+- **The estimate's name and client still wrote themselves on blur.** The lines
+  became a working set; the two fields above them did not, so tabbing out of the
+  name wrote to the database while the bar said "3 unsaved changes". They are in
+  the set now — counted, saved by Save, put back by Discard — and the acceptance
+  test asserts the count reaches two before anything is written.
+- **The account menu still told a role-less account "No role assigned yet. An
+  Administrator grants roles."** — the same false statement as the reported
+  defect, in the last place it survived.
+- **The Add-to-library hours took `step="0.5"`**, so a browser refused 8.25 on a
+  `numeric(8,2)` column. The same class of defect as the quantity one.
+- **`imports.py`'s module docstring** still described the preview the change
+  removed ("Nothing is written to the revision until the user confirms").
+- **`RUNBOOK.md` §6** still read as though a role were needed to use the
+  application. It now states the entitlement model in one line.
+
+Checked and found clean: no estimate endpoint still requires a role; no numeric
+input still refuses a decimal; no screen renders a mapping origin raw; every
+screen except the home screen (which is the root) carries a back control; no
+remnant of the SDW preview modal in code, tests or styles; `schema.sql` and
+`0001_schema.sql` are still byte-identical to each other and unchanged against
+`main`; no OAuth client id or secret anywhere in the tree; `docs/openapi.json`
+matches the running application exactly.
+
+### The Platform bridge question, answered with the data
+
+The product owner pushed back on defect 4: if the row says PROTOTYPE, did the
+mapping take the prototype's answer instead of the database's? Checked rather
+than argued.
+
+**The content did come from the prototype's crosswalk.** `load_backend.py`
+inserts the 61 Platform rows straight from `DATA.xwalk`, and the row says so:
+`rationale = 'Prototype DATA.xwalk'`.
+
+**There is no other join to run, which is why there is no migration.** Nothing in
+the supplied reference data relates a GSIM Platform to a catalogue L3. Document
+01 §142 specifies this seed in those words — "61 proposed rows for 8 platforms,
+taken from the prototype's crosswalk and verified against real L3 identifiers" —
+and §146 gives the reason: the two are different vocabularies, and only 5 of the
+72 Groups have an exact name match among their platform's features. If a join
+existed, `mapping.platform_l3_link` would not need to be a table.
+
+**What the database does guarantee**, measured on a fresh seed:
+
+| | |
+|---|---|
+| Platform rows whose L3 is a real catalogue L3 (enforced by FK) | 61 of 61 |
+| `platform_l3_link` after seeding | 61 PROPOSED, 0 approved |
+| `group_l4_link` / `scope_item_feature_link` | 191 / 637, all PROPOSED |
+| `v_scope_item_capability` — what every filter reads | **0 rows** |
+
+Nothing prototype-derived reaches a filter, a trace or an estimate line until a
+person approves it. That is the whole point of the bridge being a table.
+
+**Where the last fix fell short.** Relabelling the enum was right, but the word
+had been doing work: it was the only thing on screen suggesting these rows were
+unreviewed, so reading it as "this came from the prototype" was correct. What the
+screen never answered was the question actually being asked — *has anyone
+approved this?* The Platform tab now carries a **Reviewed** column (the approver
+and the date, or "not yet reviewed") and a line above the table reading "N of 61
+reviewed and approved. An unapproved row feeds no filter and no estimate — the
+database refuses it." AC-004 asserts both at the point in the run where nothing
+is approved yet.
+
+The open item this exposes is operational, not structural: if Development still
+holds 61 PROPOSED rows, its Capability and Offering rails are empty by design.
+`infra/scripts/approve_seeded_bridges.sh` is the bulk pass, and it says plainly
+that approving is not reviewing — the By Group screen is where a person reads
+one Group at a time.
+
+**Gate:** `make db-gate` passes end to end on a fresh database (validation.sql
+clean, all seven grant probes fired); **177 contract tests pass**; **all 23
+acceptance tests pass**; all 22 measured interaction budgets are inside
+TRD-PRF-001. Version bumped to 1.3.2, so the release tag names this build.
+
+---
+
+## Delivery and service activities (2026-08-27, v1.4.0)
+
+The product owner asked, before approving any schema change, for an accuracy
+audit across all 387 Scope Items: is every GSIM entry tied to a capability and a
+sub-capability, since those are what a person filters on while building an
+estimate, and since the reason for tying the GSIM to the catalogue at all is
+traceability and a correct mapping to the Productised Offerings.
+
+The audit (PLAN.md §10.6) found coverage at 375 of 387 and the structural checks
+clean — and one real defect underneath it.
+
+### The defect was one string
+
+Migration `0004` had already built the suppression a service activity needs:
+`v_scope_item_feature` and `v_scope_item_offering` both drop an item whose
+CAPABILITY classification is an APPROVED `SERVICE_ACTIVITY`. The seed, written
+before that vocabulary existed, files the prototype's `svc=1` evidence under
+`NO_CAPABILITY_LINK` — a code the suppression does not read. So it never fired.
+
+Fifteen delivery activities inherited their Group's whole bridge. Seven carried
+**nine sub-capabilities across five or six L1 capabilities**: Deployment,
+Discovery & Ideation Workshops, Executive Readout, Readiness & Prerequisites,
+Solution Design, API Consulting, Manual Imports – Training. Between the fifteen
+they produced **86 Productised Offering rows, 8.2 each**. Filter the catalogue by
+a sub-capability and "Executive Readout" came back beside the capabilities it was
+written to deliver.
+
+### What the product owner decided
+
+> *"For every component that has no capability link, classify it as a Delivery /
+> Service activity because that is what they are and they are not a must to be
+> mapped to capabilities and offerings. So when being filtered in the
+> capabilities section it should indicate delivery / service."*
+
+Better than what was proposed. Suppressing an item makes it vanish, and a
+vanished item reads as an unfinished mapping. Naming it says what it is.
+
+### What was built
+
+- `seed/load_backend.py` writes `SERVICE_ACTIVITY`. Same selection (`svc == 1`),
+  same rationale text; only the code moves to the vocabulary that now exists.
+- **Migration `0007`** corrects a database that was already seeded — an
+  idempotent UPDATE matched on the rationale — and adds
+  `mapping.v_delivery_service_item` and `mapping.filter_delivery_service()`.
+  **No DDL in `handoff/database/schema.sql` changes.**
+- A fourth rail: `GET /api/scope-items?delivery_service=true`, a
+  `delivery_service` block on `GET /api/capabilities/l1`, and a
+  `DELIVERY_SERVICE` linkage badge. The Capability rail carries **Delivery &
+  Service Activities** above the L1 capabilities with its count and how many
+  await review; the card reads "DELIVERY / SERVICE".
+
+### The number that matters
+
+| | |
+|---|---|
+| Tied to a capability and a sub-capability | **360** |
+| Named as delivery / service work | **27** |
+| **Total published Scope Items** | **387** |
+
+Nothing is unexplained. Offering rows fell from 1,518 to 1,432 — exactly the 86
+the audit predicted — and the average sub-capabilities per narrowed item from
+1.75 to 1.60, because the mean is no longer inflated by items that were never
+capabilities.
+
+### Files of record that moved with it
+
+`handoff/database/validation.sql` is order-of-authority #1 and asserted
+`count(classification='NO_CAPABILITY_LINK') = 27`. That assertion encoded the
+same defect; one line now reads `SERVICE_ACTIVITY`, and nothing else in the file
+changed. `db/check_validation.py`'s convergence metrics moved with it
+(375 → 360, 1518 → 1432, 1.75 → 1.60, 329 → 315, 46 → 45), each documented in
+place beside the reason.
+
+### The seeded linkage is approved (product owner, 2026-08-27)
+
+Priority 2 of PLAN.md §10.7 — approve the 637 item-level narrowing rows —
+**approved**. It is a steward action rather than a code change, run against the
+environment's database by `infra/scripts/approve_seeded_bridges.sh`, which
+approves all four layers in the order the triggers require and refuses to write
+anything if its three review queries find a defect.
+
+Rehearsed against a fresh v1.4.0 database with the exact payload the script
+sends to the gate job, before it is run anywhere real:
+
+| | |
+|---|---|
+| R1 narrowing rows outside their Group bridge | 0 |
+| R2 narrowing rows off the current release | 0 |
+| R3 items narrowed to nothing | 0 |
+| Platform bridges / Group bridges / narrowing rows / classifications approved | 61 / 191 / 637 / 27 |
+| Items with a capability | **360** |
+| Average sub-capabilities per item | **1.60** |
+| Items with an offering | **360** |
+| Items with a capability but no offering | **0** |
+| Delivery / service activities | **27** |
+| **Accounted for** | **360 + 27 = 387 of 387** |
+| Unexplained gaps (`dq.v_items_without_capability`) | **0** |
+
+`SI-AGF-011` — "Executive Readout" — carries zero capabilities and zero
+offerings afterwards, where before it carried nine and ten.
+
+The script says the honest thing about itself and it stays true: it stamps
+`reviewed_by` on 916 rows without a person reading one of them, and it reports
+**72 Groups still awaiting review**. Approving is not reviewing. The By Group
+screen is where that work is done, one Group at a time, and it is unaffected by
+this pass.
+
+**Gate:** `make db-gate` passes end to end on a fresh database; **183 contract
+tests pass**; **all 24 acceptance tests pass**; 22 of 22 interaction budgets
+inside TRD-PRF-001.
+
+---
+
+## The front door (2026-08-27, v1.4.1)
+
+Reported against Development: signing out did not land on the landing page, and
+the landing should show *Sign in with Google* first, with Google's account
+chooser as the next step — "currently that sequence is breaking".
+
+### One cause, both symptoms
+
+The Identity-Aware Proxy authenticates before a single request reaches this
+application, so `/api/me` succeeds on the very first load and `me` is always
+set. Two consequences followed, and neither was visible from the code alone:
+
+1. **The "Sign in with Google" card was unreachable in production.** It rendered
+   only when `authError || !me`, which behind the proxy never happens. What you
+   always saw was the other card — "Signed in — Continue to the Estimator".
+2. **Sign-out could not work.** `CLEAR_LOGIN_COOKIE` drops the proxy's cookie,
+   but the Google session in the browser is untouched, so the redirect back to
+   `/` re-authenticated silently. You did return to the landing; it simply had
+   the proxy's answer already filled in, so it read as "sign-out does nothing".
+
+### What it is now
+
+The landing **is** the signed-out page and carries one action. Being signed in
+means being in — the "Continue to the Estimator" step is gone entirely, which
+also removes a click nobody asked for.
+
+- `signOut()` writes a mark into this tab's `sessionStorage` **before** the
+  redirect, where the proxy cannot overwrite it. It survives the round trip, and
+  while it stands the application shows the front door whatever the proxy says.
+  That is what makes sign-out land somewhere.
+- The one button hands you to Google's account chooser
+  (`accounts.google.com/AccountChooser`) with a `continue` back here, so you pick
+  the Zennify address yourself. Choosing it clears the mark.
+- On localhost there is no proxy and no Google, so the same button asks the
+  application again and the development identity stub still works — the e2e
+  suite drives the same page.
+
+### What is verified, and what is not
+
+Verified locally and by the acceptance suite: the landing shows *Sign in with
+Google*, sign-out returns to it, and no screen is reachable behind it.
+
+**Not verifiable here:** the hop to Google's account chooser and back through the
+proxy. There is no Identity-Aware Proxy in front of a local build and no Google
+in the loop, so that step can only be confirmed in a deployed environment. It is
+called out rather than assumed.
+
+---
+
+## Removing a line, and adding an Administrator (2026-08-27, v1.5.0)
+
+### An × on the line, where the line is
+
+Removing a Scope Item cost three moves: expand the row, find Remove at the
+bottom of the body, click it. The row head is a button that opens the row, and a
+button cannot be nested inside a button — which is why the remove had been put
+inside the body in the first place.
+
+The head and the × are now siblings in one flex row: the head still opens the
+row, and the × removes the line where it sits, closed or open. It is a draft
+action like every other one in the panel — it stages, the bar counts it, Save
+commits it and Discard puts the line back — so it needs no confirmation. The
+expanded body keeps its labelled **Remove** for anyone who looks for it there;
+the two are the same act, and the acceptance test drives the × on a row nobody
+expanded.
+
+### Adding Administrators — already built, now proven in the browser
+
+Asked for, and already there: **Admin Console → Access administration** lets an
+Administrator register an account **by e-mail before it has ever signed in**,
+grant it any role including `ADMIN` from the database's own role vocabulary, take
+a role back, and deactivate the account. `auth.app_user` is normally written on
+first sign-in, so registering first is what makes the roles ready before the
+person arrives.
+
+Nothing was built for it. What was missing was proof at the level the request was
+made — in the interface — so **AC-023** now registers `second.admin@zennify.com`,
+grants it ADMIN, and takes it back. The database-level guard that refuses to
+remove the *last* active Administrator stays where it belongs, in
+`test_the_last_administrator_cannot_be_removed`; AC-023 says so rather than
+implying it demonstrates it.
+
+Also corrected: the Access screen described a role-less account as
+"none — read-only", which stopped being true in v1.3.2. It now reads
+"none — builds estimates, no Admin Console".
+
+**Gate:** **25 acceptance tests pass** on a fresh database. No backend, database,
+seed or infrastructure file changes in this release.
+
+---
+
+## The front door, corrected (2026-08-27, v1.5.1)
+
+v1.4.1 was built on a premise that is wrong, and the deployed result proved it:
+signing out landed on Google's sign-in screen rather than this application's
+landing page, and the landing page's "Sign in with Google" button answered **400**.
+
+### What was actually wrong
+
+**The button.** It pointed at `accounts.google.com/AccountChooser?continue=…`.
+That endpoint was chosen without being tested — BUILD_LOG said at the time that
+the hop could not be verified locally — and Google answers 400 for it. A guess,
+shipped, and it broke in front of the product owner.
+
+**The design.** The Identity-Aware Proxy is not a library this application calls;
+it is a gate in front of the whole origin. Google's documentation on
+`CLEAR_LOGIN_COOKIE` is explicit: it clears the proxy's cookies and *navigates
+the browser to the application URL*. The proxy then meets that request without a
+cookie and hands the browser to Google. Two consequences that v1.4.1 assumed
+away:
+
+- **This application cannot render a signed-out page.** With no proxy session,
+  our HTML is never served. The `sessionStorage` mark added in v1.4.1 was
+  therefore either unreachable, or reached only *after* Google had already
+  signed the person back in — an extra sign-in page shown to someone who had
+  just signed in.
+- **There is no sign-in button this application can own.** Landing on Google's
+  screen **is** the sign-out, and it is the honest one: the next person at that
+  browser has to authenticate.
+
+### What it is now
+
+Sign-out is the proxy's mechanism and nothing more. The mark, the
+sign-out-aware landing and the guessed Google endpoint are gone. The sign-in
+button — reachable behind the proxy only when identity is missing or refused,
+and locally where there is no proxy — asks the application again instead of
+guessing at Google.
+
+The request that started this ("the landing page should only have Sign in with
+Google, then Google account selection") cannot be met while the whole origin sits
+behind IAP: IAP owns that step and runs it before this application exists.
+Meeting it needs an unauthenticated page served outside IAP for sign-out to land
+on. That is infrastructure work and a real design decision, so it is **proposed,
+not built** — see PLAN.md §11.
+
+### What is asserted, and what is not
+
+AC-021 now asserts the sign-out control invokes `?gcp-iap-mode=CLEAR_LOGIN_COOKIE`
+and nothing else. It does not assert the round trip through Google, because
+there is no proxy in front of a local build and no Google in the loop — the same
+limit as before, but this time the test claims only what it can see.
+
+**Gate:** 25 acceptance tests pass on a fresh database. No backend, database,
+seed or infrastructure file changes.
+
+---
+
+## The front door, built (2026-08-27, v1.6.0)
+
+The product owner asked for the whole sequence: *"when someone clicks the url,
+they land on the welcoming page … then they get to sign in with Google and only
+zennify emails are allowed which then authenticates, then they log in. In case a
+user signs out, they land on the same welcoming page and they cannot click back
+arrow and get into the application."*
+
+v1.5.1 recorded that this could not be met while the whole origin sat behind IAP,
+and proposed the infrastructure change. This release makes it.
+
+### The one fact that changes everything
+
+IAP is attached **per backend service**, and the load balancer picks a backend
+service **by path**. So a page can be served before sign-in if — and only if — it
+has a path of its own on a backend the proxy is not on. Nothing in v1.4.1 or
+v1.5.0 changed that, which is why neither could have worked whatever the code
+said.
+
+### The split
+
+| Path | Backend | IAP | Serves |
+|---|---|---|---|
+| `/`, `/welcome` | `estimator-public` | **off** | the welcome page |
+| `/brand/*` | `estimator-public` | **off** | wordmarks, illustrations, DM Sans |
+| everything else (**default**) | `estimator-backend` | **on** | `/app`, `/assets`, `/api`, anything added later |
+
+`default_service` on both the URL map and the path matcher is the protected
+backend: a path is protected unless it is named public, so forgetting to list
+something fails closed.
+
+### What was built
+
+- **`frontend/public/welcome.html`** — the front door, as a plain document. No
+  script bundle and no stylesheet link, because `/assets` stays protected and a
+  page served before sign-in cannot fetch from it: CSS inline, Google mark inline
+  SVG, and the only external files are `/brand/*`. Same pitch, same palette, same
+  type as the panel it replaces.
+- **The application moved to `/app`** — `BrowserRouter basename="/app"`, so every
+  `<Link to="/">` and `navigate("/catalogue")` in the application is untouched
+  and resolves under it. `backend/app/main.py` serves the shell at `/app` and
+  `/app/*`, the welcome page at `/` and `/welcome`, and — deliberately — the
+  welcome page for an unknown path too: an address this service does not have
+  must not imply an authenticated one.
+- **Sign-in is a link to `/app`.** Following it meets the proxy without a cookie
+  and the **proxy** hands the browser to Google. No Google endpoint is named
+  anywhere in this repository. That is the direct correction of v1.5.0's 400.
+- **Sign-out is `/_gcp_iap/clear_login_cookie`** — Google's documented path for
+  clearing every cookie the proxy issued, after which the proxy navigates to the
+  application's own URL. What changed is where that URL leads: the root is now a
+  page the proxy does not guard.
+- **The Back arrow, twice over.** The shell is served
+  `Cache-Control: no-store, no-cache, must-revalidate`, keeping it out of the
+  back/forward cache; and `main.tsx` reloads on `pageshow` when `event.persisted`
+  for anything that restores it anyway. A reload is a network request; a network
+  request meets the proxy; the proxy without its cookie goes to Google.
+- **`infra/modules/estimator/main.tf`** — `estimator-public-neg`,
+  `estimator-public` (no `iap` block), the path matcher above, and
+  `roles/run.invoker` for `allUsers`.
+
+### The cost, stated plainly
+
+A backend service without IAP presents no caller identity to Cloud Run, so the
+service must accept an anonymous invocation — hence `allUsers`. What that does
+**not** open, in order of how much each one carries:
+
+1. **The API does not depend on the load balancer at all.** Every `/api` route
+   depends on `identity.current_user`, which requires `x-goog-iap-jwt-assertion`
+   verified against Google's IAP public keys and this deployment's audience. A
+   request the proxy did not sign gets 401 whatever the load balancer did; the
+   plain `X-Goog-*` headers are never trusted on their own. That, not the URL
+   map, is the boundary the catalogue and the estimates sit behind. **AC-024
+   asserts it directly**: an anonymous caller gets 200 at `/` and 401 at
+   `/api/me`.
+2. `ingress` stays `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`, so the `run.app` URL
+   and the open internet still cannot reach the service.
+3. The load balancer defaults to the IAP backend, so anonymous traffic reaches
+   the named public paths and nothing else.
+
+### What is asserted, and what is not
+
+**Verified locally**, by AC-024 and by curl against the built bundle: `/` answers
+200 to a caller with no identity and renders the sign-in page with no application
+shell on it; `/api/me` answers 401 to that same caller; `/app` is the shell and
+carries `no-store`; sign-in is a link to `/app`; sign-out names
+`/_gcp_iap/clear_login_cookie` and, locally, lands back on the front door with
+the signed-out notice; an unknown path falls back to the front door. AC-011 now
+checks both addresses refuse an outside identity, in the two different ways they
+should.
+
+**Not verifiable without the deployment**, and to be checked on it: that the
+proxy intercepts `/app` and produces the Zennify account chooser, and where
+exactly the proxy returns the browser after clearing its cookie. The mechanism is
+Google's documented one; the redirect target is theirs to choose, not ours. This
+is said here before deployment rather than after, which is the lesson v1.5.0 cost.
+
+### One thing the new test caught in itself
+
+AC-024's first draft opened its "anonymous" browser context with a bare
+`newContext()`. Playwright inherits the file's `test.use` options, so that
+context was still the administrator — and step 1 passed anyway, because the front
+door renders for anyone and therefore could not tell the difference. Step 2
+could: `/api/me` answered 200 where it should have answered 401. The context now
+clears `extraHTTPHeaders` explicitly, as AC-011 already did, and the assertion
+means what it says. Worth recording because the failure mode is the interesting
+one: a test that passes for a reason unrelated to what it claims to prove.
+
+**Gate:** `make db-gate` passes end to end on a fresh database; 183 contract
+tests pass; 26 acceptance tests pass on a fresh seed. No database, schema,
+migration or seed file changed.
+
+---
+
+## No estimate until someone names one, and a diagnosis for the empty rails (2026-08-28, v1.6.1)
+
+Three defects reported against v1.6.0 on the deployment. One is fixed here; one
+needed evidence before a line was written; one is still awaiting it.
+
+### Fixed: the home screen wrote estimates nobody had made (extended in v1.6.2)
+
+`MyEstimates.create()` defaulted the name — `"Untitled estimate"`, or
+`"Imported estimate"` on the SDW path — so clicking **New estimate** wrote a row
+to the database at the moment of the click, before an estimate existed in the
+person's head, let alone on the screen. The list then filled with estimates
+nobody had made, which is what "auto-saving when no estimate is created" is.
+
+Both buttons are now shut until the name is non-empty; whitespace is not a name;
+the name is trimmed before it is stored; and the screen says why rather than
+leaving a dead button. The workspace has held the opposite rule from the start —
+nothing reaches the database until Save — so this is that rule applied one screen
+earlier, not a new idea. **AC-025** proves nothing is written while a person sits
+on that screen, and that no defaulted name exists anywhere in the list.
+
+### Diagnosed, not yet fixed: Capability and Offering return nothing, Platform works
+
+The three rails do not rest on the same thing, which is exactly why one survives
+alone:
+
+- `mapping.filter_by_platform` reads the GSIM directly — no bridges, no release.
+- `mapping.filter_by_capability` and `mapping.filter_by_offering` both read
+  `mapping.v_scope_item_feature`, which joins `mapping.group_l4_link` **ON
+  `mapping_status = 'APPROVED'`**, and both are keyed on a `release_id`
+  (`handoff/database/schema.sql:479-487`, `563-571`).
+
+So those two go empty for exactly two reasons, and they need telling apart before
+anything is changed: either the Group bridges are not APPROVED on that database,
+or they are APPROVED against a release that is no longer current — a catalogue
+synchronisation moved it forward underneath them, which `estimator-catalogue-sync`
+is scheduled to do.
+
+`infra/scripts/railcheck.sh` answers it without changing anything: a read-only
+one-off Cloud Run job that reports the current release, every bridge table's
+status counts **by release**, and what each rail can currently return. The API
+code was read first and is not at fault — every endpoint resolves
+`current_release_id` consistently.
+
+### Awaiting evidence: sign-out still does not land on the welcome page
+
+v1.6.0 pointed sign-out at `/_gcp_iap/clear_login_cookie`, Google's documented
+path. It does not land where it should on the deployment. Two guesses have already
+been shipped and broken in front of the product owner (v1.4.1's premise, v1.5.0's
+400), so a third is not being written. What is needed is what IAP does with that
+path — `curl -w "%{redirect_url}"` against it says whether IAP owns the path or
+treats it as one more protected address — and where the address bar settles after
+a real sign-out. The likely fix puts the destination under this application's
+control rather than IAP's (clear the cookie with a same-origin fetch, then
+navigate to `/welcome`), but it is not being written until the evidence says so.
+
+**Gate:** 27 acceptance tests pass on a fresh seed. No database, schema, migration
+or seed file changed.
+
+---
+
+## An estimate with no saved lines is not an estimate (2026-08-28, v1.6.2)
+
+v1.6.1 required a name before anything was written. That was the smaller half of
+what the product owner meant. The rule, in their words: *"they were appearing on
+the my estimate lists even when i did not create any estimate lines. That list
+should only consist of estimates that have estimate lines and were saved only."*
+
+### Why the row exists at all
+
+The workspace cannot hold a brand-new estimate entirely in the browser: the
+catalogue's Add, the SDW import and every line endpoint write against a
+`revision_id`, so opening the workspace has to write an estimate and a revision
+first. That is not going to change in v1 — making it lazy would push the import
+path and the calculation flow through a state neither was built for. So the rule
+has to be enforced where it is actually stated: on the list, and on what becomes
+of the rows the list will not show.
+
+### The two halves
+
+**What the list shows.** `GET /api/estimates` now requires at least one saved
+line, on any revision — superseded included, because a superseded revision's
+lines are still work that was done, and an estimate should not vanish because its
+newest revision happens to be empty.
+
+**What becomes of the rest.** Walking out of an untouched estimate takes it back.
+The workspace's "← My estimates" calls the ordinary delete when the estimate has
+no saved lines, no calculation run and is still DRAFT — so ownership and the
+deletion blockers apply exactly as they do anywhere else, and a refusal simply
+leaves the estimate alone. Leaving never fails because of housekeeping.
+
+### The design that was written and then removed, because the tests caught it
+
+The first attempt reclaimed every empty estimate whenever anyone started a new
+one. It was wrong, and `test_the_list_holds_only_estimates_that_have_saved_lines`
+failed on it immediately: creating a second estimate destroyed the first while
+its workspace was still open, so a Save in that tab would have landed on nothing.
+That is a data-loss-shaped failure, and it is worth recording that the assertion
+which caught it — *hidden is not destroyed* — is now a permanent part of the test,
+with the reason written next to it.
+
+Leaving is the one safe moment: the person has just walked out, so there is no
+workspace to strand. Unsaved changes are not a reason to keep the row, because
+leaving discards them anyway and the estimate is empty either way.
+
+### Copy that would otherwise have lied
+
+The workspace's Save notice used to promise "Find it again under My estimates."
+On an estimate with no lines that is now false, so it says the other thing
+instead: add scope to it and save again. The home screen's empty state says the
+same rule in the same words. A rule the interface enforces silently and describes
+wrongly is worse than no rule.
+
+**Gate:** `make db-gate` passes end to end on a fresh database; 186 contract tests
+pass (four new); 28 acceptance tests pass on a fresh seed (AC-026 new, AC-021's
+premise corrected — its seven bulk estimates now carry lines, because seven empty
+ones are seven the list is right to hide). No database, schema, migration or seed
+file changed.
+
+---
+
+## The rails were never a data problem (2026-08-28, v1.6.3)
+
+v1.6.1 diagnosed the empty Capability and Offering rails as a database problem —
+either the Group bridges were not APPROVED, or a catalogue release had moved out
+from under them — and shipped `infra/scripts/railcheck.sh` to tell those apart
+before changing anything. **That diagnosis was wrong, and the script is what
+proved it.** On the deployment:
+
+```
+A current release                      | v7.1 (release_id 1)
+C platform_l3_link by status+release   | APPROVED rel1=61
+D group_l4_link by status+release      | APPROVED rel1=191
+E feature_link by status+release       | APPROVED rel1=637
+F items the CAPABILITY rail can return | 360
+G items the OFFERING rail can return   | 360
+H items the PLATFORM rail returns      | 387
+```
+
+Every bridge approved, on the current release, and both rails able to return 360
+items. The database was doing exactly what it should. The fault was in the
+request the interface was sending, and it took two defects together to hide it.
+
+### One: the request carried a rail you were no longer on
+
+`CatalogueBrowser` built its query from every piece of filter state at once.
+Switching rails changed `rail` and nothing else, so a Platform picked first was
+still in the query when a Capability was picked second — and the API refuses that
+combination outright:
+
+```
+GET /api/scope-items?platform=Data+Cloud&l1=P4C1.4
+→ 422 {"code": "ONE_RAIL_AT_A_TIME"}
+```
+
+Reproduced against a running service before a line was changed, which is the only
+reason this entry can say what the fault was rather than what it might have been.
+Platform is the rail the catalogue opens on, so picking a Platform first is the
+ordinary way to use it — the defect was on the common path, not an edge.
+
+The query is now built from the rail you are on and nothing else, in one place,
+next to the rule it enforces. Picking in any rail also puts down the others'
+selections, so a rail you left cannot sit there highlighted — but the request no
+longer depends on that having happened.
+
+### Two: the refusal was invisible
+
+`useLoad` keeps the last good data when a request fails — right for a flicker,
+wrong for a refusal — and `CatalogueBrowser` destructured only `[result]`,
+discarding the error. So the 422 left the previous rail's cards on screen with no
+message. From the outside that is not "the filter failed", it is "the filter does
+nothing", which is exactly how it was reported. The catalogue now renders the
+error, blanks the count, and shows no cards rather than stale ones.
+
+The pairing is the lesson: a defect that silently substitutes a plausible answer
+costs far more than one that fails loudly. The first defect is now impossible to
+send; the second means that if it ever happens again, it says so.
+
+**AC-027** walks the reported sequence — Platform, pick, switch to Capability,
+pick, back to Platform — and asserts each rail answers with its own count and no
+error, which the old code could not have passed.
+
+### Also in this release
+
+- The front door is served `Cache-Control: no-cache` instead of `max-age=300`.
+  That address served the application shell before v1.6.0, so a browser that
+  visited earlier can be holding it; a front door that shows the last release is
+  a front door that lies about which release is running.
+- Sign-out uses `location.replace` rather than `assign`, so the workspace is not
+  left one Back press behind the welcome page. The shell's `no-store` and the
+  `pageshow` reload already stop an older entry rendering it; this removes the
+  invitation as well.
+
+### Still unexplained: where sign-out lands
+
+`curl` on the deployment settles what IAP does with its own path:
+
+```
+GET /_gcp_iap/clear_login_cookie
+→ 302 https://estimator-dev.136-68-146-177.nip.io/?__gcp_iap_oauth_prompt=1
+```
+
+IAP owns the path and redirects to the site root, and the root is routed to the
+backend IAP is not attached to, so that redirect should land on the welcome page.
+It reportedly does not. The two changes above remove the likeliest causes — a
+cached shell at `/`, and history left pointing into the workspace — but neither
+is confirmed to be the cause, and this entry does not claim they are. What is
+still needed is the address the browser settles on after a real sign-out.
+
+**Gate:** `make db-gate` passes on a fresh database; 186 contract tests; 29
+acceptance tests on a fresh seed. No database, schema, migration or seed file
+changed.
+
+---
+
+## New estimate opens a workspace, and nothing is stored until Save (2026-08-28, v1.7.0)
+
+The product owner, plainly: *"the create new estimate should be clickable. What
+would be the essence of creating the app if users cannot create estimates? …
+Users should be able to click create estimates, create their estimates and save
+that is when the estimates get stored."*
+
+### What went wrong, and it was mine
+
+v1.6.1 stopped the home screen writing estimates nobody had built by **disabling
+the button until a name was typed**. That is not what was asked for. Nobody asked
+for a name gate; it fixed a symptom by removing the feature, and on the
+deployment it read as "it is impossible to create new estimates". The gate is
+gone. Both buttons are live with nothing typed, and AC-025 asserts that first,
+because it is the regression that made the application unusable.
+
+### The rule, implemented where it belongs
+
+`/estimates/new` is a workspace with nothing behind it — no estimate row, no
+revision, nothing on anyone's list. You build in it and press Save, and that is
+the moment it is stored. The estimate and revision are synthesised locally, so
+the catalogue, the lines panel, the working set and the summary read the same
+shapes they always did and do not have to know.
+
+Everything that talks to the server about a revision goes through one function,
+`materialise()`, which creates the estimate the first time it is needed and is a
+no-op afterwards. Callers ask without knowing which kind of workspace they are
+in:
+
+| Control | Behaviour on an unsaved workspace |
+|---|---|
+| **Save** | materialises, writes the lines, and the address stops saying `new` |
+| **Import SDW** | materialises first — choosing a worksheet is a commitment, and the file has to land in a revision that exists |
+| **Proceed / Calculate** | saves first (as it always did), then calculates against the revision the save returned, not the synthetic one |
+| **Export** | disabled until saved: it reads what is stored |
+| **Add to library** | disabled until saved: a proposal records the estimate it came from |
+| **← My estimates** | writes nothing and leaves nothing behind |
+
+A name is asked for at `materialise()` and nowhere else — the moment a row is
+actually written, not the moment someone wanted to start. Pressing Save with no
+name says so and focuses the field; it does not take the button away.
+
+### Earlier releases this supersedes
+
+- **v1.6.1's name gate** — removed entirely. It was an invented requirement.
+- **v1.6.2's reclaim-on-leave** — kept, and now the narrower case it always
+  should have been: an unsaved workspace has nothing to reclaim, so it only fires
+  on an estimate that was saved and then left empty.
+- **v1.6.2's list rule** — kept unchanged. It is now belt to the braces rather
+  than the only defence: the interface no longer makes empty rows at all, but the
+  rule still holds for a row that arrives another way, which AC-026 asserts by
+  creating one through the API.
+
+**Gate:** `make db-gate` passes on a fresh database; 186 contract tests; 30
+acceptance tests on a fresh seed (AC-025 rewritten, AC-025b added, AC-006 setup
+and AC-014 updated for the unsaved workspace). No database, schema, migration or
+seed file changed.
+
+### Still open: sign-out, and the account chooser that never appears
+
+Both reported again, and they are one fault, not two. Signing out shows a Google
+page rather than the welcome page; signing in goes straight into the application
+without Google asking which address to use. Both are what a **proxy session that
+was never cleared** looks like: nothing to re-authenticate means no chooser, and
+a live session means the redirect after clearing lands somewhere else.
+
+`/_gcp_iap/clear_login_cookie` answers `302 → /?__gcp_iap_oauth_prompt=1`, and
+`/` is routed to the backend IAP is not attached to, so that redirect should land
+on the welcome page. It does not. The one test not yet run is whether the URL
+map's exact `/` rule still matches when that query string is present — if it does
+not, the request reaches IAP and IAP shows exactly the Google page being
+described. That is one `curl` and it has been asked for; nothing is being changed
+on a guess until it comes back.
+
+---
+
+## This application signs people in (2026-08-28, v1.8.0)
+
+The product owner named the pattern they wanted: Deal Desk, which is on a
+`*.run.app` URL and therefore cannot be behind the Identity-Aware Proxy — it
+signs people in itself. Approved on 2026-08-28 as a deliberate change to
+TRD-SEC-001, with admission set to any verified `@zennify.com` account.
+PLAN.md §12 carries the decision, the reasoning and the cost.
+
+### Why four releases could not fix this
+
+Every version since v1.4.1 worked around the same fact rather than changing it:
+**the proxy owns the session**. Sign-out landing, the address chooser, and
+"end the app session only" are all decisions that belong to whoever owns the
+session, and it was never us. That is not four unlucky bugs; it is one
+architectural constraint reported four times.
+
+### The round trip, and what is checked at each step
+
+- `/auth/login` seals a fresh `state` and `nonce` with the return path into a
+  signed 10-minute cookie, then sends the browser to Google with
+  **`prompt=select_account`** — the chooser that never appeared — and
+  `hd=zennify.com` as a hint, not as the enforcement.
+- `/auth/callback` requires the returned `state` to equal the sealed one (CSRF),
+  exchanges the code over the back channel, **verifies** the `id_token` against
+  Google's keys rather than decoding it, requires the verified `nonce` to match
+  the sign-in that asked for it (replay), and requires `email_verified` **and**
+  an `@zennify.com` address before issuing anything.
+- `/auth/logout` deletes the session cookie and lands on `/welcome`, asking
+  Google nothing. The person stays signed in to Google elsewhere, which is what
+  "end the app session only" means.
+
+### The session, and what it costs
+
+An HMAC-signed cookie carrying an address and an expiry. The expiry is inside
+the signature, not only in the cookie's Max-Age, so a browser that ignores the
+Max-Age still cannot hold a session for ever. No roles in it: roles are read
+from the database on every request, so a role revoked at 10:00 is gone at 10:00.
+The cost, written in the module rather than discovered later: a signed cookie
+cannot be revoked one at a time — rotating `ESTIMATOR_SESSION_SECRET` ends every
+session at once.
+
+### Not trusted
+
+The `Host` header (the redirect origin is configuration; a header a caller
+supplies must not choose where the round trip lands), an `id_token`'s contents
+without verification, an unverified address, a `next` that is not a path on this
+site, and the `X-Goog-*` headers the proxy used to send — nothing strips those
+now, and oauth mode ignores them. Each has a test.
+
+### Infrastructure
+
+IAP comes off the backend service, and with it the v1.6.0 split into a protected
+default and an unprotected front door — that existed only to have an address the
+proxy was not on. `allUsers` keeps `run.invoker`: in this design that is not a
+concession but the shape of it, with the load balancer as a router, the
+application as the gate, and `ingress` still `INTERNAL_LOAD_BALANCER`. Two
+Secret Manager entries are added — the OAuth client secret and a generated
+session key. **Rollback is one variable**: `auth_mode = "iap"` puts the proxy
+back and the application follows, because it reads the same value.
+
+**This apply destroys resources**, which no apply in this project has done
+before: `estimator-public`, `estimator-public-neg`, and the IAP members list.
+That is expected and is called out here so a plan showing destroys is not a
+surprise.
+
+### The one step Terraform cannot take
+
+The OAuth client's **Authorised redirect URI** must include
+`https://<domain>/auth/callback`, set in the Google Cloud console. It is a
+property of a manually created client. Without it Google refuses with
+`redirect_uri_mismatch` before this application is reached at all.
+
+**Gate:** `make db-gate` passes on a fresh database; **207 contract tests**
+(21 new, covering CSRF, nonce replay, domain and verification refusals, open
+redirect, forged, tampered and expired sessions, header spoofing, and that
+signing out actually ends the session); 30 acceptance tests on a fresh seed. No
+database, schema, migration or seed file changed.
+
+---
+
+## The estimating factor becomes a mode, and the prototype stops being a witness (2026-08-28, v1.9.0)
+
+Two product-owner directives drove this release. First: the estimating factor
+was being flattened. The source has 184 items marked `Fixed Estimate`, 190
+whose factor names a unit (`Environments`, `Record Types`, `# of Reports`…),
+and 13 legitimately blank — but the custom-line form offered one hours box and
+no way to say *per what*. Second, and standing from now on: **the prototype is
+a front-end appearance reference only**. It is never a data source and never
+the rationale for a backend decision, and anything that was derived from it
+must be re-verified against the GSIM and capability-catalogue structures
+themselves.
+
+### Decision 2 — every factor classified, from the source texts
+
+`gsim.estimating_factor_config` existed for exactly this and held nothing.
+Migration `0008` adds `gsim.sync_estimating_factor_config()`: every governed
+factor text is classified `FIXED` (the one text `Fixed Estimate`) or
+`PER_UNIT` with the text itself as the unit label — 149 rows, 1 + 148,
+inserted idempotently and re-run after every seed by the Makefile (the seed
+logic itself is untouched). Nothing here re-reads the prototype: the
+classification is a `CASE` on the source text.
+
+### Decision 1 (option A) — publication grows the vocabulary
+
+Publishing a candidate whose factor was not among the 149 source texts crashed
+with a raw foreign-key error (`scope_item_estimating_factor_fkey`, reproduced
+live with `# of QA Widgets`). `govern.publish_candidate` now seeds the factor
+into `gsim.estimating_factor` and classifies it in the config before creating
+the item — a new unit becomes part of the governed vocabulary by being
+published, which is the approval the governance layer already provides.
+
+**The lesson this migration nearly shipped:** the first draft replaced
+`publish_candidate` with the schema-of-record body plus the factor step —
+silently erasing migration `0004`'s designation handling, proposer bindings
+and new-group bridge. AC-014 caught it (a published item with no narrowing
+rows). The function in `0008` is now `0004`'s body verbatim plus the one
+insertion, and the file's header records the rule: a migration that replaces
+a function starts from the **latest migrated body**, never from `schema.sql`.
+
+### The prototype's fingerprints, removed from the mapping layer
+
+Every rationale and evidence text in `mapping.*` cited the prototype
+(`Prototype DATA.xwalk`, `witnessed by SI-…`, `Prototype svc=1…`). The bridges
+themselves were seeded from it, so `0008` adds
+`mapping.v_platform_bridge_verification`, which verifies each platform bridge
+against the catalogue alone: **30 of 61** are name-grounded (the L3's name and
+the Platform's name contain one another), **17** are structure-grounded (Group
+bridges under the same L3 witness the pairing), **14 cannot be verified from
+the catalogue at all**. Zero name-matching L3s are unbridged, so nothing is
+missing — but nothing unverifiable stays silently approved:
+`mapping.ground_provenance()` rewrites all 61 platform rationales, 191 group
+evidence texts, 637 narrowing rationales and 27 service-activity
+classifications from catalogue facts, and demotes any APPROVED platform bridge
+that is unverified and witness-less back to IN_REVIEW for a human decision.
+On a fresh seed nothing is approved yet, so the demotion count is 0; **on the
+deployed database the 14 unverifiable approved bridges will demote and appear
+in the review queue** — filters and traces are unaffected, because both rails
+still have their approved, witnessed bridges. Guards keep the rewrite honest:
+only the seeded or self-written patterns are touched; a rationale typed by a
+reviewer, or carried forward by SYNC, is never rewritten. The function is
+idempotent and runs after every seed.
+
+### The interface catches up with the database
+
+The custom-line form is rebuilt on the prototype's shape — its legitimate use,
+appearance: a Fixed Estimate / Per unit toggle, a unit field with the known
+units suggested, quantity, hours per unit, and a live `= N h` total. A
+per-unit line stores the unit text as its factor and shows
+`QUANTITY · RECORD TYPES` (or whatever the unit is) on the line; resolution
+was never wrong — `estimate.line_resolved_hours` already multiplied — the form
+just never let anyone say the unit. Roles and units now come from a new
+`GET /reference/vocabulary` endpoint reading `gsim.role` and the factor
+config; the hand-typed role list in two components — which offered a role the
+database does not have and omitted one it does — is gone.
+
+### Accuracy defects from the QA sweep, fixed
+
+- A worksheet row with a blank factor imported as blank, not as an invented
+  default (the 13 source blanks stay NULL; the prototype had filled them —
+  our database is now more faithful than the reference).
+- `scope_item_estimating_factor_fkey` and the role FKs translate to
+  `UNKNOWN_ESTIMATING_FACTOR` / `UNKNOWN_ROLE` 422s naming the value; the
+  generic foreign-key fallback no longer claims "cannot be removed" on an
+  insert (it said so regardless of direction).
+
+**Gate:** `make db-gate` passes on a fresh database; **216 contract tests**
+(9 new: the 1 + 148 classification, the vocabulary endpoint, publication
+growing the vocabulary, zero prototype-citing rows in all four mapping
+tables, the 30/17/14 grounding split, demotion and idempotency of
+`ground_provenance()`, and a per-unit custom line resolving 8 × 3 = 24);
+**31 acceptance tests** (AC-028 new: the factor is a mode, not a label —
+per-unit toggle, live total, unit-labelled quantity, calculated hours).
+No DDL in `schema.sql` changed; the seed loader's logic is untouched.
+
+### Reading the result on a deployed database
+
+`migrate.py` applies each file through psycopg2 and never echoes result rows, so
+the two functions at the end of 0008 run silently: the deploy log says the
+migration applied and nothing more. `infra/scripts/groundcheck.sh <project>`
+reads the effect instead of the intention — the factor classification, the
+grounding split, the bridge statuses, that no unverifiable bridge is still
+APPROVED, that nothing in the mapping layer still cites the prototype, and that
+the three rails still return what they returned before. Read-only, in the same
+one-off-job shape as `railcheck.sh` and `dbcheck.sh`.
+
+---
+
+## The cart panel learns its own height (2026-08-28, v1.9.1)
+
+Deployed v1.9.0 showed the factor toggle and then cut the form off below it:
+no way to reach Add to estimate on a short window. The mechanism, not the
+symptom: the estimate-lines panel is sticky with `overflow: hidden` and had no
+height cap, and a sticky panel taller than its viewport slot can never scroll
+its own bottom into view — the fixed scope bar then sits on top of whatever
+falls below. The line list had privately worked around this with its own
+`max-height`; the custom form, newly taller, had no such escape.
+
+The panel is now capped to its narrowest home — the space between its natural
+position at page top (~151px) and the scope bar (~53px) — as a flex column, and
+the two regions inside (the custom form, the line list) scroll themselves
+within it. Verified by measurement in a real browser at a 660px-tall viewport:
+panel bottom 599, scope bar top 607, Add to estimate reachable by scrolling the
+form. CSS only; **31 acceptance tests** pass on a fresh seed; no backend,
+database or test file changed.
+
+---
+
+## Add to library was never an act upon an estimate (2026-08-28, v1.9.2)
+
+Reported: "+ Add to library" should work for Administrators. It did not — it
+sat disabled on a new workspace behind a rule I had written into the interface
+and nowhere else. `POST /api/candidates` inserts
+`govern.scope_item_candidate` with **`origin_line_id NULL`**: proposing a
+reusable item to the shared library records no line, no revision, no estimate.
+The tooltip claiming "a proposal records where it came from" described the
+other route (a custom line promoted from inside an estimate), not this one, and
+the control it disabled was the only way an Administrator reaches the form.
+
+The gate is gone. What genuinely needs an estimate is the optional "Also add it
+to this estimate" — one checkbox — and that now brings the estimate into
+existence through the same `saveAll()` every other server-bound action uses, so
+the staged lines are carried in with it rather than stranded beside it. The
+estimate is created **before** the candidate is posted, because a proposal
+already written could not be taken back if the creation then failed for want of
+a name.
+
+**Gate:** 216 contract tests; **32 acceptance tests** — AC-014 now asserts the
+form opens from an unsaved workspace with no estimate ever written, and AC-029
+(new) covers the other half: a line staged, the proposal made with the
+checkbox ticked, and the estimate that results holding both lines. Interface
+only; no backend, database or migration changed.
+
+## The workspace owner (2026-08-28, v1.10.0)
+
+Asked for: an account no Administrator can demote, and a way to remove an
+address registered by mistake. Both are now in place, and the first one is
+deliberately **not** in the database.
+
+### Why configuration and not a column
+
+Every Administrator can reach `auth.app_user` and `auth.user_role` through this
+application — that is what the access screen is. An `is_owner` column would
+therefore be exactly as removable as the powers it was meant to protect: the
+first Administrator to think of it could clear the flag and then the role. So
+the owner is named by **`ESTIMATOR_OWNER_EMAIL`**, a Terraform variable
+(`owner_email`) that reaches the container as an environment variable. Changing
+who the owner is takes an apply, which is a different set of hands from signing
+in.
+
+### Restored, not merely defended
+
+`identity.current_user` re-establishes the owner's standing on **every
+request**: if the ADMIN grant is missing it is re-inserted (`granted_by =
+'configuration'`), and if the account was deactivated it is reactivated, each
+written to the audit ledger as `OWNER_ADMIN_RESTORED` / `OWNER_REACTIVATED`.
+The endpoint guards refuse those acts outright (`OWNER_PROTECTED`, 409), but the
+protection does not depend on having caught every route — a change made
+directly in the database is undone at the owner's next request, and there is a
+test that does exactly that.
+
+### Deleting an account
+
+The owner's alone (`OWNER_ONLY`, 403 for anyone else), and refused for an
+account with work behind it (`ACCOUNT_HAS_WORK`, 409, naming what it holds).
+`estimate.estimate.owner_user_id` and `govern.scope_item_candidate.created_by`
+are plain text with no foreign key, so the database would happily let the row
+go and leave that work naming an address the workspace can no longer explain —
+deactivation is what that case is for. An address registered by mistake owns
+nothing, which is precisely the case this opens. The audit ledger keeps the
+deleted address either way: it records what happened, not who currently exists.
+
+### Setting it
+
+`owner_email = "someone@zennify.com"` in the environment's own
+`terraform.tfvars` — the gitignored file the OAuth client secret already lives
+in. Empty means no owner, and the access screen behaves as it did before, which
+is what every environment does until the value is set.
+
+**Gate:** **226 contract tests** (10 new: the owner is an Administrator without
+anyone granting it, both refusals, recovery from a change made directly in the
+database, the access list's flag, owner-only deletion, deletion of a mistaken
+address, the refusal for an account holding an estimate, and no owner
+configured changing nothing); **33 acceptance tests** (AC-030 new). No DDL, no
+migration, no seed change.
+
 ## QA audit — the complexity tiers say Low, Medium and High, and a total says when it is out of date (2026-09-07)
 
 A full pass over the application against the schema of record, the discovery
@@ -1068,9 +2264,114 @@ Not changed: the UI brief (F-32, recorded in the previous entry), the
 bulk-approval script (F-30), the catalogue source files (§6 — a steward's
 correction through the next release).
 
+---
+
+## Reconciliation — Stage F re-applied on the deployed line (2026-09-07, v1.11.0)
+
+Two lines of work had diverged from the same commit (`974e2d5`, the v1.3.0
+redeploy fix) without either knowing of the other. One — v1.3.2 through
+v1.10.0, on the branch behind pull request #3 — is what the Development
+environment has been running (`v1.10.0-ca48f4b` at the time of writing): the
+sign-in change, the estimating factor as a mode, the catalogue-grounded
+provenance, the workspace owner, migrations 0007 and 0008. The other — the QA
+audit and Stage F, pull request #4 — was merged to `main` first, so `main`
+described an application that was no longer the deployed one, and deploying it
+would have been a regression: the interface would have lost seven releases, the
+Terraform apply would have put IAP back on a service that v1.8.0 took it off,
+and the gate job would have applied a second migration numbered 0007 over the
+first.
+
+The deployment was stopped before any of that happened. This entry is the
+reconciliation: the deployed line merged whole, and Stage F re-expressed on top
+of it. Nothing of the deployed line is lost, and every Stage F finding is still
+closed — some of them by the deployed line's own, earlier answer to the same
+defect.
+
+### What the two lines had each fixed
+
+The largest overlap was the same defect fixed twice. Stage F's audit found the
+fifteen delivery activities inheriting their whole Group (F-01); so had the
+product owner on 2026-08-27, and migration 0007 on the deployed line answers it
+in the data — the seed's `NO_CAPABILITY_LINK` rows on the prototype's `svc=1`
+evidence become `SERVICE_ACTIVITY`, which the views already honoured. Stage F's
+answer was in the views: an approved classification of **either** kind governs.
+Both are kept. The data correction stands as 0007; the view rule is now
+**migration 0009** (`0009_classification_governs_inheritance.sql`, S13 and S14),
+reduced to what 0007 does not cover: a `NO_CAPABILITY_LINK` a reviewer records
+tomorrow is honoured exactly as the seed's rows are. On the seeded data the two
+lines had already converged on the same figures — 360 items with capability,
+1,432 item × offering pairs, 1.60 sub-capabilities per item — and
+`check_validation.py` asserts them once, with both explanations.
+
+Elsewhere the deployed line's later decision supersedes Stage F's, and Stage F's
+change is withdrawn rather than merged:
+
+- **No sign-off step** (v1.3.2): Submit, Approve and Reject were removed as a
+  step nobody performed. Stage F's Approve / Reject buttons on the full estimate
+  (F-07, F-31) are therefore gone with them; the "All estimates" view on Home
+  stays, for an Administrator, because the API has always allowed it.
+- **Roles from the vocabulary endpoint** (v1.9.0): `/api/reference/vocabulary`
+  carries the roles and the known units. Stage F's `/api/reference/roles` (F-05)
+  is dropped in its favour; the `UNKNOWN_ROLE` refusal on a custom line stays.
+- **Import commits on arrival** (v1.3.2): there is no preview to confirm. Stage
+  F's preview-staleness check goes; its reading of the Level column as a word
+  (Low / Medium / High) or a number stays, in the parse and in the commit, where
+  the deployed line re-read the stored level as a bare float.
+- **The catalogue's Add follows the draft** (v1.7.0): the button reads the
+  panel as it stands, unsaved additions included, and disables once an item is
+  in. Stage F's "Added · add again" gives way to that.
+- **DELIVERY_SERVICE** is the linkage status the card shows for a service
+  activity (v1.4.0), where Stage F had shown the classification word.
+
+Stage F's own changes carried across intact: the complexity tiers named Low /
+Medium / High everywhere, the stale-total detection by input hash on the
+workspace, the results, the list and the export, the review screens as filterable
+browsers with "confirmed by a person" beside "approved in bulk", the pair-resolved
+evidence flag, the whole-group narrowing label, one page control at fifty on
+every list, the reference-link presentation, idempotent archive, deal
+assumptions not pre-filled, sign-in reading before it writes, the impact report
+as sections, and the QA report itself.
+
+### Two things the merged suites found
+
+- **A freshly loaded database has no planner statistics.** The catalogue's
+  sub-capability filter took **28 s** against a database the seed had just
+  loaded and **0.15 s** once `ANALYZE` had run — the same cause as the 80-second
+  validation query Stage F found (F-12), on a different reader. The Makefile's
+  `validate` target already analysed; the `seed` target now does too, and so
+  does the `estimator-db-gate` job after its seed step, on either branch, so
+  the first person to open the catalogue on a fresh environment is not the one
+  who pays for the statistics.
+- **The catalogue kept the previous rail's answer on screen while the next
+  loaded.** The loader keeps its last result until the new one arrives, so a
+  freshly picked Offering briefly showed the last rail's cards and pager as if
+  they were its own, and paging through them ran past the end of a list that had
+  not come yet ("page 8 of 3"). The browser now shows only the answer to the
+  question being asked, and clamps an offset that outlives its list.
+
+Also from the merged acceptance suite: a line shows its own arithmetic (base ×
+units) until a run exists, and its live figure after one — Stage F had shown
+the live figure from the start, which hid what the quantity counts.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database — migrations 0001–0009, roles, seed (with `ANALYZE`), `validation.sql`, grant probes | PASSED — every check `t`, four rejections fired, metrics match the facts register |
+| `0001_schema.sql` byte-identical to `handoff/database/schema.sql` | MATCH |
+| Contract tests | 249 passed (226 on the deployed line, 14 from Stage F, one added: a reviewer's `NO_CAPABILITY_LINK` governs like a service activity) |
+| Frontend build (type-checked) | built |
+| Acceptance suite (Playwright, fresh seed) | 33 passed — the fixture asserts 1.60, 360 + 27 = 387 and that no classified item reaches the capability rail; AC-010 reads the carried-forward bridge under the Approved status filter |
+| `docs/openapi.json` regenerated | 75 paths |
+
+Pull request #3 is carried by this branch in full — its 26 commits are merged,
+not cherry-picked — and is closed with a note saying so.
+
+---
+
 ## Readiness statement (version 1)
 
-Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 191-test contract suite, the 22-test acceptance suite and the 22 measured interaction budgets:
+Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:
 
 - **The GSIM contains only the 387 supplied Scope Items with their 13 supplied fields.** The seed is generated from the checksum-verified workbook by the reference loader; the composite key and identifiers are the workbook's; the 13/188/109/239 blanks are preserved as NULL and reported, never filled.
 - **No field value, capability relationship or offering relationship has been invented.** Reference data is the four checksum-verified Pillar files; every bridge, item link and classification seeded from the prototype's evidence is PROPOSED, and only human decisions through the review screens approve anything; offering membership derives solely from the catalogue's Offering-to-L2 mapping, with deviations only as reviewed exceptions carrying a rationale.

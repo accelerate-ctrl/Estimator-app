@@ -19,6 +19,7 @@ from .db import create_pool
 from .errors import translate_db_error
 from .modules import (
     admin,
+    auth,
     audit_log,
     calculation,
     candidates,
@@ -55,6 +56,11 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
+    # Sign-in is not under /api: it is a browser round trip, not an interface
+    # call, and the welcome page links straight to it. Registered before the SPA
+    # routes below so /auth/* is never swallowed by the catch-all.
+    app.include_router(auth.router)
+
     for module in (me, reference, scope_items, capabilities, offerings, data_quality,
                    estimates, calculation, imports, exports, candidates,
                    mapping_review, offering_review, sync, audit_log, admin, pattern_changes,
@@ -71,21 +77,75 @@ def create_app() -> FastAPI:
             logging.getLogger("estimator.db").exception("unhandled database error on %s", request.url.path)
         return JSONResponse(status_code=translated.status_code, content={"detail": translated.detail})
 
-    # the interface is served by the same service (TRD-ARC-005); the SPA
-    # fallback never shadows /api, which is matched first
+    # The interface is served by the same service (TRD-ARC-005), but not from
+    # the same address any more, and the split is the whole point.
+    #
+    # THE FRONT DOOR AND THE WORKSPACE ARE DIFFERENT ADDRESSES. The Identity-
+    # Aware Proxy is attached per backend service, and a backend service is
+    # chosen by path. So a person can only ever see a page before signing in if
+    # that page has a path of its own. Root is that path: it serves the welcome
+    # page, and the load balancer routes it to a backend with the proxy off
+    # (infra/modules/estimator/main.tf). Everything else — the shell at /app,
+    # the bundle at /assets, the whole API — stays on the protected default, so
+    # forgetting to list a path here fails closed rather than open.
+    #
+    # This service does not authenticate; it only lays out the paths. Locally
+    # there is no proxy at all and the same layout holds, which is what makes
+    # the sequence testable without one.
     if FRONTEND_DIST.exists():
         app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
 
-        @app.get("/{path:path}", include_in_schema=False)
+        WELCOME = FRONTEND_DIST / "welcome.html"
+
+        def _welcome() -> FileResponse:
+            # REVALIDATED, NEVER SERVED STALE. This address used to serve the
+            # application shell, so a browser that visited before the split can
+            # be holding that in its cache — and a front door showing the last
+            # release is a front door that lies about which release is running.
+            # no-cache still allows the ETag round trip, so the page is cheap;
+            # it just may never be answered from cache without asking.
+            return FileResponse(WELCOME, headers={"Cache-Control": "no-cache"})
+
+        def _shell() -> FileResponse:
+            # THE BACK ARROW AFTER SIGN-OUT. no-store keeps the shell out of the
+            # back/forward cache, so pressing Back once the proxy's cookie is
+            # gone re-requests it over the network and meets the proxy again
+            # instead of being restored from memory with the workspace on it.
+            # main.tsx carries the same guard for the browsers that keep a
+            # no-store document anyway.
+            return FileResponse(
+                FRONTEND_DIST / "index.html",
+                headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"},
+            )
+
+        @app.get("/", include_in_schema=False)
+        async def root():
+            return _welcome() if WELCOME.is_file() else _shell()
+
+        @app.get("/welcome", include_in_schema=False)
+        async def welcome():
+            return _welcome() if WELCOME.is_file() else _shell()
+
+        @app.get("/app", include_in_schema=False)
+        async def spa_root():
+            return _shell()
+
+        @app.get("/app/{path:path}", include_in_schema=False)
         async def spa(path: str):
+            return _shell()
+
+        @app.get("/{path:path}", include_in_schema=False)
+        async def rest(path: str):
             if path.startswith("api/"):
                 return JSONResponse(status_code=404, content={"detail": {"code": "NOT_FOUND", "rule": "No such API path."}})
             candidate = (FRONTEND_DIST / path).resolve()
             # only files inside the built bundle are served; anything else
-            # (including dot-segment traversal) falls back to the SPA shell
+            # (including dot-segment traversal) is not a file this service has,
+            # and the answer is the front door rather than the workspace shell —
+            # an unknown address must not imply an authenticated one
             if path and candidate.is_file() and candidate.is_relative_to(FRONTEND_DIST.resolve()):
                 return FileResponse(candidate)
-            return FileResponse(FRONTEND_DIST / "index.html")
+            return _welcome() if WELCOME.is_file() else _shell()
 
     return app
 

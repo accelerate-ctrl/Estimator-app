@@ -59,8 +59,13 @@ def approved(conn):
 
 @pytest.fixture
 def writer(conn):
-    """The tester holds the Estimator role (create and edit estimates)."""
-    grant(conn, "tester@zennify.com", "ESTIMATOR")
+    """A signed-in Zennify account, holding no role at all.
+
+    Building estimates is what the application is for, so it is what signing in
+    buys: the fixture grants nothing, and every estimate endpoint must still
+    work. ADMIN is the one role that adds anything, and it adds the admin
+    console."""
+    grant(conn, "tester@zennify.com")
     return TESTER
 
 
@@ -78,12 +83,6 @@ def steward_only(conn):
     """A GSIM Steward who is not an Administrator — which today opens nothing."""
     grant(conn, "steward.only@zennify.com", "GSIM_STEWARD")
     return {"X-Dev-User": "steward.only@zennify.com"}
-
-
-@pytest.fixture
-def approver(conn):
-    grant(conn, "approver@zennify.com", "ESTIMATE_APPROVER")
-    return {"X-Dev-User": "approver@zennify.com"}
 
 
 def make_estimate(client, name="Test estimate", client_name="Test client"):

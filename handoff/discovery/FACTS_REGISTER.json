@@ -83,7 +83,7 @@
   "average_sub_capabilities_per_item_when_narrowed": 1.6,
   "item_offering_pairs_when_narrowed": 1196,
   "classification_overrides_bridge": 15,
-  "revised": "2026-09-07: migration 0007 makes an approved NO_CAPABILITY_LINK exclude the item from the derived views as SERVICE_ACTIVITY already did; the 15 prototype delivery activities inside bridged Groups (5 Agentforce, 6 Marketing Cloud, 2 Marketing Cloud Next, 1 MuleSoft, 1 Salesforce Personalization) no longer inherit their Group. Before: 375 items with capability, 1518 pairs, average 1.75 narrowed, widest item 9 sub-capabilities. After: 360, 1432, 1.60, widest 3."
+  "revised": "2026-09-07: migration 0007 reclassifies the seeded svc=1 rows as SERVICE_ACTIVITY and migration 0009 makes an approved classification of either kind exclude the item from the derived views; the 15 prototype delivery activities inside bridged Groups (5 Agentforce, 6 Marketing Cloud, 2 Marketing Cloud Next, 1 MuleSoft, 1 Salesforce Personalization) no longer inherit their Group. Before: 375 items with capability, 1518 pairs, average 1.75 narrowed, widest item 9 sub-capabilities. After: 360, 1432, 1.60, widest 3."
  },
  "decisions_applied": {
   "platform_is_L3_level": true,

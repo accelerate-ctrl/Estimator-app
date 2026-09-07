@@ -31,7 +31,8 @@ SEARCH_CLAUSE = """
 # absence, or the review state of the Group's bridge rows. The _SET variant
 # reads the set-based list query's aliases instead of the trace view's columns.
 LINKAGE_STATUS_SET = """
-  CASE WHEN kc.classification IN ('NO_CAPABILITY_LINK', 'SERVICE_ACTIVITY') THEN kc.classification
+  CASE WHEN kc.classification = 'SERVICE_ACTIVITY' THEN 'DELIVERY_SERVICE'
+       WHEN kc.classification = 'NO_CAPABILITY_LINK' THEN 'NO_CAPABILITY_LINK'
        WHEN cap.sub_cap_ids IS NOT NULL THEN 'APPROVED'
        WHEN EXISTS (SELECT 1 FROM mapping.group_l4_link g
                      WHERE g.platform_name = t.platform_name AND g.group_name = t.group_name
@@ -46,6 +47,11 @@ RAIL_SQL = {
     "platform": "SELECT si_id FROM mapping.filter_by_platform(%(platform)s, %(group)s)",
     "capability": "SELECT si_id FROM mapping.filter_by_capability(%(rel)s, %(l1)s, %(l2)s)",
     "offering": "SELECT si_id FROM mapping.filter_by_offering(%(rel)s, %(offering)s)",
+    # The fourth thing you can ask the catalogue for. A delivery or service
+    # activity is not a capability and is not obliged to become one, so it sits
+    # beside the capability rail rather than inside it, and it is named rather
+    # than left to be discovered as an absence (product owner, v1.4.0).
+    "delivery_service": "SELECT si_id FROM mapping.filter_delivery_service()",
 }
 
 
@@ -56,6 +62,7 @@ def list_scope_items(
     l1: str | None = None,
     l2: str | None = None,
     offering: str | None = None,
+    delivery_service: bool = False,
     q: str | None = None,
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
@@ -66,11 +73,12 @@ def list_scope_items(
         ("platform", platform or group),
         ("capability", l1 or l2),
         ("offering", offering),
+        ("delivery_service", delivery_service),
     ) if used]
     if len(rails) > 1:
         raise HTTPException(
             status_code=422,
-            detail={"code": "ONE_RAIL_AT_A_TIME", "rule": "Filter by one rail: Platform, Capability or Offering."},
+            detail={"code": "ONE_RAIL_AT_A_TIME", "rule": "Filter by one rail: Platform, Capability, Offering or Delivery & Service."},
         )
     rail = rails[0] if rails else "all"
 

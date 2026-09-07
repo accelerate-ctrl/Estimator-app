@@ -77,7 +77,7 @@ export default function PatternChanges() {
 
   return (
     <div className="patterns">
-      <Breadcrumbs trail={[{ label: "Administration", to: "/admin" }, { label: "Pattern changes" }]} />
+      <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Pattern changes" }]} />
       <h1>Pattern changes</h1>
       <p className="lede">
         What the collective store has noticed about the library. The nightly job compares each Scope Item's recent

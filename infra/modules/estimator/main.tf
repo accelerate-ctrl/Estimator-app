@@ -354,8 +354,101 @@ resource "google_cloud_run_v2_service" "api" {
           }
         }
       }
+
+      # ---- signing in, which this application now does itself (PLAN.md §12) ----
+      env {
+        name  = "ESTIMATOR_AUTH_MODE"
+        value = var.auth_mode
+      }
+      # The origin Google redirects back to. From configuration, never from the
+      # Host header: the redirect_uri is part of what Google checks, and a header
+      # a caller supplies must not be able to choose where the round trip lands.
+      env {
+        name  = "ESTIMATOR_PUBLIC_URL"
+        value = "https://${var.domain}"
+      }
+      env {
+        # the workspace owner, named where no one who signs in can change it
+        name  = "ESTIMATOR_OWNER_EMAIL"
+        value = var.owner_email
+      }
+      env {
+        name  = "ESTIMATOR_OAUTH_CLIENT_ID"
+        value = var.iap_client_id == null ? "" : trimspace(var.iap_client_id)
+      }
+      env {
+        name = "ESTIMATOR_OAUTH_CLIENT_SECRET"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.oauth_client_secret.secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "ESTIMATOR_SESSION_SECRET"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.session_secret.secret_id
+            version = "latest"
+          }
+        }
+      }
     }
   }
+}
+
+# The OAuth client's secret, which the token exchange needs and which must never
+# be a Terraform output, a container argument or a file in the repository. It is
+# supplied as a variable from the environment's own gitignored terraform.tfvars
+# and lands only here.
+resource "google_secret_manager_secret" "oauth_client_secret" {
+  project   = var.project_id
+  secret_id = "estimator-oauth-client-secret"
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret_version" "oauth_client_secret" {
+  secret      = google_secret_manager_secret.oauth_client_secret.id
+  secret_data = var.iap_client_secret == null ? "unset" : trimspace(var.iap_client_secret)
+}
+
+# The key this deployment's session cookies are signed with. Generated here and
+# never seen by anyone: nothing needs to read it but the service. Rotating it
+# signs everybody out at once, which is the only revocation a signed cookie has
+# and is worth knowing before it is needed.
+resource "google_secret_manager_secret" "session_secret" {
+  project   = var.project_id
+  secret_id = "estimator-session-secret"
+  replication {
+    auto {}
+  }
+}
+
+resource "random_password" "session_secret" {
+  length  = 64
+  special = false
+}
+
+resource "google_secret_manager_secret_version" "session_secret" {
+  secret      = google_secret_manager_secret.session_secret.id
+  secret_data = random_password.session_secret.result
+}
+
+resource "google_secret_manager_secret_iam_member" "api_oauth_client_secret" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.oauth_client_secret.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "api_session_secret" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.session_secret.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api.email}"
 }
 
 # IAP calls Cloud Run as its own service agent, which does not exist in a
@@ -401,8 +494,24 @@ resource "google_compute_backend_service" "api" {
   backend {
     group = google_compute_region_network_endpoint_group.api.id
   }
+  # THE PROXY IS OFF IN OAUTH MODE, WHICH IS THE POINT OF OAUTH MODE.
+  #
+  # The application signs people in itself and owns the session, so a proxy in
+  # front would be a second sign-in nobody asked for — and it is precisely the
+  # proxy's ownership of the session that made signing out land on Google and
+  # signing in skip the address chooser (PLAN.md §12).
+  #
+  # Setting auth_mode = "iap" puts it back, with the same OAuth client, and the
+  # application follows: config.auth_mode reads the same value through the
+  # service's environment. That is the whole rollback.
+  # ALWAYS PRESENT, WITH `enabled` AS THE SWITCH — never a block that appears and
+  # disappears. An absent iap block does not turn IAP off: the provider reads it
+  # as "not managed here" and leaves whatever is on the backend service alone.
+  # v1.8.0's first apply learned that the hard way, producing no diff on this
+  # resource at all while the member bindings below were destroyed — IAP still
+  # in front, and nobody left who was allowed through it.
   iap {
-    enabled = true
+    enabled = var.auth_mode == "iap"
     # trimmed: a client id pasted with trailing whitespace is accepted by the
     # API and then rejected at sign-in as "Error code 11"
     oauth2_client_id     = var.iap_client_id == null ? null : trimspace(var.iap_client_id)
@@ -410,6 +519,38 @@ resource "google_compute_backend_service" "api" {
   }
 }
 
+# A backend service without IAP presents no caller identity to Cloud Run, so the
+# service must accept an anonymous invocation. In oauth mode that is not a
+# concession, it is the design: the load balancer is a router, and the
+# application is the gate. What bounds it:
+#
+#   1. ingress stays INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER, so the run.app URL
+#      and the open internet cannot reach the service — only a load balancer in
+#      this project, and there is one.
+#   2. Every route under /api depends on identity.current_user, which requires
+#      a session cookie this deployment signed and has not expired
+#      (backend/app/session.py). A request without one gets 401 whatever reached
+#      the service.
+#   3. /auth/callback will not issue a session for an address that is not a
+#      verified @zennify.com account, and will not act on a callback whose state
+#      does not match the sign-in cookie that started it.
+#
+# The unauthenticated surface is therefore the welcome page, the bundle and the
+# sign-in round trip — never data.
+resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.api.name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+# ONE BACKEND, because there is nothing left to separate.
+#
+# v1.6.0 split this into a protected default and an unprotected front door,
+# which was the only way to have an address the proxy was not sitting on. With
+# the proxy gone the application decides what needs a session, path by path, and
+# a second backend service would be two things to keep in step for no gain.
 resource "google_compute_url_map" "api" {
   project         = var.project_id
   name            = "estimator-lb"
@@ -451,8 +592,12 @@ resource "google_compute_global_forwarding_rule" "api" {
   port_range            = "443"
 }
 
+# Who the PROXY admits, and only in the mode where the proxy is in front. In
+# oauth mode admission is the application's: any verified @zennify.com account
+# signs in, and roles are granted inside the application by an Administrator
+# (the product owner's decision, PLAN.md §12).
 resource "google_iap_web_backend_service_iam_member" "estimator_users" {
-  for_each            = toset(var.iap_members)
+  for_each            = var.auth_mode == "iap" ? toset(var.iap_members) : toset([])
   project             = var.project_id
   web_backend_service = google_compute_backend_service.api.name
   role                = "roles/iap.httpsResourceAccessor"
@@ -594,6 +739,10 @@ resource "google_cloud_run_v2_job" "db_gate" {
             python seed/extract_prototype_data.py
             python seed/load_backend.py
           fi
+          # Planner statistics, whichever branch ran: a freshly loaded database
+          # has none, and the catalogue's sub-capability filter took 28 s
+          # without them against 0.15 s with them. Cheap on a populated one.
+          psql -v ON_ERROR_STOP=1 -c "ANALYZE"
           # The gate asserts the fresh-database pass list, so it applies only
           # while the database is still exactly what the seed made: no approvals
           # (stewards' decisions legitimately change the metrics) and a GSIM that
