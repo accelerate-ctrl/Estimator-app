@@ -2408,6 +2408,65 @@ change, so the figures do not move. What 0009 buys is the next
 
 ---
 
+## Fourteen prototype-only bridges, approved by a script (2026-09-07, after the v1.11.0 deploy)
+
+`groundcheck.sh` was run against Development to confirm the deploy. Its row G —
+"unverifiable bridges still APPROVED (must be 0)" — came back **14**.
+
+Getting to that answer took two rounds, because groundcheck read its logs by
+**job name** over a ten-minute window and printed three executions' tables with
+nothing to tell them apart; an old table was read as the current one. Both
+diagnostic scripts now read only their own execution, and both take the image
+the service is actually running rather than a tag written into the file
+(groundcheck's was pinned to `v1.9.1-7882c7d`, two releases stale).
+
+### What was actually wrong
+
+Not the grounding, which works. `mapping.ground_provenance()` demotes an
+APPROVED Platform bridge the catalogue cannot corroborate — but it runs only
+when migration 0008 is applied and in the `seed` target, and
+`approve_seeded_bridges.sh` approved **every** PROPOSED bridge in one
+unconditional statement. A bulk approval after the migration put the
+unverifiable ones back, and nothing demoted them again.
+
+A new `bridgecheck.sh` named them and measured what depends on them:
+
+| | |
+|---|---|
+| Approved bridges the catalogue cannot verify | 14 |
+| Group bridge rows under those L3s | 0 — structural: `UNVERIFIED` *means* no witnessing rows, which is why demoting them cannot orphan a Group |
+| **Scope Items reaching their offerings only through them** | **40** |
+
+`origin = 'PROTOTYPE'` on those rows is not itself the violation: that column
+is provenance, and erasing it would destroy the audit trail. Migration 0008
+already rewrote every rationale so no row justifies itself by the prototype
+(row H is 0). The status was wrong, not the history.
+
+### The fix, and the one thing it must not do
+
+Re-running the grounding on every deploy would have overruled a steward:
+Capability Mapping Review sets `mapping_status` and `reviewed_by` but writes no
+rationale, so a deliberate approval leaves nothing the function can see and the
+next deploy would quietly undo it. The audit ledger is the difference — the
+application writes `PLATFORM_LINK_APPROVE`, the psql script writes nothing — so
+**migration 0010** adds that as a third guard on the demotion. A deploy asserts
+a rule about seeded data; it never overrules a person.
+
+- `approve_seeded_bridges.sh` approves only bridges the catalogue verifies, and
+  refuses to run where migration 0008 is absent rather than approving blindly.
+- The `estimator-db-gate` job calls `ground_provenance()` after its seed branch,
+  beside the `ANALYZE`, so the rule holds on every deploy.
+- **The fourteen rows on Development were left alone** (product owner's
+  decision): a steward decides each one under Capability Mapping Review, where
+  it is audited. The next deploy re-asserts the rule for any still undecided.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database — migrations 0001–0010 | PASSED |
+| Contract tests | 250 passed (one added: a person's decision survives the grounding) |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

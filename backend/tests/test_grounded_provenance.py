@@ -133,6 +133,36 @@ def test_an_approved_bridge_nothing_supports_returns_to_review(conn):
     assert rows["L3-SF-DC-CORE"] == "APPROVED", "name-grounded: untouched"
 
 
+def test_a_persons_decision_survives_the_grounding(conn):
+    """Migration 0010. The gate re-runs the grounding on every deploy, so the
+    demotion has to tell a bulk seed approval from a steward's own decision. The
+    audit ledger is the difference: Capability Mapping Review writes an event,
+    the psql approval script writes none. A deploy asserts a rule about seeded
+    data; it never overrules a person."""
+    conn.execute(
+        """
+        UPDATE mapping.platform_l3_link SET mapping_status = 'APPROVED', reviewed_by = 'qa', reviewed_at = now()
+         WHERE (platform_name, l3_id) IN (('Data Cloud', 'L3-TBL-NEXT'), ('Experience Cloud', 'L3-SF-IDENTITY'))
+        """
+    )
+    # a steward looked at one of them and decided it stands, through the screen
+    conn.execute(
+        """
+        INSERT INTO audit.audit_event (actor, action, entity, entity_id)
+        VALUES ('steward@zennify.com', 'PLATFORM_LINK_APPROVE', 'mapping.platform_l3_link', 'Data Cloud/L3-TBL-NEXT')
+        """
+    )
+    conn.execute("SELECT mapping.ground_provenance()")
+    rows = {(r["platform_name"], r["l3_id"]): r["mapping_status"] for r in conn.execute(
+        """
+        SELECT platform_name, l3_id, mapping_status FROM mapping.platform_l3_link
+         WHERE (platform_name, l3_id) IN (('Data Cloud', 'L3-TBL-NEXT'), ('Experience Cloud', 'L3-SF-IDENTITY'))
+        """
+    ).fetchall()}
+    assert rows[("Data Cloud", "L3-TBL-NEXT")] == "APPROVED", "a person decided this: left alone"
+    assert rows[("Experience Cloud", "L3-SF-IDENTITY")] == "IN_REVIEW", "no decision recorded: re-asserted"
+
+
 def test_grounding_is_idempotent(conn):
     first = conn.execute("SELECT rationale FROM mapping.platform_l3_link ORDER BY platform_name, l3_id").fetchall()
     conn.execute("SELECT mapping.ground_provenance()")

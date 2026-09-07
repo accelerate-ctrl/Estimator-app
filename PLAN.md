@@ -1100,3 +1100,63 @@ and with an offering. `db/check_validation.py` and
 Not changed: the UI brief (F-32, recorded), the bulk-approval script (F-30,
 infrastructure), the catalogue source files (§6, a steward's correction
 through the next release).
+
+---
+
+## 16. Re-asserting the grounding, without overruling a person (2026-09-07)
+
+Found by running `groundcheck.sh` against Development after the v1.11.0
+deploy: row G, "unverifiable bridges still APPROVED (must be 0)", came back
+**14**. `bridgecheck.sh` named them and measured the consequence — **40 Scope
+Items reach their Productised Offerings only through those fourteen bridges.**
+
+### 16.1 How prototype-only bridges came to be approved
+
+Not a defect in the grounding, which works. `mapping.ground_provenance()`
+demotes an APPROVED Platform bridge the catalogue cannot corroborate, but it
+runs only when migration 0008 is applied and in the Makefile's `seed` target.
+`infra/scripts/approve_seeded_bridges.sh` approved **every** PROPOSED bridge in
+one unconditional statement. So a bulk approval after the migration put the
+unverifiable ones back to APPROVED, with nothing left to demote them again.
+
+The rule they violate is §13 and CLAUDE.md together: the prototype is a
+front-end reference and never a data source, and everything seeded from it is
+PROPOSED until a person decides. A bridge the catalogue cannot corroborate —
+no L3 names the Platform, no Group of that Platform uses an L4 under that L3 —
+has no evidence but the prototype, and must not be approved by a script.
+
+`origin = 'PROTOTYPE'` on those rows is **not** the violation. That column is
+provenance, an honest record of where a row came from, and erasing it would
+destroy the audit trail rather than fix anything. Migration 0008 already
+rewrote every *rationale* so no row justifies itself by the prototype
+(groundcheck row H is 0). What was wrong was the status, not the history.
+
+### 16.2 Why re-running the grounding is not safe as 0008 wrote it
+
+Capability Mapping Review sets `mapping_status` and `reviewed_by`; it does not
+write a rationale. So a steward who judges the catalogue's silence acceptable
+and approves one of these leaves nothing the function can see — and the next
+deploy would quietly demote it again. **A deploy may assert a rule about seeded
+data. It may never overrule a person.**
+
+The database already holds the distinction: every decision made through the
+application writes `audit.audit_event`; the bulk psql script writes none.
+
+### 16.3 Schema change register
+
+| Ref | Change | Status | Why |
+|---|---|---|---|
+| S16 | `mapping.ground_provenance()` redefined: the demotion now also requires that no `PLATFORM_LINK_*` event for the bridge exists in `audit.audit_event` | **built** — `db/migrations/0010_grounding_never_overrides_a_person.sql` | Makes the grounding safe to re-assert on every deploy. A bulk seed approval leaves no audit trail and is re-asserted; a steward's decision leaves one and is left alone. The same principle the rationale rewrite already used — a reviewer's own words are never overwritten — extended to the status. No DDL in `schema.sql` is edited |
+
+### 16.4 What was decided, and what was not
+
+- **The bulk approval script** no longer approves a bridge the catalogue
+  contradicts, and refuses to run at all where migration 0008 is absent rather
+  than falling back to approving what it cannot check.
+- **The gate job** calls `ground_provenance()` after its seed branch, so the
+  rule is re-asserted on every deploy rather than once per migration.
+- **The fourteen rows already approved on Development were left as they are**
+  (product owner, 2026-09-07): they carry the "Needs review:" rationale and are
+  visible under Capability Mapping Review, Platform bridges, filtered to
+  Approved, where a steward decides each one — audited, in the governed place.
+  The next deploy re-asserts the rule for any still undecided.
