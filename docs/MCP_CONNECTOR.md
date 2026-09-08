@@ -24,6 +24,10 @@ whole of what it can do.
 4. The page names the connector and the address it will act as. Choose **Allow**.
 5. Claude comes back with a token and lists the tools.
 
+The connector shows the Zennify mark as its icon: the server publishes it in
+`serverInfo.icons` (inline and by URL), and the origin serves it at
+`/favicon.ico` as well.
+
 Nothing is installed and nothing is configured on your machine. Access lasts 12
 hours and Claude refreshes it silently for 30 days, after which you authorise
 again.

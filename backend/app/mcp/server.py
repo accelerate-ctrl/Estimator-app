@@ -15,6 +15,7 @@ EXECUTION. See app/mcp/tools.py: a tool call becomes an ordinary request to
 this same application, carrying a session for the token's owner, so roles,
 triggers and audit apply unchanged.
 """
+import base64
 import json
 import logging
 import time
@@ -23,7 +24,7 @@ import httpx
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 
-from .. import session
+from .. import brand, session
 from . import oauth, tokens
 from .tools import BY_NAME, CATALOGUE
 
@@ -31,6 +32,12 @@ router = APIRouter(tags=["mcp"], include_in_schema=False)
 log = logging.getLogger("estimator.mcp")
 
 SERVER_NAME = "zennify-estimator"
+
+# The brand mark, as the interface already uses it (<link rel="icon"> in
+# index.html and welcome.html), resolved by app/brand.py. Published twice in
+# serverInfo.icons: as a data URI, which a client can show without fetching
+# anything from this origin, and as its URL for clients that prefer one.
+_MARK_DATA_URI = ("data:image/png;base64," + base64.b64encode(brand.MARK_PATH.read_bytes()).decode()) if brand.MARK_PATH else None
 # Newest first. A client that asks for one of these gets it back; a client that
 # asks for anything else is answered with the first, which the specification
 # allows and which is friendlier than refusing an unknown revision outright.
@@ -134,12 +141,23 @@ async def _tools_call(request: Request, email: str, msg_id, params: dict) -> JSO
     return _rpc_result(msg_id, result)
 
 
-def _initialize(params: dict) -> dict:
+def _icons(base: str) -> list[dict]:
+    icons = []
+    if _MARK_DATA_URI:
+        icons.append({"src": _MARK_DATA_URI, "mimeType": "image/png", "sizes": brand.MARK_SIZES})
+    icons.append({"src": f"{base}{brand.MARK_URL_PATH}", "mimeType": "image/png", "sizes": brand.MARK_SIZES})
+    return icons
+
+
+def _initialize(params: dict, base: str) -> dict:
     asked = params.get("protocolVersion")
     return {
         "protocolVersion": asked if asked in SUPPORTED_PROTOCOLS else SUPPORTED_PROTOCOLS[0],
         "capabilities": {"tools": {"listChanged": False}},
-        "serverInfo": {"name": SERVER_NAME, "title": "Zennify Estimator", "version": "1"},
+        "serverInfo": {"name": SERVER_NAME, "title": "Zennify Estimator", "version": "1",
+                       "description": "The governed Scope Item catalogue, its capability and offering "
+                                      "linkage, and the estimates built from it. Hours only.",
+                       "websiteUrl": base, "icons": _icons(base)},
         "instructions": INSTRUCTIONS,
     }
 
@@ -179,7 +197,7 @@ async def mcp(request: Request):
         return Response(status_code=202)
 
     if method == "initialize":
-        return _rpc_result(msg_id, _initialize(params))
+        return _rpc_result(msg_id, _initialize(params, oauth.origin(request)))
     if method == "ping":
         return _rpc_result(msg_id, {})
     if method == "tools/list":

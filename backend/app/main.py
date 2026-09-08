@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
+from . import brand
 from .db import create_pool
 from .errors import translate_db_error
 from .modules import (
@@ -76,6 +77,19 @@ def create_app() -> FastAPI:
     # cannot be added at all.
     app.include_router(mcp_oauth.router)
     app.include_router(mcp_server.router)
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def favicon():
+        # Anything that asks the origin for an icon by the conventional name —
+        # a browser tab, a connector directory — asks here. Without this route
+        # the catch-all below answered it with the welcome page: HTML, status
+        # 200, and no icon anywhere. Resolved through app/brand.py rather than
+        # the built bundle, because the contract tests in CI run before the
+        # interface is built and the icon must not depend on that order.
+        if brand.MARK_PATH is not None:
+            return FileResponse(brand.MARK_PATH, media_type="image/png",
+                                headers={"Cache-Control": "public, max-age=86400"})
+        return JSONResponse(status_code=404, content={"detail": {"code": "NOT_FOUND", "rule": "No icon."}})
 
     @app.exception_handler(psycopg.Error)
     async def db_error_handler(request: Request, exc: psycopg.Error):
