@@ -36,8 +36,12 @@ export default function GsimAdmin() {
       <p className="small muted">
         The queue of Scope Items proposed for the Global Scope Item Master. Publishing assigns the next identifier for
         the item's Platform and inherits its Group's approved capability and offering linkage in one transaction — no
-        per-item mapping step. Blanks stay blank. An item that is already published is mapped, retired or deleted
-        under <Link to="/admin/scope-items">Scope Item Maintenance</Link>.
+        per-item mapping step. Blanks stay blank.
+      </p>
+      <p className="small" data-testid="maintenance-pointer">
+        <b>Removing an item is not done here.</b> An item that is already published is mapped, retired or deleted
+        under <Link to="/admin/scope-items">Scope Item Maintenance</Link> — which lists every item with whether it
+        can be deleted or has to be retired, and why.
       </p>
       <AddScopeItem onAdded={(message: string) => { setStatus("SUBMITTED"); setNotice(message); reload(); }} onError={setError} />
       <ErrorNotice error={error ?? loadError} onDismiss={() => setError(null)} />

@@ -1245,7 +1245,7 @@
     },
     "/api/admin/scope-items": {
       "get": {
-        "description": "Find an item to work on. Unlike the catalogue, this reads every lifecycle\nstate \u2014 a retired item has to be findable to be restored.",
+        "description": "Find an item to work on. Unlike the catalogue, this reads every lifecycle\nstate \u2014 a retired item has to be findable to be restored.\n\n`deletable` narrows to what can actually be removed (or to what cannot, and\ntherefore has to be retired instead). Someone who came here to delete an\nitem should not have to open items one by one to find out which ones will\nlet them.",
         "operationId": "search_scope_items_api_admin_scope_items_get",
         "parameters": [
           {
@@ -1310,6 +1310,22 @@
                 }
               ],
               "title": "Lifecycle"
+            }
+          },
+          {
+            "in": "query",
+            "name": "deletable",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deletable"
             }
           },
           {
