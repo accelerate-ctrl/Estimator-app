@@ -2410,6 +2410,11 @@ change, so the figures do not move. What 0009 buys is the next
 
 ## Fourteen prototype-only bridges, approved by a script (2026-09-07, after the v1.11.0 deploy)
 
+> **Superseded in part — see "v1.12.0 deployed, and who had actually
+> approved the fourteen" below.** The fourteen were approved by a named
+> steward in the review screens, not by the script. The script defect this
+> entry describes was real and is fixed; it was not the cause here.
+
 `groundcheck.sh` was run against Development to confirm the deploy. Its row G —
 "unverifiable bridges still APPROVED (must be 0)" — came back **14**.
 
@@ -2464,6 +2469,73 @@ a rule about seeded data; it never overrules a person.
 |---|---|
 | `make db-gate` on a fresh database — migrations 0001–0010 | PASSED |
 | Contract tests | 250 passed (one added: a person's decision survives the grounding) |
+
+---
+
+## v1.12.0 deployed, and who had actually approved the fourteen (2026-09-08)
+
+`v1.12.0-33103d6` is live on Development. The gate job applied
+`0010_grounding_never_overrides_a_person.sql` ("1 applied, 9 already in place"),
+`ground_provenance()` ran, `ANALYZE` ran, the fresh-gate branch was correctly
+declined on an initialised database, and the container exited 0. Terraform's
+first apply failed on nine `google_project_service` reads with
+`dial tcp [2a00:1450:...]:443: connect: cannot assign requested address` — an
+IPv6 egress failure in Cloud Shell, not a plan defect; nothing had been applied
+and a direct retry succeeded.
+
+**The demotion demoted nothing, and that is the correct outcome.** I had
+predicted fourteen. `groundcheck.sh` still read `F: APPROVED=61`, `G: 14`.
+
+### The heading above this one is wrong, and this is the evidence
+
+`bridgecheck.sh` was extended to interrogate the ledger the third guard reads.
+Query 4: `PLATFORM_LINK_APPROVE` × 14 are the *only* audit rows against
+`mapping.platform_l3_link` in the database — no other action, and nothing at
+all for the other 47 bridges. Query 5: each of the fourteen carries exactly one.
+Query 6 named them:
+
+| | |
+|---|---|
+| Actor on all fourteen | `richard.odhiambo@zennify.com` |
+| Decided | 2026-09-07, 10:54:16 → 10:55:50 — individually, ~7s apart |
+| Each bridge's own `reviewed_by` / `reviewed_at` | matches its audit row to the second |
+
+Only one code path in the repository writes that action —
+`backend/app/modules/mapping_review.py:153`, the reviewer decision endpoint,
+reached from a single row's Approve button (`CapabilityReview.tsx:166`). There
+is no bulk-approve endpoint and no bulk control in the UI.
+`approve_seeded_bridges.sh` writes no audit at all, which is why the other 47
+have none. And `DECIDABLE = ("PROPOSED", "IN_REVIEW", "STALE")` — the endpoint
+cannot decide an already-APPROVED row, so at 10:54 the fourteen were sitting in
+the review queue where 0008's grounding had put them.
+
+So the sequence on Development was not "a script re-approved them". It was the
+grounding demoting them into the queue, and the product owner working that
+queue by hand — the governed workflow, doing exactly what it exists to do. The
+unconditional approval script was a real latent defect and is fixed, but it did
+not cause this state. `PLAN.md` §16.1 and §16.5 carry the correction; the
+migration file cannot be edited to say so, because `db/migrate.py` enforces
+byte-identity on applied migrations and 0010 is applied on Development.
+
+### What this proves about migration 0010
+
+The guard is the only reason the deploy did not silently overturn fourteen
+signed, timestamped human decisions and strip forty Scope Items of their
+offerings. Had 0010 shipped with 0008's two guards instead of three, v1.12.0
+would have done exactly that, on a product owner's own approvals, with no
+record but this log. The rule the migration is named for held.
+
+Nothing on Development requires a further change. The fourteen stand on a named
+steward's authority rather than a script's, which was the objective; the gate
+re-asserts the rule on every deploy for any bridge nobody has decided.
+
+| Check | Result |
+|---|---|
+| `estimator-db-gate` execution `estimator-db-gate-8qzrw` | SUCCESS — 0010 applied, `ground_provenance()` and `ANALYZE` ran |
+| Bridges the catalogue cannot verify, still APPROVED | 14 — all fourteen decided by a named steward in the audited workflow |
+| Bridges demoted by the deploy | 0 — correct: none was undecided |
+| Rows citing the prototype as their justification (groundcheck H) | 0 |
+| Rails after the deploy | capability 360, offering 360, platform 387 — unchanged |
 
 ---
 

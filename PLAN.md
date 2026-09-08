@@ -1112,6 +1112,20 @@ Items reach their Productised Offerings only through those fourteen bridges.**
 
 ### 16.1 How prototype-only bridges came to be approved
 
+> **Corrected 2026-09-08, from the deployed audit ledger.** The account below
+> is the mechanism that *could* have produced this state, and it is a real
+> latent defect that has been fixed. It is **not** what produced it on
+> Development. `bridgecheck.sh` query 6 reads the ledger: all fourteen bridges
+> were approved by `richard.odhiambo@zennify.com` individually through
+> Capability Mapping Review between **10:54:16 and 10:55:50 on 2026-09-07**,
+> and each bridge's own `reviewed_by`/`reviewed_at` matches its audit row to
+> the second. The decision endpoint only writes from `PROPOSED`, `IN_REVIEW` or
+> `STALE`, so at that moment the fourteen were sitting in the review queue,
+> exactly where 0008's grounding had put them — a steward worked the queue and
+> approved them. The script never re-approved them. §16.2 below is therefore
+> not a hypothetical: the guard it describes is the only reason migration 0010
+> did not overturn fourteen real human decisions on the next deploy.
+
 Not a defect in the grounding, which works. `mapping.ground_provenance()`
 demotes an APPROVED Platform bridge the catalogue cannot corroborate, but it
 runs only when migration 0008 is applied and in the Makefile's `seed` target.
@@ -1158,5 +1172,18 @@ application writes `audit.audit_event`; the bulk psql script writes none.
 - **The fourteen rows already approved on Development were left as they are**
   (product owner, 2026-09-07): they carry the "Needs review:" rationale and are
   visible under Capability Mapping Review, Platform bridges, filtered to
-  Approved, where a steward decides each one — audited, in the governed place.
-  The next deploy re-asserts the rule for any still undecided.
+  Approved. They are now known to have been decided there already, by name and
+  on the record; the deploy of 2026-09-08 correctly left every one of them
+  alone. The rule is still re-asserted on every deploy for any bridge nobody
+  has decided.
+
+### 16.5 What migration 0010's own comment claims, and why it stands uncorrected
+
+The header of `0010_grounding_never_overrides_a_person.sql` says a database
+carrying the fourteen re-approved bridges "is corrected the moment this
+migration lands". On Development it corrected nothing, because there was
+nothing to correct — the guard found a person's decision on every one. The file
+is not edited to say so: `db/migrate.py` holds a byte-identity ledger and 0010
+is already applied, so changing one character would ABORT every subsequent
+migration run on all three environments. This section is the correction of
+record.
