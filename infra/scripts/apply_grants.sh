@@ -67,9 +67,13 @@ gcloud run jobs execute "$JOB" --region "$REGION" --project "$PROJECT" --wait \
 echo
 echo "== output =="
 sleep 5
+# `gcloud logging read` returns newest first, which printed the verification
+# table upside down - rows above their own header, and the GRANTs that produced
+# them below the result they produced. tac puts it back in the order it happened.
 gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$JOB\"" \
   --project "$PROJECT" --limit 60 --freshness=10m --format='value(textPayload)' \
-  | grep -vE "Accepted connection|closed the connection|Authorizing with|Listening on|proxy has started|GCSFuse|severity=INFO"
+  | grep -vE "Accepted connection|closed the connection|Authorizing with|Listening on|proxy has started|GCSFuse|severity=INFO" \
+  | tac
 
 echo
 echo "Every row above must read 't'. An 'f' means the grant did not apply, and"

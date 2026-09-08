@@ -3220,6 +3220,27 @@ A `-c` form script is checked but deliberately never executed: running
 | `apply_grants.sh` applies roles.sql to a real database | verified by the harness, not asserted |
 | Contract suite | 292 passed |
 
+### Applied to Development, and the recurrence closed
+
+The grant landed: `insight.scope_item_usage_stats`, `insight.scope_item_cooccurrence`
+and `insight.pattern_change` all report `app_can_delete = t`, both job executions
+exited 0, and 22 statements ran.
+
+Two things fixed on the strength of that run:
+
+- **The output came out upside down.** `gcloud logging read` returns newest
+  first, so the verification table printed above its own header and below the
+  GRANTs that produced it. Piped through `tac`.
+- **`release.sh` now says when grants are outstanding.** The image tag carries
+  the commit, so the script reads what the environment was running *before* the
+  apply, resolves that tag to a commit, and diffs `db/bootstrap/roles.sql`
+  against it. If the file moved, the release ends with the command to run and
+  what happens if you do not. Tested against the real history: it fires on
+  v1.13→v1.14.0, the release that introduced the grant, and stays silent on
+  v1.14.0→v1.15.0, which did not touch the file. Where the previous tag cannot
+  be resolved to a commit it says the check did not happen, rather than implying
+  it passed.
+
 ---
 
 ## The connector logo: nothing to fix here (2026-09-08)
