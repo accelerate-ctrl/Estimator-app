@@ -29,13 +29,31 @@ One row per DISTINCT address. 13,330 catalogue rows share 382 addresses, so the
 distinct set is the whole job and 35x smaller. Each row carries how many
 catalogue rows depend on that address, so a dead one is ranked by what it costs.
 
-`status_stored` is the address as the workbook holds it. `status_as_opened_by_app`
-is filled only for Salesforce Help `articleView` addresses, and only mattered
-while the interface appended `type=5` to them; it is kept because it is the
-cheapest way to re-test that question if anyone proposes the append again.
+**Three verdicts, and only one of them is actionable.**
 
-**A status of `0` is not a 404.** It means the request never completed, and the
-`note` column says why — `ProxyError`, `ConnectTimeout`, `SSLError`. An
-environment with restricted egress reports `0` for everything and proves
-nothing. Run this somewhere with real outbound access, and check the note column
-before believing any address is dead.
+| Verdict | Codes | What it means |
+|---|---|---|
+| `OK` | 2xx, 3xx | the address answers |
+| `DEAD` | **404, 410 only** | the page is gone; this is what a correction works from |
+| `UNVERIFIED` | 401, 403, 406, 429, 451, 5xx, 0 | the check failed, which is a fact about the check |
+
+This distinction is not pedantry — it was learned the expensive way. The first
+version of this tool called anything non-2xx dead and reported 82 dead addresses
+covering 3,544 catalogue rows. Roughly 40% of those rows were its own doing:
+every ncino.com address answered `429` because eight workers were hitting one
+host at once, and Tableau, Collibra and developer.salesforce.com answered `403`
+because they refuse an automated client. Correcting the source workbook against
+that list would have rewritten addresses that work perfectly well.
+
+So: it now walks **one address at a time per host**, `--delay` seconds apart,
+parallel only ACROSS hosts, and retries a `429` honouring `Retry-After`. A `429`
+that survives the retries is still `UNVERIFIED`, never `DEAD` — it means we
+asked too fast, which is our problem and not the vendor's.
+
+A `403` usually means the vendor's WAF refused a script. Those need a human with
+a browser, not a rewrite. Check them by hand before touching the workbook.
+
+`status_with_type5` is filled only with `--check-app-form`, and only for
+Salesforce Help `articleView` addresses. The interface used to append `type=5`
+before opening them and no longer does; the column is kept so the question can
+be re-tested with evidence if anyone proposes the append again.

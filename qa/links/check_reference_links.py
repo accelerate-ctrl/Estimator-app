@@ -25,7 +25,7 @@ Salesforce Help is checked BOTH ways. The application appends `type=5` to an
 articleView link before opening it (CapabilityReview.tsx). Whether that helps,
 hurts or does nothing has never been measured; this settles it per address.
 """
-import argparse, collections, concurrent.futures as cf, csv, os, sys, urllib.parse
+import argparse, collections, concurrent.futures as cf, csv, os, sys, time, urllib.parse
 
 import pandas as pd
 import requests
@@ -62,23 +62,61 @@ def harvest() -> collections.Counter:
     return seen
 
 
-def probe(session: requests.Session, url: str, timeout: float) -> dict:
+# How a status is read. Only 404 and 410 mean "this address is gone"; everything
+# else that is not a success is a statement about the CHECK, not about the page.
+# The first run of this tool conflated them and reported 82 dead addresses, of
+# which roughly 40% of the affected rows were its own rate limiting (every
+# ncino.com address came back 429 because eight workers hit one host at once)
+# and vendor bot-blocking (403 from Tableau, Collibra, developer.salesforce.com).
+# Correcting a source workbook against that list would have rewritten addresses
+# that work. Hence the three verdicts, and hence one host at a time.
+DEAD_CODES = {404, 410}
+BLOCKED_CODES = {401, 403, 406, 429, 451}
+
+
+def verdict(status: int) -> str:
+    if 200 <= status < 400:
+        return "OK"
+    if status in DEAD_CODES:
+        return "DEAD"
+    if status in BLOCKED_CODES or status >= 500 or status == 0:
+        return "UNVERIFIED"
+    return "UNVERIFIED"
+
+
+def probe(session: requests.Session, url: str, timeout: float, retries: int = 3) -> dict:
     """HEAD first, then GET — a good many documentation sites answer 405 or 403
     to HEAD and serve the page perfectly well to GET, and reporting those as
-    dead would send someone to rewrite an address that works."""
-    for method in ("HEAD", "GET"):
-        try:
-            r = session.request(method, url, allow_redirects=True, timeout=timeout,
-                                headers={"User-Agent": UA})
-        except requests.RequestException as e:
-            if method == "GET":
-                return {"status": 0, "final_url": "", "note": type(e).__name__}
-            continue
-        if method == "HEAD" and (r.status_code in (403, 405, 501) or r.status_code >= 500):
-            continue                          # give GET its turn before believing it
-        return {"status": r.status_code, "final_url": r.url,
-                "note": "redirected" if r.url.rstrip("/") != url.rstrip("/") else ""}
-    return {"status": 0, "final_url": "", "note": "unreachable"}
+    dead would send someone to rewrite an address that works.
+
+    A 429 is retried, honouring Retry-After when the server sends one. A 429 that
+    survives the retries is reported UNVERIFIED, never DEAD: it means we asked
+    too fast, which is a fact about us."""
+    last = {"status": 0, "final_url": "", "note": "unreachable"}
+    for attempt in range(retries + 1):
+        for method in ("HEAD", "GET"):
+            try:
+                r = session.request(method, url, allow_redirects=True, timeout=timeout,
+                                    headers={"User-Agent": UA})
+            except requests.RequestException as e:
+                last = {"status": 0, "final_url": "", "note": type(e).__name__}
+                if method == "GET":
+                    break
+                continue
+            if method == "HEAD" and (r.status_code in (403, 405, 501) or r.status_code >= 500):
+                continue                      # give GET its turn before believing it
+            last = {"status": r.status_code, "final_url": r.url,
+                    "note": "redirected" if r.url.rstrip("/") != url.rstrip("/") else ""}
+            break
+        if last["status"] != 429 or attempt == retries:
+            return last
+        wait = 5.0 * (attempt + 1)
+        try:                                  # the server may say how long to wait
+            wait = max(wait, float(r.headers.get("Retry-After", 0)))
+        except (ValueError, TypeError, UnboundLocalError):
+            pass
+        time.sleep(min(wait, 30.0))
+    return last
 
 
 def with_type5(url: str) -> str | None:
@@ -97,7 +135,12 @@ def main() -> int:
     ap.add_argument("--out", default=os.path.join(_REPO, "build", "reference_links.csv"))
     ap.add_argument("--host", help="only addresses on this host")
     ap.add_argument("--timeout", type=float, default=25.0)
-    ap.add_argument("--workers", type=int, default=8, help="kept low on purpose: this is somebody else's site")
+    ap.add_argument("--hosts-at-once", type=int, default=8,
+                    help="how many DIFFERENT hosts to work on at once; one address at a time within each")
+    ap.add_argument("--delay", type=float, default=1.0, help="seconds between two requests to the same host")
+    ap.add_argument("--check-app-form", action="store_true",
+                    help="also check Salesforce Help addresses with type=5 appended (the interface no "
+                         "longer does this; kept to re-test the question if anyone proposes it again)")
     args = ap.parse_args()
 
     counts = harvest()
@@ -111,52 +154,82 @@ def main() -> int:
     if not urls:
         sys.exit("no addresses matched")
 
-    print(f"{len(urls)} distinct addresses, used by {sum(rows[u]['rows'] for u in urls)} catalogue rows")
-    print(f"checking with {args.workers} workers, {args.timeout}s timeout\n")
+    by_host = collections.defaultdict(list)
+    for u in urls:
+        by_host[urllib.parse.urlsplit(u).netloc].append(u)
 
-    session = requests.Session()
-    results = {}
-    with cf.ThreadPoolExecutor(max_workers=args.workers) as pool:
-        jobs = {pool.submit(probe, session, u, args.timeout): u for u in urls}
-        alt = {pool.submit(probe, session, t, args.timeout): (u, t)
-               for u in urls if (t := with_type5(u))}
-        for fut in cf.as_completed(list(jobs) + list(alt)):
-            if fut in jobs:
-                results.setdefault(jobs[fut], {})["stored"] = fut.result()
-            else:
-                u, _ = alt[fut]
-                results.setdefault(u, {})["as_opened"] = fut.result()
+    print(f"{len(urls)} distinct addresses across {len(by_host)} hosts, "
+          f"used by {sum(rows[u]['rows'] for u in urls)} catalogue rows")
+    print(f"{args.hosts_at_once} hosts at once, one address at a time per host, "
+          f"{args.delay}s apart — being hammered is not the same as being gone\n")
+
+    results: dict[str, dict] = {}
+
+    def walk(host: str) -> None:
+        """One host, one address at a time. Politeness is not decoration here:
+        the previous version's parallel hits on a single host produced 429s that
+        it then reported as dead addresses."""
+        session = requests.Session()
+        for i, u in enumerate(host_urls := by_host[host]):
+            if i:
+                time.sleep(args.delay)
+            r = {"stored": probe(session, u, args.timeout)}
+            if args.check_app_form and (t := with_type5(u)):
+                time.sleep(args.delay)
+                r["as_opened"] = probe(session, t, args.timeout)
+            results[u] = r
+        del host_urls
+
+    with cf.ThreadPoolExecutor(max_workers=max(1, args.hosts_at_once)) as pool:
+        list(pool.map(walk, sorted(by_host)))
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
-    dead = []
+    buckets = collections.defaultdict(list)
     with open(args.out, "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["url", "status_stored", "status_as_opened_by_app", "final_url",
+        w.writerow(["url", "verdict", "status", "status_with_type5", "final_url",
                     "catalogue_rows", "used_by", "note"])
         for u in urls:
             r = results.get(u, {})
-            s = r.get("stored", {})
-            a = r.get("as_opened")
-            w.writerow([u, s.get("status", 0), a.get("status", "") if a else "",
-                        s.get("final_url", ""), rows[u]["rows"],
-                        "+".join(sorted(rows[u]["kinds"])), s.get("note", "")])
-            ok = 200 <= s.get("status", 0) < 400
-            if a and 200 <= a.get("status", 0) < 400:
-                ok = True
-            if not ok:
-                dead.append((rows[u]["rows"], s.get("status", 0), a.get("status") if a else None, u))
+            st = r.get("stored", {"status": 0, "note": "not checked"})
+            alt = r.get("as_opened")
+            v = verdict(st.get("status", 0))
+            w.writerow([u, v, st.get("status", 0), alt.get("status", "") if alt else "",
+                        st.get("final_url", ""), rows[u]["rows"],
+                        "+".join(sorted(rows[u]["kinds"])), st.get("note", "")])
+            buckets[v].append((rows[u]["rows"], st.get("status", 0), st.get("note", ""), u))
 
-    live = len(urls) - len(dead)
-    print(f"reachable : {live}")
-    print(f"DEAD      : {len(dead)}  ({sum(d[0] for d in dead)} catalogue rows depend on them)")
-    if dead:
-        print("\nworst first — catalogue rows, status(stored), status(as the app opens it), address")
-        for n, s, a, u in sorted(dead, reverse=True)[:40]:
-            print(f"  {n:6d}  {s or 'ERR':>3}  {str(a) if a is not None else '  -':>4}   {u}")
-        if len(dead) > 40:
-            print(f"  … and {len(dead) - 40} more")
+    def tally(v: str) -> tuple[int, int]:
+        return len(buckets[v]), sum(b[0] for b in buckets[v])
+
+    for label, v in (("reachable ", "OK"), ("DEAD      ", "DEAD"), ("unverified", "UNVERIFIED")):
+        n, r = tally(v)
+        print(f"{label}: {n:4d} addresses  {r:6d} catalogue rows")
+
+    if buckets["DEAD"]:
+        print("\nGONE — 404 or 410. This is the list a correction works from.")
+        print("catalogue rows, status, address")
+        for n, st, _, u in sorted(buckets["DEAD"], reverse=True):
+            print(f"  {n:6d}  {st}  {u}")
+
+    if buckets["UNVERIFIED"]:
+        print("\nNOT ESTABLISHED either way — do not rewrite these on this evidence.")
+        print("A 403 is usually a vendor refusing an automated client; a 429 that survived")
+        print("the retries means we still asked too fast; 0 means the request never completed.")
+        print("catalogue rows, status, note, address")
+        for n, st, note, u in sorted(buckets["UNVERIFIED"], reverse=True)[:25]:
+            print(f"  {n:6d}  {st or 'ERR'}  {note[:18]:18s}  {u}")
+        if len(buckets["UNVERIFIED"]) > 25:
+            print(f"  … and {len(buckets['UNVERIFIED']) - 25} more, all in the report")
+
+    sf = [u for u in urls if "help.salesforce.com" in u]
+    if sf:
+        vs = collections.Counter(verdict(results.get(u, {}).get("stored", {}).get("status", 0)) for u in sf)
+        print(f"\nSalesforce Help ({len(sf)} addresses): " +
+              ", ".join(f"{k} {n}" for k, n in sorted(vs.items())))
+
     print(f"\nfull report: {args.out}")
-    return 1 if dead else 0
+    return 1 if buckets["DEAD"] else 0
 
 
 if __name__ == "__main__":
