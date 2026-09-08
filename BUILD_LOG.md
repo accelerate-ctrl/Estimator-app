@@ -2845,6 +2845,91 @@ Three faults, all in `frontend/src/styles.css`, no markup changed:
 
 ---
 
+## An item is an item, whatever put it there (2026-09-08, v1.16.0)
+
+The product owner asked why Scope Items added through the application could not
+be deleted while the workbook's own items could, and told us to take the Removal
+column off the list: *"all scope items can be deleted or retired, whether added
+by an admin or from the original scope items library; they are all the same"*.
+
+Both halves were right, and the first was a defect this log has to name plainly.
+
+### The rule was inverted
+
+`govern.publish_candidate` does two things when a candidate is published
+(`schema.sql:788`, `:790`): it sets `scope_item_candidate.published_si_id` and
+inserts a `govern.publication_event`. Both were in `BLOCKERS`. So every item an
+Administrator added through the application was undeletable **from the instant
+it existed** — not after use, at birth — while the 387 workbook items, having no
+candidate, deleted freely. The rule read: *an item may be deleted unless it was
+created here.*
+
+The principle behind it — a deletion must not rewrite what happened — was right
+and applied to the wrong rows. A publication event and its candidate are the
+item's own birth certificate; refusing on them says "you may not delete this
+because it exists", which is circular.
+
+### What the database always allowed
+
+Checking rather than assuming turned up that the schema was built for this. Of
+the six blockers, five were the API's invention:
+
+| Blocker | What the database actually says |
+|---|---|
+| `estimate_events` | **no foreign key at all** — `insight.estimate_event.si_id` is plain text; the journal is unharmed and goes on saying what it said |
+| `import_rows` | `matched_si_id` is nullable — the row stays, and stops naming the item |
+| `candidates` | `published_si_id` is nullable — the candidate keeps its record |
+| `pattern_changes_decided` | `si_id` is nullable; a pattern change is an observation *about* the item and says nothing without it, so it leaves with it |
+| `publication_events` | `si_id` is `NOT NULL`, so this row alone cannot stay — its content is carried into `scope_item_deletion.removed_linkage` first, under `published_from` |
+
+No migration, no DDL, no grant change: `estimator_app` already holds
+UPDATE/DELETE across `estimate` and `govern` (`roles.sql:29`).
+
+### The one refusal left, and how narrow it really is
+
+`estimate_line` carries `CONSTRAINT line_gsim_needs_si (line_kind = 'CUSTOM' OR
+si_id IS NOT NULL)`. A **library** line must name its Scope Item, so an item
+someone has put into an estimate is retired rather than deleted — retirement
+keeps the row and the estimate goes on resolving.
+
+A **custom** line is not that, and this mattered: publishing a candidate
+back-fills `si_id` onto the custom line it came from and leaves `line_kind`
+CUSTOM, which the constraint permits with no `si_id` at all. Without allowing for
+that, an Administrator still could not delete the item they had just added —
+the line that proposed it was holding it. The blocker now counts library lines
+only, and a custom line's reference is released with the estimate untouched: it
+keeps the snapshot it always had.
+
+### The Removal column is gone
+
+It was added the same day to answer "can this be deleted?" for all 388 rows —
+but it existed to work around a rule that refused most items for the wrong
+reason. With the rule corrected the answer is the same for nearly every row, and
+the item's own delete control says the rest where it matters. The column, the
+Any / Can be deleted / Must be retired filter, the `deletable` query parameter
+and the two computed row fields are all removed, and the GSIM library screen no
+longer promises a column that is not there.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database | PASSED |
+| Contract suite | 292 passed |
+| Scope Item maintenance suite | 50 passed |
+| An item published from a candidate deletes | asserted end to end, including that the estimate keeps its line and its snapshot |
+| A library line still refuses, by name | asserted (409 `SCOPE_ITEM_IN_USE`) |
+| A stale `?deletable=false` link cannot silently narrow the list | asserted |
+| Acceptance suite (AC-001..030) | 33 passed |
+| `docs/openapi.json` | regenerated — 75 paths, 20-line diff |
+| Frontend build, type-checked | built |
+
+One honest note on the acceptance run: AC-028 failed once, on the first full
+pass, then passed in isolation and passed again on a full re-run from a fresh
+database. It exercises the custom-line form, which this change does not touch.
+It is recorded here as observed rather than explained away — it was not
+root-caused.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

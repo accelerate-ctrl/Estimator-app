@@ -44,34 +44,50 @@ router = APIRouter(tags=["scope-item-admin"])
 
 ADMINS = GOVERNED   # the admin layer is the Administrator's (identity.GOVERNED)
 
-# A permanent deletion is refused while any of these still points at the item.
-# The first four are records of what people and jobs did with it; rewriting or
-# cascading through them would rewrite history to make a delete convenient.
-# A deletion is refused while the item is part of something that HAPPENED: an
-# estimate built from it, a journal entry, an import that matched it, a
-# publication, a person's decision. Those are records, and a delete that
-# cascaded through them would be rewriting them.
+# What a permanent deletion is refused for.
 #
-# What is NOT a record is a figure a job derived. Usage statistics and
-# co-occurrence are recomputed nightly from the estimate lines; an OPEN pattern
-# change is an observation nobody has looked at yet. Treating those as history
-# made an item undeletable the morning after the nightly job first saw it —
-# every retired item (the job records GSIM_ITEM_RETIRED for each, nightly) and
-# every item whose estimate had since been deleted — and the refusal named "the
-# usage statistics job" as if it were a person. They go with the item now. A
-# DECIDED pattern change is different: someone reviewed or dismissed it, and
-# that decision stays on the record, so it still blocks.
+# It used to be six things, and five of them were wrong. The rule read "an item
+# may be deleted unless it was created here": publishing a candidate writes a
+# govern.publication_event and sets scope_item_candidate.published_si_id
+# (govern.publish_candidate), and BOTH of those were blockers — so every item an
+# Administrator added through the application was undeletable from the instant
+# it existed, while the 387 workbook items, having no candidate, deleted freely.
+# Exactly backwards, and the product owner said so: an item is an item, whatever
+# put it there (2026-09-08).
+#
+# The principle was right and applied to the wrong rows. A deletion must not
+# rewrite what happened. But a publication event and its candidate are the
+# item's own birth certificate — refusing on them says "you may not delete this
+# because it exists", which is circular. The database agrees: every reference
+# from a record-of-what-happened is nullable (import_row.matched_si_id,
+# scope_item_candidate.published_si_id, pattern_change.si_id) or carries no
+# foreign key at all (insight.estimate_event names the item as plain text). Only
+# publication_event.si_id is NOT NULL, so that row goes — into removed_linkage
+# first, which is the deletion record's column for exactly this.
+#
+# One thing genuinely still blocks, and the schema of record is what says so:
+# estimate_line carries CONSTRAINT line_gsim_needs_si (line_kind = 'CUSTOM' OR
+# si_id IS NOT NULL). A LIBRARY line must name its Scope Item, so an item
+# somebody has put in an estimate is retired rather than deleted — retirement
+# keeps the row and the estimate goes on resolving.
+#
+# A CUSTOM line is not that. Publishing a candidate back-fills si_id onto the
+# custom line it came from and leaves line_kind CUSTOM, and the constraint
+# allows a custom line no si_id at all — so that reference releases cleanly and
+# the line returns to being what it is, carrying the snapshot it always had.
+# Without this an Administrator still could not delete the item they had just
+# added, because the line that proposed it was holding it.
 BLOCKERS = (
-    ("estimate_lines", "estimate lines have been built from it"),
-    ("estimate_events", "the append-only estimate journal names it, so the record could never be corrected"),
-    ("import_rows", "an imported Scope Definition Worksheet matched it"),
-    ("publication_events", "it was published from a candidate, and that publication is on the record"),
-    ("candidates", "a Scope Item candidate names it as what it became"),
-    ("pattern_changes_decided", "a person reviewed or dismissed a pattern change about it, and that decision is on the record"),
+    ("estimate_lines_from_library", "it has been put into estimates from the library, and a library line must name its Scope Item"),
 )
 # These go with the item, in the same transaction: they say nothing without it.
 REMOVED_WITH_ITEM = ("narrowing_rows", "classifications", "offering_exceptions", "sales_play_links",
-                     "usage_stats", "cooccurrence_rows", "pattern_changes_open")
+                     "usage_stats", "cooccurrence_rows", "pattern_changes_open",
+                     "pattern_changes_decided", "publication_events")
+# These are records of what happened. They stay; they stop naming the item.
+# insight.estimate_event is not among them: it has no foreign key and is
+# append-only, so the journal goes on saying what it always said.
+DETACHED_FROM_ITEM = ("estimate_lines_custom", "import_rows", "candidates")
 
 CAPABILITY_CLASSIFICATIONS = ("NO_CAPABILITY_LINK", "SERVICE_ACTIVITY")
 
@@ -148,6 +164,10 @@ def _dependants(db, si_id: str) -> dict:
         """
         SELECT
           (SELECT count(*) FROM estimate.estimate_line WHERE si_id = %(si)s)                    AS estimate_lines,
+          (SELECT count(*) FROM estimate.estimate_line
+            WHERE si_id = %(si)s AND line_kind = 'GSIM')                                        AS estimate_lines_from_library,
+          (SELECT count(*) FROM estimate.estimate_line
+            WHERE si_id = %(si)s AND line_kind = 'CUSTOM')                                      AS estimate_lines_custom,
           (SELECT count(DISTINCT r.estimate_id) FROM estimate.estimate_line l
              JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
             WHERE l.si_id = %(si)s)                                                             AS estimates,
@@ -292,16 +312,16 @@ def _effective_mapping(db, si_id: str, rel: int) -> dict:
 
 @router.get("/admin/scope-items")
 def search_scope_items(q: str | None = None, platform: str | None = None, group: str | None = None,
-                       lifecycle: str | None = None, deletable: bool | None = None,
-                       limit: int = 50, offset: int = 0,
+                       lifecycle: str | None = None, limit: int = 50, offset: int = 0,
                        db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
     """Find an item to work on. Unlike the catalogue, this reads every lifecycle
     state — a retired item has to be findable to be restored.
 
-    `deletable` narrows to what can actually be removed (or to what cannot, and
-    therefore has to be retired instead). Someone who came here to delete an
-    item should not have to open items one by one to find out which ones will
-    let them."""
+    Removability is not reported per row. It was, briefly, as a Removal column
+    answering "can this be deleted?" for all 388 — but that column existed to
+    work around a rule that refused most items for the wrong reason. With the
+    rule corrected the answer is the same for nearly every row, and the item's
+    own delete control says the rest at the point it matters."""
     rel = current_release_id(db)
     limit = max(1, min(limit, 200))
     offset = max(0, offset)
@@ -317,17 +337,9 @@ def search_scope_items(q: str | None = None, platform: str | None = None, group:
            AND (%(platform)s::text IS NULL OR s.platform_name = %(platform)s)
            AND (%(group)s::text IS NULL OR s.group_name = %(group)s)
            AND (%(lifecycle)s::text IS NULL OR s.lifecycle_status = %(lifecycle)s)
-           AND (%(deletable)s::boolean IS NULL OR %(deletable)s = (
-                NOT EXISTS (SELECT 1 FROM estimate.estimate_line x WHERE x.si_id = s.si_id)
-                AND NOT EXISTS (SELECT 1 FROM insight.estimate_event x WHERE x.si_id = s.si_id)
-                AND NOT EXISTS (SELECT 1 FROM estimate.import_row x WHERE x.matched_si_id = s.si_id)
-                AND NOT EXISTS (SELECT 1 FROM govern.publication_event x WHERE x.si_id = s.si_id)
-                AND NOT EXISTS (SELECT 1 FROM govern.scope_item_candidate x WHERE x.published_si_id = s.si_id)
-                AND NOT EXISTS (SELECT 1 FROM insight.pattern_change x
-                                 WHERE x.si_id = s.si_id AND x.status <> 'OPEN')))
     """
     params = {"like": like, "platform": platform, "group": group, "lifecycle": lifecycle,
-              "deletable": deletable, "rel": rel, "limit": limit, "offset": offset}
+              "rel": rel, "limit": limit, "offset": offset}
     total = db.execute(f"SELECT count(*) AS n FROM gsim.scope_item s {where}", params).fetchone()["n"]  # noqa: S608
     rows = db.execute(
         f"""
@@ -345,36 +357,7 @@ def search_scope_items(q: str | None = None, platform: str | None = None, group:
                      WHERE g.platform_name = s.platform_name AND g.group_name = s.group_name
                        AND g.release_id = %(rel)s AND g.mapping_status = 'APPROVED') AS narrowing_covers_whole_group,
                (SELECT k.classification FROM mapping.scope_item_classification k
-                 WHERE k.si_id = s.si_id AND k.domain = 'CAPABILITY' AND k.mapping_status = 'APPROVED') AS classification,
-               -- Can this item be deleted, and if not, what is holding it?
-               --
-               -- The same rule the detail endpoint applies, evaluated for every
-               -- row of the list. Without it a person had to open items one at a
-               -- time to discover which of them could be removed at all: on
-               -- Development that was 299 of 388, and the first page happened to
-               -- be entirely items that had been used, so the answer looked like
-               -- "there is no delete button" (product owner, 2026-09-08).
-               NOT EXISTS (SELECT 1 FROM estimate.estimate_line x WHERE x.si_id = s.si_id)
-               AND NOT EXISTS (SELECT 1 FROM insight.estimate_event x WHERE x.si_id = s.si_id)
-               AND NOT EXISTS (SELECT 1 FROM estimate.import_row x WHERE x.matched_si_id = s.si_id)
-               AND NOT EXISTS (SELECT 1 FROM govern.publication_event x WHERE x.si_id = s.si_id)
-               AND NOT EXISTS (SELECT 1 FROM govern.scope_item_candidate x WHERE x.published_si_id = s.si_id)
-               AND NOT EXISTS (SELECT 1 FROM insight.pattern_change x
-                                WHERE x.si_id = s.si_id AND x.status <> 'OPEN') AS can_delete,
-               (SELECT string_agg(what, ', ' ORDER BY what) FROM (
-                  SELECT 'used in estimates' AS what
-                   WHERE EXISTS (SELECT 1 FROM estimate.estimate_line x WHERE x.si_id = s.si_id)
-                  UNION SELECT 'named in the estimate journal'
-                   WHERE EXISTS (SELECT 1 FROM insight.estimate_event x WHERE x.si_id = s.si_id)
-                  UNION SELECT 'matched by an import'
-                   WHERE EXISTS (SELECT 1 FROM estimate.import_row x WHERE x.matched_si_id = s.si_id)
-                  UNION SELECT 'published from a candidate'
-                   WHERE EXISTS (SELECT 1 FROM govern.publication_event x WHERE x.si_id = s.si_id)
-                      OR EXISTS (SELECT 1 FROM govern.scope_item_candidate x WHERE x.published_si_id = s.si_id)
-                  UNION SELECT 'a decided pattern change'
-                   WHERE EXISTS (SELECT 1 FROM insight.pattern_change x
-                                  WHERE x.si_id = s.si_id AND x.status <> 'OPEN')
-                ) z) AS in_use_because
+                 WHERE k.si_id = s.si_id AND k.domain = 'CAPABILITY' AND k.mapping_status = 'APPROVED') AS classification
           FROM gsim.scope_item s
           {where}
          ORDER BY s.si_id
@@ -451,10 +434,15 @@ def delete_scope_item(si_id: str, body: DeleteBody,
                       db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
     """Delete an item permanently, with its mapping rows, in one transaction.
 
-    Refused while anything points at it: an estimate line, an import match, a
-    publication event or a figure a job computed is a record of something that
-    happened, and a delete that cascaded through those would be rewriting it.
-    Retirement is the removal for an item with a history."""
+    Whatever put the item there — the workbook or an Administrator through the
+    candidate flow — it deletes the same way. What it was published from is
+    carried into the deletion record and then released; the import rows and
+    candidate that named it keep their own rows and stop pointing at it; the
+    estimate journal is untouched and goes on saying what it always said.
+
+    Refused only while an estimate line is built from it, because a library line
+    is required by the schema to name its Scope Item. Retire that one instead:
+    it leaves the catalogue and the rails, and the estimate still resolves."""
     rel = current_release_id(db)
     item = _item(db, si_id, lock=True)
     if body.confirm_si_id.upper() != si_id.upper():
@@ -480,6 +468,17 @@ def delete_scope_item(si_id: str, body: DeleteBody,
         "narrowing_l4_keys": [n["l4_key"] for n in mapping_before["narrowing"]],
         "classification": (mapping_before["classification"] or {}).get("classification"),
         "counts": {k: dependants[k] for k in REMOVED_WITH_ITEM},
+        "detached": {k: dependants[k] for k in DETACHED_FROM_ITEM},
+        # publication_event.si_id is NOT NULL, so the row cannot outlive the
+        # item: what it recorded is preserved here instead of being lost
+        "published_from": db.execute(
+            """
+            SELECT candidate_id::text, published_by, published_at::text AS published_at,
+                   inherited_l4_rows, classified_no_capability
+              FROM govern.publication_event WHERE si_id = %s ORDER BY published_at
+            """,
+            (si_id,),
+        ).fetchall(),
     }
     # the record first, so the row's own values are still readable when it is written
     db.execute(
@@ -503,8 +502,14 @@ def delete_scope_item(si_id: str, body: DeleteBody,
                   "insight.scope_item_usage_stats"):
         db.execute(f"DELETE FROM {table} WHERE si_id = %s", (si_id,))  # noqa: S608 — fixed identifiers
     db.execute("DELETE FROM insight.scope_item_cooccurrence WHERE si_id_a = %s OR si_id_b = %s", (si_id, si_id))
-    # only what nobody has decided on; a decided change blocked the delete above
-    db.execute("DELETE FROM insight.pattern_change WHERE si_id = %s AND status = 'OPEN'", (si_id,))
+    db.execute("DELETE FROM insight.pattern_change WHERE si_id = %s", (si_id,))
+    # recorded above, and NOT NULL, so it cannot stay behind
+    db.execute("DELETE FROM govern.publication_event WHERE si_id = %s", (si_id,))
+    # these keep their rows and stop naming the item
+    db.execute(
+        "UPDATE estimate.estimate_line SET si_id = NULL WHERE si_id = %s AND line_kind = 'CUSTOM'", (si_id,))
+    db.execute("UPDATE estimate.import_row SET matched_si_id = NULL WHERE matched_si_id = %s", (si_id,))
+    db.execute("UPDATE govern.scope_item_candidate SET published_si_id = NULL WHERE published_si_id = %s", (si_id,))
     db.execute("DELETE FROM gsim.scope_item WHERE si_id = %s", (si_id,))
     record_audit(db, user.user_id, "DELETE_SCOPE_ITEM", "gsim.scope_item", si_id,
                  {"reason": body.reason, "removed": removed,

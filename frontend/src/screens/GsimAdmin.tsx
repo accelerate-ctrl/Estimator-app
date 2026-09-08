@@ -40,8 +40,8 @@ export default function GsimAdmin() {
       </p>
       <p className="small" data-testid="maintenance-pointer">
         <b>Removing an item is not done here.</b> An item that is already published is mapped, retired or deleted
-        under <Link to="/admin/scope-items">Scope Item Maintenance</Link> — which lists every item with whether it
-        can be deleted or has to be retired, and why.
+        under <Link to="/admin/scope-items">Scope Item Maintenance</Link> — open the item there and its removal
+        controls are on it.
       </p>
       <AddScopeItem onAdded={(message: string) => { setStatus("SUBMITTED"); setNotice(message); reload(); }} onError={setError} />
       <ErrorNotice error={error ?? loadError} onDismiss={() => setError(null)} />
