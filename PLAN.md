@@ -1263,3 +1263,52 @@ projection of it.
 The connector does not work under `iap` auth mode: the proxy would intercept
 the round trip before the application saw it, and a machine client has no way
 through it. `oauth` (deployed) and `stub` (local) both work.
+
+---
+
+## 18. The admin console audit (2026-09-08)
+
+Asked for: every function of the admin console working before the next deploy;
+Reference Synchronisation reported broken; Administrators able to delete Scope
+Items; one merge, one build. The audit and its findings are in
+`docs/ADMIN_AUDIT_2026-09-08.md`. Three findings, all of one shape — works
+locally, fails in the cloud — and all fixed here.
+
+### 18.1 Reference Synchronisation runs the job, not the process
+
+The trigger ran the synchronisation inside the API service. The API's database
+user is a member of `estimator_app`, not `estimator_sync` (the gate grants that
+to the jobs' user only — deliberately, TRD-SEC-004), so `SET ROLE` was refused;
+and the process read the Pillar files baked into the image, so even with the
+grant it could only ever say "no change". The trigger now executes the
+`estimator-catalogue-sync` job (Cloud Run Admin API, the service's own
+identity, `run.invoker` on that one job) when `ESTIMATOR_SYNC_JOB` is set, and
+runs in process locally and in CI. The security boundary is unchanged: the
+application still cannot write the reference schemas; it can ask the job to.
+
+### 18.2 A job's output is not history
+
+Deletion refused an item once the nightly job had written statistics or a
+pattern change about it. Derived rows — usage statistics, co-occurrence, OPEN
+pattern changes — now go with the item; a DECIDED pattern change still blocks,
+because a person made it. `estimator_app` gains DELETE on those three insight
+tables in the bootstrap; `insight.estimate_event` stays append-only.
+
+### 18.3 The service has durable storage
+
+Exports and worksheet uploads were written to the container's own disk. The
+service now mounts the `exports` and `sdw-uploads` buckets under
+`/gcs/storage` as the jobs already did with theirs. Terraform only.
+
+### 18.4 Change register
+
+| Ref | Change | Status | Why |
+|---|---|---|---|
+| S18 | **No DDL, no migration.** `db/bootstrap/roles.sql`: `GRANT DELETE ON insight.scope_item_usage_stats, insight.scope_item_cooccurrence, insight.pattern_change TO estimator_app` | **built** | Bootstrap, not the schema of record; re-applied by the gate on every deploy |
+| I18 | Terraform: `ESTIMATOR_SYNC_JOB` on the service; `run.invoker` on the catalogue-sync job for the API service account; `ESTIMATOR_STORAGE_DIR` and two bucket mounts on the service | **built** | Findings 1 and 3 |
+
+### 18.5 What the owner still does once
+
+The catalogue-sync job reads the sources bucket, and nothing uploads the Pillar
+files there. Until they are copied in (`docs/ADMIN_AUDIT_2026-09-08.md`, last
+section) a triggered run records a validation failure naming the missing file.

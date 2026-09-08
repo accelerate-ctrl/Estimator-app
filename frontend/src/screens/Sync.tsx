@@ -20,9 +20,18 @@ export default function Sync() {
     setError(null);
     try {
       const result = await api.post(`/api/sync/${kind}`);
-      setNotice(result.unchanged
-        ? "The source files are identical to the current release: run recorded, zero changes."
-        : `Run ${result.sync_run_id}: ${result.status}.`);
+      if (result.mode === "job") {
+        // In the cloud the synchronisation is a Cloud Run job reading the
+        // sources bucket; it records its run when it finishes, so the list
+        // below is re-read a few times rather than once.
+        setNotice(`Synchronisation started as ${result.execution}. It reads the sources bucket and records ` +
+                  "its run below when it finishes — this list refreshes for the next two minutes.");
+        [15, 45, 90, 120].forEach((secs) => setTimeout(reload, secs * 1000));
+      } else {
+        setNotice(result.unchanged
+          ? "The source files are identical to the current release: run recorded, zero changes."
+          : `Run ${result.sync_run_id}: ${result.status}.`);
+      }
       reload();
     } catch (e) {
       setError(e);

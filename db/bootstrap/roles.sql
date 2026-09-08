@@ -31,6 +31,15 @@ GRANT INSERT ON audit.audit_event TO estimator_app;                    -- append
 GRANT INSERT ON insight.estimate_event TO estimator_app;               -- append-only: no UPDATE/DELETE
 GRANT INSERT, UPDATE ON insight.suggestion, insight.suggestion_feedback,
                         insight.estimate_outcome, insight.pattern_change TO estimator_app;
+-- Deleting a Scope Item takes its DERIVED insight rows with it: usage
+-- statistics and co-occurrence are recomputed nightly from the estimate lines,
+-- and an OPEN pattern change is an observation nobody has decided on. Without
+-- this the delete failed on the foreign key the morning after the nightly job
+-- first ran. insight.estimate_event stays append-only: no DELETE there, and
+-- verify_grants.sql proves it. A decided pattern change is protected by the
+-- API (it refuses the delete), not by the grant.
+GRANT DELETE ON insight.scope_item_usage_stats, insight.scope_item_cooccurrence, insight.pattern_change
+  TO estimator_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA gsim, mapping, estimate, govern, auth, audit, insight TO estimator_app;
 
 -- A permanent deletion is recorded once and never rewritten: the blanket govern

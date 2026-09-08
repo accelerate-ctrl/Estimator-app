@@ -345,6 +345,28 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "CLOUDSQL_AUTO_IAM"
         value = "1"
       }
+      # The catalogue-sync job, executed by the Reference Synchronisation
+      # screen's button (app/modules/sync.py). Unset locally, where the
+      # synchronisation runs in process.
+      env {
+        name  = "ESTIMATOR_SYNC_JOB"
+        value = google_cloud_run_v2_job.jobs["catalogue-sync"].id
+      }
+      # Exports and uploads must outlive the instance that wrote them: a
+      # download link is served by whichever instance answers, and an instance
+      # scales to zero. Without this the files sat on the container's own disk.
+      env {
+        name  = "ESTIMATOR_STORAGE_DIR"
+        value = "/gcs/storage"
+      }
+      volume_mounts {
+        name       = "exports"
+        mount_path = "/gcs/storage/exports"
+      }
+      volume_mounts {
+        name       = "sdw-uploads"
+        mount_path = "/gcs/storage/sdw-uploads"
+      }
       env {
         name = "ESTIMATOR_DOWNLOAD_SECRET"
         value_source {
@@ -393,6 +415,20 @@ resource "google_cloud_run_v2_service" "api" {
             version = "latest"
           }
         }
+      }
+    }
+    volumes {
+      name = "exports"
+      gcs {
+        bucket    = google_storage_bucket.buckets["exports"].name
+        read_only = false
+      }
+    }
+    volumes {
+      name = "sdw-uploads"
+      gcs {
+        bucket    = google_storage_bucket.buckets["sdw-uploads"].name
+        read_only = false
       }
     }
   }
@@ -842,6 +878,20 @@ resource "google_cloud_run_v2_job_iam_member" "jobs_run_invoker" {
   name     = each.value.name
   role     = "roles/run.invoker"
   member   = "serviceAccount:${google_service_account.jobs.email}"
+}
+
+# The Reference Synchronisation screen's button executes the catalogue-sync job
+# rather than synchronising in process: the API's database user is a member of
+# estimator_app, not estimator_sync (TRD-SEC-004), and the image's copy of the
+# Pillar files never changes — only the job, reading the sources bucket as the
+# jobs account, can load a new release. run.invoker on this one job is the
+# whole of what that needs.
+resource "google_cloud_run_v2_job_iam_member" "api_runs_catalogue_sync" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_job.jobs["catalogue-sync"].name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.api.email}"
 }
 
 # ---------------- alerts: failed synchronisation runs and failed logins ----------------

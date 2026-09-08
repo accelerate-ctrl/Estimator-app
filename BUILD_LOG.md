@@ -2688,6 +2688,82 @@ re-run with `frontend/dist` hidden to reproduce CI's condition before pushing.
 
 ---
 
+## The admin console audit, and three cloud-only defects (2026-09-08, v1.14.0)
+
+Asked for: audit every function of the admin console before deploying;
+Reference Synchronisation is not working; Administrators must be able to
+delete Scope Items; one merge and one build. Full audit:
+`docs/ADMIN_AUDIT_2026-09-08.md`.
+
+Nine areas audited three ways: the route contract (76 interface calls, every
+one with a route), the contract and acceptance suites, and a trace of every
+construct that behaves differently on Cloud Run than locally. Seven areas are
+working. Two were not, and a third defect outside the console was found by the
+same lens. All three share one shape: **works locally, fails in the cloud** —
+which is why no test had caught them.
+
+1. **Reference Synchronisation could not work in the cloud.** The trigger ran
+   in process as the API's database user, which is not a member of
+   `estimator_sync` (the gate grants that to the jobs' user only), so
+   `SET ROLE` was refused — and it read the Pillar files baked into the image,
+   so it could never have loaded a new release anyway. It now executes the
+   `estimator-catalogue-sync` job, which reads the sources bucket as the jobs
+   account: the same job the weekly schedule runs. In process locally.
+2. **A job's output made Scope Items undeletable.** Usage statistics and
+   pattern changes counted as history, so every retired item (the nightly job
+   records `GSIM_ITEM_RETIRED` for each) and every item whose estimate had been
+   deleted was permanently undeletable, with a refusal naming "the usage
+   statistics job". Derived rows now go with the item; a decided pattern
+   change still blocks.
+3. **Exports and uploads went to the container's own disk.** The service set
+   no `ESTIMATOR_STORAGE_DIR` and mounted nothing. It now mounts the two
+   buckets that already existed for it.
+
+No DDL, no migration; one bootstrap grant; Terraform for the job permission,
+the environment and the mounts. One thing the owner does once: copy the
+source files into the sources bucket (the audit's last section).
+
+### The merge gate (2026-09-08)
+
+Before merging, the branch was driven as it will ship: the interface built, a
+live server, the **official MCP SDK as the client**, and the admin console
+exercised over HTTP. Twenty-one checks, and they found a fourth defect.
+
+**The connector, clean and with its logo.** The SDK completed discovery,
+registration, PKCE and the token exchange unaided and opened a session at
+protocol 2025-06-18. `serverInfo` carries two icons — one inline as a data URI,
+**byte-identical to the file the interface uses in its own tab**, and one by
+URL that serves a PNG — plus a description and a website. `/favicon.ico`
+answers with the 399×400 PNG, not the welcome page. All 38 tools are offered,
+every one with a description and an object schema, the 13 writers marked as
+writers. A tool acts as the person who consented.
+
+**The admin console.** All thirteen areas answer for an Administrator and all
+thirteen refuse a person with no role. The synchronisation trigger records its
+run where the screen reads it and audits who asked. A Scope Item carrying a
+job's own figures shows nothing blocking, deletes, takes its derived rows with
+it, and leaves the record of what went; an item carrying a **decided** pattern
+change is still refused, named.
+
+**Finding 4, found here and fixed here:** with the job configured, a failure to
+reach Cloud Run answered a bare 500 — `google.auth.default()` raises without
+credentials and nothing wrapped it. It is now a named 502,
+`SYNC_JOB_UNREACHABLE`, verified live against a server configured as the cloud
+is.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database — migrations 0001–0010, bootstrap with the new grant, seed, `validation.sql`, grant probes | PASSED |
+| Contract tests, on that fresh database | **288 passed** (280 before; two deletion tests and six trigger tests added) |
+| Acceptance suite (fresh local server, real Chromium) | **33 passed** |
+| Frontend type-check | clean |
+| `docs/openapi.json` | identical |
+| Terraform | edited by hand, brace-balanced; `terraform validate` runs at release (no Terraform in the sandbox) |
+
+One lesson recorded for the next person: the acceptance suite **commits** to the database it runs against — it approves every seeded bridge through the review API — so a contract run after it fails by the dozen. CI runs them in the right order on a fresh database; locally, rebuild through the gate first.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

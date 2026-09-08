@@ -47,17 +47,31 @@ ADMINS = GOVERNED   # the admin layer is the Administrator's (identity.GOVERNED)
 # A permanent deletion is refused while any of these still points at the item.
 # The first four are records of what people and jobs did with it; rewriting or
 # cascading through them would rewrite history to make a delete convenient.
+# A deletion is refused while the item is part of something that HAPPENED: an
+# estimate built from it, a journal entry, an import that matched it, a
+# publication, a person's decision. Those are records, and a delete that
+# cascaded through them would be rewriting them.
+#
+# What is NOT a record is a figure a job derived. Usage statistics and
+# co-occurrence are recomputed nightly from the estimate lines; an OPEN pattern
+# change is an observation nobody has looked at yet. Treating those as history
+# made an item undeletable the morning after the nightly job first saw it —
+# every retired item (the job records GSIM_ITEM_RETIRED for each, nightly) and
+# every item whose estimate had since been deleted — and the refusal named "the
+# usage statistics job" as if it were a person. They go with the item now. A
+# DECIDED pattern change is different: someone reviewed or dismissed it, and
+# that decision stays on the record, so it still blocks.
 BLOCKERS = (
     ("estimate_lines", "estimate lines have been built from it"),
     ("estimate_events", "the append-only estimate journal names it, so the record could never be corrected"),
     ("import_rows", "an imported Scope Definition Worksheet matched it"),
     ("publication_events", "it was published from a candidate, and that publication is on the record"),
     ("candidates", "a Scope Item candidate names it as what it became"),
-    ("usage_stats", "the usage statistics job has computed figures for it"),
-    ("pattern_changes", "the pattern layer has raised a change about it"),
+    ("pattern_changes_decided", "a person reviewed or dismissed a pattern change about it, and that decision is on the record"),
 )
 # These go with the item, in the same transaction: they say nothing without it.
-REMOVED_WITH_ITEM = ("narrowing_rows", "classifications", "offering_exceptions", "sales_play_links")
+REMOVED_WITH_ITEM = ("narrowing_rows", "classifications", "offering_exceptions", "sales_play_links",
+                     "usage_stats", "cooccurrence_rows", "pattern_changes_open")
 
 CAPABILITY_CLASSIFICATIONS = ("NO_CAPABILITY_LINK", "SERVICE_ACTIVITY")
 
@@ -142,7 +156,12 @@ def _dependants(db, si_id: str) -> dict:
           (SELECT count(*) FROM govern.publication_event WHERE si_id = %(si)s)                  AS publication_events,
           (SELECT count(*) FROM govern.scope_item_candidate WHERE published_si_id = %(si)s)     AS candidates,
           (SELECT count(*) FROM insight.scope_item_usage_stats WHERE si_id = %(si)s)            AS usage_stats,
-          (SELECT count(*) FROM insight.pattern_change WHERE si_id = %(si)s)                    AS pattern_changes,
+          (SELECT count(*) FROM insight.scope_item_cooccurrence
+            WHERE si_id_a = %(si)s OR si_id_b = %(si)s)                                          AS cooccurrence_rows,
+          (SELECT count(*) FROM insight.pattern_change
+            WHERE si_id = %(si)s AND status = 'OPEN')                                            AS pattern_changes_open,
+          (SELECT count(*) FROM insight.pattern_change
+            WHERE si_id = %(si)s AND status <> 'OPEN')                                           AS pattern_changes_decided,
           (SELECT count(*) FROM mapping.scope_item_feature_link WHERE si_id = %(si)s)           AS narrowing_rows,
           (SELECT count(*) FROM mapping.scope_item_classification WHERE si_id = %(si)s)         AS classifications,
           (SELECT count(*) FROM mapping.scope_item_offering_exception WHERE si_id = %(si)s)     AS offering_exceptions,
@@ -437,8 +456,12 @@ def delete_scope_item(si_id: str, body: DeleteBody,
          "removed": Jsonb(removed), "reason": body.reason, "actor": user.user_id},
     )
     for table in ("mapping.scope_item_feature_link", "mapping.scope_item_classification",
-                  "mapping.scope_item_offering_exception", "mapping.scope_item_sales_play_link"):
+                  "mapping.scope_item_offering_exception", "mapping.scope_item_sales_play_link",
+                  "insight.scope_item_usage_stats"):
         db.execute(f"DELETE FROM {table} WHERE si_id = %s", (si_id,))  # noqa: S608 — fixed identifiers
+    db.execute("DELETE FROM insight.scope_item_cooccurrence WHERE si_id_a = %s OR si_id_b = %s", (si_id, si_id))
+    # only what nobody has decided on; a decided change blocked the delete above
+    db.execute("DELETE FROM insight.pattern_change WHERE si_id = %s AND status = 'OPEN'", (si_id,))
     db.execute("DELETE FROM gsim.scope_item WHERE si_id = %s", (si_id,))
     record_audit(db, user.user_id, "DELETE_SCOPE_ITEM", "gsim.scope_item", si_id,
                  {"reason": body.reason, "removed": removed,
