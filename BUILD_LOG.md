@@ -3222,6 +3222,44 @@ A `-c` form script is checked but deliberately never executed: running
 
 ---
 
+## The connector logo: nothing to fix here (2026-09-08)
+
+Reported: the connector shows no logo in Claude, while the same server shows its
+logo in another MCP client. Investigated, and the answer is that **this server is
+already doing everything there is to do.**
+
+Verified on the running application:
+
+| Surface | Result |
+|---|---|
+| `GET /favicon.ico` | 200, `image/png`, 10,238 bytes |
+| `GET /brand/zennify-mark.png` | 200, `image/png`, 10,238 bytes |
+| `serverInfo.icons[0]` | `image/png` 399x400, a base64 data URI |
+| `serverInfo.icons[1]` | `image/png` 399x400, an absolute URL |
+
+**claude.ai shows a generic globe for every custom connector and reads none of
+it.** `anthropics/claude-ai-mcp#152` is open, and its reporter tested and ruled
+out all four routes — icons with a URL, icons with a data URI, a favicon at
+`/favicon.ico` or `/favicon.png`, and `<link rel="icon">` for favicon discovery.
+Only Anthropic's own first-party connectors carry a branded icon, configured on
+their side. There is no documented workaround.
+
+Other clients DO read `serverInfo.icons` (SEP-973, spec 2025-11-25) and show the
+mark, which is exactly the difference reported.
+
+**A correction to this log.** The v1.13.x entry treated the missing logo as
+fixed by resolving `/favicon.ico` through `app/brand.py`. That change was worth
+making on its own — the icon no longer depends on the interface having been
+built, which the contract tests in CI need — but it could not have fixed the
+connector card, because the client does not read a favicon either. Saying it was
+fixed was wrong.
+
+No code change. `_icons()` now carries the finding and the issue number so the
+next person does not investigate it a third time; when the client starts reading
+the field, this already answers it. MCP suite: 29 passed.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

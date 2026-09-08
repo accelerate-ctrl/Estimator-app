@@ -142,6 +142,20 @@ async def _tools_call(request: Request, email: str, msg_id, params: dict) -> JSO
 
 
 def _icons(base: str) -> list[dict]:
+    """The brand mark, offered every way a client might take it.
+
+    WHAT THIS DOES NOT FIX, so nobody investigates it twice. claude.ai shows a
+    generic globe for every CUSTOM connector and reads none of this. That is the
+    client, not this server: anthropics/claude-ai-mcp#152 is open, and its
+    reporter tested and ruled out all four routes — icons with a URL, icons with
+    a data URI, a favicon at /favicon.ico, and <link rel="icon"> for favicon
+    discovery. Only Anthropic's own first-party connectors carry a branded icon,
+    configured on their side. Other clients DO read serverInfo.icons and show the
+    mark, which is why this is worth serving and why the two behaviours differ.
+
+    So: nothing here is broken, there is no workaround to add, and when the
+    client starts reading the field this already answers it (SEP-973).
+    """
     icons = []
     if _MARK_DATA_URI:
         icons.append({"src": _MARK_DATA_URI, "mimeType": "image/png", "sizes": brand.MARK_SIZES})
