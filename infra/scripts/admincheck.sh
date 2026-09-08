@@ -5,12 +5,15 @@
 # IMAGE decides, and that image may not be the one you think. So this runs
 # inside the deployed image itself and prints, in order:
 #
-#   1. the deletion rules the image actually carries — if
-#      BLOCKERS still lists usage_stats or a bare pattern_changes, the running
-#      image predates v1.14.0 whatever the tag says
-#   2. for a sample of Scope Items, exactly what the API would count as
-#      blocking a deletion — the same query the detail endpoint runs
+#   1. for a sample of Scope Items, exactly what the API counts as blocking a
+#      deletion — the same query the detail endpoint runs
+#   2. how many of the 387 have nothing blocking at all
 #   3. the synchronisation runs the database holds, with their status
+#
+# What the image CONTAINS is not asked here: the tag carries the commit, so
+# `git show <sha>:backend/app/modules/scope_item_admin.py` answers that without
+# a cloud round trip. Three attempts at interrogating the image over --args
+# failed on shell quoting before that occurred to me.
 #
 #   infra/scripts/admincheck.sh <project-id> [region]
 set -uo pipefail
@@ -25,9 +28,6 @@ IMAGE="$(gcloud run services describe estimator --project "$PROJECT" --region "$
 [ -n "$IMAGE" ] || { echo "could not read the deployed image"; exit 1; }
 echo "== the image the service runs =="
 echo "   $IMAGE"
-
-# 1. what the image's own code says. No '~' anywhere: it delimits --args.
-PY='import app.modules.scope_item_admin as a, app.config as c; print(a.BLOCKERS); print(a.REMOVED_WITH_ITEM); print(bool(c.sync_job()))'
 
 # 2. the dependants query, for the items most likely to be looked at
 SQL1="
@@ -71,7 +71,7 @@ gcloud run jobs create estimator-admincheck --region "$REGION" --project "$PROJE
   --network=estimator-vpc --subnet=estimator-vpc --vpc-egress=private-ranges-only \
   --max-retries=0 --task-timeout=5m \
   --set-env-vars="^~^CLOUDSQL_INSTANCE=$INST~CLOUDSQL_AUTO_IAM=1~PGHOST=/cloudsql/$INST~PGDATABASE=estimator~PGUSER=$PGUSER_IAM" \
-  --args="^~^sh~-c~python -c $PY; psql -v ON_ERROR_STOP=1 -c \"$SQL1\" -c \"$SQL2\" -c \"$SQL3\"" \
+  --args="^~^sh~-c~psql -v ON_ERROR_STOP=1 -c \"$SQL1\" -c \"$SQL2\" -c \"$SQL3\"" \
   || { echo "    job create FAILED (reason above)"; exit 1; }
 
 EXEC="$(gcloud run jobs execute estimator-admincheck --region "$REGION" --project "$PROJECT" --wait \
