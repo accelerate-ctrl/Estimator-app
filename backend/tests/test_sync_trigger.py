@@ -76,6 +76,18 @@ class _OnTheTestTransaction:
     def commit(self): pass
 
 
+def test_a_credential_or_network_failure_is_readable_rather_than_a_500(client, admin, monkeypatch):
+    """Pressing the button with the job configured but no way to reach Cloud
+    Run answered a bare 500 until this was caught: google.auth.default() raises
+    when there are no credentials, and nothing wrapped it."""
+    monkeypatch.setenv("ESTIMATOR_SYNC_JOB", "projects/p/locations/r/jobs/estimator-catalogue-sync")
+    r = client.post("/api/sync/capability", headers=admin)
+    assert r.status_code == 502, r.status_code
+    detail = r.json()["detail"]
+    assert detail["code"] == "SYNC_JOB_UNREACHABLE"
+    assert "run.invoker" in detail["rule"]
+
+
 def test_locally_the_trigger_runs_in_process_against_the_source_files(client, conn, admin, monkeypatch):
     monkeypatch.delenv("ESTIMATOR_SYNC_JOB", raising=False)
     monkeypatch.setattr(sync_module, "_sync_connection", lambda: _OnTheTestTransaction(conn))

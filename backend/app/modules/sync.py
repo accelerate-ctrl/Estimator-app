@@ -66,8 +66,20 @@ def execute_cloud_job(job: str) -> str:
     import google.auth
     from google.auth.transport.requests import AuthorizedSession
 
-    credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
-    response = AuthorizedSession(credentials).post(f"https://run.googleapis.com/v2/{job}:run", json={}, timeout=30)
+    try:
+        credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        response = AuthorizedSession(credentials).post(f"https://run.googleapis.com/v2/{job}:run", json={}, timeout=30)
+    except Exception as exc:
+        # No credentials, no route to the metadata server, a timeout. On Cloud
+        # Run the identity is always there, so this is the environment being
+        # wrong rather than the request — but a person pressing a button must
+        # read what went wrong, not a bare 500, which is what happened before
+        # this was caught (merge-gate QA, 2026-09-08).
+        log.exception("could not reach Cloud Run to start %s", job)
+        raise HTTPException(status_code=502, detail={
+            "code": "SYNC_JOB_UNREACHABLE",
+            "rule": f"The synchronisation job could not be started: {type(exc).__name__}. "
+                    "The service needs its own Google credentials and run.invoker on the job."}) from exc
     if response.status_code >= 400:
         raise HTTPException(status_code=502, detail={
             "code": "SYNC_JOB_NOT_STARTED",

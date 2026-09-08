@@ -2723,6 +2723,34 @@ No DDL, no migration; one bootstrap grant; Terraform for the job permission,
 the environment and the mounts. One thing the owner does once: copy the
 source files into the sources bucket (the audit's last section).
 
+### The merge gate (2026-09-08)
+
+Before merging, the branch was driven as it will ship: the interface built, a
+live server, the **official MCP SDK as the client**, and the admin console
+exercised over HTTP. Twenty-one checks, and they found a fourth defect.
+
+**The connector, clean and with its logo.** The SDK completed discovery,
+registration, PKCE and the token exchange unaided and opened a session at
+protocol 2025-06-18. `serverInfo` carries two icons — one inline as a data URI,
+**byte-identical to the file the interface uses in its own tab**, and one by
+URL that serves a PNG — plus a description and a website. `/favicon.ico`
+answers with the 399×400 PNG, not the welcome page. All 38 tools are offered,
+every one with a description and an object schema, the 13 writers marked as
+writers. A tool acts as the person who consented.
+
+**The admin console.** All thirteen areas answer for an Administrator and all
+thirteen refuse a person with no role. The synchronisation trigger records its
+run where the screen reads it and audits who asked. A Scope Item carrying a
+job's own figures shows nothing blocking, deletes, takes its derived rows with
+it, and leaves the record of what went; an item carrying a **decided** pattern
+change is still refused, named.
+
+**Finding 4, found here and fixed here:** with the job configured, a failure to
+reach Cloud Run answered a bare 500 — `google.auth.default()` raises without
+credentials and nothing wrapped it. It is now a named 502,
+`SYNC_JOB_UNREACHABLE`, verified live against a server configured as the cloud
+is.
+
 | Check | Result |
 |---|---|
 | `make db-gate` on a fresh database — migrations 0001–0010, bootstrap with the new grant, seed, `validation.sql`, grant probes | PASSED |

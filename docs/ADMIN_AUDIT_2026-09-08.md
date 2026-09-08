@@ -107,6 +107,21 @@ three insight tables in `db/bootstrap/roles.sql`, which the gate re-applies on
 every deploy; `insight.estimate_event` stays append-only, and
 `verify_grants.sql` still proves it.
 
+## Finding 4 — the synchronisation trigger answered 500 when it could not reach Cloud Run
+
+Found by the merge-gate QA (2026-09-08), running the service configured as the
+cloud is — `ESTIMATOR_SYNC_JOB` set — and pressing the button. The cloud branch
+was correctly taken (no in-process run was recorded), but `google.auth.default()`
+raises when the process has no credentials and nothing wrapped it, so the person
+got a bare **Internal Server Error**.
+
+On Cloud Run the identity is always present, so this exact failure would not
+fire there — but a revoked permission, a timeout or no route to the metadata
+server would land in the same uncaught place. **Fix:** any failure to reach
+Cloud Run is now a named 502, `SYNC_JOB_UNREACHABLE`, naming the exception and
+what the service needs (its own credentials and `run.invoker` on the job). The
+screen shows it like any other refusal. A contract test holds it.
+
 ## Finding 3 — exports and uploads were written to the container's own disk
 
 `app/storage.py` writes under `ESTIMATOR_STORAGE_DIR`. The jobs set it to a
