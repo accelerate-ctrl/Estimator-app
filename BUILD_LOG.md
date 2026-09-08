@@ -2539,6 +2539,85 @@ re-asserts the rule on every deploy for any bridge nobody has decided.
 
 ---
 
+## The Estimator as a Claude connector (2026-09-08, v1.13.0)
+
+Asked for: link this application to Claude. Chosen by the product owner: a
+**remote connector** for claude.ai, with the full surface — reading, building
+estimates, and making review decisions.
+
+### The design, in one sentence
+
+Every tool call is dispatched as an ordinary HTTP request through this same
+ASGI app, carrying a session for the person who authorised the connector.
+
+That is the whole security argument. `require_roles` runs, so a tool refuses
+anyone the interface would refuse, with the same message. Every trigger and
+snapshot rule runs, so an hours override without a reason is still refused by
+the database. `record_audit` runs, so a decision made through Claude lands in
+`audit.audit_event` under the person's own address, indistinguishable from one
+made in Capability Mapping Review — which is what keeps the ledger answerable
+to "who decided this?". A tool is a method, a path and a schema over a route
+that already exists, so there is no way to add one that reaches past the API.
+
+### The authorisation server
+
+The application issues its own tokens (a Google token says who someone is, not
+which roles this workspace gave them) and delegates authentication to the Google
+sign-in it already performs. RFC 8414 and RFC 9728 discovery, RFC 7591 dynamic
+registration, PKCE-S256 mandatory, public clients only, plus a consent page
+naming the client and the address it will act as.
+
+Nothing is stored: registrations, codes and tokens are HMAC-signed blobs under
+the existing session secret. What makes reusing that secret safe is the `typ`
+claim — a signature proves this application signed a blob, never what it was
+signed *for*, so without a purpose a connector token would also be a valid
+sign-in cookie. `session.read` now refuses any blob carrying `typ`, and both
+directions are asserted.
+
+### Two defects the tests caught, worth recording
+
+**The path-placeholder pattern was `[a-z_]+`.** Every placeholder containing a
+digit — `l3_id`, `l4_key`, `l1_key`, `si_id` — matched nothing, so the
+placeholder stayed in the URL and its value went into the request body. Roughly
+a third of the catalogue called the wrong path with the wrong shape and came
+back "no such mapping row". The test meant to catch this passed **vacuously**:
+it looped over what the pattern returned, which was nothing. It now counts the
+braces in the path and compares, and a second test asserts one placeholder
+reaches the URL rather than the body.
+
+**A registration was a hash of its metadata.** A sealed blob is a pure function
+of its claims, so registering the same client twice in one second returned the
+same `client_id` — a client identifier that cannot distinguish one
+installation's authorisation from another's. Registrations now carry a nonce.
+
+### What was deliberately not exposed
+
+Administration (roles, users, Scope Item deletion), synchronisation, imports and
+file exports — rare, consequential, and better done where the whole screen is
+visible.
+
+### The choice recorded as the owner's
+
+`decide_platform_link` and its six siblings let an agent approve linkage: the
+act the entry above this one spent two days establishing belongs to a named
+person. The ledger cannot tell whether the person weighed the evidence or the
+model did — it records their address either way. The tool descriptions instruct
+the model to put the evidence in front of the person instead of deciding for
+them, which is guidance and not a guarantee. The product owner chose this
+knowing it. Withdrawing it costs seven deletions from one list in
+`backend/app/mcp/tools.py`.
+
+| Check | Result |
+|---|---|
+| Contract tests | **277 passed** (250 before, 27 added) |
+| `docs/openapi.json` after the change | **byte-identical** — the connector's routes are `include_in_schema=False`; the API contract is unchanged |
+| Database changes | **none** — no DDL, no migration, no new table |
+| Terraform changes | **none** — same Cloud Run service, single default backend, and `ESTIMATOR_PUBLIC_URL`/`ESTIMATOR_SESSION_SECRET` already set for signing in |
+| New runtime dependency | `httpx` — the transport the in-process dispatch uses |
+| Setup instructions | `docs/MCP_CONNECTOR.md` |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

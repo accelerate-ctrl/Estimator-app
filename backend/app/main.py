@@ -38,6 +38,7 @@ from .modules import (
     scope_items,
     sync,
 )
+from .mcp import oauth as mcp_oauth, server as mcp_server
 
 
 @asynccontextmanager
@@ -66,6 +67,15 @@ def create_app() -> FastAPI:
                    mapping_review, offering_review, sync, audit_log, admin, pattern_changes,
                    scope_item_admin):
         app.include_router(module.router, prefix="/api")
+
+    # The connector. Not under /api: the OAuth discovery documents have fixed
+    # well-known paths a client will not look for anywhere else, and /mcp is a
+    # transport rather than an interface call. Registered here — before the SPA
+    # routes below — because the catch-all answers every remaining GET with the
+    # shell, and a discovery document answered with HTML is a connector that
+    # cannot be added at all.
+    app.include_router(mcp_oauth.router)
+    app.include_router(mcp_server.router)
 
     @app.exception_handler(psycopg.Error)
     async def db_error_handler(request: Request, exc: psycopg.Error):
