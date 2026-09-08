@@ -19,13 +19,12 @@ import base64
 import json
 import logging
 import time
-from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 
-from .. import session
+from .. import brand, session
 from . import oauth, tokens
 from .tools import BY_NAME, CATALOGUE
 
@@ -35,16 +34,10 @@ log = logging.getLogger("estimator.mcp")
 SERVER_NAME = "zennify-estimator"
 
 # The brand mark, as the interface already uses it (<link rel="icon"> in
-# index.html and welcome.html). Read from the built bundle in the image, or
-# from the source tree where there is no bundle. Published twice in
+# index.html and welcome.html), resolved by app/brand.py. Published twice in
 # serverInfo.icons: as a data URI, which a client can show without fetching
 # anything from this origin, and as its URL for clients that prefer one.
-_ROOT = Path(__file__).resolve().parents[3]
-_MARK_PATH = next((p for p in (_ROOT / "frontend" / "dist" / "brand" / "zennify-mark.png",
-                               _ROOT / "frontend" / "public" / "brand" / "zennify-mark.png") if p.is_file()), None)
-MARK_URL_PATH = "/brand/zennify-mark.png"
-MARK_SIZES = ["399x400"]
-_MARK_DATA_URI = ("data:image/png;base64," + base64.b64encode(_MARK_PATH.read_bytes()).decode()) if _MARK_PATH else None
+_MARK_DATA_URI = ("data:image/png;base64," + base64.b64encode(brand.MARK_PATH.read_bytes()).decode()) if brand.MARK_PATH else None
 # Newest first. A client that asks for one of these gets it back; a client that
 # asks for anything else is answered with the first, which the specification
 # allows and which is friendlier than refusing an unknown revision outright.
@@ -151,8 +144,8 @@ async def _tools_call(request: Request, email: str, msg_id, params: dict) -> JSO
 def _icons(base: str) -> list[dict]:
     icons = []
     if _MARK_DATA_URI:
-        icons.append({"src": _MARK_DATA_URI, "mimeType": "image/png", "sizes": MARK_SIZES})
-    icons.append({"src": f"{base}{MARK_URL_PATH}", "mimeType": "image/png", "sizes": MARK_SIZES})
+        icons.append({"src": _MARK_DATA_URI, "mimeType": "image/png", "sizes": brand.MARK_SIZES})
+    icons.append({"src": f"{base}{brand.MARK_URL_PATH}", "mimeType": "image/png", "sizes": brand.MARK_SIZES})
     return icons
 
 

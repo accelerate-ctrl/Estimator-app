@@ -2673,6 +2673,14 @@ fetching from an origin it may not be able to reach, and by URL for clients
 that prefer one. `/favicon.ico` serves the same PNG with an image content
 type, registered ahead of the catch-all. No API, database or Terraform change.
 
+CI caught the first version of this. The favicon route sat inside the
+`if FRONTEND_DIST.exists()` block, and the contract tests in CI run **before**
+the interface is built — so there was no bundle, no route, and a 404 where the
+test expected an image. Locally the bundle was present and the test passed.
+The mark now resolves through `app/brand.py` (built bundle first, source tree
+second), the route lives outside the bundle-only block, and the tests were
+re-run with `frontend/dist` hidden to reproduce CI's condition before pushing.
+
 | Check | Result |
 |---|---|
 | `test_mcp.py` (two added: the icon in `serverInfo`, `/favicon.ico` is an image) + catalogue walk | 30 passed |
