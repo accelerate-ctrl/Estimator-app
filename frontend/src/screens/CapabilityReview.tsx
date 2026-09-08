@@ -455,13 +455,15 @@ function GroupDetail({ platform, group, act, onReviewed }: any) {
                       source reference (may have moved):{" "}
                       {/* The address is opened exactly as the catalogue stores it.
                           It used to be opened with `type=5` appended, on the reasoning
-                          that Salesforce's own site links to Help articles that way.
-                          Nobody measured it. The product owner checked both forms on
-                          2026-09-08 and both answer 404, so the append was doing
-                          nothing except making the address opened differ from the one
-                          displayed — which is the last thing you want when the
-                          question is why a link is dead. qa/links/check_reference_links.py
-                          measures every address and is what a correction should rest on. */}
+                          that Salesforce's own site links to Help articles that way,
+                          and this file used to claim those addresses had been retired.
+                          Neither was ever measured, and the second was wrong: all 100
+                          Salesforce Help addresses answer. The rot is in vendor
+                          MARKETING pages — salesforce.com/industries/banking/ and the
+                          like — which get reorganised far more often than documentation.
+                          qa/links/check_reference_links.py measures every address, and
+                          a correction to the source workbooks rests on that, not on
+                          anybody's impression of which vendor is careless. */}
                       <a className="refurl" href={r.reference_url} target="_blank" rel="noreferrer"
                          data-testid="reference-link">{r.reference_url}</a>
                     </>

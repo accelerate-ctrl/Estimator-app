@@ -3017,6 +3017,84 @@ finding; no change made.
 
 ---
 
+## The reference links, measured — and two things I had wrong (2026-09-08, v1.16.0)
+
+The run happened, in Cloud Shell, against the real web. It corrected the
+previous section and it corrected the tool that produced it.
+
+### The first tool run manufactured 40% of its own findings
+
+It reported **82 dead addresses covering 3,544 catalogue rows**. Every
+ncino.com address came back `429` — because eight workers were hitting one host
+at once — and Tableau, Collibra and developer.salesforce.com came back `403`
+because they refuse an automated client. Neither is a missing page. Roughly
+1,424 of those rows were the checker's own doing, and correcting a
+checksum-verified workbook against that list would have rewritten addresses that
+work.
+
+Fixed: three verdicts, `DEAD` meaning `404`/`410` **and nothing else**; one
+address at a time per host, parallel only across hosts; `429` retried honouring
+`Retry-After` and still never called dead.
+
+### The premise this whole investigation started from was false
+
+`Salesforce Help (100 addresses): OK 100.`
+
+This log said, under Stage F §6, that the catalogue's Salesforce Help addresses
+were "the form Salesforce has since retired". The interface repeated it in a
+comment and appended `type=5` on the strength of it. **Nobody measured it, and
+it was wrong.** All 100 answer, and they cover 3,422 L4 rows — the largest block
+of references in the catalogue, and it is healthy.
+
+The rot is in vendor **marketing** pages, which get reorganised far more often
+than documentation:
+
+| Catalogue rows | Address |
+|---:|---|
+| 315 | `salesforce.com/industries/banking/` |
+| 172 | `salesforce.com/industries/wealth-management/` |
+| 111 | `salesforce.com/data-cloud/overview/` |
+| 300 | three Slack help articles |
+| 101 | `salesforce.com/financial-services/overview/` |
+
+**45 addresses are genuinely gone (404), covering 1,887 catalogue rows** —
+14% of the 13,330. 300 addresses covering 9,786 rows are fine. 37 addresses
+covering 1,657 rows remain unestablished: the ncino `429`s and the vendor
+`403`s, which need a person with a browser, not a rewrite.
+
+One of the dead is ours: `www.zennify.com/post-merger-integration/`, 8 rows.
+
+### Soft 404s, because a status code is not an answer
+
+The product owner, in a browser, saw "not found" on a Salesforce Help address
+the checker called `OK`. Both can be true: a JavaScript-rendered site answers
+`200` with a shell and decides in the browser. So the checker now fetches one
+deliberately nonsensical address per host, and any real page that comes back the
+same size as a page that cannot exist is demoted to `UNVERIFIED` with the reason
+stated. The control costs one request per host, not one per address.
+
+Until that runs, `OK 100` for Salesforce Help is a status code, not a verdict.
+
+### Still not done: the source workbooks are unedited
+
+Now 45 addresses rather than a guess, but the blocking reason has not moved —
+**replacement addresses cannot be invented, and nothing can be verified from the
+build environment**, whose proxy refuses every outbound host. The checker now
+also writes a locations CSV: every cell in the four workbooks holding a dead
+address, by workbook, sheet, column and row, so the correction is mechanical
+once the replacements come from someone who can open a browser.
+
+| Check | Result |
+|---|---|
+| Distinct addresses measured | 382 across 56 hosts, covering 13,330 rows |
+| Reachable | 300 addresses, 9,786 rows |
+| Gone (404/410) | 45 addresses, 1,887 rows |
+| Not established (403/429/transport) | 37 addresses, 1,657 rows |
+| Salesforce Help | 100 of 100 answer — the opposite of what this log claimed |
+| Frontend build, type-checked | built |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

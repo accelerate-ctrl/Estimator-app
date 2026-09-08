@@ -42,13 +42,18 @@ UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/124.0 Safari/537.36")   # some vendor sites refuse an unknown agent outright
 
 
-def harvest() -> collections.Counter:
-    """Every Reference_URL in the four workbooks, counted by how many rows use it."""
+def harvest() -> tuple[collections.Counter, dict]:
+    """Every Reference_URL in the four workbooks, counted by how many rows use
+    it, and located: which workbook, which tab, which spreadsheet rows. A
+    correction has to be made in the source, so knowing an address is dead is
+    only half of it — you also have to find every cell that holds it."""
     seen: collections.Counter = collections.Counter()
+    where: dict = collections.defaultdict(list)
     for path in PILLARS:
         if not os.path.isfile(path):
             sys.exit(f"missing source workbook: {path}\n"
                      "This reads the checksum-verified sources; it cannot run without them.")
+        book = os.path.basename(path).replace("_Comprehensive_Capability_Mapping_v7.1.xlsx", "")
         for tab, kind in TABS.items():
             try:
                 df = pd.read_excel(path, sheet_name=tab, dtype=object)
@@ -56,10 +61,13 @@ def harvest() -> collections.Counter:
                 continue                      # a tab a given Pillar does not carry
             if "Reference_URL" not in df.columns:
                 continue
-            for v in df["Reference_URL"]:
+            col = list(df.columns).index("Reference_URL") + 1
+            for i, v in enumerate(df["Reference_URL"]):
                 if isinstance(v, str) and v.strip():
                     seen[(v.strip(), kind)] += 1
-    return seen
+                    # +2: pandas is 0-based and the sheet's first row is the header
+                    where[v.strip()].append((book, tab, col, i + 2))
+    return seen, where
 
 
 # How a status is read. Only 404 and 410 mean "this address is gone"; everything
@@ -82,6 +90,36 @@ def verdict(status: int) -> str:
     if status in BLOCKED_CODES or status >= 500 or status == 0:
         return "UNVERIFIED"
     return "UNVERIFIED"
+
+
+def control_url(url: str) -> str:
+    """The same address with a deliberately nonsensical target.
+
+    A site that answers 200 for this is not answering about the page — it is
+    serving a shell and resolving the content in the browser. That is a SOFT
+    404, and a status code alone cannot see it. help.salesforce.com is exactly
+    this shape: 100 catalogue addresses came back 200 while the product owner,
+    in a browser, was looking at "not found"."""
+    u = urllib.parse.urlsplit(url)
+    q = urllib.parse.parse_qsl(u.query)
+    if q:
+        bogus = [(k, "zz.claude_control_not_a_real_target.htm" if i == 0 else v)
+                 for i, (k, v) in enumerate(q)]
+        return urllib.parse.urlunsplit(u._replace(query=urllib.parse.urlencode(bogus)))
+    path = u.path.rstrip("/") + "/zz-claude-control-not-a-real-page"
+    return urllib.parse.urlunsplit(u._replace(path=path))
+
+
+def body_of(session: requests.Session, url: str, timeout: float) -> tuple[int, int]:
+    """Status and body length. Length is the cheapest fingerprint that
+    distinguishes a real page from a shell, and it needs no guess about which
+    words a given vendor puts on its not-found page."""
+    try:
+        r = session.get(url, allow_redirects=True, timeout=timeout,
+                        headers={"User-Agent": UA})
+        return r.status_code, len(r.content)
+    except requests.RequestException:
+        return 0, -1
 
 
 def probe(session: requests.Session, url: str, timeout: float, retries: int = 3) -> dict:
@@ -138,12 +176,14 @@ def main() -> int:
     ap.add_argument("--hosts-at-once", type=int, default=8,
                     help="how many DIFFERENT hosts to work on at once; one address at a time within each")
     ap.add_argument("--delay", type=float, default=1.0, help="seconds between two requests to the same host")
+    ap.add_argument("--no-soft-404", action="store_true",
+                    help="skip the soft-404 control (a 200 that is really a shell page)")
     ap.add_argument("--check-app-form", action="store_true",
                     help="also check Salesforce Help addresses with type=5 appended (the interface no "
                          "longer does this; kept to re-test the question if anyone proposes it again)")
     args = ap.parse_args()
 
-    counts = harvest()
+    counts, where = harvest()
     rows = collections.defaultdict(lambda: {"rows": 0, "kinds": set()})
     for (url, kind), n in counts.items():
         rows[url]["rows"] += n
@@ -168,17 +208,34 @@ def main() -> int:
     def walk(host: str) -> None:
         """One host, one address at a time. Politeness is not decoration here:
         the previous version's parallel hits on a single host produced 429s that
-        it then reported as dead addresses."""
+        it then reported as dead addresses.
+
+        Where the host answers 200, one nonsense address is fetched too. If a
+        real page comes back the same size as the nonsense one, the host is
+        serving a shell and deciding in the browser — a 200 that means nothing.
+        The control is fetched once per host, not once per address."""
         session = requests.Session()
-        for i, u in enumerate(host_urls := by_host[host]):
+        control: tuple[int, int] | None = None
+        for i, u in enumerate(by_host[host]):
             if i:
                 time.sleep(args.delay)
             r = {"stored": probe(session, u, args.timeout)}
             if args.check_app_form and (t := with_type5(u)):
                 time.sleep(args.delay)
                 r["as_opened"] = probe(session, t, args.timeout)
+            if not args.no_soft_404 and verdict(r["stored"].get("status", 0)) == "OK":
+                if control is None:
+                    time.sleep(args.delay)
+                    control = body_of(session, control_url(u), args.timeout)
+                c_status, c_len = control
+                if 200 <= c_status < 400 and c_len > 0:
+                    time.sleep(args.delay)
+                    _, real_len = body_of(session, u, args.timeout)
+                    # within 2% of the size of a page that cannot exist
+                    if real_len > 0 and abs(real_len - c_len) <= max(64, c_len * 0.02):
+                        r["stored"]["note"] = "SOFT 404 — same page as a nonsense address"
+                        r["stored"]["soft404"] = True
             results[u] = r
-        del host_urls
 
     with cf.ThreadPoolExecutor(max_workers=max(1, args.hosts_at_once)) as pool:
         list(pool.map(walk, sorted(by_host)))
@@ -193,7 +250,7 @@ def main() -> int:
             r = results.get(u, {})
             st = r.get("stored", {"status": 0, "note": "not checked"})
             alt = r.get("as_opened")
-            v = verdict(st.get("status", 0))
+            v = "UNVERIFIED" if st.get("soft404") else verdict(st.get("status", 0))
             w.writerow([u, v, st.get("status", 0), alt.get("status", "") if alt else "",
                         st.get("final_url", ""), rows[u]["rows"],
                         "+".join(sorted(rows[u]["kinds"])), st.get("note", "")])
@@ -224,11 +281,28 @@ def main() -> int:
 
     sf = [u for u in urls if "help.salesforce.com" in u]
     if sf:
-        vs = collections.Counter(verdict(results.get(u, {}).get("stored", {}).get("status", 0)) for u in sf)
+        def _v(u: str) -> str:
+            st = results.get(u, {}).get("stored", {})
+            return "SOFT-404" if st.get("soft404") else verdict(st.get("status", 0))
+        vs = collections.Counter(_v(u) for u in sf)
         print(f"\nSalesforce Help ({len(sf)} addresses): " +
               ", ".join(f"{k} {n}" for k, n in sorted(vs.items())))
 
-    print(f"\nfull report: {args.out}")
+    # the correction worksheet: every cell in the sources that holds a dead
+    # address, so a person can find and replace it without hunting
+    loc_path = args.out.replace(".csv", "_locations.csv")
+    if not loc_path.endswith("_locations.csv"):
+        loc_path = args.out + ".locations.csv"
+    actionable = {u for _, _, _, u in buckets["DEAD"]}
+    with open(loc_path, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["url", "workbook", "sheet", "column", "row", "catalogue_rows_for_this_url"])
+        for _, _, _, u in sorted(buckets["DEAD"], reverse=True):
+            for book, tab, col, row in where.get(u, []):
+                w.writerow([u, book, tab, col, row, rows[u]["rows"]])
+    cells = sum(len(where.get(u, [])) for u in actionable)
+    print(f"\nfull report      : {args.out}")
+    print(f"cells to correct : {loc_path}  ({cells} cells across the four workbooks)")
     return 1 if buckets["DEAD"] else 0
 
 
