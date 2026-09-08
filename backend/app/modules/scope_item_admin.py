@@ -292,10 +292,16 @@ def _effective_mapping(db, si_id: str, rel: int) -> dict:
 
 @router.get("/admin/scope-items")
 def search_scope_items(q: str | None = None, platform: str | None = None, group: str | None = None,
-                       lifecycle: str | None = None, limit: int = 50, offset: int = 0,
+                       lifecycle: str | None = None, deletable: bool | None = None,
+                       limit: int = 50, offset: int = 0,
                        db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
     """Find an item to work on. Unlike the catalogue, this reads every lifecycle
-    state — a retired item has to be findable to be restored."""
+    state — a retired item has to be findable to be restored.
+
+    `deletable` narrows to what can actually be removed (or to what cannot, and
+    therefore has to be retired instead). Someone who came here to delete an
+    item should not have to open items one by one to find out which ones will
+    let them."""
     rel = current_release_id(db)
     limit = max(1, min(limit, 200))
     offset = max(0, offset)
@@ -311,9 +317,17 @@ def search_scope_items(q: str | None = None, platform: str | None = None, group:
            AND (%(platform)s::text IS NULL OR s.platform_name = %(platform)s)
            AND (%(group)s::text IS NULL OR s.group_name = %(group)s)
            AND (%(lifecycle)s::text IS NULL OR s.lifecycle_status = %(lifecycle)s)
+           AND (%(deletable)s::boolean IS NULL OR %(deletable)s = (
+                NOT EXISTS (SELECT 1 FROM estimate.estimate_line x WHERE x.si_id = s.si_id)
+                AND NOT EXISTS (SELECT 1 FROM insight.estimate_event x WHERE x.si_id = s.si_id)
+                AND NOT EXISTS (SELECT 1 FROM estimate.import_row x WHERE x.matched_si_id = s.si_id)
+                AND NOT EXISTS (SELECT 1 FROM govern.publication_event x WHERE x.si_id = s.si_id)
+                AND NOT EXISTS (SELECT 1 FROM govern.scope_item_candidate x WHERE x.published_si_id = s.si_id)
+                AND NOT EXISTS (SELECT 1 FROM insight.pattern_change x
+                                 WHERE x.si_id = s.si_id AND x.status <> 'OPEN')))
     """
     params = {"like": like, "platform": platform, "group": group, "lifecycle": lifecycle,
-              "rel": rel, "limit": limit, "offset": offset}
+              "deletable": deletable, "rel": rel, "limit": limit, "offset": offset}
     total = db.execute(f"SELECT count(*) AS n FROM gsim.scope_item s {where}", params).fetchone()["n"]  # noqa: S608
     rows = db.execute(
         f"""
@@ -331,7 +345,36 @@ def search_scope_items(q: str | None = None, platform: str | None = None, group:
                      WHERE g.platform_name = s.platform_name AND g.group_name = s.group_name
                        AND g.release_id = %(rel)s AND g.mapping_status = 'APPROVED') AS narrowing_covers_whole_group,
                (SELECT k.classification FROM mapping.scope_item_classification k
-                 WHERE k.si_id = s.si_id AND k.domain = 'CAPABILITY' AND k.mapping_status = 'APPROVED') AS classification
+                 WHERE k.si_id = s.si_id AND k.domain = 'CAPABILITY' AND k.mapping_status = 'APPROVED') AS classification,
+               -- Can this item be deleted, and if not, what is holding it?
+               --
+               -- The same rule the detail endpoint applies, evaluated for every
+               -- row of the list. Without it a person had to open items one at a
+               -- time to discover which of them could be removed at all: on
+               -- Development that was 299 of 388, and the first page happened to
+               -- be entirely items that had been used, so the answer looked like
+               -- "there is no delete button" (product owner, 2026-09-08).
+               NOT EXISTS (SELECT 1 FROM estimate.estimate_line x WHERE x.si_id = s.si_id)
+               AND NOT EXISTS (SELECT 1 FROM insight.estimate_event x WHERE x.si_id = s.si_id)
+               AND NOT EXISTS (SELECT 1 FROM estimate.import_row x WHERE x.matched_si_id = s.si_id)
+               AND NOT EXISTS (SELECT 1 FROM govern.publication_event x WHERE x.si_id = s.si_id)
+               AND NOT EXISTS (SELECT 1 FROM govern.scope_item_candidate x WHERE x.published_si_id = s.si_id)
+               AND NOT EXISTS (SELECT 1 FROM insight.pattern_change x
+                                WHERE x.si_id = s.si_id AND x.status <> 'OPEN') AS can_delete,
+               (SELECT string_agg(what, ', ' ORDER BY what) FROM (
+                  SELECT 'used in estimates' AS what
+                   WHERE EXISTS (SELECT 1 FROM estimate.estimate_line x WHERE x.si_id = s.si_id)
+                  UNION SELECT 'named in the estimate journal'
+                   WHERE EXISTS (SELECT 1 FROM insight.estimate_event x WHERE x.si_id = s.si_id)
+                  UNION SELECT 'matched by an import'
+                   WHERE EXISTS (SELECT 1 FROM estimate.import_row x WHERE x.matched_si_id = s.si_id)
+                  UNION SELECT 'published from a candidate'
+                   WHERE EXISTS (SELECT 1 FROM govern.publication_event x WHERE x.si_id = s.si_id)
+                      OR EXISTS (SELECT 1 FROM govern.scope_item_candidate x WHERE x.published_si_id = s.si_id)
+                  UNION SELECT 'a decided pattern change'
+                   WHERE EXISTS (SELECT 1 FROM insight.pattern_change x
+                                  WHERE x.si_id = s.si_id AND x.status <> 'OPEN')
+                ) z) AS in_use_because
           FROM gsim.scope_item s
           {where}
          ORDER BY s.si_id

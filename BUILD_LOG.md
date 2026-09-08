@@ -2764,6 +2764,87 @@ One lesson recorded for the next person: the acceptance suite **commits** to the
 
 ---
 
+## Deleting a Scope Item, made findable (2026-09-08, v1.15.0)
+
+The product owner asked five times, across two days, for a way to delete a
+Scope Item. It existed the whole time — audited, recording the thirteen
+fields, covered by AC-020 — and v1.14.0 had already removed the defect that
+made the nightly job's own figures block it. What did not exist was any way to
+FIND it.
+
+`admincheck` against Development settled it: **299 of 388 items could be
+deleted**, and the eight the diagnostic sampled — SI-AGF-001 to 008, the first
+page of an alphabetical list — had every one been used in an estimate, so
+every one was correctly refused. Opening items from the top of the list and
+finding no delete button was not a fault. It was the shape of the data meeting
+a screen that made you open items one at a time to learn anything.
+
+So the list now answers the question it was being asked:
+
+- **a Removal column on every row** — "can be deleted", or "retire only" naming
+  what holds it: used in estimates, named in the estimate journal, matched by
+  an import, published from a candidate, a decided pattern change;
+- **a filter** — Any removal / Can be deleted / Must be retired — so the 299
+  are one click away instead of 388 individual openings;
+- **the library screen says removal is not done there**, in its own paragraph
+  rather than trailing grey text, and links to the screen that does it.
+
+One rule worth knowing, surfaced by the same data. `SI-AGF-008` has no
+estimate lines and no statistics, but one row in `insight.estimate_event`:
+somebody put it in an estimate and took it out again. That journal is
+append-only by design and the application role holds INSERT and nothing else,
+so the row cannot be removed and the item can never be deleted — only retired.
+The column now says so on the row instead of leaving it to be discovered.
+
+| Check | Result |
+|---|---|
+| Scope Item maintenance suite | 50 passed (four added) |
+| The column is a promise, and it is kept | an item the list calls deletable deletes; one it calls undeletable is refused 409 |
+| The two halves account for every item | `deletable=true` + `deletable=false` = the full total |
+| Frontend type-check | clean |
+
+---
+
+## The custom Scope Item form, laid out so it can be filled in (2026-09-08, v1.15.0)
+
+Reported with a screenshot: the Description box was cut to a sliver and the
+Assumptions field sat on top of it. The form was not merely ugly, it was hard
+to complete.
+
+The cause was one line of CSS doing the opposite of what it intended.
+`.custom-form` is a column flex container with `overflow-y: auto`, meant to
+scroll when the form is taller than the panel. But every flex child defaults to
+`flex-shrink: 1`, so the browser had a cheaper option than scrolling: squeeze
+the children. It took the height out of the one element that would give it —
+the textarea — until it collapsed under the field below. The scrollbar the
+author wanted never appeared, because nothing ever overflowed.
+
+Three faults, all in `frontend/src/styles.css`, no markup changed:
+
+- **nothing may shrink** — `.custom-form > * { flex-shrink: 0 }`, so the
+  container scrolls as designed and the textarea keeps its height
+  (`min-height: 62px`, resizable vertically, the line-height of prose);
+- **paired controls share the width** — `.custom-form .two > *` had no
+  `flex: 1`, unlike the equivalent rule in every other form in the
+  application, so Platform and Role sized themselves by their content and the
+  row read as two mismatched offcuts. Same for `.three`, and for the
+  Quantity / Hours row, whose stacked label-and-field columns are now genuine
+  columns rather than inline text that happened to wrap;
+- **one vertical rhythm** — the gap was 7px in the container, 10px in the
+  factor row and an extra `margin-bottom: 10px` on that row fighting the gap,
+  which left a double-sized hole in one place and none in another. Gaps are
+  10px throughout; a section label now sits nearer its own control (6px) than
+  to the group above it (16px), so the three sections group visually without
+  needing rules or boxes.
+
+| Check | Result |
+|---|---|
+| Frontend build, type-checked | built |
+| Markup | unchanged — every `data-testid` in the form is where it was |
+| Contract suite (unaffected, CSS-only change) | 292 passed at `9081f0c` |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

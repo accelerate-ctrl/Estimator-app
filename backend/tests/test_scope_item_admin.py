@@ -288,6 +288,65 @@ def test_a_decided_pattern_change_still_blocks_because_a_person_decided_it(clien
     assert conn.execute("SELECT 1 FROM gsim.scope_item WHERE si_id = %s", (si_id,)).fetchone()
 
 
+def test_the_list_says_which_items_can_be_deleted_and_why_not(client, conn, writer, steward, approved):
+    """Before this, the only way to learn whether an item could be deleted was
+    to open it. On Development 299 of 388 could be, and the first page of the
+    list happened to be items that had all been used — so the answer looked
+    like "there is no delete button at all"."""
+    used = "SI-DC-037"
+    _, revision_id = make_estimate(client)
+    client.post(f"/api/revisions/{revision_id}/lines", headers=TESTER, json={"si_id": used, "quantity": 1})
+    free = _deletable(conn)
+
+    # fetched by identifier: the list is paged, and a deletable item can sit
+    # well beyond the first page
+    def row(si):
+        found = client.get(f"{MAINT}?q={si}", headers=steward).json()["scope_items"]
+        return next(r for r in found if r["si_id"] == si)
+
+    assert row(used)["can_delete"] is False
+    assert "used in estimates" in row(used)["in_use_because"]
+    assert row(free)["can_delete"] is True
+    assert row(free)["in_use_because"] is None
+
+
+def test_the_list_filters_to_what_can_be_deleted(client, conn, writer, steward, approved):
+    used = "SI-DC-037"
+    _, revision_id = make_estimate(client)
+    client.post(f"/api/revisions/{revision_id}/lines", headers=TESTER, json={"si_id": used, "quantity": 1})
+
+    can = client.get(f"{MAINT}?deletable=true&limit=200", headers=steward).json()
+    cannot = client.get(f"{MAINT}?deletable=false&limit=200", headers=steward).json()
+    every = client.get(f"{MAINT}?limit=1", headers=steward).json()
+
+    assert all(r["can_delete"] for r in can["scope_items"])
+    assert not any(r["can_delete"] for r in cannot["scope_items"])
+    assert used in [r["si_id"] for r in cannot["scope_items"]]
+    assert used not in [r["si_id"] for r in can["scope_items"]]
+    # the two halves account for every item, which is what makes the count honest
+    assert can["total"] + cannot["total"] == every["total"]
+
+
+def test_an_item_the_list_calls_deletable_actually_deletes(client, conn, steward, approved):
+    """The column is a promise. This is the test that it is kept."""
+    listed = client.get(f"{MAINT}?deletable=true&limit=1", headers=steward).json()["scope_items"]
+    assert listed, "no deletable item to test with"
+    si_id = listed[0]["si_id"]
+    r = client.request("DELETE", f"{MAINT}/{si_id}", headers=steward,
+                       json={"reason": "the list said this could go", "confirm_si_id": si_id})
+    assert r.status_code == 200, r.text
+
+
+def test_an_item_the_list_calls_undeletable_is_actually_refused(client, conn, writer, steward, approved):
+    _, revision_id = make_estimate(client)
+    client.post(f"/api/revisions/{revision_id}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 1})
+    listed = client.get(f"{MAINT}?deletable=false&limit=200", headers=steward).json()["scope_items"]
+    si_id = next(r["si_id"] for r in listed if r["si_id"] == "SI-DC-037")
+    r = client.request("DELETE", f"{MAINT}/{si_id}", headers=steward,
+                       json={"reason": "should not be allowed", "confirm_si_id": si_id})
+    assert r.status_code == 409
+
+
 # ---------------- manual mapping ----------------
 
 def test_mapping_read_offers_the_group_bridge_as_the_set_it_may_be_bound_to(client, conn, steward, approved):
