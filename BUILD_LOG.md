@@ -2410,6 +2410,11 @@ change, so the figures do not move. What 0009 buys is the next
 
 ## Fourteen prototype-only bridges, approved by a script (2026-09-07, after the v1.11.0 deploy)
 
+> **Superseded in part — see "v1.12.0 deployed, and who had actually
+> approved the fourteen" below.** The fourteen were approved by a named
+> steward in the review screens, not by the script. The script defect this
+> entry describes was real and is fixed; it was not the cause here.
+
 `groundcheck.sh` was run against Development to confirm the deploy. Its row G —
 "unverifiable bridges still APPROVED (must be 0)" — came back **14**.
 
@@ -2464,6 +2469,189 @@ a rule about seeded data; it never overrules a person.
 |---|---|
 | `make db-gate` on a fresh database — migrations 0001–0010 | PASSED |
 | Contract tests | 250 passed (one added: a person's decision survives the grounding) |
+
+---
+
+## v1.12.0 deployed, and who had actually approved the fourteen (2026-09-08)
+
+`v1.12.0-33103d6` is live on Development. The gate job applied
+`0010_grounding_never_overrides_a_person.sql` ("1 applied, 9 already in place"),
+`ground_provenance()` ran, `ANALYZE` ran, the fresh-gate branch was correctly
+declined on an initialised database, and the container exited 0. Terraform's
+first apply failed on nine `google_project_service` reads with
+`dial tcp [2a00:1450:...]:443: connect: cannot assign requested address` — an
+IPv6 egress failure in Cloud Shell, not a plan defect; nothing had been applied
+and a direct retry succeeded.
+
+**The demotion demoted nothing, and that is the correct outcome.** I had
+predicted fourteen. `groundcheck.sh` still read `F: APPROVED=61`, `G: 14`.
+
+### The heading above this one is wrong, and this is the evidence
+
+`bridgecheck.sh` was extended to interrogate the ledger the third guard reads.
+Query 4: `PLATFORM_LINK_APPROVE` × 14 are the *only* audit rows against
+`mapping.platform_l3_link` in the database — no other action, and nothing at
+all for the other 47 bridges. Query 5: each of the fourteen carries exactly one.
+Query 6 named them:
+
+| | |
+|---|---|
+| Actor on all fourteen | `richard.odhiambo@zennify.com` |
+| Decided | 2026-09-07, 10:54:16 → 10:55:50 — individually, ~7s apart |
+| Each bridge's own `reviewed_by` / `reviewed_at` | matches its audit row to the second |
+
+Only one code path in the repository writes that action —
+`backend/app/modules/mapping_review.py:153`, the reviewer decision endpoint,
+reached from a single row's Approve button (`CapabilityReview.tsx:166`). There
+is no bulk-approve endpoint and no bulk control in the UI.
+`approve_seeded_bridges.sh` writes no audit at all, which is why the other 47
+have none. And `DECIDABLE = ("PROPOSED", "IN_REVIEW", "STALE")` — the endpoint
+cannot decide an already-APPROVED row, so at 10:54 the fourteen were sitting in
+the review queue where 0008's grounding had put them.
+
+So the sequence on Development was not "a script re-approved them". It was the
+grounding demoting them into the queue, and the product owner working that
+queue by hand — the governed workflow, doing exactly what it exists to do. The
+unconditional approval script was a real latent defect and is fixed, but it did
+not cause this state. `PLAN.md` §16.1 and §16.5 carry the correction; the
+migration file cannot be edited to say so, because `db/migrate.py` enforces
+byte-identity on applied migrations and 0010 is applied on Development.
+
+### What this proves about migration 0010
+
+The guard is the only reason the deploy did not silently overturn fourteen
+signed, timestamped human decisions and strip forty Scope Items of their
+offerings. Had 0010 shipped with 0008's two guards instead of three, v1.12.0
+would have done exactly that, on a product owner's own approvals, with no
+record but this log. The rule the migration is named for held.
+
+Nothing on Development requires a further change. The fourteen stand on a named
+steward's authority rather than a script's, which was the objective; the gate
+re-asserts the rule on every deploy for any bridge nobody has decided.
+
+| Check | Result |
+|---|---|
+| `estimator-db-gate` execution `estimator-db-gate-8qzrw` | SUCCESS — 0010 applied, `ground_provenance()` and `ANALYZE` ran |
+| Bridges the catalogue cannot verify, still APPROVED | 14 — all fourteen decided by a named steward in the audited workflow |
+| Bridges demoted by the deploy | 0 — correct: none was undecided |
+| Rows citing the prototype as their justification (groundcheck H) | 0 |
+| Rails after the deploy | capability 360, offering 360, platform 387 — unchanged |
+
+---
+
+## The Estimator as a Claude connector (2026-09-08, v1.13.0)
+
+Asked for: link this application to Claude. Chosen by the product owner: a
+**remote connector** for claude.ai, with the full surface — reading, building
+estimates, and making review decisions.
+
+### The design, in one sentence
+
+Every tool call is dispatched as an ordinary HTTP request through this same
+ASGI app, carrying a session for the person who authorised the connector.
+
+That is the whole security argument. `require_roles` runs, so a tool refuses
+anyone the interface would refuse, with the same message. Every trigger and
+snapshot rule runs, so an hours override without a reason is still refused by
+the database. `record_audit` runs, so a decision made through Claude lands in
+`audit.audit_event` under the person's own address, indistinguishable from one
+made in Capability Mapping Review — which is what keeps the ledger answerable
+to "who decided this?". A tool is a method, a path and a schema over a route
+that already exists, so there is no way to add one that reaches past the API.
+
+### The authorisation server
+
+The application issues its own tokens (a Google token says who someone is, not
+which roles this workspace gave them) and delegates authentication to the Google
+sign-in it already performs. RFC 8414 and RFC 9728 discovery, RFC 7591 dynamic
+registration, PKCE-S256 mandatory, public clients only, plus a consent page
+naming the client and the address it will act as.
+
+Nothing is stored: registrations, codes and tokens are HMAC-signed blobs under
+the existing session secret. What makes reusing that secret safe is the `typ`
+claim — a signature proves this application signed a blob, never what it was
+signed *for*, so without a purpose a connector token would also be a valid
+sign-in cookie. `session.read` now refuses any blob carrying `typ`, and both
+directions are asserted.
+
+### Two defects the tests caught, worth recording
+
+**The path-placeholder pattern was `[a-z_]+`.** Every placeholder containing a
+digit — `l3_id`, `l4_key`, `l1_key`, `si_id` — matched nothing, so the
+placeholder stayed in the URL and its value went into the request body. Roughly
+a third of the catalogue called the wrong path with the wrong shape and came
+back "no such mapping row". The test meant to catch this passed **vacuously**:
+it looped over what the pattern returned, which was nothing. It now counts the
+braces in the path and compares, and a second test asserts one placeholder
+reaches the URL rather than the body.
+
+**A registration was a hash of its metadata.** A sealed blob is a pure function
+of its claims, so registering the same client twice in one second returned the
+same `client_id` — a client identifier that cannot distinguish one
+installation's authorisation from another's. Registrations now carry a nonce.
+
+### What was deliberately not exposed
+
+Administration (roles, users, Scope Item deletion), synchronisation, imports and
+file exports — rare, consequential, and better done where the whole screen is
+visible.
+
+### The choice recorded as the owner's
+
+`decide_platform_link` and its six siblings let an agent approve linkage: the
+act the entry above this one spent two days establishing belongs to a named
+person. The ledger cannot tell whether the person weighed the evidence or the
+model did — it records their address either way. The tool descriptions instruct
+the model to put the evidence in front of the person instead of deciding for
+them, which is guidance and not a guarantee. The product owner chose this
+knowing it. Withdrawing it costs seven deletions from one list in
+`backend/app/mcp/tools.py`.
+
+| Check | Result |
+|---|---|
+| Contract tests | **277 passed** (250 before, 27 added) |
+| `docs/openapi.json` after the change | **byte-identical** — the connector's routes are `include_in_schema=False`; the API contract is unchanged |
+| Database changes | **none** — no DDL, no migration, no new table |
+| Terraform changes | **none** — same Cloud Run service, single default backend, and `ESTIMATOR_PUBLIC_URL`/`ESTIMATOR_SESSION_SECRET` already set for signing in |
+| New runtime dependency | `httpx` — the transport the in-process dispatch uses |
+| Setup instructions | `docs/MCP_CONNECTOR.md` |
+
+### QA before the PR: installed and driven by a real client (2026-09-08)
+
+Asked for: QA the connector first, and make sure it can be installed in Claude
+and everything done from there. Done against a live local server with the
+**official MCP Python SDK 2.2.0 as the client**. Its own `OAuthClientProvider`
+discovered the server from the 401 challenge, fetched both metadata documents,
+registered dynamically, built a PKCE-S256 authorisation URL (with the RFC 8707
+`resource`), exchanged the code and opened a session at protocol `2025-06-18`
+— unaided. The consent page was driven once in real Chromium and lands on
+`https://claude.ai/api/mcp/auth_callback` with state round-tripped.
+
+Then the tools, live: `whoami` is the person who consented; search, item,
+capabilities; a role refusal that flips to success the instant `ADMIN` is
+granted in the database on the **same token**; an estimate built end to end
+with the override-without-reason rule refused by the database; the audit row
+under the person's address; the refresh grant on the wire with no browser leg.
+Full transcript and wire log: `docs/QA_REPORT_2026-09-08_MCP.md`.
+
+Added as a result:
+
+- **`tests/test_mcp_catalogue_walk.py`** — every one of the 38 tools called
+  through `/mcp` with real identifiers, each asserted to succeed. The test the
+  placeholder defect needed.
+- **`qa/mcp/`** — the live harness (SDK client, browser leg, wire capture),
+  parameterised for a deployed environment; `mcp` added to the test extras.
+- The docs said 33 tools; the catalogue has 38. Corrected.
+
+One finding recorded as client policy, not a server fault: the SDK refreshes a
+token it *knows* has expired and re-authorises through the browser on a bare
+401. Both recover.
+
+| Check | Result |
+|---|---|
+| Live SDK run — 16 steps, all passing | PASSED |
+| Catalogue walk — 38 of 38 tools succeed through `/mcp` | PASSED |
+| Contract suite after the walk was added | **278 passed** (277 + the catalogue walk), 2 min 40 s |
 
 ---
 

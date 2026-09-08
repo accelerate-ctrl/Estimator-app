@@ -14,3 +14,4 @@ e2e/playwright-report/
 *.tfstate*
 e2e/test-results/
 test-results/
+qa/mcp/live_client_report.md

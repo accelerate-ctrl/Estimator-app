@@ -1,0 +1,206 @@
+"""The MCP endpoint: JSON-RPC 2.0 over HTTP at /mcp.
+
+TRANSPORT. Streamable HTTP, in the form a server without server-initiated
+messages is allowed to take: a POST carrying one JSON-RPC message gets one JSON
+response, a POST carrying only notifications gets 202 with no body, and GET is
+refused with 405 because there is no stream to open. Nothing is kept between
+requests — there is no session id to issue, so an instance restart or a request
+landing on a different Cloud Run instance costs nothing.
+
+AUTHENTICATION. A bearer token minted by app/mcp/oauth.py. Anything else gets a
+401 carrying the RFC 9728 challenge, which is the pointer a client follows to
+discover where to authorise; without that header a connector cannot begin.
+
+EXECUTION. See app/mcp/tools.py: a tool call becomes an ordinary request to
+this same application, carrying a session for the token's owner, so roles,
+triggers and audit apply unchanged.
+"""
+import json
+import logging
+import time
+
+import httpx
+from fastapi import APIRouter, Request, Response
+from fastapi.responses import JSONResponse
+
+from .. import session
+from . import oauth, tokens
+from .tools import BY_NAME, CATALOGUE
+
+router = APIRouter(tags=["mcp"], include_in_schema=False)
+log = logging.getLogger("estimator.mcp")
+
+SERVER_NAME = "zennify-estimator"
+# Newest first. A client that asks for one of these gets it back; a client that
+# asks for anything else is answered with the first, which the specification
+# allows and which is friendlier than refusing an unknown revision outright.
+SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+
+INSTRUCTIONS = """The Zennify Estimator: a governed catalogue of 387 Scope Items, the Capability
+Catalogue they map to, the Productised Offerings they belong to, and the estimates built from them.
+
+Three things worth knowing before you use these tools.
+
+1. The three rails answer different questions. Platform/Group is where an item lives, capability is
+   what it delivers, offering is what it is sold as. search_scope_items takes ONE rail at a time.
+2. Linkage is reviewed, not computed. Only APPROVED bridges feed the capability and offering rails;
+   anything proposed is a candidate awaiting a person. list_platform_links shows you which is which.
+3. Version 1 resolves HOURS ONLY. There is no rate card, no timeline and no revenue, cost or margin
+   in this system. Do not infer money from it.
+
+You are acting as the person who authorised this connector. Their roles decide what succeeds, and
+anything you change is recorded in the audit log under their address. Decisions that approve linkage
+are theirs to make: put the evidence in front of them rather than deciding on their behalf."""
+
+
+def _challenge(request: Request) -> str:
+    return f'Bearer resource_metadata="{oauth.origin(request)}/.well-known/oauth-protected-resource"'
+
+
+def _unauthorised(request: Request, detail: str) -> JSONResponse:
+    return JSONResponse({"error": "invalid_token", "error_description": detail}, status_code=401,
+                        headers={"WWW-Authenticate": _challenge(request)})
+
+
+def _rpc_error(msg_id, code: int, message: str, status: int = 200) -> JSONResponse:
+    return JSONResponse({"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}},
+                        status_code=status)
+
+
+def _rpc_result(msg_id, result: dict) -> JSONResponse:
+    return JSONResponse({"jsonrpc": "2.0", "id": msg_id, "result": result})
+
+
+async def _call_api(request: Request, email: str, method: str, url: str,
+                    query: dict, body: dict | None) -> tuple[int, object]:
+    """Dispatch one request through this same application as `email`.
+
+    In process, over ASGI — it never leaves the container, so the minted session
+    is not exposed anywhere. X-Dev-User is sent alongside the cookie so this
+    works under the local stub identity too; in oauth mode the header is ignored
+    and the cookie is the only thing trusted.
+    """
+    transport = httpx.ASGITransport(app=request.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://estimator.internal",
+                                 timeout=60.0,
+                                 cookies={session.COOKIE_NAME: session.issue(email)},
+                                 headers={"X-Dev-User": email}) as client:
+        response = await client.request(
+            method, url, params=query or None, json=body if body is not None else None,
+        )
+    try:
+        return response.status_code, response.json()
+    except Exception:
+        return response.status_code, {"detail": response.text[:2000]}
+
+
+def _content(payload: object) -> list[dict]:
+    return [{"type": "text", "text": json.dumps(payload, indent=1, default=str)}]
+
+
+async def _tools_call(request: Request, email: str, msg_id, params: dict) -> JSONResponse:
+    name = params.get("name")
+    tool = BY_NAME.get(name)
+    if tool is None:
+        return _rpc_error(msg_id, -32602, f"no such tool: {name}")
+
+    args = params.get("arguments") or {}
+    if not isinstance(args, dict):
+        return _rpc_error(msg_id, -32602, "arguments must be an object")
+    missing = [r for r in tool.required if args.get(r) in (None, "")]
+    if missing:
+        return _rpc_result(msg_id, {"isError": True,
+                                    "content": _content({"error": "missing required arguments",
+                                                         "missing": missing})})
+
+    url, query, body = tool.split(args)
+    started = time.monotonic()
+    status, payload = await _call_api(request, email, tool.method, url, query, body)
+    log.info("mcp tool %s -> %s in %dms (%s)", name, status,
+             int((time.monotonic() - started) * 1000), email)
+
+    if status >= 400:
+        # A refusal is a RESULT, not a protocol error: the model needs to read
+        # why and choose differently, and the application's own rule text is
+        # the best explanation there is. A 403 here is the role system doing
+        # its job and should be reported as such, not retried.
+        detail = payload.get("detail") if isinstance(payload, dict) else payload
+        return _rpc_result(msg_id, {"isError": True,
+                                    "content": _content({"status": status, "refused": detail})})
+
+    result = {"content": _content(payload)}
+    if isinstance(payload, dict):
+        result["structuredContent"] = payload
+    return _rpc_result(msg_id, result)
+
+
+def _initialize(params: dict) -> dict:
+    asked = params.get("protocolVersion")
+    return {
+        "protocolVersion": asked if asked in SUPPORTED_PROTOCOLS else SUPPORTED_PROTOCOLS[0],
+        "capabilities": {"tools": {"listChanged": False}},
+        "serverInfo": {"name": SERVER_NAME, "title": "Zennify Estimator", "version": "1"},
+        "instructions": INSTRUCTIONS,
+    }
+
+
+def _tools_list() -> dict:
+    return {"tools": [{"name": t.name, "description": t.description,
+                       "inputSchema": t.schema(), "annotations": t.annotations()}
+                      for t in CATALOGUE]}
+
+
+@router.post("/mcp")
+async def mcp(request: Request):
+    claims = tokens.read(tokens.ACCESS, (request.headers.get("authorization") or "")
+                         .removeprefix("Bearer ").removeprefix("bearer ").strip() or None)
+    if claims is None:
+        return _unauthorised(request, "a bearer token issued by this application is required")
+    email = claims["email"]
+
+    try:
+        message = await request.json()
+    except Exception:
+        return _rpc_error(None, -32700, "parse error", status=400)
+
+    # A batch is a list. Only notifications are accepted in one, which is all
+    # the specification requires of a server that never initiates a message.
+    if isinstance(message, list):
+        return Response(status_code=202)
+    if not isinstance(message, dict):
+        return _rpc_error(None, -32600, "invalid request", status=400)
+
+    method = message.get("method")
+    msg_id = message.get("id")
+    params = message.get("params") or {}
+
+    # A notification carries no id and expects no answer.
+    if msg_id is None:
+        return Response(status_code=202)
+
+    if method == "initialize":
+        return _rpc_result(msg_id, _initialize(params))
+    if method == "ping":
+        return _rpc_result(msg_id, {})
+    if method == "tools/list":
+        return _rpc_result(msg_id, _tools_list())
+    if method == "tools/call":
+        return await _tools_call(request, email, msg_id, params)
+    if method in ("resources/list", "prompts/list"):
+        # Declared unsupported in `capabilities`, but some clients ask anyway;
+        # an empty list is a kinder answer than "method not found".
+        return _rpc_result(msg_id, {"resources": [], "prompts": []})
+    return _rpc_error(msg_id, -32601, f"method not found: {method}")
+
+
+@router.get("/mcp")
+def mcp_stream(request: Request):
+    """No server-initiated stream, so no GET stream to open.
+
+    The specification allows exactly this answer, and it must still carry the
+    challenge: a client that probes with GET before it has a token needs to
+    learn where to authorise from this response as much as from a POST.
+    """
+    if tokens.read(tokens.ACCESS, (request.headers.get("authorization") or "").removeprefix("Bearer ").strip() or None) is None:
+        return _unauthorised(request, "a bearer token issued by this application is required")
+    return JSONResponse({"error": "this server does not offer a server-initiated stream"}, status_code=405)

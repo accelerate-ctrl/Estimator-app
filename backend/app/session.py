@@ -90,7 +90,17 @@ def issue(email: str, *, now: float | None = None) -> str:
 
 
 def read(cookie: str | None, *, now: float | None = None) -> str | None:
-    """The address this session carries, or None."""
+    """The address this session carries, or None.
+
+    A blob carrying `typ` is refused however well signed it is. seal() is used
+    for more than this cookie now — app/mcp/tokens.py mints connector access
+    and refresh tokens with the same key — and a signature alone does not say
+    what a blob was minted FOR. Without this check a connector access token
+    pasted into the session cookie would sign its bearer in, which is exactly
+    the confusion the `typ` claim exists to prevent. The session is the one
+    thing that carries no purpose, so the absence of `typ` is its purpose."""
     claims = unseal(cookie, now=now)
-    email = (claims or {}).get("email")
+    if claims is None or "typ" in claims:
+        return None
+    email = claims.get("email")
     return email if isinstance(email, str) else None

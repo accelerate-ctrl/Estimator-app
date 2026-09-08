@@ -1,0 +1,140 @@
+"""Every tool in the catalogue, called once through /mcp with real arguments.
+
+This is the test the placeholder bug needed and did not have. A tool is a
+method, a path and a schema; nothing checks that the path is a route this
+application serves, or that the schema is the shape that route accepts, except
+calling it. So this walks the whole catalogue as an Administrator, in an order
+where each write produces what the next call needs, and fails on anything that
+says the tool and the route disagree:
+
+  404  the path does not exist, or a placeholder was not substituted
+  405  the method is wrong for that path
+  422  the arguments are not the shape the route accepts
+  5xx  the route crashed
+
+A governed refusal (403, 409, 400 with a rule code) is the application doing
+its job and is not a mapping defect — but the walk is arranged so that none
+occurs, and every call here is asserted to succeed outright. If a route's
+contract changes, this fails with the tool's name and the response.
+"""
+import os
+
+os.environ.setdefault("ESTIMATOR_SESSION_SECRET", "test-secret-for-signing-only")
+
+from app.mcp.tools import CATALOGUE  # noqa: E402
+
+from conftest import grant  # noqa: E402
+from test_mcp import bearer, rpc  # noqa: E402
+
+STEWARD = "steward@zennify.com"
+
+
+def _call(client, headers, name, **arguments):
+    body = rpc(client, headers, "tools/call", {"name": name, "arguments": arguments}).json()
+    assert "error" not in body, f"{name}: protocol error {body['error']}"
+    result = body["result"]
+    assert result.get("isError") is not True, f"{name}{arguments}: {result['content'][0]['text']}"
+    return result.get("structuredContent") or {}
+
+
+def test_every_tool_reaches_its_route_and_succeeds(client, conn):
+    grant(conn, STEWARD, "GSIM_STEWARD", "ADMIN")
+    headers = bearer(client, email=STEWARD)
+    walked: set[str] = set()
+
+    def call(name, **arguments):
+        walked.add(name)
+        return _call(client, headers, name, **arguments)
+
+    # ---- real identifiers from the seeded catalogue, never hand-typed ----
+    si = conn.execute("SELECT si_id FROM gsim.scope_item ORDER BY si_id LIMIT 1").fetchone()["si_id"]
+    l1 = conn.execute("SELECT l1_key FROM capref.l1_capability WHERE release_id = 1 ORDER BY 1 LIMIT 1").fetchone()["l1_key"]
+    l2 = conn.execute("SELECT sub_cap_id FROM capref.l2_subcapability WHERE release_id = 1 ORDER BY 1 LIMIT 1").fetchone()["sub_cap_id"]
+    offering = conn.execute("SELECT offering_id FROM offref.productised_offering ORDER BY 1 LIMIT 1").fetchone()["offering_id"]
+    bridge = conn.execute(
+        "SELECT platform_name, l3_id FROM mapping.platform_l3_link WHERE mapping_status = 'PROPOSED' ORDER BY 1, 2 LIMIT 1").fetchone()
+    group_row = conn.execute(
+        """SELECT g.platform_name, g.group_name, g.l4_key
+             FROM mapping.group_l4_link g
+             JOIN capref.l4_feature l4 ON l4.release_id = g.release_id AND l4.l4_key = g.l4_key
+            WHERE l4.l3_id = %s AND g.platform_name = %s AND g.mapping_status = 'PROPOSED'
+            ORDER BY 1, 2, 3 LIMIT 1""", (bridge["l3_id"], bridge["platform_name"])).fetchone()
+    item_row = conn.execute(
+        """SELECT f.si_id, f.l4_key FROM mapping.scope_item_feature_link f
+             JOIN gsim.scope_item s ON s.si_id = f.si_id
+            WHERE f.l4_key = %s AND s.platform_name = %s AND s.group_name = %s AND f.mapping_status = 'PROPOSED'
+            ORDER BY 1 LIMIT 1""", (group_row["l4_key"], group_row["platform_name"], group_row["group_name"])).fetchone()
+    classified = conn.execute(
+        "SELECT si_id FROM mapping.scope_item_classification WHERE domain = 'CAPABILITY' AND mapping_status = 'PROPOSED' ORDER BY 1 LIMIT 1").fetchone()["si_id"]
+
+    # ---- reading ----
+    me = call("whoami")
+    assert me["email"] == STEWARD
+    assert "release_id" in call("current_release")
+    call("list_platforms")
+    call("list_capabilities")
+    call("list_sub_capabilities", l1_key=l1)
+    call("scope_items_for_sub_capability", sub_cap_id=l2)
+    call("list_offerings")
+    call("scope_items_for_offering", offering_id=offering)
+    assert call("search_scope_items", q="data", limit=5)["items"]
+    assert call("search_scope_items", platform=bridge["platform_name"], limit=5)["items"]
+    assert call("get_scope_item", si_id=si)["si_id"] == si
+    call("scope_item_capabilities", si_id=si)
+    call("scope_item_offerings", si_id=si)
+    call("data_quality")
+    call("audit_log", limit=5)
+
+    # ---- the review surface, read ----
+    call("review_queue")
+    call("list_platform_links", status="PROPOSED")
+    call("list_group_links", platform=group_row["platform_name"])
+    call("list_item_links", si_id=item_row["si_id"])
+    call("list_groups_for_review", reviewed=False)
+    call("get_group_review", platform_name=group_row["platform_name"], group_name=group_row["group_name"])
+    call("offering_review_items", si_id=si)
+    call("offering_review_items", unlinked_only=True)
+
+    # ---- estimating, in the order the objects come into existence ----
+    est = call("create_estimate", estimate_name="Catalogue walk", client_name="QA")
+    estimate_id, revision_id = est["estimate_id"], est["revisions"][0]["revision_id"]
+    call("get_estimate", estimate_id=estimate_id)
+    call("set_revision_settings", revision_id=revision_id, overall_complexity="Medium", overall_size="Medium",
+         risk_level="Low", new_logo=False, delivery_location="Onshore")
+    line = call("add_line", revision_id=revision_id, si_id=si, selected_complexity=2, quantity=1)
+    line_id = line["line_id"]
+    # listed only now: an estimate with no line on any revision is deliberately
+    # left off the list, so this is the first point at which it can appear
+    assert any(e["estimate_id"] == estimate_id for e in call("list_estimates")["estimates"])
+    call("update_line", line_id=line_id, quantity=2, story_name="walked")
+    call("validate_revision", revision_id=revision_id)
+    call("calculate_revision", revision_id=revision_id)
+    rev = call("get_revision", revision_id=revision_id)
+    assert any(l["line_id"] == line_id for l in rev["lines"])
+    # the override rule, exercised the way a person would: hours AND a reason
+    call("update_line", line_id=line_id, adjusted_hours=12.5, adjustment_reason="QA walk override")
+    call("remove_line", line_id=line_id)
+    call("create_revision", estimate_id=estimate_id)
+
+    # ---- the review decisions, in the order the triggers require ----
+    call("decide_platform_link", platform_name=bridge["platform_name"], l3_id=bridge["l3_id"], decision="APPROVE")
+    call("decide_group_link", platform_name=group_row["platform_name"], group_name=group_row["group_name"],
+         l4_key=group_row["l4_key"], decision="APPROVE")
+    call("decide_item_link", si_id=item_row["si_id"], l4_key=item_row["l4_key"], decision="APPROVE")
+    call("decide_capability_classification", si_id=classified, decision="APPROVE")
+
+    # Offering exceptions and classifications are not seeded — a person proposes
+    # them — so the walk proposes one of each through the API and decides it.
+    proposed = client.post("/api/mapping/offering-exceptions", headers={"X-Dev-User": STEWARD},
+                           json={"si_id": si, "offering_id": offering, "exception_type": "INCLUDE",
+                                 "rationale": "QA walk"})
+    assert proposed.status_code in (200, 201), proposed.text
+    call("decide_offering_exception", si_id=si, offering_id=offering, decision="REJECT")
+    proposed = client.post("/api/mapping/offering-classifications", headers={"X-Dev-User": STEWARD},
+                           json={"si_id": si, "classification": "NO_CURRENT_OFFERING", "rationale": "QA walk"})
+    assert proposed.status_code in (200, 201), proposed.text
+    call("decide_offering_classification", si_id=si, decision="REJECT")
+
+    # ---- and every one of them was walked ----
+    missing = sorted(t.name for t in CATALOGUE if t.name not in walked)
+    assert not missing, f"tools in the catalogue this walk never called: {missing}"

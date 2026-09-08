@@ -1112,6 +1112,20 @@ Items reach their Productised Offerings only through those fourteen bridges.**
 
 ### 16.1 How prototype-only bridges came to be approved
 
+> **Corrected 2026-09-08, from the deployed audit ledger.** The account below
+> is the mechanism that *could* have produced this state, and it is a real
+> latent defect that has been fixed. It is **not** what produced it on
+> Development. `bridgecheck.sh` query 6 reads the ledger: all fourteen bridges
+> were approved by `richard.odhiambo@zennify.com` individually through
+> Capability Mapping Review between **10:54:16 and 10:55:50 on 2026-09-07**,
+> and each bridge's own `reviewed_by`/`reviewed_at` matches its audit row to
+> the second. The decision endpoint only writes from `PROPOSED`, `IN_REVIEW` or
+> `STALE`, so at that moment the fourteen were sitting in the review queue,
+> exactly where 0008's grounding had put them — a steward worked the queue and
+> approved them. The script never re-approved them. §16.2 below is therefore
+> not a hypothetical: the guard it describes is the only reason migration 0010
+> did not overturn fourteen real human decisions on the next deploy.
+
 Not a defect in the grounding, which works. `mapping.ground_provenance()`
 demotes an APPROVED Platform bridge the catalogue cannot corroborate, but it
 runs only when migration 0008 is applied and in the Makefile's `seed` target.
@@ -1158,5 +1172,94 @@ application writes `audit.audit_event`; the bulk psql script writes none.
 - **The fourteen rows already approved on Development were left as they are**
   (product owner, 2026-09-07): they carry the "Needs review:" rationale and are
   visible under Capability Mapping Review, Platform bridges, filtered to
-  Approved, where a steward decides each one — audited, in the governed place.
-  The next deploy re-asserts the rule for any still undecided.
+  Approved. They are now known to have been decided there already, by name and
+  on the record; the deploy of 2026-09-08 correctly left every one of them
+  alone. The rule is still re-asserted on every deploy for any bridge nobody
+  has decided.
+
+### 16.5 What migration 0010's own comment claims, and why it stands uncorrected
+
+The header of `0010_grounding_never_overrides_a_person.sql` says a database
+carrying the fourteen re-approved bridges "is corrected the moment this
+migration lands". On Development it corrected nothing, because there was
+nothing to correct — the guard found a person's decision on every one. The file
+is not edited to say so: `db/migrate.py` holds a byte-identity ledger and 0010
+is already applied, so changing one character would ABORT every subsequent
+migration run on all three environments. This section is the correction of
+record.
+
+---
+
+## 17. The Estimator as a Claude connector (2026-09-08)
+
+Asked for: a way to link this application to Claude. Decided by the product
+owner on 2026-09-08: a **remote connector** for claude.ai rather than a local
+stdio server, and the full surface — reading, building estimates, **and making
+review decisions**.
+
+### 17.1 The one constraint the design is built around
+
+The connector must not be a second way into the application. Every tool call is
+therefore dispatched as an ordinary HTTP request through this same ASGI app,
+carrying a session for the person who authorised it. `require_roles` runs,
+every database trigger runs, and `record_audit` runs — so a tool cannot do what
+its owner could not do in the browser, and what it does is recorded under their
+address rather than a service account's. A tool is a method, a path and a
+schema over a route that already exists; there is no way to add one that
+reaches past the API.
+
+### 17.2 Authorisation, and why this application issues the token
+
+A Google token says who someone is; it does not say which roles this workspace
+gave them, nor that they consented to a connector acting for them here. So the
+application is its own OAuth 2.1 authorisation server (RFC 8414 metadata, RFC
+9728 protected-resource metadata, RFC 7591 dynamic registration, PKCE-S256
+mandatory, public clients only) and delegates **authentication** to the Google
+sign-in it already performs. Authorising a connector is the same sign-in, in
+the same browser, with the same `@zennify.com` check, plus a consent page that
+names the client and the address it will act as.
+
+Nothing is stored. A client registration, an authorisation code, an access
+token and a refresh token are all HMAC-signed blobs under the existing session
+secret. The stated cost, in the same terms `app/session.py` already uses for
+the browser session: **a single connector cannot be revoked on its own**;
+rotating `ESTIMATOR_SESSION_SECRET` ends every authorisation and every session
+at once.
+
+The security property that makes reusing that secret safe is `typ`. A signature
+proves this application signed a blob, not what it was signed *for* — so
+without a purpose claim a connector access token would also be a valid sign-in
+cookie. Every blob minted for the connector carries `typ`, it is checked on the
+way in, and `session.read` now refuses any blob that carries one at all. Both
+directions are asserted by the test suite.
+
+### 17.3 The decision I would have made differently, recorded as the owner's
+
+Exposing `decide_platform_link` and its six siblings gives an agent the power to
+approve linkage — the act §16 spent two days establishing belongs to a named
+person, and the act the audit ledger exists to attribute. The ledger cannot tell
+whether the person weighed the evidence or the model did; it records their
+address either way. The tool descriptions instruct the model to put the evidence
+in front of the person rather than decide for them, which is guidance and not a
+guarantee. The product owner chose this surface knowing that. Withdrawing it
+later costs seven deletions from one list in `backend/app/mcp/tools.py` and
+nothing else.
+
+### 17.4 Schema and infrastructure change register
+
+| Ref | Change | Status | Why |
+|---|---|---|---|
+| S17 | **None.** No DDL, no migration, no new table | **built** | Registrations, codes and tokens are signed rather than stored, so the connector adds nothing to the database. `docs/openapi.json` is byte-identical: the connector's routes are `include_in_schema=False` and the API contract is unchanged |
+| I17 | **No Terraform change** | **built** | The endpoint is part of the same Cloud Run service and the load balancer has a single default backend, so `/mcp` and the `.well-known` documents are already reachable. `ESTIMATOR_PUBLIC_URL` and `ESTIMATOR_SESSION_SECRET` are already set for signing in |
+
+### 17.5 What is deliberately not exposed
+
+Administration (roles, users, Scope Item deletion), synchronisation runs,
+imports and file exports. Not because they are dangerous to describe, but
+because they are rare, consequential and better done on a screen where the whole
+picture is visible. The catalogue is a curated subset of the API, not a
+projection of it.
+
+The connector does not work under `iap` auth mode: the proxy would intercept
+the round trip before the application saw it, and a machine client has no way
+through it. `oauth` (deployed) and `stub` (local) both work.
