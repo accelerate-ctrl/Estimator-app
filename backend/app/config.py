@@ -115,3 +115,10 @@ def conninfo() -> str:
         f"user={os.environ.get('PGUSER', 'postgres')} "
         f"password={os.environ.get('PGPASSWORD', 'pg')}"
     )
+
+
+def sync_job() -> str | None:
+    """The Cloud Run job the Reference Synchronisation screen executes, as its
+    full resource name (projects/P/locations/R/jobs/estimator-catalogue-sync).
+    Unset locally and in CI, where the synchronisation runs in process."""
+    return (os.environ.get("ESTIMATOR_SYNC_JOB") or "").strip() or None

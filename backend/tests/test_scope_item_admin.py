@@ -239,6 +239,55 @@ def test_deletion_is_audited_with_what_it_removed(client, conn, steward, approve
     assert "removed" in row["detail"]
 
 
+def test_derived_figures_do_not_make_an_item_undeletable(client, conn, steward, approved):
+    """The nightly job's output is not history. Before this, one run of the job
+    made every retired item and every item whose estimate had been deleted
+    permanently undeletable, with a refusal that named the job as if it were
+    a person who had decided something."""
+    si_id = _deletable(conn)
+    # the rows the nightly job writes, written as the job writes them: the
+    # sync role holds INSERT on these tables, the application role does not
+    conn.execute("SET ROLE estimator_sync")
+    conn.execute(
+        """INSERT INTO insight.scope_item_usage_stats
+             (si_id, computed_at, window_days, estimates_using, distinct_owners, tier_1_share, tier_2_share,
+              tier_3_share, quantity_p50, quantity_p90, override_rate, override_ratio_p50, hours_drift_flag)
+           VALUES (%s, now(), 90, 0, 0, 0, 0, 0, 0, 0, 0, NULL, false)""", (si_id,))
+    conn.execute(
+        """INSERT INTO insight.scope_item_cooccurrence (si_id_a, si_id_b, window_days, computed_at, revisions_together, lift)
+           VALUES (LEAST(%s, 'SI-ZZ-999'), GREATEST(%s, 'SI-ZZ-999'), 90, now(), 1, 1.0)""", (si_id, si_id))
+    conn.execute(
+        "INSERT INTO insight.pattern_change (si_id, change_type, evidence) VALUES (%s, 'GSIM_ITEM_RETIRED', '{}')",
+        (si_id,))
+    conn.execute("SET ROLE estimator_app")
+    detail = client.get(f"{MAINT}/{si_id}", headers=steward).json()
+    assert detail["blocking_deletion"] == [], "derived rows must not block"
+
+    r = client.request("DELETE", f"{MAINT}/{si_id}", headers=steward,
+                       json={"reason": "never belonged in the master", "confirm_si_id": si_id})
+    assert r.status_code == 200, r.text
+    removed = r.json()["removed"]["counts"]
+    assert removed["usage_stats"] == 1 and removed["cooccurrence_rows"] == 1 and removed["pattern_changes_open"] == 1
+    for table, where in (("insight.scope_item_usage_stats", "si_id = %s"),
+                         ("insight.pattern_change", "si_id = %s"),
+                         ("insight.scope_item_cooccurrence", "si_id_a = %s OR si_id_b = %s")):
+        params = (si_id, si_id) if "OR" in where else (si_id,)
+        assert conn.execute(f"SELECT 1 FROM {table} WHERE {where}", params).fetchone() is None, table
+
+
+def test_a_decided_pattern_change_still_blocks_because_a_person_decided_it(client, conn, steward, approved):
+    si_id = _deletable(conn)
+    conn.execute(
+        """INSERT INTO insight.pattern_change (si_id, change_type, evidence, status, reviewed_by, reviewed_at)
+           VALUES (%s, 'GSIM_HOURS_CHANGED', '{}', 'REVIEWED', 'steward@zennify.com', now())""", (si_id,))
+    r = client.request("DELETE", f"{MAINT}/{si_id}", headers=steward,
+                       json={"reason": "never belonged in the master", "confirm_si_id": si_id})
+    assert r.status_code == 409
+    blocking = r.json()["detail"]["blocking"]
+    assert any(b["kind"] == "pattern_changes_decided" and b["count"] == 1 for b in blocking)
+    assert conn.execute("SELECT 1 FROM gsim.scope_item WHERE si_id = %s", (si_id,)).fetchone()
+
+
 # ---------------- manual mapping ----------------
 
 def test_mapping_read_offers_the_group_bridge_as_the_set_it_may_be_bound_to(client, conn, steward, approved):

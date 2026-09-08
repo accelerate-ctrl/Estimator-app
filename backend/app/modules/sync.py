@@ -1,10 +1,29 @@
 """Reference Synchronisation screen: releases, runs, impact reports, trigger.
 
-In the cloud the synchronisation executes as a Cloud Run job on a schedule or
-on demand (TRD-ARC-006); this endpoint is the on-demand trigger. It runs on
-its own connection under the synchronisation role — the application role
-cannot write the reference schemas (TRD-SEC-004).
+WHERE THE SYNCHRONISATION ACTUALLY RUNS, and why the trigger has two shapes.
+
+In the cloud the synchronisation is the Cloud Run job estimator-catalogue-sync
+(TRD-ARC-006): it runs weekly on a schedule, as the jobs service account, with
+the sources bucket mounted read-only — so a new catalogue release is uploaded
+to that bucket and the job stages, validates and applies it. This endpoint is
+the on-demand trigger, and in the cloud it EXECUTES THAT JOB. It used to run
+the synchronisation in process instead, which could not work there twice over:
+the API's database user is a member of estimator_app, not estimator_sync, so
+the SET ROLE was refused (the gate grants estimator_sync to the jobs user
+only — deliberately, TRD-SEC-004); and even with the grant, the process would
+have read the Pillar files baked into the image at build time, which never
+change, and reported "no change" for ever.
+
+Locally and in CI there is no Cloud Run and no bucket. There the trigger runs
+the synchronisation in process on its own connection, as it always has — the
+local user may SET ROLE — against handoff/sources. ESTIMATOR_SYNC_JOB being set
+is what selects the cloud shape; nothing else differs.
+
+Either way the trigger writes an audit row: who asked for a synchronisation,
+when, and which shape ran. The run itself is recorded by the synchronisation
+in capref.capability_sync_run, which is what the screen lists.
 """
+import logging
 import os
 
 import psycopg
@@ -13,9 +32,11 @@ from psycopg.rows import dict_row
 
 from .. import config
 from ..db import get_db
+from ..events import record_audit
 from ..identity import GOVERNED, User, require_roles
 from ..jobs import sync_catalogue
 
+log = logging.getLogger("estimator.sync")
 router = APIRouter(tags=["sync"])
 
 ADMIN = GOVERNED
@@ -32,20 +53,57 @@ def _sync_connection():
     return conn
 
 
-@router.post("/sync/capability")
-def trigger_capability_sync(user: User = Depends(require_roles(*ADMIN))):
+def execute_cloud_job(job: str) -> str:
+    """Start one execution of the job and return the execution's name.
+
+    Cloud Run Admin API v2, with the service's own identity (google-auth's
+    default credentials — the metadata server on Cloud Run). No overrides are
+    sent: the job runs exactly as its template says, which is what the weekly
+    schedule runs too, so the button and the schedule cannot drift apart. The
+    permission this needs is run.jobs.run on that one job, granted to the API
+    service account in infra/modules/estimator/main.tf.
+    """
+    import google.auth
+    from google.auth.transport.requests import AuthorizedSession
+
+    credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+    response = AuthorizedSession(credentials).post(f"https://run.googleapis.com/v2/{job}:run", json={}, timeout=30)
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail={
+            "code": "SYNC_JOB_NOT_STARTED",
+            "rule": f"Cloud Run refused to start the synchronisation job ({response.status_code}): "
+                    f"{response.text[:300]}"})
+    operation = response.json()
+    # the long-running operation's metadata is the Execution being created
+    return (operation.get("metadata") or {}).get("name") or operation.get("name") or "(execution)"
+
+
+def _trigger(kind: str, user: User, db) -> dict:
+    job = config.sync_job()
+    if job:
+        execution = execute_cloud_job(job)
+        log.info("sync job started by %s: %s", user.user_id, execution)
+        record_audit(db, user.user_id, "SYNC_TRIGGERED", "capref.capability_sync_run", execution,
+                     {"kind": kind, "mode": "job", "job": job})
+        return {"mode": "job", "kind": kind, "execution": execution, "started_by": user.user_id}
+
     with _sync_connection() as conn:
-        result = sync_catalogue.run_capability_sync(conn, user.user_id, _sources_dir())
+        run = (sync_catalogue.run_capability_sync if kind == "capability" else sync_catalogue.run_offering_sync)
+        result = run(conn, user.user_id, _sources_dir())
         conn.commit()
-    return result
+    record_audit(db, user.user_id, "SYNC_TRIGGERED", "capref.capability_sync_run",
+                 str(result.get("sync_run_id", "")), {"kind": kind, "mode": "in-process", "status": result.get("status")})
+    return {"mode": "in-process", "kind": kind, **result}
+
+
+@router.post("/sync/capability")
+def trigger_capability_sync(db=Depends(get_db), user: User = Depends(require_roles(*ADMIN))):
+    return _trigger("capability", user, db)
 
 
 @router.post("/sync/offering")
-def trigger_offering_sync(user: User = Depends(require_roles(*ADMIN))):
-    with _sync_connection() as conn:
-        result = sync_catalogue.run_offering_sync(conn, user.user_id, _sources_dir())
-        conn.commit()
-    return result
+def trigger_offering_sync(db=Depends(get_db), user: User = Depends(require_roles(*ADMIN))):
+    return _trigger("offering", user, db)
 
 
 @router.get("/sync/runs")

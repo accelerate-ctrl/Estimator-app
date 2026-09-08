@@ -2688,6 +2688,51 @@ re-run with `frontend/dist` hidden to reproduce CI's condition before pushing.
 
 ---
 
+## The admin console audit, and three cloud-only defects (2026-09-08, v1.14.0)
+
+Asked for: audit every function of the admin console before deploying;
+Reference Synchronisation is not working; Administrators must be able to
+delete Scope Items; one merge and one build. Full audit:
+`docs/ADMIN_AUDIT_2026-09-08.md`.
+
+Nine areas audited three ways: the route contract (76 interface calls, every
+one with a route), the contract and acceptance suites, and a trace of every
+construct that behaves differently on Cloud Run than locally. Seven areas are
+working. Two were not, and a third defect outside the console was found by the
+same lens. All three share one shape: **works locally, fails in the cloud** —
+which is why no test had caught them.
+
+1. **Reference Synchronisation could not work in the cloud.** The trigger ran
+   in process as the API's database user, which is not a member of
+   `estimator_sync` (the gate grants that to the jobs' user only), so
+   `SET ROLE` was refused — and it read the Pillar files baked into the image,
+   so it could never have loaded a new release anyway. It now executes the
+   `estimator-catalogue-sync` job, which reads the sources bucket as the jobs
+   account: the same job the weekly schedule runs. In process locally.
+2. **A job's output made Scope Items undeletable.** Usage statistics and
+   pattern changes counted as history, so every retired item (the nightly job
+   records `GSIM_ITEM_RETIRED` for each) and every item whose estimate had been
+   deleted was permanently undeletable, with a refusal naming "the usage
+   statistics job". Derived rows now go with the item; a decided pattern
+   change still blocks.
+3. **Exports and uploads went to the container's own disk.** The service set
+   no `ESTIMATOR_STORAGE_DIR` and mounted nothing. It now mounts the two
+   buckets that already existed for it.
+
+No DDL, no migration; one bootstrap grant; Terraform for the job permission,
+the environment and the mounts. One thing the owner does once: copy the
+source files into the sources bucket (the audit's last section).
+
+| Check | Result |
+|---|---|
+| Contract tests | touched suites 58 passed (maintenance 46, sync 5, trigger 5, two deletion tests added); whole suite recorded in the following commit |
+| Acceptance suite (fresh local server, real Chromium) | recorded in the following commit |
+| Frontend type-check | clean |
+| `docs/openapi.json` | identical |
+| Terraform | edited by hand, brace-balanced; `terraform validate` runs at release (no Terraform in the sandbox) |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:
