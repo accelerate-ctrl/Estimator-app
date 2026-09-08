@@ -3138,6 +3138,166 @@ may already read it.
 
 ---
 
+## "Not permitted" — a grant that never left the repository (2026-09-08, v1.16.1)
+
+Reported: *"i tried deleting a scope item but it says not permitted yet i am the
+admin."* The roles were never the problem. This is the root cause of the whole
+deletion complaint, and it sat underneath every explanation given for it.
+
+### What the message actually was
+
+`errors.py:100` maps `psycopg.errors.InsufficientPrivilege` to
+403 **"Not permitted."** A roles refusal says something else entirely — "Your
+roles do not permit this action" (`identity.py:215`). So the message was the
+DATABASE role being refused, not the person.
+
+Proved rather than argued, locally:
+
+```
+REVOKE DELETE ON insight.scope_item_usage_stats … FROM estimator_app;
+SET ROLE estimator_app;
+DELETE FROM insight.scope_item_usage_stats WHERE si_id = 'SI-PERS-028';
+ERROR:  permission denied for table scope_item_usage_stats
+```
+
+and with the grant restored, `DELETE 0`. **Note the zero.** The statement runs
+on every deletion whether or not any row matches, and PostgreSQL checks the
+privilege when the statement runs. So this refused EVERY Scope Item — including
+all 299 the diagnostic reported as deletable.
+
+### Why the grant was missing
+
+v1.14.0 added, correctly:
+
+```sql
+GRANT DELETE ON insight.scope_item_usage_stats, insight.scope_item_cooccurrence,
+                insight.pattern_change TO estimator_app;
+```
+
+to `db/bootstrap/roles.sql` — and stopped there. **`release.sh` builds the image
+and runs `terraform apply`; neither touches the database.** `make bootstrap` is
+what applies roles.sql, and it runs only inside the gate, which begins with
+`db-fresh` and therefore can never be pointed at an environment holding data.
+
+So the grant existed in the repository, in CI, and in every local database, and
+did not exist in Development. Three releases shipped code that assumed it. The
+v1.14.0 entry in this log called the defect fixed; it was fixed in the source
+and not in the environment, and that distinction was never checked.
+
+### `infra/scripts/apply_grants.sh`
+
+Applies `roles.sql` to a deployed environment through the in-VPC gate job, then
+proves the privileges with `has_table_privilege` and prints the answer. The file
+travels in the image, so the SQL never passes through `--args` — which matters,
+because roles.sql is full of `$$` blocks that gcloud's `^~^` split and the local
+shell would both mangle.
+
+roles.sql is safe to re-apply to a live database: guarded `CREATE ROLE`, then
+nothing but GRANT and REVOKE. No schema change, no data touched.
+
+### The QA harness stopped choosing what to check
+
+`qa/infra/check_scripts.py` audited a hardcoded list of four scripts. It exists
+because three broken diagnostics reached the product owner — and a new script
+would have escaped it in silence, which is the same failure one level up. It now
+**discovers** every script in `infra/scripts/` that hands `--args` to a job.
+
+Doing that surfaced three of its own false alarms, all fixed:
+
+| Reported | Actually |
+|---|---|
+| `approve_seeded_bridges.sh`: `$` in SQL, unquoted `$SQL`, 5 args not 3 | it is the `psql` form, not `sh -c`; its `\$do\$` are escaped and `$REVIEWER` is deliberate. The harness routed on the wrong signal — now it routes on what the container is told to run |
+| `dbcheck.sh`: "SQL blocks lift out of the script" | it writes its statement straight into `--args`; there is nothing to lift. Only a script that REFERS to a block needs one |
+| `apply_grants.sh`: a shell variable in the payload | genuine, and mine — a constant path held in `$ROLES` that the local shell would expand before gcloud saw it. Inlined |
+
+A `-c` form script is checked but deliberately never executed: running
+`approve_seeded_bridges.sh` to test it would approve the linkage.
+
+| Check | Result |
+|---|---|
+| The failure reproduced, and the fix verified, at SQL level | `permission denied` → `DELETE 0` |
+| `qa/infra/check_scripts.py` | 75 checks, 7 scripts, ALL PASSED |
+| `apply_grants.sh` applies roles.sql to a real database | verified by the harness, not asserted |
+| Contract suite | 292 passed |
+
+### Applied to Development, and the recurrence closed
+
+The grant landed: `insight.scope_item_usage_stats`, `insight.scope_item_cooccurrence`
+and `insight.pattern_change` all report `app_can_delete = t`, both job executions
+exited 0, and 22 statements ran.
+
+Two things fixed on the strength of that run:
+
+- **The output came out upside down.** `gcloud logging read` returns newest
+  first, so the verification table printed above its own header and below the
+  GRANTs that produced it. Piped through `tac`.
+- **`release.sh` now says when grants are outstanding.** The image tag carries
+  the commit, so the script reads what the environment was running *before* the
+  apply, resolves that tag to a commit, and diffs `db/bootstrap/roles.sql`
+  against it. If the file moved, the release ends with the command to run and
+  what happens if you do not. Tested against the real history: it fires on
+  v1.13→v1.14.0, the release that introduced the grant, and stays silent on
+  v1.14.0→v1.15.0, which did not touch the file. Where the previous tag cannot
+  be resolved to a commit it says the check did not happen, rather than implying
+  it passed.
+
+**Confirmed by the product owner on Development: the delete works.** That closes
+the complaint this session opened with — "all scope items do not have the delete
+button completely, even when you give a reason" — and it is worth being straight
+about how long the wrong answer survived. It was explained three times before
+the cause was found: first as the shape of the data (299 of 388 deletable, and
+the first page happened to be items that had all been used), then as an inverted
+rule that refused every item created through the application. Both were real and
+both were fixed. Neither was why the button did nothing, because underneath them
+the database was refusing the statement outright and the API was reporting that
+as 403 "Not permitted." — a message about roles, for a failure that had nothing
+to do with roles.
+
+The lesson worth keeping is not about grants. It is that the error text named
+the wrong subject, and every explanation built on top of it inherited the
+mistake. `errors.py` maps `InsufficientPrivilege` to "Not permitted.", which
+reads as a statement about the person; it is a statement about the connection.
+
+---
+
+## The connector logo: nothing to fix here (2026-09-08)
+
+Reported: the connector shows no logo in Claude, while the same server shows its
+logo in another MCP client. Investigated, and the answer is that **this server is
+already doing everything there is to do.**
+
+Verified on the running application:
+
+| Surface | Result |
+|---|---|
+| `GET /favicon.ico` | 200, `image/png`, 10,238 bytes |
+| `GET /brand/zennify-mark.png` | 200, `image/png`, 10,238 bytes |
+| `serverInfo.icons[0]` | `image/png` 399x400, a base64 data URI |
+| `serverInfo.icons[1]` | `image/png` 399x400, an absolute URL |
+
+**claude.ai shows a generic globe for every custom connector and reads none of
+it.** `anthropics/claude-ai-mcp#152` is open, and its reporter tested and ruled
+out all four routes — icons with a URL, icons with a data URI, a favicon at
+`/favicon.ico` or `/favicon.png`, and `<link rel="icon">` for favicon discovery.
+Only Anthropic's own first-party connectors carry a branded icon, configured on
+their side. There is no documented workaround.
+
+Other clients DO read `serverInfo.icons` (SEP-973, spec 2025-11-25) and show the
+mark, which is exactly the difference reported.
+
+**A correction to this log.** The v1.13.x entry treated the missing logo as
+fixed by resolving `/favicon.ico` through `app/brand.py`. That change was worth
+making on its own — the icon no longer depends on the interface having been
+built, which the contract tests in CI need — but it could not have fixed the
+connector card, because the client does not read a favicon either. Saying it was
+fixed was wrong.
+
+No code change. `_icons()` now carries the finding and the issue number so the
+next person does not investigate it a third time; when the client starts reading
+the field, this already answers it. MCP suite: 29 passed.
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

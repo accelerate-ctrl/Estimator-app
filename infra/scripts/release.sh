@@ -101,6 +101,11 @@ if [ "$MODE" = "--build-only" ]; then
   exit 0
 fi
 
+# What the environment is running BEFORE this apply. Read now, used after, to
+# answer a question a release cannot otherwise answer: has anything changed that
+# a release does not carry?
+PREVIOUS="$(terraform -chdir="infra/${ENVIRONMENT}" output -raw deployed_image 2>/dev/null || true)"
+
 echo "==> applying infra/${ENVIRONMENT} with that image"
 terraform -chdir="infra/${ENVIRONMENT}" apply \
   -var "project_id=${PROJECT}" \
@@ -112,3 +117,34 @@ echo "==> deployed image"
 gcloud run services describe estimator --project "$PROJECT" --region "$REGION" \
   --format='value(spec.template.spec.containers[0].image)'
 echo "If that is not ${IMAGE}, the apply did not take — check the Terraform output above."
+
+# GRANTS ARE NOT PART OF A RELEASE, and once cost three releases and a fortnight.
+# v1.14.0 added a GRANT to db/bootstrap/roles.sql because deleting a Scope Item
+# takes its derived insight rows with it. This script builds an image and applies
+# Terraform; neither touches the database. `make bootstrap` applies roles.sql and
+# runs only inside the gate, which begins with db-fresh and so can never be
+# pointed at an environment holding data. The grant reached CI and every local
+# database and never reached Development, and every deletion answered
+# 403 "Not permitted." for a fortnight before anyone connected the two.
+#
+# The image tag carries the commit, so this can simply be checked.
+PREV_SHA="$(printf '%s' "${PREVIOUS##*:}" | sed -E 's/^v[0-9.]+-//; s/-dirty$//')"
+if [ -n "$PREV_SHA" ] && git cat-file -e "${PREV_SHA}^{commit}" 2>/dev/null; then
+  if ! git diff --quiet "$PREV_SHA" HEAD -- db/bootstrap/roles.sql; then
+    echo
+    echo "  ================================================================"
+    echo "  db/bootstrap/roles.sql CHANGED since the image this was running."
+    echo "  A release does not apply grants. Until you run:"
+    echo
+    echo "      infra/scripts/apply_grants.sh ${PROJECT}"
+    echo
+    echo "  the database is enforcing the OLD grants, and any code that needs"
+    echo "  a new one will fail with 403 Not permitted."
+    echo "  ================================================================"
+  fi
+elif [ -n "$PREVIOUS" ]; then
+  echo
+  echo "  (could not resolve ${PREV_SHA:-the previous image} to a commit, so whether"
+  echo "   db/bootstrap/roles.sql changed since it is unchecked — run"
+  echo "   infra/scripts/apply_grants.sh ${PROJECT} if you are unsure.)"
+fi
