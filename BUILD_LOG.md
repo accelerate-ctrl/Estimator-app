@@ -3241,6 +3241,23 @@ Two things fixed on the strength of that run:
   be resolved to a commit it says the check did not happen, rather than implying
   it passed.
 
+**Confirmed by the product owner on Development: the delete works.** That closes
+the complaint this session opened with — "all scope items do not have the delete
+button completely, even when you give a reason" — and it is worth being straight
+about how long the wrong answer survived. It was explained three times before
+the cause was found: first as the shape of the data (299 of 388 deletable, and
+the first page happened to be items that had all been used), then as an inverted
+rule that refused every item created through the application. Both were real and
+both were fixed. Neither was why the button did nothing, because underneath them
+the database was refusing the statement outright and the API was reporting that
+as 403 "Not permitted." — a message about roles, for a failure that had nothing
+to do with roles.
+
+The lesson worth keeping is not about grants. It is that the error text named
+the wrong subject, and every explanation built on top of it inherited the
+mistake. `errors.py` maps `InsufficientPrivilege` to "Not permitted.", which
+reads as a statement about the person; it is a statement about the connection.
+
 ---
 
 ## The connector logo: nothing to fix here (2026-09-08)
