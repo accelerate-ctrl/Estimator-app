@@ -100,6 +100,19 @@ select b.platform_name, b.l3_id,
  order by 1, 2;
 "
 
+SQL6="
+select a.actor, a.occurred_at::timestamp(0) as decided_at, a.entity_id,
+       b.reviewed_by as bridge_says_reviewed_by,
+       b.reviewed_at::timestamp(0) as bridge_says_reviewed_at,
+       b.mapping_status
+  from audit.audit_event a
+  join mapping.platform_l3_link b
+    on b.platform_name = split_part(a.entity_id, '/', 1)
+   and b.l3_id = split_part(a.entity_id, '/', 2)
+ where a.entity = 'mapping.platform_l3_link'
+ order by a.occurred_at;
+"
+
 echo "== unverifiable Platform bridges on $INST =="
 echo "   image: $IMAGE"
 gcloud run jobs delete estimator-bridgecheck --region "$REGION" --project "$PROJECT" --quiet >/dev/null 2>&1
@@ -108,7 +121,7 @@ gcloud run jobs create estimator-bridgecheck --region "$REGION" --project "$PROJ
   --network=estimator-vpc --subnet=estimator-vpc --vpc-egress=private-ranges-only \
   --max-retries=0 --task-timeout=5m \
   --set-env-vars="^~^CLOUDSQL_INSTANCE=$INST~CLOUDSQL_AUTO_IAM=1~PGHOST=/cloudsql/$INST~PGDATABASE=estimator~PGUSER=$PGUSER_IAM" \
-  --args="^~^sh~-c~psql -v ON_ERROR_STOP=1 -c \"$SQL1\" -c \"$SQL2\" -c \"$SQL3\" -c \"$SQL4\" -c \"$SQL5\"" \
+  --args="^~^sh~-c~psql -v ON_ERROR_STOP=1 -c \"$SQL1\" -c \"$SQL2\" -c \"$SQL3\" -c \"$SQL4\" -c \"$SQL5\" -c \"$SQL6\"" \
   || { echo "    job create FAILED (see error above)"; exit 1; }
 
 EXEC="$(gcloud run jobs execute estimator-bridgecheck --region "$REGION" --project "$PROJECT" --wait \
@@ -133,7 +146,7 @@ for _ in $(seq 1 18); do
     --project "$PROJECT" --limit 100 --freshness=30m --order=asc --format='value(textPayload)' 2>/dev/null \
     | grep -vE "Accepted connection|closed the connection|Authorizing with|Listening on|proxy has started|The proxy has")"
   case "$LOGS" in
-    *"audit_rows_matching_the_guard"*) break ;;   # the last of the five results
+    *"bridge_says_reviewed_by"*) break ;;   # the last of the six results
     *"ERROR:"*)                       break ;;
   esac
   sleep 5
