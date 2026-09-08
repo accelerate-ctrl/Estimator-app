@@ -13,7 +13,7 @@ whole of what it can do.
 | Transport | Streamable HTTP (JSON-RPC 2.0) |
 | Authentication | OAuth 2.1 with PKCE, issued by the Estimator itself |
 | Who you are to it | The person who authorised it — signed in with the same Google account you use for the interface |
-| Tools | 33, listed below |
+| Tools | 38, listed below |
 
 ## Adding it in Claude
 

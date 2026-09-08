@@ -2616,6 +2616,43 @@ knowing it. Withdrawing it costs seven deletions from one list in
 | New runtime dependency | `httpx` — the transport the in-process dispatch uses |
 | Setup instructions | `docs/MCP_CONNECTOR.md` |
 
+### QA before the PR: installed and driven by a real client (2026-09-08)
+
+Asked for: QA the connector first, and make sure it can be installed in Claude
+and everything done from there. Done against a live local server with the
+**official MCP Python SDK 2.2.0 as the client**. Its own `OAuthClientProvider`
+discovered the server from the 401 challenge, fetched both metadata documents,
+registered dynamically, built a PKCE-S256 authorisation URL (with the RFC 8707
+`resource`), exchanged the code and opened a session at protocol `2025-06-18`
+— unaided. The consent page was driven once in real Chromium and lands on
+`https://claude.ai/api/mcp/auth_callback` with state round-tripped.
+
+Then the tools, live: `whoami` is the person who consented; search, item,
+capabilities; a role refusal that flips to success the instant `ADMIN` is
+granted in the database on the **same token**; an estimate built end to end
+with the override-without-reason rule refused by the database; the audit row
+under the person's address; the refresh grant on the wire with no browser leg.
+Full transcript and wire log: `docs/QA_REPORT_2026-09-08_MCP.md`.
+
+Added as a result:
+
+- **`tests/test_mcp_catalogue_walk.py`** — every one of the 38 tools called
+  through `/mcp` with real identifiers, each asserted to succeed. The test the
+  placeholder defect needed.
+- **`qa/mcp/`** — the live harness (SDK client, browser leg, wire capture),
+  parameterised for a deployed environment; `mcp` added to the test extras.
+- The docs said 33 tools; the catalogue has 38. Corrected.
+
+One finding recorded as client policy, not a server fault: the SDK refreshes a
+token it *knows* has expired and re-authorises through the browser on a bare
+401. Both recover.
+
+| Check | Result |
+|---|---|
+| Live SDK run — 16 steps, all passing | PASSED |
+| Catalogue walk — 38 of 38 tools succeed through `/mcp` | PASSED |
+| Contract suite after the walk was added | 277 passed on this application code before the walk was added; the walk passes on its own (38 tools); the combined run was still executing when this was pushed — the confirmed figure is posted on the PR |
+
 ---
 
 ## Readiness statement (version 1)
