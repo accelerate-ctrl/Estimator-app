@@ -5,7 +5,7 @@
 # IMAGE decides, and that image may not be the one you think. So this runs
 # inside the deployed image itself and prints, in order:
 #
-#   1. the version and the deletion rules the image actually carries — if
+#   1. the deletion rules the image actually carries — if
 #      BLOCKERS still lists usage_stats or a bare pattern_changes, the running
 #      image predates v1.14.0 whatever the tag says
 #   2. for a sample of Scope Items, exactly what the API would count as
@@ -27,15 +27,7 @@ echo "== the image the service runs =="
 echo "   $IMAGE"
 
 # 1. what the image's own code says. No '~' anywhere: it delimits --args.
-PY='import json
-from app.modules import scope_item_admin as a
-print("BLOCKERS:", [k for k, _ in a.BLOCKERS])
-print("REMOVED_WITH_ITEM:", list(a.REMOVED_WITH_ITEM))
-try:
-    from app import config
-    print("ESTIMATOR_SYNC_JOB set:", bool(config.sync_job()))
-except Exception as e:
-    print("config.sync_job missing (image predates v1.14.0):", e)'
+PY='import app.modules.scope_item_admin as a, app.config as c; print(a.BLOCKERS); print(a.REMOVED_WITH_ITEM); print(bool(c.sync_job()))'
 
 # 2. the dependants query, for the items most likely to be looked at
 SQL1="
@@ -79,11 +71,12 @@ gcloud run jobs create estimator-admincheck --region "$REGION" --project "$PROJE
   --network=estimator-vpc --subnet=estimator-vpc --vpc-egress=private-ranges-only \
   --max-retries=0 --task-timeout=5m \
   --set-env-vars="^~^CLOUDSQL_INSTANCE=$INST~CLOUDSQL_AUTO_IAM=1~PGHOST=/cloudsql/$INST~PGDATABASE=estimator~PGUSER=$PGUSER_IAM" \
-  --args="^~^sh~-c~cat /srv/VERSION 2>/dev/null || echo 'no VERSION in image'; python -c \"$PY\"; psql -v ON_ERROR_STOP=1 -c \"$SQL1\" -c \"$SQL2\" -c \"$SQL3\"" >/dev/null 2>&1 \
-  || { echo "    job create FAILED"; exit 1; }
+  --args="^~^sh~-c~python -c $PY; psql -v ON_ERROR_STOP=1 -c \"$SQL1\" -c \"$SQL2\" -c \"$SQL3\"" \
+  || { echo "    job create FAILED (reason above)"; exit 1; }
 
 EXEC="$(gcloud run jobs execute estimator-admincheck --region "$REGION" --project "$PROJECT" --wait \
-        --format='value(metadata.name)' 2>/dev/null)"
+        --format='value(metadata.name)')"
+[ -n "$EXEC" ] || { echo "    execution FAILED to start (reason above)"; exit 1; }
 echo "   execution $EXEC"
 echo
 for _ in $(seq 1 18); do

@@ -1,32 +1,78 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
 import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
 
 /** Reference Synchronisation (UI brief §5.11): releases with checksums, runs
  * with status, the latest impact report; running requires confirmation. */
+/** The newest capability run this screen knows about, or 0. */
+const newestRun = (d: any) =>
+  (d?.capability_runs ?? []).reduce((n: number, r: any) => Math.max(n, r.sync_run_id), 0);
+
+/** How the run reads once it lands. */
+function outcome(run: any): string {
+  if (!run) return "";
+  if (run.status === "FAILED") return `Run ${run.sync_run_id} FAILED — open its impact report below for the reason.`;
+  const unchanged = run.impact_report?.unchanged;
+  return `Run ${run.sync_run_id}: ${run.status}.` +
+    (unchanged ? " The source files were identical to the current release, so nothing changed." : "");
+}
+
+// The job stages four Pillar workbooks from a bucket mount, which takes minutes,
+// and its run row is only visible when it commits at the very end — so there is
+// nothing to show in between except the fact that it is still going. Watch long
+// enough to outlast a slow run rather than giving up while it works.
+const WATCH_LIMIT_MS = 15 * 60 * 1000;
+const WATCH_EVERY_MS = 10 * 1000;
+
 export default function Sync() {
   const [data, reload, loadError] = useLoad<any>(() => api.get("/api/sync/runs"), []);
   const [error, setError] = useState<any>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [openRun, setOpenRun] = useState<number | null>(null);
+  // set while a job we started has not yet recorded its run
+  const [watch, setWatch] = useState<{ since: number; baseline: number; execution: string } | null>(null);
+  const [now, setNow] = useState(Date.now());
   const [runDetail] = useLoad<any>(
     () => (openRun ? api.get(`/api/sync/runs/${openRun}`) : Promise.resolve(null)), [openRun]);
+
+  // re-read the list while we are waiting, and keep the elapsed time honest
+  useEffect(() => {
+    if (!watch) return;
+    const poll = setInterval(reload, WATCH_EVERY_MS);
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => { clearInterval(poll); clearInterval(tick); };
+  }, [watch]);
+
+  // the run has landed (or it has taken so long that saying so is the honest thing)
+  useEffect(() => {
+    if (!watch || !data) return;
+    const newest = newestRun(data);
+    if (newest > watch.baseline) {
+      setWatch(null);
+      setNotice(outcome((data.capability_runs ?? []).find((r: any) => r.sync_run_id === newest)));
+    } else if (Date.now() - watch.since > WATCH_LIMIT_MS) {
+      setWatch(null);
+      setNotice(`The synchronisation job ${watch.execution} has not recorded a run after 15 minutes. ` +
+                "It may still be going, or it may have failed before it could write anything — " +
+                "infra/scripts/admincheck.sh reads its log.");
+    }
+  }, [data, watch]);
 
   const trigger = async (kind: "capability" | "offering") => {
     if (!window.confirm(`Run the ${kind} synchronisation now? A changed release is applied whole or not at all.`)) return;
     setBusy(true);
     setError(null);
     try {
+      const baseline = newestRun(data);
       const result = await api.post(`/api/sync/${kind}`);
       if (result.mode === "job") {
-        // In the cloud the synchronisation is a Cloud Run job reading the
-        // sources bucket; it records its run when it finishes, so the list
-        // below is re-read a few times rather than once.
-        setNotice(`Synchronisation started as ${result.execution}. It reads the sources bucket and records ` +
-                  "its run below when it finishes — this list refreshes for the next two minutes.");
-        [15, 45, 90, 120].forEach((secs) => setTimeout(reload, secs * 1000));
+        // In the cloud the synchronisation is the catalogue-sync Cloud Run job,
+        // reading the sources bucket as the jobs account. It commits — and so
+        // becomes visible here — only when it finishes, several minutes later.
+        setNotice(null);
+        setWatch({ since: Date.now(), baseline, execution: result.execution });
       } else {
         setNotice(result.unchanged
           ? "The source files are identical to the current release: run recorded, zero changes."
@@ -40,6 +86,8 @@ export default function Sync() {
     }
   };
 
+  const waited = watch ? Math.floor((now - watch.since) / 1000) : 0;
+
   return (
     <div>
       <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Reference Synchronisation" }]} />
@@ -47,13 +95,24 @@ export default function Sync() {
       <ErrorNotice error={error ?? loadError} onDismiss={() => setError(null)} />
       <Notice text={notice} onDismiss={() => setNotice(null)} />
       <p>
-        <button className="primary" disabled={busy} onClick={() => trigger("capability")} data-testid="run-capability-sync">
+        <button className="primary" disabled={busy || !!watch} onClick={() => trigger("capability")} data-testid="run-capability-sync">
           Run capability synchronisation
         </button>{" "}
-        <button className="secondary" disabled={busy} onClick={() => trigger("offering")} data-testid="run-offering-sync">
+        <button className="secondary" disabled={busy || !!watch} onClick={() => trigger("offering")} data-testid="run-offering-sync">
           Run offering synchronisation
         </button>
       </p>
+
+      {watch && (
+        <div className="service-note small" data-testid="sync-running">
+          <b>Synchronisation running</b> — {Math.floor(waited / 60)}m {String(waited % 60).padStart(2, "0")}s elapsed.
+          <div className="muted">
+            The job reads the four Pillar workbooks from the sources bucket and records its run only when it finishes,
+            which usually takes three to five minutes. This page is checking every ten seconds and will say what the run
+            concluded. Execution <code>{watch.execution.split("/").pop()}</code>.
+          </div>
+        </div>
+      )}
 
       <h2>Releases</h2>
       <table className="grid">
