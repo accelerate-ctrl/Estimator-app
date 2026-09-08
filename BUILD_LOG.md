@@ -3095,6 +3095,49 @@ once the replacements come from someone who can open a browser.
 
 ---
 
+## The reference links are removed from the interface (2026-09-08, v1.16.0)
+
+The product owner's decision, on the measurement: *"I need all the links in the
+app removed because they are all dead and it would be inaccurate to have them
+in the app."*
+
+The interface now renders **no catalogue reference link**. `CapabilityReview`'s
+L4 evidence rows used to carry one, labelled "source reference (may have moved)",
+and it was the only data-driven external address anywhere in the application.
+The customization level, which shared that line, keeps its own.
+
+The reasoning is a judgement about accuracy rather than tidiness. A link shown
+beside a feature reads as evidence for it. 45 addresses answer 404 outright,
+covering 1,887 catalogue rows, and a rendered check put every Salesforce Help
+address — 100 of them, 3,456 rows — in the same condition. An address that reads
+as a citation and resolves to nothing is worse than no address: it asserts a
+provenance the reader cannot check and would find missing if they did.
+
+**Nothing was deleted.** `Reference_URL` remains in all four Pillar workbooks and
+in `capref` and `offref`; the loader, the synchronisation job and `validation.sql`
+are untouched; no checksum moved. Only the rendering is gone, and restoring it is
+a small change to one component whenever the addresses are corrected. The
+measurement tools stay in `qa/links/` — they are how anyone would know the
+addresses had been corrected rather than assume it.
+
+One consequence worth stating: `reference_url` is now returned by the API and
+displayed nowhere, joining the 1,010 addresses on `l3_platform`,
+`productised_offering` and `offering_l2_link` that were never surfaced in the
+first place. The API contract is deliberately left alone — the field costs
+nothing to carry and removing it would be a breaking change for a connector that
+may already read it.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database | PASSED |
+| Contract suite | 292 passed |
+| Acceptance suite | 33 passed |
+| Anchors rendering an external address, application-wide | **0** (sign-out, an internal route, is the only `<a>` left) |
+| Frontend build, type-checked | built |
+| Source workbooks, checksums, seed, sync | untouched |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

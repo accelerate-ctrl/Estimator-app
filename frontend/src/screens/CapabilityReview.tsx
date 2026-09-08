@@ -448,27 +448,17 @@ function GroupDetail({ platform, group, act, onReviewed }: any) {
                   {r.feature_name}
                   {r.resolved_by_pair && <span className="chip pair" title={`witnessed by ${r.pair_witnesses.join(", ")}`}>resolved by pair</span>}
                 </div>
-                <div className="muted small">
-                  {r.customization_level && <>{r.customization_level} · </>}
-                  {r.reference_url && (
-                    <>
-                      source reference (may have moved):{" "}
-                      {/* The address is opened exactly as the catalogue stores it.
-                          It used to be opened with `type=5` appended, on the reasoning
-                          that Salesforce's own site links to Help articles that way,
-                          and this file used to claim those addresses had been retired.
-                          Neither was ever measured, and the second was wrong: all 100
-                          Salesforce Help addresses answer. The rot is in vendor
-                          MARKETING pages — salesforce.com/industries/banking/ and the
-                          like — which get reorganised far more often than documentation.
-                          qa/links/check_reference_links.py measures every address, and
-                          a correction to the source workbooks rests on that, not on
-                          anybody's impression of which vendor is careless. */}
-                      <a className="refurl" href={r.reference_url} target="_blank" rel="noreferrer"
-                         data-testid="reference-link">{r.reference_url}</a>
-                    </>
-                  )}
-                </div>
+                {/* No reference link. The catalogue's Reference_URL is source data and
+                    it is still in the workbooks and the database — but it is largely
+                    dead, and the product owner's judgement is that showing a dead
+                    address is worse than showing none: it reads as evidence and is not.
+                    45 addresses answer 404 outright, covering 1,887 catalogue rows, and
+                    a rendered check put every Salesforce Help address in the same
+                    condition. Measure before restoring any of them:
+                    qa/links/check_reference_links.py, then render_check.mjs. */}
+                {r.customization_level && (
+                  <div className="muted small">{r.customization_level}</div>
+                )}
               </td>
               <td className="small">
                 <b>{r.sub_cap_id}</b> {r.sub_cap_name}

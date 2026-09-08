@@ -120,3 +120,16 @@ you can see the judgement rather than take it.
 
 The report carries `rendered_text_start` — the first 160 characters each address
 actually rendered — so a verdict can be read rather than trusted.
+
+## The application no longer shows these addresses
+
+As of v1.16.0 the interface renders **no** catalogue reference link. The
+measurement is why: 45 addresses answer 404 outright and a rendered check put
+every Salesforce Help address in the same condition, so what the screen offered
+as evidence mostly was not. A dead address presented as a source is worse than
+no address at all.
+
+The data is untouched — `Reference_URL` is still in the four workbooks and in
+`capref`/`offref`, and no seed, sync or validation behaviour changed. Restoring
+the link is a small change to `CapabilityReview.tsx` whenever the addresses are
+corrected. These tools are how you would know they had been.
