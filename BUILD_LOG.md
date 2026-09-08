@@ -2655,6 +2655,31 @@ token it *knows* has expired and re-authorises through the browser on a bare
 
 ---
 
+## The connector's icon (2026-09-08, v1.13.1)
+
+Reported by the product owner after connecting Claude to Development: it
+connects, but shows no logo.
+
+Two causes, both on this side. `serverInfo` in the `initialize` reply carried a
+name and a title and nothing a client could draw — the MCP specification's
+`icons` field was not published. And `/favicon.ico`, the conventional name any
+fetcher asks the origin for, fell through to the SPA catch-all and was answered
+with the welcome page: HTML, status 200, and no icon.
+
+Fixed with the mark the interface already uses (`brand/zennify-mark.png`,
+399×400, 10 KB). `serverInfo` now carries `description`, `websiteUrl` and
+`icons` — the mark inline as a data URI, so a client can draw it without
+fetching from an origin it may not be able to reach, and by URL for clients
+that prefer one. `/favicon.ico` serves the same PNG with an image content
+type, registered ahead of the catch-all. No API, database or Terraform change.
+
+| Check | Result |
+|---|---|
+| `test_mcp.py` (two added: the icon in `serverInfo`, `/favicon.ico` is an image) + catalogue walk | 30 passed |
+| Whole contract suite | **280 passed** |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

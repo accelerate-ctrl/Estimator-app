@@ -214,6 +214,26 @@ def test_initialize_echoes_a_supported_protocol_and_names_the_server(client, wri
     assert "HOURS ONLY" in body["result"]["instructions"]
 
 
+def test_initialize_publishes_the_brand_mark_as_the_connector_icon(client, writer):
+    """A connector with no icon is one nobody recognises in a list. The mark
+    is published inline, so a client can show it without fetching from an
+    origin it may not be able to reach, and by URL for clients that prefer one."""
+    info = rpc(client, bearer(client), "initialize", {}).json()["result"]["serverInfo"]
+    assert info["websiteUrl"].startswith("http")
+    icons = info["icons"]
+    assert icons, "no icons published"
+    assert all(i["mimeType"] == "image/png" and i["sizes"] == ["399x400"] for i in icons)
+    assert icons[0]["src"].startswith("data:image/png;base64,")
+    assert icons[-1]["src"] == info["websiteUrl"] + "/brand/zennify-mark.png"
+
+
+def test_favicon_is_an_image_not_the_welcome_page(client):
+    r = client.get("/favicon.ico")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/png", "the catch-all must not answer an icon request with HTML"
+    assert r.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
 def test_a_notification_is_accepted_and_answered_with_nothing(client, writer):
     r = client.post("/mcp", headers=bearer(client),
                     json={"jsonrpc": "2.0", "method": "notifications/initialized"})

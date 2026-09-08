@@ -144,6 +144,20 @@ def create_app() -> FastAPI:
         async def spa(path: str):
             return _shell()
 
+        MARK = FRONTEND_DIST / "brand" / "zennify-mark.png"
+
+        @app.get("/favicon.ico", include_in_schema=False)
+        async def favicon():
+            # Anything that asks the origin for an icon by the conventional
+            # name — a browser tab, a connector directory — asks here. Without
+            # this route the catch-all below answered it with the welcome
+            # page: HTML, status 200, and no icon anywhere. A PNG is accepted
+            # at this path by every current browser and fetcher.
+            if MARK.is_file():
+                return FileResponse(MARK, media_type="image/png",
+                                    headers={"Cache-Control": "public, max-age=86400"})
+            return JSONResponse(status_code=404, content={"detail": {"code": "NOT_FOUND", "rule": "No icon."}})
+
         @app.get("/{path:path}", include_in_schema=False)
         async def rest(path: str):
             if path.startswith("api/"):
