@@ -2725,11 +2725,14 @@ source files into the sources bucket (the audit's last section).
 
 | Check | Result |
 |---|---|
-| Contract tests | touched suites 58 passed (maintenance 46, sync 5, trigger 5, two deletion tests added); whole suite recorded in the following commit |
-| Acceptance suite (fresh local server, real Chromium) | recorded in the following commit |
+| `make db-gate` on a fresh database — migrations 0001–0010, bootstrap with the new grant, seed, `validation.sql`, grant probes | PASSED |
+| Contract tests, on that fresh database | **287 passed** (280 before; two deletion tests and five trigger tests added) |
+| Acceptance suite (fresh local server, real Chromium) | **33 passed** |
 | Frontend type-check | clean |
 | `docs/openapi.json` | identical |
 | Terraform | edited by hand, brace-balanced; `terraform validate` runs at release (no Terraform in the sandbox) |
+
+One lesson recorded for the next person: the acceptance suite **commits** to the database it runs against — it approves every seeded bridge through the review API — so a contract run after it fails by the dozen. CI runs them in the right order on a fresh database; locally, rebuild through the gate first.
 
 ---
 
