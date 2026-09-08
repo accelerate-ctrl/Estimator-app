@@ -148,19 +148,54 @@ const results = [];
 for (const [host, list] of byHost) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
+
+  // TWO controls, because one is not enough to know whether the instrument
+  // works. The NEGATIVE control is an address that cannot exist: what this
+  // host's not-found page reads like. The POSITIVE control is the host's own
+  // front page: something that certainly does exist.
+  //
+  // If those two read the SAME, the browser is not seeing content at all — a
+  // cookie wall, a region chooser, a bot challenge, a login page — and every
+  // verdict on this host would be "identical to not-found" regardless of truth.
+  // A run that returns 100 dead and 0 live is exactly that shape, and saying so
+  // is worth more than a confident list of addresses to rewrite.
   const control = await render(page, controlUrl(list[0].url));
-  if (control.error) console.log(`  ${host}: control could not be rendered (${control.error}) — reporting UNVERIFIED`);
+  const positive = await render(page, new URL(list[0].url).origin);
+  let blind = false;
+  if (control.error) {
+    console.log(`  ${host}: the not-found control could not be rendered (${control.error}) — UNVERIFIED`);
+  } else if (positive.error || !positive.text) {
+    blind = true;
+    console.log(`  ${host}: the host's own front page could not be rendered — cannot tell a dead page from a wall`);
+  } else {
+    const calib = similarity(positive.text, control.text);
+    console.log(`  ${host}: not-found control "${(control.title || '').slice(0, 60)}"`);
+    console.log(`  ${host}: front page      "${(positive.title || '').slice(0, 60)}"`);
+    console.log(`  ${host}: they differ by  ${(1 - calib).toFixed(2)}  (1.00 = completely different, 0.00 = same page)`);
+    if (calib >= 0.9) {
+      blind = true;
+      console.log(`  ${host}: THE INSTRUMENT IS BLIND HERE — a page that certainly exists reads the same`);
+      console.log(`  ${host}: as one that cannot. Every address on this host is UNVERIFIED, not dead.`);
+    }
+    console.log('');
+  }
+
   for (const r of list) {
     const got = await render(page, r.url);
     let verdict, note = '';
     if (got.error) { verdict = 'UNVERIFIED'; note = got.error; }
+    else if (blind) {
+      verdict = 'UNVERIFIED';
+      note = 'the host renders the same for a page that exists and one that cannot';
+    }
     else if (control.error || !control.text) { verdict = 'UNVERIFIED'; note = 'no control to compare against'; }
     else {
       const sim = similarity(got.text, control.text);
       verdict = sim >= 0.9 ? 'DEAD' : 'LIVE';
       note = `similarity to a page that cannot exist: ${sim.toFixed(2)}`;
     }
-    results.push({ url: r.url, verdict, title: got.title || '', note, rows: r.catalogue_rows });
+    results.push({ url: r.url, verdict, title: got.title || '', note, rows: r.catalogue_rows,
+                   snippet: (got.text || '').slice(0, 160) });
     console.log(`  ${verdict.padEnd(10)} ${String(r.catalogue_rows).padStart(5)} rows  ${r.url}`);
   }
   await ctx.close();
@@ -168,8 +203,8 @@ for (const [host, list] of byHost) {
 await browser.close();
 
 const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
-writeFileSync(out, ['url,verdict,page_title,catalogue_rows,note',
-  ...results.map(r => [r.url, r.verdict, r.title, r.rows, r.note].map(esc).join(','))].join('\n') + '\n');
+writeFileSync(out, ['url,verdict,page_title,catalogue_rows,note,rendered_text_start',
+  ...results.map(r => [r.url, r.verdict, r.title, r.rows, r.note, r.snippet].map(esc).join(','))].join('\n') + '\n');
 
 const dead = results.filter(r => r.verdict === 'DEAD');
 const live = results.filter(r => r.verdict === 'LIVE');

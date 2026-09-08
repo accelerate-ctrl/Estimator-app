@@ -93,3 +93,30 @@ resolves imports from its own directory, so the working directory is what makes
 it findable. If the preinstalled Chromium is not the revision Playwright expects,
 it falls back to `$PLAYWRIGHT_BROWSERS_PATH/chromium` rather than asking you to
 reinstall a browser that is plainly there.
+
+### Two controls, because one cannot tell you the instrument is broken
+
+`render_check.mjs` renders **two** reference pages per host before it judges
+anything:
+
+- the **negative** control — an address that cannot exist, so we learn what this
+  host's not-found page reads like;
+- the **positive** control — the host's own front page, which certainly does
+  exist.
+
+If those two read the same, the browser is not seeing content: a cookie wall, a
+region chooser, a bot challenge or a login page is standing in front of
+everything, and every address would come back "identical to not-found" whether
+or not it is. The run says `THE INSTRUMENT IS BLIND HERE` and reports the whole
+host `UNVERIFIED`.
+
+This guard exists because a run returned **100 dead and 0 live** on
+help.salesforce.com. That may well be true — the product owner had already found
+one of those articles missing in a browser — but a corpus of 100 curated
+documentation links with no survivors at all is also the exact shape of a
+control that matches everything, and the tool could not tell the difference.
+Now it can, and it prints the two control titles and how far apart they are so
+you can see the judgement rather than take it.
+
+The report carries `rendered_text_start` — the first 160 characters each address
+actually rendered — so a verdict can be read rather than trusted.
