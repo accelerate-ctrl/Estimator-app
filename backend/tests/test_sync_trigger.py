@@ -62,8 +62,23 @@ def test_when_cloud_run_refuses_the_person_is_told_rather_than_left_waiting(clie
     assert r.status_code == 502 and r.json()["detail"]["code"] == "SYNC_JOB_NOT_STARTED"
 
 
+class _OnTheTestTransaction:
+    """The endpoint opens its own connection and commits — by design, in
+    production. In a test that would leave a real run row behind for every
+    other test to count. This stands in for that connection: same statements,
+    on the test's own transaction, as the sync role, and commit is a no-op."""
+    def __init__(self, conn): self.conn = conn
+    def __enter__(self):
+        self.conn.execute("SET ROLE estimator_sync"); return self
+    def __exit__(self, *exc):
+        self.conn.execute("SET ROLE estimator_app"); return False
+    def execute(self, *a, **k): return self.conn.execute(*a, **k)
+    def commit(self): pass
+
+
 def test_locally_the_trigger_runs_in_process_against_the_source_files(client, conn, admin, monkeypatch):
     monkeypatch.delenv("ESTIMATOR_SYNC_JOB", raising=False)
+    monkeypatch.setattr(sync_module, "_sync_connection", lambda: _OnTheTestTransaction(conn))
     r = client.post("/api/sync/capability", headers=admin)
     assert r.status_code == 200, r.text
     body = r.json()
