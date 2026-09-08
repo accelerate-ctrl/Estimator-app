@@ -566,12 +566,35 @@ button.dashed:hover { background: var(--light-teal); }
 .cart-line .line-foot { display: flex; gap: 16px; margin-top: 10px; }
 
 /* the custom-line form sits inside the panel, as in the prototype */
-.custom-form { padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--light-teal); display: flex; flex-direction: column; gap: 7px; flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+/* The custom scope item form.
+ *
+ * It is a column flex container that scrolls, and that is exactly where it went
+ * wrong: every flex child defaults to flex-shrink:1, so when the form was
+ * taller than the panel the browser SQUASHED the children instead of scrolling
+ * them. The textarea lost most of its height and slid under the field below it,
+ * which is what "the spacing is tampered with" looked like. Nothing may shrink
+ * here; the container scrolls instead.
+ */
+.custom-form {
+  padding: 14px; border-bottom: 1px solid var(--line); background: var(--light-teal);
+  display: flex; flex-direction: column; gap: 10px;
+  flex: 0 1 auto; min-height: 0; overflow-y: auto;
+}
+/* nothing in this form is allowed to be compressed out of shape */
+.custom-form > * { flex-shrink: 0; }
 .custom-form input, .custom-form select, .custom-form textarea { width: 100%; }
-.custom-form .two { display: flex; gap: 7px; }
-.custom-form .three { display: flex; gap: 7px; }
-.custom-form .form-foot { display: flex; gap: 10px; align-items: center; margin-top: 3px; }
-.custom-form .eyebrow { margin-top: 4px; }
+.custom-form textarea { min-height: 62px; resize: vertical; line-height: 1.45; }
+/* two side-by-side controls share the width evenly, as they do in every other
+   form in the application — without this they sized themselves by content */
+.custom-form .two { display: flex; gap: 10px; align-items: start; }
+.custom-form .two > * { flex: 1; min-width: 0; }
+.custom-form .three { display: flex; gap: 10px; }
+.custom-form .three > * { flex: 1; min-width: 0; }
+.custom-form .form-foot { display: flex; gap: 12px; align-items: center; margin-top: 4px; }
+/* one rhythm: a section label sits closer to its own control than to the one
+   above, so the grouping is legible without lines or boxes */
+.custom-form .eyebrow { margin: 6px 0 -4px; }
+.custom-form > p.small { margin: 2px 0 0; line-height: 1.5; }
 
 /* ---------- the scope summary along the bottom ---------- */
 .scopebar {
@@ -914,7 +937,7 @@ td.reserved { color: var(--faint); font-size: 11.5px; font-style: italic; }
 .linkage-pill.service, .pill.service { background: var(--pale-gold, #fdf3e0); color: var(--deep-gold); }
 
 /* ---------- custom line: the estimating factor is a mode ---------- */
-.custom-form .factor-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+.custom-form .factor-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .custom-form .factor-row .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-control); overflow: hidden; }
 .custom-form .factor-row .segmented button {
   border: 0; background: var(--paper); color: var(--ink); padding: 7px 14px; font-size: 13px;
@@ -923,6 +946,9 @@ td.reserved { color: var(--faint); font-size: 11.5px; font-style: italic; }
 .custom-form .factor-row .segmented button.active { background: var(--deep-teal); color: #fff; }
 .custom-form .factor-row > input { flex: 1; min-width: 180px; }
 .custom-form .arith-row { align-items: end; }
+.custom-form .arith-row > div { display: flex; flex-direction: column; gap: 6px; }
+/* the label of a stacked field belongs to that field, not to the row above it */
+.custom-form .arith-row .eyebrow { margin: 0; }
 .custom-form .hours-with-total { display: flex; align-items: center; gap: 10px; }
-.custom-form .hours-with-total input { width: 110px; }
+.custom-form .hours-with-total input { flex: 1; min-width: 84px; }
 .custom-form .hours-with-total .arith { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; white-space: nowrap; }

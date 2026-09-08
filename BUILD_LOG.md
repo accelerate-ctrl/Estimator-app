@@ -2805,6 +2805,46 @@ The column now says so on the row instead of leaving it to be discovered.
 
 ---
 
+## The custom Scope Item form, laid out so it can be filled in (2026-09-08, v1.15.0)
+
+Reported with a screenshot: the Description box was cut to a sliver and the
+Assumptions field sat on top of it. The form was not merely ugly, it was hard
+to complete.
+
+The cause was one line of CSS doing the opposite of what it intended.
+`.custom-form` is a column flex container with `overflow-y: auto`, meant to
+scroll when the form is taller than the panel. But every flex child defaults to
+`flex-shrink: 1`, so the browser had a cheaper option than scrolling: squeeze
+the children. It took the height out of the one element that would give it —
+the textarea — until it collapsed under the field below. The scrollbar the
+author wanted never appeared, because nothing ever overflowed.
+
+Three faults, all in `frontend/src/styles.css`, no markup changed:
+
+- **nothing may shrink** — `.custom-form > * { flex-shrink: 0 }`, so the
+  container scrolls as designed and the textarea keeps its height
+  (`min-height: 62px`, resizable vertically, the line-height of prose);
+- **paired controls share the width** — `.custom-form .two > *` had no
+  `flex: 1`, unlike the equivalent rule in every other form in the
+  application, so Platform and Role sized themselves by their content and the
+  row read as two mismatched offcuts. Same for `.three`, and for the
+  Quantity / Hours row, whose stacked label-and-field columns are now genuine
+  columns rather than inline text that happened to wrap;
+- **one vertical rhythm** — the gap was 7px in the container, 10px in the
+  factor row and an extra `margin-bottom: 10px` on that row fighting the gap,
+  which left a double-sized hole in one place and none in another. Gaps are
+  10px throughout; a section label now sits nearer its own control (6px) than
+  to the group above it (16px), so the three sections group visually without
+  needing rules or boxes.
+
+| Check | Result |
+|---|---|
+| Frontend build, type-checked | built |
+| Markup | unchanged — every `data-testid` in the form is where it was |
+| Contract suite (unaffected, CSS-only change) | 292 passed at `9081f0c` |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:
