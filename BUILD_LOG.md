@@ -2651,7 +2651,7 @@ token it *knows* has expired and re-authorises through the browser on a bare
 |---|---|
 | Live SDK run — 16 steps, all passing | PASSED |
 | Catalogue walk — 38 of 38 tools succeed through `/mcp` | PASSED |
-| Contract suite after the walk was added | 277 passed on this application code before the walk was added; the walk passes on its own (38 tools); the combined run was still executing when this was pushed — the confirmed figure is posted on the PR |
+| Contract suite after the walk was added | **278 passed** (277 + the catalogue walk), 2 min 40 s |
 
 ---
 
