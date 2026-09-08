@@ -96,10 +96,14 @@ def control_url(url: str) -> str:
     """The same address with a deliberately nonsensical target.
 
     A site that answers 200 for this is not answering about the page — it is
-    serving a shell and resolving the content in the browser. That is a SOFT
-    404, and a status code alone cannot see it. help.salesforce.com is exactly
-    this shape: 100 catalogue addresses came back 200 while the product owner,
-    in a browser, was looking at "not found"."""
+    serving a shell and resolving the content in the browser. help.salesforce.com
+    is exactly this shape: 100 catalogue addresses came back 200 while the
+    product owner, in a browser, was looking at "not found".
+
+    Read the result carefully. SHELL means the SERVER TELLS US NOTHING, not that
+    the page is gone: a live article and a dead one are byte-identical over HTTP
+    on a site like this. It is a reason to stop trusting the 200, and a reason to
+    render the page (render_check.mjs) — never a reason to rewrite an address."""
     u = urllib.parse.urlsplit(url)
     q = urllib.parse.parse_qsl(u.query)
     if q:
@@ -233,7 +237,7 @@ def main() -> int:
                     _, real_len = body_of(session, u, args.timeout)
                     # within 2% of the size of a page that cannot exist
                     if real_len > 0 and abs(real_len - c_len) <= max(64, c_len * 0.02):
-                        r["stored"]["note"] = "SOFT 404 — same page as a nonsense address"
+                        r["stored"]["note"] = "SHELL — server answers the same for a nonsense address"
                         r["stored"]["soft404"] = True
             results[u] = r
 
@@ -283,7 +287,7 @@ def main() -> int:
     if sf:
         def _v(u: str) -> str:
             st = results.get(u, {}).get("stored", {})
-            return "SOFT-404" if st.get("soft404") else verdict(st.get("status", 0))
+            return "SHELL" if st.get("soft404") else verdict(st.get("status", 0))
         vs = collections.Counter(_v(u) for u in sf)
         print(f"\nSalesforce Help ({len(sf)} addresses): " +
               ", ".join(f"{k} {n}" for k, n in sorted(vs.items())))

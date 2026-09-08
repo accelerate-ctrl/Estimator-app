@@ -57,3 +57,39 @@ a browser, not a rewrite. Check them by hand before touching the workbook.
 Salesforce Help `articleView` addresses. The interface used to append `type=5`
 before opening them and no longer does; the column is kept so the question can
 be re-tested with evidence if anyone proposes the append again.
+
+## When HTTP cannot answer: `render_check.mjs`
+
+Some hosts answer identically for a live page and a dead one, because the page
+is assembled in the browser. help.salesforce.com is one: all 100 catalogue
+addresses returned `200` while the product owner, in a browser, was reading
+"not found".
+
+`check_reference_links.py` detects the shape — it fetches one deliberately
+nonsensical address per host, and demotes any 200 that comes back the same size
+to `UNVERIFIED` with the note `SHELL`. **`SHELL` means the server told us
+nothing.** It is not a verdict on the page and never a reason to rewrite an
+address.
+
+To get a verdict, render it:
+
+    cd e2e
+    npm ci && npx playwright install chromium        # first time only
+    node ../qa/links/render_check.mjs --from-csv ../build/reference_links.csv
+
+    # or just the host in question
+    node ../qa/links/render_check.mjs --host help.salesforce.com \
+         --from-csv ../build/reference_links.csv
+
+It loads each `UNVERIFIED` address in Chromium, waits for the client-side render,
+and compares the RESULTING TEXT against the rendered text of a nonsense address
+on the same host. Two pages that read the same after rendering, when one of them
+cannot exist, are the same page — a not-found notice. No guess about which words
+a given vendor puts on it. Output is `<report>_rendered.csv` with `LIVE`,
+`DEAD` or `UNVERIFIED` and the similarity score behind each call.
+
+Run it from `e2e/` — that is where Playwright is installed, and an ES module
+resolves imports from its own directory, so the working directory is what makes
+it findable. If the preinstalled Chromium is not the revision Playwright expects,
+it falls back to `$PLAYWRIGHT_BROWSERS_PATH/chromium` rather than asking you to
+reinstall a browser that is plainly there.
