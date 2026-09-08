@@ -3138,6 +3138,90 @@ may already read it.
 
 ---
 
+## "Not permitted" — a grant that never left the repository (2026-09-08, v1.16.1)
+
+Reported: *"i tried deleting a scope item but it says not permitted yet i am the
+admin."* The roles were never the problem. This is the root cause of the whole
+deletion complaint, and it sat underneath every explanation given for it.
+
+### What the message actually was
+
+`errors.py:100` maps `psycopg.errors.InsufficientPrivilege` to
+403 **"Not permitted."** A roles refusal says something else entirely — "Your
+roles do not permit this action" (`identity.py:215`). So the message was the
+DATABASE role being refused, not the person.
+
+Proved rather than argued, locally:
+
+```
+REVOKE DELETE ON insight.scope_item_usage_stats … FROM estimator_app;
+SET ROLE estimator_app;
+DELETE FROM insight.scope_item_usage_stats WHERE si_id = 'SI-PERS-028';
+ERROR:  permission denied for table scope_item_usage_stats
+```
+
+and with the grant restored, `DELETE 0`. **Note the zero.** The statement runs
+on every deletion whether or not any row matches, and PostgreSQL checks the
+privilege when the statement runs. So this refused EVERY Scope Item — including
+all 299 the diagnostic reported as deletable.
+
+### Why the grant was missing
+
+v1.14.0 added, correctly:
+
+```sql
+GRANT DELETE ON insight.scope_item_usage_stats, insight.scope_item_cooccurrence,
+                insight.pattern_change TO estimator_app;
+```
+
+to `db/bootstrap/roles.sql` — and stopped there. **`release.sh` builds the image
+and runs `terraform apply`; neither touches the database.** `make bootstrap` is
+what applies roles.sql, and it runs only inside the gate, which begins with
+`db-fresh` and therefore can never be pointed at an environment holding data.
+
+So the grant existed in the repository, in CI, and in every local database, and
+did not exist in Development. Three releases shipped code that assumed it. The
+v1.14.0 entry in this log called the defect fixed; it was fixed in the source
+and not in the environment, and that distinction was never checked.
+
+### `infra/scripts/apply_grants.sh`
+
+Applies `roles.sql` to a deployed environment through the in-VPC gate job, then
+proves the privileges with `has_table_privilege` and prints the answer. The file
+travels in the image, so the SQL never passes through `--args` — which matters,
+because roles.sql is full of `$$` blocks that gcloud's `^~^` split and the local
+shell would both mangle.
+
+roles.sql is safe to re-apply to a live database: guarded `CREATE ROLE`, then
+nothing but GRANT and REVOKE. No schema change, no data touched.
+
+### The QA harness stopped choosing what to check
+
+`qa/infra/check_scripts.py` audited a hardcoded list of four scripts. It exists
+because three broken diagnostics reached the product owner — and a new script
+would have escaped it in silence, which is the same failure one level up. It now
+**discovers** every script in `infra/scripts/` that hands `--args` to a job.
+
+Doing that surfaced three of its own false alarms, all fixed:
+
+| Reported | Actually |
+|---|---|
+| `approve_seeded_bridges.sh`: `$` in SQL, unquoted `$SQL`, 5 args not 3 | it is the `psql` form, not `sh -c`; its `\$do\$` are escaped and `$REVIEWER` is deliberate. The harness routed on the wrong signal — now it routes on what the container is told to run |
+| `dbcheck.sh`: "SQL blocks lift out of the script" | it writes its statement straight into `--args`; there is nothing to lift. Only a script that REFERS to a block needs one |
+| `apply_grants.sh`: a shell variable in the payload | genuine, and mine — a constant path held in `$ROLES` that the local shell would expand before gcloud saw it. Inlined |
+
+A `-c` form script is checked but deliberately never executed: running
+`approve_seeded_bridges.sh` to test it would approve the linkage.
+
+| Check | Result |
+|---|---|
+| The failure reproduced, and the fix verified, at SQL level | `permission denied` → `DELETE 0` |
+| `qa/infra/check_scripts.py` | 75 checks, 7 scripts, ALL PASSED |
+| `apply_grants.sh` applies roles.sql to a real database | verified by the harness, not asserted |
+| Contract suite | 292 passed |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

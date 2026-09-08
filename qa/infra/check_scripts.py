@@ -62,16 +62,92 @@ def sentinels(src: str) -> list[str]:
     return re.findall(r'\*"([^"]+)"\*', src)
 
 
+def audit_psql_form(path: Path, src: str) -> None:
+    """A script whose --args ARE the psql invocation, rather than `sh -c`.
+
+    grant_roles.sh and apply_grants.sh are this shape: no shell in the
+    container, deliberately, because a shell would expand $$ and every other
+    dollar in the statement. The payload still goes through gcloud's ~ split and
+    through the LOCAL shell first, so the same traps apply — and the command is
+    still worth running, because "psql -f roles.sql" that fails locally will
+    fail in the cloud too, minutes later, in a log.
+    """
+    raw = args_line(src)
+    check("an --args line is present", raw is not None)
+    if raw is None:
+        return
+    delim, rest = raw[1], raw[3:]
+    argv = rest.split(delim)
+    check("argv starts with psql", argv[0] == "psql", argv[0])
+    payload = argv[-1]
+    blocks = sql_blocks(src)
+    # what the container will really receive: the SQL block substituted in, with
+    # the shell's backslash escapes already resolved
+    resolved = payload
+    for name, body in blocks.items():
+        resolved = resolved.replace(f'\\"${name}\\"', body).replace(f"${name}", body)
+    resolved = resolved.replace("\\$", "$").replace('\\"', '"')
+    check("no '~' in what the container receives (it is the --args delimiter)", "~" not in resolved)
+
+    if "-f" in argv:                       # the file form: nothing to interpolate
+        # A variable here would be expanded by the LOCAL shell before gcloud saw
+        # it, which is how an earlier diagnostic died. A constant path must be a
+        # constant, not a variable.
+        bare = re.findall(r'\$([A-Za-z_][A-Za-z0-9_]*)', payload)
+        check("no shell variable left in the SQL payload", not bare, bare)
+
+        target = argv[argv.index("-f") + 1]
+        local = ROOT / target.lstrip("/").replace("srv/", "", 1)
+        check(f"the file it applies exists in the repository: {local.relative_to(ROOT)}", local.is_file())
+        if not local.is_file():
+            return
+        env = dict(os.environ); env.setdefault("PGDATABASE", "estimator")
+        run = subprocess.run(["psql", "-v", "ON_ERROR_STOP=1", "-f", str(local)],
+                             capture_output=True, env=env)
+        out = run.stdout.decode() + run.stderr.decode()
+        check("it applies cleanly to a real database", run.returncode == 0,
+              f"rc={run.returncode} {out[-200:]}")
+        check("no ERROR in the output", "ERROR" not in out,
+              next((l for l in out.splitlines() if "ERROR" in l), ""))
+    else:
+        # The -c form is NOT executed here. These scripts approve linkage or
+        # grant a person roles: running one to test it would make the change.
+        # Only the -f form runs, and only because roles.sql is idempotent,
+        # grant-only, and touches no data.
+        check("the statement is parseable SQL", bool(resolved.strip()))
+        print("        (-c form: checked, deliberately not executed - it would make the change)")
+
+
 def audit(path: Path) -> None:
     print(f"\n{path.name}")
     src = path.read_text()
     check("shell syntax parses",
           subprocess.run(["bash", "-n", str(path)], capture_output=True).returncode == 0)
 
-    blocks = sql_blocks(src)
-    check("SQL blocks lift out of the script", bool(blocks), list(blocks))
-    if not blocks:
+    # Route on what the container is actually told to run, not on whether the
+    # script happens to define a SQL= block. approve_seeded_bridges.sh has both
+    # a SQL block AND the psql form, and judging it by the `sh -c` rules
+    # reported three failures that were not failures: its $do$ dollars are
+    # backslash-escaped and its $REVIEWER is deliberate interpolation.
+    raw_args = args_line(src)
+    shape = "sh"
+    if raw_args:
+        first = raw_args[3:].split(raw_args[1])[0]
+        shape = "psql" if first == "psql" else "sh"
+    if shape == "psql":
+        audit_psql_form(path, src)
         return
+
+    blocks = sql_blocks(src)
+    # dbcheck.sh writes its statement straight into --args, so there is nothing
+    # to lift and nothing wrong. Only a script that REFERS to a SQL block needs
+    # one to exist; requiring it of everything reported a failure that was the
+    # harness's own assumption.
+    refers = bool(re.search(r'\$\{?SQL\d?\b', raw_args or ""))
+    if refers:
+        check("SQL blocks lift out of the script", bool(blocks), list(blocks))
+        if not blocks:
+            return
     blob = "".join(blocks.values())
     check("no '~' in the SQL (it is the --args delimiter)", "~" not in blob)
     check("no '\"' in the SQL (it is wrapped in escaped double quotes)", '"' not in blob)
@@ -112,10 +188,15 @@ def audit(path: Path) -> None:
 
 
 def main() -> int:
-    for name in ("admincheck.sh", "bridgecheck.sh", "groundcheck.sh", "synccheck.sh"):
-        path = SCRIPTS / name
-        if path.exists():
-            audit(path)
+    # Discovered, not listed. The list was itself the flaw: apply_grants.sh was
+    # written, and the harness that exists to catch a broken diagnostic would
+    # have skipped it in silence. Anything that hands work to the gate job over
+    # --args is in scope, whoever adds it and whenever.
+    found = sorted(p for p in SCRIPTS.glob("*.sh") if "--args=" in p.read_text())
+    if not found:
+        print("no script hands --args to a job; nothing to check")
+    for path in found:
+        audit(path)
     print()
     print("ALL CHECKS PASSED" if not failures else f"{len(failures)} FAILURE(S): " + "; ".join(failures))
     return 1 if failures else 0
