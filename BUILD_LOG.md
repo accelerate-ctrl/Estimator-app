@@ -2930,6 +2930,93 @@ root-caused.
 
 ---
 
+## The catalogue reference links, measured rather than assumed (2026-09-08, v1.16.0)
+
+The product owner reported that the reference links answer 404. Confirmed by
+them on both forms of the same address; this records what was established and
+what deliberately was NOT done.
+
+### What the links are, and why the catalogue's own links are fine
+
+`reference_url` is `[SOURCE]` data — four columns of the Pillar workbooks (Tab4
+L3, Tab5 L4, Tab10 offerings, Tab12 matrix), copied verbatim by the loader. The
+whole interface renders exactly **two** anchors, and only one is data-driven:
+`CapabilityReview.tsx`, for **L4 feature rows only**. The Capability Catalogue
+screen renders no external link at all — its links are in-app navigation, which
+is why they never fail. The two were never the same population.
+
+Ruled out by measurement, not by argument:
+
+| Suspicion | Finding |
+|---|---|
+| Malformed or scheme-less addresses becoming relative links our own router answers | all 13,211 are absolute, no whitespace, none empty |
+| The application 404ing the page itself | it cannot — `/{path:path}` falls back to the front door; only unknown `/api/*` returns 404 |
+| A per-feature reference gone stale one at a time | 13,211 rows share **382 distinct addresses**; 100 are `help.salesforce.com/s/articleView`, covering 3,422 L4 rows |
+
+So one dead address takes out hundreds of rows at once, which is why it looked
+like every link was broken.
+
+### `type=5` removed
+
+The interface appended `type=5` to every Salesforce Help `articleView` address
+before opening it, on the reasoning that Salesforce's own site links that way
+(recorded above under Stage F, §6). **Nobody ever measured whether the result
+resolved.** Both forms answer 404, so the append bought nothing and cost
+something real: the address opened differed from the address displayed, which is
+precisely the wrong property when the question is why a link is dead. The link
+now opens exactly what it shows.
+
+### `qa/links/check_reference_links.py`
+
+Correcting a `Reference_URL` means editing a workbook pinned in
+`SHA256SUMS.txt`, so the correction has to rest on evidence. This checks every
+distinct address — HEAD then GET, because a good many documentation sites answer
+405 to HEAD and serve the page to GET — and reports the status, the redirect
+target, and **how many catalogue rows depend on it**, so a dead address is ranked
+by what it costs. It reads the workbooks, not the database, so it needs no Cloud
+SQL connection. It writes nothing back.
+
+A status of `0` is not a 404: the `note` column carries `ProxyError` and the
+like, so an environment with restricted egress cannot be mistaken for a dead
+web. That is not hypothetical — it is this sandbox, which denies every external
+host, and is why the run itself is somebody else's to make.
+
+### What was NOT done, and why
+
+**The source workbooks were not edited.** Three reasons, each sufficient:
+
+1. **Nothing could be verified here.** The build environment's proxy refuses
+   every outbound host (403 on CONNECT, confirmed against four vendors). Not one
+   address was fetched.
+2. **Replacement addresses would have been invented.** There is no upstream to
+   re-derive them from — `_R1_Source_Reference` is a v5.0 to v7.1 rename map and
+   carries no URLs. Writing 100 Salesforce Help addresses from memory is exactly
+   what CLAUDE.md forbids, and unverifiable besides.
+3. **A checksum would have broken.** All seven sources are pinned and verified
+   on every seed; CLAUDE.md says stop and ask.
+
+The governed path is a new version of the Pillar workbook with its checksum
+recorded, ingested through Reference Synchronisation — which exists for exactly
+this and carries reviewed bridges forward.
+
+### Separately: 1,010 addresses nothing can reach
+
+`reference_url` is returned by one query in the entire backend. The 143 on
+`capref.l3_platform`, 13 on `offref.productised_offering` and 854 on
+`offref.offering_l2_link` are stored, loaded and shown nowhere. Every offering
+carries a reference URL that no screen has ever displayed. Recorded as a
+finding; no change made.
+
+| Check | Result |
+|---|---|
+| Contract suite | 292 passed |
+| Acceptance suite | 33 passed |
+| Checker harvests the real workbooks | 382 addresses, 13,330 rows, 56 hosts |
+| Checker runs end to end | verified; reports `ProxyError`, not a false 404 |
+| Frontend build, type-checked | built |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

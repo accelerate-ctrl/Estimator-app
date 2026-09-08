@@ -397,23 +397,6 @@ function GroupReviewTab({ act, reloadKey }: any) {
   );
 }
 
-/** A catalogue reference is source data: the Pillar files' Reference_URL, copied
- * verbatim. Many are in the Salesforce Help form Salesforce has since retired,
- * so the link is labelled as what it is and the address is visible. For a Help
- * article the `type=5` Salesforce's own site links with is added — a change to
- * how the link is opened, not to the data. */
-function referenceHref(url: string): string {
-  try {
-    const u = new URL(url);
-    if (u.hostname === "help.salesforce.com" && u.pathname.includes("/articleView") && !u.searchParams.has("type")) {
-      u.searchParams.set("type", "5");
-    }
-    return u.toString();
-  } catch {
-    return url;
-  }
-}
-
 function GroupDetail({ platform, group, act, onReviewed }: any) {
   const [d] = useLoad<any>(
     () => api.get(`/api/mapping/groups/${encodeURIComponent(platform)}/${encodeURIComponent(group)}`),
@@ -470,7 +453,16 @@ function GroupDetail({ platform, group, act, onReviewed }: any) {
                   {r.reference_url && (
                     <>
                       source reference (may have moved):{" "}
-                      <a className="refurl" href={referenceHref(r.reference_url)} target="_blank" rel="noreferrer"
+                      {/* The address is opened exactly as the catalogue stores it.
+                          It used to be opened with `type=5` appended, on the reasoning
+                          that Salesforce's own site links to Help articles that way.
+                          Nobody measured it. The product owner checked both forms on
+                          2026-09-08 and both answer 404, so the append was doing
+                          nothing except making the address opened differ from the one
+                          displayed — which is the last thing you want when the
+                          question is why a link is dead. qa/links/check_reference_links.py
+                          measures every address and is what a correction should rest on. */}
+                      <a className="refurl" href={r.reference_url} target="_blank" rel="noreferrer"
                          data-testid="reference-link">{r.reference_url}</a>
                     </>
                   )}
