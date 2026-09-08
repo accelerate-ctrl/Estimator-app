@@ -1245,7 +1245,7 @@
     },
     "/api/admin/scope-items": {
       "get": {
-        "description": "Find an item to work on. Unlike the catalogue, this reads every lifecycle\nstate \u2014 a retired item has to be findable to be restored.\n\n`deletable` narrows to what can actually be removed (or to what cannot, and\ntherefore has to be retired instead). Someone who came here to delete an\nitem should not have to open items one by one to find out which ones will\nlet them.",
+        "description": "Find an item to work on. Unlike the catalogue, this reads every lifecycle\nstate \u2014 a retired item has to be findable to be restored.\n\nRemovability is not reported per row. It was, briefly, as a Removal column\nanswering \"can this be deleted?\" for all 388 \u2014 but that column existed to\nwork around a rule that refused most items for the wrong reason. With the\nrule corrected the answer is the same for nearly every row, and the item's\nown delete control says the rest at the point it matters.",
         "operationId": "search_scope_items_api_admin_scope_items_get",
         "parameters": [
           {
@@ -1310,22 +1310,6 @@
                 }
               ],
               "title": "Lifecycle"
-            }
-          },
-          {
-            "in": "query",
-            "name": "deletable",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Deletable"
             }
           },
           {
@@ -1419,7 +1403,7 @@
     },
     "/api/admin/scope-items/{si_id}": {
       "delete": {
-        "description": "Delete an item permanently, with its mapping rows, in one transaction.\n\nRefused while anything points at it: an estimate line, an import match, a\npublication event or a figure a job computed is a record of something that\nhappened, and a delete that cascaded through those would be rewriting it.\nRetirement is the removal for an item with a history.",
+        "description": "Delete an item permanently, with its mapping rows, in one transaction.\n\nWhatever put the item there \u2014 the workbook or an Administrator through the\ncandidate flow \u2014 it deletes the same way. What it was published from is\ncarried into the deletion record and then released; the import rows and\ncandidate that named it keep their own rows and stop pointing at it; the\nestimate journal is untouched and goes on saying what it always said.\n\nRefused only while an estimate line is built from it, because a library line\nis required by the schema to name its Scope Item. Retire that one instead:\nit leaves the catalogue and the rails, and the estimate still resolves.",
         "operationId": "delete_scope_item_api_admin_scope_items__si_id__delete",
         "parameters": [
           {

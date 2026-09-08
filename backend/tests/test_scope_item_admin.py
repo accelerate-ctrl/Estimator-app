@@ -3,9 +3,10 @@
 Two rules run through all of it. A mapping is never wider than the item's own
 Group, and the database enforces that whatever the API asks for. A removal is
 either retirement, which keeps the row so everything pointing at it still
-resolves, or a permanent deletion, which is refused while anything still points
-at it — so a delete never rewrites an estimate's frozen attribution to make
-itself possible.
+resolves, or a permanent deletion, which takes the row and releases what named
+it. Whatever put an item there — the workbook or an Administrator through the
+candidate flow — it removes the same way; only an estimate line still refuses,
+because the schema requires a library line to name its Scope Item.
 """
 import pytest
 
@@ -167,7 +168,9 @@ def test_retirement_is_audited_with_the_reason(client, conn, steward):
 
 # ---------------- permanent deletion ----------------
 
-def test_deletion_is_refused_while_an_estimate_line_points_at_the_item(client, writer, steward, approved):
+def test_deletion_is_refused_while_a_library_line_points_at_the_item(client, writer, steward, approved):
+    """The one refusal left, and the schema of record is what imposes it:
+    CONSTRAINT line_gsim_needs_si requires a library line to name its item."""
     _, revision_id = make_estimate(client)
     client.post(f"/api/revisions/{revision_id}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 1})
     r = client.request("DELETE", f"{MAINT}/SI-DC-037", headers=steward,
@@ -175,7 +178,7 @@ def test_deletion_is_refused_while_an_estimate_line_points_at_the_item(client, w
     assert r.status_code == 409
     detail = r.json()["detail"]
     assert detail["code"] == "SCOPE_ITEM_IN_USE"
-    assert any(b["kind"] == "estimate_lines" and b["count"] == 1 for b in detail["blocking"])
+    assert any(b["kind"] == "estimate_lines_from_library" and b["count"] == 1 for b in detail["blocking"])
     assert "Retire it instead" in detail["rule"]
 
 
@@ -275,76 +278,83 @@ def test_derived_figures_do_not_make_an_item_undeletable(client, conn, steward, 
         assert conn.execute(f"SELECT 1 FROM {table} WHERE {where}", params).fetchone() is None, table
 
 
-def test_a_decided_pattern_change_still_blocks_because_a_person_decided_it(client, conn, steward, approved):
+def test_a_decided_pattern_change_goes_with_the_item_rather_than_holding_it(client, conn, steward, approved):
+    """It used to block. A pattern change is an observation ABOUT the item and
+    says nothing without it, so it leaves with it."""
     si_id = _deletable(conn)
     conn.execute(
         """INSERT INTO insight.pattern_change (si_id, change_type, evidence, status, reviewed_by, reviewed_at)
            VALUES (%s, 'GSIM_HOURS_CHANGED', '{}', 'REVIEWED', 'steward@zennify.com', now())""", (si_id,))
     r = client.request("DELETE", f"{MAINT}/{si_id}", headers=steward,
                        json={"reason": "never belonged in the master", "confirm_si_id": si_id})
-    assert r.status_code == 409
-    blocking = r.json()["detail"]["blocking"]
-    assert any(b["kind"] == "pattern_changes_decided" and b["count"] == 1 for b in blocking)
-    assert conn.execute("SELECT 1 FROM gsim.scope_item WHERE si_id = %s", (si_id,)).fetchone()
-
-
-def test_the_list_says_which_items_can_be_deleted_and_why_not(client, conn, writer, steward, approved):
-    """Before this, the only way to learn whether an item could be deleted was
-    to open it. On Development 299 of 388 could be, and the first page of the
-    list happened to be items that had all been used — so the answer looked
-    like "there is no delete button at all"."""
-    used = "SI-DC-037"
-    _, revision_id = make_estimate(client)
-    client.post(f"/api/revisions/{revision_id}/lines", headers=TESTER, json={"si_id": used, "quantity": 1})
-    free = _deletable(conn)
-
-    # fetched by identifier: the list is paged, and a deletable item can sit
-    # well beyond the first page
-    def row(si):
-        found = client.get(f"{MAINT}?q={si}", headers=steward).json()["scope_items"]
-        return next(r for r in found if r["si_id"] == si)
-
-    assert row(used)["can_delete"] is False
-    assert "used in estimates" in row(used)["in_use_because"]
-    assert row(free)["can_delete"] is True
-    assert row(free)["in_use_because"] is None
-
-
-def test_the_list_filters_to_what_can_be_deleted(client, conn, writer, steward, approved):
-    used = "SI-DC-037"
-    _, revision_id = make_estimate(client)
-    client.post(f"/api/revisions/{revision_id}/lines", headers=TESTER, json={"si_id": used, "quantity": 1})
-
-    can = client.get(f"{MAINT}?deletable=true&limit=200", headers=steward).json()
-    cannot = client.get(f"{MAINT}?deletable=false&limit=200", headers=steward).json()
-    every = client.get(f"{MAINT}?limit=1", headers=steward).json()
-
-    assert all(r["can_delete"] for r in can["scope_items"])
-    assert not any(r["can_delete"] for r in cannot["scope_items"])
-    assert used in [r["si_id"] for r in cannot["scope_items"]]
-    assert used not in [r["si_id"] for r in can["scope_items"]]
-    # the two halves account for every item, which is what makes the count honest
-    assert can["total"] + cannot["total"] == every["total"]
-
-
-def test_an_item_the_list_calls_deletable_actually_deletes(client, conn, steward, approved):
-    """The column is a promise. This is the test that it is kept."""
-    listed = client.get(f"{MAINT}?deletable=true&limit=1", headers=steward).json()["scope_items"]
-    assert listed, "no deletable item to test with"
-    si_id = listed[0]["si_id"]
-    r = client.request("DELETE", f"{MAINT}/{si_id}", headers=steward,
-                       json={"reason": "the list said this could go", "confirm_si_id": si_id})
     assert r.status_code == 200, r.text
+    assert not conn.execute("SELECT 1 FROM insight.pattern_change WHERE si_id = %s", (si_id,)).fetchone()
 
 
-def test_an_item_the_list_calls_undeletable_is_actually_refused(client, conn, writer, steward, approved):
-    _, revision_id = make_estimate(client)
-    client.post(f"/api/revisions/{revision_id}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 1})
-    listed = client.get(f"{MAINT}?deletable=false&limit=200", headers=steward).json()["scope_items"]
-    si_id = next(r["si_id"] for r in listed if r["si_id"] == "SI-DC-037")
+def test_an_item_added_through_the_application_deletes_like_any_other(client, conn, writer, steward, approved):
+    """The reported defect, and the reason the rule was rewritten.
+
+    Publishing a candidate writes a publication event and points the candidate
+    at the new item. Both were blockers, so every item an Administrator added
+    here was undeletable from the instant it existed while the workbook's own
+    items deleted freely — the rule read "may be deleted unless created here".
+    An item is an item, whatever put it there (product owner, 2026-09-08)."""
+    _, rev = make_estimate(client)
+    custom = client.post(f"/api/revisions/{rev}/lines/custom", headers=TESTER, json={
+        "template_name": "Added Through The Application", "platform": "Data Cloud",
+        "group": "Brand New Group", "description": "created here, not from the workbook",
+        "role": "Consultant", "level_1_hours": 2, "level_2_hours": 4, "level_3_hours": 6,
+    }).json()
+    candidate = client.post(f"/api/lines/{custom['line_id']}/promote", headers=steward, json={}).json()
+    client.post(f"/api/candidates/{candidate['candidate_id']}/review", headers=steward, json={"decision": "APPROVE"})
+    si_id = client.post(f"/api/candidates/{candidate['candidate_id']}/publish", headers=steward).json()["si_id"]
+
+    detail = client.get(f"{MAINT}/{si_id}", headers=steward).json()
+    assert detail["dependants"]["publication_events"] >= 1, "this item was published from a candidate"
+    # publishing back-fills si_id onto the custom line that proposed it, and the
+    # line stays CUSTOM: that reference releases, it does not hold the item
+    assert detail["dependants"]["estimate_lines_custom"] == 1
+    assert detail["dependants"]["estimate_lines_from_library"] == 0
+    assert detail["can_delete"] is True, "none of that may be what stops it being deleted"
+
     r = client.request("DELETE", f"{MAINT}/{si_id}", headers=steward,
-                       json={"reason": "should not be allowed", "confirm_si_id": si_id})
-    assert r.status_code == 409
+                       json={"reason": "added here by mistake", "confirm_si_id": si_id})
+    assert r.status_code == 200, r.text
+    assert not conn.execute("SELECT 1 FROM gsim.scope_item WHERE si_id = %s", (si_id,)).fetchone()
+    # the publication event cannot outlive the item (si_id is NOT NULL), so what
+    # it recorded is carried into the deletion record instead of being lost
+    assert not conn.execute("SELECT 1 FROM govern.publication_event WHERE si_id = %s", (si_id,)).fetchone()
+    recorded = conn.execute(
+        "SELECT removed_linkage FROM govern.scope_item_deletion WHERE si_id = %s", (si_id,)).fetchone()
+    assert recorded["removed_linkage"]["published_from"], "the publication provenance is kept"
+    # the candidate keeps its own row and stops naming the item
+    left = conn.execute(
+        "SELECT status, published_si_id FROM govern.scope_item_candidate WHERE candidate_id = %s",
+        (candidate["candidate_id"],)).fetchone()
+    assert left["published_si_id"] is None and left["status"] == "PUBLISHED"
+    # and the estimate that proposed it is untouched: the line keeps its snapshot
+    line = conn.execute(
+        "SELECT line_kind, si_id, snap_template_name FROM estimate.estimate_line WHERE line_id = %s",
+        (custom["line_id"],)).fetchone()
+    assert line["si_id"] is None and line["line_kind"] == "CUSTOM"
+    assert line["snap_template_name"] == "Added Through The Application"
+
+
+def test_the_list_no_longer_reports_removability_per_row(client, steward, approved):
+    """A Removal column answered "can this be deleted?" for all 388 rows. It
+    existed to work around a rule that refused most items for the wrong reason;
+    with the rule corrected the answer is the same for nearly every row, and the
+    item's own delete control says the rest where it matters."""
+    row = client.get(f"{MAINT}?limit=1", headers=steward).json()["scope_items"][0]
+    assert "can_delete" not in row and "in_use_because" not in row
+
+
+def test_the_deletable_filter_is_gone_and_does_not_silently_narrow_the_list(client, steward, approved):
+    """An unknown query parameter must not be honoured as a filter — otherwise
+    a stale link would quietly return a subset and look like missing data."""
+    every = client.get(f"{MAINT}?limit=200", headers=steward).json()
+    with_stale = client.get(f"{MAINT}?deletable=false&limit=200", headers=steward).json()
+    assert with_stale["total"] == every["total"]
 
 
 # ---------------- manual mapping ----------------
@@ -570,10 +580,12 @@ def test_an_unknown_classification_is_named(client, conn, steward, approved):
     assert r.status_code == 422 and r.json()["detail"]["code"] == "UNKNOWN_CLASSIFICATION"
 
 
-def test_the_estimate_journal_blocks_a_delete_even_after_the_line_itself_went(client, writer, steward, approved):
-    """The line can be removed; the append-only event naming the item cannot.
-    Deleting the item would leave that record pointing at nothing, and there is
-    no correcting it afterwards — so it is a blocker in its own right."""
+def test_the_estimate_journal_does_not_block_a_delete_and_survives_it(client, conn, writer, steward, approved):
+    """The journal used to block: the reasoning was that deleting the item would
+    leave an append-only record pointing at nothing. It points at nothing in the
+    database's own terms either way — insight.estimate_event.si_id carries no
+    foreign key at all — so the record is unharmed by the row going, and goes on
+    saying exactly what it said before."""
     _, revision_id = make_estimate(client)
     line = client.post(f"/api/revisions/{revision_id}/lines", headers=TESTER,
                        json={"si_id": "SI-DC-037", "quantity": 1}).json()
@@ -582,12 +594,36 @@ def test_the_estimate_journal_blocks_a_delete_even_after_the_line_itself_went(cl
     detail = client.get(f"{MAINT}/SI-DC-037", headers=steward).json()
     assert detail["dependants"]["estimate_lines"] == 0
     assert detail["dependants"]["estimate_events"] >= 1
-    assert detail["can_delete"] is False
+    assert detail["can_delete"] is True
 
     r = client.request("DELETE", f"{MAINT}/SI-DC-037", headers=steward,
                        json={"reason": "wrong item", "confirm_si_id": "SI-DC-037"})
-    assert r.status_code == 409
-    assert any(b["kind"] == "estimate_events" for b in r.json()["detail"]["blocking"])
+    assert r.status_code == 200, r.text
+    kept = conn.execute(
+        "SELECT count(*) AS n FROM insight.estimate_event WHERE si_id = %s", ("SI-DC-037",)).fetchone()
+    assert kept["n"] >= 1, "the journal still names the item it named"
+
+
+def test_an_import_match_does_not_block_a_delete_and_keeps_its_own_row(client, conn, steward, approved):
+    """An import row records that a worksheet line matched this item. It is a
+    record of what happened, so it stays — it just stops naming the item."""
+    si_id = _deletable(conn)
+    job = conn.execute(
+        """INSERT INTO estimate.import_job (file_name, file_checksum, storage_uri, status, created_by)
+           VALUES ('worksheet.xlsx', 'sha256:test', 'gs://test/worksheet.xlsx', 'PARSED', 'steward@zennify.com')
+           RETURNING import_id""").fetchone()
+    conn.execute(
+        """INSERT INTO estimate.import_row (import_id, row_no, raw_item, match_method, matched_si_id)
+           VALUES (%s, 1, 'a worksheet line', 'PLATFORM_AND_NAME', %s)""", (job["import_id"], si_id))
+
+    r = client.request("DELETE", f"{MAINT}/{si_id}", headers=steward,
+                       json={"reason": "never belonged in the master", "confirm_si_id": si_id})
+    assert r.status_code == 200, r.text
+    kept = conn.execute(
+        "SELECT raw_item, matched_si_id FROM estimate.import_row WHERE import_id = %s AND row_no = 1",
+        (job["import_id"],)).fetchone()
+    assert kept is not None, "the import row is a record of what happened and stays"
+    assert kept["matched_si_id"] is None, "it just stops naming the item"
 
 
 def test_moving_from_service_activity_to_no_capability_link_is_refused(client, conn, steward, approved):

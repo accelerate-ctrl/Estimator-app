@@ -2845,6 +2845,299 @@ Three faults, all in `frontend/src/styles.css`, no markup changed:
 
 ---
 
+## An item is an item, whatever put it there (2026-09-08, v1.16.0)
+
+The product owner asked why Scope Items added through the application could not
+be deleted while the workbook's own items could, and told us to take the Removal
+column off the list: *"all scope items can be deleted or retired, whether added
+by an admin or from the original scope items library; they are all the same"*.
+
+Both halves were right, and the first was a defect this log has to name plainly.
+
+### The rule was inverted
+
+`govern.publish_candidate` does two things when a candidate is published
+(`schema.sql:788`, `:790`): it sets `scope_item_candidate.published_si_id` and
+inserts a `govern.publication_event`. Both were in `BLOCKERS`. So every item an
+Administrator added through the application was undeletable **from the instant
+it existed** — not after use, at birth — while the 387 workbook items, having no
+candidate, deleted freely. The rule read: *an item may be deleted unless it was
+created here.*
+
+The principle behind it — a deletion must not rewrite what happened — was right
+and applied to the wrong rows. A publication event and its candidate are the
+item's own birth certificate; refusing on them says "you may not delete this
+because it exists", which is circular.
+
+### What the database always allowed
+
+Checking rather than assuming turned up that the schema was built for this. Of
+the six blockers, five were the API's invention:
+
+| Blocker | What the database actually says |
+|---|---|
+| `estimate_events` | **no foreign key at all** — `insight.estimate_event.si_id` is plain text; the journal is unharmed and goes on saying what it said |
+| `import_rows` | `matched_si_id` is nullable — the row stays, and stops naming the item |
+| `candidates` | `published_si_id` is nullable — the candidate keeps its record |
+| `pattern_changes_decided` | `si_id` is nullable; a pattern change is an observation *about* the item and says nothing without it, so it leaves with it |
+| `publication_events` | `si_id` is `NOT NULL`, so this row alone cannot stay — its content is carried into `scope_item_deletion.removed_linkage` first, under `published_from` |
+
+No migration, no DDL, no grant change: `estimator_app` already holds
+UPDATE/DELETE across `estimate` and `govern` (`roles.sql:29`).
+
+### The one refusal left, and how narrow it really is
+
+`estimate_line` carries `CONSTRAINT line_gsim_needs_si (line_kind = 'CUSTOM' OR
+si_id IS NOT NULL)`. A **library** line must name its Scope Item, so an item
+someone has put into an estimate is retired rather than deleted — retirement
+keeps the row and the estimate goes on resolving.
+
+A **custom** line is not that, and this mattered: publishing a candidate
+back-fills `si_id` onto the custom line it came from and leaves `line_kind`
+CUSTOM, which the constraint permits with no `si_id` at all. Without allowing for
+that, an Administrator still could not delete the item they had just added —
+the line that proposed it was holding it. The blocker now counts library lines
+only, and a custom line's reference is released with the estimate untouched: it
+keeps the snapshot it always had.
+
+### The Removal column is gone
+
+It was added the same day to answer "can this be deleted?" for all 388 rows —
+but it existed to work around a rule that refused most items for the wrong
+reason. With the rule corrected the answer is the same for nearly every row, and
+the item's own delete control says the rest where it matters. The column, the
+Any / Can be deleted / Must be retired filter, the `deletable` query parameter
+and the two computed row fields are all removed, and the GSIM library screen no
+longer promises a column that is not there.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database | PASSED |
+| Contract suite | 292 passed |
+| Scope Item maintenance suite | 50 passed |
+| An item published from a candidate deletes | asserted end to end, including that the estimate keeps its line and its snapshot |
+| A library line still refuses, by name | asserted (409 `SCOPE_ITEM_IN_USE`) |
+| A stale `?deletable=false` link cannot silently narrow the list | asserted |
+| Acceptance suite (AC-001..030) | 33 passed |
+| `docs/openapi.json` | regenerated — 75 paths, 20-line diff |
+| Frontend build, type-checked | built |
+
+One honest note on the acceptance run: AC-028 failed once, on the first full
+pass, then passed in isolation and passed again on a full re-run from a fresh
+database. It exercises the custom-line form, which this change does not touch.
+It is recorded here as observed rather than explained away — it was not
+root-caused.
+
+---
+
+## The catalogue reference links, measured rather than assumed (2026-09-08, v1.16.0)
+
+The product owner reported that the reference links answer 404. Confirmed by
+them on both forms of the same address; this records what was established and
+what deliberately was NOT done.
+
+### What the links are, and why the catalogue's own links are fine
+
+`reference_url` is `[SOURCE]` data — four columns of the Pillar workbooks (Tab4
+L3, Tab5 L4, Tab10 offerings, Tab12 matrix), copied verbatim by the loader. The
+whole interface renders exactly **two** anchors, and only one is data-driven:
+`CapabilityReview.tsx`, for **L4 feature rows only**. The Capability Catalogue
+screen renders no external link at all — its links are in-app navigation, which
+is why they never fail. The two were never the same population.
+
+Ruled out by measurement, not by argument:
+
+| Suspicion | Finding |
+|---|---|
+| Malformed or scheme-less addresses becoming relative links our own router answers | all 13,211 are absolute, no whitespace, none empty |
+| The application 404ing the page itself | it cannot — `/{path:path}` falls back to the front door; only unknown `/api/*` returns 404 |
+| A per-feature reference gone stale one at a time | 13,211 rows share **382 distinct addresses**; 100 are `help.salesforce.com/s/articleView`, covering 3,422 L4 rows |
+
+So one dead address takes out hundreds of rows at once, which is why it looked
+like every link was broken.
+
+### `type=5` removed
+
+The interface appended `type=5` to every Salesforce Help `articleView` address
+before opening it, on the reasoning that Salesforce's own site links that way
+(recorded above under Stage F, §6). **Nobody ever measured whether the result
+resolved.** Both forms answer 404, so the append bought nothing and cost
+something real: the address opened differed from the address displayed, which is
+precisely the wrong property when the question is why a link is dead. The link
+now opens exactly what it shows.
+
+### `qa/links/check_reference_links.py`
+
+Correcting a `Reference_URL` means editing a workbook pinned in
+`SHA256SUMS.txt`, so the correction has to rest on evidence. This checks every
+distinct address — HEAD then GET, because a good many documentation sites answer
+405 to HEAD and serve the page to GET — and reports the status, the redirect
+target, and **how many catalogue rows depend on it**, so a dead address is ranked
+by what it costs. It reads the workbooks, not the database, so it needs no Cloud
+SQL connection. It writes nothing back.
+
+A status of `0` is not a 404: the `note` column carries `ProxyError` and the
+like, so an environment with restricted egress cannot be mistaken for a dead
+web. That is not hypothetical — it is this sandbox, which denies every external
+host, and is why the run itself is somebody else's to make.
+
+### What was NOT done, and why
+
+**The source workbooks were not edited.** Three reasons, each sufficient:
+
+1. **Nothing could be verified here.** The build environment's proxy refuses
+   every outbound host (403 on CONNECT, confirmed against four vendors). Not one
+   address was fetched.
+2. **Replacement addresses would have been invented.** There is no upstream to
+   re-derive them from — `_R1_Source_Reference` is a v5.0 to v7.1 rename map and
+   carries no URLs. Writing 100 Salesforce Help addresses from memory is exactly
+   what CLAUDE.md forbids, and unverifiable besides.
+3. **A checksum would have broken.** All seven sources are pinned and verified
+   on every seed; CLAUDE.md says stop and ask.
+
+The governed path is a new version of the Pillar workbook with its checksum
+recorded, ingested through Reference Synchronisation — which exists for exactly
+this and carries reviewed bridges forward.
+
+### Separately: 1,010 addresses nothing can reach
+
+`reference_url` is returned by one query in the entire backend. The 143 on
+`capref.l3_platform`, 13 on `offref.productised_offering` and 854 on
+`offref.offering_l2_link` are stored, loaded and shown nowhere. Every offering
+carries a reference URL that no screen has ever displayed. Recorded as a
+finding; no change made.
+
+| Check | Result |
+|---|---|
+| Contract suite | 292 passed |
+| Acceptance suite | 33 passed |
+| Checker harvests the real workbooks | 382 addresses, 13,330 rows, 56 hosts |
+| Checker runs end to end | verified; reports `ProxyError`, not a false 404 |
+| Frontend build, type-checked | built |
+
+---
+
+## The reference links, measured — and two things I had wrong (2026-09-08, v1.16.0)
+
+The run happened, in Cloud Shell, against the real web. It corrected the
+previous section and it corrected the tool that produced it.
+
+### The first tool run manufactured 40% of its own findings
+
+It reported **82 dead addresses covering 3,544 catalogue rows**. Every
+ncino.com address came back `429` — because eight workers were hitting one host
+at once — and Tableau, Collibra and developer.salesforce.com came back `403`
+because they refuse an automated client. Neither is a missing page. Roughly
+1,424 of those rows were the checker's own doing, and correcting a
+checksum-verified workbook against that list would have rewritten addresses that
+work.
+
+Fixed: three verdicts, `DEAD` meaning `404`/`410` **and nothing else**; one
+address at a time per host, parallel only across hosts; `429` retried honouring
+`Retry-After` and still never called dead.
+
+### The premise this whole investigation started from was false
+
+`Salesforce Help (100 addresses): OK 100.`
+
+This log said, under Stage F §6, that the catalogue's Salesforce Help addresses
+were "the form Salesforce has since retired". The interface repeated it in a
+comment and appended `type=5` on the strength of it. **Nobody measured it, and
+it was wrong.** All 100 answer, and they cover 3,422 L4 rows — the largest block
+of references in the catalogue, and it is healthy.
+
+The rot is in vendor **marketing** pages, which get reorganised far more often
+than documentation:
+
+| Catalogue rows | Address |
+|---:|---|
+| 315 | `salesforce.com/industries/banking/` |
+| 172 | `salesforce.com/industries/wealth-management/` |
+| 111 | `salesforce.com/data-cloud/overview/` |
+| 300 | three Slack help articles |
+| 101 | `salesforce.com/financial-services/overview/` |
+
+**45 addresses are genuinely gone (404), covering 1,887 catalogue rows** —
+14% of the 13,330. 300 addresses covering 9,786 rows are fine. 37 addresses
+covering 1,657 rows remain unestablished: the ncino `429`s and the vendor
+`403`s, which need a person with a browser, not a rewrite.
+
+One of the dead is ours: `www.zennify.com/post-merger-integration/`, 8 rows.
+
+### Soft 404s, because a status code is not an answer
+
+The product owner, in a browser, saw "not found" on a Salesforce Help address
+the checker called `OK`. Both can be true: a JavaScript-rendered site answers
+`200` with a shell and decides in the browser. So the checker now fetches one
+deliberately nonsensical address per host, and any real page that comes back the
+same size as a page that cannot exist is demoted to `UNVERIFIED` with the reason
+stated. The control costs one request per host, not one per address.
+
+Until that runs, `OK 100` for Salesforce Help is a status code, not a verdict.
+
+### Still not done: the source workbooks are unedited
+
+Now 45 addresses rather than a guess, but the blocking reason has not moved —
+**replacement addresses cannot be invented, and nothing can be verified from the
+build environment**, whose proxy refuses every outbound host. The checker now
+also writes a locations CSV: every cell in the four workbooks holding a dead
+address, by workbook, sheet, column and row, so the correction is mechanical
+once the replacements come from someone who can open a browser.
+
+| Check | Result |
+|---|---|
+| Distinct addresses measured | 382 across 56 hosts, covering 13,330 rows |
+| Reachable | 300 addresses, 9,786 rows |
+| Gone (404/410) | 45 addresses, 1,887 rows |
+| Not established (403/429/transport) | 37 addresses, 1,657 rows |
+| Salesforce Help | 100 of 100 answer — the opposite of what this log claimed |
+| Frontend build, type-checked | built |
+
+---
+
+## The reference links are removed from the interface (2026-09-08, v1.16.0)
+
+The product owner's decision, on the measurement: *"I need all the links in the
+app removed because they are all dead and it would be inaccurate to have them
+in the app."*
+
+The interface now renders **no catalogue reference link**. `CapabilityReview`'s
+L4 evidence rows used to carry one, labelled "source reference (may have moved)",
+and it was the only data-driven external address anywhere in the application.
+The customization level, which shared that line, keeps its own.
+
+The reasoning is a judgement about accuracy rather than tidiness. A link shown
+beside a feature reads as evidence for it. 45 addresses answer 404 outright,
+covering 1,887 catalogue rows, and a rendered check put every Salesforce Help
+address — 100 of them, 3,456 rows — in the same condition. An address that reads
+as a citation and resolves to nothing is worse than no address: it asserts a
+provenance the reader cannot check and would find missing if they did.
+
+**Nothing was deleted.** `Reference_URL` remains in all four Pillar workbooks and
+in `capref` and `offref`; the loader, the synchronisation job and `validation.sql`
+are untouched; no checksum moved. Only the rendering is gone, and restoring it is
+a small change to one component whenever the addresses are corrected. The
+measurement tools stay in `qa/links/` — they are how anyone would know the
+addresses had been corrected rather than assume it.
+
+One consequence worth stating: `reference_url` is now returned by the API and
+displayed nowhere, joining the 1,010 addresses on `l3_platform`,
+`productised_offering` and `offering_l2_link` that were never surfaced in the
+first place. The API contract is deliberately left alone — the field costs
+nothing to carry and removing it would be a breaking change for a connector that
+may already read it.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database | PASSED |
+| Contract suite | 292 passed |
+| Acceptance suite | 33 passed |
+| Anchors rendering an external address, application-wide | **0** (sign-out, an internal route, is the only `<a>` left) |
+| Frontend build, type-checked | built |
+| Source workbooks, checksums, seed, sync | untouched |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

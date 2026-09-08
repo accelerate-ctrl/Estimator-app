@@ -397,23 +397,6 @@ function GroupReviewTab({ act, reloadKey }: any) {
   );
 }
 
-/** A catalogue reference is source data: the Pillar files' Reference_URL, copied
- * verbatim. Many are in the Salesforce Help form Salesforce has since retired,
- * so the link is labelled as what it is and the address is visible. For a Help
- * article the `type=5` Salesforce's own site links with is added — a change to
- * how the link is opened, not to the data. */
-function referenceHref(url: string): string {
-  try {
-    const u = new URL(url);
-    if (u.hostname === "help.salesforce.com" && u.pathname.includes("/articleView") && !u.searchParams.has("type")) {
-      u.searchParams.set("type", "5");
-    }
-    return u.toString();
-  } catch {
-    return url;
-  }
-}
-
 function GroupDetail({ platform, group, act, onReviewed }: any) {
   const [d] = useLoad<any>(
     () => api.get(`/api/mapping/groups/${encodeURIComponent(platform)}/${encodeURIComponent(group)}`),
@@ -465,16 +448,17 @@ function GroupDetail({ platform, group, act, onReviewed }: any) {
                   {r.feature_name}
                   {r.resolved_by_pair && <span className="chip pair" title={`witnessed by ${r.pair_witnesses.join(", ")}`}>resolved by pair</span>}
                 </div>
-                <div className="muted small">
-                  {r.customization_level && <>{r.customization_level} · </>}
-                  {r.reference_url && (
-                    <>
-                      source reference (may have moved):{" "}
-                      <a className="refurl" href={referenceHref(r.reference_url)} target="_blank" rel="noreferrer"
-                         data-testid="reference-link">{r.reference_url}</a>
-                    </>
-                  )}
-                </div>
+                {/* No reference link. The catalogue's Reference_URL is source data and
+                    it is still in the workbooks and the database — but it is largely
+                    dead, and the product owner's judgement is that showing a dead
+                    address is worse than showing none: it reads as evidence and is not.
+                    45 addresses answer 404 outright, covering 1,887 catalogue rows, and
+                    a rendered check put every Salesforce Help address in the same
+                    condition. Measure before restoring any of them:
+                    qa/links/check_reference_links.py, then render_check.mjs. */}
+                {r.customization_level && (
+                  <div className="muted small">{r.customization_level}</div>
+                )}
               </td>
               <td className="small">
                 <b>{r.sub_cap_id}</b> {r.sub_cap_name}

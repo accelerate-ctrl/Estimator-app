@@ -18,8 +18,6 @@ export default function ScopeItemMaintenance() {
   const [tab, setTab] = useState<"LIBRARY" | "DELETED">("LIBRARY");
   const [q, setQ] = useState("");
   const [lifecycle, setLifecycle] = useState("");
-  // "" = every item, "yes" = only what can be deleted, "no" = only what cannot
-  const [deletable, setDeletable] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<any>(null);
@@ -27,9 +25,8 @@ export default function ScopeItemMaintenance() {
   const [offset, setOffset] = useState(0);
   const [found, reload, loadError] = useLoad<any>(
     () => api.get(`/api/admin/scope-items?limit=${PAGE_SIZE}&offset=${offset}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}` +
-                  (lifecycle ? `&lifecycle=${lifecycle}` : "") +
-                  (deletable ? `&deletable=${deletable === "yes"}` : "")),
-    [q, lifecycle, deletable, tab, offset]);
+                  (lifecycle ? `&lifecycle=${lifecycle}` : "")),
+    [q, lifecycle, tab, offset]);
 
   return (
     <div className="simaint">
@@ -72,16 +69,6 @@ export default function ScopeItemMaintenance() {
             ))}
           </div>
 
-          {/* Someone who came here to delete an item should be able to see, at
-              a glance, which items will let them — rather than opening them one
-              at a time to find out. */}
-          <div className="segmented">
-            {[["", "Any removal"], ["yes", "Can be deleted"], ["no", "Must be retired"]].map(([v, label]) => (
-              <button key={v || "any"} className={deletable === v ? "active" : ""}
-                      data-testid={`deletable-${v || "ANY"}`}
-                      onClick={() => { setDeletable(v); setOpen(null); setOffset(0); }}>{label}</button>
-            ))}
-          </div>
 
           {found && (
             <div className="countline" data-testid="si-count">
@@ -95,7 +82,7 @@ export default function ScopeItemMaintenance() {
               <thead>
                 <tr>
                   <th>Identifier</th><th>Template</th><th>Platform / Group</th>
-                  <th>Mapping</th><th>State</th><th>Removal</th><th></th>
+                  <th>Mapping</th><th>State</th><th></th>
                 </tr>
               </thead>
               <tbody>
@@ -113,13 +100,6 @@ export default function ScopeItemMaintenance() {
                             : <span className="muted">inherits its Group</span>}
                       </td>
                       <td><Badge status={s.lifecycle_status} /></td>
-                      <td className="small" data-testid={`si-removal-${s.si_id}`}>
-                        {s.can_delete
-                          ? <span className="pill quiet">can be deleted</span>
-                          : <span className="muted" title={s.in_use_because ?? ""}>
-                              retire only — {s.in_use_because}
-                            </span>}
-                      </td>
                       <td>
                         <button className="secondary small" data-testid={`si-open-${s.si_id}`}
                                 onClick={() => setOpen(open === s.si_id ? null : s.si_id)}>
@@ -129,7 +109,7 @@ export default function ScopeItemMaintenance() {
                     </tr>
                     {open === s.si_id && (
                       <tr>
-                        <td className="detailcell" colSpan={7}>
+                        <td className="detailcell" colSpan={6}>
                           <ItemDetail
                             siId={s.si_id}
                             onDone={(m) => { setNotice(m); reload(); }}
@@ -142,7 +122,7 @@ export default function ScopeItemMaintenance() {
                   </Fragment>
                 ))}
                 {found && found.scope_items.length === 0 && (
-                  <tr><td colSpan={7} className="muted" data-testid="si-empty">
+                  <tr><td colSpan={6} className="muted" data-testid="si-empty">
                     No Scope Item matches that search.
                   </td></tr>
                 )}
