@@ -2754,7 +2754,7 @@ is.
 | Check | Result |
 |---|---|
 | `make db-gate` on a fresh database — migrations 0001–0010, bootstrap with the new grant, seed, `validation.sql`, grant probes | PASSED |
-| Contract tests, on that fresh database | **287 passed** (280 before; two deletion tests and five trigger tests added) |
+| Contract tests, on that fresh database | **288 passed** (280 before; two deletion tests and six trigger tests added) |
 | Acceptance suite (fresh local server, real Chromium) | **33 passed** |
 | Frontend type-check | clean |
 | `docs/openapi.json` | identical |
