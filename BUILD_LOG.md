@@ -3493,3 +3493,71 @@ INSERT 0 1
 
 ROLLBACK
 ```
+
+## Deployed to Development (2026-09-08, 20:22 UTC, v1.16.1)
+
+`main` at `89e25b3`, image `v1.16.1-89e25b3`. The apply reads
+`0 to add, 5 to change, 0 to destroy` — the Cloud Run service and the four
+jobs move to the new image, nothing else. `deployed_image` now reads
+`v1.16.1-89e25b3`, which is the tag that was built.
+
+**What this release changes at runtime: nothing.**
+`git diff b6f73fa..89e25b3 -- backend/ frontend/ db/ seed/ handoff/ Dockerfile
+docker/` is one file, a docstring in `backend/app/mcp/server.py`. The rest of
+v1.16.1 is `BUILD_LOG.md`, `VERSION`, `infra/scripts/apply_grants.sh`,
+`infra/scripts/release.sh` and `qa/infra/check_scripts.py` — none of which run
+in the container. The grants that actually fixed Scope Item deletion were
+applied separately by `apply_grants.sh` and were already live before this
+deploy. So this apply is bookkeeping: it makes the recorded image match the
+tag. It is recorded here so that nobody later reads the version bump as a
+behavioural change and goes looking for one.
+
+### Four failed applies before this one, and what they were
+
+Every attempt from Cloud Shell failed inside the **refresh**, never inside the
+apply, and each failed differently:
+
+| Attempt | Failure |
+|---|---|
+| 1 | SSL certificate error, then IPv4 `connection refused` |
+| 2 | IPv6 `cannot assign requested address` |
+| 3 | IPv4 `dial tcp 108.177.15.95:443: connect: connection refused` |
+| 4 | IPv6 `cannot assign requested address` on four buckets and Artifact Registry |
+
+Four failure modes against four different Google endpoints places the fault in
+the Cloud Shell VM's networking, not in an endpoint and not in the
+configuration. Nothing was applied on any of the four.
+
+**The partial plan is the trap.** When the refresh dies early, Terraform plans
+only what it managed to read — attempt 2 and attempt 4 each produced a plan
+with *fewer* than five changes but with the `deployed_image` output change
+still in it. Applying one of those would have moved one job to the new image
+and then recorded in state that the whole stack was on v1.16.1. The state
+would have lied about what is deployed. `var.image` feeds exactly five
+resources in `infra/modules/estimator/main.tf` — the API service (line 318),
+the three scheduled jobs through `for_each` (line 671) and `db_gate`
+(line 754) — so a correct plan is always `5 to change`. Anything less is a
+failed refresh wearing a plan's clothes, and must not be applied.
+
+**What got it through:** `-refresh=false`. The reads that were failing were of
+buckets and the Artifact Registry repository — resources with no changes at
+all. Skipping the refresh cut the network surface from roughly sixty reads to
+five writes, and the apply completed: four jobs in 2–12s, the service in 33s.
+This is safe only because the state was known good — attempt 3 refreshed far
+enough to show the five image changes and nothing else. It is not a general
+remedy; it plans from state without checking the world, so it is correct only
+when the state has just been confirmed. If the refresh has never succeeded,
+disable IPv6 on the VM (`sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1`) or
+restart Cloud Shell instead.
+
+`infra/scripts/release.sh` runs a plain apply. It is left that way on purpose:
+`-refresh=false` is a diagnosis, not a default, and baking it into the release
+path would hide exactly the drift the refresh exists to catch.
+
+### Verified after the apply
+
+The MCP connector answered `current_release` from the live service —
+release `v7.1`, the four Pillar workbooks with their recorded checksums,
+loaded 2026-08-26. The service is up and serving through the load balancer on
+the new image, and the catalogue release behind it is unchanged by the deploy,
+which is what a zero-behaviour release should look like.
