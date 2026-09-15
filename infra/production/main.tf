@@ -15,7 +15,10 @@ variable "iap_client_secret" {
   default   = null
 }
 variable "iap_members" { type = list(string) }
-variable "domain" { type = string }
+variable "domain" {
+  type    = string
+  default = "" # unused when ingress_mode is "run_url"
+}
 variable "iap_audience" {
   type    = string
   default = null # set from `terraform output iap_audience` after the first apply
@@ -31,6 +34,18 @@ variable "owner_email" {
   default     = ""
 }
 
+variable "ingress_mode" {
+  description = "load_balancer, domain_mapping or run_url. See the module variable and PLAN.md §21: two of the three do without the load balancer and its monthly charge."
+  type        = string
+  default     = "load_balancer"
+}
+
+variable "public_url" {
+  description = "Only for ingress_mode \"run_url\", supplied on a second apply from `terraform output run_service_uri`."
+  type        = string
+  default     = ""
+}
+
 variable "database_users" {
   description = "People with a database login, keyed by address: { \"name@zennify.com\" = { level = \"READ\" } }. READ or READ_WRITE. See the module variable and RUNBOOK.md §6."
   type        = map(object({ level = string }))
@@ -38,9 +53,16 @@ variable "database_users" {
 }
 
 module "estimator" {
-  source                = "../modules/estimator"
-  project_id            = var.project_id
-  environment           = "production"
+  source      = "../modules/estimator"
+  project_id  = var.project_id
+  environment = "production"
+  # Production is deliberately NOT cost-reduced: it keeps document 01 §13.3's
+  # sizing, regional high availability, a full fortnight of backups, point in
+  # time recovery and a warm instance. Dropping regional availability roughly
+  # halves the database line and is the largest remaining lever, but it trades
+  # away the recovery posture of the system of record — a business decision,
+  # recorded in PLAN.md §20 and not taken here. The retention and disk limits
+  # below it does take, because they cost nothing.
   sql_tier              = "db-custom-2-7680" # 2 vCPU, 7.5 GB (document 01 §13.3)
   sql_availability_type = "REGIONAL"
   run_min_instances     = 1
@@ -53,6 +75,8 @@ module "estimator" {
   auth_mode             = var.auth_mode
   owner_email           = var.owner_email
   database_users        = var.database_users
+  ingress_mode          = var.ingress_mode
+  public_url            = var.public_url
 }
 
 # module outputs are not root outputs unless re-exported
@@ -67,3 +91,5 @@ output "iap_audience" { value = module.estimator.iap_audience }
 # it to the next environment, so the image moves rather than being rebuilt
 output "deployed_image" { value = var.image }
 output "database_users" { value = module.estimator.database_users }
+output "ingress_mode" { value = module.estimator.ingress_mode }
+output "public_url" { value = module.estimator.public_url }

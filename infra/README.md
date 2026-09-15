@@ -20,9 +20,14 @@ them except the container image, promoted by tag.
   (READ_WRITE) from the same map — membership is exactly the map. See
   RUNBOOK.md §6a and `scripts/apply_db_users.sh`, `scripts/db_access_check.sh`.
 - Cloud Run service `estimator` (API + interface in one container, concurrency
-  80, min instances 0 dev / 1 prod) behind **Identity-Aware Proxy**; ingress
-  restricted to the load balancer; the app verifies the signed IAP assertion
-  against `ESTIMATOR_IAP_AUDIENCE`.
+  80, min instances 0 dev / 1 prod). How the outside reaches it is
+  `ingress_mode` (PLAN.md §21, RUNBOOK.md §8): `load_balancer` is an external
+  HTTPS load balancer with a managed certificate and ingress restricted to it,
+  and is what Production uses; `domain_mapping` serves the same hostname
+  through Cloud Run with no balancer and no monthly charge, and is what
+  Development uses; `run_url` serves on Cloud Run's own address. The two
+  cheaper modes open ingress to all and leave the application's own sign-in as
+  the gate, and `auth_mode = "iap"` is unavailable in them.
 - Database connectivity: the service and jobs use **Direct VPC egress**, and
   the container entrypoint starts the Cloud SQL Auth Proxy
   (`CLOUDSQL_INSTANCE`, `CLOUDSQL_AUTO_IAM=1`) which serves the
@@ -46,6 +51,12 @@ them except the container image, promoted by tag.
 - Four buckets: `sources` (immutable, versioned), `sdw-uploads`, `exports`,
   `datasets`; Secret Manager (`estimator-download-secret`); Artifact Registry;
   log-based alerts for failed synchronisation runs and failed logins.
+- Retention, so nothing grows without bound (`bucket_retention`,
+  `image_retention`, `sql_disk_autoresize_limit`, `sql_retained_backups`):
+  superseded object versions expire everywhere, the exports and uploads
+  buckets expire their current objects, Artifact Registry keeps the most
+  recent release images and removes older ones, and the database disk has a
+  growth ceiling. PLAN.md §20.
 
 ## Applying an environment
 

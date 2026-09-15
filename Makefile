@@ -48,6 +48,14 @@ seed: verify-sources extract-proto
 	@# sub-capability filter took 28 s without them against 0.15 s with them —
 	@# so the seed leaves the statistics behind rather than the first reader
 	$(PSQL) -d $(PGDATABASE) -c "ANALYZE"
+	@# and it leaves the buffers flushed, for the same reason it leaves the
+	@# statistics: the loader dirties tens of thousands of pages, and whoever
+	@# runs next would otherwise race the checkpointer for them. On a slow disk
+	@# that raced the acceptance suite — AC-009's save timed out against a
+	@# five-second assertion while the checkpoint was still flushing, and only
+	@# ever when the seed and the suite ran back to back. Settling here costs a
+	@# second and makes the post-seed state the same every time.
+	$(PSQL) -d $(PGDATABASE) -c "CHECKPOINT"
 
 validate:
 	mkdir -p build

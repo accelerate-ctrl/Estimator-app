@@ -306,7 +306,16 @@ def download_export(export_id: UUID, token: str, db=Depends(get_db), user: User 
     job = db.execute("SELECT * FROM estimate.export_job WHERE export_id = %s", (export_id,)).fetchone()
     if job is None or job["status"] != "DONE":
         raise HTTPException(status_code=404, detail={"code": "EXPORT_NOT_FOUND", "rule": "No such export."})
-    content = storage.load(job["storage_uri"])
+    # The record of an export outlives its file: the exports bucket expires its
+    # objects (Terraform, bucket_retention.transient_days) because a workbook is
+    # rebuilt from the revision's own frozen snapshot whenever anyone asks. Say
+    # that, rather than failing on the missing file.
+    try:
+        content = storage.load(job["storage_uri"])
+    except (FileNotFoundError, NotADirectoryError):
+        raise HTTPException(status_code=410, detail={
+            "code": "EXPORT_FILE_EXPIRED",
+            "rule": "This export's file is no longer stored; export the revision again to rebuild it."})
     return Response(
         content=content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

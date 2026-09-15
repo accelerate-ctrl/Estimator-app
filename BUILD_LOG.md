@@ -3454,6 +3454,153 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## Serving without a load balancer (2026-09-15, v1.17.2)
+
+§20.3 named the load balancer as a lever I would not pull unasked, because
+removing it trades away the network boundary. The product owner asked for it
+directly: *"If there is a way this application can properly function without a
+load balancer the better. It skyrockets monthly billings."*
+
+It can. The application has been portable since v1.8.0 and nobody noticed: the
+session cookie is host-only, the connector falls back to the request origin,
+and the module's own comment has said since then that in oauth mode "the load
+balancer is a router, and the application is the gate". Only one env var ties
+the service to a hostname.
+
+### `ingress_mode`, per environment
+
+| Mode | Hostname | Monthly | Used by |
+|---|---|---|---|
+| `load_balancer` | `var.domain` | a forwarding rule, always | Production |
+| `domain_mapping` | `var.domain`, **unchanged** | nothing | Development |
+| `run_url` | Cloud Run's own address | nothing | Staging |
+
+Development takes `domain_mapping` deliberately. The address people already use
+does not change, which means the OAuth client's authorised redirect URI does
+not change either — and a wrong redirect URI is the failure that breaks every
+sign-in at once with no warning. Staging takes `run_url`, because nobody
+bookmarks Staging.
+
+### What is honestly given up
+
+In both cheaper modes ingress opens to all. The comment beside `public_invoker`
+used to name three independent bounds; the first is gone in those modes and the
+comment now says so instead of continuing to claim it. What remains is what the
+application enforces and always did: a session cookie this deployment signed on
+every `/api` route, a callback that issues one only for a verified
+`@zennify.com` account with matching state, and an unauthenticated surface that
+is the welcome page, the bundle and the sign-in round trip. Never data.
+
+Removing the router does not move the gate. It does remove a layer, and that
+layer is what would otherwise stop an unauthenticated request reaching the
+process at all. Production keeps it.
+
+`auth_mode = "iap"` cannot work without a backend service to attach the proxy
+to. A **precondition on the Cloud Run service fails the plan** rather than
+letting a deployed environment fail every sign-in. So the §12 rollback now
+costs a load balancer, which is worth knowing before it is wanted.
+
+### Two sharp edges, both documented in RUNBOOK §8
+
+The DNS cutover for `domain_mapping` has a window: the hostname stops resolving
+to a working target between the apply and the new records propagating. And
+`run_url` changes the origin, so `<address>/auth/callback` must be added to the
+OAuth client before anyone signs in, and `public_url` is supplied on a second
+apply from `terraform output run_service_uri` — the pattern `iap_audience`
+already established.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database | PASSED |
+| Contract suite | 335 passed |
+| Acceptance suite | 38 passed |
+| Frontend build, type-checked | built |
+| `make openapi-check` | matches the application |
+| `terraform fmt -check`, module and three stacks | passes |
+| `terraform validate` with provider schemas; the apply | **not run here** — the registry is unreachable from this container |
+| `google_cloud_run_domain_mapping` against a real region | **not verified** — Google still labels mappings a preview and not every region offers them. `run_url` is a one-line fallback; `load_balancer` restores exactly what is deployed today |
+| Application code | unchanged: nothing in it knew about the load balancer |
+
+---
+
+## Keeping a small workload small (2026-09-15, v1.17.1)
+
+v1.17.0 acted on the billing analysis. Asked to look at the whole Google Cloud
+component for a small internal workload, I measured it before changing
+anything: the fully seeded database is **32 MB**, the largest table is 15 MB,
+and TRD-PRF-004 expects fewer than fifty concurrent users. The data is about
+one six-hundredth of the disk beneath it.
+
+That finding reframes the bill. Almost none of it is driven by use; it is
+fixed overhead per environment. So this release does not chase the tier
+further. It bounds the things that grow forever, states the billing mode
+rather than inheriting it, and takes the free wins on an environment that is
+reseeded from source files anyway.
+
+### What grew without bound, and now does not
+
+**Every bucket had versioning on and no lifecycle rule.** Each superseded
+object was kept for ever: every re-uploaded catalogue file, every overwritten
+export. All four buckets now bound the archive by count and by age. The two
+whose current objects are regenerable — `exports`, because a workbook is
+rebuilt from the revision's own frozen snapshot on demand, and `sdw-uploads`,
+because a worksheet is consumed at import — expire those too. `sources` and
+`datasets` keep their current objects: catalogue releases and pseudonymised
+training snapshots cannot be regenerated.
+
+That has a consequence in the application, so the application handles it. An
+export **record** now outlives its **file**. The download used to fail on the
+missing object; it now answers `EXPORT_FILE_EXPIRED` and says to export the
+revision again. A test deletes the file and asserts the message.
+
+**Artifact Registry kept every image ever pushed** — a Node build, Python,
+pandas, the Postgres client and the Auth Proxy, once per release. A KEEP
+policy now holds the most recent releases whatever their age, so a rollback
+target always exists, and a DELETE policy removes what is older.
+
+**The database disk could only grow.** It now has a ceiling, and the module
+default drops to 10 GB, still three hundred times the working set. Development
+stays at 20: a Cloud SQL disk cannot shrink, and pretending otherwise would
+fail the apply.
+
+### The rest
+
+- `cpu_idle = true` on the Cloud Run service, with Cloud Run's own default
+  limits written down beside it. Request-based billing is now stated rather
+  than inherited; an instance lingering after a burst costs nothing.
+- Development gives up point-in-time recovery and keeps 7 backups instead of
+  14. The gate job reseeds it from the source files, so a point between two
+  daily backups buys nothing there.
+- Staging takes the office-hours stop and the same backup posture while
+  keeping Production's **size**. It exists to prove a promotion, not to be
+  available.
+- The monthly dataset snapshot is left unscheduled outside Production. It
+  fired on the 1st whatever the weekday, the instance is up only on weekdays,
+  and the application refuses it outside Production regardless — so all it
+  could ever do elsewhere was write a failed run to the register. It stays
+  runnable on demand from the console.
+
+### Three levers deliberately not pulled
+
+The load balancer on each environment, regional high availability on
+Production, and whether Staging needs to exist at all. Each is worth real
+money, each trades away something a person should choose rather than an agent:
+the network boundary, the recovery posture of a system of record, and the
+promotion model. PLAN.md §20.3 states the cost and the trade of each.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database | PASSED |
+| Contract suite | 335 passed (the expired-export case added to the existing export test) |
+| Acceptance suite | 38 passed. One run failed AC-009's save assertion first, and my initial reading of it as load sensitivity was wrong: it reproduced, and only ever when the seed and the suite ran back to back. The loader dirties tens of thousands of pages and the suite then raced the checkpointer for them on this container's disk. `make seed` now ends with a `CHECKPOINT` beside its existing `ANALYZE`, for the same reason — the seed leaves the database settled rather than leaving it to whoever runs next. Verified: fails without it, 38 of 38 with it. No test was changed |
+| Frontend build, type-checked | built |
+| `make openapi-check` | matches the application |
+| `terraform fmt -check`, module and three stacks | passes |
+| `terraform validate` with provider schemas; the apply | **not run here** — the registry is unreachable from this container |
+| Source workbooks, checksums, seed logic, `schema.sql` | untouched |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

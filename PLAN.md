@@ -1507,3 +1507,176 @@ Not verified here: `terraform validate` against the provider schemas (the
 registry is unreachable from the build container; `terraform fmt -check`
 passes and the resource shapes follow the provider's documentation), and the
 apply itself. Both belong to the Development release.
+
+---
+
+## 20. Keeping a small workload small (2026-09-15, v1.17.1)
+
+§19.6 acted on the billing analysis: a shared-core tier and an office-hours
+stop for Development. Asked afterwards to look at the whole Google Cloud
+component for a small internal workload, I measured the thing first.
+
+| Fact | Value |
+|---|---|
+| Database size, fully seeded | 32 MB |
+| Largest table, `capref.l4_feature` | 15 MB, 12,201 rows |
+| Scope Items | 387 |
+| Expected concurrent users (TRD-PRF-004) | fewer than 50 |
+| Provisioned disk before this change | 20 GB |
+
+The data is about one six-hundredth of the disk under it and fits in the
+instance's memory many times over. Almost nothing in the bill is driven by
+use; it is fixed overhead per environment. That reframes the problem: tuning
+the tier has a low ceiling, and the levers that matter are structural.
+
+### 20.1 What this release changes
+
+| Ref | Change | Status | Why |
+|---|---|---|---|
+| I20a | Lifecycle rules on all four buckets: superseded versions bounded by count and age; current objects of `exports` and `sdw-uploads` expire | **built** | Versioning was on and nothing ever deleted, so every superseded object was kept forever. This is the only line that grew without bound with use |
+| I20b | Artifact Registry cleanup policies: KEEP the most recent releases, DELETE what is older | **built** | Every release pushed an image carrying a Node build, Python, pandas and the Auth Proxy, and none ever expired. KEEP wins over DELETE, so rollback targets survive their age |
+| I20c | `disk_autoresize_limit`, and `sql_disk_size` default 10 GB | **built** | A disk that only grows needs a ceiling. 10 GB is three hundred times the working set; Development stays at 20 because Cloud SQL cannot shrink a disk |
+| I20d | `cpu_idle = true` with Cloud Run's own default limits stated | **built** | Request-based billing, written down rather than inherited. An instance lingering after a burst costs nothing |
+| I20e | Development: point-in-time recovery off, 7 retained backups | **built** | The gate job reseeds this database from the source files, so a point between two daily backups is worth nothing and its transaction log retention is not free |
+| I20f | Staging: office hours and the same backup posture, keeping Production's SIZE | **built** | Staging exists to prove a promotion, not to be available. It keeps the shape promotion is tested against and gives up the uptime |
+| I20g | An empty `job_schedules` entry leaves a job unscheduled; the dataset snapshot is unscheduled outside Production | **built** | It fired on the 1st whatever the weekday while the instance is up only on weekdays, and the application refuses it outside Production regardless. It stays runnable on demand |
+| I20h | `EXPORT_FILE_EXPIRED`: the download says the file is gone and the revision can be exported again | **built** | I20a means an export record now outlives its file. Without this the download failed on a missing file instead of explaining itself |
+
+### 20.2 What was already right, and stays
+
+Direct VPC egress rather than a Serverless VPC Access connector, which would
+add billed instances for nothing. Scale to zero outside Production. A startup
+probe that keeps no instance warm. A reserved address attached to a forwarding
+rule rather than idle. None of these needed changing and all of them are the
+reason the application's own compute is effectively free at this size.
+
+### 20.3 The levers deliberately not pulled
+
+- **The load balancer, $12.17 a month per environment.** A Cloud Run domain
+  mapping or the bare `run.app` URL would remove it. Both require ingress
+  `ALL`, which drops the network boundary and leaves the application's own
+  sign-in as the only gate. That is the security posture the product owner
+  set, so it is not mine to trade for twelve dollars.
+- **Regional high availability on Production.** Roughly halves the database
+  line and is the largest remaining lever. It trades away the recovery posture
+  of a system of record holding an append-only audit ledger. A business
+  decision, recorded here and not taken.
+- **Collapsing three environments into two.** The continuous integration gate
+  already runs migrate, seed, `validation.sql`, the contract suite and the full
+  acceptance suite against a fresh PostgreSQL on every pull request, which is
+  most of what Staging would tell anyone. Dropping Staging would save an entire
+  environment. It changes the promotion model, so it is a decision rather than
+  a tidy-up.
+- **Self-managed PostgreSQL on a free-tier instance.** Takes the database bill
+  to nearly nothing and takes managed backups, point-in-time recovery,
+  patching and identity-based login with it. The wrong economy for a governed
+  record.
+
+### 20.4 Estimated effect
+
+| Shape | Estimated monthly |
+|---|---|
+| Development as billed, 15 Aug to 14 Sep | 48.44 |
+| Development after §19.6 | ~28 |
+| Development after this release | ~25 |
+| Three environments at the original sizing | ~145 |
+
+List-price estimates, to be confirmed against a full billing cycle. The
+storage and registry rules are worth little today and are the difference
+between a bill that is flat and one that climbs with every release and every
+export.
+
+---
+
+## 21. Serving without a load balancer (2026-09-15, v1.17.2)
+
+§20.3 listed the load balancer as a lever it would not pull on its own, because
+removing it trades away the network boundary. The product owner then asked for
+it directly: *"If there is a way this application can properly function without
+a load balancer the better. It skyrockets monthly billings."* That is the
+decision, and this section records what it costs as well as what it saves.
+
+### 21.1 Three ways in, chosen per environment
+
+`ingress_mode` selects one:
+
+| Mode | Hostname | Certificate | Monthly | Ingress |
+|---|---|---|---|---|
+| `load_balancer` | `var.domain` | Google-managed, on the balancer | a forwarding rule, always | balancer only |
+| `domain_mapping` | `var.domain`, unchanged | Google-managed, on Cloud Run | nothing | all |
+| `run_url` | Cloud Run's own address | Google's, automatic | nothing | all |
+
+Development takes `domain_mapping`: **the address people already use does not
+change**, and neither does the OAuth client's authorised redirect URI, which is
+the part that silently breaks every sign-in when it is got wrong. Staging takes
+`run_url`, because nobody bookmarks Staging. Production keeps the balancer.
+
+### 21.2 What is actually given up
+
+In both cheaper modes the service must answer directly, so ingress opens to
+all. The comment beside `public_invoker` in the module used to name three
+independent bounds; the first of them is now gone in those modes, and the
+comment says so rather than continuing to claim it. What remains is what the
+application itself enforces, and it is the same in every mode:
+
+- every route under `/api` requires a session cookie this deployment signed,
+- `/auth/callback` issues a session only for a verified `@zennify.com` account
+  and only when the state matches the cookie that started the round trip,
+- the unauthenticated surface is the welcome page, the bundle and the sign-in
+  round trip, never data.
+
+That was already the real gate. §12 made the application own the session, and
+the module's own comment has said since then that in oauth mode "the load
+balancer is a router, and the application is the gate". Removing the router
+does not move the gate. It does remove a layer, and on a bad day that layer is
+what would have kept an unauthenticated request from reaching the process at
+all. Production keeps it for that reason.
+
+`auth_mode = "iap"` is incompatible with both cheaper modes, because the proxy
+attaches to a backend service that no longer exists. A precondition on the
+Cloud Run service fails the plan rather than letting a deployed environment
+fail every sign-in. The §12 rollback therefore costs a load balancer, which is
+worth knowing before it is needed.
+
+### 21.3 The cutover, and its two sharp edges
+
+- **DNS.** `domain_mapping` publishes its own records. The A record pointing at
+  the balancer's address must be replaced by them, and the domain must already
+  be verified for the project. Until DNS propagates the hostname does not
+  resolve to the new target, so this is a cutover with a window, not an
+  in-place edit. RUNBOOK §8 has the order.
+- **The redirect URI.** `run_url` changes the origin, so
+  `<public_url>/auth/callback` must be added to the OAuth client before anyone
+  tries to sign in. `domain_mapping` keeps the origin and needs nothing.
+  Development is on `domain_mapping` precisely so this edge does not exist
+  where people actually work.
+
+`run_url` also cannot know its own address until the service exists, so
+`public_url` is supplied on a second apply from `terraform output
+run_service_uri` — the pattern `iap_audience` already established.
+
+### 21.4 Estimated effect
+
+| Environment | Mode | Estimated monthly |
+|---|---|---|
+| Development, as billed 15 Aug to 14 Sep | load_balancer | 48.44 |
+| Development, after §19.6 and §20 | load_balancer | ~25 |
+| Development, after this release | domain_mapping | ~13 |
+| Staging, were it stood up | run_url | ~9 |
+| Production, unchanged | load_balancer | ~45 |
+
+List-price estimates. Development's remaining bill is almost entirely the
+database during office hours, which is the floor for a managed PostgreSQL that
+keeps backups.
+
+### 21.5 Not verified here
+
+`terraform validate` against the provider schemas, and the apply itself. The
+provider registry is unreachable from the build container, so `terraform fmt`
+and the resource shapes are all that could be checked. `google_cloud_run_domain_mapping`
+is the one resource in this change with real deployment risk: Google still
+labels mappings a preview and not every region offers them. If the apply
+refuses it, `ingress_mode = "run_url"` is a one-line fallback that costs
+nothing but the address people type, and `load_balancer` restores exactly
+what is there today.
+

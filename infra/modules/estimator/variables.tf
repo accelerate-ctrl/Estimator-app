@@ -17,8 +17,9 @@ variable "sql_tier" { type = string }
 variable "sql_availability_type" { type = string }
 
 variable "domain" {
-  description = "Hostname served by the IAP load balancer, e.g. estimator-dev.zennify.com"
+  description = "Hostname this environment is served on, e.g. estimator-dev.zennify.com. Required unless ingress_mode is \"run_url\", which serves on Cloud Run's own address and needs no domain."
   type        = string
+  default     = ""
 }
 variable "iap_members" {
   description = "The Estimator Workspace group(s) allowed through IAP, e.g. [\"group:estimator-users@zennify.com\"]"
@@ -162,6 +163,148 @@ variable "job_schedules" {
   }
   validation {
     condition     = length(var.job_schedules) == 3 && length(setsubtract(keys(var.job_schedules), ["catalogue-sync", "insight-nightly", "dataset-snapshot"])) == 0
-    error_message = "job_schedules must name exactly catalogue-sync, insight-nightly and dataset-snapshot."
+    error_message = "job_schedules must name exactly catalogue-sync, insight-nightly and dataset-snapshot. An empty string leaves that job unscheduled."
+  }
+}
+
+# ---------------- keeping a small workload small (PLAN.md §20) ----------------
+
+variable "bucket_retention" {
+  description = <<-EOT
+    How long objects live. Versioning is on for every bucket, so without these
+    rules each superseded object is kept forever and the bill only ever grows.
+
+    keep_versions / noncurrent_days apply to superseded versions in every
+    bucket. transient_days applies to the CURRENT objects of the two buckets
+    whose contents are regenerated on demand: exports (the workbook is rebuilt
+    from the revision's own snapshot whenever anyone asks) and sdw-uploads (a
+    worksheet is consumed at import). The sources and datasets buckets keep
+    their current objects indefinitely: those are the catalogue releases and
+    the pseudonymised training snapshots, and neither can be regenerated.
+  EOT
+  type = object({
+    keep_versions   = optional(number, 3)
+    noncurrent_days = optional(number, 30)
+    transient_days  = optional(number, 180)
+  })
+  default = {}
+  validation {
+    condition     = var.bucket_retention.transient_days >= 30 && var.bucket_retention.noncurrent_days >= 7
+    error_message = "transient_days must be at least 30 and noncurrent_days at least 7."
+  }
+}
+
+variable "image_retention" {
+  description = <<-EOT
+    Artifact Registry keeps every image ever pushed unless told otherwise, and
+    this image carries a Node build, Python, pandas and the Auth Proxy. The
+    KEEP policy wins over the DELETE policy, so the most recent keep_count
+    releases survive however old they are; anything older than older_than_days
+    and outside that set is removed. Rollback targets are what keep_count
+    protects, so do not set it below the number of releases you would ever
+    roll back through.
+  EOT
+  type = object({
+    keep_count      = optional(number, 10)
+    older_than_days = optional(number, 60)
+    dry_run         = optional(bool, false)
+  })
+  default = {}
+  validation {
+    condition     = var.image_retention.keep_count >= 3
+    error_message = "keep_count must be at least 3 so a rollback target always exists."
+  }
+}
+
+variable "sql_disk_size" {
+  description = <<-EOT
+    Provisioned storage in GB. The seeded database is 32 MB and grows with
+    estimates and the audit ledger, so 10 GB is roughly three hundred times the
+    working set and autoresize covers the rest. A Cloud SQL disk can GROW but
+    never SHRINK: an instance already provisioned larger must keep its size,
+    which is why Development still passes 20.
+  EOT
+  type        = number
+  default     = 10
+}
+
+variable "sql_disk_autoresize_limit" {
+  description = "Ceiling for automatic disk growth, in GB. 0 means no limit, which is how a runaway table permanently raises the floor of the bill."
+  type        = number
+  default     = 50
+}
+
+variable "sql_retained_backups" {
+  description = "Daily backups retained. Production keeps the full fortnight; an environment that is reseeded from the source files does not need it."
+  type        = number
+  default     = 14
+}
+
+# ---------------- how the outside reaches the service (PLAN.md §21) ----------------
+
+variable "ingress_mode" {
+  description = <<-EOT
+    How people reach this environment. The external HTTPS load balancer is the
+    single largest fixed line on a small environment's bill, and two of these
+    three modes do without it.
+
+      load_balancer   An external HTTPS load balancer with a managed
+                      certificate, and the only mode in which the service
+                      accepts traffic from nothing else. Required for
+                      auth_mode "iap", because the proxy attaches to the
+                      backend service. Costs a forwarding rule every month
+                      whether anyone uses the environment or not.
+
+      domain_mapping  A Cloud Run domain mapping on var.domain: the same
+                      hostname and a Google-managed certificate, with no load
+                      balancer and no monthly charge. The DNS records change
+                      from the load balancer's address to the ones Cloud Run
+                      gives, and the domain must be verified for the project.
+                      Region availability is narrower than the load balancer's
+                      and Google still labels it a preview, so run_url is the
+                      fallback if an apply refuses it.
+
+      run_url         The service's own run.app address. Free, instant, no DNS
+                      and no domain. The address is only known once the service
+                      exists, so public_url is supplied on a second apply, the
+                      way iap_audience already is.
+
+    In the two modes without a load balancer the service must accept traffic
+    directly, so ingress opens to all. That is a real reduction: it removes the
+    network boundary and leaves the application's own sign-in as the only gate.
+    What still holds is stated beside google_cloud_run_v2_service_iam_member
+    "public_invoker" in main.tf. Whoever chooses a mode is choosing that trade.
+  EOT
+  type        = string
+  default     = "load_balancer"
+  validation {
+    condition     = contains(["load_balancer", "domain_mapping", "run_url"], var.ingress_mode)
+    error_message = "ingress_mode must be load_balancer, domain_mapping or run_url."
+  }
+  validation {
+    condition     = var.ingress_mode == "run_url" || var.domain != ""
+    error_message = "ingress_mode load_balancer and domain_mapping both serve a hostname: set domain."
+  }
+}
+
+variable "public_url" {
+  description = <<-EOT
+    The origin Google returns the sign-in round trip to, for ingress_mode
+    "run_url" only; the other two modes derive it from var.domain. The service's
+    address exists only after the service does, so this is supplied on a SECOND
+    apply from `terraform output run_service_uri`, exactly as iap_audience is
+    (infra/README.md, "First deployment order"). Until it is set the application
+    cannot complete a sign-in, which is the same fail-closed behaviour as an
+    unset audience.
+
+    Whatever is set here must ALSO be an authorised redirect URI on the OAuth
+    client, as <public_url>/auth/callback. Google checks the redirect against
+    its own list, so an address the client does not know fails at sign-in.
+  EOT
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.public_url == "" || startswith(var.public_url, "https://")
+    error_message = "public_url is an origin including the scheme, e.g. https://estimator-abc123-uc.a.run.app."
   }
 }
