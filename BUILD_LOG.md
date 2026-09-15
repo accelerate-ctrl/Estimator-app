@@ -3454,6 +3454,48 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## Every Overview tile was a dead link (2026-09-15, v1.17.3)
+
+Found by the product owner on the deployed Development environment, minutes
+after v1.17.2 went live: *"The overview section is not working when you click
+the components."*
+
+Exactly right, and the cause is one line of mine in `console/components.tsx`.
+`StatTile` navigated by hand:
+
+```
+window.history.pushState({}, "", to)
+```
+
+The router runs under a basename (`main.tsx`: `APP_BASE = "/app"`). A `<Link
+to="/admin/candidates">` resolves that to `/app/admin/candidates`; the bare
+`pushState` wrote `/admin/candidates`, which is **outside** the basename, so
+the catch-all route bounced every tile click to the front page. The synthetic
+`PopStateEvent` was the second half of the same mistake: React Router v6 does
+not learn about navigation that way.
+
+Every other card in the console used `<Link>` and worked, which is why the job
+cards and the screen cards were fine and only the tiles were dead. `StatTile`
+now uses `<Link>` like the rest, and no hand-rolled navigation is left in the
+frontend.
+
+**Why the tests did not catch it.** AC-034 read the tiles and asserted their
+numbers. It never clicked one. A tile is a way in, not a label, and the test
+now says so: it clicks the candidates tile, asserts the address is
+`/app/admin/candidates`, asserts the destination screen actually rendered, and
+goes back. Verified both ways — the test fails on the old component at exactly
+the URL assertion, and passes on the new one.
+
+| Check | Result |
+|---|---|
+| Acceptance suite | 38 passed |
+| AC-034 against the OLD component | fails at the URL assertion, as it must |
+| Frontend build, type-checked | built |
+| `make openapi-check` | matches the application |
+| Hand-rolled navigation remaining in the frontend | none |
+
+---
+
 ## Serving without a load balancer (2026-09-15, v1.17.2)
 
 §20.3 named the load balancer as a lever I would not pull unasked, because

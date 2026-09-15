@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api";
 
 /** The console's own components (PLAN.md §19, Part C): a server-paged table
@@ -86,8 +86,12 @@ export function StatTile({ label, value, sub, tone, to, testid }:
     </>
   );
   const cls = `tile ${tone ?? ""}`;
+  // A Link, not a hand-rolled pushState. The router runs under a basename
+  // (main.tsx: APP_BASE), so pushing the bare path wrote an address OUTSIDE it
+  // and the catch-all route bounced every tile click straight back to the front
+  // page. Link resolves the basename and tells the router itself.
   return to
-    ? <a className={cls} href={to} data-testid={testid} onClick={(e) => { e.preventDefault(); window.history.pushState({}, "", to); window.dispatchEvent(new PopStateEvent("popstate")); }}>{body}</a>
+    ? <Link className={cls} to={to} data-testid={testid}>{body}</Link>
     : <div className={cls} data-testid={testid}>{body}</div>;
 }
 

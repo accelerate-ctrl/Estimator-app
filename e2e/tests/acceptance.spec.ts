@@ -1405,6 +1405,16 @@ test("AC-034: the console's overview and health say what state the system is in"
   // re-confirmation for the new release — so the tile reads 0 / 73 here.
   await expect(page.getByTestId("ov-tile-groups")).toContainText(/\d+ \/ 7[2-9]/);
   await expect(page.getByTestId("ov-job-insight-nightly")).toBeVisible();
+
+  // A tile is a way IN, not just a number. It used to push the bare path while
+  // the router runs under a basename, so every tile click landed outside the
+  // router and bounced to the front page. Clicking one must actually arrive.
+  await page.getByTestId("ov-tile-candidates").click();
+  await expect(page).toHaveURL(/\/app\/admin\/candidates$/);
+  await expect(page.getByTestId("open-add-scope-item")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId("ov-tile-items")).toBeVisible();
+
   await page.getByTestId("side-/admin/health").click();
   await expect(page.getByTestId("health-checks")).toBeVisible();
   for (const check of ["database", "migrations", "storage", "sources", "release", "version"]) {
