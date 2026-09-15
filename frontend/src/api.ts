@@ -1,16 +1,33 @@
-/** API client. Identity comes from the Identity-Aware Proxy in production; on
- * localhost a development identity stub header can be set (the contract is
- * identical — there is no mock sign-in). Database rule violations arrive as
+/** API client. Identity is the session cookie this application signed at
+ * sign-in; on localhost a development identity stub header can be set (the
+ * same header contract, no mock sign-in). Database rule violations arrive as
  * {detail: {code, rule}} and are surfaced as ApiError with the rule's words. */
+
+/** FastAPI's own validation error is a list of {loc, msg}; the API translates
+ * it to {code: "VALIDATION", rule} (backend/app/main.py) but an older server,
+ * or a proxy, may still hand the list back. Either way the person reads the
+ * fields, never "Request failed (422)". */
+function describe(status: number, detail: any): string {
+  if (detail?.rule) return detail.rule;
+  if (Array.isArray(detail)) {
+    const parts = detail.map((e: any) => {
+      const loc = (e?.loc ?? []).filter((x: any) => !["body", "query", "path"].includes(x)).join(".");
+      return `${loc || "request"}: ${e?.msg ?? "invalid"}`;
+    });
+    if (parts.length) return parts.join("; ");
+  }
+  if (typeof detail === "string" && detail.trim()) return detail;
+  return detail?.code || `Request failed (${status})`;
+}
 
 export class ApiError extends Error {
   code: string;
   status: number;
   detail: any;
   constructor(status: number, detail: any) {
-    super(detail?.rule || detail?.code || `Request failed (${status})`);
+    super(describe(status, detail));
     this.status = status;
-    this.code = detail?.code || "ERROR";
+    this.code = detail?.code || (Array.isArray(detail) ? "VALIDATION" : "ERROR");
     this.detail = detail;
   }
 }

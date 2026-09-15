@@ -326,22 +326,34 @@ def main() -> int:
 
     from .. import config
 
+    from . import _register as register
+
     sources = sys.argv[1] if len(sys.argv) > 1 else "handoff/sources"
     with psycopg.connect(config.conninfo(), row_factory=dict_row) as conn:
         conn.execute("SET ROLE estimator_sync")
-        result = run_capability_sync(conn, "job:catalogue-sync", sources)
         conn.commit()
-        # The offering drift report as well: offering rows are versioned by
-        # capability release, so this is a report rather than a change, and the
-        # Reference Synchronisation screen's second button runs this same job.
-        offering = None
-        if result["status"] != "FAILED":
-            offering = run_offering_sync(conn, "job:catalogue-sync", sources)
+        # the register row beside capref.capability_sync_run: one shape for the
+        # console across all three jobs; a validation failure is a FAILED run here too
+        with register.recorded(conn, "catalogue-sync", "job:catalogue-sync") as run:
+            result = run_capability_sync(conn, "job:catalogue-sync", sources)
             conn.commit()
+            # The offering drift report as well: offering rows are versioned by
+            # capability release, so this is a report rather than a change, and the
+            # Reference Synchronisation screen's second button runs this same job.
+            offering = None
+            if result["status"] != "FAILED":
+                offering = run_offering_sync(conn, "job:catalogue-sync", sources)
+                conn.commit()
+            run["summary"] = {"capability": {k: v for k, v in result.items() if k != "report"},
+                              "sync_run_id": result.get("sync_run_id"), "offering_status": (offering or {}).get("status")}
+            if result["status"] == "FAILED":
+                raise RuntimeError(f"catalogue sync run {result.get('sync_run_id')} FAILED validation")
     print(json.dumps({"capability": result, "offering": offering}, default=str, indent=1))
     # identical files record an APPLIED run with an "unchanged" impact, so only
-    # a validation failure is a failed execution (and raises the alert)
-    return 1 if result["status"] == "FAILED" else 0
+    # a validation failure is a failed execution (and raises the alert): that
+    # case leaves through the RuntimeError above, a FAILED register row and a
+    # non-zero exit
+    return 0
 
 
 if __name__ == "__main__":

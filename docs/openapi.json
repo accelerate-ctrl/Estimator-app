@@ -1,6 +1,61 @@
 {
   "components": {
     "schemas": {
+      "AccessRequestBody": {
+        "properties": {
+          "access_level": {
+            "pattern": "^(READ|READ_WRITE)$",
+            "title": "Access Level",
+            "type": "string"
+          },
+          "action": {
+            "default": "GRANT",
+            "pattern": "^(GRANT|REVOKE)$",
+            "title": "Action",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "access_level",
+          "reason"
+        ],
+        "title": "AccessRequestBody",
+        "type": "object"
+      },
+      "AccessStatusBody": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "status": {
+            "pattern": "^(APPLIED|DECLINED)$",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "AccessStatusBody",
+        "type": "object"
+      },
       "ActiveBody": {
         "properties": {
           "is_active": {
@@ -26,6 +81,100 @@
           "file"
         ],
         "title": "Body_create_import_api_revisions__revision_id__imports_post",
+        "type": "object"
+      },
+      "Body_upload_import_api_admin_scope_items_imports_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_import_api_admin_scope_items_imports_post",
+        "type": "object"
+      },
+      "BulkDecision": {
+        "properties": {
+          "decision": {
+            "pattern": "^(APPROVE|REJECT)$",
+            "title": "Decision",
+            "type": "string"
+          },
+          "keys": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Keys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys",
+          "decision"
+        ],
+        "title": "BulkDecision",
+        "type": "object"
+      },
+      "BulkPublishBody": {
+        "properties": {
+          "candidate_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Candidate Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "candidate_ids"
+        ],
+        "title": "BulkPublishBody",
+        "type": "object"
+      },
+      "BulkReviewBody": {
+        "properties": {
+          "candidate_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Candidate Ids",
+            "type": "array"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "decision": {
+            "pattern": "^(APPROVE|REJECT|RETURN)$",
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate_ids",
+          "decision"
+        ],
+        "title": "BulkReviewBody",
         "type": "object"
       },
       "CandidateBody": {
@@ -210,6 +359,32 @@
         "title": "ClassificationProposal",
         "type": "object"
       },
+      "CommitBody": {
+        "properties": {
+          "designation_default": {
+            "default": "PLATFORM_BUILD",
+            "pattern": "^(PLATFORM_BUILD|SERVICE_ACTIVITY)$",
+            "title": "Designation Default",
+            "type": "string"
+          },
+          "only_rows": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Only Rows"
+          }
+        },
+        "title": "CommitBody",
+        "type": "object"
+      },
       "CustomLineCreate": {
         "properties": {
           "assumptions": {
@@ -389,6 +564,19 @@
           }
         },
         "title": "DeriveBody",
+        "type": "object"
+      },
+      "DiscardBody": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "DiscardBody",
         "type": "object"
       },
       "EstimateCreate": {
@@ -810,28 +998,6 @@
         "title": "LineUpdate",
         "type": "object"
       },
-      "MappingBody": {
-        "description": "The sub-capabilities this item is bound to. An empty list clears the\nitem's own rows and returns it to its Group's defaults \u2014 which is a\ndifferent statement from \"no capability\", and is why it is not a delete.",
-        "properties": {
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          },
-          "sub_cap_ids": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 40,
-            "title": "Sub Cap Ids",
-            "type": "array"
-          }
-        },
-        "required": [
-          "reason"
-        ],
-        "title": "MappingBody",
-        "type": "object"
-      },
       "OfferingClassificationProposal": {
         "properties": {
           "classification": {
@@ -1048,40 +1214,116 @@
         "title": "RoleBody",
         "type": "object"
       },
-      "SettingsUpdate": {
+      "RowsBody": {
+        "description": "The connector's twin of the upload: rows as objects whose keys are read\nexactly as a spreadsheet's headers would be, so an AI-supplied row gets the\nsame automapping and the same validation as a person's file.",
         "properties": {
-          "delivery_location": {
-            "pattern": "^(Onshore|Nearshore|Offshore)$",
-            "title": "Delivery Location",
-            "type": "string"
-          },
-          "new_logo": {
-            "title": "New Logo",
+          "commit": {
+            "default": false,
+            "title": "Commit",
             "type": "boolean"
           },
-          "overall_complexity": {
-            "pattern": "^(Low|Medium|High)$",
-            "title": "Overall Complexity",
+          "designation_default": {
+            "default": "PLATFORM_BUILD",
+            "pattern": "^(PLATFORM_BUILD|SERVICE_ACTIVITY)$",
+            "title": "Designation Default",
             "type": "string"
           },
-          "overall_size": {
-            "pattern": "^(Small|Medium|Large)$",
-            "title": "Overall Size",
+          "file_name": {
+            "default": "connector-rows.json",
+            "title": "File Name",
             "type": "string"
           },
-          "risk_level": {
-            "pattern": "^(Low|Medium|High)$",
-            "title": "Risk Level",
-            "type": "string"
+          "rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Rows",
+            "type": "array"
           }
         },
         "required": [
-          "overall_complexity",
-          "overall_size",
-          "risk_level",
-          "new_logo",
-          "delivery_location"
+          "rows"
         ],
+        "title": "RowsBody",
+        "type": "object"
+      },
+      "RunBody": {
+        "properties": {
+          "allow_nonprod": {
+            "default": false,
+            "title": "Allow Nonprod",
+            "type": "boolean"
+          }
+        },
+        "title": "RunBody",
+        "type": "object"
+      },
+      "SettingsUpdate": {
+        "description": "The five deal settings. Every field is optional and only what is sent\nis written: the workspace's Project settings modal used to post whatever it\nheld, and on a never-saved estimate it held nothing \u2014 five missing fields,\na 422, and Proceed went nowhere (PLAN.md \u00a719.1, D1).",
+        "properties": {
+          "delivery_location": {
+            "anyOf": [
+              {
+                "pattern": "^(Onshore|Nearshore|Offshore)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Location"
+          },
+          "new_logo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Logo"
+          },
+          "overall_complexity": {
+            "anyOf": [
+              {
+                "pattern": "^(Low|Medium|High)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overall Complexity"
+          },
+          "overall_size": {
+            "anyOf": [
+              {
+                "pattern": "^(Small|Medium|Large)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overall Size"
+          },
+          "risk_level": {
+            "anyOf": [
+              {
+                "pattern": "^(Low|Medium|High)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Level"
+          }
+        },
         "title": "SettingsUpdate",
         "type": "object"
       },
@@ -1214,15 +1456,776 @@
         ],
         "title": "Decision",
         "type": "object"
+      },
+      "app__modules__scope_item_admin__MappingBody": {
+        "description": "The sub-capabilities this item is bound to. An empty list clears the\nitem's own rows and returns it to its Group's defaults \u2014 which is a\ndifferent statement from \"no capability\", and is why it is not a delete.",
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "sub_cap_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Sub Cap Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "MappingBody",
+        "type": "object"
+      },
+      "app__modules__scope_item_import__MappingBody": {
+        "properties": {
+          "column_map": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Column Map",
+            "type": "object"
+          },
+          "designation_default": {
+            "default": "PLATFORM_BUILD",
+            "pattern": "^(PLATFORM_BUILD|SERVICE_ACTIVITY)$",
+            "title": "Designation Default",
+            "type": "string"
+          }
+        },
+        "title": "MappingBody",
+        "type": "object"
       }
     }
   },
   "info": {
     "title": "Zennify Estimator API",
-    "version": "1.0"
+    "version": "1.16.1"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/connector": {
+      "get": {
+        "operationId": "connector_api_admin_connector_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Connector",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/database/access-requests": {
+      "get": {
+        "operationId": "list_access_requests_api_admin_database_access_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Access Requests",
+        "tags": [
+          "console"
+        ]
+      },
+      "post": {
+        "operationId": "create_access_request_api_admin_database_access_requests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Access Request",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/database/access-requests/{request_id}/status": {
+      "post": {
+        "operationId": "set_access_request_status_api_admin_database_access_requests__request_id__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessStatusBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Access Request Status",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/database/console": {
+      "get": {
+        "description": "Where to open the database and how to connect, built from this\ndeployment's facts. Private IP only (product owner, PLAN.md \u00a719.7): Cloud\nSQL Studio in the browser, or the Auth Proxy with IAM authentication.",
+        "operationId": "database_console_api_admin_database_console_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Database Console",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/database/users": {
+      "get": {
+        "description": "Who can log in to the database and what they are a member of, as the\ndatabase itself sees it (pg_roles carries no password). Cloud SQL IAM users\nare login roles named after the address; the application's own roles are\nlisted too, so the picture is complete.",
+        "operationId": "database_users_api_admin_database_users_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Database Users",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/environment": {
+      "get": {
+        "description": "The non-secret facts. No secret value is ever returned \u2014 only whether it is set.",
+        "operationId": "environment_api_admin_environment_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Environment",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/estimates": {
+      "get": {
+        "description": "Everyone's estimates, to read. An estimate is its owner's (PLAN.md\n\u00a719.7): nothing here changes, archives, deletes or reassigns one, and the\nestimate endpoints refuse an Administrator's write.",
+        "operationId": "list_all_estimates_api_admin_estimates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Archived",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List All Estimates",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/files/exports": {
+      "get": {
+        "operationId": "list_exports_api_admin_files_exports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Exports",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/files/exports/{export_id}/link": {
+      "post": {
+        "operationId": "reissue_export_link_api_admin_files_exports__export_id__link_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Export Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reissue Export Link",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/files/imports": {
+      "get": {
+        "operationId": "list_sdw_imports_api_admin_files_imports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Sdw Imports",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/health": {
+      "get": {
+        "operationId": "health_api_admin_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/jobs": {
+      "get": {
+        "operationId": "list_jobs_api_admin_jobs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "job_name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Job Name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Jobs",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/jobs/{job_name}/run": {
+      "post": {
+        "description": "Run the nightly statistics or the dataset snapshot now \u2014 the way the\nReference Synchronisation screen runs the sync: a Cloud Run job in the\ncloud, in process locally and in CI. The catalogue sync keeps its own\ntrigger (/api/sync/capability); a spreadsheet import is not a job to run.",
+        "operationId": "run_job_api_admin_jobs__job_name__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_name",
+            "required": true,
+            "schema": {
+              "title": "Job Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RunBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Job",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/jobs/{run_id}": {
+      "get": {
+        "operationId": "get_job_api_admin_jobs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Job",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/overview": {
+      "get": {
+        "operationId": "overview_api_admin_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Overview",
+        "tags": [
+          "console"
+        ]
+      }
+    },
     "/api/admin/roles": {
       "get": {
         "description": "The role vocabulary, from the database \u2014 never a list in the interface.",
@@ -1398,6 +2401,418 @@
         "summary": "List Deletions",
         "tags": [
           "scope-item-admin"
+        ]
+      }
+    },
+    "/api/admin/scope-items/imports": {
+      "get": {
+        "operationId": "list_imports_api_admin_scope_items_imports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Imports",
+        "tags": [
+          "scope-item-imports"
+        ]
+      },
+      "post": {
+        "operationId": "upload_import_api_admin_scope_items_imports_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "designation_default",
+            "required": false,
+            "schema": {
+              "default": "PLATFORM_BUILD",
+              "pattern": "^(PLATFORM_BUILD|SERVICE_ACTIVITY)$",
+              "title": "Designation Default",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_import_api_admin_scope_items_imports_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Import",
+        "tags": [
+          "scope-item-imports"
+        ]
+      }
+    },
+    "/api/admin/scope-items/imports/rows": {
+      "post": {
+        "operationId": "import_rows_api_admin_scope_items_imports_rows_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Rows",
+        "tags": [
+          "scope-item-imports"
+        ]
+      }
+    },
+    "/api/admin/scope-items/imports/template": {
+      "get": {
+        "operationId": "import_template_api_admin_scope_items_imports_template_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Import Template",
+        "tags": [
+          "scope-item-imports"
+        ]
+      }
+    },
+    "/api/admin/scope-items/imports/{import_id}": {
+      "get": {
+        "operationId": "get_import_api_admin_scope_items_imports__import_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Import Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Import",
+        "tags": [
+          "scope-item-imports"
+        ]
+      }
+    },
+    "/api/admin/scope-items/imports/{import_id}/commit": {
+      "post": {
+        "description": "Every VALID row becomes a candidate that waits for review \u2014 one\ntransaction, the request's. A row the database refuses (a natural key\nraced in since validation) fails the whole commit; nothing is half done.",
+        "operationId": "commit_import_api_admin_scope_items_imports__import_id__commit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommitBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Commit Import",
+        "tags": [
+          "scope-item-imports"
+        ]
+      }
+    },
+    "/api/admin/scope-items/imports/{import_id}/discard": {
+      "post": {
+        "operationId": "discard_import_api_admin_scope_items_imports__import_id__discard_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discard Import",
+        "tags": [
+          "scope-item-imports"
+        ]
+      }
+    },
+    "/api/admin/scope-items/imports/{import_id}/mapping": {
+      "put": {
+        "operationId": "remap_import_api_admin_scope_items_imports__import_id__mapping_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__modules__scope_item_import__MappingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remap Import",
+        "tags": [
+          "scope-item-imports"
         ]
       }
     },
@@ -1651,7 +3066,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MappingBody"
+                "$ref": "#/components/schemas/app__modules__scope_item_admin__MappingBody"
               }
             }
           },
@@ -2051,6 +3466,22 @@
           },
           {
             "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Channel"
+            }
+          },
+          {
+            "in": "query",
             "name": "date_from",
             "required": false,
             "schema": {
@@ -2135,6 +3566,7 @@
     },
     "/api/candidates": {
       "get": {
+        "description": "The queue, paged server-side (PLAN.md \u00a719.3, one list contract):\n`total` is the count the filters match, `candidates` the page, and\n`counts` says how many sit in each status so the tabs can be labelled\nwithout a request each.",
         "operationId": "list_candidates_api_candidates_get",
         "parameters": [
           {
@@ -2151,6 +3583,78 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "created_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "import_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Import Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -2213,6 +3717,86 @@
           }
         },
         "summary": "Create Candidate",
+        "tags": [
+          "candidates"
+        ]
+      }
+    },
+    "/api/candidates/bulk-publish": {
+      "post": {
+        "description": "Publish many approved candidates in one transaction, each through\ngovern.publish_candidate(). Any that is not APPROVED is named and nothing is\npublished \u2014 a person approves first, then publishes.",
+        "operationId": "bulk_publish_api_candidates_bulk_publish_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkPublishBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Publish",
+        "tags": [
+          "candidates"
+        ]
+      }
+    },
+    "/api/candidates/bulk-review": {
+      "post": {
+        "description": "One decision over many candidates: each goes through review_candidate,\nso each is audited on its own; one refusal rolls the whole request back.",
+        "operationId": "bulk_review_api_candidates_bulk_review_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Review",
         "tags": [
           "candidates"
         ]
@@ -2603,7 +4187,49 @@
     },
     "/api/data-quality": {
       "get": {
+        "description": "Every view with its count and a first page of rows; or, with `view=`,\none view paged \u2014 the console's table pages the database, not the browser\n(PLAN.md \u00a719.3). A view name outside the fixed list is refused.",
         "operationId": "data_quality_api_data_quality_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "View"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -2612,6 +4238,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Data Quality",
@@ -3292,6 +4928,45 @@
               ],
               "title": "Status"
             }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -3352,6 +5027,45 @@
           }
         },
         "summary": "Propose Group Link",
+        "tags": [
+          "mapping-review"
+        ]
+      }
+    },
+    "/api/mapping/group-links/bulk-decision": {
+      "post": {
+        "operationId": "bulk_decide_group_links_api_mapping_group_links_bulk_decision_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Decide Group Links",
         "tags": [
           "mapping-review"
         ]
@@ -3634,6 +5348,45 @@
               ],
               "title": "Status"
             }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -3694,6 +5447,45 @@
           }
         },
         "summary": "Propose Item Link",
+        "tags": [
+          "mapping-review"
+        ]
+      }
+    },
+    "/api/mapping/item-links/bulk-decision": {
+      "post": {
+        "operationId": "bulk_decide_item_links_api_mapping_item_links_bulk_decision_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Decide Item Links",
         "tags": [
           "mapping-review"
         ]
@@ -3999,6 +5791,45 @@
               ],
               "title": "Status"
             }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -4059,6 +5890,45 @@
           }
         },
         "summary": "Propose Platform Link",
+        "tags": [
+          "mapping-review"
+        ]
+      }
+    },
+    "/api/mapping/platform-links/bulk-decision": {
+      "post": {
+        "operationId": "bulk_decide_platform_links_api_mapping_platform_links_bulk_decision_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Decide Platform Links",
         "tags": [
           "mapping-review"
         ]
@@ -4194,6 +6064,26 @@
           }
         },
         "summary": "Derived Offerings",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/offerings": {
+      "get": {
+        "description": "The current release's offerings, for a picker: the exception form used\nto take an offering id as free text and answer a bare 404 for a typo.",
+        "operationId": "offerings_for_picker_api_offering_review_offerings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Offerings For Picker",
         "tags": [
           "offering-review"
         ]
@@ -5169,6 +7059,31 @@
     "/api/sync/runs": {
       "get": {
         "operationId": "list_runs_api_sync_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5177,6 +7092,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Runs",
@@ -5220,6 +7145,26 @@
           }
         },
         "summary": "Get Run",
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/sync/sources": {
+      "get": {
+        "description": "The Pillar files the job will read, and whether they are the files the\ncurrent release was loaded from. Locally that is the sources directory;\nin the cloud it is the sources bucket the job mounts, listed through the\nstorage API with the service's own identity (PLAN.md \u00a718.5 named the blind\nspot: nothing could say whether the bucket held any files at all).",
+        "operationId": "list_sources_api_sync_sources_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Sources",
         "tags": [
           "sync"
         ]

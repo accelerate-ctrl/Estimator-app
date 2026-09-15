@@ -116,7 +116,7 @@ export default function AddToLibrary({ revisionId, ensureRevision, onClose, act 
         });
       }
       return true;
-    }, "Proposed for the library. A GSIM Steward reviews it in Scope Item Administration; nothing is added to the master until it is published.").then((ok: any) => ok && onClose());
+    }, "Proposed for the library. An Administrator reviews it under Candidates; nothing is added to the master until it is published.").then((ok: any) => ok && onClose());
 
   const visible = candidates.filter((c: any) =>
     !subs.includes(c.sub_cap_id) &&
@@ -130,7 +130,7 @@ export default function AddToLibrary({ revisionId, ensureRevision, onClose, act 
         <p className="small muted">
           Fill every required field so the item is estimatable by anyone — and mapped like every other library item.
           Offerings are computed from the capability bindings; there is nothing to tag by hand. This is a proposal:
-          a GSIM Steward publishes it, and on publication it takes the next identifier for its Platform.
+          an Administrator publishes it, and on publication it takes the next identifier for its Platform.
         </p>
 
         <div className="eyebrow quiet">SCOPE ITEM NAME *</div>

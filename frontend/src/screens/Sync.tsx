@@ -27,6 +27,8 @@ const WATCH_EVERY_MS = 10 * 1000;
 
 export default function Sync() {
   const [data, reload, loadError] = useLoad<any>(() => api.get("/api/sync/runs"), []);
+  // the Pillar files the job will read, and whether they are the current release's
+  const [sources, reloadSources] = useLoad<any>(() => api.get("/api/sync/sources"), []);
   const [error, setError] = useState<any>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -102,6 +104,28 @@ export default function Sync() {
           Run offering synchronisation
         </button>
       </p>
+      <div className="card" data-testid="sync-sources">
+        <div className="eyebrow quiet">
+          THE SOURCE FILES · {sources ? (sources.mode === "bucket" ? `bucket ${sources.bucket}` : sources.dir) : "…"}
+          {sources && <> · {sources.complete ? "all four Pillar files present" : <span className="warn">{sources.pillar_files} of 4 Pillar files present</span>}</>}
+          <button className="linklike" onClick={() => reloadSources()} style={{ marginLeft: 8 }}>refresh</button>
+        </div>
+        {sources?.error && <p className="small warn">The bucket could not be read: {sources.error}</p>}
+        <table className="grid">
+          <thead><tr><th>File</th><th>Size</th><th>In the current release</th><th>Matches it</th></tr></thead>
+          <tbody>
+            {(sources?.files ?? []).map((f: any) => (
+              <tr key={f.name} data-testid={`sync-source-${f.name}`}>
+                <td className="small">{f.name}</td>
+                <td className="small">{f.size ? `${(f.size / 1024 / 1024).toFixed(1)} MB` : "—"}</td>
+                <td className="small">{f.recorded ? "yes" : <span className="warn">no — a new release</span>}</td>
+                <td className="small">{f.matches_release === null ? <span className="muted">not checked here</span> : f.matches_release ? "identical" : <span className="warn">changed</span>}</td>
+              </tr>
+            ))}
+            {sources && sources.files.length === 0 && <tr><td colSpan={4} className="small warn">No files. The job records a validation failure naming the missing file until the four Pillar workbooks are copied in.</td></tr>}
+          </tbody>
+        </table>
+      </div>
 
       {watch && (
         <div className="service-note small" data-testid="sync-running">

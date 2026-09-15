@@ -122,3 +122,50 @@ def sync_job() -> str | None:
     full resource name (projects/P/locations/R/jobs/estimator-catalogue-sync).
     Unset locally and in CI, where the synchronisation runs in process."""
     return (os.environ.get("ESTIMATOR_SYNC_JOB") or "").strip() or None
+
+
+# ---- the console's facts (PLAN.md §19.3) ----------------------------------
+
+_VERSION_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "VERSION")
+
+
+def version() -> str:
+    """The release this process is running: the repository's VERSION file,
+    copied into the image (Dockerfile). "unknown" only when the file is
+    absent, which the health check reports rather than hides."""
+    try:
+        with open(_VERSION_FILE, encoding="utf-8") as fh:
+            return fh.read().strip() or "unknown"
+    except OSError:
+        return "unknown"
+
+
+def gcp_project() -> str | None:
+    """The Google Cloud project this environment runs in (Terraform sets it);
+    unset locally. Only used to build console links, never for a credential."""
+    return (os.environ.get("ESTIMATOR_GCP_PROJECT") or "").strip() or None
+
+
+def cloudsql_instance() -> str | None:
+    """The Cloud SQL connection name project:region:instance, as the Auth Proxy
+    uses it (docker/entrypoint.sh). Unset locally."""
+    return (os.environ.get("CLOUDSQL_INSTANCE") or "").strip() or None
+
+
+def sources_bucket() -> str | None:
+    return (os.environ.get("ESTIMATOR_SOURCES_BUCKET") or "").strip() or None
+
+
+def insight_job() -> str | None:
+    """The Cloud Run job for the nightly statistics, as its full resource name;
+    unset locally, where the console runs it in process."""
+    return (os.environ.get("ESTIMATOR_INSIGHT_JOB") or "").strip() or None
+
+
+def snapshot_job() -> str | None:
+    return (os.environ.get("ESTIMATOR_SNAPSHOT_JOB") or "").strip() or None
+
+
+def migrations_dir() -> str:
+    return os.environ.get("ESTIMATOR_MIGRATIONS_DIR") or os.path.join(
+        os.path.dirname(_VERSION_FILE), "db", "migrations")

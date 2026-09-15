@@ -4,9 +4,9 @@ import { Breadcrumbs, type Me } from "../App";
 import { ErrorNotice, Notice, useLoad } from "../components/common";
 
 /** Access administration (PRD-NFR-003, TRD-SEC-002): the Administrator's own
- * screen. Identity is the Identity-Aware Proxy's; this decides what a
- * signed-in Zennify account may do — including who belongs to the group that
- * may add a Scope Item to the library. Every change is audited. */
+ * screen. Identity is the session this application signed at Google sign-in;
+ * this decides what a signed-in Zennify account may do — today, whether it is
+ * an Administrator. Every change is audited. */
 export default function Admin({ me }: { me: Me }) {
   const [users, reloadUsers] = useLoad<any>(() => api.get("/api/admin/users"), []);
   const [roles] = useLoad<any>(() => api.get("/api/admin/roles"), []);
@@ -30,9 +30,10 @@ export default function Admin({ me }: { me: Me }) {
       <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Access administration" }]} />
       <h1>Access administration</h1>
       <p className="small muted">
-        Sign-in is Google Workspace through the Identity-Aware Proxy; roles decide what an account may do here.
-        <b> GSIM Steward</b> is the group that may publish a Scope Item into the library;
-        <b> Estimator</b> may propose one.
+        Sign-in is your Zennify Google account; this application signs you in and holds no passwords.
+        Every signed-in account builds its own estimates. <b>Administrator</b> is the one role that adds
+        anything — the Admin Console, the shared library and every review — and it never reaches into
+        another person's estimate. The other role codes are recorded for a later version and open nothing today.
       </p>
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
       <Notice text={notice} onDismiss={() => setNotice(null)} />

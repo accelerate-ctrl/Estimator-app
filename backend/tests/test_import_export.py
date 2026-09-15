@@ -152,18 +152,37 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     download = client.get(export["download_url"], headers=TESTER)
     assert download.status_code == 200
     wb = openpyxl.load_workbook(io.BytesIO(download.content))
-    assert wb.sheetnames == ["Full Estimate", "Phases"]
+    assert wb.sheetnames == ["Full Estimate", "Summary", "Phases"]
     full = wb["Full Estimate"]
-    header = [c.value for c in full[4]]
-    assert "Resolved Hours" in header and "Offerings" in header
+    # the header sits on row 5 under the title block, frozen, with a filter
+    header = [c.value for c in full[5]]
+    assert full.freeze_panes == "C6"
+    assert full.auto_filter.ref.startswith("A5:")
+    assert "Resolved Hours" in header and "Primary Offering" in header and "Description" in header
+    assert "Story" not in header and "Kind" not in header and "Offerings" not in header
     assert "Rate" not in header and "Revenue" not in header  # no financials in version 1
-    row = [c.value for c in full[5]]
+    row = [c.value for c in full[6]]
     line = dict(zip(header, row))
     assert line["SI_ID"] == "SI-DC-037" and line["Resolved Hours"] == 48
+    assert line["Library Hours"] == 16 and line["Quantity"] == 3
+    # the full source text travels with the line, not the short name alone
+    source = client.get("/api/scope-items/SI-DC-037", headers=TESTER).json()
+    assert line["Description"] == source["description"]
     # the workbook names the tier the way every screen does, so a reader never
     # has to work out whether "L2" meant a sub-capability or the middle hours
     assert line["Complexity"] == "Medium"
-    assert "OFF-AGENTIC-WORKFORCE" in line["Offerings"]
+    # one offering — the primary — not the derived list
+    assert line["Primary Offering"] and "," not in line["Primary Offering"].split("(")[0]
+    assert "OFF-" in line["Primary Offering"]
+    # widths were set from the content, bounded per column
+    widths = {h: full.column_dimensions[openpyxl.utils.get_column_letter(i + 1)].width for i, h in enumerate(header)}
+    assert 40 <= widths["Description"] <= 70 and widths["Line"] <= 8
+    # a totals row with a formula, and the calculated figure beside it
+    totals = [[c.value for c in r] for r in full.iter_rows(min_row=7, max_row=9)]
+    assert any(r[0] == "Total" and isinstance(r[header.index("Resolved Hours")], str)
+               and r[header.index("Resolved Hours")].startswith("=SUM(") for r in totals)
+    summary = {r[0].value: r[1].value for r in wb["Summary"].iter_rows(min_row=3) if r[0].value}
+    assert summary["Scope hours"] == 48 and summary["Overall size"] == "Medium"
     phases_note = wb["Phases"]["A1"].value
     assert "version 2" in phases_note
 

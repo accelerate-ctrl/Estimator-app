@@ -135,6 +135,31 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     assert proposed.status_code in (200, 201), proposed.text
     call("decide_offering_classification", si_id=si, decision="REJECT")
 
+    # ---- the library (PLAN.md §19.4): propose, import, review, publish, map, classify, retire ----
+    call("console_overview")
+    call("data_quality_view", view="v_blank_estimating_factor", limit=5)
+    proposed = call("propose_scope_item", platform_name="Data Cloud", group_name="Identity Resolution",
+                    template_name="Walked candidate", description="proposed through the connector",
+                    role_name="Consultant", level_1_hours=1, level_2_hours=2, level_3_hours=3)
+    candidate_id = proposed["candidate_id"]
+    imported = call("import_scope_items", rows=[
+        {"Platform": "Data Cloud", "Group": "Identity Resolution", "Scope Item": "Walked import",
+         "Description": "imported through the connector", "Role": "Consultant", "Low": 1, "Medium": 2, "High": 3}], commit=True)
+    assert imported["candidates_created"] == 1
+    assert call("list_candidates", status="SUBMITTED", limit=5)["total"] >= 2
+    call("review_candidate", candidate_id=candidate_id, decision="APPROVE")
+    published = call("publish_candidate", candidate_id=candidate_id)
+    new_si = published["si_id"]
+    call("get_scope_item_admin", si_id=new_si)
+    call("set_scope_item_mapping", si_id=new_si, sub_cap_ids=[], reason="QA walk: inherit the Group")
+    call("set_scope_item_classification", si_id=new_si, classification="SERVICE_ACTIVITY", reason="QA walk")
+    call("set_scope_item_lifecycle", si_id=new_si, status="RETIRED", reason="QA walk")
+    # every row the connector wrote says so in the ledger
+    channels = {r["c"] for r in conn.execute(
+        "SELECT detail->>'channel' AS c FROM audit.audit_event WHERE actor = %s AND entity = 'govern.scope_item_candidate'",
+        (STEWARD,)).fetchall()}
+    assert channels == {"connector"}
+
     # ---- and every one of them was walked ----
     missing = sorted(t.name for t in CATALOGUE if t.name not in walked)
     assert not missing, f"tools in the catalogue this walk never called: {missing}"

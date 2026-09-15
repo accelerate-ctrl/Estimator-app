@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api";
 import { canUseLibrary, type Me } from "../App";
@@ -43,30 +43,38 @@ export default function Workspace({ me }: { me: Me }) {
    * one place the estimate comes into existence.
    */
   const isNew = estimateId === "new";
-  const [madeId, setMadeId] = useState<string | null>(null);   // set once materialise() has run
+  // set once materialise() has run: the ids the row was given, and the name and
+  // client it was given them under
+  const [made, setMade] = useState<{ estimateId: string; revisionId: string; name: string; client: string } | null>(null);
+  const madeId = made?.estimateId ?? null;
 
-  const [loaded, reloadEstimate] = useLoad<any>(
-    () => (isNew && !madeId ? Promise.resolve(null) : api.get(`/api/estimates/${madeId ?? estimateId}`)),
-    [estimateId, madeId],
-  );
-  const estimate = loaded ?? (isNew ? {
-    estimate_id: null,
-    estimate_name: search.get("name") ?? "",
-    client_name: search.get("client") ?? "",
+  /* One loader for the estimate and its working revision, so a caller can wait
+   * for the pair: Save waits for the server's copy before it clears the draft,
+   * and nothing on screen goes blank in between.
+   *
+   * The synthetic estimate stays on screen from the moment the row is created
+   * until its first load lands. The address changes underneath the workspace
+   * at that moment (materialise replaces /estimates/new with the real id), and
+   * a screen that went to "Loading…" there unmounted the settings modal and
+   * swallowed the click that had just been made on it (PLAN.md §19.1, D1). */
+  const [loaded, reloadAll] = useLoad<any>(async () => {
+    if (isNew && !madeId) return null;
+    const est = await api.get(`/api/estimates/${madeId ?? estimateId}`);
+    const latest = est.revisions?.filter((r: any) => r.status !== "SUPERSEDED").at(-1) ?? est.revisions?.at(-1);
+    const rev = latest ? await api.get(`/api/revisions/${latest.revision_id}`) : null;
+    return { estimate: est, revision: rev };
+  }, [estimateId, madeId]);
+  const unsaved = isNew && !madeId;
+  const estimate = loaded?.estimate ?? ((isNew || madeId) ? {
+    estimate_id: madeId,
+    estimate_name: made?.name ?? search.get("name") ?? "",
+    client_name: made?.client ?? search.get("client") ?? "",
     status: "DRAFT",
     revisions: [],
-    unsaved: true,
+    unsaved,
   } : null);
-  const latest = useMemo(
-    () => loaded?.revisions?.filter((r: any) => r.status !== "SUPERSEDED").at(-1) ?? loaded?.revisions?.at(-1),
-    [loaded],
-  );
-  const [loadedRevision, reloadRevision] = useLoad<any>(
-    () => (latest ? api.get(`/api/revisions/${latest.revision_id}`) : Promise.resolve(null)),
-    [latest?.revision_id],
-  );
-  const revision = loadedRevision ?? (isNew && !madeId ? {
-    revision_id: null, revision_no: 1, status: "DRAFT", lines: [], latest_run: null, unsaved: true,
+  const revision = loaded?.revision ?? ((isNew || madeId) ? {
+    revision_id: made?.revisionId ?? null, revision_no: 1, status: "DRAFT", lines: [], latest_run: null, unsaved,
   } : null);
 
   /* Nothing you type here reaches the database until you press Save.
@@ -153,20 +161,26 @@ export default function Workspace({ me }: { me: Me }) {
       estimate_name: header.name.trim(),
       client_name: header.client.trim() || null,
     });
-    setMadeId(created.estimate_id);
+    setMade({ estimateId: created.estimate_id, revisionId: created.revisions[0].revision_id,
+              name: header.name.trim(), client: header.client.trim() });
     // the address stops saying "new" the moment it stops being true; replace, so
     // Back does not lead to a workspace whose contents have moved
     nav(`/estimates/${created.estimate_id}`, { replace: true });
     return { estimateId: created.estimate_id, revisionId: created.revisions[0].revision_id };
   };
 
-  const saveAll = async () => {
-    if (!pending && !(isNew && !madeId)) return true;
+  /** Commit the working set. Returns the ids every later call needs — the
+   * estimate and the revision the lines now live in — or null when nothing was
+   * written (a refused name, a failed request; the message is on screen). One
+   * shape for every caller: an earlier version answered `true` on one path and
+   * a revision id on another, and the callers had to know which. */
+  const saveAll = async (): Promise<{ estimateId: string; revisionId: string } | null> => {
+    if (!pending && !(isNew && !madeId)) return { estimateId: (madeId ?? estimateId)!, revisionId: revision.revision_id };
     setSaving(true);
     setError(null);
     try {
       const made = await materialise();
-      if (!made) return false;
+      if (!made) return null;
       const revisionId = made.revisionId;
       for (const d of adds) {
         const created = d.custom
@@ -187,7 +201,7 @@ export default function Workspace({ me }: { me: Me }) {
         // again after Save. The create endpoints take the line, so the
         // adjustment follows immediately on the line they returned.
         const after: any = {};
-        if (d.adjusted_hours !== null && d.adjusted_hours !== undefined) {
+        if (d.adjusted_hours !== null && d.adjusted_hours !== undefined && d.adjusted_hours !== "") {
           after.adjusted_hours = Number(d.adjusted_hours);
           after.adjustment_reason = d.adjustment_reason;
         }
@@ -201,17 +215,31 @@ export default function Workspace({ me }: { me: Me }) {
       }
       for (const id of removes) await api.del(`/api/lines/${id}`);
       await headerRef.current?.flush();
+      // the server's copy first, then the draft goes: the panel never shows
+      // fewer lines than it did a moment ago
+      await reloadAll();
       discard();
       setSavedAt(new Date());
-      reloadRevision();
-      reloadEstimate();
-      return revisionId;
+      return { estimateId: made.estimateId, revisionId };
     } catch (e) {
       setError(e);
-      return false;
+      return null;
     } finally {
       setSaving(false);
     }
+  };
+
+  /** Save one line on its own: what the editor holds for it, on top of anything
+   * already staged for it, written now — so a line can be edited and committed
+   * per Scope Item without saving the whole estimate. */
+  const saveLine = async (id: string, patch: any) => {
+    const body = { ...(edits[id] ?? {}), ...patch };
+    if (!Object.keys(body).length) return;
+    await act(async () => {
+      await api.patch(`/api/lines/${id}`, body);
+      setEdits((prev) => { const { [id]: _drop, ...rest } = prev; return rest; });
+      setSavedAt(new Date());
+    }, "Line saved.");
   };
 
   const act = async (fn: () => Promise<any>, message?: string) => {
@@ -219,8 +247,7 @@ export default function Workspace({ me }: { me: Me }) {
     try {
       const out = await fn();
       if (message) setNotice(message);
-      reloadRevision();
-      reloadEstimate();
+      await reloadAll();
       return out;
     } catch (e) {
       setError(e);
@@ -278,6 +305,8 @@ export default function Workspace({ me }: { me: Me }) {
   // what the catalogue's Add button reads: the panel as it stands, drafts and
   // removals included, so it never claims an item is added that Discard took back
   const inEstimate = new Set<string>(lines.map((l: any) => l.si_id).filter(Boolean));
+  const workingTotal = lines.reduce((sum: number, l: any) => sum + hoursNow(l), 0);
+  const runCurrent = !!run && !stale && pending === 0;
 
   return (
     <div className="build">
@@ -345,7 +374,7 @@ export default function Workspace({ me }: { me: Me }) {
           autoOpen={search.get("import") === "1"}
           onOpened={() => { search.delete("import"); setSearch(search, { replace: true }); }}
           onDone={(out: any) => {
-            reloadRevision();
+            reloadAll();
             setNotice(
               `Imported ${out.lines_created} line${out.lines_created === 1 ? "" : "s"} from the worksheet` +
               (out.unmatched_count ? ` (${out.unmatched_count} had no match in the library and arrived as custom lines)` : "") +
@@ -456,6 +485,7 @@ export default function Workspace({ me }: { me: Me }) {
                   act={act}
                   me={me}
                   onStage={(patch: any) => stage(line.line_id, patch)}
+                  onSaveLine={(patch: any) => saveLine(line.line_id, patch)}
                   onRemove={() => stageRemove(line.line_id)}
                 />
               ))}
@@ -466,26 +496,30 @@ export default function Workspace({ me }: { me: Me }) {
 
       <div className="scopebar">
         <span className="k">SCOPE TOTAL</span>
-        <span className={`v ${stale ? "stale" : ""}`}>
-          {run ? run.scope_hours : "—"}
-          <i> hrs</i>
-        </span>
+        {/* A total belongs to the run that produced it. While the lines still
+            match that run it is the recorded figure; the moment a line changes
+            — staged, saved or adjusted — the bar shows the lines' own figure,
+            by the same rule the calculation applies, and says it is working. */}
+        {runCurrent
+          ? <span className="v" data-testid="scope-total">{fmt(Number(run.scope_hours))}<i> hrs</i></span>
+          : <span className="v working" data-testid="working-total">{fmt(workingTotal)}<i> hrs</i></span>}
         <span className="divider" />
         <div className="roles">
-          {/* a total belongs to the run that produced it: once a line changes,
-              the run describes lines that no longer exist, and saying so is the
-              difference between an out-of-date figure and a wrong one */}
-          {stale
-            ? <span className="warn" data-testid="stale-total">
-                Lines changed since this total was calculated — proceed to the full estimate to recalculate.
-              </span>
-            : run
-              ? Object.entries(run.hours_by_role ?? {}).map(([role, hours]) => (
-                  <span key={role}>
-                    {role}: <b>{hours as number}</b>
-                  </span>
-                ))
-              : <span className="quiet">Calculate to resolve hours from the frozen snapshots</span>}
+          {runCurrent
+            ? Object.entries(run.hours_by_role ?? {}).map(([role, hours]) => (
+                <span key={role}>
+                  {role}: <b>{hours as number}</b>
+                </span>
+              ))
+            : stale
+              ? <span className="warn" data-testid="stale-total">
+                  Lines changed since this total was calculated — proceed to the full estimate to recalculate.
+                </span>
+              : <span className="quiet" data-testid="working-note">
+                  {pending
+                    ? "Working total of the lines as they stand — save, then proceed to calculate and record it."
+                    : "Working total from the lines' own figures — proceed to the full estimate to calculate and record it."}
+                </span>}
         </div>
         <span className="lines">{lines.length} {lines.length === 1 ? "line" : "lines"}{pending ? " · unsaved" : ""}</span>
         <button
@@ -512,12 +546,10 @@ export default function Workspace({ me }: { me: Me }) {
             // rather than from the synthetic revision this screen was showing.
             const saved = await saveAll();
             if (!saved) return;
-            const revisionId = saved === true ? revision.revision_id : saved;
-            const id = madeId ?? estimateId;
             await act(async () => {
-              if (editable) await api.put(`/api/revisions/${revisionId}/settings`, form);
-              await api.post(`/api/revisions/${revisionId}/calculate`);
-              nav(`/estimates/${id}/results/${revisionId}`);
+              if (editable) await api.put(`/api/revisions/${saved.revisionId}/settings`, form);
+              await api.post(`/api/revisions/${saved.revisionId}/calculate`);
+              nav(`/estimates/${saved.estimateId}/results/${saved.revisionId}`);
             });
           }}
         />
@@ -537,7 +569,7 @@ export default function Workspace({ me }: { me: Me }) {
                 rule: "Give this estimate a name before adding a line to it — the proposal itself does not need one.",
               });
             }
-            return saved === true ? revision.revision_id : saved;
+            return saved.revisionId;
           }}
           onClose={() => setLibraryOpen(false)}
           act={act}
@@ -609,27 +641,84 @@ const EstimateHeader = forwardRef(function EstimateHeader(
   );
 });
 
-/** One line, in the prototype's collapsed-row shape: the name and its hours,
- * opening to the complexity tier, the quantity, the deal assumptions and the
- * adjustment with its mandatory reason. */
-function CartLine({ line, editable, act, me, onStage, onRemove }:
+/** What a line's hours are as it stands in front of you: the adjusted figure
+ * where one is applied, else the tier's hours × quantity. It is the rule
+ * estimate.line_resolved_hours applies when the estimate is calculated, shown
+ * here as a preview so a change is visible the moment it is made rather than
+ * after a save and a calculation (PLAN.md §19.1, D2). The run remains the
+ * figure of record; the scope bar says which it is showing. */
+export function hoursNow(line: any): number {
+  if (line.adjusted_hours !== null && line.adjusted_hours !== undefined && line.adjusted_hours !== "") {
+    return Number(line.adjusted_hours);
+  }
+  const tier = [null, line.snap_level_1_hours, line.snap_level_2_hours, line.snap_level_3_hours][line.selected_complexity];
+  return Number(tier ?? 0) * Number(line.quantity ?? 0);
+}
+
+/** Hours for reading: whole where whole, two decimals otherwise. */
+export function fmt(n: number): string {
+  if (!Number.isFinite(n)) return "—";
+  const rounded = Math.round(n * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0$/, "");
+}
+
+/** One line: the name and its hours as they stand, opening to an editor that
+ * holds everything about the line at once — the complexity tier, the quantity,
+ * the adjusted hours with their reason, and the deal assumptions.
+ *
+ * Tier and quantity change on the click. The three typed fields live in the
+ * editor until APPLY stages them together as one change, or SAVE THIS LINE
+ * writes them now — so a line can be edited and committed per Scope Item
+ * without saving the whole estimate. The editor is re-derived from the line
+ * whenever the line's values move (a staged apply, a save, a reload), so it
+ * never shows text the line no longer holds. There is no "use library hours"
+ * control: an empty adjusted box IS the library hours, and applying it on a
+ * line that has an adjustment clears the adjustment. */
+function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
                   { line: any; editable: boolean; act: any; me: Me;
-                    onStage: (patch: any) => void; onRemove: () => void }) {
+                    onStage: (patch: any) => void; onSaveLine: (patch: any) => void; onRemove: () => void }) {
   const [open, setOpen] = useState(false);
-  const [override, setOverride] = useState<string>(line.adjusted_hours ?? "");
-  const [reason, setReason] = useState<string>(line.adjustment_reason ?? "");
-  const [assumptions, setAssumptions] = useState<string>(line.deal_assumptions ?? "");
   const [promoted, setPromoted] = useState(false);
+  const held = () => ({
+    adjusted: line.adjusted_hours === null || line.adjusted_hours === undefined ? "" : String(line.adjusted_hours),
+    reason: line.adjustment_reason ?? "",
+    assumptions: line.deal_assumptions ?? "",
+  });
+  const [draft, setDraft] = useState(held);
+  useEffect(() => {
+    setDraft(held());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [line.line_id, line.adjusted_hours, line.adjustment_reason, line.deal_assumptions]);
+
   const tierHours = [null, line.snap_level_1_hours, line.snap_level_2_hours, line.snap_level_3_hours][
     line.selected_complexity
   ];
-  /* Before any calculation the line shows its own arithmetic — base × units —
-     so the reader sees what the quantity counts. Once a run has written
-     resolved_hours, the line shows current_hours: itself as it stands now,
-     resolved by the database's own rule, which goes on being right when a
-     tier, quantity or override changes after the run. The run's total is the
-     thing that then needs recalculating, not the line. */
-  const hours = line.resolved_hours != null ? (line.current_hours ?? line.resolved_hours) : null;
+  const now = hoursNow(line);
+  const adjusted = line.adjusted_hours !== null && line.adjusted_hours !== undefined && line.adjusted_hours !== "";
+  const base = held();
+  const dirty = draft.adjusted !== base.adjusted || draft.reason !== base.reason || draft.assumptions !== base.assumptions;
+  const needsReason = draft.adjusted !== "" && !draft.reason.trim();
+  const badFigure = draft.adjusted !== "" && !(Number.isFinite(Number(draft.adjusted)) && Number(draft.adjusted) >= 0);
+
+  /* the editor's values as one patch against the line; clear_override is set
+     explicitly either way, because staged patches merge and an earlier clear
+     must not outlive a later figure */
+  const patchFromDraft = () => {
+    const patch: any = {};
+    if (draft.assumptions !== base.assumptions) patch.deal_assumptions = draft.assumptions;
+    if (draft.adjusted === "") {
+      if (adjusted) { patch.clear_override = true; patch.adjusted_hours = null; patch.adjustment_reason = null; }
+    } else if (Number(draft.adjusted) !== Number(line.adjusted_hours) || draft.reason.trim() !== base.reason) {
+      patch.clear_override = false;
+      patch.adjusted_hours = Number(draft.adjusted);
+      patch.adjustment_reason = draft.reason.trim();
+    }
+    return patch;
+  };
+  const apply = () => {
+    const patch = patchFromDraft();
+    if (Object.keys(patch).length) onStage(patch);
+  };
 
   return (
     <div className={`cart-line${line.draft ? " draft" : ""}${line.edited ? " edited" : ""}`}
@@ -648,10 +737,12 @@ function CartLine({ line, editable, act, me, onStage, onRemove }:
           <span className="sub">
             {line.snap_platform} / {line.snap_group} · {line.snap_role} · {TIER_LABELS[line.selected_complexity]} ×{" "}
             {line.quantity}
+            {adjusted && <span className="adjmark"> · adjusted</span>}
           </span>
         </span>
-        <span className={`hrs ${line.adjusted_hours != null ? "adjusted" : ""}`} data-testid={`resolved-${line.line_no}`}>
-          {hours != null ? `${hours} h` : `${tierHours ?? "—"} × ${line.quantity}`}
+        <span className={`hrs ${adjusted ? "adjusted" : ""}`} data-testid={`resolved-${line.line_no}`}
+              title={adjusted ? `Adjusted from ${tierHours ?? "—"} × ${line.quantity}: ${line.adjustment_reason ?? ""}` : `${tierHours ?? "—"} × ${line.quantity}`}>
+          {fmt(now)} h
         </span>
       </button>
         {editable && (
@@ -669,134 +760,148 @@ function CartLine({ line, editable, act, me, onStage, onRemove }:
 
       {open && (
         <div className="line-body">
-          {line.line_kind !== "CUSTOM" && (
-            <>
-              <div className="eyebrow quiet">COMPLEXITY TIER</div>
-              <div className="tierpills">
-                {TIERS.map((t) => (
-                  <button
-                    key={t}
-                    className={line.selected_complexity === t ? "active" : ""}
-                    disabled={!editable}
-                    data-testid={t === 1 ? `tier-${line.line_no}` : undefined}
-                    onClick={() => onStage({ selected_complexity: t })}
-                  >
-                    {TIER_LABELS[t]}
-                  </button>
-                ))}
+          <div className="editor-grid">
+            {line.line_kind !== "CUSTOM" && (
+              <div className="field">
+                <div className="eyebrow quiet">COMPLEXITY TIER</div>
+                <div className="tierpills">
+                  {TIERS.map((t) => (
+                    <button
+                      key={t}
+                      className={line.selected_complexity === t ? "active" : ""}
+                      disabled={!editable}
+                      data-testid={t === 1 ? `tier-${line.line_no}` : undefined}
+                      onClick={() => onStage({ selected_complexity: t })}
+                    >
+                      {TIER_LABELS[t]}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </>
-          )}
-
-          {/* the prototype's own label: a per-unit quantity says what one unit
-              is, so adjusting it is never a guess about what is being counted */}
-          <div className="eyebrow quiet" data-testid={`qty-label-${line.line_no}`}>
-            QUANTITY{line.snap_estimating_factor && line.snap_estimating_factor !== "Fixed Estimate"
-              ? ` · ${String(line.snap_estimating_factor).toUpperCase()}` : ""}
+            )}
+            <div className="field">
+              {/* the prototype's own label: a per-unit quantity says what one unit
+                  is, so adjusting it is never a guess about what is being counted */}
+              <div className="eyebrow quiet" data-testid={`qty-label-${line.line_no}`}>
+                QUANTITY{line.snap_estimating_factor && line.snap_estimating_factor !== "Fixed Estimate"
+                  ? ` · ${String(line.snap_estimating_factor).toUpperCase()}` : ""}
+              </div>
+              <div className="qtystep">
+                <button
+                  className="secondary"
+                  disabled={!editable || Number(line.quantity) <= 1}
+                  onClick={() => onStage({ quantity: Math.max(0.01, Number(line.quantity) - 1) })}
+                >
+                  −
+                </button>
+                {/* a quantity is not always whole: half a day of configuration, 2.5
+                    integrations. The column is numeric(10,2) and always has been. */}
+                <input
+                  type="number"
+                  min={0.01}
+                  step="any"
+                  inputMode="decimal"
+                  disabled={!editable}
+                  key={`qty-${line.line_id}-${line.quantity}`}
+                  defaultValue={line.quantity}
+                  data-testid={`qty-${line.line_no}`}
+                  onBlur={(e) => {
+                    const next = Number(e.target.value);
+                    if (Number.isFinite(next) && next > 0 && next !== Number(line.quantity)) onStage({ quantity: next });
+                  }}
+                />
+                <button
+                  className="secondary"
+                  disabled={!editable}
+                  onClick={() => onStage({ quantity: Number(line.quantity) + 1 })}
+                >
+                  +
+                </button>
+              </div>
+            </div>
           </div>
-          <div className="qtystep">
-            <button
-              className="secondary"
-              disabled={!editable || Number(line.quantity) <= 1}
-              onClick={() => onStage({ quantity: Math.max(0.01, Number(line.quantity) - 1) })}
-            >
-              −
-            </button>
-            {/* a quantity is not always whole: half a day of configuration, 2.5
-                integrations. The column is numeric(10,2) and always has been;
-                only this input insisted on integers. */}
-            <input
-              type="number"
-              min={0.01}
-              step="any"
-              inputMode="decimal"
-              disabled={!editable}
-              key={`qty-${line.line_id}-${line.quantity}`}
-              defaultValue={line.quantity}
-              data-testid={`qty-${line.line_no}`}
-              onBlur={(e) => {
-                const next = Number(e.target.value);
-                if (Number.isFinite(next) && next > 0 && next !== Number(line.quantity)) onStage({ quantity: next });
-              }}
-            />
-            <button
-              className="secondary"
-              disabled={!editable}
-              onClick={() => onStage({ quantity: Number(line.quantity) + 1 })}
-            >
-              +
-            </button>
-            <span className="arith">
-              {tierHours ?? "—"} × {line.quantity} = <b>{hours ?? Number(tierHours ?? 0) * Number(line.quantity)} h</b>
-            </span>
-          </div>
-
-          <div className="eyebrow quiet">ASSUMPTIONS · DEAL-SPECIFIC</div>
-          <textarea
-            rows={2}
-            disabled={!editable}
-            value={assumptions}
-            onChange={(e) => setAssumptions(e.target.value)}
-            onBlur={() => assumptions !== (line.deal_assumptions ?? "") && onStage({ deal_assumptions: assumptions })}
-          />
-          {line.snap_assumptions && <div className="small muted">Source assumptions kept: {line.snap_assumptions}</div>}
 
           {/* Adjusting the hours is ordinary work, not an exception: the library
               holds a typical figure and this deal is not always typical. The
               reason is still required — it is what tells the next person why the
               numbers differ, and it is what the override-trend detection reads —
-              but it is asked for up front, beside the number, instead of being
-              discovered as a rejection after the fact. */}
-          <div className={`adjust ${override !== "" ? "on" : ""}`}>
+              asked for beside the number rather than discovered as a rejection. */}
+          <div className={`adjust ${draft.adjusted !== "" ? "on" : ""}`}>
             <div className="eyebrow quiet">ADJUSTED HOURS FOR THIS DEAL</div>
-            <p className="small muted">
-              Leave blank to use the library hours ({tierHours ?? "—"} h). Enter your own figure when your judgement
-              for this deal differs, and say why in a few words.
-            </p>
             <div className="inline-fields">
               <input
                 type="number"
                 min={0}
                 step="any"
                 inputMode="decimal"
-                placeholder={String(tierHours ?? "")}
+                placeholder={`library: ${tierHours ?? "—"}`}
+                aria-label="Adjusted hours"
                 disabled={!editable}
-                value={override}
+                value={draft.adjusted}
                 data-testid={`override-${line.line_no}`}
-                onChange={(e) => setOverride(e.target.value)}
+                onChange={(e) => setDraft({ ...draft, adjusted: e.target.value })}
               />
-              {override !== "" && (
-                <input
-                  className="grow"
-                  placeholder="Why these hours? e.g. two legacy systems in scope"
-                  disabled={!editable}
-                  value={reason}
-                  data-testid={`override-reason-${line.line_no}`}
-                  onChange={(e) => setReason(e.target.value)}
-                />
-              )}
-              {editable && (
-                <button
-                  className="primary compact"
-                  data-testid={`apply-override-${line.line_no}`}
-                  disabled={override !== "" && !reason.trim()}
-                  onClick={() =>
-                    override === ""
-                      ? (onStage({ clear_override: true, adjusted_hours: null, adjustment_reason: null }),
-                         setReason(""))
-                      : onStage({ adjusted_hours: Number(override), adjustment_reason: reason.trim() })
-                  }
-                >
-                  {override === "" ? "Use library hours" : "Apply"}
-                </button>
-              )}
+              <input
+                className="grow"
+                placeholder="Why these hours? e.g. two legacy systems in scope"
+                aria-label="Reason for the adjustment"
+                disabled={!editable}
+                value={draft.reason}
+                data-testid={`override-reason-${line.line_no}`}
+                onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
+              />
             </div>
-            {override !== "" && !reason.trim() && (
+            <p className="small muted">
+              Library figure at this tier: {tierHours ?? "—"} h × {line.quantity}.{" "}
+              {adjusted ? `Adjusted to ${fmt(Number(line.adjusted_hours))} h for this deal.` : "Leave the box empty to use it."}
+              {adjusted && draft.adjusted === "" && " Apply with the box empty to return to the library figure."}
+            </p>
+            {needsReason && (
               <p className="small warn" data-testid={`override-hint-${line.line_no}`}>
                 Add a reason to apply this adjustment.
               </p>
             )}
+            {badFigure && <p className="small warn">Adjusted hours must be a number of zero or more.</p>}
           </div>
+
+          <div className="eyebrow quiet">ASSUMPTIONS · DEAL-SPECIFIC</div>
+          <textarea
+            rows={2}
+            disabled={!editable}
+            value={draft.assumptions}
+            data-testid={`assumptions-${line.line_no}`}
+            onChange={(e) => setDraft({ ...draft, assumptions: e.target.value })}
+          />
+          {line.snap_assumptions && <div className="small muted">Source assumptions kept: {line.snap_assumptions}</div>}
+
+          {editable && (
+            <div className="line-actions">
+              <button
+                className="primary compact"
+                data-testid={`apply-override-${line.line_no}`}
+                disabled={!dirty || needsReason || badFigure}
+                title={dirty ? "Stage these values on the line" : "Nothing changed in the editor"}
+                onClick={apply}
+              >
+                Apply
+              </button>
+              {!line.draft && (
+                <button
+                  className="secondary compact"
+                  data-testid={`save-line-${line.line_no}`}
+                  disabled={(!dirty && !line.edited) || needsReason || badFigure}
+                  title="Write this line now, without saving the rest of the estimate"
+                  onClick={() => onSaveLine(patchFromDraft())}
+                >
+                  Save this line
+                </button>
+              )}
+              <span className="arith">
+                {tierHours ?? "—"} × {line.quantity}
+                {adjusted ? <> → adjusted <b>{fmt(now)} h</b></> : <> = <b>{fmt(now)} h</b></>}
+              </span>
+            </div>
+          )}
 
           {line.snap_estimating_factor === null && (
             <div className="warn small">Estimating Factor is blank in the source</div>
@@ -836,7 +941,7 @@ function CartLine({ line, editable, act, me, onStage, onRemove }:
                 onClick={() => act(async () => {
                   await api.post(`/api/lines/${line.line_id}/promote`, {});
                   setPromoted(true);
-                }, "Candidate created; a GSIM Steward reviews it in Scope Item Administration.")}
+                }, "Candidate created; an Administrator reviews it under Scope library → Candidates.")}
               >
                 ↑ Add to shared library
               </button>
@@ -866,13 +971,21 @@ const SETTING_ROWS: Array<[string, string, string[]]> = [
   ["delivery_location", "DEVELOPMENT TEAM LOCATION", ["Onshore", "Nearshore", "Offshore"]],
 ];
 
+/* the schema's own defaults (estimate.estimate_revision): what a revision holds
+ * before anyone chooses, and what the modal shows for a revision that does not
+ * exist yet — it used to post nothing for those and the calculation never ran */
+const SETTING_DEFAULTS: Record<string, any> = {
+  overall_complexity: "Medium", overall_size: "Medium", risk_level: "Medium",
+  new_logo: false, delivery_location: "Onshore",
+};
+
 function SettingsModal({ revision, onClose, editable, onProceed }: any) {
-  const [form, setForm] = useState<any>({
-    overall_complexity: revision.overall_complexity,
-    overall_size: revision.overall_size,
-    risk_level: revision.risk_level,
-    new_logo: revision.new_logo,
-    delivery_location: revision.delivery_location,
+  const [form, setForm] = useState<any>(() => {
+    const held: any = {};
+    for (const key of Object.keys(SETTING_DEFAULTS)) {
+      held[key] = revision[key] === null || revision[key] === undefined ? SETTING_DEFAULTS[key] : revision[key];
+    }
+    return held;
   });
   const valueOf = (k: string) => (k === "new_logo" ? (form.new_logo ? "Yes" : "No") : form[k]);
   const set = (k: string, v: string) => setForm({ ...form, [k]: k === "new_logo" ? v === "Yes" : v });

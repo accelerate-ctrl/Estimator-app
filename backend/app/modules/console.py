@@ -1,0 +1,586 @@
+"""The Admin Console's own endpoints (PLAN.md §19.3): what an Administrator
+opens the console to see, and nothing an estimator's screen needs.
+
+  overview     one row of counts (mapping.v_console_overview) and job health
+  health       the checks a person runs when something looks wrong
+  environment  the non-secret facts of this deployment
+  jobs         the register (govern.job_run) and run-now
+  estimates    everyone's estimates, READ-ONLY — an estimate is its owner's
+  files        exports and worksheet uploads, with a fresh link on request
+  database     who has a database login, access requests, and the console links
+  connector    what the Claude connector exposes and how often it is used
+
+Every endpoint is ADMIN (identity.GOVERNED); every write is audited with its
+channel. Nothing here creates a Cloud SQL user or a Terraform change: the
+console records, shows and links; the infrastructure applies.
+"""
+import hashlib
+import logging
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import AfterValidator, BaseModel, Field
+
+from .. import channel, config, storage
+from ..db import get_db
+from ..events import record_audit
+from ..identity import GOVERNED, User, require_roles
+from ..jobs import _register as register
+from ..mcp import tools as mcp_tools
+from .sync import _sources_dir, _sync_connection, execute_cloud_job
+
+log = logging.getLogger("estimator.console")
+router = APIRouter(tags=["console"])
+
+ADMINS = GOVERNED
+JOB_SCHEDULES = {"catalogue-sync": "weekly, Monday 06:00 UTC", "insight-nightly": "nightly 03:00 UTC",
+                 "dataset-snapshot": "monthly, the 1st 04:00 UTC", "scope-item-import": "on demand"}
+STALE_AFTER_HOURS = {"catalogue-sync": 24 * 8, "insight-nightly": 48, "dataset-snapshot": 24 * 40, "scope-item-import": 6}
+
+
+def _stated(v: str) -> str:
+    if not v or not v.strip():
+        raise ValueError("must say something")
+    return v.strip()
+
+
+# ---------------- overview ----------------
+
+def _job_health(db) -> list[dict]:
+    rows = db.execute(
+        """
+        SELECT DISTINCT ON (job_name) job_name, run_id, started_at, finished_at, status, actor, channel, error,
+               extract(epoch FROM (coalesce(finished_at, now()) - started_at)) AS seconds
+          FROM govern.job_run ORDER BY job_name, started_at DESC
+        """
+    ).fetchall()
+    latest = {r["job_name"]: r for r in rows}
+    out = []
+    now = datetime.now(timezone.utc)
+    for name in register.JOBS:
+        r = latest.get(name)
+        if r is None:
+            out.append({"job_name": name, "schedule": JOB_SCHEDULES[name], "status": "NEVER_RUN", "last_run": None})
+            continue
+        age_h = (now - r["started_at"]).total_seconds() / 3600
+        stale = r["status"] == "RUNNING" and age_h > STALE_AFTER_HOURS[name] / 4
+        out.append({"job_name": name, "schedule": JOB_SCHEDULES[name],
+                    "status": "STALE_RUNNING" if stale else r["status"],
+                    "last_run": {k: r[k] for k in ("run_id", "started_at", "finished_at", "actor", "channel", "error", "seconds")},
+                    "overdue": name != "scope-item-import" and age_h > STALE_AFTER_HOURS[name]})
+    return out
+
+
+@router.get("/admin/overview")
+def overview(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    counts = db.execute("SELECT * FROM mapping.v_console_overview").fetchone()
+    jobs = _job_health(db)
+    attention = []
+    for j in jobs:
+        if j["status"] in ("FAILED", "STALE_RUNNING"):
+            attention.append({"kind": "job", "what": f"{j['job_name']} {j['status'].lower().replace('_', ' ')}",
+                              "to": "/admin/jobs"})
+        elif j.get("overdue"):
+            attention.append({"kind": "job", "what": f"{j['job_name']} has not run on its schedule", "to": "/admin/jobs"})
+    if counts["imports_staged"]:
+        attention.append({"kind": "import", "what": f"{counts['imports_staged']} import(s) staged and not committed",
+                          "to": "/admin/scope-items/import"})
+    if counts["db_access_requests_open"]:
+        attention.append({"kind": "access", "what": f"{counts['db_access_requests_open']} database access request(s) open",
+                          "to": "/admin/database/access"})
+    pending = (counts["platform_links_pending"] + counts["group_links_pending"] + counts["item_links_pending"]
+               + counts["classifications_pending"] + counts["offering_exceptions_pending"])
+    if pending:
+        attention.append({"kind": "review", "what": f"{pending} linkage row(s) awaiting a decision", "to": "/admin/capability"})
+    if counts["candidates_awaiting_review"]:
+        attention.append({"kind": "candidates", "what": f"{counts['candidates_awaiting_review']} candidate(s) awaiting review",
+                          "to": "/admin/candidates"})
+    return {"counts": counts, "jobs": jobs, "attention": attention,
+            "version": config.version(), "environment": config.env(),
+            "release": {"id": counts["current_release_id"], "label": counts["current_release_label"]},
+            "instance": config.cloudsql_instance()}
+
+
+# ---------------- health ----------------
+
+def _check(name: str, fn, db=None) -> dict:
+    """One check, in its own savepoint when it touches the database, so a
+    failing check reports itself and leaves the next one a live transaction."""
+    try:
+        if db is not None:
+            with db.transaction():
+                detail = fn()
+        else:
+            detail = fn()
+        return {"check": name, "ok": True, "detail": detail}
+    except Exception as exc:  # noqa: BLE001 — a failed check is the answer, not a fault
+        return {"check": name, "ok": False, "detail": f"{type(exc).__name__}: {str(exc)[:300]}"}
+
+
+@router.get("/admin/health")
+def health(request: Request, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    def database():
+        row = db.execute("SELECT current_user AS who, version() AS v, now() AS at").fetchone()
+        return {"role": row["who"], "server": row["v"].split(",")[0], "at": row["at"]}
+
+    def migrations():
+        applied = {r["filename"]: r["sha256"] for r in db.execute("SELECT filename, sha256 FROM public.schema_migrations").fetchall()}
+        on_disk = {}
+        for p in sorted(Path(config.migrations_dir()).glob("*.sql")):
+            on_disk[p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
+        missing = [f for f in on_disk if f not in applied]
+        drift = [f for f in on_disk if f in applied and applied[f] != on_disk[f]]
+        unknown = [f for f in applied if f not in on_disk]
+        if missing or drift:
+            raise RuntimeError(f"not applied: {missing}; drifted: {drift}")
+        return {"applied": len(applied), "on_disk": len(on_disk), "ledger_only": unknown}
+
+    def storage_dir():
+        probe = storage.save(b"probe", "health", "probe.txt")
+        data = storage.load(probe)
+        Path(probe.removeprefix("file://")).unlink(missing_ok=True)
+        return {"dir": os.environ.get("ESTIMATOR_STORAGE_DIR", "build/storage"), "writable": data == b"probe"}
+
+    def sources():
+        if config.sync_job():
+            return {"mode": "job", "job": config.sync_job(), "bucket": config.sources_bucket()}
+        d = Path(_sources_dir())
+        files = sorted(p.name for p in d.glob("Pillar_*_Comprehensive_Capability_Mapping_v*.xlsx"))
+        if len(files) != 4:
+            raise RuntimeError(f"expected four Pillar files in {d}, found {files}")
+        return {"mode": "in-process", "dir": str(d), "files": files}
+
+    def release():
+        row = db.execute("SELECT release_id, release_label FROM capref.capability_release WHERE is_current").fetchone()
+        if row is None:
+            raise RuntimeError("no current catalogue release")
+        return dict(row)
+
+    def version():
+        v = config.version()
+        if v == "unknown":
+            raise RuntimeError("VERSION file not found in the image")
+        return v
+
+    def connector():
+        return {"public_url": config.public_url(), "session_secret_set": bool(config.session_secret()),
+                "auth_mode": config.auth_mode(), "usable": config.auth_mode() in ("oauth", "stub")}
+
+    checks = [_check("database", database, db), _check("migrations", migrations, db), _check("storage", storage_dir),
+              _check("sources", sources), _check("release", release, db), _check("version", version),
+              _check("connector", connector)]
+    return {"ok": all(c["ok"] for c in checks), "checks": checks, "checked_at": datetime.now(timezone.utc)}
+
+
+@router.get("/admin/environment")
+def environment(user: User = Depends(require_roles(*ADMINS))):
+    """The non-secret facts. No secret value is ever returned — only whether it is set."""
+    instance = config.cloudsql_instance()
+    parts = instance.split(":") if instance else []
+    return {
+        "environment": config.env(), "version": config.version(), "auth_mode": config.auth_mode(),
+        "public_url": config.public_url(), "gcp_project": config.gcp_project() or (parts[0] if len(parts) == 3 else None),
+        "cloudsql_connection_name": instance,
+        "cloudsql_instance": parts[2] if len(parts) == 3 else None,
+        "cloudsql_region": parts[1] if len(parts) == 3 else None,
+        "storage_dir": os.environ.get("ESTIMATOR_STORAGE_DIR"),
+        "sources_dir": None if config.sync_job() else _sources_dir(),
+        "sources_bucket": config.sources_bucket(),
+        "jobs": {"catalogue-sync": config.sync_job(), "insight-nightly": config.insight_job(),
+                 "dataset-snapshot": config.snapshot_job()},
+        "secrets_set": {"session_secret": bool(config.session_secret()),
+                        "oauth_client": bool(config.oauth_client_id()),
+                        "download_secret": bool(os.environ.get("ESTIMATOR_DOWNLOAD_SECRET"))},
+        "owner_email": config.owner_email(),
+        "db_role": config.db_role(),
+    }
+
+
+# ---------------- jobs ----------------
+
+@router.get("/admin/jobs")
+def list_jobs(job_name: str | None = None, status: str | None = None,
+              limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
+              db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    params = {"j": job_name, "s": status, "limit": limit, "offset": offset}
+    where = "WHERE (%(j)s::text IS NULL OR job_name = %(j)s) AND (%(s)s::text IS NULL OR status = %(s)s)"
+    total = db.execute(f"SELECT count(*) AS n FROM govern.job_run {where}", params).fetchone()["n"]  # noqa: S608
+    rows = db.execute(
+        f"""SELECT run_id, job_name, started_at, finished_at, status, actor, channel, error,
+                   extract(epoch FROM (coalesce(finished_at, now()) - started_at)) AS seconds
+              FROM govern.job_run {where} ORDER BY started_at DESC LIMIT %(limit)s OFFSET %(offset)s""",  # noqa: S608
+        params).fetchall()
+    return {"total": total, "limit": limit, "offset": offset, "runs": rows, "health": _job_health(db)}
+
+
+@router.get("/admin/jobs/{run_id}")
+def get_job(run_id: int, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    row = db.execute("SELECT * FROM govern.job_run WHERE run_id = %s", (run_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "RUN_NOT_FOUND", "rule": "No such job run."})
+    return row
+
+
+class RunBody(BaseModel):
+    allow_nonprod: bool = False
+
+
+@router.post("/admin/jobs/{job_name}/run", status_code=202)
+def run_job(job_name: str, body: RunBody | None = None, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Run the nightly statistics or the dataset snapshot now — the way the
+    Reference Synchronisation screen runs the sync: a Cloud Run job in the
+    cloud, in process locally and in CI. The catalogue sync keeps its own
+    trigger (/api/sync/capability); a spreadsheet import is not a job to run."""
+    body = body or RunBody()
+    if job_name not in ("insight-nightly", "dataset-snapshot"):
+        raise HTTPException(status_code=404, detail={
+            "code": "NOT_RUNNABLE_HERE",
+            "rule": "Run the catalogue synchronisation from Reference Synchronisation; imports run when committed."})
+    cloud = config.insight_job() if job_name == "insight-nightly" else config.snapshot_job()
+    if cloud:
+        execution = execute_cloud_job(cloud)
+        record_audit(db, user.user_id, "RUN_JOB", "govern.job_run", execution, {"job": job_name, "mode": "job"})
+        return {"mode": "job", "job_name": job_name, "execution": execution}
+    from ..jobs import dataset_snapshot, insight_stats
+
+    with _sync_connection() as conn:
+        conn.commit()
+        with register.recorded(conn, job_name, user.user_id, channel.current()) as run:
+            if job_name == "insight-nightly":
+                run["summary"] = insight_stats.run_insight_stats(conn)
+            else:
+                if config.env() != "production" and not body.allow_nonprod:
+                    raise HTTPException(status_code=409, detail={
+                        "code": "PRODUCTION_ONLY",
+                        "rule": "Only Production forms the dataset (TRD-INT-014); pass allow_nonprod to run it here for testing."})
+                run["summary"] = dataset_snapshot.run_dataset_snapshot(conn, user.user_id, allow_nonprod=True)
+            run_id = run["run_id"]
+            summary = run["summary"]
+    record_audit(db, user.user_id, "RUN_JOB", "govern.job_run", run_id, {"job": job_name, "mode": "in-process"})
+    return {"mode": "in-process", "job_name": job_name, "run_id": run_id, "summary": summary}
+
+
+# ---------------- estimates (read-only) ----------------
+
+@router.get("/admin/estimates")
+def list_all_estimates(q: str | None = None, owner: str | None = None, status: str | None = None,
+                       include_archived: bool = True,
+                       limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
+                       db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Everyone's estimates, to read. An estimate is its owner's (PLAN.md
+    §19.7): nothing here changes, archives, deletes or reassigns one, and the
+    estimate endpoints refuse an Administrator's write."""
+    like = f"%{(q or '').strip().lower()}%" if (q or "").strip() else None
+    params = {"like": like, "owner": owner, "status": status, "archived": include_archived, "limit": limit, "offset": offset}
+    where = """
+         WHERE (%(like)s::text IS NULL OR lower(e.estimate_name) LIKE %(like)s OR lower(coalesce(e.client_name, '')) LIKE %(like)s
+                OR lower(e.owner_user_id) LIKE %(like)s)
+           AND (%(owner)s::text IS NULL OR e.owner_user_id = %(owner)s)
+           AND (%(status)s::text IS NULL OR e.status = %(status)s)
+           AND (%(archived)s OR e.status <> 'ARCHIVED')
+    """
+    total = db.execute(f"SELECT count(*) AS n FROM estimate.estimate e {where}", params).fetchone()["n"]  # noqa: S608
+    rows = db.execute(
+        f"""
+        SELECT e.estimate_id, e.estimate_name, e.client_name, e.owner_user_id, e.status, e.created_at, e.updated_at,
+               r.revision_id AS latest_revision_id, r.revision_no AS latest_revision_no, r.status AS latest_revision_status,
+               (SELECT count(*) FROM estimate.estimate_line l WHERE l.revision_id = r.revision_id) AS line_count,
+               (SELECT count(*) FROM estimate.estimate_revision x WHERE x.estimate_id = e.estimate_id) AS revisions,
+               (SELECT c.scope_hours FROM estimate.calculation_run cr JOIN estimate.calculation_result c ON c.run_id = cr.run_id
+                 WHERE cr.revision_id = r.revision_id ORDER BY cr.run_at DESC LIMIT 1) AS scope_hours,
+               (SELECT max(cr.run_at) FROM estimate.calculation_run cr WHERE cr.revision_id = r.revision_id) AS last_calculated_at,
+               (SELECT count(*) FROM estimate.export_job x JOIN estimate.estimate_revision xr ON xr.revision_id = x.revision_id
+                 WHERE xr.estimate_id = e.estimate_id) AS exports
+          FROM estimate.estimate e
+          JOIN LATERAL (SELECT * FROM estimate.estimate_revision x WHERE x.estimate_id = e.estimate_id ORDER BY x.revision_no DESC LIMIT 1) r ON true
+          {where}
+         ORDER BY e.updated_at DESC
+         LIMIT %(limit)s OFFSET %(offset)s
+        """,  # noqa: S608 — fixed fragment, bound values
+        params,
+    ).fetchall()
+    owners = db.execute("SELECT owner_user_id AS owner, count(*) AS n FROM estimate.estimate GROUP BY 1 ORDER BY 1").fetchall()
+    return {"total": total, "limit": limit, "offset": offset, "estimates": rows, "owners": owners, "read_only": True}
+
+
+# ---------------- files ----------------
+
+@router.get("/admin/files/exports")
+def list_exports(limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
+                 db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    total = db.execute("SELECT count(*) AS n FROM estimate.export_job").fetchone()["n"]
+    rows = db.execute(
+        """
+        SELECT x.export_id, x.revision_id, x.run_id, x.format, x.status, x.created_by, x.created_at,
+               r.revision_no, e.estimate_id, e.estimate_name, e.client_name, e.owner_user_id
+          FROM estimate.export_job x
+          JOIN estimate.estimate_revision r ON r.revision_id = x.revision_id
+          JOIN estimate.estimate e ON e.estimate_id = r.estimate_id
+         ORDER BY x.created_at DESC LIMIT %s OFFSET %s
+        """, (limit, offset)).fetchall()
+    return {"total": total, "limit": limit, "offset": offset, "exports": rows}
+
+
+@router.post("/admin/files/exports/{export_id}/link")
+def reissue_export_link(export_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    job = db.execute("SELECT export_id, status, storage_uri FROM estimate.export_job WHERE export_id = %s", (export_id,)).fetchone()
+    if job is None or job["status"] != "DONE" or not job["storage_uri"]:
+        raise HTTPException(status_code=404, detail={"code": "EXPORT_NOT_FOUND", "rule": "No such completed export."})
+    token = storage.sign_download(str(export_id))
+    record_audit(db, user.user_id, "REISSUE_EXPORT_LINK", "estimate.export_job", export_id)
+    return {"export_id": export_id, "download_url": f"/api/exports/{export_id}/file?token={token}", "expires_in_seconds": 600}
+
+
+@router.get("/admin/files/imports")
+def list_sdw_imports(limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
+                     db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    total = db.execute("SELECT count(*) AS n FROM estimate.import_job").fetchone()["n"]
+    rows = db.execute(
+        """
+        SELECT i.import_id, i.revision_id, i.file_name, i.file_checksum, i.sheet_name, i.status,
+               i.matched_count, i.unmatched_count, i.created_by, i.created_at,
+               r.revision_no, e.estimate_id, e.estimate_name, e.owner_user_id
+          FROM estimate.import_job i
+          LEFT JOIN estimate.estimate_revision r ON r.revision_id = i.revision_id
+          LEFT JOIN estimate.estimate e ON e.estimate_id = r.estimate_id
+         ORDER BY i.created_at DESC LIMIT %s OFFSET %s
+        """, (limit, offset)).fetchall()
+    return {"total": total, "limit": limit, "offset": offset, "imports": rows}
+
+
+# ---------------- database access ----------------
+
+DB_LEVELS = {"READ": "estimator_readonly", "READ_WRITE": "estimator_superuser"}
+
+
+@router.get("/admin/database/users")
+def database_users(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Who can log in to the database and what they are a member of, as the
+    database itself sees it (pg_roles carries no password). Cloud SQL IAM users
+    are login roles named after the address; the application's own roles are
+    listed too, so the picture is complete."""
+    rows = db.execute(
+        """
+        SELECT r.rolname AS role_name, r.rolcanlogin AS can_login,
+               coalesce(array_agg(m.rolname ORDER BY m.rolname) FILTER (WHERE m.rolname IS NOT NULL), '{}') AS member_of
+          FROM pg_roles r
+          LEFT JOIN pg_auth_members am ON am.member = r.oid
+          LEFT JOIN pg_roles m ON m.oid = am.roleid
+         WHERE r.rolname NOT LIKE 'pg\\_%%' AND r.rolname NOT IN ('cloudsqladmin', 'cloudsqlsuperuser', 'cloudsqlagent',
+               'cloudsqlimportexport', 'cloudsqlreplica', 'cloudsqliamuser', 'cloudsqliamserviceaccount')
+         GROUP BY r.rolname, r.rolcanlogin
+         ORDER BY r.rolcanlogin DESC, r.rolname
+        """
+    ).fetchall()
+    people = [r for r in rows if r["can_login"] and "@" in r["role_name"]]
+    for p in people:
+        p["access_level"] = ("READ_WRITE" if "estimator_superuser" in p["member_of"]
+                             else "READ" if "estimator_readonly" in p["member_of"] else None)
+    return {"people": people, "roles": [r for r in rows if not r["can_login"]],
+            "service_logins": [r for r in rows if r["can_login"] and "@" not in r["role_name"]],
+            "levels": DB_LEVELS}
+
+
+class AccessRequestBody(BaseModel):
+    email: str
+    access_level: str = Field(pattern="^(READ|READ_WRITE)$")
+    action: str = Field("GRANT", pattern="^(GRANT|REVOKE)$")
+    reason: Annotated[str, AfterValidator(_stated)]
+
+
+class AccessStatusBody(BaseModel):
+    status: str = Field(pattern="^(APPLIED|DECLINED)$")
+    note: str | None = None
+
+
+def _fulfilment(email: str, level: str, action: str) -> dict:
+    role = DB_LEVELS[level]
+    instance = config.cloudsql_instance()
+    parts = instance.split(":") if instance else []
+    project = config.gcp_project() or (parts[0] if len(parts) == 3 else "<project>")
+    inst = parts[2] if len(parts) == 3 else "estimator-<environment>"
+    region = parts[1] if len(parts) == 3 else "us-central1"
+    tf_key = email
+    terraform = (f'  "{tf_key}" = {{ level = "{level}" }}' if action == "GRANT"
+                 else f'  # remove the "{tf_key}" entry')
+    return {
+        "database_role": role,
+        "terraform": {
+            "file": f"infra/{config.env() if config.env() in ('development', 'staging', 'production') else 'development'}/main.tf",
+            "variable": "database_users",
+            "entry": terraform,
+            "apply": f"cd infra/{config.env() if config.env() in ('development', 'staging', 'production') else 'development'} && terraform apply",
+        },
+        "gcloud": [
+            (f"gcloud sql users create {email} --instance={inst} --type=cloud_iam_user --project={project}"
+             if action == "GRANT" else
+             f"gcloud sql users delete {email} --instance={inst} --project={project}"),
+            f"gcloud projects add-iam-policy-binding {project} --member=user:{email} --role=roles/cloudsql.client",
+            f"gcloud projects add-iam-policy-binding {project} --member=user:{email} --role=roles/cloudsql.instanceUser",
+            (f"gcloud run jobs execute estimator-db-gate --region={region} --project={project} "
+             f"--args=^~^psql~-v~ON_ERROR_STOP=1~-c~'GRANT {role} TO \"{email}\"'"
+             if action == "GRANT" else
+             f"gcloud run jobs execute estimator-db-gate --region={region} --project={project} "
+             f"--args=^~^psql~-v~ON_ERROR_STOP=1~-c~'REVOKE {role} FROM \"{email}\"'"),
+        ],
+        "local": [f'psql -h localhost -U postgres -d estimator -c \'{"GRANT" if action == "GRANT" else "REVOKE"} {role} {"TO" if action == "GRANT" else "FROM"} "{email}"\''],
+    }
+
+
+@router.get("/admin/database/access-requests")
+def list_access_requests(status: str | None = None, limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
+                         db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    params = {"s": status, "limit": limit, "offset": offset}
+    where = "WHERE (%(s)s::text IS NULL OR status = %(s)s)"
+    total = db.execute(f"SELECT count(*) AS n FROM auth.db_access_request {where}", params).fetchone()["n"]  # noqa: S608
+    rows = db.execute(f"SELECT * FROM auth.db_access_request {where} ORDER BY requested_at DESC LIMIT %(limit)s OFFSET %(offset)s", params).fetchall()  # noqa: S608
+    for r in rows:
+        r["fulfilment"] = _fulfilment(r["email"], r["access_level"], r["action"])
+    return {"total": total, "limit": limit, "offset": offset, "requests": rows}
+
+
+@router.post("/admin/database/access-requests", status_code=201)
+def create_access_request(body: AccessRequestBody, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    email = body.email.strip().lower()
+    if not email.endswith("@zennify.com"):
+        raise HTTPException(status_code=422, detail={
+            "code": "EMAIL_NOT_ZENNIFY", "rule": "Database access is for Zennify accounts; the address must end @zennify.com."})
+    row = db.execute(
+        """
+        INSERT INTO auth.db_access_request (email, access_level, action, reason, requested_by)
+        VALUES (%s, %s, %s, %s, %s) RETURNING *
+        """, (email, body.access_level, body.action, body.reason, user.user_id)).fetchone()
+    record_audit(db, user.user_id, "REQUEST_DB_ACCESS", "auth.db_access_request", row["request_id"],
+                 {"email": email, "level": body.access_level, "action": body.action})
+    row["fulfilment"] = _fulfilment(email, body.access_level, body.action)
+    return row
+
+
+@router.post("/admin/database/access-requests/{request_id}/status")
+def set_access_request_status(request_id: int, body: AccessStatusBody,
+                              db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    row = db.execute("SELECT * FROM auth.db_access_request WHERE request_id = %s", (request_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "REQUEST_NOT_FOUND", "rule": "No such access request."})
+    if row["status"] != "OPEN":
+        raise HTTPException(status_code=409, detail={"code": "REQUEST_CLOSED", "rule": f"This request is already {row['status'].lower()}."})
+    if body.status == "APPLIED":
+        # applied means the database agrees: the login exists and holds the role (or no longer does)
+        role = DB_LEVELS[row["access_level"]]
+        member = db.execute(
+            """SELECT 1 FROM pg_roles r JOIN pg_auth_members am ON am.member = r.oid JOIN pg_roles m ON m.oid = am.roleid
+                WHERE lower(r.rolname) = %s AND m.rolname = %s""", (row["email"], role)).fetchone()
+        if row["action"] == "GRANT" and member is None:
+            raise HTTPException(status_code=409, detail={
+                "code": "NOT_YET_APPLIED",
+                "rule": f"The database does not show {row['email']} as a member of {role}; apply the steps first, then mark it applied."})
+        if row["action"] == "REVOKE" and member is not None:
+            raise HTTPException(status_code=409, detail={
+                "code": "NOT_YET_APPLIED", "rule": f"{row['email']} still holds {role}; revoke it first."})
+    db.execute(
+        "UPDATE auth.db_access_request SET status = %s, applied_by = %s, applied_at = now(), note = %s WHERE request_id = %s",
+        (body.status, user.user_id, body.note, request_id))
+    record_audit(db, user.user_id, f"DB_ACCESS_REQUEST_{body.status}", "auth.db_access_request", request_id,
+                 {"email": row["email"], "note": body.note})
+    return {**row, "status": body.status, "applied_by": user.user_id}
+
+
+@router.get("/admin/database/console")
+def database_console(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Where to open the database and how to connect, built from this
+    deployment's facts. Private IP only (product owner, PLAN.md §19.7): Cloud
+    SQL Studio in the browser, or the Auth Proxy with IAM authentication."""
+    instance = config.cloudsql_instance()
+    parts = instance.split(":") if instance else []
+    project = config.gcp_project() or (parts[0] if len(parts) == 3 else None)
+    inst = parts[2] if len(parts) == 3 else None
+    region = parts[1] if len(parts) == 3 else None
+    links = []
+    if project and inst:
+        links = [
+            {"label": "Cloud SQL Studio", "kind": "studio",
+             "url": f"https://console.cloud.google.com/sql/instances/{inst}/studio?project={project}",
+             "note": "Query, browse and edit tables in the browser as your own Google account. Works on the private-IP instance."},
+            {"label": "Instance overview", "kind": "instance",
+             "url": f"https://console.cloud.google.com/sql/instances/{inst}/overview?project={project}"},
+            {"label": "Database logs (pgaudit)", "kind": "logs",
+             "url": f"https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloudsql_database%22%20resource.labels.database_id%3D%22{project}%3A{inst}%22?project={project}"},
+            {"label": "Cloud Shell", "kind": "shell", "url": "https://shell.cloud.google.com/?show=terminal",
+             "note": "Open a terminal, then paste the Auth Proxy commands below."},
+        ]
+    me = user.email
+    connections = []
+    if instance:
+        connections.append({
+            "label": "Cloud SQL Auth Proxy with IAM authentication (any machine with a route to the VPC; Cloud Shell needs the proxy too)",
+            "commands": [
+                "curl -o cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.16.0/cloud-sql-proxy.linux.amd64 && chmod +x cloud-sql-proxy",
+                f"./cloud-sql-proxy --auto-iam-authn --private-ip --port 5433 {instance} &",
+                f'psql "host=127.0.0.1 port=5433 dbname=estimator user={me} sslmode=disable"',
+            ],
+            "requires": "your address listed in the environment's database_users (Access → Database access), roles/cloudsql.client and roles/cloudsql.instanceUser",
+        })
+        connections.append({
+            "label": "In-VPC psql through the gate job (Administrator; runs as the postgres user, logged by pgaudit)",
+            "commands": [
+                f"gcloud run jobs execute estimator-db-gate --region={region} --project={project} --args=^~^psql~-v~ON_ERROR_STOP=1~-c~'SELECT count(*) FROM gsim.scope_item'",
+                f'gcloud logging read \'resource.type="cloud_run_job" AND resource.labels.job_name="estimator-db-gate"\' --project={project} --limit=30 --freshness=10m --format="value(textPayload)"',
+            ],
+            "requires": "roles/run.developer on the project",
+        })
+    else:
+        connections.append({
+            "label": "Local development database (Docker Compose)",
+            "commands": ["docker compose up -d db", "psql -h localhost -U postgres -d estimator"],
+            "requires": "nothing: the local database is postgres/pg on localhost:5432",
+        })
+    # information_schema shows only the caller's own grants; has_table_privilege
+    # answers for any role, so the picture covers the roles the application is
+    # not a member of (the sync job's, the two person-facing ones)
+    grants = db.execute(
+        """
+        SELECT r AS grantee, t.table_schema,
+               string_agg(DISTINCT p, ', ' ORDER BY p) AS privileges,
+               count(DISTINCT t.table_name) AS tables
+          FROM information_schema.tables t
+         CROSS JOIN unnest(ARRAY['estimator_app','estimator_sync','estimator_readonly','estimator_superuser']) AS r
+         CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) AS p
+         WHERE t.table_schema IN ('gsim','capref','offref','mapping','estimate','govern','auth','audit','dq','insight')
+           AND t.table_type = 'BASE TABLE'
+           AND has_table_privilege(r, quote_ident(t.table_schema) || '.' || quote_ident(t.table_name), p)
+         GROUP BY r, t.table_schema ORDER BY r, t.table_schema
+        """
+    ).fetchall()
+    return {"environment": config.env(), "project": project, "instance": inst, "region": region,
+            "connection_name": instance, "private_ip_only": True, "links": links, "connections": connections,
+            "roles": {"estimator_readonly": "READ level for a person: SELECT on every schema",
+                      "estimator_superuser": "READ_WRITE level for a person: SELECT everywhere; INSERT/UPDATE/DELETE on gsim, mapping, estimate, govern and auth; never the audit ledger, insight events, deletion records or the catalogue projections",
+                      "estimator_app": "the application", "estimator_sync": "the synchronisation and insight jobs"},
+            "grants": grants}
+
+
+# ---------------- connector ----------------
+
+@router.get("/admin/connector")
+def connector(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    base = config.public_url() or ""
+    tools = [{"name": t.name, "method": t.method, "path": t.path, "writes": t.writes, "destructive": t.destructive,
+              "description": t.description} for t in mcp_tools.CATALOGUE]
+    usage = db.execute(
+        """
+        SELECT count(*) AS calls_30d, count(DISTINCT actor) AS people_30d, max(occurred_at) AS last_call
+          FROM audit.audit_event
+         WHERE detail->>'channel' = 'connector' AND occurred_at > now() - interval '30 days'
+        """
+    ).fetchone()
+    return {"endpoint": f"{base}/mcp", "auth_mode": config.auth_mode(), "usable": config.auth_mode() in ("oauth", "stub"),
+            "metadata": {"resource": f"{base}/.well-known/oauth-protected-resource",
+                         "authorization_server": f"{base}/.well-known/oauth-authorization-server"},
+            "tools": tools, "counts": {"read": sum(1 for t in tools if not t["writes"]),
+                                       "write": sum(1 for t in tools if t["writes"] and not t["destructive"]),
+                                       "destructive": sum(1 for t in tools if t["destructive"])},
+            "usage": usage, "documentation": "docs/MCP_CONNECTOR.md"}

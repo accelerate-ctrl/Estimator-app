@@ -3298,6 +3298,113 @@ the field, this already answers it. MCP suite: 29 passed.
 
 ---
 
+## The console release: the line editor, the export, the import and the administration layer (2026-09-15, v1.17.0)
+
+The QA pass the product owner asked for found two defects in the estimate
+workspace and three gaps behind them; the plan that followed (PLAN.md §19) was
+approved with four decisions, and this release carries all of it. The order of
+authority did not move: `schema.sql` is untouched, migration `0011` adds tables
+and one view, and every rule in CLAUDE.md still holds.
+
+### The two defects (PLAN.md §19.1, D1 and D2)
+
+**D1 — Proceed after lines were created failed.** The workspace sent an empty
+settings body when nothing had changed, and the settings model required every
+field, so the API answered a list-shaped 422 the interface could not render.
+`SettingsUpdate` is now all-optional with a partial UPDATE, the validation
+handler answers `{code: "VALIDATION", rule, fields}`, and the workspace saves
+lines and settings in one pass, waits for the reload, and only then discards
+the working state. AC-031 holds the reproduction.
+
+**D2 — an adjusted line never showed its adjustment.** The "Use library hours"
+control did nothing the line could not do itself and is gone. A line is now
+edited in place — tier, quantity, hours override with its reason, assumptions —
+staged with Apply, saved with "Save this line" or with the whole estimate, and
+the scope bar shows library hours against working hours with the arithmetic
+beside each line. AC-028 and AC-032 check the display against the figures.
+
+**Estimates belong to their owner.** Every write to an estimate — lines,
+settings, archive, delete — is the owner's alone; an Administrator reads. This
+is the decision recorded in §19.7 and it is enforced in `_estimate_for(write=True)`.
+
+### The Excel export (§19.4)
+
+The workbook carries the full Scope Item description, no Story column, one
+primary offering per line, sized and wrapped columns, a frozen header, an
+autofilter, a totals row that is both a formula and the calculated figure, and
+Summary and Phases sheets. The test compares the description cell with the API.
+
+### Migration 0011 and the roles (§19.2, S19–S25)
+
+`govern.scope_item_import` and `_row` hold a staged spreadsheet; the candidate
+table gains `import_id` and `import_row_no`; `govern.job_run` is the register
+every job writes to; `auth.db_access_request` records who asked for a database
+login; `mapping.v_console_overview` is the overview in one SELECT. Grants are
+guarded on role existence because migrations run before `roles.sql` on a fresh
+database. `estimator_superuser` is the READ_WRITE level for a person: every
+schema readable, gsim/mapping/estimate/govern/auth writable, and never the audit
+ledger, the insight events, a deletion record or the catalogue projections.
+`verify_grants.sql` G10–G14 prove each of those.
+
+### The import (§19.3)
+
+A spreadsheet's columns are matched to the thirteen fields by name through a
+synonym table; an ambiguous header stays unmapped for the person to place. Every
+row is checked the way the form checks one — required fields, known Platform
+and Role, monotonic hours, a binding inside the legal set, duplicates against
+the master, the candidates and the file itself — and a blank cell stays blank.
+Commit makes SUBMITTED candidates, one audit row each, and a job run; nothing
+reaches the master without a person under Candidates. This is the decision the
+product owner made: autopopulate, then wait for review. The connector has the
+same pipeline as `import_scope_items` (JSON rows, source CONNECTOR).
+
+### The console (§19.5) and the channel
+
+Seventeen screens under `/admin` in six sections, one shell with a status
+strip, one component set (`frontend/src/console/components.tsx`). New this
+release: Overview, Import from spreadsheet, All estimates (read-only), Files,
+Database access, Database console, Jobs, Health, Connector. Rebuilt: Candidates
+(paged, searchable, bulk approve and publish), Capability Mapping Review (bulk
+decisions), Offering Mapping Review (an offering picker instead of a typed
+identifier), Audit (channel filter). Every audit row now carries the channel it
+came through — browser, connector or job — via a request header the connector
+dispatcher sets and a contextvar `record_audit` reads.
+
+The database access screen records a request; it can be marked applied only
+when `pg_auth_members` agrees, which is what AC-035 checks. The console screen
+links Cloud SQL Studio and shows the Auth Proxy commands — the product owner's
+choice over a public address — and the grants as the database reports them.
+
+### Eleven connector tools
+
+`propose_scope_item`, `import_scope_items`, `list_candidates`,
+`review_candidate`, `publish_candidate`, `get_scope_item_admin`,
+`set_scope_item_mapping`, `set_scope_item_classification`,
+`set_scope_item_lifecycle`, `console_overview`, `data_quality_view` — 49 in
+all, each an ordinary request through the application as the person who
+authorised it. The catalogue walk test exercises every one.
+
+### What changed in the tests
+
+- Link lists are paged (default 500, at most 1,000); the acceptance fixture
+  asks for 1,000 explicitly, as the review screens do.
+- AC-034's Groups tile assertion is by shape: after the v7.2 synchronisation
+  every Group awaits re-confirmation for the new release, and the AC-033 import
+  publishes a new Group, so 0 / 73 is the true state at that point in the run.
+- The settings audit test compares the detail without the `channel` key.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database (14 grant probes, 0011 applied) | PASSED |
+| Contract suite | 335 passed |
+| Acceptance suite (AC-001..035, 38 tests) | 38 passed |
+| Frontend build, type-checked | built |
+| `make openapi-check` | 104 paths, matches the application |
+| Screens, screenshot pass at 1440 and 390 px | reviewed; phone top bar corrected |
+| Source workbooks, checksums, seed logic, `schema.sql` | untouched |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

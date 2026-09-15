@@ -247,11 +247,14 @@ def main() -> int:
     from psycopg.rows import dict_row
 
     from .. import config
+    from . import _register as register
 
     with psycopg.connect(config.conninfo(), row_factory=dict_row) as conn:
         conn.execute("SET ROLE estimator_sync")
-        result = run_insight_stats(conn)
         conn.commit()
+        with register.recorded(conn, "insight-nightly", "job:insight-nightly") as run:
+            result = run_insight_stats(conn)
+            run["summary"] = result
     print(json.dumps(result, default=str, indent=1))
     return 0
 

@@ -10,12 +10,13 @@ from pathlib import Path
 import logging
 import psycopg
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
-from . import brand
+from . import brand, channel, config
 from .db import create_pool
 from .errors import translate_db_error
 from .modules import (
@@ -25,6 +26,7 @@ from .modules import (
     calculation,
     candidates,
     capabilities,
+    console,
     data_quality,
     estimates,
     exports,
@@ -36,6 +38,7 @@ from .modules import (
     pattern_changes,
     reference,
     scope_item_admin,
+    scope_item_import,
     scope_items,
     sync,
 )
@@ -53,20 +56,48 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(
         title="Zennify Estimator API",
-        version="1.0",
+        version=config.version(),
         lifespan=lifespan,
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
+    # Which way did this request come in? The connector's dispatcher says so
+    # with a header its in-process requests carry (app/channel.py); everything
+    # else is the browser. Read here, once, into a request-scoped variable that
+    # record_audit writes into every row.
+    @app.middleware("http")
+    async def channel_middleware(request: Request, call_next):
+        token = channel.set_channel(request.headers.get(channel.HEADER, "browser"))
+        try:
+            return await call_next(request)
+        finally:
+            channel.reset(token)
+
+    # Liveness for the platform and the console (PLAN.md §19.3): no session, no
+    # data — the database answers or it does not. Registered before the SPA
+    # catch-all, which would otherwise answer it with the welcome page.
+    @app.get("/healthz", include_in_schema=False)
+    async def healthz(request: Request):
+        try:
+            with request.app.state.pool.connection() as conn:
+                conn.execute("SELECT 1").fetchone()
+        except Exception as exc:  # noqa: BLE001 — the whole point is to report it
+            logging.getLogger("estimator.health").warning("healthz: database not reachable: %s", exc)
+            return JSONResponse(status_code=503, content={"status": "unavailable", "version": config.version(),
+                                                          "env": config.env(), "database": "unreachable"})
+        return {"status": "ok", "version": config.version(), "env": config.env(), "database": "ok"}
+
     # Sign-in is not under /api: it is a browser round trip, not an interface
     # call, and the welcome page links straight to it. Registered before the SPA
     # routes below so /auth/* is never swallowed by the catch-all.
     app.include_router(auth.router)
 
+    # scope_item_import before scope_item_admin: /admin/scope-items/imports would
+    # otherwise be read by /admin/scope-items/{si_id} as an identifier
     for module in (me, reference, scope_items, capabilities, offerings, data_quality,
                    estimates, calculation, imports, exports, candidates,
                    mapping_review, offering_review, sync, audit_log, admin, pattern_changes,
-                   scope_item_admin):
+                   scope_item_import, scope_item_admin, console):
         app.include_router(module.router, prefix="/api")
 
     # The connector. Not under /api: the OAuth discovery documents have fixed
@@ -90,6 +121,18 @@ def create_app() -> FastAPI:
             return FileResponse(brand.MARK_PATH, media_type="image/png",
                                 headers={"Cache-Control": "public, max-age=86400"})
         return JSONResponse(status_code=404, content={"detail": {"code": "NOT_FOUND", "rule": "No icon."}})
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error_handler(request: Request, exc: RequestValidationError):
+        # FastAPI's own shape is a list of {loc, msg, type}; every screen reads
+        # {code, rule} and showed "Request failed (422)" for it. Same status,
+        # the fields named in the rule, the list kept beside it.
+        fields = []
+        for err in exc.errors():
+            loc = [str(x) for x in err.get("loc", []) if x not in ("body", "query", "path")]
+            fields.append({"field": ".".join(loc) or "body", "message": err.get("msg", "invalid")})
+        rule = "; ".join(f"{f['field']}: {f['message']}" for f in fields) or "The request was not valid."
+        return JSONResponse(status_code=422, content={"detail": {"code": "VALIDATION", "rule": rule, "fields": fields}})
 
     @app.exception_handler(psycopg.Error)
     async def db_error_handler(request: Request, exc: psycopg.Error):

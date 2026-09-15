@@ -12,11 +12,12 @@ bridge proposals.
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..db import current_release_id, get_db
 from ..events import record_audit
+from .scope_items import _like_escape
 from ..identity import GOVERNED, User, require_roles
 
 router = APIRouter(tags=["candidates"])
@@ -250,13 +251,35 @@ def _record_bindings(db, candidate_id, body: CandidateBody) -> int:
 
 
 @router.get("/candidates")
-def list_candidates(status: str | None = None,
+def list_candidates(status: str | None = None, q: str | None = None, created_by: str | None = None,
+                    import_id: UUID | None = None,
+                    limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
                     db=Depends(get_db), user: User = Depends(require_roles(*STEWARDS))):
+    """The queue, paged server-side (PLAN.md §19.3, one list contract):
+    `total` is the count the filters match, `candidates` the page, and
+    `counts` says how many sit in each status so the tabs can be labelled
+    without a request each."""
+    escaped = _like_escape((q or "").strip().lower())
+    like = f"%{escaped}%" if escaped else None
+    where = """
+        WHERE (%(s)s::text IS NULL OR c.status = %(s)s)
+          AND (%(by)s::text IS NULL OR c.created_by = %(by)s)
+          AND (%(imp)s::uuid IS NULL OR c.import_id = %(imp)s)
+          AND (%(like)s::text IS NULL
+               OR lower(c.template_name) LIKE %(like)s
+               OR lower(c.platform_name) LIKE %(like)s
+               OR lower(c.group_name) LIKE %(like)s
+               OR lower(c.description) LIKE %(like)s)
+    """
+    params = {"s": status, "by": created_by, "imp": import_id, "like": like, "limit": limit, "offset": offset}
+    total = db.execute(f"SELECT count(*) AS n FROM govern.scope_item_candidate c {where}", params).fetchone()["n"]  # noqa: S608
     rows = db.execute(
-        "SELECT * FROM govern.scope_item_candidate WHERE (%(s)s::text IS NULL OR status = %(s)s) ORDER BY created_at",
-        {"s": status},
+        f"SELECT c.* FROM govern.scope_item_candidate c {where} ORDER BY c.created_at, c.candidate_id LIMIT %(limit)s OFFSET %(offset)s",  # noqa: S608 — fixed fragment, bound values
+        params,
     ).fetchall()
-    return {"candidates": rows}
+    counts = {r["status"]: r["n"] for r in db.execute(
+        "SELECT status, count(*) AS n FROM govern.scope_item_candidate GROUP BY status").fetchall()}
+    return {"total": total, "limit": limit, "offset": offset, "candidates": rows, "counts": counts}
 
 
 @router.get("/candidates/{candidate_id}")
@@ -390,3 +413,45 @@ def publish_candidate(candidate_id: UUID, db=Depends(get_db), user: User = Depen
         (candidate_id,),
     ).fetchone()
     return {"candidate_id": candidate_id, "si_id": row["si_id"], "status": "PUBLISHED", **outcome}
+
+
+# ---------------- bulk actions (PLAN.md §19.3) ----------------
+
+class BulkReviewBody(BaseModel):
+    candidate_ids: list[UUID] = Field(min_length=1, max_length=200)
+    decision: str = Field(pattern="^(APPROVE|REJECT|RETURN)$")
+    comment: str | None = None
+
+
+class BulkPublishBody(BaseModel):
+    candidate_ids: list[UUID] = Field(min_length=1, max_length=200)
+
+
+@router.post("/candidates/bulk-review")
+def bulk_review(body: BulkReviewBody, db=Depends(get_db), user: User = Depends(require_roles(*STEWARDS))):
+    """One decision over many candidates: each goes through review_candidate,
+    so each is audited on its own; one refusal rolls the whole request back."""
+    out = []
+    for cid in body.candidate_ids:
+        out.append(review_candidate(cid, ReviewBody(decision=body.decision, comment=body.comment), db, user))
+    return {"decided": len(out), "decision": body.decision, "candidates": out}
+
+
+@router.post("/candidates/bulk-publish")
+def bulk_publish(body: BulkPublishBody, db=Depends(get_db), user: User = Depends(require_roles(*STEWARDS))):
+    """Publish many approved candidates in one transaction, each through
+    govern.publish_candidate(). Any that is not APPROVED is named and nothing is
+    published — a person approves first, then publishes."""
+    rows = db.execute(
+        "SELECT candidate_id, status, template_name FROM govern.scope_item_candidate WHERE candidate_id = ANY(%s)",
+        (body.candidate_ids,)).fetchall()
+    known = {r["candidate_id"]: r for r in rows}
+    missing = [str(c) for c in body.candidate_ids if c not in known]
+    if missing:
+        raise HTTPException(status_code=404, detail={"code": "CANDIDATE_NOT_FOUND", "rule": f"No such candidate: {', '.join(missing)}."})
+    unready = [f"{r['template_name']} ({r['status']})" for r in rows if r["status"] not in ("APPROVED", "PUBLISHED")]
+    if unready:
+        raise HTTPException(status_code=409, detail={
+            "code": "CANDIDATE_NOT_APPROVED", "rule": "Only APPROVED candidates publish; approve these first: " + "; ".join(unready)})
+    out = [publish_candidate(cid, db, user) for cid in body.candidate_ids]
+    return {"published": len(out), "results": out}

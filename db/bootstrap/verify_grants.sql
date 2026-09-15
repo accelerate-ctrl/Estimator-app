@@ -77,3 +77,36 @@ INSERT INTO audit.audit_event (actor, action, entity, entity_id)
 VALUES ('grant-check', 'GRANT_SMOKE', 'bootstrap', 'verify_grants_sync');
 SELECT 'PASS(G7) sync role write paths work (capref update, stale marking, audit insert)' AS probe;
 ROLLBACK;
+
+
+-- ---------- super database user role (PLAN.md §19.5) ----------
+BEGIN;
+SET LOCAL ROLE estimator_superuser;
+
+-- negative probes: the three things a person with READ_WRITE may never do
+DO $$ BEGIN
+  BEGIN
+    UPDATE audit.audit_event SET action = action;
+    RAISE EXCEPTION 'FAIL: superuser role rewrote the audit ledger';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G10) superuser role cannot rewrite audit events'; END;
+  BEGIN
+    DELETE FROM insight.estimate_event;
+    RAISE EXCEPTION 'FAIL: superuser role deleted insight events';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G11) superuser role cannot delete insight events'; END;
+  BEGIN
+    UPDATE capref.l2_subcapability SET sub_cap_name = sub_cap_name;
+    RAISE EXCEPTION 'FAIL: superuser role wrote to capref';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G12) superuser role cannot write the catalogue projection'; END;
+  BEGIN
+    DELETE FROM govern.scope_item_deletion;
+    RAISE EXCEPTION 'FAIL: superuser role unwrote a deletion record';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G13) superuser role cannot delete a deletion record'; END;
+END $$;
+
+-- positive probes: the operational writes the role exists for (rolled back)
+UPDATE mapping.platform_l3_link SET rationale = rationale;
+UPDATE gsim.scope_item SET updated_at = updated_at WHERE si_id = 'SI-DC-037';
+INSERT INTO auth.app_user (user_id, email) VALUES ('grant-check-su@zennify.com', 'grant-check-su@zennify.com');
+SELECT count(*) AS superuser_can_read_estimates FROM estimate.estimate;
+SELECT 'PASS(G14) superuser role write paths work (mapping update, gsim update, auth insert)' AS probe;
+ROLLBACK;

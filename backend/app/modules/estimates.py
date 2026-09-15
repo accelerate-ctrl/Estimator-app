@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from ..db import current_release_id, get_db
 from ..events import record_audit, record_event
 from ..identity import User, current_user
-from ..snapshot import input_hash, input_snapshot, line_rows
+from ..snapshot import SETTINGS_FIELDS, input_hash, input_snapshot, line_rows
 
 router = APIRouter(tags=["estimates"])
 
@@ -42,11 +42,15 @@ class EstimateCreate(BaseModel):
 
 
 class SettingsUpdate(BaseModel):
-    overall_complexity: str = Field(pattern="^(Low|Medium|High)$")
-    overall_size: str = Field(pattern="^(Small|Medium|Large)$")
-    risk_level: str = Field(pattern="^(Low|Medium|High)$")
-    new_logo: bool
-    delivery_location: str = Field(pattern="^(Onshore|Nearshore|Offshore)$")
+    """The five deal settings. Every field is optional and only what is sent
+    is written: the workspace's Project settings modal used to post whatever it
+    held, and on a never-saved estimate it held nothing — five missing fields,
+    a 422, and Proceed went nowhere (PLAN.md §19.1, D1)."""
+    overall_complexity: str | None = Field(None, pattern="^(Low|Medium|High)$")
+    overall_size: str | None = Field(None, pattern="^(Small|Medium|Large)$")
+    risk_level: str | None = Field(None, pattern="^(Low|Medium|High)$")
+    new_logo: bool | None = None
+    delivery_location: str | None = Field(None, pattern="^(Onshore|Nearshore|Offshore)$")
 
 
 class GsimLineCreate(BaseModel):
@@ -96,8 +100,13 @@ def _estimate_for(db, user: User, estimate_id, write: bool = False):
     if est["owner_user_id"] != user.user_id and "ADMIN" not in user.roles:
         raise HTTPException(status_code=403, detail={
             "code": "FORBIDDEN", "rule": "An estimate is visible to the person who built it, and to an Administrator."})
-    if write and est["owner_user_id"] != user.user_id and "ADMIN" not in user.roles:
-        raise HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Only the owner may change this estimate."})
+    # AN ESTIMATE IS ITS OWNER'S. An Administrator may read it — the console
+    # lists everyone's — and may not change it: no line, setting, name, archive
+    # or deletion from anyone but the person who built it (product owner,
+    # PLAN.md §19.7). The role that opens the admin layer opens nothing here.
+    if write and est["owner_user_id"] != user.user_id:
+        raise HTTPException(status_code=403, detail={
+            "code": "FORBIDDEN", "rule": "Only the person who built an estimate may change it."})
     if write and est["status"] == "ARCHIVED":
         raise HTTPException(status_code=409, detail={"code": "ESTIMATE_ARCHIVED", "rule": "An archived estimate is read-only."})
     return est
@@ -169,15 +178,29 @@ def _revision_payload(db, rev):
         """,
         (rev["revision_id"],),
     ).fetchall()
+    # the frozen attribution for every line in two queries, not two per line:
+    # a forty-line revision used to cost eighty round trips on every open
+    ids = [line["line_id"] for line in lines]
+    caps: dict = {}
+    offs: dict = {}
+    if ids:
+        for a in db.execute(
+            """SELECT line_id, release_id, l1_key, l1_name, sub_cap_id, sub_cap_name, l3_id
+                 FROM estimate.estimate_line_capability_attribution
+                WHERE line_id = ANY(%s) ORDER BY sub_cap_id, l3_id""",
+            (ids,),
+        ).fetchall():
+            caps.setdefault(a.pop("line_id"), []).append(a)
+        for a in db.execute(
+            """SELECT line_id, release_id, offering_id, offering_name, is_primary, mapping_basis
+                 FROM estimate.estimate_line_offering_attribution
+                WHERE line_id = ANY(%s) ORDER BY is_primary DESC, offering_id""",
+            (ids,),
+        ).fetchall():
+            offs.setdefault(a.pop("line_id"), []).append(a)
     for line in lines:
-        line["capability_attribution"] = db.execute(
-            "SELECT release_id, l1_key, l1_name, sub_cap_id, sub_cap_name, l3_id FROM estimate.estimate_line_capability_attribution WHERE line_id = %s ORDER BY sub_cap_id, l3_id",
-            (line["line_id"],),
-        ).fetchall()
-        line["offering_attribution"] = db.execute(
-            "SELECT release_id, offering_id, offering_name, is_primary, mapping_basis FROM estimate.estimate_line_offering_attribution WHERE line_id = %s ORDER BY is_primary DESC, offering_id",
-            (line["line_id"],),
-        ).fetchall()
+        line["capability_attribution"] = caps.get(line["line_id"], [])
+        line["offering_attribution"] = offs.get(line["line_id"], [])
     # Which run to show, and whether it still describes these lines — asked the
     # way the export asks it (by input hash, not by timestamp), so a screen and
     # a workbook can never disagree about whether a total is current.
@@ -342,8 +365,9 @@ def rename_estimate(estimate_id: UUID, body: EstimateHeader,
 @router.post("/estimates/{estimate_id}/archive")
 def archive_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
     est = _estimate_for(db, user, estimate_id)
-    if est["owner_user_id"] != user.user_id and "ADMIN" not in user.roles:
-        raise HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Only the owner may change this estimate."})
+    if est["owner_user_id"] != user.user_id:
+        raise HTTPException(status_code=403, detail={
+            "code": "FORBIDDEN", "rule": "Only the person who built an estimate may archive it."})
     if est["status"] == "ARCHIVED":  # idempotent: archiving twice is one archive
         return {"estimate_id": estimate_id, "status": "ARCHIVED"}
     db.execute(
@@ -398,7 +422,7 @@ def delete_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
     ).fetchone()
     if est is None:
         raise HTTPException(status_code=404, detail={"code": "ESTIMATE_NOT_FOUND", "rule": "No such estimate."})
-    if est["owner_user_id"] != user.user_id and "ADMIN" not in user.roles:
+    if est["owner_user_id"] != user.user_id:
         raise HTTPException(status_code=403, detail={
             "code": "FORBIDDEN", "rule": "Only the person who built an estimate may delete it."})
 
@@ -522,18 +546,16 @@ def get_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(cur
 def update_settings(revision_id: UUID, body: SettingsUpdate,
                     db=Depends(get_db), user: User = Depends(current_user)):
     rev, _ = _revision_for(db, user, revision_id, write=True)
-    before = {k: rev[k] for k in ("overall_complexity", "overall_size", "risk_level", "new_logo", "delivery_location")}
-    after = body.model_dump()
-    db.execute(
-        """
-        UPDATE estimate.estimate_revision
-           SET overall_complexity = %(overall_complexity)s, overall_size = %(overall_size)s,
-               risk_level = %(risk_level)s, new_logo = %(new_logo)s, delivery_location = %(delivery_location)s
-         WHERE revision_id = %(rev)s
-        """,
-        {**after, "rev": revision_id},
-    )
-    changed = {k: v for k, v in after.items() if before[k] != v}
+    before = {k: rev[k] for k in SETTINGS_FIELDS}
+    sent = body.model_dump(exclude_none=True)
+    after = {**before, **sent}
+    changed = {k: v for k, v in sent.items() if before[k] != v}
+    if changed:
+        sets = ", ".join(f"{col} = %({col})s" for col in changed)  # fixed column names from SETTINGS_FIELDS
+        db.execute(
+            f"UPDATE estimate.estimate_revision SET {sets} WHERE revision_id = %(rev)s",  # noqa: S608
+            {**changed, "rev": revision_id},
+        )
     if changed:
         record_event(db, user.user_id, "SETTINGS_CHANGED", rev["estimate_id"], revision_id,
                      before={k: before[k] for k in changed}, after=changed)

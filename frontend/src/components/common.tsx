@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../api";
 
 export function Badge({ status }: { status: string | null | undefined }) {
@@ -35,24 +35,35 @@ export function Notice({ text, onDismiss }: { text: string | null; onDismiss?: (
   );
 }
 
-/** Small data loader hook: fetch on mount and whenever deps change. */
-export function useLoad<T>(fn: () => Promise<T>, deps: any[]): [T | null, () => void, ApiError | null] {
+/** Small data loader hook: fetch on mount and whenever deps change.
+ *
+ * `reload()` returns a promise that settles when THAT fetch has landed, so a
+ * caller that must not clear its own state until the server's copy is on
+ * screen can wait for it (the workspace's Save does exactly that). A newer
+ * fetch always wins over an older one still in flight; a failed fetch keeps the
+ * last good data and reports the error beside it. */
+export function useLoad<T>(fn: () => Promise<T>, deps: any[]): [T | null, () => Promise<void>, ApiError | null] {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
-  const [tick, setTick] = useState(0);
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+  const seq = useRef(0);
+  const live = useRef(true);
+  useEffect(() => () => { live.current = false; }, []);
+  const run = useCallback(async () => {
+    const mine = ++seq.current;
+    try {
+      const d = await fnRef.current();
+      if (live.current && mine === seq.current) { setData(d); setError(null); }
+    } catch (e) {
+      if (live.current && mine === seq.current) setError(e as ApiError);
+    }
+  }, []);
   useEffect(() => {
-    let live = true;
-    setError(null);
-    fn().then(
-      (d) => live && setData(d),
-      (e) => live && setError(e),
-    );
-    return () => {
-      live = false;
-    };
+    run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, tick]);
-  return [data, () => setTick((t) => t + 1), error];
+  }, deps);
+  return [data, run, error];
 }
 
 /** The complexity tiers, named the one way the whole interface names them.

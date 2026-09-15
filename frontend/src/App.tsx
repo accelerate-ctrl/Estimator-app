@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, api, devUser, setDevUser } from "./api";
+import AdminShell from "./console/AdminShell";
 import Admin from "./screens/Admin";
-import AdminHome from "./screens/AdminHome";
 import Audit from "./screens/Audit";
 import CapabilityReview from "./screens/CapabilityReview";
 import DataQuality from "./screens/DataQuality";
-import GsimAdmin from "./screens/GsimAdmin";
 import Home from "./screens/MyEstimates";
 import OfferingReview from "./screens/OfferingReview";
 import PatternChanges from "./screens/PatternChanges";
@@ -15,6 +14,16 @@ import ScopeCatalogue from "./screens/ScopeCatalogue";
 import ScopeItemMaintenance from "./screens/ScopeItemMaintenance";
 import Sync from "./screens/Sync";
 import Workspace from "./screens/Workspace";
+import Candidates from "./screens/console/Candidates";
+import Connector from "./screens/console/Connector";
+import DatabaseAccess from "./screens/console/DatabaseAccess";
+import DatabaseConsole from "./screens/console/DatabaseConsole";
+import Estimates from "./screens/console/Estimates";
+import Files from "./screens/console/Files";
+import Health from "./screens/console/Health";
+import ImportScopeItems from "./screens/console/ImportScopeItems";
+import Jobs from "./screens/console/Jobs";
+import Overview from "./screens/console/Overview";
 
 export type Me = { user_id: string; email: string; display_name: string | null; roles: string[]; is_owner?: boolean };
 
@@ -28,61 +37,68 @@ export type Me = { user_id: string; email: string; display_name: string | null; 
  * This list is the single source of truth: the Admin Console link in the bar,
  * the cards on /admin and the route guards all read it, so a screen can never
  * be reachable without being listed here. */
-export const ADMIN_AREAS: Array<{ to: string; label: string; blurb: string; roles: string[] }> = [
-  {
-    to: "/admin/gsim",
-    label: "Scope Item Administration",
-    blurb: "Add a Scope Item to the shared library, and review and publish the candidates others proposed.",
-    roles: ["ADMIN"],
-  },
-  {
-    to: "/admin/scope-items",
-    label: "Scope Item Maintenance",
+export const SECTIONS = ["Scope library", "Linkage", "Data", "Estimates", "Access", "System"] as const;
+export type Section = (typeof SECTIONS)[number];
+export type Area = { to: string; label: string; blurb: string; roles: string[]; section: Section; icon: string };
+
+export const ADMIN_AREAS: Area[] = [
+  // ---- Scope library ----
+  { to: "/admin/candidates", section: "Scope library", icon: "◇", label: "Candidates",
+    blurb: "Review and publish the Scope Items people proposed — one at a time or many at once — and add one yourself.",
+    roles: ["ADMIN"] },
+  { to: "/admin/scope-items", section: "Scope library", icon: "▤", label: "Scope Items",
     blurb: "Map an existing Scope Item by hand, retire one that should no longer be offered, or delete one permanently.",
-    roles: ["ADMIN"],
-  },
-  {
-    to: "/admin/capability",
-    label: "Capability Mapping Review",
+    roles: ["ADMIN"] },
+  { to: "/admin/scope-items/import", section: "Scope library", icon: "⇪", label: "Import from spreadsheet",
+    blurb: "Upload a spreadsheet of Scope Items; columns are matched to the master's fields and every row waits for review.",
+    roles: ["ADMIN"] },
+  // ---- Linkage ----
+  { to: "/admin/capability", section: "Linkage", icon: "⇄", label: "Capability Mapping Review",
     blurb: "Approve the Platform→L3 bridges, the Group→L4 bridges and each item's own narrowing.",
-    roles: ["ADMIN"],
-  },
-  {
-    to: "/admin/offering",
-    label: "Offering Mapping Review",
+    roles: ["ADMIN"] },
+  { to: "/admin/offering", section: "Linkage", icon: "◈", label: "Offering Mapping Review",
     blurb: "Approve the commercial exceptions and classifications that deviate from the catalogue.",
-    roles: ["ADMIN"],
-  },
-  {
-    to: "/admin/patterns",
-    label: "Pattern changes",
-    blurb: "What the collective store noticed: hours that moved under live estimates, tiers and quantities drifting, override trends.",
-    roles: ["ADMIN"],
-  },
-  {
-    to: "/data-quality",
-    label: "Data Quality",
+    roles: ["ADMIN"] },
+  // ---- Data ----
+  { to: "/admin/data-quality", section: "Data", icon: "◔", label: "Data Quality",
     blurb: "The gaps the database can see: items without a capability, without an offering, blanks in the source.",
-    roles: ["ADMIN"],
-  },
-  {
-    to: "/sync",
-    label: "Reference Synchronisation",
+    roles: ["ADMIN"] },
+  { to: "/admin/patterns", section: "Data", icon: "∿", label: "Pattern changes",
+    blurb: "What the collective store noticed: hours that moved under live estimates, tiers and quantities drifting, override trends.",
+    roles: ["ADMIN"] },
+  { to: "/admin/sync", section: "Data", icon: "↻", label: "Reference Synchronisation",
     blurb: "Load a new Capability Catalogue release and read its impact before anything moves.",
-    roles: ["ADMIN"],
-  },
-  {
-    to: "/audit",
-    label: "Audit",
-    blurb: "Every governed action, who took it and when.",
-    roles: ["ADMIN"],
-  },
-  {
-    to: "/admin/access",
-    label: "Access administration",
-    blurb: "Grant and revoke the eight roles. Every change is recorded against you.",
-    roles: ["ADMIN"],
-  },
+    roles: ["ADMIN"] },
+  // ---- Estimates ----
+  { to: "/admin/estimates", section: "Estimates", icon: "≡", label: "All estimates",
+    blurb: "Everyone's estimates, to read. An estimate is its owner's: nothing here changes one.",
+    roles: ["ADMIN"] },
+  { to: "/admin/files", section: "Estimates", icon: "▣", label: "Files",
+    blurb: "Every export and worksheet upload, with a fresh download link on request.",
+    roles: ["ADMIN"] },
+  // ---- Access ----
+  { to: "/admin/access", section: "Access", icon: "☺", label: "Users & roles",
+    blurb: "Register accounts, grant and revoke the roles. Every change is recorded against you.",
+    roles: ["ADMIN"] },
+  { to: "/admin/database/access", section: "Access", icon: "⚿", label: "Database access",
+    blurb: "Who can log in to the database directly, and the requests to add or remove someone.",
+    roles: ["ADMIN"] },
+  // ---- System ----
+  { to: "/admin/audit", section: "System", icon: "☰", label: "Audit",
+    blurb: "Every governed action, who took it, when, and through which channel.",
+    roles: ["ADMIN"] },
+  { to: "/admin/jobs", section: "System", icon: "⚙", label: "Jobs",
+    blurb: "The register of every scheduled and triggered run; run the nightly statistics now.",
+    roles: ["ADMIN"] },
+  { to: "/admin/health", section: "System", icon: "♥", label: "Health",
+    blurb: "The checks: database, migrations, storage, sources, release, version, connector.",
+    roles: ["ADMIN"] },
+  { to: "/admin/database/console", section: "System", icon: "▥", label: "Database console",
+    blurb: "Cloud SQL Studio, the instance, and how to connect with the Auth Proxy.",
+    roles: ["ADMIN"] },
+  { to: "/admin/connector", section: "System", icon: "✦", label: "Connector",
+    blurb: "What the Claude connector exposes, how to add it, and how much it is used.",
+    roles: ["ADMIN"] },
 ];
 
 export function areasFor(me: Me) {
@@ -171,18 +187,34 @@ export default function App() {
         <Route path="/catalogue" element={<Framed><ScopeCatalogue /></Framed>} />
         <Route path="/estimates/:estimateId" element={<Workspace me={me} />} />
         <Route path="/estimates/:estimateId/results/:revisionId" element={<Framed><Results me={me} /></Framed>} />
-        <Route path="/admin" element={<Framed><AdminHome me={me} /></Framed>} />
-        {/* every governed screen is guarded by the same list the menu reads */}
-        <Route path="/admin/gsim" element={<Guard me={me} to="/admin/gsim"><GsimAdmin /></Guard>} />
-        <Route path="/admin/scope-items" element={<Guard me={me} to="/admin/scope-items"><ScopeItemMaintenance /></Guard>} />
-        <Route path="/admin/capability" element={<Guard me={me} to="/admin/capability"><CapabilityReview /></Guard>} />
-        <Route path="/admin/offering" element={<Guard me={me} to="/admin/offering"><OfferingReview /></Guard>} />
-        <Route path="/admin/patterns" element={<Guard me={me} to="/admin/patterns"><PatternChanges /></Guard>} />
-        <Route path="/data-quality" element={<Guard me={me} to="/data-quality"><DataQuality /></Guard>} />
-        <Route path="/sync" element={<Guard me={me} to="/sync"><Sync /></Guard>} />
-        <Route path="/audit" element={<Guard me={me} to="/audit"><Audit /></Guard>} />
-        <Route path="/admin/access" element={<Guard me={me} to="/admin/access"><Admin me={me} /></Guard>} />
-        <Route path="*" element={<Navigate to="/" />} />
+        {/* the console: one shell, every governed screen inside it, guarded by
+            the same list the sidebar reads */}
+        <Route path="/admin" element={<AdminShell me={me} />}>
+          <Route index element={<Overview me={me} />} />
+          <Route path="candidates" element={<Candidates />} />
+          <Route path="scope-items" element={<ScopeItemMaintenance />} />
+          <Route path="scope-items/import" element={<ImportScopeItems />} />
+          <Route path="capability" element={<CapabilityReview />} />
+          <Route path="offering" element={<OfferingReview />} />
+          <Route path="data-quality" element={<DataQuality />} />
+          <Route path="patterns" element={<PatternChanges />} />
+          <Route path="sync" element={<Sync />} />
+          <Route path="estimates" element={<Estimates />} />
+          <Route path="files" element={<Files />} />
+          <Route path="access" element={<Admin me={me} />} />
+          <Route path="database/access" element={<DatabaseAccess />} />
+          <Route path="audit" element={<Audit />} />
+          <Route path="jobs" element={<Jobs />} />
+          <Route path="health" element={<Health />} />
+          <Route path="database/console" element={<DatabaseConsole />} />
+          <Route path="connector" element={<Connector />} />
+        </Route>
+        {/* the addresses the console's screens had before they moved under it */}
+        <Route path="/admin/gsim" element={<Navigate to="/admin/candidates" replace />} />
+        <Route path="/data-quality" element={<Navigate to="/admin/data-quality" replace />} />
+        <Route path="/sync" element={<Navigate to="/admin/sync" replace />} />
+        <Route path="/audit" element={<Navigate to="/admin/audit" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
   );
@@ -190,35 +222,6 @@ export default function App() {
 
 function Framed({ children }: { children: React.ReactNode }) {
   return <div className="content">{children}</div>;
-}
-
-/** A governed screen renders only for a role that holds it. Someone without it
- * is told so plainly and sent back — never shown the screen with its actions
- * failing one by one against the API. The API refuses them independently; this
- * is the interface keeping the same promise. */
-function Guard({ me, to, children }: { me: Me; to: string; children: React.ReactNode }) {
-  const area = ADMIN_AREAS.find((a) => a.to === to)!;
-  const allowed = area.roles.some((r) => me.roles.includes(r));
-  if (allowed) return <div className="content">{children}</div>;
-  return (
-    <div className="content">
-      <div className="admin-denied" data-testid="admin-denied">
-        <div className="eyebrow">ADMIN CONSOLE</div>
-        <h1>{area.label} is not open to your account</h1>
-        <p>
-          The whole administration layer is the <b>Administrator</b>'s. Your account holds{" "}
-          {me.roles.length
-            ? <b>{me.roles.map((r) => r.replaceAll("_", " ").toLowerCase()).join(", ")}</b>
-            : <b>no roles</b>}
-          , which does not include it.
-        </p>
-        <p className="muted small">
-          An Administrator grants the role under Access administration; the first one is granted at deployment.
-        </p>
-        <Link className="primary-btn" to="/">← Back to my estimates</Link>
-      </div>
-    </div>
-  );
 }
 
 /** The navigation bar.
@@ -364,9 +367,9 @@ function GoogleMark({ size = 19 }: { size?: number }) {
 }
 
 /** The prototype's sign-in screen: the pitch on the left, the account gate on
- * the right. The Identity-Aware Proxy performs the actual sign-in before the
- * application loads, so this appears only when that identity is missing or
- * refused — the button simply retries. */
+ * the right. This application performs the sign-in itself (/auth/login, a
+ * Google round trip, a session cookie it signs), so this appears only when
+ * that session is missing or refused; the button starts the round trip. */
 function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => void }) {
   const denied = error && error.status === 403;
   const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);

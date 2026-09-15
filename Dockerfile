@@ -27,6 +27,8 @@ COPY backend/app backend/app
 RUN pip install --no-cache-dir ./backend psycopg2-binary
 COPY --from=frontend /build/frontend/dist frontend/dist
 COPY db db
+# the release this image is: read by the API's health and overview (PLAN.md §19.3)
+COPY VERSION VERSION
 COPY seed seed
 COPY handoff/sources handoff/sources
 COPY handoff/database handoff/database

@@ -67,10 +67,14 @@ def main() -> int:
     import psycopg
     from psycopg.rows import dict_row
 
+    from . import _register as register
+
     with psycopg.connect(config.conninfo(), row_factory=dict_row) as conn:
         conn.execute("SET ROLE estimator_sync")
-        result = run_dataset_snapshot(conn, "job:dataset-snapshot", allow_nonprod="--allow-nonprod" in sys.argv)
         conn.commit()
+        with register.recorded(conn, "dataset-snapshot", "job:dataset-snapshot") as run:
+            result = run_dataset_snapshot(conn, "job:dataset-snapshot", allow_nonprod="--allow-nonprod" in sys.argv)
+            run["summary"] = result
     print(json.dumps(result, default=str, indent=1))
     return 0
 
