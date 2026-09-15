@@ -80,7 +80,12 @@ openapi:
 	ESTIMATOR_ENV=local .venv/bin/python -c "import json, sys; sys.path.insert(0, 'backend'); from app.main import create_app; print(json.dumps(create_app().openapi(), indent=2, sort_keys=True))" > docs/openapi.json
 	@echo "docs/openapi.json: $$(python3 -c "import json; print(len(json.load(open('docs/openapi.json'))['paths']))") paths"
 
+# Generated to a file first, not piped: `diff -q` stops reading at the first
+# difference, and the writer then died of a broken pipe instead of showing
+# what differed. The spec carries VERSION, so a version bump regenerates it.
 openapi-check:
-	@ESTIMATOR_ENV=local .venv/bin/python -c "import json, sys; sys.path.insert(0, 'backend'); from app.main import create_app; print(json.dumps(create_app().openapi(), indent=2, sort_keys=True))" | diff -q - docs/openapi.json >/dev/null \
+	@mkdir -p build
+	@ESTIMATOR_ENV=local .venv/bin/python -c "import json, sys; sys.path.insert(0, 'backend'); from app.main import create_app; print(json.dumps(create_app().openapi(), indent=2, sort_keys=True))" > build/openapi.generated.json
+	@diff build/openapi.generated.json docs/openapi.json \
 	  && echo "docs/openapi.json matches the application" \
-	  || (echo "ABORT: docs/openapi.json is out of date — run make openapi and commit it" && exit 1)
+	  || (echo "ABORT: docs/openapi.json is out of date (the diff above) — run make openapi and commit it" && exit 1)
