@@ -7,15 +7,15 @@ import { Pager, paged } from "../components/Pager";
 /** Data Quality (UI brief §5.10): cards per view with counts, expanding to
  * tables; blanks are reported, never filled; each issue names its owner. */
 const OWNERS: Record<string, string> = {
-  v_blank_estimating_factor: "GSIM Steward — populate when the business knows the quantity driver",
+  v_blank_estimating_factor: "Administrator — populate when the business knows the quantity driver; blanks are never filled by the application",
   v_si_prefix_platform_mismatch: "Informational — a corrected Platform keeps its identifier",
-  v_platforms_without_l3: "Capability Mapping Reviewer — propose and approve the Platform bridge",
-  v_groups_without_l4: "Capability Mapping Reviewer — bridge the Group's L4 rows",
-  v_items_without_capability: "Capability Mapping Reviewer — bridge or classify NO_CAPABILITY_LINK",
-  v_items_without_offering: "Productised Offering Owner — classify or record an exception",
-  v_classification_overrides_bridge: "Capability Mapping Reviewer — the classification wins over the Group's bridge; on Scope Item Maintenance either clear the classification or leave it and say why",
+  v_platforms_without_l3: "Administrator, on Capability Mapping Review — propose and approve the Platform bridge",
+  v_groups_without_l4: "Administrator, on Capability Mapping Review — bridge the Group's L4 rows",
+  v_items_without_capability: "Administrator, on Capability Mapping Review — bridge or classify NO_CAPABILITY_LINK",
+  v_items_without_offering: "Administrator, on Offering Mapping Review — classify or record an exception",
+  v_classification_overrides_bridge: "Administrator — the classification wins over the Group's bridge; on Scope Item Maintenance either clear the classification or leave it and say why",
   v_pending_review: "The corresponding review queue",
-  v_l4_duplicate_triples: "Capability Catalogue Owner — duplicate feature rows in the source",
+  v_l4_duplicate_triples: "Catalogue owner — duplicate feature rows in the source; corrected through the next release",
   v_failed_sync_runs: "Administrator — investigate and re-run the synchronisation",
 };
 

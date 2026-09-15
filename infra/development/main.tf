@@ -1,4 +1,7 @@
-# Development environment: zonal Cloud SQL, 1 vCPU / 3.75 GB, scale to zero.
+# Development environment: zonal Cloud SQL on a shared-core tier, stopped
+# outside office hours, scale to zero (PLAN.md §19.6: the instance was 72% of a
+# $48/month bill at 12% CPU). Staging keeps the document 01 §13.3 sizing so that
+# what is promoted was tested at production shape.
 terraform {
   backend "gcs" {} # configure: terraform init -backend-config="bucket=<state bucket>"
 }
@@ -31,21 +34,46 @@ variable "owner_email" {
   default     = ""
 }
 
+variable "database_users" {
+  description = "People with a database login, keyed by address: { \"name@zennify.com\" = { level = \"READ\" } }. READ or READ_WRITE. See the module variable and RUNBOOK.md §6."
+  type        = map(object({ level = string }))
+  default     = {}
+}
+
 module "estimator" {
   source                = "../modules/estimator"
   project_id            = var.project_id
   environment           = "development"
-  sql_tier              = "db-custom-1-3840" # 1 vCPU, 3.75 GB (document 01 §13.3)
+  sql_tier              = "db-g1-small" # shared core, 1.7 GB: enough for one pooled connection and the gate (PLAN.md §19.6)
+  sql_max_connections   = "50"          # the tier's memory holds 50 comfortably; the service uses a handful
   sql_availability_type = "ZONAL"
   run_min_instances     = 0
-  image                 = var.image
-  iap_client_id         = var.iap_client_id
-  iap_client_secret     = var.iap_client_secret
-  iap_members           = var.iap_members
-  domain                = var.domain
-  iap_audience          = var.iap_audience
-  auth_mode             = var.auth_mode
-  owner_email           = var.owner_email
+  # Stopped 20:00–07:00 and at weekends (Pacific): storage and backups bill,
+  # compute does not. A deploy outside the window must start it first
+  # (RUNBOOK.md §2). Flip `enabled` to false to run around the clock again.
+  sql_office_hours = {
+    enabled   = true
+    start     = "0 7 * * 1-5"
+    stop      = "0 20 * * 1-5"
+    time_zone = "America/Los_Angeles"
+  }
+  # The scheduled jobs run inside the window, an hour after it opens (16:00
+  # UTC is 08:00 PST / 09:00 PDT; the instance takes a few minutes to start):
+  # a job against a stopped instance fails, and the register would say so.
+  job_schedules = {
+    catalogue-sync   = "0 16 * * 1"
+    insight-nightly  = "0 16 * * 1-5"
+    dataset-snapshot = "0 16 1 * *" # Production-only by the application's guard; here it records the refusal
+  }
+  image             = var.image
+  iap_client_id     = var.iap_client_id
+  iap_client_secret = var.iap_client_secret
+  iap_members       = var.iap_members
+  domain            = var.domain
+  iap_audience      = var.iap_audience
+  auth_mode         = var.auth_mode
+  owner_email       = var.owner_email
+  database_users    = var.database_users
 }
 
 # module outputs are not root outputs unless re-exported
@@ -59,3 +87,4 @@ output "iap_audience" { value = module.estimator.iap_audience }
 # what this environment is running: read by infra/scripts/release.sh when promoting
 # it to the next environment, so the image moves rather than being rebuilt
 output "deployed_image" { value = var.image }
+output "database_users" { value = module.estimator.database_users }

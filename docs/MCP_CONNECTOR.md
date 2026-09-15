@@ -13,7 +13,7 @@ whole of what it can do.
 | Transport | Streamable HTTP (JSON-RPC 2.0) |
 | Authentication | OAuth 2.1 with PKCE, issued by the Estimator itself |
 | Who you are to it | The person who authorised it — signed in with the same Google account you use for the interface |
-| Tools | 38, listed below |
+| Tools | 49, listed below |
 
 ## Adding it in Claude
 
@@ -48,10 +48,12 @@ the application, carrying a session for your address. So:
   refused. A superseded revision cannot be edited. A Group bridge cannot be
   approved before the Platform bridge beneath it.
 
-**It cannot reach past the API.** There is no database access, no
-administration (roles, users, deleting Scope Items), no synchronisation runs,
-no imports and no file exports. Those are rare and consequential and belong on
-a screen where you can see the whole picture.
+**It cannot reach past the API.** There is no database access, no access
+administration (roles, users, database logins), no permanent deletion of a
+Scope Item, no synchronisation runs, no worksheet imports and no file exports.
+Those are rare and consequential and belong on a screen where you can see the
+whole picture. Adding to the library is open (below), and what it adds waits
+for a person.
 
 **It has the review decisions.** `decide_platform_link`, `decide_group_link`,
 `decide_item_link` and the classification and offering decisions are exposed and
@@ -82,7 +84,18 @@ else has to move.
 `get_group_review`, `offering_review_items`, `decide_offering_exception`,
 `decide_offering_classification`.
 
-**Governance** — `data_quality`, `audit_log`.
+**Governance** — `data_quality`, `data_quality_view`, `audit_log`, `console_overview`.
+
+**The library** (opened by the product owner on 2026-09-15, PLAN.md §19.4) —
+`propose_scope_item`, `import_scope_items`, `list_candidates`,
+`review_candidate`, `publish_candidate`, `get_scope_item_admin`,
+`set_scope_item_mapping`, `set_scope_item_classification`,
+`set_scope_item_lifecycle`. All need the Administrator role. A proposed or
+imported row is a candidate that **waits for a person**; `publish_candidate` is
+the one act that changes the master, and it is the same database function the
+console calls. Every audit row written through the connector carries
+`channel: connector`, so the Audit screen can be filtered to what came through
+Claude.
 
 Version 1 resolves **hours only**. There is no rate card, no timeline and no
 revenue, cost or margin anywhere in this system, and the server says so in its

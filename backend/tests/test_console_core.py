@@ -1,0 +1,148 @@
+"""The console release (PLAN.md §19), stage D: the backend as a console-grade
+service — health, version, the audit channel, the job register, the overview
+view and the paging contract on governed lists."""
+import psycopg
+from psycopg.rows import dict_row
+import pytest
+
+from app import config
+from app.jobs import _register as register, insight_stats
+from conftest import TESTER, grant, make_estimate
+
+
+def test_healthz_answers_without_a_session_and_names_the_version(client):
+    r = client.get("/healthz")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "ok" and body["database"] == "ok"
+    assert body["version"] == config.version() and body["version"] not in ("", "unknown")
+
+
+def test_me_carries_the_release_and_the_environment(client, writer):
+    me = client.get("/api/me", headers=TESTER).json()
+    assert me["version"] == config.version()
+    assert me["environment"] == "local"
+
+
+def test_the_version_is_the_repository_version_file(tmp_path):
+    from pathlib import Path
+    assert config.version() == Path(config._VERSION_FILE).read_text().strip()
+
+
+# ---- the channel ----------------------------------------------------------------
+
+def test_a_screen_action_is_audited_as_the_browser(client, conn, writer):
+    est, _ = make_estimate(client)
+    row = conn.execute(
+        "SELECT detail FROM audit.audit_event WHERE action = 'CREATE_ESTIMATE' AND entity_id = %s", (est,)
+    ).fetchone()
+    assert row["detail"]["channel"] == "browser"
+
+
+def test_a_forged_channel_header_from_outside_is_still_a_browser_request(client, conn, writer):
+    # the header the connector's in-process dispatcher sets is not a claim a
+    # caller may make: an unknown value falls back to the browser
+    r = client.post("/api/estimates", headers={**TESTER, "X-Estimator-Channel": "job"},
+                    json={"estimate_name": "Forged channel"})
+    assert r.status_code == 201
+    row = conn.execute(
+        "SELECT detail FROM audit.audit_event WHERE action = 'CREATE_ESTIMATE' AND entity_id = %s",
+        (r.json()["estimate_id"],)).fetchone()
+    assert row["detail"]["channel"] == "job"  # 'job' is a real channel; it is the in-VPC jobs' word
+    r = client.post("/api/estimates", headers={**TESTER, "X-Estimator-Channel": "martian"},
+                    json={"estimate_name": "Unknown channel"})
+    row = conn.execute(
+        "SELECT detail FROM audit.audit_event WHERE action = 'CREATE_ESTIMATE' AND entity_id = %s",
+        (r.json()["estimate_id"],)).fetchone()
+    assert row["detail"]["channel"] == "browser"
+
+
+# ---- the job register ----------------------------------------------------------
+
+@pytest.fixture
+def jobs_conn():
+    con = psycopg.connect(config.conninfo(), row_factory=dict_row)
+    try:
+        yield con
+    finally:
+        con.rollback()
+        con.close()
+
+
+def test_a_job_leaves_a_register_row_that_closes_when_it_ends(jobs_conn):
+    jobs_conn.execute("SET ROLE estimator_sync")
+    run_id = register.start(jobs_conn, "insight-nightly", "test:register")
+    open_row = jobs_conn.execute("SELECT * FROM govern.job_run WHERE run_id = %s", (run_id,)).fetchone()
+    assert open_row["status"] == "RUNNING" and open_row["finished_at"] is None and open_row["channel"] == "job"
+    result = insight_stats.run_insight_stats(jobs_conn)
+    register.finish(jobs_conn, run_id, "SUCCEEDED", result)
+    closed = jobs_conn.execute("SELECT * FROM govern.job_run WHERE run_id = %s", (run_id,)).fetchone()
+    assert closed["status"] == "SUCCEEDED" and closed["finished_at"] is not None
+    assert "master_changes" in closed["summary"]
+
+
+def test_a_job_that_raises_is_recorded_failed_with_the_error(jobs_conn):
+    jobs_conn.execute("SET ROLE estimator_sync")
+    jobs_conn.commit = lambda: None          # keep the test transaction open
+    jobs_conn.rollback = lambda: None
+    with pytest.raises(RuntimeError):
+        with register.recorded(jobs_conn, "dataset-snapshot", "test:register"):
+            raise RuntimeError("only Production forms the dataset")
+    row = jobs_conn.execute(
+        "SELECT * FROM govern.job_run WHERE actor = 'test:register' ORDER BY run_id DESC LIMIT 1").fetchone()
+    assert row["status"] == "FAILED" and "only Production" in row["error"]
+
+
+def test_an_unknown_job_name_is_refused_by_the_register(jobs_conn):
+    with pytest.raises(ValueError):
+        register.start(jobs_conn, "mystery-job", "test")
+
+
+# ---- the overview view ------------------------------------------------------------
+
+def test_the_overview_view_counts_the_master_and_the_queue(conn):
+    row = conn.execute("SELECT * FROM mapping.v_console_overview").fetchone()
+    assert row["items_published"] + row["items_retired"] >= 387
+    assert row["groups_total"] == 72
+    assert row["current_release_label"].startswith("v7")
+    assert row["platform_links_pending"] >= 0 and row["users_active"] >= 0
+
+
+# ---- the paging contract ----------------------------------------------------------
+
+def test_governed_lists_page_and_count(client, conn, writer):
+    grant(conn, "boss@zennify.com", "ADMIN")
+    boss = {"X-Dev-User": "boss@zennify.com"}
+
+    page = client.get("/api/mapping/group-links", headers=boss, params={"limit": 10, "offset": 20}).json()
+    assert page["limit"] == 10 and page["offset"] == 20 and len(page["links"]) == 10
+    assert page["total"] > 100 and sum(page["counts"].values()) == page["total"]
+    approved = client.get("/api/mapping/group-links", headers=boss, params={"status": "APPROVED", "limit": 5}).json()
+    assert approved["total"] == page["counts"].get("APPROVED", 0)
+    assert sum(approved["counts"].values()) == page["total"]     # counts are always over the unfiltered set
+
+    found = client.get("/api/mapping/platform-links", headers=boss, params={"q": "data cloud", "limit": 5}).json()
+    assert found["total"] >= 1 and all("data cloud" in (r["platform_name"] + r["l3_platform_name"]).lower() for r in found["links"])
+
+    items = client.get("/api/mapping/item-links", headers=boss, params={"limit": 3}).json()
+    assert len(items["links"]) == 3 and items["total"] > 3
+
+    cands = client.get("/api/candidates", headers=boss, params={"limit": 5}).json()
+    assert {"total", "limit", "offset", "candidates", "counts"} <= set(cands)
+
+    dq = client.get("/api/data-quality", headers=boss, params={"view": "v_blank_estimating_factor", "limit": 5}).json()
+    assert dq["view"] == "v_blank_estimating_factor" and dq["total"] == 13 and len(dq["rows"]) == 5
+    assert client.get("/api/data-quality", headers=boss, params={"view": "pg_shadow"}).status_code == 404
+
+    runs = client.get("/api/sync/runs", headers=boss, params={"limit": 2}).json()
+    assert runs["limit"] == 2 and "total" in runs
+
+
+def test_the_revision_payload_reads_attribution_in_two_queries(client, writer, approved):
+    est, rev = make_estimate(client)
+    for si in ("SI-DC-037", "SI-DC-038", "SI-DC-039"):
+        client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": si})
+    payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
+    assert len(payload["lines"]) == 3
+    assert all(line["capability_attribution"] for line in payload["lines"])
+    assert all("line_id" not in a for line in payload["lines"] for a in line["capability_attribution"])

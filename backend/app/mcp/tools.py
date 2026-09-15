@@ -20,11 +20,20 @@ There is therefore no tool that can do anything the person could not do in the
 browser, and no way to add one by accident: a tool is a method, a path and a
 schema, and the path has to be a route that already exists.
 
-WHAT IS DELIBERATELY NOT EXPOSED. Administration (roles, users, deleting Scope
-Items), synchronisation runs, imports and file exports. Not because they are
-dangerous to describe, but because they are rare, consequential and better done
-where the person can see the whole screen. The catalogue is a curated subset of
-the API, not a projection of it.
+WHAT IS DELIBERATELY NOT EXPOSED. Access administration (roles, users, database
+access), permanent deletion of a Scope Item, synchronisation runs, worksheet
+imports and file exports. Not because they are dangerous to describe, but
+because they are rare, consequential and better done where the person can see
+the whole screen. The catalogue is a curated subset of the API, not a
+projection of it.
+
+WHAT THE OWNER OPENED ON 2026-09-15 (PLAN.md §19.4). The library: proposing a
+Scope Item, importing rows in bulk, reviewing and publishing candidates,
+mapping, classifying and retiring an item. Every one of them is the same route
+the console uses, ADMIN-gated by that route, and every audit row it writes
+carries channel = connector — so the ledger can always say a decision came
+through Claude. Rows proposed this way WAIT FOR A PERSON: nothing reaches the
+master until someone publishes it.
 """
 from dataclasses import dataclass, field
 from urllib.parse import quote
@@ -291,6 +300,97 @@ CATALOGUE: tuple[Tool, ...] = (
           "date_to": {"type": "string", "description": "ISO 8601 timestamp."},
           "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 100},
           "offset": {"type": "integer", "minimum": 0, "default": 0}}),
+
+    # ------------------------------------------------------------- the library (PLAN.md §19.4)
+    Tool("propose_scope_item",
+         "Propose ONE Scope Item for the shared library: a candidate that waits for an Administrator to "
+         "review and publish. Needs the Administrator role. Give the fields the way the master holds them "
+         "(Platform must be one of the ten GSIM Platforms; Role one of the six); leave Assumptions, "
+         "Estimating Factor, Scoping Guidance and Scoping Questions out when you do not know them — a blank "
+         "is never filled. sub_cap_ids must lie inside the legal set for the Platform and Group; a "
+         "SERVICE_ACTIVITY binds to none. Nothing reaches the master until a person publishes it.",
+         "POST", "/api/candidates",
+         {"platform_name": _STR, "group_name": _STR, "template_name": _STR, "description": _STR,
+          "role_name": _STR,
+          "level_1_hours": {"type": "number", "minimum": 0, "description": "Low-complexity hours."},
+          "level_2_hours": {"type": "number", "minimum": 0, "description": "Medium-complexity hours (≥ level 1)."},
+          "level_3_hours": {"type": "number", "minimum": 0, "description": "High-complexity hours (≥ level 2)."},
+          "assumptions": _STR, "estimating_factor": _STR, "scoping_guidance": _STR, "scoping_questions": _STR,
+          "designation": {"type": "string", "enum": ["PLATFORM_BUILD", "SERVICE_ACTIVITY"], "default": "PLATFORM_BUILD"},
+          "sub_cap_ids": {"type": "array", "items": _STR, "maxItems": 6,
+                          "description": "L2 sub-capability ids inside the legal set (see the legal-set endpoint on the Add form)."}},
+         ("platform_name", "group_name", "template_name", "description", "role_name",
+          "level_1_hours", "level_2_hours", "level_3_hours"), writes=True),
+    Tool("import_scope_items",
+         "Propose MANY Scope Items at once — the same pipeline a spreadsheet upload goes through. Each row "
+         "is an object whose keys are read like column headers (Platform, Group, Scope Item, Description, "
+         "Role, Low/Medium/High hours, Assumptions, Estimating Factor, Guidance, Questions, Designation, "
+         "Sub-capabilities); the automapper matches them and every row is validated the way the form is. "
+         "With commit=false the result is a staged import you can read back row by row; with commit=true "
+         "every VALID row becomes a candidate that WAITS FOR A PERSON, and the invalid ones are named. "
+         "Needs the Administrator role. Never publishes.",
+         "POST", "/api/admin/scope-items/imports/rows",
+         {"rows": {"type": "array", "items": {"type": "object"}, "minItems": 1, "maxItems": 500},
+          "file_name": {"type": "string", "default": "connector-rows.json"},
+          "commit": {"type": "boolean", "default": False},
+          "designation_default": {"type": "string", "enum": ["PLATFORM_BUILD", "SERVICE_ACTIVITY"], "default": "PLATFORM_BUILD"}},
+         ("rows",), writes=True),
+    Tool("list_candidates",
+         "The library queue: Scope Items proposed and waiting, by status. `counts` says how many sit in "
+         "each status; `import_id` narrows to one bulk import.",
+         "GET", "/api/candidates",
+         {"status": {"type": "string", "enum": ["DRAFT", "SUBMITTED", "IN_REVIEW", "APPROVED", "REJECTED", "PUBLISHED"]},
+          "q": _STR, "created_by": _STR, "import_id": _STR,
+          "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50},
+          "offset": {"type": "integer", "minimum": 0, "default": 0}}),
+    Tool("review_candidate",
+         "APPROVE, REJECT or RETURN one candidate. Needs the Administrator role. Approving does not "
+         "publish; publishing is a separate act. Put the candidate's fields in front of the person before "
+         "deciding for them.",
+         "POST", "/api/candidates/{candidate_id}/review",
+         {"candidate_id": _STR, "decision": {"type": "string", "enum": ["APPROVE", "REJECT", "RETURN"]}, "comment": _STR},
+         ("candidate_id", "decision"), writes=True, destructive=True),
+    Tool("publish_candidate",
+         "Publish ONE APPROVED candidate into the master: the database mints its identifier, snapshots "
+         "its fields, and it inherits its Group's approved capability linkage the moment it exists. Needs "
+         "the Administrator role. This is the one act that changes the master; confirm with the person.",
+         "POST", "/api/candidates/{candidate_id}/publish", {"candidate_id": _STR}, ("candidate_id",),
+         writes=True, destructive=True),
+    Tool("get_scope_item_admin",
+         "One Scope Item as the Administrator sees it: its thirteen fields, what it resolves to, its "
+         "classification, and everything in the database that points at it.",
+         "GET", "/api/admin/scope-items/{si_id}", {"si_id": _SI}, ("si_id",)),
+    Tool("set_scope_item_mapping",
+         "Map one Scope Item by hand onto sub-capabilities INSIDE its Group's approved bridge (an item is "
+         "never linked wider than its Group). An empty list returns it to its Group's defaults. Needs the "
+         "Administrator role and a reason.",
+         "PUT", "/api/admin/scope-items/{si_id}/mapping",
+         {"si_id": _SI, "sub_cap_ids": {"type": "array", "items": _STR, "maxItems": 40}, "reason": _STR},
+         ("si_id", "sub_cap_ids", "reason"), writes=True, destructive=True),
+    Tool("set_scope_item_classification",
+         "Record that one Scope Item binds to no capability — SERVICE_ACTIVITY (sold as delivery work) or "
+         "NO_CAPABILITY_LINK — or clear it with null. A NO_CAPABILITY_LINK is refused while the item still "
+         "resolves to something. Needs the Administrator role and a reason.",
+         "PUT", "/api/admin/scope-items/{si_id}/classification",
+         {"si_id": _SI, "classification": {"type": ["string", "null"], "enum": ["SERVICE_ACTIVITY", "NO_CAPABILITY_LINK", None]},
+          "reason": _STR},
+         ("si_id", "reason"), writes=True, destructive=True),
+    Tool("set_scope_item_lifecycle",
+         "Retire a Scope Item (it leaves the catalogue and the rails; every estimate line keeps resolving) "
+         "or restore it. Needs the Administrator role and a reason. Permanent deletion is not offered here.",
+         "POST", "/api/admin/scope-items/{si_id}/lifecycle",
+         {"si_id": _SI, "status": {"type": "string", "enum": ["PUBLISHED", "RETIRED"], "description": "PUBLISHED to restore, RETIRED to retire"}, "reason": _STR},
+         ("si_id", "status", "reason"), writes=True, destructive=True),
+    Tool("console_overview",
+         "The Admin Console's overview: counts of the master, the queue, the users and the jobs' health. "
+         "Needs the Administrator role.",
+         "GET", "/api/admin/overview"),
+    Tool("data_quality_view",
+         "One data quality view, paged: v_blank_estimating_factor, v_items_without_capability, "
+         "v_items_without_offering, v_classification_overrides_bridge, v_pending_review and the rest.",
+         "GET", "/api/data-quality",
+         {"view": _STR, "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50},
+          "offset": {"type": "integer", "minimum": 0, "default": 0}}, ("view",)),
 )
 
 BY_NAME = {t.name: t for t in CATALOGUE}

@@ -1,0 +1,85 @@
+# The Admin Console (v1.17.0)
+
+What an Administrator sees under `/admin`, what each screen does, and what it
+never does. The console is the `ADMIN` role's; every other account builds
+estimates and never sees it. Every governed action it takes is a request to the
+same API the connector uses, recorded in the audit ledger against the person
+and the channel it came through. Design and decisions: `PLAN.md` §19.
+
+## The shell
+
+One sidebar in six sections, a status strip (environment, version, catalogue
+release, last synchronisation, last nightly run, and a link to Health), and the
+signed-in account. Old addresses redirect: `/admin/gsim` → Candidates,
+`/data-quality`, `/sync` and `/audit` → their new homes under `/admin`.
+
+The **Overview** is the console's front page: the master, the review queues,
+the people and the jobs as the database counts them (`mapping.v_console_overview`),
+a *needs attention* list (a failed or stale job, rows awaiting a decision,
+open access requests), and a card for every screen.
+
+## Scope library
+
+| Screen | Does | Never does |
+|---|---|---|
+| **Candidates** | Lists proposals by state, searchable and paged; approve, reject, publish one or many; add a Scope Item by hand | Fill a blank source field; publish without a person |
+| **Scope Items** | Find any item across every lifecycle state; map it by hand inside its Group's bridge; classify its capability absence; retire or restore it with a reason; delete permanently with a reason (leaves a deletion record) | Add a capability, level, feature or offering column to `gsim.scope_item` |
+| **Import from spreadsheet** | Upload `.xlsx`/`.xlsm`/`.csv`; columns automapped to the thirteen fields; rows validated like the form; the mapping corrected and re-checked; commit as SUBMITTED candidates; history of past imports | Guess an ambiguous column; import an identifier; reach the master (RUNBOOK §3c) |
+
+## Linkage
+
+| Screen | Does |
+|---|---|
+| **Capability Mapping Review** | Confirm Groups one by one; approve or reject Platform→L3 bridges, Group→L4 bridges and per-item narrowing rows, singly or in bulk; only APPROVED rows feed the rails |
+| **Offering Mapping Review** | See the offerings the catalogue derives for an item; propose and approve include/exclude exceptions with a rationale, choosing the offering from the release's list; classify items that reach no offering |
+
+## Data
+
+| Screen | Does |
+|---|---|
+| **Data Quality** | The gaps the database can see, view by view, paged |
+| **Pattern changes** | What the collective store noticed: hours moving under live estimates, tiers and quantities drifting, override trends |
+| **Reference Synchronisation** | What the sources bucket holds; stage, validate and apply a new Capability Catalogue release; every run listed |
+
+## Estimates
+
+| Screen | Does | Never does |
+|---|---|---|
+| **All estimates** | Every estimate in the workspace, searchable by name, client or owner, with its lines, scope hours and exports; open one read-only | Change, archive, delete or reassign an estimate: **an estimate is its owner's** (PLAN.md §19.7) |
+| **Files** | Every export and worksheet upload, with a fresh download link on request | |
+
+## Access
+
+| Screen | Does |
+|---|---|
+| **Users & roles** | Register accounts, grant and revoke the roles, deactivate; the workspace owner is protected |
+| **Database access** | Who has a database login as the database sees it; record a request to grant or revoke READ or READ_WRITE, with the exact Terraform entry and `gcloud` steps; mark it applied only once `pg_auth_members` agrees (RUNBOOK §6a) |
+
+## System
+
+| Screen | Does |
+|---|---|
+| **Audit** | Every governed action, filterable by actor, action, entity, date and **channel** (browser, connector, job) |
+| **Jobs** | The register `govern.job_run`: every scheduled and triggered run with its outcome; run the nightly statistics or the dataset snapshot now |
+| **Health** | The checks: database round trip, migrations against the image, storage, catalogue sources, current release, version, connector; the non-secret facts of this deployment (a secret is shown as set or unset, never its value) |
+| **Database console** | The instance behind this environment, Cloud SQL Studio, the instance page, the pgaudit logs, Cloud Shell; the Auth Proxy commands; the roles as granted right now |
+| **Connector** | The MCP endpoint, its sign-in mode, how to add it in Claude, use in the last 30 days, and every tool with its kind and route |
+
+## What the console cannot do, by design
+
+- It cannot change anyone's estimate. Administrators read; owners write.
+- It cannot create a database login. It records the request and shows the
+  infrastructure steps; Terraform creates the user, the gate job grants the
+  role, and the console verifies before it will call a request applied.
+- It cannot fill a blank source field, import an identifier, or publish a
+  candidate without a person.
+- It cannot modify DDL. Migrations are files in `db/migrations`, proposed in
+  `PLAN.md` first.
+- It cannot show a secret. Health reports whether each is set.
+
+## Cost (PLAN.md §19.6)
+
+Development runs the database on a shared-core tier and stops it outside
+office hours (weekdays 07:00–20:00 Pacific); the Health strip shows the
+database as unavailable while it is stopped, and RUNBOOK §2 says how to start
+it for an out-of-hours deploy. Staging and Production run around the clock.

@@ -6,6 +6,8 @@ application role — TRD-INT-004) and every mutation an audit.audit_event
 """
 from psycopg.types.json import Jsonb
 
+from . import channel
+
 
 def record_event(db, actor, event_type, estimate_id, revision_id=None, line_id=None,
                  si_id=None, before=None, after=None):
@@ -22,7 +24,11 @@ def record_event(db, actor, event_type, estimate_id, revision_id=None, line_id=N
 
 
 def record_audit(db, actor, action, entity, entity_id, detail=None):
+    # every row says which way it came in — browser, connector or job — so the
+    # ledger can answer whether a decision was made on a screen or through
+    # Claude (PLAN.md §19.3); the actor is the person either way
+    payload = {**(detail or {}), "channel": channel.current()}
     db.execute(
         "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES (%s, %s, %s, %s, %s)",
-        (actor, action, entity, str(entity_id), Jsonb(detail) if detail is not None else None),
+        (actor, action, entity, str(entity_id), Jsonb(payload)),
     )

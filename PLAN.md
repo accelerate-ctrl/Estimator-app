@@ -1260,6 +1260,13 @@ because they are rare, consequential and better done on a screen where the whole
 picture is visible. The catalogue is a curated subset of the API, not a
 projection of it.
 
+*Narrowed on 2026-09-15 by §19.4:* the connector now proposes, imports (as
+candidates that wait for a person), reviews, publishes, maps, classifies and
+retires library rows, and reads the console overview and the data quality
+views. Roles, users, permanent deletion, database access, synchronisation runs
+and file exports stay unexposed. Every connector write carries
+`channel = connector` in the ledger, which closes the gap §17.3 named.
+
 The connector does not work under `iap` auth mode: the proxy would intercept
 the round trip before the application saw it, and a machine client has no way
 through it. `oauth` (deployed) and `stub` (local) both work.
@@ -1312,3 +1319,191 @@ service now mounts the `exports` and `sdw-uploads` buckets under
 The catalogue-sync job reads the sources bucket, and nothing uploads the Pillar
 files there. Until they are copied in (`docs/ADMIN_AUDIT_2026-09-08.md`, last
 section) a triggered run records a validation failure naming the missing file.
+
+---
+
+## 19. The console release — QA refinements, the admin console, imports, database access (approved 2026-09-15)
+
+The QA audit of 2026-09-15 is the input: two defects reproduced in a real
+browser in the estimate workspace, eighteen findings against the admin layer,
+and a billing analysis of the Development project. The product owner approved
+the approach on the same day with four decisions, recorded in §19.7. This
+section is the plan of record; §19.2 is the schema change register entry it
+needs. Version 1 still resolves hours only; nothing here touches the seed, the
+GSIM's thirteen fields or `handoff/database/schema.sql`.
+
+### 19.1 What the QA found
+
+**D1 — Proceed dead-ends on a never-saved estimate.** New estimate → add a line
+→ Proceed → Calculate full estimate. The estimate is created and the line saved,
+then `PUT /api/revisions/{id}/settings` answers 422, the results page is never
+reached and the modal stays open reading "Request failed (422)". The unsaved
+workspace synthesises a revision with no settings, the endpoint requires all
+five, and the interface cannot render FastAPI's list-shaped validation error.
+The acceptance suite never saw it because every test saves before proceeding.
+
+**D2 — Adjusted hours reach the database but not the screen.** Type 99, give a
+reason, Apply, Save: the row holds 99 and still reads "16 h"; the arithmetic and
+the scope bar agree with the row. The row shows the resolved figure only once a
+calculation run exists, staged patches never reach the displayed figure, the
+Apply button turns into "Use library hours" on a blank box and stages a change
+on lines nothing changed on, and the editor's local state is never resynced.
+
+**The admin layer** is a set of estimator-styled pages: no section navigation,
+no overview, no health, no job register (two of the three jobs leave no run
+record), a hard-coded API version, three governed routes outside `/admin`,
+unbounded governed lists paged in the browser, no view of estimates or files,
+no bulk actions, no way to add Scope Items except one at a time, no database
+access management, an audit ledger that cannot tell a connector decision from
+a screen decision, and copy that still names the Identity-Aware Proxy and a
+"GSIM Steward" as actors.
+
+**The export** puts its header on row 4 under a plain title, sets no widths,
+carries a `Story` column nobody fills, the short name only, and every offering.
+
+### 19.2 Schema change register — migration `0011_console_import_and_operations.sql`
+
+| Ref | Change | Status | Why |
+|---|---|---|---|
+| S19 | New `govern.scope_item_import` — the file (name, sha256, sheet, header row), the column map and the unmapped columns, counts, status `STAGED\|MAPPED\|COMMITTED\|DISCARDED`, source `SPREADSHEET\|CONNECTOR`, who and when | **built** | the record of which file, which columns meant what, who, and what came of it |
+| S20 | New `govern.scope_item_import_row` — per row: raw, mapped, issues, status `VALID\|INVALID\|DUPLICATE\|SKIPPED\|CANDIDATE`, the candidate it became | **built** | "what happened to row 41" |
+| S21 | `govern.scope_item_candidate` + `import_id`, `import_row_no` (nullable) | **built** | provenance: where a candidate came from |
+| S22 | New `govern.job_run` — job name, started/finished, status, actor, summary, error | **built** | the register the console reads; two jobs leave nothing behind today |
+| S23 | New `auth.db_access_request` — email, level `READ\|READ_WRITE`, action `GRANT\|REVOKE`, reason, status `OPEN\|APPLIED\|DECLINED`, who requested and who applied | **built** | the console records and tracks database access; applying it is an infrastructure act |
+| S24 | New view `mapping.v_console_overview` — one row of counts for the overview | **built** | counts stay in the database, like every other count |
+| S25 | Grants, guarded on role existence as 0004–0009 do: `estimator_app` SELECT/INSERT/UPDATE on S19, S20, S23 (no DELETE), INSERT/UPDATE on S22; `estimator_sync` INSERT/UPDATE on S22; `estimator_readonly` SELECT; plus a new database role **`estimator_superuser`** in `roles.sql` (§19.5) with probes in `verify_grants.sql` | **built** | |
+
+`validation.sql` is unchanged and its metrics do not move: no seed row changes.
+
+### 19.3 The backend as a console-grade service
+
+- `GET /healthz` (no session; before the SPA catch-all): database round trip,
+  version, environment. Cloud Run startup probe.
+- `VERSION` copied into the image and read by `config.version()`; the API and
+  `GET /api/me` carry it.
+- A `RequestValidationError` handler turning FastAPI's list into
+  `{code: "VALIDATION", rule: "<field>: <message>; …"}` — the rule the
+  interface shows, as `errors.py` does for database rules.
+- A request-scoped **channel** (`browser` / `connector` / `job`) recorded in
+  every audit row's `detail`, set by the connector's dispatcher and by the job
+  register — the gap §17.3 named.
+- `jobs/_register.py`: `start` / `finish` around all three jobs; the console
+  triggers the nightly and snapshot jobs the way it triggers the sync (Cloud
+  Run job in cloud, in process locally).
+- One list contract for every governed list: `{total, limit, offset, items}`,
+  `limit` 1–500, `sort` from a per-endpoint allow-list. Candidates, the three
+  linkage tables, users, sync runs, data quality rows and the audit all page
+  server-side.
+- `_revision_payload` fetches attribution in two grouped queries rather than
+  two per line.
+- New endpoints: `/api/admin/overview`, `/health`, `/environment`, `/jobs`,
+  `/jobs/{id}`, `/jobs/{name}/run`, `/estimates` (read-only, §19.7),
+  `/files/exports`, `/files/exports/{id}/link`, `/files/imports`,
+  `/scope-items/imports` (§19.4), `/database/users`, `/database/access-requests`,
+  `/database/console`, `/connector`; `/api/candidates/bulk-review` and
+  `/bulk-publish`; `/api/mapping/*/bulk-decision`; `/api/offering-review/offerings`;
+  `/api/sync/sources`. `docs/openapi.json` is regenerated by `make openapi` and
+  CI fails when the committed file differs.
+- **Estimates are the owner's** (§19.7): `_estimate_for(write=True)`, archive
+  and delete become owner-only; an Administrator keeps read access for the
+  console's list and nothing more.
+
+### 19.4 Scope Items from a spreadsheet, and through the connector
+
+The same pipeline as the single-item form, applied to many rows at once:
+upload → stage (sheet and header detection) → automap (headers normalised and
+matched against the thirteen fields plus Designation and Sub-capabilities
+through a synonym table; `SI_ID` recognised and ignored — identifiers are
+minted, never imported; an ambiguous column is left unmapped and named, never
+guessed) → validate every row the way the form is validated (Platform and Role
+against the database, hours numeric and monotonic, natural-key duplicates
+against the master and inside the file, sub-capabilities inside the legal set,
+blanks kept NULL) → correct the mapping and re-check → **commit as candidates
+awaiting human review** (product owner: autopopulate, then wait for a person).
+Publication stays a reviewer's act through `govern.publish_candidate()`, one
+candidate or many at once. The connector reaches the same pipeline with rows
+as JSON (`source = CONNECTOR`), so AI-supplied rows get the same validation
+and the same wait. New tools: `propose_scope_item`, `import_scope_items`,
+`list_candidates`, `review_candidate`, `publish_candidate`,
+`get_scope_item_admin`, `set_scope_item_mapping`,
+`set_scope_item_classification`, `set_scope_item_lifecycle`,
+`console_overview`, `data_quality_view`. Deletion, users and roles, database
+access, synchronisation and file exports stay unexposed (§17.5). §17.3 is
+superseded to this extent: the owner has chosen to let the connector propose,
+review, publish, map, classify and retire library rows, and every such row in
+the ledger now carries `channel = connector`.
+
+### 19.5 Super database users, and the database console
+
+The instance stays **private-IP only** (product owner, 2026-09-15: the Cloud
+SQL Auth Proxy, not a public address). A new database role
+`estimator_superuser`: SELECT on all ten schemas; INSERT/UPDATE/DELETE on
+`gsim`, `mapping`, `estimate`, `govern`, `auth`; INSERT on the two ledgers;
+never UPDATE/DELETE on `audit.audit_event`, `insight.estimate_event` or
+`govern.scope_item_deletion`, never a write on `capref`/`offref`, never CREATE.
+`estimator_readonly` is the READ level. Who holds either is a Terraform
+variable `database_users` creating Cloud SQL IAM users (`CLOUD_IAM_USER`) with
+`cloudsql.client` and `cloudsql.instanceUser`, and the gate job grants the role
+after `roles.sql` — membership is exactly the list. The console records
+access requests (S23) and shows the fulfilment steps; it never creates a
+Cloud SQL user itself. The Database console screen carries deep links built
+from the environment — Cloud SQL Studio (query and edit in the browser), the
+instance page, Cloud Shell — and the connection commands: the Auth Proxy with
+automatic IAM authentication and `psql`, and, for an Administrator, the
+in-VPC `psql` through the gate job that `grant_roles.sh` already uses.
+
+### 19.6 Cost (billing analysis, 15 Aug – 14 Sep 2026, Development: $48.44)
+
+| Driver | Share | What changes |
+|---|---|---|
+| Cloud SQL `estimator-development`, `db-custom-1-3840`, 12% CPU | 72% | Development moves to a shared-core tier (`db-g1-small`, 1.7 GB; `max_connections` lowered to fit); an **office-hours schedule** stops the instance outside 07:00–20:00 Mon–Fri (Cloud Scheduler → Cloud Run job → `gcloud sql instances patch --activation-policy`), which pauses vCPU and RAM billing; PITR and 14 backups kept. Staging and Production sizing unchanged |
+| External HTTPS load balancer | 25% | Kept: it terminates the custom domain and the managed certificate and is the only ingress to the service (`INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`). Its base charge is a forwarding rule, already one. The alternative — the `run.app` URL with ingress ALL — gives up the domain and the certificate for a development environment that people share links to; not taken. Re-evaluated if Development is ever idle for a month |
+| Secret Manager, Cloud Run, others | 3% | Nothing to do: the service scales to zero and secrets are read at start |
+
+The application itself is already cheap to run: one container, scale to zero,
+one pooled connection minimum. The health probe added in §19.3 does not keep
+an instance warm (Cloud Run probes only a starting instance).
+
+### 19.7 Decisions applied (product owner, 2026-09-15)
+
+1. **Cloud Shell access** goes through the Cloud SQL Auth Proxy; no public IP.
+2. **Spreadsheet imports** autopopulate the same way a custom Scope Item is
+   added — then wait for human review. No publish-on-commit.
+3. **Estimates belong to their owners.** An Administrator may list and read
+   them for the console and may not change, archive, delete or reassign them.
+   The existing write path that admitted an Administrator is closed.
+4. **The connector may write** to the library through the same routes, gated
+   the same way, recorded with its channel.
+5. **Cost**: the Development database moves to a shared-core tier with an
+   office-hours schedule; the load balancer stays.
+
+### 19.8 Delivery sequence
+
+| Stage | Contents | Accepted when |
+|---|---|---|
+| A | This section | recorded |
+| B | D1 and D2; owner-only estimate writes; validation rendering; stale copy | contract suite; AC-001..030 green plus AC-031 (Proceed from a never-saved draft) and AC-032 (an adjustment shows before Calculate; a line saves on its own) |
+| C | The export | export tests; the workbook opened and checked |
+| D | Migration 0011, `estimator_superuser`, health, version, channel, job register, list contract, revision payload, OpenAPI check | `make db-gate` on a fresh database; the upgrade path 0001–0010 + roles then 0011 + roles; contract suite |
+| E | Import pipeline and screen, console endpoints, bulk actions, connector tools, docs | contract tests; AC-033 (import end to end: upload, correct one mapping, commit, a reviewer publishes one, it appears in the catalogue with its inheritance) |
+| F | The console shell and every screen; routes under `/admin` with redirects | acceptance suite green (AC-013 updated, AC-034 overview and health, AC-035 database access request); budgets |
+| G | Terraform (probe, env, `database_users`, cost schedule), scripts, RUNBOOK, VERSION 1.17.0, BUILD_LOG | Development gate job green; deployed smoke |
+
+### 19.9 As built (2026-09-15, v1.17.0)
+
+Stages A–G are in the repository; the deployment of Stage G to Development is
+the next release (`infra/scripts/release.sh <project>`), and its gate job log
+and smoke are recorded in BUILD_LOG when it runs. Infrastructure register:
+
+| Ref | Change | Status | Why |
+|---|---|---|---|
+| I19a | Cloud Run service: startup probe `GET /healthz`; env `ESTIMATOR_GCP_PROJECT`, `ESTIMATOR_SOURCES_BUCKET`, `ESTIMATOR_INSIGHT_JOB`, `ESTIMATOR_SNAPSHOT_JOB`; `run.invoker` on the two console jobs; `storage.objectViewer` on the sources bucket | **built** | §19.3: the console runs jobs, lists sources and builds links from names only |
+| I19b | `database_users` (map of address → level): `google_sql_user` CLOUD_IAM_USER, `cloudsql.client` + `cloudsql.instanceUser` per address; the gate job runs `db/bootstrap/apply_db_users.sh` after `roles.sql` from `ESTIMATOR_DB_USERS`, granting the level and revoking every other person's | **built** | §19.5: membership is exactly the map; the console records, infrastructure applies, the database is checked before a request is marked applied |
+| I19c | Development: `db-g1-small`, `max_connections` 50, `sql_office_hours` (Cloud Scheduler PATCH of the activation policy, ALWAYS 07:00 / NEVER 20:00 Pacific, weekdays, as `estimator-sql-schedule` with `cloudsql.editor`); `job_schedules` moved to 16:00 UTC; Terraform ignores activation-policy drift | **built** | §19.6: the instance was 72% of the bill at 12% CPU; a stopped instance bills storage only. Done with a scheduler calling the Admin API directly rather than a job, because there is nothing for a container to add |
+| I19d | `sql_point_in_time_recovery` knob (default on) | **built** | in case the shared-core tier refuses PITR on apply; Development keeps it on until the apply says otherwise |
+| I19e | Scripts `infra/scripts/apply_db_users.sh`, `infra/scripts/db_access_check.sh`; RUNBOOK §2 (office hours), §3c (import), §6a (database access), §7 (cost); `docs/ADMIN_CONSOLE.md` | **built** | |
+
+Not verified here: `terraform validate` against the provider schemas (the
+registry is unreachable from the build container; `terraform fmt -check`
+passes and the resource shapes follow the provider's documentation), and the
+apply itself. Both belong to the Development release.

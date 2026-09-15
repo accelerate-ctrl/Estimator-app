@@ -152,3 +152,15 @@ def decide_offering_classification(si_id: str, body: Decision,
     record_audit(db, user.user_id, f"OFFERING_CLASSIFICATION_{body.decision}",
                  "mapping.scope_item_classification", f"{si_id}/OFFERING", None)
     return row
+
+
+@router.get("/offering-review/offerings")
+def offerings_for_picker(db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    """The current release's offerings, for a picker: the exception form used
+    to take an offering id as free text and answer a bare 404 for a typo."""
+    rel = current_release_id(db)
+    rows = db.execute(
+        """SELECT o.offering_id, o.offering_name, o.tiers, o.source_status,
+                  (SELECT count(*) FROM mapping.v_scope_item_offering v WHERE v.release_id = o.release_id AND v.offering_id = o.offering_id) AS item_count
+             FROM offref.productised_offering o WHERE o.release_id = %s ORDER BY o.offering_name""", (rel,)).fetchall()
+    return {"release_id": rel, "offerings": rows}

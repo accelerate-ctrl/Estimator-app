@@ -12,11 +12,12 @@ import functools
 import json
 import os
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..db import current_release_id, get_db
 from ..events import record_audit
+from .scope_items import _like_escape
 from ..identity import GOVERNED, User, require_roles
 
 router = APIRouter(tags=["mapping-review"])
@@ -24,6 +25,23 @@ router = APIRouter(tags=["mapping-review"])
 REVIEWERS = GOVERNED   # the admin layer is the Administrator's (identity.GOVERNED)
 PROPOSERS = GOVERNED
 DECIDABLE = ("PROPOSED", "IN_REVIEW", "STALE")
+
+
+def _like(q: str | None) -> str | None:
+    escaped = _like_escape((q or "").strip().lower())
+    return f"%{escaped}%" if escaped else None
+
+
+def _totals(db, from_clause: str, where: str, params: dict, status_col: str = "b.mapping_status"):
+    """The count the filters match, and the count of every status without the
+    status filter — so a page can say "showing 50 of 889 approved" and the
+    status bar can be labelled from one request (PLAN.md §19.3)."""
+    total = db.execute(f"SELECT count(*) AS n FROM {from_clause} {where}", params).fetchone()["n"]  # noqa: S608
+    unfiltered = dict(params, status=None)
+    counts = {r["s"]: r["n"] for r in db.execute(
+        f"SELECT {status_col}::text AS s, count(*) AS n FROM {from_clause} {where} GROUP BY 1",  # noqa: S608
+        unfiltered).fetchall()}
+    return total, counts
 
 
 class PlatformLinkProposal(BaseModel):
@@ -86,22 +104,31 @@ def pending_review(db=Depends(get_db), user: User = Depends(require_roles(*PROPO
 # ---------------- platform bridges ----------------
 
 @router.get("/mapping/platform-links")
-def list_platform_links(platform: str | None = None, status: str | None = None,
+def list_platform_links(platform: str | None = None, status: str | None = None, q: str | None = None,
+                        limit: int = Query(500, ge=1, le=1000), offset: int = Query(0, ge=0),
                         db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
     rel = current_release_id(db)
-    rows = db.execute(
-        """
-        SELECT b.*, l3.vendor, l3.platform_name AS l3_platform_name
-          FROM mapping.platform_l3_link b
-          JOIN capref.l3_platform l3 ON l3.release_id = b.release_id AND l3.l3_id = b.l3_id
+    where = """
          WHERE (b.release_id = %(rel)s OR b.mapping_status = 'STALE')
            AND (%(platform)s::text IS NULL OR b.platform_name = %(platform)s)
            AND (%(status)s::text IS NULL OR b.mapping_status::text = %(status)s)
+           AND (%(like)s::text IS NULL OR lower(b.platform_name) LIKE %(like)s OR lower(b.l3_id) LIKE %(like)s
+                OR lower(l3.platform_name) LIKE %(like)s)
+    """
+    params = {"rel": rel, "platform": platform, "status": status, "like": _like(q), "limit": limit, "offset": offset}
+    total, counts = _totals(db, "mapping.platform_l3_link b JOIN capref.l3_platform l3 ON l3.release_id = b.release_id AND l3.l3_id = b.l3_id", where, params)
+    rows = db.execute(
+        f"""
+        SELECT b.*, l3.vendor, l3.platform_name AS l3_platform_name
+          FROM mapping.platform_l3_link b
+          JOIN capref.l3_platform l3 ON l3.release_id = b.release_id AND l3.l3_id = b.l3_id
+         {where}
          ORDER BY b.platform_name, b.l3_id
-        """,
-        {"rel": rel, "platform": platform, "status": status},
+         LIMIT %(limit)s OFFSET %(offset)s
+        """,  # noqa: S608 — `where` is a fixed fragment; every value is bound
+        params,
     ).fetchall()
-    return {"release_id": rel, "links": rows}
+    return {"release_id": rel, "total": total, "limit": limit, "offset": offset, "counts": counts, "links": rows}
 
 
 @router.post("/mapping/platform-links", status_code=201)
@@ -159,10 +186,23 @@ def decide_platform_link(platform_name: str, l3_id: str, body: Decision,
 
 @router.get("/mapping/group-links")
 def list_group_links(platform: str | None = None, group: str | None = None, status: str | None = None,
+                     q: str | None = None,
+                     limit: int = Query(500, ge=1, le=1000), offset: int = Query(0, ge=0),
                      db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
     rel = current_release_id(db)
+    where = """
+         WHERE (b.release_id = %(rel)s OR b.mapping_status = 'STALE')
+           AND (%(platform)s::text IS NULL OR b.platform_name = %(platform)s)
+           AND (%(group)s::text IS NULL OR b.group_name = %(group)s)
+           AND (%(status)s::text IS NULL OR b.mapping_status::text = %(status)s)
+           AND (%(like)s::text IS NULL OR lower(b.group_name) LIKE %(like)s OR lower(l4.feature_name) LIKE %(like)s
+                OR lower(l4.sub_cap_id) LIKE %(like)s)
+    """
+    params = {"rel": rel, "platform": platform, "group": group, "status": status, "like": _like(q),
+              "limit": limit, "offset": offset}
+    total, counts = _totals(db, "mapping.group_l4_link b JOIN capref.l4_feature l4 ON l4.release_id = b.release_id AND l4.l4_key = b.l4_key", where, params)
     rows = db.execute(
-        """
+        f"""
         SELECT b.*, l4.feature_name, l4.l3_id, l4.sub_cap_id,
                l2.sub_cap_name, l2.l1_key, l1.l1_name,
                pb.mapping_status AS platform_bridge_status,
@@ -173,15 +213,13 @@ def list_group_links(platform: str | None = None, group: str | None = None, stat
           JOIN capref.l1_capability l1 ON l1.release_id = b.release_id AND l1.l1_key = l2.l1_key
           LEFT JOIN mapping.platform_l3_link pb
             ON pb.platform_name = b.platform_name AND pb.release_id = b.release_id AND pb.l3_id = l4.l3_id
-         WHERE (b.release_id = %(rel)s OR b.mapping_status = 'STALE')
-           AND (%(platform)s::text IS NULL OR b.platform_name = %(platform)s)
-           AND (%(group)s::text IS NULL OR b.group_name = %(group)s)
-           AND (%(status)s::text IS NULL OR b.mapping_status::text = %(status)s)
+         {where}
          ORDER BY b.platform_name, b.group_name, l4.sub_cap_id, l4.feature_name
-        """,
-        {"rel": rel, "platform": platform, "group": group, "status": status},
+         LIMIT %(limit)s OFFSET %(offset)s
+        """,  # noqa: S608 — `where` is a fixed fragment; every value is bound
+        params,
     ).fetchall()
-    return {"release_id": rel, "links": rows}
+    return {"release_id": rel, "total": total, "limit": limit, "offset": offset, "counts": counts, "links": rows}
 
 
 @router.post("/mapping/group-links", status_code=201)
@@ -240,11 +278,21 @@ def decide_group_link_row(platform_name: str, group_name: str, l4_key: str, body
 # ---------------- item feature links ----------------
 
 @router.get("/mapping/item-links")
-def list_item_links(si_id: str | None = None, status: str | None = None,
+def list_item_links(si_id: str | None = None, status: str | None = None, q: str | None = None,
+                    limit: int = Query(500, ge=1, le=1000), offset: int = Query(0, ge=0),
                     db=Depends(get_db), user: User = Depends(require_roles(*PROPOSERS))):
     rel = current_release_id(db)
+    where = """
+         WHERE (f.release_id = %(rel)s OR f.mapping_status = 'STALE')
+           AND (%(si)s::text IS NULL OR f.si_id = %(si)s)
+           AND (%(status)s::text IS NULL OR f.mapping_status::text = %(status)s)
+           AND (%(like)s::text IS NULL OR lower(f.si_id) LIKE %(like)s OR lower(s.template_name) LIKE %(like)s
+                OR lower(l4.feature_name) LIKE %(like)s OR lower(l4.sub_cap_id) LIKE %(like)s)
+    """
+    params = {"rel": rel, "si": si_id, "status": status, "like": _like(q), "limit": limit, "offset": offset}
+    total, counts = _totals(db, "mapping.scope_item_feature_link f JOIN gsim.scope_item s ON s.si_id = f.si_id JOIN capref.l4_feature l4 ON l4.release_id = f.release_id AND l4.l4_key = f.l4_key", where, params, status_col="f.mapping_status")
     rows = db.execute(
-        """
+        f"""
         SELECT f.*, l4.feature_name, l4.l3_id, l4.sub_cap_id,
                g.mapping_status AS group_bridge_status,
                (g.mapping_status = 'APPROVED') AS approvable
@@ -254,14 +302,13 @@ def list_item_links(si_id: str | None = None, status: str | None = None,
           LEFT JOIN mapping.group_l4_link g
             ON g.platform_name = s.platform_name AND g.group_name = s.group_name
            AND g.release_id = f.release_id AND g.l4_key = f.l4_key
-         WHERE (f.release_id = %(rel)s OR f.mapping_status = 'STALE')
-           AND (%(si)s::text IS NULL OR f.si_id = %(si)s)
-           AND (%(status)s::text IS NULL OR f.mapping_status::text = %(status)s)
+         {where}
          ORDER BY f.si_id, l4.sub_cap_id, l4.feature_name
-        """,
-        {"rel": rel, "si": si_id, "status": status},
+         LIMIT %(limit)s OFFSET %(offset)s
+        """,  # noqa: S608 — `where` is a fixed fragment; every value is bound
+        params,
     ).fetchall()
-    return {"release_id": rel, "links": rows}
+    return {"release_id": rel, "total": total, "limit": limit, "offset": offset, "counts": counts, "links": rows}
 
 
 @router.post("/mapping/item-links", status_code=201)
@@ -573,3 +620,31 @@ def record_group_review(platform_name: str, group_name: str, body: GroupVerdict,
     record_audit(db, user.user_id, "REVIEW_GROUP_LINKAGE", "mapping.group_review",
                  f"{platform_name}/{group_name}", {"release_id": rel, "verdict": body.verdict})
     return row
+
+
+# ---------------- bulk decisions (PLAN.md §19.3) ----------------
+# Every row still passes its trigger and writes its own audit row; a refused
+# row rolls the whole request back, so a bulk decision is all or nothing.
+
+class BulkDecision(BaseModel):
+    keys: list[dict] = Field(min_length=1, max_length=500)
+    decision: str = Field(pattern="^(APPROVE|REJECT)$")
+
+
+@router.post("/mapping/platform-links/bulk-decision")
+def bulk_decide_platform_links(body: BulkDecision, db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    out = [decide_platform_link(k["platform_name"], k["l3_id"], Decision(decision=body.decision), db, user) for k in body.keys]
+    return {"decided": len(out), "decision": body.decision}
+
+
+@router.post("/mapping/group-links/bulk-decision")
+def bulk_decide_group_links(body: BulkDecision, db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    out = [decide_group_link_row(k["platform_name"], k["group_name"], k["l4_key"], Decision(decision=body.decision), db, user)
+           for k in body.keys]
+    return {"decided": len(out), "decision": body.decision}
+
+
+@router.post("/mapping/item-links/bulk-decision")
+def bulk_decide_item_links(body: BulkDecision, db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    out = [decide_item_link(k["si_id"], k["l4_key"], Decision(decision=body.decision), db, user) for k in body.keys]
+    return {"decided": len(out), "decision": body.decision}

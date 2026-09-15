@@ -10,8 +10,15 @@ them except the container image, promoted by tag.
   IP only**, IAM database authentication, daily backups at 02:00 with 14
   retained, 7-day point-in-time recovery, deletion protection, and the flags
   `log_min_duration_statement=500`, `max_connections=100`, pgaudit `ddl,write`.
-  Zonal `db-custom-1-3840` for Development/Staging, regional `db-custom-2-7680`
-  for Production.
+  Zonal `db-custom-1-3840` for Staging, regional `db-custom-2-7680` for
+  Production; Development runs zonal on the shared-core `db-g1-small` with
+  `max_connections=50` and is **stopped outside office hours** by two Cloud
+  Scheduler jobs that patch its activation policy (PLAN.md §19.6; `sql_office_hours`).
+- People with a database login (`database_users`): each address becomes a
+  Cloud SQL IAM user with `cloudsql.client` and `cloudsql.instanceUser`, and
+  the gate job grants `estimator_readonly` (READ) or `estimator_superuser`
+  (READ_WRITE) from the same map — membership is exactly the map. See
+  RUNBOOK.md §6a and `scripts/apply_db_users.sh`, `scripts/db_access_check.sh`.
 - Cloud Run service `estimator` (API + interface in one container, concurrency
   80, min instances 0 dev / 1 prod) behind **Identity-Aware Proxy**; ingress
   restricted to the load balancer; the app verifies the signed IAP assertion
@@ -25,6 +32,9 @@ them except the container image, promoted by tag.
 - Cloud Run jobs + Cloud Scheduler: `catalogue-sync` (weekly, sources bucket
   mounted read-only), `insight-nightly` (nightly statistics and pattern
   changes), `dataset-snapshot` (monthly, Production only by application guard).
+  Schedules are `job_schedules`; Development moves them inside office hours.
+  The console's Jobs screen runs the last two on demand and every run lands in
+  `govern.job_run`. The service has a startup probe on `GET /healthz`.
 - `estimator-db-gate`: the migration pipeline as an unscheduled in-VPC job.
   On an empty database it runs migrate → roles → IAM-user grants → seed →
   `validation.sql` → checker (the Phase 5 gate); on an initialised database it
@@ -131,9 +141,10 @@ infra/scripts/release.sh <project-id> staging    --promote-from development
 infra/scripts/release.sh <project-id> production --promote-from staging
 ```
 
-The three stacks differ only where document 01 §13.3 says they should:
-development and staging are zonal Cloud SQL at 1 vCPU / 3.75 GB scaling to zero;
-production is regional (HA) at 2 vCPU / 7.5 GB with one instance always warm.
+The three stacks differ only where document 01 §13.3 and PLAN.md §19.6 say
+they should: staging is zonal Cloud SQL at 1 vCPU / 3.75 GB scaling to zero;
+production is regional (HA) at 2 vCPU / 7.5 GB with one instance always warm;
+development is zonal on a shared-core tier, stopped outside office hours.
 Everything else — the module, the image, the jobs, the buckets — is identical, so
 a difference between environments is a difference in data or in configuration,
 never in code.
@@ -187,6 +198,9 @@ Every grant is on the individual resource, never the project, except the two
 | `estimator-api` | read `estimator-download-secret`; read/write the uploads and exports buckets; connect to Cloud SQL as an IAM user with the in-database `estimator_app` role | the secret, two buckets, the instance |
 | `estimator-jobs` | read `estimator-db-admin-password`; **read-only** on the sources bucket; read/write the datasets bucket; invoke the three scheduled jobs; connect to Cloud SQL as `estimator_sync` (and as `postgres` for the gate) | the secret, two buckets, three jobs, the instance |
 | IAP service agent | invoke the Cloud Run service | the service |
+| `estimator-api` (added v1.17.0) | list the sources bucket; invoke `insight-nightly` and `dataset-snapshot` from the console | the bucket, two jobs |
+| `estimator-sql-schedule` (Development only) | patch the instance's activation policy | `roles/cloudsql.editor` on the project — no data access |
+| each `database_users` address | connect to Cloud SQL as an IAM user with `estimator_readonly` or `estimator_superuser` | the instance |
 
 The service accepts traffic only from the load balancer
 (`INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`), IAP admits only `iap_members`, and

@@ -23,7 +23,8 @@ tests, seven design documents, real source workbooks with checksums).
 | `frontend/` | React + TypeScript + Vite interface |
 | `e2e/` | Playwright acceptance suite (PRD-AC-001..011) |
 | `infra/` | Terraform for Development / Staging / Production |
-| `docs/openapi.json` | The generated API specification (75 paths) |
+| `docs/openapi.json` | The generated API specification (104 paths) |
+| `docs/ADMIN_CONSOLE.md` | The Admin Console: every screen, what it does and what it never does |
 
 Quick start: see RUNBOOK.md §1. The definition of done for any change:
 `make db-gate` passes end to end on a fresh database, the touched module's

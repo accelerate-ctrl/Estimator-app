@@ -113,6 +113,41 @@ function useStatusFilter(rows: any[] | undefined) {
   return { filter, bar, visible, page: paged(visible, safeOffset), offset: safeOffset, setOffset, counts };
 }
 
+/** Rows chosen for one decision. Only decidable rows can be chosen; the bar
+ * sends them as one request, and the API applies all or nothing — a locked
+ * row refuses and the rest stay as they were (PLAN.md §19.3). */
+function useSelection(page: any[], keyOf: (r: any) => string) {
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const decidable = page.filter((r) => DECIDABLE.includes(r.mapping_status));
+  const allOn = decidable.length > 0 && decidable.every((r) => selected.has(keyOf(r)));
+  const toggleAll = () => {
+    const next = new Set(selected);
+    if (allOn) decidable.forEach((r) => next.delete(keyOf(r))); else decidable.forEach((r) => next.add(keyOf(r)));
+    setSelected(next);
+  };
+  const toggle = (r: any) => { const k = keyOf(r); const next = new Set(selected); if (next.has(k)) next.delete(k); else next.add(k); setSelected(next); };
+  const header = <th className="sel"><input type="checkbox" aria-label="Select every decidable row on this page" checked={allOn} onChange={toggleAll} disabled={!decidable.length} /></th>;
+  const cell = (r: any) => (
+    <td className="sel">
+      {DECIDABLE.includes(r.mapping_status) && <input type="checkbox" aria-label={`Select ${keyOf(r)}`} checked={selected.has(keyOf(r))} onChange={() => toggle(r)} />}
+    </td>
+  );
+  return { selected, clear: () => setSelected(new Set()), header, cell };
+}
+
+function BulkDecide({ count, onDecide, onClear, testid }: { count: number; onDecide: (d: "APPROVE" | "REJECT") => void; onClear: () => void; testid: string }) {
+  if (!count) return null;
+  return (
+    <div className="bulkbar" data-testid={testid}>
+      <b>{count} selected</b>
+      <button className="primary compact" onClick={() => onDecide("APPROVE")} data-testid={`${testid}-approve`}>Approve selected</button>
+      <button className="danger-outline compact" onClick={() => onDecide("REJECT")}>Reject selected</button>
+      <span className="small muted">one request, all or nothing: a locked row refuses and the rest stay as they were</span>
+      <button className="linklike" onClick={onClear}>clear</button>
+    </div>
+  );
+}
+
 function EmptyLine({ filter, counts, noun }: { filter: StatusFilter; counts: Record<string, number>; noun: string }) {
   return (
     <div className="empty" data-testid="rows-empty">
@@ -126,10 +161,14 @@ function EmptyLine({ filter, counts, noun }: { filter: StatusFilter; counts: Rec
 function PlatformTab({ act, reloadKey }: any) {
   const [platform, setPlatform] = useState("");
   const [data] = useLoad<any>(
-    () => api.get(`/api/mapping/platform-links${platform ? `?platform=${encodeURIComponent(platform)}` : ""}`),
+    () => api.get(`/api/mapping/platform-links?limit=1000${platform ? `&platform=${encodeURIComponent(platform)}` : ""}`),
     [platform, reloadKey],
   );
   const f = useStatusFilter(data?.links);
+  const sel = useSelection(f.page, (l) => `${l.platform_name}|${l.l3_id}`);
+  const bulk = (d: "APPROVE" | "REJECT") => act(() => api.post("/api/mapping/platform-links/bulk-decision", {
+    decision: d, keys: [...sel.selected].map((k) => { const [platform_name, l3_id] = k.split("|"); return { platform_name, l3_id }; }),
+  }), `${sel.selected.size} Platform bridge(s) ${d === "APPROVE" ? "approved" : "rejected"}.`).then((ok: boolean) => ok && sel.clear());
   return (
     <div>
       <input placeholder="Filter by platform" value={platform} onChange={(e) => { setPlatform(e.target.value); f.setOffset(0); }} data-testid="platform-filter" />
@@ -144,12 +183,14 @@ function PlatformTab({ act, reloadKey }: any) {
         </p>
       )}
       {f.bar}
+      <BulkDecide count={sel.selected.size} onDecide={bulk} onClear={sel.clear} testid="bulk-platform" />
       {data && f.visible.length === 0 && <EmptyLine filter={f.filter} counts={f.counts} noun="Platform bridges" />}
       <table className="grid">
-        <thead><tr><th>Platform</th><th>L3</th><th>Origin</th><th>Status</th><th>Reviewed</th><th>Rationale</th><th></th></tr></thead>
+        <thead><tr>{sel.header}<th>Platform</th><th>L3</th><th>Origin</th><th>Status</th><th>Reviewed</th><th>Rationale</th><th></th></tr></thead>
         <tbody>
           {f.page.map((l: any) => (
             <tr key={`${l.platform_name}|${l.l3_id}`} data-testid={`plink-${l.platform_name}-${l.l3_id}`}>
+              {sel.cell(l)}
               <td>{l.platform_name}</td>
               <td>{l.l3_id} — {l.l3_platform_name}</td>
               <td className="small"><Origin value={l.origin} /></td>
@@ -181,8 +222,13 @@ function GroupTab({ act, reloadKey }: any) {
   const params = new URLSearchParams();
   if (platform) params.set("platform", platform);
   if (group) params.set("group", group);
+  params.set("limit", "1000");
   const [data] = useLoad<any>(() => api.get(`/api/mapping/group-links?${params.toString()}`), [platform, group, reloadKey]);
   const f = useStatusFilter(data?.links);
+  const sel = useSelection(f.page, (l) => `${l.platform_name}|${l.group_name}|${l.l4_key}`);
+  const bulk = (d: "APPROVE" | "REJECT") => act(() => api.post("/api/mapping/group-links/bulk-decision", {
+    decision: d, keys: [...sel.selected].map((k) => { const [platform_name, group_name, l4_key] = k.split("|"); return { platform_name, group_name, l4_key }; }),
+  }), `${sel.selected.size} Group bridge row(s) ${d === "APPROVE" ? "approved" : "rejected"}.`).then((ok: boolean) => ok && sel.clear());
   return (
     <div>
       <div className="inline-fields">
@@ -190,12 +236,14 @@ function GroupTab({ act, reloadKey }: any) {
         <input placeholder="Group" value={group} onChange={(e) => { setGroup(e.target.value); f.setOffset(0); }} data-testid="group-group-filter" />
       </div>
       {f.bar}
+      <BulkDecide count={sel.selected.size} onDecide={bulk} onClear={sel.clear} testid="bulk-group" />
       {data && f.visible.length === 0 && <EmptyLine filter={f.filter} counts={f.counts} noun="Group bridge rows" />}
       <table className="grid">
-        <thead><tr><th>Group</th><th>Candidate L4 row</th><th>Implies</th><th>Witness evidence</th><th>Status</th><th></th></tr></thead>
+        <thead><tr>{sel.header}<th>Group</th><th>Candidate L4 row</th><th>Implies</th><th>Witness evidence</th><th>Status</th><th></th></tr></thead>
         <tbody>
           {f.page.map((l: any) => (
             <tr key={`${l.platform_name}|${l.group_name}|${l.l4_key}`}>
+              {sel.cell(l)}
               <td>{l.platform_name} / {l.group_name}</td>
               <td className="small">{l.feature_name}</td>
               <td className="small">
@@ -231,21 +279,27 @@ function ItemTab({ act, reloadKey }: any) {
   // every row, whatever its status: the filter below decides what is shown,
   // and says how many rows each status holds
   const [data] = useLoad<any>(
-    () => api.get(`/api/mapping/item-links${siId ? `?si_id=${encodeURIComponent(siId)}` : ""}`),
+    () => api.get(`/api/mapping/item-links?limit=1000${siId ? `&si_id=${encodeURIComponent(siId)}` : ""}`),
     [siId, reloadKey],
   );
   const f = useStatusFilter(data?.links);
+  const sel = useSelection(f.page, (l) => `${l.si_id}|${l.l4_key}`);
+  const bulk = (d: "APPROVE" | "REJECT") => act(() => api.post("/api/mapping/item-links/bulk-decision", {
+    decision: d, keys: [...sel.selected].map((k) => { const [si_id, l4_key] = k.split("|"); return { si_id, l4_key }; }),
+  }), `${sel.selected.size} item link(s) ${d === "APPROVE" ? "approved" : "rejected"}.`).then((ok: boolean) => ok && sel.clear());
   return (
     <div>
       <input placeholder="Filter by SI_ID (e.g. SI-DC-037)" value={siId} onChange={(e) => { setSiId(e.target.value); f.setOffset(0); }} data-testid="item-filter" />
       <p className="small muted">An item's own rows narrow it to a subset of its Group's bridge; they never widen it.</p>
       {f.bar}
+      <BulkDecide count={sel.selected.size} onDecide={bulk} onClear={sel.clear} testid="bulk-item" />
       {data && f.visible.length === 0 && <EmptyLine filter={f.filter} counts={f.counts} noun="item feature links" />}
       <table className="grid">
-        <thead><tr><th>Item</th><th>L4 feature</th><th>L2 / L3</th><th>Status</th><th>Decided by</th><th></th></tr></thead>
+        <thead><tr>{sel.header}<th>Item</th><th>L4 feature</th><th>L2 / L3</th><th>Status</th><th>Decided by</th><th></th></tr></thead>
         <tbody>
           {f.page.map((l: any) => (
             <tr key={`${l.si_id}|${l.l4_key}`}>
+              {sel.cell(l)}
               <td>{l.si_id}</td>
               <td className="small">{l.feature_name}</td>
               <td className="small">{l.sub_cap_id} · {l.l3_id}</td>

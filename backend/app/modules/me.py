@@ -1,6 +1,7 @@
 """Identity endpoint: who am I, and which roles do I hold (flow F01)."""
 from fastapi import APIRouter, Depends
 
+from .. import config
 from ..identity import User, current_user
 
 router = APIRouter(tags=["me"])
@@ -14,4 +15,6 @@ def me(user: User = Depends(current_user)):
         "display_name": user.display_name,
         "roles": sorted(user.roles),
         "is_owner": user.is_owner,
+        "version": config.version(),
+        "environment": config.env(),
     }

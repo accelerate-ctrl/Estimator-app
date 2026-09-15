@@ -2,6 +2,7 @@
  * the seeded database, with bridges approved in a test fixture (PRD-AC gate).
  * Serial: the fixture state builds forward — proposed-state criteria first,
  * then approval, then the synchronisation criterion last (it applies v7.2). */
+import path from "path";
 import { execFileSync } from "child_process";
 import { APIRequestContext, Page, expect, test } from "@playwright/test";
 
@@ -108,11 +109,11 @@ test("fixture: approve every seeded bridge and classification through the review
     const res = await request.post(path, { data: { decision: "APPROVE" } });
     expect(res.ok(), `${path}: ${res.status()}`).toBeTruthy();
   };
-  const platforms = (await (await request.get("/api/mapping/platform-links?status=PROPOSED")).json()).links;
+  const platforms = (await (await request.get("/api/mapping/platform-links?status=PROPOSED&limit=1000")).json()).links;
   for (const link of platforms) {
     await decide(`/api/mapping/platform-links/${encodeURIComponent(link.platform_name)}/${encodeURIComponent(link.l3_id)}/decision`);
   }
-  const groups = (await (await request.get("/api/mapping/group-links?status=PROPOSED")).json()).links;
+  const groups = (await (await request.get("/api/mapping/group-links?status=PROPOSED&limit=1000")).json()).links;
   for (const link of groups) {
     await decide(`/api/mapping/group-links/${encodeURIComponent(link.platform_name)}/${encodeURIComponent(link.group_name)}/${encodeURIComponent(link.l4_key)}/decision`);
   }
@@ -121,7 +122,7 @@ test("fixture: approve every seeded bridge and classification through the review
   // its own rather than its whole Group's. Reviewed before approval: the API
   // reports each row's Group bridge status, and a row whose bridge is not
   // APPROVED is not approvable and must not be waved through.
-  const items = (await (await request.get("/api/mapping/item-links?status=PROPOSED")).json()).links;
+  const items = (await (await request.get("/api/mapping/item-links?status=PROPOSED&limit=1000")).json()).links;
   const unreviewable = items.filter((l: any) => !l.approvable);
   expect(unreviewable, `narrowing rows outside an approved Group bridge: ${unreviewable.length}`).toEqual([]);
   for (const link of items) {
@@ -345,8 +346,20 @@ test("AC-007: adjusting the hours asks for the reason up front, and never refuse
   await context.close();
 });
 
+/** An Administrator's own estimate. An estimate is its owner's (PLAN.md §19.7):
+ * the Administrator role reads everyone's for the console and changes none of
+ * them, so proposing a library item from a custom line happens in an estimate
+ * the Administrator built — never in the estimator's. */
+async function ownEstimate(page: Page, name: string) {
+  await page.goto("");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill(name);
+  await page.getByTestId("new-estimate").click();
+  await expect(page.getByTestId("revision-heading")).toContainText("Revision 1");
+}
+
 test("AC-008: an approved candidate under a bridged Group publishes as the next identifier with full linkage", async ({ page }) => {
-  await page.goto(estimateUrl);
+  await ownEstimate(page, "Admin library proposals");
   await page.getByTestId("open-custom").click();
   await page.getByTestId("cf-name").fill("Identity Resolution Ruleset - Acceptance");
   await page.getByTestId("cf-platform").selectOption("Data Cloud");
@@ -384,7 +397,7 @@ test("AC-008: an approved candidate under a bridged Group publishes as the next 
 });
 
 test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, visible on Data Quality", async ({ page, request }) => {
-  await page.goto(estimateUrl);
+  await ownEstimate(page, "Admin territory proposal");
   await page.getByTestId("open-custom").click();
   await page.getByTestId("cf-name").fill("Brand New Territory Item");
   await page.getByTestId("cf-platform").selectOption("Data Cloud");
@@ -682,11 +695,13 @@ test("AC-028: a per-unit custom scope item — the estimating factor is a mode, 
   await page.getByTestId("save-estimate").click();
   await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
 
-  // before any calculation the line shows its own arithmetic — base × units —
-  // and the quantity says what it counts
-  await expect(page.getByTestId("resolved-1")).toHaveText("8 × 3");
+  // before any calculation the line shows its hours as they stand — base ×
+  // units, by the rule the calculation will apply — and the quantity says what
+  // it counts (the arithmetic itself is written out in the editor)
+  await expect(page.getByTestId("resolved-1")).toHaveText("24 h");
   await page.getByTestId("line-1").locator(".line-head").click();
   await expect(page.getByTestId("qty-label-1")).toContainText("QUANTITY · RECORD TYPES");
+  await expect(page.getByTestId("line-1").locator(".arith")).toContainText("8 × 3");
 
   // and the calculation resolves it: 8 hours per record type × 3 record types
   await page.getByTestId("calculate").click();
@@ -787,19 +802,29 @@ test("AC-013: every governed screen sits behind the one Admin Console entry poin
   await enter(page);
   await page.getByTestId("nav-admin").click();
   await expect(page).toHaveURL(/\/admin$/);
-  // all nine, and each one reachable and reversible
-  const areas = ["/admin/gsim", "/admin/scope-items", "/admin/capability", "/admin/offering", "/admin/patterns",
-                 "/data-quality", "/sync", "/audit", "/admin/access"];
+  // every governed screen, in the console's six sections, each reachable and reversible
+  const areas = ["/admin/candidates", "/admin/scope-items", "/admin/scope-items/import", "/admin/capability",
+                 "/admin/offering", "/admin/data-quality", "/admin/patterns", "/admin/sync", "/admin/estimates",
+                 "/admin/files", "/admin/access", "/admin/database/access", "/admin/audit", "/admin/jobs",
+                 "/admin/health", "/admin/database/console", "/admin/connector"];
   for (const to of areas) {
     await expect(page.getByTestId(`admin-card-${to}`)).toBeVisible();
   }
   await page.getByTestId("admin-card-/admin/capability").click();
   await expect(page.getByRole("heading", { name: "Capability Mapping Review" })).toBeVisible();
+  // the console's own navigation: the sidebar names the section and the screen
+  await expect(page.getByTestId("side-/admin/capability")).toHaveClass(/active/);
+  await expect(page.getByTestId("status-strip")).toContainText("catalogue");
   // the navigation complaint: every screen says where it is and every step back is a link
   await page.getByTestId("breadcrumbs").getByRole("link", { name: "Admin Console" }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await page.getByTestId("breadcrumbs").getByRole("link", { name: "My estimates" }).click();
   await expect(page).toHaveURL(/\/app\/?$/);
+  // the addresses the screens had before they moved into the console still arrive
+  await page.goto("data-quality");
+  await expect(page).toHaveURL(/\/admin\/data-quality$/);
+  await page.goto("admin/gsim");
+  await expect(page).toHaveURL(/\/admin\/candidates$/);
 });
 
 test("AC-023: an Administrator makes someone else an Administrator, before they have ever signed in", async ({ page }) => {
@@ -1245,4 +1270,168 @@ test("AC-030: the workspace owner outranks every Administrator, and removes an a
   await expect(adminPage.getByTestId("delete-typo.address@zennify.com")).toHaveCount(0);
   await adminContext.close();
   await context.close();
+});
+
+test("AC-031: Proceed to full estimate works from a never-saved draft", async ({ browser }) => {
+  // The defect the QA of 2026-09-15 reproduced (PLAN.md §19.1, D1): from
+  // /estimates/new the Project settings modal posted nothing for the five
+  // settings, the endpoint refused, and the results page was never reached.
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("Proceed from a draft");
+  await page.getByTestId("new-estimate").click();
+  await expect(page).toHaveURL(/\/estimates\/new/);
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByLabel("Quantity for SI-DC-037").fill("2");
+  await page.getByTestId("add-SI-DC-037").click();
+  await expect(page.getByTestId("line-d1")).toContainText("SI-DC-037");
+  // the bar already carries the working figure of the draft line
+  await expect(page.getByTestId("working-total")).toContainText("32");
+
+  await page.getByTestId("calculate").click();                 // "Save & proceed"
+  await page.getByTestId("set-overall_size-Large").click();     // one setting chosen, four left to their defaults
+  await page.getByTestId("settings-proceed").click();
+  await expect(page).toHaveURL(/\/results\//, { timeout: 15_000 });
+  await expect(page.getByTestId("scope-hours")).toHaveText("32");
+  await expect(page.getByTestId("error-notice")).toHaveCount(0);
+
+  // and the way back lands on the saved estimate with its settings kept
+  await page.getByTestId("back").click();
+  await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
+  await expect(page.getByTestId("scope-total")).toContainText("32");
+  await page.getByTestId("proceed-top").click();
+  await expect(page.getByTestId("set-overall_size-Large")).toHaveClass(/active/);
+  await context.close();
+});
+
+test("AC-032: an adjustment shows on the line and the bar before Calculate, and a line saves on its own", async ({ browser }) => {
+  // The defect (PLAN.md §19.1, D2): the adjusted figure reached the database
+  // and not the screen until a calculation had run.
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("Adjust and see it");
+  await page.getByTestId("new-estimate").click();
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByTestId("add-SI-DC-037").click();
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  await expect(page.getByTestId("line-1")).toBeVisible();
+  await expect(page.getByTestId("resolved-1")).toHaveText("16 h");
+
+  await page.getByTestId("line-1").locator(".line-head").click();
+  // there is no "use library hours" control: the empty box is the library
+  await expect(page.getByTestId("apply-override-1")).toHaveText("Apply");
+  await expect(page.getByTestId("apply-override-1")).toBeDisabled();   // nothing changed yet
+  await page.getByTestId("override-1").fill("99");
+  await page.getByTestId("override-reason-1").fill("client capped the effort");
+  await page.getByTestId("assumptions-1").fill("two regions, one org");
+  await page.getByTestId("apply-override-1").click();
+  // staged: the row, the arithmetic and the bar all say 99 before anything is saved
+  await expect(page.getByTestId("resolved-1")).toHaveText("99 h");
+  await expect(page.getByTestId("line-1").locator(".arith")).toContainText("adjusted 99 h");
+  await expect(page.getByTestId("working-total")).toContainText("99");
+  await expect(page.getByTestId("saved-hint")).toContainText("1 unsaved change");
+
+  // the line saves on its own, without saving the estimate
+  await page.getByTestId("save-line-1").click();
+  await expect(page.getByTestId("notice")).toContainText("Line saved");
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  await page.reload();
+  await expect(page.getByTestId("resolved-1")).toHaveText("99 h");
+  await page.getByTestId("line-1").locator(".line-head").click();
+  await expect(page.getByTestId("override-1")).toHaveValue("99");
+  await expect(page.getByTestId("assumptions-1")).toHaveValue("two regions, one org");
+
+  // an empty box applied on an adjusted line returns it to the library figure
+  await page.getByTestId("override-1").fill("");
+  await page.getByTestId("apply-override-1").click();
+  await expect(page.getByTestId("resolved-1")).toHaveText("16 h");
+  await page.getByTestId("discard-changes").click();
+  await expect(page.getByTestId("resolved-1")).toHaveText("99 h");
+
+  // and the calculation agrees with what the screen said
+  await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click();
+  await expect(page.getByTestId("scope-hours")).toHaveText("99");
+  await context.close();
+});
+
+test("AC-033: Scope Items imported from a spreadsheet wait for review, and one publishes with its inheritance", async ({ page }) => {
+  // The product owner's rule (PLAN.md §19.7): a spreadsheet autopopulates the
+  // same way a custom Scope Item is added, then waits for a person.
+  const xlsx = path.resolve(__dirname, "../../build/e2e-import.xlsx");
+  execFileSync(path.resolve(__dirname, "../../.venv/bin/python"), ["-c", `
+import openpyxl
+wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Scope Items"
+ws.append(["Zennify scope items"]); ws.append([])
+ws.append(["Cloud", "Group", "Scope Item", "What", "Assumption", "Unit", "Resource", "Low Hours", "Medium Hours", "High Hours", "Guidance", "Questions", "Type", "Sub-caps"])
+ws.append(["Data Cloud", "Identity Resolution", "Imported Ruleset - Acceptance", "Imported through the console", "", "Fixed Estimate", "Consultant", 4, 8, 16, "", "", "Platform build", ""])
+ws.append(["Data Cloud", "Identity Resolution", "Imported Ruleset - Broken", "hours out of order", "", "", "Consultant", 8, 4, 16, "", "", "", ""])
+wb.save(${JSON.stringify(xlsx)})
+`]);
+  await page.goto("admin/scope-items/import");
+  await page.getByTestId("imp-upload").setInputFiles(xlsx);
+  await expect(page.getByTestId("imp-mapping")).toContainText("2 read · 1 valid · 1 invalid");
+  // the automapper matched the messy headers; the mapping table shows how
+  await expect(page.getByTestId("imp-map-template_name")).toHaveValue("Scope Item");
+  await expect(page.getByTestId("imp-issues")).toContainText("hours not monotonic");
+  await page.getByTestId("imp-commit").click();
+  await expect(page.getByTestId("notice")).toContainText("1 candidate(s) created and waiting for review");
+  // nothing is in the master yet
+  await page.goto("catalogue");
+  await page.getByTestId("catalogue-search").fill("Imported Ruleset - Acceptance");
+  await expect(page.getByTestId("distinct-count")).toHaveText("0");
+  // a person reviews and publishes it, and it inherits its Group's linkage
+  await page.goto("admin/candidates");
+  await page.getByTestId("approve-Imported Ruleset - Acceptance").click();
+  await page.locator(".segmented button", { hasText: "APPROVED" }).click();
+  await page.getByTestId("publish-Imported Ruleset - Acceptance").click();
+  await expect(page.getByTestId("notice")).toContainText("Published as SI-DC-");
+  await page.goto("catalogue");
+  await page.getByTestId("catalogue-search").fill("Imported Ruleset - Acceptance");
+  await expect(page.getByTestId("distinct-count")).toHaveText("1");
+});
+
+test("AC-034: the console's overview and health say what state the system is in", async ({ page }) => {
+  await page.goto("admin");
+  await expect(page.getByTestId("admin-shell")).toBeVisible();
+  await expect(page.getByTestId("ov-tile-items")).toContainText(/38[0-9]|39[0-9]/);
+  // "confirmed / total": by now the suite has published an imported item in a
+  // new Group (73) and applied v7.2 (AC-030), after which every Group awaits
+  // re-confirmation for the new release — so the tile reads 0 / 73 here.
+  await expect(page.getByTestId("ov-tile-groups")).toContainText(/\d+ \/ 7[2-9]/);
+  await expect(page.getByTestId("ov-job-insight-nightly")).toBeVisible();
+  await page.getByTestId("side-/admin/health").click();
+  await expect(page.getByTestId("health-checks")).toBeVisible();
+  for (const check of ["database", "migrations", "storage", "sources", "release", "version"]) {
+    await expect(page.getByTestId(`health-${check}`)).toContainText("ok");
+  }
+  // the connector is listed with its tools, read and write apart
+  await page.getByTestId("side-/admin/connector").click();
+  await expect(page.getByTestId("connector-tools")).toContainText("propose_scope_item");
+});
+
+test("AC-035: a database access request is recorded, shown with its steps, and cannot be marked applied until the database agrees", async ({ page }) => {
+  await page.goto("admin/database/access");
+  await page.getByTestId("dba-email").fill("Analyst@zennify.com");
+  await page.getByTestId("dba-level").selectOption("READ_WRITE");
+  await page.getByTestId("dba-reason").fill("quarterly reconciliation of the master");
+  await page.getByTestId("dba-submit").click();
+  await expect(page.getByTestId("notice")).toContainText("Request recorded");
+  const row = page.getByTestId("dba-req-analyst@zennify.com");
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(page.getByTestId("dba-fulfilment")).toContainText("GRANT estimator_superuser");
+  // applied is a fact the database confirms, not a box a person ticks
+  const id = await page.locator('[data-testid^="dba-applied-"]').first().getAttribute("data-testid");
+  await page.getByTestId(id!).click();
+  await expect(page.getByTestId("error-notice")).toContainText("does not show analyst@zennify.com as a member");
+  // and the database console names the instance and the ways in
+  await page.goto("admin/database/console");
+  await expect(page.getByTestId("dbc-connection-0")).toContainText("psql");
+  await expect(page.getByTestId("dbc-grants")).toContainText("estimator_superuser");
 });

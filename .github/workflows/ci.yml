@@ -61,6 +61,15 @@ jobs:
           PGPASSWORD: pg
           PGDATABASE: estimator
 
+      - name: Assert the committed API specification matches the application
+        run: make openapi-check
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: pg
+          PGDATABASE: estimator
+
       - name: Measure every interaction against its budget (TRD-PRF-001)
         run: .venv/bin/python db/measure_budgets.py
         env:

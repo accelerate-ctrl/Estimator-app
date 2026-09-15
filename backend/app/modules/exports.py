@@ -6,9 +6,12 @@ file is recorded in estimate.export_job and served through a signed, expiring
 link. No rates, revenue or margin appear anywhere in version 1.
 """
 import io
+from datetime import datetime, timezone
 from uuid import UUID
 
 import openpyxl
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 
@@ -23,37 +26,202 @@ from .estimates import _revision_for
 router = APIRouter(tags=["exports"])
 
 
-def _build_workbook(est, rev, lines, result) -> bytes:
+# ---- the workbook -------------------------------------------------------------
+# One table a person can read and filter, not a dump: a header row where
+# spreadsheet tools expect one, widths that fit what is in the column, long text
+# wrapped, numbers as numbers, the primary offering only (the derived list is on
+# the trace panel), and the full source description — the short name alone had
+# left the reader opening the catalogue beside the workbook (PLAN.md §19.1).
+TEAL = "185F60"
+LIGHT = "E8F7F6"
+LINE = "D6E4E4"
+
+COLUMNS = [
+    # header, key, width bounds (min, max), number format, wrap
+    ("Line", "line_no", (6, 8), "0", False),
+    ("SI_ID", "si_id", (10, 14), None, False),
+    ("Platform", "snap_platform", (12, 26), None, False),
+    ("Group", "snap_group", (14, 34), None, False),
+    ("Scope Item", "snap_template_name", (24, 52), None, True),
+    ("Description", "snap_description", (40, 70), None, True),
+    ("Role", "snap_role", (10, 18), None, False),
+    ("Complexity", "complexity", (10, 12), None, False),
+    ("Quantity", "quantity", (9, 11), "0.00", False),
+    ("Estimating Factor", "snap_estimating_factor", (14, 30), None, True),
+    ("Library Hours", "library_hours", (12, 14), "0.00", False),
+    ("Adjusted Hours", "adjusted_hours", (13, 15), "0.00", False),
+    ("Adjustment Reason", "adjustment_reason", (18, 50), None, True),
+    ("Deal Assumptions", "deal_assumptions", (18, 50), None, True),
+    ("Resolved Hours", "resolved_hours", (13, 15), "0.00", False),
+    ("Sub-capabilities", "sub_capabilities", (16, 40), None, True),
+    ("Primary Offering", "primary_offering", (18, 40), None, True),
+]
+
+
+def _num(v):
+    return float(v) if v is not None else None
+
+
+def _row_values(line) -> dict:
+    tier = line["selected_complexity"]
+    library = [None, line["snap_level_1_hours"], line["snap_level_2_hours"], line["snap_level_3_hours"]][tier]
+    primary = next((a for a in line["offering_attribution"] if a.get("is_primary")), None)
+    if primary is None and line["offering_attribution"]:
+        primary = line["offering_attribution"][0]
+    return {
+        "line_no": line["line_no"],
+        "si_id": line["si_id"] or "custom",
+        "snap_platform": line["snap_platform"],
+        "snap_group": line["snap_group"],
+        "snap_template_name": line["snap_template_name"],
+        "snap_description": line["snap_description"],
+        "snap_role": line["snap_role"],
+        "complexity": TIER_LABELS[tier],
+        "quantity": _num(line["quantity"]),
+        "snap_estimating_factor": line["snap_estimating_factor"],
+        "library_hours": _num(library),
+        "adjusted_hours": _num(line["adjusted_hours"]),
+        "adjustment_reason": line["adjustment_reason"],
+        "deal_assumptions": line["deal_assumptions"],
+        "resolved_hours": _num(line["resolved_hours"]),
+        "sub_capabilities": ", ".join(a["sub_cap_id"] for a in line["capability_attribution"]) or None,
+        "primary_offering": (f"{primary['offering_name']} ({primary['offering_id']})"
+                             if primary and primary.get("offering_name") else (primary["offering_id"] if primary else None)),
+    }
+
+
+def _fit_widths(ws, header_row: int, last_row: int):
+    """Column widths from the content: the longest cell in the column, bounded
+    per column so a description does not push everything off screen and an id
+    is never squeezed. Wrapped columns are bounded by their maximum and wrap
+    inside it; a spreadsheet tool cannot be asked to autofit at write time."""
+    for idx, (header, _key, (lo, hi), _fmt, wrap) in enumerate(COLUMNS, start=1):
+        longest = len(header)
+        for r in range(header_row + 1, last_row + 1):
+            v = ws.cell(row=r, column=idx).value
+            if v is None:
+                continue
+            text = f"{v:.2f}" if isinstance(v, float) else str(v)
+            longest = max(longest, max(len(part) for part in text.splitlines()) if text else 0)
+        width = min(max(longest + 2, lo), hi)
+        ws.column_dimensions[get_column_letter(idx)].width = width
+
+
+def _build_workbook(est, rev, lines, result, exported_by: str) -> bytes:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Full Estimate"
-    ws.append([f"{est['client_name'] or 'Zennify'}: {est['estimate_name']}"])
-    ws.append([f"Revision {rev['revision_no']} · rule {rev['rule_version']} · release {rev['capability_release_id']} · hours only (version 1)"])
-    ws.append([])
-    ws.append(["Line", "Kind", "SI_ID", "Platform", "Group", "Scope Item", "Role",
-               "Complexity", "Quantity", "Estimating Factor", "Resolved Hours",
-               "Override", "Override Reason", "Deal Assumptions", "Story",
-               "Sub-capabilities", "Offerings"])
-    for line in lines:
-        ws.append([
-            line["line_no"], line["line_kind"], line["si_id"], line["snap_platform"], line["snap_group"],
-            line["snap_template_name"], line["snap_role"], TIER_LABELS[line["selected_complexity"]],
-            float(line["quantity"]), line["snap_estimating_factor"],
-            float(line["resolved_hours"]) if line["resolved_hours"] is not None else None,
-            float(line["adjusted_hours"]) if line["adjusted_hours"] is not None else None,
-            line["adjustment_reason"], line["deal_assumptions"], line["story_name"],
-            ", ".join(a["sub_cap_id"] for a in line["capability_attribution"]),
-            ", ".join(a["offering_id"] for a in line["offering_attribution"]),
-        ])
-    ws.append([])
-    ws.append(["Scope hours", float(result["scope_hours"])])
-    for role, hours in sorted((result["hours_by_role"] or {}).items()):
-        ws.append([f"Hours — {role}", hours])
-    for platform, hours in sorted((result["hours_by_platform"] or {}).items()):
-        ws.append([f"Hours — {platform}", hours])
+    bold = Font(bold=True)
+    title = Font(bold=True, size=14, color=TEAL)
+    head_font = Font(bold=True, color="FFFFFF")
+    head_fill = PatternFill("solid", fgColor=TEAL)
+    zebra = PatternFill("solid", fgColor=LIGHT)
+    thin = Side(style="thin", color=LINE)
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    exported_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
-    ws2 = wb.create_sheet("Phases")
-    ws2.append(["Reserved for version 2: timeline, staffing and financials are not part of version 1."])
+    # title block
+    ws["A1"] = f"{est['client_name'] or 'Zennify'}: {est['estimate_name']}"
+    ws["A1"].font = title
+    ws["A2"] = (f"Revision {rev['revision_no']} · catalogue release {rev['capability_release_id']} · "
+                f"rule {rev['rule_version']} · hours only (version 1)")
+    ws["A3"] = f"Exported {exported_at} by {exported_by}"
+    ws["A2"].font = ws["A3"].font = Font(color="567A7C")
+
+    header_row = 5
+    for idx, (header, *_rest) in enumerate(COLUMNS, start=1):
+        c = ws.cell(row=header_row, column=idx, value=header)
+        c.font = head_font
+        c.fill = head_fill
+        c.border = border
+        c.alignment = Alignment(vertical="center", wrap_text=True)
+    ws.row_dimensions[header_row].height = 30
+
+    r = header_row
+    for i, line in enumerate(lines):
+        r += 1
+        values = _row_values(line)
+        for idx, (_header, key, _bounds, fmt, wrap) in enumerate(COLUMNS, start=1):
+            c = ws.cell(row=r, column=idx, value=values[key])
+            c.border = border
+            c.alignment = Alignment(vertical="top", wrap_text=wrap,
+                                    horizontal="right" if fmt else "left")
+            if fmt:
+                c.number_format = fmt
+            if i % 2 == 1:
+                c.fill = zebra
+    last_line_row = r
+    first_line_row = header_row + 1
+
+    # totals: a formula the reader can trust, and the run's figure beside it
+    r += 1
+    hours_idx = [k for _h, k, *_ in COLUMNS].index("resolved_hours") + 1
+    hours_col = get_column_letter(hours_idx)
+    ws.cell(row=r, column=1, value="Total").font = bold
+    total = ws.cell(row=r, column=hours_idx)
+    if lines:
+        total.value = f"=SUM({hours_col}{first_line_row}:{hours_col}{last_line_row})"
+    else:
+        total.value = 0
+    total.number_format = "0.00"
+    total.font = bold
+    total.alignment = Alignment(horizontal="right")
+    r += 1
+    ws.cell(row=r, column=1, value="Scope hours (calculated)").font = bold
+    calc = ws.cell(row=r, column=total.column, value=float(result["scope_hours"]))
+    calc.number_format = "0.00"
+    calc.font = bold
+    calc.alignment = Alignment(horizontal="right")
+
+    ws.freeze_panes = ws.cell(row=header_row + 1, column=3)     # header and the first two columns stay put
+    ws.auto_filter.ref = f"A{header_row}:{get_column_letter(len(COLUMNS))}{max(last_line_row, header_row)}"
+    _fit_widths(ws, header_row, last_line_row)
+    ws.sheet_view.zoomScale = 90
+
+    # ---- Summary ----
+    ws2 = wb.create_sheet("Summary")
+    ws2["A1"] = f"{est['client_name'] or 'Zennify'}: {est['estimate_name']} — summary"
+    ws2["A1"].font = title
+    rows = [
+        ("Scope hours", float(result["scope_hours"])),
+        ("Lines", len(lines)),
+        ("Revision", rev["revision_no"]),
+        ("Catalogue release", rev["capability_release_id"]),
+        ("Calculation rule", rev["rule_version"]),
+        ("Run", str(result["run_id"])),
+        ("Input hash", result["input_hash"]),
+        ("Exported", f"{exported_at} by {exported_by}"),
+        (None, None),
+        ("Deal settings", None),
+        ("Overall complexity", rev["overall_complexity"]),
+        ("Overall size", rev["overall_size"]),
+        ("Risk level (reference only)", rev["risk_level"]),
+        ("New logo client", "Yes" if rev["new_logo"] else "No"),
+        ("Delivery location", rev["delivery_location"]),
+        (None, None),
+        ("Hours by role", None),
+    ]
+    for role, hours in sorted((result["hours_by_role"] or {}).items()):
+        rows.append((role, float(hours)))
+    rows += [(None, None), ("Hours by platform", None)]
+    for platform, hours in sorted((result["hours_by_platform"] or {}).items()):
+        rows.append((platform, float(hours)))
+    for i, (k, v) in enumerate(rows, start=3):
+        if k is None:
+            continue
+        kc = ws2.cell(row=i, column=1, value=k)
+        vc = ws2.cell(row=i, column=2, value=v)
+        if v is None:
+            kc.font = Font(bold=True, color=TEAL)
+        elif isinstance(v, float):
+            vc.number_format = "0.00"
+            vc.alignment = Alignment(horizontal="right")
+    ws2.column_dimensions["A"].width = 30
+    ws2.column_dimensions["B"].width = 44
+
+    ws3 = wb.create_sheet("Phases")
+    ws3.append(["Reserved for version 2: timeline, staffing and financials are not part of version 1."])
+    ws3.column_dimensions["A"].width = 90
 
     buffer = io.BytesIO()
     wb.save(buffer)
@@ -91,17 +259,26 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
     lines = db.execute(
         "SELECT * FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no", (revision_id,)
     ).fetchall()
+    ids = [line["line_id"] for line in lines]
+    caps: dict = {}
+    for a in db.execute(
+        "SELECT line_id, sub_cap_id FROM estimate.estimate_line_capability_attribution WHERE line_id = ANY(%s) ORDER BY sub_cap_id",
+        (ids,),
+    ).fetchall():
+        caps.setdefault(a["line_id"], []).append(a)
+    offs: dict = {}
+    for a in db.execute(
+        """SELECT line_id, offering_id, offering_name, is_primary
+             FROM estimate.estimate_line_offering_attribution
+            WHERE line_id = ANY(%s) ORDER BY is_primary DESC, offering_id""",
+        (ids,),
+    ).fetchall():
+        offs.setdefault(a["line_id"], []).append(a)
     for line in lines:
-        line["capability_attribution"] = db.execute(
-            "SELECT sub_cap_id FROM estimate.estimate_line_capability_attribution WHERE line_id = %s ORDER BY sub_cap_id",
-            (line["line_id"],),
-        ).fetchall()
-        line["offering_attribution"] = db.execute(
-            "SELECT offering_id FROM estimate.estimate_line_offering_attribution WHERE line_id = %s ORDER BY is_primary DESC, offering_id",
-            (line["line_id"],),
-        ).fetchall()
+        line["capability_attribution"] = caps.get(line["line_id"], [])
+        line["offering_attribution"] = offs.get(line["line_id"], [])
 
-    content = _build_workbook(est, rev, lines, run)
+    content = _build_workbook(est, rev, lines, run, user.user_id)
     filename = f"{est['client_name'] or 'Zennify'}_{est['estimate_name']}_FullEstimate.xlsx"
     uri = storage.save(content, "exports", filename)
     job = db.execute(

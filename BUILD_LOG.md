@@ -3298,6 +3298,162 @@ the field, this already answers it. MCP suite: 29 passed.
 
 ---
 
+## The console release: the line editor, the export, the import and the administration layer (2026-09-15, v1.17.0)
+
+The QA pass the product owner asked for found two defects in the estimate
+workspace and three gaps behind them; the plan that followed (PLAN.md §19) was
+approved with four decisions, and this release carries all of it. The order of
+authority did not move: `schema.sql` is untouched, migration `0011` adds tables
+and one view, and every rule in CLAUDE.md still holds.
+
+### The two defects (PLAN.md §19.1, D1 and D2)
+
+**D1 — Proceed after lines were created failed.** The workspace sent an empty
+settings body when nothing had changed, and the settings model required every
+field, so the API answered a list-shaped 422 the interface could not render.
+`SettingsUpdate` is now all-optional with a partial UPDATE, the validation
+handler answers `{code: "VALIDATION", rule, fields}`, and the workspace saves
+lines and settings in one pass, waits for the reload, and only then discards
+the working state. AC-031 holds the reproduction.
+
+**D2 — an adjusted line never showed its adjustment.** The "Use library hours"
+control did nothing the line could not do itself and is gone. A line is now
+edited in place — tier, quantity, hours override with its reason, assumptions —
+staged with Apply, saved with "Save this line" or with the whole estimate, and
+the scope bar shows library hours against working hours with the arithmetic
+beside each line. AC-028 and AC-032 check the display against the figures.
+
+**Estimates belong to their owner.** Every write to an estimate — lines,
+settings, archive, delete — is the owner's alone; an Administrator reads. This
+is the decision recorded in §19.7 and it is enforced in `_estimate_for(write=True)`.
+
+### The Excel export (§19.4)
+
+The workbook carries the full Scope Item description, no Story column, one
+primary offering per line, sized and wrapped columns, a frozen header, an
+autofilter, a totals row that is both a formula and the calculated figure, and
+Summary and Phases sheets. The test compares the description cell with the API.
+
+### Migration 0011 and the roles (§19.2, S19–S25)
+
+`govern.scope_item_import` and `_row` hold a staged spreadsheet; the candidate
+table gains `import_id` and `import_row_no`; `govern.job_run` is the register
+every job writes to; `auth.db_access_request` records who asked for a database
+login; `mapping.v_console_overview` is the overview in one SELECT. Grants are
+guarded on role existence because migrations run before `roles.sql` on a fresh
+database. `estimator_superuser` is the READ_WRITE level for a person: every
+schema readable, gsim/mapping/estimate/govern/auth writable, and never the audit
+ledger, the insight events, a deletion record or the catalogue projections.
+`verify_grants.sql` G10–G14 prove each of those.
+
+### The import (§19.3)
+
+A spreadsheet's columns are matched to the thirteen fields by name through a
+synonym table; an ambiguous header stays unmapped for the person to place. Every
+row is checked the way the form checks one — required fields, known Platform
+and Role, monotonic hours, a binding inside the legal set, duplicates against
+the master, the candidates and the file itself — and a blank cell stays blank.
+Commit makes SUBMITTED candidates, one audit row each, and a job run; nothing
+reaches the master without a person under Candidates. This is the decision the
+product owner made: autopopulate, then wait for review. The connector has the
+same pipeline as `import_scope_items` (JSON rows, source CONNECTOR).
+
+### The console (§19.5) and the channel
+
+Seventeen screens under `/admin` in six sections, one shell with a status
+strip, one component set (`frontend/src/console/components.tsx`). New this
+release: Overview, Import from spreadsheet, All estimates (read-only), Files,
+Database access, Database console, Jobs, Health, Connector. Rebuilt: Candidates
+(paged, searchable, bulk approve and publish), Capability Mapping Review (bulk
+decisions), Offering Mapping Review (an offering picker instead of a typed
+identifier), Audit (channel filter). Every audit row now carries the channel it
+came through — browser, connector or job — via a request header the connector
+dispatcher sets and a contextvar `record_audit` reads.
+
+The database access screen records a request; it can be marked applied only
+when `pg_auth_members` agrees, which is what AC-035 checks. The console screen
+links Cloud SQL Studio and shows the Auth Proxy commands — the product owner's
+choice over a public address — and the grants as the database reports them.
+
+### Eleven connector tools
+
+`propose_scope_item`, `import_scope_items`, `list_candidates`,
+`review_candidate`, `publish_candidate`, `get_scope_item_admin`,
+`set_scope_item_mapping`, `set_scope_item_classification`,
+`set_scope_item_lifecycle`, `console_overview`, `data_quality_view` — 49 in
+all, each an ordinary request through the application as the person who
+authorised it. The catalogue walk test exercises every one.
+
+### Infrastructure and cost (Stage G, PLAN.md §19.9)
+
+The service gains a startup probe on `GET /healthz` and the four names the
+console builds links and job runs from; the API account may list the sources
+bucket and run the two console jobs. `database_users` makes each named address
+a Cloud SQL IAM user with the two project bindings, and the gate job grants the
+in-database level from the same map through `db/bootstrap/apply_db_users.sh`
+— exercised locally: grant, change of level, removal, and the two service
+accounts untouched. `apply_db_users.sh` and `db_access_check.sh` are the
+operator's two commands between deploys.
+
+Development moves to `db-g1-small` with `max_connections` 50 and is stopped
+outside office hours by two Cloud Scheduler jobs patching the activation
+policy directly through the Admin API; its job schedules move inside the
+window; Terraform ignores the policy so an apply never restarts a stopped
+instance. Staging and Production are unchanged. The load balancer stays.
+
+`terraform fmt -check` passes on every file. `terraform validate` against the
+provider schemas could not run here (the registry is unreachable from the
+build container) and the apply has not been run: both are the Development
+release's first step, and its gate log is recorded here when it happens.
+
+### What CI found that the local gate could not (2026-09-15, PR #13)
+
+The first CI run failed three job-register tests with `permission denied for
+table job_run`, and the reason is the same shape as v1.16.1's "a grant that
+never left the repository". Migration 0011 grants `estimator_sync` INSERT and
+UPDATE on `govern.job_run`, guarded on the role existing — and on a fresh
+**cluster** the roles do not exist when 0011 runs, because `roles.sql` creates
+them after the migrations. Locally the roles are cluster-level and survive
+`make db-fresh`, so every local gate saw the grant applied and passed. CI's
+container is a new cluster and saw it skipped.
+
+The fix is where the v1.16.1 lesson said grants live: `roles.sql` now carries
+the sync role's job-register grant itself (guarded on the table existing), and
+narrows the blanket grants back so the register is a record — the application
+cannot delete a run and a READ_WRITE person reads it. `verify_grants.sql` G15
+opens and closes a register row as the sync role, so the gate proves this on a
+fresh cluster from now on. Reproduced locally by dropping the four roles
+before the gate: the same three failures, then none.
+
+**On deployment:** this release changes `roles.sql` (the superuser role, the
+ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
+<project>` after the release, exactly as its header says.
+
+### What changed in the tests
+
+- Link lists are paged (default 500, at most 1,000); the acceptance fixture
+  asks for 1,000 explicitly, as the review screens do.
+- AC-034's Groups tile assertion is by shape: after the v7.2 synchronisation
+  every Group awaits re-confirmation for the new release, and the AC-033 import
+  publishes a new Group, so 0 / 73 is the true state at that point in the run.
+- The settings audit test compares the detail without the `channel` key.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database (15 grant probes, 0011 applied) | PASSED |
+| `make db-gate` with the four roles dropped first (a fresh cluster, as CI) | PASSED, G15 included |
+| Contract suite | 335 passed |
+| Acceptance suite (AC-001..035, 38 tests) | 38 passed |
+| Frontend build, type-checked | built |
+| `make openapi-check` | 104 paths, matches the application |
+| Screens, screenshot pass at 1440 and 390 px | reviewed; phone top bar corrected |
+| `terraform fmt -check`, module and three stacks | passes |
+| `terraform validate` with provider schemas; `terraform apply` to Development | **not run here** — first step of the Development release |
+| `db/bootstrap/apply_db_users.sh` against the local database | grant, level change, revoke, service accounts untouched |
+| Source workbooks, checksums, seed logic, `schema.sql` | untouched |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

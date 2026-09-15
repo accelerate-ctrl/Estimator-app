@@ -27,11 +27,11 @@ import logging
 import os
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from psycopg.rows import dict_row
 
 from .. import config
-from ..db import get_db
+from ..db import current_release_id, get_db
 from ..events import record_audit
 from ..identity import GOVERNED, User, require_roles
 from ..jobs import sync_catalogue
@@ -119,12 +119,16 @@ def trigger_offering_sync(db=Depends(get_db), user: User = Depends(require_roles
 
 
 @router.get("/sync/runs")
-def list_runs(db=Depends(get_db), user: User = Depends(require_roles(*ADMIN))):
+def list_runs(limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
+              db=Depends(get_db), user: User = Depends(require_roles(*ADMIN))):
+    total = db.execute("SELECT count(*) AS n FROM capref.capability_sync_run").fetchone()["n"]
     capability = db.execute(
-        "SELECT sync_run_id, release_id, started_at, finished_at, started_by, status FROM capref.capability_sync_run ORDER BY started_at DESC LIMIT 50"
+        "SELECT sync_run_id, release_id, started_at, finished_at, started_by, status FROM capref.capability_sync_run ORDER BY started_at DESC LIMIT %s OFFSET %s",
+        (limit, offset),
     ).fetchall()
     offering = db.execute(
-        "SELECT sync_run_id, release_id, started_at, finished_at, started_by, status FROM offref.offering_sync_run ORDER BY started_at DESC LIMIT 50"
+        "SELECT sync_run_id, release_id, started_at, finished_at, started_by, status FROM offref.offering_sync_run ORDER BY started_at DESC LIMIT %s OFFSET %s",
+        (limit, offset),
     ).fetchall()
     releases = db.execute(
         """
@@ -133,7 +137,8 @@ def list_runs(db=Depends(get_db), user: User = Depends(require_roles(*ADMIN))):
           FROM capref.capability_release r ORDER BY r.release_id DESC
         """
     ).fetchall()
-    return {"releases": releases, "capability_runs": capability, "offering_runs": offering}
+    return {"total": total, "limit": limit, "offset": offset, "releases": releases,
+            "capability_runs": capability, "offering_runs": offering}
 
 
 @router.get("/sync/runs/{sync_run_id}")
@@ -148,3 +153,48 @@ def get_run(sync_run_id: int, db=Depends(get_db), user: User = Depends(require_r
         (sync_run_id,),
     ).fetchall()
     return {**run, "issues": issues}
+
+
+@router.get("/sync/sources")
+def list_sources(db=Depends(get_db), user: User = Depends(require_roles(*ADMIN))):
+    """The Pillar files the job will read, and whether they are the files the
+    current release was loaded from. Locally that is the sources directory;
+    in the cloud it is the sources bucket the job mounts, listed through the
+    storage API with the service's own identity (PLAN.md §18.5 named the blind
+    spot: nothing could say whether the bucket held any files at all)."""
+    import hashlib
+    from pathlib import Path
+
+    rel = current_release_id(db)
+    # the seed and the sync record the lineage name with spaces ("Pillar 1
+    # Comprehensive Capability Mapping v7.1.xlsx"); the file on disk has
+    # underscores — compared under one spelling
+    recorded = {r["file_name"].replace("_", " "): r["sha256"] for r in db.execute(
+        "SELECT file_name, sha256 FROM capref.release_source_file WHERE release_id = %s", (rel,)).fetchall()}
+    lineage = lambda name: name.replace("_", " ")  # noqa: E731
+    files = []
+    bucket = config.sources_bucket()
+    if config.sync_job() and bucket:
+        try:
+            import google.auth
+            from google.auth.transport.requests import AuthorizedSession
+            credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/devstorage.read_only"])
+            response = AuthorizedSession(credentials).get(
+                f"https://storage.googleapis.com/storage/v1/b/{bucket}/o", params={"fields": "items(name,size,updated,md5Hash)"}, timeout=20)
+            response.raise_for_status()
+            for item in response.json().get("items", []):
+                files.append({"name": item["name"], "size": int(item.get("size", 0)), "updated": item.get("updated"),
+                              "recorded": lineage(item["name"]) in recorded, "matches_release": None})
+            mode = {"mode": "bucket", "bucket": bucket}
+        except Exception as exc:  # noqa: BLE001 — reported, not raised: the screen says the bucket could not be read
+            mode = {"mode": "bucket", "bucket": bucket, "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+    else:
+        d = Path(_sources_dir())
+        for p in sorted(d.glob("*.xlsx")):
+            digest = hashlib.sha256(p.read_bytes()).hexdigest()
+            files.append({"name": p.name, "size": p.stat().st_size, "updated": None,
+                          "recorded": lineage(p.name) in recorded, "matches_release": recorded.get(lineage(p.name)) == digest})
+        mode = {"mode": "directory", "dir": str(d)}
+    pillars = [f for f in files if f["name"].startswith("Pillar_")]
+    return {**mode, "release_id": rel, "files": files, "pillar_files": len(pillars),
+            "complete": len(pillars) == 4, "recorded_files": sorted(recorded)}

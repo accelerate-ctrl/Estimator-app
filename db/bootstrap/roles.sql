@@ -3,22 +3,32 @@
 -- and must not be edited. Applied after migrations in every environment (local,
 -- CI, cloud) so the read-only and append-only rules are enforced from Phase 0.
 --
--- Three roles:
---   estimator_app       the application: DML on all schemas EXCEPT capref/offref
---                       (read-only, TRD-SEC-004); audit and insight events
---                       append-only (TRD-SEC-007, TRD-INT-004)
---   estimator_sync      the synchronisation job: the only writer of capref/offref;
---                       may mark bridge rows STALE and record runs and audit rows
---   estimator_readonly  auditors and reporting: SELECT everywhere
--- The migration/seed role is the connection owner (Cloud SQL IAM user in cloud,
--- postgres locally) and is not created here.
+-- Four roles:
+--   estimator_app        the application: DML on all schemas EXCEPT capref/offref
+--                        (read-only, TRD-SEC-004); audit and insight events
+--                        append-only (TRD-SEC-007, TRD-INT-004)
+--   estimator_sync       the synchronisation job: the only writer of capref/offref;
+--                        may mark bridge rows STALE and record runs and audit rows
+--   estimator_readonly   auditors, reporting, and the READ level of database
+--                        access for a person (PLAN.md §19.5): SELECT everywhere
+--   estimator_superuser  the READ_WRITE level of database access for a person:
+--                        SELECT everywhere, DML on the operational schemas, and
+--                        the same three things nobody may do — rewrite a ledger
+--                        (audit, insight events, deletion records) or write the
+--                        catalogue projections, which are the sync job's alone
+-- Who holds the two person-facing roles is decided outside the database: a
+-- Cloud SQL IAM user per @zennify.com address (Terraform, database_users) and a
+-- GRANT applied by the gate job; the application records requests and never
+-- creates a login. The migration/seed role is the connection owner (Cloud SQL
+-- IAM user in cloud, postgres locally) and is not created here.
 
 DO $$ BEGIN CREATE ROLE estimator_app NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN CREATE ROLE estimator_sync NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN CREATE ROLE estimator_readonly NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE estimator_superuser NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 GRANT USAGE ON SCHEMA gsim, capref, offref, mapping, estimate, govern, auth, audit, dq, insight
-  TO estimator_app, estimator_sync, estimator_readonly;
+  TO estimator_app, estimator_sync, estimator_readonly, estimator_superuser;
 
 -- read-only role
 GRANT SELECT ON ALL TABLES IN SCHEMA gsim, capref, offref, mapping, estimate, govern, auth, audit, dq, insight
@@ -63,3 +73,61 @@ GRANT SELECT ON ALL TABLES IN SCHEMA insight TO estimator_sync;                 
 GRANT INSERT ON insight.scope_item_usage_stats, insight.scope_item_cooccurrence,
                 insight.pattern_change, insight.dataset_snapshot TO estimator_sync;   -- nightly/monthly jobs
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA capref, offref, audit, insight TO estimator_sync;
+-- The job register (0011): every job opens its row and closes it. Migration
+-- 0011 grants this too, but only when the role already exists — on a fresh
+-- cluster (CI, a new environment) the roles are created here, AFTER the
+-- migrations, so the grant has to live here as well. The app role has it
+-- through the blanket govern grant above; the sync role's govern access is
+-- SELECT-only, so it is named. Guarded: bootstrap may run before 0011.
+DO $jobs$ BEGIN
+  IF to_regclass('govern.job_run') IS NOT NULL THEN
+    GRANT INSERT, UPDATE ON govern.job_run TO estimator_sync;
+    GRANT USAGE, SELECT ON SEQUENCE govern.job_run_run_id_seq TO estimator_sync;
+  END IF;
+END $jobs$;
+
+-- ---------- super database users (PLAN.md §19.5) ----------
+-- Read everything; write the operational schemas; never a ledger, never the
+-- catalogue. What the role deliberately lacks is the point: a person with
+-- READ_WRITE can correct a Scope Item, a bridge, an estimate or a role grant
+-- from Cloud SQL Studio or psql, and cannot make the record of any of it say
+-- something else afterwards. pgaudit logs every write they make under their
+-- own IAM identity.
+GRANT SELECT ON ALL TABLES IN SCHEMA gsim, capref, offref, mapping, estimate, govern, auth, audit, dq, insight
+  TO estimator_superuser;
+GRANT INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA gsim, mapping, estimate, govern, auth TO estimator_superuser;
+GRANT INSERT ON audit.audit_event, insight.estimate_event TO estimator_superuser;
+GRANT INSERT, UPDATE ON insight.suggestion, insight.suggestion_feedback,
+                        insight.estimate_outcome, insight.pattern_change TO estimator_superuser;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA gsim, mapping, estimate, govern, auth, audit, insight TO estimator_superuser;
+DO $su$ BEGIN
+  IF to_regclass('govern.scope_item_deletion') IS NOT NULL THEN
+    REVOKE UPDATE, DELETE ON govern.scope_item_deletion FROM estimator_superuser;
+  END IF;
+END $su$;
+-- and, for the application's own append-only records from 0011, the same
+-- restraint the app role has: an import, its rows and an access request are
+-- kept, so the blanket govern/auth grant above is narrowed back
+DO $imp$ BEGIN
+  IF to_regclass('govern.scope_item_import') IS NOT NULL THEN
+    REVOKE DELETE ON govern.scope_item_import, govern.scope_item_import_row FROM estimator_app;
+  END IF;
+  IF to_regclass('auth.db_access_request') IS NOT NULL THEN
+    REVOKE DELETE ON auth.db_access_request FROM estimator_app;
+  END IF;
+  -- the job register is a record of what ran: the application and a person
+  -- with READ_WRITE read it; only a job opens and closes a row (0011)
+  IF to_regclass('govern.job_run') IS NOT NULL THEN
+    REVOKE DELETE ON govern.job_run FROM estimator_app;
+    REVOKE INSERT, UPDATE, DELETE ON govern.job_run FROM estimator_superuser;
+  END IF;
+END $imp$;
+
+-- The migration ledger is read by the console's health check to compare what
+-- is applied with what the image carries (PLAN.md §19.3). Created by
+-- db/migrate.py as the connection owner, so it is granted here, guarded.
+DO $ledger$ BEGIN
+  IF to_regclass('public.schema_migrations') IS NOT NULL THEN
+    GRANT SELECT ON public.schema_migrations TO estimator_app, estimator_readonly, estimator_superuser, estimator_sync;
+  END IF;
+END $ledger$;

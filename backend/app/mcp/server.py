@@ -24,7 +24,7 @@ import httpx
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 
-from .. import brand, session
+from .. import brand, channel, session
 from . import oauth, tokens
 from .tools import BY_NAME, CATALOGUE
 
@@ -91,7 +91,9 @@ async def _call_api(request: Request, email: str, method: str, url: str,
     async with httpx.AsyncClient(transport=transport, base_url="http://estimator.internal",
                                  timeout=60.0,
                                  cookies={session.COOKIE_NAME: session.issue(email)},
-                                 headers={"X-Dev-User": email}) as client:
+                                 # the ledger records that this came through the
+                                 # connector (app/channel.py); the person is the actor
+                                 headers={"X-Dev-User": email, channel.HEADER: "connector"}) as client:
         response = await client.request(
             method, url, params=query or None, json=body if body is not None else None,
         )
