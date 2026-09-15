@@ -17,8 +17,9 @@ variable "sql_tier" { type = string }
 variable "sql_availability_type" { type = string }
 
 variable "domain" {
-  description = "Hostname served by the IAP load balancer, e.g. estimator-dev.zennify.com"
+  description = "Hostname this environment is served on, e.g. estimator-dev.zennify.com. Required unless ingress_mode is \"run_url\", which serves on Cloud Run's own address and needs no domain."
   type        = string
+  default     = ""
 }
 variable "iap_members" {
   description = "The Estimator Workspace group(s) allowed through IAP, e.g. [\"group:estimator-users@zennify.com\"]"
@@ -237,4 +238,73 @@ variable "sql_retained_backups" {
   description = "Daily backups retained. Production keeps the full fortnight; an environment that is reseeded from the source files does not need it."
   type        = number
   default     = 14
+}
+
+# ---------------- how the outside reaches the service (PLAN.md §21) ----------------
+
+variable "ingress_mode" {
+  description = <<-EOT
+    How people reach this environment. The external HTTPS load balancer is the
+    single largest fixed line on a small environment's bill, and two of these
+    three modes do without it.
+
+      load_balancer   An external HTTPS load balancer with a managed
+                      certificate, and the only mode in which the service
+                      accepts traffic from nothing else. Required for
+                      auth_mode "iap", because the proxy attaches to the
+                      backend service. Costs a forwarding rule every month
+                      whether anyone uses the environment or not.
+
+      domain_mapping  A Cloud Run domain mapping on var.domain: the same
+                      hostname and a Google-managed certificate, with no load
+                      balancer and no monthly charge. The DNS records change
+                      from the load balancer's address to the ones Cloud Run
+                      gives, and the domain must be verified for the project.
+                      Region availability is narrower than the load balancer's
+                      and Google still labels it a preview, so run_url is the
+                      fallback if an apply refuses it.
+
+      run_url         The service's own run.app address. Free, instant, no DNS
+                      and no domain. The address is only known once the service
+                      exists, so public_url is supplied on a second apply, the
+                      way iap_audience already is.
+
+    In the two modes without a load balancer the service must accept traffic
+    directly, so ingress opens to all. That is a real reduction: it removes the
+    network boundary and leaves the application's own sign-in as the only gate.
+    What still holds is stated beside google_cloud_run_v2_service_iam_member
+    "public_invoker" in main.tf. Whoever chooses a mode is choosing that trade.
+  EOT
+  type        = string
+  default     = "load_balancer"
+  validation {
+    condition     = contains(["load_balancer", "domain_mapping", "run_url"], var.ingress_mode)
+    error_message = "ingress_mode must be load_balancer, domain_mapping or run_url."
+  }
+  validation {
+    condition     = var.ingress_mode == "run_url" || var.domain != ""
+    error_message = "ingress_mode load_balancer and domain_mapping both serve a hostname: set domain."
+  }
+}
+
+variable "public_url" {
+  description = <<-EOT
+    The origin Google returns the sign-in round trip to, for ingress_mode
+    "run_url" only; the other two modes derive it from var.domain. The service's
+    address exists only after the service does, so this is supplied on a SECOND
+    apply from `terraform output run_service_uri`, exactly as iap_audience is
+    (infra/README.md, "First deployment order"). Until it is set the application
+    cannot complete a sign-in, which is the same fail-closed behaviour as an
+    unset audience.
+
+    Whatever is set here must ALSO be an authorised redirect URI on the OAuth
+    client, as <public_url>/auth/callback. Google checks the redirect against
+    its own list, so an address the client does not know fails at sign-in.
+  EOT
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.public_url == "" || startswith(var.public_url, "https://")
+    error_message = "public_url is an origin including the scheme, e.g. https://estimator-abc123-uc.a.run.app."
+  }
 }

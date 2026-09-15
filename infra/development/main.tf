@@ -18,7 +18,10 @@ variable "iap_client_secret" {
   default   = null
 }
 variable "iap_members" { type = list(string) }
-variable "domain" { type = string }
+variable "domain" {
+  type    = string
+  default = "" # unused when ingress_mode is "run_url"
+}
 variable "iap_audience" {
   type    = string
   default = null # set from `terraform output iap_audience` after the first apply
@@ -30,6 +33,18 @@ variable "auth_mode" {
 }
 variable "owner_email" {
   description = "The workspace owner, protected from every Administrator. See the module variable."
+  type        = string
+  default     = ""
+}
+
+variable "ingress_mode" {
+  description = "load_balancer, domain_mapping or run_url. See the module variable and PLAN.md §21: two of the three do without the load balancer and its monthly charge."
+  type        = string
+  default     = "domain_mapping"
+}
+
+variable "public_url" {
+  description = "Only for ingress_mode \"run_url\", supplied on a second apply from `terraform output run_service_uri`."
   type        = string
   default     = ""
 }
@@ -86,6 +101,8 @@ module "estimator" {
   auth_mode         = var.auth_mode
   owner_email       = var.owner_email
   database_users    = var.database_users
+  ingress_mode      = var.ingress_mode
+  public_url        = var.public_url
 }
 
 # module outputs are not root outputs unless re-exported
@@ -100,3 +117,5 @@ output "iap_audience" { value = module.estimator.iap_audience }
 # it to the next environment, so the image moves rather than being rebuilt
 output "deployed_image" { value = var.image }
 output "database_users" { value = module.estimator.database_users }
+output "ingress_mode" { value = module.estimator.ingress_mode }
+output "public_url" { value = module.estimator.public_url }

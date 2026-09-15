@@ -3454,6 +3454,75 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## Serving without a load balancer (2026-09-15, v1.17.2)
+
+§20.3 named the load balancer as a lever I would not pull unasked, because
+removing it trades away the network boundary. The product owner asked for it
+directly: *"If there is a way this application can properly function without a
+load balancer the better. It skyrockets monthly billings."*
+
+It can. The application has been portable since v1.8.0 and nobody noticed: the
+session cookie is host-only, the connector falls back to the request origin,
+and the module's own comment has said since then that in oauth mode "the load
+balancer is a router, and the application is the gate". Only one env var ties
+the service to a hostname.
+
+### `ingress_mode`, per environment
+
+| Mode | Hostname | Monthly | Used by |
+|---|---|---|---|
+| `load_balancer` | `var.domain` | a forwarding rule, always | Production |
+| `domain_mapping` | `var.domain`, **unchanged** | nothing | Development |
+| `run_url` | Cloud Run's own address | nothing | Staging |
+
+Development takes `domain_mapping` deliberately. The address people already use
+does not change, which means the OAuth client's authorised redirect URI does
+not change either — and a wrong redirect URI is the failure that breaks every
+sign-in at once with no warning. Staging takes `run_url`, because nobody
+bookmarks Staging.
+
+### What is honestly given up
+
+In both cheaper modes ingress opens to all. The comment beside `public_invoker`
+used to name three independent bounds; the first is gone in those modes and the
+comment now says so instead of continuing to claim it. What remains is what the
+application enforces and always did: a session cookie this deployment signed on
+every `/api` route, a callback that issues one only for a verified
+`@zennify.com` account with matching state, and an unauthenticated surface that
+is the welcome page, the bundle and the sign-in round trip. Never data.
+
+Removing the router does not move the gate. It does remove a layer, and that
+layer is what would otherwise stop an unauthenticated request reaching the
+process at all. Production keeps it.
+
+`auth_mode = "iap"` cannot work without a backend service to attach the proxy
+to. A **precondition on the Cloud Run service fails the plan** rather than
+letting a deployed environment fail every sign-in. So the §12 rollback now
+costs a load balancer, which is worth knowing before it is wanted.
+
+### Two sharp edges, both documented in RUNBOOK §8
+
+The DNS cutover for `domain_mapping` has a window: the hostname stops resolving
+to a working target between the apply and the new records propagating. And
+`run_url` changes the origin, so `<address>/auth/callback` must be added to the
+OAuth client before anyone signs in, and `public_url` is supplied on a second
+apply from `terraform output run_service_uri` — the pattern `iap_audience`
+already established.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database | PASSED |
+| Contract suite | 335 passed |
+| Acceptance suite | 38 passed |
+| Frontend build, type-checked | built |
+| `make openapi-check` | matches the application |
+| `terraform fmt -check`, module and three stacks | passes |
+| `terraform validate` with provider schemas; the apply | **not run here** — the registry is unreachable from this container |
+| `google_cloud_run_domain_mapping` against a real region | **not verified** — Google still labels mappings a preview and not every region offers them. `run_url` is a one-line fallback; `load_balancer` restores exactly what is deployed today |
+| Application code | unchanged: nothing in it knew about the load balancer |
+
+---
+
 ## Keeping a small workload small (2026-09-15, v1.17.1)
 
 v1.17.0 acted on the billing analysis. Asked to look at the whole Google Cloud
@@ -3523,7 +3592,7 @@ promotion model. PLAN.md §20.3 states the cost and the trade of each.
 |---|---|
 | `make db-gate` on a fresh database | PASSED |
 | Contract suite | 335 passed (the expired-export case added to the existing export test) |
-| Acceptance suite | 38 passed (one run flaked first: AC-009's save assertion timed out while the machine was still finishing a frontend build and a reseed. The identical assertion appears twenty times in the suite and the other nineteen passed in that same run; the commit then passed 38 of 38 twice. Load sensitivity in a five-second default expectation, not a defect, and no test was changed for it) |
+| Acceptance suite | 38 passed. One run failed AC-009's save assertion first, and my initial reading of it as load sensitivity was wrong: it reproduced, and only ever when the seed and the suite ran back to back. The loader dirties tens of thousands of pages and the suite then raced the checkpointer for them on this container's disk. `make seed` now ends with a `CHECKPOINT` beside its existing `ANALYZE`, for the same reason — the seed leaves the database settled rather than leaving it to whoever runs next. Verified: fails without it, 38 of 38 with it. No test was changed |
 | Frontend build, type-checked | built |
 | `make openapi-check` | matches the application |
 | `terraform fmt -check`, module and three stacks | passes |

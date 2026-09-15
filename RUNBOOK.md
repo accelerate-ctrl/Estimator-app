@@ -311,3 +311,56 @@ Three levers are left deliberately unpulled and are decisions rather than
 oversights: the load balancer on each environment, regional high availability
 on Production, and whether Staging needs to exist at all. PLAN.md §20.3 states
 what each costs and what it buys.
+
+## 8. Serving without a load balancer (PLAN.md §21)
+
+`ingress_mode` in each environment's stack decides how the outside reaches it.
+`load_balancer` is what Production uses and what Development used until
+v1.17.2. The other two do the same job without the monthly forwarding rule.
+
+### Moving an environment to `domain_mapping` (keeps the hostname)
+
+The address people use does not change, so the OAuth client needs no edit.
+What changes is DNS, and that is a cutover with a window.
+
+1. Verify the domain for the project, once, if it is not already:
+   `gcloud domains verify <hostname>`.
+2. Set `ingress_mode = "domain_mapping"` for the environment and apply. The
+   balancer, its certificate and its address are destroyed; a Cloud Run domain
+   mapping is created. **The hostname stops resolving to a working target at
+   this point**, so do it in a quiet window.
+3. Read the records the mapping asks for and replace the old A record with
+   them:
+
+   ```sh
+   gcloud beta run domain-mappings describe --domain <hostname> --region us-central1 --project <project>
+   ```
+
+4. Wait for DNS and for the managed certificate to provision, which can take
+   up to an hour. Then sign in and check Admin Console → System → Health.
+
+If the apply refuses the mapping because the region does not offer one, set
+`ingress_mode = "run_url"` and follow the next section, or set it back to
+`load_balancer` to restore exactly what was there.
+
+### Moving an environment to `run_url` (no hostname at all)
+
+1. Set `ingress_mode = "run_url"` and apply. The service now answers on its own
+   address; `terraform output run_service_uri` prints it.
+2. **Add `<that address>/auth/callback` to the OAuth client's authorised
+   redirect URIs** in the Cloud console. Sign-in fails until you do, because
+   Google checks the redirect against its own list.
+3. Put the address in the environment's `terraform.tfvars` as
+   `public_url = "https://…"` and apply again. Until this second apply the
+   application has no origin to sign people in against and fails closed, the
+   same way an unset `iap_audience` does.
+
+### What this gives up
+
+In both modes the service accepts traffic directly instead of only from a load
+balancer in the project. The application's own sign-in is then the whole of the
+gate: a session cookie on every `/api` route, and a callback that issues one
+only for a verified `@zennify.com` account. That was always the real gate, but
+a layer is gone, which is why Production keeps the balancer. `auth_mode = "iap"`
+is unavailable without it and the plan will say so.
+

@@ -211,6 +211,16 @@ resource "google_project_iam_member" "people_sql_login" {
 locals {
   # "address=LEVEL,address=LEVEL": what db/bootstrap/apply_db_users.sh reads
   database_users_spec = join(",", [for e, u in var.database_users : "${e}=${u.level}"])
+
+  # The load balancer exists in exactly one of the three ingress modes
+  # (PLAN.md §21). Everything it owns is created behind this one flag.
+  behind_lb = var.ingress_mode == "load_balancer"
+  lb_count  = var.ingress_mode == "load_balancer" ? 1 : 0
+
+  # The origin Google returns the sign-in round trip to. Two modes serve a
+  # hostname and know it up front; run_url learns it from the service and is
+  # supplied on the second apply.
+  public_url = var.ingress_mode == "run_url" ? var.public_url : "https://${var.domain}"
 }
 
 # the migration/seed identity: the built-in postgres user, used only by the
@@ -407,7 +417,20 @@ resource "google_cloud_run_v2_service" "api" {
   # stateless and rebuilt from the image by the pipeline: it must stay
   # replaceable (the database keeps its deletion protection)
   deletion_protection = false
-  ingress             = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" # only the IAP load balancer reaches it
+
+  lifecycle {
+    # The Identity-Aware Proxy attaches to a load balancer's backend service.
+    # Without one there is nothing for it to attach to, so say so at plan time
+    # rather than letting a deployed environment fail every sign-in.
+    precondition {
+      condition     = var.auth_mode != "iap" || var.ingress_mode == "load_balancer"
+      error_message = "auth_mode \"iap\" requires ingress_mode \"load_balancer\": the proxy attaches to the backend service."
+    }
+  }
+  # With a load balancer in front, nothing else may reach the service. Without
+  # one, the service IS the front door and must accept traffic directly; the
+  # application's own sign-in is then the whole of the gate (PLAN.md §21).
+  ingress = local.behind_lb ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" : "INGRESS_TRAFFIC_ALL"
 
   template {
     service_account = google_service_account.api.email
@@ -546,7 +569,7 @@ resource "google_cloud_run_v2_service" "api" {
       # a caller supplies must not be able to choose where the round trip lands.
       env {
         name  = "ESTIMATOR_PUBLIC_URL"
-        value = "https://${var.domain}"
+        value = local.public_url
       }
       env {
         # the workspace owner, named where no one who signs in can change it
@@ -672,6 +695,7 @@ data "google_project" "this" {
 # Estimator Workspace group get past it (TRD-SEC-001/002)
 
 resource "google_compute_region_network_endpoint_group" "api" {
+  count                 = local.lb_count
   project               = var.project_id
   region                = var.region
   name                  = "estimator-neg"
@@ -682,12 +706,13 @@ resource "google_compute_region_network_endpoint_group" "api" {
 }
 
 resource "google_compute_backend_service" "api" {
+  count                 = local.lb_count
   project               = var.project_id
   name                  = "estimator-backend"
   protocol              = "HTTPS"
   load_balancing_scheme = "EXTERNAL_MANAGED"
   backend {
-    group = google_compute_region_network_endpoint_group.api.id
+    group = google_compute_region_network_endpoint_group.api[0].id
   }
   # THE PROXY IS OFF IN OAUTH MODE, WHICH IS THE POINT OF OAUTH MODE.
   #
@@ -719,9 +744,13 @@ resource "google_compute_backend_service" "api" {
 # concession, it is the design: the load balancer is a router, and the
 # application is the gate. What bounds it:
 #
-#   1. ingress stays INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER, so the run.app URL
-#      and the open internet cannot reach the service — only a load balancer in
-#      this project, and there is one.
+#   1. With ingress_mode "load_balancer", ingress stays
+#      INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER, so the run.app URL and the open
+#      internet cannot reach the service — only a load balancer in this
+#      project, and there is one. IN THE OTHER TWO MODES THIS BOUND IS GONE:
+#      the service answers the internet directly, and 2 and 3 are the whole of
+#      the gate. That is the trade ingress_mode names, and it is the reason
+#      Production keeps the load balancer while the cheaper environments do not.
 #   2. Every route under /api depends on identity.current_user, which requires
 #      a session cookie this deployment signed and has not expired
 #      (backend/app/session.py). A request without one gets 401 whatever reached
@@ -747,12 +776,14 @@ resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
 # the proxy gone the application decides what needs a session, path by path, and
 # a second backend service would be two things to keep in step for no gain.
 resource "google_compute_url_map" "api" {
+  count           = local.lb_count
   project         = var.project_id
   name            = "estimator-lb"
-  default_service = google_compute_backend_service.api.id
+  default_service = google_compute_backend_service.api[0].id
 }
 
 resource "google_compute_managed_ssl_certificate" "api" {
+  count   = local.lb_count
   project = var.project_id
   # a managed certificate cannot be re-domained in place, and the proxy holds a
   # reference while it is in use: derive the name from the domain and create the
@@ -767,24 +798,46 @@ resource "google_compute_managed_ssl_certificate" "api" {
 }
 
 resource "google_compute_target_https_proxy" "api" {
+  count            = local.lb_count
   project          = var.project_id
   name             = "estimator-https"
-  url_map          = google_compute_url_map.api.id
-  ssl_certificates = [google_compute_managed_ssl_certificate.api.id]
+  url_map          = google_compute_url_map.api[0].id
+  ssl_certificates = [google_compute_managed_ssl_certificate.api[0].id]
 }
 
 resource "google_compute_global_address" "lb" {
+  count   = local.lb_count
   project = var.project_id
   name    = "estimator-lb-ip"
 }
 
 resource "google_compute_global_forwarding_rule" "api" {
+  count                 = local.lb_count
   project               = var.project_id
   name                  = "estimator-https-rule"
   load_balancing_scheme = "EXTERNAL_MANAGED"
-  target                = google_compute_target_https_proxy.api.id
-  ip_address            = google_compute_global_address.lb.id
+  target                = google_compute_target_https_proxy.api[0].id
+  ip_address            = google_compute_global_address.lb[0].id
   port_range            = "443"
+}
+
+# The same hostname and a managed certificate with no load balancer and no
+# monthly charge (PLAN.md §21). The DNS records move from the load balancer's
+# address to the ones Cloud Run publishes for this mapping, and the domain must
+# already be verified for the project. If an apply refuses it — the region does
+# not offer mappings — ingress_mode "run_url" is the fallback and costs nothing
+# but the address people type.
+resource "google_cloud_run_domain_mapping" "api" {
+  count    = var.ingress_mode == "domain_mapping" ? 1 : 0
+  project  = var.project_id
+  location = var.region
+  name     = var.domain
+  metadata {
+    namespace = var.project_id
+  }
+  spec {
+    route_name = google_cloud_run_v2_service.api.name
+  }
 }
 
 # Who the PROXY admits, and only in the mode where the proxy is in front. In
@@ -792,9 +845,9 @@ resource "google_compute_global_forwarding_rule" "api" {
 # signs in, and roles are granted inside the application by an Administrator
 # (the product owner's decision, PLAN.md §12).
 resource "google_iap_web_backend_service_iam_member" "estimator_users" {
-  for_each            = var.auth_mode == "iap" ? toset(var.iap_members) : toset([])
+  for_each            = var.auth_mode == "iap" && local.behind_lb ? toset(var.iap_members) : toset([])
   project             = var.project_id
-  web_backend_service = google_compute_backend_service.api.name
+  web_backend_service = one(google_compute_backend_service.api[*].name)
   role                = "roles/iap.httpsResourceAccessor"
   member              = each.value
 }

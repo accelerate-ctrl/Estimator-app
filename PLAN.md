@@ -1586,3 +1586,97 @@ storage and registry rules are worth little today and are the difference
 between a bill that is flat and one that climbs with every release and every
 export.
 
+---
+
+## 21. Serving without a load balancer (2026-09-15, v1.17.2)
+
+§20.3 listed the load balancer as a lever it would not pull on its own, because
+removing it trades away the network boundary. The product owner then asked for
+it directly: *"If there is a way this application can properly function without
+a load balancer the better. It skyrockets monthly billings."* That is the
+decision, and this section records what it costs as well as what it saves.
+
+### 21.1 Three ways in, chosen per environment
+
+`ingress_mode` selects one:
+
+| Mode | Hostname | Certificate | Monthly | Ingress |
+|---|---|---|---|---|
+| `load_balancer` | `var.domain` | Google-managed, on the balancer | a forwarding rule, always | balancer only |
+| `domain_mapping` | `var.domain`, unchanged | Google-managed, on Cloud Run | nothing | all |
+| `run_url` | Cloud Run's own address | Google's, automatic | nothing | all |
+
+Development takes `domain_mapping`: **the address people already use does not
+change**, and neither does the OAuth client's authorised redirect URI, which is
+the part that silently breaks every sign-in when it is got wrong. Staging takes
+`run_url`, because nobody bookmarks Staging. Production keeps the balancer.
+
+### 21.2 What is actually given up
+
+In both cheaper modes the service must answer directly, so ingress opens to
+all. The comment beside `public_invoker` in the module used to name three
+independent bounds; the first of them is now gone in those modes, and the
+comment says so rather than continuing to claim it. What remains is what the
+application itself enforces, and it is the same in every mode:
+
+- every route under `/api` requires a session cookie this deployment signed,
+- `/auth/callback` issues a session only for a verified `@zennify.com` account
+  and only when the state matches the cookie that started the round trip,
+- the unauthenticated surface is the welcome page, the bundle and the sign-in
+  round trip, never data.
+
+That was already the real gate. §12 made the application own the session, and
+the module's own comment has said since then that in oauth mode "the load
+balancer is a router, and the application is the gate". Removing the router
+does not move the gate. It does remove a layer, and on a bad day that layer is
+what would have kept an unauthenticated request from reaching the process at
+all. Production keeps it for that reason.
+
+`auth_mode = "iap"` is incompatible with both cheaper modes, because the proxy
+attaches to a backend service that no longer exists. A precondition on the
+Cloud Run service fails the plan rather than letting a deployed environment
+fail every sign-in. The §12 rollback therefore costs a load balancer, which is
+worth knowing before it is needed.
+
+### 21.3 The cutover, and its two sharp edges
+
+- **DNS.** `domain_mapping` publishes its own records. The A record pointing at
+  the balancer's address must be replaced by them, and the domain must already
+  be verified for the project. Until DNS propagates the hostname does not
+  resolve to the new target, so this is a cutover with a window, not an
+  in-place edit. RUNBOOK §8 has the order.
+- **The redirect URI.** `run_url` changes the origin, so
+  `<public_url>/auth/callback` must be added to the OAuth client before anyone
+  tries to sign in. `domain_mapping` keeps the origin and needs nothing.
+  Development is on `domain_mapping` precisely so this edge does not exist
+  where people actually work.
+
+`run_url` also cannot know its own address until the service exists, so
+`public_url` is supplied on a second apply from `terraform output
+run_service_uri` — the pattern `iap_audience` already established.
+
+### 21.4 Estimated effect
+
+| Environment | Mode | Estimated monthly |
+|---|---|---|
+| Development, as billed 15 Aug to 14 Sep | load_balancer | 48.44 |
+| Development, after §19.6 and §20 | load_balancer | ~25 |
+| Development, after this release | domain_mapping | ~13 |
+| Staging, were it stood up | run_url | ~9 |
+| Production, unchanged | load_balancer | ~45 |
+
+List-price estimates. Development's remaining bill is almost entirely the
+database during office hours, which is the floor for a managed PostgreSQL that
+keeps backups.
+
+### 21.5 Not verified here
+
+`terraform validate` against the provider schemas, and the apply itself. The
+provider registry is unreachable from the build container, so `terraform fmt`
+and the resource shapes are all that could be checked. `google_cloud_run_domain_mapping`
+is the one resource in this change with real deployment risk: Google still
+labels mappings a preview and not every region offers them. If the apply
+refuses it, `ingress_mode = "run_url"` is a one-line fallback that costs
+nothing but the address people type, and `load_balancer` restores exactly
+what is there today.
+
