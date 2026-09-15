@@ -96,3 +96,72 @@ variable "iap_audience" {
   type    = string
   default = null
 }
+
+# ---------------- the console release (PLAN.md §19.5, §19.6) ----------------
+
+variable "database_users" {
+  description = <<-EOT
+    The people who may log in to the database directly, as their own Google
+    account, keyed by address. level is READ (a member of estimator_readonly:
+    SELECT on every schema) or READ_WRITE (a member of estimator_superuser:
+    every schema readable; gsim, mapping, estimate, govern and auth writable;
+    never the audit ledger, the insight events, a deletion record or the
+    catalogue projections). Each entry becomes a Cloud SQL IAM user with
+    cloudsql.client and cloudsql.instanceUser; the gate job grants the role.
+    Membership is exactly this map: an address removed here loses the login
+    and, on the next gate run, the role. The console records the request
+    (Access → Database access) and shows this entry; it never creates the user.
+  EOT
+  type = map(object({
+    level = string
+  }))
+  default = {}
+  validation {
+    condition     = alltrue([for e, u in var.database_users : endswith(e, "@zennify.com") && contains(["READ", "READ_WRITE"], u.level)])
+    error_message = "database_users keys must be @zennify.com addresses and level must be READ or READ_WRITE."
+  }
+}
+
+variable "sql_max_connections" {
+  description = "The instance's max_connections flag. 100 on the custom tiers; 50 on the shared-core Development tier, which has 1.7 GB to hold them in."
+  type        = string
+  default     = "100"
+}
+
+variable "sql_point_in_time_recovery" {
+  description = "Point-in-time recovery (7-day transaction log retention). On everywhere by default; a knob for a tier that refuses it."
+  type        = bool
+  default     = true
+}
+
+variable "sql_office_hours" {
+  description = <<-EOT
+    Stop the instance outside office hours (PLAN.md §19.6). When enabled, two
+    Cloud Scheduler jobs patch the instance's activation policy: ALWAYS at
+    `start`, NEVER at `stop` (5-field cron in `time_zone`). A stopped instance
+    bills storage only. Development only: the service answers "database
+    unavailable" while it is stopped, a deploy's gate job fails, and the
+    scheduled jobs are moved inside the window by `job_schedules`.
+  EOT
+  type = object({
+    enabled   = bool
+    start     = optional(string, "0 7 * * 1-5")
+    stop      = optional(string, "0 20 * * 1-5")
+    time_zone = optional(string, "America/Los_Angeles")
+  })
+  default = { enabled = false }
+}
+
+variable "job_schedules" {
+  description = "Cron (UTC) for the three scheduled jobs. Overridden in Development so they run while the instance is up."
+  type        = map(string)
+  default = {
+    catalogue-sync   = "0 6 * * 1" # weekly (document 01 §14.3)
+    insight-nightly  = "0 3 * * *" # nightly statistics (TRD-INT-020)
+    dataset-snapshot = "0 4 1 * *" # monthly snapshot (document 07 §9)
+  }
+  validation {
+    condition     = length(var.job_schedules) == 3 && length(setsubtract(keys(var.job_schedules), ["catalogue-sync", "insight-nightly", "dataset-snapshot"])) == 0
+    error_message = "job_schedules must name exactly catalogue-sync, insight-nightly and dataset-snapshot."
+  }
+}

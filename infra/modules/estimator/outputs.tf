@@ -9,3 +9,11 @@ output "iap_audience" {
   description = "Set as ESTIMATOR_IAP_AUDIENCE on the Cloud Run service after apply"
   value       = "/projects/${data.google_project.this.number}/global/backendServices/${google_compute_backend_service.api.generated_id}"
 }
+output "database_users" {
+  description = "Who may log in to the database as themselves, and at which level (PLAN.md §19.5)"
+  value       = { for e, u in var.database_users : e => u.level }
+}
+output "sql_office_hours" {
+  description = "Whether the instance is stopped outside office hours, and when (PLAN.md §19.6)"
+  value       = var.sql_office_hours
+}

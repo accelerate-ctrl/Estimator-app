@@ -3384,6 +3384,28 @@ choice over a public address — and the grants as the database reports them.
 all, each an ordinary request through the application as the person who
 authorised it. The catalogue walk test exercises every one.
 
+### Infrastructure and cost (Stage G, PLAN.md §19.9)
+
+The service gains a startup probe on `GET /healthz` and the four names the
+console builds links and job runs from; the API account may list the sources
+bucket and run the two console jobs. `database_users` makes each named address
+a Cloud SQL IAM user with the two project bindings, and the gate job grants the
+in-database level from the same map through `db/bootstrap/apply_db_users.sh`
+— exercised locally: grant, change of level, removal, and the two service
+accounts untouched. `apply_db_users.sh` and `db_access_check.sh` are the
+operator's two commands between deploys.
+
+Development moves to `db-g1-small` with `max_connections` 50 and is stopped
+outside office hours by two Cloud Scheduler jobs patching the activation
+policy directly through the Admin API; its job schedules move inside the
+window; Terraform ignores the policy so an apply never restarts a stopped
+instance. Staging and Production are unchanged. The load balancer stays.
+
+`terraform fmt -check` passes on every file. `terraform validate` against the
+provider schemas could not run here (the registry is unreachable from the
+build container) and the apply has not been run: both are the Development
+release's first step, and its gate log is recorded here when it happens.
+
 ### What changed in the tests
 
 - Link lists are paged (default 500, at most 1,000); the acceptance fixture
@@ -3401,6 +3423,9 @@ authorised it. The catalogue walk test exercises every one.
 | Frontend build, type-checked | built |
 | `make openapi-check` | 104 paths, matches the application |
 | Screens, screenshot pass at 1440 and 390 px | reviewed; phone top bar corrected |
+| `terraform fmt -check`, module and three stacks | passes |
+| `terraform validate` with provider schemas; `terraform apply` to Development | **not run here** — first step of the Development release |
+| `db/bootstrap/apply_db_users.sh` against the local database | grant, level change, revoke, service accounts untouched |
 | Source workbooks, checksums, seed logic, `schema.sql` | untouched |
 
 ---

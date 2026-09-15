@@ -1260,6 +1260,13 @@ because they are rare, consequential and better done on a screen where the whole
 picture is visible. The catalogue is a curated subset of the API, not a
 projection of it.
 
+*Narrowed on 2026-09-15 by §19.4:* the connector now proposes, imports (as
+candidates that wait for a person), reviews, publishes, maps, classifies and
+retires library rows, and reads the console overview and the data quality
+views. Roles, users, permanent deletion, database access, synchronisation runs
+and file exports stay unexposed. Every connector write carries
+`channel = connector` in the ledger, which closes the gap §17.3 named.
+
 The connector does not work under `iap` auth mode: the proxy would intercept
 the round trip before the application saw it, and a machine client has no way
 through it. `oauth` (deployed) and `stub` (local) both work.
@@ -1358,13 +1365,13 @@ carries a `Story` column nobody fills, the short name only, and every offering.
 
 | Ref | Change | Status | Why |
 |---|---|---|---|
-| S19 | New `govern.scope_item_import` — the file (name, sha256, sheet, header row), the column map and the unmapped columns, counts, status `STAGED\|MAPPED\|COMMITTED\|DISCARDED`, source `SPREADSHEET\|CONNECTOR`, who and when | proposed | the record of which file, which columns meant what, who, and what came of it |
-| S20 | New `govern.scope_item_import_row` — per row: raw, mapped, issues, status `VALID\|INVALID\|DUPLICATE\|SKIPPED\|CANDIDATE`, the candidate it became | proposed | "what happened to row 41" |
-| S21 | `govern.scope_item_candidate` + `import_id`, `import_row_no` (nullable) | proposed | provenance: where a candidate came from |
-| S22 | New `govern.job_run` — job name, started/finished, status, actor, summary, error | proposed | the register the console reads; two jobs leave nothing behind today |
-| S23 | New `auth.db_access_request` — email, level `READ\|READ_WRITE`, action `GRANT\|REVOKE`, reason, status `OPEN\|APPLIED\|DECLINED`, who requested and who applied | proposed | the console records and tracks database access; applying it is an infrastructure act |
-| S24 | New view `mapping.v_console_overview` — one row of counts for the overview | proposed | counts stay in the database, like every other count |
-| S25 | Grants, guarded on role existence as 0004–0009 do: `estimator_app` SELECT/INSERT/UPDATE on S19, S20, S23 (no DELETE), INSERT/UPDATE on S22; `estimator_sync` INSERT/UPDATE on S22; `estimator_readonly` SELECT; plus a new database role **`estimator_superuser`** in `roles.sql` (§19.5) with probes in `verify_grants.sql` | proposed | |
+| S19 | New `govern.scope_item_import` — the file (name, sha256, sheet, header row), the column map and the unmapped columns, counts, status `STAGED\|MAPPED\|COMMITTED\|DISCARDED`, source `SPREADSHEET\|CONNECTOR`, who and when | **built** | the record of which file, which columns meant what, who, and what came of it |
+| S20 | New `govern.scope_item_import_row` — per row: raw, mapped, issues, status `VALID\|INVALID\|DUPLICATE\|SKIPPED\|CANDIDATE`, the candidate it became | **built** | "what happened to row 41" |
+| S21 | `govern.scope_item_candidate` + `import_id`, `import_row_no` (nullable) | **built** | provenance: where a candidate came from |
+| S22 | New `govern.job_run` — job name, started/finished, status, actor, summary, error | **built** | the register the console reads; two jobs leave nothing behind today |
+| S23 | New `auth.db_access_request` — email, level `READ\|READ_WRITE`, action `GRANT\|REVOKE`, reason, status `OPEN\|APPLIED\|DECLINED`, who requested and who applied | **built** | the console records and tracks database access; applying it is an infrastructure act |
+| S24 | New view `mapping.v_console_overview` — one row of counts for the overview | **built** | counts stay in the database, like every other count |
+| S25 | Grants, guarded on role existence as 0004–0009 do: `estimator_app` SELECT/INSERT/UPDATE on S19, S20, S23 (no DELETE), INSERT/UPDATE on S22; `estimator_sync` INSERT/UPDATE on S22; `estimator_readonly` SELECT; plus a new database role **`estimator_superuser`** in `roles.sql` (§19.5) with probes in `verify_grants.sql` | **built** | |
 
 `validation.sql` is unchanged and its metrics do not move: no seed row changes.
 
@@ -1481,3 +1488,22 @@ an instance warm (Cloud Run probes only a starting instance).
 | E | Import pipeline and screen, console endpoints, bulk actions, connector tools, docs | contract tests; AC-033 (import end to end: upload, correct one mapping, commit, a reviewer publishes one, it appears in the catalogue with its inheritance) |
 | F | The console shell and every screen; routes under `/admin` with redirects | acceptance suite green (AC-013 updated, AC-034 overview and health, AC-035 database access request); budgets |
 | G | Terraform (probe, env, `database_users`, cost schedule), scripts, RUNBOOK, VERSION 1.17.0, BUILD_LOG | Development gate job green; deployed smoke |
+
+### 19.9 As built (2026-09-15, v1.17.0)
+
+Stages A–G are in the repository; the deployment of Stage G to Development is
+the next release (`infra/scripts/release.sh <project>`), and its gate job log
+and smoke are recorded in BUILD_LOG when it runs. Infrastructure register:
+
+| Ref | Change | Status | Why |
+|---|---|---|---|
+| I19a | Cloud Run service: startup probe `GET /healthz`; env `ESTIMATOR_GCP_PROJECT`, `ESTIMATOR_SOURCES_BUCKET`, `ESTIMATOR_INSIGHT_JOB`, `ESTIMATOR_SNAPSHOT_JOB`; `run.invoker` on the two console jobs; `storage.objectViewer` on the sources bucket | **built** | §19.3: the console runs jobs, lists sources and builds links from names only |
+| I19b | `database_users` (map of address → level): `google_sql_user` CLOUD_IAM_USER, `cloudsql.client` + `cloudsql.instanceUser` per address; the gate job runs `db/bootstrap/apply_db_users.sh` after `roles.sql` from `ESTIMATOR_DB_USERS`, granting the level and revoking every other person's | **built** | §19.5: membership is exactly the map; the console records, infrastructure applies, the database is checked before a request is marked applied |
+| I19c | Development: `db-g1-small`, `max_connections` 50, `sql_office_hours` (Cloud Scheduler PATCH of the activation policy, ALWAYS 07:00 / NEVER 20:00 Pacific, weekdays, as `estimator-sql-schedule` with `cloudsql.editor`); `job_schedules` moved to 16:00 UTC; Terraform ignores activation-policy drift | **built** | §19.6: the instance was 72% of the bill at 12% CPU; a stopped instance bills storage only. Done with a scheduler calling the Admin API directly rather than a job, because there is nothing for a container to add |
+| I19d | `sql_point_in_time_recovery` knob (default on) | **built** | in case the shared-core tier refuses PITR on apply; Development keeps it on until the apply says otherwise |
+| I19e | Scripts `infra/scripts/apply_db_users.sh`, `infra/scripts/db_access_check.sh`; RUNBOOK §2 (office hours), §3c (import), §6a (database access), §7 (cost); `docs/ADMIN_CONSOLE.md` | **built** | |
+
+Not verified here: `terraform validate` against the provider schemas (the
+registry is unreachable from the build container; `terraform fmt -check`
+passes and the resource shapes follow the provider's documentation), and the
+apply itself. Both belong to the Development release.

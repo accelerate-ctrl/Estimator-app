@@ -31,6 +31,12 @@ variable "owner_email" {
   default     = ""
 }
 
+variable "database_users" {
+  description = "People with a database login, keyed by address: { \"name@zennify.com\" = { level = \"READ\" } }. READ or READ_WRITE. See the module variable and RUNBOOK.md §6."
+  type        = map(object({ level = string }))
+  default     = {}
+}
+
 module "estimator" {
   source                = "../modules/estimator"
   project_id            = var.project_id
@@ -46,6 +52,7 @@ module "estimator" {
   iap_audience          = var.iap_audience
   auth_mode             = var.auth_mode
   owner_email           = var.owner_email
+  database_users        = var.database_users
 }
 
 # module outputs are not root outputs unless re-exported
@@ -59,3 +66,4 @@ output "iap_audience" { value = module.estimator.iap_audience }
 # what this environment is running: read by infra/scripts/release.sh when promoting
 # it to the next environment, so the image moves rather than being rebuilt
 output "deployed_image" { value = var.image }
+output "database_users" { value = module.estimator.database_users }

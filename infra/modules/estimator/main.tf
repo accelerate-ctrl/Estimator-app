@@ -60,6 +60,11 @@ resource "google_sql_database_instance" "estimator" {
   region              = var.region
   deletion_protection = true
   depends_on          = [google_service_networking_connection.private_vpc]
+  # the office-hours schedule (below) sets the activation policy NEVER each
+  # evening; an apply must not switch the instance back on because it noticed
+  lifecycle {
+    ignore_changes = [settings[0].activation_policy]
+  }
 
   settings {
     edition           = "ENTERPRISE" # db-custom-* tiers (document 01 §13.3); the API now defaults new instances to ENTERPRISE_PLUS
@@ -77,7 +82,7 @@ resource "google_sql_database_instance" "estimator" {
     backup_configuration {
       enabled                        = true
       start_time                     = "02:00"
-      point_in_time_recovery_enabled = true
+      point_in_time_recovery_enabled = var.sql_point_in_time_recovery
       transaction_log_retention_days = 7
       backup_retention_settings {
         retained_backups = 14
@@ -94,7 +99,7 @@ resource "google_sql_database_instance" "estimator" {
     }
     database_flags {
       name  = "max_connections"
-      value = "100"
+      value = var.sql_max_connections
     }
     database_flags {
       name  = "cloudsql.enable_pgaudit"
@@ -171,6 +176,40 @@ resource "google_project_iam_member" "jobs_sql_login" {
   member  = "serviceAccount:${google_service_account.jobs.email}"
 }
 
+# People with a database login (PLAN.md §19.5): each address in database_users
+# is a Cloud SQL IAM user — no password exists; they authenticate as their own
+# Google account through the Auth Proxy or Cloud SQL Studio, and pgaudit logs
+# every write under that address. The in-database level (estimator_readonly or
+# estimator_superuser) is granted by the gate job from the same map, so the
+# database never holds a member this file does not name. The instance stays
+# private-IP only: the product owner chose the proxy over a public address.
+resource "google_sql_user" "people" {
+  for_each = var.database_users
+  project  = var.project_id
+  instance = google_sql_database_instance.estimator.name
+  name     = each.key
+  type     = "CLOUD_IAM_USER"
+}
+
+resource "google_project_iam_member" "people_sql" {
+  for_each = var.database_users
+  project  = var.project_id
+  role     = "roles/cloudsql.client"
+  member   = "user:${each.key}"
+}
+
+resource "google_project_iam_member" "people_sql_login" {
+  for_each = var.database_users
+  project  = var.project_id
+  role     = "roles/cloudsql.instanceUser"
+  member   = "user:${each.key}"
+}
+
+locals {
+  # "address=LEVEL,address=LEVEL": what db/bootstrap/apply_db_users.sh reads
+  database_users_spec = join(",", [for e, u in var.database_users : "${e}=${u.level}"])
+}
+
 # the migration/seed identity: the built-in postgres user, used only by the
 # db-gate job (document 01 §13.3 — "the migration/seed role is the connection
 # owner"); its password lives in Secret Manager and is never an app credential
@@ -224,6 +263,14 @@ resource "google_storage_bucket_iam_member" "api_buckets" {
   bucket   = google_storage_bucket.buckets[each.value].name
   role     = "roles/storage.objectAdmin"
   member   = "serviceAccount:${google_service_account.api.email}"
+}
+
+# the Reference Synchronisation screen lists what the sources bucket holds
+# before a run (app/modules/sync.py: sources); listing is all it needs
+resource "google_storage_bucket_iam_member" "api_sources" {
+  bucket = google_storage_bucket.buckets["sources"].name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.api.email}"
 }
 
 resource "google_storage_bucket_iam_member" "jobs_sources" {
@@ -293,7 +340,7 @@ resource "google_cloud_run_v2_service" "api" {
   # stateless and rebuilt from the image by the pipeline: it must stay
   # replaceable (the database keeps its deletion protection)
   deletion_protection = false
-  ingress  = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" # only the IAP load balancer reaches it
+  ingress             = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" # only the IAP load balancer reaches it
 
   template {
     service_account = google_service_account.api.email
@@ -351,6 +398,40 @@ resource "google_cloud_run_v2_service" "api" {
       env {
         name  = "ESTIMATOR_SYNC_JOB"
         value = google_cloud_run_v2_job.jobs["catalogue-sync"].id
+      }
+      # The console's Jobs screen runs the nightly statistics and the dataset
+      # snapshot the same way (app/modules/console.py); its Health and Database
+      # console screens build links and commands from the project and the
+      # sources bucket. Names only — never a credential (PLAN.md §19.3, §19.5).
+      env {
+        name  = "ESTIMATOR_INSIGHT_JOB"
+        value = google_cloud_run_v2_job.jobs["insight-nightly"].id
+      }
+      env {
+        name  = "ESTIMATOR_SNAPSHOT_JOB"
+        value = google_cloud_run_v2_job.jobs["dataset-snapshot"].id
+      }
+      env {
+        name  = "ESTIMATOR_GCP_PROJECT"
+        value = var.project_id
+      }
+      env {
+        name  = "ESTIMATOR_SOURCES_BUCKET"
+        value = google_storage_bucket.buckets["sources"].name
+      }
+      # GET /healthz answers only once the database round trip succeeds, so an
+      # instance that cannot reach the instance never receives traffic. A probe
+      # runs against a starting instance only: it keeps nothing warm and costs
+      # nothing (PLAN.md §19.6).
+      startup_probe {
+        http_get {
+          path = "/healthz"
+          port = 8080
+        }
+        initial_delay_seconds = 5
+        period_seconds        = 5
+        failure_threshold     = 12
+        timeout_seconds       = 3
       }
       # Exports and uploads must outlive the instance that wrote them: a
       # download link is served by whichever instance answers, and an instance
@@ -761,6 +842,9 @@ resource "google_cloud_run_v2_job" "db_gate" {
           psql -v ON_ERROR_STOP=1 \
             -c 'GRANT estimator_app TO "${google_sql_user.api.name}"' \
             -c 'GRANT estimator_sync TO "${google_sql_user.jobs.name}"'
+          # the people in database_users: their level granted, every other
+          # person's revoked — membership is exactly the map (PLAN.md §19.5)
+          sh db/bootstrap/apply_db_users.sh
           # "Has the master ever been loaded here?", not "does it hold exactly
           # 387 items?". The count is not a seed marker: publishing a candidate
           # raises it and deleting a Scope Item lowers it, and on either the old
@@ -842,17 +926,17 @@ resource "google_cloud_run_v2_job" "db_gate" {
           name  = "CLOUDSQL_INSTANCE"
           value = google_sql_database_instance.estimator.connection_name
         }
+        env {
+          name  = "ESTIMATOR_DB_USERS"
+          value = local.database_users_spec
+        }
       }
     }
   }
 }
 
 resource "google_cloud_scheduler_job" "schedules" {
-  for_each = {
-    catalogue-sync   = "0 6 * * 1" # weekly (document 01 §14.3)
-    insight-nightly  = "0 3 * * *" # nightly statistics (TRD-INT-020)
-    dataset-snapshot = "0 4 1 * *" # monthly snapshot (document 07 §9)
-  }
+  for_each  = var.job_schedules # defaults in variables.tf; Development moves them inside office hours
   project   = var.project_id
   region    = var.region
   name      = "estimator-${each.key}"
@@ -892,6 +976,68 @@ resource "google_cloud_run_v2_job_iam_member" "api_runs_catalogue_sync" {
   name     = google_cloud_run_v2_job.jobs["catalogue-sync"].name
   role     = "roles/run.invoker"
   member   = "serviceAccount:${google_service_account.api.email}"
+}
+
+# The console's Jobs screen runs the nightly statistics and the dataset
+# snapshot on demand the same way (PLAN.md §19.3); each run lands in
+# govern.job_run under the Administrator who pressed the button.
+resource "google_cloud_run_v2_job_iam_member" "api_runs_console_jobs" {
+  for_each = toset(["insight-nightly", "dataset-snapshot"])
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_job.jobs[each.key].name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.api.email}"
+}
+
+# ---------------- office hours: stop the instance when nobody is using it ----------------
+#
+# The billing analysis (PLAN.md §19.6): the Development instance was 72% of the
+# environment's cost at 12% CPU. A stopped Cloud SQL instance bills storage and
+# backups only, so outside office hours Development is patched to
+# activationPolicy NEVER and back to ALWAYS in the morning. Cloud Scheduler
+# calls the Cloud SQL Admin API directly — no job, no container, no code —
+# as an identity that may do exactly that and nothing else on the instance.
+resource "google_service_account" "sql_schedule" {
+  count        = var.sql_office_hours.enabled ? 1 : 0
+  project      = var.project_id
+  account_id   = "estimator-sql-schedule"
+  display_name = "Estimator office-hours schedule for Cloud SQL"
+}
+
+resource "google_project_iam_member" "sql_schedule_editor" {
+  count   = var.sql_office_hours.enabled ? 1 : 0
+  project = var.project_id
+  role    = "roles/cloudsql.editor" # instances.update, which the patch needs; no data access
+  member  = "serviceAccount:${google_service_account.sql_schedule[0].email}"
+}
+
+resource "google_cloud_scheduler_job" "sql_office_hours" {
+  for_each = {
+    for k, v in {
+      start = { schedule = var.sql_office_hours.start, policy = "ALWAYS" }
+      stop  = { schedule = var.sql_office_hours.stop, policy = "NEVER" }
+    } : k => v if var.sql_office_hours.enabled
+  }
+  project     = var.project_id
+  region      = var.region
+  name        = "estimator-sql-${each.key}"
+  description = "Cloud SQL activation policy ${each.value.policy} (office hours, PLAN.md §19.6)"
+  schedule    = each.value.schedule
+  time_zone   = var.sql_office_hours.time_zone
+
+  http_target {
+    http_method = "PATCH"
+    uri         = "https://sqladmin.googleapis.com/v1/projects/${var.project_id}/instances/${google_sql_database_instance.estimator.name}"
+    body        = base64encode(jsonencode({ settings = { activationPolicy = each.value.policy } }))
+    headers = {
+      "Content-Type" = "application/json"
+    }
+    oauth_token {
+      service_account_email = google_service_account.sql_schedule[0].email
+      scope                 = "https://www.googleapis.com/auth/sqlservice.admin"
+    }
+  }
 }
 
 # ---------------- alerts: failed synchronisation runs and failed logins ----------------

@@ -63,6 +63,23 @@ update-traffic` / `gcloud run deploy --image ...:<previous tag>`); the
 database schema of record does not change within version 1, so images are
 freely interchangeable across v1 tags.
 
+**Development is stopped outside office hours** (PLAN.md §19.6). Two Cloud
+Scheduler jobs, `estimator-sql-start` and `estimator-sql-stop`, set the
+instance's activation policy to ALWAYS at 07:00 and NEVER at 20:00 Pacific on
+weekdays; at the weekend it stays stopped. While it is stopped the service
+answers "database unavailable", the Health screen is red on `database`, and a
+deploy's gate job fails with `the database system is not accepting
+connections`. To deploy or run a job outside the window, start it first and
+let the evening job stop it again:
+
+```sh
+gcloud sql instances patch estimator-development --activation-policy ALWAYS --project <project>
+```
+
+Terraform ignores the activation policy on purpose, so an apply never restarts
+a stopped instance. Staging and Production run around the clock; the schedule
+is `sql_office_hours.enabled` in `infra/development/main.tf`.
+
 ## 3. Reference synchronisation (catalogue releases)
 
 - Weekly by Cloud Scheduler, or on demand from the Reference Synchronisation
@@ -132,6 +149,40 @@ shows them change as the mapping changes. Commercial deviations remain
 include/exclude exceptions with a rationale, on the Offering Mapping Review
 screen.
 
+## 3c. Scope Items from a spreadsheet
+
+Admin Console → Scope library → **Import from spreadsheet** (PLAN.md §19.4).
+The same pipeline as adding one Scope Item by hand, applied to a file:
+
+1. **Download the template** from the screen, or use any `.xlsx`, `.xlsm` or
+   `.csv` up to 5 MB and 2,000 rows whose header row names the master's
+   fields (Platform, Scope Item Group Name, Scope Item Template Name,
+   Description, Assumptions, Estimating Factor, Role, Level 1/2/3 Hours,
+   Scoping Guidance, Scoping Questions; optionally Designation and
+   Sub-capabilities). A Google Sheet is exported as `.xlsx` first.
+2. **Upload.** The sheet and the header row are detected; every column is
+   matched to a field by name through a synonym table. A column it cannot
+   place is listed as unmapped, never guessed; `SI_ID` is recognised and
+   ignored — identifiers are minted at publication, never imported.
+3. **Correct the mapping** if a column landed wrong, and re-check. Every row
+   is validated the way the form validates one: required fields, a Platform
+   and a Role the database knows, numeric and monotonic hours, sub-capabilities
+   inside the Group's legal set, duplicates against the master, against
+   waiting candidates and inside the file. A blank cell stays blank — the
+   import never fills a source field.
+4. **Commit.** Each valid row becomes a candidate in SUBMITTED state under
+   its own audit row, and the run lands in the job register. Invalid rows are
+   listed with their reason and are not committed; fix the file and import
+   again — a row already waiting as a candidate is reported as a duplicate.
+5. **Review under Candidates**, one at a time or many at once. Publication is
+   `govern.publish_candidate()`, exactly as for a hand-typed proposal: the
+   identifier is minted and the item inherits its Group's approved linkage.
+   Nothing reaches the master without a person.
+
+The connector's `import_scope_items` tool feeds the same pipeline with JSON
+rows (source CONNECTOR); its candidates wait in the same queue, and the audit
+row says which channel they came through.
+
 ## 4. Backup restore test (monthly, TRD-OPS-002)
 
 ```sh
@@ -175,3 +226,75 @@ application database by an Administrator (`auth.user_role`,
 `auth.app_user.is_active = false`; a deletion request removes the user record
 and re-pseudonymises events per TRD-INT-007 — estimate lines carry no
 personal data and stay.
+
+### 6a. Database access for a person (PLAN.md §19.5)
+
+Someone who needs to query or correct the database directly logs in to Cloud
+SQL **as their own Google account** — no password exists — at one of two
+levels: **READ** (a member of `estimator_readonly`, SELECT on every schema) or
+**READ_WRITE** (a member of `estimator_superuser`: SELECT everywhere;
+INSERT/UPDATE/DELETE on `gsim`, `mapping`, `estimate`, `govern` and `auth`;
+never the audit ledger, the insight events, a deletion record or the catalogue
+projections; never CREATE). pgaudit logs every write under their address. The
+instance stays private-IP only: the product owner chose the Cloud SQL Auth
+Proxy over a public address.
+
+Granting is three steps, and the console walks through them:
+
+1. **Record the request.** Admin Console → Access → **Database access** →
+   *Request access*: the address, the level, the reason. The request is OPEN
+   and shows the exact entry to add.
+2. **Apply it in Terraform.** In `infra/<environment>/terraform.tfvars` (or
+   `main.tf`), add the address to `database_users` and apply:
+
+   ```hcl
+   database_users = {
+     "name@zennify.com" = { level = "READ_WRITE" }
+   }
+   ```
+
+   ```sh
+   cd infra/development && terraform apply
+   infra/scripts/apply_db_users.sh <project-id>      # the in-database role, now rather than at the next deploy
+   infra/scripts/db_access_check.sh <project-id> name@zennify.com
+   ```
+
+   `terraform apply` creates the Cloud SQL IAM user and the two project
+   bindings (`roles/cloudsql.client`, `roles/cloudsql.instanceUser`). The gate
+   job grants the in-database level on every deploy from the same map;
+   `apply_db_users.sh` runs that one step between deploys. `db_access_check.sh`
+   proves all three agree. **Membership is exactly the map**: removing an
+   address and applying removes the login, and the next gate run (or
+   `apply_db_users.sh`) revokes the role.
+3. **Mark it applied** in the console. The console checks `pg_auth_members`
+   first and refuses the mark if the database does not agree — an OPEN request
+   is a to-do, an APPLIED one is a fact.
+
+Revoking is the same three steps with *Revoke* and the entry removed.
+
+**Connecting.** Admin Console → System → **Database console** shows the
+commands for this environment. In Cloud Shell or on any machine with a route
+to the VPC:
+
+```sh
+curl -o cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.16.0/cloud-sql-proxy.linux.amd64 && chmod +x cloud-sql-proxy
+./cloud-sql-proxy --auto-iam-authn --private-ip --port 5433 <project>:us-central1:estimator-<environment> &
+psql "host=127.0.0.1 port=5433 dbname=estimator user=name@zennify.com sslmode=disable"
+```
+
+Or **Cloud SQL Studio** (linked from the same screen): query, browse and edit
+in the browser as the same account, on the private-IP instance, with no proxy.
+An Administrator without a login of their own can still run one statement in
+the VPC through the gate job, as the `postgres` user; the screen shows that
+command too, and pgaudit records it.
+
+## 7. Cost (PLAN.md §19.6)
+
+Development was $48.44 a month, 72% of it the database at 12% CPU. The
+instance now runs on `db-g1-small` (shared core, 1.7 GB, `max_connections`
+50) and is stopped outside office hours (§2 above); the load balancer stays,
+because it is the custom domain and the certificate. Staging and Production
+keep the document 01 §13.3 sizing. The service scales to zero and the startup
+probe keeps nothing warm. Check the bill a month after the change; if
+Development is idle for a whole month, `sql_office_hours.stop` can be set to
+every day and the instance started on demand.
