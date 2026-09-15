@@ -162,6 +162,79 @@ variable "job_schedules" {
   }
   validation {
     condition     = length(var.job_schedules) == 3 && length(setsubtract(keys(var.job_schedules), ["catalogue-sync", "insight-nightly", "dataset-snapshot"])) == 0
-    error_message = "job_schedules must name exactly catalogue-sync, insight-nightly and dataset-snapshot."
+    error_message = "job_schedules must name exactly catalogue-sync, insight-nightly and dataset-snapshot. An empty string leaves that job unscheduled."
   }
+}
+
+# ---------------- keeping a small workload small (PLAN.md §20) ----------------
+
+variable "bucket_retention" {
+  description = <<-EOT
+    How long objects live. Versioning is on for every bucket, so without these
+    rules each superseded object is kept forever and the bill only ever grows.
+
+    keep_versions / noncurrent_days apply to superseded versions in every
+    bucket. transient_days applies to the CURRENT objects of the two buckets
+    whose contents are regenerated on demand: exports (the workbook is rebuilt
+    from the revision's own snapshot whenever anyone asks) and sdw-uploads (a
+    worksheet is consumed at import). The sources and datasets buckets keep
+    their current objects indefinitely: those are the catalogue releases and
+    the pseudonymised training snapshots, and neither can be regenerated.
+  EOT
+  type = object({
+    keep_versions   = optional(number, 3)
+    noncurrent_days = optional(number, 30)
+    transient_days  = optional(number, 180)
+  })
+  default = {}
+  validation {
+    condition     = var.bucket_retention.transient_days >= 30 && var.bucket_retention.noncurrent_days >= 7
+    error_message = "transient_days must be at least 30 and noncurrent_days at least 7."
+  }
+}
+
+variable "image_retention" {
+  description = <<-EOT
+    Artifact Registry keeps every image ever pushed unless told otherwise, and
+    this image carries a Node build, Python, pandas and the Auth Proxy. The
+    KEEP policy wins over the DELETE policy, so the most recent keep_count
+    releases survive however old they are; anything older than older_than_days
+    and outside that set is removed. Rollback targets are what keep_count
+    protects, so do not set it below the number of releases you would ever
+    roll back through.
+  EOT
+  type = object({
+    keep_count      = optional(number, 10)
+    older_than_days = optional(number, 60)
+    dry_run         = optional(bool, false)
+  })
+  default = {}
+  validation {
+    condition     = var.image_retention.keep_count >= 3
+    error_message = "keep_count must be at least 3 so a rollback target always exists."
+  }
+}
+
+variable "sql_disk_size" {
+  description = <<-EOT
+    Provisioned storage in GB. The seeded database is 32 MB and grows with
+    estimates and the audit ledger, so 10 GB is roughly three hundred times the
+    working set and autoresize covers the rest. A Cloud SQL disk can GROW but
+    never SHRINK: an instance already provisioned larger must keep its size,
+    which is why Development still passes 20.
+  EOT
+  type        = number
+  default     = 10
+}
+
+variable "sql_disk_autoresize_limit" {
+  description = "Ceiling for automatic disk growth, in GB. 0 means no limit, which is how a runaway table permanently raises the floor of the bill."
+  type        = number
+  default     = 50
+}
+
+variable "sql_retained_backups" {
+  description = "Daily backups retained. Production keeps the full fortnight; an environment that is reseeded from the source files does not need it."
+  type        = number
+  default     = 14
 }

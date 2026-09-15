@@ -8,6 +8,7 @@ recorded as the reason — the rule that an adjustment carries a reason still
 holds, the application just writes the one the file already gives.
 """
 import io
+from pathlib import Path
 
 import openpyxl
 from conftest import TESTER, make_estimate
@@ -139,7 +140,7 @@ def test_a_blank_worksheet_quantity_still_means_one(client, writer):
     assert float(line["quantity"]) == 1
 
 
-def test_export_requires_a_run_then_produces_the_workbook(client, writer, approved):
+def test_export_requires_a_run_then_produces_the_workbook(client, writer, approved, conn):
     _, rev = make_estimate(client)
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 3})
     r = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
@@ -188,6 +189,15 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
 
     bad = client.get(f"/api/exports/{export['export_id']}/file?token=0.deadbeef", headers=TESTER)
     assert bad.status_code == 403
+
+    # The exports bucket expires its objects, because a workbook is rebuilt
+    # from the revision's own frozen snapshot on demand. The export RECORD
+    # outlives the file, so the download says so instead of failing on it.
+    uri = conn.execute("SELECT storage_uri FROM estimate.export_job WHERE export_id = %s",
+                       (export["export_id"],)).fetchone()["storage_uri"]
+    Path(uri.removeprefix("file://")).unlink()
+    gone = client.get(export["download_url"], headers=TESTER)
+    assert gone.status_code == 410 and gone.json()["detail"]["code"] == "EXPORT_FILE_EXPIRED"
 
 
 # ---- the Level column speaks the words the application shows ---------------

@@ -288,7 +288,7 @@ An Administrator without a login of their own can still run one statement in
 the VPC through the gate job, as the `postgres` user; the screen shows that
 command too, and pgaudit records it.
 
-## 7. Cost (PLAN.md §19.6)
+## 7. Cost (PLAN.md §19.6 and §20)
 
 Development was $48.44 a month, 72% of it the database at 12% CPU. The
 instance now runs on `db-g1-small` (shared core, 1.7 GB, `max_connections`
@@ -298,3 +298,16 @@ keep the document 01 §13.3 sizing. The service scales to zero and the startup
 probe keeps nothing warm. Check the bill a month after the change; if
 Development is idle for a whole month, `sql_office_hours.stop` can be set to
 every day and the instance started on demand.
+
+Since v1.17.1 the storage side is bounded too (PLAN.md §20). Superseded object
+versions expire in every bucket; the current objects of the exports and
+uploads buckets expire after 180 days, because a workbook is rebuilt from the
+revision's own snapshot on demand. A download whose file has aged out answers
+`EXPORT_FILE_EXPIRED` and invites the person to export again, rather than
+failing. Artifact Registry keeps the ten most recent release images whatever
+their age and removes what is older, so a rollback target always exists.
+
+Three levers are left deliberately unpulled and are decisions rather than
+oversights: the load balancer on each environment, regional high availability
+on Production, and whether Staging needs to exist at all. PLAN.md §20.3 states
+what each costs and what it buys.

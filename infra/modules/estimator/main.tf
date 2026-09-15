@@ -71,8 +71,11 @@ resource "google_sql_database_instance" "estimator" {
     tier              = var.sql_tier
     availability_type = var.sql_availability_type # ZONAL dev/staging, REGIONAL production
     disk_type         = "PD_SSD"
-    disk_size         = 20
+    disk_size         = var.sql_disk_size
     disk_autoresize   = true
+    # A disk that can only grow and never shrink needs a ceiling, or one
+    # runaway table raises the floor of the bill permanently (PLAN.md §20).
+    disk_autoresize_limit = var.sql_disk_autoresize_limit
 
     ip_configuration {
       ipv4_enabled    = false # private IP only (TRD-SEC-003)
@@ -85,7 +88,7 @@ resource "google_sql_database_instance" "estimator" {
       point_in_time_recovery_enabled = var.sql_point_in_time_recovery
       transaction_log_retention_days = 7
       backup_retention_settings {
-        retained_backups = 14
+        retained_backups = var.sql_retained_backups
       }
     }
 
@@ -247,6 +250,15 @@ resource "google_secret_manager_secret_iam_member" "gate_db_admin_password" {
 
 # ---------------- the three buckets (sources, uploads, exports) + datasets ----------------
 
+locals {
+  # The two buckets whose CURRENT objects are regenerable: an export is rebuilt
+  # from the revision's own snapshot whenever anyone asks for it, and an
+  # uploaded worksheet is consumed at import. sources holds the catalogue
+  # releases and datasets holds the training snapshots; neither can be
+  # regenerated, so neither expires (PLAN.md §20).
+  transient_buckets = ["exports", "sdw-uploads"]
+}
+
 resource "google_storage_bucket" "buckets" {
   for_each                    = toset(["sources", "sdw-uploads", "exports", "datasets"])
   project                     = var.project_id
@@ -255,6 +267,41 @@ resource "google_storage_bucket" "buckets" {
   uniform_bucket_level_access = true
   versioning {
     enabled = true # immutable, versioned source files (document 01 §13.1)
+  }
+
+  # Versioning without a lifecycle rule keeps every superseded object forever.
+  # These two rules bound the archive; the third bounds the live objects of the
+  # regenerable buckets. ARCHIVED means a superseded version, never the current
+  # one, so a current object is untouched by either.
+  lifecycle_rule {
+    action {
+      type = "Delete"
+    }
+    condition {
+      with_state         = "ARCHIVED"
+      num_newer_versions = var.bucket_retention.keep_versions
+    }
+  }
+  lifecycle_rule {
+    action {
+      type = "Delete"
+    }
+    condition {
+      with_state                 = "ARCHIVED"
+      days_since_noncurrent_time = var.bucket_retention.noncurrent_days
+    }
+  }
+  dynamic "lifecycle_rule" {
+    for_each = contains(local.transient_buckets, each.value) ? [1] : []
+    content {
+      action {
+        type = "Delete"
+      }
+      condition {
+        with_state = "LIVE"
+        age        = var.bucket_retention.transient_days
+      }
+    }
   }
 }
 
@@ -323,6 +370,26 @@ resource "google_artifact_registry_repository" "images" {
   location      = var.region
   repository_id = "estimator"
   format        = "DOCKER"
+
+  # Every release pushes another image and nothing ever expired one. A KEEP
+  # policy takes precedence over a DELETE policy, so the most recent releases
+  # survive whatever their age and stay available as rollback targets
+  # (infra/README.md, "Deploying a change"); everything else ages out.
+  cleanup_policy_dry_run = var.image_retention.dry_run
+  cleanup_policies {
+    id     = "keep-recent-releases"
+    action = "KEEP"
+    most_recent_versions {
+      keep_count = var.image_retention.keep_count
+    }
+  }
+  cleanup_policies {
+    id     = "delete-superseded"
+    action = "DELETE"
+    condition {
+      older_than = "${var.image_retention.older_than_days * 24 * 60 * 60}s"
+    }
+  }
 }
 
 # ---------------- Cloud Run service behind Identity-Aware Proxy ----------------
@@ -363,6 +430,17 @@ resource "google_cloud_run_v2_service" "api" {
 
     containers {
       image = var.image
+      # Cloud Run's own defaults, written down, plus the one that matters for a
+      # workload this size: cpu_idle bills CPU only while a request is in
+      # flight. An instance lingering after a burst then costs nothing, and
+      # with min_instance_count 0 an idle environment costs nothing at all.
+      resources {
+        cpu_idle = true
+        limits = {
+          cpu    = "1"
+          memory = "512Mi"
+        }
+      }
       env {
         name  = "ESTIMATOR_ENV"
         value = var.environment
@@ -936,7 +1014,10 @@ resource "google_cloud_run_v2_job" "db_gate" {
 }
 
 resource "google_cloud_scheduler_job" "schedules" {
-  for_each  = var.job_schedules # defaults in variables.tf; Development moves them inside office hours
+  # An empty schedule leaves a job unscheduled but still runnable on demand:
+  # the dataset snapshot is Production-only by the application's own guard, so
+  # scheduling it anywhere else only ever writes a failed run to the register.
+  for_each  = { for name, cron in var.job_schedules : name => cron if cron != "" }
   project   = var.project_id
   region    = var.region
   name      = "estimator-${each.key}"

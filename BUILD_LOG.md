@@ -3454,6 +3454,84 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## Keeping a small workload small (2026-09-15, v1.17.1)
+
+v1.17.0 acted on the billing analysis. Asked to look at the whole Google Cloud
+component for a small internal workload, I measured it before changing
+anything: the fully seeded database is **32 MB**, the largest table is 15 MB,
+and TRD-PRF-004 expects fewer than fifty concurrent users. The data is about
+one six-hundredth of the disk beneath it.
+
+That finding reframes the bill. Almost none of it is driven by use; it is
+fixed overhead per environment. So this release does not chase the tier
+further. It bounds the things that grow forever, states the billing mode
+rather than inheriting it, and takes the free wins on an environment that is
+reseeded from source files anyway.
+
+### What grew without bound, and now does not
+
+**Every bucket had versioning on and no lifecycle rule.** Each superseded
+object was kept for ever: every re-uploaded catalogue file, every overwritten
+export. All four buckets now bound the archive by count and by age. The two
+whose current objects are regenerable — `exports`, because a workbook is
+rebuilt from the revision's own frozen snapshot on demand, and `sdw-uploads`,
+because a worksheet is consumed at import — expire those too. `sources` and
+`datasets` keep their current objects: catalogue releases and pseudonymised
+training snapshots cannot be regenerated.
+
+That has a consequence in the application, so the application handles it. An
+export **record** now outlives its **file**. The download used to fail on the
+missing object; it now answers `EXPORT_FILE_EXPIRED` and says to export the
+revision again. A test deletes the file and asserts the message.
+
+**Artifact Registry kept every image ever pushed** — a Node build, Python,
+pandas, the Postgres client and the Auth Proxy, once per release. A KEEP
+policy now holds the most recent releases whatever their age, so a rollback
+target always exists, and a DELETE policy removes what is older.
+
+**The database disk could only grow.** It now has a ceiling, and the module
+default drops to 10 GB, still three hundred times the working set. Development
+stays at 20: a Cloud SQL disk cannot shrink, and pretending otherwise would
+fail the apply.
+
+### The rest
+
+- `cpu_idle = true` on the Cloud Run service, with Cloud Run's own default
+  limits written down beside it. Request-based billing is now stated rather
+  than inherited; an instance lingering after a burst costs nothing.
+- Development gives up point-in-time recovery and keeps 7 backups instead of
+  14. The gate job reseeds it from the source files, so a point between two
+  daily backups buys nothing there.
+- Staging takes the office-hours stop and the same backup posture while
+  keeping Production's **size**. It exists to prove a promotion, not to be
+  available.
+- The monthly dataset snapshot is left unscheduled outside Production. It
+  fired on the 1st whatever the weekday, the instance is up only on weekdays,
+  and the application refuses it outside Production regardless — so all it
+  could ever do elsewhere was write a failed run to the register. It stays
+  runnable on demand from the console.
+
+### Three levers deliberately not pulled
+
+The load balancer on each environment, regional high availability on
+Production, and whether Staging needs to exist at all. Each is worth real
+money, each trades away something a person should choose rather than an agent:
+the network boundary, the recovery posture of a system of record, and the
+promotion model. PLAN.md §20.3 states the cost and the trade of each.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database | PASSED |
+| Contract suite | 335 passed (the expired-export case added to the existing export test) |
+| Acceptance suite | 38 passed (one run flaked first: AC-009's save assertion timed out while the machine was still finishing a frontend build and a reseed. The identical assertion appears twenty times in the suite and the other nineteen passed in that same run; the commit then passed 38 of 38 twice. Load sensitivity in a five-second default expectation, not a defect, and no test was changed for it) |
+| Frontend build, type-checked | built |
+| `make openapi-check` | matches the application |
+| `terraform fmt -check`, module and three stacks | passes |
+| `terraform validate` with provider schemas; the apply | **not run here** — the registry is unreachable from this container |
+| Source workbooks, checksums, seed logic, `schema.sql` | untouched |
+
+---
+
 ## Readiness statement (version 1)
 
 Stated truthfully, on the evidence of `validation.sql` passing end-to-end on every fresh build, the 249-test contract suite, the 33-test acceptance suite and the 22 measured interaction budgets:

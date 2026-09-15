@@ -46,6 +46,12 @@ them except the container image, promoted by tag.
 - Four buckets: `sources` (immutable, versioned), `sdw-uploads`, `exports`,
   `datasets`; Secret Manager (`estimator-download-secret`); Artifact Registry;
   log-based alerts for failed synchronisation runs and failed logins.
+- Retention, so nothing grows without bound (`bucket_retention`,
+  `image_retention`, `sql_disk_autoresize_limit`, `sql_retained_backups`):
+  superseded object versions expire everywhere, the exports and uploads
+  buckets expire their current objects, Artifact Registry keeps the most
+  recent release images and removes older ones, and the database disk has a
+  growth ceiling. PLAN.md §20.
 
 ## Applying an environment
 

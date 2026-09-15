@@ -60,11 +60,23 @@ module "estimator" {
   # The scheduled jobs run inside the window, an hour after it opens (16:00
   # UTC is 08:00 PST / 09:00 PDT; the instance takes a few minutes to start):
   # a job against a stopped instance fails, and the register would say so.
+  # The dataset snapshot is left unscheduled: it fires on the 1st whatever the
+  # weekday, the instance is only up on weekdays, and the application refuses
+  # it outside Production anyway. It stays runnable on demand from the console.
   job_schedules = {
     catalogue-sync   = "0 16 * * 1"
     insight-nightly  = "0 16 * * 1-5"
-    dataset-snapshot = "0 16 1 * *" # Production-only by the application's guard; here it records the refusal
+    dataset-snapshot = ""
   }
+  # This database is reseeded from the source files by the gate job, so a
+  # point in time between two daily backups is worth nothing here and the
+  # transaction log retention it needs is not free (PLAN.md §20).
+  sql_point_in_time_recovery = false
+  sql_retained_backups       = 7
+  # Already provisioned at 20 GB and a Cloud SQL disk cannot shrink. New
+  # environments take the module default of 10, which is still three hundred
+  # times the working set.
+  sql_disk_size     = 20
   image             = var.image
   iap_client_id     = var.iap_client_id
   iap_client_secret = var.iap_client_secret

@@ -38,9 +38,16 @@ variable "database_users" {
 }
 
 module "estimator" {
-  source                = "../modules/estimator"
-  project_id            = var.project_id
-  environment           = "production"
+  source      = "../modules/estimator"
+  project_id  = var.project_id
+  environment = "production"
+  # Production is deliberately NOT cost-reduced: it keeps document 01 §13.3's
+  # sizing, regional high availability, a full fortnight of backups, point in
+  # time recovery and a warm instance. Dropping regional availability roughly
+  # halves the database line and is the largest remaining lever, but it trades
+  # away the recovery posture of the system of record — a business decision,
+  # recorded in PLAN.md §20 and not taken here. The retention and disk limits
+  # below it does take, because they cost nothing.
   sql_tier              = "db-custom-2-7680" # 2 vCPU, 7.5 GB (document 01 §13.3)
   sql_availability_type = "REGIONAL"
   run_min_instances     = 1
