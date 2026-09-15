@@ -76,6 +76,12 @@ UPDATE mapping.platform_l3_link SET mapping_status = mapping_status;
 INSERT INTO audit.audit_event (actor, action, entity, entity_id)
 VALUES ('grant-check', 'GRANT_SMOKE', 'bootstrap', 'verify_grants_sync');
 SELECT 'PASS(G7) sync role write paths work (capref update, stale marking, audit insert)' AS probe;
+-- the job register (0011): a job opens its row and closes it. This is the
+-- probe CI's fresh cluster needed: migration 0011's grant applies only when
+-- the role already exists, so roles.sql must carry it too.
+INSERT INTO govern.job_run (job_name, actor, channel) VALUES ('insight-nightly', 'grant-check', 'job');
+UPDATE govern.job_run SET status = 'SUCCEEDED', finished_at = now() WHERE actor = 'grant-check';
+SELECT 'PASS(G15) sync role opens and closes a job register row' AS probe;
 ROLLBACK;
 
 

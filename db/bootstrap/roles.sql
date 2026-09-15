@@ -73,6 +73,18 @@ GRANT SELECT ON ALL TABLES IN SCHEMA insight TO estimator_sync;                 
 GRANT INSERT ON insight.scope_item_usage_stats, insight.scope_item_cooccurrence,
                 insight.pattern_change, insight.dataset_snapshot TO estimator_sync;   -- nightly/monthly jobs
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA capref, offref, audit, insight TO estimator_sync;
+-- The job register (0011): every job opens its row and closes it. Migration
+-- 0011 grants this too, but only when the role already exists — on a fresh
+-- cluster (CI, a new environment) the roles are created here, AFTER the
+-- migrations, so the grant has to live here as well. The app role has it
+-- through the blanket govern grant above; the sync role's govern access is
+-- SELECT-only, so it is named. Guarded: bootstrap may run before 0011.
+DO $jobs$ BEGIN
+  IF to_regclass('govern.job_run') IS NOT NULL THEN
+    GRANT INSERT, UPDATE ON govern.job_run TO estimator_sync;
+    GRANT USAGE, SELECT ON SEQUENCE govern.job_run_run_id_seq TO estimator_sync;
+  END IF;
+END $jobs$;
 
 -- ---------- super database users (PLAN.md §19.5) ----------
 -- Read everything; write the operational schemas; never a ledger, never the
@@ -102,6 +114,12 @@ DO $imp$ BEGIN
   END IF;
   IF to_regclass('auth.db_access_request') IS NOT NULL THEN
     REVOKE DELETE ON auth.db_access_request FROM estimator_app;
+  END IF;
+  -- the job register is a record of what ran: the application and a person
+  -- with READ_WRITE read it; only a job opens and closes a row (0011)
+  IF to_regclass('govern.job_run') IS NOT NULL THEN
+    REVOKE DELETE ON govern.job_run FROM estimator_app;
+    REVOKE INSERT, UPDATE, DELETE ON govern.job_run FROM estimator_superuser;
   END IF;
 END $imp$;
 

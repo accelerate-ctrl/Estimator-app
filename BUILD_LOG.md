@@ -3406,6 +3406,29 @@ provider schemas could not run here (the registry is unreachable from the
 build container) and the apply has not been run: both are the Development
 release's first step, and its gate log is recorded here when it happens.
 
+### What CI found that the local gate could not (2026-09-15, PR #13)
+
+The first CI run failed three job-register tests with `permission denied for
+table job_run`, and the reason is the same shape as v1.16.1's "a grant that
+never left the repository". Migration 0011 grants `estimator_sync` INSERT and
+UPDATE on `govern.job_run`, guarded on the role existing — and on a fresh
+**cluster** the roles do not exist when 0011 runs, because `roles.sql` creates
+them after the migrations. Locally the roles are cluster-level and survive
+`make db-fresh`, so every local gate saw the grant applied and passed. CI's
+container is a new cluster and saw it skipped.
+
+The fix is where the v1.16.1 lesson said grants live: `roles.sql` now carries
+the sync role's job-register grant itself (guarded on the table existing), and
+narrows the blanket grants back so the register is a record — the application
+cannot delete a run and a READ_WRITE person reads it. `verify_grants.sql` G15
+opens and closes a register row as the sync role, so the gate proves this on a
+fresh cluster from now on. Reproduced locally by dropping the four roles
+before the gate: the same three failures, then none.
+
+**On deployment:** this release changes `roles.sql` (the superuser role, the
+ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
+<project>` after the release, exactly as its header says.
+
 ### What changed in the tests
 
 - Link lists are paged (default 500, at most 1,000); the acceptance fixture
@@ -3417,7 +3440,8 @@ release's first step, and its gate log is recorded here when it happens.
 
 | Check | Result |
 |---|---|
-| `make db-gate` on a fresh database (14 grant probes, 0011 applied) | PASSED |
+| `make db-gate` on a fresh database (15 grant probes, 0011 applied) | PASSED |
+| `make db-gate` with the four roles dropped first (a fresh cluster, as CI) | PASSED, G15 included |
 | Contract suite | 335 passed |
 | Acceptance suite (AC-001..035, 38 tests) | 38 passed |
 | Frontend build, type-checked | built |
