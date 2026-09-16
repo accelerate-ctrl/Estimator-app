@@ -3454,6 +3454,63 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## Google owns `/healthz` on a run.app address (2026-09-16, v1.17.4)
+
+Development came off the load balancer. `ingress_mode = "run_url"`, the seven
+`google_compute_*` resources destroyed, ingress reopened to `all`, and the
+service answering on its own address. The forwarding rule that ran whether
+anyone used it or not is gone, which was the point.
+
+Then the first verification command failed and stayed failed:
+
+```
+$ curl -s -o /dev/null -w '%{http_code}\n' https://<run address>/healthz
+404
+```
+
+Three facts could not all be true. `/healthz` is registered in `main.py` before
+every router and before the SPA mount. The catch-all answers an unknown path
+with the welcome page and a 200, so this service has no code path that produces
+a 404 for that address. And the Cloud Run startup probe is an HTTP GET on
+`/healthz` — a container that 404s it never reaches Ready, yet the revision was
+Ready and serving.
+
+The resolution was in the response, not the code. `content-length: 1568`,
+`referrer-policy: no-referrer`, and a body titled `Error 404 (Not Found)!!1`:
+Google's own error page, manufactured at the frontend before the request
+reached Cloud Run. A four-path probe with a negative control settled it:
+
+| Path | Result |
+|---|---|
+| `/healthz` | 404, Google's page |
+| `/healthz2` | **200, the application** |
+| `/statusz` | 404, Google's page |
+| `/varz` | 404, Google's page |
+
+Google's frontend reserves the `…z` health-path family on `*.run.app` and
+answers those addresses itself. A load balancer forwards to the serverless
+network endpoint group without that interception, which is why this was
+invisible for every release up to now and appeared the moment the balancer
+came down. It is a property of the address, not of the removal — nothing about
+the cutover was wrong.
+
+Nothing in the product was affected. The console's Health screen calls
+`/api/admin/health`; no frontend code calls `/healthz` at all, and the startup
+probe reaches the container directly. The only thing that was broken was the
+operator's ability to ask the service whether it was alive.
+
+So the check now answers at two addresses. `/healthz` stays for the probe;
+`/api/healthz` is the same handler at a name Google does not claim, and it is
+what the runbook, uptime monitoring and any external check should call. A test
+asserts both answer and that they answer identically, so the pair cannot drift.
+
+I record two wrong turns, because the record is worth more than the appearance
+of a clean diagnosis. I first read the 404 as the ingress flip not having
+landed, which cost a round of checks against a service that was already
+correct. I then proposed an edge-cached negative response, which a
+cache-busting query string disproved immediately. Neither guess was grounded in
+the response headers, and the headers held the answer the whole time.
+
 ## Every Overview tile was a dead link (2026-09-15, v1.17.3)
 
 Found by the product owner on the deployed Development environment, minutes

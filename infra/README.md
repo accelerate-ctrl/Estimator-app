@@ -39,7 +39,7 @@ them except the container image, promoted by tag.
   changes), `dataset-snapshot` (monthly, Production only by application guard).
   Schedules are `job_schedules`; Development moves them inside office hours.
   The console's Jobs screen runs the last two on demand and every run lands in
-  `govern.job_run`. The service has a startup probe on `GET /healthz`.
+  `govern.job_run`. The service has a startup probe on `GET /healthz`; the same check answers at `GET /api/healthz`, which is the one to call from outside because Google reserves `/healthz` on `*.run.app` addresses.
 - `estimator-db-gate`: the migration pipeline as an unscheduled in-VPC job.
   On an empty database it runs migrate → roles → IAM-user grants → seed →
   `validation.sql` → checker (the Phase 5 gate); on an initialised database it

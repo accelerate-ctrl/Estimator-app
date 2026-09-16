@@ -18,6 +18,17 @@ def test_healthz_answers_without_a_session_and_names_the_version(client):
     assert body["version"] == config.version() and body["version"] not in ("", "unknown")
 
 
+def test_liveness_answers_at_the_address_reachable_from_outside(client):
+    # /healthz is unreachable over the internet on a *.run.app address: Google's
+    # frontend reserves that name (with /statusz and /varz) and answers it with
+    # its own 404 before the request arrives. The startup probe still uses it —
+    # a probe is delivered to the container directly — so both must answer, and
+    # they must answer the same thing.
+    probe, public = client.get("/healthz"), client.get("/api/healthz")
+    assert probe.status_code == 200 and public.status_code == 200
+    assert public.json() == probe.json()
+
+
 def test_me_carries_the_release_and_the_environment(client, writer):
     me = client.get("/api/me", headers=TESTER).json()
     assert me["version"] == config.version()

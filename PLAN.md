@@ -1377,8 +1377,13 @@ carries a `Story` column nobody fills, the short name only, and every offering.
 
 ### 19.3 The backend as a console-grade service
 
-- `GET /healthz` (no session; before the SPA catch-all): database round trip,
-  version, environment. Cloud Run startup probe.
+- `GET /healthz` and `GET /api/healthz` (no session; before the SPA catch-all):
+  database round trip, version, environment. The startup probe calls `/healthz`,
+  which is delivered to the container directly. Anything calling from outside
+  must use `/api/healthz`: on a `*.run.app` address Google's frontend reserves
+  the `/healthz`, `/statusz`, `/varz` family and answers them with its own 404
+  before the request reaches the service. A load balancer hides the difference,
+  so this only surfaces under `ingress_mode = "run_url"` (§21).
 - `VERSION` copied into the image and read by `config.version()`; the API and
   `GET /api/me` carry it.
 - A `RequestValidationError` handler turning FastAPI's list into

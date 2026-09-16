@@ -76,7 +76,18 @@ def create_app() -> FastAPI:
     # Liveness for the platform and the console (PLAN.md §19.3): no session, no
     # data — the database answers or it does not. Registered before the SPA
     # catch-all, which would otherwise answer it with the welcome page.
+    #
+    # TWO ADDRESSES, ONE CHECK. /healthz is the address the Cloud Run startup
+    # probe calls, and a probe is delivered to the container directly. Anyone
+    # calling over the internet is not: Google's frontend reserves the /healthz,
+    # /statusz, /varz family on *.run.app and answers them itself with its own
+    # 404 page, so the request never reaches this service at all. /api/healthz
+    # is the same check at an address Google does not claim, and it is the one
+    # to use from outside. A load balancer hides the difference — it forwards to
+    # the serverless network endpoint group without that interception — so this
+    # only shows up on a service published on its own run.app address.
     @app.get("/healthz", include_in_schema=False)
+    @app.get("/api/healthz", include_in_schema=False)
     async def healthz(request: Request):
         try:
             with request.app.state.pool.connection() as conn:

@@ -354,6 +354,17 @@ If the apply refuses the mapping because the region does not offer one, set
    `public_url = "https://…"` and apply again. Until this second apply the
    application has no origin to sign people in against and fails closed, the
    same way an unset `iap_audience` does.
+4. Check liveness at **`/api/healthz`**, not `/healthz`. On a `*.run.app`
+   address Google's frontend reserves `/healthz` (with `/statusz` and `/varz`)
+   and answers it with its own `Error 404 (Not Found)!!1` page, so `/healthz`
+   never reaches the service and says nothing about it. The startup probe still
+   uses `/healthz` and is unaffected — a probe is delivered to the container
+   directly. Point uptime monitoring at `/api/healthz`.
+
+   ```sh
+   curl -s https://<run address>/api/healthz
+   # {"status":"ok","version":"…","env":"development","database":"ok"}
+   ```
 
 ### What this gives up
 
