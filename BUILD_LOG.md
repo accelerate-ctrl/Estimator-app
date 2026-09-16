@@ -3454,6 +3454,39 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## OAuth client secret rotated (2026-09-16)
+
+The Development OAuth client secret was exposed in plaintext in an assistant
+transcript and in terminal scrollback during the v1.17.2 deployment. It has been
+rotated and the exposed value revoked.
+
+| | |
+|---|---|
+| New secret fingerprint | `sha256[:16] = 886e25e682326328` |
+| Secret Manager | `estimator-oauth-client-secret`, new version, old version destroyed |
+| Old secret | deleted from the OAuth client; no longer authenticates |
+| Verified | tfvars and Secret Manager fingerprints matched; sign-in confirmed after deletion |
+
+The value never appeared in this repository, in a Terraform output, in a plan or
+in a commit. `iap_client_secret` is `sensitive` in `variables.tf` and arrives
+from `infra/development/terraform.tfvars`, which `.gitignore:12` excludes.
+
+Terraform's plan was `1 to add, 1 to change, 1 to destroy`. The add and destroy
+are the secret version, which `secret_data` forces to be replaced rather than
+updated; the change was an empty `scaling` block that Cloud Run repopulates
+server-side after Terraform removes it — a standing no-op diff on this service,
+not a change, and worth declaring explicitly in the module to stop it recurring.
+
+### The handling rule this cost us
+
+A secret moves browser → editor buffer → gitignored file, and nowhere else. Not
+through a shell command, where it lands in history and scrollback; not through a
+chat, where it is retained. Both of those happened during this work — the
+original exposure was mine, in a deployment instruction. Verification never
+needs the value: a truncated SHA-256 of the file and of
+`gcloud secrets versions access latest` proves they agree without either being
+displayed, and that is what confirmed this rotation.
+
 ## The office-hours stop, and the probe that turned it into an outage (2026-09-16, v1.17.5)
 
 Development was deployed on v1.17.4 and working. Hours later it answered
