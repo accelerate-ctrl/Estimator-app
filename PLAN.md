@@ -1529,6 +1529,47 @@ apply itself. Both belong to the Development release.
 
 ---
 
+### 19.5a Asking the database a question (2026-09-16, v1.18.0)
+
+§19.5 gave a person a database login: Terraform creates the Cloud SQL IAM user,
+the gate job grants the level, the console records the request. What it never
+gave them was a way to *reach* the instance. It has no public address
+(TRD-SEC-003) and answers only inside its VPC; Cloud Shell is not in that VPC
+and neither is Cloud SQL Studio's connect path. So an Administrator holding
+every role in this application, with a login granted and verified, still could
+not run `SELECT count(*)`. The documented routes assumed a network position
+nobody had, and RUNBOOK §6a asserted two things that were simply untrue.
+
+The service is in the VPC, and `db/bootstrap/roles.sql` already gives
+`estimator_app` SELECT on every schema. So it can ask on the Administrator's
+behalf: `POST /api/admin/database/query`, one statement, rows back.
+
+**It borrows the application's reach, never its write privileges.** Four things
+stand between it and a write, because any one alone would be a single point of
+failure:
+
+| Guard | Stops |
+|---|---|
+| Must begin `SELECT` or `WITH`, comments stripped first | `DELETE`, `DROP`, and a write disguised behind `-- comment` |
+| No second statement | `SELECT 1; DROP TABLE …` |
+| Transaction opened READ ONLY | a data-modifying CTE, `SELECT INTO`, a volatile function that writes |
+| Own connection, rolled back either way | anything reaching the request's transaction |
+
+`statement_timeout` at 15 seconds bounds it, because the pool has ten
+connections and one careless join would otherwise hold one while everyone
+waits. Rows are capped and the answer says when it cut.
+
+Gated on ADMIN alone, deliberately **not** on `database_users` as well. That
+map is Terraform's, and requiring an apply before an Administrator may count a
+table is precisely the friction this removes. Every statement is audited under
+the person's address, which is what makes a shared reach accountable.
+
+Writing stays where §19.5 put it: a person's own IAM login at READ_WRITE. A web
+console that can write to a governed database is a different decision from one
+that can read it, and this is not that decision.
+
+---
+
 ### 19.6a The office-hours stop, withdrawn (2026-09-16, v1.17.5)
 
 The stop window above is the cheapest arrangement and was the wrong one. It was

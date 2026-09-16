@@ -277,9 +277,20 @@ Granting is three steps, and the console walks through them:
 
 Revoking is the same three steps with *Revoke* and the entry removed.
 
-**Connecting.** Admin Console → System → **Database console** shows the
-commands for this environment. In Cloud Shell or on any machine with a route
-to the VPC:
+**Asking it a question (the short way).** Admin Console → System → **Database
+console** → *Ask the database*. Type one `SELECT` and read the answer. It runs
+inside the service, which is in the VPC, read-only on its own connection under
+a 15-second limit, and every statement is audited under your address. Any
+Administrator can use it, with no database login of their own and no
+infrastructure change. This is the route to reach for; everything below is for
+work it cannot do, which is writing.
+
+**Connecting directly.** The instance has **no public IP** (TRD-SEC-003), so
+this needs a machine inside the VPC — a jump box, or a workload on the VPC.
+**Cloud Shell is not such a machine**, and neither is Cloud SQL Studio's
+connect path: both sit outside your network and fail, Studio with a bare
+"attempt failed" and the proxy with `instance does not have IP of type
+"PUBLIC"`. From a machine with a route to the VPC:
 
 ```sh
 curl -o cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.16.0/cloud-sql-proxy.linux.amd64 && chmod +x cloud-sql-proxy
@@ -287,11 +298,22 @@ curl -o cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/clou
 psql "host=127.0.0.1 port=5433 dbname=estimator user=name@zennify.com sslmode=disable"
 ```
 
-Or **Cloud SQL Studio** (linked from the same screen): query, browse and edit
-in the browser as the same account, on the private-IP instance, with no proxy.
-An Administrator without a login of their own can still run one statement in
-the VPC through the gate job, as the `postgres` user; the screen shows that
-command too, and pgaudit records it.
+**One statement without any of that.** The `estimator-db-gate` job runs in the
+VPC with `PGHOST`, `PGUSER` and `PGPASSWORD` already set, so it can carry a
+statement as the `postgres` user. Two and a half minutes per statement, and
+`postgres` is outside the role model, so prefer the console above; this is for
+the rare write that has to happen from outside:
+
+```sh
+gcloud run jobs execute estimator-db-gate --region us-central1 --project PROJECT_ID --wait \
+  --args='^~^sh~-c~psql -qtA -c "SELECT count(*) FROM gsim.scope_item"'
+gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="estimator-db-gate"' \
+  --project PROJECT_ID --limit 20 --freshness=5m --format='value(textPayload)' | tac
+```
+
+`--args` replaces the job's own arguments, so this runs only the statement —
+it does not migrate or reseed. `~` is the separator, so it cannot appear in
+the SQL.
 
 ## 7. Cost (PLAN.md §19.6 and §20)
 

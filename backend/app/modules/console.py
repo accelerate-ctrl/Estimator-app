@@ -22,7 +22,9 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from psycopg.rows import tuple_row
 from pydantic import AfterValidator, BaseModel, Field
 
 from .. import channel, config, storage
@@ -487,6 +489,122 @@ def set_access_request_status(request_id: int, body: AccessStatusBody,
     record_audit(db, user.user_id, f"DB_ACCESS_REQUEST_{body.status}", "auth.db_access_request", request_id,
                  {"email": row["email"], "note": body.note})
     return {**row, "status": body.status, "applied_by": user.user_id}
+
+
+# ---------------- the read-only query console ----------------
+#
+# WHY THIS EXISTS. The instance has no public address (TRD-SEC-003): it answers
+# only inside the VPC. Cloud Shell is not in the VPC and neither is Cloud SQL
+# Studio's connect path, so an Administrator holding every role in this
+# application still could not ask the database a question — the documented
+# routes assumed a network position nobody actually has. This service IS in the
+# VPC and already holds SELECT on every schema (db/bootstrap/roles.sql), so it
+# can ask on their behalf. That is the whole idea: the console borrows the
+# application's reach, never its write privileges.
+#
+# FOUR THINGS STAND BETWEEN THIS AND A WRITE, because one would not be enough:
+#   1. the statement must begin SELECT or WITH, and carry no second statement;
+#   2. it runs in a transaction opened READ ONLY, so a data-modifying CTE, a
+#      SELECT INTO or a volatile function that writes all fail in the engine
+#      rather than in this parser;
+#   3. it runs on its own connection, so nothing it does can touch the
+#      request's transaction, and that connection is rolled back either way;
+#   4. statement_timeout bounds it, so one careless join cannot hold a pooled
+#      connection while the rest of the application waits.
+# Writing to this database stays where it was: a person's own IAM login at
+# READ_WRITE (§6a), audited under their own address.
+
+QUERY_TIMEOUT_MS = 15_000
+QUERY_ROW_CAP = 1_000
+QUERY_AUDIT_CHARS = 4_000
+_LEADS = ("select", "with")
+
+
+class QueryBody(BaseModel):
+    statement: str = Field(min_length=1, max_length=20_000)
+    limit: int = Field(200, ge=1, le=QUERY_ROW_CAP)
+
+
+def _strip_sql_comments(sql: str) -> str:
+    """Comments removed before the first word is read, so `-- x\nDELETE ...`
+    cannot present itself as a SELECT. Only for the check: the statement sent
+    to PostgreSQL is what the person typed."""
+    out, i, n = [], 0, len(sql)
+    while i < n:
+        if sql.startswith("--", i):
+            i = sql.find("\n", i)
+            if i == -1:
+                break
+        elif sql.startswith("/*", i):
+            end = sql.find("*/", i + 2)
+            i = n if end == -1 else end + 2
+        else:
+            out.append(sql[i])
+            i += 1
+    return "".join(out)
+
+
+def _reject(rule: str) -> HTTPException:
+    return HTTPException(status_code=400, detail={"code": "QUERY_REFUSED", "rule": rule})
+
+
+def _check_statement(raw: str) -> str:
+    sql = raw.strip().rstrip(";").strip()
+    if not sql:
+        raise _reject("The statement is empty.")
+    bare = _strip_sql_comments(sql).strip()
+    if not bare.lower().startswith(_LEADS):
+        raise _reject("Only SELECT and WITH are run here. Writing to this database is a person's own "
+                      "login at READ_WRITE, not this screen (RUNBOOK.md §6a).")
+    if ";" in bare:
+        raise _reject("One statement at a time. Remove the semicolon and everything after it.")
+    return sql
+
+
+def _cell(v):
+    # a console must never fail to render a row: anything the JSON encoder
+    # cannot take (bytea, ranges, custom types) is shown as the database prints it
+    if v is None or isinstance(v, (str, bool, int, float, dict, list)):
+        return v
+    return str(v)
+
+
+@router.post("/admin/database/query")
+def database_query(body: QueryBody, request: Request, db=Depends(get_db),
+                   user: User = Depends(require_roles(*ADMINS))):
+    """Run one read-only statement and return its rows (PLAN.md §19.5a).
+
+    Administrator only — the same gate as the rest of this console, and the
+    owner always holds it. Deliberately not gated on `database_users` as well:
+    that map is Terraform's, and needing an apply before you can count a table
+    is the friction this screen exists to remove. Every run is audited with the
+    statement, so the ledger answers who asked what."""
+    sql = _check_statement(body.statement)
+    started = datetime.now(timezone.utc)
+    try:
+        with request.app.state.pool.connection() as q:
+            try:
+                q.execute("SET TRANSACTION READ ONLY")
+                q.execute(f"SET LOCAL statement_timeout = {QUERY_TIMEOUT_MS}")
+                with q.cursor(row_factory=tuple_row) as cur:
+                    cur.execute(sql)
+                    columns = [d.name for d in (cur.description or [])]
+                    fetched = cur.fetchmany(body.limit + 1) if cur.description else []
+            finally:
+                q.rollback()
+    except psycopg.Error as exc:
+        # the database's own words are the useful answer here, not a 500
+        raise HTTPException(status_code=400, detail={
+            "code": "QUERY_FAILED", "rule": str(exc).strip() or exc.__class__.__name__})
+
+    truncated = len(fetched) > body.limit
+    rows = [[_cell(v) for v in r] for r in fetched[:body.limit]]
+    elapsed_ms = int((datetime.now(timezone.utc) - started).total_seconds() * 1000)
+    record_audit(db, user.user_id, "DATABASE_QUERY", "database", "query",
+                 {"statement": sql[:QUERY_AUDIT_CHARS], "rows": len(rows), "ms": elapsed_ms})
+    return {"columns": columns, "rows": rows, "row_count": len(rows), "truncated": truncated,
+            "elapsed_ms": elapsed_ms, "limit": body.limit,
+            "ran_as": config.db_role() or "the connection's own role"}
 
 
 @router.get("/admin/database/console")

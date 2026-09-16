@@ -121,6 +121,83 @@ def test_database_users_requests_and_console(client, conn):
     assert "DELETE" not in audit_grant["privileges"] and "UPDATE" not in audit_grant["privileges"]
 
 
+# ---------------- the read-only query console ----------------
+
+def _q(client, headers, statement, **kw):
+    return client.post("/api/admin/database/query", headers=headers, json={"statement": statement, **kw})
+
+
+def test_an_administrator_can_ask_the_database_a_question(client, conn):
+    headers = _admin(conn)
+    r = _q(client, headers, "SELECT count(*) AS n FROM gsim.scope_item")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["columns"] == ["n"] and body["rows"] == [[387]]
+    assert body["row_count"] == 1 and body["truncated"] is False and body["elapsed_ms"] >= 0
+
+
+def test_the_query_console_is_closed_to_an_estimator(client, writer):
+    assert _q(client, TESTER, "SELECT 1").status_code == 403
+
+
+def test_a_write_never_reaches_the_database(client, conn):
+    headers = _admin(conn)
+    for statement in ("DELETE FROM gsim.scope_item",
+                      "UPDATE gsim.scope_item SET si_id = si_id",
+                      "INSERT INTO auth.app_user (user_id, email) VALUES ('x', 'x@zennify.com')",
+                      "DROP TABLE gsim.scope_item",
+                      "-- looks harmless\nDELETE FROM gsim.scope_item"):
+        r = _q(client, headers, statement)
+        assert r.status_code == 400, statement
+        assert r.json()["detail"]["code"] == "QUERY_REFUSED", statement
+    # the parser refused each one; the master is untouched
+    assert _q(client, headers, "SELECT count(*) FROM gsim.scope_item").json()["rows"] == [[387]]
+
+
+def test_a_writing_cte_opens_with_select_and_is_still_refused(client, conn):
+    # this one gets past the first guard on purpose: it begins WITH. The
+    # read-only transaction is what stops it, which is why both exist.
+    headers = _admin(conn)
+    r = _q(client, headers,
+           "WITH gone AS (DELETE FROM auth.app_user WHERE user_id = 'nobody' RETURNING 1) SELECT count(*) FROM gone")
+    assert r.status_code == 400
+    detail = r.json()["detail"]
+    assert detail["code"] == "QUERY_FAILED" and "read-only transaction" in detail["rule"]
+
+
+def test_one_statement_at_a_time(client, conn):
+    headers = _admin(conn)
+    r = _q(client, headers, "SELECT 1; DROP TABLE gsim.scope_item")
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "QUERY_REFUSED"
+    # a single statement with a harmless trailing semicolon is still fine
+    assert _q(client, headers, "SELECT 1 AS one;").json()["rows"] == [[1]]
+
+
+def test_too_many_rows_are_cut_and_say_so(client, conn):
+    headers = _admin(conn)
+    body = _q(client, headers, "SELECT si_id FROM gsim.scope_item ORDER BY si_id", limit=5).json()
+    assert body["row_count"] == 5 and body["truncated"] is True
+
+
+def test_a_broken_query_answers_with_the_database_s_own_words(client, conn):
+    headers = _admin(conn)
+    r = _q(client, headers, "SELECT * FROM gsim.no_such_table")
+    assert r.status_code == 400
+    detail = r.json()["detail"]
+    assert detail["code"] == "QUERY_FAILED" and "no_such_table" in detail["rule"]
+
+
+def test_every_question_is_recorded_against_the_person_who_asked(client, conn):
+    headers = _admin(conn)
+    _q(client, headers, "SELECT 42 AS answer")
+    row = conn.execute(
+        """SELECT actor, detail FROM audit.audit_event
+            WHERE action = 'DATABASE_QUERY' ORDER BY event_id DESC LIMIT 1"""
+    ).fetchone()
+    assert row["actor"] == "console@zennify.com"
+    assert row["detail"]["statement"] == "SELECT 42 AS answer" and row["detail"]["rows"] == 1
+
+
 def test_the_connector_page_lists_the_tools_and_counts_its_use(client, conn):
     headers = _admin(conn)
     c = client.get("/api/admin/connector", headers=headers).json()

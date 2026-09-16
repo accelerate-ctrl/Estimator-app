@@ -1101,6 +1101,9 @@ a.tile:hover { border-color: var(--bright-teal); }
 .card.step { margin: 10px 0; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
 .stack textarea, .stack input { width: 100%; box-sizing: border-box; }
+/* the database console's query box: full width, and monospaced because SQL is
+   read by its shape as much as by its words */
+textarea.sql { width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.5; }
 .console-content .card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-card); padding: 12px 14px; margin: 8px 0; }
 .console-content .eyebrow.section { margin-top: 18px; }
 

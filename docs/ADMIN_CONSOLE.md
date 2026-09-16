@@ -1,4 +1,4 @@
-# The Admin Console (v1.17.5)
+# The Admin Console (v1.18.0)
 
 What an Administrator sees under `/admin`, what each screen does, and what it
 never does. The console is the `ADMIN` role's; every other account builds
@@ -76,6 +76,30 @@ open access requests), and a card for every screen.
 - It cannot modify DDL. Migrations are files in `db/migrations`, proposed in
   `PLAN.md` first.
 - It cannot show a secret. Health reports whether each is set.
+
+## Ask the database (System → Database console, v1.18.0)
+
+A box for one `SELECT`, and the rows underneath it. Any Administrator; the
+owner always qualifies.
+
+It exists because the instance has no public address and answers only inside
+its VPC — and neither Cloud Shell nor Cloud SQL Studio is in that VPC. An
+Administrator holding every role in this application still had nowhere to run
+a query. The service is in the VPC and already holds SELECT on every schema,
+so it asks on their behalf.
+
+It will not write, and four separate things see to that: the statement must
+begin `SELECT` or `WITH` and carry no second statement; it runs in a
+transaction opened READ ONLY, so a data-modifying CTE fails in the engine
+rather than in the parser; it runs on its own connection, rolled back either
+way; and `statement_timeout` bounds it at 15 seconds so one careless join
+cannot hold a pooled connection. Rows are capped and the screen says when it
+cut. Every statement is written to the audit ledger under the person's
+address.
+
+Writing is unchanged and deliberately elsewhere: a person's own Cloud SQL IAM
+login at READ_WRITE (Access → Database access, RUNBOOK §6a). The console
+borrows the application's reach, never its write privileges.
 
 ## Cost (PLAN.md §19.6)
 

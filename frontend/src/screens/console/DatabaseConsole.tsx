@@ -1,8 +1,97 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../../api";
+import { ApiError, api } from "../../api";
 import { Breadcrumbs } from "../../App";
 import { useLoad } from "../../components/common";
 import { Copyable, Feedback, KeyValue, PageHeader } from "../../console/components";
+
+/** Ask the database a question and read the answer here.
+ *
+ * The instance has no public address, and neither Cloud Shell nor Cloud SQL
+ * Studio sits in its VPC — so before this existed, an Administrator holding
+ * every role still had nowhere to run a SELECT. This service is in the VPC.
+ * It runs the statement read-only, on its own connection, under a timeout,
+ * and records it in the audit ledger (backend/app/modules/console.py). */
+function QueryRunner() {
+  const [statement, setStatement] = useState("SELECT count(*) AS scope_items FROM gsim.scope_item");
+  const [limit, setLimit] = useState(200);
+  const [result, setResult] = useState<any>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function run() {
+    setBusy(true); setError(null);
+    try {
+      setResult(await api.post("/api/admin/database/query", { statement, limit }));
+    } catch (e: any) {
+      setError(e as ApiError); setResult(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="eyebrow quiet section">ASK THE DATABASE</div>
+      <div className="card">
+        <p className="small muted">
+          One <code>SELECT</code> or <code>WITH</code> at a time, run read-only under a 15-second limit and
+          rolled back either way. Writing stays where it was: your own database login at READ_WRITE
+          (<Link to="/admin/database/access">Database access</Link>). Every statement is audited under your address.
+        </p>
+        <textarea className="sql" rows={5} value={statement} spellCheck={false}
+                  onChange={(e) => setStatement(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) run(); }}
+                  data-testid="dbq-statement" aria-label="SQL statement" />
+        <div className="actions-bar">
+          <button disabled={busy || !statement.trim()} onClick={run} data-testid="dbq-run">
+            {busy ? "Running…" : "Run"}
+          </button>
+          <label className="small muted">
+            Row limit{" "}
+            <input type="number" min={1} max={1000} value={limit} data-testid="dbq-limit"
+                   onChange={(e) => setLimit(Math.max(1, Math.min(1000, Number(e.target.value) || 1)))} />
+          </label>
+          <span className="small muted">⌘/Ctrl + Enter runs it.</span>
+        </div>
+      </div>
+
+      <Feedback error={error} notice={null} />
+
+      {result && (
+        <div className="card" data-testid="dbq-result">
+          <p className="small muted">
+            {result.row_count} row{result.row_count === 1 ? "" : "s"} in {result.elapsed_ms} ms, as{" "}
+            <code>{result.ran_as}</code>.
+            {result.truncated && <strong> Cut at the row limit — there are more.</strong>}
+          </p>
+          {result.columns.length === 0 ? (
+            <p className="small muted">The statement returned no columns.</p>
+          ) : (
+            <div className="tablewrap">
+              <table className="grid console-grid dense">
+                <thead><tr>{result.columns.map((c: string, i: number) => <th key={i}>{c}</th>)}</tr></thead>
+                <tbody>
+                  {result.rows.map((row: any[], i: number) => (
+                    <tr key={i}>
+                      {row.map((v, j) => (
+                        <td key={j} className={typeof v === "number" ? "num" : undefined}>
+                          {v === null ? <span className="muted">NULL</span>
+                            : typeof v === "object" ? <code className="small">{JSON.stringify(v)}</code>
+                            : String(v)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
 
 /** Where to open the database and how to connect, built from this
  * deployment's facts (PLAN.md §19.5). Private IP only: Cloud SQL Studio in the
@@ -26,6 +115,8 @@ export default function DatabaseConsole() {
               ["Network", c.private_ip_only ? "private IP only — no public address; the Auth Proxy or Cloud SQL Studio" : "—"],
             ]} />
           </div>
+
+          <QueryRunner />
 
           {c.links.length > 0 && (
             <>

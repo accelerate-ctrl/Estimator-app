@@ -3454,6 +3454,78 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## An Administrator could not ask the database anything (2026-09-16, v1.18.0)
+
+The product owner spent the better part of an hour trying to run one `SELECT`
+against Development and could not. Not through Cloud SQL Studio, which failed
+with a bare "attempt failed". Not through the Cloud SQL Auth Proxy, which said
+`instance does not have IP of type "PUBLIC"`. Not as the `postgres` superuser,
+whose password was retrievable the whole time and made no difference.
+
+Nothing was broken. Every piece was working as designed, and the design had a
+hole in it.
+
+### What the analysis found
+
+The instance has no public address (TRD-SEC-003) and answers only inside its
+VPC. **Cloud Shell is not in that VPC, and neither is Cloud SQL Studio's
+connect path.** §19.5 built a careful three-step grant — Terraform creates the
+Cloud SQL IAM user, the gate job grants the level, the console records and
+verifies the request — and every step worked. It granted a login to a door
+nobody could walk to.
+
+RUNBOOK §6a made it worse by asserting two things that were not true: that the
+proxy with `--private-ip` works "in Cloud Shell", and that Studio reaches the
+private-IP instance "with no proxy". Both were written from the shape of the
+architecture rather than from a machine that had tried it.
+
+The gate job was the one thing that did work, because it runs *inside* the VPC —
+which is the observation the fix turns on.
+
+### The fix
+
+The service is in the VPC too, and `db/bootstrap/roles.sql` already grants
+`estimator_app` SELECT on every schema. It can ask on the Administrator's
+behalf. `POST /api/admin/database/query` takes one statement and returns rows;
+System → Database console grew a box to type it into.
+
+It borrows the application's reach and none of its write privileges. Four
+guards, because one is a single point of failure:
+
+| Guard | Stops |
+|---|---|
+| Must begin `SELECT`/`WITH`, comments stripped first | `DELETE`, `DROP`, `-- harmless\nDELETE …` |
+| No second statement | `SELECT 1; DROP TABLE …` |
+| Transaction opened READ ONLY | a data-modifying CTE, `SELECT INTO`, a writing function |
+| Its own connection, rolled back either way | anything touching the request's transaction |
+
+Plus `statement_timeout` at 15s, since the pool holds ten connections, and a
+row cap that says when it cut. Every statement is audited under the person's
+address.
+
+Eight tests, one per guard and one for the ledger. The writing-CTE test earns
+its place: `WITH gone AS (DELETE …) SELECT` passes the first guard on purpose
+and is refused by the third, which is the only way to show both are load-bearing.
+
+### What I got wrong, and what it cost
+
+No DDL, no migration, no new grant — `estimator_app` could already read
+everything. The capability was available the whole time and simply had no door.
+
+I spent that hour handing over commands instead of reading the architecture:
+the proxy from Cloud Shell, `--private-ip` from Cloud Shell, `make db-gate`
+without saying it needs a local PostgreSQL and the repository directory, a
+placeholder inside a runnable command twice. Each was a guess dressed as an
+instruction. The fix took one pass through `db.py`, `roles.sql`, `console.py`
+and `identity.py` — which is where I should have started when the first
+`404` arrived, and the same lesson the `/healthz` entry above records.
+
+Gated on ADMIN alone, not on `database_users` as well: that map is Terraform's,
+and needing an apply before an Administrator may count a table is exactly the
+friction this removes. Writing stays a person's own IAM login at READ_WRITE. A
+console that can write to a governed database is a different decision, and one
+nobody has asked for.
+
 ## OAuth client secret rotated (2026-09-16)
 
 The Development OAuth client secret was exposed in plaintext in an assistant

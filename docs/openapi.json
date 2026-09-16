@@ -1176,6 +1176,28 @@
         "title": "PromoteBody",
         "type": "object"
       },
+      "QueryBody": {
+        "properties": {
+          "limit": {
+            "default": 200,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "statement": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Statement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statement"
+        ],
+        "title": "QueryBody",
+        "type": "object"
+      },
       "ReviewBody": {
         "properties": {
           "comment": {
@@ -1502,7 +1524,7 @@
   },
   "info": {
     "title": "Zennify Estimator API",
-    "version": "1.17.5"
+    "version": "1.18.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1697,6 +1719,46 @@
           }
         },
         "summary": "Database Console",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/database/query": {
+      "post": {
+        "description": "Run one read-only statement and return its rows (PLAN.md \u00a719.5a).\n\nAdministrator only \u2014 the same gate as the rest of this console, and the\nowner always holds it. Deliberately not gated on `database_users` as well:\nthat map is Terraform's, and needing an apply before you can count a table\nis the friction this screen exists to remove. Every run is audited with the\nstatement, so the ledger answers who asked what.",
+        "operationId": "database_query_api_admin_database_query_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Database Query",
         "tags": [
           "console"
         ]
