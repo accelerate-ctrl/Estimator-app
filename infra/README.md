@@ -12,8 +12,9 @@ them except the container image, promoted by tag.
   `log_min_duration_statement=500`, `max_connections=100`, pgaudit `ddl,write`.
   Zonal `db-custom-1-3840` for Staging, regional `db-custom-2-7680` for
   Production; Development runs zonal on the shared-core `db-g1-small` with
-  `max_connections=50` and is **stopped outside office hours** by two Cloud
-  Scheduler jobs that patch its activation policy (PLAN.md §19.6; `sql_office_hours`).
+  `max_connections=50`. `sql_office_hours` can stop an instance outside a stated
+  window by patching its activation policy from two Cloud Scheduler jobs; it is
+  **off for every environment** since v1.17.5 (PLAN.md §19.6).
 - People with a database login (`database_users`): each address becomes a
   Cloud SQL IAM user with `cloudsql.client` and `cloudsql.instanceUser`, and
   the gate job grants `estimator_readonly` (READ) or `estimator_superuser`
@@ -37,9 +38,14 @@ them except the container image, promoted by tag.
 - Cloud Run jobs + Cloud Scheduler: `catalogue-sync` (weekly, sources bucket
   mounted read-only), `insight-nightly` (nightly statistics and pattern
   changes), `dataset-snapshot` (monthly, Production only by application guard).
-  Schedules are `job_schedules`; Development moves them inside office hours.
+  Schedules are `job_schedules`; Development runs them at 16:00 UTC.
   The console's Jobs screen runs the last two on demand and every run lands in
-  `govern.job_run`. The service has a startup probe on `GET /healthz`; the same check answers at `GET /api/healthz`, which is the one to call from outside because Google reserves `/healthz` on `*.run.app` addresses.
+  `govern.job_run`. The service has a startup probe on `GET /api/startup`, which
+  reports on the process and never opens the database, so a stopped instance
+  does not take the service down with it. The database's own state is reported
+  by `GET /healthz` and `GET /api/healthz` — the same check at two addresses;
+  call the `/api/` one from outside, because Google's frontend reserves
+  `/healthz` on `*.run.app` addresses and answers it with its own 404.
 - `estimator-db-gate`: the migration pipeline as an unscheduled in-VPC job.
   On an empty database it runs migrate → roles → IAM-user grants → seed →
   `validation.sql` → checker (the Phase 5 gate); on an initialised database it
@@ -155,7 +161,7 @@ infra/scripts/release.sh <project-id> production --promote-from staging
 The three stacks differ only where document 01 §13.3 and PLAN.md §19.6 say
 they should: staging is zonal Cloud SQL at 1 vCPU / 3.75 GB scaling to zero;
 production is regional (HA) at 2 vCPU / 7.5 GB with one instance always warm;
-development is zonal on a shared-core tier, stopped outside office hours.
+development is zonal on a shared-core tier, running around the clock.
 Everything else — the module, the image, the jobs, the buckets — is identical, so
 a difference between environments is a difference in data or in configuration,
 never in code.

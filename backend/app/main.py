@@ -98,6 +98,22 @@ def create_app() -> FastAPI:
                                                           "env": config.env(), "database": "unreachable"})
         return {"status": "ok", "version": config.version(), "env": config.env(), "database": "ok"}
 
+    # WHAT THE PLATFORM PROBES, AND WHY IT IS NOT /healthz. The Cloud Run
+    # startup probe decides when a container may receive traffic. Pointed at a
+    # check that opens the database, it makes the database a precondition for
+    # the service existing at all: Development stops its instance outside the
+    # hours it is used (PLAN.md §19.6), and with the probe on /healthz no
+    # container could ever become ready while it was stopped — so Cloud Run had
+    # no healthy instance and answered every address, the welcome page included,
+    # with its own bare 503. The welcome page needs no database.
+    #
+    # This answers for the process and nothing else. Whether the database is
+    # reachable is a real question with a real answer, and /api/healthz gives
+    # it; conflating the two cost the whole site for one stopped instance.
+    @app.get("/api/startup", include_in_schema=False)
+    async def startup():
+        return {"status": "ok", "version": config.version(), "env": config.env()}
+
     # Sign-in is not under /api: it is a browser round trip, not an interface
     # call, and the welcome page links straight to it. Registered before the SPA
     # routes below so /auth/* is never swallowed by the catch-all.

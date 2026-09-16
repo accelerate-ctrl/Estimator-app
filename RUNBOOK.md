@@ -63,17 +63,22 @@ update-traffic` / `gcloud run deploy --image ...:<previous tag>`); the
 database schema of record does not change within version 1, so images are
 freely interchangeable across v1 tags.
 
-**Development is stopped outside office hours** (PLAN.md §19.6). Two Cloud
-Scheduler jobs, `estimator-sql-start` and `estimator-sql-stop`, set the
-instance's activation policy to ALWAYS at 07:00 and NEVER at 20:00 Pacific on
-weekdays; at the weekend it stays stopped. While it is stopped the service
-answers "database unavailable", the Health screen is red on `database`, and a
-deploy's gate job fails with `the database system is not accepting
-connections`. To deploy or run a job outside the window, start it first and
-let the evening job stop it again:
+**Development runs around the clock as of v1.17.5.** It was stopped outside a
+07:00–20:00 Pacific weekday window until then; the people who use it work
+outside those hours and at weekends, so the window was closed exactly when they
+arrived. `sql_office_hours = { enabled = false }` in `infra/development/main.tf`
+removes both Cloud Scheduler jobs and the identity that ran them.
+
+To reinstate a window for an environment, set `enabled = true` with a `start`,
+`stop` and `time_zone` that match the hours actually worked. While an instance
+is stopped, the service reports `"database": "unreachable"` on `/api/healthz`,
+the Health screen is red on `database`, and a deploy's gate job fails with `the
+database system is not accepting connections` — but the service itself stays up
+and serves the welcome page, because the startup probe does not open the
+database (PLAN.md §19.3). Start an instance by hand with:
 
 ```sh
-gcloud sql instances patch estimator-development --activation-policy ALWAYS --project <project>
+gcloud sql instances patch estimator-development --activation-policy ALWAYS --project PROJECT_ID
 ```
 
 Terraform ignores the activation policy on purpose, so an apply never restarts
@@ -292,7 +297,7 @@ command too, and pgaudit records it.
 
 Development was $48.44 a month, 72% of it the database at 12% CPU. The
 instance now runs on `db-g1-small` (shared core, 1.7 GB, `max_connections`
-50) and is stopped outside office hours (§2 above); the load balancer stays,
+50) and runs around the clock since v1.17.5 (§2 above); the load balancer stays,
 because it is the custom domain and the certificate. Staging and Production
 keep the document 01 §13.3 sizing. The service scales to zero and the startup
 probe keeps nothing warm. Check the bill a month after the change; if

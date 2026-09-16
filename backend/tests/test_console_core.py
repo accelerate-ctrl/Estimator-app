@@ -29,6 +29,31 @@ def test_liveness_answers_at_the_address_reachable_from_outside(client):
     assert public.json() == probe.json()
 
 
+def test_the_startup_probe_answers_while_the_database_is_unreachable(client):
+    # THE WHOLE POINT OF THE SPLIT. Cloud Run's startup probe decides whether a
+    # container may serve. While it called /healthz, a stopped database meant no
+    # container ever became ready and Cloud Run answered every address with its
+    # own 503 — including the welcome page, which needs no database. The probe
+    # must report on the process; /healthz still reports on the database.
+    class Unreachable:
+        def connection(self):
+            raise psycopg.OperationalError("connection refused")
+
+    real = client.app.state.pool
+    client.app.state.pool = Unreachable()
+    try:
+        probe = client.get("/api/startup")
+        assert probe.status_code == 200
+        assert probe.json()["version"] == config.version()
+
+        health = client.get("/api/healthz")
+        assert health.status_code == 503
+        assert health.json()["database"] == "unreachable"
+    finally:
+        # back to the real pool, which the lifespan closes on the way out
+        client.app.state.pool = real
+
+
 def test_me_carries_the_release_and_the_environment(client, writer):
     me = client.get("/api/me", headers=TESTER).json()
     assert me["version"] == config.version()

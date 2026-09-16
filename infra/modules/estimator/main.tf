@@ -524,9 +524,14 @@ resource "google_cloud_run_v2_service" "api" {
       # instance that cannot reach the instance never receives traffic. A probe
       # runs against a starting instance only: it keeps nothing warm and costs
       # nothing (PLAN.md §19.6).
+      # /api/startup, not /healthz: the probe decides whether this container may
+      # serve at all, and /healthz opens the database. A probe on it makes a
+      # stopped instance (var.sql_office_hours) mean no healthy container and a
+      # bare 503 on every address, welcome page included. The database's own
+      # state is reported by /api/healthz, which is a different question.
       startup_probe {
         http_get {
-          path = "/healthz"
+          path = "/api/startup"
           port = 8080
         }
         initial_delay_seconds = 5

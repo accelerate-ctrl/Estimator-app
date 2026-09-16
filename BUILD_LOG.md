@@ -3454,6 +3454,57 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## The office-hours stop, and the probe that turned it into an outage (2026-09-16, v1.17.5)
+
+Development was deployed on v1.17.4 and working. Hours later it answered
+`Service Unavailable` — Google's, 19 bytes of it, on every address.
+
+The cause was ours and it was two separate decisions meeting badly.
+
+**The schedule.** v1.17.1 stopped the Cloud SQL instance outside 07:00–20:00
+Pacific on weekdays. I set that window from the project's region. The people who
+use this environment work outside those hours and at weekends: the session that
+found the 503 was at 09:23 UTC, which is 02:23 Pacific, squarely inside the
+stop. The window was closed exactly when they arrived. Asked when the Estimator
+is actually needed, the answer was "outside hours and on the weekends only" —
+the precise complement of what was configured.
+
+**The probe.** The Cloud Run startup probe called `/healthz`, and `/healthz`
+opens the database. A probe that opens the database makes the database a
+precondition for the service existing at all: with the instance stopped, no
+container could ever become ready, Cloud Run had no healthy instance, and it
+answered everything with its own bare 503 — including the welcome page, which
+needs no database and would have been perfectly able to say what was going on.
+
+Either alone is survivable. A wrong window with a process-level probe is a site
+that loads and reports its database is down. A database-coupled probe with an
+always-on instance is a latent fault nobody meets. Together they are an outage
+with no explanation on the page.
+
+### What changed
+
+`sql_office_hours = { enabled = false }` for Development, which removes both
+Cloud Scheduler jobs, the `estimator-sql-schedule` identity and its
+`cloudsql.editor` binding. The variable's own default was already `false`, so
+nothing new inherits a window.
+
+The startup probe now calls `GET /api/startup`, which returns the release and
+the environment and touches nothing. `/healthz` and `/api/healthz` keep the
+database round trip, because whether the database is reachable is a real
+question — it simply is not the same question as whether this process can
+serve. A test replaces the pool with one that raises on every connection and
+asserts `/api/startup` answers 200 while `/api/healthz` answers 503 with
+`"database": "unreachable"`, so the two cannot be recoupled by accident.
+
+### What I would keep from this
+
+The saving was real and I reported it as a number. What I did not do was ask
+who would be looking at the screen at 02:00 Pacific, and the answer turned out
+to be: the only person using it. A saving measured only in dollars is not
+measured. The schedule itself is sound and stays in the module for any
+environment where a window genuinely fits — with the probe fixed, reinstating
+it now costs availability of the database rather than of the whole service.
+
 ## Google owns `/healthz` on a run.app address (2026-09-16, v1.17.4)
 
 Development came off the load balancer. `ingress_mode = "run_url"`, the seven

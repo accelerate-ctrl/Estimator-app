@@ -1377,6 +1377,11 @@ carries a `Story` column nobody fills, the short name only, and every offering.
 
 ### 19.3 The backend as a console-grade service
 
+- `GET /api/startup` (no session): the process answered, nothing else. This is
+  what the Cloud Run startup probe calls. It must never open the database —
+  a probe that does makes the database a precondition for the service existing,
+  and a stopped instance then leaves Cloud Run with no healthy container and a
+  bare 503 on every address, the welcome page included (§19.6, v1.17.5).
 - `GET /healthz` and `GET /api/healthz` (no session; before the SPA catch-all):
   database round trip, version, environment. The startup probe calls `/healthz`,
   which is delivered to the container directly. Anything calling from outside
@@ -1512,6 +1517,29 @@ Not verified here: `terraform validate` against the provider schemas (the
 registry is unreachable from the build container; `terraform fmt -check`
 passes and the resource shapes follow the provider's documentation), and the
 apply itself. Both belong to the Development release.
+
+---
+
+### 19.6a The office-hours stop, withdrawn (2026-09-16, v1.17.5)
+
+The stop window above is the cheapest arrangement and was the wrong one. It was
+set to 07:00–20:00 Pacific on weekdays because that is where the project is
+registered; the people who use this environment work outside those hours and at
+weekends, so it was shut precisely when they arrived, and the first thing they
+met was an unstyled 503. `sql_office_hours` is now `enabled = false` for
+Development, and the variable keeps its default of `false` for anything new.
+
+Two lessons, both recorded because they are cheap to repeat. A saving measured
+only in dollars is not measured: an environment nobody can reach saves nothing
+worth having. And a window has to be set from the hours actually worked, not
+from the region a project happens to sit in.
+
+The second half of the failure was ours rather than the schedule's: the startup
+probe opened the database, so a stopped instance meant the service could not
+start at all. That is fixed in §19.3 — the probe now answers for the process,
+and the database's state is a separate question with its own address. The
+schedule is now safe to reinstate for any environment where a window genuinely
+fits, which is what makes withdrawing it here a choice rather than a retreat.
 
 ---
 
