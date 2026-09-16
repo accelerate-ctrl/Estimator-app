@@ -13,8 +13,9 @@ them except the container image, promoted by tag.
   Zonal `db-custom-1-3840` for Staging, regional `db-custom-2-7680` for
   Production; Development runs zonal on the shared-core `db-g1-small` with
   `max_connections=50`. `sql_office_hours` can stop an instance outside a stated
-  window by patching its activation policy from two Cloud Scheduler jobs; it is
-  **off for every environment** since v1.17.5 (PLAN.md §19.6).
+  window by patching its activation policy from two Cloud Scheduler jobs.
+  **Staging uses it. Development did until v1.17.5 and now runs around the
+  clock** (PLAN.md §19.6a). The variable itself defaults to off.
 - People with a database login (`database_users`): each address becomes a
   Cloud SQL IAM user with `cloudsql.client` and `cloudsql.instanceUser`, and
   the gate job grants `estimator_readonly` (READ) or `estimator_superuser`

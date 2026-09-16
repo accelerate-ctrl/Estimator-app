@@ -362,9 +362,10 @@ If the apply refuses the mapping because the region does not offer one, set
 4. Check liveness at **`/api/healthz`**, not `/healthz`. On a `*.run.app`
    address Google's frontend reserves `/healthz` (with `/statusz` and `/varz`)
    and answers it with its own `Error 404 (Not Found)!!1` page, so `/healthz`
-   never reaches the service and says nothing about it. The startup probe still
-   uses `/healthz` and is unaffected — a probe is delivered to the container
-   directly. Point uptime monitoring at `/api/healthz`.
+   never reaches the service and says nothing about it. The startup probe calls
+   `/api/startup` instead, which reports on the process and opens no database,
+   so a stopped instance no longer takes the service down with it. Point uptime
+   monitoring at `/api/healthz`.
 
    ```sh
    curl -s https://<run address>/api/healthz

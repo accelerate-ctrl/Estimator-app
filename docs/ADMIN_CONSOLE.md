@@ -1,4 +1,4 @@
-# The Admin Console (v1.17.0)
+# The Admin Console (v1.17.5)
 
 What an Administrator sees under `/admin`, what each screen does, and what it
 never does. The console is the `ADMIN` role's; every other account builds
@@ -79,7 +79,13 @@ open access requests), and a card for every screen.
 
 ## Cost (PLAN.md §19.6)
 
-Development runs the database on a shared-core tier and stops it outside
-office hours (weekdays 07:00–20:00 Pacific); the Health strip shows the
-database as unavailable while it is stopped, and RUNBOOK §2 says how to start
-it for an out-of-hours deploy. Staging and Production run around the clock.
+Development runs the database on a shared-core tier, around the clock since
+v1.17.5: it was stopped outside 07:00–20:00 Pacific on weekdays until the
+people who use it turned out to work outside precisely those hours (PLAN.md
+§19.6a). Staging still stops outside that window — it exists to prove a
+promotion, not to be available — and Production runs around the clock.
+
+While an instance is stopped the Health strip shows the database as
+unavailable, but the service itself stays up and serves the welcome page: the
+startup probe does not open the database (§19.3). RUNBOOK §2 says how to start
+an instance by hand.

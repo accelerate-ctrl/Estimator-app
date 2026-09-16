@@ -1383,8 +1383,9 @@ carries a `Story` column nobody fills, the short name only, and every offering.
   and a stopped instance then leaves Cloud Run with no healthy container and a
   bare 503 on every address, the welcome page included (§19.6, v1.17.5).
 - `GET /healthz` and `GET /api/healthz` (no session; before the SPA catch-all):
-  database round trip, version, environment. The startup probe calls `/healthz`,
-  which is delivered to the container directly. Anything calling from outside
+  database round trip, version, environment. Neither is what the startup probe
+  calls — that is `/api/startup` above, and the distinction is the whole of
+  §19.6a. Anything calling from outside
   must use `/api/healthz`: on a `*.run.app` address Google's frontend reserves
   the `/healthz`, `/statusz`, `/varz` family and answers them with its own 404
   before the request reaches the service. A load balancer hides the difference,
@@ -1501,9 +1502,17 @@ an instance warm (Cloud Run probes only a starting instance).
 
 ### 19.9 As built (2026-09-15, v1.17.0)
 
-Stages A–G are in the repository; the deployment of Stage G to Development is
-the next release (`infra/scripts/release.sh <project>`), and its gate job log
-and smoke are recorded in BUILD_LOG when it runs. Infrastructure register:
+Stages A–G are in the repository and Development runs them: v1.17.5 is
+deployed, with the image digest and the live smoke recorded in BUILD_LOG.
+
+**Two rows below were superseded on 2026-09-16.** They are kept as written
+because this is a dated register, not a description of today. I19a's startup
+probe moved from `GET /healthz` to `GET /api/startup` (§19.3) — a probe that
+opens the database makes the database a precondition for the service existing.
+I19c's office-hours schedule is withdrawn for Development (§19.6a); Staging
+keeps it.
+
+Infrastructure register:
 
 | Ref | Change | Status | Why |
 |---|---|---|---|
@@ -1698,9 +1707,10 @@ run_service_uri` — the pattern `iap_audience` already established.
 | Staging, were it stood up | run_url | ~9 |
 | Production, unchanged | load_balancer | ~45 |
 
-List-price estimates. Development's remaining bill is almost entirely the
-database during office hours, which is the floor for a managed PostgreSQL that
-keeps backups.
+List-price estimates, and Development's figure assumed the office-hours stop.
+Running around the clock from v1.17.5 (§19.6a) adds roughly $11–13 a month. The
+remaining bill is then almost entirely the database, which is the floor for a
+managed PostgreSQL that keeps backups.
 
 ### 21.5 Not verified here
 

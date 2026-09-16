@@ -426,6 +426,14 @@ resource "google_cloud_run_v2_service" "api" {
       condition     = var.auth_mode != "iap" || var.ingress_mode == "load_balancer"
       error_message = "auth_mode \"iap\" requires ingress_mode \"load_balancer\": the proxy attaches to the backend service."
     }
+    # Cloud Run keeps a service-level `scaling` block of its own — zeroes and
+    # AUTOMATIC — that this configuration does not declare, so every plan
+    # proposed removing it and the API put it straight back. A diff that never
+    # settles is worse than the field it describes: it teaches whoever reads
+    # the plan to skim, which is how a real change gets waved through. The
+    # scaling this module actually sets is in the revision template below.
+    # If a service-level block is ever wanted, declare it and delete this line.
+    ignore_changes = [scaling]
   }
   # With a load balancer in front, nothing else may reach the service. Without
   # one, the service IS the front door and must accept traffic directly; the
