@@ -3496,6 +3496,37 @@ serve. A test replaces the pool with one that raises on every connection and
 asserts `/api/startup` answers 200 while `/api/healthz` answers 503 with
 `"database": "unreachable"`, so the two cannot be recoupled by accident.
 
+### As deployed to Development (2026-09-16)
+
+Applied from `d5622f7`. Image
+`estimator:v1.17.5-d5622f7`, digest `sha256:beb3a99da347602729210f9708bb484d8ab7b07054524e4b633de9584f7533c2`.
+`0 added, 5 changed, 4 destroyed` — the service and the four jobs took the new
+image, and `estimator-sql-start`, `estimator-sql-stop`, the `cloudsql.editor`
+binding and the `estimator-sql-schedule` service account are gone.
+
+Verified on the live service:
+
+```
+$ curl -s https://<run address>/api/startup
+{"status":"ok","version":"1.17.5","env":"development"}
+
+$ curl -s https://<run address>/api/healthz
+{"status":"ok","version":"1.17.5","env":"development","database":"ok"}
+
+$ gcloud scheduler jobs list --location=us-central1 --format='value(name)'
+estimator-catalogue-sync
+estimator-insight-nightly
+```
+
+The two answers are the point of the release: the first is what the platform
+probes and it names no database, the second names one and says it is reachable.
+
+The full Development state after this apply: Cloud Run on its own `run.app`
+address with `ingress_mode = "run_url"` and no load balancer, `db-g1-small`
+zonal Cloud SQL on private IP running around the clock, four Cloud Run jobs,
+two schedules at 16:00 UTC, four buckets with lifecycle rules, and Artifact
+Registry keeping the ten most recent images.
+
 ### What I would keep from this
 
 The saving was real and I reported it as a number. What I did not do was ask
