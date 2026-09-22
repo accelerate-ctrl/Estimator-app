@@ -386,3 +386,43 @@ def test_the_offerings_picker_lists_the_release(client, conn):
     headers = _admin(conn)
     o = client.get("/api/offering-review/offerings", headers=headers).json()
     assert len(o["offerings"]) == 13 and all("offering_name" in x for x in o["offerings"])
+
+
+def test_a_refused_job_leaves_no_failure_behind(client, conn):
+    """A guard rail firing is not a job failure. The Production-only check on
+    dataset-snapshot used to be raised INSIDE register.recorded(), which closes
+    the run FAILED and re-raises — so an Administrator who clicked Run outside
+    Production got the correct refusal and a permanent 'dataset-snapshot failed'
+    on the Overview, permanent because the job can only ever succeed in
+    Production and no later run could supersede it.
+
+    The register is append-only to the application (SELECT, INSERT, UPDATE and
+    no DELETE), so this counts rows rather than clearing them."""
+    headers = _admin(conn)
+    before = conn.execute(
+        "SELECT count(*) AS n FROM govern.job_run WHERE job_name = 'dataset-snapshot'"
+    ).fetchone()["n"]
+
+    refused = client.post("/api/admin/jobs/dataset-snapshot/run", headers=headers, json={})
+    assert refused.status_code == 409
+    assert refused.json()["detail"]["code"] == "PRODUCTION_ONLY"
+
+    # the refusal happened before a run was opened: no new row, nothing to clear
+    assert conn.execute(
+        "SELECT count(*) AS n FROM govern.job_run WHERE job_name = 'dataset-snapshot'"
+    ).fetchone()["n"] == before
+
+    # and the guard still guards: asked explicitly, it runs and is recorded
+    allowed = client.post("/api/admin/jobs/dataset-snapshot/run", headers=headers, json={"allow_nonprod": True})
+    assert allowed.status_code == 202, allowed.text
+    latest = conn.execute(
+        """SELECT status FROM govern.job_run
+            WHERE job_name = 'dataset-snapshot' ORDER BY started_at DESC LIMIT 1"""
+    ).fetchone()
+    assert latest["status"] == "SUCCEEDED"
+
+    # the Overview agrees: the successful run is what it reports, and no job
+    # sits in the attention list because of it
+    ov = client.get("/api/admin/overview", headers=headers).json()
+    assert {j["job_name"]: j["status"] for j in ov["jobs"]}["dataset-snapshot"] == "SUCCEEDED"
+    assert not [a for a in ov["attention"] if a["kind"] == "job" and "dataset-snapshot" in a["what"]]

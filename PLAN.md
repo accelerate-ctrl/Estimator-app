@@ -2049,6 +2049,42 @@ in the Jobs screen; the audit ledger carries `ACKNOWLEDGE_JOB_FAILURE` with the
 actor and the reason; and a *second* failure of the same job appears again —
 acknowledgement answers one run, it does not mute the job.
 
+### 23.6a A third defect, found by testing rather than by reading (FIXED, v1.20.2)
+
+The two defects above were read out of the code. Running the console proved
+both, and turned up a third that neither reading found, in one click from the
+Jobs screen.
+
+`dataset-snapshot` is Production-only. Its guard was raised **inside**
+`with register.recorded(...)` (`console.py`, and the same shape in
+`dataset_snapshot.main()`), and `recorded` catches every exception —
+`HTTPException` and `RuntimeError` alike — closes the run `FAILED` and
+re-raises. So an Administrator who clicked *Run* outside Production got the
+correct refusal **and** a `dataset-snapshot failed` that could never leave the
+Overview, because the job can only succeed in Production and no later run could
+supersede it. A guard rail firing was recorded as a job failure.
+
+Measured before the fix:
+
+    POST /admin/jobs/dataset-snapshot/run  ->  409 PRODUCTION_ONLY
+    govern.job_run                         ->  1 row, FAILED
+    overview.attention                     ->  ['dataset-snapshot failed', ...]   (permanent)
+
+**Fixed without DDL and without approval, because there is no decision in it:**
+the guard was hoisted above the run register on both paths, so a refusal is
+settled before a run is opened — there is nothing to fail and nothing to clear.
+It is hoisted above the Cloud Run dispatch too, which is the path a deployed
+environment takes (`ESTIMATOR_SNAPSHOT_JOB` is set by
+`infra/modules/estimator/main.tf:520`), so Development is fixed and not just
+the local process. Asked explicitly with `allow_nonprod`, the job still runs
+and is still recorded.
+
+Covered by `test_a_refused_job_leaves_no_failure_behind`, confirmed to fail on
+the unfixed code (`assert 3 == 2` — the refusal added a row).
+
+This reduces what §23.3 has to carry: one of the three ways a permanent
+failure could appear was not a real failure at all.
+
 ### 23.7 What this does not change
 
 No change to the GSIM, the catalogue, linkage, estimates, roles, the schema of

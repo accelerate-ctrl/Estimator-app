@@ -250,6 +250,20 @@ def run_job(job_name: str, body: RunBody | None = None, db=Depends(get_db), user
         raise HTTPException(status_code=404, detail={
             "code": "NOT_RUNNABLE_HERE",
             "rule": "Run the catalogue synchronisation from Reference Synchronisation; imports run when committed."})
+    # A REFUSAL IS NOT A FAILURE, AND IT HAPPENS BEFORE A RUN EXISTS. This
+    # guard used to sit inside register.recorded() below, which catches every
+    # exception — HTTPException included — closes the run FAILED and re-raises.
+    # So an Administrator who clicked Run outside Production got the correct
+    # refusal AND a "dataset-snapshot failed" that never left the Overview: the
+    # job is Production-only, so no later run can ever succeed there to
+    # supersede it. Refusing here means no run is opened, so there is nothing
+    # to fail and nothing to clear. It also refuses before dispatching the
+    # Cloud Run job, which is the path a deployed environment takes.
+    if job_name == "dataset-snapshot" and config.env() != "production" and not body.allow_nonprod:
+        raise HTTPException(status_code=409, detail={
+            "code": "PRODUCTION_ONLY",
+            "rule": "Only Production forms the dataset (TRD-INT-014); pass allow_nonprod to run it here for testing."})
+
     cloud = config.insight_job() if job_name == "insight-nightly" else config.snapshot_job()
     if cloud:
         execution = execute_cloud_job(cloud)
@@ -263,10 +277,7 @@ def run_job(job_name: str, body: RunBody | None = None, db=Depends(get_db), user
             if job_name == "insight-nightly":
                 run["summary"] = insight_stats.run_insight_stats(conn)
             else:
-                if config.env() != "production" and not body.allow_nonprod:
-                    raise HTTPException(status_code=409, detail={
-                        "code": "PRODUCTION_ONLY",
-                        "rule": "Only Production forms the dataset (TRD-INT-014); pass allow_nonprod to run it here for testing."})
+                # the refusal was settled above, before this run was opened
                 run["summary"] = dataset_snapshot.run_dataset_snapshot(conn, user.user_id, allow_nonprod=True)
             run_id = run["run_id"]
             summary = run["summary"]

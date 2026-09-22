@@ -3454,6 +3454,63 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## A guard rail is not a failure (2026-09-22, v1.20.2)
+
+The product owner reported that failures on the Admin Console's Overview are
+permanent. I had read the code and proposed a fix. Then I was asked to *test*
+it, and testing changed the answer.
+
+**The two I had read were both real, and both reproduced.** A failed
+`scope-item-import` stays in the attention list for ever — aged 400 days in the
+database it is still there, and there is no route in the whole API to clear it
+(`acknowledge`/`dismiss`/`clear`: none). An abandoned `RUNNING` row is never
+closed by anything — aged 400 days it still reads `status=RUNNING`,
+`finished_at=NULL`. For contrast, a *scheduled* job does self-clear: nightly
+failed, nightly succeeded, and the Overview was clean. So the permanence is
+specific to the on-demand job, exactly as reported.
+
+**Testing found a third that reading had not, one click from the Jobs screen.**
+`dataset-snapshot` is Production-only, and its guard was raised *inside*
+`register.recorded()`. That context manager catches every exception —
+`HTTPException` included — closes the run `FAILED` and re-raises. So clicking
+*Run* outside Production returned the correct refusal and left a
+`dataset-snapshot failed` that nothing could ever clear, because the job cannot
+succeed outside Production. A refusal was being recorded as a failure.
+
+The fix is placement, not logic: the guard now sits above the run register on
+both the in-process and the Cloud Run paths, so a refusal is settled before a
+run is opened. Hoisting it above the cloud dispatch matters —
+`ESTIMATOR_SNAPSHOT_JOB` is set in the deployed service, so Development takes
+that path and the local fix alone would not have reached it.
+
+**What the sweep covered, and what it found.** Every admin `GET` in the
+specification, 57 routes, exercised as an Administrator: no 5xx, no transport
+error. All eighteen console screens walked in a browser: every one rendered its
+own heading, no console error, no uncaught exception, no response at or above
+400. The job machinery run for real end to end.
+
+**Three acceptance-suite failures that were mine, not the product's.** A
+reseed left an orphaned `uvicorn` on port 8123 holding a pool to the dropped
+database, and Playwright's `reuseExistingServer` reused that corpse — so every
+page fell back to the landing screen and the first test failed on a missing
+release badge. `ss -lptn` had not shown the process, which is why I killed the
+wrong thing twice. Worth writing down: when the suite fails at test one with a
+signed-out page, suspect the server before the code.
+
+| Check | Result |
+|---|---|
+| Both reported defects reproduced against the running application | confirmed |
+| Third defect found and fixed | refusal no longer opens a run |
+| `test_a_refused_job_leaves_no_failure_behind` on the unfixed code | fails (`assert 3 == 2`) |
+| Every admin GET route, 57 of them | 0 × 5xx |
+| All 18 console screens in a browser | 0 errors, 0 responses >= 400 |
+| Backend suite | 578 passed |
+| Acceptance suite, clean seed | 40 passed |
+| `make db-gate` on a fresh database | PASSED |
+| `make openapi-check` | 105 paths, matches |
+| `schema.sql`, migrations, seed logic, source workbooks | untouched |
+
+---
 ## Measuring the dark theme instead of looking at it (2026-09-22, v1.20.1)
 
 The v1.19.0 entry below ends by saying the dark theme was "verified at 1440px in
