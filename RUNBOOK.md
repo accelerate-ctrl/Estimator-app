@@ -279,11 +279,25 @@ Revoking is the same three steps with *Revoke* and the entry removed.
 
 **Asking it a question (the short way).** Admin Console → System → **Database
 console** → *Ask the database*. Type one `SELECT` and read the answer. It runs
-inside the service, which is in the VPC, read-only on its own connection under
-a 15-second limit, and every statement is audited under your address. Any
+inside the service, which is in the VPC, read-only on a connection of its own
+under a 15-second limit, and every statement is audited under your address —
+the ones it refuses and the ones the database refuses included (v1.20.0). Any
 Administrator can use it, with no database login of their own and no
 infrastructure change. This is the route to reach for; everything below is for
 work it cannot do, which is writing.
+
+What it will tell you if it declines:
+
+| Answer | What it means |
+|---|---|
+| `QUERY_REFUSED` | it did not run: not a `SELECT`/`WITH`, a second statement, or an unclosed quote |
+| `QUERY_FAILED` | the database ran it and refused, in its own words — a write, a bad name, a timeout |
+| `QUERY_BUSY` (503) | four console queries are already running; it will not take a connection the application needs |
+
+The answer is cut short at the row limit you set **or** at 4 MB, whichever
+comes first, and a single very wide value is truncated with a marker: the
+service has 512 MiB and a query that returns a gigabyte would take everyone
+else's request down with it.
 
 **Connecting directly.** The instance has **no public IP** (TRD-SEC-003), so
 this needs a machine inside the VPC — a jump box, or a workload on the VPC.

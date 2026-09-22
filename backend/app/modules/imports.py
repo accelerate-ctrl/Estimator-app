@@ -32,9 +32,15 @@ from ..complexity import DEFAULT_TIER, tier_from_cell, tier_label
 from ..db import get_db
 from ..events import record_audit, record_event
 from ..identity import User, current_user
+from ..importing import MAX_ROWS
 from .estimates import _freeze_attribution, _next_line_no, _revision_for
 
 router = APIRouter(tags=["imports"])
+
+# the same bounds the governed importer keeps (scope_item_import.MAX_BYTES,
+# importing.MAX_ROWS): one request must not read an unbounded file into memory
+# and then issue three statements per row against a 512 MiB container
+MAX_BYTES = 5 * 1024 * 1024
 
 NEW_MARKER = re.compile(r"^new\s*[–-]\s*", re.IGNORECASE)
 
@@ -45,10 +51,33 @@ def _positive_quantity(value: float) -> float:
 
 
 def _parse_sdw(data: bytes):
-    wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-    sheet_name = next((n for n in wb.sheetnames if "scope" in n.lower()), wb.sheetnames[0])
-    ws = wb[sheet_name]
-    rows = [[("" if c is None else c) for c in row] for row in ws.iter_rows(values_only=True)]
+    # a file a person picked is a file a person can get wrong: a .csv renamed,
+    # a PDF, half a download. That is their file, not a fault of ours, so it is
+    # answered the way the governed importer answers it (422 UNREADABLE_FILE,
+    # scope_item_import.upload_import) rather than as a 500 with a traceback.
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except Exception as exc:  # noqa: BLE001 — openpyxl raises whatever the file made it raise
+        raise HTTPException(status_code=422, detail={
+            "code": "UNREADABLE_FILE",
+            "rule": f"The file could not be read as a spreadsheet ({type(exc).__name__})."}) from exc
+    try:
+        if not wb.sheetnames:
+            raise HTTPException(status_code=422, detail={
+                "code": "UNREADABLE_FILE", "rule": "The workbook has no sheets."})
+        sheet_name = next((n for n in wb.sheetnames if "scope" in n.lower()), wb.sheetnames[0])
+        ws = wb[sheet_name]
+        rows = []
+        for row in ws.iter_rows(values_only=True):
+            if len(rows) > MAX_ROWS:
+                raise HTTPException(status_code=422, detail={
+                    "code": "FILE_TOO_MANY_ROWS",
+                    "rule": f"The sheet has more than {MAX_ROWS} rows; split it."})
+            rows.append([("" if c is None else c) for c in row])
+    finally:
+        # a read-only workbook holds the zip open; abandoning one mid-iteration
+        # leaves the handle to the garbage collector, which complains later
+        wb.close()
 
     header_idx = next(
         (i for i, row in enumerate(rows[:20]) if any(str(c).strip().lower() == "platform" for c in row)),
@@ -116,6 +145,9 @@ async def create_import(revision_id: UUID, file: UploadFile,
                         db=Depends(get_db), user: User = Depends(current_user)):
     rev, _ = _revision_for(db, user, revision_id, write=True)
     data = await file.read()
+    if len(data) > MAX_BYTES:
+        raise HTTPException(status_code=413, detail={
+            "code": "FILE_TOO_LARGE", "rule": "The file is over 5 MB; split it."})
     sheet_name, parsed = _parse_sdw(data)
     uri = storage.save(data, "sdw-uploads", file.filename or "worksheet.xlsx")
 

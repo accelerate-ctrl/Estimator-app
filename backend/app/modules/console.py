@@ -17,6 +17,8 @@ console records, shows and links; the infrastructure applies.
 import hashlib
 import logging
 import os
+import re
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated
@@ -24,6 +26,8 @@ from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from psycopg.rows import tuple_row
 from pydantic import AfterValidator, BaseModel, Field
 
@@ -143,8 +147,12 @@ def health(request: Request, db=Depends(get_db), user: User = Depends(require_ro
 
     def storage_dir():
         probe = storage.save(b"probe", "health", "probe.txt")
-        data = storage.load(probe)
-        Path(probe.removeprefix("file://")).unlink(missing_ok=True)
+        try:
+            data = storage.load(probe)
+        finally:
+            # without the finally a failed read leaves one probe file behind
+            # per failed health check, in the directory the check is about
+            Path(probe.removeprefix("file://")).unlink(missing_ok=True)
         return {"dir": os.environ.get("ESTIMATOR_STORAGE_DIR", "build/storage"), "writable": data == b"probe"}
 
     def sources():
@@ -516,8 +524,17 @@ def set_access_request_status(request_id: int, body: AccessStatusBody,
 
 QUERY_TIMEOUT_MS = 15_000
 QUERY_ROW_CAP = 1_000
+QUERY_BYTE_CAP = 4_000_000
+QUERY_CELL_CHARS = 32_768
 QUERY_AUDIT_CHARS = 4_000
-_LEADS = ("select", "with")
+QUERY_MAX_CONCURRENT = 4
+QUERY_WAIT_SECONDS = 2.0
+_LEADS = re.compile(r"(?i)(select|with)\b")
+_DOLLAR_TAG = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)?\$")
+
+# a console query holds a connection of its own, so the number that may run at
+# once is the number of connections it may take; the pool is not among them
+_query_slots = threading.BoundedSemaphore(QUERY_MAX_CONCURRENT)
 
 
 class QueryBody(BaseModel):
@@ -525,48 +542,145 @@ class QueryBody(BaseModel):
     limit: int = Field(200, ge=1, le=QUERY_ROW_CAP)
 
 
-def _strip_sql_comments(sql: str) -> str:
-    """Comments removed before the first word is read, so `-- x\nDELETE ...`
-    cannot present itself as a SELECT. Only for the check: the statement sent
-    to PostgreSQL is what the person typed."""
-    out, i, n = [], 0, len(sql)
-    while i < n:
-        if sql.startswith("--", i):
-            i = sql.find("\n", i)
-            if i == -1:
-                break
-        elif sql.startswith("/*", i):
-            end = sql.find("*/", i + 2)
-            i = n if end == -1 else end + 2
-        else:
-            out.append(sql[i])
-            i += 1
-    return "".join(out)
-
-
 def _reject(rule: str) -> HTTPException:
     return HTTPException(status_code=400, detail={"code": "QUERY_REFUSED", "rule": rule})
 
 
+def _mask(sql: str) -> str:
+    """The statement with every comment, string, identifier and dollar-quoted
+    body blanked out, character for character.
+
+    The checks read this and never the raw text, so a `--` or a `;` a person
+    typed *inside* a literal is neither mistaken for a comment nor for a second
+    statement — and one inside a literal is no longer refused for being there.
+    Same length as the input, so an offset in the mask is an offset in the
+    statement. What PostgreSQL runs is still exactly what was typed."""
+    out: list[str] = []
+    i, n = 0, len(sql)
+    while i < n:
+        c = sql[i]
+        if sql.startswith("--", i):
+            end = sql.find("\n", i)
+            end = n if end == -1 else end
+            out.append(" " * (end - i))
+            i = end
+        elif sql.startswith("/*", i):
+            depth, j = 1, i + 2
+            while j < n and depth:                      # PostgreSQL nests these
+                if sql.startswith("/*", j):
+                    depth, j = depth + 1, j + 2
+                elif sql.startswith("*/", j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+            if depth:
+                raise _reject("The statement has a /* comment that is never closed.")
+            out.append(" " * (j - i))
+            i = j
+        elif c in "'\"":
+            backslashes = c == "'" and i > 0 and sql[i - 1] in "eE" and (
+                i == 1 or not (sql[i - 2].isalnum() or sql[i - 2] == "_"))
+            j = i + 1
+            while j < n:
+                if backslashes and sql[j] == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if sql[j] == c:
+                    if j + 1 < n and sql[j + 1] == c:   # '' and "" are one quote
+                        j += 2
+                        continue
+                    j += 1
+                    break
+                j += 1
+            else:
+                raise _reject(f"The statement has a {c} that is never closed.")
+            out.append(" " * (j - i))
+            i = j
+        elif c == "$" and (m := _DOLLAR_TAG.match(sql, i)):
+            close = sql.find(m.group(0), m.end())
+            if close == -1:
+                raise _reject(f"The statement has a {m.group(0)} quote that is never closed.")
+            j = close + len(m.group(0))
+            out.append(" " * (j - i))
+            i = j
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
 def _check_statement(raw: str) -> str:
-    sql = raw.strip().rstrip(";").strip()
-    if not sql:
+    """The statement this console will run, or a refusal saying why not."""
+    sql = raw.strip()
+    mask = _mask(sql)
+    body = mask.rstrip()
+    while body.endswith(";"):                            # a trailing ; is a habit
+        body = body[:-1].rstrip()
+    if not body.strip():
         raise _reject("The statement is empty.")
-    bare = _strip_sql_comments(sql).strip()
-    if not bare.lower().startswith(_LEADS):
+    if ";" in body:
+        raise _reject("One statement at a time. Remove the semicolon and everything after it.")
+    if not _LEADS.match(body.lstrip()):
         raise _reject("Only SELECT and WITH are run here. Writing to this database is a person's own "
                       "login at READ_WRITE, not this screen (RUNBOOK.md §6a).")
-    if ";" in bare:
-        raise _reject("One statement at a time. Remove the semicolon and everything after it.")
-    return sql
+    return sql[:len(body)].strip()
 
 
 def _cell(v):
     # a console must never fail to render a row: anything the JSON encoder
-    # cannot take (bytea, ranges, custom types) is shown as the database prints it
-    if v is None or isinstance(v, (str, bool, int, float, dict, list)):
+    # cannot take (bytea, ranges, custom types) is shown as the database prints
+    # it, and any one value is bounded so a single wide cell cannot be the
+    # whole answer
+    if v is None or isinstance(v, (bool, int, float)):
         return v
-    return str(v)
+    if not isinstance(v, (str, dict, list)):
+        v = str(v)
+    if isinstance(v, str) and len(v) > QUERY_CELL_CHARS:
+        return v[:QUERY_CELL_CHARS] + f"… [{len(v) - QUERY_CELL_CHARS} more characters]"
+    return v
+
+
+def _weigh(v) -> int:
+    if isinstance(v, str):
+        return len(v) + 2
+    if isinstance(v, (dict, list)):
+        return len(str(v))
+    return 8
+
+
+def _query_connection():
+    """A connection of this console's own, outside the request pool.
+
+    The pool has ten connections and every request already holds one; asking it
+    for a second while holding the first is how ten concurrent queries wait on
+    an eleventh that cannot come. This borrows nothing from the pool, so a
+    careless query starves the console and never the application."""
+    # bounded: an unreachable database must answer 503 rather than hold the
+    # request open until something else times out
+    conn = psycopg.connect(config.conninfo(), row_factory=tuple_row, connect_timeout=10)
+    role = config.db_role()
+    if role:
+        conn.execute(f"SET ROLE {role}")   # noqa: S608 — validated by config.db_role
+    conn.commit()                          # SET TRANSACTION needs an idle connection
+    return conn
+
+
+def _answer(db, user, sql, started, status, payload):
+    """Record the run and answer.
+
+    The audit row is written for a refusal and a failure as much as for a
+    result, and the answer is returned rather than raised so the request's own
+    transaction commits it — an HTTPException would roll the ledger back with
+    the request, which is exactly the class of event the ledger most needs
+    (an Administrator attempting a write)."""
+    elapsed_ms = int((datetime.now(timezone.utc) - started).total_seconds() * 1000)
+    outcome = "ok" if status == 200 else payload.get("detail", {}).get("code", "ERROR")
+    record_audit(db, user.user_id, "DATABASE_QUERY", "database", "query",
+                 {"statement": sql[:QUERY_AUDIT_CHARS], "outcome": outcome,
+                  "rows": payload.get("row_count"), "ms": elapsed_ms})
+    if status == 200:
+        payload = {**payload, "elapsed_ms": elapsed_ms}
+    return JSONResponse(status_code=status, content=jsonable_encoder(payload))
 
 
 @router.post("/admin/database/query")
@@ -578,33 +692,64 @@ def database_query(body: QueryBody, request: Request, db=Depends(get_db),
     owner always holds it. Deliberately not gated on `database_users` as well:
     that map is Terraform's, and needing an apply before you can count a table
     is the friction this screen exists to remove. Every run is audited with the
-    statement, so the ledger answers who asked what."""
-    sql = _check_statement(body.statement)
+    statement — the ones this screen refused and the ones the database refused
+    included — so the ledger answers who asked what."""
     started = datetime.now(timezone.utc)
+    raw = body.statement.strip()
     try:
-        with request.app.state.pool.connection() as q:
-            try:
-                q.execute("SET TRANSACTION READ ONLY")
-                q.execute(f"SET LOCAL statement_timeout = {QUERY_TIMEOUT_MS}")
-                with q.cursor(row_factory=tuple_row) as cur:
-                    cur.execute(sql)
-                    columns = [d.name for d in (cur.description or [])]
-                    fetched = cur.fetchmany(body.limit + 1) if cur.description else []
-            finally:
-                q.rollback()
-    except psycopg.Error as exc:
-        # the database's own words are the useful answer here, not a 500
-        raise HTTPException(status_code=400, detail={
-            "code": "QUERY_FAILED", "rule": str(exc).strip() or exc.__class__.__name__})
+        sql = _check_statement(raw)
+    except HTTPException as exc:
+        return _answer(db, user, raw, started, exc.status_code, {"detail": exc.detail})
 
-    truncated = len(fetched) > body.limit
-    rows = [[_cell(v) for v in r] for r in fetched[:body.limit]]
-    elapsed_ms = int((datetime.now(timezone.utc) - started).total_seconds() * 1000)
-    record_audit(db, user.user_id, "DATABASE_QUERY", "database", "query",
-                 {"statement": sql[:QUERY_AUDIT_CHARS], "rows": len(rows), "ms": elapsed_ms})
-    return {"columns": columns, "rows": rows, "row_count": len(rows), "truncated": truncated,
-            "elapsed_ms": elapsed_ms, "limit": body.limit,
-            "ran_as": config.db_role() or "the connection's own role"}
+    if not _query_slots.acquire(timeout=QUERY_WAIT_SECONDS):
+        return _answer(db, user, sql, started, 503, {"detail": {
+            "code": "QUERY_BUSY",
+            "rule": f"{QUERY_MAX_CONCURRENT} queries are already running on this console. Try again in a moment."}})
+    try:
+        try:
+            q = _query_connection()
+        except psycopg.Error as exc:
+            log.exception("database console could not open a connection")
+            return _answer(db, user, sql, started, 503, {"detail": {
+                "code": "QUERY_UNAVAILABLE", "rule": str(exc).strip() or exc.__class__.__name__}})
+        try:
+            q.execute("SET TRANSACTION READ ONLY")
+            q.execute(f"SET LOCAL statement_timeout = {QUERY_TIMEOUT_MS}")
+            with q.cursor(row_factory=tuple_row) as cur:
+                cur.execute(sql)
+                described = cur.description is not None      # [] is a real, empty, column list
+                columns = [d.name for d in (cur.description or [])]
+                rows, size, truncated = [], 0, False
+                while described and len(rows) < body.limit:
+                    batch = cur.fetchmany(min(100, body.limit - len(rows)))
+                    if not batch:
+                        break
+                    for r in batch:
+                        cells = [_cell(v) for v in r]
+                        size += sum(_weigh(v) for v in cells)
+                        rows.append(cells)
+                        if size > QUERY_BYTE_CAP:
+                            truncated = True
+                            break
+                    if truncated:
+                        break
+                if described and not truncated and len(rows) == body.limit and cur.fetchmany(1):
+                    truncated = True
+        except psycopg.Error as exc:
+            # the database's own words are the useful answer here, not a 500
+            return _answer(db, user, sql, started, 400, {"detail": {
+                "code": "QUERY_FAILED", "rule": str(exc).strip() or exc.__class__.__name__}})
+        finally:
+            try:
+                q.rollback()
+            finally:
+                q.close()
+    finally:
+        _query_slots.release()
+
+    return _answer(db, user, sql, started, 200, {
+        "columns": columns, "rows": rows, "row_count": len(rows), "truncated": truncated,
+        "limit": body.limit, "ran_as": config.db_role() or "the connection's own role"})
 
 
 @router.get("/admin/database/console")

@@ -1,4 +1,4 @@
-# The Admin Console (v1.19.0)
+# The Admin Console (v1.20.0)
 
 What an Administrator sees under `/admin`, what each screen does, and what it
 never does. The console is the `ADMIN` role's; every other account builds
@@ -111,10 +111,28 @@ It will not write, and four separate things see to that: the statement must
 begin `SELECT` or `WITH` and carry no second statement; it runs in a
 transaction opened READ ONLY, so a data-modifying CTE fails in the engine
 rather than in the parser; it runs on its own connection, rolled back either
-way; and `statement_timeout` bounds it at 15 seconds so one careless join
-cannot hold a pooled connection. Rows are capped and the screen says when it
-cut. Every statement is written to the audit ledger under the person's
-address.
+way; and `statement_timeout` bounds it at 15 seconds.
+
+**What v1.20.0 changed, and why (PLAN.md §22.2).** A QA audit found three of
+those four weaker than they read:
+
+- The "no second statement" check was not literal-aware, so a `--` inside a
+  quoted string swallowed the real semicolon and both statements reached the
+  engine. Only the READ ONLY transaction stopped the second one. It is a
+  proper scanner now — `'…'`, `E'…'`, `"…"`, `$tag$…$tag$`, `--`, nested
+  `/* … */` — which also stops refusing `SELECT 'a;b'` for a semicolon that is
+  part of the text.
+- "Its own connection" was a second connection **from the request pool**, taken
+  while the request held the first: ten at once waited on an eleventh that
+  could not come. It is now a connection outside the pool, four at a time, and
+  a fifth is told 503 `QUERY_BUSY` rather than starving the application.
+- The audit ledger recorded only the runs that worked. A refusal left no trace
+  at all — the one class of event the ledger most needs. Refusals and failures
+  are recorded now, each with its `outcome`.
+
+The answer is bounded by rows **and** by size — 4 MB, with a single very wide
+value truncated — and the screen says when it cut. Every statement is written
+to the audit ledger under the person's address.
 
 Writing is unchanged and deliberately elsewhere: a person's own Cloud SQL IAM
 login at READ_WRITE (Access → Database access, RUNBOOK §6a). The console

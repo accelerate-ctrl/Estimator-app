@@ -13,7 +13,7 @@ whole of what it can do.
 | Transport | Streamable HTTP (JSON-RPC 2.0) |
 | Authentication | OAuth 2.1 with PKCE, issued by the Estimator itself |
 | Who you are to it | The person who authorised it — signed in with the same Google account you use for the interface |
-| Tools | 49, listed below |
+| Tools | 51, listed below |
 
 ## Adding it in Claude
 
@@ -39,11 +39,16 @@ the application, carrying a session for your address. So:
 
 - your roles decide what succeeds. Without the Administrator role the review
   queues refuse Claude exactly as they refuse you in the browser, with the same
-  message.
+  message. The `decide_*` tools say **Administrator**, which is what
+  `identity.GOVERNED` is; they used to say "Reviewer role", and someone holding
+  `CAPABILITY_MAPPING_REVIEWER` and not ADMIN got a blanket 403 that read like
+  a bug.
 - everything it changes is written to `audit.audit_event` under **your** address.
   A bridge approved through Claude is indistinguishable in the ledger from one
   approved in Capability Mapping Review, because it went through the same
-  endpoint.
+  endpoint. `channel: connector` is a claim only the in-process dispatcher can
+  make: since v1.20.0 the header carries a token minted per process that never
+  leaves it, so a signed-in caller can no longer stamp their own rows with it.
 - every database rule still applies. An hours override without a reason is
   refused. A superseded revision cannot be edited. A Group bridge cannot be
   approved before the Platform bridge beneath it.
@@ -72,7 +77,10 @@ else has to move.
 **Finding things** — `search_scope_items`, `get_scope_item`,
 `scope_item_capabilities`, `scope_item_offerings`, `list_platforms`,
 `list_capabilities`, `list_sub_capabilities`, `scope_items_for_sub_capability`,
-`list_offerings`, `scope_items_for_offering`, `current_release`, `whoami`.
+`list_offerings`, `scope_items_for_offering`, `current_release`, `whoami`,
+`vocabulary`, `legal_binding_set`. The last two were added in v1.20.0 because
+`propose_scope_item`'s own description pointed at them and they were not in the
+catalogue, so a model had to guess a Role name and a legal set and be told 422.
 
 **Estimating** — `list_estimates`, `get_estimate`, `create_estimate`,
 `get_revision`, `create_revision`, `set_revision_settings`, `add_line`,
@@ -90,8 +98,17 @@ else has to move.
 `propose_scope_item`, `import_scope_items`, `list_candidates`,
 `review_candidate`, `publish_candidate`, `get_scope_item_admin`,
 `set_scope_item_mapping`, `set_scope_item_classification`,
-`set_scope_item_lifecycle`. All need the Administrator role. A proposed or
-imported row is a candidate that **waits for a person**; `publish_candidate` is
+`set_scope_item_lifecycle`. All need the Administrator role.
+
+`set_scope_item_mapping` and `set_scope_item_classification` **propose**; they
+do not decide. Until v1.20.0 they wrote their rows straight to APPROVED, which
+was the one place in the system where linkage was declared rather than reviewed
+— and the server's own instructions tell the model the opposite. The product
+owner settled it on 2026-09-22: the rows land PROPOSED and Capability Mapping
+Review confirms them, so until a person says so the item goes on resolving to
+its Group's approved bridge. Clearing a binding or a classification still takes
+effect at once, because it returns the item to a baseline a reviewer already
+saw. A proposed or imported row is a candidate that **waits for a person**; `publish_candidate` is
 the one act that changes the master, and it is the same database function the
 console calls. Every audit row written through the connector carries
 `channel: connector`, so the Audit screen can be filtered to what came through

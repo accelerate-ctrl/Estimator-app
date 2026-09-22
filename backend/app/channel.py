@@ -6,10 +6,17 @@ The connector's dispatcher marks its in-process requests with a header; the
 middleware in main.py reads it into a request-scoped variable; record_audit
 writes it into every row's detail. A job that writes audit rows sets it
 directly. No DDL: the value lives in the existing jsonb column.
+
+THE HEADER IS ONLY BELIEVED IN PROCESS. It used to be read from any inbound
+request, so any signed-in caller could stamp `channel = connector` on their own
+audit rows — which is the one claim this field exists to make. The dispatcher
+now sends a token minted per process at start-up and never sent anywhere else;
+a request that does not carry it is the browser whatever its header says.
 """
 from contextvars import ContextVar
 
 HEADER = "x-estimator-channel"
+TOKEN_HEADER = "x-estimator-channel-token"
 CHANNELS = ("browser", "connector", "job")
 
 _channel: ContextVar[str] = ContextVar("estimator_channel", default="browser")

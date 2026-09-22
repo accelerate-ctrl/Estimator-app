@@ -63,7 +63,7 @@ function QueryRunner() {
           <p className="small muted">
             {result.row_count} row{result.row_count === 1 ? "" : "s"} in {result.elapsed_ms} ms, as{" "}
             <code>{result.ran_as}</code>.
-            {result.truncated && <strong> Cut at the row limit — there are more.</strong>}
+            {result.truncated && <strong> Cut short — the row limit or the size limit was reached, and there is more.</strong>}
           </p>
           {result.columns.length === 0 ? (
             <p className="small muted">The statement returned no columns.</p>

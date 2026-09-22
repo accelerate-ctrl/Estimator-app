@@ -76,17 +76,28 @@ def test_a_screen_action_is_audited_as_the_browser(client, conn, writer):
 
 
 def test_a_forged_channel_header_from_outside_is_still_a_browser_request(client, conn, writer):
-    # the header the connector's in-process dispatcher sets is not a claim a
-    # caller may make: an unknown value falls back to the browser
-    r = client.post("/api/estimates", headers={**TESTER, "X-Estimator-Channel": "job"},
-                    json={"estimate_name": "Forged channel"})
-    assert r.status_code == 201
-    row = conn.execute(
-        "SELECT detail FROM audit.audit_event WHERE action = 'CREATE_ESTIMATE' AND entity_id = %s",
-        (r.json()["estimate_id"],)).fetchone()
-    assert row["detail"]["channel"] == "job"  # 'job' is a real channel; it is the in-VPC jobs' word
-    r = client.post("/api/estimates", headers={**TESTER, "X-Estimator-Channel": "martian"},
-                    json={"estimate_name": "Unknown channel"})
+    """The test's name was always this; the assertion underneath it was not.
+
+    The header was read from any inbound request, so any signed-in caller could
+    stamp their own rows `channel = connector` — and "this decision came through
+    Claude" is the one claim the field exists to make. It is now believed only
+    with this process's own token, which the in-process dispatcher holds and
+    nothing else ever sees."""
+    for claimed in ("connector", "job", "martian"):
+        r = client.post("/api/estimates", headers={**TESTER, "X-Estimator-Channel": claimed},
+                        json={"estimate_name": f"Forged {claimed}"})
+        assert r.status_code == 201
+        row = conn.execute(
+            "SELECT detail FROM audit.audit_event WHERE action = 'CREATE_ESTIMATE' AND entity_id = %s",
+            (r.json()["estimate_id"],)).fetchone()
+        assert row["detail"]["channel"] == "browser", claimed
+
+
+def test_a_guessed_token_does_not_buy_the_channel_either(client, conn, writer):
+    r = client.post("/api/estimates",
+                    headers={**TESTER, "X-Estimator-Channel": "connector",
+                             "X-Estimator-Channel-Token": "not-the-token"},
+                    json={"estimate_name": "Guessed token"})
     row = conn.execute(
         "SELECT detail FROM audit.audit_event WHERE action = 'CREATE_ESTIMATE' AND entity_id = %s",
         (r.json()["estimate_id"],)).fetchone()

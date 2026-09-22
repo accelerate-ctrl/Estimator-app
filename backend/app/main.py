@@ -8,6 +8,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import logging
+import secrets
+
 import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -65,9 +67,20 @@ def create_app() -> FastAPI:
     # with a header its in-process requests carry (app/channel.py); everything
     # else is the browser. Read here, once, into a request-scoped variable that
     # record_audit writes into every row.
+    #
+    # The header is believed only when it arrives with this process's own token,
+    # minted here and travelling no further than the in-process ASGI dispatch.
+    # Without that, any signed-in caller could stamp their own rows
+    # `channel = connector` — and "this decision came through Claude" is the one
+    # thing this field is for.
+    app.state.channel_token = secrets.token_urlsafe(32)
+
     @app.middleware("http")
     async def channel_middleware(request: Request, call_next):
-        token = channel.set_channel(request.headers.get(channel.HEADER, "browser"))
+        claimed = request.headers.get(channel.HEADER, "browser")
+        if request.headers.get(channel.TOKEN_HEADER) != request.app.state.channel_token:
+            claimed = "browser"
+        token = channel.set_channel(claimed)
         try:
             return await call_next(request)
         finally:

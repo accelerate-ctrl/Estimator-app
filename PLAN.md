@@ -1764,3 +1764,164 @@ refuses it, `ingress_mode = "run_url"` is a one-line fallback that costs
 nothing but the address people type, and `load_balancer` restores exactly
 what is there today.
 
+
+---
+
+## 22. The QA and connector audit, answered (2026-09-22, v1.20.0)
+
+Three agents were run over the application as it stood at v1.19.0: a QA audit,
+a connector accuracy audit, and market research. The three gates were green
+throughout — 345 backend tests, no OpenAPI drift, a clean typecheck and build —
+so everything below is a defect the suite did not reach. This section records
+what was found, what was decided, and what was done.
+
+Two of the most serious findings were in code written five days earlier, in the
+query console of v1.18.0. They are listed first because they are the ones whose
+absence from the ledger would have been hardest to notice later.
+
+### 22.1 The product owner's decision
+
+> "Scope item mapping should not be written straight to approved until confirmed."
+> — product owner, 2026-09-22
+
+`PUT /admin/scope-items/{si_id}/mapping` and `.../classification` wrote their
+rows at `APPROVED`, with `reviewed_by` set to whoever made the request. They
+were the only place in the application where linkage was declared rather than
+reviewed, and the connector's own server instructions say the opposite:
+*"Linkage is reviewed, not computed… anything proposed is a candidate awaiting
+a person."*
+
+**What changed.** Both routes now write `PROPOSED` — which is the column's own
+default in `schema.sql`, not a new state — and the existing Capability Mapping
+Review queue confirms them. `decide_item_link` and
+`decide_capability_classification` already existed for exactly these two
+tables; nothing new was built, and no DDL was touched.
+
+**What this means in practice.** Until a reviewer confirms it, the item goes on
+resolving to its Group's approved bridge. `v_scope_item_feature` counts only
+`APPROVED` narrowing rows and the derived views read only `APPROVED`
+classifications, so a proposal reaches no capability filter, no offering filter
+and no estimate line. The screen says so in a note beside the picker, and the
+proposal appears in `v_pending_review` like every other row awaiting a person.
+
+**Clearing still takes effect at once.** An empty `sub_cap_ids`, or a null
+classification, deletes the item's own rows and returns it to its Group's
+approved bridge — a baseline a reviewer has already seen. That direction
+widens nothing and needs no second opinion.
+
+**A re-proposal never inherits a previous approval.** The classification upsert
+used to keep `mapping_status = 'APPROVED'` on conflict, so changing a
+classification silently kept the approval a reviewer gave the *previous* one.
+It now returns the row to the queue and clears `reviewed_by`.
+
+### 22.2 The query console (defects in v1.18.0)
+
+- **The ledger omitted every refusal.** `record_audit` sat after the statement
+  check and after the `except psycopg.Error`, and an `HTTPException` rolled the
+  request's transaction back with it — so an Administrator probing
+  `DELETE FROM gsim.scope_item` fifty times left no trace at all, while the
+  endpoint's own docstring promised "every run is audited". Refusals and
+  failures are now returned as responses rather than raised, so the audit row
+  the same transaction wrote is committed with them. Every row carries an
+  `outcome`.
+- **The one-statement guard was bypassable.** The comment stripper was not
+  literal-aware: a `--` inside a quoted string swallowed the rest of the line,
+  taking the real semicolon with it, and psycopg's simple query protocol ran
+  both statements. Only the read-only transaction stood between that and a
+  write — and the file's own comment says one layer is not enough. It is now a
+  proper scanner that understands `'…'`, `E'…'`, `"…"`, `$tag$…$tag$`, `--` and
+  nested `/* … */`, and masks them to equal length so offsets still line up.
+  The same change fixes the opposite error: `SELECT 'a;b'` was refused for
+  containing a semicolon that is part of the text.
+- **Results were capped by rows and not by size.** 1000 rows × 20 kB is 20 MB
+  in a 512 MiB container, materialised three times on the way out. There is now
+  a 4 MB budget alongside the row cap and a 32k limit per cell, and `truncated`
+  covers both.
+- **It took a second pooled connection while holding the first.** Ten
+  concurrent queries waited on an eleventh that could not come, and
+  `PoolTimeout` surfaced as a 400. The statement now runs on a connection of
+  the console's own, outside the pool, bounded to four at once; a fifth is told
+  503 `QUERY_BUSY` rather than starving the application.
+- **A zero-column result reported no rows** (`cur.description` is `[]`, which is
+  falsy but not `None`), and **the storage health probe leaked a file** on every
+  failed check.
+
+### 22.3 The imports
+
+- **Any unreadable upload returned 500.** `_parse_sdw` called
+  `openpyxl.load_workbook` with no guard, on flow F08 — a core estimator path —
+  while its sibling thirty lines away answered 422 `UNREADABLE_FILE` for the
+  same file. A renamed .csv, a PDF or half a download is the person's file, not
+  a fault, and is now answered as one. A workbook with no sheets is too.
+- **The worksheet upload had no bounds.** The governed importer has enforced
+  5 MB and 2000 rows since it was written; the estimator's own path read the
+  whole upload into memory and then issued statements per row. It now keeps the
+  same two bounds.
+- **`only_rows: []` committed every row.** `if body.only_rows` read an explicit
+  empty list as "no filter" — the exact opposite of what someone who deselected
+  every row asked for. It is `is not None` now.
+- **Re-discarding a discarded import silently overwrote the reason** it was
+  discarded for. It is a 409, the way `remap_import` already answered.
+
+### 22.4 The connector
+
+- Six `decide_*` tools said **"Needs the Reviewer role"**. The routes are gated
+  on `identity.GOVERNED`, which is `("ADMIN",)`. `CAPABILITY_MAPPING_REVIEWER`
+  and `OFFERING_MAPPING_REVIEWER` are real seeded roles, so someone holding
+  exactly one of them got a blanket 403 that read like a bug in the system.
+- `propose_scope_item` pointed the model at a legal-set endpoint and at "one of
+  the six roles" — **neither of which the catalogue exposed**. `vocabulary` and
+  `legal_binding_set` are now tools; both are `current_user`-only reads.
+- `data_quality_view` declared a free string where the route has a closed list
+  of ten, so a guessed name 404s with no 422 for the catalogue walk to catch.
+  The enum is now generated from `DQ_VIEWS` itself.
+- `create_estimate` and `add_line` **hid the idempotency keys** their routes
+  were built for, so a dispatcher timeout duplicates an estimate or a line.
+- The three mapping-link list tools **hid pagination**, truncating silently at
+  500 on exactly the lists a person decides approvals from.
+- `create_revision` was annotated `destructiveHint: false` although it
+  permanently supersedes the previous revision.
+- **`x-estimator-channel` was trusted from any request.** The connector's own
+  rows were genuine, but any signed-in caller could stamp `channel = connector`
+  on theirs — which is the one claim the field exists to make. The header is
+  now believed only with a token minted per process that never leaves it.
+- `update_line` silently preferred `clear_override` over `adjusted_hours`. Both
+  together is now 422 `OVERRIDE_AMBIGUOUS`: neither reading is safe to guess.
+- An explicit `null` never reached the body, because `Tool.split` dropped every
+  `None`. The outcome was right by accident (the route's own default). It now
+  keeps a `None` whose property schema declares one.
+
+### 22.5 What was added to the tests
+
+Every finding above has an acceptance test that fails on the old code. Beyond
+those:
+
+- **`backend/tests/test_mcp_contract.py`** — 208 assertions diffing all 51
+  tools against the application's own OpenAPI document, with no database and no
+  requests. FastAPI drops an unknown body field or query parameter rather than
+  refusing it, so the next bug of the `lifecycle_status` shape would be a silent
+  no-op that the catalogue walk — which asserts *reach* — cannot see. This
+  would have caught the original bug without a database.
+- **The catalogue walk now asserts effect, not just reach.** It reads each write
+  back: the five settings, the quantity and tier, the override *with its
+  reason*, the cleared override, the retired lifecycle. It sends every
+  previously-unsent optional property — thirteen of them — so a rename of any
+  one fails CI.
+- **AC-036** — the query console had zero end-to-end coverage despite carrying
+  test hooks. It now runs a question, a refused write, a literal semicolon, the
+  hidden-comment bypass, the row limit, and checks the refusals reached the
+  ledger.
+- **The export link** — a tampered token, an expired token, a token signed for
+  another export, the 410 when the file has expired, and `CALCULATION_STALE`
+  against `NO_CALCULATION_RUN`.
+
+### 22.6 Left as follow-ups
+
+- `GET /api/estimates` has no pagination at all, at either the route or the
+  tool. It is bounded in practice by how many estimates exist.
+- The connector has no client-credentials grant, so no machine-to-machine
+  integration is possible without a person's refresh token. Adding one is about
+  a day of code and a governance conversation about what "the actor" means for
+  an audit row nobody signed.
+- There is no external identifier on any entity, so nothing joins an estimate to
+  a CRM record. That is DDL, and DDL needs approval here.

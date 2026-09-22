@@ -196,6 +196,133 @@ def test_every_question_is_recorded_against_the_person_who_asked(client, conn):
     ).fetchone()
     assert row["actor"] == "console@zennify.com"
     assert row["detail"]["statement"] == "SELECT 42 AS answer" and row["detail"]["rows"] == 1
+    assert row["detail"]["outcome"] == "ok"
+
+
+def test_a_refused_statement_is_recorded_too(client, conn):
+    """The one class of event the ledger most needs: an Administrator trying to
+    write. It used to leave no trace at all — `record_audit` sat after the
+    refusal, and an HTTPException rolled the request's transaction back with it."""
+    headers = _admin(conn)
+    r = _q(client, headers, "DELETE FROM gsim.scope_item")
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "QUERY_REFUSED"
+    row = conn.execute(
+        """SELECT actor, detail FROM audit.audit_event
+            WHERE action = 'DATABASE_QUERY' ORDER BY event_id DESC LIMIT 1""").fetchone()
+    assert row["actor"] == "console@zennify.com"
+    assert row["detail"]["statement"] == "DELETE FROM gsim.scope_item"
+    assert row["detail"]["outcome"] == "QUERY_REFUSED"
+
+
+def test_a_statement_the_database_refuses_is_recorded_too(client, conn):
+    headers = _admin(conn)
+    r = _q(client, headers,
+           "WITH gone AS (DELETE FROM auth.app_user WHERE user_id = 'nobody' RETURNING 1) SELECT count(*) FROM gone")
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "QUERY_FAILED"
+    row = conn.execute(
+        """SELECT detail FROM audit.audit_event
+            WHERE action = 'DATABASE_QUERY' ORDER BY event_id DESC LIMIT 1""").fetchone()
+    assert row["detail"]["outcome"] == "QUERY_FAILED"
+    assert "DELETE FROM auth.app_user" in row["detail"]["statement"]
+
+
+def test_a_comment_marker_inside_a_string_cannot_hide_a_second_statement(client, conn):
+    """The comment stripper was not literal-aware: a `--` inside a quoted string
+    swallowed the rest of the line, taking the real semicolon with it, and both
+    statements reached the engine. Only the read-only transaction stood between
+    that and a write, and the file's own comment says one layer is not enough."""
+    headers = _admin(conn)
+    for statement in ("SELECT '-- ' AS a FROM gsim.scope_item LIMIT 1; DELETE FROM auth.app_user",
+                      "SELECT $x$ -- $x$ AS a; DROP TABLE gsim.scope_item",
+                      'SELECT "-- weird" FROM (SELECT 1 AS "-- weird") t; DELETE FROM auth.app_user'):
+        r = _q(client, headers, statement)
+        assert r.status_code == 400, statement
+        assert r.json()["detail"]["code"] == "QUERY_REFUSED", statement
+
+
+def test_a_semicolon_inside_a_literal_is_not_a_second_statement(client, conn):
+    """The same tokenizer, in the other direction: these were refused for
+    containing a semicolon that is part of the text, not part of the SQL."""
+    headers = _admin(conn)
+    assert _q(client, headers, "SELECT 'a;b' AS t").json()["rows"] == [["a;b"]]
+    assert _q(client, headers, "SELECT $x$ hello ; world $x$ AS t").json()["rows"] == [[" hello ; world "]]
+    assert _q(client, headers, "SELECT 1 AS n /* a ; b */").json()["rows"] == [[1]]
+
+
+def test_an_unclosed_literal_is_refused_here_rather_than_puzzled_over_there(client, conn):
+    headers = _admin(conn)
+    r = _q(client, headers, "SELECT 'unterminated")
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "QUERY_REFUSED"
+    assert "never closed" in r.json()["detail"]["rule"]
+
+
+def test_a_wide_result_is_bounded_by_size_as_well_as_by_rows(client, conn):
+    """1000 rows is a row cap, not a size cap: 1000 × 20 kB is 20 MB in a
+    512 MiB container, materialised three times on the way out."""
+    headers = _admin(conn)
+    body = _q(client, headers, "SELECT repeat('x', 20000) AS big FROM generate_series(1, 1000)",
+              limit=1000).json()
+    assert body["truncated"] is True
+    assert sum(len(r[0]) for r in body["rows"]) <= 5_000_000
+    # and one enormous cell is cut with a marker rather than returned whole
+    one = _q(client, headers, "SELECT repeat('y', 200000) AS big").json()
+    assert one["rows"][0][0].endswith("more characters]")
+
+
+def test_a_result_with_no_columns_still_reports_its_row(client, conn):
+    """`cur.description` is [] — falsy, not None — for a statement that returns
+    rows and no columns, and the row count was short-circuited to zero."""
+    headers = _admin(conn)
+    body = _q(client, headers, "SELECT").json()
+    assert body["columns"] == [] and body["row_count"] == 1
+
+
+def test_the_console_answers_503_rather_than_starving_the_application(client, conn, monkeypatch):
+    """The query used to take a second pooled connection while the request held
+    the first, so ten at once waited on an eleventh that could not come. It now
+    runs outside the pool, on a bounded number of connections of its own, and
+    says so when they are all busy."""
+    from app.modules import console
+    headers = _admin(conn)
+    held = [console._query_slots.acquire(timeout=1) for _ in range(console.QUERY_MAX_CONCURRENT)]
+    monkeypatch.setattr(console, "QUERY_WAIT_SECONDS", 0.05)
+    try:
+        r = _q(client, headers, "SELECT 1")
+        assert r.status_code == 503
+        assert r.json()["detail"]["code"] == "QUERY_BUSY"
+    finally:
+        for ok in held:
+            if ok:
+                console._query_slots.release()
+    # and the pool is untouched: the ordinary application still answers
+    assert client.get("/api/admin/overview", headers=headers).status_code == 200
+    # the refusal is in the ledger like any other run
+    row = conn.execute(
+        """SELECT detail FROM audit.audit_event
+            WHERE action = 'DATABASE_QUERY' ORDER BY event_id DESC LIMIT 1""").fetchone()
+    assert row["detail"]["outcome"] == "QUERY_BUSY"
+
+
+def test_the_health_probe_leaves_no_file_behind_when_the_read_fails(client, conn, monkeypatch):
+    """Without the finally, one probe file accumulated per failed health check —
+    in the directory the check is about."""
+    from pathlib import Path
+    from app import storage
+    from app.modules import console
+    headers = _admin(conn)
+    seen = {}
+    real = storage.save
+
+    def remember(data, folder, name):
+        uri = real(data, folder, name)
+        seen["path"] = Path(uri.removeprefix("file://"))
+        return uri
+
+    monkeypatch.setattr(console.storage, "save", remember)
+    monkeypatch.setattr(console.storage, "load", lambda uri: (_ for _ in ()).throw(OSError("disk gone")))
+    health = client.get("/api/admin/health", headers=headers).json()
+    assert any(c["check"] == "storage" and c["ok"] is False for c in health["checks"])
+    assert not seen["path"].exists()
 
 
 def test_the_connector_page_lists_the_tools_and_counts_its_use(client, conn):

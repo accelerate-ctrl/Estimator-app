@@ -368,7 +368,24 @@ def test_mapping_read_offers_the_group_bridge_as_the_set_it_may_be_bound_to(clie
     assert body["mapping"]["basis"] == "GROUP_INHERITED"
 
 
-def test_mapping_an_item_narrows_it_to_what_was_chosen(client, conn, steward, approved):
+def _approve_item_links(client, conn, si_id, steward):
+    """Do what Capability Mapping Review does: confirm the proposed rows."""
+    keys = [r["l4_key"] for r in conn.execute(
+        "SELECT l4_key FROM mapping.scope_item_feature_link WHERE si_id = %s AND mapping_status = 'PROPOSED'",
+        (si_id,)).fetchall()]
+    for key in keys:
+        r = client.post(f"/api/mapping/item-links/{si_id}/{key}/decision", headers=steward,
+                        json={"decision": "APPROVE"})
+        assert r.status_code == 200, r.text
+    return keys
+
+
+def test_mapping_an_item_proposes_the_narrowing_and_changes_nothing_yet(client, conn, steward, approved):
+    """The product owner's rule: a binding is never written straight to APPROVED.
+
+    Until a reviewer confirms it, the item goes on resolving to its Group's
+    approved bridge — the reviewed baseline — so nothing an Administrator types
+    on this screen reaches the capability or offering filters unconfirmed."""
     item = _bridged_item(conn)
     legal = client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["legal_set"]
     chosen = [legal[0]["sub_cap_id"]]
@@ -377,20 +394,42 @@ def test_mapping_an_item_narrows_it_to_what_was_chosen(client, conn, steward, ap
                    json={"sub_cap_ids": chosen, "reason": "this item only does identity resolution"})
     assert r.status_code == 200
     body = r.json()
-    assert body["l4_rows_written"] >= 1
-    assert body["mapping"]["sub_cap_ids"] == chosen
-    assert body["mapping"]["basis"] == "ITEM_SUBSET"
+    assert body["l4_rows_proposed"] >= 1
+    assert body["mapping_status"] == "PROPOSED"
 
-    # the rows are the item's own, approved, and carry the reason
+    # the rows are the item's own, awaiting review, and carry the reason
     rows = conn.execute(
-        "SELECT mapping_status::text AS s, rationale, reviewed_by FROM mapping.scope_item_feature_link WHERE si_id = %s",
-        (item["si_id"],),
+        "SELECT mapping_status::text AS s, rationale, reviewed_by, reviewed_at, proposed_by "
+        "FROM mapping.scope_item_feature_link WHERE si_id = %s", (item["si_id"],),
     ).fetchall()
-    assert rows and all(x["s"] == "APPROVED" for x in rows)
+    assert rows and all(x["s"] == "PROPOSED" for x in rows)
     assert all(x["rationale"] == "this item only does identity resolution" for x in rows)
-    assert all(x["reviewed_by"] == "steward@zennify.com" for x in rows)
+    assert all(x["proposed_by"] == "steward@zennify.com" for x in rows)
+    assert all(x["reviewed_by"] is None and x["reviewed_at"] is None for x in rows)
 
-    # and the trace the whole application reads agrees
+    # nothing has narrowed yet: the item still resolves to its whole Group
+    assert body["mapping"]["basis"] == "GROUP_INHERITED"
+    assert len(body["mapping"]["sub_cap_ids"]) == item["subs"]
+    trace = client.get(f"/api/scope-items/{item['si_id']}/capabilities", headers=TESTER).json()
+    assert len({c["sub_cap_id"] for c in trace["capabilities"]}) == item["subs"]
+
+    # and it appears in the queue a reviewer works from
+    queue = client.get(f"/api/mapping/item-links?si_id={item['si_id']}&status=PROPOSED", headers=steward).json()
+    assert queue["total"] == len(rows)
+
+
+def test_a_confirmed_narrowing_is_what_the_application_then_reads(client, conn, steward, approved):
+    item = _bridged_item(conn)
+    legal = client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["legal_set"]
+    chosen = [legal[0]["sub_cap_id"]]
+    client.put(f"{MAINT}/{item['si_id']}/mapping", headers=steward,
+               json={"sub_cap_ids": chosen, "reason": "this item only does identity resolution"})
+
+    _approve_item_links(client, conn, item["si_id"], steward)
+
+    after = client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["mapping"]
+    assert after["sub_cap_ids"] == chosen
+    assert after["basis"] == "ITEM_SUBSET"
     trace = client.get(f"/api/scope-items/{item['si_id']}/capabilities", headers=TESTER).json()
     assert sorted({c["sub_cap_id"] for c in trace["capabilities"]}) == sorted(chosen)
 
@@ -401,8 +440,14 @@ def test_mapping_replaces_rather_than_accumulates(client, conn, steward, approve
     first = [legal[0]["sub_cap_id"]]
     second = [legal[1]["sub_cap_id"]]
     client.put(f"{MAINT}/{item['si_id']}/mapping", headers=steward, json={"sub_cap_ids": first, "reason": "a"})
-    r = client.put(f"{MAINT}/{item['si_id']}/mapping", headers=steward, json={"sub_cap_ids": second, "reason": "b"})
-    assert r.json()["mapping"]["sub_cap_ids"] == second
+    client.put(f"{MAINT}/{item['si_id']}/mapping", headers=steward, json={"sub_cap_ids": second, "reason": "b"})
+    # the second proposal is the whole statement: the first one is gone, not added to
+    proposed = [r["l4_key"] for r in conn.execute(
+        "SELECT l4_key FROM mapping.scope_item_feature_link WHERE si_id = %s", (item["si_id"],)).fetchall()]
+    _approve_item_links(client, conn, item["si_id"], steward)
+    after = client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["mapping"]
+    assert after["sub_cap_ids"] == second
+    assert len(proposed) == len(set(proposed))
 
 
 def test_an_empty_mapping_returns_the_item_to_its_group_defaults(client, conn, steward, approved):
@@ -464,10 +509,18 @@ def test_mapping_is_audited_with_what_it_was_and_what_it_became(client, conn, st
     client.put(f"{MAINT}/{item['si_id']}/mapping", headers=steward,
                json={"sub_cap_ids": chosen, "reason": "narrowed after review"})
     row = conn.execute(
-        "SELECT detail FROM audit.audit_event WHERE action = 'SET_SCOPE_ITEM_MAPPING' AND entity_id = %s",
+        "SELECT detail FROM audit.audit_event WHERE action = 'PROPOSE_SCOPE_ITEM_MAPPING' AND entity_id = %s",
         (item["si_id"],),
     ).fetchone()
-    assert row["detail"]["after_sub_cap_ids"] == chosen
+    # what was asked for, and what the item still resolves to while it waits
+    assert row["detail"]["proposed_sub_cap_ids"] == chosen
+    assert row["detail"]["after_sub_cap_ids"] == row["detail"]["before_sub_cap_ids"]
+    assert row["detail"]["reason"] == "narrowed after review"
+
+    _approve_item_links(client, conn, item["si_id"], steward)
+    decided = conn.execute(
+        "SELECT count(*) AS n FROM audit.audit_event WHERE action = 'ITEM_LINK_APPROVE'").fetchone()["n"]
+    assert decided >= 1
     assert len(row["detail"]["before_sub_cap_ids"]) == item["subs"]
     assert row["detail"]["reason"] == "narrowed after review"
 
@@ -513,8 +566,10 @@ def test_widening_brings_a_sub_capability_into_the_group_and_says_who_else_it_re
     # it is now in the legal set, and the item can be bound to it
     legal = client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["legal_set"]
     assert any(c["sub_cap_id"] == candidate["sub_cap_id"] for c in legal)
-    bound = client.put(f"{MAINT}/{item['si_id']}/mapping", headers=steward,
-                       json={"sub_cap_ids": [candidate["sub_cap_id"]], "reason": "it is what this item does"})
+    client.put(f"{MAINT}/{item['si_id']}/mapping", headers=steward,
+               json={"sub_cap_ids": [candidate["sub_cap_id"]], "reason": "it is what this item does"})
+    _approve_item_links(client, conn, item["si_id"], steward)
+    bound = client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward)
     assert bound.json()["mapping"]["sub_cap_ids"] == [candidate["sub_cap_id"]]
 
 
@@ -543,7 +598,7 @@ def test_a_group_cannot_claim_a_capability_its_platform_does_not_carry(client, c
 
 # ---------------- classification ----------------
 
-def test_a_service_activity_reaches_no_capability_and_no_offering(client, conn, steward, approved):
+def test_a_classification_is_proposed_and_changes_nothing_until_it_is_confirmed(client, conn, steward, approved):
     item = _bridged_item(conn)
     before = client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["mapping"]
     assert before["sub_cap_ids"]
@@ -551,8 +606,47 @@ def test_a_service_activity_reaches_no_capability_and_no_offering(client, conn, 
     r = client.put(f"{MAINT}/{item['si_id']}/classification", headers=steward,
                    json={"classification": "SERVICE_ACTIVITY", "reason": "sold as delivery work"})
     assert r.status_code == 200
-    assert r.json()["mapping"]["sub_cap_ids"] == []
-    assert r.json()["mapping"]["offerings"] == []
+    assert r.json()["mapping_status"] == "PROPOSED"
+    row = conn.execute(
+        "SELECT mapping_status::text AS s, reviewed_by, reviewed_at FROM mapping.scope_item_classification "
+        "WHERE si_id = %s AND domain = 'CAPABILITY'", (item["si_id"],)).fetchone()
+    assert row["s"] == "PROPOSED" and row["reviewed_by"] is None and row["reviewed_at"] is None
+    # the item goes on resolving exactly as it did
+    assert r.json()["mapping"]["sub_cap_ids"] == before["sub_cap_ids"]
+
+
+def test_a_confirmed_service_activity_reaches_no_capability_and_no_offering(client, conn, steward, approved):
+    item = _bridged_item(conn)
+    assert client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["mapping"]["sub_cap_ids"]
+    client.put(f"{MAINT}/{item['si_id']}/classification", headers=steward,
+               json={"classification": "SERVICE_ACTIVITY", "reason": "sold as delivery work"})
+    r = client.post(f"/api/mapping/capability-classifications/{item['si_id']}/decision", headers=steward,
+                    json={"decision": "APPROVE"})
+    assert r.status_code == 200, r.text
+
+    after = client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["mapping"]
+    assert after["sub_cap_ids"] == []
+    assert after["offerings"] == []
+
+
+def test_re_proposing_a_classification_never_inherits_the_previous_approval(client, conn, steward, approved):
+    """A reviewer approved *that* classification, not the next one."""
+    item = _bridged_item(conn)
+    client.put(f"{MAINT}/{item['si_id']}/classification", headers=steward,
+               json={"classification": "SERVICE_ACTIVITY", "reason": "sold as delivery work"})
+    r = client.post(f"/api/mapping/capability-classifications/{item['si_id']}/decision", headers=steward,
+                    json={"decision": "APPROVE"})
+    assert r.status_code == 200, r.text
+
+    r = client.put(f"{MAINT}/{item['si_id']}/classification", headers=steward,
+                   json={"classification": "SERVICE_ACTIVITY", "reason": "restated"})
+    assert r.json()["mapping_status"] == "PROPOSED"
+    row = conn.execute(
+        "SELECT mapping_status::text AS s, reviewed_by FROM mapping.scope_item_classification "
+        "WHERE si_id = %s AND domain = 'CAPABILITY'", (item["si_id"],)).fetchone()
+    assert row["s"] == "PROPOSED" and row["reviewed_by"] is None
+    # and the item resolves again, because the approved classification is gone
+    assert client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["mapping"]["sub_cap_ids"]
 
 
 def test_no_capability_link_is_refused_on_an_item_that_still_resolves(client, conn, steward, approved):
@@ -633,6 +727,9 @@ def test_moving_from_service_activity_to_no_capability_link_is_refused(client, c
     item = _bridged_item(conn)
     client.put(f"{MAINT}/{item['si_id']}/classification", headers=steward,
                json={"classification": "SERVICE_ACTIVITY", "reason": "sold as delivery work"})
+    r = client.post(f"/api/mapping/capability-classifications/{item['si_id']}/decision", headers=steward,
+                    json={"decision": "APPROVE"})
+    assert r.status_code == 200, r.text
     assert client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["mapping"]["sub_cap_ids"] == []
 
     r = client.put(f"{MAINT}/{item['si_id']}/classification", headers=steward,

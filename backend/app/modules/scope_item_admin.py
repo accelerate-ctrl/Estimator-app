@@ -295,11 +295,19 @@ def _effective_mapping(db, si_id: str, rel: int) -> dict:
         (si_id, rel),
     ).fetchone()["n"]
     approved_narrowing = sum(1 for n in narrowing if n["mapping_status"] == "APPROVED")
+    # what a person has asked for and a reviewer has not yet decided: it is not
+    # what the item resolves to, and the screen has to be able to say so rather
+    # than show a binding that is only a proposal
+    awaiting = ("PROPOSED", "IN_REVIEW")
+    pending_sub_cap_ids = sorted({n["sub_cap_id"] for n in narrowing if n["mapping_status"] in awaiting})
+    pending_classification = classification if (classification or {}).get("mapping_status") in awaiting else None
     return {
         "capabilities": capabilities,
         "offerings": offerings,
         "narrowing": narrowing,
-        "classification": classification,
+        "pending_sub_cap_ids": pending_sub_cap_ids,
+        "pending_classification": pending_classification,
+        "classification": classification if classified else None,
         "basis": "ITEM_SUBSET" if any(c["item_narrowed"] for c in capabilities) else "GROUP_INHERITED",
         "narrowing_covers_whole_group": approved_narrowing > 0 and approved_narrowing == group_rows,
         "sub_cap_ids": sub_cap_ids,
@@ -578,11 +586,19 @@ def read_mapping(si_id: str, db=Depends(get_db), user: User = Depends(require_ro
 @router.put("/admin/scope-items/{si_id}/mapping")
 def set_mapping(si_id: str, body: MappingBody,
                 db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
-    """Bind this item to these sub-capabilities, and to nothing else.
+    """Propose that this item bind to these sub-capabilities, and to nothing else.
 
     An empty list clears the item's own rows so it inherits its Group again.
     Anything outside the Group's bridge is refused by name — widening the Group
-    is a separate decision because it reaches the Group's other items too."""
+    is a separate decision because it reaches the Group's other items too.
+
+    The rows land PROPOSED, never APPROVED (product owner, PLAN.md §22.1).
+    Linkage is reviewed, not declared: this screen states what the binding
+    should be and Capability Mapping Review confirms it, which is the same
+    queue every other linkage row goes through and the status the table itself
+    defaults to. Until it is confirmed the item keeps resolving to its Group's
+    approved bridge — the reviewed baseline — so nothing an Administrator types
+    here reaches the capability or offering filters unconfirmed."""
     rel = current_release_id(db)
     item = _item(db, si_id)
     before = _effective_mapping(db, si_id, rel)
@@ -610,24 +626,35 @@ def set_mapping(si_id: str, body: MappingBody,
                 "unapproved": unapproved})
         to_insert = [r["l4_key"] for r in rows if r["mapping_status"] == "APPROVED"]
 
-    # replace, never merge: the rows are the whole statement of what this item is
+    # replace, never merge: the rows are the whole statement of what this item
+    # is. Clearing them is the one direction that needs no review — the item
+    # falls back to its Group's approved bridge, which a reviewer already saw.
     db.execute("DELETE FROM mapping.scope_item_feature_link WHERE si_id = %s AND release_id = %s", (si_id, rel))
     for l4_key in to_insert:
         db.execute(
             """
             INSERT INTO mapping.scope_item_feature_link
-              (si_id, release_id, l4_key, mapping_status, origin, rationale, proposed_by, reviewed_by, reviewed_at)
-            VALUES (%s, %s, %s, 'APPROVED', 'USER', %s, %s, %s, now())
+              (si_id, release_id, l4_key, mapping_status, origin, rationale, proposed_by)
+            VALUES (%s, %s, %s, 'PROPOSED', 'USER', %s, %s)
             """,
-            (si_id, rel, l4_key, body.reason, user.user_id, user.user_id),
+            (si_id, rel, l4_key, body.reason, user.user_id),
         )
     after = _effective_mapping(db, si_id, rel)
-    record_audit(db, user.user_id, "SET_SCOPE_ITEM_MAPPING", "mapping.scope_item_feature_link", si_id,
+    # three lists, because they are three different things now: what the item
+    # resolved to, what was asked for, and what it resolves to while the ask
+    # waits for review (the same as before, unless the ask was to clear)
+    record_audit(db, user.user_id, "PROPOSE_SCOPE_ITEM_MAPPING", "mapping.scope_item_feature_link", si_id,
                  {"release_id": rel, "reason": body.reason,
-                  "before_sub_cap_ids": before["sub_cap_ids"], "after_sub_cap_ids": after["sub_cap_ids"],
-                  "l4_rows_written": len(to_insert)})
-    return {"release_id": rel, "si_id": si_id, "l4_rows_written": len(to_insert),
-            "reset_to_group_defaults": not requested, "mapping": after}
+                  "before_sub_cap_ids": before["sub_cap_ids"],
+                  "proposed_sub_cap_ids": requested,
+                  "after_sub_cap_ids": after["sub_cap_ids"],
+                  "l4_rows_proposed": len(to_insert)})
+    return {"release_id": rel, "si_id": si_id, "l4_rows_proposed": len(to_insert),
+            "mapping_status": "PROPOSED" if to_insert else None,
+            "reset_to_group_defaults": not requested, "mapping": after,
+            "next": ("The item keeps its Group's approved bridge until a reviewer confirms these rows "
+                     "under Capability Mapping Review." if to_insert else
+                     "The item inherits its Group's approved bridge again.")}
 
 
 @router.post("/admin/scope-items/{si_id}/mapping/group-bridge", status_code=201)
@@ -708,13 +735,20 @@ def widen_group_bridge(si_id: str, body: WidenBody,
 @router.put("/admin/scope-items/{si_id}/classification")
 def set_classification(si_id: str, body: ClassificationBody,
                        db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
-    """Say what this item is when it is not a capability binding.
+    """Propose what this item is when it is not a capability binding.
 
     SERVICE_ACTIVITY is sold as delivery work: the derived views drop it, so it
     reaches no capability and no offering however its Group is bridged.
     NO_CAPABILITY_LINK is the record that an item genuinely maps to nothing —
     which is a statement about an item that resolves to nothing, so it is refused
-    on an item that still resolves to something. Passing null clears it."""
+    on an item that still resolves to something. Passing null clears it.
+
+    Like the binding itself, the row lands PROPOSED (product owner, PLAN.md
+    §22.1) and Capability Mapping Review confirms it; the derived views read
+    only APPROVED classifications, so nothing takes effect before a person says
+    so. Re-proposing returns a row to the queue rather than inheriting the
+    approval the previous classification was given — the reviewer decided that
+    classification, not this one."""
     rel = current_release_id(db)
     _item(db, si_id)
     target = (body.classification or "").strip().upper() or None
@@ -742,16 +776,18 @@ def set_classification(si_id: str, body: ClassificationBody,
     row = db.execute(
         """
         INSERT INTO mapping.scope_item_classification
-          (si_id, domain, classification, rationale, mapping_status, origin, proposed_by, reviewed_by, reviewed_at)
-        VALUES (%s, 'CAPABILITY', %s, %s, 'APPROVED', 'USER', %s, %s, now())
+          (si_id, domain, classification, rationale, mapping_status, origin, proposed_by, proposed_at)
+        VALUES (%s, 'CAPABILITY', %s, %s, 'PROPOSED', 'USER', %s, now())
         ON CONFLICT (si_id, domain) DO UPDATE
            SET classification = EXCLUDED.classification, rationale = EXCLUDED.rationale,
-               mapping_status = 'APPROVED', origin = 'USER',
-               reviewed_by = EXCLUDED.reviewed_by, reviewed_at = now()
+               mapping_status = 'PROPOSED', origin = 'USER',
+               proposed_by = EXCLUDED.proposed_by, proposed_at = now(),
+               reviewed_by = NULL, reviewed_at = NULL
         RETURNING si_id, domain::text AS domain, classification, rationale, mapping_status::text AS mapping_status
         """,
-        (si_id, target, body.reason, user.user_id, user.user_id),
+        (si_id, target, body.reason, user.user_id),
     ).fetchone()
-    record_audit(db, user.user_id, "SET_CAPABILITY_CLASSIFICATION", "mapping.scope_item_classification",
+    record_audit(db, user.user_id, "PROPOSE_CAPABILITY_CLASSIFICATION", "mapping.scope_item_classification",
                  f"{si_id}/CAPABILITY", {"classification": target, "reason": body.reason})
-    return {**row, "mapping": _effective_mapping(db, si_id, rel)}
+    return {**row, "mapping": _effective_mapping(db, si_id, rel),
+            "next": "Capability Mapping Review confirms this classification; until then the item resolves as it did."}

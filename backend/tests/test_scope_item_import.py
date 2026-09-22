@@ -217,12 +217,36 @@ def test_only_chosen_rows_commit_and_the_rest_are_skipped(client, conn):
     assert out["candidates_created"] == 2 and [s["row_no"] for s in out["skipped"]] == [5]
 
 
+def test_choosing_no_rows_commits_none_of_them(client, conn):
+    """`if body.only_rows` read an explicit [] as "no filter" and committed the
+    lot — the opposite of what someone who deselected every row asked for."""
+    headers = _admin(conn)
+    rows = [["Data Cloud", "Identity Resolution", f"Unchosen {n}", "d", "", "", "Consultant", 1, 2, 3, "", "", "", "", ""] for n in range(3)]
+    staged = _upload(client, headers, _workbook(MESSY, rows)).json()
+    out = client.post(f"/api/admin/scope-items/imports/{staged['import_id']}/commit", headers=headers,
+                      json={"only_rows": []}).json()
+    assert out["candidates_created"] == 0
+    assert [s["row_no"] for s in out["skipped"]] == [4, 5, 6]
+    assert conn.execute(
+        "SELECT count(*) AS n FROM govern.scope_item_candidate WHERE template_name LIKE 'Unchosen %'"
+    ).fetchone()["n"] == 0
+
+
 def test_discard_keeps_the_record_and_needs_a_reason(client, conn):
     headers = _admin(conn)
     staged = _upload(client, headers, _workbook(MESSY, [["Data Cloud", "Identity Resolution", "Discarded", "d", "", "", "Consultant", 1, 2, 3, "", "", "", "", ""]])).json()
     assert client.post(f"/api/admin/scope-items/imports/{staged['import_id']}/discard", headers=headers, json={"reason": " "}).status_code == 422
     r = client.post(f"/api/admin/scope-items/imports/{staged['import_id']}/discard", headers=headers, json={"reason": "wrong file"})
     assert r.status_code == 200 and r.json()["status"] == "DISCARDED"
+    # discarding it a second time would overwrite the reason it was discarded
+    # for, the way remap already refuses on both closed states
+    again = client.post(f"/api/admin/scope-items/imports/{staged['import_id']}/discard", headers=headers,
+                        json={"reason": "a different reason"})
+    assert again.status_code == 409
+    assert again.json()["detail"]["code"] == "IMPORT_ALREADY_DISCARDED"
+    assert conn.execute(
+        "SELECT summary->>'discard_reason' AS r FROM govern.scope_item_import WHERE import_id = %s",
+        (staged["import_id"],)).fetchone()["r"] == "wrong file"
     assert client.get(f"/api/admin/scope-items/imports/{staged['import_id']}", headers=headers).json()["status"] == "DISCARDED"
     assert client.post(f"/api/admin/scope-items/imports/{staged['import_id']}/commit", headers=headers, json={}).status_code == 409
 

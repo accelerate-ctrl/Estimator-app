@@ -3454,6 +3454,151 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## Answering the QA and connector audit (2026-09-22, v1.20.0)
+
+Three agents were run over v1.19.0. The three gates were green the whole time —
+345 backend tests, no OpenAPI drift, a clean typecheck and build — so
+everything here is a defect the suite did not reach. Seventeen findings, one
+product-owner decision, and one uncomfortable pattern: **the two most serious
+findings were in code written five days earlier**, in the query console of
+v1.18.0, and both were places where the code's own comment promised something
+it did not do.
+
+### The product owner's decision
+
+> "Scope item mapping should not be written straight to approved until confirmed."
+
+`PUT /admin/scope-items/{si_id}/mapping` and `.../classification` wrote their
+rows at `APPROVED` with `reviewed_by` set to the caller. They were the only
+place in the application where linkage was *declared* rather than reviewed, and
+the connector's own server instructions say the opposite to every model that
+connects: *"Linkage is reviewed, not computed."*
+
+Both now write `PROPOSED` — the column's own default in `schema.sql`, not a new
+state — and the Capability Mapping Review queue confirms them.
+`decide_item_link` and `decide_capability_classification` already existed for
+exactly these two tables, so nothing was built and no DDL was touched. Until a
+reviewer confirms it the item goes on resolving to its Group's approved bridge:
+`v_scope_item_feature` counts only APPROVED narrowing and the derived views read
+only APPROVED classifications, so a proposal reaches no filter, no offering and
+no estimate line. Clearing still takes effect at once, because it returns the
+item to a baseline a reviewer already saw.
+
+One thing the audit caught on the way: the classification upsert kept
+`mapping_status = 'APPROVED'` on conflict, so changing a classification silently
+inherited the approval a reviewer gave the **previous** one. It now returns to
+the queue and clears `reviewed_by`.
+
+### The two HIGH findings, both mine
+
+**The ledger recorded only the runs that worked.** `record_audit` sat after the
+statement check and after `except psycopg.Error`, and the `HTTPException` rolled
+the request's transaction back with it. So the one class of event the ledger
+most needs — an Administrator attempting a write — was the only class never
+recorded, under a docstring that says "Every run is audited with the statement".
+Refusals and failures are now *returned* rather than raised, so the audit row
+written in the same transaction is committed with the response, and every row
+carries an `outcome`.
+
+**The one-statement guard was bypassable.**
+
+```
+SELECT '-- ' AS a FROM gsim.scope_item LIMIT 1; DELETE FROM auth.app_user
+```
+
+The comment stripper was not literal-aware. The `--` inside the string made it
+discard the rest of the line, taking the real semicolon with it, so the
+semicolon check saw one clean statement and psycopg's simple query protocol ran
+both. Nothing was written — the read-only transaction held — but the file's own
+comment says *"one would not be enough"*, and one was all that was left.
+
+It is now a scanner that understands `'…'`, `E'…'` with backslash escapes,
+`"…"`, `$tag$…$tag$`, `--` and nested `/* … */`, masking each to equal length so
+offsets still line up with the text sent to PostgreSQL. The same change fixes
+the opposite error: `SELECT 'a;b'` and `SELECT $x$ a ; b $x$` were refused for
+containing a semicolon that is part of the text.
+
+### The rest of the console
+
+| | |
+|---|---|
+| 1000 rows × 20 kB = 20 MB in a 512 MiB container | a 4 MB budget beside the row cap, 32k per cell |
+| a second pooled connection while holding the first | its own connection outside the pool, four at once, 503 `QUERY_BUSY` beyond that |
+| `cur.description` is `[]` — falsy, not `None` | a zero-column result reports its row |
+| the storage probe file leaked on a failed check | a `finally` |
+
+### The imports
+
+- **Any unreadable upload was a 500.** `openpyxl.load_workbook` with no guard,
+  on flow F08 — an estimator's own path — while its sibling thirty lines away
+  answered 422 `UNREADABLE_FILE` for the same file. A renamed .csv or half a
+  download is the person's file, not a fault.
+- **No size or row bound** on the worksheet upload, where the governed importer
+  has had 5 MB and 2000 rows since it was written.
+- **`only_rows: []` committed every row.** `if body.only_rows` read an explicit
+  empty list as "no filter" — the exact opposite of what someone who deselected
+  every row asked for.
+- **Re-discarding overwrote the reason** the import was discarded for.
+
+### The connector
+
+Six `decide_*` tools said *"Needs the Reviewer role"*; the routes are gated on
+`identity.GOVERNED`, which is `("ADMIN",)`. `CAPABILITY_MAPPING_REVIEWER` is a
+real seeded role, so someone holding exactly it got a blanket 403 that read like
+a bug. `propose_scope_item` pointed at a legal-set endpoint and "one of the six
+roles" that the catalogue did not expose — `vocabulary` and `legal_binding_set`
+are tools now, 51 in total. `data_quality_view` took a free string where the
+route has a closed list of ten. `create_estimate` and `add_line` hid the
+idempotency keys their routes were built for. The three mapping-link lists hid
+pagination and truncated at 500 on exactly the lists approvals are decided from.
+`create_revision` claimed it was not destructive while permanently superseding.
+`update_line` silently preferred `clear_override` over `adjusted_hours`; both
+together is 422 now.
+
+And `x-estimator-channel` was read from any inbound request, so any signed-in
+caller could stamp `channel = connector` on their own audit rows — the one claim
+the field exists to make. It is believed only with a token minted per process
+that never leaves it. The test that should have caught this was called
+`test_a_forged_channel_header_from_outside_is_still_a_browser_request` and
+asserted the opposite of its own name.
+
+### What the tests do now that they did not
+
+- `backend/tests/test_mcp_contract.py` — 208 assertions diffing all 51 tools
+  against the application's own OpenAPI document, with no database and no
+  requests. FastAPI drops an unknown body field rather than refusing it, so the
+  next bug of the `lifecycle_status` shape is a silent no-op the catalogue walk
+  cannot see: it asserts reach. **This would have caught the original bug
+  without a database.**
+- The catalogue walk asserts **effect**: it reads each write back — the five
+  settings, the quantity and tier, the override *with its reason*, the cleared
+  override, the retired lifecycle — and sends the thirteen optional properties
+  it had never sent, so a rename of any one fails CI.
+- **AC-036**: the query console had zero end-to-end coverage despite carrying
+  four test hooks. It now runs a question, a refused write, a literal semicolon,
+  the hidden-comment bypass, the row limit, and checks the refusals reached the
+  ledger.
+- The export link: tampered token, expired token, a token signed for another
+  export, the 410 when the file has expired, `CALCULATION_STALE` against
+  `NO_CALCULATION_RUN`.
+
+### Gate result
+
+| Gate | Result |
+|---|---|
+| `make db-gate` on a fresh database | PASSED |
+| Backend suite | PASSED |
+| `make openapi-check` | matches (105 paths) |
+| `tsc --noEmit`, `vite build` | clean |
+| `handoff/database/schema.sql`, `db/migrations/*`, source workbooks | untouched |
+
+Deliberately left, and named in PLAN.md §22.6: `GET /api/estimates` still has no
+pagination; there is no client-credentials grant, so no machine-to-machine
+integration without a person's refresh token; and there is no external
+identifier on any entity, which is DDL and needs approval.
+
+---
+
 ## The Admin Console goes dark (2026-09-22, v1.19.0)
 
 The console had a dark top bar and a dark navigation rail with a light panel
