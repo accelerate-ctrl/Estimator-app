@@ -124,7 +124,26 @@ test("fixture: approve every seeded bridge and classification through the review
   // APPROVED is not approvable and must not be waved through.
   const items = (await (await request.get("/api/mapping/item-links?status=PROPOSED&limit=1000")).json()).links;
   const unreviewable = items.filter((l: any) => !l.approvable);
-  expect(unreviewable, `narrowing rows outside an approved Group bridge: ${unreviewable.length}`).toEqual([]);
+  // A bare count is not a diagnosis. When this fails it has to say WHICH bridge
+  // is unapproved and whether the Platform bridge beneath it was approved
+  // either, because the two loops above are the only things that could have
+  // left it: the count alone sent an investigation down three blind alleys.
+  if (unreviewable.length > 0) {
+    const stuckGroups = psql(
+      `SELECT coalesce(string_agg(platform_name || ' / ' || group_name || ' / ' || l4_key || ' = ' || mapping_status::text, ' | '), 'none')
+         FROM (SELECT * FROM mapping.group_l4_link WHERE mapping_status <> 'APPROVED' ORDER BY 1,2,3 LIMIT 8) x`);
+    const stuckPlatforms = psql(
+      `SELECT coalesce(string_agg(platform_name || ' / ' || l3_id || ' = ' || mapping_status::text, ' | '), 'none')
+         FROM (SELECT * FROM mapping.platform_l3_link WHERE mapping_status <> 'APPROVED' ORDER BY 1,2 LIMIT 8) x`);
+    const named = unreviewable.slice(0, 5)
+      .map((l: any) => `${l.si_id}/${l.l4_key} (group bridge ${l.group_bridge_status})`).join(", ");
+    expect(unreviewable, [
+      `narrowing rows outside an approved Group bridge: ${unreviewable.length}`,
+      `rows: ${named}`,
+      `group bridges still not APPROVED: ${stuckGroups}`,
+      `platform bridges still not APPROVED: ${stuckPlatforms}`,
+    ].join("\n")).toEqual([]);
+  }
   for (const link of items) {
     await decide(`/api/mapping/item-links/${encodeURIComponent(link.si_id)}/${encodeURIComponent(link.l4_key)}/decision`);
   }
