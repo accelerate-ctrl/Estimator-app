@@ -3454,6 +3454,183 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## A failure can be answered (2026-09-22, v1.21.0)
+
+The product owner approved PLAN.md §23. An Administrator now answers a failed
+job run, with a reason, and it leaves the Overview without leaving the record.
+
+**Why not the cheap fix.** Ageing a failure out of the attention list after N
+days needed no schema change and would have shipped in an hour.
+`govern.job_run` exists so a dead job is "flagged rather than a silence nobody
+notices" — its own table comment — and a failure that goes quiet because time
+passed is that silence arriving on a timer. So the run keeps its status and its
+error, stays in the Jobs screen marked with who answered it and when and why,
+and the act is in the audit ledger. Nothing is deleted and nothing is hidden.
+The rule is the one the application already applies to an hours override: an
+override without a reason is rejected, so a silenced failure without a reason
+is rejected too, in the Pydantic model and again by a CHECK constraint.
+
+**No reaper.** An abandoned `RUNNING` row is closed by the `POST` that answers
+it, not by a sweep. Until someone answers it the register goes on saying
+truthfully that the run never finished; inventing a `finished_at` the system
+never observed would be worse than the stale row. `acknowledged_at IS NULL OR
+status = 'FAILED'` holds that shape in the database rather than in the code.
+
+**A gap in my own v1.20.2 fix, found while reading the screen.**
+`execute_cloud_job` sends no overrides on purpose, so the button and the
+schedule cannot drift apart, and the job template carries no `--allow-nonprod`.
+The Jobs screen always sends `allow_nonprod: true`. So my v1.20.2 guard — which
+tested `not body.allow_nonprod` — never fired from the console, and a deployed
+non-production environment still dispatched a snapshot job that could only
+refuse and leave a failure nothing could clear. That is the exact path that
+produced the reported symptom. Outside Production the cloud path is now refused
+outright, whatever the body says, and a test pins it.
+
+**Three test defects of my own, all the same shape.** `_job_health` reads
+`DISTINCT ON (job_name)` the LATEST run, and I twice wrote tests that inserted
+an older row and then asserted on it: once against another test in the same
+file, once against AC-033's import at the end of the suite. Both passed alone
+and failed in company. The lesson is in the comments now: in a suite that
+shares a database, a fixture row has to be the newest or it is not the row the
+screen reports.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database (migration 0012 applied) | PASSED |
+| Backend suite | 585 passed |
+| Acceptance suite (AC-001..038, 41 tests) | 41 passed |
+| `make openapi-check` | 106 paths, matches |
+| Frontend typecheck and build | clean |
+| `handoff/database/schema.sql` | untouched |
+| Grants, `roles.sql` | unchanged — 0011 already grants table-level UPDATE, so no `apply_grants.sh` |
+
+---
+## A guard rail is not a failure (2026-09-22, v1.20.2)
+
+The product owner reported that failures on the Admin Console's Overview are
+permanent. I had read the code and proposed a fix. Then I was asked to *test*
+it, and testing changed the answer.
+
+**The two I had read were both real, and both reproduced.** A failed
+`scope-item-import` stays in the attention list for ever — aged 400 days in the
+database it is still there, and there is no route in the whole API to clear it
+(`acknowledge`/`dismiss`/`clear`: none). An abandoned `RUNNING` row is never
+closed by anything — aged 400 days it still reads `status=RUNNING`,
+`finished_at=NULL`. For contrast, a *scheduled* job does self-clear: nightly
+failed, nightly succeeded, and the Overview was clean. So the permanence is
+specific to the on-demand job, exactly as reported.
+
+**Testing found a third that reading had not, one click from the Jobs screen.**
+`dataset-snapshot` is Production-only, and its guard was raised *inside*
+`register.recorded()`. That context manager catches every exception —
+`HTTPException` included — closes the run `FAILED` and re-raises. So clicking
+*Run* outside Production returned the correct refusal and left a
+`dataset-snapshot failed` that nothing could ever clear, because the job cannot
+succeed outside Production. A refusal was being recorded as a failure.
+
+The fix is placement, not logic: the guard now sits above the run register on
+both the in-process and the Cloud Run paths, so a refusal is settled before a
+run is opened. Hoisting it above the cloud dispatch matters —
+`ESTIMATOR_SNAPSHOT_JOB` is set in the deployed service, so Development takes
+that path and the local fix alone would not have reached it.
+
+**What the sweep covered, and what it found.** Every admin `GET` in the
+specification, 57 routes, exercised as an Administrator: no 5xx, no transport
+error. All eighteen console screens walked in a browser: every one rendered its
+own heading, no console error, no uncaught exception, no response at or above
+400. The job machinery run for real end to end.
+
+**Three acceptance-suite failures that were mine, not the product's.** A
+reseed left an orphaned `uvicorn` on port 8123 holding a pool to the dropped
+database, and Playwright's `reuseExistingServer` reused that corpse — so every
+page fell back to the landing screen and the first test failed on a missing
+release badge. `ss -lptn` had not shown the process, which is why I killed the
+wrong thing twice. Worth writing down: when the suite fails at test one with a
+signed-out page, suspect the server before the code.
+
+| Check | Result |
+|---|---|
+| Both reported defects reproduced against the running application | confirmed |
+| Third defect found and fixed | refusal no longer opens a run |
+| `test_a_refused_job_leaves_no_failure_behind` on the unfixed code | fails (`assert 3 == 2`) |
+| Every admin GET route, 57 of them | 0 × 5xx |
+| All 18 console screens in a browser | 0 errors, 0 responses >= 400 |
+| Backend suite | 578 passed |
+| Acceptance suite, clean seed | 40 passed |
+| `make db-gate` on a fresh database | PASSED |
+| `make openapi-check` | 105 paths, matches |
+| `schema.sql`, migrations, seed logic, source workbooks | untouched |
+
+---
+## Measuring the dark theme instead of looking at it (2026-09-22, v1.20.1)
+
+The v1.19.0 entry below ends by saying the dark theme was "verified at 1440px in
+both themes". It was looked at. Looking is not verification, and a report that
+words could not be read in the console's dark mode was correct.
+
+I wrote a contrast audit instead of opening another screenshot: walk every
+element that carries its own text, composite its colour and its opacity over the
+first opaque background behind it, and hold the pair to WCAG AA. Run across
+eighteen console screens it found **11 failing pairs in dark and 32 in light** —
+the light theme, which nobody had complained about, was the worse of the two.
+
+**Three defects, none of them visible to `tsc`, `vite build` or a glance.**
+
+- **A rule that outranked every button it had not heard of.** The dark theme's
+  fallback for unclassed buttons was written as
+  `button:not(.primary):not(.secondary):not(.linklike)`. That selector does not
+  mean "a button with no class"; it means "a button that is not one of these
+  three", and at six classes of specificity it beat `.pill.role.fixed` (three).
+  A role pill arrived with `--deep-teal` behind `--on-accent` and was repainted
+  `--paper` behind `--ink`, in the dark theme only. It is now
+  `button:not([class])`, which is what the comment above it always claimed.
+- **Dimming stacked on dimming, in one theme only.**
+  `.console[data-theme="dark"] .console-main button:disabled` added
+  `opacity: 0.5` on top of an already-muted ink: 1.82:1 for a disabled
+  *← Back*. Light had no such rule. The disabled ink is now a token,
+  `--disabled-ink`, deliberately below AA — an inactive control has to read as
+  inactive, and WCAG 1.4.3 exempts it — but held to a 3:1 floor in both themes,
+  so "inactive" no longer means "invisible".
+- **A border value used as text.** `--faint` is documented as "disabled, dashed
+  borders". Eleven rules used it for prose: the breadcrumb separator, the tile
+  subtitles, the console footer. 2.02:1 in light, 3.37:1 in dark. Text that
+  recedes now uses `--faint-ink`; `--faint` keeps the borders it was drawn for.
+
+**The same mistake three times, which is the pattern worth recording.** Each was
+one value doing two jobs — a fallback standing in for a class test, a border
+colour standing in for an ink, an accent standing in for both the light and the
+dark accent. `--side-bg` and `--on-accent` in v1.19.0 were the same mistake. The
+palette now separates them: `--faint-ink`, `--disabled-ink`, `--warn-ink` (the
+amber as *text*; `--deep-gold` stays the amber *fill* behind `.badge.stale`,
+which must stay amber) and `--side-accent` (the rail is dark in both themes, so
+its accent cannot be the theme's accent — `--bright-teal` on it was 4.13:1 in
+light). `--muted` moved from `#567a7c` to `#4e7173`, which was 4.46:1 on the
+application ground and is now 5.07:1.
+
+**Result: every enabled text pair in the console clears AA in both themes.** The
+five that remain are disabled controls, at 3.22:1 to 4.13:1 against their 3:1
+floor.
+
+**The audit is now AC-037.** A screenshot cannot fail a build. The test runs the
+same measurement over twelve screens in both themes and prints the ratio, the
+selector, the two colours and the offending words for anything below the line —
+confirmed by reverting one token and watching it name every consequence. That is
+the correction to the v1.19.0 entry: the check that catches this is arithmetic,
+not attention.
+
+| Check | Result |
+|---|---|
+| Contrast audit, 18 screens, dark | 0 enabled pairs below AA |
+| Contrast audit, 18 screens, light | 0 enabled pairs below AA |
+| Acceptance suite (AC-001..037, 40 tests) on a fresh seed | 40 passed |
+| AC-037 proven to fail: one token reverted | named all 21 consequences |
+| Backend suite | 577 passed |
+| `make db-gate` on a fresh database | PASSED |
+| `make openapi-check` (the spec carries VERSION) | 105 paths, matches |
+| Frontend typecheck and build | clean |
+| `schema.sql`, migrations, seed logic, source workbooks | untouched |
+
+---
 ## Answering the QA and connector audit (2026-09-22, v1.20.0)
 
 Three agents were run over v1.19.0. The three gates were green the whole time —

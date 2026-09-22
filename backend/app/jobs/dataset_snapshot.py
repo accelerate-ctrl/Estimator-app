@@ -69,11 +69,19 @@ def main() -> int:
 
     from . import _register as register
 
+    allow_nonprod = "--allow-nonprod" in sys.argv
+    # Settled before a run is opened, for the reason in console.run_job: a
+    # refusal recorded as a FAILED run is a failure the console can never clear,
+    # because this job can only ever succeed in Production.
+    if config.env() != "production" and not allow_nonprod:
+        print(f"refusing: only Production forms the dataset (TRD-INT-014); this is {config.env()}", file=sys.stderr)
+        return 2
+
     with psycopg.connect(config.conninfo(), row_factory=dict_row) as conn:
         conn.execute("SET ROLE estimator_sync")
         conn.commit()
         with register.recorded(conn, "dataset-snapshot", "job:dataset-snapshot") as run:
-            result = run_dataset_snapshot(conn, "job:dataset-snapshot", allow_nonprod="--allow-nonprod" in sys.argv)
+            result = run_dataset_snapshot(conn, "job:dataset-snapshot", allow_nonprod=allow_nonprod)
             run["summary"] = result
     print(json.dumps(result, default=str, indent=1))
     return 0

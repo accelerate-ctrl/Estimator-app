@@ -102,3 +102,20 @@ jobs:
           name: validation-output
           path: build/validation_output.txt
           if-no-files-found: ignore
+
+      # Playwright writes test-results/<test>/error-context.md for every failure:
+      # the page as it stood when the assertion gave up, which says whether the
+      # screen was showing an error, was signed out, or simply had not got there
+      # yet. The run discarded it, so four consecutive acceptance failures here
+      # had to be diagnosed from a one-line "element(s) not found" and a guess.
+      # Keeping it costs nothing on a green run and ends that.
+      - name: Upload the acceptance suite's failure artefacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-failure
+          path: |
+            e2e/test-results/**
+            e2e/playwright-report/**
+          if-no-files-found: ignore
+          retention-days: 7

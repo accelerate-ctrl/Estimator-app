@@ -851,21 +851,42 @@ test("AC-023: an Administrator makes someone else an Administrator, before they 
 
   // an account is registered before it has ever signed in, so its roles are
   // ready the moment it arrives
+  // WAIT FOR THE WRITE, THEN FOR THE RE-READ. Every control on this screen
+  // fires a write and then refetches the list, and the screen shows the result
+  // only once the SECOND round trip lands. Asserting straight on the rendered
+  // row gave CI a five-second budget for two network calls and no way to tell a
+  // refused write from a slow one: it timed out twice, at two different steps,
+  // saying only "element(s) not found". Waiting on the responses removes the
+  // race rather than lengthening the guess, and a rejected write now fails here
+  // with its status instead of somewhere later with a missing element.
+  const settled = async (method: string, match: string, act: () => Promise<void>) => {
+    const write = page.waitForResponse((r) => r.request().method() === method && r.url().includes(match));
+    const reread = page.waitForResponse((r) => r.request().method() === "GET" && r.url().includes("/api/admin/users"));
+    await act();
+    const w = await write;
+    expect(w.ok(), `${method} ${match} was refused with ${w.status()}`).toBeTruthy();
+    await reread;
+  };
+
   await page.getByTestId("admin-new-user").fill("second.admin@zennify.com");
-  await page.getByTestId("admin-add-user").click();
+  await settled("POST", "/api/admin/users", () => page.getByTestId("admin-add-user").click());
+  await expect(page.getByTestId("error-notice")).toHaveCount(0);
+
   const row = page.getByTestId("user-second.admin@zennify.com");
   await expect(row).toBeVisible();
   await expect(row).toContainText("builds estimates, no Admin Console");   // no role yet
 
   // ADMIN comes from the database's own role vocabulary, not a list in the interface
-  await page.getByTestId("grant-second.admin@zennify.com").selectOption("ADMIN");
+  await settled("POST", "/roles", () => page.getByTestId("grant-second.admin@zennify.com").selectOption("ADMIN").then(() => {}));
+  await expect(page.getByTestId("error-notice")).toHaveCount(0);
   await expect(page.getByTestId("revoke-second.admin@zennify.com-ADMIN")).toBeVisible();
 
   // and it can be taken back. Two Administrators exist at this point, so this
   // revoke is allowed; the guard that refuses to remove the *last* active
   // Administrator is a database-level rule, covered by the contract test
   // test_the_last_administrator_cannot_be_removed rather than from here.
-  await page.getByTestId("revoke-second.admin@zennify.com-ADMIN").click();
+  await settled("DELETE", "/roles/ADMIN", () => page.getByTestId("revoke-second.admin@zennify.com-ADMIN").click());
+  await expect(page.getByTestId("error-notice")).toHaveCount(0);
   await expect(page.getByTestId("revoke-second.admin@zennify.com-ADMIN")).toHaveCount(0);
   await expect(page.getByTestId("user-second.admin@zennify.com"))
     .toContainText("builds estimates, no Admin Console");
@@ -1339,7 +1360,7 @@ test("AC-031: Proceed to full estimate works from a never-saved draft", async ({
   await page.getByTestId("calculate").click();                 // "Save & proceed"
   await page.getByTestId("set-overall_size-Large").click();     // one setting chosen, four left to their defaults
   await page.getByTestId("settings-proceed").click();
-  await expect(page).toHaveURL(/\/results\//, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/results\//);
   await expect(page.getByTestId("scope-hours")).toHaveText("32");
   await expect(page.getByTestId("error-notice")).toHaveCount(0);
 
@@ -1544,4 +1565,176 @@ test("AC-036: the query console answers a question, refuses a write, and reads a
   await page.getByTestId("audit-action-filter").fill("DATABASE_QUERY");
   await expect(page.getByTestId("audit-rows")).toContainText("DATABASE_QUERY");
   await expect(page.getByTestId("audit-rows")).toContainText("DELETE FROM gsim.scope_item");
+});
+
+/** The console's two themes have to be readable, not merely different. This
+ * measures what the browser actually paints — every element that carries its
+ * own text, against the first opaque background behind it, with the element's
+ * own opacity folded in — and holds it to WCAG AA (4.5:1, or 3:1 for large
+ * text). A disabled control is exempt under 1.4.3 and is checked against a
+ * 3:1 floor instead, because "inactive" still has to be legible: the dark
+ * theme once stacked opacity 0.5 on an already-muted ink and produced 1.8:1.
+ *
+ * The audit is the test. A screenshot cannot fail a build, and the defects
+ * this caught (white-on-bright-teal badges, a --faint used as text, a bare
+ * button rule that outranked every classed button it had not heard of) were
+ * all invisible to type checking and to the eye at a glance. */
+const AUDIT_CONTRAST = () => {
+  const parse = (c: string) => {
+    const m = c.match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const p = m[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  };
+  type C = { r: number; g: number; b: number; a: number };
+  const over = (fg: C, bg: C): C => ({
+    r: fg.r * fg.a + bg.r * (1 - fg.a),
+    g: fg.g * fg.a + bg.g * (1 - fg.a),
+    b: fg.b * fg.a + bg.b * (1 - fg.a),
+    a: 1,
+  });
+  const lum = (c: C) => {
+    const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  };
+  const ratio = (a: C, b: C) => {
+    const hi = Math.max(lum(a), lum(b)), lo = Math.min(lum(a), lum(b));
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  // the painted background is the stack of translucent layers above the first
+  // opaque one, composited in the order the browser composites them
+  const effBg = (el: Element): C => {
+    const stack: C[] = [];
+    let node: Element | null = el;
+    while (node) {
+      const bg = parse(getComputedStyle(node).backgroundColor);
+      if (bg && bg.a > 0) stack.push(bg);
+      if (bg && bg.a >= 1) break;
+      node = node.parentElement;
+    }
+    let base: C = { r: 255, g: 255, b: 255, a: 1 };
+    for (let i = stack.length - 1; i >= 0; i--) base = over(stack[i], base);
+    return base;
+  };
+
+  const bad: string[] = [];
+  for (const el of Array.from(document.querySelectorAll("*"))) {
+    let text = "";
+    for (const n of Array.from(el.childNodes)) if (n.nodeType === 3) text += n.nodeValue ?? "";
+    if (!text.trim()) continue;
+    const s = getComputedStyle(el);
+    if (s.visibility === "hidden" || s.display === "none" || parseFloat(s.opacity) === 0) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) continue;
+    const raw = parse(s.color);
+    if (!raw) continue;
+    const bg = effBg(el);
+    const fg = { ...raw, a: raw.a * parseFloat(s.opacity) };
+    const size = parseFloat(s.fontSize);
+    const weight = parseInt(s.fontWeight, 10) || 400;
+    const large = size >= 24 || (size >= 18.66 && weight >= 700);
+    const off = el.closest("button:disabled, [aria-disabled='true']") !== null;
+    const need = off ? 3.0 : large ? 3.0 : 4.5;
+    const r = ratio(over(fg, bg), bg);
+    if (r >= need) continue;
+    const cls = typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\s+/).join(".") : "";
+    bad.push(`${r.toFixed(2)}:1 (needs ${need}) ${el.tagName.toLowerCase()}${cls} — ${s.color} on rgb(${Math.round(bg.r)}, ${Math.round(bg.g)}, ${Math.round(bg.b)}) — "${text.trim().slice(0, 40)}"`);
+  }
+  return Array.from(new Set(bad));
+};
+
+test("AC-037: every word the console paints is readable, in both themes", async ({ page }) => {
+  const screens = [
+    "admin", "admin/scope-items", "admin/capability", "admin/offering",
+    "admin/data-quality", "admin/patterns", "admin/candidates",
+    "admin/access", "admin/database/access", "admin/audit", "admin/jobs",
+    "admin/database/console",
+  ];
+
+  await page.goto("admin");
+  const shell = page.getByTestId("admin-shell");
+  await expect(shell).toBeVisible();
+
+  for (const want of ["dark", "light"] as const) {
+    if ((await shell.getAttribute("data-theme")) !== want) {
+      await page.getByTestId("theme-toggle").click();
+    }
+    await expect(shell).toHaveAttribute("data-theme", want);
+
+    const failures: string[] = [];
+    for (const screen of screens) {
+      await page.goto(screen);
+      await expect(page.getByTestId("admin-shell")).toHaveAttribute("data-theme", want);
+      // the tables arrive after the first paint; measure the loaded screen
+      await page.waitForLoadState("networkidle");
+      for (const line of await page.evaluate(AUDIT_CONTRAST)) {
+        failures.push(`${screen}: ${line}`);
+      }
+    }
+    expect(Array.from(new Set(failures)), `unreadable text in the ${want} theme`).toEqual([]);
+  }
+});
+
+/** PLAN.md §23. The Overview flagged a job while its latest run failed, and for
+ * a job with no schedule nothing could ever supersede that run — so one failed
+ * import asked for attention for good. A person answers it instead: it leaves
+ * the Overview, keeps its status and its error in the register, and the act is
+ * in the audit ledger. Ageing it out on a timer would have been cheaper and
+ * would have made the register useless. */
+test("AC-038: an Administrator answers a failed run, and it leaves the Overview without leaving the record", async ({ page }) => {
+  // A scope-item-import that failed. It has no schedule, so nothing will ever
+  // run it again to supersede this row — which is the whole defect.
+  //
+  // started_at is now(), not an hour ago: _job_health reads DISTINCT ON
+  // (job_name) the LATEST run, and by this point in the suite AC-033 has
+  // committed an import and left a newer, successful scope-item-import run
+  // behind. An older row would simply not be the one the Overview reports.
+  const runId = psql(`INSERT INTO govern.job_run (job_name, started_at, finished_at, status, actor, channel, error)
+       VALUES ('scope-item-import', now(), now(), 'FAILED',
+               'e2e-admin@zennify.com', 'browser', 'the workbook could not be read')
+       RETURNING run_id`).trim().split("\n")[0].trim();   // psql prints the row, then "INSERT 0 1"
+
+  await page.goto("admin");
+  const jobAttention = page.locator('[data-testid="ov-attention"] li', { hasText: "scope-item-import" });
+  await expect(jobAttention).toHaveCount(1);
+  await expect(page.getByTestId("side-attention")).toBeVisible();
+
+  await page.goto("admin/jobs");
+  await expect(page.getByTestId(`job-answer-${runId}`)).toBeVisible();
+  await page.getByTestId(`job-answer-${runId}`).click();
+
+  // a silenced failure with no reason is the silence the register exists to
+  // prevent, so the blank is refused and nothing is written
+  await page.getByTestId("job-answer-yes").click();
+  await expect(page.getByTestId("error-notice")).toContainText("Say why this failure is answered");
+  expect(psql(`SELECT acknowledged_at IS NULL FROM govern.job_run WHERE run_id = ${runId}`).trim()).toBe("t");
+
+  await page.getByTestId("job-answer-note").fill("the instance stopped mid-import; re-run and published");
+  await page.getByTestId("job-answer-yes").click();
+  await expect(page.getByTestId("notice")).toContainText("no longer asks for attention");
+
+  // it has left the Overview and the rail's badge
+  // the block itself disappears when nothing needs attention, so count the
+  // entry rather than asserting on text inside an element that may not exist
+  await page.goto("admin");
+  await expect(page.locator('[data-testid="ov-attention"] li', { hasText: "scope-item-import" })).toHaveCount(0);
+
+  // and it has NOT left the record: same status, same error, now with a name
+  await page.goto("admin/jobs");
+  await expect(page.getByTestId("jobs-table")).toContainText("the workbook could not be read");
+  await expect(page.getByTestId("job-answered-scope-item-import")).toContainText("e2e-admin@zennify.com");
+  await expect(page.getByTestId("job-answered-scope-item-import")).toContainText("re-run and published");
+  expect(psql(`SELECT status FROM govern.job_run WHERE run_id = ${runId}`).trim()).toBe("FAILED");
+
+  // the ledger carries who answered it and why
+  await page.goto("admin/audit");
+  await page.getByTestId("audit-action-filter").fill("ACKNOWLEDGE_JOB_FAILURE");
+  await expect(page.getByTestId("audit-rows")).toContainText("ACKNOWLEDGE_JOB_FAILURE");
+
+  // answering one run does not mute the job: the next failure asks again
+  psql(`INSERT INTO govern.job_run (job_name, started_at, finished_at, status, actor, channel, error)
+        VALUES ('scope-item-import', now() + interval '1 second', now() + interval '1 second', 'FAILED',
+                'e2e-admin@zennify.com', 'browser', 'a different failure')`);
+  await page.goto("admin");
+  await expect(page.locator('[data-testid="ov-attention"] li', { hasText: "scope-item-import failed" })).toHaveCount(1);
 });

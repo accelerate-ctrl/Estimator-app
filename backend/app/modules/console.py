@@ -60,6 +60,7 @@ def _job_health(db) -> list[dict]:
     rows = db.execute(
         """
         SELECT DISTINCT ON (job_name) job_name, run_id, started_at, finished_at, status, actor, channel, error,
+               acknowledged_at, acknowledged_by, acknowledged_note,
                extract(epoch FROM (coalesce(finished_at, now()) - started_at)) AS seconds
           FROM govern.job_run ORDER BY job_name, started_at DESC
         """
@@ -77,6 +78,10 @@ def _job_health(db) -> list[dict]:
         out.append({"job_name": name, "schedule": JOB_SCHEDULES[name],
                     "status": "STALE_RUNNING" if stale else r["status"],
                     "last_run": {k: r[k] for k in ("run_id", "started_at", "finished_at", "actor", "channel", "error", "seconds")},
+                    # an answered failure keeps its status — the register stays
+                    # truthful — and stops asking for attention (PLAN.md §23)
+                    "acknowledged": None if r["acknowledged_at"] is None else {
+                        "at": r["acknowledged_at"], "by": r["acknowledged_by"], "note": r["acknowledged_note"]},
                     "overdue": name != "scope-item-import" and age_h > STALE_AFTER_HOURS[name]})
     return out
 
@@ -87,6 +92,8 @@ def overview(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
     jobs = _job_health(db)
     attention = []
     for j in jobs:
+        if j.get("acknowledged"):
+            continue  # a person answered this run; it is on the record, not in the way
         if j["status"] in ("FAILED", "STALE_RUNNING"):
             attention.append({"kind": "job", "what": f"{j['job_name']} {j['status'].lower().replace('_', ' ')}",
                               "to": "/admin/jobs"})
@@ -221,6 +228,7 @@ def list_jobs(job_name: str | None = None, status: str | None = None,
     total = db.execute(f"SELECT count(*) AS n FROM govern.job_run {where}", params).fetchone()["n"]  # noqa: S608
     rows = db.execute(
         f"""SELECT run_id, job_name, started_at, finished_at, status, actor, channel, error,
+                   acknowledged_at, acknowledged_by, acknowledged_note,
                    extract(epoch FROM (coalesce(finished_at, now()) - started_at)) AS seconds
               FROM govern.job_run {where} ORDER BY started_at DESC LIMIT %(limit)s OFFSET %(offset)s""",  # noqa: S608
         params).fetchall()
@@ -233,6 +241,66 @@ def get_job(run_id: int, db=Depends(get_db), user: User = Depends(require_roles(
     if row is None:
         raise HTTPException(status_code=404, detail={"code": "RUN_NOT_FOUND", "rule": "No such job run."})
     return row
+
+
+class AcknowledgeBody(BaseModel):
+    # the same shape as the override reason below: a blank one is a 422, not a
+    # 500, and the refusal reads as the rule it broke
+    note: Annotated[str, AfterValidator(_stated)]
+
+
+@router.post("/admin/jobs/runs/{run_id}/acknowledge")
+def acknowledge_job_run(run_id: int, body: AcknowledgeBody,
+                        db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Answer a failed run, with a reason (PLAN.md §23).
+
+    The Overview flags a job while its latest run failed, and for a job with no
+    schedule nothing could ever supersede that run — so one failed import asked
+    for attention for good. Ageing it out would have been cheaper and wrong:
+    govern.job_run exists so a dead job is flagged rather than passing in
+    silence, and a failure that goes quiet on a timer is that silence.
+
+    So a person answers it. The run keeps its status and its error, leaves the
+    attention list, stays in this screen marked with who and when and why, and
+    the act is in the audit ledger. An hours override without a reason is
+    rejected; a silenced failure without a reason is rejected for the same
+    reason.
+
+    A run still honestly RUNNING is closed by this statement rather than by a
+    background reaper: nothing invents a finished_at the system never saw."""
+    note = body.note
+    row = db.execute(
+        "SELECT run_id, job_name, status, acknowledged_at FROM govern.job_run WHERE run_id = %s", (run_id,)
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "RUN_NOT_FOUND", "rule": "No such job run."})
+    if row["acknowledged_at"] is not None:
+        raise HTTPException(status_code=409, detail={
+            "code": "ALREADY_ACKNOWLEDGED", "rule": "This run has already been answered."})
+    if row["status"] == "SUCCEEDED":
+        raise HTTPException(status_code=409, detail={
+            "code": "NOTHING_TO_ANSWER", "rule": "That run succeeded. Only a failure can be answered."})
+
+    # RUNNING becomes FAILED in the same statement: answering an abandoned run
+    # is what closes it, and the error says so rather than pretending it ended.
+    updated = db.execute(
+        """
+        UPDATE govern.job_run
+           SET status            = 'FAILED',
+               finished_at       = coalesce(finished_at, now()),
+               error             = coalesce(error, 'abandoned: no finish was recorded'),
+               acknowledged_at   = now(),
+               acknowledged_by   = %s,
+               acknowledged_note = %s
+         WHERE run_id = %s
+        RETURNING run_id, job_name, status, finished_at, error,
+                  acknowledged_at, acknowledged_by, acknowledged_note
+        """,
+        (user.user_id, note, run_id),
+    ).fetchone()
+    record_audit(db, user.user_id, "ACKNOWLEDGE_JOB_FAILURE", "govern.job_run", str(run_id),
+                 {"job": updated["job_name"], "was": row["status"], "note": note})
+    return updated
 
 
 class RunBody(BaseModel):
@@ -251,6 +319,29 @@ def run_job(job_name: str, body: RunBody | None = None, db=Depends(get_db), user
             "code": "NOT_RUNNABLE_HERE",
             "rule": "Run the catalogue synchronisation from Reference Synchronisation; imports run when committed."})
     cloud = config.insight_job() if job_name == "insight-nightly" else config.snapshot_job()
+
+    # A REFUSAL IS NOT A FAILURE, AND IT HAPPENS BEFORE A RUN EXISTS. This
+    # guard used to sit inside register.recorded() below, which catches every
+    # exception — HTTPException included — closes the run FAILED and re-raises.
+    # So an Administrator who clicked Run outside Production got the correct
+    # refusal AND a "dataset-snapshot failed" that never left the Overview: the
+    # job is Production-only, so no later run can ever succeed there to
+    # supersede it. Refused here, no run is opened, so there is nothing to fail.
+    #
+    # allow_nonprod only means anything on the in-process path, which this
+    # process controls. execute_cloud_job sends NO overrides on purpose, so the
+    # button and the schedule cannot drift apart (sync.py), and the job template
+    # carries no --allow-nonprod — so outside Production a dispatched job can
+    # only refuse. Dispatching it anyway is how the console produced exactly the
+    # permanent failure this release is about, because the screen always sends
+    # allow_nonprod. Outside Production the cloud path is refused outright.
+    if job_name == "dataset-snapshot" and config.env() != "production" and (cloud or not body.allow_nonprod):
+        raise HTTPException(status_code=409, detail={
+            "code": "PRODUCTION_ONLY",
+            "rule": ("Only Production forms the dataset (TRD-INT-014). The Cloud Run job runs its own template, "
+                     "which does not allow it here; run it in process for testing.") if cloud else
+                    "Only Production forms the dataset (TRD-INT-014); pass allow_nonprod to run it here for testing."})
+
     if cloud:
         execution = execute_cloud_job(cloud)
         record_audit(db, user.user_id, "RUN_JOB", "govern.job_run", execution, {"job": job_name, "mode": "job"})
@@ -263,10 +354,7 @@ def run_job(job_name: str, body: RunBody | None = None, db=Depends(get_db), user
             if job_name == "insight-nightly":
                 run["summary"] = insight_stats.run_insight_stats(conn)
             else:
-                if config.env() != "production" and not body.allow_nonprod:
-                    raise HTTPException(status_code=409, detail={
-                        "code": "PRODUCTION_ONLY",
-                        "rule": "Only Production forms the dataset (TRD-INT-014); pass allow_nonprod to run it here for testing."})
+                # the refusal was settled above, before this run was opened
                 run["summary"] = dataset_snapshot.run_dataset_snapshot(conn, user.user_id, allow_nonprod=True)
             run_id = run["run_id"]
             summary = run["summary"]

@@ -56,6 +56,19 @@
         "title": "AccessStatusBody",
         "type": "object"
       },
+      "AcknowledgeBody": {
+        "properties": {
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "AcknowledgeBody",
+        "type": "object"
+      },
       "ActiveBody": {
         "properties": {
           "is_active": {
@@ -1524,7 +1537,7 @@
   },
   "info": {
     "title": "Zennify Estimator API",
-    "version": "1.20.0"
+    "version": "1.21.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2166,6 +2179,57 @@
           }
         },
         "summary": "List Jobs",
+        "tags": [
+          "console"
+        ]
+      }
+    },
+    "/api/admin/jobs/runs/{run_id}/acknowledge": {
+      "post": {
+        "description": "Answer a failed run, with a reason (PLAN.md \u00a723).\n\nThe Overview flags a job while its latest run failed, and for a job with no\nschedule nothing could ever supersede that run \u2014 so one failed import asked\nfor attention for good. Ageing it out would have been cheaper and wrong:\ngovern.job_run exists so a dead job is flagged rather than passing in\nsilence, and a failure that goes quiet on a timer is that silence.\n\nSo a person answers it. The run keeps its status and its error, leaves the\nattention list, stays in this screen marked with who and when and why, and\nthe act is in the audit ledger. An hours override without a reason is\nrejected; a silenced failure without a reason is rejected for the same\nreason.\n\nA run still honestly RUNNING is closed by this statement rather than by a\nbackground reaper: nothing invents a finished_at the system never saw.",
+        "operationId": "acknowledge_job_run_api_admin_jobs_runs__run_id__acknowledge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Acknowledge Job Run",
         "tags": [
           "console"
         ]

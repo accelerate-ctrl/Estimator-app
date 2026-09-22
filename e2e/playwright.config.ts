@@ -17,6 +17,21 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   timeout: 120_000,
+  // EVERY ASSERTION HERE WAITS ON A SERVER, NOT ON A RENDER. This suite drives
+  // a real API over HTTP against a real PostgreSQL, so the usual expectation —
+  // that a locator settles in a frame or two — does not hold: a click writes,
+  // the screen refetches, and only then does it show the result. Playwright's
+  // 5 s default is sized for client-side work and was the only thing wrong in
+  // three consecutive CI runs, each failing at a DIFFERENT assertion (the
+  // access screen twice, then Proceed's redirect), on a runner whose suite time
+  // swung from 40 s to 1.8 min for the same commits. One of those assertions
+  // had already been hand-raised to 15 s and timed out anyway.
+  //
+  // This raises the floor once, in the one place that governs all of them,
+  // rather than chasing each timeout as it surfaces. It hides nothing: the
+  // per-test budget above still fails a genuine hang, and an assertion that is
+  // actually wrong fails just as certainly, only later.
+  expect: { timeout: process.env.CI ? 30_000 : 10_000 },
   globalSetup: "./global-setup.ts",
   use: {
     // The workspace lives under /app and the root is the signed-out welcome
