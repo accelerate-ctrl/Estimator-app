@@ -3454,6 +3454,47 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## The Admin Console goes dark (2026-09-22, v1.19.0)
+
+The console had a dark top bar and a dark navigation rail with a light panel
+between them — the one arrangement that reads worse than either theme on its
+own. It is now dark by default, with a switch in the rail's foot and the choice
+remembered per browser.
+
+**One scoped token block, no per-screen work.** `.console[data-theme="dark"]`
+redefines the palette the whole stylesheet already uses, so 40 console rules,
+every table, card, input and button followed with nothing else touched. The
+estimator workspace keeps the light theme deliberately: people read source text
+there all day.
+
+Three tokens had to be added first, and they are the interesting part:
+
+- `--side-bg` — the rail's background was `var(--ink)`. `--ink` is *text*; the
+  rail merely shared its value in the light theme. Flip the palette and the
+  navigation inverts to near-white. A surface and a text colour that happen to
+  match are still two different things.
+- `--on-accent` — `button.primary` hardcoded `color: #fff`. Correct on a deep
+  teal, wrong on the brighter teal dark needs.
+- `--accent-hover` — the same button hovered to `var(--ink)`, which in dark is
+  the text colour: a white button.
+
+**What the screenshots caught that the build could not.** A bare `<button>` in
+this stylesheet inherits the font and nothing else, so the browser's own chrome
+shows through. On a light page that passes unnoticed for years; on a dark one
+it is a glaring white pill. The Database console's *Run* was one, and so was
+every *Copy*. Run is now `primary` — it is the primary action and always was —
+and unclassed buttons inside the dark console get the secondary treatment.
+
+I found that by running the application and looking at it, not by reading the
+diff. `tsc` and `vite build` were clean before the fix and after it; neither has
+an opinion about contrast.
+
+Verified at 1440px in both themes on Overview, Health and Database console: no
+console errors, the switch survives a reload, and the light theme is unchanged
+apart from the three token substitutions. The acceptance suite now asserts the
+default, the toggle and the persistence, so a theme that forgets is a failure
+rather than a surprise.
+
 ## An Administrator could not ask the database anything (2026-09-16, v1.18.0)
 
 The product owner spent the better part of an hour trying to run one `SELECT`

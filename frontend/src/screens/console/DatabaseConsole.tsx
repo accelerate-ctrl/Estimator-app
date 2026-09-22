@@ -44,7 +44,7 @@ function QueryRunner() {
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) run(); }}
                   data-testid="dbq-statement" aria-label="SQL statement" />
         <div className="actions-bar">
-          <button disabled={busy || !statement.trim()} onClick={run} data-testid="dbq-run">
+          <button className="primary" disabled={busy || !statement.trim()} onClick={run} data-testid="dbq-run">
             {busy ? "Running…" : "Run"}
           </button>
           <label className="small muted">

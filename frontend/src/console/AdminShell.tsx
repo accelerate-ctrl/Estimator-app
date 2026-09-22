@@ -17,6 +17,23 @@ import { ago } from "./components";
 export default function AdminShell({ me }: { me: Me }) {
   const location = useLocation();
   const mine = areasFor(me);
+  // DARK BY DEFAULT, and remembered per browser. localStorage throws in a
+  // private window and returns nothing on a fresh one, so every access is
+  // guarded and the fallback is the default rather than a crash.
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    try {
+      return window.localStorage.getItem("estimator-console-theme") === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("estimator-console-theme", theme);
+    } catch {
+      /* a preference we could not save is not worth an error */
+    }
+  }, [theme]);
   const [status, setStatus] = useState<any>(null);
   const [collapsed, setCollapsed] = useState(false);
 
@@ -72,7 +89,7 @@ export default function AdminShell({ me }: { me: Me }) {
   const attention = status?.attention?.length ?? 0;
 
   return (
-    <div className={`console ${collapsed ? "collapsed" : ""}`} data-testid="admin-shell">
+    <div className={`console ${collapsed ? "collapsed" : ""}`} data-theme={theme} data-testid="admin-shell">
       <aside className="console-side" aria-label="Admin Console">
         <div className="side-head">
           <span className="eyebrow">ADMIN CONSOLE</span>
@@ -100,6 +117,13 @@ export default function AdminShell({ me }: { me: Me }) {
         })}
         <div className="side-foot">
           <div className="who">{me.email}</div>
+          <button className="theme-toggle" data-testid="theme-toggle"
+                  aria-pressed={theme === "dark"}
+                  title={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"}
+                  onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+            <span className="ic">{theme === "dark" ? "☾" : "☀"}</span>
+            <span className="label">{theme === "dark" ? "Dark" : "Light"}</span>
+          </button>
           <Link to="/" className="side-link back" data-testid="side-back">← Back to the estimator</Link>
         </div>
       </aside>

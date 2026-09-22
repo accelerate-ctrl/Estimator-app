@@ -1,4 +1,4 @@
-# The Admin Console (v1.18.0)
+# The Admin Console (v1.19.0)
 
 What an Administrator sees under `/admin`, what each screen does, and what it
 never does. The console is the `ADMIN` role's; every other account builds
@@ -76,6 +76,25 @@ open access requests), and a card for every screen.
 - It cannot modify DDL. Migrations are files in `db/migrations`, proposed in
   `PLAN.md` first.
 - It cannot show a secret. Health reports whether each is set.
+
+## The theme (v1.19.0)
+
+Dark by default. The console already had a dark top bar and a dark navigation
+rail; only the content between them was light, which is the arrangement that
+reads worst — a bright panel framed by two dark ones.
+
+The switch sits at the foot of the rail and the choice is remembered in the
+browser. It is the console's alone: the estimator workspace stays light,
+because people read source text there all day and a light page is the better
+surface for that.
+
+It is one scoped block of design tokens (`frontend/src/styles.css`,
+`.console[data-theme="dark"]`), not a per-screen rewrite — the stylesheet was
+already token-driven, so every screen, table and control followed without an
+override. Three tokens were added to make it possible: `--side-bg` for the rail
+(a surface that merely shared a value with `--ink`, which is text), and
+`--on-accent` / `--accent-hover`, because white-on-bright-teal is the wrong
+contrast when the accent brightens for dark.
 
 ## Ask the database (System → Database console, v1.18.0)
 

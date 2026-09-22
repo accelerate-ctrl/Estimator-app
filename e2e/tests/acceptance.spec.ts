@@ -1423,6 +1423,18 @@ test("AC-034: the console's overview and health say what state the system is in"
   // the connector is listed with its tools, read and write apart
   await page.getByTestId("side-/admin/connector").click();
   await expect(page.getByTestId("connector-tools")).toContainText("propose_scope_item");
+
+  // THE THEME. Dark is the console's default and the choice is remembered, so
+  // the switch has to survive a reload — a toggle that forgets is worse than
+  // no toggle. The estimator workspace is deliberately untouched by it.
+  const shell = page.getByTestId("admin-shell");
+  await expect(shell).toHaveAttribute("data-theme", "dark");
+  await page.getByTestId("theme-toggle").click();
+  await expect(shell).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(page.getByTestId("admin-shell")).toHaveAttribute("data-theme", "light");
+  await page.getByTestId("theme-toggle").click();
+  await expect(page.getByTestId("admin-shell")).toHaveAttribute("data-theme", "dark");
 });
 
 test("AC-035: a database access request is recorded, shown with its steps, and cannot be marked applied until the database agrees", async ({ page }) => {
