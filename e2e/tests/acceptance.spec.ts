@@ -1360,7 +1360,7 @@ test("AC-031: Proceed to full estimate works from a never-saved draft", async ({
   await page.getByTestId("calculate").click();                 // "Save & proceed"
   await page.getByTestId("set-overall_size-Large").click();     // one setting chosen, four left to their defaults
   await page.getByTestId("settings-proceed").click();
-  await expect(page).toHaveURL(/\/results\//, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/results\//);
   await expect(page.getByTestId("scope-hours")).toHaveText("32");
   await expect(page.getByTestId("error-notice")).toHaveCount(0);
 
