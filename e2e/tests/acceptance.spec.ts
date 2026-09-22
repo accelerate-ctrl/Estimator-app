@@ -851,30 +851,42 @@ test("AC-023: an Administrator makes someone else an Administrator, before they 
 
   // an account is registered before it has ever signed in, so its roles are
   // ready the moment it arrives
-  await page.getByTestId("admin-new-user").fill("second.admin@zennify.com");
-  await page.getByTestId("admin-add-user").click();
+  // WAIT FOR THE WRITE, THEN FOR THE RE-READ. Every control on this screen
+  // fires a write and then refetches the list, and the screen shows the result
+  // only once the SECOND round trip lands. Asserting straight on the rendered
+  // row gave CI a five-second budget for two network calls and no way to tell a
+  // refused write from a slow one: it timed out twice, at two different steps,
+  // saying only "element(s) not found". Waiting on the responses removes the
+  // race rather than lengthening the guess, and a rejected write now fails here
+  // with its status instead of somewhere later with a missing element.
+  const settled = async (method: string, match: string, act: () => Promise<void>) => {
+    const write = page.waitForResponse((r) => r.request().method() === method && r.url().includes(match));
+    const reread = page.waitForResponse((r) => r.request().method() === "GET" && r.url().includes("/api/admin/users"));
+    await act();
+    const w = await write;
+    expect(w.ok(), `${method} ${match} was refused with ${w.status()}`).toBeTruthy();
+    await reread;
+  };
 
-  // Wait for the REGISTRATION, not just for a row to turn up. This assertion
-  // used to be a bare toBeVisible() on the row at Playwright's 5 s default, and
-  // it timed out once on a CI runner with nothing to say: a refused POST and a
-  // slow round trip look identical from the row's point of view. Now a refusal
-  // names itself, and the row is given time for a POST plus the list refetch
-  // that follows it — two network round trips, not a client-side render.
-  await expect(page.getByTestId("notice")).toContainText("second.admin@zennify.com registered");
+  await page.getByTestId("admin-new-user").fill("second.admin@zennify.com");
+  await settled("POST", "/api/admin/users", () => page.getByTestId("admin-add-user").click());
   await expect(page.getByTestId("error-notice")).toHaveCount(0);
+
   const row = page.getByTestId("user-second.admin@zennify.com");
-  await expect(row).toBeVisible({ timeout: 15_000 });
+  await expect(row).toBeVisible();
   await expect(row).toContainText("builds estimates, no Admin Console");   // no role yet
 
   // ADMIN comes from the database's own role vocabulary, not a list in the interface
-  await page.getByTestId("grant-second.admin@zennify.com").selectOption("ADMIN");
+  await settled("POST", "/roles", () => page.getByTestId("grant-second.admin@zennify.com").selectOption("ADMIN").then(() => {}));
+  await expect(page.getByTestId("error-notice")).toHaveCount(0);
   await expect(page.getByTestId("revoke-second.admin@zennify.com-ADMIN")).toBeVisible();
 
   // and it can be taken back. Two Administrators exist at this point, so this
   // revoke is allowed; the guard that refuses to remove the *last* active
   // Administrator is a database-level rule, covered by the contract test
   // test_the_last_administrator_cannot_be_removed rather than from here.
-  await page.getByTestId("revoke-second.admin@zennify.com-ADMIN").click();
+  await settled("DELETE", "/roles/ADMIN", () => page.getByTestId("revoke-second.admin@zennify.com-ADMIN").click());
+  await expect(page.getByTestId("error-notice")).toHaveCount(0);
   await expect(page.getByTestId("revoke-second.admin@zennify.com-ADMIN")).toHaveCount(0);
   await expect(page.getByTestId("user-second.admin@zennify.com"))
     .toContainText("builds estimates, no Admin Console");
