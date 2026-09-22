@@ -668,6 +668,14 @@ def update_line(line_id: UUID, body: LineUpdate,
         raise HTTPException(status_code=404, detail={"code": "LINE_NOT_FOUND", "rule": "No such line."})
     rev, _ = _revision_for(db, user, line["revision_id"], write=True)
 
+    # "clear the override" and "set it to 12" are two different requests, and
+    # the code answered the first while the caller may have meant the second.
+    # Say so rather than choose: neither reading is safe to guess at.
+    if body.clear_override and body.adjusted_hours is not None:
+        raise HTTPException(status_code=422, detail={
+            "code": "OVERRIDE_AMBIGUOUS",
+            "rule": "clear_override and adjusted_hours ask for opposite things. Send one of them."})
+
     updates, events = {}, []
     if body.selected_complexity is not None and body.selected_complexity != line["selected_complexity"]:
         updates["selected_complexity"] = body.selected_complexity

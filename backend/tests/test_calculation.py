@@ -154,3 +154,20 @@ def test_a_new_revision_starts_with_no_run_of_its_own(client, writer):
     new = client.post(f"/api/estimates/{est}/revisions", headers=TESTER).json()
     assert new["latest_run"] is None and new["calculation_stale"] is False
     assert [l["current_hours"] for l in new["lines"]][0] == 48  # carried forward from the snapshot
+
+
+def test_clearing_an_override_and_setting_one_at_once_is_refused(client, writer):
+    """`if clear_override: ... elif adjusted_hours is not None:` answered the
+    first and said nothing about the second, so "replace the override with 12"
+    silently cleared it. Neither reading is safe to guess at."""
+    _, rev = _setup(client)
+    line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["line_id"]
+    client.patch(f"/api/lines/{line_id}", headers=TESTER,
+                 json={"adjusted_hours": 99, "adjustment_reason": "capped"})
+    r = client.patch(f"/api/lines/{line_id}", headers=TESTER,
+                     json={"clear_override": True, "adjusted_hours": 12, "adjustment_reason": "replace it"})
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "OVERRIDE_AMBIGUOUS"
+    # and the override it was ambiguous about is exactly as it was
+    line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
+    assert float(line["adjusted_hours"]) == 99 and line["adjustment_reason"] == "capped"

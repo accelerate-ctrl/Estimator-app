@@ -1,4 +1,4 @@
-# The Admin Console (v1.17.0)
+# The Admin Console (v1.20.0)
 
 What an Administrator sees under `/admin`, what each screen does, and what it
 never does. The console is the `ADMIN` role's; every other account builds
@@ -77,9 +77,76 @@ open access requests), and a card for every screen.
   `PLAN.md` first.
 - It cannot show a secret. Health reports whether each is set.
 
+## The theme (v1.19.0)
+
+Dark by default. The console already had a dark top bar and a dark navigation
+rail; only the content between them was light, which is the arrangement that
+reads worst — a bright panel framed by two dark ones.
+
+The switch sits at the foot of the rail and the choice is remembered in the
+browser. It is the console's alone: the estimator workspace stays light,
+because people read source text there all day and a light page is the better
+surface for that.
+
+It is one scoped block of design tokens (`frontend/src/styles.css`,
+`.console[data-theme="dark"]`), not a per-screen rewrite — the stylesheet was
+already token-driven, so every screen, table and control followed without an
+override. Three tokens were added to make it possible: `--side-bg` for the rail
+(a surface that merely shared a value with `--ink`, which is text), and
+`--on-accent` / `--accent-hover`, because white-on-bright-teal is the wrong
+contrast when the accent brightens for dark.
+
+## Ask the database (System → Database console, v1.18.0)
+
+A box for one `SELECT`, and the rows underneath it. Any Administrator; the
+owner always qualifies.
+
+It exists because the instance has no public address and answers only inside
+its VPC — and neither Cloud Shell nor Cloud SQL Studio is in that VPC. An
+Administrator holding every role in this application still had nowhere to run
+a query. The service is in the VPC and already holds SELECT on every schema,
+so it asks on their behalf.
+
+It will not write, and four separate things see to that: the statement must
+begin `SELECT` or `WITH` and carry no second statement; it runs in a
+transaction opened READ ONLY, so a data-modifying CTE fails in the engine
+rather than in the parser; it runs on its own connection, rolled back either
+way; and `statement_timeout` bounds it at 15 seconds.
+
+**What v1.20.0 changed, and why (PLAN.md §22.2).** A QA audit found three of
+those four weaker than they read:
+
+- The "no second statement" check was not literal-aware, so a `--` inside a
+  quoted string swallowed the real semicolon and both statements reached the
+  engine. Only the READ ONLY transaction stopped the second one. It is a
+  proper scanner now — `'…'`, `E'…'`, `"…"`, `$tag$…$tag$`, `--`, nested
+  `/* … */` — which also stops refusing `SELECT 'a;b'` for a semicolon that is
+  part of the text.
+- "Its own connection" was a second connection **from the request pool**, taken
+  while the request held the first: ten at once waited on an eleventh that
+  could not come. It is now a connection outside the pool, four at a time, and
+  a fifth is told 503 `QUERY_BUSY` rather than starving the application.
+- The audit ledger recorded only the runs that worked. A refusal left no trace
+  at all — the one class of event the ledger most needs. Refusals and failures
+  are recorded now, each with its `outcome`.
+
+The answer is bounded by rows **and** by size — 4 MB, with a single very wide
+value truncated — and the screen says when it cut. Every statement is written
+to the audit ledger under the person's address.
+
+Writing is unchanged and deliberately elsewhere: a person's own Cloud SQL IAM
+login at READ_WRITE (Access → Database access, RUNBOOK §6a). The console
+borrows the application's reach, never its write privileges.
+
 ## Cost (PLAN.md §19.6)
 
-Development runs the database on a shared-core tier and stops it outside
-office hours (weekdays 07:00–20:00 Pacific); the Health strip shows the
-database as unavailable while it is stopped, and RUNBOOK §2 says how to start
-it for an out-of-hours deploy. Staging and Production run around the clock.
+Development runs the database on a shared-core tier, around the clock since
+v1.17.5: it was stopped outside 07:00–20:00 Pacific on weekdays until the
+people who use it turned out to work outside precisely those hours (PLAN.md
+§19.6a). Staging still stops outside that window — it exists to prove a
+promotion, not to be available — and Production runs around the clock.
+
+While an instance is stopped the Health strip shows the database as
+unavailable, but the service itself stays up and serves the welcome page: the
+startup probe does not open the database (§19.3). RUNBOOK §2 says how to start
+an instance by hand.

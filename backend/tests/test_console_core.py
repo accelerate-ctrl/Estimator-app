@@ -18,6 +18,42 @@ def test_healthz_answers_without_a_session_and_names_the_version(client):
     assert body["version"] == config.version() and body["version"] not in ("", "unknown")
 
 
+def test_liveness_answers_at_the_address_reachable_from_outside(client):
+    # /healthz is unreachable over the internet on a *.run.app address: Google's
+    # frontend reserves that name (with /statusz and /varz) and answers it with
+    # its own 404 before the request arrives. The startup probe still uses it —
+    # a probe is delivered to the container directly — so both must answer, and
+    # they must answer the same thing.
+    probe, public = client.get("/healthz"), client.get("/api/healthz")
+    assert probe.status_code == 200 and public.status_code == 200
+    assert public.json() == probe.json()
+
+
+def test_the_startup_probe_answers_while_the_database_is_unreachable(client):
+    # THE WHOLE POINT OF THE SPLIT. Cloud Run's startup probe decides whether a
+    # container may serve. While it called /healthz, a stopped database meant no
+    # container ever became ready and Cloud Run answered every address with its
+    # own 503 — including the welcome page, which needs no database. The probe
+    # must report on the process; /healthz still reports on the database.
+    class Unreachable:
+        def connection(self):
+            raise psycopg.OperationalError("connection refused")
+
+    real = client.app.state.pool
+    client.app.state.pool = Unreachable()
+    try:
+        probe = client.get("/api/startup")
+        assert probe.status_code == 200
+        assert probe.json()["version"] == config.version()
+
+        health = client.get("/api/healthz")
+        assert health.status_code == 503
+        assert health.json()["database"] == "unreachable"
+    finally:
+        # back to the real pool, which the lifespan closes on the way out
+        client.app.state.pool = real
+
+
 def test_me_carries_the_release_and_the_environment(client, writer):
     me = client.get("/api/me", headers=TESTER).json()
     assert me["version"] == config.version()
@@ -40,17 +76,28 @@ def test_a_screen_action_is_audited_as_the_browser(client, conn, writer):
 
 
 def test_a_forged_channel_header_from_outside_is_still_a_browser_request(client, conn, writer):
-    # the header the connector's in-process dispatcher sets is not a claim a
-    # caller may make: an unknown value falls back to the browser
-    r = client.post("/api/estimates", headers={**TESTER, "X-Estimator-Channel": "job"},
-                    json={"estimate_name": "Forged channel"})
-    assert r.status_code == 201
-    row = conn.execute(
-        "SELECT detail FROM audit.audit_event WHERE action = 'CREATE_ESTIMATE' AND entity_id = %s",
-        (r.json()["estimate_id"],)).fetchone()
-    assert row["detail"]["channel"] == "job"  # 'job' is a real channel; it is the in-VPC jobs' word
-    r = client.post("/api/estimates", headers={**TESTER, "X-Estimator-Channel": "martian"},
-                    json={"estimate_name": "Unknown channel"})
+    """The test's name was always this; the assertion underneath it was not.
+
+    The header was read from any inbound request, so any signed-in caller could
+    stamp their own rows `channel = connector` — and "this decision came through
+    Claude" is the one claim the field exists to make. It is now believed only
+    with this process's own token, which the in-process dispatcher holds and
+    nothing else ever sees."""
+    for claimed in ("connector", "job", "martian"):
+        r = client.post("/api/estimates", headers={**TESTER, "X-Estimator-Channel": claimed},
+                        json={"estimate_name": f"Forged {claimed}"})
+        assert r.status_code == 201
+        row = conn.execute(
+            "SELECT detail FROM audit.audit_event WHERE action = 'CREATE_ESTIMATE' AND entity_id = %s",
+            (r.json()["estimate_id"],)).fetchone()
+        assert row["detail"]["channel"] == "browser", claimed
+
+
+def test_a_guessed_token_does_not_buy_the_channel_either(client, conn, writer):
+    r = client.post("/api/estimates",
+                    headers={**TESTER, "X-Estimator-Channel": "connector",
+                             "X-Estimator-Channel-Token": "not-the-token"},
+                    json={"estimate_name": "Guessed token"})
     row = conn.execute(
         "SELECT detail FROM audit.audit_event WHERE action = 'CREATE_ESTIMATE' AND entity_id = %s",
         (r.json()["estimate_id"],)).fetchone()

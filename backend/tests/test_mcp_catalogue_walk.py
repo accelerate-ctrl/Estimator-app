@@ -71,6 +71,9 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     me = call("whoami")
     assert me["email"] == STEWARD
     assert "release_id" in call("current_release")
+    assert len(call("vocabulary")["roles"]) == 6
+    legal = call("legal_binding_set", platform=group_row["platform_name"], group=group_row["group_name"])
+    assert legal["platform_name"] == group_row["platform_name"] and legal["sub_capabilities"]
     call("list_platforms")
     call("list_capabilities")
     call("list_sub_capabilities", l1_key=l1)
@@ -82,14 +85,16 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     assert call("get_scope_item", si_id=si)["si_id"] == si
     call("scope_item_capabilities", si_id=si)
     call("scope_item_offerings", si_id=si)
-    call("data_quality")
-    call("audit_log", limit=5)
+    call("data_quality", limit=5)
+    call("audit_log", limit=5, actor=STEWARD)
+    call("audit_log", limit=5, action="LOGIN", entity="auth.app_user", entity_id=STEWARD,
+         date_from="2000-01-01T00:00:00Z", date_to="2999-01-01T00:00:00Z", offset=0)
 
     # ---- the review surface, read ----
     call("review_queue")
-    call("list_platform_links", status="PROPOSED")
-    call("list_group_links", platform=group_row["platform_name"])
-    call("list_item_links", si_id=item_row["si_id"])
+    call("list_platform_links", status="PROPOSED", limit=10, offset=0)
+    call("list_group_links", platform=group_row["platform_name"], group=group_row["group_name"], limit=10, offset=0)
+    call("list_item_links", si_id=item_row["si_id"], status="PROPOSED", limit=10, offset=0)
     call("list_groups_for_review", reviewed=False)
     call("get_group_review", platform_name=group_row["platform_name"], group_name=group_row["group_name"])
     call("offering_review_items", si_id=si)
@@ -101,18 +106,30 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     call("get_estimate", estimate_id=estimate_id)
     call("set_revision_settings", revision_id=revision_id, overall_complexity="Medium", overall_size="Medium",
          risk_level="Low", new_logo=False, delivery_location="Onshore")
-    line = call("add_line", revision_id=revision_id, si_id=si, selected_complexity=2, quantity=1)
+    settings = call("get_revision", revision_id=revision_id)
+    assert settings["overall_complexity"] == "Medium" and settings["delivery_location"] == "Onshore"
+    line = call("add_line", revision_id=revision_id, si_id=si, selected_complexity=2, quantity=1,
+                deal_assumptions="walked", story_name="first story")
     line_id = line["line_id"]
     # listed only now: an estimate with no line on any revision is deliberately
     # left off the list, so this is the first point at which it can appear
     assert any(e["estimate_id"] == estimate_id for e in call("list_estimates")["estimates"])
-    call("update_line", line_id=line_id, quantity=2, story_name="walked")
+    call("update_line", line_id=line_id, quantity=2, story_name="walked",
+         selected_complexity=3, deal_assumptions="walked assumptions")
+    stored = call("get_revision", revision_id=revision_id)["lines"][0]
+    assert float(stored["quantity"]) == 2 and stored["story_name"] == "walked"
+    assert stored["selected_complexity"] == 3 and stored["deal_assumptions"] == "walked assumptions"
     call("validate_revision", revision_id=revision_id)
     call("calculate_revision", revision_id=revision_id)
     rev = call("get_revision", revision_id=revision_id)
     assert any(l["line_id"] == line_id for l in rev["lines"])
     # the override rule, exercised the way a person would: hours AND a reason
     call("update_line", line_id=line_id, adjusted_hours=12.5, adjustment_reason="QA walk override")
+    overridden = call("get_revision", revision_id=revision_id)["lines"][0]
+    assert float(overridden["adjusted_hours"]) == 12.5
+    assert overridden["adjustment_reason"] == "QA walk override"   # stored WITH its reason
+    call("update_line", line_id=line_id, clear_override=True)
+    assert call("get_revision", revision_id=revision_id)["lines"][0]["adjusted_hours"] is None
     call("remove_line", line_id=line_id)
     call("create_revision", estimate_id=estimate_id)
 
@@ -140,20 +157,30 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     call("data_quality_view", view="v_blank_estimating_factor", limit=5)
     proposed = call("propose_scope_item", platform_name="Data Cloud", group_name="Identity Resolution",
                     template_name="Walked candidate", description="proposed through the connector",
-                    role_name="Consultant", level_1_hours=1, level_2_hours=2, level_3_hours=3)
+                    role_name="Consultant", level_1_hours=1, level_2_hours=2, level_3_hours=3,
+                    assumptions="walked assumptions", estimating_factor="Fixed Estimate",
+                    scoping_guidance="walked guidance", scoping_questions="walked questions",
+                    designation="PLATFORM_BUILD", sub_cap_ids=[])
     candidate_id = proposed["candidate_id"]
     imported = call("import_scope_items", rows=[
         {"Platform": "Data Cloud", "Group": "Identity Resolution", "Scope Item": "Walked import",
-         "Description": "imported through the connector", "Role": "Consultant", "Low": 1, "Medium": 2, "High": 3}], commit=True)
+         "Description": "imported through the connector", "Role": "Consultant", "Low": 1, "Medium": 2, "High": 3}],
+        commit=True, file_name="walk.json", designation_default="PLATFORM_BUILD")
     assert imported["candidates_created"] == 1
     assert call("list_candidates", status="SUBMITTED", limit=5)["total"] >= 2
-    call("review_candidate", candidate_id=candidate_id, decision="APPROVE")
+    call("review_candidate", candidate_id=candidate_id, decision="APPROVE", comment="walked")
     published = call("publish_candidate", candidate_id=candidate_id)
     new_si = published["si_id"]
     call("get_scope_item_admin", si_id=new_si)
     call("set_scope_item_mapping", si_id=new_si, sub_cap_ids=[], reason="QA walk: inherit the Group")
     call("set_scope_item_classification", si_id=new_si, classification="SERVICE_ACTIVITY", reason="QA walk")
+    # the classification is a proposal, so it waits — it does not take effect here
+    assert conn.execute(
+        "SELECT mapping_status::text AS s FROM mapping.scope_item_classification WHERE si_id = %s AND domain = 'CAPABILITY'",
+        (new_si,)).fetchone()["s"] == "PROPOSED"
     call("set_scope_item_lifecycle", si_id=new_si, status="RETIRED", reason="QA walk")
+    assert conn.execute("SELECT lifecycle_status FROM gsim.scope_item WHERE si_id = %s",
+                        (new_si,)).fetchone()["lifecycle_status"] == "RETIRED"
     # every row the connector wrote says so in the ledger
     channels = {r["c"] for r in conn.execute(
         "SELECT detail->>'channel' AS c FROM audit.audit_event WHERE actor = %s AND entity = 'govern.scope_item_candidate'",

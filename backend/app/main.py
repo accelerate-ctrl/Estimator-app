@@ -8,6 +8,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import logging
+import secrets
+
 import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -65,9 +67,20 @@ def create_app() -> FastAPI:
     # with a header its in-process requests carry (app/channel.py); everything
     # else is the browser. Read here, once, into a request-scoped variable that
     # record_audit writes into every row.
+    #
+    # The header is believed only when it arrives with this process's own token,
+    # minted here and travelling no further than the in-process ASGI dispatch.
+    # Without that, any signed-in caller could stamp their own rows
+    # `channel = connector` — and "this decision came through Claude" is the one
+    # thing this field is for.
+    app.state.channel_token = secrets.token_urlsafe(32)
+
     @app.middleware("http")
     async def channel_middleware(request: Request, call_next):
-        token = channel.set_channel(request.headers.get(channel.HEADER, "browser"))
+        claimed = request.headers.get(channel.HEADER, "browser")
+        if request.headers.get(channel.TOKEN_HEADER) != request.app.state.channel_token:
+            claimed = "browser"
+        token = channel.set_channel(claimed)
         try:
             return await call_next(request)
         finally:
@@ -76,7 +89,18 @@ def create_app() -> FastAPI:
     # Liveness for the platform and the console (PLAN.md §19.3): no session, no
     # data — the database answers or it does not. Registered before the SPA
     # catch-all, which would otherwise answer it with the welcome page.
+    #
+    # TWO ADDRESSES, ONE CHECK. /healthz is the address the Cloud Run startup
+    # probe calls, and a probe is delivered to the container directly. Anyone
+    # calling over the internet is not: Google's frontend reserves the /healthz,
+    # /statusz, /varz family on *.run.app and answers them itself with its own
+    # 404 page, so the request never reaches this service at all. /api/healthz
+    # is the same check at an address Google does not claim, and it is the one
+    # to use from outside. A load balancer hides the difference — it forwards to
+    # the serverless network endpoint group without that interception — so this
+    # only shows up on a service published on its own run.app address.
     @app.get("/healthz", include_in_schema=False)
+    @app.get("/api/healthz", include_in_schema=False)
     async def healthz(request: Request):
         try:
             with request.app.state.pool.connection() as conn:
@@ -86,6 +110,22 @@ def create_app() -> FastAPI:
             return JSONResponse(status_code=503, content={"status": "unavailable", "version": config.version(),
                                                           "env": config.env(), "database": "unreachable"})
         return {"status": "ok", "version": config.version(), "env": config.env(), "database": "ok"}
+
+    # WHAT THE PLATFORM PROBES, AND WHY IT IS NOT /healthz. The Cloud Run
+    # startup probe decides when a container may receive traffic. Pointed at a
+    # check that opens the database, it makes the database a precondition for
+    # the service existing at all: Development stops its instance outside the
+    # hours it is used (PLAN.md §19.6), and with the probe on /healthz no
+    # container could ever become ready while it was stopped — so Cloud Run had
+    # no healthy instance and answered every address, the welcome page included,
+    # with its own bare 503. The welcome page needs no database.
+    #
+    # This answers for the process and nothing else. Whether the database is
+    # reachable is a real question with a real answer, and /api/healthz gives
+    # it; conflating the two cost the whole site for one stopped instance.
+    @app.get("/api/startup", include_in_schema=False)
+    async def startup():
+        return {"status": "ok", "version": config.version(), "env": config.env()}
 
     # Sign-in is not under /api: it is a browser round trip, not an interface
     # call, and the welcome page links straight to it. Registered before the SPA

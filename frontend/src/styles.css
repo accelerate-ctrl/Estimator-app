@@ -48,6 +48,12 @@
   --danger-bg: #faeceb;
   --danger-line: #e3c0be;
   --grey: #8a9494;
+  /* Semantic tokens, so a theme can flip the palette without flipping the
+     surfaces that must stay dark in both. --ink is TEXT; --side-bg is a
+     SURFACE that happened to share its value in the light theme. */
+  --side-bg: #1c4a4d;         /* the navigation rail, dark in both themes */
+  --on-accent: #ffffff;       /* text on a filled accent button */
+  --accent-hover: #1c4a4d;    /* a filled button, hovered */
   --r-control: 8px;
   --r-card: 12px;
   font-family: "DM Sans", system-ui, sans-serif;
@@ -81,11 +87,11 @@ button { font-family: inherit; }
 
 /* ---------- controls ---------- */
 button.primary {
-  border: none; background: var(--deep-teal); color: #fff; border-radius: var(--r-control);
+  border: none; background: var(--deep-teal); color: var(--on-accent); border-radius: var(--r-control);
   padding: 11px 20px; font-size: 14px; font-weight: 600; cursor: pointer;
   transition: background 0.15s, transform 0.15s;
 }
-button.primary:hover:not(:disabled) { background: var(--ink); transform: translateY(-1px); }
+button.primary:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); }
 button.primary:disabled { background: var(--line); color: var(--muted); cursor: default; transform: none; }
 button.secondary {
   border: 1px solid var(--line); background: var(--paper); color: var(--ink);
@@ -971,10 +977,72 @@ td.reserved { color: var(--faint); font-size: 11.5px; font-style: italic; }
    status strip, dense tables. Scoped under .console so the estimator's
    screens are untouched. No new hex values: the tokens above.
    ====================================================================== */
+/* ---------------------------------------------------------------------------
+   THE ADMIN CONSOLE'S DARK THEME (v1.19.0)
+   The console already had a dark top bar and a dark navigation rail; only the
+   content between them was light, which is the arrangement that reads worst —
+   a bright panel framed by two dark ones. This redefines the palette for the
+   console subtree only. The estimator workspace, which people use all day to
+   read source text, keeps the light theme deliberately.
+   Scoped to `.console`, so nothing outside `/admin` is touched. The tokens are
+   the same names the whole stylesheet already uses, so every screen, table and
+   control follows without a single per-screen override.
+   --------------------------------------------------------------------------- */
+.console[data-theme="dark"] {
+  --app-bg: #0e1a1b;
+  --paper: #15282a;
+  --ink: #e8f4f3;
+  --ink-2: #c5dedd;
+  --muted: #93b0b0;
+  --faint: #5f7b7c;
+  --line: #24403f;
+  --light-teal: #1a3335;
+  --deep-teal: #2fc9bc;
+  --brand-teal: #46d5c8;
+  --bright-teal: #5ae0d3;
+  --muted-blue: #9fb0d8;
+  --gold: #ffab4d;
+  --deep-gold: #ffc37a;
+  --notice-bg: #33260f;
+  --notice-line: #5e441a;
+  --danger: #ff9a9a;
+  --danger-bg: #351d1d;
+  --danger-line: #5e3232;
+  --grey: #8a9a9a;
+  --side-bg: #0a1415;
+  /* the accent is bright in dark, so text on it must be dark, not white */
+  --on-accent: #06211f;
+  --accent-hover: #46d5c8;
+  background: var(--app-bg);
+  color: var(--ink);
+}
+/* A BARE <button> HAS NO STYLE OF ITS OWN here — it inherits the font and
+   nothing else, so the browser's default chrome shows through. That passes
+   unnoticed on a light page and is a glaring white pill on a dark one. Give
+   the unclassed ones the secondary treatment inside the dark console; the
+   rail's own controls are excluded, they are already styled for it. */
+.console[data-theme="dark"] .console-main button:not(.primary):not(.secondary):not(.linklike) {
+  border: 1px solid var(--line); background: var(--paper); color: var(--ink);
+  border-radius: var(--r-control); padding: 7px 13px; font-size: 13px; cursor: pointer;
+}
+.console[data-theme="dark"] .console-main button:not(.primary):not(.secondary):not(.linklike):hover:not(:disabled) {
+  border-color: var(--bright-teal); color: var(--bright-teal);
+}
+.console[data-theme="dark"] .console-main button:disabled { opacity: 0.5; cursor: default; }
+
+/* the theme switch in the rail's foot */
+.console-side .theme-toggle {
+  display: flex; align-items: center; gap: 7px; width: 100%; background: none; border: 0;
+  color: rgba(255,255,255,0.6); font-family: inherit; font-size: 11px; letter-spacing: 0.4px;
+  padding: 6px 0; cursor: pointer; text-align: left;
+}
+.console-side .theme-toggle:hover { color: var(--bright-teal); }
+.console.collapsed .console-side .theme-toggle .label { display: none; }
+
 .console { display: grid; grid-template-columns: 236px 1fr; min-height: calc(100vh - 48px); }
 .console.collapsed { grid-template-columns: 52px 1fr; }
 .console-side {
-  background: var(--ink); color: rgba(255,255,255,0.86); position: sticky; top: 48px; height: calc(100vh - 48px);
+  background: var(--side-bg); color: rgba(255,255,255,0.86); position: sticky; top: 48px; height: calc(100vh - 48px);
   overflow-y: auto; display: flex; flex-direction: column; padding: 10px 0 12px;
 }
 .console-side .side-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 14px 10px; }
@@ -1101,6 +1169,9 @@ a.tile:hover { border-color: var(--bright-teal); }
 .card.step { margin: 10px 0; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
 .stack textarea, .stack input { width: 100%; box-sizing: border-box; }
+/* the database console's query box: full width, and monospaced because SQL is
+   read by its shape as much as by its words */
+textarea.sql { width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.5; }
 .console-content .card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-card); padding: 12px 14px; margin: 8px 0; }
 .console-content .eyebrow.section { margin-top: 18px; }
 

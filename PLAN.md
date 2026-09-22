@@ -1377,8 +1377,19 @@ carries a `Story` column nobody fills, the short name only, and every offering.
 
 ### 19.3 The backend as a console-grade service
 
-- `GET /healthz` (no session; before the SPA catch-all): database round trip,
-  version, environment. Cloud Run startup probe.
+- `GET /api/startup` (no session): the process answered, nothing else. This is
+  what the Cloud Run startup probe calls. It must never open the database —
+  a probe that does makes the database a precondition for the service existing,
+  and a stopped instance then leaves Cloud Run with no healthy container and a
+  bare 503 on every address, the welcome page included (§19.6, v1.17.5).
+- `GET /healthz` and `GET /api/healthz` (no session; before the SPA catch-all):
+  database round trip, version, environment. Neither is what the startup probe
+  calls — that is `/api/startup` above, and the distinction is the whole of
+  §19.6a. Anything calling from outside
+  must use `/api/healthz`: on a `*.run.app` address Google's frontend reserves
+  the `/healthz`, `/statusz`, `/varz` family and answers them with its own 404
+  before the request reaches the service. A load balancer hides the difference,
+  so this only surfaces under `ingress_mode = "run_url"` (§21).
 - `VERSION` copied into the image and read by `config.version()`; the API and
   `GET /api/me` carry it.
 - A `RequestValidationError` handler turning FastAPI's list into
@@ -1491,9 +1502,17 @@ an instance warm (Cloud Run probes only a starting instance).
 
 ### 19.9 As built (2026-09-15, v1.17.0)
 
-Stages A–G are in the repository; the deployment of Stage G to Development is
-the next release (`infra/scripts/release.sh <project>`), and its gate job log
-and smoke are recorded in BUILD_LOG when it runs. Infrastructure register:
+Stages A–G are in the repository and Development runs them: v1.17.5 is
+deployed, with the image digest and the live smoke recorded in BUILD_LOG.
+
+**Two rows below were superseded on 2026-09-16.** They are kept as written
+because this is a dated register, not a description of today. I19a's startup
+probe moved from `GET /healthz` to `GET /api/startup` (§19.3) — a probe that
+opens the database makes the database a precondition for the service existing.
+I19c's office-hours schedule is withdrawn for Development (§19.6a); Staging
+keeps it.
+
+Infrastructure register:
 
 | Ref | Change | Status | Why |
 |---|---|---|---|
@@ -1507,6 +1526,70 @@ Not verified here: `terraform validate` against the provider schemas (the
 registry is unreachable from the build container; `terraform fmt -check`
 passes and the resource shapes follow the provider's documentation), and the
 apply itself. Both belong to the Development release.
+
+---
+
+### 19.5a Asking the database a question (2026-09-16, v1.18.0)
+
+§19.5 gave a person a database login: Terraform creates the Cloud SQL IAM user,
+the gate job grants the level, the console records the request. What it never
+gave them was a way to *reach* the instance. It has no public address
+(TRD-SEC-003) and answers only inside its VPC; Cloud Shell is not in that VPC
+and neither is Cloud SQL Studio's connect path. So an Administrator holding
+every role in this application, with a login granted and verified, still could
+not run `SELECT count(*)`. The documented routes assumed a network position
+nobody had, and RUNBOOK §6a asserted two things that were simply untrue.
+
+The service is in the VPC, and `db/bootstrap/roles.sql` already gives
+`estimator_app` SELECT on every schema. So it can ask on the Administrator's
+behalf: `POST /api/admin/database/query`, one statement, rows back.
+
+**It borrows the application's reach, never its write privileges.** Four things
+stand between it and a write, because any one alone would be a single point of
+failure:
+
+| Guard | Stops |
+|---|---|
+| Must begin `SELECT` or `WITH`, comments stripped first | `DELETE`, `DROP`, and a write disguised behind `-- comment` |
+| No second statement | `SELECT 1; DROP TABLE …` |
+| Transaction opened READ ONLY | a data-modifying CTE, `SELECT INTO`, a volatile function that writes |
+| Own connection, rolled back either way | anything reaching the request's transaction |
+
+`statement_timeout` at 15 seconds bounds it, because the pool has ten
+connections and one careless join would otherwise hold one while everyone
+waits. Rows are capped and the answer says when it cut.
+
+Gated on ADMIN alone, deliberately **not** on `database_users` as well. That
+map is Terraform's, and requiring an apply before an Administrator may count a
+table is precisely the friction this removes. Every statement is audited under
+the person's address, which is what makes a shared reach accountable.
+
+Writing stays where §19.5 put it: a person's own IAM login at READ_WRITE. A web
+console that can write to a governed database is a different decision from one
+that can read it, and this is not that decision.
+
+---
+
+### 19.6a The office-hours stop, withdrawn (2026-09-16, v1.17.5)
+
+The stop window above is the cheapest arrangement and was the wrong one. It was
+set to 07:00–20:00 Pacific on weekdays because that is where the project is
+registered; the people who use this environment work outside those hours and at
+weekends, so it was shut precisely when they arrived, and the first thing they
+met was an unstyled 503. `sql_office_hours` is now `enabled = false` for
+Development, and the variable keeps its default of `false` for anything new.
+
+Two lessons, both recorded because they are cheap to repeat. A saving measured
+only in dollars is not measured: an environment nobody can reach saves nothing
+worth having. And a window has to be set from the hours actually worked, not
+from the region a project happens to sit in.
+
+The second half of the failure was ours rather than the schedule's: the startup
+probe opened the database, so a stopped instance meant the service could not
+start at all. That is fixed in §19.3 — the probe now answers for the process,
+and the database's state is a separate question with its own address. The
+schedule is now safe to reinstate for any environment where a window genuinely
+fits, which is what makes withdrawing it here a choice rather than a retreat.
 
 ---
 
@@ -1665,9 +1748,10 @@ run_service_uri` — the pattern `iap_audience` already established.
 | Staging, were it stood up | run_url | ~9 |
 | Production, unchanged | load_balancer | ~45 |
 
-List-price estimates. Development's remaining bill is almost entirely the
-database during office hours, which is the floor for a managed PostgreSQL that
-keeps backups.
+List-price estimates, and Development's figure assumed the office-hours stop.
+Running around the clock from v1.17.5 (§19.6a) adds roughly $11–13 a month. The
+remaining bill is then almost entirely the database, which is the floor for a
+managed PostgreSQL that keeps backups.
 
 ### 21.5 Not verified here
 
@@ -1680,3 +1764,164 @@ refuses it, `ingress_mode = "run_url"` is a one-line fallback that costs
 nothing but the address people type, and `load_balancer` restores exactly
 what is there today.
 
+
+---
+
+## 22. The QA and connector audit, answered (2026-09-22, v1.20.0)
+
+Three agents were run over the application as it stood at v1.19.0: a QA audit,
+a connector accuracy audit, and market research. The three gates were green
+throughout — 345 backend tests, no OpenAPI drift, a clean typecheck and build —
+so everything below is a defect the suite did not reach. This section records
+what was found, what was decided, and what was done.
+
+Two of the most serious findings were in code written five days earlier, in the
+query console of v1.18.0. They are listed first because they are the ones whose
+absence from the ledger would have been hardest to notice later.
+
+### 22.1 The product owner's decision
+
+> "Scope item mapping should not be written straight to approved until confirmed."
+> — product owner, 2026-09-22
+
+`PUT /admin/scope-items/{si_id}/mapping` and `.../classification` wrote their
+rows at `APPROVED`, with `reviewed_by` set to whoever made the request. They
+were the only place in the application where linkage was declared rather than
+reviewed, and the connector's own server instructions say the opposite:
+*"Linkage is reviewed, not computed… anything proposed is a candidate awaiting
+a person."*
+
+**What changed.** Both routes now write `PROPOSED` — which is the column's own
+default in `schema.sql`, not a new state — and the existing Capability Mapping
+Review queue confirms them. `decide_item_link` and
+`decide_capability_classification` already existed for exactly these two
+tables; nothing new was built, and no DDL was touched.
+
+**What this means in practice.** Until a reviewer confirms it, the item goes on
+resolving to its Group's approved bridge. `v_scope_item_feature` counts only
+`APPROVED` narrowing rows and the derived views read only `APPROVED`
+classifications, so a proposal reaches no capability filter, no offering filter
+and no estimate line. The screen says so in a note beside the picker, and the
+proposal appears in `v_pending_review` like every other row awaiting a person.
+
+**Clearing still takes effect at once.** An empty `sub_cap_ids`, or a null
+classification, deletes the item's own rows and returns it to its Group's
+approved bridge — a baseline a reviewer has already seen. That direction
+widens nothing and needs no second opinion.
+
+**A re-proposal never inherits a previous approval.** The classification upsert
+used to keep `mapping_status = 'APPROVED'` on conflict, so changing a
+classification silently kept the approval a reviewer gave the *previous* one.
+It now returns the row to the queue and clears `reviewed_by`.
+
+### 22.2 The query console (defects in v1.18.0)
+
+- **The ledger omitted every refusal.** `record_audit` sat after the statement
+  check and after the `except psycopg.Error`, and an `HTTPException` rolled the
+  request's transaction back with it — so an Administrator probing
+  `DELETE FROM gsim.scope_item` fifty times left no trace at all, while the
+  endpoint's own docstring promised "every run is audited". Refusals and
+  failures are now returned as responses rather than raised, so the audit row
+  the same transaction wrote is committed with them. Every row carries an
+  `outcome`.
+- **The one-statement guard was bypassable.** The comment stripper was not
+  literal-aware: a `--` inside a quoted string swallowed the rest of the line,
+  taking the real semicolon with it, and psycopg's simple query protocol ran
+  both statements. Only the read-only transaction stood between that and a
+  write — and the file's own comment says one layer is not enough. It is now a
+  proper scanner that understands `'…'`, `E'…'`, `"…"`, `$tag$…$tag$`, `--` and
+  nested `/* … */`, and masks them to equal length so offsets still line up.
+  The same change fixes the opposite error: `SELECT 'a;b'` was refused for
+  containing a semicolon that is part of the text.
+- **Results were capped by rows and not by size.** 1000 rows × 20 kB is 20 MB
+  in a 512 MiB container, materialised three times on the way out. There is now
+  a 4 MB budget alongside the row cap and a 32k limit per cell, and `truncated`
+  covers both.
+- **It took a second pooled connection while holding the first.** Ten
+  concurrent queries waited on an eleventh that could not come, and
+  `PoolTimeout` surfaced as a 400. The statement now runs on a connection of
+  the console's own, outside the pool, bounded to four at once; a fifth is told
+  503 `QUERY_BUSY` rather than starving the application.
+- **A zero-column result reported no rows** (`cur.description` is `[]`, which is
+  falsy but not `None`), and **the storage health probe leaked a file** on every
+  failed check.
+
+### 22.3 The imports
+
+- **Any unreadable upload returned 500.** `_parse_sdw` called
+  `openpyxl.load_workbook` with no guard, on flow F08 — a core estimator path —
+  while its sibling thirty lines away answered 422 `UNREADABLE_FILE` for the
+  same file. A renamed .csv, a PDF or half a download is the person's file, not
+  a fault, and is now answered as one. A workbook with no sheets is too.
+- **The worksheet upload had no bounds.** The governed importer has enforced
+  5 MB and 2000 rows since it was written; the estimator's own path read the
+  whole upload into memory and then issued statements per row. It now keeps the
+  same two bounds.
+- **`only_rows: []` committed every row.** `if body.only_rows` read an explicit
+  empty list as "no filter" — the exact opposite of what someone who deselected
+  every row asked for. It is `is not None` now.
+- **Re-discarding a discarded import silently overwrote the reason** it was
+  discarded for. It is a 409, the way `remap_import` already answered.
+
+### 22.4 The connector
+
+- Six `decide_*` tools said **"Needs the Reviewer role"**. The routes are gated
+  on `identity.GOVERNED`, which is `("ADMIN",)`. `CAPABILITY_MAPPING_REVIEWER`
+  and `OFFERING_MAPPING_REVIEWER` are real seeded roles, so someone holding
+  exactly one of them got a blanket 403 that read like a bug in the system.
+- `propose_scope_item` pointed the model at a legal-set endpoint and at "one of
+  the six roles" — **neither of which the catalogue exposed**. `vocabulary` and
+  `legal_binding_set` are now tools; both are `current_user`-only reads.
+- `data_quality_view` declared a free string where the route has a closed list
+  of ten, so a guessed name 404s with no 422 for the catalogue walk to catch.
+  The enum is now generated from `DQ_VIEWS` itself.
+- `create_estimate` and `add_line` **hid the idempotency keys** their routes
+  were built for, so a dispatcher timeout duplicates an estimate or a line.
+- The three mapping-link list tools **hid pagination**, truncating silently at
+  500 on exactly the lists a person decides approvals from.
+- `create_revision` was annotated `destructiveHint: false` although it
+  permanently supersedes the previous revision.
+- **`x-estimator-channel` was trusted from any request.** The connector's own
+  rows were genuine, but any signed-in caller could stamp `channel = connector`
+  on theirs — which is the one claim the field exists to make. The header is
+  now believed only with a token minted per process that never leaves it.
+- `update_line` silently preferred `clear_override` over `adjusted_hours`. Both
+  together is now 422 `OVERRIDE_AMBIGUOUS`: neither reading is safe to guess.
+- An explicit `null` never reached the body, because `Tool.split` dropped every
+  `None`. The outcome was right by accident (the route's own default). It now
+  keeps a `None` whose property schema declares one.
+
+### 22.5 What was added to the tests
+
+Every finding above has an acceptance test that fails on the old code. Beyond
+those:
+
+- **`backend/tests/test_mcp_contract.py`** — 208 assertions diffing all 51
+  tools against the application's own OpenAPI document, with no database and no
+  requests. FastAPI drops an unknown body field or query parameter rather than
+  refusing it, so the next bug of the `lifecycle_status` shape would be a silent
+  no-op that the catalogue walk — which asserts *reach* — cannot see. This
+  would have caught the original bug without a database.
+- **The catalogue walk now asserts effect, not just reach.** It reads each write
+  back: the five settings, the quantity and tier, the override *with its
+  reason*, the cleared override, the retired lifecycle. It sends every
+  previously-unsent optional property — thirteen of them — so a rename of any
+  one fails CI.
+- **AC-036** — the query console had zero end-to-end coverage despite carrying
+  test hooks. It now runs a question, a refused write, a literal semicolon, the
+  hidden-comment bypass, the row limit, and checks the refusals reached the
+  ledger.
+- **The export link** — a tampered token, an expired token, a token signed for
+  another export, the 410 when the file has expired, and `CALCULATION_STALE`
+  against `NO_CALCULATION_RUN`.
+
+### 22.6 Left as follow-ups
+
+- `GET /api/estimates` has no pagination at all, at either the route or the
+  tool. It is bounded in practice by how many estimates exist.
+- The connector has no client-credentials grant, so no machine-to-machine
+  integration is possible without a person's refresh token. Adding one is about
+  a day of code and a governance conversation about what "the actor" means for
+  an audit row nobody signed.
+- There is no external identifier on any entity, so nothing joins an estimate to
+  a CRM record. That is DDL, and DDL needs approval here.

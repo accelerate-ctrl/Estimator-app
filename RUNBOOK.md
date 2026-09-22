@@ -63,17 +63,22 @@ update-traffic` / `gcloud run deploy --image ...:<previous tag>`); the
 database schema of record does not change within version 1, so images are
 freely interchangeable across v1 tags.
 
-**Development is stopped outside office hours** (PLAN.md §19.6). Two Cloud
-Scheduler jobs, `estimator-sql-start` and `estimator-sql-stop`, set the
-instance's activation policy to ALWAYS at 07:00 and NEVER at 20:00 Pacific on
-weekdays; at the weekend it stays stopped. While it is stopped the service
-answers "database unavailable", the Health screen is red on `database`, and a
-deploy's gate job fails with `the database system is not accepting
-connections`. To deploy or run a job outside the window, start it first and
-let the evening job stop it again:
+**Development runs around the clock as of v1.17.5.** It was stopped outside a
+07:00–20:00 Pacific weekday window until then; the people who use it work
+outside those hours and at weekends, so the window was closed exactly when they
+arrived. `sql_office_hours = { enabled = false }` in `infra/development/main.tf`
+removes both Cloud Scheduler jobs and the identity that ran them.
+
+To reinstate a window for an environment, set `enabled = true` with a `start`,
+`stop` and `time_zone` that match the hours actually worked. While an instance
+is stopped, the service reports `"database": "unreachable"` on `/api/healthz`,
+the Health screen is red on `database`, and a deploy's gate job fails with `the
+database system is not accepting connections` — but the service itself stays up
+and serves the welcome page, because the startup probe does not open the
+database (PLAN.md §19.3). Start an instance by hand with:
 
 ```sh
-gcloud sql instances patch estimator-development --activation-policy ALWAYS --project <project>
+gcloud sql instances patch estimator-development --activation-policy ALWAYS --project PROJECT_ID
 ```
 
 Terraform ignores the activation policy on purpose, so an apply never restarts
@@ -272,9 +277,34 @@ Granting is three steps, and the console walks through them:
 
 Revoking is the same three steps with *Revoke* and the entry removed.
 
-**Connecting.** Admin Console → System → **Database console** shows the
-commands for this environment. In Cloud Shell or on any machine with a route
-to the VPC:
+**Asking it a question (the short way).** Admin Console → System → **Database
+console** → *Ask the database*. Type one `SELECT` and read the answer. It runs
+inside the service, which is in the VPC, read-only on a connection of its own
+under a 15-second limit, and every statement is audited under your address —
+the ones it refuses and the ones the database refuses included (v1.20.0). Any
+Administrator can use it, with no database login of their own and no
+infrastructure change. This is the route to reach for; everything below is for
+work it cannot do, which is writing.
+
+What it will tell you if it declines:
+
+| Answer | What it means |
+|---|---|
+| `QUERY_REFUSED` | it did not run: not a `SELECT`/`WITH`, a second statement, or an unclosed quote |
+| `QUERY_FAILED` | the database ran it and refused, in its own words — a write, a bad name, a timeout |
+| `QUERY_BUSY` (503) | four console queries are already running; it will not take a connection the application needs |
+
+The answer is cut short at the row limit you set **or** at 4 MB, whichever
+comes first, and a single very wide value is truncated with a marker: the
+service has 512 MiB and a query that returns a gigabyte would take everyone
+else's request down with it.
+
+**Connecting directly.** The instance has **no public IP** (TRD-SEC-003), so
+this needs a machine inside the VPC — a jump box, or a workload on the VPC.
+**Cloud Shell is not such a machine**, and neither is Cloud SQL Studio's
+connect path: both sit outside your network and fail, Studio with a bare
+"attempt failed" and the proxy with `instance does not have IP of type
+"PUBLIC"`. From a machine with a route to the VPC:
 
 ```sh
 curl -o cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.16.0/cloud-sql-proxy.linux.amd64 && chmod +x cloud-sql-proxy
@@ -282,17 +312,28 @@ curl -o cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/clou
 psql "host=127.0.0.1 port=5433 dbname=estimator user=name@zennify.com sslmode=disable"
 ```
 
-Or **Cloud SQL Studio** (linked from the same screen): query, browse and edit
-in the browser as the same account, on the private-IP instance, with no proxy.
-An Administrator without a login of their own can still run one statement in
-the VPC through the gate job, as the `postgres` user; the screen shows that
-command too, and pgaudit records it.
+**One statement without any of that.** The `estimator-db-gate` job runs in the
+VPC with `PGHOST`, `PGUSER` and `PGPASSWORD` already set, so it can carry a
+statement as the `postgres` user. Two and a half minutes per statement, and
+`postgres` is outside the role model, so prefer the console above; this is for
+the rare write that has to happen from outside:
+
+```sh
+gcloud run jobs execute estimator-db-gate --region us-central1 --project PROJECT_ID --wait \
+  --args='^~^sh~-c~psql -qtA -c "SELECT count(*) FROM gsim.scope_item"'
+gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="estimator-db-gate"' \
+  --project PROJECT_ID --limit 20 --freshness=5m --format='value(textPayload)' | tac
+```
+
+`--args` replaces the job's own arguments, so this runs only the statement —
+it does not migrate or reseed. `~` is the separator, so it cannot appear in
+the SQL.
 
 ## 7. Cost (PLAN.md §19.6 and §20)
 
 Development was $48.44 a month, 72% of it the database at 12% CPU. The
 instance now runs on `db-g1-small` (shared core, 1.7 GB, `max_connections`
-50) and is stopped outside office hours (§2 above); the load balancer stays,
+50) and runs around the clock since v1.17.5 (§2 above); the load balancer stays,
 because it is the custom domain and the certificate. Staging and Production
 keep the document 01 §13.3 sizing. The service scales to zero and the startup
 probe keeps nothing warm. Check the bill a month after the change; if
@@ -354,6 +395,18 @@ If the apply refuses the mapping because the region does not offer one, set
    `public_url = "https://…"` and apply again. Until this second apply the
    application has no origin to sign people in against and fails closed, the
    same way an unset `iap_audience` does.
+4. Check liveness at **`/api/healthz`**, not `/healthz`. On a `*.run.app`
+   address Google's frontend reserves `/healthz` (with `/statusz` and `/varz`)
+   and answers it with its own `Error 404 (Not Found)!!1` page, so `/healthz`
+   never reaches the service and says nothing about it. The startup probe calls
+   `/api/startup` instead, which reports on the process and opens no database,
+   so a stopped instance no longer takes the service down with it. Point uptime
+   monitoring at `/api/healthz`.
+
+   ```sh
+   curl -s https://<run address>/api/healthz
+   # {"status":"ok","version":"…","env":"development","database":"ok"}
+   ```
 
 ### What this gives up
 

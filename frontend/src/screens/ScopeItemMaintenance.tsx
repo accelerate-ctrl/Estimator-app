@@ -189,7 +189,11 @@ function Mapping({ siId, mapping, act }:
   const changed = useMemo(
     () => JSON.stringify([...chosen].sort()) !== JSON.stringify([...current].sort()),
     [chosen, current]);
+  // only an APPROVED classification is in effect; one awaiting review is a
+  // request, and saying "Classified service activity" for it would be a lie
   const classification = mapping.mapping.classification?.classification ?? null;
+  const pendingClass = mapping.mapping.pending_classification?.classification ?? null;
+  const pending: string[] = mapping.mapping.pending_sub_cap_ids ?? [];
   // a service activity reaches nothing however its Group is bridged, so a
   // binding written here would be a row with no effect and a screen that lies
   const inert = classification === "SERVICE_ACTIVITY";
@@ -214,6 +218,20 @@ function Mapping({ siId, mapping, act }:
         <div className="service-note small" data-testid="retired-note">
           This item is <b>retired</b>, so it is out of the catalogue, the rails and every derived view. A mapping saved
           here is recorded and takes effect when the item is restored below.
+        </div>
+      )}
+
+      {pending.length > 0 && (
+        <div className="service-note small" data-testid="mapping-pending">
+          A binding to <b>{pending.join(", ")}</b> is waiting for a reviewer. Linkage is reviewed, not declared: until
+          it is confirmed under Capability Mapping Review the item goes on resolving to its Group's approved bridge.
+        </div>
+      )}
+
+      {pendingClass && (
+        <div className="service-note small" data-testid="classification-pending">
+          A classification of <b>{pendingClass.replaceAll("_", " ").toLowerCase()}</b> is waiting for a reviewer, and
+          does not take effect until it is confirmed.
         </div>
       )}
 
@@ -301,7 +319,7 @@ function Mapping({ siId, mapping, act }:
                                   { sub_cap_ids: chosen, reason: reason.trim() }),
                     (r) => r.reset_to_group_defaults
                       ? `${siId} returns to its Group's defaults; it now resolves to ${r.mapping.sub_cap_ids.length} sub-capabilities.`
-                      : `${siId} is mapped to ${r.mapping.sub_cap_ids.length} sub-capabilit${r.mapping.sub_cap_ids.length === 1 ? "y" : "ies"} across ${r.l4_rows_written} catalogue features.`)
+                      : `${siId} is proposed for ${chosen.length} sub-capabilit${chosen.length === 1 ? "y" : "ies"} across ${r.l4_rows_proposed} catalogue features. It waits for Capability Mapping Review; until then it resolves as it did.`)
                     .then((ok) => ok && setReason(""))}>
             Save mapping
           </button>
@@ -323,7 +341,7 @@ function Mapping({ siId, mapping, act }:
         )}
 
       <div className="eyebrow section">WHEN IT IS NOT A CAPABILITY AT ALL</div>
-      <Classify siId={siId} current={classification} act={act} />
+      <Classify siId={siId} current={classification} pending={pendingClass} act={act} />
     </>
   );
 }
@@ -403,13 +421,16 @@ function Widen({ siId, mapping, act, onClose }:
 }
 
 /** The two things an item can be instead of a capability binding. */
-function Classify({ siId, current, act }:
-                  { siId: string; current: string | null; act: (fn: () => Promise<any>, m: (r: any) => string, gone?: boolean) => Promise<boolean> }) {
+function Classify({ siId, current, pending, act }:
+                  { siId: string; current: string | null; pending?: string | null; act: (fn: () => Promise<any>, m: (r: any) => string, gone?: boolean) => Promise<boolean> }) {
+  // "clear it" removes the row whatever its status, so a proposal waiting for a
+  // reviewer can be withdrawn here as well as an approved classification cleared
+  const held = current ?? pending ?? null;
   const [reason, setReason] = useState("");
   const set = (value: string | null) => act(
     () => api.put(`/api/admin/scope-items/${siId}/classification`, { classification: value, reason: reason.trim() }),
     () => value
-      ? `${siId} is recorded as ${value.replaceAll("_", " ").toLowerCase()}.`
+      ? `${siId} is proposed as ${value.replaceAll("_", " ").toLowerCase()}; a reviewer confirms it before it takes effect.`
       : `${siId} is no longer classified; it resolves through its mapping again.`)
     .then((ok) => ok && setReason(""));
 
@@ -417,15 +438,15 @@ function Classify({ siId, current, act }:
     <div className="classify">
       <div className="designation">
         <button className={current === "SERVICE_ACTIVITY" ? "active" : ""} data-testid="classify-SERVICE_ACTIVITY"
-                disabled={!reason.trim() || current === "SERVICE_ACTIVITY"} onClick={() => set("SERVICE_ACTIVITY")}>
+                disabled={!reason.trim() || held === "SERVICE_ACTIVITY"} onClick={() => set("SERVICE_ACTIVITY")}>
           Service activity
         </button>
         <button className={current === "NO_CAPABILITY_LINK" ? "active" : ""} data-testid="classify-NO_CAPABILITY_LINK"
-                disabled={!reason.trim() || current === "NO_CAPABILITY_LINK"} onClick={() => set("NO_CAPABILITY_LINK")}>
+                disabled={!reason.trim() || held === "NO_CAPABILITY_LINK"} onClick={() => set("NO_CAPABILITY_LINK")}>
           No capability link
         </button>
-        <button className={!current ? "active" : ""} data-testid="classify-CLEAR"
-                disabled={!reason.trim() || !current} onClick={() => set(null)}>
+        <button className={!held ? "active" : ""} data-testid="classify-CLEAR"
+                disabled={!reason.trim() || !held} onClick={() => set(null)}>
           Neither — clear it
         </button>
       </div>

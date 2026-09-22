@@ -92,8 +92,11 @@ async def _call_api(request: Request, email: str, method: str, url: str,
                                  timeout=60.0,
                                  cookies={session.COOKIE_NAME: session.issue(email)},
                                  # the ledger records that this came through the
-                                 # connector (app/channel.py); the person is the actor
-                                 headers={"X-Dev-User": email, channel.HEADER: "connector"}) as client:
+                                 # connector (app/channel.py); the person is the actor.
+                                 # The token is this process's own and goes nowhere
+                                 # else, so only an in-process dispatch can claim it.
+                                 headers={"X-Dev-User": email, channel.HEADER: "connector",
+                                          channel.TOKEN_HEADER: request.app.state.channel_token}) as client:
         response = await client.request(
             method, url, params=query or None, json=body if body is not None else None,
         )

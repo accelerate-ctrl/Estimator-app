@@ -63,21 +63,18 @@ module "estimator" {
   sql_max_connections   = "50"          # the tier's memory holds 50 comfortably; the service uses a handful
   sql_availability_type = "ZONAL"
   run_min_instances     = 0
-  # Stopped 20:00–07:00 and at weekends (Pacific): storage and backups bill,
-  # compute does not. A deploy outside the window must start it first
-  # (RUNBOOK.md §2). Flip `enabled` to false to run around the clock again.
-  sql_office_hours = {
-    enabled   = true
-    start     = "0 7 * * 1-5"
-    stop      = "0 20 * * 1-5"
-    time_zone = "America/Los_Angeles"
-  }
-  # The scheduled jobs run inside the window, an hour after it opens (16:00
-  # UTC is 08:00 PST / 09:00 PDT; the instance takes a few minutes to start):
-  # a job against a stopped instance fails, and the register would say so.
-  # The dataset snapshot is left unscheduled: it fires on the 1st whatever the
-  # weekday, the instance is only up on weekdays, and the application refuses
-  # it outside Production anyway. It stays runnable on demand from the console.
+  # AROUND THE CLOCK, DELIBERATELY. This ran on a 07:00–20:00 Pacific weekday
+  # window until v1.17.5, which is the cheaper arrangement and was the wrong
+  # one: the people who use this environment work outside those hours and at
+  # weekends, so the window was shut precisely when they arrived, and a stopped
+  # instance takes the whole service down with it. An environment nobody can
+  # reach saves nothing worth having. Re-enabling it is this block, and the
+  # window must then match the hours actually worked, not the region's.
+  sql_office_hours = { enabled = false }
+  # 16:00 UTC is a quiet hour for both the Pacific and East African working
+  # days; nothing now forces the jobs into a window. The dataset snapshot is
+  # left unscheduled because it fires on the 1st and the application refuses it
+  # outside Production anyway. It stays runnable on demand from the console.
   job_schedules = {
     catalogue-sync   = "0 16 * * 1"
     insight-nightly  = "0 16 * * 1-5"

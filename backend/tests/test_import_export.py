@@ -246,3 +246,128 @@ def test_a_high_row_becomes_a_high_line(client, writer):
     line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
     assert line["selected_complexity"] == 3
     assert line["current_hours"] == 40  # SI-DC-037's High tier, not its Medium 16
+
+
+# ---------------- a file a person picked is a file a person can get wrong ----------------
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _post(client, rev, data, name="worksheet.xlsx"):
+    return client.post(f"/api/revisions/{rev}/imports", headers=TESTER,
+                       files={"file": (name, data, XLSX)})
+
+
+def test_an_unreadable_worksheet_is_the_persons_file_not_a_fault(client, writer):
+    """A .csv renamed, a PDF, half a download. The governed importer thirty
+    lines away answers 422 UNREADABLE_FILE for exactly this; the estimator's
+    own path answered 500 with a traceback, on a core estimating flow."""
+    _, rev = make_estimate(client)
+    r = _post(client, rev, b"this is not a zip")
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "UNREADABLE_FILE"
+
+
+def test_a_workbook_with_no_sheets_is_refused_the_same_way(client, writer, monkeypatch):
+    """`wb.sheetnames[0]` raised IndexError on one, which was a 500 like any
+    other. openpyxl will not *save* a sheetless workbook, so the workbook is
+    stood in for — what is pinned here is the guard, not openpyxl."""
+    from app.modules import imports as imports_module
+
+    class Sheetless:
+        sheetnames: list = []
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(imports_module.openpyxl, "load_workbook", lambda *a, **k: Sheetless())
+    _, rev = make_estimate(client)
+    r = _post(client, rev, _sdw_bytes())
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "UNREADABLE_FILE"
+    assert "no sheets" in r.json()["detail"]["rule"]
+
+
+def test_a_worksheet_over_five_megabytes_is_refused_before_it_is_parsed(client, writer):
+    """The governed importer has bounded this since it was written; the
+    estimator's path read the whole upload and then issued statements per row
+    against a 512 MiB container."""
+    _, rev = make_estimate(client)
+    r = _post(client, rev, b"x" * (5 * 1024 * 1024 + 1))
+    assert r.status_code == 413
+    assert r.json()["detail"]["code"] == "FILE_TOO_LARGE"
+
+
+def test_a_worksheet_with_too_many_rows_is_refused(client, writer):
+    from app.importing import MAX_ROWS
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Client Scope Definition"
+    ws.append(["Platform", "Scope Item", "Role", "Level", "Quantity", "Total Hours"])
+    for _ in range(MAX_ROWS + 5):
+        ws.append(["Data Cloud", DC_ITEM, "Consultant", 2, 1, 16])
+    buf = io.BytesIO()
+    wb.save(buf)
+    _, rev = make_estimate(client)
+    r = _post(client, rev, buf.getvalue())
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "FILE_TOO_MANY_ROWS"
+
+
+# ---------------- the signed, expiring download link ----------------
+
+def _exported(client, rev):
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 1})
+    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    return client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
+
+
+def test_a_tampered_download_token_is_refused(client, writer, approved):
+    _, rev = make_estimate(client)
+    export = _exported(client, rev)
+    url = export["download_url"]
+    expires, mac = url.split("token=")[1].split(".", 1)
+    forged = f"{url.split('?')[0]}?token={expires}.{'0' * len(mac)}"
+    r = client.get(forged, headers=TESTER)
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "DOWNLOAD_LINK_EXPIRED"
+
+
+def test_an_expired_download_token_is_refused(client, writer, approved):
+    from app import storage
+    _, rev = make_estimate(client)
+    export = _exported(client, rev)
+    stale = storage.sign_download(str(export["export_id"]), ttl_seconds=-1)
+    r = client.get(f"/api/exports/{export['export_id']}/file?token={stale}", headers=TESTER)
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "DOWNLOAD_LINK_EXPIRED"
+
+
+def test_a_token_signed_for_another_export_does_not_open_this_one(client, writer, approved):
+    from app import storage
+    _, rev = make_estimate(client)
+    export = _exported(client, rev)
+    other = storage.sign_download("00000000-0000-0000-0000-000000000000")
+    r = client.get(f"/api/exports/{export['export_id']}/file?token={other}", headers=TESTER)
+    assert r.status_code == 403
+
+
+def test_an_expired_file_says_so_rather_than_failing(client, writer, approved, conn):
+    """The record of an export outlives its file — the bucket expires objects
+    and the workbook is rebuilt from the revision's own frozen snapshot."""
+    from pathlib import Path
+    _, rev = make_estimate(client)
+    export = _exported(client, rev)
+    uri = conn.execute("SELECT storage_uri FROM estimate.export_job WHERE export_id = %s",
+                       (export["export_id"],)).fetchone()["storage_uri"]
+    Path(uri.removeprefix("file://")).unlink()
+    r = client.get(export["download_url"], headers=TESTER)
+    assert r.status_code == 410 and r.json()["detail"]["code"] == "EXPORT_FILE_EXPIRED"
+
+
+def test_exporting_after_the_lines_moved_asks_for_a_recalculation(client, writer, approved):
+    """CALCULATION_STALE and NO_CALCULATION_RUN are different answers: one says
+    recalculate, the other says calculate at all."""
+    _, rev = make_estimate(client)
+    _exported(client, rev)
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 5})
+    r = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "CALCULATION_STALE"

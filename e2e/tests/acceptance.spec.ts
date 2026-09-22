@@ -124,7 +124,26 @@ test("fixture: approve every seeded bridge and classification through the review
   // APPROVED is not approvable and must not be waved through.
   const items = (await (await request.get("/api/mapping/item-links?status=PROPOSED&limit=1000")).json()).links;
   const unreviewable = items.filter((l: any) => !l.approvable);
-  expect(unreviewable, `narrowing rows outside an approved Group bridge: ${unreviewable.length}`).toEqual([]);
+  // A bare count is not a diagnosis. When this fails it has to say WHICH bridge
+  // is unapproved and whether the Platform bridge beneath it was approved
+  // either, because the two loops above are the only things that could have
+  // left it: the count alone sent an investigation down three blind alleys.
+  if (unreviewable.length > 0) {
+    const stuckGroups = psql(
+      `SELECT coalesce(string_agg(platform_name || ' / ' || group_name || ' / ' || l4_key || ' = ' || mapping_status::text, ' | '), 'none')
+         FROM (SELECT * FROM mapping.group_l4_link WHERE mapping_status <> 'APPROVED' ORDER BY 1,2,3 LIMIT 8) x`);
+    const stuckPlatforms = psql(
+      `SELECT coalesce(string_agg(platform_name || ' / ' || l3_id || ' = ' || mapping_status::text, ' | '), 'none')
+         FROM (SELECT * FROM mapping.platform_l3_link WHERE mapping_status <> 'APPROVED' ORDER BY 1,2 LIMIT 8) x`);
+    const named = unreviewable.slice(0, 5)
+      .map((l: any) => `${l.si_id}/${l.l4_key} (group bridge ${l.group_bridge_status})`).join(", ");
+    expect(unreviewable, [
+      `narrowing rows outside an approved Group bridge: ${unreviewable.length}`,
+      `rows: ${named}`,
+      `group bridges still not APPROVED: ${stuckGroups}`,
+      `platform bridges still not APPROVED: ${stuckPlatforms}`,
+    ].join("\n")).toEqual([]);
+  }
   for (const link of items) {
     await decide(`/api/mapping/item-links/${encodeURIComponent(link.si_id)}/${encodeURIComponent(link.l4_key)}/decision`);
   }
@@ -990,9 +1009,36 @@ test("AC-019: an item is mapped by hand onto part of its Group, and the offering
   await expect(page.getByTestId("map-save")).toBeDisabled();
   await page.getByTestId("map-reason").fill("reviewed with the practice lead: this item only delivers this one");
   await page.getByTestId("map-save").click();
-  await expect(page.getByTestId("notice")).toContainText(/mapped to 1 sub-capability/);
 
-  // the panel and the row both reload in place, and both say what changed
+  // A BINDING IS PROPOSED, NOT DECLARED (product owner, 2026-09-22, PLAN.md
+  // §22.1). The rows land PROPOSED and Capability Mapping Review confirms
+  // them; until then the item goes on resolving to its Group's approved
+  // bridge, so nothing typed here reaches the capability or offering filters.
+  await expect(page.getByTestId("notice")).toContainText(/proposed for 1 sub-capability/);
+  await expect(page.getByTestId("notice")).toContainText(/waits for Capability Mapping Review/);
+  await expect(page.getByTestId("mapping-pending")).toContainText(subCap);
+  await expect(page.getByTestId("map-basis")).toContainText("INHERITING ITS GROUP");
+
+  // now confirm it, the way a reviewer does, and the narrowing takes effect
+  const keys = psql(
+    `SELECT string_agg(l4_key, ',' ORDER BY l4_key) FROM mapping.scope_item_feature_link
+      WHERE si_id = '${siId}' AND mapping_status = 'PROPOSED'`,
+  ).split(",");
+  for (const key of keys) {
+    const decided = await page.request.post(
+      `/api/mapping/item-links/${siId}/${encodeURIComponent(key)}/decision`,
+      { data: { decision: "APPROVE" } },
+    );
+    expect(decided.status()).toBe(200);
+  }
+  // the item is opened from the list again rather than reloaded: which item is
+  // open is the screen's own state, and a reload returns to the list
+  await page.goto("admin/scope-items");
+  await page.getByTestId("si-search").fill(siId);
+  await page.getByTestId(`si-open-${siId}`).click();
+  await expect(page.getByTestId("si-detail")).toBeVisible();
+
+  // the panel and the row both say what changed
   await expect(page.getByTestId(`si-row-${siId}`)).toContainText("mapped by hand");
   await expect(page.getByTestId("map-basis")).toContainText("MAPPED BY HAND");
   // the offerings followed the mapping down; nothing was tagged
@@ -1423,6 +1469,18 @@ test("AC-034: the console's overview and health say what state the system is in"
   // the connector is listed with its tools, read and write apart
   await page.getByTestId("side-/admin/connector").click();
   await expect(page.getByTestId("connector-tools")).toContainText("propose_scope_item");
+
+  // THE THEME. Dark is the console's default and the choice is remembered, so
+  // the switch has to survive a reload — a toggle that forgets is worse than
+  // no toggle. The estimator workspace is deliberately untouched by it.
+  const shell = page.getByTestId("admin-shell");
+  await expect(shell).toHaveAttribute("data-theme", "dark");
+  await page.getByTestId("theme-toggle").click();
+  await expect(shell).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(page.getByTestId("admin-shell")).toHaveAttribute("data-theme", "light");
+  await page.getByTestId("theme-toggle").click();
+  await expect(page.getByTestId("admin-shell")).toHaveAttribute("data-theme", "dark");
 });
 
 test("AC-035: a database access request is recorded, shown with its steps, and cannot be marked applied until the database agrees", async ({ page }) => {
@@ -1444,4 +1502,46 @@ test("AC-035: a database access request is recorded, shown with its steps, and c
   await page.goto("admin/database/console");
   await expect(page.getByTestId("dbc-connection-0")).toContainText("psql");
   await expect(page.getByTestId("dbc-grants")).toContainText("estimator_superuser");
+});
+
+test("AC-036: the query console answers a question, refuses a write, and reads a literal as text", async ({ page }) => {
+  await page.goto("admin/database/console");
+  const statement = page.getByTestId("dbq-statement");
+  await expect(statement).toBeVisible();
+
+  // the default statement is a question anyone can check against the database
+  // itself — not against 387, which earlier tests have already moved past
+  const items = psql("SELECT count(*) FROM gsim.scope_item");
+  await page.getByTestId("dbq-run").click();
+  await expect(page.getByTestId("dbq-result")).toContainText("1 row");
+  await expect(page.getByTestId("dbq-result")).toContainText(items);
+
+  // a write never reaches the database, and says why in the rule's own words
+  await statement.fill("DELETE FROM gsim.scope_item");
+  await page.getByTestId("dbq-run").click();
+  await expect(page.getByTestId("error-notice")).toContainText("Only SELECT and WITH");
+  await expect(page.getByTestId("dbq-result")).toHaveCount(0);
+
+  // a semicolon inside a literal is part of the text, not a second statement
+  await statement.fill("SELECT 'one;two' AS t");
+  await page.getByTestId("dbq-run").click();
+  await expect(page.getByTestId("dbq-result")).toContainText("one;two");
+
+  // and a comment marker inside a literal cannot hide one either
+  await statement.fill("SELECT '-- ' AS a FROM gsim.scope_item LIMIT 1; DELETE FROM auth.app_user");
+  await page.getByTestId("dbq-run").click();
+  await expect(page.getByTestId("error-notice")).toContainText("One statement at a time");
+
+  // the row limit is honoured and the screen says the answer was cut short
+  await page.getByTestId("dbq-limit").fill("3");
+  await statement.fill("SELECT si_id FROM gsim.scope_item ORDER BY si_id");
+  await page.getByTestId("dbq-run").click();
+  await expect(page.getByTestId("dbq-result")).toContainText("3 rows");
+  await expect(page.getByTestId("dbq-result")).toContainText("Cut short");
+
+  // every one of those runs — the refusals included — is in the ledger
+  await page.goto("admin/audit");
+  await page.getByTestId("audit-action-filter").fill("DATABASE_QUERY");
+  await expect(page.getByTestId("audit-rows")).toContainText("DATABASE_QUERY");
+  await expect(page.getByTestId("audit-rows")).toContainText("DELETE FROM gsim.scope_item");
 });

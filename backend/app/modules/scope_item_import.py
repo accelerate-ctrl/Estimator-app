@@ -204,8 +204,10 @@ def import_rows(body: RowsBody, db=Depends(get_db), user: User = Depends(require
     table = importing.Table(sheet_name=None, header_row=1, headers=headers,
                             rows=[{str(k): v for k, v in r.items()} for r in body.rows],
                             row_numbers=list(range(2, len(body.rows) + 2)))
-    source = "CONNECTOR" if channel.current() == "connector" else "CONNECTOR"
-    staged = _stage(db, user, source=source, file_name=body.file_name, data=None, table=table,
+    # rows arrive as JSON on this route however they were dispatched, so the
+    # provenance is CONNECTOR either way; govern.scope_item_import.source
+    # permits only SPREADSHEET and CONNECTOR, and no file was uploaded here
+    staged = _stage(db, user, source="CONNECTOR", file_name=body.file_name, data=None, table=table,
                     designation_default=body.designation_default)
     if body.commit:
         return commit_import(staged["import_id"], CommitBody(designation_default=body.designation_default), db, user)
@@ -280,7 +282,10 @@ def commit_import(import_id: UUID, body: CommitBody, db=Depends(get_db), user: U
     # may have moved since the file was staged
     mapped_rows = [(r["row_no"], _decimals(r["mapped"]), [i for i in r["issues"] if i["code"] == "NOT_A_NUMBER"]) for r in rows]
     validated = importing.validate_rows(db, mapped_rows, body.designation_default)
-    chosen = set(body.only_rows) if body.only_rows else None
+    # `is not None`, not truthiness: an explicit [] is "commit none of them",
+    # which is what a person who deselected every row asked for. Falsiness read
+    # it as "no filter" and committed the lot.
+    chosen = set(body.only_rows) if body.only_rows is not None else None
     run_id = register.start(db, "scope-item-import", user.user_id, channel.current())
     created, skipped = [], []
     for row_no, m, issues, status in validated:
@@ -352,6 +357,10 @@ def discard_import(import_id: UUID, body: DiscardBody, db=Depends(get_db), user:
     if rec["status"] == "COMMITTED":
         raise HTTPException(status_code=409, detail={
             "code": "IMPORT_ALREADY_COMMITTED", "rule": "A committed import is a record; its candidates are reviewed in the queue."})
+    if rec["status"] == "DISCARDED":
+        raise HTTPException(status_code=409, detail={
+            "code": "IMPORT_ALREADY_DISCARDED",
+            "rule": "This import was already discarded; the reason it was discarded for stands."})
     db.execute("UPDATE govern.scope_item_import SET status = 'DISCARDED', summary = %s WHERE import_id = %s",
                (Jsonb({**(rec["summary"] or {}), "discard_reason": body.reason}), import_id))
     record_audit(db, user.user_id, "DISCARD_SCOPE_ITEM_IMPORT", "govern.scope_item_import", import_id, {"reason": body.reason})

@@ -39,6 +39,8 @@ from dataclasses import dataclass, field
 from urllib.parse import quote
 import re
 
+from ..modules.data_quality import DQ_VIEWS
+
 # Digits included deliberately: l3_id, l4_key, l1_key and si_id all carry one,
 # and a pattern of [a-z_]+ matched none of them — which left the placeholder
 # sitting in the URL and pushed the value into the request body, so every tool
@@ -71,9 +73,22 @@ class Tool:
                 "destructiveHint": self.destructive,
                 "idempotentHint": self.method in ("GET", "PUT", "DELETE")}
 
+    def nullable(self, name: str) -> bool:
+        """Does this property's own schema accept null?
+
+        It matters because dropping every None is right for "I did not supply
+        this" and wrong for "set this to nothing": set_scope_item_classification
+        declares a null in its enum, and dropping it meant an explicit null
+        never reached the body — the route's default happened to do the same
+        thing, so the schema and the transport disagreed while the outcome was
+        right. A schema that says null is a schema that sends null."""
+        spec = self.properties.get(name) or {}
+        kind = spec.get("type")
+        return kind == "null" or (isinstance(kind, list) and "null" in kind)
+
     def split(self, args: dict) -> tuple[str, dict, dict | None]:
         """(url, query, body) for these arguments."""
-        args = {k: v for k, v in args.items() if v is not None}
+        args = {k: v for k, v in args.items() if v is not None or self.nullable(k)}
         url = self.path
         for name in self.path_params:
             # quoted: Platform and Group names contain spaces ("Financial
@@ -92,6 +107,18 @@ _STATUS = {"type": "string", "enum": ["PROPOSED", "IN_REVIEW", "APPROVED", "REJE
            "description": "Filter to one review status."}
 _DECISION = {"type": "string", "enum": ["APPROVE", "REJECT"],
              "description": "APPROVE or REJECT. Recorded in the audit log under your address."}
+# the routes page; a tool that hides it truncates at the route's default and
+# says nothing, on exactly the lists a person decides approvals from
+_PAGING = {"limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 500},
+           "offset": {"type": "integer", "minimum": 0, "default": 0}}
+# the two creates were built to be retried (409 ID_TAKEN on a repeat); a
+# dispatcher timeout or a client retry duplicates the row without this
+_IDEMPOTENCY = {"type": "string",
+                "description": "Optional identifier you mint yourself so a retry cannot create a second row."}
+# the route's list is closed and answers 404 for anything outside it, with no
+# 422 for the catalogue walk to catch — so the closed list belongs here too
+_DQ_VIEW = {"type": "string", "enum": list(DQ_VIEWS),
+            "description": "Which data quality view to page."}
 
 CATALOGUE: tuple[Tool, ...] = (
     # ------------------------------------------------------------- who and what
@@ -99,6 +126,21 @@ CATALOGUE: tuple[Tool, ...] = (
          "The signed-in person this connector acts for, and the roles the database currently gives them. "
          "Roles decide which of these tools will succeed, so start here when a call is refused.",
          "GET", "/api/me"),
+    Tool("vocabulary",
+         "What the governed forms may say: the six Role names a proposed Scope Item must use, the "
+         "Fixed Estimate behaviour and the known estimating-factor units. Call this before "
+         "propose_scope_item rather than guessing a Role.",
+         "GET", "/api/reference/vocabulary"),
+    Tool("legal_binding_set",
+         "The sub-capabilities a Scope Item under (Platform, Group) may bind to — the legal set. An item "
+         "is never linked wider than its Group, so where the Group has a bridge that bridge IS the set; "
+         "a Group nobody has bridged falls back to the Platform's approved L3s. `in_group_default` marks "
+         "what 'use group defaults' would fill in. Call this before propose_scope_item or "
+         "set_scope_item_mapping.",
+         "GET", "/api/capabilities/legal-set",
+         {"platform": {"type": "string", "description": "GSIM Platform name, e.g. Data Cloud."},
+          "group": {"type": "string", "description": "Scope Item Group name. Omit for the Platform's whole set."}},
+         ("platform",)),
     Tool("current_release",
          "The Capability Catalogue release the application is reading — its label and identifier. "
          "Every capability, offering and bridge below belongs to this release.",
@@ -165,10 +207,12 @@ CATALOGUE: tuple[Tool, ...] = (
          "One estimate with its revisions.",
          "GET", "/api/estimates/{estimate_id}", {"estimate_id": _STR}, ("estimate_id",)),
     Tool("create_estimate",
-         "Create an estimate. It starts with revision 1 in DRAFT, owned by you.",
+         "Create an estimate. It starts with revision 1 in DRAFT, owned by you. "
+         "Pass estimate_id — any identifier you mint yourself — to make the call safe to retry: a second "
+         "call with the same id is refused as ID_TAKEN rather than creating a second estimate.",
          "POST", "/api/estimates",
          {"estimate_name": {"type": "string", "minLength": 1},
-          "client_name": _STR}, ("estimate_name",), writes=True),
+          "client_name": _STR, "estimate_id": _IDEMPOTENCY}, ("estimate_name",), writes=True),
     Tool("get_revision",
          "One revision in full: its settings, its lines with their 13-field snapshots, and the resolved "
          "hours from the last calculation run. A superseded revision is readable and never editable.",
@@ -176,7 +220,8 @@ CATALOGUE: tuple[Tool, ...] = (
     Tool("create_revision",
          "Open a new revision of an estimate, copying the current one. The previous revision becomes "
          "superseded and can no longer be changed.",
-         "POST", "/api/estimates/{estimate_id}/revisions", {"estimate_id": _STR}, ("estimate_id",), writes=True),
+         "POST", "/api/estimates/{estimate_id}/revisions", {"estimate_id": _STR}, ("estimate_id",),
+         writes=True, destructive=True),
     Tool("set_revision_settings",
          "Set the five deal settings that drive the complexity factors. All five are required together.",
          "PUT", "/api/revisions/{revision_id}/settings",
@@ -190,18 +235,20 @@ CATALOGUE: tuple[Tool, ...] = (
          writes=True),
     Tool("add_line",
          "Add a Scope Item to a revision. The line stores its own 13-field snapshot and frozen "
-         "attribution at this moment; it is never re-read from the master afterwards.",
+         "attribution at this moment; it is never re-read from the master afterwards. "
+         "Pass line_id — any identifier you mint yourself — to make the call safe to retry.",
          "POST", "/api/revisions/{revision_id}/lines",
          {"revision_id": _STR, "si_id": _SI,
           "selected_complexity": {"type": "integer", "minimum": 1, "maximum": 3, "default": 2,
                                   "description": "1, 2 or 3 — which of the item's three hour levels applies."},
           "quantity": {"type": "number", "exclusiveMinimum": 0, "default": 1},
-          "deal_assumptions": _STR, "story_name": _STR},
+          "deal_assumptions": _STR, "story_name": _STR, "line_id": _IDEMPOTENCY},
          ("revision_id", "si_id"), writes=True),
     Tool("update_line",
          "Change a line. To override the resolved hours set BOTH adjusted_hours and adjustment_reason — "
          "an override without a reason is refused by the database, not by this tool. "
-         "Set clear_override to remove an existing override.",
+         "Set clear_override to remove an existing override. Setting clear_override together with "
+         "adjusted_hours is refused rather than silently resolved: say which one you mean.",
          "PATCH", "/api/lines/{line_id}",
          {"line_id": _STR,
           "selected_complexity": {"type": "integer", "minimum": 1, "maximum": 3},
@@ -232,9 +279,9 @@ CATALOGUE: tuple[Tool, ...] = (
          "Platform-to-L3 bridges, with each one's origin, status, reviewer and the rationale the "
          "catalogue computed for it. A rationale beginning 'Needs review:' means the catalogue could "
          "corroborate nothing: no L3 names that Platform and no Group of it uses an L4 beneath that L3.",
-         "GET", "/api/mapping/platform-links", {"platform": _STR, "status": _STATUS}),
+         "GET", "/api/mapping/platform-links", {"platform": _STR, "status": _STATUS, **_PAGING}),
     Tool("decide_platform_link",
-         "Approve or reject one Platform-to-L3 bridge. Needs the Reviewer role. Approving one makes it "
+         "Approve or reject one Platform-to-L3 bridge. Needs the Administrator role. Approving one makes it "
          "feed the Capability and Offering filters, so read its rationale first — and be aware that "
          "approving a bridge the catalogue cannot corroborate is a judgement only a person should make.",
          "POST", "/api/mapping/platform-links/{platform_name}/{l3_id}/decision",
@@ -242,24 +289,24 @@ CATALOGUE: tuple[Tool, ...] = (
          ("platform_name", "l3_id", "decision"), writes=True, destructive=True),
     Tool("list_group_links",
          "Group-to-L4 bridges — the level where a Scope Item Group is matched to catalogue features.",
-         "GET", "/api/mapping/group-links", {"platform": _STR, "group": _STR, "status": _STATUS}),
+         "GET", "/api/mapping/group-links", {"platform": _STR, "group": _STR, "status": _STATUS, **_PAGING}),
     Tool("decide_group_link",
-         "Approve or reject one Group-to-L4 bridge. Needs the Reviewer role. A Group bridge cannot be "
+         "Approve or reject one Group-to-L4 bridge. Needs the Administrator role. A Group bridge cannot be "
          "approved before the Platform bridge its L4 sits on.",
          "POST", "/api/mapping/group-links/{platform_name}/{group_name}/{l4_key}/decision",
          {"platform_name": _STR, "group_name": _STR, "l4_key": _STR, "decision": _DECISION},
          ("platform_name", "group_name", "l4_key", "decision"), writes=True, destructive=True),
     Tool("list_item_links",
          "Per-item narrowing rows: where one Scope Item keeps a subset of its Group's L4 features.",
-         "GET", "/api/mapping/item-links", {"si_id": _SI, "status": _STATUS}),
+         "GET", "/api/mapping/item-links", {"si_id": _SI, "status": _STATUS, **_PAGING}),
     Tool("decide_item_link",
-         "Approve or reject one item-level narrowing row. Needs the Reviewer role.",
+         "Approve or reject one item-level narrowing row. Needs the Administrator role.",
          "POST", "/api/mapping/item-links/{si_id}/{l4_key}/decision",
          {"si_id": _SI, "l4_key": _STR, "decision": _DECISION},
          ("si_id", "l4_key", "decision"), writes=True, destructive=True),
     Tool("decide_capability_classification",
          "Approve or reject the capability classification of one item — the record that it needs no "
-         "capability binding at all, such as a delivery or service activity. Needs the Reviewer role.",
+         "capability binding at all, such as a delivery or service activity. Needs the Administrator role.",
          "POST", "/api/mapping/capability-classifications/{si_id}/decision",
          {"si_id": _SI, "decision": _DECISION}, ("si_id", "decision"), writes=True, destructive=True),
     Tool("list_groups_for_review",
@@ -276,21 +323,24 @@ CATALOGUE: tuple[Tool, ...] = (
          "GET", "/api/offering-review/items", {"si_id": _SI, "unlinked_only": {"type": "boolean", "default": False}}),
     Tool("decide_offering_exception",
          "Approve or reject one commercial exception — an item deliberately included in or excluded "
-         "from an offering against the catalogue. Needs the Reviewer role.",
+         "from an offering against the catalogue. Needs the Administrator role.",
          "POST", "/api/mapping/offering-exceptions/{si_id}/{offering_id}/decision",
          {"si_id": _SI, "offering_id": _STR, "decision": _DECISION},
          ("si_id", "offering_id", "decision"), writes=True, destructive=True),
     Tool("decide_offering_classification",
          "Approve or reject the offering classification of one item — that it has no current offering, "
-         "or is not commercially packaged. Needs the Reviewer role.",
+         "or is not commercially packaged. Needs the Administrator role.",
          "POST", "/api/mapping/offering-classifications/{si_id}/decision",
          {"si_id": _SI, "decision": _DECISION}, ("si_id", "decision"), writes=True, destructive=True),
 
     # ------------------------------------------------------------- governance
     Tool("data_quality",
-         "The data quality views: contradictions, gaps and anything the linkage cannot currently "
-         "justify. This is the honest picture of the catalogue's state.",
-         "GET", "/api/data-quality"),
+         "All ten data quality views at once — contradictions, gaps and anything the linkage cannot "
+         "currently justify — with a first page of each. This is the honest picture of the catalogue's "
+         "state, and it is large: when you know which view you want, call data_quality_view instead.",
+         "GET", "/api/data-quality",
+         {"limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 20,
+                    "description": "Rows per view. Each view also reports its full count."}}),
     Tool("audit_log",
          "The audit ledger. Every decision, override and administrative act, with who did it and when. "
          "Filter by actor, action, entity or entity_id.",
@@ -305,7 +355,7 @@ CATALOGUE: tuple[Tool, ...] = (
     Tool("propose_scope_item",
          "Propose ONE Scope Item for the shared library: a candidate that waits for an Administrator to "
          "review and publish. Needs the Administrator role. Give the fields the way the master holds them "
-         "(Platform must be one of the ten GSIM Platforms; Role one of the six); leave Assumptions, "
+         "(Platform must be one of the ten GSIM Platforms; Role one of the six — call vocabulary for them); leave Assumptions, "
          "Estimating Factor, Scoping Guidance and Scoping Questions out when you do not know them — a blank "
          "is never filled. sub_cap_ids must lie inside the legal set for the Platform and Group; a "
          "SERVICE_ACTIVITY binds to none. Nothing reaches the master until a person publishes it.",
@@ -318,7 +368,7 @@ CATALOGUE: tuple[Tool, ...] = (
           "assumptions": _STR, "estimating_factor": _STR, "scoping_guidance": _STR, "scoping_questions": _STR,
           "designation": {"type": "string", "enum": ["PLATFORM_BUILD", "SERVICE_ACTIVITY"], "default": "PLATFORM_BUILD"},
           "sub_cap_ids": {"type": "array", "items": _STR, "maxItems": 6,
-                          "description": "L2 sub-capability ids inside the legal set (see the legal-set endpoint on the Add form)."}},
+                          "description": "L2 sub-capability ids inside the legal set — call legal_binding_set for the Platform and Group first."}},
          ("platform_name", "group_name", "template_name", "description", "role_name",
           "level_1_hours", "level_2_hours", "level_3_hours"), writes=True),
     Tool("import_scope_items",
@@ -361,16 +411,21 @@ CATALOGUE: tuple[Tool, ...] = (
          "classification, and everything in the database that points at it.",
          "GET", "/api/admin/scope-items/{si_id}", {"si_id": _SI}, ("si_id",)),
     Tool("set_scope_item_mapping",
-         "Map one Scope Item by hand onto sub-capabilities INSIDE its Group's approved bridge (an item is "
-         "never linked wider than its Group). An empty list returns it to its Group's defaults. Needs the "
+         "PROPOSE that one Scope Item map onto sub-capabilities INSIDE its Group's approved bridge (an "
+         "item is never linked wider than its Group). The rows land PROPOSED and wait for Capability "
+         "Mapping Review, exactly like every other linkage row: until a person confirms them the item goes "
+         "on resolving to its Group's approved bridge, so this tool changes no filter on its own. "
+         "An empty list returns it to its Group's defaults, which needs no review. Needs the "
          "Administrator role and a reason.",
          "PUT", "/api/admin/scope-items/{si_id}/mapping",
          {"si_id": _SI, "sub_cap_ids": {"type": "array", "items": _STR, "maxItems": 40}, "reason": _STR},
          ("si_id", "sub_cap_ids", "reason"), writes=True, destructive=True),
     Tool("set_scope_item_classification",
-         "Record that one Scope Item binds to no capability — SERVICE_ACTIVITY (sold as delivery work) or "
+         "PROPOSE that one Scope Item binds to no capability — SERVICE_ACTIVITY (sold as delivery work) or "
          "NO_CAPABILITY_LINK — or clear it with null. A NO_CAPABILITY_LINK is refused while the item still "
-         "resolves to something. Needs the Administrator role and a reason.",
+         "resolves to something. The row lands PROPOSED and waits for Capability Mapping Review, and "
+         "re-proposing returns it to the queue rather than keeping an approval a reviewer gave the "
+         "previous classification. Clearing takes effect at once. Needs the Administrator role and a reason.",
          "PUT", "/api/admin/scope-items/{si_id}/classification",
          {"si_id": _SI, "classification": {"type": ["string", "null"], "enum": ["SERVICE_ACTIVITY", "NO_CAPABILITY_LINK", None]},
           "reason": _STR},
@@ -386,10 +441,9 @@ CATALOGUE: tuple[Tool, ...] = (
          "Needs the Administrator role.",
          "GET", "/api/admin/overview"),
     Tool("data_quality_view",
-         "One data quality view, paged: v_blank_estimating_factor, v_items_without_capability, "
-         "v_items_without_offering, v_classification_overrides_bridge, v_pending_review and the rest.",
+         "One data quality view, paged. Prefer this over data_quality when you know which view you want.",
          "GET", "/api/data-quality",
-         {"view": _STR, "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50},
+         {"view": _DQ_VIEW, "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50},
           "offset": {"type": "integer", "minimum": 0, "default": 0}}, ("view",)),
 )
 

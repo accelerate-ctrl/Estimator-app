@@ -3454,6 +3454,436 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## Answering the QA and connector audit (2026-09-22, v1.20.0)
+
+Three agents were run over v1.19.0. The three gates were green the whole time —
+345 backend tests, no OpenAPI drift, a clean typecheck and build — so
+everything here is a defect the suite did not reach. Seventeen findings, one
+product-owner decision, and one uncomfortable pattern: **the two most serious
+findings were in code written five days earlier**, in the query console of
+v1.18.0, and both were places where the code's own comment promised something
+it did not do.
+
+### The product owner's decision
+
+> "Scope item mapping should not be written straight to approved until confirmed."
+
+`PUT /admin/scope-items/{si_id}/mapping` and `.../classification` wrote their
+rows at `APPROVED` with `reviewed_by` set to the caller. They were the only
+place in the application where linkage was *declared* rather than reviewed, and
+the connector's own server instructions say the opposite to every model that
+connects: *"Linkage is reviewed, not computed."*
+
+Both now write `PROPOSED` — the column's own default in `schema.sql`, not a new
+state — and the Capability Mapping Review queue confirms them.
+`decide_item_link` and `decide_capability_classification` already existed for
+exactly these two tables, so nothing was built and no DDL was touched. Until a
+reviewer confirms it the item goes on resolving to its Group's approved bridge:
+`v_scope_item_feature` counts only APPROVED narrowing and the derived views read
+only APPROVED classifications, so a proposal reaches no filter, no offering and
+no estimate line. Clearing still takes effect at once, because it returns the
+item to a baseline a reviewer already saw.
+
+One thing the audit caught on the way: the classification upsert kept
+`mapping_status = 'APPROVED'` on conflict, so changing a classification silently
+inherited the approval a reviewer gave the **previous** one. It now returns to
+the queue and clears `reviewed_by`.
+
+### The two HIGH findings, both mine
+
+**The ledger recorded only the runs that worked.** `record_audit` sat after the
+statement check and after `except psycopg.Error`, and the `HTTPException` rolled
+the request's transaction back with it. So the one class of event the ledger
+most needs — an Administrator attempting a write — was the only class never
+recorded, under a docstring that says "Every run is audited with the statement".
+Refusals and failures are now *returned* rather than raised, so the audit row
+written in the same transaction is committed with the response, and every row
+carries an `outcome`.
+
+**The one-statement guard was bypassable.**
+
+```
+SELECT '-- ' AS a FROM gsim.scope_item LIMIT 1; DELETE FROM auth.app_user
+```
+
+The comment stripper was not literal-aware. The `--` inside the string made it
+discard the rest of the line, taking the real semicolon with it, so the
+semicolon check saw one clean statement and psycopg's simple query protocol ran
+both. Nothing was written — the read-only transaction held — but the file's own
+comment says *"one would not be enough"*, and one was all that was left.
+
+It is now a scanner that understands `'…'`, `E'…'` with backslash escapes,
+`"…"`, `$tag$…$tag$`, `--` and nested `/* … */`, masking each to equal length so
+offsets still line up with the text sent to PostgreSQL. The same change fixes
+the opposite error: `SELECT 'a;b'` and `SELECT $x$ a ; b $x$` were refused for
+containing a semicolon that is part of the text.
+
+### The rest of the console
+
+| | |
+|---|---|
+| 1000 rows × 20 kB = 20 MB in a 512 MiB container | a 4 MB budget beside the row cap, 32k per cell |
+| a second pooled connection while holding the first | its own connection outside the pool, four at once, 503 `QUERY_BUSY` beyond that |
+| `cur.description` is `[]` — falsy, not `None` | a zero-column result reports its row |
+| the storage probe file leaked on a failed check | a `finally` |
+
+### The imports
+
+- **Any unreadable upload was a 500.** `openpyxl.load_workbook` with no guard,
+  on flow F08 — an estimator's own path — while its sibling thirty lines away
+  answered 422 `UNREADABLE_FILE` for the same file. A renamed .csv or half a
+  download is the person's file, not a fault.
+- **No size or row bound** on the worksheet upload, where the governed importer
+  has had 5 MB and 2000 rows since it was written.
+- **`only_rows: []` committed every row.** `if body.only_rows` read an explicit
+  empty list as "no filter" — the exact opposite of what someone who deselected
+  every row asked for.
+- **Re-discarding overwrote the reason** the import was discarded for.
+
+### The connector
+
+Six `decide_*` tools said *"Needs the Reviewer role"*; the routes are gated on
+`identity.GOVERNED`, which is `("ADMIN",)`. `CAPABILITY_MAPPING_REVIEWER` is a
+real seeded role, so someone holding exactly it got a blanket 403 that read like
+a bug. `propose_scope_item` pointed at a legal-set endpoint and "one of the six
+roles" that the catalogue did not expose — `vocabulary` and `legal_binding_set`
+are tools now, 51 in total. `data_quality_view` took a free string where the
+route has a closed list of ten. `create_estimate` and `add_line` hid the
+idempotency keys their routes were built for. The three mapping-link lists hid
+pagination and truncated at 500 on exactly the lists approvals are decided from.
+`create_revision` claimed it was not destructive while permanently superseding.
+`update_line` silently preferred `clear_override` over `adjusted_hours`; both
+together is 422 now.
+
+And `x-estimator-channel` was read from any inbound request, so any signed-in
+caller could stamp `channel = connector` on their own audit rows — the one claim
+the field exists to make. It is believed only with a token minted per process
+that never leaves it. The test that should have caught this was called
+`test_a_forged_channel_header_from_outside_is_still_a_browser_request` and
+asserted the opposite of its own name.
+
+### What the tests do now that they did not
+
+- `backend/tests/test_mcp_contract.py` — 208 assertions diffing all 51 tools
+  against the application's own OpenAPI document, with no database and no
+  requests. FastAPI drops an unknown body field rather than refusing it, so the
+  next bug of the `lifecycle_status` shape is a silent no-op the catalogue walk
+  cannot see: it asserts reach. **This would have caught the original bug
+  without a database.**
+- The catalogue walk asserts **effect**: it reads each write back — the five
+  settings, the quantity and tier, the override *with its reason*, the cleared
+  override, the retired lifecycle — and sends the thirteen optional properties
+  it had never sent, so a rename of any one fails CI.
+- **AC-036**: the query console had zero end-to-end coverage despite carrying
+  four test hooks. It now runs a question, a refused write, a literal semicolon,
+  the hidden-comment bypass, the row limit, and checks the refusals reached the
+  ledger.
+- The export link: tampered token, expired token, a token signed for another
+  export, the 410 when the file has expired, `CALCULATION_STALE` against
+  `NO_CALCULATION_RUN`.
+
+### Gate result
+
+| Gate | Result |
+|---|---|
+| `make db-gate` on a fresh database | PASSED |
+| Backend suite | PASSED |
+| `make openapi-check` | matches (105 paths) |
+| `tsc --noEmit`, `vite build` | clean |
+| `handoff/database/schema.sql`, `db/migrations/*`, source workbooks | untouched |
+
+Deliberately left, and named in PLAN.md §22.6: `GET /api/estimates` still has no
+pagination; there is no client-credentials grant, so no machine-to-machine
+integration without a person's refresh token; and there is no external
+identifier on any entity, which is DDL and needs approval.
+
+---
+
+## The Admin Console goes dark (2026-09-22, v1.19.0)
+
+The console had a dark top bar and a dark navigation rail with a light panel
+between them — the one arrangement that reads worse than either theme on its
+own. It is now dark by default, with a switch in the rail's foot and the choice
+remembered per browser.
+
+**One scoped token block, no per-screen work.** `.console[data-theme="dark"]`
+redefines the palette the whole stylesheet already uses, so 40 console rules,
+every table, card, input and button followed with nothing else touched. The
+estimator workspace keeps the light theme deliberately: people read source text
+there all day.
+
+Three tokens had to be added first, and they are the interesting part:
+
+- `--side-bg` — the rail's background was `var(--ink)`. `--ink` is *text*; the
+  rail merely shared its value in the light theme. Flip the palette and the
+  navigation inverts to near-white. A surface and a text colour that happen to
+  match are still two different things.
+- `--on-accent` — `button.primary` hardcoded `color: #fff`. Correct on a deep
+  teal, wrong on the brighter teal dark needs.
+- `--accent-hover` — the same button hovered to `var(--ink)`, which in dark is
+  the text colour: a white button.
+
+**What the screenshots caught that the build could not.** A bare `<button>` in
+this stylesheet inherits the font and nothing else, so the browser's own chrome
+shows through. On a light page that passes unnoticed for years; on a dark one
+it is a glaring white pill. The Database console's *Run* was one, and so was
+every *Copy*. Run is now `primary` — it is the primary action and always was —
+and unclassed buttons inside the dark console get the secondary treatment.
+
+I found that by running the application and looking at it, not by reading the
+diff. `tsc` and `vite build` were clean before the fix and after it; neither has
+an opinion about contrast.
+
+Verified at 1440px in both themes on Overview, Health and Database console: no
+console errors, the switch survives a reload, and the light theme is unchanged
+apart from the three token substitutions. The acceptance suite now asserts the
+default, the toggle and the persistence, so a theme that forgets is a failure
+rather than a surprise.
+
+## An Administrator could not ask the database anything (2026-09-16, v1.18.0)
+
+The product owner spent the better part of an hour trying to run one `SELECT`
+against Development and could not. Not through Cloud SQL Studio, which failed
+with a bare "attempt failed". Not through the Cloud SQL Auth Proxy, which said
+`instance does not have IP of type "PUBLIC"`. Not as the `postgres` superuser,
+whose password was retrievable the whole time and made no difference.
+
+Nothing was broken. Every piece was working as designed, and the design had a
+hole in it.
+
+### What the analysis found
+
+The instance has no public address (TRD-SEC-003) and answers only inside its
+VPC. **Cloud Shell is not in that VPC, and neither is Cloud SQL Studio's
+connect path.** §19.5 built a careful three-step grant — Terraform creates the
+Cloud SQL IAM user, the gate job grants the level, the console records and
+verifies the request — and every step worked. It granted a login to a door
+nobody could walk to.
+
+RUNBOOK §6a made it worse by asserting two things that were not true: that the
+proxy with `--private-ip` works "in Cloud Shell", and that Studio reaches the
+private-IP instance "with no proxy". Both were written from the shape of the
+architecture rather than from a machine that had tried it.
+
+The gate job was the one thing that did work, because it runs *inside* the VPC —
+which is the observation the fix turns on.
+
+### The fix
+
+The service is in the VPC too, and `db/bootstrap/roles.sql` already grants
+`estimator_app` SELECT on every schema. It can ask on the Administrator's
+behalf. `POST /api/admin/database/query` takes one statement and returns rows;
+System → Database console grew a box to type it into.
+
+It borrows the application's reach and none of its write privileges. Four
+guards, because one is a single point of failure:
+
+| Guard | Stops |
+|---|---|
+| Must begin `SELECT`/`WITH`, comments stripped first | `DELETE`, `DROP`, `-- harmless\nDELETE …` |
+| No second statement | `SELECT 1; DROP TABLE …` |
+| Transaction opened READ ONLY | a data-modifying CTE, `SELECT INTO`, a writing function |
+| Its own connection, rolled back either way | anything touching the request's transaction |
+
+Plus `statement_timeout` at 15s, since the pool holds ten connections, and a
+row cap that says when it cut. Every statement is audited under the person's
+address.
+
+Eight tests, one per guard and one for the ledger. The writing-CTE test earns
+its place: `WITH gone AS (DELETE …) SELECT` passes the first guard on purpose
+and is refused by the third, which is the only way to show both are load-bearing.
+
+### What I got wrong, and what it cost
+
+No DDL, no migration, no new grant — `estimator_app` could already read
+everything. The capability was available the whole time and simply had no door.
+
+I spent that hour handing over commands instead of reading the architecture:
+the proxy from Cloud Shell, `--private-ip` from Cloud Shell, `make db-gate`
+without saying it needs a local PostgreSQL and the repository directory, a
+placeholder inside a runnable command twice. Each was a guess dressed as an
+instruction. The fix took one pass through `db.py`, `roles.sql`, `console.py`
+and `identity.py` — which is where I should have started when the first
+`404` arrived, and the same lesson the `/healthz` entry above records.
+
+Gated on ADMIN alone, not on `database_users` as well: that map is Terraform's,
+and needing an apply before an Administrator may count a table is exactly the
+friction this removes. Writing stays a person's own IAM login at READ_WRITE. A
+console that can write to a governed database is a different decision, and one
+nobody has asked for.
+
+## OAuth client secret rotated (2026-09-16)
+
+The Development OAuth client secret was exposed in plaintext in an assistant
+transcript and in terminal scrollback during the v1.17.2 deployment. It has been
+rotated and the exposed value revoked.
+
+| | |
+|---|---|
+| New secret fingerprint | `sha256[:16] = 886e25e682326328` |
+| Secret Manager | `estimator-oauth-client-secret`, new version, old version destroyed |
+| Old secret | deleted from the OAuth client; no longer authenticates |
+| Verified | tfvars and Secret Manager fingerprints matched; sign-in confirmed after deletion |
+
+The value never appeared in this repository, in a Terraform output, in a plan or
+in a commit. `iap_client_secret` is `sensitive` in `variables.tf` and arrives
+from `infra/development/terraform.tfvars`, which `.gitignore:12` excludes.
+
+Terraform's plan was `1 to add, 1 to change, 1 to destroy`. The add and destroy
+are the secret version, which `secret_data` forces to be replaced rather than
+updated; the change was an empty `scaling` block that Cloud Run repopulates
+server-side after Terraform removes it — a standing no-op diff on this service,
+not a change, and worth declaring explicitly in the module to stop it recurring.
+
+### The handling rule this cost us
+
+A secret moves browser → editor buffer → gitignored file, and nowhere else. Not
+through a shell command, where it lands in history and scrollback; not through a
+chat, where it is retained. Both of those happened during this work — the
+original exposure was mine, in a deployment instruction. Verification never
+needs the value: a truncated SHA-256 of the file and of
+`gcloud secrets versions access latest` proves they agree without either being
+displayed, and that is what confirmed this rotation.
+
+## The office-hours stop, and the probe that turned it into an outage (2026-09-16, v1.17.5)
+
+Development was deployed on v1.17.4 and working. Hours later it answered
+`Service Unavailable` — Google's, 19 bytes of it, on every address.
+
+The cause was ours and it was two separate decisions meeting badly.
+
+**The schedule.** v1.17.1 stopped the Cloud SQL instance outside 07:00–20:00
+Pacific on weekdays. I set that window from the project's region. The people who
+use this environment work outside those hours and at weekends: the session that
+found the 503 was at 09:23 UTC, which is 02:23 Pacific, squarely inside the
+stop. The window was closed exactly when they arrived. Asked when the Estimator
+is actually needed, the answer was "outside hours and on the weekends only" —
+the precise complement of what was configured.
+
+**The probe.** The Cloud Run startup probe called `/healthz`, and `/healthz`
+opens the database. A probe that opens the database makes the database a
+precondition for the service existing at all: with the instance stopped, no
+container could ever become ready, Cloud Run had no healthy instance, and it
+answered everything with its own bare 503 — including the welcome page, which
+needs no database and would have been perfectly able to say what was going on.
+
+Either alone is survivable. A wrong window with a process-level probe is a site
+that loads and reports its database is down. A database-coupled probe with an
+always-on instance is a latent fault nobody meets. Together they are an outage
+with no explanation on the page.
+
+### What changed
+
+`sql_office_hours = { enabled = false }` for Development, which removes both
+Cloud Scheduler jobs, the `estimator-sql-schedule` identity and its
+`cloudsql.editor` binding. The variable's own default was already `false`, so
+nothing new inherits a window.
+
+The startup probe now calls `GET /api/startup`, which returns the release and
+the environment and touches nothing. `/healthz` and `/api/healthz` keep the
+database round trip, because whether the database is reachable is a real
+question — it simply is not the same question as whether this process can
+serve. A test replaces the pool with one that raises on every connection and
+asserts `/api/startup` answers 200 while `/api/healthz` answers 503 with
+`"database": "unreachable"`, so the two cannot be recoupled by accident.
+
+### As deployed to Development (2026-09-16)
+
+Applied from `d5622f7`. Image
+`estimator:v1.17.5-d5622f7`, digest `sha256:beb3a99da347602729210f9708bb484d8ab7b07054524e4b633de9584f7533c2`.
+`0 added, 5 changed, 4 destroyed` — the service and the four jobs took the new
+image, and `estimator-sql-start`, `estimator-sql-stop`, the `cloudsql.editor`
+binding and the `estimator-sql-schedule` service account are gone.
+
+Verified on the live service:
+
+```
+$ curl -s https://<run address>/api/startup
+{"status":"ok","version":"1.17.5","env":"development"}
+
+$ curl -s https://<run address>/api/healthz
+{"status":"ok","version":"1.17.5","env":"development","database":"ok"}
+
+$ gcloud scheduler jobs list --location=us-central1 --format='value(name)'
+estimator-catalogue-sync
+estimator-insight-nightly
+```
+
+The two answers are the point of the release: the first is what the platform
+probes and it names no database, the second names one and says it is reachable.
+
+The full Development state after this apply: Cloud Run on its own `run.app`
+address with `ingress_mode = "run_url"` and no load balancer, `db-g1-small`
+zonal Cloud SQL on private IP running around the clock, four Cloud Run jobs,
+two schedules at 16:00 UTC, four buckets with lifecycle rules, and Artifact
+Registry keeping the ten most recent images.
+
+### What I would keep from this
+
+The saving was real and I reported it as a number. What I did not do was ask
+who would be looking at the screen at 02:00 Pacific, and the answer turned out
+to be: the only person using it. A saving measured only in dollars is not
+measured. The schedule itself is sound and stays in the module for any
+environment where a window genuinely fits — with the probe fixed, reinstating
+it now costs availability of the database rather than of the whole service.
+
+## Google owns `/healthz` on a run.app address (2026-09-16, v1.17.4)
+
+Development came off the load balancer. `ingress_mode = "run_url"`, the seven
+`google_compute_*` resources destroyed, ingress reopened to `all`, and the
+service answering on its own address. The forwarding rule that ran whether
+anyone used it or not is gone, which was the point.
+
+Then the first verification command failed and stayed failed:
+
+```
+$ curl -s -o /dev/null -w '%{http_code}\n' https://<run address>/healthz
+404
+```
+
+Three facts could not all be true. `/healthz` is registered in `main.py` before
+every router and before the SPA mount. The catch-all answers an unknown path
+with the welcome page and a 200, so this service has no code path that produces
+a 404 for that address. And the Cloud Run startup probe is an HTTP GET on
+`/healthz` — a container that 404s it never reaches Ready, yet the revision was
+Ready and serving.
+
+The resolution was in the response, not the code. `content-length: 1568`,
+`referrer-policy: no-referrer`, and a body titled `Error 404 (Not Found)!!1`:
+Google's own error page, manufactured at the frontend before the request
+reached Cloud Run. A four-path probe with a negative control settled it:
+
+| Path | Result |
+|---|---|
+| `/healthz` | 404, Google's page |
+| `/healthz2` | **200, the application** |
+| `/statusz` | 404, Google's page |
+| `/varz` | 404, Google's page |
+
+Google's frontend reserves the `…z` health-path family on `*.run.app` and
+answers those addresses itself. A load balancer forwards to the serverless
+network endpoint group without that interception, which is why this was
+invisible for every release up to now and appeared the moment the balancer
+came down. It is a property of the address, not of the removal — nothing about
+the cutover was wrong.
+
+Nothing in the product was affected. The console's Health screen calls
+`/api/admin/health`; no frontend code calls `/healthz` at all, and the startup
+probe reaches the container directly. The only thing that was broken was the
+operator's ability to ask the service whether it was alive.
+
+So the check now answers at two addresses. `/healthz` stays for the probe;
+`/api/healthz` is the same handler at a name Google does not claim, and it is
+what the runbook, uptime monitoring and any external check should call. A test
+asserts both answer and that they answer identically, so the pair cannot drift.
+
+I record two wrong turns, because the record is worth more than the appearance
+of a clean diagnosis. I first read the 404 as the ingress flip not having
+landed, which cost a round of checks against a service that was already
+correct. I then proposed an edge-cached negative response, which a
+cache-busting query string disproved immediately. Neither guess was grounded in
+the response headers, and the headers held the answer the whole time.
+
 ## Every Overview tile was a dead link (2026-09-15, v1.17.3)
 
 Found by the product owner on the deployed Development environment, minutes
