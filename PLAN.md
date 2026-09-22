@@ -1925,3 +1925,132 @@ those:
   an audit row nobody signed.
 - There is no external identifier on any entity, so nothing joins an estimate to
   a CRM record. That is DDL, and DDL needs approval here.
+
+## 23. A failure can be answered (PROPOSED 2026-09-22, awaiting approval)
+
+> "The overview fails in the admin console are persistent and that is a bug.
+> In case of a failure it should not stay in the overview for good."
+> — product owner, 2026-09-22
+
+**This section is a proposal. It asks for DDL and nothing has been built.**
+
+### 23.1 What is actually wrong
+
+`_job_health` (`backend/app/modules/console.py:57`) reads one row per job —
+`SELECT DISTINCT ON (job_name) … ORDER BY job_name, started_at DESC` — and the
+Overview flags it while its status is `FAILED` or `STALE_RUNNING`. A failure
+therefore clears only when a *newer run supersedes it*. Nothing else in the
+application can clear it: the only writes to `govern.job_run` anywhere in the
+backend are the `INSERT` in `register.start()` and the `UPDATE` in
+`register.finish()`. There is no reaper and no acknowledgement.
+
+That gives two defects, of different severity.
+
+**A. `scope-item-import` nags for good.** It is in `register.JOBS` with the
+schedule `"on demand"`. No scheduler will ever produce a newer run, so one
+failed import pins a row on the Overview and a digit on the rail's badge
+permanently — until a person happens to import another spreadsheet and it
+succeeds. The author saw this exact problem for *overdue* and wrote
+`"overdue": name != "scope-item-import" and …` on line 80; `FAILED` and
+`STALE_RUNNING` did not get the same thought. This is the "for good" the
+product owner reported.
+
+**B. An abandoned `RUNNING` row can never resolve itself.**
+`register.recorded` closes its row only if the process survives to close it.
+Kill the container — a deploy, an OOM, or Development stopping its instance
+outside office hours (§19.6) — and the row keeps `status='RUNNING'`,
+`finished_at` NULL, for ever. After `STALE_AFTER_HOURS/4` (90 minutes for an
+import) the console reads it as `STALE_RUNNING`. An in-process import running
+at instance-stop time produces one of these *reliably*, not occasionally.
+
+For the three scheduled jobs a later successful run does supersede the bad row,
+so those self-clear within a night, a week or a month. Slow, not permanent. The
+permanent case is A; B is wrong data in every case.
+
+### 23.2 What is NOT proposed, and why
+
+Ageing a failure out of the list after N days needs no schema change and would
+ship today. It is the wrong answer here. `govern.job_run`'s own table comment
+says the point of the register is that a dead job is *"flagged rather than a
+silence nobody notices"*. A failure that goes quiet because time passed is that
+silence, arriving on a timer. Nothing in this application hides a governed fact
+to make a screen tidier, and this must not be the first thing that does.
+
+### 23.3 Proposed: a person answers it, and that is recorded
+
+An Administrator acknowledges a specific failed run, with a reason. The run
+leaves the Overview and the rail's badge; it stays in the Jobs screen, marked
+acknowledged, with who and when and why; and an audit event is written. The
+failure is not deleted, not hidden and not forgotten — it is *answered*, by a
+named person who is now on the record as having looked at it.
+
+This follows the rule the application already applies to an hours override:
+an override without a reason is rejected. A silenced failure without a reason
+should be rejected for the same reason.
+
+**A `STALE_RUNNING` row is acknowledged too, and closing it is the acknowledgement.**
+No background reaper, no lazy write from a `GET`: the row is closed by the
+`POST` that answers it, and until someone answers it the register goes on saying
+truthfully that the run never finished. Inventing a `finished_at` the system
+never observed would be worse than the stale row.
+
+### 23.4 The DDL this asks approval for
+
+One new migration, `db/migrations/0012_a_failure_can_be_answered.sql`.
+`handoff/database/schema.sql` is not edited. No existing column, constraint or
+index is altered or dropped. Every addition is nullable, so existing rows are
+valid unchanged and the migration needs no backfill.
+
+```sql
+ALTER TABLE govern.job_run
+  ADD COLUMN acknowledged_at   timestamptz,
+  ADD COLUMN acknowledged_by   text,
+  ADD COLUMN acknowledged_note text;
+
+-- all three together or none: an acknowledgement without a person or without
+-- a reason is not an acknowledgement
+ALTER TABLE govern.job_run ADD CONSTRAINT job_run_acknowledged_together CHECK (
+  (acknowledged_at IS NULL AND acknowledged_by IS NULL AND acknowledged_note IS NULL)
+  OR (acknowledged_at IS NOT NULL AND acknowledged_by IS NOT NULL
+      AND acknowledged_note IS NOT NULL AND length(btrim(acknowledged_note)) > 0));
+
+-- only a failure can be answered: a succeeded run has nothing to answer, and a
+-- run still honestly RUNNING is closed by the same statement that answers it
+ALTER TABLE govern.job_run ADD CONSTRAINT job_run_acknowledge_only_a_failure CHECK (
+  acknowledged_at IS NULL OR status = 'FAILED');
+```
+
+No grant changes: migration 0011 already grants `SELECT, INSERT, UPDATE ON
+govern.job_run TO estimator_app`, which is table-level and covers new columns.
+So **no `apply_grants.sh` run** is needed for this release — the trap recorded
+in `release.sh` does not apply.
+
+### 23.5 The code that would follow approval
+
+- `POST /admin/jobs/runs/{run_id}/acknowledge`, Administrator only, body
+  `{"note": "..."}` with `_stated()` so a blank reason is refused. It sets the
+  three columns; if the row is still `RUNNING` the same statement closes it
+  `FAILED`, `finished_at = now()`, with the abandonment stated in `error`.
+  Refuses a `SUCCEEDED` run and an already-acknowledged one.
+- `record_audit(..., "ACKNOWLEDGE_JOB_FAILURE", "govern.job_run", run_id, ...)`.
+- `_job_health` selects `acknowledged_at` and returns it; `overview` skips a run
+  that carries one when building `attention`. The Jobs screen keeps showing it.
+- Jobs screen: an *Acknowledge* control on a failed run, asking for the reason;
+  an acknowledged run shows who answered it and when.
+- Connector: no new tool. Acknowledging a governance failure is a person's act
+  at the console, not something to hand an agent.
+
+### 23.6 Acceptance test
+
+**AC-038**: a job run is recorded FAILED; it appears in the Overview's attention
+list and in the rail's badge; acknowledging it without a reason is refused;
+acknowledging it with one removes it from both while it stays visible and marked
+in the Jobs screen; the audit ledger carries `ACKNOWLEDGE_JOB_FAILURE` with the
+actor and the reason; and a *second* failure of the same job appears again —
+acknowledgement answers one run, it does not mute the job.
+
+### 23.7 What this does not change
+
+No change to the GSIM, the catalogue, linkage, estimates, roles, the schema of
+record, `load_backend.py`, or any source workbook. Version 1 still resolves
+hours only.
