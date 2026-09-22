@@ -426,3 +426,132 @@ def test_a_refused_job_leaves_no_failure_behind(client, conn):
     ov = client.get("/api/admin/overview", headers=headers).json()
     assert {j["job_name"]: j["status"] for j in ov["jobs"]}["dataset-snapshot"] == "SUCCEEDED"
     assert not [a for a in ov["attention"] if a["kind"] == "job" and "dataset-snapshot" in a["what"]]
+
+
+def _failed_run(conn, job_name="scope-item-import", error="boom"):
+    return conn.execute(
+        """INSERT INTO govern.job_run (job_name, started_at, finished_at, status, actor, channel, error)
+           VALUES (%s, now() - interval '1 hour', now() - interval '1 hour', 'FAILED', 'qa', 'browser', %s)
+           RETURNING run_id""", (job_name, error)).fetchone()["run_id"]
+
+
+def _attention(client, headers):
+    return [a["what"] for a in client.get("/api/admin/overview", headers=headers).json()["attention"]]
+
+
+def test_a_failure_is_answered_by_a_person_and_stays_on_the_record(client, conn):
+    """PLAN.md §23. scope-item-import has no schedule, so no later run can ever
+    supersede a failure — it asked for attention for good. A person answers it:
+    it leaves the Overview, keeps its status and its error here, and the act is
+    in the audit ledger."""
+    headers = _admin(conn)
+    run_id = _failed_run(conn)
+    conn.commit()
+    assert any("scope-item-import" in w for w in _attention(client, headers))
+
+    answered = client.post(f"/api/admin/jobs/runs/{run_id}/acknowledge", headers=headers,
+                           json={"note": "the instance stopped mid-import; re-run and published"})
+    assert answered.status_code == 200, answered.text
+    body = answered.json()
+    assert body["acknowledged_by"] == "console@zennify.com"
+    assert body["acknowledged_note"] == "the instance stopped mid-import; re-run and published"
+
+    # gone from the Overview, unchanged in the register
+    assert not any("scope-item-import" in w for w in _attention(client, headers))
+    row = client.get(f"/api/admin/jobs/{run_id}", headers=headers).json()
+    assert row["status"] == "FAILED" and row["error"] == "boom"
+    assert row["acknowledged_at"] and row["acknowledged_by"] == "console@zennify.com"
+
+    # and the ledger says who answered it and why
+    audit = client.get("/api/audit?action=ACKNOWLEDGE_JOB_FAILURE", headers=headers).json()
+    assert any(str(run_id) == str(e["entity_id"]) for e in audit["events"]), audit
+
+
+def test_answering_one_run_does_not_mute_the_job(client, conn):
+    """Acknowledgement answers a run, not a job. The next failure asks again."""
+    headers = _admin(conn)
+    first = _failed_run(conn)
+    conn.commit()
+    client.post(f"/api/admin/jobs/runs/{first}/acknowledge", headers=headers, json={"note": "known, handled"})
+    assert not any("scope-item-import" in w for w in _attention(client, headers))
+
+    _failed_run(conn, error="a second, different failure")
+    conn.commit()
+    assert any("scope-item-import" in w for w in _attention(client, headers))
+
+
+def test_a_failure_cannot_be_silenced_without_a_reason(client, conn):
+    """An hours override without a reason is rejected; so is this."""
+    headers = _admin(conn)
+    run_id = _failed_run(conn)
+    conn.commit()
+    for note in ("", "   ", "\n\t "):
+        r = client.post(f"/api/admin/jobs/runs/{run_id}/acknowledge", headers=headers, json={"note": note})
+        assert r.status_code == 422, (note, r.text)
+    assert conn.execute(
+        "SELECT acknowledged_at FROM govern.job_run WHERE run_id = %s", (run_id,)
+    ).fetchone()["acknowledged_at"] is None
+
+
+def test_answering_an_abandoned_run_is_what_closes_it(client, conn):
+    """A RUNNING row that never finished is closed by the acknowledgement, not
+    by a background reaper inventing a finished_at nobody observed."""
+    headers = _admin(conn)
+    # catalogue-sync, because _job_health reads DISTINCT ON (job_name) the
+    # LATEST run and the other tests in this file leave newer scope-item-import
+    # rows behind. Its stale threshold is 192 h, so a quarter of that is 48 h.
+    run_id = conn.execute(
+        """INSERT INTO govern.job_run (job_name, started_at, status, actor, channel)
+           VALUES ('catalogue-sync', now() - interval '100 hours', 'RUNNING', 'qa', 'job')
+           RETURNING run_id""").fetchone()["run_id"]
+    conn.commit()
+    assert any("catalogue-sync stale running" in w for w in _attention(client, headers))
+
+    r = client.post(f"/api/admin/jobs/runs/{run_id}/acknowledge", headers=headers,
+                    json={"note": "the instance stopped overnight"})
+    assert r.status_code == 200, r.text
+    row = conn.execute("SELECT * FROM govern.job_run WHERE run_id = %s", (run_id,)).fetchone()
+    assert row["status"] == "FAILED" and row["finished_at"] is not None
+    assert "abandoned" in row["error"]
+    assert not any("catalogue-sync" in w for w in _attention(client, headers))
+
+
+def test_only_a_failure_can_be_answered_and_only_once(client, conn):
+    headers = _admin(conn)
+    succeeded = conn.execute(
+        """INSERT INTO govern.job_run (job_name, started_at, finished_at, status, actor, channel)
+           VALUES ('insight-nightly', now(), now(), 'SUCCEEDED', 'qa', 'job') RETURNING run_id""").fetchone()["run_id"]
+    conn.commit()
+    r = client.post(f"/api/admin/jobs/runs/{succeeded}/acknowledge", headers=headers, json={"note": "why not"})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "NOTHING_TO_ANSWER"
+
+    run_id = _failed_run(conn)
+    conn.commit()
+    assert client.post(f"/api/admin/jobs/runs/{run_id}/acknowledge", headers=headers,
+                       json={"note": "handled"}).status_code == 200
+    again = client.post(f"/api/admin/jobs/runs/{run_id}/acknowledge", headers=headers, json={"note": "again"})
+    assert again.status_code == 409 and again.json()["detail"]["code"] == "ALREADY_ACKNOWLEDGED"
+
+    missing = client.post("/api/admin/jobs/runs/99999999/acknowledge", headers=headers, json={"note": "x"})
+    assert missing.status_code == 404
+
+
+def test_answering_a_failure_is_an_administrator_s_act(client, conn, writer):
+    run_id = _failed_run(conn)
+    conn.commit()
+    assert client.post(f"/api/admin/jobs/runs/{run_id}/acknowledge", headers=TESTER,
+                       json={"note": "not mine to answer"}).status_code == 403
+
+
+def test_the_cloud_job_is_refused_outside_production_whatever_the_body_says(client, conn, monkeypatch):
+    """execute_cloud_job sends no overrides on purpose, and the job template
+    carries no --allow-nonprod — so outside Production a dispatched snapshot can
+    only refuse and leave a failure nothing can clear. The console always sends
+    allow_nonprod, so the refusal must not depend on it."""
+    from app import config
+    headers = _admin(conn)
+    monkeypatch.setattr(config, "snapshot_job", lambda: "projects/p/locations/us-central1/jobs/estimator-dataset-snapshot")
+    before = conn.execute("SELECT count(*) AS n FROM govern.job_run").fetchone()["n"]
+    r = client.post("/api/admin/jobs/dataset-snapshot/run", headers=headers, json={"allow_nonprod": True})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "PRODUCTION_ONLY"
+    assert conn.execute("SELECT count(*) AS n FROM govern.job_run").fetchone()["n"] == before

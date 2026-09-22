@@ -1926,13 +1926,15 @@ those:
 - There is no external identifier on any entity, so nothing joins an estimate to
   a CRM record. That is DDL, and DDL needs approval here.
 
-## 23. A failure can be answered (PROPOSED 2026-09-22, awaiting approval)
+## 23. A failure can be answered (APPROVED and BUILT 2026-09-22, v1.21.0)
 
 > "The overview fails in the admin console are persistent and that is a bug.
 > In case of a failure it should not stay in the overview for good."
 > — product owner, 2026-09-22
 
-**This section is a proposal. It asks for DDL and nothing has been built.**
+**Approved by the product owner on 2026-09-22 and built as v1.21.0.** The DDL
+below is `db/migrations/0012_a_failure_can_be_answered.sql`; the endpoint, the
+Jobs-screen control, AC-038 and six backend tests are in the same release.
 
 ### 23.1 What is actually wrong
 
@@ -1994,7 +1996,7 @@ No background reaper, no lazy write from a `GET`: the row is closed by the
 truthfully that the run never finished. Inventing a `finished_at` the system
 never observed would be worse than the stale row.
 
-### 23.4 The DDL this asks approval for
+### 23.4 The DDL (applied as migration 0012)
 
 One new migration, `db/migrations/0012_a_failure_can_be_answered.sql`.
 `handoff/database/schema.sql` is not edited. No existing column, constraint or
@@ -2025,7 +2027,7 @@ govern.job_run TO estimator_app`, which is table-level and covers new columns.
 So **no `apply_grants.sh` run** is needed for this release — the trap recorded
 in `release.sh` does not apply.
 
-### 23.5 The code that would follow approval
+### 23.5 The code that followed approval
 
 - `POST /admin/jobs/runs/{run_id}/acknowledge`, Administrator only, body
   `{"note": "..."}` with `_stated()` so a blank reason is refused. It sets the

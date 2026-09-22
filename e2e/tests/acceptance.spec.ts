@@ -1653,3 +1653,67 @@ test("AC-037: every word the console paints is readable, in both themes", async 
     expect(Array.from(new Set(failures)), `unreadable text in the ${want} theme`).toEqual([]);
   }
 });
+
+/** PLAN.md §23. The Overview flagged a job while its latest run failed, and for
+ * a job with no schedule nothing could ever supersede that run — so one failed
+ * import asked for attention for good. A person answers it instead: it leaves
+ * the Overview, keeps its status and its error in the register, and the act is
+ * in the audit ledger. Ageing it out on a timer would have been cheaper and
+ * would have made the register useless. */
+test("AC-038: an Administrator answers a failed run, and it leaves the Overview without leaving the record", async ({ page }) => {
+  // A scope-item-import that failed. It has no schedule, so nothing will ever
+  // run it again to supersede this row — which is the whole defect.
+  //
+  // started_at is now(), not an hour ago: _job_health reads DISTINCT ON
+  // (job_name) the LATEST run, and by this point in the suite AC-033 has
+  // committed an import and left a newer, successful scope-item-import run
+  // behind. An older row would simply not be the one the Overview reports.
+  const runId = psql(`INSERT INTO govern.job_run (job_name, started_at, finished_at, status, actor, channel, error)
+       VALUES ('scope-item-import', now(), now(), 'FAILED',
+               'e2e-admin@zennify.com', 'browser', 'the workbook could not be read')
+       RETURNING run_id`).trim().split("\n")[0].trim();   // psql prints the row, then "INSERT 0 1"
+
+  await page.goto("admin");
+  const jobAttention = page.locator('[data-testid="ov-attention"] li', { hasText: "scope-item-import" });
+  await expect(jobAttention).toHaveCount(1);
+  await expect(page.getByTestId("side-attention")).toBeVisible();
+
+  await page.goto("admin/jobs");
+  await expect(page.getByTestId(`job-answer-${runId}`)).toBeVisible();
+  await page.getByTestId(`job-answer-${runId}`).click();
+
+  // a silenced failure with no reason is the silence the register exists to
+  // prevent, so the blank is refused and nothing is written
+  await page.getByTestId("job-answer-yes").click();
+  await expect(page.getByTestId("error-notice")).toContainText("Say why this failure is answered");
+  expect(psql(`SELECT acknowledged_at IS NULL FROM govern.job_run WHERE run_id = ${runId}`).trim()).toBe("t");
+
+  await page.getByTestId("job-answer-note").fill("the instance stopped mid-import; re-run and published");
+  await page.getByTestId("job-answer-yes").click();
+  await expect(page.getByTestId("notice")).toContainText("no longer asks for attention");
+
+  // it has left the Overview and the rail's badge
+  // the block itself disappears when nothing needs attention, so count the
+  // entry rather than asserting on text inside an element that may not exist
+  await page.goto("admin");
+  await expect(page.locator('[data-testid="ov-attention"] li', { hasText: "scope-item-import" })).toHaveCount(0);
+
+  // and it has NOT left the record: same status, same error, now with a name
+  await page.goto("admin/jobs");
+  await expect(page.getByTestId("jobs-table")).toContainText("the workbook could not be read");
+  await expect(page.getByTestId("job-answered-scope-item-import")).toContainText("e2e-admin@zennify.com");
+  await expect(page.getByTestId("job-answered-scope-item-import")).toContainText("re-run and published");
+  expect(psql(`SELECT status FROM govern.job_run WHERE run_id = ${runId}`).trim()).toBe("FAILED");
+
+  // the ledger carries who answered it and why
+  await page.goto("admin/audit");
+  await page.getByTestId("audit-action-filter").fill("ACKNOWLEDGE_JOB_FAILURE");
+  await expect(page.getByTestId("audit-rows")).toContainText("ACKNOWLEDGE_JOB_FAILURE");
+
+  // answering one run does not mute the job: the next failure asks again
+  psql(`INSERT INTO govern.job_run (job_name, started_at, finished_at, status, actor, channel, error)
+        VALUES ('scope-item-import', now() + interval '1 second', now() + interval '1 second', 'FAILED',
+                'e2e-admin@zennify.com', 'browser', 'a different failure')`);
+  await page.goto("admin");
+  await expect(page.locator('[data-testid="ov-attention"] li', { hasText: "scope-item-import failed" })).toHaveCount(1);
+});

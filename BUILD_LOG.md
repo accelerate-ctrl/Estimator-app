@@ -3454,6 +3454,57 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## A failure can be answered (2026-09-22, v1.21.0)
+
+The product owner approved PLAN.md §23. An Administrator now answers a failed
+job run, with a reason, and it leaves the Overview without leaving the record.
+
+**Why not the cheap fix.** Ageing a failure out of the attention list after N
+days needed no schema change and would have shipped in an hour.
+`govern.job_run` exists so a dead job is "flagged rather than a silence nobody
+notices" — its own table comment — and a failure that goes quiet because time
+passed is that silence arriving on a timer. So the run keeps its status and its
+error, stays in the Jobs screen marked with who answered it and when and why,
+and the act is in the audit ledger. Nothing is deleted and nothing is hidden.
+The rule is the one the application already applies to an hours override: an
+override without a reason is rejected, so a silenced failure without a reason
+is rejected too, in the Pydantic model and again by a CHECK constraint.
+
+**No reaper.** An abandoned `RUNNING` row is closed by the `POST` that answers
+it, not by a sweep. Until someone answers it the register goes on saying
+truthfully that the run never finished; inventing a `finished_at` the system
+never observed would be worse than the stale row. `acknowledged_at IS NULL OR
+status = 'FAILED'` holds that shape in the database rather than in the code.
+
+**A gap in my own v1.20.2 fix, found while reading the screen.**
+`execute_cloud_job` sends no overrides on purpose, so the button and the
+schedule cannot drift apart, and the job template carries no `--allow-nonprod`.
+The Jobs screen always sends `allow_nonprod: true`. So my v1.20.2 guard — which
+tested `not body.allow_nonprod` — never fired from the console, and a deployed
+non-production environment still dispatched a snapshot job that could only
+refuse and leave a failure nothing could clear. That is the exact path that
+produced the reported symptom. Outside Production the cloud path is now refused
+outright, whatever the body says, and a test pins it.
+
+**Three test defects of my own, all the same shape.** `_job_health` reads
+`DISTINCT ON (job_name)` the LATEST run, and I twice wrote tests that inserted
+an older row and then asserted on it: once against another test in the same
+file, once against AC-033's import at the end of the suite. Both passed alone
+and failed in company. The lesson is in the comments now: in a suite that
+shares a database, a fixture row has to be the newest or it is not the row the
+screen reports.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database (migration 0012 applied) | PASSED |
+| Backend suite | 585 passed |
+| Acceptance suite (AC-001..038, 41 tests) | 41 passed |
+| `make openapi-check` | 106 paths, matches |
+| Frontend typecheck and build | clean |
+| `handoff/database/schema.sql` | untouched |
+| Grants, `roles.sql` | unchanged — 0011 already grants table-level UPDATE, so no `apply_grants.sh` |
+
+---
 ## A guard rail is not a failure (2026-09-22, v1.20.2)
 
 The product owner reported that failures on the Admin Console's Overview are
