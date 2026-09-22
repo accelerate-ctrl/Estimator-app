@@ -3454,6 +3454,75 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## Measuring the dark theme instead of looking at it (2026-09-22, v1.20.1)
+
+The v1.19.0 entry below ends by saying the dark theme was "verified at 1440px in
+both themes". It was looked at. Looking is not verification, and a report that
+words could not be read in the console's dark mode was correct.
+
+I wrote a contrast audit instead of opening another screenshot: walk every
+element that carries its own text, composite its colour and its opacity over the
+first opaque background behind it, and hold the pair to WCAG AA. Run across
+eighteen console screens it found **11 failing pairs in dark and 32 in light** —
+the light theme, which nobody had complained about, was the worse of the two.
+
+**Three defects, none of them visible to `tsc`, `vite build` or a glance.**
+
+- **A rule that outranked every button it had not heard of.** The dark theme's
+  fallback for unclassed buttons was written as
+  `button:not(.primary):not(.secondary):not(.linklike)`. That selector does not
+  mean "a button with no class"; it means "a button that is not one of these
+  three", and at six classes of specificity it beat `.pill.role.fixed` (three).
+  A role pill arrived with `--deep-teal` behind `--on-accent` and was repainted
+  `--paper` behind `--ink`, in the dark theme only. It is now
+  `button:not([class])`, which is what the comment above it always claimed.
+- **Dimming stacked on dimming, in one theme only.**
+  `.console[data-theme="dark"] .console-main button:disabled` added
+  `opacity: 0.5` on top of an already-muted ink: 1.82:1 for a disabled
+  *← Back*. Light had no such rule. The disabled ink is now a token,
+  `--disabled-ink`, deliberately below AA — an inactive control has to read as
+  inactive, and WCAG 1.4.3 exempts it — but held to a 3:1 floor in both themes,
+  so "inactive" no longer means "invisible".
+- **A border value used as text.** `--faint` is documented as "disabled, dashed
+  borders". Eleven rules used it for prose: the breadcrumb separator, the tile
+  subtitles, the console footer. 2.02:1 in light, 3.37:1 in dark. Text that
+  recedes now uses `--faint-ink`; `--faint` keeps the borders it was drawn for.
+
+**The same mistake three times, which is the pattern worth recording.** Each was
+one value doing two jobs — a fallback standing in for a class test, a border
+colour standing in for an ink, an accent standing in for both the light and the
+dark accent. `--side-bg` and `--on-accent` in v1.19.0 were the same mistake. The
+palette now separates them: `--faint-ink`, `--disabled-ink`, `--warn-ink` (the
+amber as *text*; `--deep-gold` stays the amber *fill* behind `.badge.stale`,
+which must stay amber) and `--side-accent` (the rail is dark in both themes, so
+its accent cannot be the theme's accent — `--bright-teal` on it was 4.13:1 in
+light). `--muted` moved from `#567a7c` to `#4e7173`, which was 4.46:1 on the
+application ground and is now 5.07:1.
+
+**Result: every enabled text pair in the console clears AA in both themes.** The
+five that remain are disabled controls, at 3.22:1 to 4.13:1 against their 3:1
+floor.
+
+**The audit is now AC-037.** A screenshot cannot fail a build. The test runs the
+same measurement over twelve screens in both themes and prints the ratio, the
+selector, the two colours and the offending words for anything below the line —
+confirmed by reverting one token and watching it name every consequence. That is
+the correction to the v1.19.0 entry: the check that catches this is arithmetic,
+not attention.
+
+| Check | Result |
+|---|---|
+| Contrast audit, 18 screens, dark | 0 enabled pairs below AA |
+| Contrast audit, 18 screens, light | 0 enabled pairs below AA |
+| Acceptance suite (AC-001..037, 40 tests) on a fresh seed | 40 passed |
+| AC-037 proven to fail: one token reverted | named all 21 consequences |
+| Backend suite | 577 passed |
+| `make db-gate` on a fresh database | PASSED |
+| `make openapi-check` (the spec carries VERSION) | 105 paths, matches |
+| Frontend typecheck and build | clean |
+| `schema.sql`, migrations, seed logic, source workbooks | untouched |
+
+---
 ## Answering the QA and connector audit (2026-09-22, v1.20.0)
 
 Three agents were run over v1.19.0. The three gates were green the whole time —

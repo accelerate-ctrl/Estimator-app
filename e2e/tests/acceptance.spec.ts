@@ -1545,3 +1545,111 @@ test("AC-036: the query console answers a question, refuses a write, and reads a
   await expect(page.getByTestId("audit-rows")).toContainText("DATABASE_QUERY");
   await expect(page.getByTestId("audit-rows")).toContainText("DELETE FROM gsim.scope_item");
 });
+
+/** The console's two themes have to be readable, not merely different. This
+ * measures what the browser actually paints — every element that carries its
+ * own text, against the first opaque background behind it, with the element's
+ * own opacity folded in — and holds it to WCAG AA (4.5:1, or 3:1 for large
+ * text). A disabled control is exempt under 1.4.3 and is checked against a
+ * 3:1 floor instead, because "inactive" still has to be legible: the dark
+ * theme once stacked opacity 0.5 on an already-muted ink and produced 1.8:1.
+ *
+ * The audit is the test. A screenshot cannot fail a build, and the defects
+ * this caught (white-on-bright-teal badges, a --faint used as text, a bare
+ * button rule that outranked every classed button it had not heard of) were
+ * all invisible to type checking and to the eye at a glance. */
+const AUDIT_CONTRAST = () => {
+  const parse = (c: string) => {
+    const m = c.match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const p = m[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  };
+  type C = { r: number; g: number; b: number; a: number };
+  const over = (fg: C, bg: C): C => ({
+    r: fg.r * fg.a + bg.r * (1 - fg.a),
+    g: fg.g * fg.a + bg.g * (1 - fg.a),
+    b: fg.b * fg.a + bg.b * (1 - fg.a),
+    a: 1,
+  });
+  const lum = (c: C) => {
+    const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  };
+  const ratio = (a: C, b: C) => {
+    const hi = Math.max(lum(a), lum(b)), lo = Math.min(lum(a), lum(b));
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  // the painted background is the stack of translucent layers above the first
+  // opaque one, composited in the order the browser composites them
+  const effBg = (el: Element): C => {
+    const stack: C[] = [];
+    let node: Element | null = el;
+    while (node) {
+      const bg = parse(getComputedStyle(node).backgroundColor);
+      if (bg && bg.a > 0) stack.push(bg);
+      if (bg && bg.a >= 1) break;
+      node = node.parentElement;
+    }
+    let base: C = { r: 255, g: 255, b: 255, a: 1 };
+    for (let i = stack.length - 1; i >= 0; i--) base = over(stack[i], base);
+    return base;
+  };
+
+  const bad: string[] = [];
+  for (const el of Array.from(document.querySelectorAll("*"))) {
+    let text = "";
+    for (const n of Array.from(el.childNodes)) if (n.nodeType === 3) text += n.nodeValue ?? "";
+    if (!text.trim()) continue;
+    const s = getComputedStyle(el);
+    if (s.visibility === "hidden" || s.display === "none" || parseFloat(s.opacity) === 0) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) continue;
+    const raw = parse(s.color);
+    if (!raw) continue;
+    const bg = effBg(el);
+    const fg = { ...raw, a: raw.a * parseFloat(s.opacity) };
+    const size = parseFloat(s.fontSize);
+    const weight = parseInt(s.fontWeight, 10) || 400;
+    const large = size >= 24 || (size >= 18.66 && weight >= 700);
+    const off = el.closest("button:disabled, [aria-disabled='true']") !== null;
+    const need = off ? 3.0 : large ? 3.0 : 4.5;
+    const r = ratio(over(fg, bg), bg);
+    if (r >= need) continue;
+    const cls = typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\s+/).join(".") : "";
+    bad.push(`${r.toFixed(2)}:1 (needs ${need}) ${el.tagName.toLowerCase()}${cls} — ${s.color} on rgb(${Math.round(bg.r)}, ${Math.round(bg.g)}, ${Math.round(bg.b)}) — "${text.trim().slice(0, 40)}"`);
+  }
+  return Array.from(new Set(bad));
+};
+
+test("AC-037: every word the console paints is readable, in both themes", async ({ page }) => {
+  const screens = [
+    "admin", "admin/scope-items", "admin/capability", "admin/offering",
+    "admin/data-quality", "admin/patterns", "admin/candidates",
+    "admin/access", "admin/database/access", "admin/audit", "admin/jobs",
+    "admin/database/console",
+  ];
+
+  await page.goto("admin");
+  const shell = page.getByTestId("admin-shell");
+  await expect(shell).toBeVisible();
+
+  for (const want of ["dark", "light"] as const) {
+    if ((await shell.getAttribute("data-theme")) !== want) {
+      await page.getByTestId("theme-toggle").click();
+    }
+    await expect(shell).toHaveAttribute("data-theme", want);
+
+    const failures: string[] = [];
+    for (const screen of screens) {
+      await page.goto(screen);
+      await expect(page.getByTestId("admin-shell")).toHaveAttribute("data-theme", want);
+      // the tables arrive after the first paint; measure the loaded screen
+      await page.waitForLoadState("networkidle");
+      for (const line of await page.evaluate(AUDIT_CONTRAST)) {
+        failures.push(`${screen}: ${line}`);
+      }
+    }
+    expect(Array.from(new Set(failures)), `unreadable text in the ${want} theme`).toEqual([]);
+  }
+});
