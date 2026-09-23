@@ -6,7 +6,9 @@ deployment, frontend correctness, MCP connector and query console). Each was ask
 hunt one class of defect: correct-looking code that passes its tests and breaks under
 concurrency, load, or deployment.
 
-Roughly sixty findings came back. This is the ranked, de-duplicated list.
+Roughly sixty findings came back. This is the ranked, de-duplicated list. All seven
+agents have now reported; items 44-50 came from the last of them (backend configuration and
+runtime) plus one I found while checking its work.
 
 **Read the verification column.** "Verified here" means I reproduced or read it myself
 in this session. "Relayed" means it is an agent's claim that I have not independently
@@ -55,6 +57,17 @@ survived. Every multi-statement write is exposed: `commit_import`, `delete_scope
 
 The old bug served a stale read. This one can commit someone else's partial work.
 
+**Independently corroborated and measured.** Two agents found this separately. The second
+instrumented the real `get_db` / `commit_request_connection` under load, checking
+`txid_status()` afterwards on transactions that *must* all have aborted:
+
+| pool `max_size` | clients | wrongly committed |
+|---|---|---|
+| 10 (production) | 16, 50 ms hold | 39 of 240 |
+| 10 (production) | 16, 1 ms hold | 87 of 320 (27%) |
+| 1 | 16 | 118 of 240 (49%) |
+| **control — middleware commit disabled** | same load | **0 of 240** |
+
 One line fixes it: clear the handle when the dependency exits, so only a connection the
 request still owns is ever committed. Verified that this restores correct behaviour on both
 paths and leaves the console's refusal-ledger (`console._answer`, which *returns* rather
@@ -65,7 +78,7 @@ That is false for a raised refusal — it rolls back. Only `console._answer` beh
 documented. The comment needs correcting whatever else happens.
 
 ### 2. The development identity stub is not gated on the environment
-`backend/app/identity.py:116-124` · on main · **Verified here**
+`backend/app/identity.py:116-124`, `config.py:59-60` · on main · **Verified here**
 
 `_asserted_email` dispatches `oauth` → session cookie, `iap` → verified JWT, and
 **`else` → trust the raw `X-Dev-User` header**. `config.env()` is never called anywhere in
@@ -84,6 +97,12 @@ screen would show a green tick: `console.py:188` reports `usable` for `auth_mode
 ("oauth","stub")`.
 
 The guard belongs in the code the docstrings claim it is in.
+
+The second agent sharpened this: `auth_mode()` does not `.strip()` or lowercase, while
+*every other getter in `config.py` does* — there is a comment at `config.py:72-75` explaining
+why they strip. So `ESTIMATOR_AUTH_MODE="oauth "`, one trailing space, is enough. It
+reproduced that exact value admitting an `X-Dev-User` header against a process reporting
+`env: production`.
 
 ### 3. A release never migrates the database
 `infra/scripts/release.sh` · **Verified here**
@@ -272,6 +291,48 @@ audit row records `{"kind": "offering"}` for a full release application.
     READ ONLY transaction, so this is a read-confinement break, not a write one — but the
     `"ran_as"` field returned to the operator is a static config string, not what ran.
 
+44. **Two upload endpoints block the event loop for the whole import** (`imports.py:144`,
+    `scope_item_import.py:180`, **verified here**). Both are `async def` — they must be, to
+    `await file.read()` — but their bodies then do blocking work directly on the loop:
+    `_revision_for(db, …)`, openpyxl parsing, `storage.save(…)`, and in `create_import` a
+    **per-row `db.execute`** inside a `for` loop. A 200-row worksheet is 200 sequential
+    blocking round trips on the event loop, so one person's import freezes every other
+    request on that instance — at `max_instance_request_concurrency = 80`, on 1 CPU — for
+    its entire duration. Every other route in the app is a sync `def` and correctly runs in
+    the threadpool.
+
+45. **`healthz` freezes the whole process for 30 seconds** (`main.py:119-127`, verified here).
+    Same defect, different trigger: it is `async def` and opens a pool connection on the loop.
+    The pool sets no `timeout`, so psycopg_pool's default 30 s applies. With the database
+    unreachable the agent measured `/api/healthz` at 30006 ms and — on the same instance —
+    `/` and `/api/startup` at 29506 ms. Those last two were written deliberately to be
+    database-independent (`main.py:130-145`), and the startup probe has `timeout_seconds = 3`,
+    so a slow database now fails the probe that exists to survive one. Self-inflicted at pool
+    exhaustion too: with the loop blocked, no connection can be returned, so the full 30 s is
+    guaranteed.
+
+46. **uvicorn never receives SIGTERM** (`Dockerfile:41`, **verified here**). `CMD ["sh","-c",
+    "uvicorn … ${PORT}"]` with no `exec`. `entrypoint.sh` correctly `exec`s, so PID 1 becomes
+    the shell — and dash forks rather than exec'ing. Reproduced against dash 0.5.12, the shell
+    Debian slim ships:
+
+    ```
+    pid 1 = the shell (5227), uvicorn = 5229
+    SIGTERM to pid 1 -> uvicorn STILL RUNNING: never saw SIGTERM, lifespan shutdown never ran
+    ```
+
+    So on every rollout, scale-to-zero and instance replacement, `pool.close()` never runs and
+    in-flight requests are cut. Adding `exec` to the CMD fixes it.
+
+47. **Pool exhaustion reaches the user as a 500 blaming the database** (`db.py:28-35`,
+    verified here). No explicit `timeout` or `max_waiting`, so psycopg_pool defaults apply:
+    30 s and an unbounded queue. `PoolTimeout` subclasses `psycopg.OperationalError`, so the
+    handler at `main.py:193` swallows it into `500 DATABASE_ERROR "The change was rejected by
+    the database."` — after a 30-second hang, on a read, with nothing telling an operator the
+    pool ran dry. The agent showed production's ratio has margin (10/40/80 degraded ~2.6x but
+    held) and that a tighter ratio deadlocks outright, because `getconn` and the endpoint draw
+    on the same threadpool limiter.
+
 ---
 
 ## Tier 3 — smaller, real
@@ -314,6 +375,20 @@ audit row records `{"kind": "offering"}` for a full release application.
     *Suspected; needs a browser to settle.*
 43. `window.open` after an awaited POST is outside the user-gesture window, so Safari and
     Firefox block the export download. *Suspected; needs a browser to settle.*
+48. `cloud-sql-proxy` is started with `&` and never supervised; `set -e` does not cover
+    background jobs. If it dies after startup, every database call fails for the life of the
+    container — and the startup probe deliberately does not touch the database, so Cloud Run
+    keeps routing to an instance returning 500s. There is no liveness probe.
+49. `InsufficientPrivilege` is translated to a 403 (`errors.py:99-100`), and because the status
+    is under 500 the logging branch at `main.py:195-197` is skipped. A missing grant makes whole
+    features return a bare "Not permitted." indistinguishable from an ordinary role check, with
+    nothing in the logs. This is the exact failure mode the roles.sql incident had.
+50. `conninfo()` falls back to `host=localhost user=postgres password=pg` when `DATABASE_URL`
+    is unset (`config.py:107-117`) — a hard-coded password in source, and a container with an
+    empty `DATABASE_URL` silently retries localhost forever while `/api/startup` reports `ok`.
+    Same class: an invalid `ESTIMATOR_DB_ROLE` raises per-connection rather than at boot, and
+    `ESTIMATOR_DOWNLOAD_SECRET` unset falls back to a per-process random value, so with four
+    instances a link signed by one is rejected by another.
 
 ---
 
@@ -345,6 +420,8 @@ token could not be spoofed. `govern.publish_candidate` is genuinely concurrency-
 Snapshots, frozen attribution, override-needs-a-reason and reviewed-only linkage all hold on
 every path. The 208-case MCP contract test passes.
 
-The defects cluster in one place, and it is the same place in both halves of the stack: the
-seam *between* statements. Almost every Tier 1 and Tier 2 finding is a check-then-act, a
-missing idempotency key, or work done in the wrong order relative to a commit.
+The defects cluster in two places. The first is the seam *between* statements: almost every
+Tier 1 and Tier 2 finding is a check-then-act, a missing idempotency key, or work ordered
+wrongly against a commit. The second only appeared once the last agent looked at the runtime
+rather than the code — four defects (44-47) that no test can see because they are about how
+the process is packaged and scheduled, not about what it computes.
