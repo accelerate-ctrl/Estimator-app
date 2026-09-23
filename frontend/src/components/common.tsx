@@ -128,7 +128,14 @@ export function Origin({ value }: { value: string | null | undefined }) {
 export function startDownload(url: string) {
   const a = document.createElement("a");
   a.href = url;
-  a.rel = "noopener";
+  // `download` is what keeps this a download rather than a navigation. These
+  // links are same-origin (/api/exports/…), so the browser honours it — and
+  // without it a refusal (403 DOWNLOAD_LINK_EXPIRED, 404, 410) is ordinary
+  // JSON, which the browser would render IN PLACE, throwing the person out of
+  // the application and taking any staged working set with it. The server's
+  // Content-Disposition names the file; the empty string here only says "treat
+  // this as a download".
+  a.download = "";
   a.style.display = "none";
   document.body.appendChild(a);
   a.click();

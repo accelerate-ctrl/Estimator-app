@@ -33,7 +33,16 @@ export default function Workspace({ me }: { me: Me }) {
   const { estimateId } = useParams();
   const [search, setSearch] = useSearchParams();
   const nav = useNavigate();
-  const [error, setError] = useState<any>(null);
+  const [errorState, setErrorState] = useState<any>(null);
+  /** The same error, readable synchronously.
+   *
+   * State is not: an async caller that sets an error and then wants to hand it
+   * to something else would read the value from its own closure, which is the
+   * one from before. The settings modal needs exactly that — saveAll refuses,
+   * and the modal has to render the reason rather than close itself. */
+  const errorRef = useRef<any>(null);
+  const error = errorState;
+  const setError = (e: any) => { errorRef.current = e; setErrorState(e); };
   const [notice, setNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
@@ -41,7 +50,7 @@ export default function Workspace({ me }: { me: Me }) {
   const [warnings, setWarnings] = useState<any[] | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const headerRef = useRef<{
-    flush: () => Promise<void>;
+    flush: () => Promise<boolean>;
     reset: () => void;
     read: () => { name: string; client: string };
     focusName: () => void;
@@ -70,7 +79,10 @@ export default function Workspace({ me }: { me: Me }) {
   const creating = useRef<Promise<{ estimateId: string; revisionId: string } | null> | null>(null);
   /** The id this workspace's estimate will have. Fixed for the life of the
    * screen so every attempt to create it is the same request. */
-  const newEstimateId = useRef<string>(newLineId());
+  // `null!` then filled on first use: useRef(newLineId()) would mint a fresh
+  // UUID on every render and throw all but the first away.
+  const newEstimateId = useRef<string | null>(null);
+  if (newEstimateId.current === null) newEstimateId.current = newLineId();
 
   /* One loader for the estimate and its working revision, so a caller can wait
    * for the pair: Save waits for the server's copy before it clears the draft,
@@ -118,11 +130,19 @@ export default function Workspace({ me }: { me: Me }) {
   // NOTHING HERE HAS REACHED THE DATABASE YET. The working set is deliberately
   // client-side — "Nothing you type here reaches the database until you press
   // Save" — which means leaving the page destroys it, and there was no warning
-  // of any kind: thirty staged lines went with one click on the top bar, the
-  // Back button, or a closed tab, with nothing on the server to come back to
-  // (PLAN.md §25). The browser's own prompt is the only thing that can stop a
-  // tab close or a Back; it is deliberately not used when there is nothing
-  // staged, so an ordinary exit stays silent.
+  // of any kind: thirty staged lines went with one click, with nothing on the
+  // server to come back to (PLAN.md §25).
+  //
+  // WHAT THIS COVERS, EXACTLY: closing the tab, reloading, and typing a new
+  // address. It does NOT cover navigation inside the application — the top
+  // bar's links and the browser's Back button are react-router transitions and
+  // never reach beforeunload. The workspace's own "← My estimates" asks in
+  // leave(); the top bar does not, and cannot without a router blocker, which
+  // needs a data router this application does not use. That gap is real and is
+  // recorded rather than papered over.
+  //
+  // Deliberately not registered when nothing is staged, so an ordinary exit
+  // stays silent.
   useEffect(() => {
     if (!pending) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -258,12 +278,9 @@ export default function Workspace({ me }: { me: Me }) {
     // button is disabled during a save; the tier pills and quantity boxes are
     // not), and then told them "All changes saved".
     //
-    // So: snapshot the keys this save owns, hand each create the id its line
-    // will have so a retry is idempotent, and account for every item — clearing
-    // only what actually succeeded, whichever way the save ends.
-    const ownedAdds = adds.map((d) => d.line_id);
-    const ownedEdits = Object.keys(edits);
-    const ownedRemoves = [...removes];
+    // So: hand each create the id its line will have, so a retry is idempotent,
+    // and keep an account of every item that actually landed — clearing only
+    // those, whichever way the save ends.
     const doneAdds = new Set<string>();
     const doneEdits = new Set<string>();
     const doneRemoves = new Set<string>();
@@ -300,8 +317,24 @@ export default function Workspace({ me }: { me: Me }) {
         if (d.custom && (d.deal_assumptions ?? null) !== (d.custom.assumptions || null)) {
           after.deal_assumptions = d.deal_assumptions ?? null;
         }
-        if (Object.keys(after).length) await api.patch(`/api/lines/${created.line_id}`, after);
+        // THE CREATE IS DONE THE MOMENT IT RETURNS, whatever happens next.
+        // Marking the add complete only after the follow-up PATCH looked
+        // tidier and was wrong: a create that lands and a PATCH that is
+        // refused left the draft staged AND the written row on the server, so
+        // reloadAll() brought the server copy in beside the draft — the same
+        // item twice, the scope total doubled, and the next Save creating it a
+        // second time. The idempotency key makes a re-create harmless, but the
+        // doubled line on screen is not, and on a PATCH that fails every time
+        // (an adjustment whose reason the database refuses) it never resolved.
         doneAdds.add(d.line_id);
+        if (Object.keys(after).length) {
+          // the adjustment now belongs to a REAL line, so it is staged as an
+          // edit: a retry patches the line that exists rather than making
+          // another one.
+          setEdits((prev) => ({ ...prev, [created.line_id]: { ...(prev[created.line_id] ?? {}), ...after } }));
+          await api.patch(`/api/lines/${created.line_id}`, after);
+          doneEdits.add(created.line_id);
+        }
       }
       for (const [id, patch] of Object.entries(edits)) {
         await api.patch(`/api/lines/${id}`, patch);
@@ -320,8 +353,9 @@ export default function Workspace({ me }: { me: Me }) {
         }
         doneRemoves.add(id);
       }
-      await headerRef.current?.flush();
-      headerSaved = true;
+      // `false` means it declined to write (nothing staged, or a blank name);
+      // only a real write clears the header's pending count.
+      headerSaved = (await headerRef.current?.flush()) === true;
       // the server's copy first, then the draft goes: the panel never shows
       // fewer lines than it did a moment ago
       await reloadAll();
@@ -332,15 +366,12 @@ export default function Workspace({ me }: { me: Me }) {
       setError(e);
       // RECONCILE, ALWAYS. What succeeded before the failure is on the server
       // now, and leaving it staged is what made the next Save write it twice.
-      // Clearing it and reloading means the panel shows what is really there
-      // and the working set holds only what still needs writing.
+      // Same order as the success path, and for the same reason: the server's
+      // copy arrives first, then the draft goes, so the panel never shows
+      // fewer lines than it did a moment ago. Clearing first made the saved
+      // lines flash out of the list until the reload landed.
+      await reloadAll();
       settle();
-      try {
-        await reloadAll();
-      } catch {
-        // the reload failing does not change what was already written; the
-        // original error is the one worth showing
-      }
       return null;
     } finally {
       setSaving(false);
@@ -432,6 +463,13 @@ export default function Workspace({ me }: { me: Me }) {
   const untouched = !isNew && !madeId
     && revision.lines.length === 0 && !revision.latest_run && estimate.status === "DRAFT";
   const leave = async () => {
+    // The working set exists only here, so walking out destroys it. This is the
+    // one exit this screen owns; see the beforeunload effect for what the rest
+    // of the interface does and does not cover.
+    if (pending > 0 && !window.confirm(
+        `${pending} unsaved change${pending === 1 ? "" : "s"} will be lost. Leave anyway?`)) {
+      return;
+    }
     if (untouched) {
       try {
         await api.del(`/api/estimates/${estimateId}`);
@@ -541,7 +579,7 @@ export default function Workspace({ me }: { me: Me }) {
           onClick={() => act(async () => {
             const job = await api.post(`/api/revisions/${revision.revision_id}/export`);
             startDownload(job.download_url);
-          }, "Exported to Excel — the download opens in a new tab and the link is recorded in Audit.")}
+          }, "Exported to Excel — the download starts now and the link is recorded in Audit.")}
         >
           Export to Excel
         </button>
@@ -695,18 +733,14 @@ export default function Workspace({ me }: { me: Me }) {
             // estimate, so the ids to calculate against come back from the save
             // rather than from the synthetic revision this screen was showing.
             const saved = await saveAll();
-            if (!saved) {
-              // CLOSE THE MODAL SO THE REFUSAL CAN BE SEEN. saveAll's error
-              // renders inside .build-body, which sits UNDER .modal-backdrop
-              // (position:fixed; z-index:60; a half-opaque scrim) — so the
-              // commonest refusal on this path, ESTIMATE_NEEDS_A_NAME from an
-              // estimate nobody named, was painted underneath the modal that
-              // had just been used. The button stayed live, nothing appeared to
-              // happen however many times it was pressed, and materialise even
-              // focused the name field behind the scrim (PLAN.md §25).
-              setSettingsOpen(false);
-              return;
-            }
+            // Hand the refusal back for the modal to render. It cannot be shown
+            // on the screen behind: that sits under .modal-backdrop's scrim,
+            // which is how ESTIMATE_NEEDS_A_NAME used to be invisible and this
+            // button looked dead (PLAN.md §25). Closing the modal to reveal it
+            // was the other wrong answer — it discarded the settings.
+            if (!saved) return errorRef.current ?? new ApiError(422, {
+              code: "NOT_SAVED", rule: "The estimate could not be saved, so there is nothing to calculate yet.",
+            });
             await act(async () => {
               if (editable) await api.put(`/api/revisions/${saved.revisionId}/settings`, form);
               await api.post(`/api/revisions/${saved.revisionId}/calculate`);
@@ -767,7 +801,12 @@ const EstimateHeader = forwardRef(function EstimateHeader(
   const flush = async () => {
     // an estimate that has not been created yet has nothing to patch: its name
     // and client went in with the row itself (Workspace.materialise)
-    if (!estimate.estimate_id || !editable || !changes || !name.trim()) return;
+    if (!estimate.estimate_id || !editable || !changes) return false;
+    // A BLANK NAME IS NOT A SAVE. Returning `false` rather than `true` is what
+    // stops saveAll's settle() zeroing headerEdits over a name that was never
+    // written: the box stayed empty, the server kept the old name, nothing
+    // pushed the count back up, and the hint read "saved".
+    if (!name.trim()) return false;
     // THE PATCH IS AWAITED DIRECTLY, NOT THROUGH `act`. act catches and shows
     // the error and then resolves, so a failed rename did not abort saveAll:
     // it went on to clear the working set, called reset() — which restored the
@@ -779,6 +818,7 @@ const EstimateHeader = forwardRef(function EstimateHeader(
       estimate_name: name.trim(), client_name: client,
     });
     onSaved?.();
+    return true;
   };
   const reset = () => {
     setName(estimate.estimate_name);
@@ -1162,6 +1202,16 @@ function SettingsModal({ revision, onClose, editable, onProceed }: any) {
   // calculation. It had no in-flight state at all, so it stayed live through
   // all of that — and a double press on an unsaved workspace made two estimates.
   const [busy, setBusy] = useState(false);
+  // THE REFUSAL IS SHOWN HERE, AND THE MODAL STAYS OPEN.
+  //
+  // Two wrong answers came before this one. First the error was set on the
+  // screen behind and painted UNDER .modal-backdrop's scrim, so the commonest
+  // refusal on this path — ESTIMATE_NEEDS_A_NAME, from an estimate nobody
+  // named — was invisible and the button looked dead. Then the modal was
+  // closed to reveal it, which threw away the five settings the person had
+  // just chosen; they had to pick them all again after naming the estimate.
+  // The settings live in this component's state, so the modal has to stay.
+  const [refusal, setRefusal] = useState<any>(null);
   const [form, setForm] = useState<any>(() => {
     const held: any = {};
     for (const key of Object.keys(SETTING_DEFAULTS)) {
@@ -1200,9 +1250,20 @@ function SettingsModal({ revision, onClose, editable, onProceed }: any) {
         <p className="small muted">
           Catalogue release {revision.capability_release_id} and rule {revision.rule_version} are in force (read-only).
         </p>
+        {refusal && <ErrorNotice error={refusal} />}
         <div className="modal-foot">
           <button className="primary" data-testid="settings-proceed" disabled={busy}
-                  onClick={async () => { if (busy) return; setBusy(true); try { await onProceed(form); } finally { setBusy(false); } }}>
+                  onClick={async () => {
+                    if (busy) return;
+                    setBusy(true);
+                    setRefusal(null);
+                    try {
+                      const failure = await onProceed(form);
+                      if (failure) setRefusal(failure);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}>
             {busy ? "Calculating…" : "Calculate full estimate"}
           </button>
           <button className="secondary" onClick={onClose}>Cancel</button>
@@ -1230,7 +1291,13 @@ function SettingsModal({ revision, onClose, editable, onProceed }: any) {
 function CustomLineForm({ onClose, onAdd }: any) {
   const [form, setForm] = useState<any>({
     template_name: "", platform: "", group: "Custom", description: "", assumptions: "",
-    factor_mode: "fixed", unit_label: "", hours: 0, quantity: 1, role: "Consultant",
+    // STRINGS, for the same reason CatalogueBrowser holds its quantity as one:
+    // a controlled number input whose state is Number(e.target.value) has the
+    // decimal point eaten as it is typed, because the DOM returns "" for an
+    // intermediate value like "2." and React writes the coerced number back
+    // over it. The comment below promises 2.5 integrations and the column is
+    // numeric(10,2); this is what lets anyone actually type one.
+    factor_mode: "fixed", unit_label: "", hours: "", quantity: "1", role: "Consultant",
   });
   const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
   const [vocab] = useLoad<any>(() => api.get("/api/reference/vocabulary"), []);
@@ -1242,20 +1309,33 @@ function CustomLineForm({ onClose, onAdd }: any) {
   // API then refused it (quantity must be > 0), landing a 422 in the middle of
   // saveAll's add loop — which was the easiest way to produce the duplicate
   // lines that failure used to cause (PLAN.md §25).
-  const total = (Number(form.hours) || 0) * (Number(form.quantity) || 0);
-  const ready = form.template_name.trim() && form.platform && Number(form.hours) > 0
-    && Number(form.quantity) > 0
+  const hoursNum = Number(form.hours);
+  const qtyNum = Number(form.quantity);
+  const hoursOk = form.hours !== "" && Number.isFinite(hoursNum) && hoursNum > 0;
+  const qtyOk = form.quantity !== "" && Number.isFinite(qtyNum) && qtyNum > 0;
+  const total = hoursOk && qtyOk ? hoursNum * qtyNum : 0;
+  const ready = form.template_name.trim() && form.platform && hoursOk && qtyOk
     && (!perUnit || form.unit_label.trim());
+  // Say WHICH field is not ready. The readiness check gained the quantity when
+  // "= 8 h" could be promised for a line the API would refuse — but a disabled
+  // button with no reason is its own dead end, which is what a cleared box
+  // used to produce.
+  const notReady = !form.template_name.trim() ? "Name the work."
+    : !form.platform ? "Choose a platform."
+    : !hoursOk ? "Hours must be a number above zero."
+    : !qtyOk ? "Quantity must be a number above zero."
+    : perUnit && !form.unit_label.trim() ? "Name the unit."
+    : null;
 
   const submit = () => {
-    const hours = Number(form.hours) || 0;
+    const hours = hoursNum;
     onAdd({
       template_name: form.template_name, platform: form.platform, group: form.group,
       description: form.description, assumptions: form.assumptions,
       // the factor the line carries: the unit's name, or the fixed marker —
       // exactly what the source workbook itself does
       estimating_factor: perUnit ? form.unit_label.trim() : "Fixed Estimate",
-      role: form.role, quantity: form.quantity,
+      role: form.role, quantity: qtyNum,
       level_1_hours: hours, level_2_hours: hours, level_3_hours: hours,
     });
     onClose();
@@ -1304,23 +1384,25 @@ function CustomLineForm({ onClose, onAdd }: any) {
         <div>
           <div className="eyebrow quiet">QUANTITY</div>
           <input type="number" min={0.01} step="any" inputMode="decimal" data-testid="cf-qty"
-                 value={form.quantity} onChange={(e) => set("quantity", Number(e.target.value))} />
+                 value={form.quantity} onChange={(e) => set("quantity", e.target.value)} />
         </div>
         <div>
           <div className="eyebrow quiet">{perUnit ? "HOURS PER UNIT" : "HOURS"}</div>
           <div className="hours-with-total">
             <input type="number" min={0} step="any" inputMode="decimal" data-testid="cf-hours"
-                   value={form.hours} onChange={(e) => set("hours", Number(e.target.value))} />
+                   value={form.hours} onChange={(e) => set("hours", e.target.value)} />
             <span className="arith" data-testid="cf-total">= {Number.isFinite(total) ? total : 0} h</span>
           </div>
         </div>
       </div>
 
       <div className="form-foot">
-        <button className="primary compact" data-testid="cf-add" disabled={!ready} onClick={submit}>
+        <button className="primary compact" data-testid="cf-add" disabled={!ready} onClick={submit}
+                title={notReady ?? undefined}>
           Add to estimate
         </button>
         <button className="linklike" onClick={onClose}>Cancel</button>
+        {notReady && <span className="small muted" data-testid="cf-not-ready">{notReady}</span>}
       </div>
       <p className="small muted">
         Belongs to this estimate. Once added you can propose it for the shared library from the line.

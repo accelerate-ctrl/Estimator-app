@@ -34,7 +34,7 @@ export default function Files() {
                        <button className="secondary compact" onClick={() => run(async () => {
                          const link = await api.post(`/api/admin/files/exports/${x.export_id}/link`);
                          startDownload(link.download_url);
-                       }, "A fresh link opened in a new tab; it expires in ten minutes and is recorded in Audit.")}>Download</button>) },
+                       }, "A fresh link; the download starts now, it expires in ten minutes and is recorded in Audit.")}>Download</button>) },
                    ]} />
       ) : (
         <DataTable testid="files-table" rows={data?.imports} total={data?.total} offset={offset} onOffset={setOffset} error={loadError}
