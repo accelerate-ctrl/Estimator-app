@@ -16,13 +16,30 @@ ok()   { printf '  \033[32mPASS\033[0m %s\n' "$1"; }
 bad()  { printf '  \033[31mFAIL\033[0m %s\n' "$1"; fail=$((fail+1)); }
 warn() { printf '  \033[33mWARN\033[0m %s\n' "$1"; }
 
-# expect <描述> <haystack> <needle-role> <needle-member>
+# expect <description> <policy json> <role> <member>
+#
+# THE ROLE AND THE MEMBER MUST BE IN THE SAME BINDING. This used to grep the
+# policy for each independently, so a policy granting roles/run.invoker to
+# someone else AND some other role to this member passed — which is the one
+# arrangement the check exists to catch. The binding is now matched as a
+# structure, by the same python that every other check in this file uses.
 expect() {
   local desc="$1" policy="$2" role="$3" member="$4"
-  if printf '%s' "$policy" | grep -q "$role" && printf '%s' "$policy" | grep -q "$member"; then
+  if printf '%s' "$policy" | ROLE="$role" MEMBER="$member" python3 -c '
+import json, os, sys
+try:
+    p = json.load(sys.stdin)
+except Exception:
+    sys.exit(2)
+role, member = os.environ["ROLE"], os.environ["MEMBER"]
+sys.exit(0 if any(b.get("role") == role and member in b.get("members", [])
+                  for b in p.get("bindings", [])) else 1)'; then
     ok "$desc"
   else
-    bad "$desc"
+    case $? in
+      2) bad "$desc (the policy could not be read as JSON)" ;;
+      *) bad "$desc" ;;
+    esac
   fi
 }
 
@@ -115,10 +132,15 @@ case "$ing" in
 esac
 
 echo "== Cloud Run jobs: the jobs identity may invoke only the estimator's jobs =="
-if printf '%s' "$proj" | python3 -c 'import json,sys
-p=json.load(sys.stdin)
-import os
-sys.exit(0 if any(b["role"]=="roles/run.invoker" and os.environ["JOBS_SA"] in b.get("members",[]) for b in p.get("bindings",[])) else 1)' JOBS_SA="$JOBS" 2>/dev/null; then
+# JOBS_SA is passed as an ENVIRONMENT VARIABLE, not as an argument. It used to
+# sit after the -c script, where the shell hands it to python as sys.argv[1] and
+# os.environ["JOBS_SA"] raises KeyError — which `2>/dev/null` hid, so python
+# exited non-zero, the `if` took the else branch, and this check printed PASS
+# unconditionally. It could never fail (PLAN.md §25).
+if printf '%s' "$proj" | JOBS_SA="$JOBS" python3 -c 'import json, os, sys
+p = json.load(sys.stdin)
+sys.exit(0 if any(b.get("role") == "roles/run.invoker" and os.environ["JOBS_SA"] in b.get("members", [])
+                  for b in p.get("bindings", [])) else 1)'; then
   bad "no PROJECT-level run.invoker for the jobs identity (it can invoke every service in the project)"
 else
   ok "no project-level run.invoker for the jobs identity"
@@ -142,9 +164,24 @@ expect "api identity has cloudsql.instanceUser (IAM database login)"  "$proj" "r
 expect "jobs identity has cloudsql.instanceUser (IAM database login)" "$proj" "roles/cloudsql.instanceUser" "$JOBS"
 src=$(gcloud storage buckets get-iam-policy "gs://${PROJECT}-estimator-sources" --format=json 2>/dev/null)
 expect "sources bucket -> jobs identity is objectViewer (read-only)" "$src" "roles/storage.objectViewer" "$JOBS"
-printf '%s' "$src" | grep -q "roles/storage.objectAdmin.*$JOBS" \
-  && bad "sources bucket is read-only for the jobs identity" \
-  || ok "sources bucket is read-only for the jobs identity"
+# `.*` cannot cross a newline, and gcloud pretty-prints this JSON with the role
+# and its members on separate lines — so this pattern could never match and the
+# check always passed. It is a binding test like every other one here; the
+# helper is negated rather than a regex written that has to know the layout.
+if printf '%s' "$src" | ROLE="roles/storage.objectAdmin" MEMBER="$JOBS" python3 -c '
+import json, os, sys
+try:
+    p = json.load(sys.stdin)
+except Exception:
+    sys.exit(2)
+sys.exit(0 if any(b.get("role") == os.environ["ROLE"] and os.environ["MEMBER"] in b.get("members", [])
+                  for b in p.get("bindings", [])) else 1)'; then
+  bad "sources bucket is read-only for the jobs identity (it holds objectAdmin)"
+elif [ $? -eq 2 ]; then
+  bad "sources bucket is read-only for the jobs identity (the policy could not be read)"
+else
+  ok "sources bucket is read-only for the jobs identity"
+fi
 
 echo "== Cloud SQL is not reachable from the internet =="
 ip=$(gcloud sql instances describe estimator-development --project "$PROJECT" --format='value(settings.ipConfiguration.ipv4Enabled)')

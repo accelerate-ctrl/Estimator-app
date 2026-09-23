@@ -48,6 +48,59 @@ JOB_SCHEDULES = {"catalogue-sync": "weekly, Monday 06:00 UTC", "insight-nightly"
 STALE_AFTER_HOURS = {"catalogue-sync": 24 * 8, "insight-nightly": 48, "dataset-snapshot": 24 * 40, "scope-item-import": 6}
 
 
+def attention_flags(job_name: str, status: str, started_at, finished_at, now) -> dict:
+    """Whether this run is taking too long, and whether the job is late.
+
+    A FUNCTION BECAUSE IT IS THE DECISION, and the decision is what a test
+    should be able to state. The first tests written for this called
+    `scheduled()` and `describe_schedule()` directly and never touched the field
+    they feed, so unwiring either from _job_health broke nothing — which is how
+    the `overdue` defect below shipped inside the release that was fixing
+    `overdue` (PLAN.md §25.6).
+
+    The two answers run off different clocks and that is the whole substance:
+      stale   — THIS RUN has been going too long, so it is measured from
+                started_at, and it only means anything while the row is RUNNING.
+      overdue — THE JOB has not run when it should have, so it is measured from
+                the last COMPLETION. Measuring it from started_at reported a run
+                that had just succeeded as overdue, because register.finish
+                gives a late completion the original started_at to keep its
+                duration honest — and a SUCCEEDED run cannot be acknowledged,
+                so the Overview could never be cleared."""
+    threshold = STALE_AFTER_HOURS[job_name]
+    age_h = (now - started_at).total_seconds() / 3600
+    since_h = (now - (finished_at or started_at)).total_seconds() / 3600
+    return {
+        "stale": status == "RUNNING" and age_h > threshold / 4,
+        "overdue": scheduled(job_name) and since_h > threshold,
+    }
+
+
+def scheduled(job_name: str) -> bool:
+    """Does this job run on a schedule in THIS environment?
+
+    scope-item-import never does — it is a person uploading a file. For the
+    other three, Terraform's own job_schedules map reaches the container as
+    ESTIMATOR_JOB_SCHEDULES, and an empty entry there means the Cloud Scheduler
+    job was not created. With nothing configured we fall back to the built-in
+    descriptions, which is the behaviour every environment had before."""
+    if job_name == "scope-item-import":
+        return False
+    configured = config.job_schedules()
+    if job_name in configured:
+        return bool(configured[job_name].strip())
+    return True
+
+
+def describe_schedule(job_name: str) -> str:
+    configured = config.job_schedules()
+    if job_name in configured and not configured[job_name].strip():
+        return "on demand (no schedule in this environment)"
+    if job_name in configured and configured[job_name].strip():
+        return configured[job_name].strip()
+    return JOB_SCHEDULES[job_name]
+
+
 def _stated(v: str) -> str:
     if not v or not v.strip():
         raise ValueError("must say something")
@@ -57,12 +110,20 @@ def _stated(v: str) -> str:
 # ---------------- overview ----------------
 
 def _job_health(db) -> list[dict]:
+    """The latest run of each job, and what the console should say about it.
+
+    The ORDER BY carries run_id as well as started_at because the two are not
+    always distinct: when a run is answered while it is still going and then
+    finishes anyway, register.finish records the late completion as a second row
+    carrying the ORIGINAL started_at (so its duration stays honest). Without the
+    tie-break the two rows sort arbitrarily and the console would show either
+    one. The later row — the one that says what the job actually did — wins."""
     rows = db.execute(
         """
         SELECT DISTINCT ON (job_name) job_name, run_id, started_at, finished_at, status, actor, channel, error,
                acknowledged_at, acknowledged_by, acknowledged_note,
                extract(epoch FROM (coalesce(finished_at, now()) - started_at)) AS seconds
-          FROM govern.job_run ORDER BY job_name, started_at DESC
+          FROM govern.job_run ORDER BY job_name, started_at DESC, run_id DESC
         """
     ).fetchall()
     latest = {r["job_name"]: r for r in rows}
@@ -71,18 +132,38 @@ def _job_health(db) -> list[dict]:
     for name in register.JOBS:
         r = latest.get(name)
         if r is None:
-            out.append({"job_name": name, "schedule": JOB_SCHEDULES[name], "status": "NEVER_RUN", "last_run": None})
+            out.append({"job_name": name, "schedule": describe_schedule(name), "status": "NEVER_RUN", "last_run": None})
             continue
-        age_h = (now - r["started_at"]).total_seconds() / 3600
-        stale = r["status"] == "RUNNING" and age_h > STALE_AFTER_HOURS[name] / 4
-        out.append({"job_name": name, "schedule": JOB_SCHEDULES[name],
+        flags = attention_flags(name, r["status"], r["started_at"], r["finished_at"], now)
+        # STALE MEASURES FROM THE START, OVERDUE FROM THE FINISH, and the two are
+        # not the same clock. "This run has been going too long" is about
+        # started_at. "This job has not run when it should have" is about when
+        # it last COMPLETED — and using started_at for both meant a run that had
+        # just finished successfully could be announced as overdue, because
+        # register.finish records a late completion with the ORIGINAL started_at
+        # so its duration stays honest. A SUCCEEDED run cannot be acknowledged
+        # (migration 0012), so that was a permanent attention item: the very
+        # defect the `scheduled()` change beside it was written to remove, put
+        # back by the other half of the same release (PLAN.md §25.6).
+        stale = flags["stale"]
+        out.append({"job_name": name, "schedule": describe_schedule(name),
                     "status": "STALE_RUNNING" if stale else r["status"],
                     "last_run": {k: r[k] for k in ("run_id", "started_at", "finished_at", "actor", "channel", "error", "seconds")},
                     # an answered failure keeps its status — the register stays
                     # truthful — and stops asking for attention (PLAN.md §23)
                     "acknowledged": None if r["acknowledged_at"] is None else {
                         "at": r["acknowledged_at"], "by": r["acknowledged_by"], "note": r["acknowledged_note"]},
-                    "overdue": name != "scope-item-import" and age_h > STALE_AFTER_HOURS[name]})
+                    # A JOB WITH NO SCHEDULE IS NEVER OVERDUE. Terraform takes
+                    # "" for exactly that (infra variables.tf, job_schedules)
+                    # and the console had no way to know — so a job whose
+                    # schedule was removed, or that was only ever run on demand,
+                    # pinned the Overview and the rail badge for good. It could
+                    # not be answered either: acknowledge_job_run refuses
+                    # anything that is not FAILED, and migration 0012 enforces
+                    # that in the database. It is the same shape of defect 0012
+                    # fixed, for the other half of the attention list
+                    # (PLAN.md §25).
+                    "overdue": flags["overdue"]})
     return out
 
 
@@ -119,6 +200,30 @@ def overview(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
 
 
 # ---------------- health ----------------
+
+def _auth_mode_report() -> tuple[str, bool, str | None]:
+    """The configured identity mode, whether the connector can actually be used
+    with it, and the reason it cannot — without raising.
+
+    Two screens read this and neither should go down over one bad setting: the
+    Health screen turns the reason into a red row, and the Environment and
+    Connector screens show it as text. `usable` is not simply "oauth or stub"
+    any more: the stub believes an unverified header, so identity._asserted_email
+    refuses it outside ESTIMATOR_ENV=local, and reporting it as usable there was
+    a green tick over an authentication bypass (PLAN.md §25)."""
+    try:
+        mode = config.auth_mode()
+    except config.ConfigurationError as exc:
+        return "invalid", False, str(exc)
+    if mode == "oauth":
+        return mode, True, None
+    if mode == "stub":
+        if config.env() == "local":
+            return mode, True, None
+        return mode, False, ("the development identity stub is refused outside "
+                             f"ESTIMATOR_ENV=local (this is {config.env()})")
+    return mode, False, f"the connector needs oauth; this deployment is on {mode}"
+
 
 def _check(name: str, fn, db=None) -> dict:
     """One check, in its own savepoint when it touches the database, so a
@@ -184,8 +289,11 @@ def health(request: Request, db=Depends(get_db), user: User = Depends(require_ro
         return v
 
     def connector():
+        mode, usable, why = _auth_mode_report()
+        if mode == "invalid":
+            raise RuntimeError(why)          # a red row: the setting is not a mode at all
         return {"public_url": config.public_url(), "session_secret_set": bool(config.session_secret()),
-                "auth_mode": config.auth_mode(), "usable": config.auth_mode() in ("oauth", "stub")}
+                "auth_mode": mode, "usable": usable, "unusable_because": why}
 
     checks = [_check("database", database, db), _check("migrations", migrations, db), _check("storage", storage_dir),
               _check("sources", sources), _check("release", release, db), _check("version", version),
@@ -199,7 +307,7 @@ def environment(user: User = Depends(require_roles(*ADMINS))):
     instance = config.cloudsql_instance()
     parts = instance.split(":") if instance else []
     return {
-        "environment": config.env(), "version": config.version(), "auth_mode": config.auth_mode(),
+        "environment": config.env(), "version": config.version(), "auth_mode": _auth_mode_report()[0],
         "public_url": config.public_url(), "gcp_project": config.gcp_project() or (parts[0] if len(parts) == 3 else None),
         "cloudsql_connection_name": instance,
         "cloudsql_instance": parts[2] if len(parts) == 3 else None,
@@ -350,14 +458,32 @@ def run_job(job_name: str, body: RunBody | None = None, db=Depends(get_db), user
 
     with _sync_connection() as conn:
         conn.commit()
-        with register.recorded(conn, job_name, user.user_id, channel.current()) as run:
-            if job_name == "insight-nightly":
-                run["summary"] = insight_stats.run_insight_stats(conn)
-            else:
-                # the refusal was settled above, before this run was opened
-                run["summary"] = dataset_snapshot.run_dataset_snapshot(conn, user.user_id, allow_nonprod=True)
-            run_id = run["run_id"]
-            summary = run["summary"]
+        # SETTLED BEFORE A RUN EXISTS, like PRODUCTION_ONLY above. Taking the
+        # lock inside `recorded` meant a refusal was written to the register as
+        # a FAILURE and answered 500 — and the loser always has the later
+        # started_at, so that row won the console's DISTINCT ON and reported the
+        # job as failed while the run that held the lock succeeded
+        # (PLAN.md §25.6).
+        holds_lock = False
+        if job_name == "insight-nightly":
+            if not insight_stats.try_lock(conn):
+                raise HTTPException(status_code=409, detail={
+                    "code": "ANOTHER_RUN_IN_PROGRESS",
+                    "rule": "insight-nightly is already running. Wait for it to finish rather than "
+                            "starting a second one; two at once duplicate the Steward's queue."})
+            holds_lock = True
+        try:
+            with register.recorded(conn, job_name, user.user_id, channel.current()) as run:
+                if job_name == "insight-nightly":
+                    run["summary"] = insight_stats.run_insight_stats(conn, holds_lock=True)
+                else:
+                    # the refusal was settled above, before this run was opened
+                    run["summary"] = dataset_snapshot.run_dataset_snapshot(conn, user.user_id, allow_nonprod=True)
+                run_id = run["run_id"]
+                summary = run["summary"]
+        finally:
+            if holds_lock:
+                insight_stats.release_lock(conn)
     record_audit(db, user.user_id, "RUN_JOB", "govern.job_run", run_id, {"job": job_name, "mode": "in-process"})
     return {"mode": "in-process", "job_name": job_name, "run_id": run_id, "summary": summary}
 
@@ -618,6 +744,16 @@ QUERY_AUDIT_CHARS = 4_000
 QUERY_MAX_CONCURRENT = 4
 QUERY_WAIT_SECONDS = 2.0
 _LEADS = re.compile(r"(?i)(select|with)\b")
+# Statements that a SELECT may legally contain and that would undo the
+# confinement this console depends on. `SET ROLE estimator_app` is applied to
+# the console's connection so a query runs with the application's reach and not
+# the deploy identity's — but set_config('role', ...) is an ordinary function
+# call inside a SELECT, so `select set_config('role','postgres',false)` passed
+# the leading-keyword check and changed the role back. Writes stayed blocked by
+# the READ ONLY transaction, so this was a read-confinement break rather than a
+# write one, and the "ran_as" field returned to the operator was a static config
+# string that no longer described what had run (PLAN.md §25).
+_ROLE_ESCAPES = re.compile(r"(?i)\b(set_config|set\s+role|reset\s+role|reset\s+all|set\s+session\s+authorization)\b")
 _DOLLAR_TAG = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)?\$")
 
 # a console query holds a connection of its own, so the number that may run at
@@ -634,9 +770,17 @@ def _reject(rule: str) -> HTTPException:
     return HTTPException(status_code=400, detail={"code": "QUERY_REFUSED", "rule": rule})
 
 
-def _mask(sql: str) -> str:
+def _mask(sql: str, keep_identifiers: bool = False) -> str:
     """The statement with every comment, string, identifier and dollar-quoted
     body blanked out, character for character.
+
+    `keep_identifiers` keeps the CONTENT of a double-quoted identifier (its
+    quotes still become spaces, so the length is unchanged). The default mask
+    is right for finding syntax — a semicolon inside an identifier is not a
+    statement separator — and exactly wrong for finding a FUNCTION NAME, because
+    PostgreSQL resolves "set_config" and set_config to the same function while
+    the default mask shows only the second. That is how the role guard below was
+    bypassed (PLAN.md §25.5).
 
     The checks read this and never the raw text, so a `--` or a `;` a person
     typed *inside* a literal is neither mistaken for a comment nor for a second
@@ -666,6 +810,7 @@ def _mask(sql: str) -> str:
             out.append(" " * (j - i))
             i = j
         elif c in "'\"":
+            keep = keep_identifiers and c == '"'
             backslashes = c == "'" and i > 0 and sql[i - 1] in "eE" and (
                 i == 1 or not (sql[i - 2].isalnum() or sql[i - 2] == "_"))
             j = i + 1
@@ -682,7 +827,11 @@ def _mask(sql: str) -> str:
                 j += 1
             else:
                 raise _reject(f"The statement has a {c} that is never closed.")
-            out.append(" " * (j - i))
+            if keep:
+                # the quotes go, the name stays, the length is the same
+                out.append(" " + sql[i + 1:j - 1] + " ")
+            else:
+                out.append(" " * (j - i))
             i = j
         elif c == "$" and (m := _DOLLAR_TAG.match(sql, i)):
             close = sql.find(m.group(0), m.end())
@@ -701,9 +850,34 @@ def _check_statement(raw: str) -> str:
     """The statement this console will run, or a refusal saying why not."""
     sql = raw.strip()
     mask = _mask(sql)
-    body = mask.rstrip()
-    while body.endswith(";"):                            # a trailing ; is a habit
-        body = body[:-1].rstrip()
+
+    # THE CUT POINT COMES FROM THE MASK AND IS APPLIED TO THE MASK'S LENGTH, and
+    # that is the whole subtlety here. _mask blanks string and dollar-quoted
+    # literals to spaces so that semicolons and keywords inside them cannot be
+    # mistaken for syntax. It is therefore WRONG to rstrip the mask and cut the
+    # real SQL at the result: a statement ENDING in a literal has that literal
+    # blanked, so rstrip ate it and the console ran a prefix with the value
+    # chopped off —
+    #     SELECT si_id FROM gsim.scope_item WHERE platform_name = 'Data Cloud'
+    # ran as
+    #     SELECT si_id FROM gsim.scope_item WHERE platform_name =
+    # and answered "syntax error at end of input", for the commonest shape a
+    # person types. It failed safe, since a prefix of a SELECT cannot become a
+    # write, but silently wrong is harder to diagnose than refused (PLAN.md §25).
+    #
+    # So only genuinely trailing blanks and semicolons are removed, and a
+    # position is tracked rather than a stripped copy.
+    # The test reads the ORIGINAL character for whitespace and the MASK for the
+    # semicolon. Reading whitespace off the mask is the trap: a masked literal
+    # or comment IS spaces, so `WHERE p = 'Data Cloud'` looked like trailing
+    # blanks all the way back to the `=`. The original character at the end of a
+    # literal is its closing quote, which is not whitespace, so the scan stops
+    # exactly where it should. The semicolon is read off the mask because a `;`
+    # inside a literal must not count as a terminator.
+    end = len(mask)
+    while end > 0 and (sql[end - 1].isspace() or mask[end - 1] == ";"):
+        end -= 1
+    body = mask[:end]
     if not body.strip():
         raise _reject("The statement is empty.")
     if ";" in body:
@@ -711,7 +885,18 @@ def _check_statement(raw: str) -> str:
     if not _LEADS.match(body.lstrip()):
         raise _reject("Only SELECT and WITH are run here. Writing to this database is a person's own "
                       "login at READ_WRITE, not this screen (RUNBOOK.md §6a).")
-    return sql[:len(body)].strip()
+    # checked against the MASK, so a role name mentioned inside a string literal
+    # is not mistaken for an attempt to change one
+    # Against a mask that KEEPS identifiers, because `"set_config"(...)` is the
+    # same function as `set_config(...)` to PostgreSQL and the ordinary mask
+    # blanks it — which defeated this guard entirely. Reproduced: the role
+    # really did become postgres inside the statement while `ran_as` went on
+    # saying estimator_app (PLAN.md §25.5).
+    escape = _ROLE_ESCAPES.search(_mask(sql, keep_identifiers=True)[:end])
+    if escape:
+        raise _reject(f"{escape.group(0)} would change the role this statement runs as, and this "
+                      "screen runs everything as the application's own role. Remove it.")
+    return sql[:end].strip()
 
 
 def _cell(v):
@@ -746,10 +931,20 @@ def _query_connection():
     # bounded: an unreachable database must answer 503 rather than hold the
     # request open until something else times out
     conn = psycopg.connect(config.conninfo(), row_factory=tuple_row, connect_timeout=10)
-    role = config.db_role()
-    if role:
-        conn.execute(f"SET ROLE {role}")   # noqa: S608 — validated by config.db_role
-    conn.commit()                          # SET TRANSACTION needs an idle connection
+    # Everything after the connect is inside the try, because a failure there
+    # used to leave the connection open with nobody holding it: the caller's
+    # `except psycopg.Error` has no handle on it, and its `finally` only closes
+    # a connection that was successfully returned. A dropped ESTIMATOR_DB_ROLE
+    # would then leak one server-side connection per console query, which is
+    # the shape of problem that ends in an exhausted server.
+    try:
+        role = config.db_role()
+        if role:
+            conn.execute(f"SET ROLE {role}")   # noqa: S608 — validated by config.db_role
+        conn.commit()                          # SET TRANSACTION needs an idle connection
+    except BaseException:
+        conn.close()
+        raise
     return conn
 
 
@@ -784,6 +979,9 @@ def database_query(body: QueryBody, request: Request, db=Depends(get_db),
     included — so the ledger answers who asked what."""
     started = datetime.now(timezone.utc)
     raw = body.statement.strip()
+    # the configured answer until the database gives the measured one; a path
+    # that never reaches the query still has to report something
+    ran_as = config.db_role() or "the connection's own role"
     try:
         sql = _check_statement(raw)
     except HTTPException as exc:
@@ -823,6 +1021,15 @@ def database_query(body: QueryBody, request: Request, db=Depends(get_db),
                         break
                 if described and not truncated and len(rows) == body.limit and cur.fetchmany(1):
                     truncated = True
+                # WHAT IT REALLY RAN AS, asked of the database rather than of
+                # the configuration. `ran_as` used to be config.db_role(), a
+                # static string — so a statement that changed the role reported
+                # the confinement it had just left. Read inside the same
+                # transaction, after the statement, so it describes that
+                # statement. The guard above should make this impossible; if it
+                # is ever wrong again, the operator sees it rather than being
+                # told a comfortable fiction.
+                ran_as = q.execute("SELECT current_role AS r").fetchone()[0]
         except psycopg.Error as exc:
             # the database's own words are the useful answer here, not a 500
             return _answer(db, user, sql, started, 400, {"detail": {
@@ -837,7 +1044,8 @@ def database_query(body: QueryBody, request: Request, db=Depends(get_db),
 
     return _answer(db, user, sql, started, 200, {
         "columns": columns, "rows": rows, "row_count": len(rows), "truncated": truncated,
-        "limit": body.limit, "ran_as": config.db_role() or "the connection's own role"})
+        "limit": body.limit, "ran_as": ran_as,
+        "confined_to": config.db_role() or "the connection's own role"})
 
 
 @router.get("/admin/database/console")
@@ -928,7 +1136,8 @@ def connector(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
          WHERE detail->>'channel' = 'connector' AND occurred_at > now() - interval '30 days'
         """
     ).fetchone()
-    return {"endpoint": f"{base}/mcp", "auth_mode": config.auth_mode(), "usable": config.auth_mode() in ("oauth", "stub"),
+    _mode, _usable, _why = _auth_mode_report()
+    return {"endpoint": f"{base}/mcp", "auth_mode": _mode, "usable": _usable, "unusable_because": _why,
             "metadata": {"resource": f"{base}/.well-known/oauth-protected-resource",
                          "authorization_server": f"{base}/.well-known/oauth-authorization-server"},
             "tools": tools, "counts": {"read": sum(1 for t in tools if not t["writes"]),

@@ -26,6 +26,7 @@ from uuid import UUID
 
 import openpyxl
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from .. import storage
 from ..complexity import DEFAULT_TIER, tier_from_cell, tier_label
@@ -143,20 +144,37 @@ def _parse_sdw(data: bytes):
 @router.post("/revisions/{revision_id}/imports", status_code=201)
 async def create_import(revision_id: UUID, file: UploadFile,
                         db=Depends(get_db), user: User = Depends(current_user)):
-    rev, _ = _revision_for(db, user, revision_id, write=True)
+    """Take an SDW worksheet and turn it into estimate lines.
+
+    THIS IS THE ONLY ASYNC PART, AND IT DOES ONLY THE AWAIT. The route has to be
+    `async def` to `await file.read()`, and everything after that read is
+    blocking: a revision lookup, an openpyxl parse, a storage write, and one
+    database round trip PER WORKSHEET ROW. Run on the event loop — which is
+    where an async def body runs — a two-hundred-row import was two hundred
+    sequential blocking round trips on the loop, so one person's upload froze
+    every other request on the instance for its whole duration, at a request
+    concurrency of 80 on one CPU (PLAN.md §25). Every other route in this
+    application is a plain def and runs in the threadpool; this one now gets
+    there by hand."""
     data = await file.read()
     if len(data) > MAX_BYTES:
         raise HTTPException(status_code=413, detail={
             "code": "FILE_TOO_LARGE", "rule": "The file is over 5 MB; split it."})
+    return await run_in_threadpool(
+        _import_worksheet, db, user, revision_id, data, file.filename or "worksheet.xlsx")
+
+
+def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: str):
+    rev, _ = _revision_for(db, user, revision_id, write=True)
     sheet_name, parsed = _parse_sdw(data)
-    uri = storage.save(data, "sdw-uploads", file.filename or "worksheet.xlsx")
+    uri = storage.save(data, "sdw-uploads", filename)
 
     job = db.execute(
         """
         INSERT INTO estimate.import_job (revision_id, file_name, file_checksum, storage_uri, sheet_name, status, created_by)
         VALUES (%s, %s, %s, %s, %s, 'PARSED', %s) RETURNING import_id
         """,
-        (revision_id, file.filename or "worksheet.xlsx", hashlib.sha256(data).hexdigest(),
+        (revision_id, filename, hashlib.sha256(data).hexdigest(),
          uri, sheet_name, user.user_id),
     ).fetchone()
 
@@ -216,7 +234,7 @@ async def create_import(revision_id: UUID, file: UploadFile,
     ).fetchall()
     created = _commit_rows(db, user, rev, full, rows)
     record_audit(db, user.user_id, "IMPORT_SDW", "estimate.import_job", job["import_id"],
-                 {"file": file.filename, "matched": matched, "unmatched": unmatched,
+                 {"file": filename, "matched": matched, "unmatched": unmatched,
                   "lines_created": len(created)})
     return {**get_import(job["import_id"], db, user), "lines_created": len(created)}
 
@@ -301,7 +319,15 @@ def _commit_rows(db, user, rev, job, rows) -> list:
             _freeze_attribution(db, line["line_id"], line["si_id"])
         else:
             clean = NEW_MARKER.sub("", r["raw_item"] or "") or "Unnamed item"
-            base_hours = hours / qty if qty > 1 else hours  # prototype: per-unit base
+            # PER-UNIT BASE, FOR EVERY POSITIVE QUANTITY. The worksheet gives a
+            # TOTAL; the line stores a per-unit tier and resolves to base × qty.
+            # Dividing only when qty > 1 was right for whole numbers and silently
+            # halved the scope for fractional ones, which _positive_quantity
+            # explicitly allows and the column is numeric(10,2) to hold: a row
+            # reading Quantity 0.5, Total Hours 10 stored 10 as the per-unit base
+            # and resolved to 5. Half the effort disappeared with no warning
+            # (PLAN.md §25). qty is guaranteed > 0 by _positive_quantity.
+            base_hours = hours / qty
             line = db.execute(
                 """
                 INSERT INTO estimate.estimate_line

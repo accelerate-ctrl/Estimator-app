@@ -70,7 +70,36 @@ sleep 5
 # `gcloud logging read` returns newest first, which printed the verification
 # table upside down - rows above their own header, and the GRANTs that produced
 # them below the result they produced. tac puts it back in the order it happened.
-gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$JOB\"" \
+# Scope the log read to THIS execution.
+#
+# These scripts used to read `--freshness=10m` filtered only by job name, so the
+# "proof" printed underneath could belong to somebody else's run of the same job
+# minutes earlier — or to the previous attempt of this one. Two people applying
+# grants at once, or a retry, and the output says the opposite of what just
+# happened. The execution name is captured from the execute call and every log
+# read is filtered by it (the pattern admincheck.sh already uses).
+# BOTH EXECUTIONS, because this script runs two: roles.sql, then the
+# verification SELECT. Scoping to the newest alone pointed the reader at the
+# verification query — so when roles.sql failed, the line above said "the log
+# below says why" and then printed a log that by construction could not contain
+# the reason (PLAN.md §25.5). The header further down describes the two
+# interleaved, which is what this restores.
+EXECUTIONS="$(gcloud run jobs executions list --job "$JOB" --region "$REGION" --project "$PROJECT" \
+  --limit 2 --sort-by=~createTime --format='value(name)' 2>/dev/null || true)"
+EXECUTION="$(printf '%s\n' "$EXECUTIONS" | sed -n '1p')"
+if [ -n "$EXECUTION" ]; then
+  LOG_FILTER=""
+  for e in $EXECUTIONS; do
+    [ -n "$LOG_FILTER" ] && LOG_FILTER="$LOG_FILTER OR "
+    LOG_FILTER="${LOG_FILTER}labels.\"run.googleapis.com/execution_name\"=\"$e\""
+  done
+  LOG_FILTER="($LOG_FILTER)"
+else
+  LOG_FILTER="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$JOB\""
+  echo "   (could not read the execution name; falling back to the job-wide log window,"
+  echo "    which may show another run of the same job)"
+fi
+gcloud logging read "$LOG_FILTER" \
   --project "$PROJECT" --limit 60 --freshness=10m --format='value(textPayload)' \
   | grep -vE "Accepted connection|closed the connection|Authorizing with|Listening on|proxy has started|GCSFuse|severity=INFO" \
   | tac

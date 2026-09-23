@@ -2092,3 +2092,579 @@ failure could appear was not a real failure at all.
 No change to the GSIM, the catalogue, linkage, estimates, roles, the schema of
 record, `load_backend.py`, or any source workbook. Version 1 still resolves
 hours only.
+
+## 24. A write was answered before it was durable (2026-09-23, v1.21.1)
+
+> "Fix the acceptance criteria that constantly fails. Conduct a root cause
+> analysis and identify what makes it fail and why."
+> — product owner, 2026-09-23
+
+The acceptance suite failed on CI at four different tests across five runs
+(AC-023 twice, AC-031, AC-008) while passing locally every time. It was not four
+flaky tests. It was one defect in the application, and the tests were right to
+fail.
+
+### 24.1 What the failing page showed
+
+The reproduction kept Playwright's failure artefact, and the captured page ended
+the argument:
+
+    status: "second.admin@zennify.com registered."      <- the write succeeded
+    table: e2e-admin@zennify.com
+           e2e-estimator@zennify.com                    <- and is not in the list
+
+Thirty seconds after a write the interface had been told succeeded, the list it
+fetched did not contain it. Not slow — absent, and permanently so: nothing
+refetches, so the row stayed missing until the page was reloaded.
+
+### 24.2 The mechanism
+
+`get_db` hands each request a pooled connection through a `yield` dependency:
+
+```python
+def get_db(request: Request):
+    with request.app.state.pool.connection() as conn:
+        yield conn
+```
+
+The commit is the pool context manager's, on exit. **FastAPI runs a `yield`
+dependency's exit code after the response is sent.** So the order was:
+
+1. the endpoint writes on its pooled connection, uncommitted;
+2. the response goes to the client — *the caller is told the write succeeded*;
+3. the dependency unwinds and the transaction commits.
+
+Between 2 and 3 the write is invisible to every other connection. A browser's
+follow-up read goes out on the same keep-alive socket microseconds later, is
+served on a **different** pooled connection, and reads the state from before the
+write. The screen then renders a list without the row, and stops.
+
+### 24.3 Measured, not argued
+
+`qa/concurrency/read_after_write.py` measures it directly. Two details decide
+whether it reproduces, and getting either wrong hides it completely:
+
+- **Keep-alive.** A first probe used `urllib`, which opens a fresh TCP
+  connection per call. The handshake alone is wider than the window: it measured
+  **0% across 80 writes** on a machine whose real rate was 15%, and nearly sent
+  this investigation down a dead end.
+- **Real contended cores.** On an idle machine the commit lands before the next
+  request is parsed. The load has to come from separate processes — Python
+  threads share the GIL and do not load anything.
+
+With the server, PostgreSQL and six busy processes pinned to two cores, standing
+in for a two-vCPU runner:
+
+| | reads that missed their own write |
+|---|---|
+| before | **9 of 60 (15%)**, the row appearing 5.9–21.2 ms later |
+| after | **0 of 60 (0%)** |
+
+And the suite itself, eight runs under the same constraint: **2 failures before,
+0 after**.
+
+### 24.4 The fix
+
+`get_db` publishes the connection on `request.state`; the HTTP middleware
+commits it through `db.commit_request_connection()` while the response is still
+in hand. No caller is told a write succeeded before it is durable.
+
+What deliberately did **not** change: the commit is unconditional, not gated on
+status. A refusal still commits what it wrote, which is how the query console's
+ledger records an attempted write (`console._answer`), and only a raised
+exception rolls back — still through the pool, as before. The contract suite
+overrides `get_db` with its own transaction-bound connection and publishes
+nothing, so it lands on the None branch and its rollback discipline is untouched.
+
+### 24.5 What this was not
+
+Recorded because each was believed, and disproved by measurement rather than by
+argument:
+
+- **Not a slow runner.** The four CI failures were attributed to a runner of
+  varying speed and the assertion timeout was raised for it (v1.21.0). The
+  captured page later showed the row absent after 30 s, which no amount of
+  slowness explains. That change stands on its own merits and fixed nothing here.
+- **Not a stale-response race in the client.** `useLoad` already discards
+  outdated fetches by sequence number.
+- **Not a double-fired handler.** One `selectOption` writes exactly one
+  `GRANT_ROLE` to the audit log.
+- **Not a leaked read-only transaction.** The query console connects outside the
+  pool precisely so its `READ ONLY` can never reach a pooled connection.
+- **Not a polluted database.** CI reseeds between the contract tests and the
+  acceptance suite.
+
+### 24.6 Scope
+
+This was never only a test problem. Any client that writes and then reads could
+see its own write missing — an Administrator registering an account, a person
+saving an estimate line. It is more likely the busier the service is, which is
+the worst property a defect of this kind can have.
+
+## 25. The seven-way review, answered (2026-09-23, v1.21.2)
+
+Seven agents read the whole tree independently — backend configuration and
+runtime, authentication and access control, data integrity and transactions,
+the jobs and the register, infrastructure and deployment, the interface, and
+the connector with the query console. Each hunted one class: code that reads
+correctly, passes its tests, and breaks under concurrency, load or deployment.
+Fifty findings came back; `REVIEW_FINDINGS.md` holds the ranked list with the
+evidence, and this section records the decisions and the one DDL change.
+
+### 25.1 What the round says about the tests
+
+Three findings were not merely uncaught by the suite — the suite argued for
+them.
+
+- `test_both_buttons_run_the_same_job_in_the_cloud` asserted that the offering
+  drift report and the catalogue synchronisation dispatch the same Cloud Run
+  job. They do, and that was the defect: in the cloud the button documented as
+  "a report rather than a change" applied a whole catalogue release. The test
+  pinned it in place as though it were the design. It has been replaced.
+- The contract suite overrides `get_db` with a savepoint-bound connection of
+  its own, so the real dependency never runs in any of 587 tests. That is why
+  v1.21.1's middleware commit could go in, and out again, unnoticed.
+  `backend/tests/test_request_commit.py` drives the real one against a real
+  pool.
+- `test_auth_fails_closed_without_explicit_local_env` tested the one case that
+  was already safe — the variable unset — and its docstring states the
+  invariant the code did not implement.
+
+A test that describes the behaviour rather than the requirement will defend a
+defect as loyally as it defends a feature. Where a fix below changes behaviour
+a test asserted, the replacement says so in its docstring.
+
+### 25.2 DDL APPROVED: migration 0013, the publication back-link
+
+Status: **approved by the product owner on 2026-09-23** — "If it doesnt change
+the schema then it is approved." The condition was tested rather than asserted;
+§25.7 records how, for both migrations.
+
+**Rule touched:** "A superseded revision is never edited" (CLAUDE.md), and
+`handoff/database/schema.sql` is not edited — this is a new migration that
+replaces one function body.
+
+`govern.publish_candidate` ends with
+
+```sql
+UPDATE estimate.estimate_line SET si_id = v_si WHERE line_id = c.origin_line_id;
+```
+
+with no filter on the revision's status. Two things follow, and the second is
+the one that hurts.
+
+1. A SUPERSEDED revision is edited, which the rule forbids outright.
+2. `si_id` is in `SNAPSHOT_LINE_FIELDS` (`backend/app/snapshot.py`), so the
+   write retroactively changes that revision's calculation input hash. Export
+   then refuses `CALCULATION_STALE`; recalculation refuses `REVISION_IMMUTABLE`.
+   **The revision can never be exported again.** It is cross-user: a Steward
+   publishing a candidate bricks an estimator's saved, already-exported work.
+
+**The fix considered and rejected.** Taking `si_id` out of the input hash is
+tempting — the field list's own comment says it holds "everything that decides
+the hours", and `si_id` decides none of them; the hours come from
+`snap_level_*_hours`, `selected_complexity`, `quantity` and `adjusted_hours`.
+But every existing `calculation_run` row holds a hash computed *with* it, so
+removing it would make every stored run read as stale at once. DRAFT and
+CALCULATED revisions could be recalculated; SUBMITTED, APPROVED and SUPERSEDED
+ones could not, and would be bricked — the same damage as the bug, applied to
+every revision in the database instead of a few. There is no backfill either:
+recomputing a run's hash from today's lines would mark genuinely stale runs
+current, which is the one thing the hash exists to prevent. So `si_id` stays in
+the hash and the back-link is what changes.
+
+**The change.** The UPDATE gains a revision-status filter, so it links the
+originating line only where that line's revision is still editable:
+
+```sql
+UPDATE estimate.estimate_line l SET si_id = v_si
+ WHERE l.line_id = c.origin_line_id
+   AND EXISTS (SELECT 1 FROM estimate.estimate_revision r
+                WHERE r.revision_id = l.revision_id
+                  AND r.status IN ('DRAFT','CALCULATED'));
+```
+
+Nothing is lost by it. The candidate's own `origin_line_id` is the durable
+record of where the item came from, and it is untouched; the back-link was
+always a convenience on one line. It already did not reach the copies of that
+line in later revisions, since it targets one `line_id`.
+
+No column, constraint, index or grant changes. The function is replaced whole
+by `CREATE OR REPLACE`, so the migration is re-runnable.
+
+### 25.3 Deleting a Scope Item out of a frozen revision
+
+`scope_item_admin.delete_scope_item` has the same shape — it nulls `si_id` on
+custom lines of any revision — but it cannot take the same fix: there is a
+foreign key from `estimate_line.si_id` to `gsim.scope_item`, so leaving the
+reference in place would make the delete fail. Deletion is already refused when
+a *library* line names the item; it is now refused when a custom line in a
+revision that is never edited names it. The item can still be retired through
+its lifecycle, which is the softer path and does not rewrite anyone's history.
+
+### 25.4 Decisions that are not defects
+
+Recorded so the next reader does not re-open them: an Administrator reading
+another user's estimate is deliberate (§19.7); the dataset snapshot refusing
+outside Production is intended; request concurrency of 80 against a
+ten-connection pool has margin at today's load and is left, with a bounded
+queue and a short timeout added so exhaustion answers 503 rather than hanging
+for thirty seconds and blaming the database.
+
+### 25.5 The review of the fixes, and what it found in them
+
+Four agents read the v1.21.2 diff adversarially. They found real defects in it,
+several of them created BY a fix rather than surviving one, and three that a
+green test run would never have shown. Recorded because the pattern matters
+more than the individual items.
+
+**A guarantee was withdrawn and the gate said PASSED.** Migration 0014 keys
+`insight.v_training_line.owner_hash` with a pepper that `validation.sql`'s
+session does not set, so the column read NULL, the check
+`length(owner_hash) = 64` answered NULL, psql printed a blank, and
+`check_validation.py` — which only ever looked for `| f` — passed it. The
+definition of done in CLAUDE.md is "validation.sql passes end to end". It had
+stopped passing that row and started declining to answer it, and nothing went
+red. Both halves are fixed: the checker treats an unknown answer as a failure,
+because a check that cannot be evaluated is not a check; and the key is supplied
+through `PGOPTIONS` by the Makefile and the gate job, so the file that is
+authority #1 stays exactly as delivered.
+
+**A guard was defeated by the masking it relied on.** `_ROLE_ESCAPES` refused
+`set_config` by searching the statement mask — and `_mask` blanks double-quoted
+identifiers, while PostgreSQL resolves `"set_config"` to the same function. One
+pair of quotes walked straight past it, the role really did change inside the
+statement, and the answer's `ran_as` field went on reporting the confinement it
+had just left. The guard now reads a mask that keeps identifiers, and `ran_as`
+is measured with `SELECT current_role` after the statement rather than copied
+from configuration: if this is ever wrong again the operator sees it.
+
+**Failing closed is not the same as failing usefully.** An unrecognised
+`ESTIMATOR_AUTH_MODE` raised on every authenticated request and reached the
+client as Starlette's plain-text 500 — not the shape any screen parses — while
+`/api/startup` went on answering `ok`, so Cloud Run kept the instance in
+rotation. It is a 503 with a code and a rule now, and `lifespan` reads the mode
+once so a misconfigured container refuses to start at all.
+
+**A fix for one caller broke another.** Honouring `limit` in `/api/data-quality`'s
+all-views branch stopped the connector pulling ten thousand rows, and silently
+cut the Data Quality screen from 916 rows to 50 while still printing 916 beside
+them — because the screen sends no query string and `limit` defaults to 50, so
+"not supplied" and "fifty" are the same request. The two shapes have separate
+knobs now.
+
+**And a signal nothing could receive.** The entrypoint's proxy watchdog signals
+PID 1, which works for the service because uvicorn installs a SIGTERM handler
+— and did nothing at all for the jobs, whose PID 1 is `python -m app.jobs.…`
+and CPython handles only SIGINT. The kernel discards a signal sent to PID 1 of
+a namespace when PID 1 has no handler for it, so a job whose proxy died kept
+running with every database call failing until the task timeout, leaving the
+orphaned RUNNING row that `max_retries = 0` was set to prevent.
+`backend/app/jobs/_signals.py` installs what was missing.
+
+The common thread is not carelessness in any one place. It is that each of
+these changes was *verified by the thing it had just altered* — the gate
+checked by a checker that could not see the new answer, the guard tested
+against the mask it was bypassing, the screen exercised by a test that passed
+its own parameter. A fix is not finished when its own test passes; it is
+finished when the things it did not intend to touch still behave.
+
+### 25.6 The review of the fixes to the fixes
+
+The fourth agent read the jobs and — more usefully — the tests. Its worst
+finding was not a bug in the product.
+
+**Three of the tests written for §25 asserted nothing.**
+
+- The fractional-quantity test computed `total_hours / qty` on local variables
+  and asserted the arithmetic. It never called `imports._commit_rows`, so it
+  passed with the defect (`hours / qty if qty > 1 else hours`) fully present. A
+  test that re-implements the fix cannot fail when the fix is missing.
+- `test_concurrent_writes.py` re-implemented the `FOR UPDATE` idioms inline
+  rather than calling the endpoints, so deleting the locks from
+  `estimates.add_line` or `create_revision` leaves it green.
+- The job-schedule tests called `console.scheduled()` and `describe_schedule()`
+  directly and never touched the `overdue` field they feed. Unwire either from
+  `_job_health` and every one still passed.
+
+That last one is not a hypothetical cost. It is exactly how the `overdue`
+defect below shipped **inside the release that was fixing `overdue`**.
+
+**`register.finish` records a late completion with the original `started_at`,
+so the duration stays honest — and `overdue` was measured from `started_at`.**
+A run that had just succeeded was therefore announced on the Overview as a job
+that had not run, and a SUCCEEDED run cannot be acknowledged (migration 0012),
+so it was a permanent attention item: the precise defect that release existed
+to remove, re-created by the other half of it. Stale and overdue are different
+clocks — this run taking too long is measured from the start, the job being
+late from the last completion — and the decision is now one function,
+`attention_flags`, with a test that proves `_job_health` calls it.
+
+**A refusal became a failure again.** The insight-nightly advisory lock raised a
+bare `RuntimeError`, so `register.recorded` closed the run FAILED and the
+console answered 500. Worse, the loser always has the later `started_at`, so
+that FAILED row won the console's `DISTINCT ON` and the Overview reported the
+job as failed while the run that held the lock succeeded. `console.run_job`'s
+own docstring draws this distinction for `PRODUCTION_ONLY` — settle the refusal
+before a run exists — and it is drawn here now, with a session-scoped lock
+rather than a transaction one, because `recorded` commits the RUNNING row
+before the body starts and a commit releases a transaction lock.
+
+**Two comments claimed fixes the code did not make**, and both are corrected
+rather than left standing: `run_capability_sync`'s reorder is observably a
+no-op, because everything runs on one transaction that rolls back either way;
+and the dataset snapshot still writes its file before its record — what is new
+is that it deletes the file when the transaction fails, which covers a refused
+insert and does not cover an OOM, a task timeout or a failure of the commit
+itself. Saying so is worth more than the reorder was.
+
+Also fixed: the carried offering exception left an undecidable row pending at
+the old release, because the retire sweep did not know about the new table;
+`GSIM_ITEM_ADDED`'s watermark could miss an item for ever and its evidence
+defeated its own dedupe; the register's own connection had no `connect_timeout`
+while `commit_import` holds a row lock; and `recorded_alongside` caught
+`Exception` rather than `BaseException`, so a cancellation left the row RUNNING.
+
+The lesson is the same one as §25.5, one level in. A fix is not finished when
+its own test passes. It is finished when a test that would fail without it
+passes — which is a different claim, and the only one worth making.
+
+### 25.7 DDL APPROVED: migration 0014, the keyed dataset pseudonym
+
+Status: **approved by the product owner on 2026-09-23**, under the same
+condition as 0013 and on the same evidence below. This section is written after
+the approval because 0014 went in with only a migration header; §25 named it
+but never proposed it separately. That was a gap in the paperwork, not in the
+change, and it is closed here.
+
+**Rule touched:** none that forbids it. `handoff/database/schema.sql` is not
+edited; no column, constraint, index or grant changes; the view's column list
+and order are unchanged. What changes is one expression inside one view, plus
+the `pgcrypto` extension that expression needs.
+
+**Why.** `insight.v_training_line` published the owner column as an unsalted,
+unkeyed `sha256` of a `@zennify.com` address — over a domain that is small,
+fixed and fully enumerable, because it is the staff list in `auth.app_user`.
+One query reverses the entire table:
+
+```sql
+SELECT user_id, encode(sha256(convert_to(user_id,'UTF8')),'hex') FROM auth.app_user
+```
+
+The export also carries `estimate_id`, `line_id` and `revision_created_at`, so
+individual estimates are re-identifiable once the owner is. Meanwhile
+`insight.dataset_snapshot.pseudonymised` was recorded as `true` and TRD-INT-041
+was taken to be satisfied. It was not.
+
+**The change.** A keyed hash with a per-deployment pepper held in Secret
+Manager and passed into the session by the job that reads the view:
+
+```sql
+encode(hmac(e.owner_user_id,
+            nullif(current_setting('estimator.dataset_pepper', true), ''),
+            'sha256'), 'hex') AS owner_hash
+```
+
+`pgcrypto` supplies `hmac()`. It is created `IF NOT EXISTS`, is available on
+Cloud SQL for PostgreSQL and in CI, and the gate runs as the database owner,
+which may create it. It adds functions in `public` and no table, column or
+constraint anywhere.
+
+**Two details that are not decoration.** Without the pepper, `owner_hash` comes
+out NULL — an obviously empty column — rather than falling back to the
+reversible digest, which nobody would notice; and the job refuses to run at all,
+so the NULL is a backstop, not the normal path. The `nullif` is there because an
+unset custom GUC reads as NULL but a SET-then-RESET one reads as the **empty
+string**, and `hmac(x, '', 'sha256')` is a perfectly good hash with a key
+everybody knows — the reversible digest back again under another name.
+
+**Operational consequence, and it is the real cost of this change.** The pepper
+must be STABLE for the life of a deployment: change it and snapshots taken
+before and after cannot be joined on owner. Terraform creates it once per
+environment and keeps it, exactly as it does the download secret. A deployment
+without one forms no dataset.
+
+### 25.8 Proving the approval condition
+
+The approval was conditional — "if it doesn't change the schema". That was
+tested, not asserted, because the whole of §25.5 is about fixes verified by the
+thing they had just altered.
+
+A database was built from migrations 0001 to 0012, `pg_dump -s` taken, 0013 and
+0014 applied, and `pg_dump -s` taken again. The structural diff between the two
+dumps is **63 lines, and contains exactly four things**:
+
+| In the diff | What it is |
+|---|---|
+| `\restrict` / `\unrestrict` tokens | pg_dump's own per-run random label — noise |
+| `CREATE EXTENSION IF NOT EXISTS pgcrypto` + its comment | the extension `hmac()` lives in |
+| The `UPDATE` inside `govern.publish_candidate` | migration 0013's one change |
+| The `owner_hash` expression in `insight.v_training_line` | migration 0014's one change |
+
+Filtering that diff for `CREATE TABLE`, `ALTER TABLE`, `ADD COLUMN`,
+`DROP COLUMN`, `CREATE INDEX`, `DROP INDEX`, `ADD CONSTRAINT`,
+`DROP CONSTRAINT`, `GRANT`, `REVOKE`, `CREATE TYPE`, `DROP TYPE` and
+`CREATE SEQUENCE` returns **nothing**. `gsim.scope_item` is byte-identical
+across the two dumps, at its 24 columns. `handoff/database/schema.sql` and
+`db/migrations/0001_schema.sql` are untouched on this branch, and CI asserts
+their SHA-256 equality on every run.
+
+**What this does not cover, stated plainly.** The proof is that the two
+migrations change no structure. It is not a proof that they are correct — that
+is what `make db-gate` on a fresh database and the 680 backend tests are for,
+and both pass.
+
+**One thing the approval conversation surfaced that is worth recording.**
+Adding or deleting a Scope Item is *not* a schema change. It is an `INSERT` or
+an `UPDATE` on `gsim.scope_item`, performed by `govern.publish_candidate()` or
+the importer, and it requires no migration at all: 387 to 388 touches no DDL.
+A migration is needed only to change the *shape* of the database — a column, a
+table, a constraint, a function body, a view. The two here change the last two
+and nothing else.
+
+## 26. WITHDRAWN: a candidate picks its SI-ID when it is created (2026-09-23)
+
+Status: **WITHDRAWN by the product owner on 2026-09-23, the same day it was
+proposed. Do not implement any part of it.** "Noo it is not a creation of a new
+column... I suggest you drop thid DDL thing because you might ruine already
+established schema."
+
+**Why it was wrong, kept as the record rather than deleted.** The requirement
+behind it was read as "reserve an SI-ID at candidate creation", which forces a
+new column and drags the key counter, `validation.sql` and the review queue
+along with it. The actual requirement was simpler and is already built:
+
+- A custom Scope Item **on an estimate** exists for that project only. It needs
+  no identifier, and it has none — `line_kind = 'CUSTOM'`, `si_id` NULL.
+- A custom Scope Item that **recurs and should persist** is added to the
+  database as a real Scope Item. *That* is when it takes an SI-ID, and the
+  existing publication path already mints one and writes it across the board.
+
+The identifier is earned by entering the master, not by filling a form. A
+reservation would have handed a permanent key to a proposal that a Steward might
+reject — which is the opposite of the SI-ID's meaning. §26.1's investigation
+stands as correct; the conclusion drawn from it did not.
+
+Nothing below was built. It is retained only so the same proposal is not made
+again.
+
+---
+
+*Original proposal follows, superseded.*
+
+**The requirement, in the product owner's words (2026-09-23):** "an unpublished
+custom scope item in the estimate line doesnt necesarily nead a scope item
+identifier. a custom scope item being added to the library and not yet published
+should have picked an identifier immediately the entries are filled."
+
+So the estimate line is left exactly as it is — a CUSTOM line keeps `si_id`
+NULL and shows its `CUSTOM` pill — and the change is at the point where a
+candidate enters the library queue.
+
+### 26.1 Where "the entries are filled" actually is
+
+Every column of `govern.scope_item_candidate` that carries a GSIM field is
+`NOT NULL` — platform, group, template, description, role and the three hour
+tiers. A candidate row therefore cannot exist with the entries unfilled, which
+makes the trigger point unambiguous: **the INSERT itself**. There are three of
+them, and all three would reserve.
+
+| Site | Path |
+|---|---|
+| `candidates.promote_line` | a custom estimate line is sent to the library |
+| `candidates.create_candidate` | a Scope Item is proposed directly |
+| `scope_item_import.commit_import` | a staged spreadsheet is committed, in bulk |
+
+Two facts make this safe, and both were checked rather than assumed:
+
+- `platform_name` is a foreign key to `gsim.platform`, so a candidate always
+  names a real platform and `gsim.next_si_id()` can always mint for it. There is
+  no "new platform has no abbreviation yet" case to handle.
+- **A candidate's fields are never updated after creation.** The only UPDATEs
+  against the table anywhere in the codebase set `status` and
+  `published_si_id`. So a reserved ID can never go stale against a platform that
+  changed underneath it.
+
+### 26.2 The change
+
+1. **`govern.scope_item_candidate` gains `reserved_si_id text`**, with a UNIQUE
+   index so two candidates cannot hold the same number. It carries **no foreign
+   key** to `gsim.scope_item`, because the whole point is that the row does not
+   exist yet. This is the part that is real DDL: a new column and a new index.
+2. The three creation sites call `gsim.next_si_id(platform_name)` in the same
+   statement that inserts the candidate.
+3. **`govern.publish_candidate()` uses the reserved ID when the candidate has
+   one**, and mints only when it does not. Candidates created before this change
+   have no reservation, so they keep today's behaviour. This is a function body
+   change, so another migration.
+4. The candidate API responses and the Steward's review queue show the reserved
+   ID.
+
+`gsim.scope_item` is not touched. The 387 rows are not touched. The SI-ID
+format is not touched. Estimate lines are not touched.
+
+**Why `published_si_id` cannot simply be reused:** it is
+`REFERENCES gsim.scope_item(si_id)`. A reserved ID by definition has no row in
+`gsim.scope_item` yet, so writing it there is refused by the foreign key. There
+is no spare column to borrow, which is why this needs a new one.
+
+**The alternative that avoids all DDL, and why it is rejected:** give the item a
+row in `gsim.scope_item` at reservation time with a `lifecycle_status` of
+RESERVED. It requires no new column on the candidate — but it puts unreviewed
+items into the master, breaks the 387 count, changes a CHECK constraint, and
+reaches every view that reads the catalogue. It trades a new column on a
+governance table for corruption of the table the whole product is built on.
+
+### 26.3 The consequence that needs a decision, not just a note
+
+**The key counter stops equalling the highest published SI-ID.**
+`handoff/database/validation.sql` line 11 asserts:
+
+```sql
+'key counters = supplied max per platform', bool_and(c.last_seq = m.mx)
+```
+
+where `m.mx` is `max(seq)` over `gsim.scope_item` per platform. With a
+reservation outstanding, the counter is legitimately **ahead** of the published
+maximum, and that equality is false. The check has to become `>=`: the counter
+is a high-water mark, not a census.
+
+That edits `handoff/database/validation.sql`, which is **authority 1** in
+CLAUDE.md's order and needs approval in its own right.
+
+**And the gate would not have told us.** `make db-gate` runs on a freshly
+seeded database, and the seed creates no candidates, so the counter equals the
+maximum and the check passes unchanged. The invariant would be false in
+production and the gate would never evaluate it. That is the same shape as the
+defect in §25.5 — a check that cannot see the case it is about — so changing
+the check is part of the work, not an optional tidy-up.
+
+### 26.4 Rejected candidates burn numbers, permanently
+
+Reserve SI-DC-058, reject the candidate, and SI-DC-058 never exists in the
+GSIM. The sequence gains a permanent gap. Nothing in the schema forbids this —
+the SI-ID pattern constrains the shape, not the contiguity — and no validation
+check counts sequentially.
+
+The alternative is to return a rejected number to a free pool and hand it out
+again. It is not recommended: it is racy under concurrent publication, it makes
+an SI-ID non-monotonic in time, and it means a number can name one proposal
+today and a different one next month, which is precisely what an immutable
+reference key must never do. **Gaps are the cheaper wrong thing.**
+
+The bulk import path makes this concrete: committing a 200-row spreadsheet
+reserves 200 numbers immediately, and every row the Steward later rejects is a
+gap. If that is unwanted, the import path can be left minting at publication
+while the two single-proposal paths reserve — but then the library queue shows
+an identifier for some candidates and not others, which is worse than either
+consistent choice.
+
+### 26.5 What needs approving
+
+1. A new column and unique index on `govern.scope_item_candidate` — real DDL on
+   a governance table. (`gsim.scope_item` is untouched.)
+2. Changing `validation.sql`'s key-counter check from `=` to `>=` — an edit to
+   authority 1.
+3. Accepting permanent gaps in the SI-ID sequence where a candidate is rejected.
+4. Whether the bulk import path reserves too. The recommendation is yes, for
+   consistency.

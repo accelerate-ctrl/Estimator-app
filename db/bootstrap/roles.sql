@@ -66,8 +66,17 @@ END $del$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA capref, offref TO estimator_sync;
 GRANT SELECT ON ALL TABLES IN SCHEMA gsim, mapping, estimate, dq TO estimator_sync;
 GRANT INSERT, UPDATE ON mapping.platform_l3_link, mapping.group_l4_link, mapping.scope_item_feature_link TO estimator_sync;  -- carry-forward on a new release + STALE marking
+-- Three more release-scoped reviewed tables the carry-forward touches. Without
+-- these the synchronisation silently abandoned them: an APPROVED commercial
+-- offering exception stopped applying the moment a release landed, Group
+-- confirmations vanished from the Overview, and a candidate's own narrowing was
+-- stranded at a dead release so publication wrote linkage nothing could review
+-- (PLAN.md §25).
+GRANT INSERT, UPDATE ON mapping.scope_item_offering_exception TO estimator_sync;  -- carry-forward + STALE marking
+GRANT INSERT ON mapping.group_review TO estimator_sync;                           -- carry Group confirmations forward
 GRANT SELECT ON ALL TABLES IN SCHEMA govern TO estimator_sync;
 GRANT UPDATE, DELETE ON govern.candidate_group_l4_proposal TO estimator_sync;  -- re-point/drop pre-decision proposals on a new release
+GRANT UPDATE, DELETE ON govern.candidate_l4_binding TO estimator_sync;         -- the same, for the proposer's own narrowing
 GRANT INSERT ON audit.audit_event TO estimator_sync;
 GRANT SELECT ON ALL TABLES IN SCHEMA insight TO estimator_sync;                       -- jobs read the training view
 GRANT INSERT ON insight.scope_item_usage_stats, insight.scope_item_cooccurrence,

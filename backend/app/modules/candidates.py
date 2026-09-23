@@ -57,6 +57,28 @@ class GroupProposalsBody(BaseModel):
     proposals: list[GroupProposalRow] = Field(min_length=1)
 
 
+def _natural_key_taken(db, platform: str, group: str, template: str) -> bool:
+    """Is this Platform/Group/Template already claimed?
+
+    By a published Scope Item OR by a candidate still in the queue. The queue
+    half was missing, so two proposals for the same natural key were both
+    flagged "not a duplicate" — and publishing the first made every other one
+    permanently unpublishable, since govern.publish_candidate raises
+    'Natural key already exists'. The Steward found that out one candidate at a
+    time (PLAN.md §25)."""
+    if db.execute(
+        "SELECT 1 FROM gsim.scope_item WHERE platform_name = %s AND group_name = %s AND template_name = %s",
+        (platform, group, template),
+    ).fetchone() is not None:
+        return True
+    return db.execute(
+        """SELECT 1 FROM govern.scope_item_candidate
+            WHERE platform_name = %s AND group_name = %s AND template_name = %s
+              AND status NOT IN ('REJECTED','PUBLISHED')""",
+        (platform, group, template),
+    ).fetchone() is not None
+
+
 @router.post("/lines/{line_id}/promote", status_code=201)
 def promote_line(line_id: UUID, body: PromoteBody,
                  db=Depends(get_db), user: User = Depends(require_roles(*LIBRARIANS))):
@@ -66,6 +88,21 @@ def promote_line(line_id: UUID, body: PromoteBody,
     if line["line_kind"] != "CUSTOM" or line["si_id"] is not None:
         raise HTTPException(status_code=409, detail={
             "code": "NOT_A_CUSTOM_LINE", "rule": "Only a custom line can be promoted to a GSIM candidate."})
+
+    # ONE LINE, ONE OPEN CANDIDATE. si_id stays NULL until publication, so the
+    # guard above refuses nothing on a second promote: three clicks made three
+    # SUBMITTED candidates for the same line, and publishing the first left the
+    # rest permanently unpublishable ("Natural key already exists"), so the
+    # Steward's queue quietly filled with rows that could only be rejected by
+    # hand (PLAN.md §25). Returning the candidate that already exists makes the
+    # button idempotent, which is what a person pressing it twice means.
+    existing = db.execute(
+        """SELECT * FROM govern.scope_item_candidate
+            WHERE origin_line_id = %s AND status NOT IN ('REJECTED','PUBLISHED')
+            ORDER BY created_at LIMIT 1""",
+        (line_id,)).fetchone()
+    if existing is not None:
+        return existing
 
     platform = line["snap_platform"]
     if db.execute("SELECT 1 FROM gsim.platform WHERE platform_name = %s", (platform,)).fetchone() is None:
@@ -87,10 +124,6 @@ def promote_line(line_id: UUID, body: PromoteBody,
         "SELECT 1 FROM gsim.scope_item_group WHERE platform_name = %s AND group_name = %s",
         (platform, group),
     ).fetchone() is None
-    duplicate = db.execute(
-        "SELECT si_id FROM gsim.scope_item WHERE platform_name = %s AND group_name = %s AND template_name = %s",
-        (platform, group, line["snap_template_name"]),
-    ).fetchone()
     similar = db.execute(
         "SELECT si_id FROM gsim.scope_item WHERE lower(template_name) = lower(%s) ORDER BY si_id LIMIT 1",
         (line["snap_template_name"],),
@@ -114,7 +147,9 @@ def promote_line(line_id: UUID, body: PromoteBody,
          body.level_2_hours if body.level_2_hours is not None else line["snap_level_2_hours"],
          body.level_3_hours if body.level_3_hours is not None else line["snap_level_3_hours"],
          body.scoping_guidance, body.scoping_questions,
-         is_new_group, duplicate is not None, similar["si_id"] if similar else None,
+         is_new_group,
+         _natural_key_taken(db, platform, group, line["snap_template_name"]),
+         similar["si_id"] if similar else None,
          user.user_id),
     ).fetchone()
     record_audit(db, user.user_id, "PROMOTE_LINE_TO_CANDIDATE", "govern.scope_item_candidate",
@@ -165,10 +200,6 @@ def create_candidate(body: CandidateBody, db=Depends(get_db), user: User = Depen
         "SELECT 1 FROM gsim.scope_item_group WHERE platform_name = %s AND group_name = %s",
         (body.platform_name, body.group_name),
     ).fetchone() is None
-    duplicate = db.execute(
-        "SELECT si_id FROM gsim.scope_item WHERE platform_name = %s AND group_name = %s AND template_name = %s",
-        (body.platform_name, body.group_name, body.template_name),
-    ).fetchone()
     similar = db.execute(
         "SELECT si_id FROM gsim.scope_item WHERE lower(template_name) = lower(%s) ORDER BY si_id LIMIT 1",
         (body.template_name,),
@@ -188,7 +219,9 @@ def create_candidate(body: CandidateBody, db=Depends(get_db), user: User = Depen
          body.assumptions, body.estimating_factor, body.role_name,
          body.level_1_hours, body.level_2_hours, body.level_3_hours,
          body.scoping_guidance, body.scoping_questions,
-         is_new_group, duplicate is not None, similar["si_id"] if similar else None,
+         is_new_group,
+         _natural_key_taken(db, body.platform_name, body.group_name, body.template_name),
+         similar["si_id"] if similar else None,
          user.user_id, body.designation),
     ).fetchone()
     bound = _record_bindings(db, candidate["candidate_id"], body)

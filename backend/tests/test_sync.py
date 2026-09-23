@@ -167,3 +167,117 @@ def test_offering_sync_reports_drift_without_applying(sync_conn, staged_base):
     drift = [i for i in result["report"]["issues"] if i[1] == "offering drift"]
     assert drift  # the Pillar 3 / Pillar 4 editions differ from canonical P1 and are reported
     assert _release_count(sync_conn) == 1
+
+
+def test_a_release_does_not_revoke_reviewed_decisions(sync_conn, staged_base):
+    """Three release-scoped reviewed tables were neither carried nor staled.
+
+    A release therefore revoked a steward's APPROVED commercial offering
+    exception without telling anyone (the item's offerings silently changed and
+    offering_exceptions_pending stayed 0), wiped the Group confirmations behind
+    the Overview's groups_confirmed, and stranded a candidate's own L4 binding
+    at a dead release — after which publication wrote linkage at that dead
+    release, nothing reached the review queue, and the item quietly inherited
+    the whole Group bridge instead of the narrowing that was proposed
+    (PLAN.md §25).
+    """
+    conn = sync_conn
+    old_rel = conn.execute("SELECT release_id FROM capref.capability_release WHERE is_current").fetchone()["release_id"]
+    offering = conn.execute(
+        "SELECT offering_id FROM offref.productised_offering WHERE release_id = %s ORDER BY offering_id LIMIT 1",
+        (old_rel,)).fetchone()["offering_id"]
+
+    conn.execute("RESET ROLE")
+    conn.execute(
+        """INSERT INTO mapping.scope_item_offering_exception
+             (si_id, release_id, offering_id, exception_type, rationale, mapping_status, proposed_by, reviewed_by, reviewed_at)
+           VALUES ('SI-DC-037', %s, %s, 'EXCLUDE', 'sold separately', 'APPROVED', 'rev', 'rev', now())""",
+        (old_rel, offering))
+    conn.execute(
+        """INSERT INTO mapping.group_review (platform_name, group_name, release_id, verdict, reviewed_by)
+           SELECT platform_name, group_name, %s, 'CONFIRMED', 'rev'
+             FROM gsim.scope_item WHERE si_id = 'SI-DC-037'""", (old_rel,))
+    candidate_id = conn.execute(
+        """INSERT INTO govern.scope_item_candidate
+             (platform_name, group_name, template_name, description, role_name,
+              level_1_hours, level_2_hours, level_3_hours, status, created_by)
+           VALUES ('Data Cloud', 'Data Cloud Setup', 'Carried Binding Widget', 'a candidate whose narrowing must survive',
+                   'Consultant', 1, 2, 3, 'SUBMITTED', 'rev')
+           RETURNING candidate_id""").fetchone()["candidate_id"]
+    surviving_l4 = conn.execute(
+        "SELECT l4_key FROM capref.l4_feature WHERE release_id = %s ORDER BY l4_key LIMIT 1", (old_rel,)
+    ).fetchone()["l4_key"]
+    conn.execute("INSERT INTO govern.candidate_l4_binding (candidate_id, release_id, l4_key) VALUES (%s, %s, %s)",
+                 (candidate_id, old_rel, surviving_l4))
+    conn.execute("SET ROLE estimator_sync")
+
+    staged = copy.deepcopy(staged_base)
+    staged.files = {name: "resynthesised-" + sha for name, sha in staged.files.items()}
+    result = sync_catalogue.run_capability_sync(conn, "test", SOURCES, staged=staged, release_label="v7.3")
+    assert result["status"] == "APPLIED"
+    new_rel = result["release_id"]
+
+    exception = conn.execute(
+        """SELECT mapping_status FROM mapping.scope_item_offering_exception
+            WHERE si_id = 'SI-DC-037' AND release_id = %s AND offering_id = %s""", (new_rel, offering)).fetchone()
+    assert exception is not None, "the steward's approved offering exception was abandoned at the old release"
+    assert exception["mapping_status"] == "APPROVED", "the decision was carried but not the decision itself"
+
+    confirmed = conn.execute(
+        "SELECT count(*) AS n FROM mapping.group_review WHERE release_id = %s", (new_rel,)).fetchone()["n"]
+    assert confirmed >= 1, "Group confirmations did not survive the release"
+
+    binding = conn.execute(
+        "SELECT release_id FROM govern.candidate_l4_binding WHERE candidate_id = %s", (candidate_id,)).fetchone()
+    assert binding["release_id"] == new_rel, (
+        "the candidate's narrowing was left at the dead release, so publishing it would write "
+        "linkage nothing can review")
+
+    assert result["impact"]["bridges"]["offering_exception"]["carried"] >= 1
+    assert result["impact"]["bridges"]["group_review"]["carried"] >= 1
+    assert result["impact"]["bridges"]["candidate_bindings"]["migrated"] >= 1
+
+
+def test_a_release_does_not_strand_an_undecidable_offering_exception(sync_conn, staged_base):
+    """A PROPOSED exception, which the earlier test could not see.
+
+    Carrying the row forward without retiring the old one left TWO pending rows
+    where there had been one — and v_console_overview.offering_exceptions_pending
+    counts across all releases while offering_review.decide_exception only
+    decides rows at the current release, so the old one was permanently pending
+    and permanently undecidable. Every release added another (PLAN.md §25.6).
+    """
+    conn = sync_conn
+    old_rel = conn.execute("SELECT release_id FROM capref.capability_release WHERE is_current").fetchone()["release_id"]
+    offering = conn.execute(
+        "SELECT offering_id FROM offref.productised_offering WHERE release_id = %s ORDER BY offering_id LIMIT 1",
+        (old_rel,)).fetchone()["offering_id"]
+
+    conn.execute("RESET ROLE")
+    conn.execute(
+        """INSERT INTO mapping.scope_item_offering_exception
+             (si_id, release_id, offering_id, exception_type, rationale, mapping_status, proposed_by)
+           VALUES ('SI-DC-037', %s, %s, 'EXCLUDE', 'not yet decided', 'PROPOSED', 'rev')""",
+        (old_rel, offering))
+    conn.execute("SET ROLE estimator_sync")
+    before = conn.execute(
+        "SELECT offering_exceptions_pending AS n FROM mapping.v_console_overview").fetchone()["n"]
+
+    staged = copy.deepcopy(staged_base)
+    staged.files = {name: "resynthesised-" + sha for name, sha in staged.files.items()}
+    result = sync_catalogue.run_capability_sync(conn, "test", SOURCES, staged=staged, release_label="v7.4")
+    assert result["status"] == "APPLIED"
+    new_rel = result["release_id"]
+
+    after = conn.execute(
+        "SELECT offering_exceptions_pending AS n FROM mapping.v_console_overview").fetchone()["n"]
+    assert after == before, (
+        f"the queue grew from {before} to {after}: the old-release row is still pending and "
+        "nothing at the current release can decide it")
+
+    rows = conn.execute(
+        """SELECT release_id, mapping_status FROM mapping.scope_item_offering_exception
+            WHERE si_id = 'SI-DC-037' AND offering_id = %s ORDER BY release_id""", (offering,)).fetchall()
+    by_release = {r["release_id"]: r["mapping_status"] for r in rows}
+    assert by_release[new_rel] == "PROPOSED", "the decision to make was not carried forward"
+    assert by_release[old_rel] == "RETIRED", "the old-release row was left asking for a decision"

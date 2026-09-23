@@ -11,11 +11,14 @@ BigQuery loading is version 2; the register and files are version 1.
 """
 import hashlib
 import json
+import logging
 import sys
 
 from psycopg.types.json import Jsonb
 
 from .. import config, storage
+
+log = logging.getLogger("estimator.jobs.dataset_snapshot")
 
 EXPORTED_COLUMNS = (
     "line_id", "revision_id", "estimate_id", "revision_no", "revision_status", "owner_hash",
@@ -32,9 +35,27 @@ def run_dataset_snapshot(conn, actor: str, allow_nonprod: bool = False) -> dict:
     if config.env() != "production" and not allow_nonprod:
         raise RuntimeError("only Production forms the dataset (TRD-INT-014); refusing to export from " + config.env())
 
+    # THE PEPPER IS A PRECONDITION, NOT AN OPTION. insight.v_training_line
+    # HMACs the owner's address with it (migration 0014); without it owner_hash
+    # is NULL, and an export of nulls is not a pseudonymised export, it is a
+    # broken one. Refusing here is how the NULL stays a backstop rather than
+    # something that quietly ships.
+    pepper = config.dataset_pepper()
+    if not pepper:
+        raise RuntimeError(
+            "ESTIMATOR_DATASET_PEPPER is not set. The training export pseudonymises the owner "
+            "with a keyed hash and cannot be formed without the key (TRD-INT-041, PLAN.md §25).")
+    # set_config(..., is_local => true) rather than SET LOCAL, because SET does
+    # not take a bind parameter and the key must never be interpolated into
+    # SQL. `true` is what makes it transaction-scoped: the setting dies with
+    # this transaction, so the key is not left behind for whatever runs next.
+    conn.execute("SELECT set_config('estimator.dataset_pepper', %s, true)", (pepper,))
+
     rows = conn.execute(
         f"SELECT {', '.join(EXPORTED_COLUMNS)} FROM insight.v_training_line ORDER BY revision_created_at, line_id"  # noqa: S608 — fixed column list
     ).fetchall()
+    if any(r.get("owner_hash") is None for r in rows):
+        raise RuntimeError("an owner_hash came back NULL: the pepper did not reach the view")
     payload = "\n".join(json.dumps(row, sort_keys=True, default=str) for row in rows).encode()
     checksum = hashlib.sha256(payload).hexdigest()
 
@@ -45,25 +66,55 @@ def run_dataset_snapshot(conn, actor: str, allow_nonprod: bool = False) -> dict:
         "SELECT release_id FROM capref.capability_release WHERE is_current"
     ).fetchone()["release_id"]
 
+    # THE FILE IS STILL WRITTEN FIRST; WHAT IS NEW IS THAT IT IS REMOVED AGAIN
+    # WHEN THE RECORD DOES NOT SURVIVE. The earlier version of this comment
+    # claimed the ordering had been reversed. It had not, and the difference
+    # matters, so here is exactly what this covers and what it does not.
+    #
+    # COVERED: an exception between the write and the commit — the audit insert
+    # refused, a constraint, a rule violation. The object is deleted before the
+    # rows roll back.
+    #
+    # NOT COVERED: an OOM, a Cloud Run task timeout, a SIGKILL — no Python runs,
+    # so nothing deletes anything; and a failure of the COMMIT itself, which
+    # happens in register.recorded after this function has returned. In those
+    # cases a pseudonymised export of estimate data is left in the datasets
+    # bucket with no snapshot row, no recorded checksum and no audit event, and
+    # the bucket has no lifecycle rule, so it stays.
+    #
+    # Closing those needs the record written first with a reserved URI and
+    # marked complete afterwards — a two-phase write, which is a design change
+    # rather than a repair (PLAN.md §25.6).
     uri = storage.save(payload, "datasets", "training-lines.jsonl")
-    row = conn.execute(
-        """
-        INSERT INTO insight.dataset_snapshot
-          (taken_by, scope, filter_note, row_count, gsim_snapshot_id, capability_release_id,
-           storage_uri, checksum, pseudonymised)
-        VALUES (%s, 'LINES', 'all saved lines', %s, %s, %s, %s, %s, true)
-        RETURNING snapshot_id, taken_at
-        """,
-        (actor, len(rows), gsim_snapshot, release, uri, checksum),
-    ).fetchone()
-    conn.execute(
-        "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES (%s, 'DATASET_SNAPSHOT', 'insight.dataset_snapshot', %s, %s)",
-        (actor, str(row["snapshot_id"]), Jsonb({"rows": len(rows), "checksum": checksum, "uri": uri})),
-    )
+    try:
+        row = conn.execute(
+            """
+            INSERT INTO insight.dataset_snapshot
+              (taken_by, scope, filter_note, row_count, gsim_snapshot_id, capability_release_id,
+               storage_uri, checksum, pseudonymised)
+            VALUES (%s, 'LINES', 'all saved lines', %s, %s, %s, %s, %s, true)
+            RETURNING snapshot_id, taken_at
+            """,
+            (actor, len(rows), gsim_snapshot, release, uri, checksum),
+        ).fetchone()
+        conn.execute(
+            "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES (%s, 'DATASET_SNAPSHOT', 'insight.dataset_snapshot', %s, %s)",
+            (actor, str(row["snapshot_id"]), Jsonb({"rows": len(rows), "checksum": checksum, "uri": uri})),
+        )
+    except BaseException:
+        # the rows are about to be rolled back; the object must not outlive them
+        try:
+            storage.delete(uri)
+        except Exception:  # noqa: BLE001 — the original failure is the one that matters
+            log.exception("could not remove the orphaned dataset export at %s — DELETE IT BY HAND: "
+                          "it is a pseudonymised export with no snapshot row behind it", uri)
+        raise
     return {"snapshot_id": row["snapshot_id"], "rows": len(rows), "checksum": checksum, "storage_uri": uri}
 
 
 def main() -> int:
+    from ._signals import stop_on_sigterm
+    stop_on_sigterm()
     import psycopg
     from psycopg.rows import dict_row
 

@@ -91,7 +91,29 @@ def execute_cloud_job(job: str) -> str:
 
 
 def _trigger(kind: str, user: User, db) -> dict:
+    """Run one of the two synchronisations, wherever this deployment runs them.
+
+    THE KIND IS NOT DECORATIVE ON THIS PATH. ESTIMATOR_SYNC_JOB names the
+    catalogue-sync Cloud Run job and nothing else; there is no offering job,
+    because the offering synchronisation is a drift REPORT that changes nothing
+    (see sync_catalogue.run_offering_sync). Until v1.21.2 this function read the
+    job name and dispatched it for either kind, so in the cloud the button
+    labelled "Run offering synchronisation" applied a whole catalogue release —
+    creating a release, flipping is_current and carrying, staling or retiring
+    every bridge row — while the same button locally ran the read-only report.
+    The tests exercised the local path, so nothing caught it (PLAN.md §25).
+
+    It cannot simply fall through to the in-process branch either: the sources
+    bucket is mounted into the jobs at /gcs/sources and NOT into the service
+    (infra/modules/estimator/main.tf), so the report has nothing to read there.
+    Refusing says so, rather than doing something else under the same name."""
     job = config.sync_job()
+    if job and kind != "capability":
+        raise HTTPException(status_code=409, detail={
+            "code": "NO_JOB_FOR_THIS_SYNC",
+            "rule": "The offering drift report reads the source workbooks, which are mounted "
+                    "into the synchronisation job and not into this service. Run it from a "
+                    "local checkout, or read the last report on this screen."})
     if job:
         execution = execute_cloud_job(job)
         log.info("sync job started by %s: %s", user.user_id, execution)

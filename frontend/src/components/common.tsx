@@ -114,3 +114,30 @@ export function Origin({ value }: { value: string | null | undefined }) {
     </span>
   );
 }
+
+/** Start a download that was minted by an awaited request.
+ *
+ * NOT window.open. By the time an export job has been created and its signed
+ * link has come back, the click that started it is long over — and a popup
+ * opened outside the user-gesture window is blocked by default in Safari and
+ * Firefox. The job was created, the audit row written and the green notice
+ * shown, and no tab ever appeared; the link expires in ten minutes and only an
+ * Administrator can mint another (PLAN.md §25). A same-tab navigation to a
+ * download is not a popup and is not blocked: the browser keeps the page and
+ * saves the file. */
+export function startDownload(url: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  // `download` is what keeps this a download rather than a navigation. These
+  // links are same-origin (/api/exports/…), so the browser honours it — and
+  // without it a refusal (403 DOWNLOAD_LINK_EXPIRED, 404, 410) is ordinary
+  // JSON, which the browser would render IN PLACE, throwing the person out of
+  // the application and taking any staged working set with it. The server's
+  // Content-Disposition names the file; the empty string here only says "treat
+  // this as a download".
+  a.download = "";
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}

@@ -162,9 +162,22 @@ export default function App() {
     try {
       const who = await api.get("/api/me");
       setMe(who);
-      setRelease(await api.get("/api/reference/release"));
     } catch (e) {
       setAuthError(e as ApiError);
+      setLoading(false);
+      return;
+    }
+    // THE RELEASE IS NOT PART OF SIGNING IN. It feeds the "Catalogue vX" badge
+    // in the top bar and nothing else, and it used to share the try above — so
+    // a transient 500 on that one endpoint set authError and threw a fully
+    // signed-in person out to the sign-in screen, which then told them
+    // "Signing in again will not clear this; it needs an administrator." The
+    // Landing's button runs a full Google round trip, which cannot fix a broken
+    // release endpoint. The badge is allowed to be missing; the session is not.
+    try {
+      setRelease(await api.get("/api/reference/release"));
+    } catch {
+      setRelease(null);
     } finally {
       setLoading(false);
     }

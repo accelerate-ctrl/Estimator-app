@@ -77,8 +77,18 @@ ADMINS = GOVERNED   # the admin layer is the Administrator's (identity.GOVERNED)
 # the line returns to being what it is, carrying the snapshot it always had.
 # Without this an Administrator still could not delete the item they had just
 # added, because the line that proposed it was holding it.
+#
+# A custom line in a revision that is NO LONGER EDITABLE is a third case. The
+# foreign key from estimate_line.si_id means the reference has to be released
+# before the item can go, and releasing it edits that revision — which is the
+# one thing a SUPERSEDED, SUBMITTED or APPROVED revision never allows, and which
+# would change its calculation input hash and make its export refuse
+# CALCULATION_STALE for good (PLAN.md §25.3, the same mechanism as §25.2). So
+# the deletion is refused instead, and the item is retired through its lifecycle
+# rather than deleted: retirement keeps the row and nobody's frozen work moves.
 BLOCKERS = (
     ("estimate_lines_from_library", "it has been put into estimates from the library, and a library line must name its Scope Item"),
+    ("estimate_lines_custom_frozen", "a custom line in a revision that is no longer editable proposed it, and releasing that reference would rewrite a frozen revision — retire the item instead"),
 )
 # These go with the item, in the same transaction: they say nothing without it.
 REMOVED_WITH_ITEM = ("narrowing_rows", "classifications", "offering_exceptions", "sales_play_links",
@@ -168,6 +178,10 @@ def _dependants(db, si_id: str) -> dict:
             WHERE si_id = %(si)s AND line_kind = 'GSIM')                                        AS estimate_lines_from_library,
           (SELECT count(*) FROM estimate.estimate_line
             WHERE si_id = %(si)s AND line_kind = 'CUSTOM')                                      AS estimate_lines_custom,
+          (SELECT count(*) FROM estimate.estimate_line l
+             JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
+            WHERE l.si_id = %(si)s AND l.line_kind = 'CUSTOM'
+              AND r.status NOT IN ('DRAFT','CALCULATED'))                                       AS estimate_lines_custom_frozen,
           (SELECT count(DISTINCT r.estimate_id) FROM estimate.estimate_line l
              JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
             WHERE l.si_id = %(si)s)                                                             AS estimates,
@@ -514,8 +528,17 @@ def delete_scope_item(si_id: str, body: DeleteBody,
     # recorded above, and NOT NULL, so it cannot stay behind
     db.execute("DELETE FROM govern.publication_event WHERE si_id = %s", (si_id,))
     # these keep their rows and stop naming the item
+    # the BLOCKERS above refuse the deletion when a frozen revision holds one of
+    # these, so this can only ever reach an editable revision; the filter says
+    # so rather than relying on a check three hundred lines away
     db.execute(
-        "UPDATE estimate.estimate_line SET si_id = NULL WHERE si_id = %s AND line_kind = 'CUSTOM'", (si_id,))
+        """
+        UPDATE estimate.estimate_line l SET si_id = NULL
+         WHERE l.si_id = %s AND l.line_kind = 'CUSTOM'
+           AND EXISTS (SELECT 1 FROM estimate.estimate_revision r
+                        WHERE r.revision_id = l.revision_id
+                          AND r.status IN ('DRAFT','CALCULATED'))
+        """, (si_id,))
     db.execute("UPDATE estimate.import_row SET matched_si_id = NULL WHERE matched_si_id = %s", (si_id,))
     db.execute("UPDATE govern.scope_item_candidate SET published_si_id = NULL WHERE published_si_id = %s", (si_id,))
     db.execute("DELETE FROM gsim.scope_item WHERE si_id = %s", (si_id,))

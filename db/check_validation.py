@@ -71,6 +71,27 @@ def main() -> int:
     if false_rows:
         problems.append("check rows reported false:\n    " + "\n    ".join(false_rows))
 
+    # 1b. AND NOT ONE OF THEM MAY BE UNKNOWN. A three-valued check has three
+    # answers and psql prints NULL as an empty column, which matched neither the
+    # "| f" pattern above nor anything else — so a check that stopped being
+    # ABLE to answer passed the gate in silence.
+    #
+    # That is not hypothetical. Migration 0014 keyed insight.v_training_line's
+    # owner_hash with a pepper this script's own transaction does not set, so
+    # `length(owner_hash) = 64` became NULL, the whole AND became NULL, and the
+    # row printed blank. The gate said PASSED while the guarantee it exists to
+    # prove had been withdrawn (PLAN.md §25.5). A check that cannot answer is a
+    # failed check.
+    unknown_rows = [
+        line.strip()
+        for line in text.splitlines()
+        if re.search(r"\S\s*\|\s*$", line) and not line.lstrip().startswith("-")
+    ]
+    if unknown_rows:
+        problems.append(
+            "check rows answered NULL rather than true or false — the check could not be "
+            "evaluated, which is a failure, not a pass:\n    " + "\n    ".join(unknown_rows))
+
     # 2. structural rejections: all four fired, none failed to fire
     if "FAIL:" in text:
         problems.append("a structural rejection did NOT fire (FAIL notice present)")

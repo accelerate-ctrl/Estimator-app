@@ -8,6 +8,8 @@ brief §6 requires exactly those words to reach the user).
 """
 import re
 
+import logging
+
 import psycopg
 from fastapi import HTTPException
 
@@ -96,7 +98,38 @@ def translate_db_error(exc: psycopg.Error) -> HTTPException:
             "rule": "This change refers to a row that does not exist, or something still depends on this row. "
                     "Reload and look again."})
 
+    # THE POOL RUNNING DRY IS NOT A RULE VIOLATION. PoolTimeout subclasses
+    # psycopg.OperationalError, so without this it fell to the 500 below and
+    # told the caller "The change was rejected by the database" — on a read,
+    # after a thirty-second wait, blaming the database for a capacity problem
+    # and leaving nothing in the logs to say the pool was the cause. It is
+    # checked by name so this module keeps no import of psycopg_pool.
+    # BOTH of psycopg_pool's overload exceptions, not just the one. PoolTimeout
+    # is raised when the wait expires; TooManyRequests when max_waiting is
+    # already full. Both subclass psycopg.OperationalError, and naming only the
+    # first left the second falling through to the 500 below — the exact
+    # message this branch exists to stop ("The change was rejected by the
+    # database", on a read, for a capacity problem). Reproduced with a real
+    # pool at max_size=1, max_waiting=1 (PLAN.md §25.5).
+    if type(exc).__name__ in ("PoolTimeout", "TooManyRequests"):
+        logging.getLogger("estimator.db").error(
+            "connection pool exhausted: no connection free within the wait. "
+            "If this repeats, the pool is too small for the request concurrency.")
+        return HTTPException(status_code=503, detail={
+            "code": "SERVICE_BUSY",
+            "rule": "The service is busy and could not get a database connection. Try again in a moment."})
+
+    # A MISSING GRANT MUST NOT BE SILENT. This returns 403, and the handler in
+    # main.py only logs at 500 and above, so a feature that stopped working
+    # because roles.sql had not been applied looked exactly like an ordinary
+    # role check and left no trace at all — which is how a missing GRANT went
+    # unexplained for a fortnight (see infra/scripts/release.sh). The 403 the
+    # caller sees is unchanged; what changes is that we can find out why.
     if isinstance(exc, psycopg.errors.InsufficientPrivilege):
+        logging.getLogger("estimator.db").error(
+            "a database GRANT is missing: %s. This is not a role check in the application — "
+            "the database refused the statement. Has db/bootstrap/roles.sql been applied here?",
+            str(exc).strip().splitlines()[0] if str(exc).strip() else exc.__class__.__name__)
         return HTTPException(status_code=403, detail={"code": "FORBIDDEN", "rule": "Not permitted."})
 
     return HTTPException(

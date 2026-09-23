@@ -22,6 +22,7 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
+from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from psycopg.types.json import Jsonb
@@ -179,10 +180,20 @@ def import_template(user: User = Depends(require_roles(*ADMINS))):
 @router.post("/admin/scope-items/imports", status_code=201)
 async def upload_import(file: UploadFile, designation_default: str = Query("PLATFORM_BUILD", pattern="^(PLATFORM_BUILD|SERVICE_ACTIVITY)$"),
                         db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Stage a spreadsheet of Scope Items for review.
+
+    Async only for the `await file.read()`; everything after it — the openpyxl
+    parse and the whole of _stage's database work — is blocking and belongs in
+    the threadpool, not on the event loop. See create_import in modules/imports
+    for the measurement and PLAN.md §25."""
     data = await file.read()
     if len(data) > MAX_BYTES:
         raise HTTPException(status_code=413, detail={"code": "FILE_TOO_LARGE", "rule": "The file is over 5 MB; split it."})
-    name = file.filename or "scope-items.xlsx"
+    return await run_in_threadpool(
+        _stage_spreadsheet, db, user, data, file.filename or "scope-items.xlsx", designation_default)
+
+
+def _stage_spreadsheet(db, user: User, data: bytes, name: str, designation_default: str):
     try:
         table = importing.read_table(data, name)
     except ValueError as exc:
@@ -269,7 +280,19 @@ def commit_import(import_id: UUID, body: CommitBody, db=Depends(get_db), user: U
     """Every VALID row becomes a candidate that waits for review — one
     transaction, the request's. A row the database refuses (a natural key
     raced in since validation) fails the whole commit; nothing is half done."""
-    rec = _record(db, import_id)
+    # THE LOCK IS THE POINT. Reading the status with a plain SELECT and acting
+    # on it is a check-then-act: two commits of the same import — a double
+    # click, a retried request — both read STAGED and both ran the whole loop,
+    # so a five-row import produced TEN candidates in the steward's queue.
+    # Nothing caught it afterwards either: import_row.candidate_id points only
+    # at the second set, so the first five were orphaned but live, and
+    # validate_rows' DUPLICATE_OF_CANDIDATE check is snapshot-based and cannot
+    # see the other transaction (PLAN.md §25). FOR UPDATE makes the second
+    # commit wait, and it then reads COMMITTED and refuses as it should.
+    rec = db.execute(
+        "SELECT * FROM govern.scope_item_import WHERE import_id = %s FOR UPDATE", (import_id,)).fetchone()
+    if rec is None:
+        raise HTTPException(status_code=404, detail={"code": "IMPORT_NOT_FOUND", "rule": "No such import."})
     if rec["status"] == "COMMITTED":
         raise HTTPException(status_code=409, detail={
             "code": "IMPORT_ALREADY_COMMITTED", "rule": "This import was already committed; its candidates are in the queue."})
@@ -286,7 +309,15 @@ def commit_import(import_id: UUID, body: CommitBody, db=Depends(get_db), user: U
     # which is what a person who deselected every row asked for. Falsiness read
     # it as "no filter" and committed the lot.
     chosen = set(body.only_rows) if body.only_rows is not None else None
-    run_id = register.start(db, "scope-item-import", user.user_id, channel.current())
+    # The register row lives on a connection of its own, so a commit that fails
+    # still leaves a FAILED row behind. Opened on the request's connection it
+    # was rolled back by the very failure it was there to record, and this job
+    # could only ever look healthy (PLAN.md §25).
+    with register.recorded_alongside("scope-item-import", user.user_id, channel.current()) as run:
+        return _commit_rows_as_candidates(db, user, import_id, body, rec, validated, chosen, run)
+
+
+def _commit_rows_as_candidates(db, user, import_id, body, rec, validated, chosen, run):
     created, skipped = [], []
     for row_no, m, issues, status in validated:
         if chosen is not None and row_no not in chosen:
@@ -343,7 +374,7 @@ def commit_import(import_id: UUID, body: CommitBody, db=Depends(get_db), user: U
     db.execute(
         "UPDATE govern.scope_item_import SET status = 'COMMITTED', committed_at = now(), valid_count = %s, summary = %s WHERE import_id = %s",
         (len(created), Jsonb(summary), import_id))
-    register.finish(db, run_id, "SUCCEEDED", {"import_id": str(import_id), "candidates": len(created), "skipped": len(skipped)})
+    run["summary"] = {"import_id": str(import_id), "candidates": len(created), "skipped": len(skipped)}
     record_audit(db, user.user_id, "COMMIT_SCOPE_ITEM_IMPORT", "govern.scope_item_import", import_id,
                  {"candidates": len(created), "skipped": len(skipped)})
     return {"import_id": import_id, "status": "COMMITTED", "candidates_created": len(created),

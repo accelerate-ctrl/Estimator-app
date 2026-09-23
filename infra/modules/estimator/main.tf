@@ -373,6 +373,42 @@ resource "google_secret_manager_secret_iam_member" "api_download_secret" {
   member    = "serviceAccount:${google_service_account.api.email}"
 }
 
+# The key the training export pseudonymises its owner column with
+# (insight.v_training_line, migration 0014). It replaced a bare SHA-256 of a
+# @zennify.com address, which was reversible with one join against auth.app_user
+# — the domain is the staff list (PLAN.md §25).
+#
+# STABLE FOR THE LIFE OF THE DEPLOYMENT. Two snapshots can only be joined on
+# owner if they were formed with the same key, so this is generated once and
+# kept: lifecycle.ignore_changes is deliberately NOT used, because nothing here
+# rotates it, and a rotation would have to be a decision with its own migration
+# of the snapshots already taken. Only the JOBS identity reads it; the service
+# never forms a dataset.
+resource "google_secret_manager_secret" "dataset_pepper" {
+  project   = var.project_id
+  secret_id = "estimator-dataset-pepper"
+  replication {
+    auto {}
+  }
+}
+
+resource "random_password" "dataset_pepper" {
+  length  = 48
+  special = false
+}
+
+resource "google_secret_manager_secret_version" "dataset_pepper" {
+  secret      = google_secret_manager_secret.dataset_pepper.id
+  secret_data = random_password.dataset_pepper.result
+}
+
+resource "google_secret_manager_secret_iam_member" "jobs_dataset_pepper" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.dataset_pepper.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.jobs.email}"
+}
+
 # ---------------- artifact registry ----------------
 
 resource "google_artifact_registry_repository" "images" {
@@ -500,6 +536,16 @@ resource "google_cloud_run_v2_service" "api" {
       env {
         name  = "CLOUDSQL_AUTO_IAM"
         value = "1"
+      }
+      # WHAT IS ACTUALLY SCHEDULED HERE, as the console sees it. The same map
+      # that decides which Cloud Scheduler jobs exist below, handed to the
+      # application so its Overview can tell "this job is late" from "this job
+      # has no schedule in this environment". An empty entry means no scheduler
+      # job was created; the console then never calls it overdue, which it used
+      # to do for ever with no way to answer it (PLAN.md §25).
+      env {
+        name  = "ESTIMATOR_JOB_SCHEDULES"
+        value = jsonencode(var.job_schedules)
       }
       # The catalogue-sync job, executed by the Reference Synchronisation
       # screen's button (app/modules/sync.py). Unset locally, where the
@@ -878,6 +924,13 @@ resource "google_cloud_run_v2_job" "jobs" {
   project  = var.project_id
   location = var.region
   name     = "estimator-${each.key}"
+  # Cloud Run reports a secret it cannot read as "not found", so the binding has
+  # to exist before the job does — the same reason the service depends on
+  # api_download_secret rather than only on the version.
+  depends_on = [
+    google_secret_manager_secret_version.dataset_pepper,
+    google_secret_manager_secret_iam_member.jobs_dataset_pepper,
+  ]
   # stateless and rebuilt from the image by the pipeline: it must stay
   # replaceable (the database keeps its deletion protection)
   deletion_protection = false
@@ -885,6 +938,18 @@ resource "google_cloud_run_v2_job" "jobs" {
   template {
     template {
       service_account = google_service_account.jobs.email
+      # EXPLICIT, BECAUSE CLOUD RUN'S DEFAULTS ARE NOT WHAT THESE JOBS WANT.
+      # Unset, a job gets a 600s task timeout and THREE automatic retries. The
+      # timeout is close: the catalogue sync stages the Pillar workbooks twice
+      # and that measured ~60s against a 512 MiB ceiling at 223 MiB peak, with
+      # the source files at 7.2 MB and growing. The retries are worse — these
+      # jobs are not built to run concurrently (insight-nightly has no mutual
+      # exclusion of its own), and a killed job never reaches register.finish,
+      # so each silent retry opens another RUNNING row that nothing closes.
+      # One bad night left four. The db_gate job below has always set both
+      # explicitly, which is the tell that the defaults were never the intent.
+      timeout     = "1800s"
+      max_retries = 0
       vpc_access {
         network_interfaces {
           network    = google_compute_network.vpc.name
@@ -894,6 +959,12 @@ resource "google_cloud_run_v2_job" "jobs" {
       }
       containers {
         image = var.image
+        resources {
+          limits = {
+            cpu    = "1"
+            memory = "1Gi"   # measured peak 223 MiB; 512 MiB left no headroom for a growing catalogue
+          }
+        }
         # args, not command: the image entrypoint must run first — it starts
         # the Cloud SQL Auth Proxy that serves the private-IP instance's socket
         args = each.value
@@ -916,6 +987,19 @@ resource "google_cloud_run_v2_job" "jobs" {
         env {
           name  = "ESTIMATOR_STORAGE_DIR"
           value = "/gcs/storage"
+        }
+        # The dataset snapshot HMACs its owner column with this; the job refuses
+        # to form an export without it (migration 0014, PLAN.md §25). Set on all
+        # three jobs because they share one container definition; only
+        # dataset-snapshot reads it.
+        env {
+          name = "ESTIMATOR_DATASET_PEPPER"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.dataset_pepper.secret_id
+              version = "latest"
+            }
+          }
         }
         volume_mounts {
           name       = "sources"
@@ -1030,7 +1114,15 @@ resource "google_cloud_run_v2_job" "db_gate" {
           # stderr, exactly as the Makefile captures them locally
           PRISTINE="$(psql -tAc "SELECT NOT EXISTS (SELECT 1 FROM mapping.platform_l3_link WHERE mapping_status = 'APPROVED') AND (SELECT count(*) FROM gsim.scope_item) = (SELECT max(row_count) FROM gsim.source_snapshot WHERE load_status = 'APPLIED')")"
           if [ "$PRISTINE" = "t" ]; then
-            psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql 2>&1 | tee /tmp/validation.txt
+            # The pepper, for the same reason the Makefile's validate target
+            # supplies it: migration 0014 keys owner_hash with it, and a
+            # session without it reads NULL there, which makes validation.sql's
+            # last check answer NULL rather than true (PLAN.md §25.5). Not the
+            # deployment's real pepper — this is a throwaway transaction that
+            # ends in ROLLBACK, and the check only asks that the column be a
+            # 64-character hash of something other than the address.
+            PGOPTIONS="-c estimator.dataset_pepper=validation-gate-key" \
+              psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql 2>&1 | tee /tmp/validation.txt
             python db/check_validation.py /tmp/validation.txt
           else
             echo "this database has been used (approvals, or Scope Items published or deleted); the fresh-database gate does not apply"

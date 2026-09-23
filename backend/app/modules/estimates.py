@@ -135,6 +135,23 @@ def _active_rule(db) -> str:
 
 
 def _next_line_no(db, revision_id) -> int:
+    """The next line number on this revision, allocated under the revision's lock.
+
+    A bare max()+1 is a check-then-act: two concurrent line adds read the same
+    number and the second loses to UNIQUE (revision_id, line_no). Nothing was
+    corrupted, but the loser's WHOLE REQUEST aborted with an opaque
+    500 DATABASE_ERROR, because translate_db_error has no mapping for that
+    constraint. Eight concurrent adds stored two and lost six. The worst case is
+    an SDW import, which calls this once per worksheet row inside one long
+    transaction, so a single concurrent add anywhere in the revision threw away
+    a two-hundred-row upload (PLAN.md §25).
+
+    Taking the revision's own row lock first serialises the allocation: the
+    second caller waits, then reads a max that already includes the first
+    caller's line. The lock is held to the end of the transaction, so an import
+    takes it once and keeps it — which is what we want, since an import and a
+    concurrent single add cannot sensibly interleave anyway."""
+    db.execute("SELECT 1 FROM estimate.estimate_revision WHERE revision_id = %s FOR UPDATE", (revision_id,))
     return db.execute(
         "SELECT coalesce(max(line_no), 0) + 1 AS n FROM estimate.estimate_line WHERE revision_id = %s",
         (revision_id,),
@@ -467,8 +484,18 @@ def delete_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
 @router.post("/estimates/{estimate_id}/revisions", status_code=201)
 def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
     _estimate_for(db, user, estimate_id, write=True)
+    # THE PARENT IS LOCKED, NOT THE LATEST CHILD. `ORDER BY revision_no DESC
+    # LIMIT 1 FOR UPDATE` locks whichever row it found — and under READ
+    # COMMITTED a caller that waited on that lock re-checks the row's own WHERE
+    # clause, not the ORDER BY ... LIMIT. So the second caller woke up holding
+    # the now-superseded revision as `prev` and reused its revision_no:
+    # UNIQUE (estimate_id, revision_no) saved the data and handed the caller a
+    # 409 REVISION_NUMBER_TAKEN for a request that should simply have succeeded
+    # (PLAN.md §25). Locking the estimate makes "which revision is latest" a
+    # question only one caller can be asking at a time.
+    db.execute("SELECT 1 FROM estimate.estimate WHERE estimate_id = %s FOR UPDATE", (estimate_id,))
     prev = db.execute(
-        "SELECT * FROM estimate.estimate_revision WHERE estimate_id = %s ORDER BY revision_no DESC LIMIT 1 FOR UPDATE",
+        "SELECT * FROM estimate.estimate_revision WHERE estimate_id = %s ORDER BY revision_no DESC LIMIT 1",
         (estimate_id,),
     ).fetchone()
     rev = db.execute(

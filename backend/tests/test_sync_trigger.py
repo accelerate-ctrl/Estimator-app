@@ -44,10 +44,31 @@ def test_in_the_cloud_the_trigger_executes_the_job_and_audits_who_asked(client, 
     assert row["detail"]["mode"] == "job" and row["detail"]["kind"] == "capability"
 
 
-def test_both_buttons_run_the_same_job_in_the_cloud(client, admin, monkeypatch):
+def test_the_offering_report_is_not_dispatched_as_a_catalogue_sync(client, admin, monkeypatch):
+    """This test replaces one that asserted the opposite.
+
+    `test_both_buttons_run_the_same_job_in_the_cloud` pinned the defect in place
+    as though it were the design: ESTIMATOR_SYNC_JOB names the catalogue-sync
+    job and there is no offering job, so in the cloud the button labelled "Run
+    offering synchronisation" — documented in run_offering_sync as a report that
+    changes nothing — applied a whole catalogue release. Locally the same button
+    ran the read-only report, which is the behaviour every other test in this
+    file exercises (PLAN.md §25)."""
     monkeypatch.setenv("ESTIMATOR_SYNC_JOB", "projects/p/locations/r/jobs/estimator-catalogue-sync")
     monkeypatch.setattr(sync_module, "execute_cloud_job", lambda job: "exec")
-    assert client.post("/api/sync/offering", headers=admin).json()["mode"] == "job"
+    r = client.post("/api/sync/offering", headers=admin)
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "NO_JOB_FOR_THIS_SYNC"
+
+
+def test_the_capability_sync_still_dispatches_its_job(client, admin, monkeypatch):
+    monkeypatch.setenv("ESTIMATOR_SYNC_JOB", "projects/p/locations/r/jobs/estimator-catalogue-sync")
+    seen = {}
+    monkeypatch.setattr(sync_module, "execute_cloud_job", lambda job: seen.setdefault("job", job) and "exec")
+    r = client.post("/api/sync/capability", headers=admin)
+    assert r.status_code == 200, r.text
+    assert r.json()["mode"] == "job"
+    assert seen["job"].endswith("estimator-catalogue-sync")
 
 
 def test_when_cloud_run_refuses_the_person_is_told_rather_than_left_waiting(client, admin, monkeypatch):
@@ -97,3 +118,4 @@ def test_locally_the_trigger_runs_in_process_against_the_source_files(client, co
     assert body["mode"] == "in-process" and body["status"] == "APPLIED"
     # identical files: a recorded run, zero changes
     assert body.get("unchanged") is True
+

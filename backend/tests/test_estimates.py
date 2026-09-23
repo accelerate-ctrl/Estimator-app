@@ -127,6 +127,11 @@ def test_one_saved_line_is_one_training_row(client, conn, writer):
     est, rev = make_estimate(client)
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER,
                 json={"si_id": "SI-DC-037", "selected_complexity": 2, "quantity": 3})
+    # The view HMACs the owner with a per-deployment key, so a reader has to
+    # supply one (migration 0014). Without it owner_hash is NULL by design —
+    # visibly empty rather than quietly falling back to a digest anyone could
+    # reverse against auth.app_user, which is what it used to be.
+    conn.execute("SELECT set_config('estimator.dataset_pepper', 'a-test-key', true)")
     rows = conn.execute(
         "SELECT * FROM insight.v_training_line WHERE estimate_id = %s", (est,)
     ).fetchall()
@@ -134,6 +139,10 @@ def test_one_saved_line_is_one_training_row(client, conn, writer):
     row = rows[0]
     assert row["resolved_hours"] == row["snap_level_2_hours"] * 3
     assert row["owner_hash"] != "tester@zennify.com" and len(row["owner_hash"]) == 64
+    # not the bare digest of the address, which the staff list makes reversible
+    bare = conn.execute(
+        "SELECT encode(sha256(convert_to('tester@zennify.com','UTF8')),'hex') AS h").fetchone()["h"]
+    assert row["owner_hash"] != bare
     assert "client_name" not in row and "owner_user_id" not in row
 
 

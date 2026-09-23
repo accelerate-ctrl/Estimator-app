@@ -42,7 +42,23 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
   const [service, setService] = useState(false);
   const [q, setQ] = useState("");
   const [openTrace, setOpenTrace] = useState<string | null>(null);
-  const [qty, setQty] = useState<Record<string, number>>({});
+  // THE RAW STRING, NOT A NUMBER. These are controlled inputs whose state was
+  // replaced on every keystroke with Number(e.target.value), so React wrote the
+  // coerced value straight back into the field — and the HTML value-sanitization
+  // algorithm returns "" for an intermediate string like "2.", which meant the
+  // decimal point was swallowed as it was typed. The comment below promises
+  // 2.5 integrations and the column is numeric(10,2); the field would not let
+  // anyone type it (PLAN.md §25). Held as text, coerced once on Add.
+  const [qty, setQty] = useState<Record<string, string>>({});
+
+  /** The quantity in a card's box, or null when it is not a usable one.
+   *  Default 1 when untouched, so Add works without visiting the box at all. */
+  const quantityFor = (siId: string): number | null => {
+    const raw = qty[siId];
+    if (raw === undefined || raw.trim() === "") return raw === undefined ? 1 : null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
   // a page at a time, with a way back and a position: the prototype showed 40
   // and offered the rest, which had no way back and looked complete when it
   // was not. Fifty per page, the same control as every other list.
@@ -234,8 +250,13 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
                         <>
                           <button
                             className={inEstimate?.has(item.si_id) ? "secondary" : "primary compact"}
-                            disabled={inEstimate?.has(item.si_id)}
-                            onClick={() => onAdd(item, Number(qty[item.si_id]) > 0 ? Number(qty[item.si_id]) : 1)}
+                            // No silent substitution. This used to fall back to
+                            // 1 when the box held anything unusable, so clearing
+                            // the box and pressing Add gave a line of quantity 1
+                            // while the field on screen read 0 — neither number
+                            // being the one that was asked for.
+                            onClick={() => { const q = quantityFor(item.si_id); if (q !== null) onAdd(item, q); }}
+                            disabled={inEstimate?.has(item.si_id) || quantityFor(item.si_id) === null}
                             data-testid={`add-${item.si_id}`}
                             title={inEstimate?.has(item.si_id) ? "Already on this estimate" : undefined}
                           >
@@ -250,8 +271,8 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
                               min={0.01}
                               step="any"
                               inputMode="decimal"
-                              value={qty[item.si_id] ?? 1}
-                              onChange={(e) => setQty({ ...qty, [item.si_id]: Number(e.target.value) })}
+                              value={qty[item.si_id] ?? "1"}
+                              onChange={(e) => setQty({ ...qty, [item.si_id]: e.target.value })}
                               aria-label={`Quantity for ${item.si_id}`}
                             />
                           </div>

@@ -76,6 +76,15 @@ UPDATE mapping.platform_l3_link SET mapping_status = mapping_status;
 INSERT INTO audit.audit_event (actor, action, entity, entity_id)
 VALUES ('grant-check', 'GRANT_SMOKE', 'bootstrap', 'verify_grants_sync');
 SELECT 'PASS(G7) sync role write paths work (capref update, stale marking, audit insert)' AS probe;
+-- The three release-scoped reviewed tables the carry-forward also touches
+-- (PLAN.md §25). Without these grants a catalogue release abandoned them
+-- silently: an APPROVED commercial offering exception stopped applying, Group
+-- confirmations vanished from the Overview, and a candidate's own narrowing was
+-- stranded at a dead release. Every other sync write path in this file has a
+-- probe; these did not, so nothing proved the grants were there.
+UPDATE mapping.scope_item_offering_exception SET mapping_status = mapping_status;
+UPDATE govern.candidate_l4_binding SET release_id = release_id;
+SELECT 'PASS(G16) sync role can carry the reviewed tables forward (offering exceptions, candidate bindings)' AS probe;
 -- the job register (0011): a job opens its row and closes it. This is the
 -- probe CI's fresh cluster needed: migration 0011's grant applies only when
 -- the role already exists, so roles.sql must carry it too.

@@ -11,6 +11,7 @@ import logging
 import secrets
 
 import psycopg
+from starlette.concurrency import run_in_threadpool
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
@@ -18,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
-from . import brand, channel, config
+from . import brand, channel, config, db
 from .db import create_pool
 from .errors import translate_db_error
 from .modules import (
@@ -46,9 +47,21 @@ from .modules import (
 )
 from .mcp import oauth as mcp_oauth, server as mcp_server
 
+# How long the health check will wait for a connection before calling the
+# database unreachable. Deliberately shorter than the Cloud Run startup probe's
+# own timeout_seconds, so this answers rather than being cut off, and far below
+# the pool's wait: an unreachable database is a fact to report in a second, not
+# a reason to hold a worker for thirty.
+HEALTH_TIMEOUT_SECONDS = 2.0
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Read the identity mode once, here, so a container with an unrecognised
+    # ESTIMATOR_AUTH_MODE fails to start instead of starting and answering 503
+    # to every authenticated request while /api/startup goes on saying "ok" and
+    # Cloud Run keeps it in rotation (PLAN.md §25.5).
+    config.auth_mode()
     app.state.pool = create_pool()
     app.state.pool.open()
     yield
@@ -82,7 +95,27 @@ def create_app() -> FastAPI:
             claimed = "browser"
         token = channel.set_channel(claimed)
         try:
-            return await call_next(request)
+            response = await call_next(request)
+            # COMMIT BEFORE THE CLIENT IS TOLD. Without this the commit happens
+            # in the dependency's exit code, which FastAPI runs after the
+            # response is sent: the caller learns the write succeeded before it
+            # is durable, and its next read — on another pooled connection — can
+            # still see the state from before it. That is not only a test
+            # flake; an Administrator registering an account watched the list
+            # come back without it, and nothing refetches, so it stayed missing.
+            #
+            # Committing here, not on status. That is not the same as
+            # committing every refusal: a RAISED refusal has already given its
+            # connection back to the pool by this point, and get_db withdraws
+            # the handle with it, so this is a no-op for 404, 409 and 422 and
+            # the pool's rollback stands. What it does cover is a refusal that
+            # RETURNS rather than raises — the query console's ledger, which
+            # records an attempted write as a JSONResponse (console._answer).
+            # An earlier version of this comment claimed raised refusals commit
+            # too; they do not, and acting on that belief is what made this
+            # middleware commit other requests' transactions. See db.get_db.
+            await run_in_threadpool(db.commit_request_connection, request)
+            return response
         finally:
             channel.reset(token)
 
@@ -99,11 +132,21 @@ def create_app() -> FastAPI:
     # to use from outside. A load balancer hides the difference — it forwards to
     # the serverless network endpoint group without that interception — so this
     # only shows up on a service published on its own run.app address.
+    # A PLAIN def, DELIBERATELY, AND A SHORT TIMEOUT. Opening a pooled
+    # connection is blocking I/O; run on the event loop it stops the whole
+    # process, not just this request. With the database unreachable and the
+    # pool's default 30-second wait this measured at /api/healthz 30006 ms and,
+    # on the same instance, / and /api/startup at 29506 ms — the two endpoints
+    # written immediately below to survive exactly that, and the startup probe
+    # has timeout_seconds = 3. It was self-inflicted at pool exhaustion too:
+    # with the loop blocked no connection could be returned, so the full wait
+    # was guaranteed (PLAN.md §25). FastAPI runs a sync def in the threadpool,
+    # which is where every other route in this application already runs.
     @app.get("/healthz", include_in_schema=False)
     @app.get("/api/healthz", include_in_schema=False)
-    async def healthz(request: Request):
+    def healthz(request: Request):
         try:
-            with request.app.state.pool.connection() as conn:
+            with request.app.state.pool.connection(timeout=HEALTH_TIMEOUT_SECONDS) as conn:
                 conn.execute("SELECT 1").fetchone()
         except Exception as exc:  # noqa: BLE001 — the whole point is to report it
             logging.getLogger("estimator.health").warning("healthz: database not reachable: %s", exc)
@@ -124,7 +167,7 @@ def create_app() -> FastAPI:
     # reachable is a real question with a real answer, and /api/healthz gives
     # it; conflating the two cost the whole site for one stopped instance.
     @app.get("/api/startup", include_in_schema=False)
-    async def startup():
+    def startup():
         return {"status": "ok", "version": config.version(), "env": config.env()}
 
     # Sign-in is not under /api: it is a browser round trip, not an interface
@@ -173,6 +216,26 @@ def create_app() -> FastAPI:
             fields.append({"field": ".".join(loc) or "body", "message": err.get("msg", "invalid")})
         rule = "; ".join(f"{f['field']}: {f['message']}" for f in fields) or "The request was not valid."
         return JSONResponse(status_code=422, content={"detail": {"code": "VALIDATION", "rule": rule, "fields": fields}})
+
+    # A SETTING THIS APPLICATION DOES NOT RECOGNISE IS A 503, NOT A MYSTERY.
+    #
+    # config.auth_mode() refuses an unrecognised ESTIMATOR_AUTH_MODE, which is
+    # right — the alternative was falling through to the development identity
+    # stub. But it is raised from identity._asserted_email, on EVERY
+    # authenticated request, and with no handler it reached the client as
+    # Starlette's plain-text "Internal Server Error": not the
+    # {"detail": {"code", "rule"}} shape every screen parses, so the interface
+    # showed nothing at all. Worse, the two console screens built to diagnose
+    # exactly this are behind require_roles, so they 500 too and
+    # _auth_mode_report's careful handling never runs (PLAN.md §25.5).
+    #
+    # 503, because the service is not broken — it is misconfigured, and the
+    # answer is to fix the setting and redeploy, not to retry.
+    @app.exception_handler(config.ConfigurationError)
+    async def configuration_error_handler(request: Request, exc: config.ConfigurationError):
+        logging.getLogger("estimator.config").error("refusing to serve: %s", exc)
+        return JSONResponse(status_code=503, content={"detail": {
+            "code": "MISCONFIGURED", "rule": str(exc)}})
 
     @app.exception_handler(psycopg.Error)
     async def db_error_handler(request: Request, exc: psycopg.Error):

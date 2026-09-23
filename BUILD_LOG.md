@@ -3454,6 +3454,154 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## The two migrations are approved (2026-09-23)
+
+The product owner approved migrations 0013 and 0014 on one condition — "If it
+doesnt change the schema then it is approved." PLAN.md §25.2 is now marked
+approved, §25.7 gives 0014 the proposal it never had, and §25.8 records how the
+condition was tested rather than asserted.
+
+A database was built from 0001 to 0012, `pg_dump -s` taken, both migrations
+applied, and the dump taken again. Sixty-three lines of difference, containing
+pg_dump's own random run label, `CREATE EXTENSION IF NOT EXISTS pgcrypto`, the
+`UPDATE` inside `govern.publish_candidate`, and the `owner_hash` expression in
+`insight.v_training_line`. Filtering for `CREATE TABLE`, `ALTER TABLE`,
+`ADD COLUMN`, `CREATE INDEX`, `ADD CONSTRAINT`, `GRANT` and their siblings
+returns nothing. `gsim.scope_item` is byte-identical across the two dumps at its
+24 columns.
+
+The conversation also corrected something worth keeping. Adding or deleting a
+Scope Item is not a schema change: it is an INSERT or UPDATE on
+`gsim.scope_item` through `govern.publish_candidate()` or the importer, and 387
+to 388 needs no migration at all. A migration changes the shape of the database,
+not its contents.
+
+---
+
+## Fifty findings, answered (2026-09-23, v1.21.2)
+
+Seven agents read the whole tree independently, each hunting one class of
+defect: code that reads correctly, passes its tests, and breaks under
+concurrency, load or deployment. Fifty findings came back.
+`REVIEW_FINDINGS.md` is the ranked list with the evidence; PLAN.md §25 records
+the decisions and the two DDL proposals. All fifty are fixed here.
+
+**The worst of them was three commits old and mine.** v1.21.1 moved the commit
+into the HTTP middleware so a write was durable before the client heard about
+it. FastAPI builds the response for a RAISED exception outside the dependency's
+exit stack, so on every 404, 409 and 422 the pool had already rolled that
+connection back and taken it before the middleware committed it — and under load
+another request held it by then, which made THAT request's half-written
+transaction durable. Two agents found it separately; one measured it at 39 of
+240 transactions wrongly committed at the production pool size, against 0 of 240
+with the middleware commit disabled. The fix is one line: withdraw the handle
+when the dependency exits.
+
+**Three findings had a test arguing for them.**
+`test_both_buttons_run_the_same_job_in_the_cloud` asserted that the offering
+drift report and the catalogue synchronisation dispatch the same Cloud Run job —
+which they did, and that was the defect: in the cloud the button documented as
+"a report rather than a change" applied a whole catalogue release. The contract
+suite overrides `get_db`, so the real dependency ran in none of its 587 tests,
+which is how the middleware bug went in and out unnoticed. And
+`test_auth_fails_closed_without_explicit_local_env` tested the one case that was
+already safe. A test that describes the behaviour rather than the requirement
+defends a defect as loyally as it defends a feature.
+
+**What was latent and is now closed.** The development identity stub was reached
+by a bare `else`, so any ESTIMATOR_AUTH_MODE that was not exactly "oauth" or
+"iap" — one trailing space was enough — trusted an unverified header in any
+environment, while three docstrings claimed otherwise and the console put a
+green tick on it. A release built an image and applied Terraform and touched the
+database not at all, so a release carrying a migration put new code live against
+the old schema; the gate now runs first, and applies roles.sql with it. The
+training export's owner column was an unsalted SHA-256 of a @zennify.com address
+over a domain that IS the staff table, reversible with one join, while
+`pseudonymised` was recorded as true.
+
+**Deployment-shaped defects no test could see.** uvicorn was never PID 1, so it
+never received SIGTERM and no shutdown was ever graceful. Two upload routes did
+a database round trip per worksheet row on the event loop. `healthz` froze the
+whole process for thirty seconds whenever the database was slow, taking down the
+two endpoints written to survive exactly that. Three checks in `verify_iam.sh`
+could not fail, one of them because a variable assignment sat after the `-c`
+script and the KeyError went to /dev/null. Alert policies in every environment
+fired into nowhere. `cloudbuild.yaml` had no timeout while blocking on a 1800s
+job.
+
+**Migrations 0013 and 0014.** Publishing a Scope Item linked the originating
+line without filtering on the revision's status, so it edited SUPERSEDED
+revisions — forbidden outright — and, because si_id is in the calculation input
+snapshot, made their export refuse CALCULATION_STALE for good. Taking si_id out
+of the hash was the tempting fix and would have bricked every frozen revision in
+the database at once; PLAN.md §25.2 records why it was rejected. 0014 keys the
+dataset pseudonym with a per-deployment pepper. Writing 0013 I rebuilt the
+function from `handoff/database/schema.sql` and silently reverted migrations
+0004 and 0008 with it; the suite caught it. For a function, the live definition
+is the last migration that defines it, not the schema of record.
+
+**Gates.** `make db-gate` passes on a fresh database. 652 backend tests pass, up
+from 587 — every fix carries one, and for each of the security- and
+correctness-critical fixes the fix was reverted and the test watched to fail
+before it was kept. All 41 Playwright acceptance tests pass.
+
+## The write was answered before it was durable (2026-09-23, v1.21.1)
+
+Five CI runs, four different acceptance tests, every one of them passing
+locally. I spent three of those runs treating it as four flaky tests, and twice
+wrote a confident explanation that the next run disproved. The tests were right
+and the application was wrong.
+
+**The artefact ended the argument.** The previous release started keeping
+Playwright's failure context; the captured page showed the interface saying
+`second.admin@zennify.com registered.` above a list of users that did not
+contain them — thirty seconds later, and permanently, because nothing refetches.
+
+**The mechanism.** `get_db` yields a pooled connection and the pool's context
+manager commits on exit. FastAPI runs a `yield` dependency's exit code *after*
+the response is sent. So the caller was told a write succeeded while it was
+still uncommitted, and a follow-up read arriving on the same keep-alive socket —
+served on a different pooled connection — saw the state from before it.
+
+**Measuring it needed two details, and I got both wrong first.** The first probe
+used `urllib`, which opens a fresh TCP connection per call: the handshake alone
+is wider than the window, and it reported 0% across 80 writes on a machine whose
+real rate was 15%. I nearly abandoned the hypothesis on that evidence. The
+second was load — Python threads share the GIL, so my "CPU pressure" was one
+core of nothing. With a keep-alive socket and six busy *processes* pinned beside
+the server and PostgreSQL on two cores:
+
+| | reads that missed their own write |
+|---|---|
+| before | 9 of 60 (15%), landing 5.9–21.2 ms late |
+| after | 0 of 60 (0%) |
+
+The suite under the same constraint: eight runs, two failures before, none
+after. `qa/concurrency/read_after_write.py` keeps the measurement, with both
+traps written into it.
+
+**The fix** is where the commit happens, not whether: `get_db` publishes the
+connection on `request.state` and the HTTP middleware commits it while the
+response is still in hand. Unconditional, so a refusal still commits its ledger
+row as before; the contract suite publishes nothing and keeps its rollback.
+
+**What I would do differently.** Three rounds of this were spent adjusting
+assertions and timeouts on the theory that CI was slow. The thing that actually
+moved the investigation was keeping the failing page — and I only added that
+after the fourth failure. A test that cannot say what it saw is a test that
+invites exactly the guessing I did.
+
+| Check | Result |
+|---|---|
+| `qa/concurrency/read_after_write.py`, contended two cores | 15% → 0% |
+| Acceptance suite, 8 runs under that constraint | 2 failures → 0 |
+| `make db-gate` on a fresh database | PASSED |
+| Backend suite | 587 passed |
+| `make openapi-check` | 106 paths, matches |
+| Frontend typecheck and build | clean |
+| `schema.sql`, migrations, seed logic, source workbooks | untouched |
+
+---
 ## A failure can be answered (2026-09-22, v1.21.0)
 
 The product owner approved PLAN.md §23. An Administrator now answers a failed

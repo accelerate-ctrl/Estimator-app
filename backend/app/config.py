@@ -48,6 +48,7 @@ estimator_app, the restricted application role from db/bootstrap/roles.sql —
 TRD-SEC-004). Set empty only when the connection user itself is the
 restricted role.
 """
+import json
 import os
 import re
 
@@ -56,8 +57,36 @@ def env() -> str:
     return os.environ.get("ESTIMATOR_ENV", "production")
 
 
+AUTH_MODES = ("oauth", "iap", "stub")
+
+
+class ConfigurationError(RuntimeError):
+    """A setting is present but not a value this application recognises."""
+
+
 def auth_mode() -> str:
-    return os.environ.get("ESTIMATOR_AUTH_MODE", "stub" if env() == "local" else "oauth")
+    """How identity arrives. Trimmed, lower-cased, and refused if unrecognised.
+
+    THIS GETTER FAILS CLOSED AND THE OTHERS DO NOT, because it is the only one
+    whose fall-through decides whether anyone is authenticated at all. Until
+    v1.21.2 an unrecognised value — "oauth " with a trailing space, "IAP",
+    an empty string from a set-but-blank variable — fell past both the oauth
+    and iap branches in identity._asserted_email and landed on the development
+    stub, which believes the X-Dev-User header. Reproduced in a process
+    reporting env: production (PLAN.md §25). Trimming alone would not have been
+    enough: "google" would still have fallen through silently, so an
+    unrecognised mode is refused rather than guessed at.
+    """
+    raw = os.environ.get("ESTIMATOR_AUTH_MODE")
+    if raw is None or not raw.strip():
+        return "stub" if env() == "local" else "oauth"
+    mode = raw.strip().lower()
+    if mode not in AUTH_MODES:
+        raise ConfigurationError(
+            f"ESTIMATOR_AUTH_MODE={raw!r} is not one of {', '.join(AUTH_MODES)}. "
+            "Refusing to guess: an unrecognised mode used to mean the unverified "
+            "development stub.")
+    return mode
 
 
 def iap_audience() -> str | None:
@@ -105,9 +134,22 @@ def db_role() -> str | None:
 
 
 def conninfo() -> str:
-    url = os.environ.get("DATABASE_URL")
+    """How to reach the database.
+
+    The localhost fallback below is for a local checkout and the Makefile, which
+    pass PGHOST and friends rather than a URL. It must NOT be reachable from a
+    deployed environment: a container with DATABASE_URL missing or blank used to
+    fall quietly to localhost, where the pool retried forever in the background
+    while /api/startup went on answering `ok`, so the service looked healthy and
+    every request failed. An environment that is not local says so instead."""
+    url = (os.environ.get("DATABASE_URL") or "").strip()
     if url:
         return url
+    if env() != "local" and not os.environ.get("PGHOST"):
+        raise ConfigurationError(
+            "DATABASE_URL is not set and this is not a local environment "
+            f"(ESTIMATOR_ENV={env()}). Refusing to fall back to localhost, which would "
+            "look healthy and serve nothing.")
     return (
         f"host={os.environ.get('PGHOST', 'localhost')} "
         f"port={os.environ.get('PGPORT', '5432')} "
@@ -115,6 +157,49 @@ def conninfo() -> str:
         f"user={os.environ.get('PGUSER', 'postgres')} "
         f"password={os.environ.get('PGPASSWORD', 'pg')}"
     )
+
+
+def dataset_pepper() -> str | None:
+    """The key the training export's owner pseudonym is HMAC'd with.
+
+    Held in Secret Manager and STABLE for the life of a deployment: change it
+    and two snapshots can no longer be joined on owner. Without it
+    insight.v_training_line yields a NULL owner_hash by design — see migration
+    0014 — and the job refuses rather than exporting a column of nulls.
+
+    LOCALLY THERE IS A FIXED FALLBACK, and it is not a secret. A local checkout
+    and CI have no Secret Manager, and a per-process random value would make two
+    local snapshots unjoinable for no benefit. It applies ONLY when
+    ESTIMATOR_ENV is "local"; every other environment must be given a real one,
+    and a deployment with none refuses to form a dataset at all."""
+    configured = (os.environ.get("ESTIMATOR_DATASET_PEPPER") or "").strip()
+    if configured:
+        return configured
+    if env() == "local":
+        return "local-development-pepper-not-a-secret"
+    return None
+
+
+def job_schedules() -> dict[str, str]:
+    """What each background job is actually scheduled to do, per environment.
+
+    ESTIMATOR_JOB_SCHEDULES is a JSON object of job name to cron expression, set
+    by Terraform from the same `job_schedules` variable that creates the Cloud
+    Scheduler entries — so an EMPTY string means exactly what it means there:
+    this job has no schedule and runs on demand. Without it the console had only
+    a hard-coded description of when each job "should" run, so a job whose
+    schedule had been removed went on being reported overdue for ever, and an
+    overdue run cannot be answered (PLAN.md §25). Unset or unparseable leaves
+    the console's built-in descriptions in charge, which is the old behaviour.
+    """
+    raw = (os.environ.get("ESTIMATOR_JOB_SCHEDULES") or "").strip()
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return {}
+    return {str(k): str(v) for k, v in parsed.items()} if isinstance(parsed, dict) else {}
 
 
 def sync_job() -> str | None:

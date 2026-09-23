@@ -339,8 +339,14 @@ CATALOGUE: tuple[Tool, ...] = (
          "currently justify — with a first page of each. This is the honest picture of the catalogue's "
          "state, and it is large: when you know which view you want, call data_quality_view instead.",
          "GET", "/api/data-quality",
-         {"limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 20,
-                    "description": "Rows per view. Each view also reports its full count."}}),
+         # rows_per_view, not limit: `limit` is the single-view page size, and the
+         # all-views answer needs its own knob or "not supplied" cannot be told
+         # from the default (PLAN.md §25.5). This tool declaring `limit` while
+         # the route ignored it is what the contract test structurally cannot
+         # catch — it proves a tool never declares a field the route REJECTS,
+         # not one the route accepts and discards.
+         {"rows_per_view": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 20,
+                            "description": "Rows per view. Each view also reports its full count."}}),
     Tool("audit_log",
          "The audit ledger. Every decision, override and administrative act, with who did it and when. "
          "Filter by actor, action, entity or entity_id.",

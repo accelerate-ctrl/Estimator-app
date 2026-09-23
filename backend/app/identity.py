@@ -114,13 +114,33 @@ def _email_from_session_cookie(request: Request) -> str:
 
 
 def _asserted_email(request: Request) -> str:
+    """Who this request says it is, according to the configured mode.
+
+    THE STUB IS GATED HERE, not only in Terraform. Three docstrings — this
+    module's, and two in config.py — have always said the development stub is
+    reachable only when ESTIMATOR_ENV is "local". Until v1.21.2 nothing
+    implemented it: the branch below was a bare `else`, so any ESTIMATOR_AUTH_MODE
+    that was not exactly "oauth" or "iap" trusted the X-Dev-User header, in any
+    environment. config.auth_mode() now refuses an unrecognised value, which
+    closes the accidental route in; this closes the deliberate one, so a
+    hand-set ESTIMATOR_AUTH_MODE=stub on a deployed service is refused too.
+    Terraform validating the variable (infra/modules/estimator/variables.tf) is
+    a second lock on the same door, not the only one."""
     mode = config.auth_mode()
     if mode == "oauth":
         email = _email_from_session_cookie(request)
     elif mode == "iap":
         email = _email_from_verified_assertion(request)
-    else:
+    elif mode == "stub":
+        if config.env() != "local":
+            logging.getLogger("estimator.identity").error(
+                "refusing the development identity stub: ESTIMATOR_AUTH_MODE=stub with "
+                "ESTIMATOR_ENV=%s. The stub trusts an unverified header and is only ever "
+                "available locally.", config.env())
+            raise _NOT_AUTHENTICATED
         email = _email_from_stub_headers(request)
+    else:  # pragma: no cover — config.auth_mode() refuses anything else
+        raise _NOT_AUTHENTICATED
     return email.strip().lower()
 
 

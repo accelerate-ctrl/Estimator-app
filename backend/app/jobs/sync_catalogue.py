@@ -177,10 +177,107 @@ def _carry_bridges(conn, old_rel, new_rel) -> dict:
         {"old": old_rel, "new": new_rel},
     ).fetchall()
     # the carried rows' old-release copies are done: retire them so the review
+    # THREE MORE RELEASE-SCOPED, REVIEWED TABLES. These were neither carried nor
+    # staled nor reported, so a release quietly revoked decisions people had
+    # made and nothing asked anyone to make them again (PLAN.md §25):
+    #
+    #   scope_item_offering_exception — a steward's APPROVED commercial
+    #     INCLUDE/EXCLUDE. mapping.v_scope_item_offering joins it by release_id,
+    #     so the moment a release applied, an excluded offering silently
+    #     reappeared on the item and an included one silently vanished. The row
+    #     stayed at the old release still marked APPROVED, so
+    #     offering_exceptions_pending read 0 and nothing surfaced it.
+    #   group_review — the Group confirmations behind
+    #     v_console_overview.groups_confirmed, which dropped to 0 with no STALE
+    #     trail to explain it.
+    #   candidate_l4_binding — the proposer's own narrowing. Its sibling
+    #     candidate_group_l4_proposal is re-pointed just above "so publication
+    #     inserts actionable rows"; leaving this one behind meant
+    #     govern.publish_candidate wrote scope_item_feature_link at the DEAD
+    #     release, the item fell back to inheriting the whole Group bridge
+    #     (wider than proposed), nothing reached the review queue at the current
+    #     release, and NO_CAPABILITY_LINK was not raised because v_bound > 0.
+    carried_exception = conn.execute(
+        """
+        INSERT INTO mapping.scope_item_offering_exception
+          (si_id, release_id, offering_id, exception_type, set_primary, rationale,
+           mapping_status, proposed_by, proposed_at, reviewed_by, reviewed_at)
+        SELECT e.si_id, %(new)s, e.offering_id, e.exception_type, e.set_primary, e.rationale,
+               e.mapping_status, e.proposed_by, e.proposed_at, e.reviewed_by, e.reviewed_at
+          FROM mapping.scope_item_offering_exception e
+         WHERE e.release_id = %(old)s AND e.mapping_status IN ('PROPOSED','IN_REVIEW','APPROVED')
+           AND EXISTS (SELECT 1 FROM offref.productised_offering n
+                        WHERE n.release_id = %(new)s AND n.offering_id = e.offering_id)
+        -- named, so only the re-run case is absorbed; a bare DO NOTHING would
+        -- swallow any unique or exclusion violation, real ones included
+        ON CONFLICT (si_id, release_id, offering_id) DO NOTHING
+        RETURNING 1
+        """,
+        {"old": old_rel, "new": new_rel},
+    ).fetchall()
+    stale_exception = conn.execute(
+        """
+        UPDATE mapping.scope_item_offering_exception e SET mapping_status = 'STALE'
+         WHERE e.release_id = %(old)s AND e.mapping_status IN ('PROPOSED','IN_REVIEW','APPROVED')
+           AND NOT EXISTS (SELECT 1 FROM offref.productised_offering n
+                            WHERE n.release_id = %(new)s AND n.offering_id = e.offering_id)
+        RETURNING 1
+        """,
+        {"old": old_rel, "new": new_rel},
+    ).fetchall()
+
+    carried_review = conn.execute(
+        """
+        INSERT INTO mapping.group_review
+          (platform_name, group_name, release_id, verdict, note, reviewed_by, reviewed_at)
+        SELECT r.platform_name, r.group_name, %(new)s, r.verdict, r.note, r.reviewed_by, r.reviewed_at
+          FROM mapping.group_review r
+         WHERE r.release_id = %(old)s
+           AND EXISTS (SELECT 1 FROM gsim.scope_item_group g
+                        WHERE g.platform_name = r.platform_name AND g.group_name = r.group_name)
+        ON CONFLICT (platform_name, group_name, release_id) DO NOTHING
+        RETURNING 1
+        """,
+        {"old": old_rel, "new": new_rel},
+    ).fetchall()
+
+    migrated_binding = conn.execute(
+        """
+        UPDATE govern.candidate_l4_binding b SET release_id = %(new)s
+          FROM govern.scope_item_candidate c
+         WHERE c.candidate_id = b.candidate_id AND c.status <> 'PUBLISHED' AND b.release_id = %(old)s
+           AND EXISTS (SELECT 1 FROM capref.l4_feature n WHERE n.release_id = %(new)s AND n.l4_key = b.l4_key)
+        RETURNING 1
+        """,
+        {"old": old_rel, "new": new_rel},
+    ).fetchall()
+    orphaned_binding = conn.execute(
+        """
+        DELETE FROM govern.candidate_l4_binding b
+         USING govern.scope_item_candidate c
+         WHERE c.candidate_id = b.candidate_id AND c.status <> 'PUBLISHED' AND b.release_id = %(old)s
+        RETURNING b.candidate_id, b.l4_key
+        """,
+        {"old": old_rel},
+    ).fetchall()
+    for row in orphaned_binding:
+        conn.execute(
+            "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES ('job:catalogue-sync', 'DROP_ORPHANED_CANDIDATE_BINDING', 'govern.candidate_l4_binding', %s, %s)",
+            (str(row["candidate_id"]), Jsonb({"l4_key": row["l4_key"], "reason": "target absent in the new release"})),
+        )
+
+
     # queue holds one actionable copy per row (STALE rows stay — they need
     # re-review; nothing is deleted)
     retired = 0
-    for table in ("mapping.platform_l3_link", "mapping.group_l4_link", "mapping.scope_item_feature_link"):
+    # scope_item_offering_exception is in this sweep because it is now carried:
+    # without it the copy at the new release joined a row left PROPOSED at the
+    # old one, and v_console_overview.offering_exceptions_pending counts across
+    # ALL releases while offering_review.decide_exception only decides rows at
+    # the current one — so every release added another undecidable row to the
+    # Overview's "awaiting a decision" (PLAN.md §25.6).
+    for table in ("mapping.platform_l3_link", "mapping.group_l4_link", "mapping.scope_item_feature_link",
+                  "mapping.scope_item_offering_exception"):
         retired += len(conn.execute(
             f"UPDATE {table} SET mapping_status = 'RETIRED' WHERE release_id = %(old)s AND mapping_status IN ('PROPOSED','IN_REVIEW','APPROVED') RETURNING 1",  # noqa: S608 — fixed identifiers
             {"old": old_rel},
@@ -218,8 +315,11 @@ def _carry_bridges(conn, old_rel, new_rel) -> dict:
         "platform": {"carried": len(carried), "stale": len(stale_platform)},
         "group": {"carried": len(carried_group), "stale": len(stale_group)},
         "item": {"carried": len(carried_item), "stale": len(stale_item)},
+        "offering_exception": {"carried": len(carried_exception), "stale": len(stale_exception)},
+        "group_review": {"carried": len(carried_review)},
         "retired_old_release_rows": retired,
         "candidate_proposals": {"migrated": len(migrated), "dropped": len(orphaned)},
+        "candidate_bindings": {"migrated": len(migrated_binding), "dropped": len(orphaned_binding)},
     }
 
 
@@ -227,14 +327,31 @@ def run_capability_sync(conn, actor: str, sources_dir, staged: staging.Staged | 
                         release_label: str | None = None) -> dict:
     """The whole run on the caller's transaction. `staged`/`release_label` are
     injectable for tests; production always stages from the files."""
+    # Stage first, then open the run row: a row that exists describes work that
+    # really began.
+    #
+    # THIS DOES NOT FIX WHAT §25 CLAIMED IT FIXED, and the claim is corrected
+    # here rather than left standing. Everything in this function runs on the
+    # caller's single transaction and register.recorded rolls it back on any
+    # exception — so a staging failure left NO capability_sync_run row before
+    # the reorder and leaves none after it. The observable outcome is identical,
+    # and the Reference Synchronisation screen is still empty after a bad
+    # upload, which is why Sync.tsx still says "it may have failed before it
+    # could write anything".
+    #
+    # Actually fixing it means writing the STAGED row on a connection of its
+    # own, the way register.recorded_alongside does for the spreadsheet import,
+    # so it survives the rollback. That is a real change to how a sync reports
+    # itself and is left for a decision rather than smuggled in here
+    # (PLAN.md §25.6).
+    if staged is None:
+        staged = staging.stage(sources_dir)
     run = conn.execute(
         "INSERT INTO capref.capability_sync_run (started_by, status) VALUES (%s, 'STAGED') RETURNING sync_run_id",
         (actor,),
     ).fetchone()
     run_id = run["sync_run_id"]
 
-    if staged is None:
-        staged = staging.stage(sources_dir)
     if release_label:
         staged.release_label = release_label
     issues = staging.validate(staged)
@@ -321,6 +438,8 @@ def run_offering_sync(conn, actor: str, sources_dir) -> dict:
 
 
 def main() -> int:
+    from ._signals import stop_on_sigterm
+    stop_on_sigterm()
     import psycopg
     from psycopg.rows import dict_row
 

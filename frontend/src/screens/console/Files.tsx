@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../../api";
 import { Breadcrumbs } from "../../App";
-import { useLoad } from "../../components/common";
+import { startDownload, useLoad } from "../../components/common";
 import { DataTable, Feedback, PAGE, PageHeader, StatusPill, useAction, when } from "../../console/components";
 
 /** Exports and worksheet uploads: what was produced, for whom, and a fresh
@@ -33,8 +33,8 @@ export default function Files() {
                      { key: "link", label: "", render: (x: any) => x.status === "DONE" && (
                        <button className="secondary compact" onClick={() => run(async () => {
                          const link = await api.post(`/api/admin/files/exports/${x.export_id}/link`);
-                         window.open(link.download_url, "_blank");
-                       }, "A fresh link opened in a new tab; it expires in ten minutes and is recorded in Audit.")}>Download</button>) },
+                         startDownload(link.download_url);
+                       }, "A fresh link; the download starts now, it expires in ten minutes and is recorded in Audit.")}>Download</button>) },
                    ]} />
       ) : (
         <DataTable testid="files-table" rows={data?.imports} total={data?.total} offset={offset} onOffset={setOffset} error={loadError}

@@ -23,6 +23,11 @@ variable "iap_audience" {
   type    = string
   default = null # set from `terraform output iap_audience` after the first apply
 }
+variable "alert_notification_channels" {
+  description = "Monitoring notification channel ids the alert policies notify. Empty means they fire into nowhere."
+  type        = list(string)
+  default     = []
+}
 variable "auth_mode" {
   description = "oauth (this application signs people in) or iap (the proxy does). See the module variable."
   type        = string
@@ -73,6 +78,11 @@ module "estimator" {
   domain                = var.domain
   iap_audience          = var.iap_audience
   auth_mode             = var.auth_mode
+
+  # Who the alert policies tell. An empty list means they fire into nowhere,
+  # which is what every environment did until this was wired through at all.
+  alert_notification_channels = var.alert_notification_channels
+
   owner_email           = var.owner_email
   database_users        = var.database_users
   ingress_mode          = var.ingress_mode

@@ -2,14 +2,44 @@
 # against the environment's database, then deploy (TRD-OPS-006). The image is
 # built once and promoted by tag between environments; only the deploy step
 # differs per project.
+# THE BUILD'S OWN TIMEOUT, SET EXPLICITLY. Unset, Cloud Build stops a build
+# after TEN MINUTES — and this one builds an image and then BLOCKS on the
+# db-gate job, whose own timeout is 1800s. The build could therefore be killed
+# mid-gate, leaving the migrations half-applied from the pipeline's point of
+# view and nothing deployed, with the failure reported as a build timeout
+# rather than as anything to do with the database (PLAN.md §25).
+timeout: 3600s
+
 substitutions:
   _REGION: us-central1
   _REPO: estimator
-  _IAP_AUDIENCE: "" # terraform output iap_audience for the target environment
+  # Empty is the default only so Cloud Build accepts the file; the `preflight`
+  # step below refuses to build with it. An empty audience deploys a service
+  # that fails closed with IAP_NOT_CONFIGURED, which reads as an application
+  # fault and is not one. Supply it per environment:
+  #   terraform output -raw iap_audience
+  _IAP_AUDIENCE: ""
 # no database credential enters the build: the db-gate job holds its own
 # connection (Secret Manager) and runs inside the VPC
 
 steps:
+  # Refuse early rather than deploying something nobody can sign in to. This is
+  # the first step deliberately: it costs a second and saves a full build,
+  # migration and deploy that ends in a service answering IAP_NOT_CONFIGURED.
+  - id: preflight
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -e
+        if [ -z "${_IAP_AUDIENCE}" ]; then
+          echo "_IAP_AUDIENCE is empty. Supply it with:" >&2
+          echo "  --substitutions=_IAP_AUDIENCE=\$(terraform -chdir=infra/<env> output -raw iap_audience)" >&2
+          exit 1
+        fi
+        echo "audience supplied"
+
   - id: build
     name: gcr.io/cloud-builders/docker
     args:

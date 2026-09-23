@@ -4,17 +4,45 @@ import { ApiError, api } from "../api";
 import { canUseLibrary, type Me } from "../App";
 import AddToLibrary from "../components/AddToLibrary";
 import CatalogueBrowser from "../components/CatalogueBrowser";
-import { Badge, ErrorNotice, Notice, TIERS, TIER_LABELS, useLoad } from "../components/common";
+import { Badge, ErrorNotice, Notice, TIERS, TIER_LABELS, startDownload, useLoad } from "../components/common";
 
 /** The estimate workspace in the prototype's build shape: the build bar, the
  * catalogue with its facet rail, the Estimate lines panel with its two ways of
  * adding scope of your own — a custom line for this estimate, or a proposal to
  * the shared library — and the scope summary along the bottom. */
+/** The id a staged line will carry when it reaches the server.
+ *
+ * Generated on the client, before the line is ever sent, so the create call can
+ * pass it as an idempotency key: the backend's two line-create endpoints and
+ * POST /estimates all accept a client-supplied id and return the existing row
+ * instead of making a second one (estimates.py). saveAll never used them, which
+ * is what turned one mid-sequence refusal into duplicated lines on the next
+ * Save. crypto.randomUUID is available in every browser this application
+ * supports; the fallback keeps the dev server usable over plain http, where
+ * older browsers withhold it. */
+function newLineId(): string {
+  const c: any = globalThis.crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    return (ch === "x" ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
 export default function Workspace({ me }: { me: Me }) {
   const { estimateId } = useParams();
   const [search, setSearch] = useSearchParams();
   const nav = useNavigate();
-  const [error, setError] = useState<any>(null);
+  const [errorState, setErrorState] = useState<any>(null);
+  /** The same error, readable synchronously.
+   *
+   * State is not: an async caller that sets an error and then wants to hand it
+   * to something else would read the value from its own closure, which is the
+   * one from before. The settings modal needs exactly that — saveAll refuses,
+   * and the modal has to render the reason rather than close itself. */
+  const errorRef = useRef<any>(null);
+  const error = errorState;
+  const setError = (e: any) => { errorRef.current = e; setErrorState(e); };
   const [notice, setNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
@@ -22,7 +50,7 @@ export default function Workspace({ me }: { me: Me }) {
   const [warnings, setWarnings] = useState<any[] | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const headerRef = useRef<{
-    flush: () => Promise<void>;
+    flush: () => Promise<boolean>;
     reset: () => void;
     read: () => { name: string; client: string };
     focusName: () => void;
@@ -47,6 +75,14 @@ export default function Workspace({ me }: { me: Me }) {
   // client it was given them under
   const [made, setMade] = useState<{ estimateId: string; revisionId: string; name: string; client: string } | null>(null);
   const madeId = made?.estimateId ?? null;
+  /** The in-flight creation, if there is one. See materialise. */
+  const creating = useRef<Promise<{ estimateId: string; revisionId: string } | null> | null>(null);
+  /** The id this workspace's estimate will have. Fixed for the life of the
+   * screen so every attempt to create it is the same request. */
+  // `null!` then filled on first use: useRef(newLineId()) would mint a fresh
+  // UUID on every render and throw all but the first away.
+  const newEstimateId = useRef<string | null>(null);
+  if (newEstimateId.current === null) newEstimateId.current = newLineId();
 
   /* One loader for the estimate and its working revision, so a caller can wait
    * for the pair: Save waits for the server's copy before it clears the draft,
@@ -57,7 +93,7 @@ export default function Workspace({ me }: { me: Me }) {
    * at that moment (materialise replaces /estimates/new with the real id), and
    * a screen that went to "Loading…" there unmounted the settings modal and
    * swallowed the click that had just been made on it (PLAN.md §19.1, D1). */
-  const [loaded, reloadAll] = useLoad<any>(async () => {
+  const [loaded, reloadAll, loadError] = useLoad<any>(async () => {
     if (isNew && !madeId) return null;
     const est = await api.get(`/api/estimates/${madeId ?? estimateId}`);
     const latest = est.revisions?.filter((r: any) => r.status !== "SUPERSEDED").at(-1) ?? est.revisions?.at(-1);
@@ -91,6 +127,32 @@ export default function Workspace({ me }: { me: Me }) {
   const [headerEdits, setHeaderEdits] = useState(0);
   const pending = Object.keys(edits).length + adds.length + removes.length + headerEdits;
 
+  // NOTHING HERE HAS REACHED THE DATABASE YET. The working set is deliberately
+  // client-side — "Nothing you type here reaches the database until you press
+  // Save" — which means leaving the page destroys it, and there was no warning
+  // of any kind: thirty staged lines went with one click, with nothing on the
+  // server to come back to (PLAN.md §25).
+  //
+  // WHAT THIS COVERS, EXACTLY: closing the tab, reloading, and typing a new
+  // address. It does NOT cover navigation inside the application — the top
+  // bar's links and the browser's Back button are react-router transitions and
+  // never reach beforeunload. The workspace's own "← My estimates" asks in
+  // leave(); the top bar does not, and cannot without a router blocker, which
+  // needs a data router this application does not use. That gap is real and is
+  // recorded rather than papered over.
+  //
+  // Deliberately not registered when nothing is staged, so an ordinary exit
+  // stays silent.
+  useEffect(() => {
+    if (!pending) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";        // the string is ignored by modern browsers; the cancel is what counts
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [pending]);
+
   const stage = (id: string, patch: any) =>
     id.startsWith("draft:")
       ? setAdds((prev) => prev.map((d) => (d.line_id === id ? { ...d, ...patch } : d)))
@@ -99,6 +161,11 @@ export default function Workspace({ me }: { me: Me }) {
   const stageAdd = (item: any, qty: number) =>
     setAdds((prev) => [...prev, {
       line_id: `draft:${item.si_id}:${Date.now()}:${prev.length}`,
+      // The id this line will have on the server. Sent as the create call's
+      // idempotency key so a retried Save cannot create the line twice — see
+      // saveAll. The `draft:` line_id above stays the client-side key, because
+      // the panel and the editors already index by it.
+      new_line_id: newLineId(),
       draft: true, line_kind: "GSIM", si_id: item.si_id,
       snap_platform: item.platform_name, snap_group: item.group_name,
       snap_template_name: item.template_name, snap_description: item.description,
@@ -114,6 +181,7 @@ export default function Workspace({ me }: { me: Me }) {
   const stageAddCustom = (form: any) =>
     setAdds((prev) => [...prev, {
       line_id: `draft:custom:${Date.now()}:${prev.length}`,
+      new_line_id: newLineId(),
       draft: true, custom: form, line_kind: "CUSTOM", si_id: null,
       snap_platform: form.platform, snap_group: form.group, snap_template_name: form.template_name,
       snap_description: form.description || null, snap_assumptions: form.assumptions || null,
@@ -148,6 +216,12 @@ export default function Workspace({ me }: { me: Me }) {
    * is actually written, not at the point where someone wanted to start. */
   const materialise = async (): Promise<{ estimateId: string; revisionId: string } | null> => {
     if (!isNew || madeId) return { estimateId: (madeId ?? estimateId)!, revisionId: revision.revision_id };
+    // THE GUARD IS A REF, NOT THE `madeId` STATE. madeId is only set after the
+    // POST resolves, so two clicks inside that window both saw null and both
+    // created an estimate — two estimates, the lines split between them, and
+    // nav() landing on whichever finished last. A ref is written synchronously,
+    // so the second caller joins the first call instead of starting another.
+    if (creating.current) return creating.current;
     const header = headerRef.current?.read?.() ?? { name: "", client: "" };
     if (!header.name.trim()) {
       setError(new ApiError(422, {
@@ -157,7 +231,9 @@ export default function Workspace({ me }: { me: Me }) {
       headerRef.current?.focusName?.();
       return null;
     }
+    const attempt = (async () => {
     const created = await api.post("/api/estimates", {
+      estimate_id: newEstimateId.current,   // idempotency key: a retry returns the same estimate
       estimate_name: header.name.trim(),
       client_name: header.client.trim() || null,
     });
@@ -167,6 +243,16 @@ export default function Workspace({ me }: { me: Me }) {
     // Back does not lead to a workspace whose contents have moved
     nav(`/estimates/${created.estimate_id}`, { replace: true });
     return { estimateId: created.estimate_id, revisionId: created.revisions[0].revision_id };
+    })();
+    creating.current = attempt;
+    try {
+      return await attempt;
+    } catch (e) {
+      // a failed creation must not wedge the workspace: the next Save may try
+      // again, and the same estimate_id makes that attempt idempotent
+      creating.current = null;
+      throw e;
+    }
   };
 
   /** Commit the working set. Returns the ids every later call needs — the
@@ -178,6 +264,27 @@ export default function Workspace({ me }: { me: Me }) {
     if (!pending && !(isNew && !madeId)) return { estimateId: (madeId ?? estimateId)!, revisionId: revision.revision_id };
     setSaving(true);
     setError(null);
+    // WHAT THIS SAVE IS RESPONSIBLE FOR, FIXED NOW.
+    //
+    // Two things used to go wrong here and both came from the same omission:
+    // this is a multi-request commit with no transaction behind it, and it kept
+    // no account of what it had already done.
+    //
+    // On failure it did `setError(e); return null` and left the working set
+    // exactly as it was, so the next Save replayed it from the top — four lines
+    // written, a fifth refused, and the retry wrote the first four AGAIN. On
+    // success it called discard(), which wiped everything staged INCLUDING
+    // whatever the person had typed while the save was in flight (only the Save
+    // button is disabled during a save; the tier pills and quantity boxes are
+    // not), and then told them "All changes saved".
+    //
+    // So: hand each create the id its line will have, so a retry is idempotent,
+    // and keep an account of every item that actually landed — clearing only
+    // those, whichever way the save ends.
+    const doneAdds = new Set<string>();
+    const doneEdits = new Set<string>();
+    const doneRemoves = new Set<string>();
+    let headerSaved = false;
     try {
       const made = await materialise();
       if (!made) return null;
@@ -190,11 +297,13 @@ export default function Workspace({ me }: { me: Me }) {
               description: d.custom.description || null,
               assumptions: d.custom.assumptions || null,
               estimating_factor: d.custom.estimating_factor || null,
+              line_id: d.new_line_id,
             })
           : await api.post(`/api/revisions/${revisionId}/lines`, {
               si_id: d.si_id, quantity: Number(d.quantity),
               selected_complexity: d.selected_complexity,
               deal_assumptions: d.deal_assumptions ?? null,
+              line_id: d.new_line_id,
             });
         // a draft can be opened and worked on before it is ever saved: the
         // adjustment made there is part of the line, not something to be typed
@@ -208,24 +317,84 @@ export default function Workspace({ me }: { me: Me }) {
         if (d.custom && (d.deal_assumptions ?? null) !== (d.custom.assumptions || null)) {
           after.deal_assumptions = d.deal_assumptions ?? null;
         }
-        if (Object.keys(after).length) await api.patch(`/api/lines/${created.line_id}`, after);
+        // THE CREATE IS DONE THE MOMENT IT RETURNS, whatever happens next.
+        // Marking the add complete only after the follow-up PATCH looked
+        // tidier and was wrong: a create that lands and a PATCH that is
+        // refused left the draft staged AND the written row on the server, so
+        // reloadAll() brought the server copy in beside the draft — the same
+        // item twice, the scope total doubled, and the next Save creating it a
+        // second time. The idempotency key makes a re-create harmless, but the
+        // doubled line on screen is not, and on a PATCH that fails every time
+        // (an adjustment whose reason the database refuses) it never resolved.
+        doneAdds.add(d.line_id);
+        if (Object.keys(after).length) {
+          // the adjustment now belongs to a REAL line, so it is staged as an
+          // edit: a retry patches the line that exists rather than making
+          // another one.
+          setEdits((prev) => ({ ...prev, [created.line_id]: { ...(prev[created.line_id] ?? {}), ...after } }));
+          await api.patch(`/api/lines/${created.line_id}`, after);
+          doneEdits.add(created.line_id);
+        }
       }
       for (const [id, patch] of Object.entries(edits)) {
         await api.patch(`/api/lines/${id}`, patch);
+        doneEdits.add(id);
       }
-      for (const id of removes) await api.del(`/api/lines/${id}`);
-      await headerRef.current?.flush();
+      for (const id of removes) {
+        try {
+          await api.del(`/api/lines/${id}`);
+        } catch (e: any) {
+          // A line that is already gone is the outcome this asked for. Without
+          // this the whole workspace jammed: one DELETE that succeeded and one
+          // that failed left both ids staged, so every later Save re-sent the
+          // first and got 404 LINE_NOT_FOUND, for good — the only way out was
+          // Discard or a reload, and both threw the working set away.
+          if (e?.status !== 404) throw e;
+        }
+        doneRemoves.add(id);
+      }
+      // `false` means it declined to write (nothing staged, or a blank name);
+      // only a real write clears the header's pending count.
+      headerSaved = (await headerRef.current?.flush()) === true;
       // the server's copy first, then the draft goes: the panel never shows
       // fewer lines than it did a moment ago
       await reloadAll();
-      discard();
+      settle();
       setSavedAt(new Date());
       return { estimateId: made.estimateId, revisionId };
     } catch (e) {
       setError(e);
+      // RECONCILE, ALWAYS. What succeeded before the failure is on the server
+      // now, and leaving it staged is what made the next Save write it twice.
+      // Same order as the success path, and for the same reason: the server's
+      // copy arrives first, then the draft goes, so the panel never shows
+      // fewer lines than it did a moment ago. Clearing first made the saved
+      // lines flash out of the list until the reload landed.
+      await reloadAll();
+      settle();
       return null;
     } finally {
       setSaving(false);
+    }
+
+    /** Drop the items this save completed, and nothing else.
+     *
+     * Not discard(): that cleared the whole working set, including anything
+     * staged while the save was in flight, and then reported "Saved N changes."
+     * over the top of the change it had just thrown away. */
+    function settle() {
+      setAdds((prev) => prev.filter((d) => !doneAdds.has(d.line_id)));
+      setEdits((prev) => {
+        const next = { ...prev };
+        for (const id of doneEdits) delete next[id];
+        return next;
+      });
+      setRemoves((prev) => prev.filter((id) => !doneRemoves.has(id)));
+      // The header is its own thing: flush() either wrote it or threw, and it
+      // runs AFTER the lines — so "every line landed" is not the same as "the
+      // rename landed", and clearing the count on the line result alone would
+      // lose a rename that failed at the last step.
+      if (headerSaved) setHeaderEdits(0);
     }
   };
 
@@ -254,6 +423,18 @@ export default function Workspace({ me }: { me: Me }) {
       return null;
     }
   };
+  // A FAILED LOAD IS NOT A SLOW ONE. useLoad leaves `data` null when the fetch
+  // fails and never retries, so dropping its error meant a bookmarked link to a
+  // deleted estimate, someone else's estimate (403), or one network blip sat on
+  // "Loading…" for ever, with nothing said and no way forward (PLAN.md §25).
+  if (loadError && !loaded) {
+    return (
+      <div className="content">
+        <ErrorNotice error={loadError} />
+        <button className="secondary" onClick={() => { void reloadAll(); }}>Try again</button>
+      </div>
+    );
+  }
   if (!estimate || !revision) return <div className="content">Loading…</div>;
   /** Walking out of an estimate nothing was ever put into takes it back.
    *
@@ -282,6 +463,13 @@ export default function Workspace({ me }: { me: Me }) {
   const untouched = !isNew && !madeId
     && revision.lines.length === 0 && !revision.latest_run && estimate.status === "DRAFT";
   const leave = async () => {
+    // The working set exists only here, so walking out destroys it. This is the
+    // one exit this screen owns; see the beforeunload effect for what the rest
+    // of the interface does and does not cover.
+    if (pending > 0 && !window.confirm(
+        `${pending} unsaved change${pending === 1 ? "" : "s"} will be lost. Leave anyway?`)) {
+      return;
+    }
     if (untouched) {
       try {
         await api.del(`/api/estimates/${estimateId}`);
@@ -390,8 +578,8 @@ export default function Workspace({ me }: { me: Me }) {
           data-testid="export-lines"
           onClick={() => act(async () => {
             const job = await api.post(`/api/revisions/${revision.revision_id}/export`);
-            window.open(job.download_url, "_blank");
-          }, "Exported to Excel — the download opens in a new tab and the link is recorded in Audit.")}
+            startDownload(job.download_url);
+          }, "Exported to Excel — the download starts now and the link is recorded in Audit.")}
         >
           Export to Excel
         </button>
@@ -545,7 +733,14 @@ export default function Workspace({ me }: { me: Me }) {
             // estimate, so the ids to calculate against come back from the save
             // rather than from the synthetic revision this screen was showing.
             const saved = await saveAll();
-            if (!saved) return;
+            // Hand the refusal back for the modal to render. It cannot be shown
+            // on the screen behind: that sits under .modal-backdrop's scrim,
+            // which is how ESTIMATE_NEEDS_A_NAME used to be invisible and this
+            // button looked dead (PLAN.md §25). Closing the modal to reveal it
+            // was the other wrong answer — it discarded the settings.
+            if (!saved) return errorRef.current ?? new ApiError(422, {
+              code: "NOT_SAVED", rule: "The estimate could not be saved, so there is nothing to calculate yet.",
+            });
             await act(async () => {
               if (editable) await api.put(`/api/revisions/${saved.revisionId}/settings`, form);
               await api.post(`/api/revisions/${saved.revisionId}/calculate`);
@@ -606,11 +801,24 @@ const EstimateHeader = forwardRef(function EstimateHeader(
   const flush = async () => {
     // an estimate that has not been created yet has nothing to patch: its name
     // and client went in with the row itself (Workspace.materialise)
-    if (!estimate.estimate_id || !editable || !changes || !name.trim()) return;
-    await act(() => api.patch(`/api/estimates/${estimate.estimate_id}`, {
+    if (!estimate.estimate_id || !editable || !changes) return false;
+    // A BLANK NAME IS NOT A SAVE. Returning `false` rather than `true` is what
+    // stops saveAll's settle() zeroing headerEdits over a name that was never
+    // written: the box stayed empty, the server kept the old name, nothing
+    // pushed the count back up, and the hint read "saved".
+    if (!name.trim()) return false;
+    // THE PATCH IS AWAITED DIRECTLY, NOT THROUGH `act`. act catches and shows
+    // the error and then resolves, so a failed rename did not abort saveAll:
+    // it went on to clear the working set, called reset() — which restored the
+    // SERVER's name over the one just typed — and reported "Saved N changes."
+    // beside the red error. The rename was lost with nothing saying which half
+    // had failed (PLAN.md §25). Letting it throw puts saveAll's catch in
+    // charge, which keeps the working set and reconciles.
+    await api.patch(`/api/estimates/${estimate.estimate_id}`, {
       estimate_name: name.trim(), client_name: client,
-    }));
+    });
     onSaved?.();
+    return true;
   };
   const reset = () => {
     setName(estimate.estimate_name);
@@ -679,6 +887,7 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
                     onStage: (patch: any) => void; onSaveLine: (patch: any) => void; onRemove: () => void }) {
   const [open, setOpen] = useState(false);
   const [promoted, setPromoted] = useState(false);
+  const [promoting, setPromoting] = useState(false);
   const held = () => ({
     adjusted: line.adjusted_hours === null || line.adjusted_hours === undefined ? "" : String(line.adjusted_hours),
     reason: line.adjustment_reason ?? "",
@@ -938,10 +1147,19 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
               <button
                 className="linklike"
                 data-testid={`promote-${line.line_no}`}
-                onClick={() => act(async () => {
-                  await api.post(`/api/lines/${line.line_id}/promote`, {});
-                  setPromoted(true);
-                }, "Candidate created; an Administrator reviews it under Scope library → Candidates.")}
+                disabled={promoting}
+                onClick={() => {
+                  // setPromoted(true) only runs after the POST resolves, so two
+                  // clicks made TWO candidates from one line — promote_line has
+                  // no dedupe — and an Administrator had to reject one by hand.
+                  if (promoting) return;
+                  setPromoting(true);
+                  void act(async () => {
+                    await api.post(`/api/lines/${line.line_id}/promote`, {});
+                    setPromoted(true);
+                  }, "Candidate created; an Administrator reviews it under Scope library → Candidates.")
+                    .finally(() => setPromoting(false));
+                }}
               >
                 ↑ Add to shared library
               </button>
@@ -980,6 +1198,20 @@ const SETTING_DEFAULTS: Record<string, any> = {
 };
 
 function SettingsModal({ revision, onClose, editable, onProceed }: any) {
+  // The primary action writes lines, may create the estimate, and runs a
+  // calculation. It had no in-flight state at all, so it stayed live through
+  // all of that — and a double press on an unsaved workspace made two estimates.
+  const [busy, setBusy] = useState(false);
+  // THE REFUSAL IS SHOWN HERE, AND THE MODAL STAYS OPEN.
+  //
+  // Two wrong answers came before this one. First the error was set on the
+  // screen behind and painted UNDER .modal-backdrop's scrim, so the commonest
+  // refusal on this path — ESTIMATE_NEEDS_A_NAME, from an estimate nobody
+  // named — was invisible and the button looked dead. Then the modal was
+  // closed to reveal it, which threw away the five settings the person had
+  // just chosen; they had to pick them all again after naming the estimate.
+  // The settings live in this component's state, so the modal has to stay.
+  const [refusal, setRefusal] = useState<any>(null);
   const [form, setForm] = useState<any>(() => {
     const held: any = {};
     for (const key of Object.keys(SETTING_DEFAULTS)) {
@@ -1018,9 +1250,21 @@ function SettingsModal({ revision, onClose, editable, onProceed }: any) {
         <p className="small muted">
           Catalogue release {revision.capability_release_id} and rule {revision.rule_version} are in force (read-only).
         </p>
+        {refusal && <ErrorNotice error={refusal} />}
         <div className="modal-foot">
-          <button className="primary" data-testid="settings-proceed" onClick={() => onProceed(form)}>
-            Calculate full estimate
+          <button className="primary" data-testid="settings-proceed" disabled={busy}
+                  onClick={async () => {
+                    if (busy) return;
+                    setBusy(true);
+                    setRefusal(null);
+                    try {
+                      const failure = await onProceed(form);
+                      if (failure) setRefusal(failure);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}>
+            {busy ? "Calculating…" : "Calculate full estimate"}
           </button>
           <button className="secondary" onClick={onClose}>Cancel</button>
         </div>
@@ -1047,25 +1291,51 @@ function SettingsModal({ revision, onClose, editable, onProceed }: any) {
 function CustomLineForm({ onClose, onAdd }: any) {
   const [form, setForm] = useState<any>({
     template_name: "", platform: "", group: "Custom", description: "", assumptions: "",
-    factor_mode: "fixed", unit_label: "", hours: 0, quantity: 1, role: "Consultant",
+    // STRINGS, for the same reason CatalogueBrowser holds its quantity as one:
+    // a controlled number input whose state is Number(e.target.value) has the
+    // decimal point eaten as it is typed, because the DOM returns "" for an
+    // intermediate value like "2." and React writes the coerced number back
+    // over it. The comment below promises 2.5 integrations and the column is
+    // numeric(10,2); this is what lets anyone actually type one.
+    factor_mode: "fixed", unit_label: "", hours: "", quantity: "1", role: "Consultant",
   });
   const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
   const [vocab] = useLoad<any>(() => api.get("/api/reference/vocabulary"), []);
   const set = (k: string, v: any) => setForm({ ...form, [k]: v });
   const perUnit = form.factor_mode === "per_unit";
-  const total = (Number(form.hours) || 0) * (Number(form.quantity) || 1);
-  const ready = form.template_name.trim() && form.platform && Number(form.hours) > 0
+  // THE TOTAL SHOWN IS THE TOTAL THAT WILL BE STAGED, and the quantity is part
+  // of readiness. Clearing the QTY box yields 0; `|| 1` made the form promise
+  // "= 8 h" while staging a line that immediately rendered "× 0 … 0 h", and the
+  // API then refused it (quantity must be > 0), landing a 422 in the middle of
+  // saveAll's add loop — which was the easiest way to produce the duplicate
+  // lines that failure used to cause (PLAN.md §25).
+  const hoursNum = Number(form.hours);
+  const qtyNum = Number(form.quantity);
+  const hoursOk = form.hours !== "" && Number.isFinite(hoursNum) && hoursNum > 0;
+  const qtyOk = form.quantity !== "" && Number.isFinite(qtyNum) && qtyNum > 0;
+  const total = hoursOk && qtyOk ? hoursNum * qtyNum : 0;
+  const ready = form.template_name.trim() && form.platform && hoursOk && qtyOk
     && (!perUnit || form.unit_label.trim());
+  // Say WHICH field is not ready. The readiness check gained the quantity when
+  // "= 8 h" could be promised for a line the API would refuse — but a disabled
+  // button with no reason is its own dead end, which is what a cleared box
+  // used to produce.
+  const notReady = !form.template_name.trim() ? "Name the work."
+    : !form.platform ? "Choose a platform."
+    : !hoursOk ? "Hours must be a number above zero."
+    : !qtyOk ? "Quantity must be a number above zero."
+    : perUnit && !form.unit_label.trim() ? "Name the unit."
+    : null;
 
   const submit = () => {
-    const hours = Number(form.hours) || 0;
+    const hours = hoursNum;
     onAdd({
       template_name: form.template_name, platform: form.platform, group: form.group,
       description: form.description, assumptions: form.assumptions,
       // the factor the line carries: the unit's name, or the fixed marker —
       // exactly what the source workbook itself does
       estimating_factor: perUnit ? form.unit_label.trim() : "Fixed Estimate",
-      role: form.role, quantity: form.quantity,
+      role: form.role, quantity: qtyNum,
       level_1_hours: hours, level_2_hours: hours, level_3_hours: hours,
     });
     onClose();
@@ -1114,23 +1384,25 @@ function CustomLineForm({ onClose, onAdd }: any) {
         <div>
           <div className="eyebrow quiet">QUANTITY</div>
           <input type="number" min={0.01} step="any" inputMode="decimal" data-testid="cf-qty"
-                 value={form.quantity} onChange={(e) => set("quantity", Number(e.target.value))} />
+                 value={form.quantity} onChange={(e) => set("quantity", e.target.value)} />
         </div>
         <div>
           <div className="eyebrow quiet">{perUnit ? "HOURS PER UNIT" : "HOURS"}</div>
           <div className="hours-with-total">
             <input type="number" min={0} step="any" inputMode="decimal" data-testid="cf-hours"
-                   value={form.hours} onChange={(e) => set("hours", Number(e.target.value))} />
+                   value={form.hours} onChange={(e) => set("hours", e.target.value)} />
             <span className="arith" data-testid="cf-total">= {Number.isFinite(total) ? total : 0} h</span>
           </div>
         </div>
       </div>
 
       <div className="form-foot">
-        <button className="primary compact" data-testid="cf-add" disabled={!ready} onClick={submit}>
+        <button className="primary compact" data-testid="cf-add" disabled={!ready} onClick={submit}
+                title={notReady ?? undefined}>
           Add to estimate
         </button>
         <button className="linklike" onClick={onClose}>Cancel</button>
+        {notReady && <span className="small muted" data-testid="cf-not-ready">{notReady}</span>}
       </div>
       <p className="small muted">
         Belongs to this estimate. Once added you can propose it for the shared library from the line.
