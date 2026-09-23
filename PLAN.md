@@ -2522,9 +2522,35 @@ A migration is needed only to change the *shape* of the database — a column, a
 table, a constraint, a function body, a view. The two here change the last two
 and nothing else.
 
-## 26. DDL PROPOSED: a candidate picks its SI-ID when it is created (2026-09-23)
+## 26. WITHDRAWN: a candidate picks its SI-ID when it is created (2026-09-23)
 
-Status: **proposed, awaiting approval.** Nothing below is built.
+Status: **WITHDRAWN by the product owner on 2026-09-23, the same day it was
+proposed. Do not implement any part of it.** "Noo it is not a creation of a new
+column... I suggest you drop thid DDL thing because you might ruine already
+established schema."
+
+**Why it was wrong, kept as the record rather than deleted.** The requirement
+behind it was read as "reserve an SI-ID at candidate creation", which forces a
+new column and drags the key counter, `validation.sql` and the review queue
+along with it. The actual requirement was simpler and is already built:
+
+- A custom Scope Item **on an estimate** exists for that project only. It needs
+  no identifier, and it has none — `line_kind = 'CUSTOM'`, `si_id` NULL.
+- A custom Scope Item that **recurs and should persist** is added to the
+  database as a real Scope Item. *That* is when it takes an SI-ID, and the
+  existing publication path already mints one and writes it across the board.
+
+The identifier is earned by entering the master, not by filling a form. A
+reservation would have handed a permanent key to a proposal that a Steward might
+reject — which is the opposite of the SI-ID's meaning. §26.1's investigation
+stands as correct; the conclusion drawn from it did not.
+
+Nothing below was built. It is retained only so the same proposal is not made
+again.
+
+---
+
+*Original proposal follows, superseded.*
 
 **The requirement, in the product owner's words (2026-09-23):** "an unpublished
 custom scope item in the estimate line doesnt necesarily nead a scope item
