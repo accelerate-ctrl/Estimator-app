@@ -2200,3 +2200,109 @@ This was never only a test problem. Any client that writes and then reads could
 see its own write missing — an Administrator registering an account, a person
 saving an estimate line. It is more likely the busier the service is, which is
 the worst property a defect of this kind can have.
+
+## 25. The seven-way review, answered (2026-09-23, v1.21.2)
+
+Seven agents read the whole tree independently — backend configuration and
+runtime, authentication and access control, data integrity and transactions,
+the jobs and the register, infrastructure and deployment, the interface, and
+the connector with the query console. Each hunted one class: code that reads
+correctly, passes its tests, and breaks under concurrency, load or deployment.
+Fifty findings came back; `REVIEW_FINDINGS.md` holds the ranked list with the
+evidence, and this section records the decisions and the one DDL change.
+
+### 25.1 What the round says about the tests
+
+Three findings were not merely uncaught by the suite — the suite argued for
+them.
+
+- `test_both_buttons_run_the_same_job_in_the_cloud` asserted that the offering
+  drift report and the catalogue synchronisation dispatch the same Cloud Run
+  job. They do, and that was the defect: in the cloud the button documented as
+  "a report rather than a change" applied a whole catalogue release. The test
+  pinned it in place as though it were the design. It has been replaced.
+- The contract suite overrides `get_db` with a savepoint-bound connection of
+  its own, so the real dependency never runs in any of 587 tests. That is why
+  v1.21.1's middleware commit could go in, and out again, unnoticed.
+  `backend/tests/test_request_commit.py` drives the real one against a real
+  pool.
+- `test_auth_fails_closed_without_explicit_local_env` tested the one case that
+  was already safe — the variable unset — and its docstring states the
+  invariant the code did not implement.
+
+A test that describes the behaviour rather than the requirement will defend a
+defect as loyally as it defends a feature. Where a fix below changes behaviour
+a test asserted, the replacement says so in its docstring.
+
+### 25.2 DDL PROPOSED: migration 0013, the publication back-link
+
+**Rule touched:** "A superseded revision is never edited" (CLAUDE.md), and
+`handoff/database/schema.sql` is not edited — this is a new migration that
+replaces one function body.
+
+`govern.publish_candidate` ends with
+
+```sql
+UPDATE estimate.estimate_line SET si_id = v_si WHERE line_id = c.origin_line_id;
+```
+
+with no filter on the revision's status. Two things follow, and the second is
+the one that hurts.
+
+1. A SUPERSEDED revision is edited, which the rule forbids outright.
+2. `si_id` is in `SNAPSHOT_LINE_FIELDS` (`backend/app/snapshot.py`), so the
+   write retroactively changes that revision's calculation input hash. Export
+   then refuses `CALCULATION_STALE`; recalculation refuses `REVISION_IMMUTABLE`.
+   **The revision can never be exported again.** It is cross-user: a Steward
+   publishing a candidate bricks an estimator's saved, already-exported work.
+
+**The fix considered and rejected.** Taking `si_id` out of the input hash is
+tempting — the field list's own comment says it holds "everything that decides
+the hours", and `si_id` decides none of them; the hours come from
+`snap_level_*_hours`, `selected_complexity`, `quantity` and `adjusted_hours`.
+But every existing `calculation_run` row holds a hash computed *with* it, so
+removing it would make every stored run read as stale at once. DRAFT and
+CALCULATED revisions could be recalculated; SUBMITTED, APPROVED and SUPERSEDED
+ones could not, and would be bricked — the same damage as the bug, applied to
+every revision in the database instead of a few. There is no backfill either:
+recomputing a run's hash from today's lines would mark genuinely stale runs
+current, which is the one thing the hash exists to prevent. So `si_id` stays in
+the hash and the back-link is what changes.
+
+**The change.** The UPDATE gains a revision-status filter, so it links the
+originating line only where that line's revision is still editable:
+
+```sql
+UPDATE estimate.estimate_line l SET si_id = v_si
+ WHERE l.line_id = c.origin_line_id
+   AND EXISTS (SELECT 1 FROM estimate.estimate_revision r
+                WHERE r.revision_id = l.revision_id
+                  AND r.status IN ('DRAFT','CALCULATED'));
+```
+
+Nothing is lost by it. The candidate's own `origin_line_id` is the durable
+record of where the item came from, and it is untouched; the back-link was
+always a convenience on one line. It already did not reach the copies of that
+line in later revisions, since it targets one `line_id`.
+
+No column, constraint, index or grant changes. The function is replaced whole
+by `CREATE OR REPLACE`, so the migration is re-runnable.
+
+### 25.3 Deleting a Scope Item out of a frozen revision
+
+`scope_item_admin.delete_scope_item` has the same shape — it nulls `si_id` on
+custom lines of any revision — but it cannot take the same fix: there is a
+foreign key from `estimate_line.si_id` to `gsim.scope_item`, so leaving the
+reference in place would make the delete fail. Deletion is already refused when
+a *library* line names the item; it is now refused when a custom line in a
+revision that is never edited names it. The item can still be retired through
+its lifecycle, which is the softer path and does not rewrite anyone's history.
+
+### 25.4 Decisions that are not defects
+
+Recorded so the next reader does not re-open them: an Administrator reading
+another user's estimate is deliberate (§19.7); the dataset snapshot refusing
+outside Production is intended; request concurrency of 80 against a
+ten-connection pool has margin at today's load and is left, with a bounded
+queue and a short timeout added so exhaustion answers 503 rather than hanging
+for thirty seconds and blaming the database.

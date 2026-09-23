@@ -57,12 +57,20 @@ def _stated(v: str) -> str:
 # ---------------- overview ----------------
 
 def _job_health(db) -> list[dict]:
+    """The latest run of each job, and what the console should say about it.
+
+    The ORDER BY carries run_id as well as started_at because the two are not
+    always distinct: when a run is answered while it is still going and then
+    finishes anyway, register.finish records the late completion as a second row
+    carrying the ORIGINAL started_at (so its duration stays honest). Without the
+    tie-break the two rows sort arbitrarily and the console would show either
+    one. The later row — the one that says what the job actually did — wins."""
     rows = db.execute(
         """
         SELECT DISTINCT ON (job_name) job_name, run_id, started_at, finished_at, status, actor, channel, error,
                acknowledged_at, acknowledged_by, acknowledged_note,
                extract(epoch FROM (coalesce(finished_at, now()) - started_at)) AS seconds
-          FROM govern.job_run ORDER BY job_name, started_at DESC
+          FROM govern.job_run ORDER BY job_name, started_at DESC, run_id DESC
         """
     ).fetchall()
     latest = {r["job_name"]: r for r in rows}
@@ -119,6 +127,30 @@ def overview(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
 
 
 # ---------------- health ----------------
+
+def _auth_mode_report() -> tuple[str, bool, str | None]:
+    """The configured identity mode, whether the connector can actually be used
+    with it, and the reason it cannot — without raising.
+
+    Two screens read this and neither should go down over one bad setting: the
+    Health screen turns the reason into a red row, and the Environment and
+    Connector screens show it as text. `usable` is not simply "oauth or stub"
+    any more: the stub believes an unverified header, so identity._asserted_email
+    refuses it outside ESTIMATOR_ENV=local, and reporting it as usable there was
+    a green tick over an authentication bypass (PLAN.md §25)."""
+    try:
+        mode = config.auth_mode()
+    except config.ConfigurationError as exc:
+        return "invalid", False, str(exc)
+    if mode == "oauth":
+        return mode, True, None
+    if mode == "stub":
+        if config.env() == "local":
+            return mode, True, None
+        return mode, False, ("the development identity stub is refused outside "
+                             f"ESTIMATOR_ENV=local (this is {config.env()})")
+    return mode, False, f"the connector needs oauth; this deployment is on {mode}"
+
 
 def _check(name: str, fn, db=None) -> dict:
     """One check, in its own savepoint when it touches the database, so a
@@ -184,8 +216,11 @@ def health(request: Request, db=Depends(get_db), user: User = Depends(require_ro
         return v
 
     def connector():
+        mode, usable, why = _auth_mode_report()
+        if mode == "invalid":
+            raise RuntimeError(why)          # a red row: the setting is not a mode at all
         return {"public_url": config.public_url(), "session_secret_set": bool(config.session_secret()),
-                "auth_mode": config.auth_mode(), "usable": config.auth_mode() in ("oauth", "stub")}
+                "auth_mode": mode, "usable": usable, "unusable_because": why}
 
     checks = [_check("database", database, db), _check("migrations", migrations, db), _check("storage", storage_dir),
               _check("sources", sources), _check("release", release, db), _check("version", version),
@@ -199,7 +234,7 @@ def environment(user: User = Depends(require_roles(*ADMINS))):
     instance = config.cloudsql_instance()
     parts = instance.split(":") if instance else []
     return {
-        "environment": config.env(), "version": config.version(), "auth_mode": config.auth_mode(),
+        "environment": config.env(), "version": config.version(), "auth_mode": _auth_mode_report()[0],
         "public_url": config.public_url(), "gcp_project": config.gcp_project() or (parts[0] if len(parts) == 3 else None),
         "cloudsql_connection_name": instance,
         "cloudsql_instance": parts[2] if len(parts) == 3 else None,
@@ -928,7 +963,8 @@ def connector(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
          WHERE detail->>'channel' = 'connector' AND occurred_at > now() - interval '30 days'
         """
     ).fetchone()
-    return {"endpoint": f"{base}/mcp", "auth_mode": config.auth_mode(), "usable": config.auth_mode() in ("oauth", "stub"),
+    _mode, _usable, _why = _auth_mode_report()
+    return {"endpoint": f"{base}/mcp", "auth_mode": _mode, "usable": _usable, "unusable_because": _why,
             "metadata": {"resource": f"{base}/.well-known/oauth-protected-resource",
                          "authorization_server": f"{base}/.well-known/oauth-authorization-server"},
             "tools": tools, "counts": {"read": sum(1 for t in tools if not t["writes"]),

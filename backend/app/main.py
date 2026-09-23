@@ -92,10 +92,16 @@ def create_app() -> FastAPI:
             # flake; an Administrator registering an account watched the list
             # come back without it, and nothing refetches, so it stayed missing.
             #
-            # Committing here, not on status: a refusal commits what it wrote
-            # too, which is how the query console's ledger records an attempted
-            # write (console._answer). Only a raised exception rolls back, and
-            # that still unwinds through the pool as before.
+            # Committing here, not on status. That is not the same as
+            # committing every refusal: a RAISED refusal has already given its
+            # connection back to the pool by this point, and get_db withdraws
+            # the handle with it, so this is a no-op for 404, 409 and 422 and
+            # the pool's rollback stands. What it does cover is a refusal that
+            # RETURNS rather than raises — the query console's ledger, which
+            # records an attempted write as a JSONResponse (console._answer).
+            # An earlier version of this comment claimed raised refusals commit
+            # too; they do not, and acting on that belief is what made this
+            # middleware commit other requests' transactions. See db.get_db.
             await run_in_threadpool(db.commit_request_connection, request)
             return response
         finally:

@@ -47,23 +47,48 @@ def get_db(request: Request):
 
     The connection is published on request.state so the HTTP middleware can
     commit it while the response is still in hand. This still exits through the
-    pool, which rolls back if the endpoint raised."""
+    pool, which rolls back if the endpoint raised.
+
+    THE HANDLE IS WITHDRAWN BEFORE THE CONNECTION IS. Everything below the
+    `finally` exists because publishing it was not enough: FastAPI builds the
+    response for a RAISED exception outside this dependency's exit stack
+    (fastapi/routing.py request_response — `wrap_app_handling_exceptions` wraps
+    the inner app from outside, and the inner app is what enters the stack). So
+    on a 404, 409 or 422 the ordering is: endpoint raises, this generator is
+    closed, the pool rolls back and takes the connection BACK, and only then is
+    the refusal turned into a response and handed up through the middleware.
+    A commit fired at that point lands on a connection this request no longer
+    owns — and under load another request already holds it, so the stray commit
+    makes ITS half-written transaction durable. Measured at the production pool
+    size: 39 of 240 transactions that must all have aborted were committed
+    anyway; 0 of 240 with the middleware commit disabled (PLAN.md §25).
+
+    Clearing the handle here closes that window, because a generator's finally
+    runs while the `with` is still open — before the connection goes back."""
     with request.app.state.pool.connection() as conn:
         request.state.db = conn
-        yield conn
+        try:
+            yield conn
+        finally:
+            # the request stops owning this connection the moment its work ends,
+            # whether it ended in a response or in a raise
+            request.state.db = None
 
 
 def commit_request_connection(request) -> bool:
-    """Commit this request's connection now, if it has one.
+    """Commit this request's connection now, if it still has one.
 
     Called by the HTTP middleware while the response is still in hand, which is
     the whole point: the caller must not be told a write succeeded before it is
     durable. Returns whether there was anything to commit, so the middleware
     stays free of the knowledge of how get_db publishes it.
 
-    A request with no database work, and the contract tests (which override
-    get_db with their own transaction-bound connection and publish nothing),
-    both land on the None branch and are left alone."""
+    Three callers land on the None branch and are left alone: a request that
+    touched no database, the contract tests (which override get_db with their
+    own transaction-bound connection and publish nothing), and — the one that
+    matters — any request whose endpoint raised, because get_db has withdrawn
+    the handle by then. See get_db for why that last one is not an optimisation
+    but the whole safety property."""
     conn = getattr(request.state, "db", None)
     if conn is None:
         return False
