@@ -16,6 +16,7 @@ if [ -n "${CLOUDSQL_INSTANCE:-}" ]; then
     --private-ip \
     ${CLOUDSQL_AUTO_IAM:+--auto-iam-authn} \
     "${CLOUDSQL_INSTANCE}" &
+  PROXY_PID=$!
   i=0
   while [ ! -S "/cloudsql/${CLOUDSQL_INSTANCE}/.s.PGSQL.5432" ]; do
     i=$((i + 1))
@@ -25,6 +26,36 @@ if [ -n "${CLOUDSQL_INSTANCE:-}" ]; then
     fi
     sleep 0.5
   done
+
+  # AND THEN KEEP WATCHING IT. Only the proxy's STARTUP was ever checked, and
+  # `set -e` does not cover a background job — so a proxy that died afterwards
+  # (credential refresh, OOM, the instance restarting) took every database call
+  # with it for the life of the container, while Cloud Run went on routing to
+  # it: the startup probe is deliberately on /api/startup, which touches no
+  # database, and there is no liveness probe. An instance that cannot reach its
+  # database should be replaced, not kept in the rotation returning 500s.
+  #
+  # This runs after the `exec` below has made the application PID 1, so the
+  # signal goes to the application and it shuts down the way it would for any
+  # other rollout.
+  # The state is read from /proc rather than with `kill -0`, and that is not
+  # fussiness: after the exec below, the proxy is a child of PID 1, and PID 1 is
+  # uvicorn, which does not reap children it knows nothing about. A dead proxy
+  # therefore sits as a ZOMBIE — and `kill -0` on a zombie SUCCEEDS, so a
+  # liveness check written that way never fires. Z is the state we are watching
+  # for as much as the process being gone entirely.
+  (
+    while :; do
+      state=$(awk '/^State:/ {print $2}' "/proc/${PROXY_PID}/status" 2>/dev/null || true)
+      case "$state" in
+        "" ) break ;;       # gone
+        Z  ) break ;;       # dead, not yet reaped
+      esac
+      sleep 5
+    done
+    echo "cloud-sql-proxy (pid ${PROXY_PID}) is no longer running; stopping the container so it is replaced" >&2
+    kill -TERM 1 2>/dev/null || true
+  ) &
 fi
 
 exec "$@"

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import type { Me } from "../App";
-import { ErrorNotice, Notice, TIER_LABELS, useLoad } from "../components/common";
+import { ErrorNotice, Notice, TIER_LABELS, startDownload, useLoad } from "../components/common";
 
 /* the prototype's delivery phases: the shape of the version 2 timeline, shown
  * as the reserved structure it is — no invented weeks, no invented split */
@@ -15,9 +15,18 @@ const PHASES = ["Pre-Kickoff", "Discovery", "Sprint 0", "Build", "UAT", "Trainin
 export default function Results(_props: { me?: Me }) {
   const { estimateId, revisionId } = useParams();
   const nav = useNavigate();
-  const [revision] = useLoad<any>(() => api.get(`/api/revisions/${revisionId}`), [revisionId]);
+  const [revision, reloadRevision, loadError] = useLoad<any>(() => api.get(`/api/revisions/${revisionId}`), [revisionId]);
   const [error, setError] = useState<any>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // See Workspace: a failed load left this screen on "Loading…" for ever.
+  if (loadError && !revision) {
+    return (
+      <div className="content">
+        <ErrorNotice error={loadError} />
+        <button className="secondary" onClick={() => { void reloadRevision(); }}>Try again</button>
+      </div>
+    );
+  }
   if (!revision) return <div className="content">Loading…</div>;
   const run = revision.latest_run;
   const stale = !!revision.calculation_stale;
@@ -39,7 +48,7 @@ export default function Results(_props: { me?: Me }) {
             setError(null);
             try {
               const job = await api.post(`/api/revisions/${revisionId}/export`);
-              window.open(job.download_url, "_blank");
+              startDownload(job.download_url);
               setNotice(`Export recorded (${job.file_name}); the link expires in ${job.expires_in_seconds}s.`);
             } catch (e) {
               setError(e);
@@ -193,24 +202,35 @@ export default function Results(_props: { me?: Me }) {
 function RevisionActions({ revisionId, estimateId, revision, onError, onNotice }: any) {
   const nav = useNavigate();
   const [warnings, setWarnings] = useState<any[] | null>(null);
+  // IN FLIGHT, SO ONE CLICK IS ONE ACTION. "New revision" creates a row and
+  // supersedes the one before it, and nothing stopped a second click landing
+  // while the first was still out: two clicks made revision 2 AND revision 3,
+  // the second immediately superseding the first, so the person arrived at a
+  // workspace labelled "Revision 3" with a phantom revision in the history and
+  // no explanation (PLAN.md §25).
+  const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<any>) => {
+    if (busy) return null;
+    setBusy(true);
     onError(null);
     try {
       return await fn();
     } catch (e) {
       onError(e);
       return null;
+    } finally {
+      setBusy(false);
     }
   };
   return (
     <>
-      <button className="secondary" data-testid="validate" onClick={() => run(async () => {
+      <button className="secondary" data-testid="validate" disabled={busy} onClick={() => run(async () => {
         const v = await api.post(`/api/revisions/${revisionId}/validate`);
         setWarnings(v.warnings);
       })}>
         Validate
       </button>
-      <button className="secondary" data-testid="new-revision" onClick={() => run(async () => {
+      <button className="secondary" data-testid="new-revision" disabled={busy} onClick={() => run(async () => {
         await api.post(`/api/estimates/${estimateId}/revisions`);
         nav(`/estimates/${estimateId}`);
       })}>

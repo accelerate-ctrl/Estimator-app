@@ -48,6 +48,31 @@ JOB_SCHEDULES = {"catalogue-sync": "weekly, Monday 06:00 UTC", "insight-nightly"
 STALE_AFTER_HOURS = {"catalogue-sync": 24 * 8, "insight-nightly": 48, "dataset-snapshot": 24 * 40, "scope-item-import": 6}
 
 
+def scheduled(job_name: str) -> bool:
+    """Does this job run on a schedule in THIS environment?
+
+    scope-item-import never does — it is a person uploading a file. For the
+    other three, Terraform's own job_schedules map reaches the container as
+    ESTIMATOR_JOB_SCHEDULES, and an empty entry there means the Cloud Scheduler
+    job was not created. With nothing configured we fall back to the built-in
+    descriptions, which is the behaviour every environment had before."""
+    if job_name == "scope-item-import":
+        return False
+    configured = config.job_schedules()
+    if job_name in configured:
+        return bool(configured[job_name].strip())
+    return True
+
+
+def describe_schedule(job_name: str) -> str:
+    configured = config.job_schedules()
+    if job_name in configured and not configured[job_name].strip():
+        return "on demand (no schedule in this environment)"
+    if job_name in configured and configured[job_name].strip():
+        return configured[job_name].strip()
+    return JOB_SCHEDULES[job_name]
+
+
 def _stated(v: str) -> str:
     if not v or not v.strip():
         raise ValueError("must say something")
@@ -79,18 +104,28 @@ def _job_health(db) -> list[dict]:
     for name in register.JOBS:
         r = latest.get(name)
         if r is None:
-            out.append({"job_name": name, "schedule": JOB_SCHEDULES[name], "status": "NEVER_RUN", "last_run": None})
+            out.append({"job_name": name, "schedule": describe_schedule(name), "status": "NEVER_RUN", "last_run": None})
             continue
         age_h = (now - r["started_at"]).total_seconds() / 3600
         stale = r["status"] == "RUNNING" and age_h > STALE_AFTER_HOURS[name] / 4
-        out.append({"job_name": name, "schedule": JOB_SCHEDULES[name],
+        out.append({"job_name": name, "schedule": describe_schedule(name),
                     "status": "STALE_RUNNING" if stale else r["status"],
                     "last_run": {k: r[k] for k in ("run_id", "started_at", "finished_at", "actor", "channel", "error", "seconds")},
                     # an answered failure keeps its status — the register stays
                     # truthful — and stops asking for attention (PLAN.md §23)
                     "acknowledged": None if r["acknowledged_at"] is None else {
                         "at": r["acknowledged_at"], "by": r["acknowledged_by"], "note": r["acknowledged_note"]},
-                    "overdue": name != "scope-item-import" and age_h > STALE_AFTER_HOURS[name]})
+                    # A JOB WITH NO SCHEDULE IS NEVER OVERDUE. Terraform takes
+                    # "" for exactly that (infra variables.tf, job_schedules)
+                    # and the console had no way to know — so a job whose
+                    # schedule was removed, or that was only ever run on demand,
+                    # pinned the Overview and the rail badge for good. It could
+                    # not be answered either: acknowledge_job_run refuses
+                    # anything that is not FAILED, and migration 0012 enforces
+                    # that in the database. It is the same shape of defect 0012
+                    # fixed, for the other half of the attention list
+                    # (PLAN.md §25).
+                    "overdue": scheduled(name) and age_h > STALE_AFTER_HOURS[name]})
     return out
 
 
@@ -653,6 +688,16 @@ QUERY_AUDIT_CHARS = 4_000
 QUERY_MAX_CONCURRENT = 4
 QUERY_WAIT_SECONDS = 2.0
 _LEADS = re.compile(r"(?i)(select|with)\b")
+# Statements that a SELECT may legally contain and that would undo the
+# confinement this console depends on. `SET ROLE estimator_app` is applied to
+# the console's connection so a query runs with the application's reach and not
+# the deploy identity's — but set_config('role', ...) is an ordinary function
+# call inside a SELECT, so `select set_config('role','postgres',false)` passed
+# the leading-keyword check and changed the role back. Writes stayed blocked by
+# the READ ONLY transaction, so this was a read-confinement break rather than a
+# write one, and the "ran_as" field returned to the operator was a static config
+# string that no longer described what had run (PLAN.md §25).
+_ROLE_ESCAPES = re.compile(r"(?i)\b(set_config|set\s+role|reset\s+role|reset\s+all|set\s+session\s+authorization)\b")
 _DOLLAR_TAG = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)?\$")
 
 # a console query holds a connection of its own, so the number that may run at
@@ -736,9 +781,34 @@ def _check_statement(raw: str) -> str:
     """The statement this console will run, or a refusal saying why not."""
     sql = raw.strip()
     mask = _mask(sql)
-    body = mask.rstrip()
-    while body.endswith(";"):                            # a trailing ; is a habit
-        body = body[:-1].rstrip()
+
+    # THE CUT POINT COMES FROM THE MASK AND IS APPLIED TO THE MASK'S LENGTH, and
+    # that is the whole subtlety here. _mask blanks string and dollar-quoted
+    # literals to spaces so that semicolons and keywords inside them cannot be
+    # mistaken for syntax. It is therefore WRONG to rstrip the mask and cut the
+    # real SQL at the result: a statement ENDING in a literal has that literal
+    # blanked, so rstrip ate it and the console ran a prefix with the value
+    # chopped off —
+    #     SELECT si_id FROM gsim.scope_item WHERE platform_name = 'Data Cloud'
+    # ran as
+    #     SELECT si_id FROM gsim.scope_item WHERE platform_name =
+    # and answered "syntax error at end of input", for the commonest shape a
+    # person types. It failed safe, since a prefix of a SELECT cannot become a
+    # write, but silently wrong is harder to diagnose than refused (PLAN.md §25).
+    #
+    # So only genuinely trailing blanks and semicolons are removed, and a
+    # position is tracked rather than a stripped copy.
+    # The test reads the ORIGINAL character for whitespace and the MASK for the
+    # semicolon. Reading whitespace off the mask is the trap: a masked literal
+    # or comment IS spaces, so `WHERE p = 'Data Cloud'` looked like trailing
+    # blanks all the way back to the `=`. The original character at the end of a
+    # literal is its closing quote, which is not whitespace, so the scan stops
+    # exactly where it should. The semicolon is read off the mask because a `;`
+    # inside a literal must not count as a terminator.
+    end = len(mask)
+    while end > 0 and (sql[end - 1].isspace() or mask[end - 1] == ";"):
+        end -= 1
+    body = mask[:end]
     if not body.strip():
         raise _reject("The statement is empty.")
     if ";" in body:
@@ -746,7 +816,13 @@ def _check_statement(raw: str) -> str:
     if not _LEADS.match(body.lstrip()):
         raise _reject("Only SELECT and WITH are run here. Writing to this database is a person's own "
                       "login at READ_WRITE, not this screen (RUNBOOK.md §6a).")
-    return sql[:len(body)].strip()
+    # checked against the MASK, so a role name mentioned inside a string literal
+    # is not mistaken for an attempt to change one
+    escape = _ROLE_ESCAPES.search(body)
+    if escape:
+        raise _reject(f"{escape.group(0)} would change the role this statement runs as, and this "
+                      "screen runs everything as the application's own role. Remove it.")
+    return sql[:end].strip()
 
 
 def _cell(v):
@@ -781,10 +857,20 @@ def _query_connection():
     # bounded: an unreachable database must answer 503 rather than hold the
     # request open until something else times out
     conn = psycopg.connect(config.conninfo(), row_factory=tuple_row, connect_timeout=10)
-    role = config.db_role()
-    if role:
-        conn.execute(f"SET ROLE {role}")   # noqa: S608 — validated by config.db_role
-    conn.commit()                          # SET TRANSACTION needs an idle connection
+    # Everything after the connect is inside the try, because a failure there
+    # used to leave the connection open with nobody holding it: the caller's
+    # `except psycopg.Error` has no handle on it, and its `finally` only closes
+    # a connection that was successfully returned. A dropped ESTIMATOR_DB_ROLE
+    # would then leak one server-side connection per console query, which is
+    # the shape of problem that ends in an exhausted server.
+    try:
+        role = config.db_role()
+        if role:
+            conn.execute(f"SET ROLE {role}")   # noqa: S608 — validated by config.db_role
+        conn.commit()                          # SET TRANSACTION needs an idle connection
+    except BaseException:
+        conn.close()
+        raise
     return conn
 
 

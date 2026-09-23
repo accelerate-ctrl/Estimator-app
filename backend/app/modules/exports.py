@@ -306,6 +306,15 @@ def download_export(export_id: UUID, token: str, db=Depends(get_db), user: User 
     job = db.execute("SELECT * FROM estimate.export_job WHERE export_id = %s", (export_id,)).fetchone()
     if job is None or job["status"] != "DONE":
         raise HTTPException(status_code=404, detail={"code": "EXPORT_NOT_FOUND", "rule": "No such export."})
+    # THE TOKEN IS NOT THE AUTHORISATION. It proves the link was minted here and
+    # has not expired; it says nothing about who is holding it. Without this the
+    # link was a bare capability: any signed-in @zennify.com account that came
+    # across one — pasted into a chat, left in browser history on a shared
+    # machine, in a proxy log — could download another person's whole workbook,
+    # client name and every line, while /api/estimates/{id} correctly refused
+    # them 403 (PLAN.md §25). _revision_for applies the same ownership rule as
+    # every other estimate route, so the answer is the same answer.
+    _revision_for(db, user, job["revision_id"])
     # The record of an export outlives its file: the exports bucket expires its
     # objects (Terraform, bucket_retention.transient_days) because a workbook is
     # rebuilt from the revision's own frozen snapshot whenever anyone asks. Say

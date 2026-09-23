@@ -86,9 +86,16 @@ variable "run_min_instances" {
   type    = number
   default = 0
 }
+# AN ALERT WITH NO CHANNEL FIRES INTO NOWHERE. This defaulted to [] and no
+# environment passed it — the variable was not even in the module call — so
+# every alert policy in every environment was decoration. Terraform cannot
+# create the channel (it needs a verified address or an existing channel id),
+# so the environment supplies it; what changed is that the environment now CAN,
+# and that an empty list says so out loud on every plan.
 variable "alert_notification_channels" {
-  type    = list(string)
-  default = []
+  type        = list(string)
+  default     = []
+  description = "Monitoring notification channel ids the alert policies notify. Empty means the policies fire into nowhere: create a channel and pass its id, e.g. projects/P/notificationChannels/123."
 }
 
 # Set on the second apply from `terraform output iap_audience`. Until it is

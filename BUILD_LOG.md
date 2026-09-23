@@ -3454,6 +3454,73 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## Fifty findings, answered (2026-09-23, v1.21.2)
+
+Seven agents read the whole tree independently, each hunting one class of
+defect: code that reads correctly, passes its tests, and breaks under
+concurrency, load or deployment. Fifty findings came back.
+`REVIEW_FINDINGS.md` is the ranked list with the evidence; PLAN.md §25 records
+the decisions and the two DDL proposals. All fifty are fixed here.
+
+**The worst of them was three commits old and mine.** v1.21.1 moved the commit
+into the HTTP middleware so a write was durable before the client heard about
+it. FastAPI builds the response for a RAISED exception outside the dependency's
+exit stack, so on every 404, 409 and 422 the pool had already rolled that
+connection back and taken it before the middleware committed it — and under load
+another request held it by then, which made THAT request's half-written
+transaction durable. Two agents found it separately; one measured it at 39 of
+240 transactions wrongly committed at the production pool size, against 0 of 240
+with the middleware commit disabled. The fix is one line: withdraw the handle
+when the dependency exits.
+
+**Three findings had a test arguing for them.**
+`test_both_buttons_run_the_same_job_in_the_cloud` asserted that the offering
+drift report and the catalogue synchronisation dispatch the same Cloud Run job —
+which they did, and that was the defect: in the cloud the button documented as
+"a report rather than a change" applied a whole catalogue release. The contract
+suite overrides `get_db`, so the real dependency ran in none of its 587 tests,
+which is how the middleware bug went in and out unnoticed. And
+`test_auth_fails_closed_without_explicit_local_env` tested the one case that was
+already safe. A test that describes the behaviour rather than the requirement
+defends a defect as loyally as it defends a feature.
+
+**What was latent and is now closed.** The development identity stub was reached
+by a bare `else`, so any ESTIMATOR_AUTH_MODE that was not exactly "oauth" or
+"iap" — one trailing space was enough — trusted an unverified header in any
+environment, while three docstrings claimed otherwise and the console put a
+green tick on it. A release built an image and applied Terraform and touched the
+database not at all, so a release carrying a migration put new code live against
+the old schema; the gate now runs first, and applies roles.sql with it. The
+training export's owner column was an unsalted SHA-256 of a @zennify.com address
+over a domain that IS the staff table, reversible with one join, while
+`pseudonymised` was recorded as true.
+
+**Deployment-shaped defects no test could see.** uvicorn was never PID 1, so it
+never received SIGTERM and no shutdown was ever graceful. Two upload routes did
+a database round trip per worksheet row on the event loop. `healthz` froze the
+whole process for thirty seconds whenever the database was slow, taking down the
+two endpoints written to survive exactly that. Three checks in `verify_iam.sh`
+could not fail, one of them because a variable assignment sat after the `-c`
+script and the KeyError went to /dev/null. Alert policies in every environment
+fired into nowhere. `cloudbuild.yaml` had no timeout while blocking on a 1800s
+job.
+
+**Migrations 0013 and 0014.** Publishing a Scope Item linked the originating
+line without filtering on the revision's status, so it edited SUPERSEDED
+revisions — forbidden outright — and, because si_id is in the calculation input
+snapshot, made their export refuse CALCULATION_STALE for good. Taking si_id out
+of the hash was the tempting fix and would have bricked every frozen revision in
+the database at once; PLAN.md §25.2 records why it was rejected. 0014 keys the
+dataset pseudonym with a per-deployment pepper. Writing 0013 I rebuilt the
+function from `handoff/database/schema.sql` and silently reverted migrations
+0004 and 0008 with it; the suite caught it. For a function, the live definition
+is the last migration that defines it, not the schema of record.
+
+**Gates.** `make db-gate` passes on a fresh database. 652 backend tests pass, up
+from 587 — every fix carries one, and for each of the security- and
+correctness-critical fixes the fix was reverted and the test watched to fail
+before it was kept. All 41 Playwright acceptance tests pass.
+
 ## The write was answered before it was durable (2026-09-23, v1.21.1)
 
 Five CI runs, four different acceptance tests, every one of them passing

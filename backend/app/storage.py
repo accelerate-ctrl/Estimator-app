@@ -36,11 +36,42 @@ def load(uri: str) -> bytes:
     return resolved.read_bytes()
 
 
+def delete(uri: str) -> None:
+    """Remove an object this module wrote.
+
+    Used to undo a write whose database record did not survive — see
+    jobs/dataset_snapshot, where an orphaned object is a pseudonymised export
+    of estimate data with nothing recording that it exists. Same containment
+    check as load(): a uri outside the storage directory is refused rather than
+    followed. Missing is success, because the goal is that it not be there.
+    """
+    path = Path(uri.removeprefix("file://"))
+    base = _base_dir().resolve()
+    try:
+        resolved = path.resolve()
+    except OSError:
+        return
+    if not resolved.is_relative_to(base):
+        raise ValueError("storage uri outside the storage directory")
+    resolved.unlink(missing_ok=True)
+
+
 def _secret() -> bytes:
-    secret = os.environ.get("ESTIMATOR_DOWNLOAD_SECRET")
+    secret = (os.environ.get("ESTIMATOR_DOWNLOAD_SECRET") or "").strip()
     if not secret:
-        # per-process secret: links survive only while the process does, which
-        # is fine locally; cloud environments set the secret via Secret Manager
+        # A PER-PROCESS SECRET IS ONLY EVER RIGHT LOCALLY. Links then survive
+        # exactly as long as the process, which is fine for one developer and
+        # wrong for anything with more than one instance: with max_instance_count
+        # at 4 a link signed by one instance is rejected by the other three, and
+        # every restart invalidates the links already handed out — an
+        # intermittent failure rather than a loud one. Terraform does set the
+        # secret, so this only bites a hand-built or new environment, which is
+        # precisely when nobody is looking for it.
+        from . import config
+        if config.env() != "local":
+            raise config.ConfigurationError(
+                "ESTIMATOR_DOWNLOAD_SECRET is not set. Download links would be signed with a "
+                "per-process key, so they would fail across instances and after every restart.")
         secret = globals().setdefault("_process_secret", uuid.uuid4().hex)
     return secret.encode()
 

@@ -47,6 +47,13 @@ from .modules import (
 )
 from .mcp import oauth as mcp_oauth, server as mcp_server
 
+# How long the health check will wait for a connection before calling the
+# database unreachable. Deliberately shorter than the Cloud Run startup probe's
+# own timeout_seconds, so this answers rather than being cut off, and far below
+# the pool's wait: an unreachable database is a fact to report in a second, not
+# a reason to hold a worker for thirty.
+HEALTH_TIMEOUT_SECONDS = 2.0
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -120,11 +127,21 @@ def create_app() -> FastAPI:
     # to use from outside. A load balancer hides the difference — it forwards to
     # the serverless network endpoint group without that interception — so this
     # only shows up on a service published on its own run.app address.
+    # A PLAIN def, DELIBERATELY, AND A SHORT TIMEOUT. Opening a pooled
+    # connection is blocking I/O; run on the event loop it stops the whole
+    # process, not just this request. With the database unreachable and the
+    # pool's default 30-second wait this measured at /api/healthz 30006 ms and,
+    # on the same instance, / and /api/startup at 29506 ms — the two endpoints
+    # written immediately below to survive exactly that, and the startup probe
+    # has timeout_seconds = 3. It was self-inflicted at pool exhaustion too:
+    # with the loop blocked no connection could be returned, so the full wait
+    # was guaranteed (PLAN.md §25). FastAPI runs a sync def in the threadpool,
+    # which is where every other route in this application already runs.
     @app.get("/healthz", include_in_schema=False)
     @app.get("/api/healthz", include_in_schema=False)
-    async def healthz(request: Request):
+    def healthz(request: Request):
         try:
-            with request.app.state.pool.connection() as conn:
+            with request.app.state.pool.connection(timeout=HEALTH_TIMEOUT_SECONDS) as conn:
                 conn.execute("SELECT 1").fetchone()
         except Exception as exc:  # noqa: BLE001 — the whole point is to report it
             logging.getLogger("estimator.health").warning("healthz: database not reachable: %s", exc)
@@ -145,7 +162,7 @@ def create_app() -> FastAPI:
     # reachable is a real question with a real answer, and /api/healthz gives
     # it; conflating the two cost the whole site for one stopped instance.
     @app.get("/api/startup", include_in_schema=False)
-    async def startup():
+    def startup():
         return {"status": "ok", "version": config.version(), "env": config.env()}
 
     # Sign-in is not under /api: it is a browser round trip, not an interface

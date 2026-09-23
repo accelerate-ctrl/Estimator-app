@@ -48,6 +48,7 @@ estimator_app, the restricted application role from db/bootstrap/roles.sql —
 TRD-SEC-004). Set empty only when the connection user itself is the
 restricted role.
 """
+import json
 import os
 import re
 
@@ -133,9 +134,22 @@ def db_role() -> str | None:
 
 
 def conninfo() -> str:
-    url = os.environ.get("DATABASE_URL")
+    """How to reach the database.
+
+    The localhost fallback below is for a local checkout and the Makefile, which
+    pass PGHOST and friends rather than a URL. It must NOT be reachable from a
+    deployed environment: a container with DATABASE_URL missing or blank used to
+    fall quietly to localhost, where the pool retried forever in the background
+    while /api/startup went on answering `ok`, so the service looked healthy and
+    every request failed. An environment that is not local says so instead."""
+    url = (os.environ.get("DATABASE_URL") or "").strip()
     if url:
         return url
+    if env() != "local" and not os.environ.get("PGHOST"):
+        raise ConfigurationError(
+            "DATABASE_URL is not set and this is not a local environment "
+            f"(ESTIMATOR_ENV={env()}). Refusing to fall back to localhost, which would "
+            "look healthy and serve nothing.")
     return (
         f"host={os.environ.get('PGHOST', 'localhost')} "
         f"port={os.environ.get('PGPORT', '5432')} "
@@ -143,6 +157,38 @@ def conninfo() -> str:
         f"user={os.environ.get('PGUSER', 'postgres')} "
         f"password={os.environ.get('PGPASSWORD', 'pg')}"
     )
+
+
+def dataset_pepper() -> str | None:
+    """The key the training export's owner pseudonym is HMAC'd with.
+
+    Held in Secret Manager and STABLE for the life of a deployment: change it
+    and two snapshots can no longer be joined on owner. Without it
+    insight.v_training_line yields a NULL owner_hash by design — see migration
+    0014 — and the job refuses rather than exporting a column of nulls."""
+    return (os.environ.get("ESTIMATOR_DATASET_PEPPER") or "").strip() or None
+
+
+def job_schedules() -> dict[str, str]:
+    """What each background job is actually scheduled to do, per environment.
+
+    ESTIMATOR_JOB_SCHEDULES is a JSON object of job name to cron expression, set
+    by Terraform from the same `job_schedules` variable that creates the Cloud
+    Scheduler entries — so an EMPTY string means exactly what it means there:
+    this job has no schedule and runs on demand. Without it the console had only
+    a hard-coded description of when each job "should" run, so a job whose
+    schedule had been removed went on being reported overdue for ever, and an
+    overdue run cannot be answered (PLAN.md §25). Unset or unparseable leaves
+    the console's built-in descriptions in charge, which is the old behaviour.
+    """
+    raw = (os.environ.get("ESTIMATOR_JOB_SCHEDULES") or "").strip()
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return {}
+    return {str(k): str(v) for k, v in parsed.items()} if isinstance(parsed, dict) else {}
 
 
 def sync_job() -> str | None:

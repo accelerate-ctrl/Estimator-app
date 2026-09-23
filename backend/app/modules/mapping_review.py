@@ -89,10 +89,24 @@ def _decide_stale(db, table, where, params, decision, actor):
         raise HTTPException(status_code=409, detail={
             "code": "STALE_TARGET_GONE",
             "rule": "This row is STALE: its catalogue target no longer exists in the current release. Propose a replacement row; rejecting this one clears it from the queue."})
-    return db.execute(
+    # A natural key can have a STALE row at more than one old release, and this
+    # UPDATE has no release_id in its WHERE — so it always decided ALL of them
+    # and then returned whichever row the driver handed back first. That is the
+    # right OUTCOME (the reviewer is saying this linkage is stale; leaving older
+    # copies behind would keep the queue from ever clearing) and the wrong way
+    # to report it. Every row it decided is now fetched, the newest is returned
+    # so the answer is deterministic, and the audit detail says how many there
+    # were (PLAN.md §25).
+    rows = db.execute(
         f"UPDATE {table} SET mapping_status = 'REJECTED', reviewed_by = %(actor)s, reviewed_at = now() WHERE {where} AND mapping_status = 'STALE' RETURNING *",  # noqa: S608
         {**params, "actor": actor},
-    ).fetchone()
+    ).fetchall()
+    if not rows:
+        return None
+    newest = max(rows, key=lambda r: r["release_id"])
+    if len(rows) > 1:
+        newest = {**newest, "also_rejected_at_releases": sorted(r["release_id"] for r in rows if r is not newest)}
+    return newest
 
 
 @router.get("/mapping/pending")
@@ -123,7 +137,12 @@ def list_platform_links(platform: str | None = None, status: str | None = None, 
           FROM mapping.platform_l3_link b
           JOIN capref.l3_platform l3 ON l3.release_id = b.release_id AND l3.l3_id = b.l3_id
          {where}
-         ORDER BY b.platform_name, b.l3_id
+         -- the full key, so paging is stable. The WHERE mixes releases
+         -- (release_id = current OR mapping_status = 'STALE'), so two rows can
+         -- share platform_name and l3_id and differ only by release; a
+         -- non-unique sort then lets a row repeat on one page and vanish from
+         -- the next (PLAN.md §25).
+         ORDER BY b.platform_name, b.l3_id, b.release_id
          LIMIT %(limit)s OFFSET %(offset)s
         """,  # noqa: S608 — `where` is a fixed fragment; every value is bound
         params,
@@ -214,7 +233,9 @@ def list_group_links(platform: str | None = None, group: str | None = None, stat
           LEFT JOIN mapping.platform_l3_link pb
             ON pb.platform_name = b.platform_name AND pb.release_id = b.release_id AND pb.l3_id = l4.l3_id
          {where}
-         ORDER BY b.platform_name, b.group_name, l4.sub_cap_id, l4.feature_name
+         -- ...and here, where dq.v_l4_duplicate_triples proves
+         -- (sub_cap_id, l3_id, feature_name) is not unique in capref.l4_feature
+         ORDER BY b.platform_name, b.group_name, l4.sub_cap_id, l4.feature_name, b.l4_key, b.release_id
          LIMIT %(limit)s OFFSET %(offset)s
         """,  # noqa: S608 — `where` is a fixed fragment; every value is bound
         params,
@@ -303,7 +324,7 @@ def list_item_links(si_id: str | None = None, status: str | None = None, q: str 
             ON g.platform_name = s.platform_name AND g.group_name = s.group_name
            AND g.release_id = f.release_id AND g.l4_key = f.l4_key
          {where}
-         ORDER BY f.si_id, l4.sub_cap_id, l4.feature_name
+         ORDER BY f.si_id, l4.sub_cap_id, l4.feature_name, f.l4_key, f.release_id
          LIMIT %(limit)s OFFSET %(offset)s
         """,  # noqa: S608 — `where` is a fixed fragment; every value is bound
         params,

@@ -89,7 +89,7 @@ export default function PatternChanges() {
 
       <div className="segmented">
         {(["OPEN", "REVIEWED", "DISMISSED"] as const).map((s) => (
-          <button key={s} className={status === s ? "active" : ""} onClick={() => setStatus(s)}
+          <button key={s} className={status === s ? "active" : ""} onClick={() => { setStatus(s); setOffset(0); }}
                   data-testid={`pc-filter-${s}`}>
             {s === "OPEN" ? "Open" : s === "REVIEWED" ? "Reviewed" : "Dismissed"}
             {data && <span className="count"> {data[s.toLowerCase()]}</span>}

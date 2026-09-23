@@ -38,4 +38,11 @@ COPY handoff/discovery/prototype_witness_unresolved.json handoff/discovery/proto
 ENV PORT=8080
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-CMD ["sh", "-c", "uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port ${PORT}"]
+# `exec` IS LOad-BEARING. entrypoint.sh ends in `exec "$@"`, so this becomes
+# PID 1 — but dash forks for a `sh -c` command rather than exec'ing it, which
+# left uvicorn as a CHILD of PID 1. Cloud Run sends SIGTERM to PID 1 on every
+# revision rollout, scale-to-zero and instance replacement; the shell died, the
+# signal never reached uvicorn, the lifespan shutdown (app.state.pool.close())
+# never ran, and in-flight requests were cut when the container was torn down.
+# Reproduced against dash 0.5.12, the shell this base image ships (PLAN.md §25).
+CMD ["sh", "-c", "exec uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port ${PORT}"]

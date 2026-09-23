@@ -1,4 +1,4 @@
-"""Data-quality screen: the nine dq views, with counts, for owner routing.
+"""Data-quality screen: the ten dq views, with counts, for owner routing.
 
 Navigation access is GSIM Steward and above (UI brief §4); blanks are
 reported, never filled.
@@ -29,7 +29,7 @@ ROW_CAP = 1000
 @router.get("/data-quality")
 def data_quality(view: str | None = None, limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
                  db=Depends(get_db), user=Depends(require_roles(*GOVERNED))):
-    """Every view with its count and a first page of rows; or, with `view=`,
+    """Every view with its count and a first page of `limit` rows; or, with `view=`,
     one view paged — the console's table pages the database, not the browser
     (PLAN.md §19.3). A view name outside the fixed list is refused."""
     if view is not None:
@@ -38,9 +38,16 @@ def data_quality(view: str | None = None, limit: int = Query(50, ge=1, le=500), 
         count = db.execute(f"SELECT count(*) AS n FROM dq.{view}").fetchone()["n"]  # noqa: S608 — fixed identifier list
         rows = db.execute(f"SELECT * FROM dq.{view} LIMIT %s OFFSET %s", (limit, offset)).fetchall()  # noqa: S608
         return {"view": view, "total": count, "limit": limit, "offset": offset, "rows": rows}
+    # `limit` is honoured here as well as in the single-view branch above. It
+    # used to be ignored for the all-views answer, which ran LIMIT {ROW_CAP} —
+    # a thousand rows — across ten views, so a request for one row per view
+    # could return ten thousand. The MCP tool that wraps this advertises "Rows
+    # per view" and "a first page of each", and the contract test cannot catch
+    # a parameter the route accepts and discards: it checks only that a tool
+    # never declares a field the route REJECTS (PLAN.md §25).
     result = {}
     for name in DQ_VIEWS:
-        rows = db.execute(f"SELECT * FROM dq.{name} LIMIT {ROW_CAP}").fetchall()  # noqa: S608 — fixed identifier list
+        rows = db.execute(f"SELECT * FROM dq.{name} LIMIT %s", (min(limit, ROW_CAP),)).fetchall()  # noqa: S608 — fixed identifier list
         count = db.execute(f"SELECT count(*) AS n FROM dq.{name}").fetchone()["n"]  # noqa: S608
         result[name] = {"count": count, "rows": rows}
     return result

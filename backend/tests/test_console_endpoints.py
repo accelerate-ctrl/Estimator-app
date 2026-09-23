@@ -429,9 +429,19 @@ def test_a_refused_job_leaves_no_failure_behind(client, conn):
 
 
 def _failed_run(conn, job_name="scope-item-import", error="boom"):
+    """The job's LATEST run, and it failed.
+
+    started_at is now() rather than an hour ago, and that matters: _job_health
+    reads DISTINCT ON (job_name) ORDER BY started_at DESC, run_id DESC, so a
+    back-dated row is only the latest until something else writes one. Since
+    v1.21.2 a failed commit_import records its failure on a connection of its
+    own (register.recorded_alongside), so the import tests commit real rows for
+    this very job — and an hour-old fixture row stopped being the one the
+    console reports. now() plus the run_id tie-break makes it deterministic
+    whatever else has run."""
     return conn.execute(
         """INSERT INTO govern.job_run (job_name, started_at, finished_at, status, actor, channel, error)
-           VALUES (%s, now() - interval '1 hour', now() - interval '1 hour', 'FAILED', 'qa', 'browser', %s)
+           VALUES (%s, now(), now(), 'FAILED', 'qa', 'browser', %s)
            RETURNING run_id""", (job_name, error)).fetchone()["run_id"]
 
 

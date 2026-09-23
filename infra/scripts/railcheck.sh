@@ -69,7 +69,24 @@ gcloud run jobs execute estimator-railcheck --region "$REGION" --project "$PROJE
 echo
 echo "== what it printed =="
 sleep 5
-gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"estimator-railcheck\"" \
+# Scope the log read to THIS execution.
+#
+# These scripts used to read `--freshness=10m` filtered only by job name, so the
+# "proof" printed underneath could belong to somebody else's run of the same job
+# minutes earlier — or to the previous attempt of this one. Two people applying
+# grants at once, or a retry, and the output says the opposite of what just
+# happened. The execution name is captured from the execute call and every log
+# read is filtered by it (the pattern admincheck.sh already uses).
+EXECUTION="$(gcloud run jobs executions list --job "estimator-railcheck" --region "$REGION" --project "$PROJECT" \
+  --limit 1 --sort-by=~createTime --format='value(name)' 2>/dev/null || true)"
+if [ -n "$EXECUTION" ]; then
+  LOG_FILTER="labels.\"run.googleapis.com/execution_name\"=\"$EXECUTION\""
+else
+  LOG_FILTER="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"estimator-railcheck\""
+  echo "   (could not read the execution name; falling back to the job-wide log window,"
+  echo "    which may show another run of the same job)"
+fi
+gcloud logging read "$LOG_FILTER" \
   --project "$PROJECT" --limit 60 --freshness=10m --format='value(textPayload)' \
   | grep -vE "Accepted connection|closed the connection|Authorizing with|Listening on|proxy has started|The proxy has"
 

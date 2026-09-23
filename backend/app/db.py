@@ -24,11 +24,24 @@ def _configure(conn):
     conn.commit()
 
 
+# How long a request will wait for a pooled connection, and how many may wait.
+# psycopg_pool's defaults are 30 seconds and an UNBOUNDED queue, and neither is
+# what a web request wants: exhaustion arrived as a thirty-second hang and then
+# a 500 reading "The change was rejected by the database" — on a read, blaming
+# the database for the pool running dry, because PoolTimeout subclasses
+# psycopg.OperationalError and the generic handler swallowed it (PLAN.md §25).
+# A caller is better told quickly that the service is busy.
+POOL_WAIT_SECONDS = 3.0
+POOL_MAX_WAITING = 40
+
+
 def create_pool() -> ConnectionPool:
     return ConnectionPool(
         config.conninfo(),
         min_size=1,
         max_size=10,
+        timeout=POOL_WAIT_SECONDS,
+        max_waiting=POOL_MAX_WAITING,
         open=False,
         configure=_configure,
         kwargs={"row_factory": dict_row},

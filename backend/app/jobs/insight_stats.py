@@ -29,6 +29,17 @@ def compute_usage_stats(conn, window_days: int):
     rows = conn.execute(
         """
         WITH lines AS (
+          -- ONE VOICE PER ESTIMATE, NOT ONE PER REVISION. This joined every
+          -- revision of every estimate, so one person saving one estimate three
+          -- times counted three times and was indistinguishable from three
+          -- people agreeing — which is the opposite of what TRD-INT-022/024
+          -- ask for, and the output goes straight to the Steward's queue as a
+          -- case for changing the master's hours. Reproduced: one user, one
+          -- estimate, three revisions, same override each time, raised an
+          -- OVERRIDE_TREND with override_count 3 (PLAN.md §25).
+          --
+          -- The latest revision of each estimate is the estimate's current
+          -- opinion; the superseded ones are drafts of it.
           SELECT l.si_id, e.estimate_id, e.owner_user_id, l.selected_complexity, l.quantity,
                  l.adjusted_hours,
                  CASE l.selected_complexity WHEN 1 THEN l.snap_level_1_hours
@@ -37,6 +48,10 @@ def compute_usage_stats(conn, window_days: int):
             JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
             JOIN estimate.estimate e ON e.estimate_id = r.estimate_id
            WHERE l.si_id IS NOT NULL
+             AND r.revision_id = (SELECT lr.revision_id
+                                    FROM estimate.estimate_revision lr
+                                   WHERE lr.estimate_id = e.estimate_id
+                                   ORDER BY lr.revision_no DESC LIMIT 1)
              AND (%(w)s = 0 OR r.created_at >= now() - make_interval(days => %(w)s))
         )
         SELECT si_id,
@@ -87,23 +102,31 @@ def compute_usage_stats(conn, window_days: int):
 def compute_cooccurrence(conn, window_days: int):
     all_rows = conn.execute(
         """
+        -- Members of an ESTIMATE, not of a revision, for the same reason the
+        -- usage statistics count estimates: three saves of one estimate is one
+        -- person putting two items together once, and COOCCURRENCE_MIN_TOGETHER
+        -- is meant to mean "three times", not "three saves" (PLAN.md §25).
         WITH members AS (
-          SELECT DISTINCT l.revision_id, l.si_id
+          SELECT DISTINCT r.estimate_id, l.si_id
             FROM estimate.estimate_line l
             JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
            WHERE l.si_id IS NOT NULL
+             AND r.revision_id = (SELECT lr.revision_id
+                                    FROM estimate.estimate_revision lr
+                                   WHERE lr.estimate_id = r.estimate_id
+                                   ORDER BY lr.revision_no DESC LIMIT 1)
              AND (%(w)s = 0 OR r.created_at >= now() - make_interval(days => %(w)s))
         ),
-        totals AS (SELECT count(DISTINCT revision_id) AS revisions FROM members),
+        totals AS (SELECT count(DISTINCT estimate_id) AS estimates FROM members),
         per_item AS (SELECT si_id, count(*) AS n FROM members GROUP BY si_id)
         SELECT a.si_id AS si_id_a, b.si_id AS si_id_b, count(*) AS together,
-               (count(*)::numeric * t.revisions) / (pa.n * pb.n) AS lift
+               (count(*)::numeric * t.estimates) / (pa.n * pb.n) AS lift
           FROM members a
-          JOIN members b ON b.revision_id = a.revision_id AND a.si_id < b.si_id
+          JOIN members b ON b.estimate_id = a.estimate_id AND a.si_id < b.si_id
           JOIN per_item pa ON pa.si_id = a.si_id
           JOIN per_item pb ON pb.si_id = b.si_id
           CROSS JOIN totals t
-         GROUP BY a.si_id, b.si_id, pa.n, pb.n, t.revisions
+         GROUP BY a.si_id, b.si_id, pa.n, pb.n, t.estimates
         """,
         {"w": window_days},
     ).fetchall()
@@ -148,8 +171,13 @@ def detect_cooccurrence_shifts(conn):
 
 def detect_master_changes(conn):
     """An item whose current GSIM hours differ from its most recent line
-    snapshot has changed underneath its usage; items added or retired since
-    the last run are recorded too."""
+    snapshot has changed underneath its usage; items added since the last
+    successful run, and items retired, are recorded too.
+
+    RETIRED has no "since": it re-reads every retired item each night and leans
+    on _record_change's dedupe, which is cheap and idempotent. ADDED does have
+    one, because "every PUBLISHED item" on a first run would announce the whole
+    catalogue."""
     changed = conn.execute(
         """
         SELECT s.si_id,
@@ -176,7 +204,31 @@ def detect_master_changes(conn):
     ).fetchall()
     for r in retired:
         _record_change(conn, r["si_id"], "GSIM_ITEM_RETIRED", {})
-    return len(changed) + len(retired)
+
+    # GSIM_ITEM_ADDED was in the pattern_change CHECK constraint, had a label in
+    # PatternChanges.tsx and an explanation in modules/pattern_changes, and NO
+    # CODE ANYWHERE WROTE IT — an unreachable status in a governance table, and
+    # this function's own docstring claiming otherwise. A Scope Item published
+    # into the library never reached the Steward's queue (TRD-INT-023,
+    # PLAN.md §25).
+    #
+    # "Since the last run" is the previous SUCCEEDED insight-nightly, which is
+    # what govern.job_run is for. With no previous run there is no "since", so
+    # nothing is reported rather than every item in the catalogue being
+    # announced as new on the first night.
+    last_run = conn.execute(
+        """SELECT max(finished_at) AS at FROM govern.job_run
+            WHERE job_name = 'insight-nightly' AND status = 'SUCCEEDED'"""
+    ).fetchone()["at"]
+    added = []
+    if last_run is not None:
+        added = conn.execute(
+            """SELECT si_id FROM gsim.scope_item
+                WHERE lifecycle_status = 'PUBLISHED' AND created_at > %s""",
+            (last_run,)).fetchall()
+        for r in added:
+            _record_change(conn, r["si_id"], "GSIM_ITEM_ADDED", {"since": str(last_run)})
+    return len(changed) + len(retired) + len(added)
 
 
 def detect_behaviour_shifts(conn):
@@ -233,7 +285,32 @@ def _record_change(conn, si_id, change_type, evidence):
     )
 
 
+# One arbitrary but fixed key for the advisory lock. Advisory locks are keyed by
+# a bigint and nothing else uses this one.
+INSIGHT_LOCK_KEY = 0x1E51_6947
+
+
 def run_insight_stats(conn) -> dict:
+    """The nightly statistics, one run at a time.
+
+    NOTHING SERIALISED THIS BEFORE. Cloud Run's :run starts an execution
+    unconditionally, so the console's "Run now" and the scheduled firing
+    overlapped freely — and so did Cloud Run's automatic retries, which used to
+    be three (see infra/modules/estimator/main.tf). _record_change dedupes with
+    a SELECT-then-INSERT against a table with no unique index, so two runs in
+    flight each saw "no OPEN row" and both inserted: duplicate OPEN pattern
+    changes for the same (si_id, change_type), which the function's own comment
+    promises never happens. The Steward then saw the same change twice and
+    reviewing one left the other open. usage_stats doubled too (PLAN.md §25).
+
+    A transaction-scoped advisory lock is the right shape here: it is released
+    when the transaction ends however it ends, including a killed process, so a
+    crashed run cannot wedge the next one the way a lock table would."""
+    got = conn.execute("SELECT pg_try_advisory_xact_lock(%s) AS got", (INSIGHT_LOCK_KEY,)).fetchone()["got"]
+    if not got:
+        raise RuntimeError(
+            "another insight-nightly run is already in progress; this one is standing down "
+            "rather than duplicating its work")
     stats = {f"usage_stats_{w or 'all'}": compute_usage_stats(conn, w) for w in WINDOWS}
     stats.update({f"cooccurrence_{w or 'all'}": compute_cooccurrence(conn, w) for w in WINDOWS})
     stats["master_changes"] = detect_master_changes(conn)

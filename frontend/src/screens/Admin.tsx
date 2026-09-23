@@ -14,14 +14,22 @@ export default function Admin({ me }: { me: Me }) {
   const [error, setError] = useState<any>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const act = async (fn: () => Promise<any>, message: string) => {
+  /** Run a write, show its outcome, and SAY WHETHER IT WORKED.
+   *
+   * It used to return void, which read as success to every caller: the Register
+   * button did `act(...).then(() => setEmail(""))` and so cleared the address on
+   * a refusal too, leaving the Administrator to retype it beside an error saying
+   * it had failed. */
+  const act = async (fn: () => Promise<any>, message: string): Promise<boolean> => {
     setError(null);
     try {
       await fn();
       setNotice(message);
       reloadUsers();
+      return true;
     } catch (e) {
       setError(e);
+      return false;
     }
   };
 
@@ -51,7 +59,13 @@ export default function Admin({ me }: { me: Me }) {
           <button
             className="primary compact"
             data-testid="admin-add-user"
-            onClick={() => act(() => api.post("/api/admin/users", { email }), `${email} registered.`).then(() => setEmail(""))}
+            // Cleared only on success. `act` swallows the error and resolves
+            // either way, so `.then(() => setEmail(""))` wiped the address on a
+            // refusal too — the Administrator had to retype it next to an error
+            // telling them it had failed.
+            onClick={async () => {
+              if (await act(() => api.post("/api/admin/users", { email }), `${email} registered.`)) setEmail("");
+            }}
           >
             Register
           </button>

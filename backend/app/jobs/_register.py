@@ -11,7 +11,11 @@ reads one shape for all three.
 from contextlib import contextmanager
 import json
 
+import psycopg
+from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+
+from .. import config
 
 JOBS = ("catalogue-sync", "insight-nightly", "dataset-snapshot", "scope-item-import")
 
@@ -108,3 +112,41 @@ def recorded(conn, job_name: str, actor: str, channel: str = "job"):
     else:
         finish(conn, run_id, "SUCCEEDED", holder.get("summary"))
         conn.commit()
+
+
+@contextmanager
+def recorded_alongside(job_name: str, actor: str, channel: str = "job"):
+    """Record a run on a connection of this register's own.
+
+    For work that happens on a REQUEST's connection, which `recorded` cannot be
+    used for. get_db rolls the request's connection back on any exception, and
+    register.start does not commit — so the failure record went down with the
+    very failure it existed to record, and govern.job_run could only ever hold
+    SUCCEEDED rows for scope-item-import. The console's job health then showed
+    the last SUCCESSFUL import and called the job healthy while imports were
+    failing, which is exactly the silence the table's own comment says the
+    register exists to prevent (PLAN.md §25).
+
+    A connection of its own means the RUNNING row commits before the work
+    starts and the outcome commits whichever way the work goes, independently
+    of the request's transaction."""
+    conn = psycopg.connect(config.conninfo(), row_factory=dict_row)
+    try:
+        role = config.db_role()
+        if role:
+            conn.execute(f"SET ROLE {role}")   # noqa: S608 — validated by config.db_role
+        run_id = start(conn, job_name, actor, channel)
+        conn.commit()
+        holder: dict = {"run_id": run_id, "summary": None}
+        try:
+            yield holder
+        except Exception as exc:  # noqa: BLE001 — recorded, then re-raised
+            conn.rollback()
+            finish(conn, run_id, "FAILED", holder.get("summary"), f"{type(exc).__name__}: {exc}"[:2000])
+            conn.commit()
+            raise
+        else:
+            finish(conn, run_id, "SUCCEEDED", holder.get("summary"))
+            conn.commit()
+    finally:
+        conn.close()

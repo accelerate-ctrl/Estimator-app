@@ -10,6 +10,14 @@ Roughly sixty findings came back. This is the ranked, de-duplicated list. All se
 agents have now reported; items 44-50 came from the last of them (backend configuration and
 runtime) plus one I found while checking its work.
 
+**Status: all fifty are fixed** (v1.21.2). Each fix carries a test, and for the ones where
+a test could encode the defect rather than the requirement I reverted the fix and watched
+the test fail before keeping it. `make db-gate` passes on a fresh database, the backend
+suite is green, and all 41 Playwright acceptance tests pass. PLAN.md §25 records the
+decisions, including the two DDL changes (migrations 0013 and 0014) and the one fix that was
+considered and rejected. Three findings turned out to have a test arguing FOR the defect;
+those tests are replaced and say so.
+
 **Read the verification column.** "Verified here" means I reproduced or read it myself
 in this session. "Relayed" means it is an agent's claim that I have not independently
 checked — agent reports are model output and carry no authority.

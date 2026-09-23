@@ -114,3 +114,23 @@ export function Origin({ value }: { value: string | null | undefined }) {
     </span>
   );
 }
+
+/** Start a download that was minted by an awaited request.
+ *
+ * NOT window.open. By the time an export job has been created and its signed
+ * link has come back, the click that started it is long over — and a popup
+ * opened outside the user-gesture window is blocked by default in Safari and
+ * Firefox. The job was created, the audit row written and the green notice
+ * shown, and no tab ever appeared; the link expires in ten minutes and only an
+ * Administrator can mint another (PLAN.md §25). A same-tab navigation to a
+ * download is not a popup and is not blocked: the browser keeps the page and
+ * saves the file. */
+export function startDownload(url: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.rel = "noopener";
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}

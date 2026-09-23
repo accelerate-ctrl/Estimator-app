@@ -214,12 +214,102 @@ def _carry_bridges(conn, old_rel, new_rel) -> dict:
             (str(row["candidate_id"]), Jsonb({"l4_key": row["l4_key"], "reason": "target absent in the new release"})),
         )
 
+    # THREE MORE RELEASE-SCOPED, REVIEWED TABLES. These were neither carried nor
+    # staled nor reported, so a release quietly revoked decisions people had
+    # made and nothing asked anyone to make them again (PLAN.md §25):
+    #
+    #   scope_item_offering_exception — a steward's APPROVED commercial
+    #     INCLUDE/EXCLUDE. mapping.v_scope_item_offering joins it by release_id,
+    #     so the moment a release applied, an excluded offering silently
+    #     reappeared on the item and an included one silently vanished. The row
+    #     stayed at the old release still marked APPROVED, so
+    #     offering_exceptions_pending read 0 and nothing surfaced it.
+    #   group_review — the Group confirmations behind
+    #     v_console_overview.groups_confirmed, which dropped to 0 with no STALE
+    #     trail to explain it.
+    #   candidate_l4_binding — the proposer's own narrowing. Its sibling
+    #     candidate_group_l4_proposal is re-pointed just above "so publication
+    #     inserts actionable rows"; leaving this one behind meant
+    #     govern.publish_candidate wrote scope_item_feature_link at the DEAD
+    #     release, the item fell back to inheriting the whole Group bridge
+    #     (wider than proposed), nothing reached the review queue at the current
+    #     release, and NO_CAPABILITY_LINK was not raised because v_bound > 0.
+    carried_exception = conn.execute(
+        """
+        INSERT INTO mapping.scope_item_offering_exception
+          (si_id, release_id, offering_id, exception_type, set_primary, rationale,
+           mapping_status, proposed_by, proposed_at, reviewed_by, reviewed_at)
+        SELECT e.si_id, %(new)s, e.offering_id, e.exception_type, e.set_primary, e.rationale,
+               e.mapping_status, e.proposed_by, e.proposed_at, e.reviewed_by, e.reviewed_at
+          FROM mapping.scope_item_offering_exception e
+         WHERE e.release_id = %(old)s AND e.mapping_status IN ('PROPOSED','IN_REVIEW','APPROVED')
+           AND EXISTS (SELECT 1 FROM offref.productised_offering n
+                        WHERE n.release_id = %(new)s AND n.offering_id = e.offering_id)
+        ON CONFLICT DO NOTHING
+        RETURNING 1
+        """,
+        {"old": old_rel, "new": new_rel},
+    ).fetchall()
+    stale_exception = conn.execute(
+        """
+        UPDATE mapping.scope_item_offering_exception e SET mapping_status = 'STALE'
+         WHERE e.release_id = %(old)s AND e.mapping_status IN ('PROPOSED','IN_REVIEW','APPROVED')
+           AND NOT EXISTS (SELECT 1 FROM offref.productised_offering n
+                            WHERE n.release_id = %(new)s AND n.offering_id = e.offering_id)
+        RETURNING 1
+        """,
+        {"old": old_rel, "new": new_rel},
+    ).fetchall()
+
+    carried_review = conn.execute(
+        """
+        INSERT INTO mapping.group_review
+          (platform_name, group_name, release_id, verdict, note, reviewed_by, reviewed_at)
+        SELECT r.platform_name, r.group_name, %(new)s, r.verdict, r.note, r.reviewed_by, r.reviewed_at
+          FROM mapping.group_review r
+         WHERE r.release_id = %(old)s
+           AND EXISTS (SELECT 1 FROM gsim.scope_item_group g
+                        WHERE g.platform_name = r.platform_name AND g.group_name = r.group_name)
+        ON CONFLICT DO NOTHING
+        RETURNING 1
+        """,
+        {"old": old_rel, "new": new_rel},
+    ).fetchall()
+
+    migrated_binding = conn.execute(
+        """
+        UPDATE govern.candidate_l4_binding b SET release_id = %(new)s
+          FROM govern.scope_item_candidate c
+         WHERE c.candidate_id = b.candidate_id AND c.status <> 'PUBLISHED' AND b.release_id = %(old)s
+           AND EXISTS (SELECT 1 FROM capref.l4_feature n WHERE n.release_id = %(new)s AND n.l4_key = b.l4_key)
+        RETURNING 1
+        """,
+        {"old": old_rel, "new": new_rel},
+    ).fetchall()
+    orphaned_binding = conn.execute(
+        """
+        DELETE FROM govern.candidate_l4_binding b
+         USING govern.scope_item_candidate c
+         WHERE c.candidate_id = b.candidate_id AND c.status <> 'PUBLISHED' AND b.release_id = %(old)s
+        RETURNING b.candidate_id, b.l4_key
+        """,
+        {"old": old_rel},
+    ).fetchall()
+    for row in orphaned_binding:
+        conn.execute(
+            "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES ('job:catalogue-sync', 'DROP_ORPHANED_CANDIDATE_BINDING', 'govern.candidate_l4_binding', %s, %s)",
+            (str(row["candidate_id"]), Jsonb({"l4_key": row["l4_key"], "reason": "target absent in the new release"})),
+        )
+
     return {
         "platform": {"carried": len(carried), "stale": len(stale_platform)},
         "group": {"carried": len(carried_group), "stale": len(stale_group)},
         "item": {"carried": len(carried_item), "stale": len(stale_item)},
+        "offering_exception": {"carried": len(carried_exception), "stale": len(stale_exception)},
+        "group_review": {"carried": len(carried_review)},
         "retired_old_release_rows": retired,
         "candidate_proposals": {"migrated": len(migrated), "dropped": len(orphaned)},
+        "candidate_bindings": {"migrated": len(migrated_binding), "dropped": len(orphaned_binding)},
     }
 
 
@@ -227,14 +317,25 @@ def run_capability_sync(conn, actor: str, sources_dir, staged: staging.Staged | 
                         release_label: str | None = None) -> dict:
     """The whole run on the caller's transaction. `staged`/`release_label` are
     injectable for tests; production always stages from the files."""
+    # STAGE FIRST, THEN OPEN THE RUN ROW. Staging is the most likely thing in
+    # this function to fail on real input — two Pillar 3 files in the bucket, a
+    # missing one, mixed release labels, an unreadable workbook — and it used to
+    # happen AFTER the insert. register.recorded then rolled the transaction
+    # back, taking the sync-run row with it, so a bad upload produced a FAILED
+    # row in govern.job_run and NOTHING AT ALL on the Reference Synchronisation
+    # screen, which is the screen built to explain sync failures. Sync.tsx even
+    # papers over it with "it may have failed before it could write anything".
+    # Doing the fragile part first means a staging failure never opens a run
+    # row, and any row that exists describes work that really began
+    # (PLAN.md §25).
+    if staged is None:
+        staged = staging.stage(sources_dir)
     run = conn.execute(
         "INSERT INTO capref.capability_sync_run (started_by, status) VALUES (%s, 'STAGED') RETURNING sync_run_id",
         (actor,),
     ).fetchone()
     run_id = run["sync_run_id"]
 
-    if staged is None:
-        staged = staging.stage(sources_dir)
     if release_label:
         staged.release_label = release_label
     issues = staging.validate(staged)
