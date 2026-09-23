@@ -130,7 +130,13 @@ def recorded_alongside(job_name: str, actor: str, channel: str = "job"):
     A connection of its own means the RUNNING row commits before the work
     starts and the outcome commits whichever way the work goes, independently
     of the request's transaction."""
-    conn = psycopg.connect(config.conninfo(), row_factory=dict_row)
+    # connect_timeout, for the reason console._query_connection gives: an
+    # unreachable database must answer rather than hold the request open. This
+    # one matters more than most — commit_import calls it while holding both a
+    # pooled connection and a FOR UPDATE row lock, so a database or proxy
+    # hiccup here queues every concurrent commit of that import behind it, each
+    # holding a pool slot (PLAN.md §25.6).
+    conn = psycopg.connect(config.conninfo(), row_factory=dict_row, connect_timeout=10)
     try:
         role = config.db_role()
         if role:
@@ -140,7 +146,11 @@ def recorded_alongside(job_name: str, actor: str, channel: str = "job"):
         holder: dict = {"run_id": run_id, "summary": None}
         try:
             yield holder
-        except Exception as exc:  # noqa: BLE001 — recorded, then re-raised
+        # BaseException, not Exception: a GeneratorExit or a CancelledError
+        # through the body used to close the connection in the finally below
+        # and leave the row RUNNING for ever — which the console then reports
+        # as STALE_RUNNING and an Administrator has to answer by hand.
+        except BaseException as exc:  # noqa: BLE001 — recorded, then re-raised
             conn.rollback()
             finish(conn, run_id, "FAILED", holder.get("summary"), f"{type(exc).__name__}: {exc}"[:2000])
             conn.commit()

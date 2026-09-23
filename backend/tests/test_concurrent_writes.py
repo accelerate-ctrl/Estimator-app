@@ -44,6 +44,10 @@ def owned():
                   "(SELECT revision_id FROM estimate.estimate_revision WHERE estimate_id = %s)", (est,))
         c.execute("DELETE FROM estimate.estimate_revision WHERE estimate_id = %s", (est,))
         c.execute("DELETE FROM estimate.estimate WHERE estimate_id = %s", (est,))
+        # and the user, which the first version left behind: it inflates
+        # v_console_overview.users_active and /api/admin/users for every later
+        # reader of this database (PLAN.md §25.6)
+        c.execute("DELETE FROM auth.app_user WHERE user_id = 'race@zennify.com'")
         c.commit()
         c.close()
 

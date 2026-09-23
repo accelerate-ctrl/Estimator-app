@@ -54,8 +54,8 @@ def run_dataset_snapshot(conn, actor: str, allow_nonprod: bool = False) -> dict:
     rows = conn.execute(
         f"SELECT {', '.join(EXPORTED_COLUMNS)} FROM insight.v_training_line ORDER BY revision_created_at, line_id"  # noqa: S608 — fixed column list
     ).fetchall()
-    if rows and all(r.get("owner_hash") is None for r in rows):
-        raise RuntimeError("every owner_hash came back NULL: the pepper did not reach the view")
+    if any(r.get("owner_hash") is None for r in rows):
+        raise RuntimeError("an owner_hash came back NULL: the pepper did not reach the view")
     payload = "\n".join(json.dumps(row, sort_keys=True, default=str) for row in rows).encode()
     checksum = hashlib.sha256(payload).hexdigest()
 
@@ -66,15 +66,25 @@ def run_dataset_snapshot(conn, actor: str, allow_nonprod: bool = False) -> dict:
         "SELECT release_id FROM capref.capability_release WHERE is_current"
     ).fetchone()["release_id"]
 
-    # THE RECORD IS WRITTEN FIRST, AND THE FILE IS REMOVED IF THE RECORD DOES
-    # NOT SURVIVE. The file used to be written before the row and the audit
-    # event, and those two are on this transaction while the object is not — so
-    # any failure after the write (the audit insert refused, an OOM, a Cloud Run
-    # task timeout) rolled the rows back and left a pseudonymised export of
-    # production estimate data in the datasets bucket with no snapshot row, no
-    # recorded checksum and no audit event, indistinguishable from a legitimate
-    # snapshot. The datasets bucket has no lifecycle rule, so it stayed there
-    # for good (TRD-INT-042, PLAN.md §25).
+    # THE FILE IS STILL WRITTEN FIRST; WHAT IS NEW IS THAT IT IS REMOVED AGAIN
+    # WHEN THE RECORD DOES NOT SURVIVE. The earlier version of this comment
+    # claimed the ordering had been reversed. It had not, and the difference
+    # matters, so here is exactly what this covers and what it does not.
+    #
+    # COVERED: an exception between the write and the commit — the audit insert
+    # refused, a constraint, a rule violation. The object is deleted before the
+    # rows roll back.
+    #
+    # NOT COVERED: an OOM, a Cloud Run task timeout, a SIGKILL — no Python runs,
+    # so nothing deletes anything; and a failure of the COMMIT itself, which
+    # happens in register.recorded after this function has returned. In those
+    # cases a pseudonymised export of estimate data is left in the datasets
+    # bucket with no snapshot row, no recorded checksum and no audit event, and
+    # the bucket has no lifecycle rule, so it stays.
+    #
+    # Closing those needs the record written first with a reserved URI and
+    # marked complete afterwards — a two-phase write, which is a design change
+    # rather than a repair (PLAN.md §25.6).
     uri = storage.save(payload, "datasets", "training-lines.jsonl")
     try:
         row = conn.execute(

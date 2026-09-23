@@ -216,18 +216,34 @@ def detect_master_changes(conn):
     # what govern.job_run is for. With no previous run there is no "since", so
     # nothing is reported rather than every item in the catalogue being
     # announced as new on the first night.
+    # THE WATERMARK IS THE PREVIOUS RUN'S START, NOT ITS FINISH, and the
+    # evidence is the item's own created_at rather than the watermark. Both
+    # corrections matter and neither is cosmetic (PLAN.md §25.6):
+    #
+    #   finish → start. This query runs third of five steps, and finished_at is
+    #   written after the last of them. An item created between this query and
+    #   that write was invisible to this run AND excluded by the next run's
+    #   `created_at > finished_at` — missed for ever, silently. A run's
+    #   started_at is always before anything it could have seen.
+    #
+    #   watermark → created_at in the evidence. _record_change dedupes on
+    #   `status = 'OPEN' OR evidence = %s::jsonb`, so putting the MOVING
+    #   watermark in the evidence meant a failed run left the watermark in
+    #   place, the next run re-detected the same items with a different
+    #   `since`, and a Steward who had already dismissed one got a duplicate —
+    #   the very duplication the advisory lock above exists to prevent.
     last_run = conn.execute(
-        """SELECT max(finished_at) AS at FROM govern.job_run
+        """SELECT max(started_at) AS at FROM govern.job_run
             WHERE job_name = 'insight-nightly' AND status = 'SUCCEEDED'"""
     ).fetchone()["at"]
     added = []
     if last_run is not None:
         added = conn.execute(
-            """SELECT si_id FROM gsim.scope_item
+            """SELECT si_id, created_at FROM gsim.scope_item
                 WHERE lifecycle_status = 'PUBLISHED' AND created_at > %s""",
             (last_run,)).fetchall()
         for r in added:
-            _record_change(conn, r["si_id"], "GSIM_ITEM_ADDED", {"since": str(last_run)})
+            _record_change(conn, r["si_id"], "GSIM_ITEM_ADDED", {"created_at": str(r["created_at"])})
     return len(changed) + len(retired) + len(added)
 
 
@@ -290,7 +306,40 @@ def _record_change(conn, si_id, change_type, evidence):
 INSIGHT_LOCK_KEY = 0x1E51_6947
 
 
-def run_insight_stats(conn) -> dict:
+class AlreadyRunning(RuntimeError):
+    """Another run of this job holds the lock.
+
+    A REFUSAL IS NOT A FAILURE. Raising a bare RuntimeError made
+    register.recorded close the run FAILED and the console answer 500 — and
+    because the loser always has the LATER started_at, that FAILED row won
+    _job_health's DISTINCT ON and the Overview reported insight-nightly as
+    failed even though the run that held the lock went on to succeed. Which is
+    precisely the distinction console.run_job's own docstring draws for
+    PRODUCTION_ONLY: settle the refusal before a run exists (PLAN.md §25.6)."""
+
+
+def try_lock(conn) -> bool:
+    """Take the run lock, or report that someone else has it.
+
+    A SESSION lock, not a transaction one, and that is the whole point.
+    register.recorded COMMITS the RUNNING row before the job body starts, and a
+    commit releases every transaction-scoped advisory lock — so a lock taken
+    before that commit protects nothing, and one taken after it leaves a window
+    where two callers have both already been told they may proceed. A session
+    lock spans the commit and is released explicitly below, or by the
+    connection closing if the process dies (PLAN.md §25.6).
+
+    Exposed so a caller can settle the refusal BEFORE opening a register row,
+    which is the difference between "this job refused" and "this job failed"."""
+    return conn.execute(
+        "SELECT pg_try_advisory_lock(%s) AS got", (INSIGHT_LOCK_KEY,)).fetchone()["got"]
+
+
+def release_lock(conn) -> None:
+    conn.execute("SELECT pg_advisory_unlock(%s)", (INSIGHT_LOCK_KEY,))
+
+
+def run_insight_stats(conn, holds_lock: bool = False) -> dict:
     """The nightly statistics, one run at a time.
 
     NOTHING SERIALISED THIS BEFORE. Cloud Run's :run starts an execution
@@ -306,17 +355,25 @@ def run_insight_stats(conn) -> dict:
     A transaction-scoped advisory lock is the right shape here: it is released
     when the transaction ends however it ends, including a killed process, so a
     crashed run cannot wedge the next one the way a lock table would."""
-    got = conn.execute("SELECT pg_try_advisory_xact_lock(%s) AS got", (INSIGHT_LOCK_KEY,)).fetchone()["got"]
-    if not got:
-        raise RuntimeError(
-            "another insight-nightly run is already in progress; this one is standing down "
-            "rather than duplicating its work")
-    stats = {f"usage_stats_{w or 'all'}": compute_usage_stats(conn, w) for w in WINDOWS}
-    stats.update({f"cooccurrence_{w or 'all'}": compute_cooccurrence(conn, w) for w in WINDOWS})
-    stats["master_changes"] = detect_master_changes(conn)
-    stats["behaviour_shifts"] = detect_behaviour_shifts(conn)
-    stats["cooccurrence_shifts"] = detect_cooccurrence_shifts(conn)
-    return stats
+    # `holds_lock` is for a caller that already took it to settle the refusal
+    # before opening a register row — it releases what it took.
+    took = False
+    if not holds_lock:
+        if not try_lock(conn):
+            raise AlreadyRunning(
+                "another insight-nightly run is already in progress; this one is standing down "
+                "rather than duplicating its work")
+        took = True
+    try:
+        stats = {f"usage_stats_{w or 'all'}": compute_usage_stats(conn, w) for w in WINDOWS}
+        stats.update({f"cooccurrence_{w or 'all'}": compute_cooccurrence(conn, w) for w in WINDOWS})
+        stats["master_changes"] = detect_master_changes(conn)
+        stats["behaviour_shifts"] = detect_behaviour_shifts(conn)
+        stats["cooccurrence_shifts"] = detect_cooccurrence_shifts(conn)
+        return stats
+    finally:
+        if took:
+            release_lock(conn)
 
 
 def main() -> int:

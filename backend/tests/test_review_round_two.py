@@ -41,19 +41,45 @@ def test_a_broken_schedules_variable_does_not_take_the_console_down(monkeypatch,
 
 # ---- the fractional-quantity import (half the hours vanished) ----
 
-@pytest.mark.parametrize("qty,total_hours,expected_base", [
-    (0.5, 10, 20.0),     # a half-unit row: the per-unit base is twice the total
-    (1, 10, 10.0),
-    (2, 10, 5.0),
-    (0.25, 8, 32.0),
-])
-def test_the_per_unit_base_is_the_total_divided_by_the_quantity(qty, total_hours, expected_base):
-    """`hours / qty if qty > 1 else hours` was right for whole numbers and
-    silently halved a row scoped at 0.5 — the line resolved to 5 of the 10
-    hours the worksheet stated."""
-    base = total_hours / qty
-    assert base == expected_base
-    assert base * qty == total_hours, "the line must resolve back to what the worksheet said"
+def test_a_worksheet_row_with_a_fractional_quantity_keeps_its_hours(client, conn, writer):
+    """The import stores a PER-UNIT base and resolves base x quantity, so a row
+    the worksheet states as 10 hours at quantity 0.5 must resolve to 10, not 5.
+
+    THIS TEST REPLACES ONE THAT PROVED NOTHING. The first version computed
+    `total_hours / qty` on local variables and asserted the arithmetic — it
+    passed with the defect (`hours / qty if qty > 1 else hours`) fully present,
+    because it never touched the code that had it. A test that re-implements
+    the fix cannot fail when the fix is missing (PLAN.md §25.6)."""
+    from conftest import make_estimate
+    from app.modules import imports
+
+    _, rev = make_estimate(client)
+    revision = conn.execute(
+        "SELECT * FROM estimate.estimate_revision WHERE revision_id = %s", (rev,)).fetchone()
+    job = conn.execute(
+        """INSERT INTO estimate.import_job (revision_id, file_name, file_checksum, storage_uri, sheet_name, status, created_by)
+           VALUES (%s, 'half.xlsx', 'sum', 'file:///tmp/half.xlsx', 'Sheet1', 'PARSED', 'tester@zennify.com') RETURNING *""",
+        (rev,)).fetchone()
+    rows = [conn.execute(
+        """INSERT INTO estimate.import_row
+             (import_id, row_no, raw_platform, raw_item, raw_role, raw_level, raw_quantity, raw_hours,
+              match_method, matched_si_id, override_detected)
+           VALUES (%s, 1, 'Custom', 'A half-unit of work', 'Consultant', '2', '0.5', '10', 'NONE', NULL, false)
+           RETURNING *""", (job["import_id"],)).fetchone()]
+
+    class _User:
+        user_id = "tester@zennify.com"
+
+    created = imports._commit_rows(conn, _User(), revision, job, rows)
+    assert len(created) == 1
+    line = conn.execute(
+        "SELECT * FROM estimate.estimate_line WHERE line_id = %s", (created[0],)).fetchone()
+    assert float(line["quantity"]) == 0.5
+    resolved = conn.execute(
+        "SELECT estimate.line_resolved_hours(l) AS h FROM estimate.estimate_line l WHERE l.line_id = %s",
+        (created[0],)).fetchone()["h"]
+    assert float(resolved) == 10.0, (
+        f"the worksheet said 10 hours and the line resolves to {resolved}: half the scope vanished")
 
 
 # ---- the natural key is taken by the QUEUE as well as by the master ----
@@ -180,3 +206,87 @@ def test_the_connector_can_ask_for_a_first_page_of_each(client, conn, steward):
 def test_the_single_view_page_size_is_untouched(client, conn, steward):
     body = client.get("/api/data-quality?view=v_pending_review&limit=5", headers=steward).json()
     assert len(body["rows"]) == 5 and body["total"] > 5
+
+
+# ---- the Overview's attention list, asserted where the decision is made ----
+#
+# The first versions of these called console.scheduled() and
+# console.describe_schedule() directly. Unwire either from _job_health and every
+# one of them still passed — which is exactly how the `overdue` defect below
+# shipped inside the release that was fixing `overdue` (PLAN.md §25.6). These
+# state the decision itself, and the last one proves _job_health makes it.
+
+from datetime import datetime, timedelta, timezone
+
+
+def _flags(job, status, started_h, finished_h):
+    from app.modules import console
+    now = datetime.now(timezone.utc)
+    return console.attention_flags(
+        job, status, now - timedelta(hours=started_h),
+        None if finished_h is None else now - timedelta(hours=finished_h), now)
+
+
+def test_a_run_that_just_finished_is_not_overdue():
+    """register.finish gives a late completion the ORIGINAL started_at so its
+    duration stays honest. Measuring `overdue` from started_at therefore
+    announced a run that had just succeeded as one that had not run — and a
+    SUCCEEDED run cannot be acknowledged (migration 0012), so the Overview
+    could never be cleared."""
+    assert _flags("insight-nightly", "SUCCEEDED", started_h=200, finished_h=0)["overdue"] is False
+
+
+def test_a_job_that_really_has_not_run_is_overdue():
+    assert _flags("insight-nightly", "SUCCEEDED", started_h=200, finished_h=199)["overdue"] is True
+
+
+def test_a_job_inside_its_window_is_not_overdue():
+    assert _flags("insight-nightly", "SUCCEEDED", started_h=2, finished_h=1)["overdue"] is False
+
+
+def test_a_long_running_job_is_stale_and_measured_from_its_start():
+    """The two clocks: this run taking too long is about started_at, and a
+    RUNNING row has no finish at all."""
+    flags = _flags("insight-nightly", "RUNNING", started_h=200, finished_h=None)
+    assert flags["stale"] is True and flags["overdue"] is True
+    assert _flags("insight-nightly", "RUNNING", started_h=1, finished_h=None)["stale"] is False
+
+
+def test_a_finished_run_is_never_stale_however_long_it_took():
+    assert _flags("insight-nightly", "SUCCEEDED", started_h=500, finished_h=0)["stale"] is False
+
+
+def test_a_job_with_no_schedule_here_is_never_overdue(monkeypatch):
+    monkeypatch.setenv("ESTIMATOR_JOB_SCHEDULES", '{"dataset-snapshot": ""}')
+    assert _flags("dataset-snapshot", "SUCCEEDED", started_h=24 * 60, finished_h=24 * 60)["overdue"] is False
+
+
+def test_job_health_reports_what_attention_flags_decided(conn, monkeypatch):
+    """The link the earlier tests did not make: unwire the decision from the
+    answer and this fails."""
+    from app.jobs import _register as register
+    from app.modules import console
+
+    run_id = register.start(conn, "catalogue-sync", "qa")
+    conn.execute("UPDATE govern.job_run SET status='SUCCEEDED', finished_at=now() WHERE run_id=%s", (run_id,))
+    monkeypatch.setattr(console, "attention_flags",
+                        lambda *a, **k: {"stale": True, "overdue": True})
+    job = next(j for j in console._job_health(conn) if j["job_name"] == "catalogue-sync")
+    assert job["overdue"] is True and job["status"] == "STALE_RUNNING"
+
+
+def test_the_late_completion_wins_the_tie_break(conn):
+    """finish() gives the late row the original started_at, so the two rows tie
+    on the sort key and only `run_id DESC` decides which the console shows."""
+    from app.jobs import _register as register
+    from app.modules import console
+
+    run_id = register.start(conn, "catalogue-sync", "qa")
+    conn.execute(
+        """UPDATE govern.job_run SET status='FAILED', finished_at=now(),
+              acknowledged_at=now(), acknowledged_by='admin@zennify.com', acknowledged_note='looked dead'
+            WHERE run_id=%s""", (run_id,))
+    register.finish(conn, run_id, "SUCCEEDED", {"rows": 1})
+    job = next(j for j in console._job_health(conn) if j["job_name"] == "catalogue-sync")
+    assert job["status"] == "SUCCEEDED", "the console showed the answer, not what the job actually did"
+    assert job["last_run"]["run_id"] > run_id

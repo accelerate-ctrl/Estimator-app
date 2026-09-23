@@ -117,3 +117,45 @@ def test_a_failing_job_that_was_answered_also_records_its_real_outcome(conn):
         "SELECT status, error FROM govern.job_run WHERE job_name='catalogue-sync' AND run_id > %s", (run_id,)
     ).fetchone()
     assert late["status"] == "FAILED" and "Pillar 3" in late["error"]
+
+
+# ---- recorded_alongside: the reason it exists, which had no test at all ----
+
+def test_a_failed_import_leaves_a_failure_on_the_register(own_conn, monkeypatch):
+    """The whole point of putting the register row on its own connection.
+
+    Opened on the REQUEST's connection it was rolled back by the very failure
+    it existed to record, so govern.job_run could only ever hold SUCCEEDED rows
+    for scope-item-import and the console called the job healthy while imports
+    were failing. Nothing tested that until now — only the SUCCEEDED path was
+    covered, and that passed before the change too (PLAN.md §25.6)."""
+    with pytest.raises(ValueError):
+        with register.recorded_alongside("scope-item-import", "tester", "browser") as run:
+            run["summary"] = {"candidates": 3}
+            raise ValueError("the commit blew up")
+
+    row = own_conn.execute(
+        """SELECT status, error, summary FROM govern.job_run
+            WHERE job_name = 'scope-item-import' AND actor = 'tester'
+            ORDER BY run_id DESC LIMIT 1""").fetchone()
+    assert row["status"] == "FAILED"
+    assert "the commit blew up" in row["error"]
+    assert row["summary"]["candidates"] == 3, "what the run had done before it failed is kept"
+
+
+def test_a_cancellation_does_not_leave_the_row_running(own_conn):
+    """BaseException, not Exception: a GeneratorExit or a CancelledError used to
+    close the connection and leave the row RUNNING for ever, which the console
+    then reports as STALE_RUNNING for an Administrator to answer by hand."""
+    class Cancelled(BaseException):
+        pass
+
+    with pytest.raises(Cancelled):
+        with register.recorded_alongside("scope-item-import", "tester", "browser"):
+            raise Cancelled()
+
+    row = own_conn.execute(
+        """SELECT status FROM govern.job_run
+            WHERE job_name = 'scope-item-import' AND actor = 'tester'
+            ORDER BY run_id DESC LIMIT 1""").fetchone()
+    assert row["status"] == "FAILED"

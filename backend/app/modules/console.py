@@ -48,6 +48,34 @@ JOB_SCHEDULES = {"catalogue-sync": "weekly, Monday 06:00 UTC", "insight-nightly"
 STALE_AFTER_HOURS = {"catalogue-sync": 24 * 8, "insight-nightly": 48, "dataset-snapshot": 24 * 40, "scope-item-import": 6}
 
 
+def attention_flags(job_name: str, status: str, started_at, finished_at, now) -> dict:
+    """Whether this run is taking too long, and whether the job is late.
+
+    A FUNCTION BECAUSE IT IS THE DECISION, and the decision is what a test
+    should be able to state. The first tests written for this called
+    `scheduled()` and `describe_schedule()` directly and never touched the field
+    they feed, so unwiring either from _job_health broke nothing — which is how
+    the `overdue` defect below shipped inside the release that was fixing
+    `overdue` (PLAN.md §25.6).
+
+    The two answers run off different clocks and that is the whole substance:
+      stale   — THIS RUN has been going too long, so it is measured from
+                started_at, and it only means anything while the row is RUNNING.
+      overdue — THE JOB has not run when it should have, so it is measured from
+                the last COMPLETION. Measuring it from started_at reported a run
+                that had just succeeded as overdue, because register.finish
+                gives a late completion the original started_at to keep its
+                duration honest — and a SUCCEEDED run cannot be acknowledged,
+                so the Overview could never be cleared."""
+    threshold = STALE_AFTER_HOURS[job_name]
+    age_h = (now - started_at).total_seconds() / 3600
+    since_h = (now - (finished_at or started_at)).total_seconds() / 3600
+    return {
+        "stale": status == "RUNNING" and age_h > threshold / 4,
+        "overdue": scheduled(job_name) and since_h > threshold,
+    }
+
+
 def scheduled(job_name: str) -> bool:
     """Does this job run on a schedule in THIS environment?
 
@@ -106,8 +134,18 @@ def _job_health(db) -> list[dict]:
         if r is None:
             out.append({"job_name": name, "schedule": describe_schedule(name), "status": "NEVER_RUN", "last_run": None})
             continue
-        age_h = (now - r["started_at"]).total_seconds() / 3600
-        stale = r["status"] == "RUNNING" and age_h > STALE_AFTER_HOURS[name] / 4
+        flags = attention_flags(name, r["status"], r["started_at"], r["finished_at"], now)
+        # STALE MEASURES FROM THE START, OVERDUE FROM THE FINISH, and the two are
+        # not the same clock. "This run has been going too long" is about
+        # started_at. "This job has not run when it should have" is about when
+        # it last COMPLETED — and using started_at for both meant a run that had
+        # just finished successfully could be announced as overdue, because
+        # register.finish records a late completion with the ORIGINAL started_at
+        # so its duration stays honest. A SUCCEEDED run cannot be acknowledged
+        # (migration 0012), so that was a permanent attention item: the very
+        # defect the `scheduled()` change beside it was written to remove, put
+        # back by the other half of the same release (PLAN.md §25.6).
+        stale = flags["stale"]
         out.append({"job_name": name, "schedule": describe_schedule(name),
                     "status": "STALE_RUNNING" if stale else r["status"],
                     "last_run": {k: r[k] for k in ("run_id", "started_at", "finished_at", "actor", "channel", "error", "seconds")},
@@ -125,7 +163,7 @@ def _job_health(db) -> list[dict]:
                     # that in the database. It is the same shape of defect 0012
                     # fixed, for the other half of the attention list
                     # (PLAN.md §25).
-                    "overdue": scheduled(name) and age_h > STALE_AFTER_HOURS[name]})
+                    "overdue": flags["overdue"]})
     return out
 
 
@@ -420,14 +458,32 @@ def run_job(job_name: str, body: RunBody | None = None, db=Depends(get_db), user
 
     with _sync_connection() as conn:
         conn.commit()
-        with register.recorded(conn, job_name, user.user_id, channel.current()) as run:
-            if job_name == "insight-nightly":
-                run["summary"] = insight_stats.run_insight_stats(conn)
-            else:
-                # the refusal was settled above, before this run was opened
-                run["summary"] = dataset_snapshot.run_dataset_snapshot(conn, user.user_id, allow_nonprod=True)
-            run_id = run["run_id"]
-            summary = run["summary"]
+        # SETTLED BEFORE A RUN EXISTS, like PRODUCTION_ONLY above. Taking the
+        # lock inside `recorded` meant a refusal was written to the register as
+        # a FAILURE and answered 500 — and the loser always has the later
+        # started_at, so that row won the console's DISTINCT ON and reported the
+        # job as failed while the run that held the lock succeeded
+        # (PLAN.md §25.6).
+        holds_lock = False
+        if job_name == "insight-nightly":
+            if not insight_stats.try_lock(conn):
+                raise HTTPException(status_code=409, detail={
+                    "code": "ANOTHER_RUN_IN_PROGRESS",
+                    "rule": "insight-nightly is already running. Wait for it to finish rather than "
+                            "starting a second one; two at once duplicate the Steward's queue."})
+            holds_lock = True
+        try:
+            with register.recorded(conn, job_name, user.user_id, channel.current()) as run:
+                if job_name == "insight-nightly":
+                    run["summary"] = insight_stats.run_insight_stats(conn, holds_lock=True)
+                else:
+                    # the refusal was settled above, before this run was opened
+                    run["summary"] = dataset_snapshot.run_dataset_snapshot(conn, user.user_id, allow_nonprod=True)
+                run_id = run["run_id"]
+                summary = run["summary"]
+        finally:
+            if holds_lock:
+                insight_stats.release_lock(conn)
     record_audit(db, user.user_id, "RUN_JOB", "govern.job_run", run_id, {"job": job_name, "mode": "in-process"})
     return {"mode": "in-process", "job_name": job_name, "run_id": run_id, "summary": summary}
 

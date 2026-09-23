@@ -2364,3 +2364,63 @@ checked by a checker that could not see the new answer, the guard tested
 against the mask it was bypassing, the screen exercised by a test that passed
 its own parameter. A fix is not finished when its own test passes; it is
 finished when the things it did not intend to touch still behave.
+
+### 25.6 The review of the fixes to the fixes
+
+The fourth agent read the jobs and — more usefully — the tests. Its worst
+finding was not a bug in the product.
+
+**Three of the tests written for §25 asserted nothing.**
+
+- The fractional-quantity test computed `total_hours / qty` on local variables
+  and asserted the arithmetic. It never called `imports._commit_rows`, so it
+  passed with the defect (`hours / qty if qty > 1 else hours`) fully present. A
+  test that re-implements the fix cannot fail when the fix is missing.
+- `test_concurrent_writes.py` re-implemented the `FOR UPDATE` idioms inline
+  rather than calling the endpoints, so deleting the locks from
+  `estimates.add_line` or `create_revision` leaves it green.
+- The job-schedule tests called `console.scheduled()` and `describe_schedule()`
+  directly and never touched the `overdue` field they feed. Unwire either from
+  `_job_health` and every one still passed.
+
+That last one is not a hypothetical cost. It is exactly how the `overdue`
+defect below shipped **inside the release that was fixing `overdue`**.
+
+**`register.finish` records a late completion with the original `started_at`,
+so the duration stays honest — and `overdue` was measured from `started_at`.**
+A run that had just succeeded was therefore announced on the Overview as a job
+that had not run, and a SUCCEEDED run cannot be acknowledged (migration 0012),
+so it was a permanent attention item: the precise defect that release existed
+to remove, re-created by the other half of it. Stale and overdue are different
+clocks — this run taking too long is measured from the start, the job being
+late from the last completion — and the decision is now one function,
+`attention_flags`, with a test that proves `_job_health` calls it.
+
+**A refusal became a failure again.** The insight-nightly advisory lock raised a
+bare `RuntimeError`, so `register.recorded` closed the run FAILED and the
+console answered 500. Worse, the loser always has the later `started_at`, so
+that FAILED row won the console's `DISTINCT ON` and the Overview reported the
+job as failed while the run that held the lock succeeded. `console.run_job`'s
+own docstring draws this distinction for `PRODUCTION_ONLY` — settle the refusal
+before a run exists — and it is drawn here now, with a session-scoped lock
+rather than a transaction one, because `recorded` commits the RUNNING row
+before the body starts and a commit releases a transaction lock.
+
+**Two comments claimed fixes the code did not make**, and both are corrected
+rather than left standing: `run_capability_sync`'s reorder is observably a
+no-op, because everything runs on one transaction that rolls back either way;
+and the dataset snapshot still writes its file before its record — what is new
+is that it deletes the file when the transaction fails, which covers a refused
+insert and does not cover an OOM, a task timeout or a failure of the commit
+itself. Saying so is worth more than the reorder was.
+
+Also fixed: the carried offering exception left an undecidable row pending at
+the old release, because the retire sweep did not know about the new table;
+`GSIM_ITEM_ADDED`'s watermark could miss an item for ever and its evidence
+defeated its own dedupe; the register's own connection had no `connect_timeout`
+while `commit_import` holds a row lock; and `recorded_alongside` caught
+`Exception` rather than `BaseException`, so a cancellation left the row RUNNING.
+
+The lesson is the same one as §25.5, one level in. A fix is not finished when
+its own test passes. It is finished when a test that would fail without it
+passes — which is a different claim, and the only one worth making.
