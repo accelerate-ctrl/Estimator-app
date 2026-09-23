@@ -3454,6 +3454,30 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## The two migrations are approved (2026-09-23)
+
+The product owner approved migrations 0013 and 0014 on one condition — "If it
+doesnt change the schema then it is approved." PLAN.md §25.2 is now marked
+approved, §25.7 gives 0014 the proposal it never had, and §25.8 records how the
+condition was tested rather than asserted.
+
+A database was built from 0001 to 0012, `pg_dump -s` taken, both migrations
+applied, and the dump taken again. Sixty-three lines of difference, containing
+pg_dump's own random run label, `CREATE EXTENSION IF NOT EXISTS pgcrypto`, the
+`UPDATE` inside `govern.publish_candidate`, and the `owner_hash` expression in
+`insight.v_training_line`. Filtering for `CREATE TABLE`, `ALTER TABLE`,
+`ADD COLUMN`, `CREATE INDEX`, `ADD CONSTRAINT`, `GRANT` and their siblings
+returns nothing. `gsim.scope_item` is byte-identical across the two dumps at its
+24 columns.
+
+The conversation also corrected something worth keeping. Adding or deleting a
+Scope Item is not a schema change: it is an INSERT or UPDATE on
+`gsim.scope_item` through `govern.publish_candidate()` or the importer, and 387
+to 388 needs no migration at all. A migration changes the shape of the database,
+not its contents.
+
+---
+
 ## Fifty findings, answered (2026-09-23, v1.21.2)
 
 Seven agents read the whole tree independently, each hunting one class of

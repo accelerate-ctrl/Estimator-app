@@ -2234,7 +2234,11 @@ A test that describes the behaviour rather than the requirement will defend a
 defect as loyally as it defends a feature. Where a fix below changes behaviour
 a test asserted, the replacement says so in its docstring.
 
-### 25.2 DDL PROPOSED: migration 0013, the publication back-link
+### 25.2 DDL APPROVED: migration 0013, the publication back-link
+
+Status: **approved by the product owner on 2026-09-23** — "If it doesnt change
+the schema then it is approved." The condition was tested rather than asserted;
+§25.7 records how, for both migrations.
 
 **Rule touched:** "A superseded revision is never edited" (CLAUDE.md), and
 `handoff/database/schema.sql` is not edited — this is a new migration that
@@ -2424,3 +2428,96 @@ while `commit_import` holds a row lock; and `recorded_alongside` caught
 The lesson is the same one as §25.5, one level in. A fix is not finished when
 its own test passes. It is finished when a test that would fail without it
 passes — which is a different claim, and the only one worth making.
+
+### 25.7 DDL APPROVED: migration 0014, the keyed dataset pseudonym
+
+Status: **approved by the product owner on 2026-09-23**, under the same
+condition as 0013 and on the same evidence below. This section is written after
+the approval because 0014 went in with only a migration header; §25 named it
+but never proposed it separately. That was a gap in the paperwork, not in the
+change, and it is closed here.
+
+**Rule touched:** none that forbids it. `handoff/database/schema.sql` is not
+edited; no column, constraint, index or grant changes; the view's column list
+and order are unchanged. What changes is one expression inside one view, plus
+the `pgcrypto` extension that expression needs.
+
+**Why.** `insight.v_training_line` published the owner column as an unsalted,
+unkeyed `sha256` of a `@zennify.com` address — over a domain that is small,
+fixed and fully enumerable, because it is the staff list in `auth.app_user`.
+One query reverses the entire table:
+
+```sql
+SELECT user_id, encode(sha256(convert_to(user_id,'UTF8')),'hex') FROM auth.app_user
+```
+
+The export also carries `estimate_id`, `line_id` and `revision_created_at`, so
+individual estimates are re-identifiable once the owner is. Meanwhile
+`insight.dataset_snapshot.pseudonymised` was recorded as `true` and TRD-INT-041
+was taken to be satisfied. It was not.
+
+**The change.** A keyed hash with a per-deployment pepper held in Secret
+Manager and passed into the session by the job that reads the view:
+
+```sql
+encode(hmac(e.owner_user_id,
+            nullif(current_setting('estimator.dataset_pepper', true), ''),
+            'sha256'), 'hex') AS owner_hash
+```
+
+`pgcrypto` supplies `hmac()`. It is created `IF NOT EXISTS`, is available on
+Cloud SQL for PostgreSQL and in CI, and the gate runs as the database owner,
+which may create it. It adds functions in `public` and no table, column or
+constraint anywhere.
+
+**Two details that are not decoration.** Without the pepper, `owner_hash` comes
+out NULL — an obviously empty column — rather than falling back to the
+reversible digest, which nobody would notice; and the job refuses to run at all,
+so the NULL is a backstop, not the normal path. The `nullif` is there because an
+unset custom GUC reads as NULL but a SET-then-RESET one reads as the **empty
+string**, and `hmac(x, '', 'sha256')` is a perfectly good hash with a key
+everybody knows — the reversible digest back again under another name.
+
+**Operational consequence, and it is the real cost of this change.** The pepper
+must be STABLE for the life of a deployment: change it and snapshots taken
+before and after cannot be joined on owner. Terraform creates it once per
+environment and keeps it, exactly as it does the download secret. A deployment
+without one forms no dataset.
+
+### 25.8 Proving the approval condition
+
+The approval was conditional — "if it doesn't change the schema". That was
+tested, not asserted, because the whole of §25.5 is about fixes verified by the
+thing they had just altered.
+
+A database was built from migrations 0001 to 0012, `pg_dump -s` taken, 0013 and
+0014 applied, and `pg_dump -s` taken again. The structural diff between the two
+dumps is **63 lines, and contains exactly four things**:
+
+| In the diff | What it is |
+|---|---|
+| `\restrict` / `\unrestrict` tokens | pg_dump's own per-run random label — noise |
+| `CREATE EXTENSION IF NOT EXISTS pgcrypto` + its comment | the extension `hmac()` lives in |
+| The `UPDATE` inside `govern.publish_candidate` | migration 0013's one change |
+| The `owner_hash` expression in `insight.v_training_line` | migration 0014's one change |
+
+Filtering that diff for `CREATE TABLE`, `ALTER TABLE`, `ADD COLUMN`,
+`DROP COLUMN`, `CREATE INDEX`, `DROP INDEX`, `ADD CONSTRAINT`,
+`DROP CONSTRAINT`, `GRANT`, `REVOKE`, `CREATE TYPE`, `DROP TYPE` and
+`CREATE SEQUENCE` returns **nothing**. `gsim.scope_item` is byte-identical
+across the two dumps, at its 24 columns. `handoff/database/schema.sql` and
+`db/migrations/0001_schema.sql` are untouched on this branch, and CI asserts
+their SHA-256 equality on every run.
+
+**What this does not cover, stated plainly.** The proof is that the two
+migrations change no structure. It is not a proof that they are correct — that
+is what `make db-gate` on a fresh database and the 680 backend tests are for,
+and both pass.
+
+**One thing the approval conversation surfaced that is worth recording.**
+Adding or deleting a Scope Item is *not* a schema change. It is an `INSERT` or
+an `UPDATE` on `gsim.scope_item`, performed by `govern.publish_candidate()` or
+the importer, and it requires no migration at all: 387 to 388 touches no DDL.
+A migration is needed only to change the *shape* of the database — a column, a
+table, a constraint, a function body, a view. The two here change the last two
+and nothing else.
