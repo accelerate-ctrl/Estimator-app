@@ -2092,3 +2092,111 @@ failure could appear was not a real failure at all.
 No change to the GSIM, the catalogue, linkage, estimates, roles, the schema of
 record, `load_backend.py`, or any source workbook. Version 1 still resolves
 hours only.
+
+## 24. A write was answered before it was durable (2026-09-23, v1.21.1)
+
+> "Fix the acceptance criteria that constantly fails. Conduct a root cause
+> analysis and identify what makes it fail and why."
+> — product owner, 2026-09-23
+
+The acceptance suite failed on CI at four different tests across five runs
+(AC-023 twice, AC-031, AC-008) while passing locally every time. It was not four
+flaky tests. It was one defect in the application, and the tests were right to
+fail.
+
+### 24.1 What the failing page showed
+
+The reproduction kept Playwright's failure artefact, and the captured page ended
+the argument:
+
+    status: "second.admin@zennify.com registered."      <- the write succeeded
+    table: e2e-admin@zennify.com
+           e2e-estimator@zennify.com                    <- and is not in the list
+
+Thirty seconds after a write the interface had been told succeeded, the list it
+fetched did not contain it. Not slow — absent, and permanently so: nothing
+refetches, so the row stayed missing until the page was reloaded.
+
+### 24.2 The mechanism
+
+`get_db` hands each request a pooled connection through a `yield` dependency:
+
+```python
+def get_db(request: Request):
+    with request.app.state.pool.connection() as conn:
+        yield conn
+```
+
+The commit is the pool context manager's, on exit. **FastAPI runs a `yield`
+dependency's exit code after the response is sent.** So the order was:
+
+1. the endpoint writes on its pooled connection, uncommitted;
+2. the response goes to the client — *the caller is told the write succeeded*;
+3. the dependency unwinds and the transaction commits.
+
+Between 2 and 3 the write is invisible to every other connection. A browser's
+follow-up read goes out on the same keep-alive socket microseconds later, is
+served on a **different** pooled connection, and reads the state from before the
+write. The screen then renders a list without the row, and stops.
+
+### 24.3 Measured, not argued
+
+`qa/concurrency/read_after_write.py` measures it directly. Two details decide
+whether it reproduces, and getting either wrong hides it completely:
+
+- **Keep-alive.** A first probe used `urllib`, which opens a fresh TCP
+  connection per call. The handshake alone is wider than the window: it measured
+  **0% across 80 writes** on a machine whose real rate was 15%, and nearly sent
+  this investigation down a dead end.
+- **Real contended cores.** On an idle machine the commit lands before the next
+  request is parsed. The load has to come from separate processes — Python
+  threads share the GIL and do not load anything.
+
+With the server, PostgreSQL and six busy processes pinned to two cores, standing
+in for a two-vCPU runner:
+
+| | reads that missed their own write |
+|---|---|
+| before | **9 of 60 (15%)**, the row appearing 5.9–21.2 ms later |
+| after | **0 of 60 (0%)** |
+
+And the suite itself, eight runs under the same constraint: **2 failures before,
+0 after**.
+
+### 24.4 The fix
+
+`get_db` publishes the connection on `request.state`; the HTTP middleware
+commits it through `db.commit_request_connection()` while the response is still
+in hand. No caller is told a write succeeded before it is durable.
+
+What deliberately did **not** change: the commit is unconditional, not gated on
+status. A refusal still commits what it wrote, which is how the query console's
+ledger records an attempted write (`console._answer`), and only a raised
+exception rolls back — still through the pool, as before. The contract suite
+overrides `get_db` with its own transaction-bound connection and publishes
+nothing, so it lands on the None branch and its rollback discipline is untouched.
+
+### 24.5 What this was not
+
+Recorded because each was believed, and disproved by measurement rather than by
+argument:
+
+- **Not a slow runner.** The four CI failures were attributed to a runner of
+  varying speed and the assertion timeout was raised for it (v1.21.0). The
+  captured page later showed the row absent after 30 s, which no amount of
+  slowness explains. That change stands on its own merits and fixed nothing here.
+- **Not a stale-response race in the client.** `useLoad` already discards
+  outdated fetches by sequence number.
+- **Not a double-fired handler.** One `selectOption` writes exactly one
+  `GRANT_ROLE` to the audit log.
+- **Not a leaked read-only transaction.** The query console connects outside the
+  pool precisely so its `READ ONLY` can never reach a pooled connection.
+- **Not a polluted database.** CI reseeds between the contract tests and the
+  acceptance suite.
+
+### 24.6 Scope
+
+This was never only a test problem. Any client that writes and then reads could
+see its own write missing — an Administrator registering an account, a person
+saving an estimate line. It is more likely the busier the service is, which is
+the worst property a defect of this kind can have.

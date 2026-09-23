@@ -3454,6 +3454,63 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## The write was answered before it was durable (2026-09-23, v1.21.1)
+
+Five CI runs, four different acceptance tests, every one of them passing
+locally. I spent three of those runs treating it as four flaky tests, and twice
+wrote a confident explanation that the next run disproved. The tests were right
+and the application was wrong.
+
+**The artefact ended the argument.** The previous release started keeping
+Playwright's failure context; the captured page showed the interface saying
+`second.admin@zennify.com registered.` above a list of users that did not
+contain them — thirty seconds later, and permanently, because nothing refetches.
+
+**The mechanism.** `get_db` yields a pooled connection and the pool's context
+manager commits on exit. FastAPI runs a `yield` dependency's exit code *after*
+the response is sent. So the caller was told a write succeeded while it was
+still uncommitted, and a follow-up read arriving on the same keep-alive socket —
+served on a different pooled connection — saw the state from before it.
+
+**Measuring it needed two details, and I got both wrong first.** The first probe
+used `urllib`, which opens a fresh TCP connection per call: the handshake alone
+is wider than the window, and it reported 0% across 80 writes on a machine whose
+real rate was 15%. I nearly abandoned the hypothesis on that evidence. The
+second was load — Python threads share the GIL, so my "CPU pressure" was one
+core of nothing. With a keep-alive socket and six busy *processes* pinned beside
+the server and PostgreSQL on two cores:
+
+| | reads that missed their own write |
+|---|---|
+| before | 9 of 60 (15%), landing 5.9–21.2 ms late |
+| after | 0 of 60 (0%) |
+
+The suite under the same constraint: eight runs, two failures before, none
+after. `qa/concurrency/read_after_write.py` keeps the measurement, with both
+traps written into it.
+
+**The fix** is where the commit happens, not whether: `get_db` publishes the
+connection on `request.state` and the HTTP middleware commits it while the
+response is still in hand. Unconditional, so a refusal still commits its ledger
+row as before; the contract suite publishes nothing and keeps its rollback.
+
+**What I would do differently.** Three rounds of this were spent adjusting
+assertions and timeouts on the theory that CI was slow. The thing that actually
+moved the investigation was keeping the failing page — and I only added that
+after the fourth failure. A test that cannot say what it saw is a test that
+invites exactly the guessing I did.
+
+| Check | Result |
+|---|---|
+| `qa/concurrency/read_after_write.py`, contended two cores | 15% → 0% |
+| Acceptance suite, 8 runs under that constraint | 2 failures → 0 |
+| `make db-gate` on a fresh database | PASSED |
+| Backend suite | 587 passed |
+| `make openapi-check` | 106 paths, matches |
+| Frontend typecheck and build | clean |
+| `schema.sql`, migrations, seed logic, source workbooks | untouched |
+
+---
 ## A failure can be answered (2026-09-22, v1.21.0)
 
 The product owner approved PLAN.md §23. An Administrator now answers a failed

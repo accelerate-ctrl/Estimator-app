@@ -11,6 +11,7 @@ import logging
 import secrets
 
 import psycopg
+from starlette.concurrency import run_in_threadpool
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
@@ -18,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
-from . import brand, channel, config
+from . import brand, channel, config, db
 from .db import create_pool
 from .errors import translate_db_error
 from .modules import (
@@ -82,7 +83,21 @@ def create_app() -> FastAPI:
             claimed = "browser"
         token = channel.set_channel(claimed)
         try:
-            return await call_next(request)
+            response = await call_next(request)
+            # COMMIT BEFORE THE CLIENT IS TOLD. Without this the commit happens
+            # in the dependency's exit code, which FastAPI runs after the
+            # response is sent: the caller learns the write succeeded before it
+            # is durable, and its next read — on another pooled connection — can
+            # still see the state from before it. That is not only a test
+            # flake; an Administrator registering an account watched the list
+            # come back without it, and nothing refetches, so it stayed missing.
+            #
+            # Committing here, not on status: a refusal commits what it wrote
+            # too, which is how the query console's ledger records an attempted
+            # write (console._answer). Only a raised exception rolls back, and
+            # that still unwinds through the pool as before.
+            await run_in_threadpool(db.commit_request_connection, request)
+            return response
         finally:
             channel.reset(token)
 

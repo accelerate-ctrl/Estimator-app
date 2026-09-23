@@ -36,8 +36,39 @@ def create_pool() -> ConnectionPool:
 
 
 def get_db(request: Request):
+    """The request's connection, and a handle on it for the commit.
+
+    FastAPI runs a yield-dependency's exit code AFTER the response is sent, and
+    the pool's context manager is what commits — so on this path the client can
+    hold a 200 for a write whose COMMIT has not run yet. A browser's follow-up
+    read goes out on the same keep-alive socket microseconds later, is served on
+    a DIFFERENT pooled connection, and sees the state from before the write.
+    Measured at 15% of writes on two contended cores (PLAN.md §24).
+
+    The connection is published on request.state so the HTTP middleware can
+    commit it while the response is still in hand. This still exits through the
+    pool, which rolls back if the endpoint raised."""
     with request.app.state.pool.connection() as conn:
+        request.state.db = conn
         yield conn
+
+
+def commit_request_connection(request) -> bool:
+    """Commit this request's connection now, if it has one.
+
+    Called by the HTTP middleware while the response is still in hand, which is
+    the whole point: the caller must not be told a write succeeded before it is
+    durable. Returns whether there was anything to commit, so the middleware
+    stays free of the knowledge of how get_db publishes it.
+
+    A request with no database work, and the contract tests (which override
+    get_db with their own transaction-bound connection and publish nothing),
+    both land on the None branch and are left alone."""
+    conn = getattr(request.state, "db", None)
+    if conn is None:
+        return False
+    conn.commit()
+    return True
 
 
 def current_release_id(conn) -> int:

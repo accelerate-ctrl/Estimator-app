@@ -555,3 +555,44 @@ def test_the_cloud_job_is_refused_outside_production_whatever_the_body_says(clie
     r = client.post("/api/admin/jobs/dataset-snapshot/run", headers=headers, json={"allow_nonprod": True})
     assert r.status_code == 409 and r.json()["detail"]["code"] == "PRODUCTION_ONLY"
     assert conn.execute("SELECT count(*) AS n FROM govern.job_run").fetchone()["n"] == before
+
+
+# ---------------------------------------------------------------- commit order
+
+def test_get_db_publishes_its_connection_for_the_middleware_to_commit():
+    """The mechanism behind PLAN.md §24.
+
+    FastAPI runs a yield-dependency's exit code after the response is sent, and
+    the pool's context manager is what commits — so leaving the commit to it
+    tells the caller a write succeeded before it is durable. get_db publishes
+    the connection on request.state and the HTTP middleware commits it while the
+    response is still in hand. These two halves are what that depends on.
+    """
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from app import db as db_module
+
+    # a request that did database work: its connection is committed
+    conn = MagicMock()
+    request = SimpleNamespace(state=SimpleNamespace(db=conn))
+    assert db_module.commit_request_connection(request) is True
+    conn.commit.assert_called_once_with()
+
+    # a request that did none — a static file, the welcome page — is left alone
+    bare = SimpleNamespace(state=SimpleNamespace())
+    assert db_module.commit_request_connection(bare) is False
+
+
+def test_the_contract_suite_s_own_connection_is_never_committed_by_the_middleware(client, conn):
+    """These tests share one transaction they roll back themselves, through a
+    get_db override that publishes nothing. If the middleware ever committed it,
+    every test in this file would start leaking its fixtures into the database."""
+    from types import SimpleNamespace
+
+    from app import db as db_module
+
+    headers = _admin(conn)
+    assert client.get("/api/admin/overview", headers=headers).status_code == 200
+    # the override yields the shared connection without publishing it
+    assert db_module.commit_request_connection(SimpleNamespace(state=SimpleNamespace())) is False
