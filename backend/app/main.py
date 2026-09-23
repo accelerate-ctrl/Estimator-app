@@ -57,6 +57,11 @@ HEALTH_TIMEOUT_SECONDS = 2.0
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Read the identity mode once, here, so a container with an unrecognised
+    # ESTIMATOR_AUTH_MODE fails to start instead of starting and answering 503
+    # to every authenticated request while /api/startup goes on saying "ok" and
+    # Cloud Run keeps it in rotation (PLAN.md §25.5).
+    config.auth_mode()
     app.state.pool = create_pool()
     app.state.pool.open()
     yield
@@ -211,6 +216,26 @@ def create_app() -> FastAPI:
             fields.append({"field": ".".join(loc) or "body", "message": err.get("msg", "invalid")})
         rule = "; ".join(f"{f['field']}: {f['message']}" for f in fields) or "The request was not valid."
         return JSONResponse(status_code=422, content={"detail": {"code": "VALIDATION", "rule": rule, "fields": fields}})
+
+    # A SETTING THIS APPLICATION DOES NOT RECOGNISE IS A 503, NOT A MYSTERY.
+    #
+    # config.auth_mode() refuses an unrecognised ESTIMATOR_AUTH_MODE, which is
+    # right — the alternative was falling through to the development identity
+    # stub. But it is raised from identity._asserted_email, on EVERY
+    # authenticated request, and with no handler it reached the client as
+    # Starlette's plain-text "Internal Server Error": not the
+    # {"detail": {"code", "rule"}} shape every screen parses, so the interface
+    # showed nothing at all. Worse, the two console screens built to diagnose
+    # exactly this are behind require_roles, so they 500 too and
+    # _auth_mode_report's careful handling never runs (PLAN.md §25.5).
+    #
+    # 503, because the service is not broken — it is misconfigured, and the
+    # answer is to fix the setting and redeploy, not to retry.
+    @app.exception_handler(config.ConfigurationError)
+    async def configuration_error_handler(request: Request, exc: config.ConfigurationError):
+        logging.getLogger("estimator.config").error("refusing to serve: %s", exc)
+        return JSONResponse(status_code=503, content={"detail": {
+            "code": "MISCONFIGURED", "rule": str(exc)}})
 
     @app.exception_handler(psycopg.Error)
     async def db_error_handler(request: Request, exc: psycopg.Error):

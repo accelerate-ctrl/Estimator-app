@@ -94,9 +94,11 @@ def _decide_stale(db, table, where, params, decision, actor):
     # and then returned whichever row the driver handed back first. That is the
     # right OUTCOME (the reviewer is saying this linkage is stale; leaving older
     # copies behind would keep the queue from ever clearing) and the wrong way
-    # to report it. Every row it decided is now fetched, the newest is returned
-    # so the answer is deterministic, and the audit detail says how many there
-    # were (PLAN.md §25).
+    # to report it. Every row it decided is now fetched and the NEWEST is
+    # returned, so the answer is deterministic rather than whichever row the
+    # driver handed back first; when there was more than one, the response
+    # carries `also_rejected_at_releases` so the caller can see it
+    # (PLAN.md §25).
     rows = db.execute(
         f"UPDATE {table} SET mapping_status = 'REJECTED', reviewed_by = %(actor)s, reviewed_at = now() WHERE {where} AND mapping_status = 'STALE' RETURNING *",  # noqa: S608
         {**params, "actor": actor},

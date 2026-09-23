@@ -104,7 +104,14 @@ def translate_db_error(exc: psycopg.Error) -> HTTPException:
     # after a thirty-second wait, blaming the database for a capacity problem
     # and leaving nothing in the logs to say the pool was the cause. It is
     # checked by name so this module keeps no import of psycopg_pool.
-    if type(exc).__name__ == "PoolTimeout":
+    # BOTH of psycopg_pool's overload exceptions, not just the one. PoolTimeout
+    # is raised when the wait expires; TooManyRequests when max_waiting is
+    # already full. Both subclass psycopg.OperationalError, and naming only the
+    # first left the second falling through to the 500 below — the exact
+    # message this branch exists to stop ("The change was rejected by the
+    # database", on a read, for a capacity problem). Reproduced with a real
+    # pool at max_size=1, max_waiting=1 (PLAN.md §25.5).
+    if type(exc).__name__ in ("PoolTimeout", "TooManyRequests"):
         logging.getLogger("estimator.db").error(
             "connection pool exhausted: no connection free within the wait. "
             "If this repeats, the pool is too small for the request concurrency.")

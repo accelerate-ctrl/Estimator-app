@@ -53,8 +53,29 @@ esac
 # caller apply the rest. Two steps, in this order, because the job runs
 # var.image: applied second, it would migrate with the PREVIOUS image and so
 # not carry the migration this release adds.
+# What is still worth saying is when the gate did NOT run.
+skip_gate_banner() {
+  [ "${SKIP_GATE:-}" = "1" ] || return 0
+  echo
+  echo "  ================================================================"
+  echo "  THE DATABASE GATE WAS SKIPPED for this release."
+  echo "  Migrations, db/bootstrap/roles.sql and the database-user map have"
+  echo "  NOT been applied. If this image carries any of them, the schema is"
+  echo "  behind the code that is now live. Apply them with:"
+  echo
+  echo "      gcloud run jobs execute estimator-db-gate \\"
+  echo "          --project ${PROJECT} --region ${REGION} --wait"
+  echo "  ================================================================"
+}
+
 run_db_gate() {
   local image="$1"
+  shift
+  # The operator's own `-- extra terraform args` reach this apply too. Without
+  # them the gate job was rebuilt from the DEFAULTS — and it carries
+  # ESTIMATOR_DB_USERS, whose default is an empty map, which the gate then
+  # applies as "membership is exactly the map": every human's database role
+  # revoked (PLAN.md §25.5).
   if [ "${SKIP_GATE:-}" = "1" ]; then
     echo "==> SKIP_GATE=1: not running estimator-db-gate."
     echo "    If this release carries a migration, the schema is now behind the code."
@@ -64,7 +85,8 @@ run_db_gate() {
   terraform -chdir="infra/${ENVIRONMENT}" apply -auto-approve \
     -target=module.estimator.google_cloud_run_v2_job.db_gate \
     -var "project_id=${PROJECT}" \
-    -var "image=${image}"
+    -var "image=${image}" \
+    "$@"
 
   echo "==> running estimator-db-gate (migrations, roles.sql, database users)"
   if ! gcloud run jobs execute estimator-db-gate \
@@ -72,8 +94,11 @@ run_db_gate() {
     echo
     echo "  ================================================================"
     echo "  THE DATABASE GATE FAILED. Nothing has been deployed."
-    echo "  The running revision is untouched and still matches the schema."
-    echo "  Read the job's logs before retrying:"
+    echo "  The running revision is untouched — but the SCHEMA MAY HAVE MOVED:"
+    echo "  db/migrate.py commits each migration as it applies it, so a gate"
+    echo "  that applied one and failed on the next has left the first in"
+    echo "  place. Read the job's logs before retrying, and do not assume the"
+    echo "  database is as it was:"
     echo "    gcloud run jobs executions list --job estimator-db-gate \\"
     echo "        --project ${PROJECT} --region ${REGION} --limit 1"
     echo "  ================================================================"
@@ -116,7 +141,7 @@ if [ "$MODE" = "--promote-from" ]; then
   PINNED="${RUNNING%%:*}@${DIGEST}"
   echo "    ${FROM} runs ${RUNNING}"
   echo "    promoting as ${PINNED}"
-  run_db_gate "$PINNED"
+  run_db_gate "$PINNED" "${@:5}"
   echo "==> applying infra/${ENVIRONMENT} with that digest"
   terraform -chdir="infra/${ENVIRONMENT}" apply \
     -var "project_id=${PROJECT}" \
@@ -126,6 +151,9 @@ if [ "$MODE" = "--promote-from" ]; then
   echo "==> deployed image"
   gcloud run services describe estimator --project "$PROJECT" --region "$REGION" \
     --format='value(spec.template.spec.containers[0].image)'
+  # the promote path used to exit here, so the one route where skipping the
+  # gate is most dangerous — production — got the quietest notice of all
+  skip_gate_banner
   exit 0
 fi
 
@@ -151,7 +179,7 @@ fi
 # a release does not carry?
 PREVIOUS="$(terraform -chdir="infra/${ENVIRONMENT}" output -raw deployed_image 2>/dev/null || true)"
 
-run_db_gate "$IMAGE"
+run_db_gate "$IMAGE" "${@:4}"
 
 echo "==> applying infra/${ENVIRONMENT} with that image"
 terraform -chdir="infra/${ENVIRONMENT}" apply \
@@ -180,19 +208,7 @@ echo "If that is not ${IMAGE}, the apply did not take — check the Terraform ou
 # that promote) ${PREVIOUS##*:} is a sha256 and it could never resolve. It said
 # "unchecked" every time and meant nothing.
 #
-# What is still worth saying is when the gate did NOT run.
-if [ "${SKIP_GATE:-}" = "1" ]; then
-  echo
-  echo "  ================================================================"
-  echo "  THE DATABASE GATE WAS SKIPPED for this release."
-  echo "  Migrations, db/bootstrap/roles.sql and the database-user map have"
-  echo "  NOT been applied. If this image carries any of them, the schema is"
-  echo "  behind the code that is now live. Apply them with:"
-  echo
-  echo "      gcloud run jobs execute estimator-db-gate \\"
-  echo "          --project ${PROJECT} --region ${REGION} --wait"
-  echo "  ================================================================"
-fi
+skip_gate_banner
 
 if [ -n "${PREVIOUS:-}" ]; then
   echo

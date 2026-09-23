@@ -1114,7 +1114,15 @@ resource "google_cloud_run_v2_job" "db_gate" {
           # stderr, exactly as the Makefile captures them locally
           PRISTINE="$(psql -tAc "SELECT NOT EXISTS (SELECT 1 FROM mapping.platform_l3_link WHERE mapping_status = 'APPROVED') AND (SELECT count(*) FROM gsim.scope_item) = (SELECT max(row_count) FROM gsim.source_snapshot WHERE load_status = 'APPLIED')")"
           if [ "$PRISTINE" = "t" ]; then
-            psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql 2>&1 | tee /tmp/validation.txt
+            # The pepper, for the same reason the Makefile's validate target
+            # supplies it: migration 0014 keys owner_hash with it, and a
+            # session without it reads NULL there, which makes validation.sql's
+            # last check answer NULL rather than true (PLAN.md §25.5). Not the
+            # deployment's real pepper — this is a throwaway transaction that
+            # ends in ROLLBACK, and the check only asks that the column be a
+            # 64-character hash of something other than the address.
+            PGOPTIONS="-c estimator.dataset_pepper=validation-gate-key" \
+              psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql 2>&1 | tee /tmp/validation.txt
             python db/check_validation.py /tmp/validation.txt
           else
             echo "this database has been used (approvals, or Scope Items published or deleted); the fresh-database gate does not apply"

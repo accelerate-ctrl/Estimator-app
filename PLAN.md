@@ -2306,3 +2306,61 @@ outside Production is intended; request concurrency of 80 against a
 ten-connection pool has margin at today's load and is left, with a bounded
 queue and a short timeout added so exhaustion answers 503 rather than hanging
 for thirty seconds and blaming the database.
+
+### 25.5 The review of the fixes, and what it found in them
+
+Four agents read the v1.21.2 diff adversarially. They found real defects in it,
+several of them created BY a fix rather than surviving one, and three that a
+green test run would never have shown. Recorded because the pattern matters
+more than the individual items.
+
+**A guarantee was withdrawn and the gate said PASSED.** Migration 0014 keys
+`insight.v_training_line.owner_hash` with a pepper that `validation.sql`'s
+session does not set, so the column read NULL, the check
+`length(owner_hash) = 64` answered NULL, psql printed a blank, and
+`check_validation.py` — which only ever looked for `| f` — passed it. The
+definition of done in CLAUDE.md is "validation.sql passes end to end". It had
+stopped passing that row and started declining to answer it, and nothing went
+red. Both halves are fixed: the checker treats an unknown answer as a failure,
+because a check that cannot be evaluated is not a check; and the key is supplied
+through `PGOPTIONS` by the Makefile and the gate job, so the file that is
+authority #1 stays exactly as delivered.
+
+**A guard was defeated by the masking it relied on.** `_ROLE_ESCAPES` refused
+`set_config` by searching the statement mask — and `_mask` blanks double-quoted
+identifiers, while PostgreSQL resolves `"set_config"` to the same function. One
+pair of quotes walked straight past it, the role really did change inside the
+statement, and the answer's `ran_as` field went on reporting the confinement it
+had just left. The guard now reads a mask that keeps identifiers, and `ran_as`
+is measured with `SELECT current_role` after the statement rather than copied
+from configuration: if this is ever wrong again the operator sees it.
+
+**Failing closed is not the same as failing usefully.** An unrecognised
+`ESTIMATOR_AUTH_MODE` raised on every authenticated request and reached the
+client as Starlette's plain-text 500 — not the shape any screen parses — while
+`/api/startup` went on answering `ok`, so Cloud Run kept the instance in
+rotation. It is a 503 with a code and a rule now, and `lifespan` reads the mode
+once so a misconfigured container refuses to start at all.
+
+**A fix for one caller broke another.** Honouring `limit` in `/api/data-quality`'s
+all-views branch stopped the connector pulling ten thousand rows, and silently
+cut the Data Quality screen from 916 rows to 50 while still printing 916 beside
+them — because the screen sends no query string and `limit` defaults to 50, so
+"not supplied" and "fifty" are the same request. The two shapes have separate
+knobs now.
+
+**And a signal nothing could receive.** The entrypoint's proxy watchdog signals
+PID 1, which works for the service because uvicorn installs a SIGTERM handler
+— and did nothing at all for the jobs, whose PID 1 is `python -m app.jobs.…`
+and CPython handles only SIGINT. The kernel discards a signal sent to PID 1 of
+a namespace when PID 1 has no handler for it, so a job whose proxy died kept
+running with every database call failing until the task timeout, leaving the
+orphaned RUNNING row that `max_retries = 0` was set to prevent.
+`backend/app/jobs/_signals.py` installs what was missing.
+
+The common thread is not carelessness in any one place. It is that each of
+these changes was *verified by the thing it had just altered* — the gate
+checked by a checker that could not see the new answer, the guard tested
+against the mask it was bypassing, the screen exercised by a test that passed
+its own parameter. A fix is not finished when its own test passes; it is
+finished when the things it did not intend to touch still behave.

@@ -154,3 +154,29 @@ def test_the_snapshot_refuses_to_run_without_the_pepper(monkeypatch, conn):
     monkeypatch.delenv("ESTIMATOR_DATASET_PEPPER", raising=False)
     with pytest.raises(RuntimeError, match="ESTIMATOR_DATASET_PEPPER"):
         dataset_snapshot.run_dataset_snapshot(conn, "tester")
+
+
+# ---- the two shapes of /api/data-quality want different amounts of data ----
+
+def test_the_all_views_answer_carries_the_whole_view_by_default(client, conn, steward):
+    """The Data Quality screen asks with no query string and pages client-side,
+    so capping the all-views branch at `limit`'s default of 50 silently lost it
+    95% of its rows while still printing the true count beside them."""
+    body = client.get("/api/data-quality", headers=steward).json()
+    busiest = max(body.values(), key=lambda v: v["count"])
+    assert busiest["count"] > 50, "pick a database where at least one view has more than a page"
+    assert len(busiest["rows"]) == busiest["count"], (
+        "the screen pages over the rows it was given, so it must be given all of them")
+
+
+def test_the_connector_can_ask_for_a_first_page_of_each(client, conn, steward):
+    """The other shape: the MCP tool advertises 'a first page of each' and one
+    call used to be able to pull ten thousand rows."""
+    body = client.get("/api/data-quality?rows_per_view=2", headers=steward).json()
+    assert all(len(v["rows"]) <= 2 for v in body.values())
+    assert any(v["count"] > 2 for v in body.values()), "and the full count is still reported"
+
+
+def test_the_single_view_page_size_is_untouched(client, conn, steward):
+    body = client.get("/api/data-quality?view=v_pending_review&limit=5", headers=steward).json()
+    assert len(body["rows"]) == 5 and body["total"] > 5

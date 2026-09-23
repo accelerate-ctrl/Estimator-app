@@ -57,7 +57,7 @@ class GroupProposalsBody(BaseModel):
     proposals: list[GroupProposalRow] = Field(min_length=1)
 
 
-def _natural_key_taken(db, platform: str, group: str, template: str, *, exclude=None) -> bool:
+def _natural_key_taken(db, platform: str, group: str, template: str) -> bool:
     """Is this Platform/Group/Template already claimed?
 
     By a published Scope Item OR by a candidate still in the queue. The queue
@@ -74,9 +74,8 @@ def _natural_key_taken(db, platform: str, group: str, template: str, *, exclude=
     return db.execute(
         """SELECT 1 FROM govern.scope_item_candidate
             WHERE platform_name = %s AND group_name = %s AND template_name = %s
-              AND status NOT IN ('REJECTED','PUBLISHED')
-              AND (%s::uuid IS NULL OR candidate_id <> %s::uuid)""",
-        (platform, group, template, exclude, exclude),
+              AND status NOT IN ('REJECTED','PUBLISHED')""",
+        (platform, group, template),
     ).fetchone() is not None
 
 

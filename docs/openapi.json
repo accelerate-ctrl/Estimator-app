@@ -1537,7 +1537,7 @@
   },
   "info": {
     "title": "Zennify Estimator API",
-    "version": "1.21.1"
+    "version": "1.21.2"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2600,6 +2600,7 @@
         ]
       },
       "post": {
+        "description": "Stage a spreadsheet of Scope Items for review.\n\nAsync only for the `await file.read()`; everything after it \u2014 the openpyxl\nparse and the whole of _stage's database work \u2014 is blocking and belongs in\nthe threadpool, not on the event loop. See create_import in modules/imports\nfor the measurement and PLAN.md \u00a725.",
         "operationId": "upload_import_api_admin_scope_items_imports_post",
         "parameters": [
           {
@@ -4313,7 +4314,7 @@
     },
     "/api/data-quality": {
       "get": {
-        "description": "Every view with its count and a first page of rows; or, with `view=`,\none view paged \u2014 the console's table pages the database, not the browser\n(PLAN.md \u00a719.3). A view name outside the fixed list is refused.",
+        "description": "Every view with its count and a first page of `limit` rows; or, with `view=`,\none view paged \u2014 the console's table pages the database, not the browser\n(PLAN.md \u00a719.3). A view name outside the fixed list is refused.",
         "operationId": "data_quality_api_data_quality_get",
         "parameters": [
           {
@@ -6602,6 +6603,7 @@
     },
     "/api/revisions/{revision_id}/imports": {
       "post": {
+        "description": "Take an SDW worksheet and turn it into estimate lines.\n\nTHIS IS THE ONLY ASYNC PART, AND IT DOES ONLY THE AWAIT. The route has to be\n`async def` to `await file.read()`, and everything after that read is\nblocking: a revision lookup, an openpyxl parse, a storage write, and one\ndatabase round trip PER WORKSHEET ROW. Run on the event loop \u2014 which is\nwhere an async def body runs \u2014 a two-hundred-row import was two hundred\nsequential blocking round trips on the loop, so one person's upload froze\nevery other request on the instance for its whole duration, at a request\nconcurrency of 80 on one CPU (PLAN.md \u00a725). Every other route in this\napplication is a plain def and runs in the threadpool; this one now gets\nthere by hand.",
         "operationId": "create_import_api_revisions__revision_id__imports_post",
         "parameters": [
           {

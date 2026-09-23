@@ -62,7 +62,15 @@ validate:
 	# a freshly seeded database has no planner statistics; one validation query
 	# took 80 s without them and under a second with them
 	$(PSQL) -d $(PGDATABASE) -c "ANALYZE"
-	$(PG_ENV) psql -v ON_ERROR_STOP=1 -h $(PGHOST) -p $(PGPORT) -U $(PGUSER) -d $(PGDATABASE) \
+	# PGOPTIONS, NOT AN EDIT TO validation.sql. Migration 0014 keys
+	# insight.v_training_line's owner_hash with estimator.dataset_pepper, so a
+	# session that does not set it reads NULL there — and validation.sql's last
+	# check is `length(owner_hash) = 64`, which then answers NULL, prints blank,
+	# and used to slip past check_validation.py entirely (PLAN.md §25.5). The
+	# key is supplied to the session instead, so the file that is authority #1
+	# stays exactly as delivered.
+	$(PG_ENV) PGOPTIONS="-c estimator.dataset_pepper=validation-gate-key" \
+	  psql -v ON_ERROR_STOP=1 -h $(PGHOST) -p $(PGPORT) -U $(PGUSER) -d $(PGDATABASE) \
 	  -f handoff/database/validation.sql 2>&1 | tee build/validation_output.txt
 	python3 db/check_validation.py build/validation_output.txt
 

@@ -32,7 +32,13 @@ def _configure(conn):
 # psycopg.OperationalError and the generic handler swallowed it (PLAN.md §25).
 # A caller is better told quickly that the service is busy.
 POOL_WAIT_SECONDS = 3.0
-POOL_MAX_WAITING = 40
+# Below the effective thread budget so it can actually fire. Every route and
+# get_db itself run in AnyIO's threadpool, whose default limiter is 40 tokens,
+# so at most 40 requests exist at once and at most ~30 can ever be queued at the
+# pool — a max_waiting of 40 was unreachable, i.e. dead config dressed as a
+# guard rail (PLAN.md §25.5). Twenty means a burst is refused quickly with a
+# 503 rather than all of it waiting out the timeout.
+POOL_MAX_WAITING = 20
 
 
 def create_pool() -> ConnectionPool:

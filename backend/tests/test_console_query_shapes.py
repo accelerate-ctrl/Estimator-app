@@ -70,3 +70,47 @@ def test_a_data_modifying_cte_is_refused_by_the_database_not_this_check(conn):
     conn.execute("SET TRANSACTION READ ONLY")
     with pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
         conn.execute("WITH w AS (UPDATE gsim.scope_item SET level_1_hours = 0 RETURNING 1) SELECT * FROM w")
+
+
+# ---- the role guard, and the quoting that used to walk straight past it ----
+
+ROLE_ESCAPES = [
+    "select set_config('role','postgres',false)",
+    'select "set_config"(\'role\',\'postgres\',false)',          # the bypass
+    'select pg_catalog."set_config"(\'role\',\'postgres\',false)',
+    'select "SET_CONFIG"(\'role\',\'postgres\',false)',
+    'select "set_config" (\'role\',\'postgres\',false)',
+    "select 1; set role postgres",
+]
+
+
+@pytest.mark.parametrize("sql", ROLE_ESCAPES)
+def test_a_statement_that_would_change_the_role_is_refused(sql):
+    """PostgreSQL resolves "set_config" and set_config to the same function.
+    The first version of this guard read the ordinary mask, which blanks
+    quoted identifiers — so quoting the name hid it completely and the role
+    really did change inside the statement while the answer's `ran_as` field
+    went on reporting the confinement it had just left (PLAN.md §25.5)."""
+    with pytest.raises(Exception):
+        _check_statement(sql)
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT 'set_config is a fine word' AS a",
+    "SELECT a FROM t WHERE x = 'set role'",
+    "SELECT reset_val FROM t",
+    'SELECT "my column" FROM t',
+    'SELECT "set_config_log" FROM t',
+])
+def test_the_guard_does_not_refuse_an_innocent_statement(sql):
+    assert _check_statement(sql) == sql
+
+
+def test_the_escape_is_real_so_the_guard_is_load_bearing(conn):
+    """Proof the guard is not theatre: run the statement it refuses and watch
+    the role change. If this ever stops changing the role — a dedicated login
+    role for the console, say — the guard could be retired."""
+    conn.execute("SET ROLE estimator_app")
+    assert conn.execute("SELECT current_role AS r").fetchone()["r"] == "estimator_app"
+    conn.execute("SELECT set_config('role', 'postgres', true)")
+    assert conn.execute("SELECT current_role AS r").fetchone()["r"] == "postgres"

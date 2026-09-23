@@ -320,6 +320,8 @@ def run_insight_stats(conn) -> dict:
 
 
 def main() -> int:
+    from ._signals import stop_on_sigterm
+    stop_on_sigterm()
     import psycopg
     from psycopg.rows import dict_row
 

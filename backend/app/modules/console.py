@@ -714,9 +714,17 @@ def _reject(rule: str) -> HTTPException:
     return HTTPException(status_code=400, detail={"code": "QUERY_REFUSED", "rule": rule})
 
 
-def _mask(sql: str) -> str:
+def _mask(sql: str, keep_identifiers: bool = False) -> str:
     """The statement with every comment, string, identifier and dollar-quoted
     body blanked out, character for character.
+
+    `keep_identifiers` keeps the CONTENT of a double-quoted identifier (its
+    quotes still become spaces, so the length is unchanged). The default mask
+    is right for finding syntax — a semicolon inside an identifier is not a
+    statement separator — and exactly wrong for finding a FUNCTION NAME, because
+    PostgreSQL resolves "set_config" and set_config to the same function while
+    the default mask shows only the second. That is how the role guard below was
+    bypassed (PLAN.md §25.5).
 
     The checks read this and never the raw text, so a `--` or a `;` a person
     typed *inside* a literal is neither mistaken for a comment nor for a second
@@ -746,6 +754,7 @@ def _mask(sql: str) -> str:
             out.append(" " * (j - i))
             i = j
         elif c in "'\"":
+            keep = keep_identifiers and c == '"'
             backslashes = c == "'" and i > 0 and sql[i - 1] in "eE" and (
                 i == 1 or not (sql[i - 2].isalnum() or sql[i - 2] == "_"))
             j = i + 1
@@ -762,7 +771,11 @@ def _mask(sql: str) -> str:
                 j += 1
             else:
                 raise _reject(f"The statement has a {c} that is never closed.")
-            out.append(" " * (j - i))
+            if keep:
+                # the quotes go, the name stays, the length is the same
+                out.append(" " + sql[i + 1:j - 1] + " ")
+            else:
+                out.append(" " * (j - i))
             i = j
         elif c == "$" and (m := _DOLLAR_TAG.match(sql, i)):
             close = sql.find(m.group(0), m.end())
@@ -818,7 +831,12 @@ def _check_statement(raw: str) -> str:
                       "login at READ_WRITE, not this screen (RUNBOOK.md §6a).")
     # checked against the MASK, so a role name mentioned inside a string literal
     # is not mistaken for an attempt to change one
-    escape = _ROLE_ESCAPES.search(body)
+    # Against a mask that KEEPS identifiers, because `"set_config"(...)` is the
+    # same function as `set_config(...)` to PostgreSQL and the ordinary mask
+    # blanks it — which defeated this guard entirely. Reproduced: the role
+    # really did become postgres inside the statement while `ran_as` went on
+    # saying estimator_app (PLAN.md §25.5).
+    escape = _ROLE_ESCAPES.search(_mask(sql, keep_identifiers=True)[:end])
     if escape:
         raise _reject(f"{escape.group(0)} would change the role this statement runs as, and this "
                       "screen runs everything as the application's own role. Remove it.")
@@ -905,6 +923,9 @@ def database_query(body: QueryBody, request: Request, db=Depends(get_db),
     included — so the ledger answers who asked what."""
     started = datetime.now(timezone.utc)
     raw = body.statement.strip()
+    # the configured answer until the database gives the measured one; a path
+    # that never reaches the query still has to report something
+    ran_as = config.db_role() or "the connection's own role"
     try:
         sql = _check_statement(raw)
     except HTTPException as exc:
@@ -944,6 +965,15 @@ def database_query(body: QueryBody, request: Request, db=Depends(get_db),
                         break
                 if described and not truncated and len(rows) == body.limit and cur.fetchmany(1):
                     truncated = True
+                # WHAT IT REALLY RAN AS, asked of the database rather than of
+                # the configuration. `ran_as` used to be config.db_role(), a
+                # static string — so a statement that changed the role reported
+                # the confinement it had just left. Read inside the same
+                # transaction, after the statement, so it describes that
+                # statement. The guard above should make this impossible; if it
+                # is ever wrong again, the operator sees it rather than being
+                # told a comfortable fiction.
+                ran_as = q.execute("SELECT current_role AS r").fetchone()[0]
         except psycopg.Error as exc:
             # the database's own words are the useful answer here, not a 500
             return _answer(db, user, sql, started, 400, {"detail": {
@@ -958,7 +988,8 @@ def database_query(body: QueryBody, request: Request, db=Depends(get_db),
 
     return _answer(db, user, sql, started, 200, {
         "columns": columns, "rows": rows, "row_count": len(rows), "truncated": truncated,
-        "limit": body.limit, "ran_as": config.db_role() or "the connection's own role"})
+        "limit": body.limit, "ran_as": ran_as,
+        "confined_to": config.db_role() or "the connection's own role"})
 
 
 @router.get("/admin/database/console")

@@ -35,9 +35,18 @@ if [ -n "${CLOUDSQL_INSTANCE:-}" ]; then
   # database, and there is no liveness probe. An instance that cannot reach its
   # database should be replaced, not kept in the rotation returning 500s.
   #
-  # This runs after the `exec` below has made the application PID 1, so the
-  # signal goes to the application and it shuts down the way it would for any
+  # This runs after the `exec` below has made the container's real command
+  # PID 1, so the signal goes to it and it shuts down the way it would for any
   # other rollout.
+  #
+  # PID 1 HAS TO WANT THE SIGNAL. The kernel discards a signal sent to PID 1 of
+  # a namespace when PID 1 has installed no handler for it — so this works for
+  # the service, where uvicorn installs one, and did NOTHING for the jobs,
+  # whose PID 1 is `python -m app.jobs.…` and CPython handles only SIGINT. A
+  # job whose proxy died therefore kept running with every database call
+  # failing until the task timeout. backend/app/jobs/_signals.py installs the
+  # handler the jobs were missing; the db-gate job is `sh -c` and still will
+  # not answer, which is acceptable because it is operator-run and watched.
   # The state is read from /proc rather than with `kill -0`, and that is not
   # fussiness: after the exec below, the proxy is a child of PID 1, and PID 1 is
   # uvicorn, which does not reap children it knows nothing about. A dead proxy

@@ -78,10 +78,22 @@ sleep 5
 # grants at once, or a retry, and the output says the opposite of what just
 # happened. The execution name is captured from the execute call and every log
 # read is filtered by it (the pattern admincheck.sh already uses).
-EXECUTION="$(gcloud run jobs executions list --job "$JOB" --region "$REGION" --project "$PROJECT" \
-  --limit 1 --sort-by=~createTime --format='value(name)' 2>/dev/null || true)"
+# BOTH EXECUTIONS, because this script runs two: roles.sql, then the
+# verification SELECT. Scoping to the newest alone pointed the reader at the
+# verification query — so when roles.sql failed, the line above said "the log
+# below says why" and then printed a log that by construction could not contain
+# the reason (PLAN.md §25.5). The header further down describes the two
+# interleaved, which is what this restores.
+EXECUTIONS="$(gcloud run jobs executions list --job "$JOB" --region "$REGION" --project "$PROJECT" \
+  --limit 2 --sort-by=~createTime --format='value(name)' 2>/dev/null || true)"
+EXECUTION="$(printf '%s\n' "$EXECUTIONS" | sed -n '1p')"
 if [ -n "$EXECUTION" ]; then
-  LOG_FILTER="labels.\"run.googleapis.com/execution_name\"=\"$EXECUTION\""
+  LOG_FILTER=""
+  for e in $EXECUTIONS; do
+    [ -n "$LOG_FILTER" ] && LOG_FILTER="$LOG_FILTER OR "
+    LOG_FILTER="${LOG_FILTER}labels.\"run.googleapis.com/execution_name\"=\"$e\""
+  done
+  LOG_FILTER="($LOG_FILTER)"
 else
   LOG_FILTER="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$JOB\""
   echo "   (could not read the execution name; falling back to the job-wide log window,"
