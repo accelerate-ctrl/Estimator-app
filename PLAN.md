@@ -2521,3 +2521,124 @@ the importer, and it requires no migration at all: 387 to 388 touches no DDL.
 A migration is needed only to change the *shape* of the database — a column, a
 table, a constraint, a function body, a view. The two here change the last two
 and nothing else.
+
+## 26. DDL PROPOSED: a candidate picks its SI-ID when it is created (2026-09-23)
+
+Status: **proposed, awaiting approval.** Nothing below is built.
+
+**The requirement, in the product owner's words (2026-09-23):** "an unpublished
+custom scope item in the estimate line doesnt necesarily nead a scope item
+identifier. a custom scope item being added to the library and not yet published
+should have picked an identifier immediately the entries are filled."
+
+So the estimate line is left exactly as it is — a CUSTOM line keeps `si_id`
+NULL and shows its `CUSTOM` pill — and the change is at the point where a
+candidate enters the library queue.
+
+### 26.1 Where "the entries are filled" actually is
+
+Every column of `govern.scope_item_candidate` that carries a GSIM field is
+`NOT NULL` — platform, group, template, description, role and the three hour
+tiers. A candidate row therefore cannot exist with the entries unfilled, which
+makes the trigger point unambiguous: **the INSERT itself**. There are three of
+them, and all three would reserve.
+
+| Site | Path |
+|---|---|
+| `candidates.promote_line` | a custom estimate line is sent to the library |
+| `candidates.create_candidate` | a Scope Item is proposed directly |
+| `scope_item_import.commit_import` | a staged spreadsheet is committed, in bulk |
+
+Two facts make this safe, and both were checked rather than assumed:
+
+- `platform_name` is a foreign key to `gsim.platform`, so a candidate always
+  names a real platform and `gsim.next_si_id()` can always mint for it. There is
+  no "new platform has no abbreviation yet" case to handle.
+- **A candidate's fields are never updated after creation.** The only UPDATEs
+  against the table anywhere in the codebase set `status` and
+  `published_si_id`. So a reserved ID can never go stale against a platform that
+  changed underneath it.
+
+### 26.2 The change
+
+1. **`govern.scope_item_candidate` gains `reserved_si_id text`**, with a UNIQUE
+   index so two candidates cannot hold the same number. It carries **no foreign
+   key** to `gsim.scope_item`, because the whole point is that the row does not
+   exist yet. This is the part that is real DDL: a new column and a new index.
+2. The three creation sites call `gsim.next_si_id(platform_name)` in the same
+   statement that inserts the candidate.
+3. **`govern.publish_candidate()` uses the reserved ID when the candidate has
+   one**, and mints only when it does not. Candidates created before this change
+   have no reservation, so they keep today's behaviour. This is a function body
+   change, so another migration.
+4. The candidate API responses and the Steward's review queue show the reserved
+   ID.
+
+`gsim.scope_item` is not touched. The 387 rows are not touched. The SI-ID
+format is not touched. Estimate lines are not touched.
+
+**Why `published_si_id` cannot simply be reused:** it is
+`REFERENCES gsim.scope_item(si_id)`. A reserved ID by definition has no row in
+`gsim.scope_item` yet, so writing it there is refused by the foreign key. There
+is no spare column to borrow, which is why this needs a new one.
+
+**The alternative that avoids all DDL, and why it is rejected:** give the item a
+row in `gsim.scope_item` at reservation time with a `lifecycle_status` of
+RESERVED. It requires no new column on the candidate — but it puts unreviewed
+items into the master, breaks the 387 count, changes a CHECK constraint, and
+reaches every view that reads the catalogue. It trades a new column on a
+governance table for corruption of the table the whole product is built on.
+
+### 26.3 The consequence that needs a decision, not just a note
+
+**The key counter stops equalling the highest published SI-ID.**
+`handoff/database/validation.sql` line 11 asserts:
+
+```sql
+'key counters = supplied max per platform', bool_and(c.last_seq = m.mx)
+```
+
+where `m.mx` is `max(seq)` over `gsim.scope_item` per platform. With a
+reservation outstanding, the counter is legitimately **ahead** of the published
+maximum, and that equality is false. The check has to become `>=`: the counter
+is a high-water mark, not a census.
+
+That edits `handoff/database/validation.sql`, which is **authority 1** in
+CLAUDE.md's order and needs approval in its own right.
+
+**And the gate would not have told us.** `make db-gate` runs on a freshly
+seeded database, and the seed creates no candidates, so the counter equals the
+maximum and the check passes unchanged. The invariant would be false in
+production and the gate would never evaluate it. That is the same shape as the
+defect in §25.5 — a check that cannot see the case it is about — so changing
+the check is part of the work, not an optional tidy-up.
+
+### 26.4 Rejected candidates burn numbers, permanently
+
+Reserve SI-DC-058, reject the candidate, and SI-DC-058 never exists in the
+GSIM. The sequence gains a permanent gap. Nothing in the schema forbids this —
+the SI-ID pattern constrains the shape, not the contiguity — and no validation
+check counts sequentially.
+
+The alternative is to return a rejected number to a free pool and hand it out
+again. It is not recommended: it is racy under concurrent publication, it makes
+an SI-ID non-monotonic in time, and it means a number can name one proposal
+today and a different one next month, which is precisely what an immutable
+reference key must never do. **Gaps are the cheaper wrong thing.**
+
+The bulk import path makes this concrete: committing a 200-row spreadsheet
+reserves 200 numbers immediately, and every row the Steward later rejects is a
+gap. If that is unwanted, the import path can be left minting at publication
+while the two single-proposal paths reserve — but then the library queue shows
+an identifier for some candidates and not others, which is worse than either
+consistent choice.
+
+### 26.5 What needs approving
+
+1. A new column and unique index on `govern.scope_item_candidate` — real DDL on
+   a governance table. (`gsim.scope_item` is untouched.)
+2. Changing `validation.sql`'s key-counter check from `=` to `>=` — an edit to
+   authority 1.
+3. Accepting permanent gaps in the SI-ID sequence where a candidate is rejected.
+4. Whether the bulk import path reserves too. The recommendation is yes, for
+   consistency.
