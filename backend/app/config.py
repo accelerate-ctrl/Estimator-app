@@ -165,8 +165,19 @@ def dataset_pepper() -> str | None:
     Held in Secret Manager and STABLE for the life of a deployment: change it
     and two snapshots can no longer be joined on owner. Without it
     insight.v_training_line yields a NULL owner_hash by design — see migration
-    0014 — and the job refuses rather than exporting a column of nulls."""
-    return (os.environ.get("ESTIMATOR_DATASET_PEPPER") or "").strip() or None
+    0014 — and the job refuses rather than exporting a column of nulls.
+
+    LOCALLY THERE IS A FIXED FALLBACK, and it is not a secret. A local checkout
+    and CI have no Secret Manager, and a per-process random value would make two
+    local snapshots unjoinable for no benefit. It applies ONLY when
+    ESTIMATOR_ENV is "local"; every other environment must be given a real one,
+    and a deployment with none refuses to form a dataset at all."""
+    configured = (os.environ.get("ESTIMATOR_DATASET_PEPPER") or "").strip()
+    if configured:
+        return configured
+    if env() == "local":
+        return "local-development-pepper-not-a-secret"
+    return None
 
 
 def job_schedules() -> dict[str, str]:

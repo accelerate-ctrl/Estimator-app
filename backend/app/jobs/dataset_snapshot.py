@@ -45,9 +45,11 @@ def run_dataset_snapshot(conn, actor: str, allow_nonprod: bool = False) -> dict:
         raise RuntimeError(
             "ESTIMATOR_DATASET_PEPPER is not set. The training export pseudonymises the owner "
             "with a keyed hash and cannot be formed without the key (TRD-INT-041, PLAN.md §25).")
-    # SET LOCAL: the setting dies with this transaction, so the key is never
-    # left on a pooled connection for whatever runs next.
-    conn.execute("SET LOCAL estimator.dataset_pepper = %s", (pepper,))
+    # set_config(..., is_local => true) rather than SET LOCAL, because SET does
+    # not take a bind parameter and the key must never be interpolated into
+    # SQL. `true` is what makes it transaction-scoped: the setting dies with
+    # this transaction, so the key is not left behind for whatever runs next.
+    conn.execute("SELECT set_config('estimator.dataset_pepper', %s, true)", (pepper,))
 
     rows = conn.execute(
         f"SELECT {', '.join(EXPORTED_COLUMNS)} FROM insight.v_training_line ORDER BY revision_created_at, line_id"  # noqa: S608 — fixed column list
