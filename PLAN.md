@@ -2668,3 +2668,53 @@ consistent choice.
 3. Accepting permanent gaps in the SI-ID sequence where a candidate is rejected.
 4. Whether the bulk import path reserves too. The recommendation is yes, for
    consistency.
+
+## 27. The workbook is a client document, and the estimating factor is binary (2026-09-30, v1.22.0)
+
+Product owner, 2026-09-30: polish the Excel output and apply the same rules
+across the application. No DDL — nothing in this section touches the schema,
+a function, a view or a migration.
+
+### 27.1 What was asked, and what was already true
+
+| Asked | State before | Done |
+|---|---|---|
+| Name the file after the project and client, not "estimate" | The stored file was named properly, but the download header hard-coded `filename="estimate.xlsx"`, so every browser saved it as that | `Content-Disposition` carries `<Project> - <Client>.xlsx` (RFC 6266 `filename*` for accents); the title block leads with the project, then `Client: …` |
+| Remove the redundancy in total hours | Two rows: a `SUM` formula, and beneath it "Scope hours (calculated)" — always equal, since export refuses a stale run | One row, **Total hours**, the formula |
+| Remove the over-explanation of version and revision | Title line: revision · catalogue release · rule · "hours only (version 1)"; Summary: run id, input hash, rule, release; Phases: a sentence about version 2 | One line: `Revision n · exported <when> by <who>`. Run id, hash, rule and release stay in the database, where `export_job.run_id` already cites the run |
+| Resolved hours next to the other hours | Resolved Hours sat after Adjustment Reason and Deal Assumptions | Estimating Factor · Quantity · Library · Adjusted · **Resolved** · Review Flag, contiguous |
+| Estimating factor binary | Raw source text | `Fixed estimate` / `Per unit — <unit>` / `Undefined` |
+| Fixed rows default to quantity 1 | **Already true** — API default, catalogue box, custom form, column default | Pinned by a test |
+| Fixed row with quantity > 1 resolves as quantity × hours | **Already true** — `estimate.line_resolved_hours` has multiplied every row by quantity since 0001, and the workspace preview uses the same rule. Nothing held a fixed row flat | Pinned by a test |
+| Flag a fixed row with quantity > 1 | Nothing flagged it | `FIXED_WITH_QUANTITY` calculation warning; amber Review Flag on the workbook row and a count on the Summary; a flag on the workspace row, the results table and the validation summary |
+
+The two "already true" rows are recorded rather than claimed as changes: the
+tests added for them pass on the code before this release too, which is what a
+regression pin should do.
+
+### 27.2 Decisions made in carrying it out
+
+- **The sheet tab names stay "Full Estimate", "Summary" and "Phases".** TRD-EXP-001
+  names the Full Estimate sheet and a reserved Phases sheet. "The name is not
+  estimate" is read as the file and the title — which is where the defect was.
+  The Phases sheet keeps its place and loses its explanatory sentence.
+- **"Undefined" is a label, never a value.** The 13 blank source factors stay
+  NULL on `gsim.scope_item` and on every line snapshot (CLAUDE.md). A test
+  exports a blank-factor line and then reads both columns back as NULL.
+- **The unit is the source text verbatim.** "Per unit — # of actions", not
+  "Per unit — actions". Rewording a unit is the application deciding what the
+  source meant.
+- **The flag is a warning, not a block.** A fixed item done three times is
+  legitimate; the point is that a reviewer sees it. It is raised whether or not
+  an override is present, because the quantity itself is what is questioned.
+- **The single total is the formula, not the run's figure.** The formula stays
+  right if a reader filters or edits the sheet. The cost: a viewer that does not
+  evaluate formulas (some file previewers) shows it blank; the Summary sheet
+  carries the run's static figure for exactly that reader.
+- **The trace panel still shows the source row verbatim** — it says so in its
+  own code, and it already shows a blank factor as "blank". Every other view of
+  a factor (catalogue card, workspace, results, scope-item record, candidate
+  review) reads through one helper on each side: `backend/app/factor.py` and
+  `factorLabel` in `frontend/src/components/common.tsx`.
+- **Warnings read in words.** The validation summary printed the codes
+  themselves (`BLANK_ESTIMATING_FACTOR`); it now prints what they mean.

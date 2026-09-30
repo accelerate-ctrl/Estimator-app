@@ -152,9 +152,21 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
 
     download = client.get(export["download_url"], headers=TESTER)
     assert download.status_code == 200
+    # saved under the project and the client, never as "estimate.xlsx"
+    assert export["file_name"] == "Test estimate - Test client.xlsx"
+    disposition = download.headers["content-disposition"]
+    assert 'filename="Test estimate - Test client.xlsx"' in disposition
+    assert "estimate.xlsx\"" not in disposition.replace("Test estimate - Test client.xlsx", "")
     wb = openpyxl.load_workbook(io.BytesIO(download.content))
-    assert wb.sheetnames == ["Full Estimate", "Summary", "Phases"]
+    assert wb.sheetnames == ["Full Estimate", "Summary", "Phases"]   # TRD-EXP-001
     full = wb["Full Estimate"]
+    # the title block names the project and the client, and says the revision once
+    assert full["A1"].value == "Test estimate"
+    assert full["A2"].value == "Client: Test client"
+    assert full["A3"].value.startswith("Revision 1 · exported ")
+    title_block = " ".join(str(full.cell(row=r, column=1).value or "") for r in (1, 2, 3))
+    for noise in ("catalogue release", "rule", "version 1", "hours only"):
+        assert noise not in title_block.lower(), noise
     # the header sits on row 5 under the title block, frozen, with a filter
     header = [c.value for c in full[5]]
     assert full.freeze_panes == "C6"
@@ -162,10 +174,18 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     assert "Resolved Hours" in header and "Primary Offering" in header and "Description" in header
     assert "Story" not in header and "Kind" not in header and "Offerings" not in header
     assert "Rate" not in header and "Revenue" not in header  # no financials in version 1
+    # the figures read left to right as one calculation, resolved hours among them
+    i = header.index("Estimating Factor")
+    assert header[i:i + 6] == ["Estimating Factor", "Quantity", "Library Hours",
+                               "Adjusted Hours", "Resolved Hours", "Review Flag"]
     row = [c.value for c in full[6]]
     line = dict(zip(header, row))
     assert line["SI_ID"] == "SI-DC-037" and line["Resolved Hours"] == 48
     assert line["Library Hours"] == 16 and line["Quantity"] == 3
+    # SI-DC-037 is a Fixed Estimate: at quantity 3 it resolves as 3 × 16, not
+    # a flat 16, and it is flagged so a reviewer sees the quantity was deliberate
+    assert line["Estimating Factor"] == "Fixed estimate"
+    assert line["Review Flag"] == "Fixed with quantity"
     # the full source text travels with the line, not the short name alone
     source = client.get("/api/scope-items/SI-DC-037", headers=TESTER).json()
     assert line["Description"] == source["description"]
@@ -178,14 +198,21 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     # widths were set from the content, bounded per column
     widths = {h: full.column_dimensions[openpyxl.utils.get_column_letter(i + 1)].width for i, h in enumerate(header)}
     assert 40 <= widths["Description"] <= 70 and widths["Line"] <= 8
-    # a totals row with a formula, and the calculated figure beside it
-    totals = [[c.value for c in r] for r in full.iter_rows(min_row=7, max_row=9)]
-    assert any(r[0] == "Total" and isinstance(r[header.index("Resolved Hours")], str)
-               and r[header.index("Resolved Hours")].startswith("=SUM(") for r in totals)
+    # ONE total row, a formula, and no second row repeating the same number
+    below = [[c.value for c in r] for r in full.iter_rows(min_row=7, max_row=12)]
+    labels = [r[0] for r in below if r[0]]
+    assert labels == ["Total hours"], labels
+    total = next(r for r in below if r[0] == "Total hours")[header.index("Resolved Hours")]
+    assert isinstance(total, str) and total.startswith("=SUM(")
     summary = {r[0].value: r[1].value for r in wb["Summary"].iter_rows(min_row=3) if r[0].value}
-    assert summary["Scope hours"] == 48 and summary["Overall size"] == "Medium"
-    phases_note = wb["Phases"]["A1"].value
-    assert "version 2" in phases_note
+    assert wb["Summary"]["A1"].value == "Test estimate — Test client"
+    assert summary["Total hours"] == 48 and summary["Overall size"] == "Medium"
+    assert "line 1" in summary["Review flags"]
+    for noise in ("Scope hours", "Run", "Input hash", "Calculation rule", "Catalogue release"):
+        assert noise not in summary, noise
+    # the reserved sheet is present and says nothing a client should not read
+    assert wb["Phases"]["A1"].value == "Phases"
+    assert wb["Phases"]["A2"].value is None
 
     bad = client.get(f"/api/exports/{export['export_id']}/file?token=0.deadbeef", headers=TESTER)
     assert bad.status_code == 403

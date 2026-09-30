@@ -4,8 +4,16 @@ A calculated revision exports as a workbook with a Full Estimate sheet (lines,
 tier, quantity, resolved hours, attribution) and a reserved Phases sheet; the
 file is recorded in estimate.export_job and served through a signed, expiring
 link. No rates, revenue or margin appear anywhere in version 1.
+
+The workbook is a client-facing document, so it is named after the project and
+the client, says each thing once, and keeps the system's own bookkeeping — the
+run id, the input hash, the rule version — in the database where the export
+record already cites it (estimate.export_job.run_id), not on the page
+(product owner, 2026-09-30).
 """
 import io
+import re
+from urllib.parse import quote
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -19,6 +27,7 @@ from .. import storage
 from ..complexity import TIER_LABELS
 from ..db import get_db
 from ..events import record_audit
+from ..factor import REVIEW_FLAG_LABELS, factor_label, is_fixed_with_quantity
 from ..identity import User, current_user
 from ..snapshot import input_hash, input_snapshot, line_rows
 from .estimates import _revision_for
@@ -36,6 +45,15 @@ TEAL = "185F60"
 LIGHT = "E8F7F6"
 LINE = "D6E4E4"
 
+AMBER = "FFF2CC"
+
+# THE HOURS READ LEFT TO RIGHT AS ONE CALCULATION. The factor says what is being
+# counted, the quantity how many, then the library figure, any adjustment, and
+# the resolved hours the consultant actually signs off — side by side, because
+# that last column is the one everyone reads and it used to sit three text
+# columns away from the figures it is made of (product owner, 2026-09-30). The
+# review flag follows it directly so an exception is seen next to the number it
+# qualifies.
 COLUMNS = [
     # header, key, width bounds (min, max), number format, wrap
     ("Line", "line_no", (6, 8), "0", False),
@@ -46,13 +64,14 @@ COLUMNS = [
     ("Description", "snap_description", (40, 70), None, True),
     ("Role", "snap_role", (10, 18), None, False),
     ("Complexity", "complexity", (10, 12), None, False),
+    ("Estimating Factor", "estimating_factor", (16, 34), None, True),
     ("Quantity", "quantity", (9, 11), "0.00", False),
-    ("Estimating Factor", "snap_estimating_factor", (14, 30), None, True),
     ("Library Hours", "library_hours", (12, 14), "0.00", False),
     ("Adjusted Hours", "adjusted_hours", (13, 15), "0.00", False),
+    ("Resolved Hours", "resolved_hours", (13, 15), "0.00", False),
+    ("Review Flag", "review_flag", (12, 22), None, True),
     ("Adjustment Reason", "adjustment_reason", (18, 50), None, True),
     ("Deal Assumptions", "deal_assumptions", (18, 50), None, True),
-    ("Resolved Hours", "resolved_hours", (13, 15), "0.00", False),
     ("Sub-capabilities", "sub_capabilities", (16, 40), None, True),
     ("Primary Offering", "primary_offering", (18, 40), None, True),
 ]
@@ -77,17 +96,52 @@ def _row_values(line) -> dict:
         "snap_description": line["snap_description"],
         "snap_role": line["snap_role"],
         "complexity": TIER_LABELS[tier],
+        "estimating_factor": factor_label(line["snap_estimating_factor"]),
         "quantity": _num(line["quantity"]),
-        "snap_estimating_factor": line["snap_estimating_factor"],
         "library_hours": _num(library),
         "adjusted_hours": _num(line["adjusted_hours"]),
+        "resolved_hours": _num(line["resolved_hours"]),
+        "review_flag": (REVIEW_FLAG_LABELS["FIXED_WITH_QUANTITY"]
+                        if is_fixed_with_quantity(line["snap_estimating_factor"], line["quantity"]) else None),
         "adjustment_reason": line["adjustment_reason"],
         "deal_assumptions": line["deal_assumptions"],
-        "resolved_hours": _num(line["resolved_hours"]),
         "sub_capabilities": ", ".join(a["sub_cap_id"] for a in line["capability_attribution"]) or None,
         "primary_offering": (f"{primary['offering_name']} ({primary['offering_id']})"
                              if primary and primary.get("offering_name") else (primary["offering_id"] if primary else None)),
     }
+
+
+def document_title(est) -> str:
+    """The project, then the client: what the document is about, not what the
+    system calls it. An estimate always has a name; the client is optional."""
+    project = (est["estimate_name"] or "").strip() or "Untitled project"
+    client = (est["client_name"] or "").strip()
+    return f"{project} — {client}" if client else project
+
+
+def export_file_name(est) -> str:
+    """The name the browser saves the workbook as.
+
+    Characters no file system accepts are replaced, and the length is bounded,
+    because a client name is typed by a person and ends up in a path. The dash
+    is ASCII here, where the title above uses an em dash, so the name survives
+    every download manager and zip tool unchanged."""
+    project = (est["estimate_name"] or "").strip() or "Untitled project"
+    client = (est["client_name"] or "").strip()
+    stem = f"{project} - {client}" if client else project
+    stem = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", stem)
+    stem = re.sub(r"\s+", " ", stem).strip(" .") or "Untitled project"
+    return f"{stem[:120].rstrip(' .')}.xlsx"
+
+
+def content_disposition(file_name: str) -> str:
+    """An attachment header that names the file correctly in every browser:
+    an ASCII fallback in filename=, and the exact name, UTF-8 and percent-
+    encoded, in filename*= (RFC 6266 / RFC 5987) for the ones that read it —
+    which is all current ones. A client name with an accent or an apostrophe
+    is ordinary, and the plain parameter alone cannot carry it."""
+    fallback = file_name.encode("ascii", "replace").decode("ascii").replace("?", "_").replace('"', "'")
+    return f'attachment; filename="{fallback}"; filename*=UTF-8\'\'{quote(file_name, safe="")}'
 
 
 def _fit_widths(ws, header_row: int, last_row: int):
@@ -116,17 +170,20 @@ def _build_workbook(est, rev, lines, result, exported_by: str) -> bytes:
     head_font = Font(bold=True, color="FFFFFF")
     head_fill = PatternFill("solid", fgColor=TEAL)
     zebra = PatternFill("solid", fgColor=LIGHT)
+    flagged = PatternFill("solid", fgColor=AMBER)
     thin = Side(style="thin", color=LINE)
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
     exported_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
-    # title block
-    ws["A1"] = f"{est['client_name'] or 'Zennify'}: {est['estimate_name']}"
+    # title block: the project, the client, and one line of provenance
+    project = (est["estimate_name"] or "").strip() or "Untitled project"
+    client = (est["client_name"] or "").strip()
+    ws["A1"] = project
     ws["A1"].font = title
-    ws["A2"] = (f"Revision {rev['revision_no']} · catalogue release {rev['capability_release_id']} · "
-                f"rule {rev['rule_version']} · hours only (version 1)")
-    ws["A3"] = f"Exported {exported_at} by {exported_by}"
-    ws["A2"].font = ws["A3"].font = Font(color="567A7C")
+    ws["A2"] = f"Client: {client}" if client else None
+    ws["A2"].font = Font(bold=True, color="3F5F60")
+    ws["A3"] = f"Revision {rev['revision_no']} · exported {exported_at} by {exported_by}"
+    ws["A3"].font = Font(color="567A7C")
 
     header_row = 5
     for idx, (header, *_rest) in enumerate(COLUMNS, start=1):
@@ -150,14 +207,22 @@ def _build_workbook(est, rev, lines, result, exported_by: str) -> bytes:
                 c.number_format = fmt
             if i % 2 == 1:
                 c.fill = zebra
+            # the exception is coloured where a reviewer's eye already is: on
+            # the quantity that caused it, the hours it produced, and the flag
+            if values["review_flag"] and key in ("quantity", "resolved_hours", "review_flag"):
+                c.fill = flagged
     last_line_row = r
     first_line_row = header_row + 1
 
-    # totals: a formula the reader can trust, and the run's figure beside it
+    # ONE TOTAL. It used to be two rows — a SUM formula and, beneath it, the
+    # calculation run's own figure — which always agreed (export refuses a
+    # stale run) and so said the same number twice (product owner,
+    # 2026-09-30). The formula stays because it is the one that remains right
+    # if a reader filters or edits the sheet.
     r += 1
     hours_idx = [k for _h, k, *_ in COLUMNS].index("resolved_hours") + 1
     hours_col = get_column_letter(hours_idx)
-    ws.cell(row=r, column=1, value="Total").font = bold
+    ws.cell(row=r, column=1, value="Total hours").font = bold
     total = ws.cell(row=r, column=hours_idx)
     if lines:
         total.value = f"=SUM({hours_col}{first_line_row}:{hours_col}{last_line_row})"
@@ -166,12 +231,9 @@ def _build_workbook(est, rev, lines, result, exported_by: str) -> bytes:
     total.number_format = "0.00"
     total.font = bold
     total.alignment = Alignment(horizontal="right")
-    r += 1
-    ws.cell(row=r, column=1, value="Scope hours (calculated)").font = bold
-    calc = ws.cell(row=r, column=total.column, value=float(result["scope_hours"]))
-    calc.number_format = "0.00"
-    calc.font = bold
-    calc.alignment = Alignment(horizontal="right")
+    top = Border(top=Side(style="medium", color=TEAL))
+    for col in range(1, len(COLUMNS) + 1):
+        ws.cell(row=r, column=col).border = top
 
     ws.freeze_panes = ws.cell(row=header_row + 1, column=3)     # header and the first two columns stay put
     ws.auto_filter.ref = f"A{header_row}:{get_column_letter(len(COLUMNS))}{max(last_line_row, header_row)}"
@@ -180,16 +242,21 @@ def _build_workbook(est, rev, lines, result, exported_by: str) -> bytes:
 
     # ---- Summary ----
     ws2 = wb.create_sheet("Summary")
-    ws2["A1"] = f"{est['client_name'] or 'Zennify'}: {est['estimate_name']} — summary"
+    ws2["A1"] = document_title(est)
     ws2["A1"].font = title
+    flagged_lines = [ln for ln in lines
+                     if is_fixed_with_quantity(ln["snap_estimating_factor"], ln["quantity"])]
     rows = [
-        ("Scope hours", float(result["scope_hours"])),
+        ("Total hours", float(result["scope_hours"])),
         ("Lines", len(lines)),
+    ]
+    if flagged_lines:
+        rows.append(("Review flags",
+                     f"{len(flagged_lines)} fixed-estimate "
+                     f"{'line has' if len(flagged_lines) == 1 else 'lines have'} a quantity above 1 "
+                     f"(line {', '.join(str(ln['line_no']) for ln in flagged_lines)})"))
+    rows += [
         ("Revision", rev["revision_no"]),
-        ("Catalogue release", rev["capability_release_id"]),
-        ("Calculation rule", rev["rule_version"]),
-        ("Run", str(result["run_id"])),
-        ("Input hash", result["input_hash"]),
         ("Exported", f"{exported_at} by {exported_by}"),
         (None, None),
         ("Deal settings", None),
@@ -216,12 +283,19 @@ def _build_workbook(est, rev, lines, result, exported_by: str) -> bytes:
         elif isinstance(v, float):
             vc.number_format = "0.00"
             vc.alignment = Alignment(horizontal="right")
+        elif k == "Review flags":
+            vc.fill = PatternFill("solid", fgColor=AMBER)
+            vc.alignment = Alignment(wrap_text=True, vertical="top")
     ws2.column_dimensions["A"].width = 30
-    ws2.column_dimensions["B"].width = 44
+    ws2.column_dimensions["B"].width = 56
 
+    # TRD-EXP-001 reserves this sheet. It is left as a titled, empty sheet: the
+    # sentence explaining what a future version might put here was the kind of
+    # internal note a client should not be reading (product owner, 2026-09-30).
     ws3 = wb.create_sheet("Phases")
-    ws3.append(["Reserved for version 2: timeline, staffing and financials are not part of version 1."])
-    ws3.column_dimensions["A"].width = 90
+    ws3["A1"] = "Phases"
+    ws3["A1"].font = title
+    ws3.column_dimensions["A"].width = 30
 
     buffer = io.BytesIO()
     wb.save(buffer)
@@ -279,7 +353,7 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
         line["offering_attribution"] = offs.get(line["line_id"], [])
 
     content = _build_workbook(est, rev, lines, run, user.user_id)
-    filename = f"{est['client_name'] or 'Zennify'}_{est['estimate_name']}_FullEstimate.xlsx"
+    filename = export_file_name(est)
     uri = storage.save(content, "exports", filename)
     job = db.execute(
         """
@@ -314,7 +388,7 @@ def download_export(export_id: UUID, token: str, db=Depends(get_db), user: User 
     # client name and every line, while /api/estimates/{id} correctly refused
     # them 403 (PLAN.md §25). _revision_for applies the same ownership rule as
     # every other estimate route, so the answer is the same answer.
-    _revision_for(db, user, job["revision_id"])
+    _, est = _revision_for(db, user, job["revision_id"])
     # The record of an export outlives its file: the exports bucket expires its
     # objects (Terraform, bucket_retention.transient_days) because a workbook is
     # rebuilt from the revision's own frozen snapshot whenever anyone asks. Say
@@ -328,5 +402,7 @@ def download_export(export_id: UUID, token: str, db=Depends(get_db), user: User 
     return Response(
         content=content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": 'attachment; filename="estimate.xlsx"'},
+        # the project and the client, not "estimate.xlsx" — which is what every
+        # workbook was saved as, whatever the stored file was called
+        headers={"Content-Disposition": content_disposition(export_file_name(est))},
     )

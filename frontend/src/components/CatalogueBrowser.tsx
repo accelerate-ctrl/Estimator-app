@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { TIER_SHORT, useLoad } from "./common";
+import { FactorLabel, TIER_SHORT, useLoad } from "./common";
 import { PAGE_SIZE, Pager, clampOffset } from "./Pager";
 import TracePanel from "./TracePanel";
 
@@ -224,7 +224,7 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
                       <div className="meta">
                         {item.platform_name} / {item.group_name} · {item.role_name} ·{" "}
                         <span className="factor">
-                          {item.estimating_factor ?? <span className="blank-marker">factor blank</span>}
+                          <FactorLabel value={item.estimating_factor} />
                         </span>
                       </div>
                       {item.description && <div className="desc">{item.description}</div>}

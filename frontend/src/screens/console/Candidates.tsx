@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { Breadcrumbs } from "../../App";
 import AddToLibrary from "../../components/AddToLibrary";
-import { Badge, useLoad } from "../../components/common";
+import { Badge, FactorLabel, useLoad } from "../../components/common";
 import { BulkBar, DataTable, Drawer, Feedback, FilterBar, KeyValue, PAGE, PageHeader, useAction, useUrlFilters, when } from "../../console/components";
 
 const STATUSES = ["SUBMITTED", "APPROVED", "PUBLISHED", "REJECTED", "DRAFT", ""];
@@ -156,7 +156,7 @@ function CandidateDetail({ id }: { id: string }) {
         ["Platform / Group", `${c.platform_name} / ${c.group_name}${c.is_new_group ? " (new group)" : ""}`],
         ["Description", c.description],
         ["Assumptions", c.assumptions ?? blank],
-        ["Estimating Factor", c.estimating_factor ?? blank],
+        ["Estimating Factor", <FactorLabel value={c.estimating_factor} />],
         ["Role", c.role_name],
         ["Hours (Low / Medium / High)", `${c.level_1_hours} / ${c.level_2_hours} / ${c.level_3_hours}`],
         ["Scoping guidance", c.scoping_guidance ?? blank],

@@ -4,7 +4,7 @@ import { ApiError, api } from "../api";
 import { canUseLibrary, type Me } from "../App";
 import AddToLibrary from "../components/AddToLibrary";
 import CatalogueBrowser from "../components/CatalogueBrowser";
-import { Badge, ErrorNotice, Notice, TIERS, TIER_LABELS, startDownload, useLoad } from "../components/common";
+import { Badge, ErrorNotice, Notice, TIERS, TIER_LABELS, factorLabel, factorMode, isFixedWithQuantity, startDownload, useLoad } from "../components/common";
 
 /** The estimate workspace in the prototype's build shape: the build bar, the
  * catalogue with its facet rail, the Estimate lines panel with its two ways of
@@ -904,6 +904,9 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
   ];
   const now = hoursNow(line);
   const adjusted = line.adjusted_hours !== null && line.adjusted_hours !== undefined && line.adjusted_hours !== "";
+  // a fixed estimate counted more than once: resolved as quantity × hours like
+  // any row, and flagged so the reviewer sees it (FIXED_WITH_QUANTITY)
+  const fixedWithQty = isFixedWithQuantity(line.snap_estimating_factor, line.quantity);
   const base = held();
   const dirty = draft.adjusted !== base.adjusted || draft.reason !== base.reason || draft.assumptions !== base.assumptions;
   const needsReason = draft.adjusted !== "" && !draft.reason.trim();
@@ -947,6 +950,12 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
             {line.snap_platform} / {line.snap_group} · {line.snap_role} · {TIER_LABELS[line.selected_complexity]} ×{" "}
             {line.quantity}
             {adjusted && <span className="adjmark"> · adjusted</span>}
+            {fixedWithQty && (
+              <span className="flagmark" data-testid={`fixed-qty-flag-${line.line_no}`}
+                    title="A fixed estimate counted more than once resolves as quantity × hours, and is flagged for review">
+                {" "}· fixed × {line.quantity} — review
+              </span>
+            )}
           </span>
         </span>
         <span className={`hrs ${adjusted ? "adjusted" : ""}`} data-testid={`resolved-${line.line_no}`}
@@ -992,8 +1001,9 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
               {/* the prototype's own label: a per-unit quantity says what one unit
                   is, so adjusting it is never a guess about what is being counted */}
               <div className="eyebrow quiet" data-testid={`qty-label-${line.line_no}`}>
-                QUANTITY{line.snap_estimating_factor && line.snap_estimating_factor !== "Fixed Estimate"
-                  ? ` · ${String(line.snap_estimating_factor).toUpperCase()}` : ""}
+                {/* the factor says what the quantity counts: a per-unit line names
+                    its unit, a fixed line says so, an undefined one says that */}
+                QUANTITY · {factorLabel(line.snap_estimating_factor).toUpperCase()}
               </div>
               <div className="qtystep">
                 <button
@@ -1027,6 +1037,11 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
                   +
                 </button>
               </div>
+              {fixedWithQty && (
+                <div className="small warn" data-testid={`fixed-qty-note-${line.line_no}`}>
+                  Fixed estimate counted {line.quantity} times: {tierHours ?? "—"} h × {line.quantity}. Flagged for review.
+                </div>
+              )}
             </div>
           </div>
 
@@ -1112,8 +1127,8 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
             </div>
           )}
 
-          {line.snap_estimating_factor === null && (
-            <div className="warn small">Estimating Factor is blank in the source</div>
+          {factorMode(line.snap_estimating_factor) === "UNDEFINED" && (
+            <div className="warn small">Estimating factor: Undefined — blank in the source</div>
           )}
 
           {line.draft && (

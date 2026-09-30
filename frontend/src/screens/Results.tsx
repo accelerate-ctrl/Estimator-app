@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import type { Me } from "../App";
-import { ErrorNotice, Notice, TIER_LABELS, startDownload, useLoad } from "../components/common";
+import { ErrorNotice, FactorLabel, Notice, TIER_LABELS, WARNING_LABELS, isFixedWithQuantity, startDownload, useLoad } from "../components/common";
 
 /* the prototype's delivery phases: the shape of the version 2 timeline, shown
  * as the reserved structure it is — no invented weeks, no invented split */
@@ -118,7 +118,10 @@ export default function Results(_props: { me?: Me }) {
             <div className="panel">
               <table className="grid">
                 <thead>
-                  <tr><th>Scope Item</th><th>Platform / Group</th><th>Role</th><th>Tier</th><th>Qty</th><th>Hours</th></tr>
+                  {/* the figures sit together, as in the workbook: what is counted,
+                      how many, and the hours it resolves to */}
+                  <tr><th>Scope Item</th><th>Platform / Group</th><th>Role</th><th>Tier</th>
+                      <th>Estimating Factor</th><th>Qty</th><th>Resolved Hours</th></tr>
                 </thead>
                 <tbody>
                   {revision.lines.map((l: any) => (
@@ -132,7 +135,15 @@ export default function Results(_props: { me?: Me }) {
                       <td>{l.snap_platform} / {l.snap_group}</td>
                       <td>{l.snap_role}</td>
                       <td>{TIER_LABELS[l.selected_complexity]}</td>
-                      <td>{l.quantity}</td>
+                      <td><FactorLabel value={l.snap_estimating_factor} /></td>
+                      <td>
+                        {l.quantity}
+                        {isFixedWithQuantity(l.snap_estimating_factor, l.quantity) && (
+                          <div className="small warn" data-testid={`results-fixed-qty-${l.line_no}`}>
+                            fixed with quantity — review
+                          </div>
+                        )}
+                      </td>
                       <td>{l.current_hours ?? l.resolved_hours ?? "—"}</td>
                     </tr>
                   ))}
@@ -243,7 +254,9 @@ function RevisionActions({ revisionId, estimateId, revision, onError, onNotice }
             {warnings.length === 0
               ? <p>Validation passed with no warnings.</p>
               : warnings.map((w: any, i: number) => (
-                  <p key={i} className="warn">Line {w.line_no} ({w.si_id ?? "custom"}): {w.warning}</p>
+                  <p key={i} className="warn" data-warning={w.warning}>
+                    Line {w.line_no} ({w.si_id ?? "custom"}): {WARNING_LABELS[w.warning] ?? w.warning}
+                  </p>
                 ))}
             <div className="modal-foot">
               <button className="secondary" onClick={() => setWarnings(null)}>Close</button>

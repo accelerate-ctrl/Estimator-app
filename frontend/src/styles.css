@@ -996,6 +996,8 @@ td.reserved { color: var(--faint-ink); font-size: 11.5px; font-style: italic; }
 .cart-line .editor-grid .field { flex: 0 1 auto; min-width: 150px; }
 .cart-line .editor-grid .field .eyebrow { margin-top: 10px; }
 .cart-line .sub .adjmark { color: var(--warn-ink); font-weight: 600; }
+/* a fixed estimate counted more than once: amber, the same token the workbook uses for the flag */
+.cart-line .sub .flagmark { color: var(--warn-ink); font-weight: 600; background: var(--notice-bg); border-radius: 3px; padding: 0 3px; }
 .cart-line .line-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .cart-line .line-actions .arith { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--muted); margin-left: auto; }
 .cart-line .line-actions .arith b { color: var(--ink); }

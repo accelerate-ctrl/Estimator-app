@@ -719,7 +719,8 @@ test("AC-028: a per-unit custom scope item — the estimating factor is a mode, 
   // it counts (the arithmetic itself is written out in the editor)
   await expect(page.getByTestId("resolved-1")).toHaveText("24 h");
   await page.getByTestId("line-1").locator(".line-head").click();
-  await expect(page.getByTestId("qty-label-1")).toContainText("QUANTITY · RECORD TYPES");
+  // the factor is binary: a per-unit line names its unit after "Per unit"
+  await expect(page.getByTestId("qty-label-1")).toContainText("QUANTITY · PER UNIT — RECORD TYPES");
   await expect(page.getByTestId("line-1").locator(".arith")).toContainText("8 × 3");
 
   // and the calculation resolves it: 8 hours per record type × 3 record types
@@ -1737,4 +1738,55 @@ test("AC-038: an Administrator answers a failed run, and it leaves the Overview 
                 'e2e-admin@zennify.com', 'browser', 'a different failure')`);
   await page.goto("admin");
   await expect(page.locator('[data-testid="ov-attention"] li', { hasText: "scope-item-import failed" })).toHaveCount(1);
+});
+
+test("AC-039: a fixed estimate counted more than once resolves as quantity × hours and is flagged for review", async ({ browser }) => {
+  // product owner, 2026-09-30: a fixed row defaults to 1; a quantity above 1 is
+  // multiplied like any row — never held flat — and flagged so a reviewer sees it
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("AC fixed with quantity");
+  await page.getByTestId("new-estimate-client").fill("Acceptance client");
+  await page.getByTestId("new-estimate").click();
+
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  // the catalogue says what the factor is before anything is added
+  await expect(page.locator('[data-factor-mode="FIXED"]').first()).toHaveText("Fixed estimate");
+  await page.getByLabel("Quantity for SI-DC-037").fill("2");
+  await page.getByTestId("add-SI-DC-037").click();
+
+  // visible on the row without opening it, and the hours are 2 × 16, not 16.
+  // An unsaved line is numbered d1 until Save gives it its line number.
+  await expect(page.getByTestId("fixed-qty-flag-d1")).toContainText("fixed × 2 — review");
+  await expect(page.getByTestId("resolved-d1")).toHaveText("32 h");
+  await page.getByTestId("line-d1").locator(".line-head").click();
+  await expect(page.getByTestId("qty-label-d1")).toContainText("QUANTITY · FIXED ESTIMATE");
+  await expect(page.getByTestId("fixed-qty-note-d1")).toContainText("Flagged for review");
+
+  // back to one: the flag goes, because it is about the quantity
+  await page.getByTestId("line-d1").locator(".qtystep button").first().click();
+  await expect(page.getByTestId("fixed-qty-flag-d1")).toHaveCount(0);
+  await expect(page.getByTestId("resolved-d1")).toHaveText("16 h");
+  // and up again
+  await page.getByTestId("line-d1").locator(".qtystep button").last().click();
+  await expect(page.getByTestId("fixed-qty-flag-d1")).toBeVisible();
+
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  // saved, it is line 1, and the flag came with it
+  await expect(page.getByTestId("fixed-qty-flag-1")).toBeVisible();
+  await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click();
+  await expect(page.getByTestId("scope-hours")).toHaveText("32");
+  await expect(page.getByTestId("results-fixed-qty-1")).toContainText("fixed with quantity");
+
+  // the validation summary reads in words, not codes
+  await page.getByTestId("validate").click();
+  const summary = page.getByTestId("validation-summary");
+  await expect(summary.locator('[data-warning="FIXED_WITH_QUANTITY"]'))
+    .toContainText("Fixed estimate with a quantity above 1 — review");
+  await expect(summary).not.toContainText("FIXED_WITH_QUANTITY");
+  await context.close();
 });
