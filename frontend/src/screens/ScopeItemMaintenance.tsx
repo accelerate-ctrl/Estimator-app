@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { Badge, BlankAware, ErrorNotice, Notice, useLoad } from "../components/common";
+import { Badge, BlankAware, ErrorNotice, FactorLabel, Notice, useLoad } from "../components/common";
 import { PAGE_SIZE, Pager } from "../components/Pager";
 import { Breadcrumbs } from "../App";
 
@@ -164,7 +164,7 @@ function ItemDetail({ siId, onDone, onGone, onError }:
         <div><i>Description</i><span>{item.description}</span></div>
         <div><i>Role</i><span>{item.role_name}</span></div>
         <div><i>Hours by complexity tier</i><span className="num">Low {item.level_1_hours} / Med {item.level_2_hours} / High {item.level_3_hours}</span></div>
-        <div><i>Estimating factor</i><span><BlankAware value={item.estimating_factor} /></span></div>
+        <div><i>Estimating factor</i><span><FactorLabel value={item.estimating_factor} /></span></div>
         <div><i>Assumptions</i><span><BlankAware value={item.assumptions} /></span></div>
         <div><i>Scoping guidance</i><span><BlankAware value={item.scoping_guidance} /></span></div>
       </div>

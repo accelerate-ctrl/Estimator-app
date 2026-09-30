@@ -3454,6 +3454,88 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## The workbook reads like a client document (2026-09-30, v1.22.0)
+
+The product owner asked for the Excel output to be polished and the same rules
+applied across the application. PLAN.md §27 has the table of what was asked,
+what was already true, and what changed. No DDL.
+
+**The file was called estimate.xlsx, whatever it was stored as.** The export
+wrote `<client>_<estimate>_FullEstimate.xlsx` to the bucket and then served it
+with a hard-coded `Content-Disposition: attachment; filename="estimate.xlsx"`.
+It is now `<Project> - <Client>.xlsx`, with an RFC 6266 `filename*` so an
+accented client name survives.
+
+**Two of the five rules were already true, and are recorded as such.** A fixed
+row defaulted to quantity 1, and resolved as quantity × hours: the database
+function has multiplied every row by quantity since migration 0001, and the
+existing export test was already asserting that a fixed item at quantity 3
+resolves to 48, not 16. What was missing was the flag. `FIXED_WITH_QUANTITY` is
+a calculation warning, an amber Review Flag on the workbook row, a count on the
+Summary, and a marker on the workspace row and the results table.
+
+**The estimating factor reads one of three ways everywhere:** `Fixed estimate`,
+`Per unit — <unit>`, `Undefined`. The last is a label only; a test exports a
+blank-factor line and reads the source and snapshot columns back as NULL.
+
+**One stale database, caught before it misled.** The first test run failed on
+the Primary Offering assertion — which this release does not touch. It failed
+identically on unmodified `main`: the local database was a week old, left over
+from the last session. Rebuilt with `make db-gate`, it passed. The local
+LibreOffice would not open any workbook at all (a one-cell file included), so
+the sample workbook was rendered by reading every cell, fill, font and width
+with openpyxl and screenshotting it in Chromium; that caught nothing wrong in
+the workbook and one mistake in the renderer.
+
+Each new behavioural test was run against the code before its change and
+watched to fail: the two warning tests without the calculation change, the four
+workbook tests without the export change.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database | PASSED |
+| Backend suite | **702 passed** (680 + 22 new) |
+| `make openapi-check` | matches the application |
+| Frontend typecheck and build | clean |
+| Playwright acceptance, fresh database | **42 passed**, AC-039 new |
+| `schema.sql`, migrations, seed logic, source workbooks | untouched |
+
+---
+
+## v1.21.2 deployed to Development (2026-09-23)
+
+Released by the product owner from Cloud Shell with `infra/scripts/release.sh
+drive-indexer-493611 development` — the first run of the release path that
+migrates before it deploys. Image `v1.21.2-d46f84f`, replacing
+`v1.20.1-3be3de2`.
+
+| Step | Result |
+|---|---|
+| Cloud Build | SUCCESS, 1m51s; `tsc --noEmit` passed inside the image |
+| Gate job brought to the new image (targeted apply) | 1 changed |
+| `estimator-db-gate` | exit 0 — `migrations complete: 3 applied, 11 already in place` (0012, 0013, 0014); `roles.sql`; `apply_db_users: done`; not re-seeded; `ground_provenance()` |
+| Full apply | 4 added (the dataset pepper: `random_password`, secret, version, jobs IAM binding), 4 changed (the service and three jobs) |
+| Deployed image | `v1.21.2-d46f84f`, as built |
+| `/api/healthz` | `{"status":"ok","version":"1.21.2","env":"development","database":"ok"}`, 200, 0.70s |
+
+**What this does not prove, stated plainly.** The gate printed *"this database
+has been used (approvals, or Scope Items published or deleted); the
+fresh-database gate does not apply"* and did not run `validation.sql` — correct
+for a Development database with approved bridges, but it means the deployment
+is evidence that the three migrations apply cleanly to real, used data, and
+not evidence that `validation.sql` passes on it. And migration 0014's runtime
+path cannot run on Development at all: `dataset-snapshot` refuses outside
+Production, so the pepper reaching the view in a deployed environment is first
+tested in Production.
+
+The pre-flight found one hazard worth keeping: `database_users` is absent from
+Development's `terraform.tfvars`, and the gate treats that map as the complete
+membership. `terraform output database_users` returned `{}`, so nothing was
+revoked — but an environment where someone does hold a direct login must have
+the map in its tfvars before a release, or the gate removes them.
+
+---
+
 ## The two migrations are approved (2026-09-23)
 
 The product owner approved migrations 0013 and 0014 on one condition — "If it

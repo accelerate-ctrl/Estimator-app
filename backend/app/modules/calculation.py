@@ -15,6 +15,7 @@ from psycopg.types.json import Jsonb
 
 from ..db import get_db
 from ..events import record_audit, record_event
+from ..factor import is_fixed_with_quantity
 from ..identity import User, current_user
 from ..snapshot import input_hash, input_snapshot, line_rows
 from .estimates import _revision_for
@@ -33,6 +34,15 @@ def _warnings_for(lines) -> list[dict]:
         if line["adjusted_hours"] is not None:
             warnings.append({**ref, "warning": "OVERRIDE_PRESENT",
                              "has_reason": line["adjustment_reason"] is not None})
+        # A FIXED ROW COUNTED MORE THAN ONCE. It resolves as quantity × hours
+        # like every other row — the rule is not bent for it — but a fixed item
+        # is the whole piece of work, so a quantity above one is a decision a
+        # reviewer should see rather than infer from the arithmetic (product
+        # owner, 2026-09-30). Flagged whether or not an override is present:
+        # the quantity on a fixed row is itself the thing being questioned.
+        if is_fixed_with_quantity(line["snap_estimating_factor"], line["quantity"]):
+            warnings.append({**ref, "warning": "FIXED_WITH_QUANTITY",
+                             "quantity": str(line["quantity"])})
     return warnings
 
 

@@ -85,6 +85,58 @@ export const TIER_SHORT: Record<number, string> = { 1: "LOW", 2: "MED", 3: "HIGH
 
 export const TIERS = [1, 2, 3];
 
+/** The estimating factor, read as what it is: a mode, not a label.
+ *
+ * The same rule as backend/app/factor.py and migration 0008's classification:
+ * "Fixed Estimate" is fixed, any other text is per unit with the text as the
+ * unit, and no text at all is undefined. Undefined is a label on the screen
+ * only — the 13 blank source factors stay NULL in the database, and nothing
+ * here writes one (CLAUDE.md). Every screen that shows a factor goes through
+ * this, so it reads the same in the catalogue, the workspace, the results and
+ * the workbook (product owner, 2026-09-30). */
+export type FactorMode = "FIXED" | "PER_UNIT" | "UNDEFINED";
+export const FIXED_FACTOR = "Fixed Estimate";
+
+export function factorMode(text: string | null | undefined): FactorMode {
+  const t = (text ?? "").trim();
+  if (!t) return "UNDEFINED";
+  return t === FIXED_FACTOR ? "FIXED" : "PER_UNIT";
+}
+
+export function factorLabel(text: string | null | undefined): string {
+  const mode = factorMode(text);
+  if (mode === "FIXED") return "Fixed estimate";
+  if (mode === "PER_UNIT") return `Per unit — ${(text ?? "").trim()}`;
+  return "Undefined";
+}
+
+/** A fixed row counted more than once. It still resolves as quantity × hours
+ * — nothing holds it flat — but a reviewer should see it (FIXED_WITH_QUANTITY
+ * in the calculation's warnings). */
+export function isFixedWithQuantity(text: string | null | undefined, quantity: unknown): boolean {
+  return factorMode(text) === "FIXED" && Number(quantity) > 1;
+}
+
+/** The factor as a quiet inline label; an undefined one is marked, so a blank
+ * source field is visible rather than silently reading as fixed. */
+export function FactorLabel({ value }: { value: string | null | undefined }) {
+  const mode = factorMode(value);
+  return (
+    <span className={mode === "UNDEFINED" ? "blank-marker" : undefined} data-factor-mode={mode}>
+      {factorLabel(value)}
+    </span>
+  );
+}
+
+/** What the calculation's warning codes mean, in words a consultant reads.
+ * The validation summary used to print the codes themselves. */
+export const WARNING_LABELS: Record<string, string> = {
+  BLANK_ESTIMATING_FACTOR: "Estimating factor is undefined in the source",
+  CUSTOM_LINE: "Custom line — not from the library",
+  OVERRIDE_PRESENT: "Hours adjusted for this deal",
+  FIXED_WITH_QUANTITY: "Fixed estimate with a quantity above 1 — review",
+};
+
 export function BlankAware({ value }: { value: string | null }) {
   return value ? <>{value}</> : <span className="blank-marker">blank in the source</span>;
 }
