@@ -198,13 +198,16 @@ CATALOGUE: tuple[Tool, ...] = (
          "GET", "/api/offerings/{offering_id}/scope-items", {"offering_id": _STR}, ("offering_id",)),
 
     # -------------------------------------------------------------- estimates
+    # YOURS, AND ONLY YOURS: an estimate is visible to the person who built it
+    # (PLAN.md §28). The connector acts as that person, so it lists and opens
+    # their estimates and no one else's — Administrator or not. There is no
+    # scope parameter because there is nothing else it could be set to.
     Tool("list_estimates",
-         "Estimates you can see. scope='mine' (default) or 'all' — 'all' needs the Administrator role.",
+         "Your estimates — the ones you built. Nobody else's estimates are visible through the connector.",
          "GET", "/api/estimates",
-         {"scope": {"type": "string", "enum": ["mine", "all"], "default": "mine"},
-          "include_archived": {"type": "boolean", "default": False}}),
+         {"include_archived": {"type": "boolean", "default": False}}),
     Tool("get_estimate",
-         "One estimate with its revisions.",
+         "One of your estimates with its revisions. Someone else's estimate is refused.",
          "GET", "/api/estimates/{estimate_id}", {"estimate_id": _STR}, ("estimate_id",)),
     Tool("create_estimate",
          "Create an estimate. It starts with revision 1 in DRAFT, owned by you. "

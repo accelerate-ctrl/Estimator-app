@@ -35,11 +35,21 @@ def test_another_signed_in_person_cannot_use_the_link(client, conn, writer):
         "a valid link let a different account download someone else's workbook")
 
 
-def test_an_administrator_may_still_download_it(client, conn, writer, steward):
-    """Administrators read other people's estimates by design (PLAN.md §19.7),
+def test_an_administrator_who_is_not_the_owner_cannot_use_the_link(client, conn, writer, steward):
+    """Until v1.23.0 an Administrator could, because an Administrator could read
+    anyone's estimate (PLAN.md §19.7). §28 narrowed that to the workspace owner,
     and the export follows the estimate rather than inventing its own rule."""
     url = _exported(client, conn)
-    assert client.get(url, headers=steward).status_code == 200
+    r = client.get(url, headers=steward)
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "FORBIDDEN"
+
+
+def test_the_workspace_owner_may_download_it(client, conn, writer, monkeypatch):
+    """The owner reads everyone's estimates in the Admin Console and re-mints
+    their export links there (Files → Exports), so the link must work for them."""
+    monkeypatch.setenv("ESTIMATOR_OWNER_EMAIL", "owner@zennify.com")
+    url = _exported(client, conn)
+    assert client.get(url, headers={"X-Dev-User": "owner@zennify.com"}).status_code == 200
 
 
 def test_an_expired_or_forged_token_is_still_refused(client, conn, writer):

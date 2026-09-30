@@ -23,6 +23,14 @@ router = APIRouter(tags=["estimates"])
 # buys. The Identity-Aware Proxy has already established a @zennify.com account
 # by the time a request arrives; nothing further is asked of it here. ADMIN is
 # the one role that adds anything, and it adds the admin console, not this.
+#
+# AN ESTIMATE IS SEEN BY THE PERSON WHO BUILT IT, AND NOBODY ELSE HERE. Until
+# v1.23.0 an Administrator could also read anyone's — through My estimates
+# ("All estimates"), by opening its address, or by exporting it. The product
+# owner narrowed that (2026-09-30, PLAN.md §28): everyone's estimates are the
+# WORKSPACE OWNER's to read, and only in the Admin Console, which reads them
+# through its own endpoints (console.admin_estimate). Nothing in this module
+# serves another person's estimate to anyone.
 EDITABLE_REVISION_STATUSES = ("DRAFT", "CALCULATED")
 
 LINE_COLUMNS = """
@@ -97,16 +105,14 @@ def _estimate_for(db, user: User, estimate_id, write: bool = False):
     ).fetchone()
     if est is None:
         raise HTTPException(status_code=404, detail={"code": "ESTIMATE_NOT_FOUND", "rule": "No such estimate."})
-    if est["owner_user_id"] != user.user_id and "ADMIN" not in user.roles:
+    # AN ESTIMATE IS ITS OWNER'S, to read as well as to change. No role opens
+    # someone else's here — not ADMIN, and not the workspace owner either: the
+    # workspace owner reads everyone's in the Admin Console, never through the
+    # workspace (product owner, PLAN.md §28, narrowing §19.7). One check for
+    # read and write alike, so there is no second rule to drift.
+    if est["owner_user_id"] != user.user_id:
         raise HTTPException(status_code=403, detail={
-            "code": "FORBIDDEN", "rule": "An estimate is visible to the person who built it, and to an Administrator."})
-    # AN ESTIMATE IS ITS OWNER'S. An Administrator may read it — the console
-    # lists everyone's — and may not change it: no line, setting, name, archive
-    # or deletion from anyone but the person who built it (product owner,
-    # PLAN.md §19.7). The role that opens the admin layer opens nothing here.
-    if write and est["owner_user_id"] != user.user_id:
-        raise HTTPException(status_code=403, detail={
-            "code": "FORBIDDEN", "rule": "Only the person who built an estimate may change it."})
+            "code": "FORBIDDEN", "rule": "An estimate is visible only to the person who built it."})
     if write and est["status"] == "ARCHIVED":
         raise HTTPException(status_code=409, detail={"code": "ESTIMATE_ARCHIVED", "rule": "An archived estimate is read-only."})
     return est
@@ -283,9 +289,15 @@ def create_estimate(body: EstimateCreate, db=Depends(get_db), user: User = Depen
 @router.get("/estimates")
 def list_estimates(scope: str = "mine", include_archived: bool = False,
                    db=Depends(get_db), user: User = Depends(current_user)):
-    if scope == "all" and "ADMIN" not in user.roles:
+    # MY ESTIMATES IS ALWAYS YOURS — for an Administrator and for the workspace
+    # owner too. Everyone's estimates are listed in the Admin Console, to the
+    # workspace owner alone (PLAN.md §28). `scope=all` is refused rather than
+    # quietly answered with "mine", so a client that asks for everything is
+    # told where everything is instead of being misled by a partial list.
+    if scope != "mine":
         raise HTTPException(status_code=403, detail={
-            "code": "FORBIDDEN", "rule": "Only an Administrator lists everyone's estimates; yours are always yours."})
+            "code": "FORBIDDEN",
+            "rule": "This list is always your own estimates. Everyone's are read in the Admin Console, by the workspace owner."})
     rows = db.execute(
         """
         SELECT e.estimate_id, e.estimate_name, e.client_name, e.owner_user_id, e.status,
@@ -301,7 +313,7 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
           FROM estimate.estimate e
           JOIN LATERAL (SELECT * FROM estimate.estimate_revision x
                          WHERE x.estimate_id = e.estimate_id ORDER BY x.revision_no DESC LIMIT 1) r ON true
-         WHERE (%(all)s OR e.owner_user_id = %(uid)s)
+         WHERE e.owner_user_id = %(uid)s
            AND (%(archived)s OR e.status <> 'ARCHIVED')
            -- AN ESTIMATE WITH NO SAVED LINES IS NOT AN ESTIMATE.
            --
@@ -321,7 +333,7 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
                         WHERE xr.estimate_id = e.estimate_id)
          ORDER BY e.updated_at DESC
         """,
-        {"all": scope == "all", "uid": user.user_id, "archived": include_archived},
+        {"uid": user.user_id, "archived": include_archived},
     ).fetchall()
     # the same question the workspace and the export ask: does a run describe
     # the lines as they stand? Asked by input hash, so the list never shows a

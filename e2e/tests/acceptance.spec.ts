@@ -824,11 +824,16 @@ test("AC-013: every governed screen sits behind the one Admin Console entry poin
   await expect(page).toHaveURL(/\/admin$/);
   // every governed screen, in the console's six sections, each reachable and reversible
   const areas = ["/admin/candidates", "/admin/scope-items", "/admin/scope-items/import", "/admin/capability",
-                 "/admin/offering", "/admin/data-quality", "/admin/patterns", "/admin/sync", "/admin/estimates",
-                 "/admin/files", "/admin/access", "/admin/database/access", "/admin/audit", "/admin/jobs",
+                 "/admin/offering", "/admin/data-quality", "/admin/patterns", "/admin/sync",
+                 "/admin/access", "/admin/database/access", "/admin/audit", "/admin/jobs",
                  "/admin/health", "/admin/database/console", "/admin/connector"];
   for (const to of areas) {
     await expect(page.getByTestId(`admin-card-${to}`)).toBeVisible();
+  }
+  // except everyone's estimates and their files: those are the workspace
+  // owner's, and this Administrator is not the owner (PLAN.md §28, AC-040)
+  for (const to of ["/admin/estimates", "/admin/files"]) {
+    await expect(page.getByTestId(`admin-card-${to}`)).toHaveCount(0);
   }
   await page.getByTestId("admin-card-/admin/capability").click();
   await expect(page.getByRole("heading", { name: "Capability Mapping Review" })).toBeVisible();
@@ -1526,7 +1531,11 @@ test("AC-035: a database access request is recorded, shown with its steps, and c
   await expect(page.getByTestId("dbc-grants")).toContainText("estimator_superuser");
 });
 
-test("AC-036: the query console answers a question, refuses a write, and reads a literal as text", async ({ page }) => {
+test("AC-036: the query console answers a question, refuses a write, and reads a literal as text", async ({ browser }) => {
+  // the query runner is the workspace owner's: it can read every schema,
+  // everyone's estimates included (PLAN.md §28). AC-040 has the Administrator's side.
+  const context = await browser.newContext({ extraHTTPHeaders: { "X-Dev-User": "e2e-owner@zennify.com" } });
+  const page = await context.newPage();
   await page.goto("admin/database/console");
   const statement = page.getByTestId("dbq-statement");
   await expect(statement).toBeVisible();
@@ -1566,6 +1575,7 @@ test("AC-036: the query console answers a question, refuses a write, and reads a
   await page.getByTestId("audit-action-filter").fill("DATABASE_QUERY");
   await expect(page.getByTestId("audit-rows")).toContainText("DATABASE_QUERY");
   await expect(page.getByTestId("audit-rows")).toContainText("DELETE FROM gsim.scope_item");
+  await context.close();
 });
 
 /** The console's two themes have to be readable, not merely different. This
@@ -1789,4 +1799,66 @@ test("AC-039: a fixed estimate counted more than once resolves as quantity × ho
     .toContainText("Fixed estimate with a quantity above 1 — review");
   await expect(summary).not.toContainText("FIXED_WITH_QUANTITY");
   await context.close();
+});
+
+test("AC-040: an estimate is its builder's; everyone's are the workspace owner's, and only in the Admin Console", async ({ browser, page }) => {
+  // product owner, 2026-09-30 (PLAN.md §28): My estimates is always your own —
+  // an Administrator's and the owner's too — and the one account that reads
+  // everyone's is the owner, in the console. Until v1.23.0 every Administrator
+  // had an "All estimates" switch on My estimates and the console's list.
+  const estimator = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const made = await (await estimator.request.post("/api/estimates", {
+    data: { estimate_name: "AC-040 private deal", client_name: "Their client" },
+  })).json();
+  const revisionId = made.revisions[0].revision_id;
+  expect((await estimator.request.post(`/api/revisions/${revisionId}/lines`, {
+    data: { si_id: "SI-DC-037" },
+  })).ok()).toBe(true);
+  await estimator.close();
+
+  // an Administrator who is not the owner: their own list, no switch, no door
+  await page.goto("");
+  await enter(page);
+  await expect(page.getByTestId("scope-all")).toHaveCount(0);
+  await expect(page.getByTestId("estimate-AC-040 private deal")).toHaveCount(0);
+  expect((await page.request.get(`/api/estimates/${made.estimate_id}`)).status()).toBe(403);
+  await page.goto("admin");
+  await expect(page.getByTestId("admin-shell")).toBeVisible();
+  await expect(page.getByTestId("ov-tile-estimates")).toHaveCount(0);
+  await expect(page.getByTestId("side-/admin/estimates")).toHaveCount(0);
+  // by its address, the screen says whose it is rather than failing mid-load
+  await page.goto("admin/estimates");
+  await expect(page.getByTestId("admin-owner-only")).toContainText("All estimates is the workspace owner's");
+  await page.goto("admin/files");
+  await expect(page.getByTestId("admin-owner-only")).toContainText("Files is the workspace owner's");
+  // the database screen is still theirs; the query runner, which can read the
+  // estimate schema, is not
+  await page.goto("admin/database/console");
+  await expect(page.getByTestId("dbc-grants")).toBeVisible();
+  await expect(page.getByTestId("dbq-owner-only")).toBeVisible();
+  await expect(page.getByTestId("dbq-statement")).toHaveCount(0);
+
+  // the workspace owner: My estimates is still their own ...
+  const owner = await browser.newContext({ extraHTTPHeaders: { "X-Dev-User": "e2e-owner@zennify.com" } });
+  const ownerPage = await owner.newPage();
+  await ownerPage.goto("");
+  await enter(ownerPage);
+  await expect(ownerPage.getByTestId("scope-all")).toHaveCount(0);
+  await expect(ownerPage.getByTestId("estimate-AC-040 private deal")).toHaveCount(0);
+  // ... and the workspace does not open someone else's estimate for them either
+  expect((await ownerPage.request.get(`/api/estimates/${made.estimate_id}`)).status()).toBe(403);
+
+  // everyone's are read in the console, read-only
+  await ownerPage.goto("admin");
+  await expect(ownerPage.getByTestId("ov-tile-estimates")).toBeVisible();
+  await ownerPage.getByTestId("side-/admin/estimates").click();
+  await ownerPage.getByTestId("est-search").fill("AC-040 private");
+  await ownerPage.getByTestId(`est-table-row-${made.estimate_id}`).click();
+  const drawer = ownerPage.getByTestId("est-drawer");
+  await expect(drawer).toContainText("e2e-estimator@zennify.com");
+  await expect(drawer).toContainText("SI-DC-037");
+  await expect(drawer).toContainText("Fixed estimate");
+  await expect(drawer).toContainText("Read-only");
+  await expect(drawer.getByRole("link", { name: /open in the workspace/i })).toHaveCount(0);
+  await owner.close();
 });

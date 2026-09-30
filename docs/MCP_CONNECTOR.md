@@ -85,6 +85,10 @@ catalogue, so a model had to guess a Role name and a legal set and be told 422.
 **Estimating** — `list_estimates`, `get_estimate`, `create_estimate`,
 `get_revision`, `create_revision`, `set_revision_settings`, `add_line`,
 `update_line`, `remove_line`, `validate_revision`, `calculate_revision`.
+Every one of them acts on the caller's own estimates only: since v1.23.0 the
+connector has no way to list or open anyone else's, whatever the caller's
+roles (PLAN.md §28). Everyone's estimates are read by the workspace owner in
+the Admin Console, which the connector does not expose.
 
 **Reviewing** — `review_queue`, `list_platform_links`, `decide_platform_link`,
 `list_group_links`, `decide_group_link`, `list_item_links`, `decide_item_link`,

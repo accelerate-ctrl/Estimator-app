@@ -85,9 +85,12 @@ def steward_only(conn):
     return {"X-Dev-User": "steward.only@zennify.com"}
 
 
-def make_estimate(client, name="Test estimate", client_name="Test client"):
+def make_estimate(client, name="Test estimate", client_name="Test client", headers=TESTER):
+    """An estimate built by `headers` (TESTER unless said otherwise). An
+    estimate is visible only to the person who built it (PLAN.md §28), so a
+    test that has someone act on their own estimate builds it as them."""
     body = client.post(
-        "/api/estimates", headers=TESTER,
+        "/api/estimates", headers=headers,
         json={"estimate_name": name, "client_name": client_name},
     ).json()
     return body["estimate_id"], body["revisions"][0]["revision_id"]

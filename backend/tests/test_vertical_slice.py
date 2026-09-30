@@ -5,6 +5,10 @@ from conftest import TESTER, make_estimate
 
 
 def test_vertical_slice_end_to_end(client, conn, writer, steward, approved):
+    # The estimate is built by the Steward, who promotes a line from it in step
+    # 6: promoting is the line's builder's, and an estimate is visible only to
+    # the person who built it (PLAN.md §28). The catalogue reads are an
+    # estimator's, who needs no role for them.
     # 1. SI-DC-037 found through each of the three filters with the same trace
     by_platform = client.get("/api/scope-items", headers=TESTER,
                              params={"platform": "Data Cloud", "group": "Identity Resolution"}).json()["items"]
@@ -22,13 +26,13 @@ def test_vertical_slice_end_to_end(client, conn, writer, steward, approved):
 
     # 2. added to an estimate: 13 fields snapshotted, attribution frozen,
     #    Medium tier, quantity 3 -> resolved hours = Level 2 Hours x 3
-    est, rev1 = make_estimate(client, name="Slice estimate", client_name="Slice client")
-    line = client.post(f"/api/revisions/{rev1}/lines", headers=TESTER,
+    est, rev1 = make_estimate(client, name="Slice estimate", client_name="Slice client", headers=steward)
+    line = client.post(f"/api/revisions/{rev1}/lines", headers=steward,
                        json={"si_id": "SI-DC-037", "selected_complexity": 2, "quantity": 3}).json()
     assert line["snap_level_2_hours"] == 16
 
     # 3. calculated with v1-hours-only; run recorded with input hash; hours by role and platform
-    run1 = client.post(f"/api/revisions/{rev1}/calculate", headers=TESTER).json()
+    run1 = client.post(f"/api/revisions/{rev1}/calculate", headers=steward).json()
     assert run1["rule_version"] == "v1-hours-only"
     assert len(run1["input_hash"]) == 64
     assert run1["scope_hours"] == 48
@@ -37,22 +41,22 @@ def test_vertical_slice_end_to_end(client, conn, writer, steward, approved):
 
     # 4. saved as revision 1; a GSIM value changed underneath; reopened identically
     conn.execute("UPDATE gsim.scope_item SET description = 'MOVED', level_2_hours = 20 WHERE si_id = 'SI-DC-037'")
-    reopened = client.get(f"/api/revisions/{rev1}", headers=TESTER).json()
+    reopened = client.get(f"/api/revisions/{rev1}", headers=steward).json()
     assert reopened["lines"][0]["snap_level_2_hours"] == 16
     assert reopened["lines"][0]["snap_description"].startswith("Create Account-based")
 
     # 5. revision 2 created; revision 1 superseded; recalculated; both retained
-    rev2 = client.post(f"/api/estimates/{est}/revisions", headers=TESTER).json()
-    run2 = client.post(f"/api/revisions/{rev2['revision_id']}/calculate", headers=TESTER).json()
+    rev2 = client.post(f"/api/estimates/{est}/revisions", headers=steward).json()
+    run2 = client.post(f"/api/revisions/{rev2['revision_id']}/calculate", headers=steward).json()
     assert run2["scope_hours"] == 48  # still from the snapshot
-    revs = client.get(f"/api/estimates/{est}", headers=TESTER).json()["revisions"]
+    revs = client.get(f"/api/estimates/{est}", headers=steward).json()["revisions"]
     assert [(r["revision_no"], r["status"]) for r in revs] == [(1, "SUPERSEDED"), (2, "CALCULATED")]
-    assert client.get(f"/api/revisions/{rev1}", headers=TESTER).json()["lines"]  # revision 1 retained
+    assert client.get(f"/api/revisions/{rev1}", headers=steward).json()["lines"]  # revision 1 retained
 
     # 6. a custom line promoted under Data Cloud / Identity Resolution, approved,
     #    published as the next Data Cloud identifier, inheriting L1, L2, L3 and
     #    offerings with no mapping step
-    custom = client.post(f"/api/revisions/{rev2['revision_id']}/lines/custom", headers=TESTER, json={
+    custom = client.post(f"/api/revisions/{rev2['revision_id']}/lines/custom", headers=steward, json={
         "template_name": "Identity Resolution Ruleset - Slice Test",
         "platform": "Data Cloud", "group": "Identity Resolution",
         "description": "Vertical-slice candidate", "role": "Consultant",
@@ -73,7 +77,7 @@ def test_vertical_slice_end_to_end(client, conn, writer, steward, approved):
     assert item["l3_ids"] == ["L3-SF-DATA-CLOUD"]
     assert len(item["offering_ids"]) == 7
     # the originating line now carries the identifier; its snapshot is untouched
-    line_after = client.get(f"/api/revisions/{rev2['revision_id']}", headers=TESTER).json()["lines"][-1]
+    line_after = client.get(f"/api/revisions/{rev2['revision_id']}", headers=steward).json()["lines"][-1]
     assert line_after["si_id"] == "SI-DC-058"
     assert line_after["snap_template_name"] == "Identity Resolution Ruleset - Slice Test"
 

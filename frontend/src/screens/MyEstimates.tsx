@@ -16,13 +16,11 @@ const VISIBLE = 5;
 export default function Home({ me }: { me: Me }) {
   const nav = useNavigate();
   const [reloadKey, setReloadKey] = useState(0);
-  // an Administrator may list everyone's estimates — the API has allowed it
-  // since Phase 2 and nothing offered it; the list they open on is still their own
-  const isAdmin = me.roles.includes("ADMIN");
-  const [scope, setScope] = useState<"mine" | "all">("mine");
-  const [data] = useLoad<any>(
-    () => api.get(`/api/estimates${scope === "all" ? "?scope=all" : ""}`), [scope, reloadKey],
-  );
+  // MY ESTIMATES IS ALWAYS YOURS — for an Administrator and for the workspace
+  // owner too. There used to be an "All estimates" switch here for every
+  // Administrator; everyone's estimates are now the workspace owner's to read,
+  // in the Admin Console only (PLAN.md §28), and the API refuses scope=all.
+  const [data] = useLoad<any>(() => api.get("/api/estimates"), [reloadKey]);
   const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
   const [name, setName] = useState("");
   const [client, setClient] = useState("");
@@ -117,13 +115,7 @@ export default function Home({ me }: { me: Me }) {
       </div>
 
       <div className="saved-under">
-        {scope === "mine" ? <>MY ESTIMATES · SAVED UNDER {me.email.toUpperCase()}</> : <>ALL ESTIMATES · EVERY OWNER</>}
-        {isAdmin && (
-          <span className="segmented" style={{ marginLeft: "12px" }}>
-            <button className={scope === "mine" ? "active" : ""} data-testid="scope-mine" onClick={() => setScope("mine")}>Mine</button>
-            <button className={scope === "all" ? "active" : ""} data-testid="scope-all" onClick={() => setScope("all")}>All estimates</button>
-          </span>
-        )}
+        MY ESTIMATES · SAVED UNDER {me.email.toUpperCase()}
         {all.length > VISIBLE && (
           <span className="count" data-testid="estimate-count">
             {expanded ? `all ${all.length}` : `${VISIBLE} most recent of ${all.length}`}
@@ -143,7 +135,6 @@ export default function Home({ me }: { me: Me }) {
               <div className="name">{e.estimate_name}</div>
               <div className="sub">
                 {e.client_name || "No client"} · {new Date(e.updated_at).toLocaleString()}
-                {scope === "all" && <> · {e.owner_user_id}</>}
               </div>
             </div>
             <div className="stat">

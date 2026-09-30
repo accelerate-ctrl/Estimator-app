@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from ..db import current_release_id, get_db
 from ..events import record_audit
 from .scope_items import _like_escape
+from .estimates import _revision_for
 from ..identity import GOVERNED, User, require_roles
 
 router = APIRouter(tags=["candidates"])
@@ -85,6 +86,13 @@ def promote_line(line_id: UUID, body: PromoteBody,
     line = db.execute("SELECT * FROM estimate.estimate_line WHERE line_id = %s", (line_id,)).fetchone()
     if line is None:
         raise HTTPException(status_code=404, detail={"code": "LINE_NOT_FOUND", "rule": "No such line."})
+    # THE LINE MUST BE THE CALLER'S. This used to check the role and nothing
+    # else, so any Administrator holding a line's id could promote someone
+    # else's custom line — copying its name, description and hours into the
+    # library queue for every Administrator to read. An estimate is visible only
+    # to the person who built it (PLAN.md §28), and promoting a line is reading
+    # it, so the same rule answers: _revision_for refuses anyone but the owner.
+    _revision_for(db, user, line["revision_id"])
     if line["line_kind"] != "CUSTOM" or line["si_id"] is not None:
         raise HTTPException(status_code=409, detail={
             "code": "NOT_A_CUSTOM_LINE", "rule": "Only a custom line can be promoted to a GSIM candidate."})

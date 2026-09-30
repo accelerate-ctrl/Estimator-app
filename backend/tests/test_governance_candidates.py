@@ -4,8 +4,8 @@ from conftest import TESTER, grant, make_estimate
 
 
 def test_candidate_under_new_group_is_classified_on_publication(client, conn, writer, steward, approved):
-    _, rev = make_estimate(client)
-    custom = client.post(f"/api/revisions/{rev}/lines/custom", headers=TESTER, json={
+    _, rev = make_estimate(client, headers=steward)   # promoting is the builder's (§28)
+    custom = client.post(f"/api/revisions/{rev}/lines/custom", headers=steward, json={
         "template_name": "Streaming Telemetry Setup", "platform": "Data Cloud",
         "group": "Brand New Group", "description": "new group candidate",
         "role": "Consultant", "level_1_hours": 4, "level_2_hours": 8, "level_3_hours": 16,
@@ -32,8 +32,8 @@ def test_candidate_under_new_group_is_classified_on_publication(client, conn, wr
 
 
 def test_new_group_bridge_proposals_become_proposed_rows_on_publication(client, conn, writer, steward, approved):
-    _, rev = make_estimate(client)
-    custom = client.post(f"/api/revisions/{rev}/lines/custom", headers=TESTER, json={
+    _, rev = make_estimate(client, headers=steward)   # promoting is the builder's (§28)
+    custom = client.post(f"/api/revisions/{rev}/lines/custom", headers=steward, json={
         "template_name": "Another Newcomer", "platform": "Data Cloud",
         "group": "Second New Group", "description": "with bridge proposals",
         "role": "Consultant", "level_1_hours": 1, "level_2_hours": 2, "level_3_hours": 3,
@@ -56,8 +56,8 @@ def test_new_group_bridge_proposals_become_proposed_rows_on_publication(client, 
 
 
 def test_group_proposals_refused_for_existing_group(client, writer, steward, approved):
-    _, rev = make_estimate(client)
-    custom = client.post(f"/api/revisions/{rev}/lines/custom", headers=TESTER, json={
+    _, rev = make_estimate(client, headers=steward)   # promoting is the builder's (§28)
+    custom = client.post(f"/api/revisions/{rev}/lines/custom", headers=steward, json={
         "template_name": "Existing Group Candidate", "platform": "Data Cloud",
         "group": "Identity Resolution", "description": "existing group",
         "role": "Consultant", "level_1_hours": 1, "level_2_hours": 2, "level_3_hours": 3,

@@ -3454,6 +3454,78 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## An estimate is its builder's; everyone's are the owner's, in the console (2026-09-30, v1.23.0)
+
+The product owner: *"for admin, the app allows view of all estimates within the
+my estimate section and the admin console. The owner is the one who should be
+able to see all estimates but only on his admin console."* PLAN.md §28 has the
+decision, and a table with every route that returns estimate content, what it
+did before and what it does now. No DDL.
+
+**My estimates is everyone's own list now, the owner's included.** The "All
+estimates" switch that every Administrator had is gone, and the API refuses
+`scope=all` for everyone. An estimate opened by its address — read, validate,
+export, import — answers only its builder: `_estimate_for` has one ownership
+check for read and write alike.
+
+**Everyone's estimates are read in the console, by the workspace owner only.**
+All estimates, Files (exports, imports, re-minting a download link) and the
+query runner moved from `ADMIN` to `require_owner`. The query runner went with
+them because it runs as `estimator_app`, which can `SELECT` the whole estimate
+schema: leaving it open would have left the rule one statement away. The rest
+of the Database console stays every Administrator's. The console's estimate
+drawer used to read through the workspace's own endpoint; it now has its own
+read-only one, `GET /api/admin/estimates/{id}`, and each read is audited as
+`READ_ESTIMATE_AS_OWNER`. The owner does not open someone else's estimate in the
+workspace either — "only on his admin console" was taken literally.
+
+**One real gap found on the way.** `POST /api/lines/{id}/promote` checked the
+library role and nothing else, so any Administrator holding a line's id could
+promote someone else's custom line into the library queue — copying its name,
+description and hours for every Administrator to read. It now requires the
+line's builder, through the same `_revision_for` as every estimate route. The
+interface only ever offered the button on your own editable estimate, so no
+screen changes; the tests that had a Steward promote an estimator's line were
+restructured so the Steward builds the estimate they promote from.
+
+**Left as they are, and said so in §28.3:** the audit log still shows estimate
+names to Administrators; a direct `READ` database login (`estimator_readonly`)
+can still `SELECT` the estimate schema; a deployment with no
+`ESTIMATOR_OWNER_EMAIL` has nobody who reads everyone's estimates (Development
+sets it); the Estimate Approver role is untouched.
+
+Each new behavioural test was run against the code before its change and
+watched to fail: twelve of them, across the new `test_estimate_visibility.py`,
+the rewritten Administrator test and the export-link test. The ones that pass
+on both sides pin what must not change (the builder's own access, the owner's
+download and query).
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database | PASSED |
+| Backend suite | **716 passed** (702 + 14 new; the 29 that encoded the old rule brought in line) |
+| `make openapi-check` | matches the application (one new path) |
+| Frontend typecheck and build | clean |
+| Playwright acceptance, fresh database | **43 passed**; AC-040 new; AC-013 and AC-036 updated |
+| `schema.sql`, migrations, seed logic, source workbooks | untouched |
+
+---
+
+## v1.22.0 deployed to Development (2026-09-30)
+
+Released by the product owner from Cloud Shell after PR #19 merged
+(`830a9c7`). Image `v1.22.0-830a9c7`. The Terraform plan was 0 to add, 4 to
+change, 0 to destroy — the service and the three jobs moving to the new image.
+The product owner confirmed the changes landed. The health endpoint's output
+for this release was not shared here, so it is not quoted.
+
+An earlier attempt the same day rebuilt `v1.21.2` twice: the Cloud Shell
+checkout could not pull because its GitHub token had expired. It was stopped,
+a new fine-grained read-only token was issued, and the release was re-run once
+the checkout had pulled `830a9c7` and `VERSION` read 1.22.0.
+
+---
+
 ## The workbook reads like a client document (2026-09-30, v1.22.0)
 
 The product owner asked for the Excel output to be polished and the same rules

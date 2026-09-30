@@ -1,4 +1,4 @@
-# The Admin Console (v1.20.0)
+# The Admin Console (v1.20.0; estimate visibility v1.23.0)
 
 What an Administrator sees under `/admin`, what each screen does, and what it
 never does. The console is the `ADMIN` role's; every other account builds
@@ -45,8 +45,17 @@ open access requests), and a card for every screen.
 
 | Screen | Does | Never does |
 |---|---|---|
-| **All estimates** | Every estimate in the workspace, searchable by name, client or owner, with its lines, scope hours and exports; open one read-only | Change, archive, delete or reassign an estimate: **an estimate is its owner's** (PLAN.md §19.7) |
-| **Files** | Every export and worksheet upload, with a fresh download link on request | |
+Both screens are the **workspace owner's** (`ESTIMATOR_OWNER_EMAIL`), not every
+Administrator's: everyone's estimates are read by the owner, here and nowhere
+else (PLAN.md §28). An Administrator who is not the owner does not see them in
+the sidebar or on the Overview, and is told whose they are if they open one by
+its address. Everyone — the owner included — sees only their own estimates
+under My estimates.
+
+| Screen | Does | Never does |
+|---|---|---|
+| **All estimates** (owner) | Every estimate in the workspace, searchable by name, client or builder, with its lines, scope hours and exports; open one read-only (each read is audited as `READ_ESTIMATE_AS_OWNER`) | Change, archive, delete or reassign an estimate: **an estimate is its builder's** (PLAN.md §19.7); open it in the workspace |
+| **Files** (owner) | Every export and worksheet upload, with a fresh download link on request | |
 
 ## Access
 
@@ -62,12 +71,13 @@ open access requests), and a card for every screen.
 | **Audit** | Every governed action, filterable by actor, action, entity, date and **channel** (browser, connector, job) |
 | **Jobs** | The register `govern.job_run`: every scheduled and triggered run with its outcome; run the nightly statistics or the dataset snapshot now |
 | **Health** | The checks: database round trip, migrations against the image, storage, catalogue sources, current release, version, connector; the non-secret facts of this deployment (a secret is shown as set or unset, never its value) |
-| **Database console** | The instance behind this environment, Cloud SQL Studio, the instance page, the pgaudit logs, Cloud Shell; the Auth Proxy commands; the roles as granted right now |
+| **Database console** | The instance behind this environment, Cloud SQL Studio, the instance page, the pgaudit logs, Cloud Shell; the Auth Proxy commands; the roles as granted right now. The query box on it is the workspace owner's (below) |
 | **Connector** | The MCP endpoint, its sign-in mode, how to add it in Claude, use in the last 30 days, and every tool with its kind and route |
 
 ## What the console cannot do, by design
 
-- It cannot change anyone's estimate. Administrators read; owners write.
+- It cannot change anyone's estimate. The workspace owner reads everyone's;
+  only the person who built an estimate changes it.
 - It cannot create a database login. It records the request and shows the
   infrastructure steps; Terraform creates the user, the gate job grants the
   role, and the console verifies before it will call a request applied.
@@ -98,8 +108,10 @@ contrast when the accent brightens for dark.
 
 ## Ask the database (System → Database console, v1.18.0)
 
-A box for one `SELECT`, and the rows underneath it. Any Administrator; the
-owner always qualifies.
+A box for one `SELECT`, and the rows underneath it. **The workspace owner
+only** since v1.23.0 (PLAN.md §28): the service's role can read the whole
+estimate schema, and everyone's estimates are the owner's to read. Other
+Administrators see the rest of the Database console and a note in its place.
 
 It exists because the instance has no public address and answers only inside
 its VPC — and neither Cloud Shell nor Cloud SQL Studio is in that VPC. An

@@ -1,9 +1,21 @@
 """The Admin Console's endpoints (PLAN.md §19.3): overview, health,
 environment, jobs, read-only estimates, files, database access, the
-connector, the sync sources, the bulk actions and the offerings picker."""
+connector, the sync sources, the bulk actions and the offerings picker.
+
+The console's user here is the WORKSPACE OWNER as well as an Administrator:
+everyone's estimates, the files and the query runner are the owner's alone
+(PLAN.md §28), and this module tests what those screens do, not who may open
+them. Who may open them is test_estimate_visibility.py's."""
+import pytest
+
 from conftest import TESTER, grant, make_estimate
 
 BOSS = {"X-Dev-User": "console@zennify.com"}
+
+
+@pytest.fixture(autouse=True)
+def _console_user_is_the_owner(monkeypatch):
+    monkeypatch.setenv("ESTIMATOR_OWNER_EMAIL", "console@zennify.com")
 
 
 def _admin(conn):
@@ -127,7 +139,7 @@ def _q(client, headers, statement, **kw):
     return client.post("/api/admin/database/query", headers=headers, json={"statement": statement, **kw})
 
 
-def test_an_administrator_can_ask_the_database_a_question(client, conn):
+def test_the_owner_can_ask_the_database_a_question(client, conn):
     headers = _admin(conn)
     r = _q(client, headers, "SELECT count(*) AS n FROM gsim.scope_item")
     assert r.status_code == 200, r.text

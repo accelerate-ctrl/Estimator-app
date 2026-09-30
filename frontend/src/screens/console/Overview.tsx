@@ -45,7 +45,12 @@ export default function Overview({ me }: { me: Me }) {
       <div className="eyebrow quiet section">PEOPLE AND ESTIMATES</div>
       <div className="tiles">
         <StatTile label="Active accounts" value={c?.users_active ?? "…"} sub={c ? `${c.users_inactive} deactivated` : ""} to="/admin/access" testid="ov-tile-users" />
-        <StatTile label="Estimates" value={c?.estimates_active ?? "…"} sub={c ? `${c.estimates_archived} archived` : ""} to="/admin/estimates" testid="ov-tile-estimates" />
+        {/* everyone's estimates are the workspace owner's to read (PLAN.md §28):
+            a tile that led an Administrator to a screen they cannot open would
+            be the dead link v1.17.3 removed */}
+        {me.is_owner && (
+          <StatTile label="Estimates" value={c?.estimates_active ?? "…"} sub={c ? `${c.estimates_archived} archived` : ""} to="/admin/estimates" testid="ov-tile-estimates" />
+        )}
         <StatTile label="Imports staged" value={c?.imports_staged ?? "…"} sub="uploaded and not yet committed" to="/admin/scope-items/import" testid="ov-tile-imports" tone={c?.imports_staged ? "gold" : undefined} />
         <StatTile label="Database access requests" value={c?.db_access_requests_open ?? "…"} sub="open" to="/admin/database/access" testid="ov-tile-dbaccess" tone={c?.db_access_requests_open ? "gold" : undefined} />
       </div>

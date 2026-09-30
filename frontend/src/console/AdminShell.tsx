@@ -17,6 +17,10 @@ import { ago } from "./components";
 export default function AdminShell({ me }: { me: Me }) {
   const location = useLocation();
   const mine = areasFor(me);
+  // an owner-only screen (PLAN.md §28), reached by its address by an
+  // Administrator who is not the workspace owner
+  const here = ADMIN_AREAS.find((a) => location.pathname === a.to || location.pathname.startsWith(a.to + "/"));
+  const deniedArea = here?.ownerOnly && !mine.some((a) => a.to === here.to) ? here : null;
   // DARK BY DEFAULT, and remembered per browser. localStorage throws in a
   // private window and returns nothing on a fresh one, so every access is
   // guarded and the fallback is the default rather than a crash.
@@ -145,7 +149,19 @@ export default function AdminShell({ me }: { me: Me }) {
           <Link to="/admin/health" className="fact link">health</Link>
         </div>
         <div className="console-content">
-          <Outlet />
+          {deniedArea ? (
+            // an Administrator who opens an owner-only screen by its address
+            // is told so plainly, instead of meeting the API's 403 mid-screen
+            <div className="admin-denied" data-testid="admin-owner-only">
+              <div className="eyebrow">ADMIN CONSOLE</div>
+              <h1>{deniedArea.label} is the workspace owner's</h1>
+              <p>
+                Everyone's estimates — and the screens that show them — are read by the workspace owner alone.
+                Your own estimates are always under <b>My estimates</b>.
+              </p>
+              <Link className="primary-btn" to="/admin">← Back to the console</Link>
+            </div>
+          ) : <Outlet />}
         </div>
       </div>
     </div>
