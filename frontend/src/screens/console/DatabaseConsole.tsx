@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, api } from "../../api";
-import { Breadcrumbs } from "../../App";
+import { Breadcrumbs, Me } from "../../App";
 import { useLoad } from "../../components/common";
 import { Copyable, Feedback, KeyValue, PageHeader } from "../../console/components";
 
@@ -96,7 +96,7 @@ function QueryRunner() {
 /** Where to open the database and how to connect, built from this
  * deployment's facts (PLAN.md §19.5). Private IP only: Cloud SQL Studio in the
  * browser, or the Auth Proxy with IAM authentication. */
-export default function DatabaseConsole() {
+export default function DatabaseConsole({ me }: { me: Me }) {
   const [c, , error] = useLoad<any>(() => api.get("/api/admin/database/console"), []);
   return (
     <div>
@@ -116,7 +116,18 @@ export default function DatabaseConsole() {
             ]} />
           </div>
 
-          <QueryRunner />
+          {/* THE QUERY RUNNER IS THE WORKSPACE OWNER'S. It runs as the
+              application's role, which can read the whole estimate schema, and
+              everyone's estimates are the owner's to read (PLAN.md §28). The
+              rest of this screen — the instance, the links, the grants — is
+              every Administrator's. The API refuses anyone else regardless. */}
+          {me.is_owner ? <QueryRunner /> : (
+            <div className="card muted" data-testid="dbq-owner-only">
+              <div className="eyebrow quiet">ASK THE DATABASE</div>
+              Running statements here is the workspace owner's: the console can read every schema,
+              everyone's estimates included, and those are read by the workspace owner alone.
+            </div>
+          )}
 
           {c.links.length > 0 && (
             <>

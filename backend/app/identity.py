@@ -207,7 +207,9 @@ def current_user(request: Request, db=Depends(get_db)) -> User:
 
 def require_owner(user: User = Depends(current_user)) -> User:
     """Only the workspace owner. Used for the one irreversible act in the
-    access layer — deleting an account outright."""
+    access layer — deleting an account outright — and for reading everyone's
+    estimates, which is the owner's alone and only in the Admin Console
+    (PLAN.md §28)."""
     if not user.is_owner:
         raise HTTPException(status_code=403, detail={
             "code": "OWNER_ONLY",

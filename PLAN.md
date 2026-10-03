@@ -2718,3 +2718,63 @@ regression pin should do.
   `factorLabel` in `frontend/src/components/common.tsx`.
 - **Warnings read in words.** The validation summary printed the codes
   themselves (`BLANK_ESTIMATING_FACTOR`); it now prints what they mean.
+
+## 28. An estimate is its builder's; everyone's are the workspace owner's, in the console (2026-09-30, v1.23.0)
+
+Product owner, 2026-09-30: *"for admin, the app allows view of all estimates
+within the my estimate section and the admin console. The owner is the one who
+should be able to see all estimates but only on his admin console."*
+
+This narrows §19.7 decision 3. There, an Administrator could list and read
+everyone's estimates and change none. Now an Administrator reads only their
+own, like every other account, and the one account that reads everyone's is the
+**workspace owner** (`ESTIMATOR_OWNER_EMAIL`, §14), **in the Admin
+Console only**. Changing an estimate is still its builder's alone. No DDL.
+
+### 28.1 Every door, and what it does now
+
+The audit went through every route that returns estimate content, not just
+the two screens named.
+
+| Where | Before | Now |
+|---|---|---|
+| My estimates, "All estimates" switch (`GET /api/estimates?scope=all`) | Every Administrator | Removed from the screen; the API answers `scope=all` 403 for everyone, the owner included, and names where everyone's are read |
+| Opening an estimate by address (`/api/estimates/{id}`, `/api/revisions/{id}`, validate, export, import reads) | Builder or any Administrator (`_estimate_for`) | Builder only — one check for read and write |
+| Admin Console → All estimates (`GET /api/admin/estimates`) | Every Administrator | Workspace owner (`require_owner`) |
+| The console's estimate drawer | Read through the workspace's `/api/revisions/{id}` and linked "open in the workspace" | Its own read-only endpoint, `GET /api/admin/estimates/{id}` (owner), audited as `READ_ESTIMATE_AS_OWNER`; the workspace link is gone because it would lead to a refusal |
+| Admin Console → Files (exports, imports, reissue a link) | Every Administrator | Workspace owner — every row names an estimate, its client and its builder |
+| Downloading an export (`/api/exports/{id}/file`) | Builder or any Administrator | Builder, or the owner (who re-mints links under Files) |
+| Query runner (`POST /api/admin/database/query`) | Every Administrator | Workspace owner. It runs as `estimator_app`, which can `SELECT` the whole estimate schema, so leaving it open would have left the rule one statement away |
+| Promote a custom line to the library (`POST /api/lines/{id}/promote`) | Any Administrator holding a line id — **no ownership check at all** | The line's builder (who must also hold the library role). Found by this audit; promoting copies the line's name, description and hours into a queue every Administrator reads |
+| Claude connector `list_estimates` | Took `scope: mine / all` | No `scope`; the tool lists the caller's estimates only |
+| Overview → Estimates tile | Every Administrator | Owner only (a tile to a refused screen would be a dead link, §19 v1.17.3) |
+
+### 28.2 Decisions made in carrying it out
+
+- **The owner does not open other people's estimates in the workspace either.**
+  "Only on his admin console" is taken literally: `/api/estimates/{id}` refuses
+  the owner for someone else's estimate, and the console reads it through its
+  own endpoint. The workspace is a place to build, and its screens offer edits.
+- **`scope=all` is refused, not quietly answered with "mine".** A client that
+  asks for everything is told where everything is.
+- **The Database console screen stays every Administrator's; only the query
+  runner moved.** The instance, the Cloud SQL links and the grants are
+  administration, and hiding them would have cost more than the rule asks.
+- **A deployment with no owner configured has nobody who reads everyone's
+  estimates.** It does not fall back to every Administrator. Development sets
+  `owner_email`; Production must too before this matters there.
+- **The console's owner-only screens say whose they are** when an
+  Administrator reaches one by address, rather than meeting a 403 mid-load.
+
+### 28.3 Left as they are, and why
+
+- **The audit log** still shows every Administrator the estimate *names* that
+  appear in `CREATE_ESTIMATE` / `RENAME_ESTIMATE` / `DELETE_ESTIMATE` details.
+  No lines, hours or clients. Redacting the ledger is a separate decision.
+- **Direct database logins** (`database_users`, §19.5): a `READ` login is
+  `estimator_readonly`, which can `SELECT` the estimate schema. That access is
+  granted by Terraform to named people and is outside this application's
+  screens; narrowing it would be a grant change (`roles.sql`) and needs its own
+  approval.
+- **The Estimate Approver role** was not touched; nothing in version 1 routes an
+  estimate to one.

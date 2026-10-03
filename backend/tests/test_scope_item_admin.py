@@ -299,8 +299,8 @@ def test_an_item_added_through_the_application_deletes_like_any_other(client, co
     here was undeletable from the instant it existed while the workbook's own
     items deleted freely — the rule read "may be deleted unless created here".
     An item is an item, whatever put it there (product owner, 2026-09-08)."""
-    _, rev = make_estimate(client)
-    custom = client.post(f"/api/revisions/{rev}/lines/custom", headers=TESTER, json={
+    _, rev = make_estimate(client, headers=steward)   # promoting is the builder's (§28)
+    custom = client.post(f"/api/revisions/{rev}/lines/custom", headers=steward, json={
         "template_name": "Added Through The Application", "platform": "Data Cloud",
         "group": "Brand New Group", "description": "created here, not from the workbook",
         "role": "Consultant", "level_1_hours": 2, "level_2_hours": 4, "level_3_hours": 6,

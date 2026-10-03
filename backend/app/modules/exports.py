@@ -388,7 +388,18 @@ def download_export(export_id: UUID, token: str, db=Depends(get_db), user: User 
     # client name and every line, while /api/estimates/{id} correctly refused
     # them 403 (PLAN.md §25). _revision_for applies the same ownership rule as
     # every other estimate route, so the answer is the same answer.
-    _, est = _revision_for(db, user, job["revision_id"])
+    #
+    # One reader besides the builder: the workspace owner, who reads everyone's
+    # estimates in the Admin Console and re-mints export links there (Files →
+    # Exports, PLAN.md §28). An Administrator who is not the owner is refused
+    # like anyone else.
+    if user.is_owner:
+        est = db.execute(
+            """SELECT e.* FROM estimate.estimate e
+                 JOIN estimate.estimate_revision r ON r.estimate_id = e.estimate_id
+                WHERE r.revision_id = %s""", (job["revision_id"],)).fetchone()
+    else:
+        _, est = _revision_for(db, user, job["revision_id"])
     # The record of an export outlives its file: the exports bucket expires its
     # objects (Terraform, bucket_retention.transient_days) because a workbook is
     # rebuilt from the revision's own frozen snapshot whenever anyone asks. Say

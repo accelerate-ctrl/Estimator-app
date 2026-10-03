@@ -82,20 +82,22 @@ def test_an_empty_adjusted_box_on_an_adjusted_line_returns_to_the_library_figure
     assert float(payload["lines"][0]["current_hours"]) == 48   # 16 × 3, the library figure again
 
 
-# ---- An estimate is its owner's (product owner, §19.7) -------------------------
+# ---- An estimate is its owner's (product owner, §19.7, narrowed by §28) ---------
+# §19.7 let an Administrator read anyone's estimate and change none. §28 took
+# the read away too: an Administrator neither reads nor changes another
+# person's estimate. (Everyone's are read by the workspace owner, in the Admin
+# Console — test_estimate_visibility.py.)
 
-def test_an_administrator_may_read_but_never_change_another_persons_estimate(client, conn, writer):
+def test_an_administrator_may_neither_read_nor_change_another_persons_estimate(client, conn, writer):
     est, rev = make_estimate(client)
     line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"}).json()
     grant(conn, "boss@zennify.com", "ADMIN")
     boss = {"X-Dev-User": "boss@zennify.com"}
 
-    assert client.get(f"/api/estimates/{est}", headers=boss).status_code == 200      # the console lists it
-    assert client.get(f"/api/revisions/{rev}", headers=boss).status_code == 200
-    assert any(e["estimate_id"] == est for e in
-               client.get("/api/estimates", headers=boss, params={"scope": "all"}).json()["estimates"])
-
     refused = [
+        client.get(f"/api/estimates/{est}", headers=boss),
+        client.get(f"/api/revisions/{rev}", headers=boss),
+        client.get("/api/estimates", headers=boss, params={"scope": "all"}),
         client.patch(f"/api/estimates/{est}", headers=boss, json={"estimate_name": "renamed by admin"}),
         client.put(f"/api/revisions/{rev}/settings", headers=boss, json={"overall_size": "Large"}),
         client.post(f"/api/revisions/{rev}/lines", headers=boss, json={"si_id": "SI-DC-038"}),

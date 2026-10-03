@@ -39,7 +39,8 @@ export type Me = { user_id: string; email: string; display_name: string | null; 
  * be reachable without being listed here. */
 export const SECTIONS = ["Scope library", "Linkage", "Data", "Estimates", "Access", "System"] as const;
 export type Section = (typeof SECTIONS)[number];
-export type Area = { to: string; label: string; blurb: string; roles: string[]; section: Section; icon: string };
+/** ownerOnly: the workspace owner alone (ESTIMATOR_OWNER_EMAIL), whatever roles an account holds. */
+export type Area = { to: string; label: string; blurb: string; roles: string[]; section: Section; icon: string; ownerOnly?: boolean };
 
 export const ADMIN_AREAS: Area[] = [
   // ---- Scope library ----
@@ -70,12 +71,15 @@ export const ADMIN_AREAS: Area[] = [
     blurb: "Load a new Capability Catalogue release and read its impact before anything moves.",
     roles: ["ADMIN"] },
   // ---- Estimates ----
+  // EVERYONE'S ESTIMATES ARE THE WORKSPACE OWNER'S TO READ, and only here
+  // (PLAN.md §28). An Administrator who is not the owner sees neither entry;
+  // the API refuses them independently.
   { to: "/admin/estimates", section: "Estimates", icon: "≡", label: "All estimates",
-    blurb: "Everyone's estimates, to read. An estimate is its owner's: nothing here changes one.",
-    roles: ["ADMIN"] },
+    blurb: "Everyone's estimates, to read. Only the workspace owner sees this; nothing here changes an estimate.",
+    roles: ["ADMIN"], ownerOnly: true },
   { to: "/admin/files", section: "Estimates", icon: "▣", label: "Files",
     blurb: "Every export and worksheet upload, with a fresh download link on request.",
-    roles: ["ADMIN"] },
+    roles: ["ADMIN"], ownerOnly: true },
   // ---- Access ----
   { to: "/admin/access", section: "Access", icon: "☺", label: "Users & roles",
     blurb: "Register accounts, grant and revoke the roles. Every change is recorded against you.",
@@ -102,7 +106,8 @@ export const ADMIN_AREAS: Area[] = [
 ];
 
 export function areasFor(me: Me) {
-  return ADMIN_AREAS.filter((a) => a.roles.some((r) => me.roles.includes(r)));
+  return ADMIN_AREAS.filter((a) => a.roles.some((r) => me.roles.includes(r))
+    && (!a.ownerOnly || me.is_owner === true));
 }
 
 /** Adding a Scope Item to the shared library is the admin layer's, not an
@@ -219,7 +224,7 @@ export default function App() {
           <Route path="audit" element={<Audit />} />
           <Route path="jobs" element={<Jobs />} />
           <Route path="health" element={<Health />} />
-          <Route path="database/console" element={<DatabaseConsole />} />
+          <Route path="database/console" element={<DatabaseConsole me={me} />} />
           <Route path="connector" element={<Connector />} />
         </Route>
         {/* the addresses the console's screens had before they moved under it */}

@@ -111,8 +111,8 @@ def test_a_second_candidate_for_the_same_natural_key_is_flagged(client, conn, st
 def test_promoting_the_same_line_twice_returns_the_same_candidate(client, conn, writer, steward):
     from conftest import TESTER, make_estimate
 
-    _, rev = make_estimate(client)
-    line = client.post(f"/api/revisions/{rev}/lines/custom", headers=TESTER, json={
+    _, rev = make_estimate(client, headers=steward)   # promoting is the builder's (§28)
+    line = client.post(f"/api/revisions/{rev}/lines/custom", headers=steward, json={
         "template_name": "Promoted Once Only", "platform": "Data Cloud", "group": "Data Cloud Setup",
         "description": "d", "role": "Consultant",
         "level_1_hours": 1, "level_2_hours": 2, "level_3_hours": 3,

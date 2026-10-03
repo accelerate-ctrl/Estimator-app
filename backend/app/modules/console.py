@@ -5,13 +5,14 @@ opens the console to see, and nothing an estimator's screen needs.
   health       the checks a person runs when something looks wrong
   environment  the non-secret facts of this deployment
   jobs         the register (govern.job_run) and run-now
-  estimates    everyone's estimates, READ-ONLY — an estimate is its owner's
-  files        exports and worksheet uploads, with a fresh link on request
+  estimates    everyone's estimates, READ-ONLY — the workspace owner's alone
+  files        exports and worksheet uploads, with a fresh link — the owner's too
   database     who has a database login, access requests, and the console links
   connector    what the Claude connector exposes and how often it is used
 
-Every endpoint is ADMIN (identity.GOVERNED); every write is audited with its
-channel. Nothing here creates a Cloud SQL user or a Terraform change: the
+Every endpoint is ADMIN (identity.GOVERNED), except the ones that show
+everyone's estimates — estimates, files and the query runner — which are the
+workspace owner's (PLAN.md §28); every write is audited with its channel. Nothing here creates a Cloud SQL user or a Terraform change: the
 console records, shows and links; the infrastructure applies.
 """
 import hashlib
@@ -34,7 +35,7 @@ from pydantic import AfterValidator, BaseModel, Field
 from .. import channel, config, storage
 from ..db import get_db
 from ..events import record_audit
-from ..identity import GOVERNED, User, require_roles
+from ..identity import GOVERNED, User, require_owner, require_roles
 from ..jobs import _register as register
 from ..mcp import tools as mcp_tools
 from .sync import _sources_dir, _sync_connection, execute_cloud_job
@@ -488,16 +489,24 @@ def run_job(job_name: str, body: RunBody | None = None, db=Depends(get_db), user
     return {"mode": "in-process", "job_name": job_name, "run_id": run_id, "summary": summary}
 
 
-# ---------------- estimates (read-only) ----------------
+# ---------------- estimates (read-only, the workspace owner's) ----------------
+#
+# EVERYONE'S ESTIMATES ARE THE WORKSPACE OWNER'S TO READ, AND ONLY HERE. Until
+# v1.23.0 every Administrator could read them — here, in My estimates and by
+# address. The product owner narrowed that (2026-09-30, PLAN.md §28): an
+# Administrator runs the catalogue, the linkage and the jobs, and sees their own
+# estimates like anyone else; the one account named by ESTIMATOR_OWNER_EMAIL
+# reads everyone's, in this console and nowhere else. The estimate endpoints
+# (modules/estimates) serve an estimate to its builder alone, so the owner reads
+# other people's through admin_estimate below rather than through the workspace.
 
 @router.get("/admin/estimates")
 def list_all_estimates(q: str | None = None, owner: str | None = None, status: str | None = None,
                        include_archived: bool = True,
                        limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
-                       db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
-    """Everyone's estimates, to read. An estimate is its owner's (PLAN.md
-    §19.7): nothing here changes, archives, deletes or reassigns one, and the
-    estimate endpoints refuse an Administrator's write."""
+                       db=Depends(get_db), user: User = Depends(require_owner)):
+    """Everyone's estimates, to read — the workspace owner's view (PLAN.md §28).
+    Nothing here changes, archives, deletes or reassigns one."""
     like = f"%{(q or '').strip().lower()}%" if (q or "").strip() else None
     params = {"like": like, "owner": owner, "status": status, "archived": include_archived, "limit": limit, "offset": offset}
     where = """
@@ -531,11 +540,44 @@ def list_all_estimates(q: str | None = None, owner: str | None = None, status: s
     return {"total": total, "limit": limit, "offset": offset, "estimates": rows, "owners": owners, "read_only": True}
 
 
+@router.get("/admin/estimates/{estimate_id}")
+def admin_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(require_owner)):
+    """One estimate, read in full by the workspace owner: its revisions, and the
+    latest revision's lines as they were snapshotted. Read-only by construction —
+    this is a GET, and nothing in this module writes an estimate.
+
+    It exists so that reading someone else's estimate never goes through the
+    workspace, whose endpoints serve an estimate to its builder alone."""
+    est = db.execute("SELECT * FROM estimate.estimate WHERE estimate_id = %s", (estimate_id,)).fetchone()
+    if est is None:
+        raise HTTPException(status_code=404, detail={"code": "ESTIMATE_NOT_FOUND", "rule": "No such estimate."})
+    revisions = db.execute(
+        """SELECT r.revision_id, r.revision_no, r.status, r.created_at, r.overall_complexity, r.overall_size,
+                  r.risk_level, r.new_logo, r.delivery_location,
+                  (SELECT c.scope_hours FROM estimate.calculation_run cr JOIN estimate.calculation_result c ON c.run_id = cr.run_id
+                    WHERE cr.revision_id = r.revision_id ORDER BY cr.run_at DESC LIMIT 1) AS scope_hours
+             FROM estimate.estimate_revision r WHERE r.estimate_id = %s ORDER BY r.revision_no DESC""",
+        (estimate_id,)).fetchall()
+    lines = []
+    if revisions:
+        lines = db.execute(
+            """SELECT line_id, line_no, line_kind, si_id, snap_platform, snap_group, snap_template_name, snap_role,
+                      snap_estimating_factor, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
+                      selected_complexity, quantity, adjusted_hours, adjustment_reason, resolved_hours
+                 FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no""",
+            (revisions[0]["revision_id"],)).fetchall()
+    record_audit(db, user.user_id, "READ_ESTIMATE_AS_OWNER", "estimate.estimate", estimate_id,
+                 {"owner": est["owner_user_id"]})
+    return {**est, "revisions": revisions, "latest_lines": lines, "read_only": True}
+
+
 # ---------------- files ----------------
 
 @router.get("/admin/files/exports")
 def list_exports(limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
-                 db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+                 db=Depends(get_db), user: User = Depends(require_owner)):
+    # every export names its estimate, its client and its owner, and a link can
+    # be re-minted from here: everyone's estimates, so the owner's (PLAN.md §28)
     total = db.execute("SELECT count(*) AS n FROM estimate.export_job").fetchone()["n"]
     rows = db.execute(
         """
@@ -550,7 +592,7 @@ def list_exports(limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge
 
 
 @router.post("/admin/files/exports/{export_id}/link")
-def reissue_export_link(export_id: UUID, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+def reissue_export_link(export_id: UUID, db=Depends(get_db), user: User = Depends(require_owner)):
     job = db.execute("SELECT export_id, status, storage_uri FROM estimate.export_job WHERE export_id = %s", (export_id,)).fetchone()
     if job is None or job["status"] != "DONE" or not job["storage_uri"]:
         raise HTTPException(status_code=404, detail={"code": "EXPORT_NOT_FOUND", "rule": "No such completed export."})
@@ -561,7 +603,8 @@ def reissue_export_link(export_id: UUID, db=Depends(get_db), user: User = Depend
 
 @router.get("/admin/files/imports")
 def list_sdw_imports(limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
-                     db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+                     db=Depends(get_db), user: User = Depends(require_owner)):
+    # worksheet uploads name the estimate they went into: the owner's (PLAN.md §28)
     total = db.execute("SELECT count(*) AS n FROM estimate.import_job").fetchone()["n"]
     rows = db.execute(
         """
@@ -968,15 +1011,19 @@ def _answer(db, user, sql, started, status, payload):
 
 @router.post("/admin/database/query")
 def database_query(body: QueryBody, request: Request, db=Depends(get_db),
-                   user: User = Depends(require_roles(*ADMINS))):
+                   user: User = Depends(require_owner)):
     """Run one read-only statement and return its rows (PLAN.md §19.5a).
 
-    Administrator only — the same gate as the rest of this console, and the
-    owner always holds it. Deliberately not gated on `database_users` as well:
-    that map is Terraform's, and needing an apply before you can count a table
-    is the friction this screen exists to remove. Every run is audited with the
-    statement — the ones this screen refused and the ones the database refused
-    included — so the ledger answers who asked what."""
+    THE WORKSPACE OWNER ONLY. It was every Administrator's until v1.23.0, but
+    the console runs as the application's role, which can SELECT the whole
+    estimate schema — so an Administrator could read every estimate here with
+    one statement however the screens were drawn. Everyone's estimates are the
+    owner's to read (PLAN.md §28), so this is too. Deliberately not gated on
+    `database_users` as well: that map is Terraform's, and needing an apply
+    before you can count a table is the friction this screen exists to remove.
+    Every run is audited with the statement — the ones this screen refused and
+    the ones the database refused included — so the ledger answers who asked
+    what."""
     started = datetime.now(timezone.utc)
     raw = body.statement.strip()
     # the configured answer until the database gives the measured one; a path
