@@ -118,7 +118,6 @@ def custom_lines(conn) -> list[dict]:
                l.snap_platform, l.snap_group, l.snap_template_name, l.snap_description, l.snap_assumptions,
                l.snap_estimating_factor, l.snap_role, l.snap_level_1_hours, l.snap_level_2_hours, l.snap_level_3_hours,
                l.snap_scoping_guidance, l.snap_scoping_questions, l.selected_complexity, l.quantity,
-               estimate.line_resolved_hours(l) AS resolved_hours,
                govern.scout_norm(l.snap_group) AS group_norm, govern.scout_norm(l.snap_template_name) AS template_norm,
                govern.scout_key(l.snap_template_name) AS template_key
           FROM estimate.estimate_line l
@@ -169,7 +168,11 @@ def cluster_lines(lines: list[dict], key_similarity: float) -> list[dict]:
         for root, ms in groups.items():
             counts = Counter(m["template_key"] for m in ms)
             canonical_key = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
-            canonical = next(m for m in ms if m["template_key"] == canonical_key)
+            # the spelling the cluster is named by: the most frequent one of that key,
+            # ties by text — never the first member's by chance
+            spellings = Counter(m["template_norm"] for m in ms if m["template_key"] == canonical_key)
+            canonical_norm = sorted(spellings.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+            canonical = {"template_norm": canonical_norm}
             group_merges = [x for x in merges if find(x["a"]) == root]
             # spellings that normalise to one key ("Roll-up" / "rollup") are recorded too:
             # a merge the normalisation made, not the trigram test
@@ -181,6 +184,20 @@ def cluster_lines(lines: list[dict], key_similarity: float) -> list[dict]:
 
 
 # ---- step 3: the semantic check ----------------------------------------------------------
+
+def _tfidf(docs: list[str]):
+    """The autolinker's TF-IDF settings; None when the texts have no vocabulary
+    at all (every word a stop word — sklearn raises rather than returning an
+    empty matrix). The English stop list is dropped first, so a short phrase of
+    common words still compares; only a truly empty vocabulary gives up."""
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    for stop in ("english", None):
+        try:
+            return TfidfVectorizer(stop_words=stop, ngram_range=(1, 2), sublinear_tf=True).fit_transform(docs)
+        except ValueError:
+            continue
+    return None
+
 
 def member_text(m: dict) -> str:
     return " ".join(x for x in (m.get("snap_description"), m.get("snap_scoping_guidance")) if x).strip()
@@ -201,12 +218,18 @@ def semantic(members: list[dict], medoid_floor: float, pairwise_floor: float, mi
         return result
     if len(idx_with_text) == 1:
         i = idx_with_text[0]
-        result.update(medoid_index=i, agreeing=[i], diverging=[j for j in range(len(members)) if j != i], pairwise_mean=1.0)
+        result.update(medoid_index=i, agreeing=[i], diverging=[j for j in range(len(members)) if j != i], pairwise_mean=1.0,
+                      similarities=[1.0 if j == i else 0.0 for j in range(len(members))])
     else:
-        from sklearn.feature_extraction.text import TfidfVectorizer
         from sklearn.metrics.pairwise import cosine_similarity
         docs = [texts[i] for i in idx_with_text]
-        X = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), sublinear_tf=True).fit_transform(docs)
+        X = _tfidf(docs)
+        if X is None:
+            # texts made only of stop words carry no comparable word
+            result["diverging"] = list(range(len(members)))
+            result["similarities"] = [0.0] * len(members)
+            result["reason"] = "the descriptions carry no comparable words"
+            return result
         S = cosine_similarity(X)
         n = len(docs)
         means = [(S[i].sum() - 1.0) / (n - 1) for i in range(n)]
@@ -257,11 +280,10 @@ def existing_home(conn, platform: str, template_key: str, medoid_text: str, memb
     ).fetchall()
     if not rows:
         return None, None, {"checked": 0}
-    from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.metrics.pairwise import cosine_similarity
     docs = [medoid_text] + [r["description"] or "" for r in rows] + [member_text(m) for m in members]
-    X = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), sublinear_tf=True).fit_transform(docs)
-    sims = cosine_similarity(X[0], X[1:1 + len(rows)])[0] if medoid_text else [0.0] * len(rows)
+    X = _tfidf(docs)
+    sims = cosine_similarity(X[0], X[1:1 + len(rows)])[0] if (medoid_text and X is not None) else [0.0] * len(rows)
     scored = [{"si_id": r["si_id"], "template_similarity": round(float(r["template_similarity"]), 4),
                "description_similarity": round(float(sims[i]), 4)} for i, r in enumerate(rows)]
     best = max(scored, key=lambda x: (x["description_similarity"], x["template_similarity"]))
@@ -287,9 +309,13 @@ def key_in_queue(conn, platform: str, group: str, template: str, own_candidate_i
 # ---- step 5: the proposal ------------------------------------------------------------------
 
 def _mode(values):
+    """The most frequent value; ties broken by text, a blank (None) losing to any
+    text so a factor stated by some members is never out-voted by silence."""
     counted = Counter(values)
+    if not counted:
+        return None
     top = max(counted.values())
-    return sorted(k for k, v in counted.items() if v == top)[0] if counted else None
+    return sorted((k for k, v in counted.items() if v == top), key=lambda k: (k is None, k or ""))[0]
 
 
 def hours_profile(members: list[dict]) -> dict:
@@ -363,11 +389,22 @@ def run_scout(conn, actor: str = ACTOR) -> dict:
     summary = {"version": SCOUT_VERSION, "settings": s, "lines_considered": len(lines), "clusters": len(groups),
                "proposed": 0, "watching": 0, "matches_existing": 0, "blocked_duplicate": 0, "dismissed": 0,
                "published": 0, "proposed_already": 0}
+    summary["skipped_unknown_platform"] = 0
     seen_cluster_ids = []
+    platforms = {r["platform_name"] for r in conn.execute("SELECT platform_name FROM gsim.platform").fetchall()}
     for g in groups:
+        if g["platform"] not in platforms:
+            # a custom line whose Platform is not the GSIM's (an import's raw text):
+            # nothing to cluster against and no row the FK would accept — counted, not written
+            summary["skipped_unknown_platform"] += 1
+            continue
         members = g["members"]
         keys = {m["template_key"] for m in members}
         existing = _existing_cluster(conn, g["platform"], g["group_norm"], keys, s["key_similarity"])
+        if existing is not None and existing["cluster_id"] in seen_cluster_ids:
+            # trigram similarity is not transitive: two groups of one run may both
+            # be near one existing cluster; the second gets a cluster of its own
+            existing = None
         estimates = {m["estimate_id"] for m in members}
         owners = {m["owner_user_id"] for m in members}
         sem = semantic(members, s["medoid_floor"], s["pairwise_floor"], s["min_estimates"])
@@ -380,7 +417,7 @@ def run_scout(conn, actor: str = ACTOR) -> dict:
             "estimates": len(estimates), "owners": len(owners), "lines": len(members),
             "revision_statuses": dict(Counter(m["revision_status"] for m in members)),
             "merged_keys": g["merges"], "spelling_variants": g["variants"],
-            "semantic": {"medoid_line_id": str(medoid["line_id"]), "pairwise_mean": sem["pairwise_mean"],
+            "semantic": {"pairwise_mean": sem["pairwise_mean"],
                          "agreeing_lines": len(sem["agreeing"]), "diverging_lines": len(sem["diverging"]),
                          "agreeing_estimates": len({members[j]["estimate_id"] for j in sem["agreeing"]})},
             "hours": prof,
@@ -429,14 +466,16 @@ def run_scout(conn, actor: str = ACTOR) -> dict:
             elif not sem["consistent"]:
                 status = "WATCHING"
                 decision_reason = sem["reason"]
-            elif conn.execute("SELECT 1 FROM gsim.platform WHERE platform_name = %s", (g["platform"],)).fetchone() is None:
-                status = "WATCHING"
-                decision_reason = f"'{g['platform']}' is not a GSIM Platform"
             elif not medoid["snap_description"]:
                 status = "WATCHING"
                 decision_reason = "the medoid line has no Description, which a candidate requires; nothing is composed"
             else:
+                exact = conn.execute(
+                    "SELECT si_id FROM gsim.scope_item WHERE platform_name = %s AND lower(group_name) = lower(%s) AND lower(template_name) = lower(%s)",
+                    (g["platform"], medoid["snap_group"], medoid["snap_template_name"])).fetchone()
                 home, possible, home_detail = existing_home(conn, g["platform"], g["template_key"], member_text(medoid), members, s)
+                if exact is not None:
+                    home, home_detail = exact["si_id"], {**home_detail, "exact_natural_key": exact["si_id"]}
                 evidence["existing_home"] = home_detail
                 if home:
                     status, matched_si = "MATCHES_EXISTING", home
@@ -477,6 +516,14 @@ def run_scout(conn, actor: str = ACTOR) -> dict:
                    RETURNING cluster_id""",
                 (fingerprint(g["platform"], g["group_norm"], g["template_norm"]), g["platform"], g["group_norm"], g["template_norm"]),
             ).fetchone()["cluster_id"]
+        if status == "PUBLISHED" and existing is not None and existing["status"] == "PUBLISHED":
+            # the record of the estimates that invented the item stands; the
+            # lines still custom after publication (frozen copies) are counted beside it
+            conn.execute(
+                "UPDATE govern.scout_cluster SET last_seen_at = now(), evidence = evidence || %s WHERE cluster_id = %s",
+                (Jsonb({"custom_lines_remaining": len(members), "reason": "published; founding record kept"}), cluster_id))
+            seen_cluster_ids.append(cluster_id)
+            continue
         conn.execute(
             """
             UPDATE govern.scout_cluster

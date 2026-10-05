@@ -733,6 +733,172 @@
         "title": "EstimateHeader",
         "type": "object"
       },
+      "FieldsBody": {
+        "description": "The editable fields of a published item (PLAN.md \u00a731.4.2). A field left\nout is not touched; a field sent as null or blank is emptied (blanks stay\nblank \u2014 nothing is filled) where the source allows a blank. Platform and\nGroup are named here only so a request that sends them is refused with the\nrule, not silently ignored.",
+        "properties": {
+          "assumptions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assumptions"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "estimating_factor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimating Factor"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "level_1_hours": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level 1 Hours"
+          },
+          "level_2_hours": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level 2 Hours"
+          },
+          "level_3_hours": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level 3 Hours"
+          },
+          "platform_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform Name"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "refresh_editable_lines": {
+            "default": true,
+            "title": "Refresh Editable Lines",
+            "type": "boolean"
+          },
+          "role_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Name"
+          },
+          "scoping_guidance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scoping Guidance"
+          },
+          "scoping_questions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scoping Questions"
+          },
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "FieldsBody",
+        "type": "object"
+      },
       "GroupLinkProposal": {
         "properties": {
           "evidence": {
@@ -1720,7 +1886,7 @@
   },
   "info": {
     "title": "Zennify Estimator API",
-    "version": "1.26.0"
+    "version": "1.27.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3287,6 +3453,57 @@
           }
         },
         "summary": "Set Classification",
+        "tags": [
+          "scope-item-admin"
+        ]
+      }
+    },
+    "/api/admin/scope-items/{si_id}/fields": {
+      "put": {
+        "description": "Correct a published item, with a reason, and say how far it reached.\n\nOne transaction: the row changes (source_row_hash recomputed the way\npublish_candidate computes it; updated_at moves; source_snapshot_id stays \u2014\nthe row's lineage to the load that created it); the before/after record is\nwritten once (govern.scope_item_edit); then, if asked (D-C1, default on),\nthe snapshot of every line pointing at the item whose revision is DRAFT or\nCALCULATED is refreshed \u2014 the thirteen snap_* fields and the hash, leaving\ntier, quantity, adjusted hours, reason, deal assumptions and story name as\nthe builder set them \u2014 with a LINE_REFRESHED_FROM_LIBRARY event per line.\nA SUBMITTED, APPROVED, SUPERSEDED or REJECTED revision is never written,\nand the response counts the lines it kept.\n\nPlatform and Group are not editable here: the identifier's prefix is the\nPlatform's, and moving an item between Groups moves its linkage, which is a\nmapping decision proposed separately.",
+        "operationId": "edit_fields_api_admin_scope_items__si_id__fields_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "si_id",
+            "required": true,
+            "schema": {
+              "title": "Si Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FieldsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Fields",
         "tags": [
           "scope-item-admin"
         ]

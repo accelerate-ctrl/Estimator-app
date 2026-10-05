@@ -1982,3 +1982,86 @@ test("AC-041: the same custom scope in five estimates by two accounts is scouted
   await expect(page.getByTestId("si-provenance")).toContainText("the custom-scope scout — the same custom scope in 5 estimates by 2 builder(s)");
   await estimator.close();
 });
+
+test("AC-042: the thirteen fields read as one record in the trace panel, Maintenance, the Candidate drawer and the Workspace line — from the snapshot", async ({ page }) => {
+  // PLAN.md §31.4.1 / AC-C01. One component, four places, by its test ids.
+  await page.goto("catalogue");
+  await openTrace(page, "SI-DC-037");
+  const trace = page.getByTestId("trace-panel");
+  await expect(trace.getByTestId("scope-item-record")).toBeVisible();
+  await expect(trace.getByTestId("record-identity")).toContainText("SI-DC-037");
+  await expect(trace.getByTestId("record-content").getByTestId("field-scoping-questions")).toBeVisible();
+  await expect(trace.getByTestId("record-estimating").getByTestId("field-hours")).toContainText("Low");
+
+  await page.goto("admin/scope-items");
+  await page.getByTestId("si-search").fill("SI-DC-037");
+  await page.getByTestId("si-open-SI-DC-037").click();
+  const detail = page.getByTestId("si-detail");
+  await expect(detail.getByTestId("scope-item-record")).toBeVisible();
+  // Scoping questions, which the old layout left out, are on the record
+  await expect(detail.getByTestId("field-scoping-questions")).toBeVisible();
+  await expect(detail.getByTestId("si-edit-open")).toBeVisible();
+
+  // the Workspace line shows its SNAPSHOT: the master's description changed by
+  // SQL around the application does not reach a saved line (AC-006's rule)
+  await ownEstimate(page, "AC-042 record on the line");
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByTestId("add-SI-DC-037").click();
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  const original = psql("SELECT description FROM gsim.scope_item WHERE si_id = 'SI-DC-037'");
+  psql("UPDATE gsim.scope_item SET description = 'CHANGED AROUND THE APPLICATION' WHERE si_id = 'SI-DC-037'");
+  await page.reload();
+  await enter(page);
+  await page.getByTestId("line-1").locator(".line-head").click();
+  await page.getByTestId("record-1").locator("summary").click();
+  const record = page.getByTestId("scope-item-record-1");
+  await expect(record).toBeVisible();
+  await expect(record.getByTestId("field-description")).toContainText(original.slice(0, 40));
+  await expect(record.getByTestId("field-description")).not.toContainText("CHANGED AROUND THE APPLICATION");
+  await expect(page.getByTestId("library-updated-1")).toHaveCount(0);
+  psql(`UPDATE gsim.scope_item SET description = '${original.replace(/'/g, "''")}' WHERE si_id = 'SI-DC-037'`);
+});
+
+test("AC-043: an Administrator edits a published item with a reason; the line still being built is refreshed and says so, the blank shows as blank", async ({ page, browser }) => {
+  // PLAN.md §31.4.2 / AC-C07. The Estimator's draft estimate holds the item; a
+  // second, frozen revision would not be touched (the API test proves that half).
+  const estimator = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const ePage = await estimator.newPage();
+  await ownEstimate(ePage, "AC-043 refreshed deal");
+  await ePage.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Individuals");
+  await ePage.getByTestId("add-SI-DC-038").click();
+  await ePage.getByTestId("save-estimate").click();
+  await expect(ePage.getByTestId("saved-hint")).not.toContainText("unsaved");
+  const url = ePage.url();
+
+  await page.goto("admin/scope-items");
+  await page.getByTestId("si-search").fill("SI-DC-038");
+  await page.getByTestId("si-open-SI-DC-038").click();
+  await page.getByTestId("si-edit-open").click();
+  // a blank reason is refused by the form (the button stays disabled) and by the server
+  await page.getByTestId("ef-description").fill("Re-based description for the acceptance edit.");
+  await page.getByTestId("ef-assumptions").fill("");
+  await expect(page.getByTestId("ef-save")).toBeDisabled();
+  await page.getByTestId("ef-reason").fill("acceptance: wording re-based, assumption withdrawn");
+  await page.getByTestId("ef-save").click();
+  await expect(page.getByTestId("notice")).toContainText("SI-DC-038 edited (description");
+  await expect(page.getByTestId("notice")).toContainText("editable revision");
+  await expect(page.getByTestId("si-edit-history")).toContainText("acceptance: wording re-based");
+  // the record shows the blank as blank, everywhere it is read
+  await expect(page.getByTestId("si-detail").getByTestId("field-assumptions")).toContainText("blank in the source");
+  expect(psql("SELECT assumptions IS NULL FROM gsim.scope_item WHERE si_id = 'SI-DC-038'")).toBe("t");
+  expect(psql("SELECT count(*) FROM govern.scope_item_edit WHERE si_id = 'SI-DC-038'")).toBe("1");
+
+  // the builder's draft line was refreshed and says so, on the line and in the record
+  await ePage.goto(url);
+  await enter(ePage);
+  await expect(ePage.getByTestId("refreshmark-1")).toContainText("library updated");
+  await expect(ePage.getByTestId("library-updated-count")).toContainText("1 line updated from the library");
+  await ePage.getByTestId("line-1").locator(".line-head").click();
+  await ePage.getByTestId("record-1").locator("summary").click();
+  await expect(ePage.getByTestId("library-updated-1")).toContainText("acceptance: wording re-based, assumption withdrawn");
+  await expect(ePage.getByTestId("scope-item-record-1").getByTestId("field-description")).toContainText("Re-based description for the acceptance edit.");
+  await expect(ePage.getByTestId("scope-item-record-1").getByTestId("field-assumptions")).toContainText("blank in the source");
+  await estimator.close();
+});

@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { Badge, BlankAware, ErrorNotice, FactorLabel, Notice, decisionLabel, useLoad } from "../components/common";
+import ScopeItemRecord from "../components/ScopeItemRecord";
 import { PAGE_SIZE, Pager } from "../components/Pager";
 import { Breadcrumbs } from "../App";
 
@@ -160,22 +161,15 @@ function ItemDetail({ siId, onDone, onGone, onError }:
   return (
     <div className="si-detail" data-testid="si-detail">
       <div className="eyebrow">THE ITEM AS THE SOURCE HAS IT</div>
-      <div className="si-fields">
-        <div><i>Description</i><span>{item.description}</span></div>
-        <div><i>Role</i><span>{item.role_name}</span></div>
-        <div><i>Hours by complexity tier</i><span className="num">Low {item.level_1_hours} / Med {item.level_2_hours} / High {item.level_3_hours}</span></div>
-        <div><i>Estimating factor</i><span><FactorLabel value={item.estimating_factor} /></span></div>
-        <div><i>Assumptions</i><span><BlankAware value={item.assumptions} /></span></div>
-        <div><i>Scoping guidance</i><span><BlankAware value={item.scoping_guidance} /></span></div>
-        {detail.provenance && (
-          <div data-testid="si-provenance"><i>Published from</i><span>
+      <ScopeItemRecord item={item} badges={<Badge status={item.lifecycle_status} />}
+        note={detail.provenance && (
+          <span data-testid="si-provenance">Published from{" "}
             {detail.provenance.scout_cluster_id
               ? `the custom-scope scout — the same custom scope in ${detail.provenance.scout_estimates} estimates by ${detail.provenance.scout_owners} builder(s), first seen ${new Date(detail.provenance.scout_first_seen_at).toLocaleDateString()}`
               : detail.provenance.import_id ? "a spreadsheet import" : detail.provenance.from_line ? "a custom estimate line, promoted by its builder" : "the Add a Scope Item form"}
             {` · proposed by ${detail.provenance.created_by}`}
-          </span></div>
-        )}
-      </div>
+          </span>)} />
+      <EditFields siId={siId} item={item} edits={detail.edits ?? []} act={act} />
 
       <Mapping
         key={`${siId}:${item.lifecycle_status}:${mapping.mapping.basis}:${(mapping.mapping.sub_cap_ids ?? []).join(",")}`}
@@ -593,6 +587,91 @@ function Deletions() {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+
+/** Editing a published item (PLAN.md §31.4.2): the editable fields with a
+ * reason; Platform and Group are not offered — the identifier carries the
+ * Platform and a Group move is a mapping decision. By default every line in a
+ * revision still being built is refreshed from the edit; a frozen revision is
+ * never touched, and the response says how many of each there were. */
+function EditFields({ siId, item, edits, act }:
+                    { siId: string; item: any; edits: any[]; act: (fn: () => Promise<any>, m: (r: any) => string) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const blank = (v: any) => (v === null || v === undefined ? "" : String(v));
+  const initial = () => ({
+    template_name: item.template_name, description: item.description ?? "", assumptions: blank(item.assumptions),
+    estimating_factor: blank(item.estimating_factor), role_name: item.role_name,
+    level_1_hours: blank(item.level_1_hours), level_2_hours: blank(item.level_2_hours), level_3_hours: blank(item.level_3_hours),
+    scoping_guidance: blank(item.scoping_guidance), scoping_questions: blank(item.scoping_questions),
+    reason: "", refresh: true,
+  });
+  const [form, setForm] = useState<any>(initial);
+  const [vocab] = useLoad<any>(() => api.get("/api/reference/vocabulary"), []);
+  const set = (k: string, v: any) => setForm({ ...form, [k]: v });
+  const changed = (["template_name", "description", "assumptions", "estimating_factor", "role_name",
+                    "level_1_hours", "level_2_hours", "level_3_hours", "scoping_guidance", "scoping_questions"] as const)
+    .filter((k) => String(form[k]).trim() !== blank((item as any)[k]).trim());
+  const monotonic = Number(form.level_1_hours) <= Number(form.level_2_hours) && Number(form.level_2_hours) <= Number(form.level_3_hours);
+  const ready = changed.length > 0 && form.reason.trim() && monotonic && form.template_name.trim() && form.description.trim();
+  const submit = () => {
+    const body: any = { reason: form.reason.trim(), refresh_editable_lines: form.refresh };
+    for (const k of changed) body[k] = ["level_1_hours", "level_2_hours", "level_3_hours"].includes(k) ? Number(form[k]) : (String(form[k]).trim() || null);
+    void act(() => api.put(`/api/admin/scope-items/${siId}/fields`, body), (r: any) => `${siId} edited (${r.changed_fields.join(", ")}). ${r.message}`)
+      .then((ok) => { if (ok) { setOpen(false); setForm({ ...initial(), reason: "" }); } });
+  };
+  return (
+    <div className="si-edit" data-testid="si-edit">
+      <div className="eyebrow section">EDIT THE ITEM</div>
+      {!open ? (
+        <div className="small">
+          <button className="secondary compact" data-testid="si-edit-open" onClick={() => { setForm(initial()); setOpen(true); }}>Edit fields…</button>
+          <span className="muted"> Platform and Group are not edited here; a Group move is a mapping decision.</span>
+        </div>
+      ) : (
+        <div className="si-edit-form">
+          <label>Template name<input data-testid="ef-template" value={form.template_name} onChange={(e) => set("template_name", e.target.value)} /></label>
+          <label>Description<textarea rows={3} data-testid="ef-description" value={form.description} onChange={(e) => set("description", e.target.value)} /></label>
+          <label>Assumptions <span className="muted">(blank stays blank)</span><textarea rows={2} data-testid="ef-assumptions" value={form.assumptions} onChange={(e) => set("assumptions", e.target.value)} /></label>
+          <div className="three">
+            <label>Role<select data-testid="ef-role" value={form.role_name} onChange={(e) => set("role_name", e.target.value)}>
+              {(vocab?.roles ?? [form.role_name]).map((r: string) => <option key={r}>{r}</option>)}</select></label>
+            <label>Estimating factor<input data-testid="ef-factor" list="ef-units" value={form.estimating_factor} onChange={(e) => set("estimating_factor", e.target.value)} placeholder="blank in the source" />
+              <datalist id="ef-units">{["Fixed Estimate", ...(vocab?.units ?? [])].map((u: string) => <option key={u} value={u} />)}</datalist></label>
+          </div>
+          <div className="three">
+            <label>Low hours<input type="number" min={0} step="any" data-testid="ef-h1" value={form.level_1_hours} onChange={(e) => set("level_1_hours", e.target.value)} /></label>
+            <label>Medium hours<input type="number" min={0} step="any" data-testid="ef-h2" value={form.level_2_hours} onChange={(e) => set("level_2_hours", e.target.value)} /></label>
+            <label>High hours<input type="number" min={0} step="any" data-testid="ef-h3" value={form.level_3_hours} onChange={(e) => set("level_3_hours", e.target.value)} /></label>
+          </div>
+          {!monotonic && <div className="warn small">Low must not exceed Medium, which must not exceed High.</div>}
+          <label>Scoping guidance<textarea rows={2} data-testid="ef-guidance" value={form.scoping_guidance} onChange={(e) => set("scoping_guidance", e.target.value)} /></label>
+          <label>Scoping questions<textarea rows={2} data-testid="ef-questions" value={form.scoping_questions} onChange={(e) => set("scoping_questions", e.target.value)} /></label>
+          <label>Why <span className="muted">(required — recorded with the edit)</span><input data-testid="ef-reason" value={form.reason} onChange={(e) => set("reason", e.target.value)} placeholder="what changed in the business, or what was wrong" /></label>
+          <label className="check"><input type="checkbox" data-testid="ef-refresh" checked={form.refresh} onChange={(e) => set("refresh", e.target.checked)} />
+            Refresh this item's lines in estimates still being built (DRAFT or CALCULATED). Frozen revisions are never touched.</label>
+          <div className="form-foot">
+            <button className="primary compact" data-testid="ef-save" disabled={!ready} onClick={submit}
+                    title={changed.length === 0 ? "Nothing changed" : !form.reason.trim() ? "Say why" : undefined}>Save the edit</button>
+            <button className="linklike" onClick={() => setOpen(false)}>Cancel</button>
+            {changed.length > 0 && <span className="small muted">changing {changed.join(", ")}</span>}
+          </div>
+        </div>
+      )}
+      {edits.length > 0 && (
+        <details className="small si-edit-history" data-testid="si-edit-history">
+          <summary className="muted">{edits.length} edit{edits.length === 1 ? "" : "s"} on record</summary>
+          {edits.map((e: any) => (
+            <div key={e.edit_id} className="edit-row">
+              <b>{new Date(e.edited_at).toLocaleString()}</b> · {e.edited_by} · {e.changed_fields.join(", ")} — “{e.reason}”
+              <div className="muted">{e.lines_refreshed} line(s) in {e.revisions_refreshed} editable revision(s) refreshed; {e.lines_frozen_kept} frozen kept</div>
+              <div className="muted">{e.changed_fields.map((f: string) => `${f}: ${e.before[f] ?? "blank"} → ${e.after[f] ?? "blank"}`).join(" · ")}</div>
+            </div>
+          ))}
+        </details>
+      )}
     </div>
   );
 }

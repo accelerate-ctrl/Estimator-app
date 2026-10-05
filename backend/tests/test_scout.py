@@ -45,14 +45,19 @@ def custom(client, headers, name="Scout estimate", template=TEMPLATE, descriptio
     return est, rev, r.json()
 
 
+# Rows written in this test carry created_at = now(), the transaction's start;
+# anything an earlier suite or the acceptance run committed is older. So the
+# helpers read only what this test made, whatever the database holds.
 def clusters(conn, template=TEMPLATE):
     return conn.execute(
-        "SELECT * FROM govern.scout_cluster WHERE platform_name = %s AND template_name_norm = govern.scout_norm(%s) ORDER BY first_seen_at",
+        """SELECT * FROM govern.scout_cluster WHERE platform_name = %s AND template_name_norm = govern.scout_norm(%s)
+            AND first_seen_at >= now() ORDER BY first_seen_at""",
         (PLATFORM, template)).fetchall()
 
 
 def candidates(conn):
-    return conn.execute("SELECT * FROM govern.scope_item_candidate WHERE scout_cluster_id IS NOT NULL ORDER BY created_at").fetchall()
+    return conn.execute(
+        "SELECT * FROM govern.scope_item_candidate WHERE scout_cluster_id IS NOT NULL AND created_at >= now() ORDER BY created_at").fetchall()
 
 
 # ---- the definitions are one definition --------------------------------------------------
@@ -73,6 +78,7 @@ def test_the_normalisation_is_the_same_in_sql_and_python(conn):
 def test_ac_a01_five_estimates_by_two_owners_propose_one_candidate_built_from_the_medoid(client, conn, people):
     hours = [(4, 8, 12), (4, 8, 12), (6, 10, 14), (4, 8, 16), (5, 9, 13)]
     owners = [OWNERS[0], OWNERS[0], OWNERS[0], OWNERS[1], OWNERS[1]]
+    group_is_new = conn.execute("SELECT 1 FROM gsim.scope_item_group WHERE platform_name = %s AND group_name = %s", (PLATFORM, GROUP)).fetchone() is None
     lines = [custom(client, h, name=f"deal {i}", hours=hours[i]) for i, h in enumerate(owners)]
     summary = scout.run_scout(conn)
     assert summary["proposed"] == 1 and summary["lines_considered"] >= 5
@@ -84,7 +90,7 @@ def test_ac_a01_five_estimates_by_two_owners_propose_one_candidate_built_from_th
     assert (cand["platform_name"], cand["group_name"], cand["template_name"]) == (PLATFORM, GROUP, TEMPLATE)
     assert cand["description"] == DESC and cand["scoping_guidance"] == GUIDE and cand["assumptions"] is None
     assert (float(cand["level_1_hours"]), float(cand["level_2_hours"]), float(cand["level_3_hours"])) == (4, 8, 13)
-    assert cand["role_name"] == "Consultant" and cand["designation"] == "PLATFORM_BUILD" and cand["is_new_group"]
+    assert cand["role_name"] == "Consultant" and cand["designation"] == "PLATFORM_BUILD" and cand["is_new_group"] == group_is_new
     ev = c["evidence"]
     assert ev["estimates"] == 5 and ev["owners"] == 2 and ev["settings"]["min_estimates"] == 5
     assert ev["semantic"]["pairwise_mean"] >= 0.55 and ev["hours"]["level_3"]["median"] == 13
@@ -93,8 +99,9 @@ def test_ac_a01_five_estimates_by_two_owners_propose_one_candidate_built_from_th
     assert len(members) == 5 and len({m["owner_hash"] for m in members}) == 2 and all(m["owner_hash"] for m in members)
     assert {str(m["line_id"]) for m in members} == {ln[2]["line_id"] for ln in lines}
     # the queue reads it with its evidence and the Scouted filter finds it
-    listed = client.get("/api/candidates", headers=STEWARD, params={"scouted": "true"}).json()
-    assert listed["total"] == 1 and listed["candidates"][0]["scout_estimates"] == 5 and listed["counts"]["SCOUTED_AWAITING"] == 1
+    listed = client.get("/api/candidates", headers=STEWARD, params={"scouted": "true", "q": TEMPLATE.lower()}).json()
+    mine = [x for x in listed["candidates"] if x["candidate_id"] == str(cand["candidate_id"])]
+    assert mine and mine[0]["scout_estimates"] == 5 and listed["counts"]["SCOUTED_AWAITING"] >= 1
     detail = client.get(f"/api/candidates/{cand['candidate_id']}", headers=STEWARD).json()
     assert detail["scout"]["estimates_count"] == 5 and len(detail["scout"]["members"]) == 5
     assert sum(1 for m in detail["scout"]["members"] if m["is_medoid"]) == 1
@@ -186,7 +193,7 @@ def test_ac_a05_near_duplicate_names_cluster_and_different_ones_do_not(client, c
     custom(client, OWNERS[5], name="deal 5", template="Member 360 Statement Archive",
            description="Archive member statements to cold storage with a retention schedule.")
     s = scout.run_scout(conn)
-    rows = conn.execute("SELECT * FROM govern.scout_cluster WHERE platform_name = %s AND group_name_norm = govern.scout_norm(%s) ORDER BY estimates_count DESC",
+    rows = conn.execute("SELECT * FROM govern.scout_cluster WHERE platform_name = %s AND group_name_norm = govern.scout_norm(%s) AND first_seen_at >= now() ORDER BY estimates_count DESC",
                         (PLATFORM, GROUP)).fetchall()
     assert len(rows) == 2
     merged, other = rows
@@ -240,7 +247,7 @@ def test_ac_a07_rejection_dismisses_until_an_administrator_reopens(client, conn,
     assert len(candidates(conn)) == 1
     # the Watching list shows it; an Administrator re-opens it
     listed = client.get("/api/scout/clusters", headers=STEWARD, params={"status": "DISMISSED"}).json()
-    assert listed["total"] == 1 and listed["counts"]["DISMISSED"] == 1
+    assert str(c["cluster_id"]) in {x["cluster_id"] for x in listed["clusters"]} and listed["counts"]["DISMISSED"] >= 1
     r = client.post(f"/api/scout/clusters/{c['cluster_id']}/reopen", headers=STEWARD, json={"note": "look again"})
     assert r.status_code == 200 and r.json()["status"] == "WATCHING"
     assert client.post(f"/api/scout/clusters/{c['cluster_id']}/reopen", headers=STEWARD, json={}).status_code == 409
@@ -371,3 +378,98 @@ def test_a_custom_line_in_the_workspace_says_how_many_other_engagements_estimate
     _, rev2 = make_estimate(client, name="library", headers=OWNERS[6])
     client.post(f"/api/revisions/{rev2}/lines", headers=OWNERS[6], json={"si_id": "SI-FSC-013"})
     assert client.get(f"/api/revisions/{rev2}", headers=OWNERS[6]).json()["lines"][0]["scout"] is None
+
+
+# ---- what the review pass found, each pinned ------------------------------------------------
+
+def test_a_custom_line_under_an_unknown_platform_is_refused_and_a_raw_one_is_skipped_not_fatal(client, conn, people):
+    est, rev = make_estimate(client, name="raw platform", headers=OWNERS[0])
+    r = client.post(f"/api/revisions/{rev}/lines/custom", headers=OWNERS[0], json={
+        "template_name": "Anything", "platform": "Salesforce", "group": "Custom", "description": "x",
+        "role": "Consultant", "level_1_hours": 1, "level_2_hours": 1, "level_3_hours": 1})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "UNKNOWN_PLATFORM"
+    # a worksheet import can still leave a raw Platform on a line; the scout counts it and goes on
+    conn.execute(
+        """INSERT INTO estimate.estimate_line (revision_id, line_no, line_kind, si_id, snap_platform, snap_group, snap_template_name,
+                                              snap_description, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours, selected_complexity, quantity)
+           VALUES (%s, 1, 'CUSTOM', NULL, 'Salesforce', 'Custom', 'Raw import line', 'from a worksheet', 'Consultant', 1, 1, 1, 2, 1)""", (rev,))
+    for i in range(5):
+        custom(client, OWNERS[i], name=f"deal {i}")
+    s = scout.run_scout(conn)
+    assert s["skipped_unknown_platform"] == 1 and s["proposed"] == 1
+    assert conn.execute("SELECT count(*) AS n FROM govern.scout_cluster WHERE platform_name = 'Salesforce'").fetchone()["n"] == 0
+
+
+def test_descriptions_made_only_of_common_words_do_not_stop_the_run(client, conn, people):
+    for i in range(5):
+        custom(client, OWNERS[i], name=f"deal {i}", description="the same as the other", guidance=None)
+    s = scout.run_scout(conn)
+    (c,) = clusters(conn)
+    # the stop list is dropped before giving up, so these five identical phrases still agree
+    assert c["status"] in ("PROPOSED", "WATCHING") and s["clusters"] >= 1
+    if c["status"] == "WATCHING":
+        assert "comparable" in c["evidence"]["reason"]
+
+
+def test_the_mode_prefers_a_stated_factor_over_a_blank_on_a_tie():
+    assert scout._mode([None, None, "Fixed Estimate", "Fixed Estimate", "Objects"]) == "Fixed Estimate"
+    assert scout._mode([None, None]) is None
+    assert scout._mode([]) is None
+    assert scout._mode(["Consultant", "Architect"]) == "Architect"
+
+
+def test_a_line_alone_in_a_watching_cluster_carries_no_note(client, conn, people):
+    est, rev, line = custom(client, OWNERS[0], name="alone")
+    scout.run_scout(conn)
+    assert client.get(f"/api/revisions/{rev}", headers=OWNERS[0]).json()["lines"][0]["scout"] is None
+
+
+def test_an_exact_natural_key_already_published_is_the_item_whatever_the_wording(client, conn, people):
+    existing = conn.execute("SELECT * FROM gsim.scope_item WHERE si_id = 'SI-FSC-013'").fetchone()
+    for i in range(5):
+        custom(client, OWNERS[i], name=f"deal {i}", template=existing["template_name"], group=existing["group_name"],
+               description="Entirely different words about tickets and queues and routing to teams.", guidance=None)
+    s = scout.run_scout(conn)
+    (c,) = clusters(conn, existing["template_name"])
+    assert c["status"] == "MATCHES_EXISTING" and c["matched_si_id"] == "SI-FSC-013" and s["proposed"] == 0
+    assert c["evidence"]["existing_home"]["exact_natural_key"] == "SI-FSC-013"
+
+
+def test_the_evidence_names_no_line_or_estimate_identifier(client, conn, people):
+    for i in range(5):
+        custom(client, OWNERS[i], name=f"deal {i}")
+    scout.run_scout(conn)
+    (c,) = clusters(conn)
+    flat = json.dumps(c["evidence"])
+    assert "medoid_line_id" not in flat
+    lines = conn.execute("SELECT line_id::text AS l, estimate_id::text AS e FROM govern.scout_cluster_line WHERE cluster_id = %s", (c["cluster_id"],)).fetchall()
+    assert not any(x["l"] in flat or x["e"] in flat for x in lines)
+
+
+def test_publication_reaches_a_copy_in_a_newer_revision_and_a_published_cluster_keeps_its_record(client, conn, people, approved):
+    built = [custom(client, OWNERS[i], name=f"deal {i}") for i in range(5)]
+    scout.run_scout(conn)
+    (cand,) = candidates(conn)
+    # between the scan and publication the first estimate moves on: a new
+    # revision copies the line (still custom); the scanned line is now frozen
+    est0, rev0, line0 = built[0]
+    client.post(f"/api/revisions/{rev0}/calculate", headers=OWNERS[0])
+    rev0b = client.post(f"/api/estimates/{est0}/revisions", headers=OWNERS[0], json={}).json()["revision_id"]
+    client.post(f"/api/candidates/{cand['candidate_id']}/review", headers=STEWARD, json={"decision": "APPROVE"})
+    si = client.post(f"/api/candidates/{cand['candidate_id']}/publish", headers=STEWARD).json()["si_id"]
+    assert conn.execute("SELECT si_id FROM estimate.estimate_line WHERE line_id = %s", (line0["line_id"],)).fetchone()["si_id"] is None   # frozen
+    assert conn.execute("SELECT si_id FROM estimate.estimate_line WHERE revision_id = %s", (rev0b,)).fetchone()["si_id"] == si          # the copy
+    (c,) = clusters(conn)
+    assert c["status"] == "PUBLISHED" and c["evidence"]["member_lines_linked"] == 5
+    # the frozen original is not in any estimate's latest revision, so the next
+    # run sees no custom line for this key; the founding record stands as it was
+    scout.run_scout(conn)
+    (c2,) = clusters(conn)
+    assert c2["status"] == "PUBLISHED" and c2["estimates_count"] == 5 and c2["lines_count"] == 5
+    assert c2["evidence"]["member_lines_linked"] == 5
+    assert conn.execute("SELECT count(*) AS n FROM govern.scout_cluster_line WHERE cluster_id = %s", (c2["cluster_id"],)).fetchone()["n"] == 5
+    # a sixth estimate typing the key again after publication is counted beside the record, not into it
+    custom(client, OWNERS[5], name="late deal")
+    scout.run_scout(conn)
+    (c3,) = clusters(conn)
+    assert c3["status"] == "PUBLISHED" and c3["estimates_count"] == 5 and c3["evidence"]["custom_lines_remaining"] == 1

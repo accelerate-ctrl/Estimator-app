@@ -3,7 +3,8 @@ import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { Breadcrumbs } from "../../App";
 import AddToLibrary from "../../components/AddToLibrary";
-import { Badge, FactorLabel, useLoad } from "../../components/common";
+import { Badge, useLoad } from "../../components/common";
+import ScopeItemRecord from "../../components/ScopeItemRecord";
 import { BulkBar, DataTable, Drawer, Feedback, FilterBar, KeyValue, PAGE, PageHeader, useAction, useUrlFilters, when } from "../../console/components";
 
 const STATUSES = ["SUBMITTED", "APPROVED", "PUBLISHED", "REJECTED", "DRAFT", ""];
@@ -172,18 +173,11 @@ function CandidateDetail({ id }: { id: string }) {
   const [c] = useLoad<any>(() => api.get(`/api/candidates/${id}`), [id]);
   const [suggestions] = useLoad<any>(() => api.get(`/api/candidates/${id}/group-suggestions`), [id]);
   if (!c) return <div className="small muted">Loading…</div>;
-  const blank = <span className="blank-marker">blank</span>;
   return (
     <div className="small">
+      <ScopeItemRecord item={{ ...c, si_id: c.published_si_id ?? null }} compact
+                       badges={<>{c.is_new_group && <span className="badge proposed">new group</span>}<Badge status={c.status} /></>} />
       <KeyValue rows={[
-        ["Platform / Group", `${c.platform_name} / ${c.group_name}${c.is_new_group ? " (new group)" : ""}`],
-        ["Description", c.description],
-        ["Assumptions", c.assumptions ?? blank],
-        ["Estimating Factor", <FactorLabel value={c.estimating_factor} />],
-        ["Role", c.role_name],
-        ["Hours (Low / Medium / High)", `${c.level_1_hours} / ${c.level_2_hours} / ${c.level_3_hours}`],
-        ["Scoping guidance", c.scoping_guidance ?? blank],
-        ["Scoping questions", c.scoping_questions ?? blank],
         ["Designation", c.designation],
         ["Bindings", c.bound_features?.length ? `${c.bound_features.length} L4 feature(s)` : "none — inherits its Group on publication"],
         ["Provenance", c.scout_cluster_id ? `scouted from ${c.scout?.estimates_count ?? "?"} estimates by ${c.scout?.owners_count ?? "?"} builder(s)` : c.import_id ? `import ${c.import_id} row ${c.import_row_no}` : c.origin_line_id ? `estimate line ${c.origin_line_id}` : "the form"],

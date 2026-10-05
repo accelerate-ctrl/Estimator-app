@@ -1,5 +1,6 @@
 import { api } from "../api";
-import { Badge, BlankAware, METHOD_LABELS, TIER_LABELS, decisionLabel, useLoad } from "./common";
+import ScopeItemRecord from "./ScopeItemRecord";
+import { Badge, METHOD_LABELS, decisionLabel, useLoad } from "./common";
 
 /** The trace panel (UI brief §5.3): Source — the 13 fields verbatim under
  * "From the GSIM" with blank markers; Capability — L1→L2 rows with the L3
@@ -12,25 +13,6 @@ export default function TracePanel({ siId, onClose }: { siId: string; onClose: (
   if (itemError) return <div className="trace-panel error-notice">{itemError.message}</div>;
   if (!item) return <div className="trace-panel">Loading…</div>;
 
-  const source: Array<[string, string | null]> = [
-    ["SI_ID", item.si_id],
-    ["Platform", item.platform_name],
-    ["Scope Item Group Name", item.group_name],
-    ["Scope Item Template Name", item.template_name],
-    ["Description", item.description],
-    ["Assumptions", item.assumptions],
-    ["Estimating Factor", item.estimating_factor],
-    ["Role", item.role_name],
-    // the source column names, kept verbatim because this block is the source
-    // row — with the complexity tier named alongside so that "Level 3" here is
-    // never read as the L3 platform two headings below
-    [`Level 1 Hours (${TIER_LABELS[1]} complexity)`, String(item.level_1_hours)],
-    [`Level 2 Hours (${TIER_LABELS[2]} complexity)`, String(item.level_2_hours)],
-    [`Level 3 Hours (${TIER_LABELS[3]} complexity)`, String(item.level_3_hours)],
-    ["Scoping Guidance", item.scoping_guidance],
-    ["Scoping Questions", item.scoping_questions],
-  ];
-
   return (
     <div className="trace-panel" data-testid="trace-panel">
       <div style={{ display: "flex", justifyContent: "space-between" }}>
@@ -39,17 +21,11 @@ export default function TracePanel({ siId, onClose }: { siId: string; onClose: (
           Close
         </button>
       </div>
-      <Badge status={item.linkage_status} />
 
       <h4>From the GSIM (source, verbatim)</h4>
-      {source.map(([k, v]) => (
-        <div className="field" key={k}>
-          <div className="k">{k}</div>
-          <div>
-            <BlankAware value={v} />
-          </div>
-        </div>
-      ))}
+      {/* the thirteen fields as one record (PLAN.md §31.4.1), the same component
+          Maintenance, the Candidate drawer and the Workspace line read */}
+      <ScopeItemRecord item={item} badges={<><Badge status={item.lifecycle_status} /><Badge status={item.linkage_status} /></>} />
 
       <h4>Capability (release {item.release_label})</h4>
       {caps && caps.capabilities.length === 0 && (

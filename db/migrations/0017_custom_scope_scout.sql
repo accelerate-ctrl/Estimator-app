@@ -207,6 +207,19 @@ BEGIN
                     WHERE r.revision_id = l.revision_id
                       AND r.status IN ('DRAFT','CALCULATED'));
     GET DIAGNOSTICS v_linked = ROW_COUNT;
+    -- a member estimate may have moved on to a new revision since the scan: the
+    -- copy of the line there carries the same key and is still custom, so it is
+    -- linked too — in an editable revision only, as above
+    UPDATE estimate.estimate_line l SET si_id = v_si
+      FROM estimate.estimate_revision r, govern.scout_cluster sc
+     WHERE r.revision_id = l.revision_id AND sc.cluster_id = c.scout_cluster_id
+       AND r.status IN ('DRAFT','CALCULATED') AND l.line_kind = 'CUSTOM' AND l.si_id IS NULL
+       AND r.estimate_id IN (SELECT m.estimate_id FROM govern.scout_cluster_line m WHERE m.cluster_id = sc.cluster_id AND NOT m.diverges)
+       AND l.snap_platform = sc.platform_name
+       AND govern.scout_norm(l.snap_group) = sc.group_name_norm
+       AND govern.scout_key(l.snap_template_name) = govern.scout_key(sc.template_name_norm);
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    v_linked := v_linked + v_rows;
     UPDATE govern.scout_cluster
        SET status = 'PUBLISHED', decided_by = p_actor, decided_at = now(),
            evidence = evidence || jsonb_build_object('published_si_id', v_si, 'member_lines_linked', v_linked)

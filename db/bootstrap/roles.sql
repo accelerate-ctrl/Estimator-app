@@ -60,6 +60,10 @@ DO $del$ BEGIN
   IF to_regclass('govern.scope_item_deletion') IS NOT NULL THEN
     REVOKE UPDATE, DELETE ON govern.scope_item_deletion FROM estimator_app;
   END IF;
+  -- the record of an edit (0018, PLAN.md §31.4) is the same shape: written once
+  IF to_regclass('govern.scope_item_edit') IS NOT NULL THEN
+    REVOKE UPDATE, DELETE ON govern.scope_item_edit FROM estimator_app;
+  END IF;
 END $del$;
 
 -- The direct offering link's reference tables (migration 0016, PLAN.md §31.2):
@@ -134,6 +138,9 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA gsim, mapping, estimate, govern, 
 DO $su$ BEGIN
   IF to_regclass('govern.scope_item_deletion') IS NOT NULL THEN
     REVOKE UPDATE, DELETE ON govern.scope_item_deletion FROM estimator_superuser;
+  END IF;
+  IF to_regclass('govern.scope_item_edit') IS NOT NULL THEN
+    REVOKE UPDATE, DELETE ON govern.scope_item_edit FROM estimator_superuser;
   END IF;
 END $su$;
 -- and, for the application's own append-only records from 0011, the same

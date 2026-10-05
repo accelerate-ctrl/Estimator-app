@@ -3559,7 +3559,7 @@ estimate's header lists how many lines moved since they last saved.
 | **v1.26.0** — refinement A | S35–S39; the scout; Candidates/Overview/Workspace/Jobs screens | `0017_custom_scope_scout.sql` |
 | **v1.27.0** — refinement C | S40–S41; the record component; the edit endpoint and screens | `0018_scope_item_edit.sql` |
 
-**Status (2026-10-05).** Approved by the product owner with the recommendations in §31.6 as written. v1.25.0 (refinement B) is built; the BUILD_LOG entry *The direct GSIM → Productised Offering link* records the gates and the hold-out figures. v1.26.0 (refinement A) is built; its entry *The custom-scope scout* records the gates and one calibration of §31.3.1 (the near-duplicate test runs on the compact key, tolerance 0.85 — see the entry). Refinement C follows.
+**Status (2026-10-05).** Approved by the product owner with the recommendations in §31.6 as written. v1.25.0 (refinement B) is built; the BUILD_LOG entry *The direct GSIM → Productised Offering link* records the gates and the hold-out figures. v1.26.0 (refinement A) is built; its entry *The custom-scope scout* records the gates and one calibration of §31.3.1 (the near-duplicate test runs on the compact key, tolerance 0.85 — see the entry). v1.27.0 (refinement C) is built; its entry *The Scope Item as one record, and editing a published item* records the gates. All three refinements are built.
 
 Each release is done when `make db-gate` passes on a fresh database with
 `validation.sql` and `check_validation.py` **unchanged**, the backend suite

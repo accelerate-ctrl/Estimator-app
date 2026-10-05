@@ -32,6 +32,14 @@ DO $$ BEGIN
     RAISE EXCEPTION 'FAIL: application role rewrote a deletion record';
   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G8) deletion records are append-only for the app role'; END;
   BEGIN
+    UPDATE govern.scope_item_edit SET reason = reason;
+    RAISE EXCEPTION 'FAIL: application role rewrote an edit record';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G19) edit records are append-only for the app role'; END;
+  BEGIN
+    DELETE FROM govern.scope_item_edit;
+    RAISE EXCEPTION 'FAIL: application role unwrote an edit record';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G20) edit records cannot be unwritten by the app role'; END;
+  BEGIN
     DELETE FROM govern.scope_item_deletion;
     RAISE EXCEPTION 'FAIL: application role unwrote a deletion record';
   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G9) a deletion record cannot be deleted by the app role'; END;

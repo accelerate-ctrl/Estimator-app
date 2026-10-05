@@ -1267,3 +1267,30 @@ textarea.sql { width: 100%; box-sizing: border-box; font-family: ui-monospace, S
 .scout-note { margin: 0.4rem 0 0.2rem; padding: 0.35rem 0.6rem; border-left: 3px solid var(--bright-teal); background: var(--light-teal); color: var(--deep-teal); border-radius: 4px; }
 .scout-note .linklike { margin-left: 0.5rem; }
 .custom-form details textarea { width: 100%; margin-top: 0.35rem; }
+
+/* ---- the Scope Item as one record, and editing it (v1.27.0, PLAN.md §31.4) ---- */
+.si-record { display: grid; gap: 10px; margin: 6px 0 12px; }
+.si-record-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.si-record-identity .path { color: var(--muted); font-size: 12px; }
+.si-record-identity .name { font-size: 14px; }
+.si-record-identity .badges { display: inline-flex; gap: 4px; }
+.si-record-note { padding: 4px 8px; border-left: 3px solid var(--gold); background: var(--notice-bg); color: var(--warn-ink); border-radius: 4px; }
+.si-record-content { display: grid; gap: 8px; }
+.si-record-estimating { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 20px; align-items: start; }
+.si-record .f > i { display: block; font-style: normal; font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.si-record .f > div { font-size: 12.5px; line-height: 1.5; color: var(--ink-2); white-space: pre-wrap; }
+.si-record ul.questions { margin: 0; padding-left: 18px; }
+.si-record table.hours-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.si-record table.hours-table th { font-weight: 500; color: var(--muted); font-size: 11px; padding: 0 10px 2px 0; text-align: left; }
+.si-record table.hours-table td { padding: 0 10px 0 0; font-size: 13px; }
+.si-record.compact { gap: 6px; margin: 2px 0 8px; }
+.si-record.compact .f > div { font-size: 12px; }
+.si-record-details > summary { cursor: pointer; }
+.refreshmark { color: var(--warn-ink); }
+.si-edit { margin: 10px 0 14px; }
+.si-edit-form { display: grid; gap: 8px; max-width: 760px; margin-top: 6px; }
+.si-edit-form label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+.si-edit-form label.check { display: flex; align-items: center; gap: 6px; color: var(--ink); }
+.si-edit-form input, .si-edit-form textarea, .si-edit-form select { font: inherit; font-size: 13px; }
+.si-edit-form .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.si-edit-history .edit-row { padding: 4px 0; border-top: 1px solid var(--quiet-line); }

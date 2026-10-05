@@ -31,6 +31,7 @@ reason — made on Offering Mapping Review, not derived from the capability
 mapping. The decision is returned with every mapping read so the two halves of
 the item are seen together.
 """
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -145,6 +146,38 @@ class WidenBody(BaseModel):
 class ClassificationBody(BaseModel):
     classification: str | None = None
     reason: Reason
+
+
+class FieldsBody(BaseModel):
+    """The editable fields of a published item (PLAN.md §31.4.2). A field left
+    out is not touched; a field sent as null or blank is emptied (blanks stay
+    blank — nothing is filled) where the source allows a blank. Platform and
+    Group are named here only so a request that sends them is refused with the
+    rule, not silently ignored."""
+    template_name: str | None = None
+    description: str | None = None
+    assumptions: str | None = None
+    estimating_factor: str | None = None
+    role_name: str | None = None
+    level_1_hours: Decimal | None = Field(None, ge=0)
+    level_2_hours: Decimal | None = Field(None, ge=0)
+    level_3_hours: Decimal | None = Field(None, ge=0)
+    scoping_guidance: str | None = None
+    scoping_questions: str | None = None
+    platform_name: str | None = None
+    group_name: str | None = None
+    reason: Reason
+    refresh_editable_lines: bool = True
+
+
+EDITABLE_FIELDS = ("template_name", "description", "assumptions", "estimating_factor", "role_name",
+                   "level_1_hours", "level_2_hours", "level_3_hours", "scoping_guidance", "scoping_questions")
+REQUIRED_FIELDS = ("template_name", "description", "role_name", "level_1_hours", "level_2_hours", "level_3_hours")
+# the snapshot column each editable field refreshes on an estimate line
+SNAP_OF = {"template_name": "snap_template_name", "description": "snap_description", "assumptions": "snap_assumptions",
+           "estimating_factor": "snap_estimating_factor", "role_name": "snap_role",
+           "level_1_hours": "snap_level_1_hours", "level_2_hours": "snap_level_2_hours", "level_3_hours": "snap_level_3_hours",
+           "scoping_guidance": "snap_scoping_guidance", "scoping_questions": "snap_scoping_questions"}
 
 
 # ---------------- shared reads ----------------
@@ -445,16 +478,157 @@ def get_scope_item_for_admin(si_id: str, db=Depends(get_db), user: User = Depend
           LEFT JOIN govern.scout_cluster sc ON sc.cluster_id = c.scout_cluster_id
          WHERE c.published_si_id = %s ORDER BY c.created_at DESC LIMIT 1
         """, (si_id,)).fetchone()
+    edits = db.execute(
+        """SELECT edit_id, changed_fields, reason, lines_refreshed, revisions_refreshed, lines_frozen_kept, edited_by, edited_at, before, after
+             FROM govern.scope_item_edit WHERE si_id = %s ORDER BY edited_at DESC LIMIT 20""", (si_id,)).fetchall()
     return {
         "release_id": rel,
         "scope_item": item,
         "mapping": _effective_mapping(db, si_id, rel),
         "provenance": provenance,
+        "edits": edits,
         "dependants": dependants,
         "blocking_deletion": blocking,
         "can_delete": not blocking,
         "removes_with_it": {k: dependants[k] for k in REMOVED_WITH_ITEM},
     }
+
+
+# ---------------- editing the fields (PLAN.md §31.4.2) ----------------
+
+@router.put("/admin/scope-items/{si_id}/fields")
+def edit_fields(si_id: str, body: FieldsBody, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Correct a published item, with a reason, and say how far it reached.
+
+    One transaction: the row changes (source_row_hash recomputed the way
+    publish_candidate computes it; updated_at moves; source_snapshot_id stays —
+    the row's lineage to the load that created it); the before/after record is
+    written once (govern.scope_item_edit); then, if asked (D-C1, default on),
+    the snapshot of every line pointing at the item whose revision is DRAFT or
+    CALCULATED is refreshed — the thirteen snap_* fields and the hash, leaving
+    tier, quantity, adjusted hours, reason, deal assumptions and story name as
+    the builder set them — with a LINE_REFRESHED_FROM_LIBRARY event per line.
+    A SUBMITTED, APPROVED, SUPERSEDED or REJECTED revision is never written,
+    and the response counts the lines it kept.
+
+    Platform and Group are not editable here: the identifier's prefix is the
+    Platform's, and moving an item between Groups moves its linkage, which is a
+    mapping decision proposed separately."""
+    sent = body.model_fields_set
+    for fixed in ("platform_name", "group_name"):
+        if fixed in sent:
+            raise HTTPException(status_code=422, detail={
+                "code": "FIELD_NOT_EDITABLE",
+                "rule": "Platform and Group are not edited here: the identifier carries the Platform, and a Group move is a "
+                        "mapping decision, proposed on its own. Edit the other fields, or propose the move separately."})
+    item = _item(db, si_id, lock=True)
+    after = dict(item)
+    for f in EDITABLE_FIELDS:
+        if f not in sent:
+            continue
+        v = getattr(body, f)
+        if isinstance(v, str):
+            v = v.strip() or None       # a blank is a blank, never a filled field
+        if v is None and f in REQUIRED_FIELDS:
+            raise HTTPException(status_code=422, detail={
+                "code": "FIELD_REQUIRED", "rule": f"{f} is a required GSIM field; it cannot be emptied."})
+        after[f] = v
+    changed = [f for f in EDITABLE_FIELDS if after[f] != item[f]]
+    if not changed:
+        raise HTTPException(status_code=422, detail={"code": "NO_CHANGE", "rule": "Nothing in the request differs from the item as it stands."})
+    if not (after["level_1_hours"] <= after["level_2_hours"] <= after["level_3_hours"]):
+        raise HTTPException(status_code=422, detail={
+            "code": "HOURS_NOT_MONOTONIC",
+            "rule": "Complexity hours must rise: Low must not exceed Medium, which must not exceed High."})
+    if "role_name" in changed and db.execute("SELECT 1 FROM gsim.role WHERE role_name = %s", (after["role_name"],)).fetchone() is None:
+        raise HTTPException(status_code=422, detail={"code": "UNKNOWN_ROLE", "rule": f"'{after['role_name']}' is not one of the GSIM Roles."})
+    if "template_name" in changed and db.execute(
+        "SELECT si_id FROM gsim.scope_item WHERE platform_name = %s AND group_name = %s AND template_name = %s AND si_id <> %s",
+        (item["platform_name"], item["group_name"], after["template_name"], si_id)).fetchone() is not None:
+        raise HTTPException(status_code=409, detail={
+            "code": "NATURAL_KEY_TAKEN",
+            "rule": f"Another Scope Item in {item['platform_name']} / {item['group_name']} is already named '{after['template_name']}'. "
+                    "(Platform, Group, Template) is unique."})
+    if "estimating_factor" in changed and after["estimating_factor"] is not None:
+        # a new factor joins the governed vocabulary as publication adds one (0008's rule)
+        db.execute("INSERT INTO gsim.estimating_factor VALUES (%s) ON CONFLICT DO NOTHING", (after["estimating_factor"],))
+        db.execute(
+            """INSERT INTO gsim.estimating_factor_config (factor_text, behaviour, unit_label, reviewed_by)
+               VALUES (%(f)s, CASE WHEN %(f)s = 'Fixed Estimate' THEN 'FIXED' ELSE 'PER_UNIT' END,
+                       CASE WHEN %(f)s = 'Fixed Estimate' THEN NULL ELSE %(f)s END, %(actor)s)
+               ON CONFLICT (factor_text) DO NOTHING""", {"f": after["estimating_factor"], "actor": user.user_id})
+
+    sets = ", ".join(f"{f} = %({f})s" for f in changed)   # fixed column names from EDITABLE_FIELDS
+    db.execute(f"UPDATE gsim.scope_item SET {sets}, updated_at = now() WHERE si_id = %(si)s",  # noqa: S608 — column names from a fixed tuple; values bound
+               {**{f: after[f] for f in changed}, "si": si_id})
+    # the hash is recomputed from the row itself, the expression publish_candidate() uses
+    row = db.execute(
+        """
+        UPDATE gsim.scope_item
+           SET source_row_hash = encode(sha256(convert_to(concat_ws('|', si_id, platform_name, group_name, template_name, description,
+                                   assumptions, estimating_factor, role_name, level_1_hours, level_2_hours, level_3_hours,
+                                   scoping_guidance, scoping_questions), 'UTF8')), 'hex')
+         WHERE si_id = %s
+        RETURNING source_row_hash, updated_at
+        """, (si_id,)).fetchone()
+
+    # the lines: refreshed where the revision is still being built, counted where it is frozen
+    frozen = db.execute(
+        """SELECT count(*) AS n FROM estimate.estimate_line l JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
+            WHERE l.si_id = %s AND r.status NOT IN ('DRAFT','CALCULATED')""", (si_id,)).fetchone()["n"]
+    refreshed, revisions = [], set()
+    if body.refresh_editable_lines:
+        snap_sets = ", ".join(f"{SNAP_OF[f]} = %({f})s" for f in changed)
+        refreshed = db.execute(
+            f"""
+            WITH target AS (
+              SELECT l.line_id, l.revision_id, r.estimate_id,
+                     {", ".join(f"l.{SNAP_OF[f]} AS old_{f}" for f in changed)}
+                FROM estimate.estimate_line l JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
+               WHERE l.si_id = %(si)s AND r.status IN ('DRAFT','CALCULATED')
+               FOR UPDATE OF l
+            )
+            UPDATE estimate.estimate_line l
+               SET {snap_sets}, snap_source_row_hash = %(hash)s
+              FROM target t
+             WHERE l.line_id = t.line_id
+            RETURNING t.line_id, t.revision_id, t.estimate_id, {", ".join(f"t.old_{f}" for f in changed)}
+            """,  # noqa: S608 — fixed column names
+            {**{f: after[f] for f in changed}, "si": si_id, "hash": row["source_row_hash"]},
+        ).fetchall()
+        revisions = {r["revision_id"] for r in refreshed}
+    edit_row = db.execute(
+        """
+        INSERT INTO govern.scope_item_edit (si_id, before, after, changed_fields, reason, lines_refreshed, revisions_refreshed, lines_frozen_kept, edited_by)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING edit_id, edited_at
+        """,
+        (si_id, Jsonb({f: _plain(item[f]) for f in changed}), Jsonb({f: _plain(after[f]) for f in changed}), changed,
+         body.reason, len(refreshed), len(revisions), frozen, user.user_id),
+    ).fetchone()
+    for r in refreshed:
+        db.execute(
+            """INSERT INTO insight.estimate_event (actor_user_id, estimate_id, revision_id, line_id, event_type, si_id, before_value, after_value)
+               VALUES (%s, %s, %s, %s, 'LINE_REFRESHED_FROM_LIBRARY', %s, %s, %s)""",
+            (user.user_id, r["estimate_id"], r["revision_id"], r["line_id"], si_id,
+             Jsonb({SNAP_OF[f]: _plain(r[f"old_{f}"]) for f in changed}),
+             Jsonb({**{SNAP_OF[f]: _plain(after[f]) for f in changed}, "edit_id": edit_row["edit_id"], "reason": body.reason})),
+        )
+    record_audit(db, user.user_id, "EDIT_SCOPE_ITEM_FIELDS", "gsim.scope_item", si_id,
+                 {"edit_id": edit_row["edit_id"], "changed_fields": changed, "reason": body.reason,
+                  "lines_refreshed": len(refreshed), "revisions_refreshed": len(revisions), "lines_frozen_kept": frozen,
+                  "refresh_requested": body.refresh_editable_lines})
+    kept = f"{frozen} line{'s' if frozen != 1 else ''} in frozen revisions keep{'s' if frozen == 1 else ''} {'its' if frozen == 1 else 'their'} snapshot"
+    done = (f"{len(refreshed)} line{'s' if len(refreshed) != 1 else ''} in {len(revisions)} editable revision{'s' if len(revisions) != 1 else ''} refreshed"
+            if body.refresh_editable_lines else "no estimate line was refreshed, as asked")
+    return {"si_id": si_id, "edit_id": edit_row["edit_id"], "changed_fields": changed,
+            "before": {f: _plain(item[f]) for f in changed}, "after": {f: _plain(after[f]) for f in changed},
+            "source_row_hash": row["source_row_hash"], "updated_at": row["updated_at"],
+            "lines_refreshed": len(refreshed), "revisions_refreshed": len(revisions), "lines_frozen_kept": frozen,
+            "message": f"{done}; {kept}."}
+
+
+def _plain(v):
+    return str(v) if isinstance(v, Decimal) else v
 
 
 # ---------------- removal ----------------

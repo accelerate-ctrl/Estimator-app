@@ -262,6 +262,22 @@ def _revision_payload(db, rev):
     # the library item it looks like — the quiet note on the line
     from .scout import line_hints
     hints = line_hints(db, [line for line in lines if line["line_kind"] == "CUSTOM" and line["si_id"] is None], rev["estimate_id"])
+    # a line refreshed by an Administrator's edit of its item (0018, PLAN.md
+    # §31.4) says so: the latest refresh event, its reason, and what moved
+    refreshes: dict = {}
+    if ids:
+        for a in db.execute(
+            """SELECT DISTINCT ON (line_id) line_id, occurred_at, actor_user_id, before_value, after_value
+                 FROM insight.estimate_event
+                WHERE line_id = ANY(%s) AND event_type = 'LINE_REFRESHED_FROM_LIBRARY'
+                ORDER BY line_id, occurred_at DESC""",
+            (ids,),
+        ).fetchall():
+            after_v = a["after_value"] or {}
+            refreshes[a["line_id"]] = {"at": a["occurred_at"], "by": a["actor_user_id"], "reason": after_v.get("reason"),
+                                       "edit_id": after_v.get("edit_id"),
+                                       "fields": sorted(k for k in after_v if k.startswith("snap_")),
+                                       "before": a["before_value"]}
     for line in lines:
         line["capability_attribution"] = caps.get(line["line_id"], [])
         line["offering_attribution"] = offs.get(line["line_id"], [])
@@ -269,6 +285,7 @@ def _revision_payload(db, rev):
         line["offering_resolution"] = res
         line["offering_label"] = resolution_label(res, line["line_kind"])
         line["scout"] = hints.get(line["line_id"])
+        line["library_refresh"] = refreshes.get(line["line_id"])
     # Which run to show, and whether it still describes these lines — asked the
     # way the export asks it (by input hash, not by timestamp), so a screen and
     # a workbook can never disagree about whether a total is current.
@@ -305,7 +322,8 @@ def _revision_payload(db, rev):
         (rev["estimate_id"],),
     ).fetchall()
     return {**rev, "lines": lines, "latest_run": run, "calculation_stale": stale,
-            "hours_by_offering": offerings, "deal_offerings": deal}
+            "hours_by_offering": offerings, "deal_offerings": deal,
+            "lines_refreshed_from_library": sum(1 for line in lines if line.get("library_refresh"))}
 
 
 def _hours_by_offering(db, revision_id) -> list[dict]:
@@ -819,6 +837,12 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
     if db.execute("SELECT 1 FROM gsim.role WHERE role_name = %s", (body.role,)).fetchone() is None:
         raise HTTPException(status_code=422, detail={
             "code": "UNKNOWN_ROLE", "rule": f"'{body.role}' is not one of the GSIM Roles."})
+    # and its Platform is one of the GSIM's: the form offers the picker, the
+    # connector may type anything, and a line under a Platform the master does
+    # not have cannot be promoted or scouted
+    if db.execute("SELECT 1 FROM gsim.platform WHERE platform_name = %s", (body.platform,)).fetchone() is None:
+        raise HTTPException(status_code=422, detail={
+            "code": "UNKNOWN_PLATFORM", "rule": f"'{body.platform}' is not one of the GSIM Platforms; adding a Platform is a governance decision."})
     if body.line_id:
         existing = db.execute(
             f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (body.line_id,)

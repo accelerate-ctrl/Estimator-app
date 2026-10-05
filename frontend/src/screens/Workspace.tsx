@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api";
 import { canUseLibrary, type Me } from "../App";
 import AddToLibrary from "../components/AddToLibrary";
+import ScopeItemRecord, { fromLineSnapshot } from "../components/ScopeItemRecord";
 import CatalogueBrowser from "../components/CatalogueBrowser";
 import { resolutionLabel, Badge, ErrorNotice, Notice, TIERS, TIER_LABELS, factorLabel, factorMode, isFixedWithQuantity, startDownload, useLoad } from "../components/common";
 
@@ -520,6 +521,12 @@ export default function Workspace({ me }: { me: Me }) {
           onDirty={setHeaderEdits}
         />
         <span className="spacer" />
+        {revision.lines_refreshed_from_library > 0 && (
+          <span className="small refreshmark" data-testid="library-updated-count"
+                title="An Administrator edited the library item; these lines' snapshots were refreshed and say so in their editor">
+            {revision.lines_refreshed_from_library} line{revision.lines_refreshed_from_library === 1 ? "" : "s"} updated from the library
+          </span>
+        )}
         <span className={pending ? "saved-hint unsaved" : "saved-hint"} data-testid="saved-hint">
           {pending
             ? `${pending} unsaved change${pending === 1 ? "" : "s"}`
@@ -965,6 +972,7 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
             {line.snap_platform} / {line.snap_group} · {line.snap_role} · {TIER_LABELS[line.selected_complexity]} ×{" "}
             {line.quantity}
             {adjusted && <span className="adjmark"> · adjusted</span>}
+            {line.library_refresh && <span className="refreshmark" data-testid={`refreshmark-${line.line_no}`} title={`Library updated — ${line.library_refresh.reason}`}> · library updated</span>}
             {!line.draft && (
               <span className="offmark" data-testid={`offering-${line.line_no}`}> · {line.offering_label ?? resolutionLabel(line.offering_resolution, line.line_kind)}</span>
             )}
@@ -1159,6 +1167,19 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
             <OfferingOnThisDeal line={line} editable={editable} onSaveLine={onSaveLine} />
           )}
 
+          {/* the snapshot's thirteen fields exactly as the line holds them (PLAN.md
+              §31.4.1): a snapshot, so changed master text never appears here unless
+              an Administrator's audited edit refreshed this line — which it then says */}
+          <details className="frozen si-record-details" data-testid={`record-${line.line_no}`}>
+            <summary>The Scope Item{line.draft ? " (as it will be snapshotted)" : " · as added to this estimate"}</summary>
+            <ScopeItemRecord item={fromLineSnapshot(line)} compact testid={`scope-item-record-${line.line_no}`}
+              note={line.library_refresh && (
+                <span data-testid={`library-updated-${line.line_no}`}>
+                  Library updated {new Date(line.library_refresh.at).toLocaleDateString()} by {line.library_refresh.by} — “{line.library_refresh.reason}”
+                  {line.library_refresh.fields?.length ? ` (${line.library_refresh.fields.map((f: string) => f.replace("snap_", "").replaceAll("_", " ")).join(", ")})` : ""}
+                </span>)} />
+          </details>
+
           {!line.draft && (
           <details className="frozen">
             <summary>Frozen attribution</summary>
@@ -1179,7 +1200,7 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
           </details>
           )}
 
-          {line.scout && (
+          {line.scout && (line.scout.other_estimates > 0 || line.scout.matched_si_id || line.scout.published_si_id) && (
             <div className="scout-note small" data-testid={`scout-note-${line.line_no}`}>
               {line.scout.status === "MATCHES_EXISTING" && line.scout.matched_si_id ? (
                 <>

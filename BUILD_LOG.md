@@ -3454,6 +3454,106 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## The Scope Item as one record, and editing a published item (2026-10-05, v1.27.0)
+
+Release C of PLAN.md §31 (§31.4), built to the approved plan. Two things: the
+thirteen fields of a Scope Item now read as **one record** wherever they are
+shown, and an Administrator can **edit a published item** with a reason, the
+edit reaching the estimates still being built and no further.
+
+**One component, four places.** `ScopeItemRecord` (an identity row; the long
+text in full width with blank markers, Scoping Questions one per line; a
+compact estimating grid whose hours cells carry the source column names as
+tooltips) replaces the trace panel's 26-row ladder, Scope Item Maintenance's
+field grid (which had left Scoping Questions out), the Candidate drawer's
+field list, and gives the Workspace line editor a *The Scope Item* block
+showing the **snapshot** exactly as the line holds it. It renders what it is
+given and reads nothing: a snapshot stays a snapshot, and AC-042 proves a
+master description changed by SQL around the application does not reach a
+saved line.
+
+**Editing (one migration, DDL approved in §31.4.3, `schema.sql` and `0001`
+untouched).** `0018_scope_item_edit.sql` adds `govern.scope_item_edit` — one
+row per edit: the changed fields before and after, the reason, and how far
+the refresh reached — written once (the application role may insert and read
+it and may not update or delete it: probes G19, G20); and adds
+`LINE_REFRESHED_FROM_LIBRARY` to `insight.estimate_event`'s vocabulary, the
+first alteration of a `schema.sql` CHECK by migration (D-C3): a value added,
+none removed. `PUT /api/admin/scope-items/{si_id}/fields` (Administrator)
+takes the editable fields and a reason. Editable: Template name (the natural
+key must stay unique → 409 `NATURAL_KEY_TAKEN`), Description (required),
+Assumptions, Estimating Factor (a new one joins the vocabulary as publication
+adds one), Role (one of the GSIM's), the three hours (monotonic → 422
+`HOURS_NOT_MONOTONIC`), Scoping Guidance and Questions. Not editable:
+Platform and Group — a request naming either is refused with the rule (422
+`FIELD_NOT_EDITABLE`), because the identifier carries the Platform and a Group
+move is a mapping decision. A blank stays blank: an emptied field is stored
+NULL and shown with the blank marker. Nothing changed → 422 `NO_CHANGE`.
+
+In one transaction: the row changes, `source_row_hash` is recomputed from the
+row by the expression `publish_candidate()` uses, `updated_at` moves and
+`source_snapshot_id` stays (lineage to the load that created it); the edit
+record is written; then, by default (D-C1, a checkbox on), the snapshot of
+every line pointing at the item **whose revision is DRAFT or CALCULATED** is
+refreshed — the changed `snap_*` fields and `snap_source_row_hash`, leaving
+tier, quantity, adjusted hours, reason, deal assumptions and story name as the
+builder set them — with one `LINE_REFRESHED_FROM_LIBRARY` event per line and
+one audit row naming the counts. A SUBMITTED, APPROVED, SUPERSEDED or
+REJECTED revision is **never written**, and the response says so: *"3 lines in
+3 editable revisions refreshed; 2 lines in frozen revisions keep their
+snapshot."* A CALCULATED revision whose hours moved reports its run as stale
+the way the input hash already does and recalculates to the new figure; a
+text-only edit leaves the run current. The nightly `GSIM_HOURS_CHANGED`
+detection still raises for an item edited without the refresh and does not
+raise for one whose lines were refreshed with it.
+
+**The rule this bends, and why it still holds** (§31.4.2): no screen and no
+calculation reads a line from the master; the refresh is an explicit, audited
+write by an Administrator into revisions still being built, and a frozen
+revision is never written. The builder sees it: the line carries *library
+updated* with the date, the editor and the reason, and the header counts the
+lines that moved.
+
+**Where it shows.** Scope Item Maintenance gains *Edit fields…* (the editable
+fields, the reason, the refresh checkbox) and the edit history with
+before/after; the record names a scouted item's provenance. The Workspace
+line gains the record block and the *library updated* marker.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database (0017, 0018 applied; `validation.sql` and `check_validation.py` unchanged) | PASSED, 21 grant probes |
+| Backend suite (`test_scope_item_edit.py` AC-C02..C06; the review-pass tests for the scout) | 842 passed |
+| Acceptance suite (AC-042 the record in four places from the snapshot; AC-043 the edit, the refreshed line, the blank; AC-006 unchanged) | 46 passed |
+| `db/measure_budgets.py` | 27 of 27 inside budget — after one fix: `dq.v_offering_link_contradicts_catalogue` (0016) re-derived the catalogue per decision row and the planner nested it at 11 s for a 50-row page once estimates filled in; 0018 replaces it with the derivation taken once (same rows, 0.4 s) |
+| `make openapi-check` | 116 paths, matches the application |
+| `terraform fmt -check` | **not run here** — terraform is not installed in this session; no infra file changed in this release |
+| Source workbooks, GSIM checksum, `load_backend.py` logic, `schema.sql` | untouched |
+
+**Review pass on release A, carried in this release.** An adversarial read of
+the scout found eleven defects, two of which could abort the nightly job; all
+are fixed here, each pinned by a test. (1) A custom line whose Platform is not
+the GSIM's (a worksheet import's raw text) hit the cluster table's foreign key
+and rolled the whole nightly back; the API now refuses such a line
+(`UNKNOWN_PLATFORM`) and the scout counts and skips one it finds. (2)
+Descriptions made only of stop words crashed the vectoriser; the stop list is
+dropped before giving up. (3) The majority estimating factor crashed on a tie
+between a blank and a text; a stated factor now wins. (4) After the first run
+every custom line said "estimated in 0 other engagements"; a line alone in a
+watching cluster now says nothing. (5) A cluster whose exact natural key was
+already published could be proposed and fail at publication; it now names the
+item. (6) A refresh after publication rewrote the founding record; a published
+cluster keeps it and counts the lines still custom beside it. (7) Trigram
+similarity is not transitive, so two groups in one run could claim one
+cluster; the second now gets its own. (8) The evidence carried a line
+identifier; it does not. (9) Members without text were recorded at similarity
+1.0; they are 0.0. (10) Publication now also links the same-key copy of a
+member line in an estimate that moved on to a new revision between the scan
+and the publication. (11) The Jobs confirm for the scout described the nightly
+statistics. A cluster is also now named by its most frequent spelling, not the
+first member's by chance.
+
+---
+
 ## The custom-scope scout (2026-10-05, v1.26.0)
 
 Release A of PLAN.md §31 (§31.3), built to the approved plan. People invent

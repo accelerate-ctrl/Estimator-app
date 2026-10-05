@@ -98,6 +98,9 @@ def line_hints(db, lines: list[dict], estimate_id) -> dict:
     ).fetchall()
     out: dict = {}
     for r in rows:
+        # a line alone in a cluster that is only watching has nothing to say yet
+        if r["other_estimates"] == 0 and r["status"] == "WATCHING":
+            continue
         out.setdefault(r.pop("line_id"), r)   # the strongest cluster per line
     return out
 
