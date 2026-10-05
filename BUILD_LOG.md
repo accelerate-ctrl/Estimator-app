@@ -3454,6 +3454,36 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## v1.24.0 deployed to Development (2026-10-05)
+
+Released by the product owner from Cloud Shell after PR #21 merged (`4384dcc`).
+Image `v1.24.0-4384dcc`, replacing `v1.22.0-830a9c7`. **v1.23.0 was never
+deployed on its own**, so this release carried both: estimates visible only to
+their builder and everyone's to the workspace owner in the Admin Console
+(§28), and the estimate-safe query console, the cut-down Database console and
+the dataset snapshot no longer run from the app (§29). Neither version has a
+migration. One workspace owner, as before (§29, the withdrawn §30).
+
+| Step | Result |
+|---|---|
+| Checkout | `main` at `4384dcc`, `VERSION` 1.24.0; tree identical to `aec05c6`, the commit CI tested |
+| Cloud Build | SUCCESS, 2m16s; `tsc --noEmit` passed inside the image |
+| Gate job brought to the new image (targeted apply) | 1 changed |
+| `estimator-db-gate` | execution `estimator-db-gate-4sk5b` completed successfully |
+| Full apply, first attempt | **failed before changing anything**: refreshing `google_logging_metric.failed_sync`, Cloud Shell could not open a connection to `logging.googleapis.com` over IPv6 ("connect: cannot assign requested address"). The plan it had computed was the expected 0 / 4 / 0 |
+| Full apply, re-run directly (`terraform -chdir=infra/development apply -var image=…`, no rebuild) | 0 added, 4 changed, 0 destroyed: the service and the three jobs |
+| Deployed image (`gcloud run services describe`) | `v1.24.0-4384dcc`, as built |
+
+**What this does not prove, stated plainly.** The gate job's own log was not
+read here, so "no migrations to apply" is what the release contains, not what
+the log was seen to say. Between the first attempt's failure and the re-run,
+the gate job already ran the new image while the service still ran the old one.
+With no migration in either version that window changed nothing, but it is the
+shape of gap the release script exists to close, and it is why a failed final
+apply should be re-run promptly rather than left.
+
+---
+
 ## Administrators query the database, never anyone's estimates (2026-10-05, v1.24.0)
 
 The product owner asked for three things: Administrators able to query the
