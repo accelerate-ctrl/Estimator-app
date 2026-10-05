@@ -278,19 +278,22 @@ Granting is three steps, and the console walks through them:
 Revoking is the same three steps with *Revoke* and the entry removed.
 
 **Asking it a question (the short way).** Admin Console → System → **Database
-console** → *Ask the database*. Type one `SELECT` and read the answer. It runs
+console**. Type one `SELECT` and read the answer. It runs
 inside the service, which is in the VPC, read-only on a connection of its own
 under a 15-second limit, and every statement is audited under your address —
 the ones it refuses and the ones the database refuses included (v1.20.0). Any
 Administrator can use it, with no database login of their own and no
-infrastructure change. This is the route to reach for; everything below is for
-work it cannot do, which is writing.
+infrastructure change. An Administrator who is not the workspace owner is not
+answered when the statement reads estimate data (PLAN.md §29); the owner is.
+This is the route to reach for; everything below is for work it cannot do,
+which is writing.
 
 What it will tell you if it declines:
 
 | Answer | What it means |
 |---|---|
-| `QUERY_REFUSED` | it did not run: not a `SELECT`/`WITH`, a second statement, or an unclosed quote |
+| `QUERY_REFUSED` | it did not run: not a `SELECT`/`WITH`, a second statement, an unclosed quote, a function that runs a string as SQL (`query_to_xml`, `ts_stat`), or — for anyone but the owner — the planner statistics (`pg_stats`) |
+| `ESTIMATE_DATA` (403) | it ran, read estimate data, and the answer is withheld: you are not the workspace owner. Your own estimates are under My estimates |
 | `QUERY_FAILED` | the database ran it and refused, in its own words — a write, a bad name, a timeout |
 | `QUERY_BUSY` (503) | four console queries are already running; it will not take a connection the application needs |
 

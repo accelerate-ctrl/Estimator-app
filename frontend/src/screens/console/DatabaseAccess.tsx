@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { Breadcrumbs } from "../../App";
 import { useLoad } from "../../components/common";
@@ -23,7 +22,7 @@ export default function DatabaseAccess() {
     <div>
       <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Database access" }]} />
       <PageHeader eyebrow="ACCESS" title="Database access"
-                  lede={<>A person with database access logs in to Cloud SQL as their own Google account — READ as a member of <code>estimator_readonly</code>, READ_WRITE as a member of <code>estimator_superuser</code>. The instance is private-IP only; see the <Link to="/admin/database/console">Database console</Link> for how to connect.</>} />
+                  lede={<>A person with database access logs in to Cloud SQL as their own Google account — READ as a member of <code>estimator_readonly</code>, READ_WRITE as a member of <code>estimator_superuser</code>.</>} />
       <Feedback error={error ?? usersError} notice={notice} onDismissError={() => setError(null)} onDismissNotice={() => setNotice(null)} />
 
       <div className="two-col">

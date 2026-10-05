@@ -71,8 +71,9 @@ def test_a_job_runs_now_in_process_and_lands_in_the_register(client, conn):
     one = client.get(f"/api/admin/jobs/{runs['runs'][0]['run_id']}", headers=headers).json()
     assert one["job_name"] == "insight-nightly"
     # the snapshot refuses outside production unless allowed, and the sync is not run from here
+    # the dataset snapshot is not run from the app (PLAN.md §29), and the sync is not run from here
     r = client.post("/api/admin/jobs/dataset-snapshot/run", headers=headers, json={})
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "PRODUCTION_ONLY"
+    assert r.status_code == 404 and r.json()["detail"]["code"] == "NOT_RUNNABLE_HERE"
     assert client.post("/api/admin/jobs/catalogue-sync/run", headers=headers, json={}).status_code == 404
 
 
@@ -127,10 +128,11 @@ def test_database_users_requests_and_console(client, conn):
     listed = client.get("/api/admin/database/access-requests", headers=headers, params={"status": "DECLINED"}).json()
     assert any(x["request_id"] == req["request_id"] for x in listed["requests"])
 
+    # the console screen is the query box and two links that open (PLAN.md §29):
+    # no connection commands, no Studio or Cloud Shell link, no grants table
     console = client.get("/api/admin/database/console", headers=headers).json()
-    assert console["private_ip_only"] is True and console["connections"]
-    audit_grant = next(g for g in console["grants"] if g["grantee"] == "estimator_superuser" and g["table_schema"] == "audit")
-    assert "DELETE" not in audit_grant["privileges"] and "UPDATE" not in audit_grant["privileges"]
+    assert set(console) == {"environment", "instance", "links"}
+    assert console["links"] == []                                  # a local database has no Cloud page
 
 
 # ---------------- the read-only query console ----------------
@@ -400,44 +402,42 @@ def test_the_offerings_picker_lists_the_release(client, conn):
     assert len(o["offerings"]) == 13 and all("offering_name" in x for x in o["offerings"])
 
 
-def test_a_refused_job_leaves_no_failure_behind(client, conn):
-    """A guard rail firing is not a job failure. The Production-only check on
-    dataset-snapshot used to be raised INSIDE register.recorded(), which closes
-    the run FAILED and re-raises — so an Administrator who clicked Run outside
-    Production got the correct refusal and a permanent 'dataset-snapshot failed'
-    on the Overview, permanent because the job can only ever succeed in
-    Production and no later run could supersede it.
+def test_the_dataset_snapshot_is_not_run_from_the_app_and_leaves_no_run_behind(client, conn, monkeypatch):
+    """Product owner, 2026-10-05 (PLAN.md §29): the dataset snapshot is not the
+    console's to run. Only Production forms the dataset, so everywhere else the
+    button could only refuse — and Production's monthly schedule takes it.
 
-    The register is append-only to the application (SELECT, INSERT, UPDATE and
-    no DELETE), so this counts rows rather than clearing them."""
+    It is refused before a run is opened, so nothing reaches the register
+    (append-only to the application, so this counts rows rather than clearing
+    them) — with or without a Cloud Run job configured, and whatever the body
+    says."""
+    from app import config
     headers = _admin(conn)
     before = conn.execute(
-        "SELECT count(*) AS n FROM govern.job_run WHERE job_name = 'dataset-snapshot'"
-    ).fetchone()["n"]
-
-    refused = client.post("/api/admin/jobs/dataset-snapshot/run", headers=headers, json={})
-    assert refused.status_code == 409
-    assert refused.json()["detail"]["code"] == "PRODUCTION_ONLY"
-
-    # the refusal happened before a run was opened: no new row, nothing to clear
+        "SELECT count(*) AS n FROM govern.job_run WHERE job_name = 'dataset-snapshot'").fetchone()["n"]
+    for body in ({}, {"allow_nonprod": True}):
+        r = client.post("/api/admin/jobs/dataset-snapshot/run", headers=headers, json=body)
+        assert r.status_code == 404 and r.json()["detail"]["code"] == "NOT_RUNNABLE_HERE", r.text
+    monkeypatch.setattr(config, "snapshot_job", lambda: "projects/p/locations/us-central1/jobs/estimator-dataset-snapshot")
+    assert client.post("/api/admin/jobs/dataset-snapshot/run", headers=headers, json={}).status_code == 404
     assert conn.execute(
-        "SELECT count(*) AS n FROM govern.job_run WHERE job_name = 'dataset-snapshot'"
-    ).fetchone()["n"] == before
+        "SELECT count(*) AS n FROM govern.job_run WHERE job_name = 'dataset-snapshot'").fetchone()["n"] == before
 
-    # and the guard still guards: asked explicitly, it runs and is recorded
-    allowed = client.post("/api/admin/jobs/dataset-snapshot/run", headers=headers, json={"allow_nonprod": True})
-    assert allowed.status_code == 202, allowed.text
-    latest = conn.execute(
-        """SELECT status FROM govern.job_run
-            WHERE job_name = 'dataset-snapshot' ORDER BY started_at DESC LIMIT 1"""
-    ).fetchone()
-    assert latest["status"] == "SUCCEEDED"
 
-    # the Overview agrees: the successful run is what it reports, and no job
-    # sits in the attention list because of it
-    ov = client.get("/api/admin/overview", headers=headers).json()
-    assert {j["job_name"]: j["status"] for j in ov["jobs"]}["dataset-snapshot"] == "SUCCEEDED"
-    assert not [a for a in ov["attention"] if a["kind"] == "job" and "dataset-snapshot" in a["what"]]
+def test_the_dataset_snapshot_card_appears_only_where_it_is_scheduled(client, conn, monkeypatch):
+    """Development gives the job no schedule, so there it would be a card for a
+    job that can never run; Production schedules it monthly and its card stays,
+    read-only, so a failed run there is still seen."""
+    headers = _admin(conn)
+    monkeypatch.setenv("ESTIMATOR_JOB_SCHEDULES",
+                       '{"catalogue-sync": "0 6 * * 1", "insight-nightly": "0 3 * * *", "dataset-snapshot": ""}')
+    dev = {j["job_name"] for j in client.get("/api/admin/jobs", headers=headers).json()["health"]}
+    assert dev == {"catalogue-sync", "insight-nightly", "scope-item-import"}
+    assert "dataset-snapshot" not in {j["job_name"] for j in client.get("/api/admin/overview", headers=headers).json()["jobs"]}
+    monkeypatch.setenv("ESTIMATOR_JOB_SCHEDULES",
+                       '{"catalogue-sync": "0 6 * * 1", "insight-nightly": "0 3 * * *", "dataset-snapshot": "0 4 1 * *"}')
+    prod = {j["job_name"] for j in client.get("/api/admin/jobs", headers=headers).json()["health"]}
+    assert "dataset-snapshot" in prod
 
 
 def _failed_run(conn, job_name="scope-item-import", error="boom"):
@@ -563,20 +563,6 @@ def test_answering_a_failure_is_an_administrator_s_act(client, conn, writer):
     conn.commit()
     assert client.post(f"/api/admin/jobs/runs/{run_id}/acknowledge", headers=TESTER,
                        json={"note": "not mine to answer"}).status_code == 403
-
-
-def test_the_cloud_job_is_refused_outside_production_whatever_the_body_says(client, conn, monkeypatch):
-    """execute_cloud_job sends no overrides on purpose, and the job template
-    carries no --allow-nonprod — so outside Production a dispatched snapshot can
-    only refuse and leave a failure nothing can clear. The console always sends
-    allow_nonprod, so the refusal must not depend on it."""
-    from app import config
-    headers = _admin(conn)
-    monkeypatch.setattr(config, "snapshot_job", lambda: "projects/p/locations/us-central1/jobs/estimator-dataset-snapshot")
-    before = conn.execute("SELECT count(*) AS n FROM govern.job_run").fetchone()["n"]
-    r = client.post("/api/admin/jobs/dataset-snapshot/run", headers=headers, json={"allow_nonprod": True})
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "PRODUCTION_ONLY"
-    assert conn.execute("SELECT count(*) AS n FROM govern.job_run").fetchone()["n"] == before
 
 
 # ---------------------------------------------------------------- commit order

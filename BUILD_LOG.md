@@ -3454,6 +3454,72 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## Administrators query the database, never anyone's estimates (2026-10-05, v1.24.0)
+
+The product owner asked for three things: Administrators able to query the
+database without seeing other people's estimates; the Database console's
+unclickable, unnecessary wording cleaned out; and features that cannot be done
+through the app — the dataset snapshot named — removed. PLAN.md §29 has the
+decisions and what was removed, item by item. No DDL, no grant change.
+
+**The database decides what a statement read, not the console.** The first
+idea, scanning the statement's text for `estimate.`, fails to a view, a
+function, or a table name built inside a string. So the statement runs, and
+then, in the same transaction, PostgreSQL's per-transaction scan counters
+(`pg_stat_xact_user_tables`) are asked which tables it scanned. Before any code
+was written that was probed on PostgreSQL 16 against fourteen shapes of
+statement; every route to an estimate table was counted, including a statement
+that failed halfway (under a savepoint, the counters survive the rollback). An
+Administrator who is not the owner gets `ESTIMATE_DATA` and no rows — and no
+error text either, because `estimate_name::int` answers with the name.
+
+**The same probe found a hole that predates this release.** `query_to_xml`
+runs a string as SQL, and a string assembled at run time —
+`'select set_con' || 'fig(''role'',''postgres'',true)'` — switched the
+console's role away from `estimator_app`, past the guard §25.5 added. Writes
+stayed impossible (the transaction is READ ONLY); the read confinement did not
+hold. The evaluators are now refused for everyone, the owner included, and a
+role that is not the configured one after the statement withholds the answer
+as a backstop. `pg_stats` is refused to anyone but the owner: it shows a
+column's most common values without scanning the table, so the counters cannot
+see it.
+
+**The Database console is the query box and two links.** The facts card, the
+Cloud SQL Studio and Cloud Shell links, the Auth Proxy and gate-job commands,
+the roles list and the grants table are gone. Studio and the proxy from Cloud
+Shell are the two routes v1.18.0 proved do not reach this private-IP instance;
+the rest was description. The links that stay — the instance and its logs in
+Google Cloud — open and work.
+
+**The dataset snapshot is not run from the app.** Development gives it no
+schedule and the app refuses it outside Production, so its Run now could only
+ever refuse. The endpoint answers `NOT_RUNNABLE_HERE` before a run is opened,
+and its card appears only where Terraform schedules it. The job is untouched.
+
+**One workspace owner, as before.** The same day, three accounts were named
+as workspace owners and the setting was changed to take a list (`f1cceeb`).
+The product owner withdrew that before it was released: the deployment keeps
+exactly one owner, the account whose Google Cloud project the application runs
+in. The change was reverted (`git revert`), leaving every file as it is in
+`e11db66`, which is the tree the checks below ran on. Each environment's
+`owner_email` stays a single address.
+
+Each new behavioural test was run against `main` and watched to fail: all 20
+new or changed tests in `test_estimate_visibility.py` and
+`test_console_endpoints.py`.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database | PASSED |
+| Backend suite | **732 passed** (716 + 16 new) |
+| Live check against the running app | an Administrator's catalogue query answered; direct, view, error-path and string-built reads of estimates refused; the owner answered |
+| `make openapi-check` | matches the application |
+| Frontend typecheck and build | clean |
+| Playwright acceptance, fresh database | **43 passed**; AC-035, AC-036, AC-038 and AC-040 updated |
+| `schema.sql`, migrations, grants, seed logic, source workbooks | untouched |
+
+---
+
 ## An estimate is its builder's; everyone's are the owner's, in the console (2026-09-30, v1.23.0)
 
 The product owner: *"for admin, the app allows view of all estimates within the

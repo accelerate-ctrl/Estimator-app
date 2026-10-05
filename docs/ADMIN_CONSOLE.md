@@ -1,4 +1,4 @@
-# The Admin Console (v1.20.0; estimate visibility v1.23.0)
+# The Admin Console (v1.20.0; estimate visibility v1.23.0–v1.24.0)
 
 What an Administrator sees under `/admin`, what each screen does, and what it
 never does. The console is the `ADMIN` role's; every other account builds
@@ -69,9 +69,9 @@ under My estimates.
 | Screen | Does |
 |---|---|
 | **Audit** | Every governed action, filterable by actor, action, entity, date and **channel** (browser, connector, job) |
-| **Jobs** | The register `govern.job_run`: every scheduled and triggered run with its outcome; run the nightly statistics or the dataset snapshot now |
+| **Jobs** | The register `govern.job_run`: every scheduled and triggered run with its outcome; run the nightly statistics now. The dataset snapshot is not run from the app; its card shows only where it is scheduled (Production) |
 | **Health** | The checks: database round trip, migrations against the image, storage, catalogue sources, current release, version, connector; the non-secret facts of this deployment (a secret is shown as set or unset, never its value) |
-| **Database console** | The instance behind this environment, Cloud SQL Studio, the instance page, the pgaudit logs, Cloud Shell; the Auth Proxy commands; the roles as granted right now. The query box on it is the workspace owner's (below) |
+| **Database console** | The query box (below), and links to the instance and its logs in Google Cloud. Nothing else: the Studio and Cloud Shell links and the connection commands described routes that do not reach this private-IP instance, and the grants table was not something anyone acted on (v1.24.0) |
 | **Connector** | The MCP endpoint, its sign-in mode, how to add it in Claude, use in the last 30 days, and every tool with its kind and route |
 
 ## What the console cannot do, by design
@@ -108,10 +108,14 @@ contrast when the accent brightens for dark.
 
 ## Ask the database (System → Database console, v1.18.0)
 
-A box for one `SELECT`, and the rows underneath it. **The workspace owner
-only** since v1.23.0 (PLAN.md §28): the service's role can read the whole
-estimate schema, and everyone's estimates are the owner's to read. Other
-Administrators see the rest of the Database console and a note in its place.
+A box for one `SELECT`, and the rows underneath it. **Every Administrator**
+(v1.24.0, PLAN.md §29). For one who is not the workspace owner, the database's
+own per-transaction scan counters say whether the statement read estimate data
+— through a view, a join, a function or a statement that then failed — and if
+it did, nothing is answered: no rows, and no error text, since an error can
+carry a value. The owner's statements are not checked. Functions that run a
+string as SQL are refused for everyone, and the planner statistics (`pg_stats`)
+for anyone but the owner.
 
 It exists because the instance has no public address and answers only inside
 its VPC — and neither Cloud Shell nor Cloud SQL Studio is in that VPC. An
