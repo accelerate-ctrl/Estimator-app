@@ -2864,29 +2864,3 @@ untouched; it is simply not the console's to start.
   owner's call.
 - **Raw cron text** on the Jobs cards ("0 6 * * 1") where Terraform sets the
   schedule, rather than words. Not asked for; noted.
-
-## 30. More than one workspace owner (2026-10-05, v1.24.0)
-
-Product owner, 2026-10-05: three accounts are to be workspace owners —
-`richard.odhiambo@zennify.com`, `sam.friedewarld@zennify.com` and
-`accelerate@zennify.com`. Until now the deployment named exactly one.
-
-`ESTIMATOR_OWNER_EMAIL` (Terraform `owner_email`) now takes one address or
-several separated by commas. The name is unchanged, so an environment that
-names one owner needs no edit. Every address listed is an owner in full:
-
-- an Administrator without anyone granting it, whose role no Administrator can
-  revoke and whose account none can deactivate (§14);
-- the only accounts that read everyone's estimates, in the Admin Console (§28),
-  and whose database queries are not checked for estimate data (§29);
-- able to delete an account registered by mistake.
-
-**Owners cannot remove each other.** The protection against Administrators
-applies to an owner acting on another owner too: revoking, deactivating or
-deleting a listed owner is refused. The list is the deployment's, changed by
-whoever can change the deployment — which is the reason it is configuration
-and not a row (§14).
-
-The Terraform validation checks every address ends `@zennify.com` and refuses
-an empty entry. The application reads the list trimmed, lowercased and
-de-duplicated. No DDL; it remains configuration, not data.

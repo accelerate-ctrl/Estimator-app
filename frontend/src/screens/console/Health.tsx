@@ -46,7 +46,7 @@ export default function Health() {
             ["Storage", env.storage_dir ?? "build/storage"], ["Sources", env.sources_bucket ? `bucket ${env.sources_bucket}` : env.sources_dir],
             ["Jobs", Object.entries(env.jobs).map(([k, v]: any) => `${k}: ${v ?? "in process"}`).join(" · ")],
             ["Secrets set", Object.entries(env.secrets_set).map(([k, v]: any) => `${k} ${v ? "✓" : "✗"}`).join(" · ")],
-            ["Workspace owners", env.owner_emails?.length ? env.owner_emails.join(", ") : "not set"],
+            ["Workspace owner", env.owner_email ?? "not set"],
           ]} />
         </div>
       )}

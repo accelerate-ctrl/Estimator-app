@@ -36,7 +36,7 @@ variable "auth_mode" {
   default     = "oauth"
 }
 variable "owner_email" {
-  description = "The workspace owners, comma-separated, protected from every Administrator. See the module variable."
+  description = "The workspace owner, protected from every Administrator. See the module variable."
   type        = string
   default     = ""
 }

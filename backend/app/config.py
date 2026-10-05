@@ -36,14 +36,12 @@ than producing a request Google will reject:
                                   which a client controls and could point the
                                   authorization round trip somewhere else.
 
-ESTIMATOR_OWNER_EMAIL: the workspace owners — the accounts no Administrator
-can demote, and the only ones who read everyone's estimates (PLAN.md §28). One
-address, or several separated by commas (product owner, 2026-10-05, §30). It
-is configuration, not data, on purpose: an Administrator can reach every row of
-auth.* through the application, so an owner flag stored there would be exactly
-as removable as the powers it is meant to protect. This value can only be
-changed by someone who can change the deployment. Unset means no owner, and the
-access screen behaves as it did before.
+ESTIMATOR_OWNER_EMAIL: the one account no Administrator can demote — the
+workspace's owner. It is configuration, not data, on purpose: an Administrator
+can reach every row of auth.* through the application, so an owner flag stored
+there would be exactly as removable as the powers it is meant to protect. This
+value can only be changed by someone who can change the deployment. Unset means
+no owner, and the access screen behaves as it did before.
 
 ESTIMATOR_DB_ROLE: database role assumed by every pooled connection (default
 estimator_app, the restricted application role from db/bootstrap/roles.sql —
@@ -121,15 +119,9 @@ def public_url() -> str | None:
     return (os.environ.get("ESTIMATOR_PUBLIC_URL") or "").strip().rstrip("/") or None
 
 
-def owner_emails() -> tuple[str, ...]:
-    """The workspace owners' addresses, lowercased, in the order configured.
-    Empty when unset. Blank entries (a trailing comma) are ignored."""
-    seen: list[str] = []
-    for part in (os.environ.get("ESTIMATOR_OWNER_EMAIL") or "").split(","):
-        address = part.strip().lower()
-        if address and address not in seen:
-            seen.append(address)
-    return tuple(seen)
+def owner_email() -> str | None:
+    """The workspace owner's address, lowercased. None when unset."""
+    return (os.environ.get("ESTIMATOR_OWNER_EMAIL") or "").strip().lower() or None
 
 
 def db_role() -> str | None:

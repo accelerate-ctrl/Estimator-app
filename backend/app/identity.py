@@ -59,7 +59,8 @@ def is_owner(email: str) -> bool:
     be exactly as removable as the powers it protects. Changing this one takes
     a deployment.
     """
-    return email.strip().lower() in config.owner_emails()
+    owner = config.owner_email()
+    return owner is not None and email.strip().lower() == owner
 
 
 def _strip_iap_prefix(value: str) -> str:
