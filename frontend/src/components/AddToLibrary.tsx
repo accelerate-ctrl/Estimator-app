@@ -9,8 +9,9 @@ import { TIER_LABELS, useLoad } from "./common";
  * decides whether the item binds to capabilities at all, and the CAPABILITY
  * BINDING picker offers only what is legal for this Platform and Group — an
  * item is never linked wider than its Group, so where the Group already has an
- * approved bridge that bridge is the legal set. Offerings are computed from the
- * bindings and shown as they are chosen; there is nothing to tag by hand.
+ * approved bridge that bridge is the legal set. The offering is previewed from
+ * the routing rule and the linker as the fields are typed, and decided at
+ * publication (PLAN.md §31.2.8 d); there is nothing to tag by hand.
  */
 // Roles come from /api/reference/vocabulary — the database's list, not one
 // typed here. A hardcoded list is how this form came to offer a role the
@@ -61,15 +62,23 @@ export default function AddToLibrary({ revisionId, ensureRevision, onClose, act 
   const servicePlatform = !!legal && candidates.length === 0;
   const service = designation === "SERVICE_ACTIVITY" || servicePlatform;
 
-  // offerings, computed from the bindings exactly as the derived view computes them
+  // The offering is previewed, not tagged (PLAN.md §31.2.8 d): the routing
+  // rule's offering and the linker's status and capability for these four
+  // fields, asked once typing has settled. Nothing is recorded until the item
+  // is published, and the offering always comes from the rule.
   useEffect(() => {
-    if (service || subs.length === 0) { setDerived([]); return; }
+    if (!settled.platform || !settled.group || !form.template_name.trim()) { setDerived([]); return; }
     let live = true;
-    api.post("/api/offerings/derive", { sub_cap_ids: subs })
-      .then((r: any) => live && setDerived(r.offerings))
-      .catch(() => live && setDerived([]));
-    return () => { live = false; };
-  }, [subs.join(","), service]);
+    const t = setTimeout(() => {
+      api.post("/api/offerings/preview-link", {
+        platform: settled.platform, group: settled.group, template_name: form.template_name.trim(),
+        description: form.description.trim() || null,
+      })
+        .then((r: any) => live && setDerived([r]))
+        .catch(() => live && setDerived([]));
+    }, 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [settled.platform, settled.group, form.template_name, form.description]);
 
   // when the Platform or the Group changes the legal set changes under the
   // choices, so they go: a Group with a bridge narrows the set to that bridge
@@ -289,19 +298,29 @@ export default function AddToLibrary({ revisionId, ensureRevision, onClose, act 
             </div>
             {subs.length >= 6 && <p className="small muted">Six capability bindings is the ceiling — remove one first.</p>}
 
-            <div className="eyebrow quiet">DERIVED OFFERINGS · COMPUTED, NOT TAGGED</div>
-            <div className="derived" data-testid="gf-derived">
-              {derived.map((o: any) => (
-                <span key={o.offering_id} className={o.is_primary ? "off primary" : "off"}>
-                  {o.is_primary ? "★ " : ""}{o.offering_name} ({o.overlap_count})
-                </span>
-              ))}
-              {derived.length === 0 && (
-                <span className="small muted">Pick capability bindings and the offerings appear here.</span>
-              )}
-            </div>
           </div>
         )}
+
+        <div className="eyebrow quiet">OFFERING · PREVIEWED FROM THE ROUTING RULE, NOT TAGGED</div>
+        <div className="derived" data-testid="gf-derived">
+          {derived.map((o: any) => (
+            <span key="preview" className="small">
+              {o.routed_offering_id
+                ? <>Would route to <b>{o.routed_offering_name}</b> via rule {o.rule_id}
+                    {o.status === "PRODUCTISED" && o.capability_name && <> · suggested capability <b>{o.capability_name}</b></>}
+                    {o.status === "ENABLING" && <> · the linker reads this as <b>enabling</b> (set-up work)</>}
+                    {o.status === "GAP" && <> · the linker reads this as <b>not productised</b> ({o.gap_candidate_offering})</>}
+                    {o.status && <> · confidence {o.confidence} → {o.action === "AUTO_LINK" ? "would be linked automatically" : o.action === "AUTO_OFFERING_CONFIRM_CAPABILITY" ? "offering automatic, capability to confirm" : "would wait for a reviewer"}</>}
+                    {!o.status && <> · no linked precedent yet for this Platform — a reviewer decides</>}
+                  </>
+                : <>No routing rule decides an offering for this Platform — a reviewer decides at publication.</>}
+              <span className="muted"> Recorded only when the item is published.</span>
+            </span>
+          ))}
+          {derived.length === 0 && (
+            <span className="small muted">Name the platform, group and scope item and the offering it would route to appears here.</span>
+          )}
+        </div>
 
         {(revisionId || ensureRevision) && (
           <label className="check">

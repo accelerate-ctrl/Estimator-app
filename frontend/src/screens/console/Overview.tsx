@@ -37,7 +37,10 @@ export default function Overview({ me }: { me: Me }) {
         <StatTile label="Linkage rows awaiting a decision" value={c ? c.platform_links_pending + c.group_links_pending + c.item_links_pending + c.classifications_pending + c.offering_exceptions_pending : "…"}
                   sub={c ? `${c.platform_links_pending} platform · ${c.group_links_pending} group · ${c.item_links_pending} item` : ""} to="/admin/capability" testid="ov-tile-pending" tone={c && (c.platform_links_pending + c.group_links_pending) ? "gold" : undefined} />
         <StatTile label="Items without a capability" value={c?.items_without_capability ?? "…"} to="/admin/data-quality" testid="ov-tile-nocap" />
-        <StatTile label="Items without an offering" value={c?.items_without_offering ?? "…"} to="/admin/data-quality" testid="ov-tile-nooff" />
+        <StatTile label="Offering decisions awaiting approval" value={c?.offering_links_pending ?? "…"}
+                  sub={c ? `${c.offering_links_approved} approved · ${c.offering_links_unconfirmed} automatic, unconfirmed` : ""}
+                  to="/admin/offering" testid="ov-tile-offering" tone={c?.offering_links_pending || c?.offering_links_unconfirmed ? "gold" : undefined} />
+        <StatTile label="Items without an offering decision" value={c?.items_without_offering_link ?? "…"} to="/admin/data-quality" testid="ov-tile-nooff" />
         <StatTile label="Blank estimating factors" value={c?.blank_estimating_factors ?? "…"} sub="stay blank until the business knows" to="/admin/data-quality" testid="ov-tile-blank" />
         <StatTile label="Open pattern changes" value={c?.pattern_changes_open ?? "…"} to="/admin/patterns" testid="ov-tile-patterns" />
       </div>

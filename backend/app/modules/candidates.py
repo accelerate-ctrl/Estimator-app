@@ -20,6 +20,7 @@ from ..events import record_audit
 from .scope_items import _like_escape
 from .estimates import _revision_for
 from ..identity import GOVERNED, User, require_roles
+from ..offering_link import autolink
 
 router = APIRouter(tags=["candidates"])
 
@@ -453,7 +454,17 @@ def publish_candidate(candidate_id: UUID, db=Depends(get_db), user: User = Depen
         "SELECT inherited_l4_rows, classified_no_capability FROM govern.publication_event WHERE candidate_id = %s ORDER BY published_at DESC LIMIT 1",
         (candidate_id,),
     ).fetchone()
-    return {"candidate_id": candidate_id, "si_id": row["si_id"], "status": "PUBLISHED", **outcome}
+    # THE OFFERING DECISION, IN THE SAME TRANSACTION (PLAN.md §31.2.8 d). The
+    # routing rule picks the offering; the linker picks status and capability
+    # from the approved precedent. At or above the auto threshold the row is
+    # approved under 'autolink' for a person to confirm; between the two
+    # thresholds the offering is approved and the capability waits; below,
+    # a PROPOSED suggestion that reaches no rail. Never a silent write: the
+    # outcome is audited and returned, and the Candidates screen prints it.
+    link = autolink.apply(db, row["si_id"], user.user_id)
+    record_audit(db, user.user_id, "AUTOLINK_SCOPE_ITEM", "mapping.scope_item_offering_link", row["si_id"],
+                 {"candidate": str(candidate_id), **{k: (str(v) if v is not None else None) for k, v in link.items() if k != "si_id"}})
+    return {"candidate_id": candidate_id, "si_id": row["si_id"], "status": "PUBLISHED", **outcome, "offering_link": link}
 
 
 # ---------------- bulk actions (PLAN.md §19.3) ----------------

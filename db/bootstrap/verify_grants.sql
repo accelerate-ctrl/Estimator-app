@@ -35,6 +35,14 @@ DO $$ BEGIN
     DELETE FROM govern.scope_item_deletion;
     RAISE EXCEPTION 'FAIL: application role unwrote a deletion record';
   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G9) a deletion record cannot be deleted by the app role'; END;
+  BEGIN
+    DELETE FROM mapping.offering_routing_rule;
+    RAISE EXCEPTION 'FAIL: application role deleted an offering routing rule';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G16) offering routing rules cannot be deleted by the app role'; END;
+  BEGIN
+    DELETE FROM mapping.offering_platform_guard;
+    RAISE EXCEPTION 'FAIL: application role rewrote the offering platform guard';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G17) the platform guard is the contract''s, not the app role''s'; END;
 END $$;
 
 -- positive probes: the write paths the application depends on (rolled back)

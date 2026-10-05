@@ -31,7 +31,7 @@ open access requests), and a card for every screen.
 | Screen | Does |
 |---|---|
 | **Capability Mapping Review** | Confirm Groups one by one; approve or reject Platform→L3 bridges, Group→L4 bridges and per-item narrowing rows, singly or in bulk; only APPROVED rows feed the rails |
-| **Offering Mapping Review** | See the offerings the catalogue derives for an item; propose and approve include/exclude exceptions with a rationale, choosing the offering from the release's list; classify items that reach no offering |
+| **Offering Mapping Review** | The offering decision for every Scope Item (migration 0016, PLAN.md §31.2): productised (offering + capability), enabling, or a named gap, with the routing rule, confidence and reason behind it. Approve the reference workbook's rows in bulk by confidence band or one at a time; confirm the linker's automatic decisions; replace a decision with your own, with a reason (the database refuses a platform-forbidden offering, and a rule disagreement without an override reason); read the rules and the catalogue's derivation as evidence |
 
 ## Data
 

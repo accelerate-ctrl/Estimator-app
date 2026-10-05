@@ -1241,3 +1241,14 @@ textarea.sql { width: 100%; box-sizing: border-box; font-family: ui-monospace, S
   .topbar .navlinks { margin-left: 0; overflow-x: auto; scrollbar-width: none; }
   .topbar .navlink { padding: 6px 8px; font-size: 12.5px; }
 }
+
+/* ---- the direct offering link (migration 0016, PLAN.md §31.2) ---- */
+.offering-decision { margin: 4px 0 8px; line-height: 1.5; }
+.deal-offerings { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.deal-offerings .pill { margin-right: 4px; }
+.deal-offerings-editor { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.deal-offerings-editor .check { display: flex; align-items: center; gap: 6px; }
+.line-head .offmark { color: var(--muted); }
+.line-offering { margin: 8px 0 4px; line-height: 1.6; }
+.line-offering .inline-fields { margin-top: 4px; }
+.or-detail .kv dd { line-height: 1.5; }

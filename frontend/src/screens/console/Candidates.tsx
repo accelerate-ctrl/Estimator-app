@@ -23,9 +23,17 @@ export default function Candidates() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState(false);
 
-  const publishMessage = (r: any) => r.classified_no_capability
+  // what the offering linker did at publication (PLAN.md §31.2.8 d), in one clause
+  const linkClause = (l: any) => {
+    if (!l || !l.written) return l?.action === "ALREADY_LINKED" ? "" : " Offering: no decision could be made (no linked precedent for its Platform) — see Offering Mapping Review.";
+    const where = l.offering_id ? `${l.offering_id}${l.capability_id ? ` · ${l.capability_id}` : ""}` : l.status === "GAP" ? `not productised (${l.gap_cluster_id})` : "enabling";
+    if (l.action === "AUTO_LINK") return ` Offering: ${where} (auto, ${l.confidence}) — confirm it on Offering Mapping Review.`;
+    if (l.action === "AUTO_OFFERING_CONFIRM_CAPABILITY") return ` Offering: ${where} (auto, ${l.confidence}) — the capability waits for a person.`;
+    return ` Offering decision awaiting review (suggested ${where}, ${l.confidence}).`;
+  };
+  const publishMessage = (r: any) => (r.classified_no_capability
     ? `Published as ${r.si_id}. Its Group has no approved bridge, so a NO_CAPABILITY_LINK classification was proposed — see Data Quality.`
-    : `Published as ${r.si_id} with ${r.inherited_l4_rows} inherited bridge rows — capability and offerings flow with no mapping step.`;
+    : `Published as ${r.si_id} with ${r.inherited_l4_rows} inherited bridge rows — capability flows with no mapping step.`) + linkClause(r.offering_link);
 
   const rows = data?.candidates ?? [];
   const counts = data?.counts ?? {};

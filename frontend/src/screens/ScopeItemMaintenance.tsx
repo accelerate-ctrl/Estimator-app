@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { Badge, BlankAware, ErrorNotice, FactorLabel, Notice, useLoad } from "../components/common";
+import { Badge, BlankAware, ErrorNotice, FactorLabel, Notice, decisionLabel, useLoad } from "../components/common";
 import { PAGE_SIZE, Pager } from "../components/Pager";
 import { Breadcrumbs } from "../App";
 
@@ -35,9 +35,9 @@ export default function ScopeItemMaintenance() {
       <h1>Scope Item Maintenance</h1>
       <p className="lede">
         Map an item onto the sub-capabilities it actually delivers, retire one that should no longer be offered, or
-        delete one that should never have been in the master. Offerings are not set here because they are not set
-        anywhere — they follow from the capability mapping through the catalogue's own matrix, and you can watch them
-        change as you map. New items are proposed and published under{" "}
+        delete one that should never have been in the master. Its offering is a reviewed decision of its own — status,
+        offering, capability and the rule behind it — shown here beside the mapping and decided under{" "}
+        <Link to="/admin/offering">Offering Mapping Review</Link>. New items are proposed and published under{" "}
         <Link to="/admin/gsim">Scope Item Administration</Link>.
       </p>
 
@@ -300,13 +300,20 @@ function Mapping({ siId, mapping, act }:
 
         <div className="eyebrow quiet">OFFERINGS · COMPUTED FROM THE MAPPING, NOT TAGGED</div>
         <div className="derived" data-testid="map-offerings">
+          {mapping.mapping.offering_decision && (
+            <div className="small" style={{ flexBasis: "100%" }} data-testid="map-offering-decision">
+              <b>{decisionLabel(mapping.mapping.offering_decision)}</b>
+              {mapping.mapping.offering_decision.rule_id && <span className="muted"> · rule {mapping.mapping.offering_decision.rule_id}</span>}
+              {" · "}<Link to={`/admin/offering?si_id=${encodeURIComponent(siId)}`}>review</Link>
+            </div>
+          )}
           {mapping.mapping.offerings.map((o: any) => (
             <span key={o.offering_id} className={o.is_primary ? "off primary" : "off"}>
               {o.is_primary ? "★ " : ""}{o.offering_name}
             </span>
           ))}
-          {mapping.mapping.offerings.length === 0 && (
-            <span className="small muted">This item reaches no offering today.</span>
+          {mapping.mapping.offerings.length === 0 && !mapping.mapping.offering_decision?.link_status && (
+            <span className="small muted">This item has no offering decision yet.</span>
           )}
         </div>
 

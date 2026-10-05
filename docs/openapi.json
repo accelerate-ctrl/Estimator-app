@@ -110,6 +110,47 @@
         "title": "Body_upload_import_api_admin_scope_items_imports_post",
         "type": "object"
       },
+      "BulkApprove": {
+        "properties": {
+          "confidence": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Confidence",
+            "type": "array"
+          },
+          "link_status": {
+            "anyOf": [
+              {
+                "pattern": "^(PRODUCTISED|ENABLING|GAP)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Status"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          }
+        },
+        "required": [
+          "confidence"
+        ],
+        "title": "BulkApprove",
+        "type": "object"
+      },
       "BulkDecision": {
         "properties": {
           "decision": {
@@ -547,6 +588,32 @@
         "title": "CustomLineCreate",
         "type": "object"
       },
+      "DealOfferings": {
+        "description": "The Productised Offerings this deal is sold as, one of them the lead.\nOptional in version 1 (PLAN.md \u00a731.6 D-B5): an empty list is a deal that\nhas not said, and every productised line then resolves to its own primary\noffering.",
+        "properties": {
+          "lead_offering_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Offering Id"
+          },
+          "offering_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Offering Ids",
+            "type": "array"
+          }
+        },
+        "title": "DealOfferings",
+        "type": "object"
+      },
       "DeleteBody": {
         "properties": {
           "confirm_si_id": {
@@ -563,20 +630,6 @@
           "confirm_si_id"
         ],
         "title": "DeleteBody",
-        "type": "object"
-      },
-      "DeriveBody": {
-        "properties": {
-          "sub_cap_ids": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 64,
-            "title": "Sub Cap Ids",
-            "type": "array"
-          }
-        },
-        "title": "DeriveBody",
         "type": "object"
       },
       "DiscardBody": {
@@ -656,41 +709,6 @@
           }
         },
         "title": "EstimateHeader",
-        "type": "object"
-      },
-      "ExceptionProposal": {
-        "properties": {
-          "exception_type": {
-            "pattern": "^(INCLUDE|EXCLUDE)$",
-            "title": "Exception Type",
-            "type": "string"
-          },
-          "offering_id": {
-            "title": "Offering Id",
-            "type": "string"
-          },
-          "rationale": {
-            "minLength": 1,
-            "title": "Rationale",
-            "type": "string"
-          },
-          "set_primary": {
-            "default": false,
-            "title": "Set Primary",
-            "type": "boolean"
-          },
-          "si_id": {
-            "title": "Si Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "si_id",
-          "offering_id",
-          "exception_type",
-          "rationale"
-        ],
-        "title": "ExceptionProposal",
         "type": "object"
       },
       "GroupLinkProposal": {
@@ -951,6 +969,11 @@
             ],
             "title": "Adjustment Reason"
           },
+          "clear_offering_override": {
+            "default": false,
+            "title": "Clear Offering Override",
+            "type": "boolean"
+          },
           "clear_override": {
             "default": false,
             "title": "Clear Override",
@@ -966,6 +989,28 @@
               }
             ],
             "title": "Deal Assumptions"
+          },
+          "override_capability_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Capability Id"
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
           },
           "quantity": {
             "anyOf": [
@@ -1011,35 +1056,6 @@
         "title": "LineUpdate",
         "type": "object"
       },
-      "OfferingClassificationProposal": {
-        "properties": {
-          "classification": {
-            "title": "Classification",
-            "type": "string"
-          },
-          "rationale": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rationale"
-          },
-          "si_id": {
-            "title": "Si Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "si_id",
-          "classification"
-        ],
-        "title": "OfferingClassificationProposal",
-        "type": "object"
-      },
       "PlatformLinkProposal": {
         "properties": {
           "l3_id": {
@@ -1067,6 +1083,43 @@
           "l3_id"
         ],
         "title": "PlatformLinkProposal",
+        "type": "object"
+      },
+      "PreviewBody": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "group": {
+            "minLength": 1,
+            "title": "Group",
+            "type": "string"
+          },
+          "platform": {
+            "minLength": 1,
+            "title": "Platform",
+            "type": "string"
+          },
+          "template_name": {
+            "minLength": 1,
+            "title": "Template Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "group",
+          "template_name"
+        ],
+        "title": "PreviewBody",
         "type": "object"
       },
       "PromoteBody": {
@@ -1211,6 +1264,26 @@
         "title": "QueryBody",
         "type": "object"
       },
+      "Relink": {
+        "properties": {
+          "si_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Si Ids"
+          }
+        },
+        "title": "Relink",
+        "type": "object"
+      },
       "ReviewBody": {
         "properties": {
           "comment": {
@@ -1351,6 +1424,77 @@
         "title": "SettingsUpdate",
         "type": "object"
       },
+      "SmeDecision": {
+        "description": "The reviewer's own decision, replacing whatever stood. A productised row\nnames an offering and a capability; a gap row names a cluster; an enabling\nrow names neither. The reason is required; the override reason only when\nthe offering disagrees with the routing rule (the trigger says when).",
+        "properties": {
+          "capability_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capability Id"
+          },
+          "confidence": {
+            "default": "H",
+            "pattern": "^(H|M|L)$",
+            "title": "Confidence",
+            "type": "string"
+          },
+          "gap_cluster_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Cluster Id"
+          },
+          "gtm_offering_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gtm Offering Id"
+          },
+          "link_status": {
+            "pattern": "^(PRODUCTISED|ENABLING|GAP)$",
+            "title": "Link Status",
+            "type": "string"
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          },
+          "reason": {
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "link_status",
+          "reason"
+        ],
+        "title": "SmeDecision",
+        "type": "object"
+      },
       "UserBody": {
         "properties": {
           "display_name": {
@@ -1455,6 +1599,17 @@
       },
       "app__modules__offering_review__Decision": {
         "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
           "decision": {
             "pattern": "^(APPROVE|REJECT)$",
             "title": "Decision",
@@ -1526,7 +1681,7 @@
   },
   "info": {
     "title": "Zennify Estimator API",
-    "version": "1.24.0"
+    "version": "1.25.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -4674,6 +4829,97 @@
         ]
       }
     },
+    "/api/estimates/{estimate_id}/offerings": {
+      "get": {
+        "operationId": "get_deal_offerings_api_estimates__estimate_id__offerings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "estimate_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Estimate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Deal Offerings",
+        "tags": [
+          "estimates"
+        ]
+      },
+      "put": {
+        "description": "Replace the deal's offerings. Every line of every EDITABLE revision is\nre-resolved against the new header (a line the builder overrode keeps its\noverride); frozen revisions keep the resolutions they were frozen with.",
+        "operationId": "set_deal_offerings_api_estimates__estimate_id__offerings_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "estimate_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Estimate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DealOfferings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Deal Offerings",
+        "tags": [
+          "estimates"
+        ]
+      }
+    },
     "/api/estimates/{estimate_id}/revisions": {
       "post": {
         "operationId": "create_revision_api_estimates__estimate_id__revisions_post",
@@ -5709,193 +5955,6 @@
         ]
       }
     },
-    "/api/mapping/offering-classifications": {
-      "post": {
-        "operationId": "propose_offering_classification_api_mapping_offering_classifications_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OfferingClassificationProposal"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Propose Offering Classification",
-        "tags": [
-          "offering-review"
-        ]
-      }
-    },
-    "/api/mapping/offering-classifications/{si_id}/decision": {
-      "post": {
-        "operationId": "decide_offering_classification_api_mapping_offering_classifications__si_id__decision_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "si_id",
-            "required": true,
-            "schema": {
-              "title": "Si Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/app__modules__offering_review__Decision"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Decide Offering Classification",
-        "tags": [
-          "offering-review"
-        ]
-      }
-    },
-    "/api/mapping/offering-exceptions": {
-      "post": {
-        "operationId": "propose_exception_api_mapping_offering_exceptions_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ExceptionProposal"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Propose Exception",
-        "tags": [
-          "offering-review"
-        ]
-      }
-    },
-    "/api/mapping/offering-exceptions/{si_id}/{offering_id}/decision": {
-      "post": {
-        "operationId": "decide_exception_api_mapping_offering_exceptions__si_id___offering_id__decision_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "si_id",
-            "required": true,
-            "schema": {
-              "title": "Si Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "offering_id",
-            "required": true,
-            "schema": {
-              "title": "Offering Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/app__modules__offering_review__Decision"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Decide Exception",
-        "tags": [
-          "offering-review"
-        ]
-      }
-    },
     "/api/mapping/pending": {
       "get": {
         "operationId": "pending_review_api_mapping_pending_get",
@@ -6171,111 +6230,15 @@
         ]
       }
     },
-    "/api/offering-review/items": {
-      "get": {
-        "operationId": "derived_offerings_api_offering_review_items_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "si_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Si Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "unlinked_only",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Unlinked Only",
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Derived Offerings",
-        "tags": [
-          "offering-review"
-        ]
-      }
-    },
-    "/api/offering-review/offerings": {
-      "get": {
-        "description": "The current release's offerings, for a picker: the exception form used\nto take an offering id as free text and answer a bare 404 for a typo.",
-        "operationId": "offerings_for_picker_api_offering_review_offerings_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Offerings For Picker",
-        "tags": [
-          "offering-review"
-        ]
-      }
-    },
-    "/api/offerings": {
-      "get": {
-        "operationId": "list_offerings_api_offerings_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "List Offerings",
-        "tags": [
-          "offerings"
-        ]
-      }
-    },
-    "/api/offerings/derive": {
+    "/api/offering-review/bulk-approve": {
       "post": {
-        "description": "The offerings a set of sub-capabilities reaches, computed the way the\nderived view computes them \u2014 through the catalogue's Offering-to-L2 matrix,\nranked by how much of the set each offering covers. This is a preview for\nthe Add-to-library form: nothing is tagged by hand, so the proposer sees\nwhat their capability choices imply before they make them.",
-        "operationId": "derive_offerings_api_offerings_derive_post",
+        "description": "Approve every PROPOSED decision of the given confidence band(s), each\naudited on its own \u2014 the way the 387 reference rows are taken on\n(PLAN.md \u00a731.2.6): High, then Medium, then the Low rows singly.",
+        "operationId": "bulk_approve_api_offering_review_bulk_approve_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DeriveBody"
+                "$ref": "#/components/schemas/BulkApprove"
               }
             }
           },
@@ -6301,7 +6264,608 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Derive Offerings",
+        "summary": "Bulk Approve",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/items": {
+      "get": {
+        "description": "Every published item's decision, paged server-side (PLAN.md \u00a719.3):\n`total` for the filters, `counts` by state for the tabs. `state` is one of\nPROPOSED, APPROVED, REJECTED, UNCONFIRMED (approved by the linker, not yet\nby a person), CAPABILITY_TO_CONFIRM (offering approved, capability waits).",
+        "operationId": "list_decisions_api_offering_review_items_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "link_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Link Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confidence",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confidence"
+            }
+          },
+          {
+            "in": "query",
+            "name": "platform",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Platform"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offering",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Offering"
+            }
+          },
+          {
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "si_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Si Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Decisions",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/items/{si_id}": {
+      "get": {
+        "operationId": "one_decision_api_offering_review_items__si_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "si_id",
+            "required": true,
+            "schema": {
+              "title": "Si Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Decision",
+        "tags": [
+          "offering-review"
+        ]
+      },
+      "put": {
+        "description": "The reviewer's decision replaces what stood \u2014 reference, automatic or\nan earlier SME's \u2014 in place, APPROVED, method SME, with the reason. The\nprevious row goes into the audit detail as `before`. The database refuses\na platform-forbidden offering, and a rule disagreement without\noverride_reason, in those words.",
+        "operationId": "replace_api_offering_review_items__si_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "si_id",
+            "required": true,
+            "schema": {
+              "title": "Si Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmeDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/items/{si_id}/confirm": {
+      "post": {
+        "description": "A person stands behind an automatic row: reviewed_by becomes the\nperson, the capability counts as confirmed. The method stays as written,\nso the history says it was automatic.",
+        "operationId": "confirm_api_offering_review_items__si_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "si_id",
+            "required": true,
+            "schema": {
+              "title": "Si Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/items/{si_id}/decision": {
+      "post": {
+        "operationId": "decide_api_offering_review_items__si_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "si_id",
+            "required": true,
+            "schema": {
+              "title": "Si Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__modules__offering_review__Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/offerings": {
+      "get": {
+        "description": "The eight offerings with their capabilities, for the SME form's pickers;\nand the gap clusters. Offerings are never typed by hand.",
+        "operationId": "offerings_for_picker_api_offering_review_offerings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Offerings For Picker",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/relink": {
+      "post": {
+        "description": "Re-run the linker on rows a person has NOT stood behind \u2014 automatic rows\nstill reviewed by 'autolink', and PROPOSED automatic suggestions \u2014 after a\nrule or the approved precedent changed. A row a person confirmed or wrote\nis never rewritten. Each changed row says what it was.",
+        "operationId": "relink_api_offering_review_relink_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Relink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Relink",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/route": {
+      "get": {
+        "operationId": "route_preview_api_offering_review_route_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "title": "Platform",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Group",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "template",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Template",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Route Preview",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/rules": {
+      "get": {
+        "operationId": "routing_rules_api_offering_review_rules_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Routing Rules",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offerings": {
+      "get": {
+        "operationId": "list_offerings_api_offerings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Offerings",
+        "tags": [
+          "offerings"
+        ]
+      }
+    },
+    "/api/offerings/preview-link": {
+      "post": {
+        "description": "How a Scope Item with these four fields WOULD be linked \u2014 the routing\nrule's offering and the auto-linker's status and capability \u2014 without\nwriting anything. The Add-to-library form and the custom line show it so\nthe proposer sees what their words imply before anyone decides. The\noffering comes from the rule; nothing here is tagged by hand.",
+        "operationId": "preview_link_api_offerings_preview_link_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Link",
+        "tags": [
+          "offerings"
+        ]
+      }
+    },
+    "/api/offerings/{offering_id}/capabilities": {
+      "get": {
+        "operationId": "offering_capabilities_api_offerings__offering_id__capabilities_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offering_id",
+            "required": true,
+            "schema": {
+              "title": "Offering Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Offering Capabilities",
         "tags": [
           "offerings"
         ]
@@ -7140,6 +7704,7 @@
     },
     "/api/scope-items/{si_id}/offerings": {
       "get": {
+        "description": "The item's offering decision (migration 0016): the approved offerings it\ndelivers (primary first), the decision row in whatever state it is in with\nthe label the screens print, and \u2014 folded under evidence \u2014 what the\ncatalogue's own sub-capability derivation reaches.",
         "operationId": "get_scope_item_offerings_api_scope_items__si_id__offerings_get",
         "parameters": [
           {

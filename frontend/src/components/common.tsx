@@ -193,3 +193,54 @@ export function startDownload(url: string) {
   a.click();
   a.remove();
 }
+
+
+/** The words every screen prints for an offering decision (PLAN.md §31.2.8 e).
+ *
+ * The same table as backend/app/offering_link/labels.py; test_offering_labels.py
+ * keeps the two in step. A word means one thing on the catalogue card, the
+ * trace panel, Scope Item Maintenance, the Candidates drawer, the estimate line
+ * and the connector. */
+export function decisionLabel(d: any | null | undefined): string {
+  if (!d || !d.link_status) return "No offering decision yet";
+  const state = d.mapping_status;
+  if (state === "PROPOSED" || state === "IN_REVIEW") {
+    if (d.link_status === "PRODUCTISED") return `Offering decision awaiting review · suggested ${d.offering_name ?? d.gtm_offering_id}`;
+    if (d.link_status === "GAP") return `Offering decision awaiting review · suggested not productised (${d.gap_candidate_offering ?? d.gap_cluster_id})`;
+    return "Offering decision awaiting review · suggested enabling";
+  }
+  if (state === "REJECTED") return "Offering decision rejected · awaiting a replacement";
+  if (d.link_status === "PRODUCTISED") {
+    let text = `Productised · ${d.offering_name ?? d.gtm_offering_id} · ${d.capability_name ?? d.capability_id}`;
+    if (d.capability_confirmed === false) text += " (capability to confirm)";
+    else if (d.auto_unconfirmed) text += " (auto, unconfirmed)";
+    return text;
+  }
+  if (d.link_status === "GAP") return `Not productised · gap: ${d.gap_candidate_offering ?? d.gap_cluster_id}`;
+  const enables: string[] = d.enables_offering_names ?? d.enables_offering_ids ?? [];
+  return "Enabling · set-up for " + (enables.length ? enables.join(", ") : "the offerings it serves");
+}
+
+export function resolutionLabel(r: any | null | undefined, lineKind?: string | null): string {
+  if (!r || !r.method || r.method === "NEW_ROW") {
+    return lineKind === "CUSTOM" ? "Custom · not in the library · no offering" : "Not resolved to an offering";
+  }
+  const off = r.offering_name ?? r.gtm_offering_id;
+  const cap = r.capability_name ?? r.capability_id;
+  switch (r.method) {
+    case "OVERRIDE": return `Overridden to ${off} · ${cap} — "${r.override_reason ?? ""}"`;
+    case "HEADER_MATCH": return `${off} · ${cap}`;
+    case "OFF_HEADER_CAPABILITY": return `${off} · ${cap} — not among this deal's offerings`;
+    case "NOT_PRODUCTISED": return `Not productised · gap: ${r.gap_candidate_offering ?? r.gap_cluster_id}`;
+    case "ENABLING": return off ? `Enabling · set-up for ${off}` : "Enabling · no lead offering set on this deal";
+    default: return String(r.method);
+  }
+}
+
+/** What a decision's `method` means, in words. */
+export const METHOD_LABELS: Record<string, string> = {
+  REFERENCE: "from the reviewed mapping workbook",
+  AUTO_LINK: "linked automatically at publication",
+  AUTO_OFFERING_CONFIRM_CAPABILITY: "offering linked automatically; capability to confirm",
+  SME: "decided by a reviewer",
+};

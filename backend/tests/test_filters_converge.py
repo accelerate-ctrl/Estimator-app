@@ -24,9 +24,18 @@ def test_capability_endpoints_union_is_360(client, approved):
     assert len(union) == 360        # + 27 delivery/service = 387
 
 
-def test_offering_endpoints_union_is_every_linked_item(client, approved):
+def test_offering_endpoints_union_is_every_productised_item(client, conn, approved):
+    """The direct, reviewed decision (migration 0016, PLAN.md §31.2): eight
+    offerings, and an item is in an offering because a person approved that it
+    delivers one of its capabilities — not because the catalogue's matrix
+    reached it. 261 productised items; 332 item x offering pairs once the 87
+    secondary "also delivers" rows are counted per distinct offering (two name a
+    second capability of an offering already counted, fourteen name the
+    primary's own offering). The catalogue derivation gave 1,432 pairs over
+    360 items, 440 of them on offerings Zennify does not sell."""
     offerings = client.get("/api/offerings", headers=TESTER).json()["offerings"]
-    assert len(offerings) == 13
+    assert len(offerings) == 8
+    assert {o["offering_id"] for o in offerings} == {"OFF-AGW", "OFF-CCM", "OFF-DAO", "OFF-DLP", "OFF-DMOD", "OFF-FSCP", "OFF-PCE", "OFF-SPOG"}
     union: set[str] = set()
     pairs = 0
     for row in offerings:
@@ -34,14 +43,13 @@ def test_offering_endpoints_union_is_every_linked_item(client, approved):
         assert body["total"] == row["item_count"] == len(set(body["si_ids"]))
         union.update(body["si_ids"])
         pairs += body["total"]
-    # every item that carries a capability carries an offering: the catalogue
-    # maps offerings both by sub-capability (tab 12) and by the platforms the
-    # offering declares it is delivered on (tab 10)
-    assert len(union) == 360
-    # 1,432 item x offering pairs, many-to-many. It was 1,518 while the 27
-    # delivery activities were mis-classified: exactly the 86 spurious rows
-    # the audit found, 8.2 offerings each across the 15 that sat in a bridged Group.
-    assert pairs == 1432
+    productised = {r["si_id"] for r in conn.execute(
+        "SELECT si_id FROM mapping.scope_item_offering_link WHERE link_status = 'PRODUCTISED'").fetchall()}
+    assert union == productised and len(union) == 261
+    assert pairs == 332
+    # an enabling or gap item is in no offering: it carries its status instead
+    enabling = conn.execute("SELECT si_id FROM mapping.scope_item_offering_link WHERE link_status <> 'PRODUCTISED' LIMIT 1").fetchone()["si_id"]
+    assert enabling not in union
 
 
 def test_same_item_same_trace_on_every_rail(client, approved):
@@ -53,7 +61,7 @@ def test_same_item_same_trace_on_every_rail(client, approved):
         "/api/scope-items", headers=TESTER, params={"l2": "P4C1.4.2", "limit": 500}
     ).json()["items"]
     by_offering = client.get(
-        "/api/scope-items", headers=TESTER, params={"offering": "OFF-DATA-MOD", "limit": 500}
+        "/api/scope-items", headers=TESTER, params={"offering": "OFF-DMOD", "limit": 500}
     ).json()["items"]
 
     def trace(items, si_id):
@@ -73,10 +81,17 @@ def test_trace_panel_shows_l3_justification_and_l4_evidence(client, approved):
     assert cap["evidence_features"] == ["Calculated Insight for Identity Resolution & Unified Customer Profile"]
     assert cap["basis"] == "GROUP_INHERITED"
 
-    offs = client.get("/api/scope-items/SI-DC-037/offerings", headers=TESTER).json()["offerings"]
-    assert [o["offering_id"] for o in offs][:1] == ["OFF-AGENTIC-WORKFORCE"]  # display order: overlap, then code
-    assert len(offs) == 7
-    assert offs[0]["is_primary"] is True
+    body = client.get("/api/scope-items/SI-DC-037/offerings", headers=TESTER).json()
+    offs = body["offerings"]
+    # the reviewed decision, primary first: Data Modernization · Customer 360
+    # Golden Record, also delivering FSCP · Unified Client & Household Management
+    assert [(o["offering_id"], o["is_primary"], o["capability_id"]) for o in offs] == [
+        ("OFF-DMOD", True, "OFF-DMOD.D01"), ("OFF-FSCP", False, "OFF-FSCP.C01")]
+    assert body["decision"]["link_status"] == "PRODUCTISED" and body["decision"]["rule_id"] == "R06"
+    assert body["decision"]["label"] == "Productised · Data Modernization · Customer 360 Golden Record"
+    # the catalogue's own derivation is still readable, as evidence, and shows
+    # why it could not decide: seven offerings at overlap 1/1
+    assert len(body["catalogue_evidence"]) == 7
 
 
 def test_delivery_activities_are_named_as_what_they_are(client, conn, approved):

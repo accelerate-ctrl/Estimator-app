@@ -1,4 +1,4 @@
-"""Data-quality screen: the ten dq views, with counts, for owner routing.
+"""Data-quality screen: the eleven dq views, with counts, for owner routing.
 
 Navigation access is GSIM Steward and above (UI brief §4); blanks are
 reported, never filled.
@@ -16,7 +16,11 @@ DQ_VIEWS = [
     "v_platforms_without_l3",
     "v_groups_without_l4",
     "v_items_without_capability",
-    "v_items_without_offering",
+    # the direct offering link (migration 0016): the catalogue's own
+    # "items without offering" view stays in the database for validation.sql
+    # and is no longer a quality signal — the decision is the link
+    "v_items_without_offering_link",
+    "v_offering_link_contradicts_catalogue",
     "v_classification_overrides_bridge",
     "v_pending_review",
     "v_l4_duplicate_triples",

@@ -77,7 +77,8 @@ else has to move.
 **Finding things** — `search_scope_items`, `get_scope_item`,
 `scope_item_capabilities`, `scope_item_offerings`, `list_platforms`,
 `list_capabilities`, `list_sub_capabilities`, `scope_items_for_sub_capability`,
-`list_offerings`, `scope_items_for_offering`, `current_release`, `whoami`,
+`list_offerings`, `offering_capabilities`, `scope_items_for_offering`,
+`preview_offering_link`, `current_release`, `whoami`,
 `vocabulary`, `legal_binding_set`. The last two were added in v1.20.0 because
 `propose_scope_item`'s own description pointed at them and they were not in the
 catalogue, so a model had to guess a Role name and a legal set and be told 422.
@@ -93,8 +94,13 @@ the Admin Console, which the connector does not expose.
 **Reviewing** — `review_queue`, `list_platform_links`, `decide_platform_link`,
 `list_group_links`, `decide_group_link`, `list_item_links`, `decide_item_link`,
 `decide_capability_classification`, `list_groups_for_review`,
-`get_group_review`, `offering_review_items`, `decide_offering_exception`,
-`decide_offering_classification`.
+`get_group_review`, `offering_review_items`, `decide_offering_link`,
+`confirm_offering_link`, `bulk_approve_offering_links`. The last three replaced
+`decide_offering_exception` and `decide_offering_classification` in v1.25.0:
+an item's offering is now one reviewed decision (migration 0016, PLAN.md
+§31.2) — status, offering, capability, rule and confidence — and the connector
+approves, rejects or confirms that decision rather than an exception against a
+derivation.
 
 **Governance** — `data_quality`, `data_quality_view`, `audit_log`, `console_overview`.
 

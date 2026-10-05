@@ -2865,7 +2865,7 @@ untouched; it is simply not the console's to start.
 - **Raw cron text** on the Jobs cards ("0 6 * * 1") where Terraform sets the
   schedule, rather than words. Not asked for; noted.
 
-## 31. Three refinements: a direct GSIM → Productised Offering link, the custom-scope scout, and the Scope Item as one readable (and editable) record — PROPOSED 2026-10-05, awaiting approval
+## 31. Three refinements: a direct GSIM → Productised Offering link, the custom-scope scout, and the Scope Item as one readable (and editable) record — APPROVED 2026-10-05; B built (v1.25.0), A and C in progress
 
 Product owner, 2026-10-05, three asks in one brief:
 
@@ -3558,6 +3558,8 @@ estimate's header lists how many lines moved since they last saved.
 | **v1.25.0** — refinement B | S26–S34; the new source set and loader; the four services; rail/cards/trace/attribution/review/connector/Results switched to the direct link; `measure_budgets.py`, `docs/openapi.json`, `MCP_CONNECTOR.md` updated | `0015_offering_link_vocabulary.sql` (S32 labels), `0016_direct_offering_link.sql` (S26–S31, S33, S34, `v_console_overview` replaced) |
 | **v1.26.0** — refinement A | S35–S39; the scout; Candidates/Overview/Workspace/Jobs screens | `0017_custom_scope_scout.sql` |
 | **v1.27.0** — refinement C | S40–S41; the record component; the edit endpoint and screens | `0018_scope_item_edit.sql` |
+
+**Status (2026-10-05).** Approved by the product owner with the recommendations in §31.6 as written. v1.25.0 (refinement B) is built; the BUILD_LOG entry *The direct GSIM → Productised Offering link* records the gates and the hold-out figures. Refinements A and C follow in that order.
 
 Each release is done when `make db-gate` passes on a fresh database with
 `validation.sql` and `check_validation.py` **unchanged**, the backend suite

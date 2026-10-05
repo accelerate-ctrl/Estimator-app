@@ -169,9 +169,10 @@ CATALOGUE: tuple[Tool, ...] = (
          "with the evidence each link rests on.",
          "GET", "/api/scope-items/{si_id}/capabilities", {"si_id": _SI}, ("si_id",)),
     Tool("scope_item_offerings",
-         "The Productised Offerings one item belongs to, and on what basis — CATALOGUE_L2 (through its "
-         "capabilities), CATALOGUE_L3 (declared by its Platform's approved bridge) or a reviewed "
-         "COMMERCIAL_EXCEPTION.",
+         "One item's offering decision: whether it is PRODUCTISED (which offering, which capability), "
+         "ENABLING (set-up work for the offerings it names) or a GAP (estimable, in no offering), with the "
+         "rule and confidence behind it and its review state; the catalogue's own derivation is folded "
+         "under catalogue_evidence. Only an APPROVED decision reaches the Offering rail.",
          "GET", "/api/scope-items/{si_id}/offerings", {"si_id": _SI}, ("si_id",)),
     Tool("list_platforms",
          "The GSIM Platforms and their Scope Item Groups, with item counts.",
@@ -191,11 +192,22 @@ CATALOGUE: tuple[Tool, ...] = (
 
     # -------------------------------------------------------------- offerings
     Tool("list_offerings",
-         "The Productised Offerings, with their category and whether each is a wrap-around.",
+         "The eight Productised Offerings Zennify sells (GTM Positioning names), with how many Scope Items "
+         "each is approved to deliver.",
          "GET", "/api/offerings"),
+    Tool("offering_capabilities",
+         "The capabilities (L2 capabilities, or Data Products for Data Modernization) one offering delivers, "
+         "with how many Scope Items build each.",
+         "GET", "/api/offerings/{offering_id}/capabilities", {"offering_id": _STR}, ("offering_id",)),
     Tool("scope_items_for_offering",
-         "Every Scope Item in one Productised Offering, with the basis of each membership.",
+         "Every Scope Item approved as delivering one Productised Offering (its primary, or one it also delivers).",
          "GET", "/api/offerings/{offering_id}/scope-items", {"offering_id": _STR}, ("offering_id",)),
+    Tool("preview_offering_link",
+         "How a Scope Item with these fields WOULD be linked — the routing rule's offering and the linker's "
+         "status and capability — without recording anything. The offering always comes from the rule.",
+         "POST", "/api/offerings/preview-link",
+         {"platform": _STR, "group": _STR, "template_name": _STR, "description": _STR},
+         ("platform", "group", "template_name")),
 
     # -------------------------------------------------------------- estimates
     # YOURS, AND ONLY YOURS: an estimate is visible to the person who built it
@@ -321,20 +333,33 @@ CATALOGUE: tuple[Tool, ...] = (
          "GET", "/api/mapping/groups/{platform_name}/{group_name}",
          {"platform_name": _STR, "group_name": _STR}, ("platform_name", "group_name")),
     Tool("offering_review_items",
-         "Derived offering membership for review. Set unlinked_only to list the items that reach no "
-         "offering at all.",
-         "GET", "/api/offering-review/items", {"si_id": _SI, "unlinked_only": {"type": "boolean", "default": False}}),
-    Tool("decide_offering_exception",
-         "Approve or reject one commercial exception — an item deliberately included in or excluded "
-         "from an offering against the catalogue. Needs the Administrator role.",
-         "POST", "/api/mapping/offering-exceptions/{si_id}/{offering_id}/decision",
-         {"si_id": _SI, "offering_id": _STR, "decision": _DECISION},
-         ("si_id", "offering_id", "decision"), writes=True, destructive=True),
-    Tool("decide_offering_classification",
-         "Approve or reject the offering classification of one item — that it has no current offering, "
-         "or is not commercially packaged. Needs the Administrator role.",
-         "POST", "/api/mapping/offering-classifications/{si_id}/decision",
-         {"si_id": _SI, "decision": _DECISION}, ("si_id", "decision"), writes=True, destructive=True),
+         "The offering decisions worklist: every published Scope Item's decision with its state. Filter by "
+         "state (PROPOSED awaiting approval, APPROVED, REJECTED, UNCONFIRMED = approved by the linker and "
+         "not yet by a person, CAPABILITY_TO_CONFIRM), link_status, confidence (H/M/L), platform, offering "
+         "or si_id. Needs the Administrator role.",
+         "GET", "/api/offering-review/items",
+         {"si_id": _SI, "state": {"type": "string", "enum": ["PROPOSED", "APPROVED", "REJECTED", "UNCONFIRMED", "CAPABILITY_TO_CONFIRM"]},
+          "link_status": {"type": "string", "enum": ["PRODUCTISED", "ENABLING", "GAP"]},
+          "confidence": {"type": "string", "enum": ["H", "M", "L"]}, "platform": _STR, "offering": _STR, "q": _STR,
+          **_PAGING}),
+    Tool("decide_offering_link",
+         "APPROVE or REJECT one Scope Item's PROPOSED offering decision (and its secondary links with it). "
+         "Needs the Administrator role. Put the decision's offering, capability, rule and confidence in front "
+         "of the person before deciding on their behalf.",
+         "POST", "/api/offering-review/items/{si_id}/decision",
+         {"si_id": _SI, "decision": _DECISION, "comment": _STR}, ("si_id", "decision"), writes=True, destructive=True),
+    Tool("confirm_offering_link",
+         "A person stands behind an automatic (auto-linked) offering decision, or confirms a capability the "
+         "linker left to confirm. Needs the Administrator role.",
+         "POST", "/api/offering-review/items/{si_id}/confirm", {"si_id": _SI}, ("si_id",), writes=True, destructive=True),
+    Tool("bulk_approve_offering_links",
+         "Approve every PROPOSED offering decision of the given confidence bands (H, M, L), each audited on its "
+         "own — how the reference workbook's rows are taken on: High, then Medium, then the Low rows singly. "
+         "Needs the Administrator role.",
+         "POST", "/api/offering-review/bulk-approve",
+         {"confidence": {"type": "array", "items": {"type": "string", "enum": ["H", "M", "L"]}},
+          "link_status": {"type": "string", "enum": ["PRODUCTISED", "ENABLING", "GAP"]}, "platform": _STR},
+         ("confidence",), writes=True, destructive=True),
 
     # ------------------------------------------------------------- governance
     Tool("data_quality",

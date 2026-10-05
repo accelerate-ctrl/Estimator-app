@@ -48,15 +48,19 @@ def test_a_group_nobody_has_bridged_falls_back_to_the_platform(client, steward, 
     assert all(not s["in_group_default"] for s in body["sub_capabilities"])
 
 
-def test_offerings_are_computed_from_the_bindings_not_tagged(client, steward, conn, approved):
-    derived = client.post("/api/offerings/derive", headers=steward,
-                          json={"sub_cap_ids": ["P4C1.4.2"]}).json()["offerings"]
-    # the same seven the catalogue's matrix gives the items that carry this L2
-    from_view = conn.execute(
-        "SELECT DISTINCT offering_id FROM mapping.v_scope_item_offering WHERE si_id = 'SI-DC-037' AND release_id = 1",
-    ).fetchall()
-    assert {o["offering_id"] for o in derived} == {r["offering_id"] for r in from_view}
-    assert sum(1 for o in derived if o["is_primary"]) == 1   # a display order, one leader
+def test_the_offering_is_previewed_from_the_rule_not_tagged(client, steward, conn, approved):
+    """The Add-to-library form shows what the words imply before anyone decides
+    (PLAN.md §31.2.8 d): the routing rule's offering and the linker's status and
+    capability, and nothing is written."""
+    before = conn.execute("SELECT count(*) AS n FROM mapping.scope_item_offering_link").fetchone()["n"]
+    preview = client.post("/api/offerings/preview-link", headers=steward, json={
+        "platform": "Data Cloud", "group": "Identity Resolution", "template_name": "Member 360 Household Roll-up",
+        "description": "Build a household roll-up of member accounts across cores with match rules on address and shared account ownership"}).json()
+    assert preview["routed_offering_id"] == "OFF-DMOD" and preview["rule_id"] == "R06"
+    assert preview["status"] == "PRODUCTISED" and preview["offering_id"] == "OFF-DMOD"
+    assert preview["capability_id"].startswith("OFF-DMOD.") and preview["offering_name"] == "Data Modernization"
+    assert preview["action"] in ("AUTO_LINK", "AUTO_OFFERING_CONFIRM_CAPABILITY", "REVIEW")
+    assert conn.execute("SELECT count(*) AS n FROM mapping.scope_item_offering_link").fetchone()["n"] == before
 
 
 def test_a_binding_outside_the_legal_set_is_refused_by_name(client, steward, approved):

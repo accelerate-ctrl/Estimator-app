@@ -50,7 +50,10 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     si = conn.execute("SELECT si_id FROM gsim.scope_item ORDER BY si_id LIMIT 1").fetchone()["si_id"]
     l1 = conn.execute("SELECT l1_key FROM capref.l1_capability WHERE release_id = 1 ORDER BY 1 LIMIT 1").fetchone()["l1_key"]
     l2 = conn.execute("SELECT sub_cap_id FROM capref.l2_subcapability WHERE release_id = 1 ORDER BY 1 LIMIT 1").fetchone()["sub_cap_id"]
-    offering = conn.execute("SELECT offering_id FROM offref.productised_offering ORDER BY 1 LIMIT 1").fetchone()["offering_id"]
+    offering = conn.execute("SELECT gtm_offering_id FROM offref.gtm_offering ORDER BY 1 LIMIT 1").fetchone()["gtm_offering_id"]
+    # an item whose offering decision is PROPOSED (the whole reference set is, at seed)
+    pending = conn.execute(
+        "SELECT si_id FROM mapping.scope_item_offering_link WHERE mapping_status = 'PROPOSED' AND link_status = 'PRODUCTISED' ORDER BY si_id LIMIT 2").fetchall()
     bridge = conn.execute(
         "SELECT platform_name, l3_id FROM mapping.platform_l3_link WHERE mapping_status = 'PROPOSED' ORDER BY 1, 2 LIMIT 1").fetchone()
     group_row = conn.execute(
@@ -79,7 +82,11 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     call("list_sub_capabilities", l1_key=l1)
     call("scope_items_for_sub_capability", sub_cap_id=l2)
     call("list_offerings")
+    call("offering_capabilities", offering_id=offering)
     call("scope_items_for_offering", offering_id=offering)
+    preview = call("preview_offering_link", platform="Data Cloud", group="Identity Resolution",
+                   template_name="Walked preview", description="household identity resolution across cores")
+    assert preview["routed_offering_id"] == "OFF-DMOD"
     assert call("search_scope_items", q="data", limit=5)["items"]
     assert call("search_scope_items", platform=bridge["platform_name"], limit=5)["items"]
     assert call("get_scope_item", si_id=si)["si_id"] == si
@@ -98,7 +105,7 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     call("list_groups_for_review", reviewed=False)
     call("get_group_review", platform_name=group_row["platform_name"], group_name=group_row["group_name"])
     call("offering_review_items", si_id=si)
-    call("offering_review_items", unlinked_only=True)
+    assert call("offering_review_items", state="PROPOSED", limit=5)["total"] >= 1
 
     # ---- estimating, in the order the objects come into existence ----
     est = call("create_estimate", estimate_name="Catalogue walk", client_name="QA")
@@ -140,17 +147,14 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     call("decide_item_link", si_id=item_row["si_id"], l4_key=item_row["l4_key"], decision="APPROVE")
     call("decide_capability_classification", si_id=classified, decision="APPROVE")
 
-    # Offering exceptions and classifications are not seeded — a person proposes
-    # them — so the walk proposes one of each through the API and decides it.
-    proposed = client.post("/api/mapping/offering-exceptions", headers={"X-Dev-User": STEWARD},
-                           json={"si_id": si, "offering_id": offering, "exception_type": "INCLUDE",
-                                 "rationale": "QA walk"})
-    assert proposed.status_code in (200, 201), proposed.text
-    call("decide_offering_exception", si_id=si, offering_id=offering, decision="REJECT")
-    proposed = client.post("/api/mapping/offering-classifications", headers={"X-Dev-User": STEWARD},
-                           json={"si_id": si, "classification": "NO_CURRENT_OFFERING", "rationale": "QA walk"})
-    assert proposed.status_code in (200, 201), proposed.text
-    call("decide_offering_classification", si_id=si, decision="REJECT")
+    # The offering decisions (migration 0016): one approved, one rejected, the
+    # Low-confidence band approved in bulk, and an automatic row confirmed.
+    decided = call("decide_offering_link", si_id=pending[0]["si_id"], decision="APPROVE", comment="QA walk")
+    assert decided["mapping_status"] == "APPROVED"
+    call("decide_offering_link", si_id=pending[1]["si_id"], decision="REJECT")
+    assert call("bulk_approve_offering_links", confidence=["L"])["approved"] >= 1
+    conn.execute("UPDATE mapping.scope_item_offering_link SET reviewed_by = 'autolink' WHERE si_id = %s", (pending[0]["si_id"],))
+    assert call("confirm_offering_link", si_id=pending[0]["si_id"])["reviewed_by"] == STEWARD
 
     # ---- the library (PLAN.md §19.4): propose, import, review, publish, map, classify, retire ----
     call("console_overview")

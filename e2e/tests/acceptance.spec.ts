@@ -158,6 +158,16 @@ test("fixture: approve every seeded bridge and classification through the review
   for (const row of pending.filter((r: any) => r.kind === "CLASSIFICATION" && r.subject.endsWith("CAPABILITY"))) {
     await decide(`/api/mapping/capability-classifications/${encodeURIComponent(row.subject.split(" / ")[0])}/decision`);
   }
+  // The offering decisions (migration 0016) arrive PROPOSED like the bridges
+  // and are taken on the way the owner takes them (PLAN.md §31.2.6): the High
+  // and Medium bands in bulk, each row audited, then the eleven Low rows — here
+  // in one more band, since this fixture stands in for the owner.
+  for (const band of ["H", "M", "L"]) {
+    const res = await request.post("/api/offering-review/bulk-approve", { data: { confidence: [band] } });
+    expect(res.ok(), `bulk-approve ${band}: ${res.status()}`).toBeTruthy();
+  }
+  expect(psql("SELECT count(*)::text FROM mapping.scope_item_offering_link WHERE mapping_status = 'APPROVED'")).toBe("387");
+  expect(psql("SELECT count(DISTINCT si_id)::text FROM mapping.v_scope_item_offering_link")).toBe("261");
   expect(platforms.length).toBe(61);
   expect(groups.length).toBe(191);
   expect(items.length).toBe(637);
@@ -220,9 +230,13 @@ test("AC-022: delivery and service activities are named in the capability rail, 
   // the card says what the item is rather than what it lacks
   await expect(page.locator('[data-testid^="card-"]').first()).toContainText("DELIVERY / SERVICE");
 
-  // and it reaches no capability and no offering, however its Group is bridged
+  // it reaches no CAPABILITY, however its Group is bridged. Its OFFERING is a
+  // reviewed decision of its own since migration 0016, and the workbook makes
+  // the Executive Readout a capability Agentic Workforce sells (C01) — the two
+  // rails answer different questions.
   await openTrace(page, "SI-AGF-011");
-  await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="capability-row"]')).toHaveCount(0);
+  await expect(page.getByTestId("offering-decision")).toContainText("Productised · Agentic Workforce");
 });
 
 test("AC-027: switching rails filters by the rail you are on, not by the one you left", async ({ page }) => {
@@ -269,8 +283,11 @@ test("AC-027: switching rails filters by the rail you are on, not by the one you
 
 test("AC-003: the trace reached through the Offering rail equals the Capability rail's", async ({ page }) => {
   const read = async () => {
-    // the panel loads its three sections progressively; wait for both
-    await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(7);
+    // the panel loads its three sections progressively; wait for both. Two
+    // offering rows since migration 0016: the reviewed decision (Data
+    // Modernization) and the one offering the item also delivers (FSCP) —
+    // where the catalogue's derivation gave seven.
+    await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(2);
     await expect(page.locator('[data-testid="capability-row"]').first()).toBeVisible();
     return {
       caps: await page.locator('[data-testid="capability-row"]').allInnerTexts(),
@@ -279,7 +296,7 @@ test("AC-003: the trace reached through the Offering rail equals the Capability 
   };
   await page.goto("catalogue");
   await page.getByTestId("rail-offering").click();
-  await page.getByTestId("offering-OFF-DATA-MOD").click();
+  await page.getByTestId("offering-OFF-DMOD").click();
   await openTrace(page, "SI-DC-037");
   const viaOffering = await read();
 
@@ -411,8 +428,12 @@ test("AC-008: an approved candidate under a bridged Group publishes as the next 
   await expect(page.getByTestId("trace-panel")).toContainText("Master & Reference Data Management");
   await expect(page.getByTestId("l3-justification")).toContainText("L3-SF-DATA-CLOUD");
   // the panel fills its three sections progressively, so this waits rather
-  // than counting once: the published item inherits its Group's seven offerings
-  await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(7);
+  // than counting once. The offering is decided at publication (migration
+  // 0016): the rule routes Data Cloud to Data Modernization and the linker
+  // places the item from its approved precedent, automatically, for a person
+  // to confirm — one offering, not the Group's seven.
+  await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(1);
+  await expect(page.getByTestId("offering-decision")).toContainText("Data Modernization");
 });
 
 test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, visible on Data Quality", async ({ page, request }) => {
@@ -921,8 +942,9 @@ test("AC-014: a Scope Item added to the library carries its designation and its 
   await expect(page.getByTestId("gf-bind-label")).toContainText("IDENTITY RESOLUTION GROUP BRIDGE");
   await page.getByTestId("gf-defaults").click();                  // "Use group defaults"
   await expect(page.getByTestId("gf-chosen-P4C1.4.2")).toBeVisible();
-  // offerings are computed from that choice, never tagged
-  await expect(page.getByTestId("gf-derived")).toContainText("Data Modernization & AI Platform");
+  // the offering is previewed from the routing rule, never tagged (0016)
+  await expect(page.getByTestId("gf-derived")).toContainText("Data Modernization");
+  await expect(page.getByTestId("gf-derived")).toContainText("R06");
   await page.getByTestId("gf-submit").click();
   await expect(page.getByTestId("notice")).toContainText("Proposed for the library");
 

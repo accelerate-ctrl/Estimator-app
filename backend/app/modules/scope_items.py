@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..db import current_release_id, get_db
 from ..identity import current_user
+from ..offering_link.labels import decision_label
 
 router = APIRouter(tags=["scope-items"])
 
@@ -46,7 +47,7 @@ RAIL_SQL = {
     "all": "SELECT si_id FROM mapping.filter_by_platform(NULL, NULL)",
     "platform": "SELECT si_id FROM mapping.filter_by_platform(%(platform)s, %(group)s)",
     "capability": "SELECT si_id FROM mapping.filter_by_capability(%(rel)s, %(l1)s, %(l2)s)",
-    "offering": "SELECT si_id FROM mapping.filter_by_offering(%(rel)s, %(offering)s)",
+    "offering": "SELECT si_id FROM mapping.filter_by_offering_link(%(offering)s)",
     # The fourth thing you can ask the catalogue for. A delivery or service
     # activity is not a capability and is not obliged to become one, so it sits
     # beside the capability rail rather than inside it, and it is named rather
@@ -128,19 +129,28 @@ def _select_items(db, ids_sql: str, params: dict):
             FROM mapping.v_scope_item_feature f JOIN rel ON rel.release_id = f.release_id
            WHERE f.si_id IN (SELECT si_id FROM page)
            GROUP BY f.si_id),
+        -- the direct, reviewed decision (migration 0016, PLAN.md §31.2): the
+        -- primary offering first, then the offerings the item also delivers
         off AS (
           SELECT o.si_id,
-                 array_agg(o.offering_id ORDER BY o.is_primary DESC, o.overlap_count DESC, o.offering_id) AS offering_ids,
-                 -- as in the trace view: NULL unless a surviving row carries the marker
-                 max(o.offering_id) FILTER (WHERE o.is_primary) AS primary_offering_id
-            FROM mapping.v_scope_item_offering o JOIN rel ON rel.release_id = o.release_id
+                 array_agg(o.gtm_offering_id ORDER BY o.is_primary DESC, o.gtm_offering_id) AS offering_ids,
+                 max(o.gtm_offering_id) FILTER (WHERE o.is_primary) AS primary_offering_id,
+                 max(o.offering_name) FILTER (WHERE o.is_primary) AS primary_offering_name,
+                 max(o.capability_id) FILTER (WHERE o.is_primary) AS primary_capability_id,
+                 max(o.capability_name) FILTER (WHERE o.is_primary) AS primary_capability_name
+            FROM mapping.v_scope_item_offering_link o
            WHERE o.si_id IN (SELECT si_id FROM page)
            GROUP BY o.si_id)
         SELECT t.si_id, t.platform_name, t.group_name, t.template_name, t.description, t.assumptions,
                t.estimating_factor, t.role_name, t.level_1_hours, t.level_2_hours, t.level_3_hours,
                t.scoping_guidance, t.scoping_questions, rel.release_id, rel.release_label,
                cap.l1_keys, cap.sub_cap_ids, cap.l3_ids, l4s.l4_keys,
-               off.offering_ids, off.primary_offering_id,
+               off.offering_ids, off.primary_offering_id, off.primary_offering_name,
+               off.primary_capability_id, off.primary_capability_name,
+               d.link_status AS offering_link_status, d.mapping_status AS offering_link_state,
+               d.gap_candidate_offering, d.enables_offering_ids, d.capability_confirmed, d.auto_unconfirmed,
+               d.offering_name AS decision_offering_name, d.capability_name AS decision_capability_name,
+               d.gtm_offering_id AS decision_offering_id, d.gap_cluster_id,
                kc.classification AS capability_classification, ko.classification AS offering_classification,
                {LINKAGE_STATUS_SET} AS linkage_status
           FROM page
@@ -149,6 +159,7 @@ def _select_items(db, ids_sql: str, params: dict):
           LEFT JOIN cap ON cap.si_id = t.si_id
           LEFT JOIN l4s ON l4s.si_id = t.si_id
           LEFT JOIN off ON off.si_id = t.si_id
+          LEFT JOIN mapping.v_scope_item_offering_decision d ON d.si_id = t.si_id
           LEFT JOIN mapping.scope_item_classification kc
             ON kc.si_id = t.si_id AND kc.domain = 'CAPABILITY' AND kc.mapping_status = 'APPROVED'
           LEFT JOIN mapping.scope_item_classification ko
@@ -206,16 +217,44 @@ def get_scope_item_capabilities(si_id: str, db=Depends(get_db), user=Depends(cur
 
 @router.get("/scope-items/{si_id}/offerings")
 def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(current_user)):
+    """The item's offering decision (migration 0016): the approved offerings it
+    delivers (primary first), the decision row in whatever state it is in with
+    the label the screens print, and — folded under evidence — what the
+    catalogue's own sub-capability derivation reaches."""
     rows = db.execute(
         """
-        SELECT o.offering_id, po.offering_name, o.mapping_basis, o.overlap_sub_cap_ids,
-               o.overlap_count, o.item_l2_count, o.alignment_status, o.is_primary
-          FROM mapping.v_scope_item_offering o
-          JOIN capref.capability_release r ON r.release_id = o.release_id AND r.is_current
-          JOIN offref.productised_offering po ON po.release_id = o.release_id AND po.offering_id = o.offering_id
+        SELECT o.gtm_offering_id AS offering_id, o.offering_name, o.short_code, o.is_primary,
+               o.capability_id, o.capability_name, o.capability_ids, o.confidence, o.method, o.rule_id,
+               o.capability_confirmed, o.auto_unconfirmed, o.mapping_basis
+          FROM mapping.v_scope_item_offering_link o
          WHERE o.si_id = %s
-         ORDER BY o.is_primary DESC, o.overlap_count DESC, o.offering_id
+         ORDER BY o.is_primary DESC, o.gtm_offering_id
         """,
         (si_id,),
     ).fetchall()
-    return {"si_id": si_id, "offerings": rows}
+    decision = db.execute(
+        """
+        SELECT d.link_status, d.gtm_offering_id, d.offering_name, d.capability_id, d.capability_name, d.capability_type,
+               d.gap_cluster_id, d.gap_candidate_offering, d.confidence, d.method, d.rule_id, d.override_reason,
+               d.rationale, d.capability_confirmed, d.mapping_status, d.origin, d.reviewed_by, d.auto_unconfirmed,
+               d.enables_offering_ids, d.also_delivers, d.routed_offering_id, d.routed_rule_id,
+               (SELECT array_agg(g.offering_name ORDER BY g.offering_name) FROM offref.gtm_offering g
+                 WHERE g.gtm_offering_id = ANY(coalesce(d.enables_offering_ids, ARRAY[]::text[]))) AS enables_offering_names
+          FROM mapping.v_scope_item_offering_decision d WHERE d.si_id = %s
+        """,
+        (si_id,),
+    ).fetchone()
+    evidence = db.execute(
+        """
+        SELECT v.offering_id AS catalogue_offering_id, po.offering_name, v.mapping_basis::text AS basis,
+               v.overlap_count, v.item_l2_count, v.alignment_status::text AS alignment_status
+          FROM mapping.v_scope_item_offering v
+          JOIN capref.capability_release r ON r.release_id = v.release_id AND r.is_current
+          JOIN offref.productised_offering po ON po.release_id = v.release_id AND po.offering_id = v.offering_id
+         WHERE v.si_id = %s ORDER BY v.overlap_count DESC, v.offering_id
+        """,
+        (si_id,),
+    ).fetchall()
+    return {"si_id": si_id, "offerings": rows,
+            "decision": ({**decision, "label": decision_label(decision)} if decision else None),
+            "catalogue_evidence": evidence}

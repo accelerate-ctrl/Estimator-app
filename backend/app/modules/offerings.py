@@ -1,75 +1,95 @@
-"""Offering rail reads: the 13 offerings with distinct item counts, and the
-items for one offering via mapping.filter_by_offering."""
+"""Offering rail reads: the eight Productised Offerings with distinct item
+counts, the items for one offering via mapping.filter_by_offering_link, and a
+preview of how a new Scope Item would be linked.
+
+The offerings are offref.gtm_offering — the eight Zennify sells, by their GTM
+Positioning names — and membership is the direct, reviewed decision in
+mapping.scope_item_offering_link (migration 0016, PLAN.md §31.2). The
+catalogue's 13-row Tab 10 projection and its sub-capability derivation are no
+longer what the rail reads; they are evidence on Offering Mapping Review.
+"""
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from ..db import current_release_id, get_db
+from ..db import get_db
 from ..identity import current_user
+from ..offering_link import autolink, routing
 
 router = APIRouter(tags=["offerings"])
 
 
 @router.get("/offerings")
 def list_offerings(db=Depends(get_db), user=Depends(current_user)):
-    rel = current_release_id(db)
     rows = db.execute(
         """
-        SELECT o.offering_id, o.offering_name, o.category, o.wrap_around, o.status,
-               o.source_status, coalesce(c.n, 0) AS item_count
-          FROM offref.productised_offering o
-          LEFT JOIN (SELECT offering_id, count(DISTINCT si_id) AS n
-                       FROM mapping.v_scope_item_offering WHERE release_id = %(rel)s GROUP BY offering_id) c
-            USING (offering_id)
-         WHERE o.release_id = %(rel)s
-         ORDER BY o.offering_id
-        """,
-        {"rel": rel},
+        SELECT o.gtm_offering_id AS offering_id, o.offering_name, o.short_code, o.catalogue_offering_id, o.tech_stack,
+               coalesce(c.n, 0) AS item_count,
+               (SELECT count(*) FROM offref.gtm_offering_capability k WHERE k.gtm_offering_id = o.gtm_offering_id) AS capability_count
+          FROM offref.gtm_offering o
+          LEFT JOIN (SELECT gtm_offering_id, count(DISTINCT si_id) AS n
+                       FROM mapping.v_scope_item_offering_link GROUP BY gtm_offering_id) c
+            ON c.gtm_offering_id = o.gtm_offering_id
+         ORDER BY o.offering_name
+        """
     ).fetchall()
-    return {"release_id": rel, "offerings": rows}
+    return {"offerings": rows}
+
+
+@router.get("/offerings/{offering_id}/capabilities")
+def offering_capabilities(offering_id: str, db=Depends(get_db), user=Depends(current_user)):
+    rows = db.execute(
+        """
+        SELECT k.capability_id, k.capability_name, k.capability_type, k.description,
+               (SELECT count(*) FROM mapping.v_scope_item_offering_link v
+                 WHERE v.gtm_offering_id = k.gtm_offering_id AND k.capability_id = ANY(v.capability_ids)) AS item_count
+          FROM offref.gtm_offering_capability k
+         WHERE k.gtm_offering_id = %s ORDER BY k.capability_id
+        """,
+        (offering_id,),
+    ).fetchall()
+    return {"offering_id": offering_id, "capabilities": rows}
 
 
 @router.get("/offerings/{offering_id}/scope-items")
 def items_for_offering(offering_id: str, db=Depends(get_db), user=Depends(current_user)):
-    rel = current_release_id(db)
     rows = db.execute(
-        "SELECT si_id FROM mapping.filter_by_offering(%s, %s) ORDER BY si_id",
-        (rel, offering_id),
+        "SELECT si_id FROM mapping.filter_by_offering_link(%s) ORDER BY si_id", (offering_id,)
     ).fetchall()
     ids = [r["si_id"] for r in rows]
     return {"offering_id": offering_id, "total": len(ids), "si_ids": ids}
 
 
-class DeriveBody(BaseModel):
-    sub_cap_ids: list[str] = Field(default_factory=list, max_length=64)
+class PreviewBody(BaseModel):
+    platform: str = Field(min_length=1)
+    group: str = Field(min_length=1)
+    template_name: str = Field(min_length=1)
+    description: str | None = None
 
 
-@router.post("/offerings/derive")
-def derive_offerings(body: DeriveBody, db=Depends(get_db), user=Depends(current_user)):
-    """The offerings a set of sub-capabilities reaches, computed the way the
-    derived view computes them — through the catalogue's Offering-to-L2 matrix,
-    ranked by how much of the set each offering covers. This is a preview for
-    the Add-to-library form: nothing is tagged by hand, so the proposer sees
-    what their capability choices imply before they make them.
-    """
-    if not body.sub_cap_ids:
-        return {"offerings": []}
-    rel = current_release_id(db)
-    rows = db.execute(
-        """
-        SELECT m.offering_id, o.offering_name,
-               count(DISTINCT m.sub_cap_id) AS overlap_count,
-               array_agg(DISTINCT m.sub_cap_id ORDER BY m.sub_cap_id) AS overlap_sub_cap_ids
-          FROM offref.offering_l2_link m
-          JOIN offref.productised_offering o
-            ON o.release_id = m.release_id AND o.offering_id = m.offering_id
-         WHERE m.release_id = %(rel)s AND m.sub_cap_id = ANY(%(subs)s)
-         GROUP BY m.offering_id, o.offering_name
-         ORDER BY count(DISTINCT m.sub_cap_id) DESC, m.offering_id
-        """,
-        {"rel": rel, "subs": body.sub_cap_ids},
-    ).fetchall()
-    # the primary marker is a display order, and exactly the derived view's rule:
-    # most overlap first, ties broken by offering_id — which is the order above
-    primary = rows[0]["offering_id"] if rows else None
-    return {"release_id": rel, "requested": len(body.sub_cap_ids),
-            "offerings": [{**r, "is_primary": r["offering_id"] == primary} for r in rows]}
+@router.post("/offerings/preview-link")
+def preview_link(body: PreviewBody, db=Depends(get_db), user=Depends(current_user)):
+    """How a Scope Item with these four fields WOULD be linked — the routing
+    rule's offering and the auto-linker's status and capability — without
+    writing anything. The Add-to-library form and the custom line show it so
+    the proposer sees what their words imply before anyone decides. The
+    offering comes from the rule; nothing here is tagged by hand."""
+    offering, rule = routing.route(db, body.platform, body.group, body.template_name)
+    linker = autolink.AutoLinker.from_db(db)
+    sg = linker.link(db, body.platform, body.group, body.template_name, body.description)
+    names = {}
+    if sg.offering_id or offering:
+        names = {r["gtm_offering_id"]: r["offering_name"] for r in db.execute(
+            "SELECT gtm_offering_id, offering_name FROM offref.gtm_offering").fetchall()}
+    cap = db.execute("SELECT capability_name FROM offref.gtm_offering_capability WHERE capability_id = %s",
+                     (sg.capability_id,)).fetchone() if sg.capability_id else None
+    gap = db.execute("SELECT candidate_offering FROM mapping.offering_gap_cluster WHERE gap_cluster_id = %s",
+                     (sg.gap_cluster_id,)).fetchone() if sg.gap_cluster_id else None
+    return {
+        "routed_offering_id": offering, "routed_offering_name": names.get(offering), "rule_id": rule,
+        **sg.as_dict(),
+        "offering_name": names.get(sg.offering_id),
+        "capability_name": cap["capability_name"] if cap else None,
+        "gap_candidate_offering": gap["candidate_offering"] if gap else None,
+        "precedent_items": len(linker.ref),
+        "note": "A preview. Nothing is recorded until the Scope Item is published; the offering always comes from the routing rule.",
+    }

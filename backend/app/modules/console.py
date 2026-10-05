@@ -202,6 +202,12 @@ def overview(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
     if counts["candidates_awaiting_review"]:
         attention.append({"kind": "candidates", "what": f"{counts['candidates_awaiting_review']} candidate(s) awaiting review",
                           "to": "/admin/candidates"})
+    if counts["offering_links_pending"]:
+        attention.append({"kind": "offering", "what": f"{counts['offering_links_pending']} offering decision(s) awaiting approval",
+                          "to": "/admin/offering?state=PROPOSED"})
+    if counts["offering_links_unconfirmed"]:
+        attention.append({"kind": "offering", "what": f"{counts['offering_links_unconfirmed']} automatic offering decision(s) not yet confirmed by a person",
+                          "to": "/admin/offering?state=UNCONFIRMED"})
     return {"counts": counts, "jobs": jobs, "attention": attention,
             "version": config.version(), "environment": config.env(),
             "release": {"id": counts["current_release_id"], "label": counts["current_release_label"]},

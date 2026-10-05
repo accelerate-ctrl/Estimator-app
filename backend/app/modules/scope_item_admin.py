@@ -24,10 +24,12 @@ never wider than the Group's own bridge, which the database enforces on its own
 states its consequence: it changes the Group, so it reaches the Group's other
 items too.
 
-Offerings are not set here because they are not set anywhere: they are derived
-from the item's sub-capabilities through the catalogue's own matrix. Mapping the
-capability is how the offerings change, which is why the effective offerings are
-returned with every mapping read and write.
+Offerings are not set here either, but for a different reason than before
+(migration 0016, PLAN.md §31.2): an item's offering is a reviewed DECISION in
+mapping.scope_item_offering_link — status, offering, capability, the rule and the
+reason — made on Offering Mapping Review, not derived from the capability
+mapping. The decision is returned with every mapping read so the two halves of
+the item are seen together.
 """
 from typing import Annotated
 
@@ -38,6 +40,7 @@ from pydantic import AfterValidator, BaseModel, Field
 from ..db import current_release_id, get_db
 from ..events import record_audit
 from ..identity import GOVERNED, User, require_roles
+from ..offering_link.labels import decision_label
 from .scope_items import _like_escape
 
 router = APIRouter(tags=["scope-item-admin"])
@@ -92,6 +95,7 @@ BLOCKERS = (
 )
 # These go with the item, in the same transaction: they say nothing without it.
 REMOVED_WITH_ITEM = ("narrowing_rows", "classifications", "offering_exceptions", "sales_play_links",
+                     "offering_links", "offering_secondary_links",
                      "usage_stats", "cooccurrence_rows", "pattern_changes_open",
                      "pattern_changes_decided", "publication_events")
 # These are records of what happened. They stay; they stop naming the item.
@@ -199,7 +203,9 @@ def _dependants(db, si_id: str) -> dict:
           (SELECT count(*) FROM mapping.scope_item_feature_link WHERE si_id = %(si)s)           AS narrowing_rows,
           (SELECT count(*) FROM mapping.scope_item_classification WHERE si_id = %(si)s)         AS classifications,
           (SELECT count(*) FROM mapping.scope_item_offering_exception WHERE si_id = %(si)s)     AS offering_exceptions,
-          (SELECT count(*) FROM mapping.scope_item_sales_play_link WHERE si_id = %(si)s)        AS sales_play_links
+          (SELECT count(*) FROM mapping.scope_item_sales_play_link WHERE si_id = %(si)s)        AS sales_play_links,
+          (SELECT count(*) FROM mapping.scope_item_offering_link WHERE si_id = %(si)s)           AS offering_links,
+          (SELECT count(*) FROM mapping.scope_item_offering_link_secondary WHERE si_id = %(si)s) AS offering_secondary_links
         """,
         {"si": si_id},
     ).fetchone()
@@ -255,17 +261,29 @@ def _effective_mapping(db, si_id: str, rel: int) -> dict:
         """,
         {"si": si_id, "rel": rel},
     ).fetchall()
+    # the direct, reviewed decision (migration 0016): offerings are no longer
+    # computed from the capability mapping — the decision row is what the item
+    # carries, and it is reviewed on Offering Mapping Review
     offerings = db.execute(
         """
-        SELECT o.offering_id, po.offering_name, o.mapping_basis::text AS mapping_basis,
-               o.alignment_status::text AS alignment_status, o.overlap_count, o.item_l2_count, o.is_primary
-          FROM mapping.v_scope_item_offering o
-          JOIN offref.productised_offering po ON po.release_id = o.release_id AND po.offering_id = o.offering_id
-         WHERE o.si_id = %(si)s AND o.release_id = %(rel)s
-         ORDER BY o.is_primary DESC, o.overlap_count DESC, o.offering_id
+        SELECT o.gtm_offering_id AS offering_id, o.offering_name, o.is_primary, o.capability_id, o.capability_name,
+               o.confidence, o.method, o.mapping_basis
+          FROM mapping.v_scope_item_offering_link o
+         WHERE o.si_id = %(si)s
+         ORDER BY o.is_primary DESC, o.gtm_offering_id
         """,
-        {"si": si_id, "rel": rel},
+        {"si": si_id},
     ).fetchall()
+    offering_decision = db.execute(
+        """
+        SELECT d.link_status, d.gtm_offering_id, d.offering_name, d.capability_id, d.capability_name,
+               d.gap_cluster_id, d.gap_candidate_offering, d.confidence, d.method, d.rule_id, d.rationale,
+               d.capability_confirmed, d.mapping_status, d.origin, d.reviewed_by, d.auto_unconfirmed,
+               d.enables_offering_ids, d.routed_offering_id, d.routed_rule_id
+          FROM mapping.v_scope_item_offering_decision d WHERE d.si_id = %s
+        """,
+        (si_id,),
+    ).fetchone()
     narrowing = db.execute(
         """
         SELECT f.l4_key, f.mapping_status::text AS mapping_status, f.origin::text AS origin, f.rationale,
@@ -318,6 +336,7 @@ def _effective_mapping(db, si_id: str, rel: int) -> dict:
     return {
         "capabilities": capabilities,
         "offerings": offerings,
+        "offering_decision": ({**offering_decision, "label": decision_label(offering_decision)} if offering_decision else None),
         "narrowing": narrowing,
         "pending_sub_cap_ids": pending_sub_cap_ids,
         "pending_classification": pending_classification,
@@ -487,6 +506,12 @@ def delete_scope_item(si_id: str, body: DeleteBody,
         "release_id": rel,
         "sub_cap_ids": mapping_before["sub_cap_ids"],
         "offering_ids": [o["offering_id"] for o in mapping_before["offerings"]],
+        # the direct offering decision goes with the item (its row references
+        # the item and nothing else references the row); what it said is kept
+        "offering_decision": ({k: (str(v) if v is not None else None) for k, v in mapping_before["offering_decision"].items()
+                               if k in ("link_status", "gtm_offering_id", "capability_id", "gap_cluster_id", "confidence", "method",
+                                        "rule_id", "mapping_status", "origin", "reviewed_by", "rationale")}
+                              if mapping_before["offering_decision"] else None),
         "narrowing_l4_keys": [n["l4_key"] for n in mapping_before["narrowing"]],
         "classification": (mapping_before["classification"] or {}).get("classification"),
         "counts": {k: dependants[k] for k in REMOVED_WITH_ITEM},
@@ -521,6 +546,7 @@ def delete_scope_item(si_id: str, body: DeleteBody,
     )
     for table in ("mapping.scope_item_feature_link", "mapping.scope_item_classification",
                   "mapping.scope_item_offering_exception", "mapping.scope_item_sales_play_link",
+                  "mapping.scope_item_offering_link",   # its secondary rows cascade
                   "insight.scope_item_usage_stats"):
         db.execute(f"DELETE FROM {table} WHERE si_id = %s", (si_id,))  # noqa: S608 — fixed identifiers
     db.execute("DELETE FROM insight.scope_item_cooccurrence WHERE si_id_a = %s OR si_id_b = %s", (si_id, si_id))

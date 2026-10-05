@@ -131,7 +131,7 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
             ? "Delivery and service activities carry hours and belong in an estimate; they deliver no capability and are not obliged to."
             : "Capability filters through L1 and L2; each item's L3 platform is its justification.")
         : rail === "offering"
-          ? "An offering reaches every item whose sub-capabilities the catalogue maps to it."
+          ? "The eight Productised Offerings. An item is in one because a reviewer approved that it delivers one of its capabilities."
           : "Sales Play is reserved and not developed in version 1.";
 
   return (

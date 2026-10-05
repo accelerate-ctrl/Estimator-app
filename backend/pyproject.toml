@@ -14,6 +14,10 @@ dependencies = [
     "openpyxl>=3.1",
     "python-multipart>=0.0.9",
     "pandas>=2.2",
+    # the offering auto-linker (app/offering_link/autolink.py): TF-IDF over the
+    # approved precedent set. Pinned to the release the hold-out gates were
+    # measured with (PLAN.md §31.6 D-B4); a tokeniser change moves the figures.
+    "scikit-learn>=1.5,<1.10",
 ]
 
 [project.optional-dependencies]

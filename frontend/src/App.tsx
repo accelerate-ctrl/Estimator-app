@@ -8,6 +8,7 @@ import CapabilityReview from "./screens/CapabilityReview";
 import DataQuality from "./screens/DataQuality";
 import Home from "./screens/MyEstimates";
 import OfferingReview from "./screens/OfferingReview";
+import OfferingRules from "./screens/console/OfferingRules";
 import PatternChanges from "./screens/PatternChanges";
 import Results from "./screens/Results";
 import ScopeCatalogue from "./screens/ScopeCatalogue";
@@ -214,6 +215,7 @@ export default function App() {
           <Route path="scope-items/import" element={<ImportScopeItems />} />
           <Route path="capability" element={<CapabilityReview />} />
           <Route path="offering" element={<OfferingReview />} />
+          <Route path="offering/rules" element={<OfferingRules />} />
           <Route path="data-quality" element={<DataQuality />} />
           <Route path="patterns" element={<PatternChanges />} />
           <Route path="sync" element={<Sync />} />

@@ -1,0 +1,120 @@
+"""AC-B02 / AC-B08 — the database refuses what the contract forbids (contract AC-23/AC-24).
+
+Negative inserts against mapping.scope_item_offering_link, each answered by a
+named rule: the composite FK, the status CHECK and the validator trigger.
+Every reference row passes the same trigger — the seed is the proof — and
+`test_every_reference_row_passes_the_validator` re-asserts it by re-saving
+each row in place.
+"""
+import psycopg
+import pytest
+
+
+def _insert(conn, si_id, **cols):
+    base = dict(link_status="PRODUCTISED", gtm_offering_id=None, capability_id=None, gap_cluster_id=None, confidence="H",
+                method="SME", mapping_version="test", origin="USER", proposed_by="test")
+    base.update(cols)
+    conn.execute("DELETE FROM mapping.scope_item_offering_link WHERE si_id = %s", (si_id,))
+    conn.execute(
+        """INSERT INTO mapping.scope_item_offering_link
+             (si_id, link_status, gtm_offering_id, capability_id, gap_cluster_id, confidence, method, mapping_version, origin, proposed_by, override_reason)
+           VALUES (%(si)s, %(link_status)s, %(gtm_offering_id)s, %(capability_id)s, %(gap_cluster_id)s, %(confidence)s, %(method)s,
+                   %(mapping_version)s, %(origin)s, %(proposed_by)s, %(override_reason)s)""",
+        {"si": si_id, **base, "override_reason": base.get("override_reason")})
+
+
+def _refused(conn, pattern, si_id, **cols):
+    with conn.transaction():
+        with pytest.raises(psycopg.Error) as exc:
+            with conn.transaction():
+                _insert(conn, si_id, **cols)
+        assert pattern in str(exc.value), str(exc.value)
+
+
+def test_ac23_every_reference_row_passes_the_validator(conn):
+    """Re-saving every row through the trigger: the platform guard and the
+    routing agreement hold for all 261 productised decisions."""
+    conn.execute("UPDATE mapping.scope_item_offering_link SET rationale = rationale")
+    assert conn.execute("SELECT count(*) AS n FROM mapping.scope_item_offering_link").fetchone()["n"] == 387
+
+
+def test_ac24_a_data_cloud_item_as_fscp_is_refused_whatever_the_reason(conn):
+    for sid in ("SI-DC-018", "SI-DC-038", "SI-DC-057", "SI-DC-035"):
+        _refused(conn, "is not allowed for platform Data Cloud", sid,
+                 gtm_offering_id="OFF-FSCP", capability_id="OFF-FSCP.C01", override_reason="trying")
+
+
+def test_ac24_an_offering_that_disagrees_with_its_rule_needs_an_override_reason(conn):
+    # Financial Accounts routes to FSCP (R12); CCM is allowed for the platform but disagrees
+    _refused(conn, "disagrees with routing rule R12", "SI-FSC-069", gtm_offering_id="OFF-CCM", capability_id="OFF-CCM.C02")
+    with conn.transaction():
+        _insert(conn, "SI-FSC-069", gtm_offering_id="OFF-CCM", capability_id="OFF-CCM.C02", override_reason="SME ruling 2026-10-06")
+        row = conn.execute("SELECT gtm_offering_id, rule_id, override_reason FROM mapping.scope_item_offering_link WHERE si_id = 'SI-FSC-069'").fetchone()
+        assert row["gtm_offering_id"] == "OFF-CCM" and row["override_reason"] == "SME ruling 2026-10-06"
+        # the rule that WOULD have decided is still recorded beside the override
+        assert row["rule_id"] == "R12"
+
+
+def test_ac24_a_capability_from_another_offering_is_refused(conn):
+    _refused(conn, "offering_link_capability_of_offering", "SI-DC-018", gtm_offering_id="OFF-DMOD", capability_id="OFF-FSCP.C01")
+
+
+def test_the_three_statuses_carry_exactly_what_they_mean(conn):
+    _refused(conn, "offering_link_status_fields", "SI-DC-018", link_status="PRODUCTISED", gtm_offering_id="OFF-DMOD", capability_id=None)
+    _refused(conn, "offering_link_status_fields", "SI-DC-018", link_status="GAP", gap_cluster_id="GC-SEC", gtm_offering_id="OFF-DMOD", capability_id="OFF-DMOD.D01")
+    _refused(conn, "offering_link_status_fields", "SI-DC-018", link_status="ENABLING", gtm_offering_id="OFF-DMOD", capability_id="OFF-DMOD.D01")
+    _refused(conn, "offering_link_status_fields", "SI-DC-018", link_status="GAP", gap_cluster_id=None)
+    with conn.transaction():
+        _insert(conn, "SI-DC-018", link_status="ENABLING")
+        _insert(conn, "SI-DC-018", link_status="GAP", gap_cluster_id="GC-SEC")
+
+
+def test_an_enabling_or_gap_row_is_not_routed_or_guarded(conn):
+    # a Data Migration item: nothing is productised there (no guard row), but enabling and gap rows are fine
+    with conn.transaction():
+        _insert(conn, "SI-DMG-001", link_status="ENABLING")
+        _insert(conn, "SI-DMG-001", link_status="GAP", gap_cluster_id="GC-DMIG")
+
+
+def test_the_trigger_records_the_deciding_rule_when_the_caller_left_it_blank(conn):
+    with conn.transaction():
+        _insert(conn, "SI-DC-037", gtm_offering_id="OFF-DMOD", capability_id="OFF-DMOD.D01")
+        assert conn.execute("SELECT rule_id FROM mapping.scope_item_offering_link WHERE si_id = 'SI-DC-037'").fetchone()["rule_id"] == "R06"
+
+
+def test_a_secondary_row_takes_the_shape_of_its_type(conn):
+    with conn.transaction():
+        with pytest.raises(psycopg.Error) as exc:
+            with conn.transaction():
+                conn.execute(
+                    """INSERT INTO mapping.scope_item_offering_link_secondary (si_id, gtm_offering_id, capability_id, link_type, confidence, mapping_version, origin, proposed_by)
+                       VALUES ('SI-DC-037', 'OFF-PCE', NULL, 'DELIVERS', 'M', 'test', 'USER', 'test')""")
+        assert "offering_link_secondary_shape" in str(exc.value)
+        with pytest.raises(psycopg.Error) as exc:
+            with conn.transaction():
+                conn.execute(
+                    """INSERT INTO mapping.scope_item_offering_link_secondary (si_id, gtm_offering_id, capability_id, link_type, confidence, mapping_version, origin, proposed_by)
+                       VALUES ('SI-DC-037', 'OFF-PCE', 'OFF-FSCP.C01', 'DELIVERS', 'M', 'test', 'USER', 'test')""")
+        assert "offering_link_secondary_capability_of_offering" in str(exc.value)
+
+
+def test_a_deal_has_at_most_one_lead_offering(conn, client, writer):
+    from conftest import make_estimate
+    est, _ = make_estimate(client)
+    conn.execute("INSERT INTO estimate.estimate_offering (estimate_id, gtm_offering_id, is_lead, added_by) VALUES (%s, 'OFF-DMOD', true, 'test')", (est,))
+    with pytest.raises(psycopg.Error) as exc:
+        with conn.transaction():
+            conn.execute("INSERT INTO estimate.estimate_offering (estimate_id, gtm_offering_id, is_lead, added_by) VALUES (%s, 'OFF-PCE', true, 'test')", (est,))
+    assert "estimate_offering_one_lead" in str(exc.value)
+
+
+def test_the_application_role_cannot_delete_a_rule_or_rewrite_the_guard(conn):
+    for stmt in ("DELETE FROM mapping.offering_routing_rule WHERE rule_id = 'R01'",
+                 "INSERT INTO mapping.offering_platform_guard (platform_name, gtm_offering_id, source_version) VALUES ('Data Cloud', 'OFF-FSCP', 'test')",
+                 "DELETE FROM mapping.offering_gap_cluster WHERE gap_cluster_id = 'GC-CHG'"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with conn.transaction():
+                conn.execute(stmt)
+    # and may retire one — a data change, audited by the endpoint that does it
+    with conn.transaction():
+        conn.execute("UPDATE mapping.offering_routing_rule SET is_active = false WHERE rule_id = 'R01'")

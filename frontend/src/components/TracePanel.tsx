@@ -1,5 +1,5 @@
 import { api } from "../api";
-import { Badge, BlankAware, TIER_LABELS, useLoad } from "./common";
+import { Badge, BlankAware, METHOD_LABELS, TIER_LABELS, decisionLabel, useLoad } from "./common";
 
 /** The trace panel (UI brief §5.3): Source — the 13 fields verbatim under
  * "From the GSIM" with blank markers; Capability — L1→L2 rows with the L3
@@ -86,19 +86,46 @@ export default function TracePanel({ siId, onClose }: { siId: string; onClose: (
       ))}
 
       <h4>Offerings</h4>
-      {offs && offs.offerings.length === 0 && (
+      {/* The direct, reviewed decision (migration 0016, PLAN.md §31.2.8): the
+          label first, then the offering rows it delivers — primary first — and
+          the catalogue's own derivation folded underneath as evidence. */}
+      {offs?.decision && (
+        <div className="offering-decision small" data-testid="offering-decision">
+          <b>{decisionLabel(offs.decision)}</b>
+          {offs.decision.link_status && (
+            <div className="muted">
+              {offs.decision.confidence && <>confidence {offs.decision.confidence} · </>}
+              {METHOD_LABELS[offs.decision.method] ?? offs.decision.method}
+              {offs.decision.rule_id && <> · rule {offs.decision.rule_id}</>}
+              {offs.decision.reviewed_by && offs.decision.reviewed_by !== "autolink" && <> · confirmed by {offs.decision.reviewed_by}</>}
+            </div>
+          )}
+        </div>
+      )}
+      {offs && offs.offerings.length === 0 && !offs.decision?.link_status && (
         <div className="muted">
-          {item.offering_classification ? <Badge status={item.offering_classification} /> : "No offering derived."}
+          {item.offering_classification ? <Badge status={item.offering_classification} /> : "No offering decision yet."}
         </div>
       )}
       {offs?.offerings.map((o: any) => (
         <div className="field" key={o.offering_id} data-testid="offering-row">
           <b>{o.offering_id}</b> {o.offering_name} {o.is_primary && <span className="badge approved">primary</span>}
           <div className="small muted">
-            {o.alignment_status} · overlap {o.overlap_count}/{o.item_l2_count} · {o.mapping_basis}
+            {o.is_primary ? "delivers" : "also delivers"} {o.capability_name}
+            {o.capability_ids?.length > 1 && <> (+{o.capability_ids.length - 1} more)</>}
           </div>
         </div>
       ))}
+      {offs?.catalogue_evidence?.length > 0 && (
+        <details className="small">
+          <summary className="muted">Catalogue evidence · {offs.catalogue_evidence.length} offerings the sub-capability matrix reaches</summary>
+          {offs.catalogue_evidence.map((e: any) => (
+            <div className="small muted" key={e.catalogue_offering_id}>
+              {e.offering_name} <span className="siid">{e.catalogue_offering_id}</span> · overlap {e.overlap_count}/{e.item_l2_count} · {e.alignment_status}
+            </div>
+          ))}
+        </details>
+      )}
     </div>
   );
 }

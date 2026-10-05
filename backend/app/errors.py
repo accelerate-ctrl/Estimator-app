@@ -58,6 +58,32 @@ CONSTRAINT_RULES = {
         "UNKNOWN_ROLE", 422,
         "This role is not one of the governed GSIM roles.",
     ),
+    # the direct offering link (migration 0016)
+    "offering_link_capability_of_offering": (
+        "CAPABILITY_NOT_OF_OFFERING", 422,
+        "The capability does not belong to the offering. A productised Scope Item builds one capability of its own offering.",
+    ),
+    "offering_link_secondary_capability_of_offering": (
+        "CAPABILITY_NOT_OF_OFFERING", 422,
+        "The capability does not belong to the offering.",
+    ),
+    "line_resolution_capability_of_offering": (
+        "CAPABILITY_NOT_OF_OFFERING", 422,
+        "The capability does not belong to the offering.",
+    ),
+    "offering_link_status_fields": (
+        "OFFERING_LINK_SHAPE", 422,
+        "A productised decision names an offering and a capability and no gap; a gap decision names a gap cluster and no offering; "
+        "an enabling decision names neither.",
+    ),
+    "line_resolution_override_needs_reason": (
+        "OVERRIDE_NEEDS_REASON", 422,
+        "An offering override requires a reason.",
+    ),
+    "estimate_offering_one_lead": (
+        "ONE_LEAD_OFFERING", 409,
+        "A deal has at most one lead offering.",
+    ),
 }
 
 # (pattern in the raised message, error code, HTTP status); the raised message
@@ -70,6 +96,9 @@ MESSAGE_RULES = [
     (r"only APPROVED candidates publish", "CANDIDATE_NOT_APPROVED", 409),
     (r"Natural key already exists", "DUPLICATE_COMPOSITE_KEY", 409),
     (r"Unknown GSIM platform|No key counter initialised", "PLATFORM_KEY_COUNTER_MISSING", 500),
+    # the direct offering link's validator trigger (migration 0016, PLAN.md §31.2.2 S31)
+    (r"is not allowed for platform", "OFFERING_NOT_ALLOWED_FOR_PLATFORM", 422),
+    (r"disagrees with routing rule", "OFFERING_DISAGREES_WITH_RULE", 422),
 ]
 
 

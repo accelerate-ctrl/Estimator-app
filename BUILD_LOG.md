@@ -3454,6 +3454,106 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## The direct GSIM → Productised Offering link (2026-10-05, v1.25.0)
+
+Release B of PLAN.md §31, built to the approved plan and §31.2.8. Every Scope
+Item now carries one reviewed **offering decision** of its own — *productised*
+under one of the eight go-to-market offerings with one capability, *not
+productised* with a named gap cluster, or *enabling* (platform set-up for the
+offerings it serves) — instead of inheriting its offerings from the catalogue
+derivation through the Group. The derivation (`mapping.v_scope_item_offering`,
+thirteen catalogue offerings) is kept, unchanged, as evidence; the Offering
+rail, the cards, the trace, estimate attribution, the Results screen, the
+workbook, the connector and the console counts read the decision.
+
+**Schema (two migrations, DDL approved in §31.2, `schema.sql` and `0001`
+untouched).** `0015_offering_link_vocabulary.sql` adds the labels. `0016_direct_offering_link.sql`
+adds `offref.gtm_offering` (8) and `offref.gtm_offering_capability` (70),
+`mapping.offering_gap_cluster` (9), `mapping.offering_routing_rule` (19;
+the contract's `\b` word boundary becomes PostgreSQL's `\y`),
+`mapping.offering_platform_guard` (17), `mapping.scope_item_offering_link`
+(one row per item; CHECKs tie the capability to its offering and the shape of
+each status; a trigger refuses an offering the Platform guard disallows and a
+disagreement with the routing rule that carries no override reason, and
+records the rule that fired), `mapping.scope_item_offering_link_secondary`
+(surrogate key; one unique expression index at the (item, offering, relation,
+capability) grain because the source carries two capabilities for one pair),
+`mapping.route_offering()`, the APPROVED-only views
+`v_scope_item_offering_link` (offering grain) and
+`v_scope_item_offering_decision`, `mapping.filter_by_offering_link`, two data
+quality views (`dq.v_items_without_offering_link`,
+`dq.v_offering_link_contradicts_catalogue` — the derivation disagreeing with the
+decision is a worklist, not an error), `estimate.estimate_offering` (the
+offerings on a deal, one lead) and `estimate.estimate_line_offering_resolution`
+(one row per line; an override needs a reason). `v_console_overview` is
+replaced to count decisions. `estimator_app` cannot insert or delete rules and
+cannot write gap clusters or guards (probes G16, G17).
+
+**The reference set.** `handoff/sources/offering_map/MAP-2026-10-05-v2/`
+(14 files, checksummed; `seed/verify_sources.py` now checks 21 files) is
+loaded by `seed/load_offering_map.py` after `load_backend.py`, idempotently:
+reference rows `ON CONFLICT DO NOTHING`, a decision only for an item that has
+none, rationale from the workbook's Reason column. All 387 decisions load
+**PROPOSED** with origin REFERENCE — 261 productised, 87 enabling, 39 gaps —
+and 238 secondary links. The trigger accepted every reference row, so the
+reference and the rules agree. Approval is bulk by confidence (D-B2: High,
+Medium, then the eleven Low rows one at a time), audited per row; an
+Administrator does it from the Offering review screen or the connector.
+
+**Routing, autolink and the resolver** (`backend/app/offering_link/`).
+`routing.route` asks the database; `route_in_python` is the same rules in
+Python for the hold-out, and the two agree on all 387 items and the contract's
+30 new-item cases (0 mismatches). `AutoLinker` (scikit-learn TF-IDF over the
+approved decisions, D-B4) scores a new item and `autolink.apply` writes to
+policy D-B1(a): AUTO_LINK (≥ 0.75) → APPROVED, `reviewed_by = 'autolink'`,
+listed as *auto-linked, unconfirmed*; AUTO_OFFERING_CONFIRM_CAPABILITY
+(≥ 0.60) → APPROVED with the capability to confirm; REVIEW → a PROPOSED
+suggestion; a productised score with no routed offering writes nothing. Both
+thresholds are environment settings (`ESTIMATOR_AUTOLINK_AUTO_THRESHOLD`,
+`ESTIMATOR_AUTOLINK_OFFERING_THRESHOLD`). Publishing a candidate calls it and
+audits `AUTOLINK_SCOPE_ITEM`. The resolver places each line on a deal in order
+OVERRIDE > HEADER_MATCH > OFF_HEADER_CAPABILITY > NOT_PRODUCTISED > ENABLING >
+NEW_ROW; a frozen revision is never re-resolved, a new revision copies its
+rows, and *Hours by productised offering* on Results and in the workbook sums
+to the scope total because the enabling, not-productised and not-resolved rows
+are in the table. Offerings on the header are optional (D-B5). The label
+vocabulary is one table on both sides (`labels.py`, `common.tsx`), held equal
+by a test.
+
+**Hold-out gate (D-B6), `qa/offering_map/holdout.py`, 59.8 s, all pass.**
+Known group (leave-one-out over the 387 reference decisions, each item scored against the other 386): 0 auto-links to a wrong offering,
+auto-saved status+offering precision 0.988, full AUTO_LINK precision 0.963,
+42.9 % auto-saved. New group (each item scored with its own Platform and Group withheld from training): 0 wrong,
+1.0, 1.0, 20.2 % auto-saved.
+
+**One decision surfaced, recorded here because a test changed.** The contract
+places the five Agentforce delivery items (SI-AGF-009, -010, -011, -014, -016)
+as *productised* under Agentic Workforce. The capability rail still names them
+without a capability; the half of the "a service activity reaches no offering"
+rule that spoke of offerings is superseded by the decision, and
+`test_scope_items` / `test_stage_f` say so.
+
+**What was replaced.** The seven-offering exception and classification
+screens, their connector tools (`decide_offering_exception`,
+`decide_offering_classification`) and `dq.v_items_without_offering` leave the
+application; the Offering review screen (`admin/offering-review`), the rules
+page (`admin/offering/rules`) and six connector tools take their place.
+`docs/MCP_CONNECTOR.md` and `docs/ADMIN_CONSOLE.md` are updated.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database (0015, 0016, both loaders; `validation.sql` and `check_validation.py` unchanged) | PASSED, 17 grant probes |
+| Backend suite | 803 passed |
+| Acceptance suite (AC-003, AC-008, AC-014, AC-022 rewritten for the decision; fixture approves the reference set and asserts 387 approved / 261 productised) | 43 passed |
+| Hold-out gate | all five gates pass, figures above |
+| SQL / Python routing parity | 387 items + 30 cases, 0 mismatches |
+| `db/measure_budgets.py` (three new interactions) | 25 of 25 inside budget |
+| `make openapi-check` | 112 paths, matches the application |
+| `terraform fmt -check` | **not run here** — terraform is not installed in this session; the gate job's command line gained one step (`load_offering_map.py`) and `verify_sources.py` now runs unconditionally. Run it in the Development release |
+| Source workbooks, GSIM checksum, `load_backend.py` logic, `schema.sql` | untouched |
+
+---
+
 ## v1.24.0 deployed to Development (2026-10-05)
 
 Released by the product owner from Cloud Shell after PR #21 merged (`4384dcc`).

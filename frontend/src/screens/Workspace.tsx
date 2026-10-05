@@ -4,7 +4,7 @@ import { ApiError, api } from "../api";
 import { canUseLibrary, type Me } from "../App";
 import AddToLibrary from "../components/AddToLibrary";
 import CatalogueBrowser from "../components/CatalogueBrowser";
-import { Badge, ErrorNotice, Notice, TIERS, TIER_LABELS, factorLabel, factorMode, isFixedWithQuantity, startDownload, useLoad } from "../components/common";
+import { resolutionLabel, Badge, ErrorNotice, Notice, TIERS, TIER_LABELS, factorLabel, factorMode, isFixedWithQuantity, startDownload, useLoad } from "../components/common";
 
 /** The estimate workspace in the prototype's build shape: the build bar, the
  * catalogue with its facet rail, the Estimate lines panel with its two ways of
@@ -629,6 +629,13 @@ export default function Workspace({ me }: { me: Me }) {
           </div>
 
           <div className="cart">
+            {/* the offerings this deal is sold as (migration 0016, PLAN.md
+                §31.2.5): optional, one of them the lead; every editable line
+                re-resolves against them, and the Results total by them */}
+            {(!isNew || madeId) && (
+              <DealOfferings estimateId={(isNew ? madeId : estimateId) as string} editable={editable}
+                             current={revision.deal_offerings ?? []} act={act} onChanged={reloadAll} />
+            )}
             <div className="cart-head">
               <div className="title">Estimate lines</div>
               <span className="spacer" />
@@ -950,6 +957,9 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
             {line.snap_platform} / {line.snap_group} · {line.snap_role} · {TIER_LABELS[line.selected_complexity]} ×{" "}
             {line.quantity}
             {adjusted && <span className="adjmark"> · adjusted</span>}
+            {!line.draft && (
+              <span className="offmark" data-testid={`offering-${line.line_no}`}> · {line.offering_label ?? resolutionLabel(line.offering_resolution, line.line_kind)}</span>
+            )}
             {fixedWithQty && (
               <span className="flagmark" data-testid={`fixed-qty-flag-${line.line_no}`}
                     title="A fixed estimate counted more than once resolves as quantity × hours, and is flagged for review">
@@ -1135,6 +1145,10 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
             <p className="small muted" data-testid={`draft-note-${line.line_no}`}>
               Not saved yet. Its thirteen fields are snapshotted and its attribution frozen when you press Save.
             </p>
+          )}
+
+          {!line.draft && (
+            <OfferingOnThisDeal line={line} editable={editable} onSaveLine={onSaveLine} />
           )}
 
           {!line.draft && (
@@ -1478,5 +1492,105 @@ function ImportControl({ revisionId, materialise, onDone, onError, disabled, aut
         {busy ? "Importing…" : "Import SDW…"}
       </button>
     </>
+  );
+}
+
+
+/** The offerings this deal is sold as, one of them the lead (PLAN.md §31.2.5).
+ * Optional in version 1: with none set, every productised line resolves to
+ * its own primary offering and the results say "not among this deal's
+ * offerings" for nothing. Saving re-resolves every line of every editable
+ * revision; a frozen revision keeps what it was frozen with. */
+function DealOfferings({ estimateId, editable, current, act, onChanged }:
+                       { estimateId: string; editable: boolean; current: any[]; act: any; onChanged: () => void }) {
+  const [all] = useLoad<any>(() => api.get("/api/offerings"), []);
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<string[]>(current.map((d: any) => d.offering_id));
+  const [lead, setLead] = useState<string | null>(current.find((d: any) => d.is_lead)?.offering_id ?? null);
+  useEffect(() => {
+    setPicked(current.map((d: any) => d.offering_id));
+    setLead(current.find((d: any) => d.is_lead)?.offering_id ?? null);
+  }, [current.map((d: any) => `${d.offering_id}:${d.is_lead}`).join(",")]);
+  const toggle = (id: string) => {
+    const next = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
+    setPicked(next);
+    if (lead && !next.includes(lead)) setLead(null);
+    if (!lead && next.length === 1) setLead(next[0]);
+  };
+  const save = () => act(async () => {
+    await api.put(`/api/estimates/${estimateId}/offerings`, { offering_ids: picked, lead_offering_id: lead });
+    setOpen(false);
+    onChanged();
+  }, picked.length ? "Deal offerings saved — every editable line was re-resolved against them." : "Deal offerings cleared — lines resolve to their own primary offering.");
+  return (
+    <div className="deal-offerings" data-testid="deal-offerings">
+      <div className="small">
+        <span className="eyebrow quiet">OFFERINGS ON THIS DEAL</span>{" "}
+        {current.length === 0
+          ? <span className="muted">none set — lines resolve to their own primary offering</span>
+          : current.map((d: any) => <span key={d.offering_id} className={`pill ${d.is_lead ? "role fixed" : "quiet"}`}>{d.offering_name}{d.is_lead ? " · lead" : ""}</span>)}
+        {editable && <button className="linklike" data-testid="deal-offerings-edit" onClick={() => setOpen(!open)}>{open ? "close" : "change"}</button>}
+      </div>
+      {open && (
+        <div className="deal-offerings-editor">
+          {(all?.offerings ?? []).map((o: any) => (
+            <label key={o.offering_id} className="check small" data-testid={`deal-offering-${o.offering_id}`}>
+              <input type="checkbox" checked={picked.includes(o.offering_id)} onChange={() => toggle(o.offering_id)} /> {o.offering_name}
+              {picked.includes(o.offering_id) && (
+                <button className={`linklike ${lead === o.offering_id ? "" : "muted"}`} onClick={(e) => { e.preventDefault(); setLead(o.offering_id); }}
+                        data-testid={`deal-lead-${o.offering_id}`}>{lead === o.offering_id ? "lead" : "make lead"}</button>
+              )}
+            </label>
+          ))}
+          <div className="inline-fields">
+            <button className="primary compact" data-testid="deal-offerings-save" onClick={save}>Save</button>
+            <span className="small muted">Every line of this revision is re-resolved; a line you overrode keeps its override.</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One line's offering decision on this deal (PLAN.md §31.2.8 e, f): the
+ * resolver's answer in words, and the override — a capability of one of the
+ * eight offerings, with the reason, the same rule as an hours override. */
+function OfferingOnThisDeal({ line, editable, onSaveLine }: { line: any; editable: boolean; onSaveLine: (patch: any) => void }) {
+  const [open, setOpen] = useState(false);
+  const [offerings] = useLoad<any>(() => (open ? api.get("/api/offering-review/offerings").catch(() => api.get("/api/offerings")) : Promise.resolve(null)), [open]);
+  const [offering, setOffering] = useState("");
+  const [capability, setCapability] = useState("");
+  const [reason, setReason] = useState("");
+  const [caps] = useLoad<any>(() => (offering ? api.get(`/api/offerings/${encodeURIComponent(offering)}/capabilities`) : Promise.resolve(null)), [offering]);
+  const res = line.offering_resolution;
+  return (
+    <div className="line-offering small" data-testid={`line-offering-${line.line_no}`}>
+      <span className="eyebrow quiet">OFFERING ON THIS DEAL</span>{" "}
+      <span>{line.offering_label ?? resolutionLabel(res, line.line_kind)}</span>
+      {editable && line.line_kind !== "CUSTOM" && (
+        <>
+          {" "}
+          <button className="linklike" onClick={() => setOpen(!open)} data-testid={`offering-override-${line.line_no}`}>{open ? "close" : res?.method === "OVERRIDE" ? "change override" : "override"}</button>
+          {res?.method === "OVERRIDE" && (
+            <button className="linklike" onClick={() => onSaveLine({ clear_offering_override: true })} data-testid={`offering-override-clear-${line.line_no}`}>clear override</button>
+          )}
+        </>
+      )}
+      {open && (
+        <div className="inline-fields">
+          <select value={offering} onChange={(e) => { setOffering(e.target.value); setCapability(""); }} data-testid={`offering-override-offering-${line.line_no}`}>
+            <option value="">Offering…</option>
+            {(offerings?.offerings ?? []).map((o: any) => <option key={o.offering_id} value={o.offering_id}>{o.offering_name}</option>)}
+          </select>
+          <select value={capability} onChange={(e) => setCapability(e.target.value)} disabled={!offering} data-testid={`offering-override-capability-${line.line_no}`}>
+            <option value="">Capability…</option>
+            {(caps?.capabilities ?? []).map((c: any) => <option key={c.capability_id} value={c.capability_id}>{c.capability_name}</option>)}
+          </select>
+          <input className="grow" placeholder="Why this offering on this deal?" value={reason} onChange={(e) => setReason(e.target.value)} data-testid={`offering-override-reason-${line.line_no}`} />
+          <button className="primary compact" disabled={!capability || !reason.trim()} data-testid={`offering-override-save-${line.line_no}`}
+                  onClick={() => { onSaveLine({ override_capability_id: capability, override_reason: reason.trim() }); setOpen(false); }}>Apply</button>
+        </div>
+      )}
+    </div>
   );
 }

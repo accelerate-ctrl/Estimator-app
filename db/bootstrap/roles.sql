@@ -62,6 +62,18 @@ DO $del$ BEGIN
   END IF;
 END $del$;
 
+-- The direct offering link's reference tables (migration 0016, PLAN.md §31.2):
+-- the rules may be retired or re-prioritised by an Administrator, never added
+-- or deleted from a screen (a new rule is a source-set change with its own
+-- acceptance test); the gap clusters and the platform guard are the contract's
+-- and change only with it. Guarded: bootstrap may run before 0016.
+DO $link$ BEGIN
+  IF to_regclass('mapping.offering_routing_rule') IS NOT NULL THEN
+    REVOKE INSERT, DELETE ON mapping.offering_routing_rule FROM estimator_app;
+    REVOKE INSERT, UPDATE, DELETE ON mapping.offering_gap_cluster, mapping.offering_platform_guard FROM estimator_app;
+  END IF;
+END $link$;
+
 -- synchronisation job role: the only writer of the reference projections
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA capref, offref TO estimator_sync;
 GRANT SELECT ON ALL TABLES IN SCHEMA gsim, mapping, estimate, dq TO estimator_sync;
