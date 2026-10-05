@@ -98,7 +98,7 @@ export const ADMIN_AREAS: Area[] = [
     blurb: "The checks: database, migrations, storage, sources, release, version, connector.",
     roles: ["ADMIN"] },
   { to: "/admin/database/console", section: "System", icon: "▥", label: "Database console",
-    blurb: "Cloud SQL Studio, the instance, and how to connect with the Auth Proxy.",
+    blurb: "Ask the database a read-only question.",
     roles: ["ADMIN"] },
   { to: "/admin/connector", section: "System", icon: "✦", label: "Connector",
     blurb: "What the Claude connector exposes, how to add it, and how much it is used.",
@@ -224,7 +224,7 @@ export default function App() {
           <Route path="audit" element={<Audit />} />
           <Route path="jobs" element={<Jobs />} />
           <Route path="health" element={<Health />} />
-          <Route path="database/console" element={<DatabaseConsole me={me} />} />
+          <Route path="database/console" element={<DatabaseConsole />} />
           <Route path="connector" element={<Connector />} />
         </Route>
         {/* the addresses the console's screens had before they moved under it */}

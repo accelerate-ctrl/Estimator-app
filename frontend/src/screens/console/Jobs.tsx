@@ -6,8 +6,10 @@ import { useLoad } from "../../components/common";
 import { ConfirmDialog, DataTable, Drawer, Feedback, JsonBlock, PAGE, PageHeader, StatusPill, ago, useAction, useUrlFilters, when } from "../../console/components";
 
 /** The job register (govern.job_run): every scheduled and triggered run, its
- * outcome and its summary; the nightly statistics and the dataset snapshot can
- * be run now. The catalogue synchronisation keeps its own screen. */
+ * outcome and its summary; the nightly statistics can be run now. The
+ * catalogue synchronisation keeps its own screen. The dataset snapshot is not
+ * run from the app (product owner, 2026-10-05, PLAN.md §29): its card appears
+ * only where it is scheduled, which is Production. */
 export default function Jobs() {
   const f = useUrlFilters({ job_name: "", status: "" });
   const [data, reload, loadError] = useLoad<any>(() => api.get(`/api/admin/jobs?${f.query({ limit: PAGE, offset: f.offset })}`), [f.raw.toString()]);
@@ -26,14 +28,14 @@ export default function Jobs() {
     () => `Run ${runId} answered. It stays in this register; it no longer asks for attention.`);
 
   const runNow = (name: string) => run(
-    () => api.post(`/api/admin/jobs/${name}/run`, { allow_nonprod: true }),
+    () => api.post(`/api/admin/jobs/${name}/run`, {}),
     (r: any) => r.mode === "job" ? `${name} started as ${r.execution}; its run appears here when it finishes.` : `${name} ran now (run ${r.run_id}).`);
 
   return (
     <div>
       <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Jobs" }]} />
       <PageHeader eyebrow="SYSTEM" title="Jobs"
-                  lede={<>Every run of the three scheduled jobs and every spreadsheet import, with what it did. A job that dies leaves a run marked running with no finish; the health strip flags it. The catalogue synchronisation is run from <Link to="/admin/sync">Reference Synchronisation</Link>.</>} />
+                  lede="Every job run and what it did." />
       <Feedback error={error ?? loadError} notice={notice} onDismissError={() => setError(null)} onDismissNotice={() => setNotice(null)} />
 
       <div className="jobcards">
@@ -47,7 +49,7 @@ export default function Jobs() {
                 answered by {j.acknowledged.by} {ago(j.acknowledged.at)} — “{j.acknowledged.note}”
               </div>
             )}
-            {["insight-nightly", "dataset-snapshot"].includes(j.job_name) && (
+            {j.job_name === "insight-nightly" && (
               <button className="secondary compact" disabled={busy} onClick={() => setConfirm(j.job_name)} data-testid={`job-run-${j.job_name}`}>Run now</button>
             )}
             {j.job_name === "catalogue-sync" && <Link className="small" to="/admin/sync">run from Reference Synchronisation</Link>}
@@ -59,7 +61,8 @@ export default function Jobs() {
       <div className="filterbar">
         <select value={f.get("job_name")} onChange={(e) => f.set("job_name", e.target.value)}>
           <option value="">Every job</option>
-          {["catalogue-sync", "insight-nightly", "dataset-snapshot", "scope-item-import"].map((n) => <option key={n}>{n}</option>)}
+          {/* the jobs this environment has, as the cards above list them */}
+          {(data?.health ?? []).map((j: any) => <option key={j.job_name}>{j.job_name}</option>)}
         </select>
         <select value={f.get("status")} onChange={(e) => f.set("status", e.target.value)}>
           <option value="">Any status</option><option>RUNNING</option><option>SUCCEEDED</option><option>FAILED</option>
@@ -107,9 +110,7 @@ export default function Jobs() {
                      }}
                      onCancel={() => setAnswering(null)} />
       <ConfirmDialog open={!!confirm} title={`Run ${confirm} now?`} confirmLabel="Run it"
-                     body={confirm === "dataset-snapshot"
-                       ? "The dataset snapshot writes a pseudonymised extract of every saved line to the datasets store and registers it. Outside Production this is a test extract."
-                       : "The nightly statistics recompute per-item usage, co-occurrence and the pattern-change queue from the saved estimates. It changes no estimate and no master row."}
+                     body="The nightly statistics recompute per-item usage, co-occurrence and the pattern-change queue from the saved estimates. It changes no estimate and no master row."
                      onConfirm={() => { const n = confirm!; setConfirm(null); runNow(n); }} onCancel={() => setConfirm(null)} testid="job-confirm" />
     </div>
   );

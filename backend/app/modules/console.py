@@ -7,12 +7,14 @@ opens the console to see, and nothing an estimator's screen needs.
   jobs         the register (govern.job_run) and run-now
   estimates    everyone's estimates, READ-ONLY — the workspace owner's alone
   files        exports and worksheet uploads, with a fresh link — the owner's too
-  database     who has a database login, access requests, and the console links
+  database     who has a database login, access requests, the query runner and two links
   connector    what the Claude connector exposes and how often it is used
 
 Every endpoint is ADMIN (identity.GOVERNED), except the ones that show
-everyone's estimates — estimates, files and the query runner — which are the
-workspace owner's (PLAN.md §28); every write is audited with its channel. Nothing here creates a Cloud SQL user or a Terraform change: the
+everyone's estimates — estimates and files — which are the workspace owner's
+(PLAN.md §28). The query runner is every Administrator's, and withholds
+estimate data from one who is not the owner (§29). Every write is audited with
+its channel. Nothing here creates a Cloud SQL user or a Terraform change: the
 console records, shows and links; the infrastructure applies.
 """
 import hashlib
@@ -131,6 +133,12 @@ def _job_health(db) -> list[dict]:
     out = []
     now = datetime.now(timezone.utc)
     for name in register.JOBS:
+        # THE DATASET SNAPSHOT IS NOT THE CONSOLE'S TO RUN (product owner,
+        # 2026-10-05, PLAN.md §29), so it is only shown where it runs on its
+        # own: Production's monthly schedule. Where Terraform gives it no
+        # schedule (Development), it is a card for a job that can never run.
+        if name == "dataset-snapshot" and not scheduled(name):
+            continue
         r = latest.get(name)
         if r is None:
             out.append({"job_name": name, "schedule": describe_schedule(name), "status": "NEVER_RUN", "last_run": None})
@@ -412,79 +420,48 @@ def acknowledge_job_run(run_id: int, body: AcknowledgeBody,
     return updated
 
 
-class RunBody(BaseModel):
-    allow_nonprod: bool = False
-
-
 @router.post("/admin/jobs/{job_name}/run", status_code=202)
-def run_job(job_name: str, body: RunBody | None = None, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
-    """Run the nightly statistics or the dataset snapshot now — the way the
-    Reference Synchronisation screen runs the sync: a Cloud Run job in the
-    cloud, in process locally and in CI. The catalogue sync keeps its own
-    trigger (/api/sync/capability); a spreadsheet import is not a job to run."""
-    body = body or RunBody()
-    if job_name not in ("insight-nightly", "dataset-snapshot"):
+def run_job(job_name: str, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Run the nightly statistics now — a Cloud Run job in the cloud, in
+    process locally and in CI. The catalogue sync keeps its own trigger
+    (/api/sync/capability); a spreadsheet import is not a job to run.
+
+    The dataset snapshot is no longer run from here (product owner,
+    2026-10-05, PLAN.md §29). Only Production forms the dataset (TRD-INT-014),
+    so everywhere else the button could only ever refuse; Production's monthly
+    schedule takes it, and nothing in the application needs it on demand."""
+    if job_name != "insight-nightly":
         raise HTTPException(status_code=404, detail={
             "code": "NOT_RUNNABLE_HERE",
-            "rule": "Run the catalogue synchronisation from Reference Synchronisation; imports run when committed."})
-    cloud = config.insight_job() if job_name == "insight-nightly" else config.snapshot_job()
-
-    # A REFUSAL IS NOT A FAILURE, AND IT HAPPENS BEFORE A RUN EXISTS. This
-    # guard used to sit inside register.recorded() below, which catches every
-    # exception — HTTPException included — closes the run FAILED and re-raises.
-    # So an Administrator who clicked Run outside Production got the correct
-    # refusal AND a "dataset-snapshot failed" that never left the Overview: the
-    # job is Production-only, so no later run can ever succeed there to
-    # supersede it. Refused here, no run is opened, so there is nothing to fail.
-    #
-    # allow_nonprod only means anything on the in-process path, which this
-    # process controls. execute_cloud_job sends NO overrides on purpose, so the
-    # button and the schedule cannot drift apart (sync.py), and the job template
-    # carries no --allow-nonprod — so outside Production a dispatched job can
-    # only refuse. Dispatching it anyway is how the console produced exactly the
-    # permanent failure this release is about, because the screen always sends
-    # allow_nonprod. Outside Production the cloud path is refused outright.
-    if job_name == "dataset-snapshot" and config.env() != "production" and (cloud or not body.allow_nonprod):
-        raise HTTPException(status_code=409, detail={
-            "code": "PRODUCTION_ONLY",
-            "rule": ("Only Production forms the dataset (TRD-INT-014). The Cloud Run job runs its own template, "
-                     "which does not allow it here; run it in process for testing.") if cloud else
-                    "Only Production forms the dataset (TRD-INT-014); pass allow_nonprod to run it here for testing."})
-
+            "rule": "Only the nightly statistics run from here. The catalogue synchronisation runs from "
+                    "Reference Synchronisation, imports run when committed, and the dataset snapshot runs on "
+                    "Production's own schedule."})
+    cloud = config.insight_job()
     if cloud:
         execution = execute_cloud_job(cloud)
         record_audit(db, user.user_id, "RUN_JOB", "govern.job_run", execution, {"job": job_name, "mode": "job"})
         return {"mode": "job", "job_name": job_name, "execution": execution}
-    from ..jobs import dataset_snapshot, insight_stats
+    from ..jobs import insight_stats
 
     with _sync_connection() as conn:
         conn.commit()
-        # SETTLED BEFORE A RUN EXISTS, like PRODUCTION_ONLY above. Taking the
-        # lock inside `recorded` meant a refusal was written to the register as
-        # a FAILURE and answered 500 — and the loser always has the later
-        # started_at, so that row won the console's DISTINCT ON and reported the
-        # job as failed while the run that held the lock succeeded
-        # (PLAN.md §25.6).
-        holds_lock = False
-        if job_name == "insight-nightly":
-            if not insight_stats.try_lock(conn):
-                raise HTTPException(status_code=409, detail={
-                    "code": "ANOTHER_RUN_IN_PROGRESS",
-                    "rule": "insight-nightly is already running. Wait for it to finish rather than "
-                            "starting a second one; two at once duplicate the Steward's queue."})
-            holds_lock = True
+        # SETTLED BEFORE A RUN EXISTS. Taking the lock inside `recorded` meant a
+        # refusal was written to the register as a FAILURE and answered 500 —
+        # and the loser always has the later started_at, so that row won the
+        # console's DISTINCT ON and reported the job as failed while the run
+        # that held the lock succeeded (PLAN.md §25.6).
+        if not insight_stats.try_lock(conn):
+            raise HTTPException(status_code=409, detail={
+                "code": "ANOTHER_RUN_IN_PROGRESS",
+                "rule": "insight-nightly is already running. Wait for it to finish rather than "
+                        "starting a second one; two at once duplicate the Steward's queue."})
         try:
             with register.recorded(conn, job_name, user.user_id, channel.current()) as run:
-                if job_name == "insight-nightly":
-                    run["summary"] = insight_stats.run_insight_stats(conn, holds_lock=True)
-                else:
-                    # the refusal was settled above, before this run was opened
-                    run["summary"] = dataset_snapshot.run_dataset_snapshot(conn, user.user_id, allow_nonprod=True)
+                run["summary"] = insight_stats.run_insight_stats(conn, holds_lock=True)
                 run_id = run["run_id"]
                 summary = run["summary"]
         finally:
-            if holds_lock:
-                insight_stats.release_lock(conn)
+            insight_stats.release_lock(conn)
     record_audit(db, user.user_id, "RUN_JOB", "govern.job_run", run_id, {"job": job_name, "mode": "in-process"})
     return {"mode": "in-process", "job_name": job_name, "run_id": run_id, "summary": summary}
 
@@ -797,6 +774,20 @@ _LEADS = re.compile(r"(?i)(select|with)\b")
 # write one, and the "ran_as" field returned to the operator was a static config
 # string that no longer described what had run (PLAN.md §25).
 _ROLE_ESCAPES = re.compile(r"(?i)\b(set_config|set\s+role|reset\s+role|reset\s+all|set\s+session\s+authorization)\b")
+# FUNCTIONS THAT RUN A STRING AS SQL. Every guard above reads the statement as
+# typed — and these take a statement as a string, built at run time, which no
+# reading of the text can see. `query_to_xml('select set_con' || 'fig(...)')`
+# changed the role back to the deploy identity past _ROLE_ESCAPES (reproduced on
+# PostgreSQL 16, 2026-10-05). Nothing in this schema runs dynamic SQL, so these
+# are the complete list of ways in; table_to_xml and its kin take a table, not
+# a statement, and are counted like any other read (_estimate_reads).
+_EVALUATORS = re.compile(
+    r"(?i)\b(query_to_xml|query_to_xmlschema|query_to_xml_and_xmlschema|cursor_to_xml|cursor_to_xmlschema"
+    r"|ts_stat|ts_rewrite)\b")
+# The planner's statistics. pg_stats shows a column's most common values for
+# any table the role may read — estimate names and client names among them —
+# without reading the table, so the scan count below never sees it.
+_STATISTICS = re.compile(r"(?i)\b(pg_stats|pg_stats_ext|pg_stats_ext_exprs|pg_statistic|pg_statistic_ext|pg_statistic_ext_data)\b")
 _DOLLAR_TAG = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)?\$")
 
 # a console query holds a connection of its own, so the number that may run at
@@ -889,8 +880,11 @@ def _mask(sql: str, keep_identifiers: bool = False) -> str:
     return "".join(out)
 
 
-def _check_statement(raw: str) -> str:
-    """The statement this console will run, or a refusal saying why not."""
+def _check_statement(raw: str, sees_estimates: bool = True) -> str:
+    """The statement this console will run, or a refusal saying why not.
+
+    `sees_estimates` is False for an Administrator who is not the workspace
+    owner: everyone's estimates are the owner's to read (PLAN.md §28-29)."""
     sql = raw.strip()
     mask = _mask(sql)
 
@@ -935,10 +929,20 @@ def _check_statement(raw: str) -> str:
     # blanks it — which defeated this guard entirely. Reproduced: the role
     # really did become postgres inside the statement while `ran_as` went on
     # saying estimator_app (PLAN.md §25.5).
-    escape = _ROLE_ESCAPES.search(_mask(sql, keep_identifiers=True)[:end])
+    named = _mask(sql, keep_identifiers=True)[:end]
+    escape = _ROLE_ESCAPES.search(named)
     if escape:
         raise _reject(f"{escape.group(0)} would change the role this statement runs as, and this "
                       "screen runs everything as the application's own role. Remove it.")
+    evaluator = _EVALUATORS.search(named)
+    if evaluator:
+        raise _reject(f"{evaluator.group(0)} runs a string as SQL, which this screen cannot check. "
+                      "Write the query itself instead.")
+    if not sees_estimates:
+        stats = _STATISTICS.search(named)
+        if stats:
+            raise _reject(f"{stats.group(0)} shows the values stored in every table, estimates included. "
+                          "It is not available here.")
     return sql[:end].strip()
 
 
@@ -962,6 +966,49 @@ def _weigh(v) -> int:
     if isinstance(v, (dict, list)):
         return len(str(v))
     return 8
+
+
+# THE ESTIMATE DATA. An estimate is visible only to the person who built it,
+# and everyone's are the workspace owner's (PLAN.md §28). An Administrator who
+# is not the owner may query everything else; these are the tables that hold
+# what a person built. The estimate schema is listed by exclusion, so a table
+# added to it later is protected without anyone remembering to add it here —
+# only its three reference tables (the rule and the empty version-2 rate card)
+# say nothing about anyone's estimate.
+ESTIMATE_REFERENCE_TABLES = ("calculation_rule_version", "rate_card_version", "rate_card_rate")
+ESTIMATE_INSIGHT_TABLES = ("estimate_event", "estimate_outcome", "suggestion", "suggestion_feedback")
+
+
+def _estimate_reads(q) -> list[str]:
+    """The estimate tables this transaction read, as the database counted them.
+
+    Not a reading of the statement — PostgreSQL's own per-transaction scan
+    counters (pg_stat_xact_user_tables), asked inside the same transaction after
+    the statement ran. A view, a join, a subquery, a function, a statement that
+    failed halfway, table_to_xml: each one scans the table it reads, and each
+    scan is counted here whatever the text looked like. Verified on PostgreSQL
+    16 for every one of those (2026-10-05). Fails closed: if the server is not
+    counting, nothing is answered."""
+    if q.execute("SELECT current_setting('track_counts')").fetchone()[0] != "on":
+        return ["(the database is not counting table reads, so this cannot be confirmed)"]
+    rows = q.execute(
+        """SELECT schemaname || '.' || relname
+             FROM pg_stat_xact_user_tables
+            WHERE coalesce(seq_scan, 0) + coalesce(idx_scan, 0) > 0
+              AND ((schemaname = 'estimate' AND relname <> ALL(%s))
+                OR (schemaname = 'insight' AND relname = ANY(%s)))
+            ORDER BY 1""",
+        (list(ESTIMATE_REFERENCE_TABLES), list(ESTIMATE_INSIGHT_TABLES))).fetchall()
+    return [r[0] for r in rows]
+
+
+def _estimate_refusal(tables: list[str]) -> dict:
+    return {"detail": {
+        "code": "ESTIMATE_DATA",
+        "rule": (f"This statement read estimate data ({', '.join(tables)}), so its answer is not shown. "
+                 "An estimate is visible only to the person who built it — yours are under My estimates — "
+                 "and everyone's are the workspace owner's."),
+        "tables": tables}}
 
 
 def _query_connection():
@@ -1011,26 +1058,30 @@ def _answer(db, user, sql, started, status, payload):
 
 @router.post("/admin/database/query")
 def database_query(body: QueryBody, request: Request, db=Depends(get_db),
-                   user: User = Depends(require_owner)):
+                   user: User = Depends(require_roles(*ADMINS))):
     """Run one read-only statement and return its rows (PLAN.md §19.5a).
 
-    THE WORKSPACE OWNER ONLY. It was every Administrator's until v1.23.0, but
-    the console runs as the application's role, which can SELECT the whole
-    estimate schema — so an Administrator could read every estimate here with
-    one statement however the screens were drawn. Everyone's estimates are the
-    owner's to read (PLAN.md §28), so this is too. Deliberately not gated on
-    `database_users` as well: that map is Terraform's, and needing an apply
-    before you can count a table is the friction this screen exists to remove.
-    Every run is audited with the statement — the ones this screen refused and
-    the ones the database refused included — so the ledger answers who asked
-    what."""
+    EVERY ADMINISTRATOR, AND NOBODY ELSE'S ESTIMATES (product owner,
+    2026-10-05, PLAN.md §29). v1.23.0 made this the workspace owner's alone,
+    because the console runs as the application's role, which can SELECT the
+    whole estimate schema. It is every Administrator's again, and for one who
+    is not the owner the database itself says whether the statement read
+    estimate data (_estimate_reads); if it did, the answer is withheld — rows
+    and error text alike. The owner's statements are not checked.
+
+    Deliberately not gated on `database_users` as well: that map is
+    Terraform's, and needing an apply before you can count a table is the
+    friction this screen exists to remove. Every run is audited with the
+    statement — the ones this screen refused and the ones the database refused
+    included — so the ledger answers who asked what."""
     started = datetime.now(timezone.utc)
     raw = body.statement.strip()
+    sees_estimates = user.is_owner
     # the configured answer until the database gives the measured one; a path
     # that never reaches the query still has to report something
     ran_as = config.db_role() or "the connection's own role"
     try:
-        sql = _check_statement(raw)
+        sql = _check_statement(raw, sees_estimates=sees_estimates)
     except HTTPException as exc:
         return _answer(db, user, raw, started, exc.status_code, {"detail": exc.detail})
 
@@ -1048,8 +1099,19 @@ def database_query(body: QueryBody, request: Request, db=Depends(get_db),
         try:
             q.execute("SET TRANSACTION READ ONLY")
             q.execute(f"SET LOCAL statement_timeout = {QUERY_TIMEOUT_MS}")
+            # a savepoint, so that a statement which FAILS can still be asked
+            # what it read: an error can carry a value (`estimate_name::int`
+            # answers with the name), and the counters survive the rollback
+            q.execute("SAVEPOINT statement")
             with q.cursor(row_factory=tuple_row) as cur:
-                cur.execute(sql)
+                try:
+                    cur.execute(sql)
+                except psycopg.Error as exc:
+                    q.execute("ROLLBACK TO SAVEPOINT statement")
+                    read = [] if sees_estimates else _estimate_reads(q)
+                    if read:
+                        return _answer(db, user, sql, started, 403, _estimate_refusal(read))
+                    raise exc
                 described = cur.description is not None      # [] is a real, empty, column list
                 columns = [d.name for d in (cur.description or [])]
                 rows, size, truncated = [], 0, False
@@ -1077,6 +1139,16 @@ def database_query(body: QueryBody, request: Request, db=Depends(get_db),
                 # is ever wrong again, the operator sees it rather than being
                 # told a comfortable fiction.
                 ran_as = q.execute("SELECT current_role AS r").fetchone()[0]
+                # and if it is wrong, nothing is answered: a statement that
+                # left the confinement read with reach this screen never gives
+                expected = config.db_role()
+                if expected and ran_as != expected:
+                    return _answer(db, user, sql, started, 400, {"detail": {
+                        "code": "QUERY_REFUSED",
+                        "rule": f"The statement changed the role it ran as (to {ran_as}), so its answer is not shown."}})
+                read = [] if sees_estimates else _estimate_reads(q)
+                if read:
+                    return _answer(db, user, sql, started, 403, _estimate_refusal(read))
         except psycopg.Error as exc:
             # the database's own words are the useful answer here, not a 500
             return _answer(db, user, sql, started, 400, {"detail": {
@@ -1097,76 +1169,28 @@ def database_query(body: QueryBody, request: Request, db=Depends(get_db),
 
 @router.get("/admin/database/console")
 def database_console(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
-    """Where to open the database and how to connect, built from this
-    deployment's facts. Private IP only (product owner, PLAN.md §19.7): Cloud
-    SQL Studio in the browser, or the Auth Proxy with IAM authentication."""
+    """The two Google Cloud pages for this environment's database that open and
+    work: the instance, and its pgaudit logs.
+
+    Cut back (product owner, 2026-10-05, PLAN.md §29). This used to return the
+    Cloud SQL Studio and Cloud Shell links, Auth Proxy and gate-job commands to
+    paste into a terminal, and every role's grants. The instance has a private
+    address only, and Studio and the Auth Proxy from Cloud Shell both fail
+    against it (BUILD_LOG, v1.18.0) — so those were instructions for things that
+    cannot be done, and the query box on this screen is the way in."""
     instance = config.cloudsql_instance()
     parts = instance.split(":") if instance else []
     project = config.gcp_project() or (parts[0] if len(parts) == 3 else None)
     inst = parts[2] if len(parts) == 3 else None
-    region = parts[1] if len(parts) == 3 else None
     links = []
     if project and inst:
         links = [
-            {"label": "Cloud SQL Studio", "kind": "studio",
-             "url": f"https://console.cloud.google.com/sql/instances/{inst}/studio?project={project}",
-             "note": "Query, browse and edit tables in the browser as your own Google account. Works on the private-IP instance."},
-            {"label": "Instance overview", "kind": "instance",
+            {"label": "Instance in Google Cloud", "kind": "instance",
              "url": f"https://console.cloud.google.com/sql/instances/{inst}/overview?project={project}"},
-            {"label": "Database logs (pgaudit)", "kind": "logs",
+            {"label": "Database logs", "kind": "logs",
              "url": f"https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloudsql_database%22%20resource.labels.database_id%3D%22{project}%3A{inst}%22?project={project}"},
-            {"label": "Cloud Shell", "kind": "shell", "url": "https://shell.cloud.google.com/?show=terminal",
-             "note": "Open a terminal, then paste the Auth Proxy commands below."},
         ]
-    me = user.email
-    connections = []
-    if instance:
-        connections.append({
-            "label": "Cloud SQL Auth Proxy with IAM authentication (any machine with a route to the VPC; Cloud Shell needs the proxy too)",
-            "commands": [
-                "curl -o cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.16.0/cloud-sql-proxy.linux.amd64 && chmod +x cloud-sql-proxy",
-                f"./cloud-sql-proxy --auto-iam-authn --private-ip --port 5433 {instance} &",
-                f'psql "host=127.0.0.1 port=5433 dbname=estimator user={me} sslmode=disable"',
-            ],
-            "requires": "your address listed in the environment's database_users (Access → Database access), roles/cloudsql.client and roles/cloudsql.instanceUser",
-        })
-        connections.append({
-            "label": "In-VPC psql through the gate job (Administrator; runs as the postgres user, logged by pgaudit)",
-            "commands": [
-                f"gcloud run jobs execute estimator-db-gate --region={region} --project={project} --args=^~^psql~-v~ON_ERROR_STOP=1~-c~'SELECT count(*) FROM gsim.scope_item'",
-                f'gcloud logging read \'resource.type="cloud_run_job" AND resource.labels.job_name="estimator-db-gate"\' --project={project} --limit=30 --freshness=10m --format="value(textPayload)"',
-            ],
-            "requires": "roles/run.developer on the project",
-        })
-    else:
-        connections.append({
-            "label": "Local development database (Docker Compose)",
-            "commands": ["docker compose up -d db", "psql -h localhost -U postgres -d estimator"],
-            "requires": "nothing: the local database is postgres/pg on localhost:5432",
-        })
-    # information_schema shows only the caller's own grants; has_table_privilege
-    # answers for any role, so the picture covers the roles the application is
-    # not a member of (the sync job's, the two person-facing ones)
-    grants = db.execute(
-        """
-        SELECT r AS grantee, t.table_schema,
-               string_agg(DISTINCT p, ', ' ORDER BY p) AS privileges,
-               count(DISTINCT t.table_name) AS tables
-          FROM information_schema.tables t
-         CROSS JOIN unnest(ARRAY['estimator_app','estimator_sync','estimator_readonly','estimator_superuser']) AS r
-         CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) AS p
-         WHERE t.table_schema IN ('gsim','capref','offref','mapping','estimate','govern','auth','audit','dq','insight')
-           AND t.table_type = 'BASE TABLE'
-           AND has_table_privilege(r, quote_ident(t.table_schema) || '.' || quote_ident(t.table_name), p)
-         GROUP BY r, t.table_schema ORDER BY r, t.table_schema
-        """
-    ).fetchall()
-    return {"environment": config.env(), "project": project, "instance": inst, "region": region,
-            "connection_name": instance, "private_ip_only": True, "links": links, "connections": connections,
-            "roles": {"estimator_readonly": "READ level for a person: SELECT on every schema",
-                      "estimator_superuser": "READ_WRITE level for a person: SELECT everywhere; INSERT/UPDATE/DELETE on gsim, mapping, estimate, govern and auth; never the audit ledger, insight events, deletion records or the catalogue projections",
-                      "estimator_app": "the application", "estimator_sync": "the synchronisation and insight jobs"},
-            "grants": grants}
+    return {"environment": config.env(), "instance": inst, "links": links}
 
 
 # ---------------- connector ----------------

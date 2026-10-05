@@ -1525,17 +1525,17 @@ test("AC-035: a database access request is recorded, shown with its steps, and c
   const id = await page.locator('[data-testid^="dba-applied-"]').first().getAttribute("data-testid");
   await page.getByTestId(id!).click();
   await expect(page.getByTestId("error-notice")).toContainText("does not show analyst@zennify.com as a member");
-  // and the database console names the instance and the ways in
+  // the database console is the query box and nothing to read around it: no
+  // connection commands for a path that does not reach the instance, no grants
+  // table (product owner, 2026-10-05, PLAN.md §29)
   await page.goto("admin/database/console");
-  await expect(page.getByTestId("dbc-connection-0")).toContainText("psql");
-  await expect(page.getByTestId("dbc-grants")).toContainText("estimator_superuser");
+  await expect(page.getByTestId("dbq-statement")).toBeVisible();
+  await expect(page.getByTestId("dbc-connection-0")).toHaveCount(0);
+  await expect(page.getByTestId("dbc-grants")).toHaveCount(0);
 });
 
-test("AC-036: the query console answers a question, refuses a write, and reads a literal as text", async ({ browser }) => {
-  // the query runner is the workspace owner's: it can read every schema,
-  // everyone's estimates included (PLAN.md §28). AC-040 has the Administrator's side.
-  const context = await browser.newContext({ extraHTTPHeaders: { "X-Dev-User": "e2e-owner@zennify.com" } });
-  const page = await context.newPage();
+test("AC-036: the query console answers a question, refuses a write, and reads a literal as text", async ({ page }) => {
+  // every Administrator's again (PLAN.md §29); AC-040 has what it withholds
   await page.goto("admin/database/console");
   const statement = page.getByTestId("dbq-statement");
   await expect(statement).toBeVisible();
@@ -1575,7 +1575,6 @@ test("AC-036: the query console answers a question, refuses a write, and reads a
   await page.getByTestId("audit-action-filter").fill("DATABASE_QUERY");
   await expect(page.getByTestId("audit-rows")).toContainText("DATABASE_QUERY");
   await expect(page.getByTestId("audit-rows")).toContainText("DELETE FROM gsim.scope_item");
-  await context.close();
 });
 
 /** The console's two themes have to be readable, not merely different. This
@@ -1711,6 +1710,10 @@ test("AC-038: an Administrator answers a failed run, and it leaves the Overview 
   await expect(page.getByTestId("side-attention")).toBeVisible();
 
   await page.goto("admin/jobs");
+  // the nightly statistics run from here; the dataset snapshot never does
+  // (PLAN.md §29) — this environment schedules it, so its card stays, read-only
+  await expect(page.getByTestId("job-run-insight-nightly")).toBeVisible();
+  await expect(page.getByTestId("job-run-dataset-snapshot")).toHaveCount(0);
   await expect(page.getByTestId(`job-answer-${runId}`)).toBeVisible();
   await page.getByTestId(`job-answer-${runId}`).click();
 
@@ -1831,12 +1834,16 @@ test("AC-040: an estimate is its builder's; everyone's are the workspace owner's
   await expect(page.getByTestId("admin-owner-only")).toContainText("All estimates is the workspace owner's");
   await page.goto("admin/files");
   await expect(page.getByTestId("admin-owner-only")).toContainText("Files is the workspace owner's");
-  // the database screen is still theirs; the query runner, which can read the
-  // estimate schema, is not
+  // they may query the database (PLAN.md §29) — and a statement that reads
+  // estimate data is not answered, whoever built the estimates in it
   await page.goto("admin/database/console");
-  await expect(page.getByTestId("dbc-grants")).toBeVisible();
-  await expect(page.getByTestId("dbq-owner-only")).toBeVisible();
-  await expect(page.getByTestId("dbq-statement")).toHaveCount(0);
+  await page.getByTestId("dbq-statement").fill("SELECT estimate_name, client_name FROM estimate.estimate");
+  await page.getByTestId("dbq-run").click();
+  await expect(page.getByTestId("error-notice")).toContainText("read estimate data (estimate.estimate)");
+  await expect(page.getByTestId("dbq-result")).toHaveCount(0);
+  await page.getByTestId("dbq-statement").fill("SELECT count(*) AS items FROM gsim.scope_item");
+  await page.getByTestId("dbq-run").click();
+  await expect(page.getByTestId("dbq-result")).toContainText("1 row");
 
   // the workspace owner: My estimates is still their own ...
   const owner = await browser.newContext({ extraHTTPHeaders: { "X-Dev-User": "e2e-owner@zennify.com" } });
@@ -1860,5 +1867,10 @@ test("AC-040: an estimate is its builder's; everyone's are the workspace owner's
   await expect(drawer).toContainText("Fixed estimate");
   await expect(drawer).toContainText("Read-only");
   await expect(drawer.getByRole("link", { name: /open in the workspace/i })).toHaveCount(0);
+  // and the query console answers the owner with it
+  await ownerPage.goto("admin/database/console");
+  await ownerPage.getByTestId("dbq-statement").fill("SELECT estimate_name FROM estimate.estimate WHERE estimate_name = 'AC-040 private deal'");
+  await ownerPage.getByTestId("dbq-run").click();
+  await expect(ownerPage.getByTestId("dbq-result")).toContainText("AC-040 private deal");
   await owner.close();
 });

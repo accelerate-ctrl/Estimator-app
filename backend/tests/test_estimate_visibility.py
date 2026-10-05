@@ -115,13 +115,12 @@ def test_an_administrator_cannot_open_the_owners_console_screens(client, conn, w
         client.get("/api/admin/files/exports", headers=admin),
         client.get("/api/admin/files/imports", headers=admin),
         client.post(f"/api/admin/files/exports/{export['export_id']}/link", headers=admin),
-        client.post("/api/admin/database/query", headers=admin, json={"statement": "SELECT 1"}),
     ]
     for r in refused:
         assert r.status_code == 403, (r.request.method, r.request.url, r.text)
         assert r.json()["detail"]["code"] == "OWNER_ONLY"
-    # the rest of the console is still theirs — including the database screen's
-    # connection facts; only the query runner moved
+    # the rest of the console is still theirs, the query runner included
+    # (PLAN.md §29) — test_an_administrator_queries_everything_but_estimates
     assert client.get("/api/admin/overview", headers=admin).status_code == 200
     assert client.get("/api/admin/database/console", headers=admin).status_code == 200
 
@@ -192,6 +191,105 @@ def test_the_owner_can_run_the_query_console(client, owned):
     r = client.post("/api/admin/database/query", headers=owned, json={"statement": "SELECT 1 AS one"})
     assert r.status_code == 200, r.text
     assert r.json()["rows"] == [[1]]
+
+
+# ---- the query console (product owner, 2026-10-05; PLAN.md §29) -----------------
+# Every Administrator may query the database; one who is not the owner is not
+# answered when the statement read estimate data. The database's own scan
+# counters decide, so the shape of the statement does not matter. The console
+# runs on its own connection, outside the test's transaction, so these tables
+# may be empty to it: a scan of an empty table is still a scan, and still
+# refused — which is the point, since `count(*)` alone is someone's data.
+
+def _q(client, headers, statement):
+    return client.post("/api/admin/database/query", headers=headers, json={"statement": statement})
+
+
+def test_an_administrator_queries_everything_but_estimates(client, conn, admin, owned):
+    ok = _q(client, admin, "SELECT count(*) AS n FROM gsim.scope_item")
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["rows"] == [[387]]
+    # the estimate schema's reference tables say nothing about anyone's estimate
+    assert _q(client, admin, "SELECT rule_version FROM estimate.calculation_rule_version").status_code == 200
+
+
+@pytest.mark.parametrize("statement", [
+    "SELECT estimate_name, client_name FROM estimate.estimate",
+    "SELECT count(*) FROM estimate.estimate_line",                                   # a count is data too
+    "SELECT * FROM insight.v_training_line",                                         # through a view
+    "SELECT si_id FROM gsim.scope_item s WHERE EXISTS (SELECT 1 FROM estimate.estimate_line l WHERE l.si_id = s.si_id)",
+    "WITH e AS (SELECT * FROM estimate.estimate_revision) SELECT count(*) FROM e",
+    "SELECT table_to_xml('estimate.estimate'::regclass, false, false, '')",          # a table named in a string
+    "SELECT * FROM insight.estimate_event",                                          # who did what, per estimate
+    "SELECT \"estimate_name\" FROM \"estimate\".\"estimate\"",                       # quoted identifiers
+])
+def test_an_administrator_is_not_answered_when_the_statement_read_estimates(client, conn, admin, owned, statement):
+    r = _q(client, admin, statement)
+    assert r.status_code == 403, r.text
+    body = r.json()["detail"]
+    assert body["code"] == "ESTIMATE_DATA" and body["tables"]
+    assert "rows" not in r.json()
+
+
+def test_a_failing_statement_that_read_estimates_does_not_answer_with_the_error(client, conn, admin, owned):
+    """An error can carry a value — `estimate_name::int` answers with the name —
+    so a statement that read estimate data and then failed is refused the same
+    way, not answered with the database's words."""
+    r = _q(client, admin, "SELECT 1 / ((SELECT count(*) FROM estimate.estimate) * 0)")
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "ESTIMATE_DATA", r.text
+    assert "division" not in r.text
+    # a failure that read nothing protected keeps its own words
+    plain = _q(client, admin, "SELECT 1 / 0")
+    assert plain.status_code == 400 and "division by zero" in plain.json()["detail"]["rule"]
+
+
+def test_the_planner_statistics_are_not_available_to_an_administrator(client, conn, admin, owned):
+    """pg_stats shows a column's most common values — estimate names among them —
+    without reading the table, so the scan count never sees it."""
+    for statement in ("SELECT * FROM pg_stats WHERE schemaname = 'estimate'",
+                      'SELECT * FROM "pg_stats"', "SELECT * FROM pg_catalog.pg_stats_ext"):
+        r = _q(client, admin, statement)
+        assert r.status_code == 400 and r.json()["detail"]["code"] == "QUERY_REFUSED", (statement, r.text)
+    assert _q(client, owned, "SELECT count(*) FROM pg_stats").status_code == 200
+
+
+@pytest.mark.parametrize("statement", [
+    "SELECT query_to_xml('sel' || 'ect 1', false, false, '')",
+    'SELECT "query_to_xml"(\'select 1\', false, false, \'\')',
+    "SELECT * FROM ts_stat('select to_tsvector(''x'')')",
+])
+def test_nobody_runs_a_string_as_sql(client, conn, owned, statement):
+    """A statement built at run time is one no reading of the text can check.
+    `query_to_xml('select set_con' || 'fig(''role'', ...)')` changed the role past
+    the console's guard (reproduced 2026-10-05), so these are refused for the
+    owner as well."""
+    r = _q(client, owned, statement)
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "QUERY_REFUSED", r.text
+
+
+def test_a_statement_that_changed_its_role_is_not_answered(client, conn, owned, monkeypatch):
+    """The backstop behind the guards: if the role is not the one the console
+    set, whatever happened, the answer is withheld rather than reported."""
+    from app.modules import console
+    real = console._query_connection
+
+    def escaped():
+        c = real()
+        c.execute("RESET ROLE")          # the tests connect as postgres
+        c.commit()
+        return c
+    monkeypatch.setattr(console, "_query_connection", escaped)
+    r = _q(client, owned, "SELECT 1")
+    assert r.status_code == 400 and "changed the role" in r.json()["detail"]["rule"], r.text
+
+
+def test_the_owner_is_answered_and_every_refusal_is_on_the_record(client, conn, admin, owned):
+    assert _q(client, owned, "SELECT estimate_name FROM estimate.estimate").status_code == 200
+    _q(client, admin, "SELECT estimate_name FROM estimate.estimate")
+    row = conn.execute(
+        """SELECT actor, detail FROM audit.audit_event
+            WHERE action = 'DATABASE_QUERY' ORDER BY event_id DESC LIMIT 1""").fetchone()
+    assert row["actor"] == "plain.admin@zennify.com" and row["detail"]["outcome"] == "ESTIMATE_DATA"
 
 
 def test_the_owner_still_changes_nothing_that_is_not_theirs(client, conn, writer, owned, approved):

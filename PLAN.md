@@ -2778,3 +2778,89 @@ the two screens named.
   approval.
 - **The Estimate Approver role** was not touched; nothing in version 1 routes an
   estimate to one.
+
+## 29. Administrators query the database, never anyone's estimates; the Database console is cut to what works (2026-10-05, v1.24.0)
+
+Product owner, 2026-10-05: *"I need admins to be able to query the database but
+not see other people's estimates, also the database console has so many
+wordings in the page that are not clickable and describes unnecessary things
+that i want cleaned together with the features that cannot be done through the
+app like data snapshot removed."* No DDL, no grant change, no migration.
+
+### 29.1 The query runner is every Administrator's again
+
+§28 made it the owner's alone because it runs as `estimator_app`, which can
+`SELECT` the estimate schema. It is every Administrator's again, and for one
+who is not the owner the answer is withheld when the statement read estimate
+data. The owner's statements are not checked.
+
+**How "read estimate data" is decided.** Not by reading the statement: after it
+runs, inside the same transaction, the console asks PostgreSQL's own
+per-transaction scan counters (`pg_stat_xact_user_tables`) which tables were
+scanned. Verified on PostgreSQL 16 for a plain select, a count, a view
+(`insight.v_training_line`), `EXISTS`, a CTE, `table_to_xml`, quoted
+identifiers, and a statement that fails after reading. The statement runs
+under a savepoint so a failure can still be asked, and a failure that read
+estimate data is refused rather than answered with the database's words —
+`estimate_name::int` would otherwise answer with the name. Fails closed if the
+server is not counting (`track_counts`, which only a superuser can change).
+
+Protected: every table in the `estimate` schema except its three reference
+tables (`calculation_rule_version`, `rate_card_version`, `rate_card_rate`),
+listed by exclusion so a new table is protected by default; and
+`insight.estimate_event`, `estimate_outcome`, `suggestion`,
+`suggestion_feedback`, which are per-estimate. Aggregates across owners
+(usage statistics, co-occurrence, pattern changes) are not an estimate and
+stay readable, as they already are on Pattern changes. A count is refused too:
+how many estimates exist is someone's data.
+
+Two text guards close what the counters cannot see:
+
+- **Functions that run a string as SQL** (`query_to_xml` and its kin,
+  `cursor_to_xml`, `ts_stat`, `ts_rewrite`) are refused **for everyone**.
+  Probing found a live hole: `query_to_xml('select set_con' || 'fig(''role'',…)')`
+  changed the role past the existing guard (§25.5), because the guard reads the
+  typed text and the evaluated string is built at run time. Nothing in this
+  schema runs dynamic SQL, so these are the complete list of ways in.
+- **The planner statistics** (`pg_stats`, `pg_stats_ext`, `pg_statistic*`)
+  are refused to anyone but the owner: they show a column's most common values
+  — estimate and client names — without scanning the table.
+
+And one backstop: if the role after the statement is not the one the console
+set, nothing is answered, for anyone.
+
+### 29.2 The Database console is the query box and two links
+
+| Removed | Why |
+|---|---|
+| The facts card (environment, project, instance, connection name, network) | Words nobody acts on; the instance name is in the link |
+| Cloud SQL Studio link | Fails against this private-IP instance (BUILD_LOG, v1.18.0) |
+| Cloud Shell link and the three Auth Proxy commands | Cloud Shell is not in the VPC; the proxy cannot reach the instance from it (v1.18.0) |
+| The gate-job `psql` commands | A terminal procedure, not something done in the app |
+| The roles list and the 35-row grants table | Description, not action |
+| The query box's explanatory paragraph, the ⌘/Ctrl+Enter line, "as estimator_app" on results | Wording; the shortcut is now the Run button's tooltip |
+
+Kept: the query box, and two links that open and work — the instance in
+Google Cloud, and its logs. `GET /api/admin/database/console` now returns only
+`environment`, `instance` and those links. The Database access screen's lede
+no longer points here "for how to connect".
+
+### 29.3 The dataset snapshot is not run from the app
+
+Only Production forms the dataset (TRD-INT-014), and Development gives the job
+no schedule, so its **Run now** could only ever refuse. `POST
+/api/admin/jobs/dataset-snapshot/run` answers `NOT_RUNNABLE_HERE` everywhere,
+before any run is opened. Its card, its filter option and its Overview job card
+appear only where Terraform schedules it — Production, monthly — so a failed
+run there is still seen. The job itself, its schedule and its code are
+untouched; it is simply not the console's to start.
+
+### 29.4 Considered and left, for the product owner
+
+- **Database access** (Access → Database access) records requests for a
+  person's own database login, which Terraform then creates. v1.18.0 found such
+  a login has no route to this private-IP instance from Cloud Shell or Studio.
+  It may belong on this list; it is a whole workflow, so it is the product
+  owner's call.
+- **Raw cron text** on the Jobs cards ("0 6 * * 1") where Terraform sets the
+  schedule, rather than words. Not asked for; noted.
