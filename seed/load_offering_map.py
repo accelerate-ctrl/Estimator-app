@@ -112,6 +112,9 @@ def main() -> int:
     crosswalk = {r["gtm_offering_id"]: r for r in read_csv(src / "catalogue_crosswalk.csv")}
     platforms = read_csv(src / "offering_platforms.csv")
     mapping = read_csv(src / "mapping.csv")
+    # scope_items.csv in the same set is the contract's copy of the GSIM for
+    # reconciliation evidence only. It is never loaded: the GSIM comes from the
+    # workbook through load_backend.py and nowhere else (CLAUDE.md).
     links = read_csv(src / "links.csv")
     reasons = workbook_reasons(src / "Scope_Item_Offering_Map.xlsx")
 

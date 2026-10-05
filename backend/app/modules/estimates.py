@@ -204,6 +204,8 @@ def _resolve(db, line, estimate_id, override_capability_id=None, override_reason
     """One offering decision for the line (PLAN.md §31.2.8 f), frozen with it."""
     try:
         return resolver.resolve_line(db, line, estimate_id, override_capability_id, override_reason)
+    except resolver.UnknownCapability as exc:
+        raise HTTPException(status_code=422, detail={"code": "UNKNOWN_CAPABILITY", "rule": str(exc)}) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail={"code": "OVERRIDE_NEEDS_REASON", "rule": str(exc)}) from exc
 
@@ -482,10 +484,17 @@ def set_deal_offerings(estimate_id: UUID, body: DealOfferings, db=Depends(get_db
             raise HTTPException(status_code=422, detail={
                 "code": "UNKNOWN_OFFERING", "rule": f"{', '.join(unknown)} is not one of the eight productised offerings."})
     before = [r["offering_id"] for r in get_deal_offerings(estimate_id, db, user)["offerings"]]
-    db.execute("DELETE FROM estimate.estimate_offering WHERE estimate_id = %s", (estimate_id,))
+    # the rows that stay keep who added them and when; only the removed ones go
+    db.execute("DELETE FROM estimate.estimate_offering WHERE estimate_id = %s AND NOT (gtm_offering_id = ANY(%s))",
+               (estimate_id, ids))
+    # clear the old lead first so the one-lead constraint never sees two
+    db.execute("UPDATE estimate.estimate_offering SET is_lead = false WHERE estimate_id = %s AND is_lead", (estimate_id,))
     for oid in ids:
         db.execute(
-            "INSERT INTO estimate.estimate_offering (estimate_id, gtm_offering_id, is_lead, added_by) VALUES (%s, %s, %s, %s)",
+            """
+            INSERT INTO estimate.estimate_offering (estimate_id, gtm_offering_id, is_lead, added_by) VALUES (%s, %s, %s, %s)
+            ON CONFLICT (estimate_id, gtm_offering_id) DO UPDATE SET is_lead = EXCLUDED.is_lead
+            """,
             (estimate_id, oid, oid == body.lead_offering_id, user.user_id))
     resolved = 0
     for rev in db.execute(

@@ -1,0 +1,221 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2360" height="1500" font-family="Helvetica, Arial, sans-serif">
+<rect width="2360" height="1500" fill="#fbfaf7"/>
+<text x="40" y="50" font-size="26" font-weight="700" fill="#222">Zennify Estimator — schema after migration 0016 (v1.25.0): the direct GSIM → Productised Offering link</text>
+<text x="40" y="78" font-size="15" fill="#444">Black: existing schema of record (schema.sql / 0001–0014).  Green: new in 0015/0016.  Amber: the catalogue derivation, kept as evidence.  Lines: foreign keys (view → source for views).  Counts are the seeded rows.</text>
+<defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#777"/></marker></defs>
+<path d="M260.0,230 C260.0,230 260.0,196 260.0,196" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M260.0,340 C260.0,340 260.0,288 260.0,288" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M260.0,750 C260.0,750 260.0,716 260.0,716" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M260.0,850 C260.0,850 260.0,716 260.0,716" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M520,678.0 C500.0,678.0 500.0,158.0 480,158.0" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M520,678.0 C500.0,678.0 500.0,879.0 480,879.0" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M520,798.0 C500.0,798.0 500.0,259.0 480,259.0" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M520,798.0 C500.0,798.0 500.0,879.0 480,879.0" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M520,918.0 C500.0,918.0 500.0,414.0 480,414.0" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M520,918.0 C500.0,918.0 500.0,879.0 480,879.0" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M520,1038.0 C500.0,1038.0 500.0,414.0 480,414.0" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M520,1178.0 C500.0,1178.0 500.0,678.0 480,678.0" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M760.0,1250 C760.0,1250 760.0,1216 760.0,1216" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M520,1279.0 C500.0,1279.0 500.0,779.0 480,779.0" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M880.0,1360 C820.0,1360 820.0,1308 760.0,1308" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M880.0,1360 C820.0,1360 820.0,836 760.0,836" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1080,167.0 C1040.0,167.0 1040.0,1178.0 1000,1178.0" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1320.0,270 C1320.0,270 1320.0,214 1320.0,214" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1320.0,550 C1320.0,550 1320.0,214 1320.0,214" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1320.0,710 C1320.0,710 1320.0,214 1320.0,214" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1080,748.0 C780.0,748.0 780.0,158.0 480,158.0" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1600,221.0 C1040.0,221.0 1040.0,414.0 480,414.0" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1600,221.0 C1580.0,221.0 1580.0,326.0 1560,326.0" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1600,221.0 C1580.0,221.0 1580.0,478.0 1560,478.0" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1600,221.0 C1580.0,221.0 1580.0,606.0 1560,606.0" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1960.0,420 C1960.0,420 1960.0,322 1960.0,322" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1600,494.0 C1580.0,494.0 1580.0,326.0 1560,326.0" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1960.0,640 C1960.0,640 1960.0,322 1960.0,322" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1960.0,640 C1960.0,640 1960.0,568 1960.0,568" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1960.0,740 C1960.0,740 1960.0,322 1960.0,322" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1960.0,840 C1960.0,840 1960.0,716 1960.0,716" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1960.0,930 C1960.0,930 1960.0,816 1960.0,816" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1320.0,1010 C1320.0,1010 1320.0,976 1320.0,976" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1320.0,1010 C1320.0,1010 1320.0,214 1320.0,214" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1320.0,1130 C1320.0,1130 1320.0,976 1320.0,976" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1320.0,1270 C1320.0,1270 1320.0,1224 1320.0,1224" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1080,1326.0 C780.0,1326.0 780.0,414.0 480,414.0" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1600,1129.0 C1580.0,1129.0 1580.0,1326.0 1560,1326.0" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1600,1219.0 C1580.0,1219.0 1580.0,1326.0 1560,1326.0" stroke="#999" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1600,1355.0 C1580.0,1355.0 1580.0,1326.0 1560,1326.0" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<path d="M1600,1355.0 C1580.0,1355.0 1580.0,326.0 1560,326.0" stroke="#1b7f3a" stroke-width="1.6" fill="none" opacity="0.8" marker-end="url(#arr)"/>
+<rect x="40" y="120" width="440" height="76" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="40" y="120" width="440" height="26" rx="6" fill="#3b3b3b"/>
+<text x="48" y="138" font-size="13" font-weight="700" fill="#fff">gsim.platform</text>
+<text x="48" y="164" font-size="12" fill="#222">platform_name PK</text>
+<text x="48" y="182" font-size="12" fill="#222">platform_abbr</text>
+<rect x="40" y="230" width="440" height="58" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="40" y="230" width="440" height="26" rx="6" fill="#3b3b3b"/>
+<text x="48" y="248" font-size="13" font-weight="700" fill="#fff">gsim.scope_item_group</text>
+<text x="48" y="274" font-size="12" fill="#222">(platform_name, group_name) PK</text>
+<rect x="40" y="340" width="440" height="148" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="40" y="340" width="440" height="26" rx="6" fill="#3b3b3b"/>
+<text x="48" y="358" font-size="13" font-weight="700" fill="#fff">gsim.scope_item</text>
+<text x="48" y="384" font-size="12" fill="#222">si_id PK</text>
+<text x="48" y="402" font-size="12" fill="#222">platform_name, group_name, template_name UQ</text>
+<text x="48" y="420" font-size="12" fill="#222">description, assumptions, estimating_factor</text>
+<text x="48" y="438" font-size="12" fill="#222">role_name, level_1/2/3_hours</text>
+<text x="48" y="456" font-size="12" fill="#222">scoping_guidance, scoping_questions</text>
+<text x="48" y="474" font-size="12" fill="#222">lifecycle_status, source_row_hash</text>
+<rect x="40" y="640" width="440" height="76" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="40" y="640" width="440" height="26" rx="6" fill="#3b3b3b"/>
+<text x="48" y="658" font-size="13" font-weight="700" fill="#fff">capref.capability_release</text>
+<text x="48" y="684" font-size="12" fill="#222">release_id PK</text>
+<text x="48" y="702" font-size="12" fill="#222">status (ACTIVE)</text>
+<rect x="40" y="750" width="440" height="58" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="40" y="750" width="440" height="26" rx="6" fill="#3b3b3b"/>
+<text x="48" y="768" font-size="13" font-weight="700" fill="#fff">capref.l1_capability / l2_subcapability</text>
+<text x="48" y="794" font-size="12" fill="#222">release_id, l1_key / sub_cap_id</text>
+<rect x="40" y="850" width="440" height="58" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="40" y="850" width="440" height="26" rx="6" fill="#3b3b3b"/>
+<text x="48" y="868" font-size="13" font-weight="700" fill="#fff">capref.l3_platform / l4_feature</text>
+<text x="48" y="894" font-size="12" fill="#222">release_id, l3_id / l4_key</text>
+<rect x="520" y="640" width="480" height="76" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="520" y="640" width="480" height="26" rx="6" fill="#3b3b3b"/>
+<text x="528" y="658" font-size="13" font-weight="700" fill="#fff">mapping.platform_l3_link</text>
+<text x="528" y="684" font-size="12" fill="#222">platform_name, release_id, l3_id</text>
+<text x="528" y="702" font-size="12" fill="#222">mapping_status, origin</text>
+<rect x="520" y="760" width="480" height="76" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="520" y="760" width="480" height="26" rx="6" fill="#3b3b3b"/>
+<text x="528" y="778" font-size="13" font-weight="700" fill="#fff">mapping.group_l4_link</text>
+<text x="528" y="804" font-size="12" fill="#222">platform_name, group_name, release_id, l4_key</text>
+<text x="528" y="822" font-size="12" fill="#222">mapping_status (APPROVED feeds the rail)</text>
+<rect x="520" y="880" width="480" height="76" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="520" y="880" width="480" height="26" rx="6" fill="#3b3b3b"/>
+<text x="528" y="898" font-size="13" font-weight="700" fill="#fff">mapping.scope_item_feature_link</text>
+<text x="528" y="924" font-size="12" fill="#222">si_id, release_id, l4_key</text>
+<text x="528" y="942" font-size="12" fill="#222">mapping_status, origin</text>
+<rect x="520" y="1000" width="480" height="76" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="520" y="1000" width="480" height="26" rx="6" fill="#3b3b3b"/>
+<text x="528" y="1018" font-size="13" font-weight="700" fill="#fff">mapping.scope_item_classification</text>
+<text x="528" y="1044" font-size="12" fill="#222">si_id PK</text>
+<text x="528" y="1062" font-size="12" fill="#222">domain, classification, mapping_status</text>
+<rect x="520" y="1140" width="480" height="76" rx="6" fill="#fff" stroke="#7a5c00" stroke-width="1.4"/>
+<rect x="520" y="1140" width="480" height="26" rx="6" fill="#7a5c00"/>
+<text x="528" y="1158" font-size="13" font-weight="700" fill="#fff">offref.productised_offering</text>
+<text x="528" y="1184" font-size="12" fill="#222">release_id, offering_id PK</text>
+<text x="528" y="1202" font-size="12" fill="#222">13 catalogue offerings — evidence only</text>
+<rect x="520" y="1250" width="480" height="58" rx="6" fill="#fff" stroke="#7a5c00" stroke-width="1.4"/>
+<rect x="520" y="1250" width="480" height="26" rx="6" fill="#7a5c00"/>
+<text x="528" y="1268" font-size="13" font-weight="700" fill="#fff">offref.offering_l2_link / offering_l3_link</text>
+<text x="528" y="1294" font-size="12" fill="#222">release_id, offering_id, sub_cap_id / l3_id</text>
+<rect x="520" y="1360" width="720" height="76" rx="6" fill="#fff" stroke="#7a5c00" stroke-width="1.4"/>
+<rect x="520" y="1360" width="720" height="26" rx="6" fill="#7a5c00"/>
+<text x="528" y="1378" font-size="13" font-weight="700" fill="#fff">mapping.v_scope_item_offering (VIEW)</text>
+<text x="528" y="1404" font-size="12" fill="#222">catalogue derivation via Group → L4 → L2 → offering</text>
+<text x="528" y="1422" font-size="12" fill="#222">kept; feeds dq.v_offering_link_contradicts_catalogue</text>
+<rect x="1080" y="120" width="480" height="94" rx="6" fill="#fff" stroke="#1b7f3a" stroke-width="2.2"/>
+<rect x="1080" y="120" width="480" height="26" rx="6" fill="#1b7f3a"/>
+<text x="1088" y="138" font-size="13" font-weight="700" fill="#fff">offref.gtm_offering</text>
+<text x="1088" y="164" font-size="12" fill="#222">gtm_offering_id PK  (8: FSCP PCE DAO DLP CCM SPOG AGW DMOD)</text>
+<text x="1088" y="182" font-size="12" fill="#222">offering_name, short_code</text>
+<text x="1088" y="200" font-size="12" fill="#222">catalogue_offering_id → productised_offering (crosswalk)</text>
+<rect x="1080" y="270" width="480" height="112" rx="6" fill="#fff" stroke="#1b7f3a" stroke-width="2.2"/>
+<rect x="1080" y="270" width="480" height="26" rx="6" fill="#1b7f3a"/>
+<text x="1088" y="288" font-size="13" font-weight="700" fill="#fff">offref.gtm_offering_capability</text>
+<text x="1088" y="314" font-size="12" fill="#222">capability_id PK  (70)</text>
+<text x="1088" y="332" font-size="12" fill="#222">gtm_offering_id FK</text>
+<text x="1088" y="350" font-size="12" fill="#222">capability_name, capability_type</text>
+<text x="1088" y="368" font-size="12" fill="#222">UQ (capability_id, gtm_offering_id)  ← composite FK target</text>
+<rect x="1080" y="440" width="480" height="76" rx="6" fill="#fff" stroke="#1b7f3a" stroke-width="2.2"/>
+<rect x="1080" y="440" width="480" height="26" rx="6" fill="#1b7f3a"/>
+<text x="1088" y="458" font-size="13" font-weight="700" fill="#fff">mapping.offering_gap_cluster</text>
+<text x="1088" y="484" font-size="12" fill="#222">gap_cluster_id PK  (9)</text>
+<text x="1088" y="502" font-size="12" fill="#222">candidate_offering, finding</text>
+<rect x="1080" y="550" width="480" height="112" rx="6" fill="#fff" stroke="#1b7f3a" stroke-width="2.2"/>
+<rect x="1080" y="550" width="480" height="26" rx="6" fill="#1b7f3a"/>
+<text x="1088" y="568" font-size="13" font-weight="700" fill="#fff">mapping.offering_routing_rule</text>
+<text x="1088" y="594" font-size="12" fill="#222">rule_id PK  (19), priority</text>
+<text x="1088" y="612" font-size="12" fill="#222">platform_regex, group_regex, template_regex  (ARE, \y)</text>
+<text x="1088" y="630" font-size="12" fill="#222">gtm_offering_id FK, is_active</text>
+<text x="1088" y="648" font-size="12" fill="#222">estimator_app: UPDATE only</text>
+<rect x="1080" y="710" width="480" height="76" rx="6" fill="#fff" stroke="#1b7f3a" stroke-width="2.2"/>
+<rect x="1080" y="710" width="480" height="26" rx="6" fill="#1b7f3a"/>
+<text x="1088" y="728" font-size="13" font-weight="700" fill="#fff">mapping.offering_platform_guard</text>
+<text x="1088" y="754" font-size="12" fill="#222">(platform_name, gtm_offering_id) PK  (17)</text>
+<text x="1088" y="772" font-size="12" fill="#222">which offerings a Platform may carry</text>
+<rect x="1600" y="120" width="720" height="202" rx="6" fill="#fff" stroke="#1b7f3a" stroke-width="2.2"/>
+<rect x="1600" y="120" width="720" height="26" rx="6" fill="#1b7f3a"/>
+<text x="1608" y="138" font-size="13" font-weight="700" fill="#fff">mapping.scope_item_offering_link</text>
+<text x="1608" y="164" font-size="12" fill="#222">si_id PK → gsim.scope_item   (387, one decision per item)</text>
+<text x="1608" y="182" font-size="12" fill="#222">link_status  PRODUCTISED | GAP | ENABLING</text>
+<text x="1608" y="200" font-size="12" fill="#222">gtm_offering_id, capability_id  (FK pair → capability of that offering)</text>
+<text x="1608" y="218" font-size="12" fill="#222">gap_cluster_id FK  (GAP only)</text>
+<text x="1608" y="236" font-size="12" fill="#222">confidence, method, rule_id FK, override_reason</text>
+<text x="1608" y="254" font-size="12" fill="#222">capability_confirmed, mapping_version, rationale</text>
+<text x="1608" y="272" font-size="12" fill="#222">mapping_status PROPOSED|APPROVED|REJECTED, origin REFERENCE|AUTOLINK|MANUAL</text>
+<text x="1608" y="290" font-size="12" fill="#222">proposed_by/at, reviewed_by/at</text>
+<text x="1608" y="308" font-size="12" fill="#222">TRIGGER trg_check_offering_link: platform guard; rule disagreement needs override_reason</text>
+<rect x="1600" y="420" width="720" height="148" rx="6" fill="#fff" stroke="#1b7f3a" stroke-width="2.2"/>
+<rect x="1600" y="420" width="720" height="26" rx="6" fill="#1b7f3a"/>
+<text x="1608" y="438" font-size="13" font-weight="700" fill="#fff">mapping.scope_item_offering_link_secondary</text>
+<text x="1608" y="464" font-size="12" fill="#222">secondary_id PK  (238)</text>
+<text x="1608" y="482" font-size="12" fill="#222">si_id FK → scope_item_offering_link</text>
+<text x="1608" y="500" font-size="12" fill="#222">gtm_offering_id, capability_id (FK pair)</text>
+<text x="1608" y="518" font-size="12" fill="#222">link_type DELIVERS | ENABLES, confidence</text>
+<text x="1608" y="536" font-size="12" fill="#222">mapping_status, origin, reviewed_by/at</text>
+<text x="1608" y="554" font-size="12" fill="#222">UQ expr (si_id, gtm_offering_id, link_type, coalesce(capability_id,&#x27;&#x27;))</text>
+<rect x="1600" y="640" width="720" height="76" rx="6" fill="#fff" stroke="#1b7f3a" stroke-width="2.2"/>
+<rect x="1600" y="640" width="720" height="26" rx="6" fill="#1b7f3a"/>
+<text x="1608" y="658" font-size="13" font-weight="700" fill="#fff">mapping.v_scope_item_offering_link (VIEW)</text>
+<text x="1608" y="684" font-size="12" fill="#222">APPROVED only, (si_id, gtm_offering_id) grain, is_primary</text>
+<text x="1608" y="702" font-size="12" fill="#222">feeds the Offering rail, cards, trace, attribution</text>
+<rect x="1600" y="740" width="720" height="76" rx="6" fill="#fff" stroke="#1b7f3a" stroke-width="2.2"/>
+<rect x="1600" y="740" width="720" height="26" rx="6" fill="#1b7f3a"/>
+<text x="1608" y="758" font-size="13" font-weight="700" fill="#fff">mapping.v_scope_item_offering_decision (VIEW)</text>
+<text x="1608" y="784" font-size="12" fill="#222">one row per item: decision + labels + auto_unconfirmed</text>
+<text x="1608" y="802" font-size="12" fill="#222">mapping.route_offering(platform, group, template) → rule_id, offering</text>
+<rect x="1600" y="840" width="720" height="58" rx="6" fill="#fff" stroke="#1b7f3a" stroke-width="2.2"/>
+<rect x="1600" y="840" width="720" height="26" rx="6" fill="#1b7f3a"/>
+<text x="1608" y="858" font-size="13" font-weight="700" fill="#fff">mapping.filter_by_offering_link(gtm_offering_id)</text>
+<text x="1608" y="884" font-size="12" fill="#222">set of si_id for the rail (APPROVED)</text>
+<rect x="1600" y="930" width="720" height="58" rx="6" fill="#fff" stroke="#1b7f3a" stroke-width="2.2"/>
+<rect x="1600" y="930" width="720" height="26" rx="6" fill="#1b7f3a"/>
+<text x="1608" y="948" font-size="13" font-weight="700" fill="#fff">dq.v_items_without_offering_link / v_offering_link_contradicts_catalogue</text>
+<text x="1608" y="974" font-size="12" fill="#222">worklists, not errors</text>
+<rect x="1080" y="900" width="480" height="76" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="1080" y="900" width="480" height="26" rx="6" fill="#3b3b3b"/>
+<text x="1088" y="918" font-size="13" font-weight="700" fill="#fff">estimate.estimate</text>
+<text x="1088" y="944" font-size="12" fill="#222">estimate_id PK</text>
+<text x="1088" y="962" font-size="12" fill="#222">estimate_name, client_name, owner_user_id, status</text>
+<rect x="1080" y="1010" width="480" height="94" rx="6" fill="#fff" stroke="#1b7f3a" stroke-width="2.2"/>
+<rect x="1080" y="1010" width="480" height="26" rx="6" fill="#1b7f3a"/>
+<text x="1088" y="1028" font-size="13" font-weight="700" fill="#fff">estimate.estimate_offering</text>
+<text x="1088" y="1054" font-size="12" fill="#222">(estimate_id, gtm_offering_id) PK</text>
+<text x="1088" y="1072" font-size="12" fill="#222">is_lead  — at most one lead per estimate</text>
+<text x="1088" y="1090" font-size="12" fill="#222">added_by, added_at</text>
+<rect x="1080" y="1130" width="480" height="94" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="1080" y="1130" width="480" height="26" rx="6" fill="#3b3b3b"/>
+<text x="1088" y="1148" font-size="13" font-weight="700" fill="#fff">estimate.estimate_revision</text>
+<text x="1088" y="1174" font-size="12" fill="#222">revision_id PK, estimate_id FK, revision_no</text>
+<text x="1088" y="1192" font-size="12" fill="#222">status  DRAFT | SUBMITTED | APPROVED | SUPERSEDED (frozen never re-resolved)</text>
+<text x="1088" y="1210" font-size="12" fill="#222">capability_release_id FK</text>
+<rect x="1080" y="1270" width="480" height="112" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="1080" y="1270" width="480" height="26" rx="6" fill="#3b3b3b"/>
+<text x="1088" y="1288" font-size="13" font-weight="700" fill="#fff">estimate.estimate_line</text>
+<text x="1088" y="1314" font-size="12" fill="#222">line_id PK, revision_id FK, line_kind GSIM | CUSTOM</text>
+<text x="1088" y="1332" font-size="12" fill="#222">si_id FK (nullable for CUSTOM)</text>
+<text x="1088" y="1350" font-size="12" fill="#222">snap_* — the 13-field snapshot, never re-read</text>
+<text x="1088" y="1368" font-size="12" fill="#222">quantity, current_hours, override_reason</text>
+<rect x="1600" y="1100" width="720" height="58" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="1600" y="1100" width="720" height="26" rx="6" fill="#3b3b3b"/>
+<text x="1608" y="1118" font-size="13" font-weight="700" fill="#fff">estimate.estimate_line_capability_attribution</text>
+<text x="1608" y="1144" font-size="12" fill="#222">line_id FK, release_id, l1_key, sub_cap_id, l3_id  (frozen)</text>
+<rect x="1600" y="1190" width="720" height="58" rx="6" fill="#fff" stroke="#3b3b3b" stroke-width="1.4"/>
+<rect x="1600" y="1190" width="720" height="26" rx="6" fill="#3b3b3b"/>
+<text x="1608" y="1208" font-size="13" font-weight="700" fill="#fff">estimate.estimate_line_offering_attribution</text>
+<text x="1608" y="1234" font-size="12" fill="#222">line_id FK, release_id, offering_id, is_primary  (frozen, from the link view)</text>
+<rect x="1600" y="1290" width="720" height="130" rx="6" fill="#fff" stroke="#1b7f3a" stroke-width="2.2"/>
+<rect x="1600" y="1290" width="720" height="26" rx="6" fill="#1b7f3a"/>
+<text x="1608" y="1308" font-size="13" font-weight="700" fill="#fff">estimate.estimate_line_offering_resolution</text>
+<text x="1608" y="1334" font-size="12" fill="#222">line_id PK FK → estimate_line</text>
+<text x="1608" y="1352" font-size="12" fill="#222">method  OVERRIDE | HEADER_MATCH | OFF_HEADER_CAPABILITY | NOT_PRODUCTISED | ENABLING | NEW_ROW</text>
+<text x="1608" y="1370" font-size="12" fill="#222">gtm_offering_id, offering_name, capability_id, capability_name (FK pair)</text>
+<text x="1608" y="1388" font-size="12" fill="#222">gap_cluster_id, override_reason  (CHECK: OVERRIDE needs a reason)</text>
+<text x="1608" y="1406" font-size="12" fill="#222">resolved_at</text>
+</svg>

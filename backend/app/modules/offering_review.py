@@ -283,8 +283,10 @@ def replace(si_id: str, body: SmeDecision, db=Depends(get_db), user: User = Depe
              WHERE si_id = %(si)s
             RETURNING *
             """, params).fetchone()
-    # secondary rows of a decision that changed status are the old decision's
-    # context: approve them along, as a reviewer asked for this item whole
+    # the secondary rows follow the decision: the kind that fits the new
+    # status is approved along with it (a reviewer asked for this item whole),
+    # the kind that no longer fits is rejected, never deleted
+    autolink.sync_secondary(db, si_id, body.link_status, user.user_id)
     db.execute(
         "UPDATE mapping.scope_item_offering_link_secondary SET mapping_status = 'APPROVED', reviewed_by = %s, reviewed_at = now() WHERE si_id = %s AND mapping_status::text = ANY(%s)",
         (user.user_id, si_id, list(DECIDABLE)))
@@ -373,6 +375,9 @@ def relink(body: Relink, db=Depends(get_db), user: User = Depends(require_roles(
              "reason": f"{sg.reason}; was: {was}", "confirmed": sg.action != "AUTO_OFFERING_CONFIRM_CAPABILITY",
              "state": new_state, "ver": f"{autolink.LINKER_VERSION}@{autolink.reference_version(db)}", "si": t["si_id"]},
         )
+        if sg.status != t["link_status"]:
+            autolink.sync_secondary(db, t["si_id"], sg.status, autolink.AUTOLINK_ACTOR, nearest_si_id=sg.nearest_si_id,
+                                    mapping_status=new_state, reviewed_by=("autolink" if new_state == "APPROVED" else None))
         changed.append({"si_id": t["si_id"], "was": was, "now": sg.as_dict()})
     record_audit(db, user.user_id, "OFFERING_LINK_RELINK", "mapping.scope_item_offering_link", "unconfirmed",
                  {"considered": len(targets), "changed": [c["si_id"] for c in changed], "unchanged": unchanged})

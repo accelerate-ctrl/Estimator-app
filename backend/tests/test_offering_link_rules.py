@@ -118,3 +118,18 @@ def test_the_application_role_cannot_delete_a_rule_or_rewrite_the_guard(conn):
     # and may retire one — a data change, audited by the endpoint that does it
     with conn.transaction():
         conn.execute("UPDATE mapping.offering_routing_rule SET is_active = false WHERE rule_id = 'R01'")
+
+
+def test_a_rule_changed_after_the_decision_does_not_make_the_row_undecidable(conn):
+    # SI-FSC-013 (Case Management) is CCM by rule R07. Retire R07 and the rules
+    # now say FSCP (R12) — but the row was checked when it was written, so a
+    # review (approve, reject, confirm) still goes through ...
+    with conn.transaction():
+        conn.execute("UPDATE mapping.offering_routing_rule SET is_active = false WHERE rule_id = 'R07'")
+        conn.execute("UPDATE mapping.scope_item_offering_link SET mapping_status = 'REJECTED', reviewed_by = 't', reviewed_at = now() WHERE si_id = 'SI-FSC-013'")
+        conn.execute("UPDATE mapping.scope_item_offering_link SET mapping_status = 'APPROVED', capability_confirmed = true WHERE si_id = 'SI-FSC-013'")
+        # ... while a changed decision is validated against the rules as they stand now
+        with pytest.raises(psycopg.Error) as exc:
+            with conn.transaction():
+                conn.execute("UPDATE mapping.scope_item_offering_link SET capability_id = 'OFF-CCM.C01' WHERE si_id = 'SI-FSC-013'")
+        assert "disagrees with routing rule R12" in str(exc.value)

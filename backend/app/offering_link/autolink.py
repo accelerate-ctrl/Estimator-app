@@ -248,6 +248,58 @@ def reference_version(db) -> str:
     return row["v"] or "none"
 
 
+def sync_secondary(db, si_id: str, link_status: str, actor: str, nearest_si_id: str | None = None,
+                   version: str | None = None, mapping_status: str = "APPROVED", reviewed_by: str | None = None) -> None:
+    """Make the secondary rows fit a decision that was just (re)written.
+    Secondary DELIVERS rows belong to a PRODUCTISED decision and ENABLES rows
+    to an ENABLING one; the rows of the other kind are REJECTED, never deleted,
+    so the history keeps them. An ENABLING decision with no ENABLES rows of its
+    own inherits them from its nearest enabling precedent, as apply() does."""
+    stale = {"PRODUCTISED": ["ENABLES"], "ENABLING": ["DELIVERS"], "GAP": ["DELIVERS", "ENABLES"]}[link_status]
+    db.execute(
+        """
+        UPDATE mapping.scope_item_offering_link_secondary
+           SET mapping_status = 'REJECTED', reviewed_by = %s, reviewed_at = now()
+         WHERE si_id = %s AND link_type = ANY(%s) AND mapping_status <> 'REJECTED'
+        """,
+        (actor, si_id, stale),
+    )
+    if link_status == "ENABLING" and nearest_si_id:
+        has = db.execute(
+            "SELECT 1 FROM mapping.scope_item_offering_link_secondary WHERE si_id = %s AND link_type = 'ENABLES' AND mapping_status <> 'REJECTED'",
+            (si_id,)).fetchone()
+        if has is None:
+            db.execute(
+                """
+                INSERT INTO mapping.scope_item_offering_link_secondary
+                  (si_id, gtm_offering_id, capability_id, link_type, confidence, mapping_version, mapping_status, origin, proposed_by, reviewed_by, reviewed_at)
+                SELECT %(si)s, x.gtm_offering_id, NULL, 'ENABLES', x.confidence, %(ver)s, %(status)s, 'AUTOLINK', %(actor)s,
+                       %(rev)s, CASE WHEN %(rev)s::text IS NULL THEN NULL ELSE now() END
+                  FROM mapping.scope_item_offering_link_secondary x
+                 WHERE x.si_id = %(nearest)s AND x.link_type = 'ENABLES' AND x.mapping_status = 'APPROVED'
+                ON CONFLICT (si_id, gtm_offering_id, link_type, coalesce(capability_id, '')) DO UPDATE
+                   SET mapping_status = EXCLUDED.mapping_status, reviewed_by = EXCLUDED.reviewed_by, reviewed_at = EXCLUDED.reviewed_at
+                """,
+                {"si": si_id, "ver": version or f"{LINKER_VERSION}@{reference_version(db)}", "status": mapping_status,
+                 "actor": actor, "rev": reviewed_by, "nearest": nearest_si_id},
+            )
+
+
+_LINKER_CACHE: dict = {}
+
+
+def cached_linker(db) -> AutoLinker:
+    """A fitted linker over the APPROVED decisions, refitted only when they
+    change (count or latest review). preview_link is called per keystroke."""
+    key = db.execute(
+        "SELECT count(*) AS n, max(reviewed_at) AS t FROM mapping.scope_item_offering_link WHERE mapping_status = 'APPROVED'"
+    ).fetchone()
+    k = (key["n"], str(key["t"]))
+    if _LINKER_CACHE.get("key") != k:
+        _LINKER_CACHE["key"], _LINKER_CACHE["linker"] = k, AutoLinker.from_db(db)
+    return _LINKER_CACHE["linker"]
+
+
 def apply(db, si_id: str, actor: str, linker: AutoLinker | None = None) -> dict:
     """Link one published Scope Item that has no decision yet. Returns what was
     written (or why nothing was). Never overwrites an existing row: a person's

@@ -208,3 +208,22 @@ def test_a_new_line_freezes_the_decision_as_it_stood(client, conn, writer, appro
     client.post(f"/api/revisions/{rev2}/lines", headers=TESTER, json={"si_id": "SI-FSC-069"})
     line2 = client.get(f"/api/revisions/{rev2}", headers=TESTER).json()["lines"][0]
     assert [o["offering_id"] for o in line2["offering_attribution"]] == ["OFF-CCM"]
+
+
+def test_the_secondary_links_follow_a_decision_that_changes_kind(client, conn):
+    reviewer = _reviewer(conn)
+    # a productised item becomes enabling: its DELIVERS rows are rejected, kept, and leave the rail
+    r = client.put("/api/offering-review/items/SI-FSC-013", headers=reviewer,
+                   json={"link_status": "ENABLING", "confidence": "H", "reason": "case management here is set-up work"})
+    assert r.status_code == 200, r.text
+    assert r.json()["also_delivers"] in (None, []) and r.json()["link_status"] == "ENABLING"
+    rows = conn.execute("SELECT link_type, mapping_status::text AS s FROM mapping.scope_item_offering_link_secondary WHERE si_id = 'SI-FSC-013'").fetchall()
+    assert rows and all(x["s"] == "REJECTED" for x in rows)
+    assert "SI-FSC-013" not in client.get("/api/offerings/OFF-DAO/scope-items", headers=TESTER).json()["si_ids"]
+    # an enabling item becomes productised (FSCP, as rule R12 says): its ENABLES rows are rejected
+    r = client.put("/api/offering-review/items/SI-FSC-130", headers=reviewer,
+                   json={"link_status": "PRODUCTISED", "gtm_offering_id": "OFF-FSCP", "capability_id": "OFF-FSCP.C03",
+                         "confidence": "M", "reason": "profiles are advisor workflow configuration"})
+    assert r.status_code == 200, r.text
+    assert r.json()["enables_offering_ids"] in (None, []) and r.json()["gtm_offering_id"] == "OFF-FSCP"
+    assert conn.execute("SELECT count(*) AS n FROM mapping.scope_item_offering_link_secondary WHERE si_id = 'SI-FSC-130' AND mapping_status <> 'REJECTED'").fetchone()["n"] == 0

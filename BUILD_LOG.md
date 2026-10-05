@@ -3540,10 +3540,33 @@ application; the Offering review screen (`admin/offering-review`), the rules
 page (`admin/offering/rules`) and six connector tools take their place.
 `docs/MCP_CONNECTOR.md` and `docs/ADMIN_CONSOLE.md` are updated.
 
+**Review pass, before the release was closed.** An adversarial read of the
+whole diff (static, plus read-only probes of the local database) found one
+defect that mattered and five smaller ones; all six are fixed here, each with
+a test. (1) The validator trigger re-ran the routing check on every UPDATE,
+so retiring or re-prioritising a rule made every affected PROPOSED row
+undecidable — a reviewer could not even reject it. The trigger now validates
+on INSERT and when the decision itself changes (status, offering, capability,
+override reason); a review is checked against the rules as they stood when
+the decision was written. (2) An override naming an unknown capability was
+reported as `OVERRIDE_NEEDS_REASON`; it is `UNKNOWN_CAPABILITY` now. (3) A
+reviewer's replacement or a relink that changed an item's kind left the
+secondary rows of the old kind standing (an item moved to enabling still
+"also delivered" two offerings on the rail); the secondary rows now follow
+the decision — the kind that no longer fits is REJECTED, never deleted, and
+an enabling decision inherits its ENABLES rows from its nearest precedent.
+(4) *Show the Low rows* set two URL filters in two navigations and the second
+discarded the first. (5) Saving the deal's offerings deleted and re-inserted
+every row, losing who added each and when; the rows that stay keep their
+provenance. (6) The link preview refitted the TF-IDF model per keystroke; it
+is cached on the approved set's count and latest review. The contract's copy
+of the GSIM in the source set (`scope_items.csv`) is reconciliation evidence
+and is never loaded; the loader says so.
+
 | Check | Result |
 |---|---|
 | `make db-gate` on a fresh database (0015, 0016, both loaders; `validation.sql` and `check_validation.py` unchanged) | PASSED, 17 grant probes |
-| Backend suite | 803 passed |
+| Backend suite | 807 passed (803 before the review pass) |
 | Acceptance suite (AC-003, AC-008, AC-014, AC-022 rewritten for the decision; fixture approves the reference set and asserts 387 approved / 261 productised) | 43 passed |
 | Hold-out gate | all five gates pass, figures above |
 | SQL / Python routing parity | 387 items + 30 cases, 0 mismatches |

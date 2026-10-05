@@ -74,7 +74,7 @@ def preview_link(body: PreviewBody, db=Depends(get_db), user=Depends(current_use
     the proposer sees what their words imply before anyone decides. The
     offering comes from the rule; nothing here is tagged by hand."""
     offering, rule = routing.route(db, body.platform, body.group, body.template_name)
-    linker = autolink.AutoLinker.from_db(db)
+    linker = autolink.cached_linker(db)
     sg = linker.link(db, body.platform, body.group, body.template_name, body.description)
     names = {}
     if sg.offering_id or offering:

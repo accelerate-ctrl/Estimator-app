@@ -55,11 +55,15 @@ def _delivers(db, si_id: str, decision: dict) -> list[dict]:
     return rows
 
 
+class UnknownCapability(ValueError):
+    """The override names a capability_id that is not in offref.gtm_offering_capability."""
+
+
 def resolve(db, si_id: str | None, headers: set[str], lead: str | None,
             override_capability_id: str | None = None, override_reason: str | None = None) -> dict:
     """The decision for one line, as a dict ready to store. Raises ValueError
-    for an override without a reason — the caller turns that into the API's
-    OVERRIDE_NEEDS_REASON."""
+    for an override without a reason (the API's OVERRIDE_NEEDS_REASON) and
+    UnknownCapability for an override naming no capability (UNKNOWN_CAPABILITY)."""
     if override_capability_id:
         if not (override_reason or "").strip():
             raise ValueError("override requires a reason")
@@ -67,7 +71,7 @@ def resolve(db, si_id: str | None, headers: set[str], lead: str | None,
             "SELECT gtm_offering_id FROM offref.gtm_offering_capability WHERE capability_id = %s", (override_capability_id,)
         ).fetchone()
         if cap is None:
-            raise ValueError(f"unknown capability {override_capability_id}")
+            raise UnknownCapability(f"{override_capability_id} is not a capability of any of the eight productised offerings.")
         return {"method": "OVERRIDE", "gtm_offering_id": cap["gtm_offering_id"], "capability_id": override_capability_id,
                 "gap_cluster_id": None, "override_reason": override_reason.strip()}
     decision = _decision(db, si_id) if si_id else None

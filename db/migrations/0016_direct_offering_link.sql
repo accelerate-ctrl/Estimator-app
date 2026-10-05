@@ -207,11 +207,26 @@ COMMENT ON TABLE mapping.scope_item_offering_link_secondary IS
 -- are. The trigger also records the deciding rule when the caller left it
 -- blank, so every productised row says which rule stands behind its offering
 -- (NULL only when no rule matched and the offering was overridden with a reason).
+-- A status-only UPDATE (approve, reject, confirm) is not re-validated: the
+-- decision was checked when it was written, and a rule changed afterwards
+-- must not make a pending row undecidable.
 CREATE OR REPLACE FUNCTION mapping.trg_check_offering_link() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE v_platform text; v_group text; v_template text; v_routed text; v_rule text;
 BEGIN
   IF NEW.link_status <> 'PRODUCTISED' THEN
     RETURN NEW;   -- enabling and gap rows name no offering; nothing to guard
+  END IF;
+  -- A review (status, reviewer, confirmation) is not a new decision: it is
+  -- checked against the rules as they stood when the decision was made, so a
+  -- rule retired or re-prioritised later cannot stop a row from being
+  -- approved or rejected. The checks run when the decision itself changes.
+  IF TG_OP = 'UPDATE'
+     AND NEW.si_id = OLD.si_id
+     AND NEW.link_status = OLD.link_status
+     AND NEW.gtm_offering_id IS NOT DISTINCT FROM OLD.gtm_offering_id
+     AND NEW.capability_id IS NOT DISTINCT FROM OLD.capability_id
+     AND NEW.override_reason IS NOT DISTINCT FROM OLD.override_reason THEN
+    RETURN NEW;
   END IF;
   SELECT s.platform_name, s.group_name, s.template_name INTO v_platform, v_group, v_template
     FROM gsim.scope_item s WHERE s.si_id = NEW.si_id;

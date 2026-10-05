@@ -73,7 +73,7 @@ export default function OfferingReview() {
               Approve all Medium ({counts.proposed_m ?? 0})
             </button>
             <button className="secondary compact" disabled={busy || !counts.proposed_l} data-testid="or-show-l"
-                    onClick={() => { f.set("state", "PROPOSED"); f.set("confidence", "L"); }}>
+                    onClick={() => f.setMany({ state: "PROPOSED", confidence: "L" })}>
               Show the {counts.proposed_l ?? 0} Low rows
             </button>
           </div>

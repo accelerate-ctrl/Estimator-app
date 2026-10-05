@@ -155,3 +155,26 @@ def test_ac_b10_hours_by_offering_sum_to_the_scope_total_on_results_and_in_the_w
     labels = [k for k, _ in summary]
     assert "Hours by productised offering" in labels
     assert ("Not resolved to an offering", 5.0) in summary
+
+
+def test_an_override_naming_no_capability_is_its_own_error(client, conn, writer, approved):
+    est, rev = make_estimate(client)
+    line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-FSC-013"}).json()
+    r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER,
+                     json={"override_capability_id": "OFF-NOPE.C99", "override_reason": "typo"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "UNKNOWN_CAPABILITY", r.text
+
+
+def test_saving_the_deal_offerings_again_keeps_when_each_was_added(client, conn, writer, approved):
+    est, rev = make_estimate(client)
+    client.put(f"/api/estimates/{est}/offerings", headers=TESTER, json={"offering_ids": ["OFF-DMOD", "OFF-CCM"], "lead_offering_id": "OFF-DMOD"})
+    first = {o["offering_id"]: o["added_at"] for o in client.get(f"/api/estimates/{est}/offerings", headers=TESTER).json()["offerings"]}
+    conn.execute("UPDATE estimate.estimate_offering SET added_at = added_at - interval '1 day' WHERE estimate_id = %s", (est,))
+    aged = {o["offering_id"]: o["added_at"] for o in client.get(f"/api/estimates/{est}/offerings", headers=TESTER).json()["offerings"]}
+    assert aged["OFF-DMOD"] != first["OFF-DMOD"]
+    # the lead moves and one offering is dropped; the rows that stay keep their provenance
+    r = client.put(f"/api/estimates/{est}/offerings", headers=TESTER, json={"offering_ids": ["OFF-CCM", "OFF-FSCP"], "lead_offering_id": "OFF-CCM"})
+    assert r.status_code == 200, r.text
+    after = {o["offering_id"]: o for o in r.json()["offerings"]}
+    assert set(after) == {"OFF-CCM", "OFF-FSCP"} and after["OFF-CCM"]["is_lead"] and not after["OFF-FSCP"]["is_lead"]
+    assert after["OFF-CCM"]["added_at"] == aged["OFF-CCM"] and after["OFF-FSCP"]["added_at"] != aged["OFF-CCM"]
