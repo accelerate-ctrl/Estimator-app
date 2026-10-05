@@ -34,7 +34,7 @@ def test_overview_counts_jobs_and_attention(client, conn):
     headers = _admin(conn)
     ov = client.get("/api/admin/overview", headers=headers).json()
     assert ov["counts"]["items_published"] >= 387 and ov["counts"]["groups_total"] == 72
-    assert {j["job_name"] for j in ov["jobs"]} == {"catalogue-sync", "insight-nightly", "dataset-snapshot", "scope-item-import"}
+    assert {j["job_name"] for j in ov["jobs"]} == {"catalogue-sync", "insight-nightly", "dataset-snapshot", "scope-item-import", "custom-scope-scout"}
     assert ov["version"] and ov["environment"] == "local" and ov["release"]["label"].startswith("v7")
     assert any(a["kind"] == "review" for a in ov["attention"])       # seeded bridges await a decision
 
@@ -435,7 +435,7 @@ def test_the_dataset_snapshot_card_appears_only_where_it_is_scheduled(client, co
     monkeypatch.setenv("ESTIMATOR_JOB_SCHEDULES",
                        '{"catalogue-sync": "0 6 * * 1", "insight-nightly": "0 3 * * *", "dataset-snapshot": ""}')
     dev = {j["job_name"] for j in client.get("/api/admin/jobs", headers=headers).json()["health"]}
-    assert dev == {"catalogue-sync", "insight-nightly", "scope-item-import"}
+    assert dev == {"catalogue-sync", "insight-nightly", "scope-item-import", "custom-scope-scout"}
     assert "dataset-snapshot" not in {j["job_name"] for j in client.get("/api/admin/overview", headers=headers).json()["jobs"]}
     monkeypatch.setenv("ESTIMATOR_JOB_SCHEDULES",
                        '{"catalogue-sync": "0 6 * * 1", "insight-nightly": "0 3 * * *", "dataset-snapshot": "0 4 1 * *"}')

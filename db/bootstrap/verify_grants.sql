@@ -99,6 +99,14 @@ SELECT 'PASS(G16) sync role can carry the reviewed tables forward (offering exce
 INSERT INTO govern.job_run (job_name, actor, channel) VALUES ('insight-nightly', 'grant-check', 'job');
 UPDATE govern.job_run SET status = 'SUCCEEDED', finished_at = now() WHERE actor = 'grant-check';
 SELECT 'PASS(G15) sync role opens and closes a job register row' AS probe;
+-- the custom-scope scout (0017): the jobs role writes its clusters and
+-- proposes the candidate; roles.sql must carry these for a fresh cluster too
+INSERT INTO govern.scout_cluster (fingerprint, platform_name, group_name_norm, template_name_norm)
+VALUES ('grant-check', 'Data Cloud', 'grant check', 'grant check');
+INSERT INTO govern.scope_item_candidate (status, platform_name, group_name, template_name, description, role_name,
+                                         level_1_hours, level_2_hours, level_3_hours, created_by)
+VALUES ('SUBMITTED', 'Data Cloud', 'Grant check', 'Grant check', 'probe', 'Consultant', 1, 2, 3, 'job:custom-scope-scout');
+SELECT 'PASS(G18) sync role writes the scout''s record and proposes a candidate' AS probe;
 ROLLBACK;
 
 

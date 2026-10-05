@@ -191,6 +191,13 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
         (STEWARD,)).fetchall()}
     assert channels == {"connector"}
 
+    # ---- the custom-scope scout (0017): what it watches, and the one decision a person makes ----
+    assert "counts" in call("scout_clusters", status="WATCHING", limit=5)
+    dismissed = conn.execute(
+        """INSERT INTO govern.scout_cluster (fingerprint, platform_name, group_name_norm, template_name_norm, status, decided_by, decided_at)
+           VALUES ('walk', 'Data Cloud', 'walk', 'walk', 'DISMISSED', 'walk', now()) RETURNING cluster_id""").fetchone()["cluster_id"]
+    assert call("reopen_scout_cluster", cluster_id=str(dismissed), note="QA walk")["status"] == "WATCHING"
+
     # ---- and every one of them was walked ----
     missing = sorted(t.name for t in CATALOGUE if t.name not in walked)
     assert not missing, f"tools in the catalogue this walk never called: {missing}"

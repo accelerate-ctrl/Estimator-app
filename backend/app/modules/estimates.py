@@ -87,6 +87,9 @@ class CustomLineCreate(BaseModel):
     quantity: Decimal = Field(Decimal(1), gt=0)
     story_name: str | None = None
     line_id: UUID | None = None
+    # optional, so the scout has guidance to read and promotion carries it (PLAN.md §31.3, D-A5); blank stays NULL
+    scoping_guidance: str | None = None
+    scoping_questions: str | None = None
 
 
 class LineUpdate(BaseModel):
@@ -254,12 +257,18 @@ def _revision_payload(db, rev):
             (ids,),
         ).fetchall():
             resolutions[a.pop("line_id")] = a
+    # what the custom-scope scout knows about each custom line that is not yet
+    # in the library (0017, PLAN.md §31.3.6): counts and the cluster's state, or
+    # the library item it looks like — the quiet note on the line
+    from .scout import line_hints
+    hints = line_hints(db, [line for line in lines if line["line_kind"] == "CUSTOM" and line["si_id"] is None], rev["estimate_id"])
     for line in lines:
         line["capability_attribution"] = caps.get(line["line_id"], [])
         line["offering_attribution"] = offs.get(line["line_id"], [])
         res = resolutions.get(line["line_id"])
         line["offering_resolution"] = res
         line["offering_label"] = resolution_label(res, line["line_kind"])
+        line["scout"] = hints.get(line["line_id"])
     # Which run to show, and whether it still describes these lines — asked the
     # way the export asks it (by input hash, not by timestamp), so a screen and
     # a workbook can never disagree about whether a total is current.
@@ -825,10 +834,12 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
           (line_id, revision_id, line_no, line_kind, si_id,
            snap_platform, snap_group, snap_template_name, snap_description, snap_assumptions,
            snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
+           snap_scoping_guidance, snap_scoping_questions,
            selected_complexity, quantity, deal_assumptions, story_name)
         VALUES (coalesce(%(line_id)s, gen_random_uuid()), %(rev)s, %(line_no)s, 'CUSTOM', NULL,
                 %(platform)s, %(group)s, %(template)s, %(description)s, %(assumptions)s,
                 %(factor)s, %(role)s, %(h1)s, %(h2)s, %(h3)s,
+                %(guidance)s, %(questions)s,
                 %(tier)s, %(qty)s, %(assumptions)s, %(story)s)
         RETURNING *
         """,
@@ -836,6 +847,7 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
          "platform": body.platform, "group": body.group, "template": body.template_name,
          "description": body.description, "assumptions": body.assumptions, "factor": body.estimating_factor,
          "role": body.role, "h1": body.level_1_hours, "h2": body.level_2_hours, "h3": body.level_3_hours,
+         "guidance": (body.scoping_guidance or "").strip() or None, "questions": (body.scoping_questions or "").strip() or None,
          "tier": body.selected_complexity, "qty": body.quantity, "story": body.story_name},
     ).fetchone()
     _resolve(db, line, rev["estimate_id"])   # a custom line resolves NEW_ROW: not in the library, no offering

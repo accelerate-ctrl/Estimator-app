@@ -435,10 +435,21 @@ def get_scope_item_for_admin(si_id: str, db=Depends(get_db), user: User = Depend
     item = _item(db, si_id)
     dependants = _dependants(db, si_id)
     blocking = _blocking(dependants)
+    # where it came from (0017): a scouted item names the cluster of estimates
+    # that invented it — counts only, never the estimates (PLAN.md §31.3.5)
+    provenance = db.execute(
+        """
+        SELECT c.candidate_id, c.created_by, c.created_at, c.scout_cluster_id, c.import_id, c.origin_line_id IS NOT NULL AS from_line,
+               sc.estimates_count AS scout_estimates, sc.owners_count AS scout_owners, sc.first_seen_at AS scout_first_seen_at
+          FROM govern.scope_item_candidate c
+          LEFT JOIN govern.scout_cluster sc ON sc.cluster_id = c.scout_cluster_id
+         WHERE c.published_si_id = %s ORDER BY c.created_at DESC LIMIT 1
+        """, (si_id,)).fetchone()
     return {
         "release_id": rel,
         "scope_item": item,
         "mapping": _effective_mapping(db, si_id, rel),
+        "provenance": provenance,
         "dependants": dependants,
         "blocking_deletion": blocking,
         "can_delete": not blocking,

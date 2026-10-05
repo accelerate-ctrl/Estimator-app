@@ -107,6 +107,16 @@ DO $jobs$ BEGIN
   END IF;
 END $jobs$;
 
+-- The custom-scope scout (0017, PLAN.md §31.3) runs as the jobs role: it
+-- writes its clusters and proposes the candidate. Guarded: bootstrap may run
+-- before 0017.
+DO $scout$ BEGIN
+  IF to_regclass('govern.scout_cluster') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON govern.scout_cluster, govern.scout_cluster_line TO estimator_sync;
+    GRANT INSERT, UPDATE ON govern.scope_item_candidate TO estimator_sync;
+  END IF;
+END $scout$;
+
 -- ---------- super database users (PLAN.md §19.5) ----------
 -- Read everything; write the operational schemas; never a ledger, never the
 -- catalogue. What the role deliberately lacks is the point: a person with

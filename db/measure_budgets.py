@@ -59,6 +59,8 @@ CALLS = [
     ("one item with its dependants", "/api/admin/scope-items/SI-DC-037", 1.0),
     ("one item's mapping and legal set", "/api/admin/scope-items/SI-DC-037/mapping", 1.0),
     ("the deletion record", "/api/admin/scope-items/deletions", 1.0),
+    ("scouted candidates", "/api/candidates?scouted=true&limit=50", 1.0),
+    ("what the scout is watching", "/api/scout/clusters?status=WATCHING&limit=100", 1.0),
 ]
 
 

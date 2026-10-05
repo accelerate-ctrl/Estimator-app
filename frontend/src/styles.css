@@ -1252,3 +1252,18 @@ textarea.sql { width: 100%; box-sizing: border-box; font-family: ui-monospace, S
 .line-offering { margin: 8px 0 4px; line-height: 1.6; }
 .line-offering .inline-fields { margin-top: 4px; }
 .or-detail .kv dd { line-height: 1.5; }
+
+
+/* ---- the custom-scope scout (v1.26.0, PLAN.md §31.3) ---- */
+.badge.scouted { background: var(--light-teal); color: var(--deep-teal); border-color: var(--bright-teal); }
+.chip { border: 1px solid var(--quiet-line); background: var(--quiet-bg); color: var(--ink); border-radius: 999px; padding: 0.15rem 0.7rem; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.chip.active { background: var(--deep-teal); color: var(--on-accent); border-color: var(--deep-teal); }
+.scout-evidence { margin-top: 0.9rem; padding-top: 0.6rem; border-top: 1px solid var(--quiet-line); }
+.scout-evidence table.mini { width: 100%; margin-top: 0.5rem; border-collapse: collapse; font-size: 0.82rem; }
+.scout-evidence table.mini th, .scout-evidence table.mini td { padding: 0.2rem 0.4rem; border-bottom: 1px solid var(--quiet-line); text-align: left; vertical-align: top; }
+.scout-evidence table.mini tr.muted td { color: var(--muted); }
+.scout-watching { margin: 1rem 0; padding: 0.8rem; border: 1px solid var(--quiet-line); border-radius: 8px; background: var(--paper); }
+.scout-watching .segmented { margin: 0.4rem 0; }
+.scout-note { margin: 0.4rem 0 0.2rem; padding: 0.35rem 0.6rem; border-left: 3px solid var(--bright-teal); background: var(--light-teal); color: var(--deep-teal); border-radius: 4px; }
+.scout-note .linklike { margin-left: 0.5rem; }
+.custom-form details textarea { width: 100%; margin-top: 0.35rem; }

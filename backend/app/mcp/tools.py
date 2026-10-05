@@ -425,8 +425,25 @@ CATALOGUE: tuple[Tool, ...] = (
          "GET", "/api/candidates",
          {"status": {"type": "string", "enum": ["DRAFT", "SUBMITTED", "IN_REVIEW", "APPROVED", "REJECTED", "PUBLISHED"]},
           "q": _STR, "created_by": _STR, "import_id": _STR,
+          "scouted": {"type": "boolean", "description": "true: only candidates the custom-scope scout proposed from five or more estimates; false: only the others"},
           "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50},
           "offset": {"type": "integer", "minimum": 0, "default": 0}}),
+    Tool("scout_clusters",
+         "What the custom-scope scout has noticed across everyone's estimates: clusters of custom lines "
+         "sharing a Platform, Group and Template, by state — WATCHING (with the reason each is not yet "
+         "proposed), PROPOSED, PUBLISHED, MATCHES_EXISTING (the work is already a library item), "
+         "BLOCKED_DUPLICATE, DISMISSED. Counts, similarities and keyed pseudonyms only: no estimate name, "
+         "client or person. Needs the Administrator role.",
+         "GET", "/api/scout/clusters",
+         {"status": {"type": "string", "enum": ["WATCHING", "PROPOSED", "PUBLISHED", "MATCHES_EXISTING", "BLOCKED_DUPLICATE", "DISMISSED"]},
+          "platform": _STR,
+          "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50},
+          "offset": {"type": "integer", "minimum": 0, "default": 0}}),
+    Tool("reopen_scout_cluster",
+         "Put a DISMISSED scout cluster back under watch so the next run may propose it again. The "
+         "rejected candidate stays rejected. Needs the Administrator role; say why.",
+         "POST", "/api/scout/clusters/{cluster_id}/reopen", {"cluster_id": _STR, "note": _STR}, ("cluster_id",),
+         writes=True),
     Tool("review_candidate",
          "APPROVE, REJECT or RETURN one candidate. Needs the Administrator role. Approving does not "
          "publish; publishing is a separate act. Put the candidate's fields in front of the person before "

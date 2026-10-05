@@ -167,6 +167,14 @@ function ItemDetail({ siId, onDone, onGone, onError }:
         <div><i>Estimating factor</i><span><FactorLabel value={item.estimating_factor} /></span></div>
         <div><i>Assumptions</i><span><BlankAware value={item.assumptions} /></span></div>
         <div><i>Scoping guidance</i><span><BlankAware value={item.scoping_guidance} /></span></div>
+        {detail.provenance && (
+          <div data-testid="si-provenance"><i>Published from</i><span>
+            {detail.provenance.scout_cluster_id
+              ? `the custom-scope scout — the same custom scope in ${detail.provenance.scout_estimates} estimates by ${detail.provenance.scout_owners} builder(s), first seen ${new Date(detail.provenance.scout_first_seen_at).toLocaleDateString()}`
+              : detail.provenance.import_id ? "a spreadsheet import" : detail.provenance.from_line ? "a custom estimate line, promoted by its builder" : "the Add a Scope Item form"}
+            {` · proposed by ${detail.provenance.created_by}`}
+          </span></div>
+        )}
       </div>
 
       <Mapping

@@ -22,7 +22,7 @@ open access requests), and a card for every screen.
 
 | Screen | Does | Never does |
 |---|---|---|
-| **Candidates** | Lists proposals by state, searchable and paged; approve, reject, publish one or many; add a Scope Item by hand | Fill a blank source field; publish without a person |
+| **Candidates** | Lists proposals by state, searchable and paged; approve, reject, publish one or many; add a Scope Item by hand. Since v1.26.0 a *Scouted* filter shows the candidates the custom-scope scout proposed from five or more estimates, each with its evidence (counts, similarity, hours spread, offering preview); *What the scout is watching* lists the clusters forming, those that match an existing item, and the dismissed, which an Administrator may re-open | Fill a blank source field; publish without a person; show whose estimate a scouted line came from (counts and keyed pseudonyms only) |
 | **Scope Items** | Find any item across every lifecycle state; map it by hand inside its Group's bridge; classify its capability absence; retire or restore it with a reason; delete permanently with a reason (leaves a deletion record) | Add a capability, level, feature or offering column to `gsim.scope_item` |
 | **Import from spreadsheet** | Upload `.xlsx`/`.xlsm`/`.csv`; columns automapped to the thirteen fields; rows validated like the form; the mapping corrected and re-checked; commit as SUBMITTED candidates; history of past imports | Guess an ambiguous column; import an identifier; reach the master (RUNBOOK §3c) |
 
@@ -69,7 +69,7 @@ under My estimates.
 | Screen | Does |
 |---|---|
 | **Audit** | Every governed action, filterable by actor, action, entity, date and **channel** (browser, connector, job) |
-| **Jobs** | The register `govern.job_run`: every scheduled and triggered run with its outcome; run the nightly statistics now. The dataset snapshot is not run from the app; its card shows only where it is scheduled (Production) |
+| **Jobs** | The register `govern.job_run`: every scheduled and triggered run with its outcome; run the nightly statistics now, and the custom-scope scout now (it also runs as the nightly's last step, under the same lock). The dataset snapshot is not run from the app; its card shows only where it is scheduled (Production) |
 | **Health** | The checks: database round trip, migrations against the image, storage, catalogue sources, current release, version, connector; the non-secret facts of this deployment (a secret is shown as set or unset, never its value) |
 | **Database console** | The query box (below), and links to the instance and its logs in Google Cloud. Nothing else: the Studio and Cloud Shell links and the connection commands described routes that do not reach this private-IP instance, and the grants table was not something anyone acted on (v1.24.0) |
 | **Connector** | The MCP endpoint, its sign-in mode, how to add it in Claude, use in the last 30 days, and every tool with its kind and route |

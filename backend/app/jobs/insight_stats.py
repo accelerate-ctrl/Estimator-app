@@ -370,6 +370,10 @@ def run_insight_stats(conn, holds_lock: bool = False) -> dict:
         stats["master_changes"] = detect_master_changes(conn)
         stats["behaviour_shifts"] = detect_behaviour_shifts(conn)
         stats["cooccurrence_shifts"] = detect_cooccurrence_shifts(conn)
+        # the custom-scope scout (0017, PLAN.md §31.3): an insight over the
+        # collective store, so it runs here, under this lock, after the counts
+        from . import custom_scope_scout
+        stats["custom_scope_scout"] = custom_scope_scout.run_scout(conn)
         return stats
     finally:
         if took:

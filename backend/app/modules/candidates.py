@@ -155,7 +155,8 @@ def promote_line(line_id: UUID, body: PromoteBody,
          body.level_1_hours if body.level_1_hours is not None else line["snap_level_1_hours"],
          body.level_2_hours if body.level_2_hours is not None else line["snap_level_2_hours"],
          body.level_3_hours if body.level_3_hours is not None else line["snap_level_3_hours"],
-         body.scoping_guidance, body.scoping_questions,
+         body.scoping_guidance if body.scoping_guidance is not None else line["snap_scoping_guidance"],
+         body.scoping_questions if body.scoping_questions is not None else line["snap_scoping_questions"],
          is_new_group,
          _natural_key_taken(db, platform, group, line["snap_template_name"]),
          similar["si_id"] if similar else None,
@@ -294,7 +295,7 @@ def _record_bindings(db, candidate_id, body: CandidateBody) -> int:
 
 @router.get("/candidates")
 def list_candidates(status: str | None = None, q: str | None = None, created_by: str | None = None,
-                    import_id: UUID | None = None,
+                    import_id: UUID | None = None, scouted: bool | None = None,
                     limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
                     db=Depends(get_db), user: User = Depends(require_roles(*STEWARDS))):
     """The queue, paged server-side (PLAN.md §19.3, one list contract):
@@ -307,20 +308,26 @@ def list_candidates(status: str | None = None, q: str | None = None, created_by:
         WHERE (%(s)s::text IS NULL OR c.status = %(s)s)
           AND (%(by)s::text IS NULL OR c.created_by = %(by)s)
           AND (%(imp)s::uuid IS NULL OR c.import_id = %(imp)s)
+          AND (%(scouted)s::boolean IS NULL OR (c.scout_cluster_id IS NOT NULL) = %(scouted)s)
           AND (%(like)s::text IS NULL
                OR lower(c.template_name) LIKE %(like)s
                OR lower(c.platform_name) LIKE %(like)s
                OR lower(c.group_name) LIKE %(like)s
                OR lower(c.description) LIKE %(like)s)
     """
-    params = {"s": status, "by": created_by, "imp": import_id, "like": like, "limit": limit, "offset": offset}
+    params = {"s": status, "by": created_by, "imp": import_id, "scouted": scouted, "like": like, "limit": limit, "offset": offset}
     total = db.execute(f"SELECT count(*) AS n FROM govern.scope_item_candidate c {where}", params).fetchone()["n"]  # noqa: S608
     rows = db.execute(
-        f"SELECT c.* FROM govern.scope_item_candidate c {where} ORDER BY c.created_at, c.candidate_id LIMIT %(limit)s OFFSET %(offset)s",  # noqa: S608 — fixed fragment, bound values
+        f"""SELECT c.*, sc.estimates_count AS scout_estimates, sc.owners_count AS scout_owners, sc.status AS scout_status
+              FROM govern.scope_item_candidate c
+              LEFT JOIN govern.scout_cluster sc ON sc.cluster_id = c.scout_cluster_id
+              {where} ORDER BY c.created_at, c.candidate_id LIMIT %(limit)s OFFSET %(offset)s""",  # noqa: S608 — fixed fragment, bound values
         params,
     ).fetchall()
     counts = {r["status"]: r["n"] for r in db.execute(
         "SELECT status, count(*) AS n FROM govern.scope_item_candidate GROUP BY status").fetchall()}
+    counts["SCOUTED_AWAITING"] = db.execute(
+        "SELECT count(*) AS n FROM govern.scope_item_candidate WHERE scout_cluster_id IS NOT NULL AND status IN ('SUBMITTED','IN_REVIEW')").fetchone()["n"]
     return {"total": total, "limit": limit, "offset": offset, "candidates": rows, "counts": counts}
 
 
@@ -335,7 +342,12 @@ def get_candidate(candidate_id: UUID, db=Depends(get_db), user: User = Depends(r
         "SELECT reviewer, decision, comment, reviewed_at FROM govern.candidate_review WHERE candidate_id = %s ORDER BY reviewed_at",
         (candidate_id,),
     ).fetchall()
-    return {**candidate, "reviews": reviews}
+    # a scouted candidate carries its cluster's evidence (0017): counts,
+    # similarities, hours spread, the offering preview — and no estimate
+    # name, client or user id (PLAN.md §31.3.5)
+    from .scout import cluster_payload
+    scout = cluster_payload(db, candidate["scout_cluster_id"]) if candidate["scout_cluster_id"] else None
+    return {**candidate, "reviews": reviews, "scout": scout}
 
 
 @router.get("/candidates/{candidate_id}/group-suggestions")
@@ -427,8 +439,21 @@ def review_candidate(candidate_id: UUID, body: ReviewBody,
     new_status = {"APPROVE": "APPROVED", "REJECT": "REJECTED", "RETURN": "DRAFT"}[body.decision]
     db.execute("UPDATE govern.scope_item_candidate SET status = %s WHERE candidate_id = %s",
                (new_status, candidate_id))
+    if new_status == "REJECTED" and candidate["scout_cluster_id"]:
+        # rejecting a scouted candidate dismisses its cluster (D-A3): the
+        # nightly run only counts new evidence against it from here on, and an
+        # Administrator re-opens it by hand
+        db.execute(
+            """
+            UPDATE govern.scout_cluster
+               SET status = 'DISMISSED', decided_by = %s, decided_at = now(), decision_note = %s,
+                   estimates_since_dismissal = 0,
+                   evidence = evidence || jsonb_build_object('estimates_at_dismissal', estimates_count)
+             WHERE cluster_id = %s
+            """,
+            (user.user_id, body.comment, candidate["scout_cluster_id"]))
     record_audit(db, user.user_id, f"CANDIDATE_{body.decision}", "govern.scope_item_candidate",
-                 candidate_id, {"comment": body.comment})
+                 candidate_id, {"comment": body.comment, "scout_cluster_id": str(candidate["scout_cluster_id"]) if candidate["scout_cluster_id"] else None})
     return {"candidate_id": candidate_id, "status": new_status}
 
 

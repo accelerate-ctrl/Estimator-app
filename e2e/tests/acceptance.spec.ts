@@ -1896,3 +1896,89 @@ test("AC-040: an estimate is its builder's; everyone's are the workspace owner's
   await expect(ownerPage.getByTestId("dbq-result")).toContainText("AC-040 private deal");
   await owner.close();
 });
+
+test("AC-041: the same custom scope in five estimates by two accounts is scouted, proposed with its evidence, published, and the five lines carry the identifier", async ({ browser, page }) => {
+  // PLAN.md §31.3 (AC-A11). Five engagements each type the same custom line by
+  // hand — three by the Administrator, two by an Estimator. Nothing reads across
+  // estimates until the scout runs; then one candidate waits for a person.
+  const NAME = "Household Balance Roll-up — Acceptance";
+  const DESC = "Roll up every household member's balances and holdings into one view on the person account, with household hierarchy rules.";
+  const urls: string[] = [];
+  async function build(p: Page, estimateName: string) {
+    await ownEstimate(p, estimateName);
+    await p.getByTestId("open-custom").click();
+    await p.getByTestId("cf-name").fill(NAME);
+    await p.getByTestId("cf-group").fill("Member Services");
+    await p.getByTestId("cf-platform").selectOption("Financial Services Cloud");
+    await p.getByTestId("cf-description").fill(DESC);
+    await p.getByTestId("cf-hours").fill("8");
+    await p.getByTestId("cf-add").click();
+    await p.getByTestId("save-estimate").click();
+    await expect(p.getByTestId("saved-hint")).not.toContainText("unsaved");
+    await expect(p).not.toHaveURL(/\/estimates\/new/);
+    urls.push(p.url());
+  }
+  for (let i = 1; i <= 3; i++) await build(page, `AC-041 admin deal ${i}`);
+  const estimator = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const ePage = await estimator.newPage();
+  for (let i = 1; i <= 2; i++) await build(ePage, `AC-041 estimator deal ${i}`);
+
+  // before the run: the line knows nothing; the queue holds nothing scouted
+  await page.goto(urls[0]);
+  await enter(page);
+  await expect(page.getByTestId("line-1")).toContainText(NAME);
+  await page.getByTestId("line-1").locator(".line-head").click();
+  await expect(page.getByTestId("scout-note-1")).toHaveCount(0);
+
+  // the job, run from the Jobs screen
+  await page.goto("admin/jobs");
+  await page.getByTestId("job-run-custom-scope-scout").click();
+  await page.getByTestId("job-confirm-yes").click();
+  await expect(page.getByTestId("notice")).toContainText("custom-scope-scout ran now");
+
+  // the candidate, under Candidates → Scouted, with its evidence
+  await page.goto("admin/gsim?scouted=true");
+  await expect(page.getByTestId(`scouted-${NAME}`)).toContainText("scouted · 5 estimates · 2 builders");
+  await page.getByTestId(`candidate-${NAME}`).click();
+  await expect(page.getByTestId("scout-evidence")).toContainText("SCOUTED FROM 5 ESTIMATES");
+  await expect(page.getByTestId("scout-evidence")).toContainText("5 / 2 / 5");
+  await expect(page.getByTestId("scout-members").locator("tbody tr")).toHaveCount(5);
+  // no estimate name, client or address in the evidence — pseudonyms only
+  await expect(page.getByTestId("scout-evidence")).not.toContainText("AC-041");
+  await expect(page.getByTestId("scout-evidence")).not.toContainText("@zennify.com");
+  await page.keyboard.press("Escape");
+
+  // the workspace now says so, quietly, on the line
+  await page.goto(urls[0]);
+  await enter(page);
+  await page.getByTestId("line-1").locator(".line-head").click();
+  await expect(page.getByTestId("scout-note-1")).toContainText("Estimated in 4 other engagements; proposed for the library");
+
+  // approved and published by a person, like any candidate
+  await page.goto("admin/gsim?scouted=true");
+  await page.getByTestId(`approve-${NAME}`).click();
+  await page.locator(".segmented button", { hasText: "APPROVED" }).click();
+  await page.getByTestId(`publish-${NAME}`).click();
+  await expect(page.getByTestId("notice")).toContainText("Published as SI-FSC-");
+  const siId = psql(`SELECT published_si_id FROM govern.scope_item_candidate WHERE template_name = '${NAME.replace("'", "''")}'`);
+  expect(siId).toMatch(/^SI-FSC-\d+$/);
+
+  // the five lines — the Administrator's and the Estimator's — carry the identifier
+  for (const url of urls.slice(0, 3)) {
+    await page.goto(url);
+    await enter(page);
+    await expect(page.getByTestId("line-1").locator(".siid")).toHaveText(siId);
+  }
+  for (const url of urls.slice(3)) {
+    await ePage.goto(url);
+    await enter(ePage);
+    await expect(ePage.getByTestId("line-1").locator(".siid")).toHaveText(siId);
+  }
+  expect(psql(`SELECT count(*) FROM estimate.estimate_line WHERE si_id = '${siId}' AND line_kind = 'CUSTOM'`)).toBe("5");
+  // and the item names its provenance in Scope Item Maintenance
+  await page.goto("admin/scope-items");
+  await page.getByTestId("si-search").fill(siId);
+  await page.getByTestId(`si-open-${siId}`).click();
+  await expect(page.getByTestId("si-provenance")).toContainText("the custom-scope scout — the same custom scope in 5 estimates by 2 builder(s)");
+  await estimator.close();
+});

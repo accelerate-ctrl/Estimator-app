@@ -34,6 +34,9 @@ export default function Overview({ me }: { me: Me }) {
         <StatTile label="Scope Items published" value={c?.items_published ?? "…"} sub={c ? `${c.items_retired} retired` : ""} to="/admin/scope-items" testid="ov-tile-items" />
         <StatTile label="Groups confirmed" value={c ? `${c.groups_confirmed} / ${c.groups_total}` : "…"} sub="by a person, this release" to="/admin/capability" testid="ov-tile-groups" tone={c && c.groups_confirmed < c.groups_total ? "gold" : undefined} />
         <StatTile label="Candidates awaiting review" value={c?.candidates_awaiting_review ?? "…"} sub={c ? `${c.candidates_approved} approved · ${c.candidates_published} published` : ""} to="/admin/candidates" testid="ov-tile-candidates" tone={c?.candidates_awaiting_review ? "gold" : undefined} />
+        <StatTile label="Scouted candidates awaiting review" value={c?.scouted_candidates_awaiting_review ?? "…"}
+                  sub={c ? `${c.scout_clusters_watching} cluster(s) forming · ${c.scout_clusters_matching_existing} match an existing item` : ""}
+                  to="/admin/candidates?scouted=true" testid="ov-tile-scouted" tone={c?.scouted_candidates_awaiting_review ? "gold" : undefined} />
         <StatTile label="Linkage rows awaiting a decision" value={c ? c.platform_links_pending + c.group_links_pending + c.item_links_pending + c.classifications_pending + c.offering_exceptions_pending : "…"}
                   sub={c ? `${c.platform_links_pending} platform · ${c.group_links_pending} group · ${c.item_links_pending} item` : ""} to="/admin/capability" testid="ov-tile-pending" tone={c && (c.platform_links_pending + c.group_links_pending) ? "gold" : undefined} />
         <StatTile label="Items without a capability" value={c?.items_without_capability ?? "…"} to="/admin/data-quality" testid="ov-tile-nocap" />

@@ -108,7 +108,11 @@ derivation.
 `propose_scope_item`, `import_scope_items`, `list_candidates`,
 `review_candidate`, `publish_candidate`, `get_scope_item_admin`,
 `set_scope_item_mapping`, `set_scope_item_classification`,
-`set_scope_item_lifecycle`. All need the Administrator role.
+`set_scope_item_lifecycle`, and since v1.26.0 `scout_clusters` and
+`reopen_scout_cluster` (PLAN.md §31.3): what the custom-scope scout has
+noticed across everyone's estimates, and the one decision it leaves to a
+person. `list_candidates` takes `scouted` to show only the candidates the
+scout proposed. All need the Administrator role.
 
 `set_scope_item_mapping` and `set_scope_item_classification` **propose**; they
 do not decide. Until v1.20.0 they wrote their rows straight to APPROVED, which

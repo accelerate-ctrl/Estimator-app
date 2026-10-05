@@ -3454,6 +3454,92 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## The custom-scope scout (2026-10-05, v1.26.0)
+
+Release A of PLAN.md §31 (§31.3), built to the approved plan. People invent
+the same custom scope item in estimate after estimate, and until now nothing
+read across estimates to notice. The scout does: it runs as the last step of
+`insight-nightly` (and on demand from Jobs → *Run now*), clusters every custom
+line not yet in the library by its normalised Platform, Group and Template,
+and asks two questions of each cluster — do five or more **distinct
+estimates** carry it, and do their descriptions and scoping guidance describe
+the same work? A cluster that answers yes to both becomes one SUBMITTED
+candidate in the library queue, built from its medoid line (the member whose
+text is closest to all the others) with the evidence beside it, for an
+Administrator to approve, reject or publish like any other. Everything else is
+*watching*, with the reason written down.
+
+**Schema (one migration, DDL approved in §31.3.3, `schema.sql` and `0001`
+untouched).** `0017_custom_scope_scout.sql` adds the extensions `pg_trgm` and
+`unaccent`; `govern.scout_norm()` and `govern.scout_key()` (the one
+normalisation, used by SQL and mirrored in Python, held equal by a test);
+`govern.scout_cluster` (one row per cluster: status WATCHING | PROPOSED |
+PUBLISHED | MATCHES_EXISTING | BLOCKED_DUPLICATE | DISMISSED, counts, the
+medoid, the matched item, the candidate, the evidence as JSON) and
+`govern.scout_cluster_line` (the members, each with its similarity to the
+medoid, whether it diverges, and the training view's keyed pseudonym for its
+owner); `scope_item_candidate.scout_cluster_id`; the job name
+`custom-scope-scout` in `govern.job_run`'s CHECK; `govern.publish_candidate()`
+replaced so a scouted candidate's publication links **every member line that
+sits in a DRAFT or CALCULATED revision** to the new identifier and leaves a
+frozen revision untouched (0013's filter); `v_console_overview` counts the
+scouted candidates awaiting review and the clusters forming. The jobs role
+writes the clusters and proposes the candidate (probe G18).
+
+**One calibration of §31.3.1, recorded here.** The plan set the near-duplicate
+test at trigram similarity ≥ 0.92 on the normalised Template. Measured on the
+plan's own example, the spaced forms of "Member 360 Household Roll-up" and
+"Member360 household rollup" share only 0.70 of their trigrams, so that test
+would never have merged them. The test now runs on the **compact key** (the
+normalised text with its spaces removed), where those two are one key
+(similarity 1.0) and the tolerance is 0.85: a plural ("Household Rollups",
+0.89) merges, a different item ("Member 360 Statement Archive", 0.21) does
+not. Two spellings that normalise to one key are recorded in the evidence as
+*spelling variants*; a trigram merge is recorded with its similarity. The
+tolerance, the five-estimate threshold and the two semantic floors (0.45 to
+the medoid, 0.55 mean pairwise) are environment settings
+(`ESTIMATOR_SCOUT_*`) with the plan's defaults, printed into every cluster's
+evidence (D-A1, D-A2).
+
+**What crosses into the shared queue (D-A4).** The thirteen fields of the
+medoid line (blanks stay blank; nothing is composed), counts, the hours
+median and inter-quartile range per tier, role and factor agreement, the
+offering the autolinker *would* choose at publication (a preview, never a
+write), and the owners' keyed pseudonyms. No estimate name, client or user id:
+the owner ids are read to count distinct builders and are not stored, and the
+candidate's `created_by` is the job. An Estimator reads none of it.
+
+**Where it shows.** Candidates gains a *Scouted* filter, a `scouted · 5
+estimates · 2 builders` badge, an *Evidence* block in the drawer and *What the
+scout is watching* (the clusters by state, with the reason; a dismissed
+cluster is re-opened there). Overview gains a tile and an attention row. Jobs
+gains the card with *Run now*. The workspace's custom line carries a quiet
+note — "estimated in 4 other engagements; proposed for the library", or "this
+looks like SI-FSC-013" with *Use the library line instead* (the existing add
+and remove, staged) — and the custom-line form gains optional scoping
+guidance and questions (D-A5), which promotion now carries into the
+candidate. Scope Item Maintenance names a scouted item's provenance. The
+connector gains `scout_clusters` and `reopen_scout_cluster`; `list_candidates`
+takes `scouted`.
+
+**Rejecting a scouted candidate dismisses its cluster (D-A3)**: the nightly
+run only counts "+N estimates since dismissal" against it, and an
+Administrator re-opens it by hand, after which the next run decides it afresh.
+Two concurrent runs: the second stands down with `ANOTHER_RUN_IN_PROGRESS`
+under the nightly's advisory lock, and no FAILED row is written for a refusal.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database (0017 applied; `validation.sql` and `check_validation.py` unchanged) | PASSED, 18 grant probes |
+| Backend suite (`test_scout.py` AC-A01..A10 and the normalisation parity; console, connector and walk tests updated) | 830 passed |
+| Acceptance suite (AC-041 added: five estimates by two accounts through the UI, the job run from Jobs, the candidate under Scouted with its evidence, approved, published, the five lines carrying the identifier, the item naming its provenance) | 44 passed |
+| `db/measure_budgets.py` (two new interactions) | 27 of 27 inside budget |
+| `make openapi-check` | 115 paths, matches the application |
+| `terraform fmt -check` | **not run here** — terraform is not installed in this session; no infra file changed in this release (the scout runs inside the existing nightly job and in process) |
+| Source workbooks, GSIM checksum, `load_backend.py` logic, `schema.sql` | untouched |
+
+---
+
 ## The direct GSIM → Productised Offering link (2026-10-05, v1.25.0)
 
 Release B of PLAN.md §31, built to the approved plan and §31.2.8. Every Scope

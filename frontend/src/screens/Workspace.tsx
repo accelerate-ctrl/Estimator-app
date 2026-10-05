@@ -682,6 +682,13 @@ export default function Workspace({ me }: { me: Me }) {
                   onStage={(patch: any) => stage(line.line_id, patch)}
                   onSaveLine={(patch: any) => saveLine(line.line_id, patch)}
                   onRemove={() => stageRemove(line.line_id)}
+                  onSwap={async (siId: string) => {
+                    // "this looks like SI-X": the library line takes the custom one's
+                    // place — the existing add and remove, staged, nothing new saved
+                    const item = await api.get(`/api/scope-items/${siId}`);
+                    stageAdd(item, Number(line.quantity) || 1);
+                    stageRemove(line.line_id);
+                  }}
                 />
               ))}
             </div>
@@ -889,9 +896,10 @@ export function fmt(n: number): string {
  * never shows text the line no longer holds. There is no "use library hours"
  * control: an empty adjusted box IS the library hours, and applying it on a
  * line that has an adjustment clears the adjustment. */
-function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
+function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSwap }:
                   { line: any; editable: boolean; act: any; me: Me;
-                    onStage: (patch: any) => void; onSaveLine: (patch: any) => void; onRemove: () => void }) {
+                    onStage: (patch: any) => void; onSaveLine: (patch: any) => void; onRemove: () => void;
+                    onSwap?: (siId: string) => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [promoted, setPromoted] = useState(false);
   const [promoting, setPromoting] = useState(false);
@@ -1171,6 +1179,28 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
           </details>
           )}
 
+          {line.scout && (
+            <div className="scout-note small" data-testid={`scout-note-${line.line_no}`}>
+              {line.scout.status === "MATCHES_EXISTING" && line.scout.matched_si_id ? (
+                <>
+                  This looks like <b>{line.scout.matched_si_id}</b> · {line.scout.matched_template_name}
+                  {line.scout.other_estimates ? ` — estimated as custom in ${line.scout.other_estimates} other engagement${line.scout.other_estimates === 1 ? "" : "s"}` : ""}.
+                  {editable && onSwap && (
+                    <button className="linklike" data-testid={`scout-swap-${line.line_no}`} onClick={() => void onSwap(line.scout.matched_si_id)}>
+                      Use the library line instead
+                    </button>
+                  )}
+                </>
+              ) : line.scout.published_si_id ? (
+                <>Published to the library as <b>{line.scout.published_si_id}</b>; this line keeps its own figures.</>
+              ) : (
+                <>
+                  Estimated in {line.scout.other_estimates} other engagement{line.scout.other_estimates === 1 ? "" : "s"}
+                  {line.scout.status === "PROPOSED" ? "; proposed for the library" : line.scout.status === "DISMISSED" ? "; a library proposal was declined" : line.scout.status === "BLOCKED_DUPLICATE" ? "; a proposal with this name is already in the queue" : ""}.
+                </>
+              )}
+            </div>
+          )}
           <div className="line-foot">
             {!line.draft && line.line_kind === "CUSTOM" && line.si_id === null && editable && !promoted && canUseLibrary(me) && (
               <button
@@ -1320,6 +1350,7 @@ function SettingsModal({ revision, onClose, editable, onProceed }: any) {
 function CustomLineForm({ onClose, onAdd }: any) {
   const [form, setForm] = useState<any>({
     template_name: "", platform: "", group: "Custom", description: "", assumptions: "",
+    scoping_guidance: "", scoping_questions: "",
     // STRINGS, for the same reason CatalogueBrowser holds its quantity as one:
     // a controlled number input whose state is Number(e.target.value) has the
     // decimal point eaten as it is typed, because the DOM returns "" for an
@@ -1361,6 +1392,9 @@ function CustomLineForm({ onClose, onAdd }: any) {
     onAdd({
       template_name: form.template_name, platform: form.platform, group: form.group,
       description: form.description, assumptions: form.assumptions,
+      // optional (PLAN.md §31.3, D-A5): guidance the scout can read across
+      // estimates and promotion carries into the candidate; blank stays blank
+      scoping_guidance: form.scoping_guidance.trim() || null, scoping_questions: form.scoping_questions.trim() || null,
       // the factor the line carries: the unit's name, or the fixed marker —
       // exactly what the source workbook itself does
       estimating_factor: perUnit ? form.unit_label.trim() : "Fixed Estimate",
@@ -1390,6 +1424,13 @@ function CustomLineForm({ onClose, onAdd }: any) {
                 onChange={(e) => set("description", e.target.value)} />
       <input placeholder="Assumptions (optional)" value={form.assumptions}
              onChange={(e) => set("assumptions", e.target.value)} />
+      <details className="small">
+        <summary className="muted">Scoping guidance and questions (optional)</summary>
+        <textarea rows={2} placeholder="Scoping guidance — what to confirm before estimating this" data-testid="cf-guidance"
+                  value={form.scoping_guidance} onChange={(e) => set("scoping_guidance", e.target.value)} />
+        <textarea rows={2} placeholder="Scoping questions to ask the client" data-testid="cf-questions"
+                  value={form.scoping_questions} onChange={(e) => set("scoping_questions", e.target.value)} />
+      </details>
 
       <div className="eyebrow quiet">ESTIMATING FACTOR</div>
       <div className="factor-row">

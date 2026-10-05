@@ -47,8 +47,10 @@ router = APIRouter(tags=["console"])
 
 ADMINS = GOVERNED
 JOB_SCHEDULES = {"catalogue-sync": "weekly, Monday 06:00 UTC", "insight-nightly": "nightly 03:00 UTC",
-                 "dataset-snapshot": "monthly, the 1st 04:00 UTC", "scope-item-import": "on demand"}
-STALE_AFTER_HOURS = {"catalogue-sync": 24 * 8, "insight-nightly": 48, "dataset-snapshot": 24 * 40, "scope-item-import": 6}
+                 "dataset-snapshot": "monthly, the 1st 04:00 UTC", "scope-item-import": "on demand",
+                 "custom-scope-scout": "nightly, as a step of insight-nightly; or on demand"}
+STALE_AFTER_HOURS = {"catalogue-sync": 24 * 8, "insight-nightly": 48, "dataset-snapshot": 24 * 40, "scope-item-import": 6,
+                     "custom-scope-scout": 6}
 
 
 def attention_flags(job_name: str, status: str, started_at, finished_at, now) -> dict:
@@ -87,7 +89,9 @@ def scheduled(job_name: str) -> bool:
     ESTIMATOR_JOB_SCHEDULES, and an empty entry there means the Cloud Scheduler
     job was not created. With nothing configured we fall back to the built-in
     descriptions, which is the behaviour every environment had before."""
-    if job_name == "scope-item-import":
+    if job_name in ("scope-item-import", "custom-scope-scout"):
+        # the scout has no schedule of its own: it runs inside insight-nightly
+        # and on demand, so its register rows are never "overdue"
         return False
     configured = config.job_schedules()
     if job_name in configured:
@@ -202,6 +206,9 @@ def overview(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
     if counts["candidates_awaiting_review"]:
         attention.append({"kind": "candidates", "what": f"{counts['candidates_awaiting_review']} candidate(s) awaiting review",
                           "to": "/admin/candidates"})
+    if counts["scouted_candidates_awaiting_review"]:
+        attention.append({"kind": "scout", "what": f"{counts['scouted_candidates_awaiting_review']} scouted candidate(s) awaiting review — the same custom scope in five or more estimates",
+                          "to": "/admin/candidates?scouted=true"})
     if counts["offering_links_pending"]:
         attention.append({"kind": "offering", "what": f"{counts['offering_links_pending']} offering decision(s) awaiting approval",
                           "to": "/admin/offering?state=PROPOSED"})
@@ -436,6 +443,8 @@ def run_job(job_name: str, db=Depends(get_db), user: User = Depends(require_role
     2026-10-05, PLAN.md §29). Only Production forms the dataset (TRD-INT-014),
     so everywhere else the button could only ever refuse; Production's monthly
     schedule takes it, and nothing in the application needs it on demand."""
+    if job_name == "custom-scope-scout":
+        return _run_scout_now(db, user)
     if job_name != "insight-nightly":
         raise HTTPException(status_code=404, detail={
             "code": "NOT_RUNNABLE_HERE",
@@ -470,6 +479,31 @@ def run_job(job_name: str, db=Depends(get_db), user: User = Depends(require_role
             insight_stats.release_lock(conn)
     record_audit(db, user.user_id, "RUN_JOB", "govern.job_run", run_id, {"job": job_name, "mode": "in-process"})
     return {"mode": "in-process", "job_name": job_name, "run_id": run_id, "summary": summary}
+
+
+def _run_scout_now(db, user: User):
+    """The custom-scope scout on demand (PLAN.md §31.3.4): in process, on the
+    jobs connection, under insight-nightly's lock — the two must not overlap
+    because the nightly runs the scout as its last step. No Cloud Run job of
+    its own, so the same code path everywhere."""
+    from ..jobs import custom_scope_scout, insight_stats
+
+    with _sync_connection() as conn:
+        conn.commit()
+        if not insight_stats.try_lock(conn):
+            raise HTTPException(status_code=409, detail={
+                "code": "ANOTHER_RUN_IN_PROGRESS",
+                "rule": "insight-nightly or the custom-scope scout is already running. Wait for it to finish "
+                        "rather than starting a second one; two at once would propose the same cluster twice."})
+        try:
+            with register.recorded(conn, custom_scope_scout.JOB_NAME, user.user_id, channel.current()) as run:
+                run["summary"] = custom_scope_scout.run_scout(conn, actor=custom_scope_scout.ACTOR)
+                run_id = run["run_id"]
+                summary = run["summary"]
+        finally:
+            insight_stats.release_lock(conn)
+    record_audit(db, user.user_id, "RUN_JOB", "govern.job_run", run_id, {"job": custom_scope_scout.JOB_NAME, "mode": "in-process"})
+    return {"mode": "in-process", "job_name": custom_scope_scout.JOB_NAME, "run_id": run_id, "summary": summary}
 
 
 # ---------------- estimates (read-only, the workspace owner's) ----------------
