@@ -121,3 +121,68 @@ def test_the_owner_cannot_delete_the_owner_or_themselves(client, conn, owned):
     client.get("/api/me", headers=owned)
     mine = client.delete(f"/api/admin/users/{OWNER}", headers=owned)
     assert mine.status_code == 409 and mine.json()["detail"]["code"] == "OWNER_PROTECTED"
+
+
+# ---- several owners (product owner, 2026-10-05; PLAN.md §30) -------------------
+# ESTIMATOR_OWNER_EMAIL takes one address or several, comma-separated. Every
+# address listed is an owner in full: protected from Administrators, able to
+# delete an account registered by mistake, and reading everyone's estimates in
+# the Admin Console.
+
+FIRST, SECOND, THIRD = "first.owner@zennify.com", "second.owner@zennify.com", "third.owner@zennify.com"
+
+
+@pytest.fixture
+def three_owners(monkeypatch):
+    # spacing, case and a trailing comma are how a person types a list
+    monkeypatch.setenv("ESTIMATOR_OWNER_EMAIL", f"{FIRST}, Second.Owner@Zennify.com ,{THIRD},")
+    return [{"X-Dev-User": a} for a in (FIRST, SECOND, THIRD)]
+
+
+def test_the_setting_reads_as_a_list():
+    import os
+    from app import config
+    before = os.environ.get("ESTIMATOR_OWNER_EMAIL")
+    try:
+        os.environ["ESTIMATOR_OWNER_EMAIL"] = f" {FIRST} ,{SECOND.upper()},,{FIRST}"
+        assert config.owner_emails() == (FIRST, SECOND)        # trimmed, lowered, de-duplicated, blanks ignored
+        os.environ["ESTIMATOR_OWNER_EMAIL"] = FIRST                # one address still works as it always did
+        assert config.owner_emails() == (FIRST,)
+        os.environ["ESTIMATOR_OWNER_EMAIL"] = " , "
+        assert config.owner_emails() == ()
+    finally:
+        if before is None:
+            os.environ.pop("ESTIMATOR_OWNER_EMAIL", None)
+        else:
+            os.environ["ESTIMATOR_OWNER_EMAIL"] = before
+
+
+def test_every_listed_address_is_an_owner_and_an_administrator(client, conn, three_owners):
+    for headers in three_owners:
+        me = client.get("/api/me", headers=headers).json()
+        assert me["is_owner"] is True and "ADMIN" in me["roles"], me
+    grant(conn, "not.listed@zennify.com", "ADMIN")
+    assert client.get("/api/me", headers={"X-Dev-User": "not.listed@zennify.com"}).json()["is_owner"] is False
+    people = {u["email"]: u["is_owner"] for u in client.get("/api/admin/users", headers=three_owners[0]).json()["users"]}
+    assert people[FIRST] and people[SECOND] and people[THIRD] and not people["not.listed@zennify.com"]
+
+
+def test_every_owner_reads_everyones_estimates_and_an_administrator_does_not(client, conn, three_owners):
+    for headers in three_owners:
+        assert client.get("/api/admin/estimates", headers=headers).status_code == 200, headers
+    grant(conn, "not.listed@zennify.com", "ADMIN")
+    refused = client.get("/api/admin/estimates", headers={"X-Dev-User": "not.listed@zennify.com"})
+    assert refused.status_code == 403 and refused.json()["detail"]["code"] == "OWNER_ONLY"
+
+
+def test_every_owner_is_protected_from_administrators_and_from_each_other(client, conn, three_owners):
+    for headers in three_owners:
+        client.get("/api/me", headers=headers)
+    admin = other_admin(conn)
+    for address in (FIRST, SECOND, THIRD):
+        r = client.delete(f"/api/admin/users/{address}/roles/ADMIN", headers=admin)
+        assert r.status_code == 409 and r.json()["detail"]["code"] == "OWNER_PROTECTED", address
+    # one owner cannot remove another either: the list is the deployment's to change
+    for r in (client.post(f"/api/admin/users/{SECOND}/active", headers=three_owners[0], json={"is_active": False}),
+              client.delete(f"/api/admin/users/{THIRD}", headers=three_owners[0])):
+        assert r.status_code == 409 and r.json()["detail"]["code"] == "OWNER_PROTECTED", r.text

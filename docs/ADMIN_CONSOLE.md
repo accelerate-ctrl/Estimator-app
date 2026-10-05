@@ -45,7 +45,7 @@ open access requests), and a card for every screen.
 
 | Screen | Does | Never does |
 |---|---|---|
-Both screens are the **workspace owner's** (`ESTIMATOR_OWNER_EMAIL`), not every
+Both screens are the **workspace owners'** (`ESTIMATOR_OWNER_EMAIL`, one address or several, comma-separated — PLAN.md §30), not every
 Administrator's: everyone's estimates are read by the owner, here and nowhere
 else (PLAN.md §28). An Administrator who is not the owner does not see them in
 the sidebar or on the Overview, and is told whose they are if they open one by

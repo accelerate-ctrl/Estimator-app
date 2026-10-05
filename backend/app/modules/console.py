@@ -329,7 +329,7 @@ def environment(user: User = Depends(require_roles(*ADMINS))):
         "secrets_set": {"session_secret": bool(config.session_secret()),
                         "oauth_client": bool(config.oauth_client_id()),
                         "download_secret": bool(os.environ.get("ESTIMATOR_DOWNLOAD_SECRET"))},
-        "owner_email": config.owner_email(),
+        "owner_emails": list(config.owner_emails()),
         "db_role": config.db_role(),
     }
 
@@ -472,7 +472,7 @@ def run_job(job_name: str, db=Depends(get_db), user: User = Depends(require_role
 # v1.23.0 every Administrator could read them — here, in My estimates and by
 # address. The product owner narrowed that (2026-09-30, PLAN.md §28): an
 # Administrator runs the catalogue, the linkage and the jobs, and sees their own
-# estimates like anyone else; the one account named by ESTIMATOR_OWNER_EMAIL
+# estimates like anyone else; the accounts named by ESTIMATOR_OWNER_EMAIL
 # reads everyone's, in this console and nowhere else. The estimate endpoints
 # (modules/estimates) serve an estimate to its builder alone, so the owner reads
 # other people's through admin_estimate below rather than through the workspace.

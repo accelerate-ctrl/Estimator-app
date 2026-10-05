@@ -3454,7 +3454,7 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
-## Administrators query the database, never anyone's estimates (2026-10-05, v1.24.0)
+## Administrators query the database, never anyone's estimates; three owners (2026-10-05, v1.24.0)
 
 The product owner asked for three things: Administrators able to query the
 database without seeing other people's estimates; the Database console's
@@ -3496,18 +3496,30 @@ schedule and the app refuses it outside Production, so its Run now could only
 ever refuse. The endpoint answers `NOT_RUNNABLE_HERE` before a run is opened,
 and its card appears only where Terraform schedules it. The job is untouched.
 
+**Three workspace owners.** The product owner then named three:
+`richard.odhiambo@zennify.com`, `sam.friedewarld@zennify.com` and
+`accelerate@zennify.com` (PLAN.md §30). `ESTIMATOR_OWNER_EMAIL` and Terraform's
+`owner_email` now take a comma-separated list; one address still works
+unchanged. Every listed address is an owner in full, and owners cannot remove
+each other. The Terraform validation was run with Terraform 1.9.8 against one
+address, three, a non-Zennify address and a trailing comma: the first two pass,
+the last two are refused. The list itself lives in each environment's
+gitignored `terraform.tfvars`, so it is not in this commit.
+
 Each new behavioural test was run against `main` and watched to fail: all 20
 new or changed tests in `test_estimate_visibility.py` and
-`test_console_endpoints.py`.
+`test_console_endpoints.py`, and the four multiple-owner tests in
+`test_owner.py`.
 
 | Check | Result |
 |---|---|
 | `make db-gate` on a fresh database | PASSED |
-| Backend suite | **732 passed** (716 + 16 new) |
+| Backend suite | **736 passed** (716 + 20 new) |
 | Live check against the running app | an Administrator's catalogue query answered; direct, view, error-path and string-built reads of estimates refused; the owner answered |
 | `make openapi-check` | matches the application |
 | Frontend typecheck and build | clean |
 | Playwright acceptance, fresh database | **43 passed**; AC-035, AC-036, AC-038 and AC-040 updated |
+| Terraform `owner_email` validation, Terraform 1.9.8 | one and several `@zennify.com` addresses accepted; another domain and an empty entry refused |
 | `schema.sql`, migrations, grants, seed logic, source workbooks | untouched |
 
 ---

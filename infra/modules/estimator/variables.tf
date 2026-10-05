@@ -59,23 +59,25 @@ variable "auth_mode" {
 }
 variable "owner_email" {
   description = <<-EOT
-    The workspace owner: the one account whose Administrator role no
-    Administrator can revoke and whose account none can deactivate. It lives
+    The workspace owners: one address, or several separated by commas
+    (PLAN.md §30). Each is an account whose Administrator role no
+    Administrator can revoke and whose account none can deactivate, and the
+    owners are the only accounts that read everyone's estimates (§28). It lives
     here, in the deployment, and not in the database on purpose — an
     Administrator can reach every row of auth.* through the application, so an
     owner flag stored there would be exactly as removable as the powers it is
     meant to protect. Changing it takes an apply.
 
-    It is also the only account that may delete another outright, and only one
-    that holds no estimates and no library proposals.
+    An owner is also the only account that may delete another outright, and
+    only one that holds no estimates and no library proposals.
 
     Empty means no owner and the access screen behaves as it did before.
   EOT
   type        = string
   default     = ""
   validation {
-    condition     = var.owner_email == "" || endswith(var.owner_email, "@zennify.com")
-    error_message = "owner_email must be a @zennify.com address, or empty for no owner."
+    condition     = var.owner_email == "" || alltrue([for e in split(",", var.owner_email) : endswith(lower(trimspace(e)), "@zennify.com")])
+    error_message = "owner_email must be one or more @zennify.com addresses separated by commas, or empty for no owner."
   }
 }
 variable "image" {
