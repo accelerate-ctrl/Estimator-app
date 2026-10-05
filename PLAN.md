@@ -3124,6 +3124,206 @@ What this changes in the existing suite, deliberately: `test_estimates.py:41`
 `test_offering_review.py` is rewritten around S30; e2e AC-003 clicks
 `offering-OFF-DMOD`. The budget script's `OFF-DATA-MOD` becomes `OFF-DMOD`.
 
+#### 31.2.8 The direct link in detail — what a row says, how an existing item got its row, how a new one gets one, and what a custom line is called
+
+This subsection answers three questions the owner asked after reading the
+first draft: *how is it mapped, how will a new Scope Item be mapped, and what
+is a custom Scope Item called if it can be linked to an offering.* Every
+example below is a real row from the contract or a real output of its linker,
+run in this session.
+
+##### (a) The shape: one item, one decision, and the things that explain it
+
+```
+gsim.scope_item ──1:1──> mapping.scope_item_offering_link        the decision
+        │                     │  link_status     PRODUCTISED | ENABLING | GAP
+        │                     │  gtm_offering_id ──> offref.gtm_offering (8)
+        │                     │  capability_id   ──> offref.gtm_offering_capability (70)
+        │                     │  gap_cluster_id  ──> mapping.offering_gap_cluster (9)
+        │                     │  rule_id         ──> mapping.offering_routing_rule (19)
+        │                     │  confidence H|M|L · method · mapping_version · rationale
+        │                     │  mapping_status PROPOSED→APPROVED · origin · proposed_by · reviewed_by
+        │
+        └──1:N──> mapping.scope_item_offering_link_secondary     the context
+                              link_type DELIVERS (also builds a capability of another offering)
+                                     or ENABLES  (set-up work the named offerings need)
+```
+
+Exactly one row per published item. The row answers, in order: *is this work a
+capability we sell* (status); *of which offering* (offering); *which capability
+of it* (capability); if not sold, *which gap does it belong to* (gap cluster);
+*why* (rule, confidence, method, rationale); and *who stands behind it*
+(origin and the review columns). The secondary rows add nuance without
+contradicting the decision: an item has one primary offering for the rail and
+the attribution, and may *also* deliver a capability elsewhere.
+
+The three statuses, in the Read_Me's own words and with their counts:
+
+| Status | Meaning | Rows | Carries |
+|---|---|---|---|
+| **PRODUCTISED** | the item builds a named capability of a productised offering | 261 | offering + capability, optional *also delivers* rows |
+| **ENABLING** | platform set-up (profiles, SSO, provisioning, environments) the offerings need but not itself a capability | 87 | no offering; *enables* rows naming the offerings it serves |
+| **GAP** | Zennify estimates and builds it, but no productised offering includes it | 39 | a gap cluster naming the candidate offering it points to |
+
+##### (b) How each of the 387 existing items got its row — worked examples
+
+The reference workbook decided every row by two instruments: a **rule** for the
+offering (platform-anchored, first match by priority) and a **reading of the
+description against the GTM capability wording** for the capability and the
+status. The `Reason` column is kept as the row's `rationale`.
+
+| Item | Platform / Group / Template | Row | Why (from the workbook) |
+|---|---|---|---|
+| SI-DC-037 | Data Cloud / Identity Resolution / Identity Resolution Ruleset – Accounts & Households | PRODUCTISED · **OFF-DMOD** · D01 *Customer 360 Golden Record* · H · rule R06 · *also delivers* FSCP.C01 | "Data Cloud rule: primary = Data Modernization unless the item is a marketing/ad activation target (PCE), consent/privacy (PCE-06) or AI grounding (AGW-07)." Today's view gives this item **seven** offerings led by Agentic Workforce. |
+| SI-DC-050 | Data Cloud / Segmentation / Segment Design & Build (per segment) | PRODUCTISED · **OFF-DMOD** · D06 *Audience Intelligence & Segmentation* · H · R06 · *also delivers* PCE.C01 | Segmentation is a data product first; the marketing use is the secondary row, which is what lets a PCE-headed estimate claim it (§31.2.8 f). |
+| SI-FSC-013 | Financial Services Cloud / Case Management / Case Management | PRODUCTISED · **OFF-CCM** · C02 *Agent Desktop* · H · R07 · *also delivers* DAO.C05, DLP.C04 | "Case management underpins CCM agent desktop, DAO exception queues and DLP workflow." Rule R07 sends the whole Case Management and Omni-Channel groups on FSC to Contact Center. |
+| SI-FSC-069 | Financial Services Cloud / FSC / Financial Accounts | PRODUCTISED · **OFF-FSCP** · C01 *Unified Client & Household Management* · H · R12 | FSC's default rule (R12): everything on the platform not caught by the case/service, document, OmniScript or lending patterns is the Customer Platform. |
+| SI-FSC-130 | Financial Services Cloud / Salesforce Org Setup / User Profiles and Permissions | **ENABLING** · M · *enables* FSCP, DAO, DLP, CCM | Set-up work. Note the router still answers R12 → FSCP for it; the status says the offering is not *delivered* by it, so the offering is not stored on the primary row, only on the *enables* rows. |
+| SI-MS-005 | MuleSoft / API Development / Common Error Handling & Logging Framework | **ENABLING** · M · *enables* FSCP, DAO, DMOD | A framework every integration needs and no offering sells. |
+| SI-CHM-001 | Change Management / Change Management Assessment / Change Readiness Assessment | **GAP** · GC-CHG *Change Management & Adoption* · H | "No GTM offering lists change management as a capability; PSQuote sells it as a standalone SKU." The router answers `NO_RULE` for Change Management except governance/CoE work (R01 → SPOG). |
+
+All 387 rows are loaded **PROPOSED** with `origin = REFERENCE`,
+`method = REFERENCE`, `mapping_version = 'MAP-2026-10-05-v2'` and
+`proposed_by = 'reference workbook MAP-2026-10-05-v2'`. They reach nothing until
+approved (§31.2.6). A reviewer who disagrees does not edit the reference row
+in place: they **replace** it with an SME row (`method = SME`,
+`origin = USER`, their reason as `rationale`, and — if the offering disagrees
+with the rule — the mandatory `override_reason`). The reference row is kept in
+the edit history (S40's shape applies here too: before/after on the link).
+
+##### (c) Routing, step by step
+
+`mapping.route_offering(platform, group, template)` walks the 19 active rules
+in `priority` order and returns the first whose three patterns match; absent
+patterns match anything. For **FSC / FSC / Mortgage Application Document
+Checklist**:
+
+| priority | rule | platform `~` | group `~*` | template `~*` | result |
+|---|---|---|---|---|---|
+| 30 | R07 | `^Financial Services Cloud$` ✓ | `^(Case Management\|Omni-Channel)$` ✗ | | skip |
+| 31 | R08 | ✓ | | `Service Process\|CTI\|Knowledge\|Macros?\|…` ✗ | skip |
+| 32 | R09 | ✓ | `^Document Generation$` ✗ | | skip |
+| 33 | R10 | ✓ | | `Identification Document\|Intelligent Form Reader\|OmniScript\|FlexCard\|eSignature` ✗ | skip |
+| 34 | **R11** | ✓ | | `\y1003\y\|\yLoan\y\|\yMortgage\y\|\yUnderwriting\y\|…` ✓ | **OFF-DLP, R11** |
+
+The patterns are the contract's, with `\b` written as PostgreSQL's `\y`. The
+function is `STABLE`, reads only the rules table, and is the single
+implementation the trigger, the autolinker and the review screen's "what would
+the rule say?" column all call. A rule change is a data change to
+`offering_routing_rule` with its own audit row; AC-B04 (261/261) must still
+pass and a new-item case must be added before it ships (the contract's
+non-functional rule).
+
+##### (d) How a new Scope Item gets its row
+
+Every path into the library ends in `govern.publish_candidate()` — the single
+form, a custom line promoted from an estimate, a spreadsheet import, and the
+scout. **Nothing is linked before publication**, because a candidate is not
+an item and may be returned or rejected. At publication the application runs
+the autolinker on the new row, in the same request transaction, with the
+APPROVED link rows as its precedent set. The linker never chooses the
+offering: `route_offering()` does. It chooses the **status** (from the five
+nearest linked items, weighted by similarity, plus how the description reads
+against the capability texts, the gap findings and the enabling definition)
+and, for productised work, the **capability inside the routed offering**.
+
+Real outputs of the contract's linker on eight new items, as they would be
+written:
+
+| New item | Route | Linker says | Confidence | Action | Row written |
+|---|---|---|---|---|---|
+| Data Cloud / Identity Resolution / *Member 360 Household Roll-up* | R06 → DMOD | PRODUCTISED · D01 Customer 360 Golden Record (nearest SI-DC-037) | 0.92 | **AUTO_LINK** | APPROVED, `origin = AUTOLINK`, `reviewed_by = 'autolink'`, listed as *auto-linked, unconfirmed* |
+| FSC / FSC / *Mortgage Application Document Checklist* | R11 → DLP | PRODUCTISED · C01 Digital Loan Origination (nearest SI-FSC-054) | 0.87 | AUTO_LINK | as above |
+| MuleSoft / API Development / *Loan Servicing Process API* | R16 → FSCP | PRODUCTISED · C04 Core System Integration (nearest SI-MS-009) | 0.86 | AUTO_LINK | as above |
+| FSC / Salesforce Org Setup / *Permission Set Groups by Persona* | R12 → FSCP | **ENABLING** (nearest SI-FSC-130) | 0.98 | AUTO_LINK | APPROVED ENABLING, *enables* rows copied from the nearest enabling precedent's set |
+| FSC / Shield / *Shield Event Monitoring Dashboards* | R12 → FSCP | **GAP** · GC-SEC Platform Security, Privacy & Audit (nearest SI-FSC-132) | 0.92 | AUTO_LINK | APPROVED GAP; no offering |
+| Data Cloud / Custom / *Household Dedupe Thing* (one-word description) | R06 → DMOD | PRODUCTISED · D01 | 0.61 | **AUTO_OFFERING_CONFIRM_CAPABILITY** | APPROVED with the offering; `capability_id` filled with the suggestion but the row flagged *capability to confirm* — the rail shows the offering, the capability shows as suggested until a person confirms |
+| FSC / Case Management / *Case Auto-Close Rules* | R07 → CCM | PRODUCTISED · C03 Omnichannel Routing (nearest SI-FSC-012) | 0.60 | **REVIEW** | **PROPOSED** row carrying the whole suggestion; reaches no rail; the item appears under *Items awaiting an offering decision* |
+| Tableau / Dashboards / *Executive Lending Dashboard* | — | platform not in the library | 0.00 | REVIEW | cannot happen through publication (an unknown Platform is already refused); if a Platform is ever added, its items are PROPOSED with no suggestion until a rule exists |
+
+Two thresholds, both settings with the contract's defaults and both printed in
+the row's `rationale`: **0.75** to write everything, **0.60** to write the
+offering and ask about the capability. Under 0.60 the application writes a
+proposal and asks. Whatever the action, the publication's audit row names it
+(`PUBLISH_SCOPE_ITEM` detail gains `offering_link: {action, offering,
+capability, rule, confidence, nearest}`), and the Candidates screen's
+*Published as SI-…* message says *"linked to Data Modernization · Customer
+360 Golden Record (auto, 0.92)"* or *"offering decision awaiting review"*.
+
+**What the reviewer sees** (Offering Mapping Review): three worklists —
+*awaiting a decision* (PROPOSED rows: REVIEW outcomes and anything a person
+proposed), *auto-linked, unconfirmed* (APPROVED rows with `reviewed_by =
+'autolink'`), *capability to confirm*. One click confirms a row (`reviewed_by`
+becomes the person, `method` stays as written so the history says it was
+automatic); an edit replaces it with an SME row; the trigger refuses a
+platform-forbidden offering or a rule disagreement without a reason, in those
+words.
+
+**Re-linking.** Rows written by a person (REFERENCE confirmed, or SME) are
+never rewritten by the machine. Rows still `reviewed_by = 'autolink'` are
+re-evaluated when the rules or the approved precedent set change (an
+Administrator's *Re-link unconfirmed* action, audited); a row whose answer
+changes is shown with *was X, now Y* until confirmed.
+
+##### (e) What a custom Scope Item is called — the labels, everywhere
+
+A custom line in an estimate is **not in the library**, so it has no link row
+and no offering of its own. It is labelled by what it is, and the label
+changes only when the library changes:
+
+| Where the line stands | Label on the line, the card and the results | Stored as |
+|---|---|---|
+| Custom line, not promoted | **Custom · not in the library · no offering** | `line_kind = CUSTOM`, `si_id` NULL; resolution `NEW_ROW` |
+| …with a header offering on the deal | **Custom · counted under the lead offering as unresolved** (Results lists it under *Not resolved to an offering*, never under an offering's hours) | `NEW_ROW`, `gtm_offering_id` NULL |
+| …and the linker has a preview | the same label plus a quiet, read-only hint: *would route to Data Modernization via R06 (0.61) — not recorded until published* | nothing stored on the line; computed for editable revisions on read |
+| Promoted, candidate SUBMITTED | **Custom · proposed for the library** | candidate exists, line unchanged |
+| Published and back-linked (editable revision) | **SI-DC-058 · Productised · Data Modernization · Customer 360 Golden Record (auto, unconfirmed)** — the library label, with the link's own state | `si_id` set; attribution and resolution rows written for that line at back-link time |
+| Published, line in a frozen revision | **Custom · not in the library** (its snapshot never moves; the item's new identifier appears in the estimate's *since this revision* note) | unchanged |
+| Library line whose item is ENABLING | **Enabling · set-up for Financial Services Customer Platform, DAO, DLP, CCM** | resolution `ENABLING` on the lead offering, or *no lead set* |
+| Library line whose item is GAP | **Not productised · gap: Change Management & Adoption** | resolution `NOT_PRODUCTISED`, gap cluster |
+| Library line, link PROPOSED (awaiting review) | **SI-FSC-140 · offering decision awaiting review (suggested Contact Center, 0.60)** — no offering on the rail or in the hours | attribution empty; resolution `NEW_ROW` until approved; refreshed on approval for editable revisions |
+
+The same vocabulary is used by the catalogue card's linkage strip, the trace
+panel's Offerings section, the Scope Item Maintenance detail, the Candidates
+drawer and the connector's `scope_item_offerings` answer, through one
+`offeringLabel()` in `common.tsx` and one `offering_label()` in the backend,
+so a word means one thing on every screen (the TIER_LABELS discipline).
+
+##### (f) Resolving a line to an offering on a deal
+
+Each library line gets one `estimate_line_offering_resolution` row when it is
+added, recomputed only while its revision is editable:
+
+| Method | When | Label |
+|---|---|---|
+| `OVERRIDE` | the builder named a capability for this deal, with a reason | *Overridden to FSCP · Advisor Workflow Automation — "advisor service workflow"* |
+| `HEADER_MATCH` | the item delivers a capability of one of the deal's offerings (primary first, then *also delivers*) — SI-DC-050 on a PCE deal resolves to PCE · Customer Segmentation, on a DMOD deal to DMOD · Audience Intelligence | *Data Modernization · Audience Intelligence & Segmentation* |
+| `OFF_HEADER_CAPABILITY` | the item's primary offering is not on the deal — the cross-offering signal | *Contact Center Modernization · Agent Desktop — not among this deal's offerings* |
+| `NOT_PRODUCTISED` | GAP item | *Not productised · gap: …* |
+| `ENABLING` | ENABLING item; the lead offering if one is set | *Enabling · set-up for <lead>* |
+| `NEW_ROW` | custom line, or an item whose link is not yet approved | *Custom · not in the library* / *awaiting review* |
+
+Results and the workbook total hours by resolved offering with three further
+rows — *Enabling*, *Not productised*, *Not resolved* — so the columns sum to
+the scope total and nothing is hidden inside an offering it does not deliver.
+
+##### (g) The life of a link row
+
+```
+            seed / publish / propose
+PROPOSED ──────────────────────────────┐
+   │ approve (person, or AUTO_LINK ≥ 0.60)                 reject → REJECTED (kept; replaced by an SME row)
+   ▼
+APPROVED ── reviewed_by = 'autolink' ──── confirm ──> APPROVED, reviewed_by = person
+   │                                                   │
+   │ re-link (rules/precedent changed, unconfirmed only) │ edit with reason → new SME row (old row in history)
+   ▼                                                   ▼
+APPROVED (was X, now Y) ── confirm ───────────────> APPROVED, reviewed_by = person
+```
+
+`STALE` is not used here: the link does not depend on a catalogue release, so
+a new release never stales it. `RETIRED` follows the item's lifecycle.
+
 ### 31.3 Refinement A — the custom-scope scout
 
 #### 31.3.1 Definitions, stated so the threshold means one thing
