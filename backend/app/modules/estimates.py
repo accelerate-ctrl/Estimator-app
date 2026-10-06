@@ -269,9 +269,9 @@ def _revision_payload(db, rev):
         for a in db.execute(
             """SELECT DISTINCT ON (line_id) line_id, occurred_at, actor_user_id, before_value, after_value
                  FROM insight.estimate_event
-                WHERE line_id = ANY(%s) AND event_type = 'LINE_REFRESHED_FROM_LIBRARY'
+                WHERE estimate_id = %s AND line_id = ANY(%s) AND event_type = 'LINE_REFRESHED_FROM_LIBRARY'
                 ORDER BY line_id, occurred_at DESC""",
-            (ids,),
+            (rev["estimate_id"], ids),
         ).fetchall():
             after_v = a["after_value"] or {}
             refreshes[a["line_id"]] = {"at": a["occurred_at"], "by": a["actor_user_id"], "reason": after_v.get("reason"),

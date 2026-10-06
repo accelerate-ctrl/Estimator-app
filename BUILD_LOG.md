@@ -3522,12 +3522,35 @@ line gains the record block and the *library updated* marker.
 | Check | Result |
 |---|---|
 | `make db-gate` on a fresh database (0017, 0018 applied; `validation.sql` and `check_validation.py` unchanged) | PASSED, 21 grant probes |
-| Backend suite (`test_scope_item_edit.py` AC-C02..C06; the review-pass tests for the scout) | 842 passed |
+| Backend suite (`test_scope_item_edit.py` AC-C02..C06; the review-pass tests for the scout and for this release) | 845 passed |
 | Acceptance suite (AC-042 the record in four places from the snapshot; AC-043 the edit, the refreshed line, the blank; AC-006 unchanged) | 46 passed |
 | `db/measure_budgets.py` | 27 of 27 inside budget — after one fix: `dq.v_offering_link_contradicts_catalogue` (0016) re-derived the catalogue per decision row and the planner nested it at 11 s for a 50-row page once estimates filled in; 0018 replaces it with the derivation taken once (same rows, 0.4 s) |
 | `make openapi-check` | 116 paths, matches the application |
 | `terraform fmt -check` | **not run here** — terraform is not installed in this session; no infra file changed in this release |
 | Source workbooks, GSIM checksum, `load_backend.py` logic, `schema.sql` | untouched |
+
+**Review pass on this release, before it was closed.** An adversarial read
+found twelve items; eleven are fixed here, each pinned where a test can pin
+it. The two that mattered: (1) migration 0017 had been edited in place after
+being applied — the ledger (`db/migrate.py`) refuses a file whose bytes
+changed after it ran, so any database that applied v1.26.0 would have
+stopped before 0018. 0017 is restored to its applied bytes and the corrected
+`publish_candidate()` lives in 0018, where it belongs chronologically. (2)
+That function's new line count had overwritten the inherited-bridge count the
+publication event records, so every scouted publication would have said it
+inherited nothing; the counts are kept apart. Also: the second back-link no
+longer reaches a line the scan held out as divergent; the refresh rewrites
+the **whole** snapshot (not only the fields of this edit), so a line whose
+item was edited earlier without a refresh cannot carry a hash certifying
+text it does not hold, and each line's event lists what moved on that line;
+the refresh-event read uses the estimate index; hours are taken at the
+column's precision (`numeric(8,2)`, 422 otherwise); a rename racing a
+concurrent one answers 409, not 500; the edit form compares hours as numbers;
+Scoping Questions keep a trailing non-question fragment as written; a staged
+draft line carries guidance and questions into its record; a candidate's
+record says *CANDIDATE*, not *CUSTOM*. Not changed: a published cluster does
+not record lines typed after publication as members — the workspace note is
+found by key, not by membership, so the builder is still told the item exists.
 
 **Review pass on release A, carried in this release.** An adversarial read of
 the scout found eleven defects, two of which could abort the nightly job; all

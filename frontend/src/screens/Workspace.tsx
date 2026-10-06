@@ -174,6 +174,8 @@ export default function Workspace({ me }: { me: Me }) {
       snap_role: item.role_name,
       snap_level_1_hours: item.level_1_hours, snap_level_2_hours: item.level_2_hours,
       snap_level_3_hours: item.level_3_hours,
+      // the record block shows a draft "as it will be snapshotted", guidance and questions included
+      snap_scoping_guidance: item.scoping_guidance ?? null, snap_scoping_questions: item.scoping_questions ?? null,
       selected_complexity: 2, quantity: qty, deal_assumptions: null,
       adjusted_hours: null, adjustment_reason: null, resolved_hours: null,
       capability_attribution: [], offering_attribution: [],

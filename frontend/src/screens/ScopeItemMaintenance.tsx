@@ -613,7 +613,9 @@ function EditFields({ siId, item, edits, act }:
   const set = (k: string, v: any) => setForm({ ...form, [k]: v });
   const changed = (["template_name", "description", "assumptions", "estimating_factor", "role_name",
                     "level_1_hours", "level_2_hours", "level_3_hours", "scoping_guidance", "scoping_questions"] as const)
-    .filter((k) => String(form[k]).trim() !== blank((item as any)[k]).trim());
+    .filter((k) => ["level_1_hours", "level_2_hours", "level_3_hours"].includes(k)
+      ? Number(form[k]) !== Number((item as any)[k])                     // "16.0" is still 16
+      : String(form[k]).trim() !== blank((item as any)[k]).trim());
   const monotonic = Number(form.level_1_hours) <= Number(form.level_2_hours) && Number(form.level_2_hours) <= Number(form.level_3_hours);
   const ready = changed.length > 0 && form.reason.trim() && monotonic && form.template_name.trim() && form.description.trim();
   const submit = () => {

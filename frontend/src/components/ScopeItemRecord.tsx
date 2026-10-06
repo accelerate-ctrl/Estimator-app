@@ -37,18 +37,21 @@ export function fromLineSnapshot(line: any): ScopeItemFields {
 /** Scoping questions, one per line where the source wrote several separated by "?". */
 export function questionLines(text: string | null): string[] {
   if (!text) return [];
-  const parts = text.split(/\?\s*/).map((s) => s.trim()).filter(Boolean);
-  if (parts.length <= 1) return [text];
-  return parts.map((p) => `${p}?`);
+  // split after each "?" and keep it: a trailing fragment that was not a
+  // question stays as the source wrote it (this block is the source, verbatim)
+  const parts = text.split(/(?<=\?)\s+/).map((s) => s.trim()).filter(Boolean);
+  return parts.length <= 1 ? [text] : parts;
 }
 
-export default function ScopeItemRecord({ item, badges, note, compact, testid }:
-  { item: ScopeItemFields; badges?: ReactNode; note?: ReactNode; compact?: boolean; testid?: string }) {
+export default function ScopeItemRecord({ item, badges, note, compact, testid, identity }:
+  { item: ScopeItemFields; badges?: ReactNode; note?: ReactNode; compact?: boolean; testid?: string;
+    /** what an item with no identifier is: a CUSTOM line (default) or a library CANDIDATE */
+    identity?: string }) {
   const questions = questionLines(item.scoping_questions);
   return (
     <div className={`si-record${compact ? " compact" : ""}`} data-testid={testid ?? "scope-item-record"}>
       <div className="si-record-identity" data-testid="record-identity">
-        {item.si_id ? <span className="siid">{item.si_id}</span> : <span className="pill quiet">CUSTOM</span>}
+        {item.si_id ? <span className="siid">{item.si_id}</span> : <span className="pill quiet">{identity ?? "CUSTOM"}</span>}
         <span className="path">{item.platform_name} / {item.group_name}</span>
         <b className="name">{item.template_name}</b>
         {badges && <span className="badges">{badges}</span>}

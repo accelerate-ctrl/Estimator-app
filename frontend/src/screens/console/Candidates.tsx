@@ -175,7 +175,7 @@ function CandidateDetail({ id }: { id: string }) {
   if (!c) return <div className="small muted">Loading…</div>;
   return (
     <div className="small">
-      <ScopeItemRecord item={{ ...c, si_id: c.published_si_id ?? null }} compact
+      <ScopeItemRecord item={{ ...c, si_id: c.published_si_id ?? null }} compact identity="CANDIDATE"
                        badges={<>{c.is_new_group && <span className="badge proposed">new group</span>}<Badge status={c.status} /></>} />
       <KeyValue rows={[
         ["Designation", c.designation],

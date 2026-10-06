@@ -225,3 +225,32 @@ def test_ac_c06_a_text_only_edit_leaves_the_run_current_and_an_hours_edit_recalc
     run2 = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
     assert float(run2["scope_hours"]) == (medium + 4) * 3
     assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is False
+
+
+def test_a_refresh_carries_the_whole_snapshot_and_each_line_s_event_says_what_moved(client, conn, admin, writer, approved):
+    _, rev = make_estimate(client, name="two-step deal")
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": SI})
+    # edit A without the refresh: the master's description moves, the line keeps its text
+    r = client.put(f"/api/admin/scope-items/{SI}/fields", headers=admin, json={"description": "Step A wording.", "reason": "A", "refresh_editable_lines": False})
+    assert r.status_code == 200
+    # edit B with the refresh, changing only an hour: the line must now hold the
+    # WHOLE current snapshot — description included — and a hash that certifies it
+    high = float(item(conn)["level_3_hours"]) + 3
+    r = client.put(f"/api/admin/scope-items/{SI}/fields", headers=admin, json={"level_3_hours": high, "reason": "B"})
+    assert r.status_code == 200 and r.json()["changed_fields"] == ["level_3_hours"]
+    (ln,) = _lines(conn, rev)
+    assert ln["snap_description"] == "Step A wording." and float(ln["snap_level_3_hours"]) == high
+    assert ln["snap_source_row_hash"] == item(conn)["source_row_hash"]
+    ev = conn.execute(
+        "SELECT before_value, after_value FROM insight.estimate_event WHERE line_id = %s AND event_type = 'LINE_REFRESHED_FROM_LIBRARY' ORDER BY occurred_at DESC LIMIT 1",
+        (ln["line_id"],)).fetchone()
+    assert set(ev["before_value"]) == {"snap_description", "snap_level_3_hours"}     # what moved on THIS line
+    assert ev["after_value"]["snap_description"] == "Step A wording."
+    assert sorted(client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["library_refresh"]["fields"]) == ["snap_description", "snap_level_3_hours"]
+
+
+def test_hours_are_taken_at_the_column_s_precision(client, conn, admin):
+    r = client.put(f"/api/admin/scope-items/{SI}/fields", headers=admin, json={"level_3_hours": 16.005, "reason": "precise"})
+    assert r.status_code == 422
+    r = client.put(f"/api/admin/scope-items/{SI}/fields", headers=admin, json={"level_3_hours": 1000000, "reason": "huge"})
+    assert r.status_code == 422

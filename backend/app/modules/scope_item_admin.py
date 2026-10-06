@@ -34,6 +34,7 @@ the item are seen together.
 from decimal import Decimal
 from typing import Annotated
 
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import AfterValidator, BaseModel, Field
@@ -159,9 +160,10 @@ class FieldsBody(BaseModel):
     assumptions: str | None = None
     estimating_factor: str | None = None
     role_name: str | None = None
-    level_1_hours: Decimal | None = Field(None, ge=0)
-    level_2_hours: Decimal | None = Field(None, ge=0)
-    level_3_hours: Decimal | None = Field(None, ge=0)
+    # the column is numeric(8,2): what is stored is what is recorded
+    level_1_hours: Decimal | None = Field(None, ge=0, max_digits=8, decimal_places=2)
+    level_2_hours: Decimal | None = Field(None, ge=0, max_digits=8, decimal_places=2)
+    level_3_hours: Decimal | None = Field(None, ge=0, max_digits=8, decimal_places=2)
     scoping_guidance: str | None = None
     scoping_questions: str | None = None
     platform_name: str | None = None
@@ -559,8 +561,16 @@ def edit_fields(si_id: str, body: FieldsBody, db=Depends(get_db), user: User = D
                ON CONFLICT (factor_text) DO NOTHING""", {"f": after["estimating_factor"], "actor": user.user_id})
 
     sets = ", ".join(f"{f} = %({f})s" for f in changed)   # fixed column names from EDITABLE_FIELDS
-    db.execute(f"UPDATE gsim.scope_item SET {sets}, updated_at = now() WHERE si_id = %(si)s",  # noqa: S608 — column names from a fixed tuple; values bound
-               {**{f: after[f] for f in changed}, "si": si_id})
+    try:
+        with db.transaction():   # a savepoint, so a refused rename leaves the request's transaction usable
+            db.execute(f"UPDATE gsim.scope_item SET {sets}, updated_at = now() WHERE si_id = %(si)s",  # noqa: S608 — column names from a fixed tuple; values bound
+                       {**{f: after[f] for f in changed}, "si": si_id})
+    except psycopg.errors.UniqueViolation as exc:
+        # the natural-key check above raced a concurrent rename or publication
+        raise HTTPException(status_code=409, detail={
+            "code": "NATURAL_KEY_TAKEN",
+            "rule": f"Another Scope Item in {item['platform_name']} / {item['group_name']} took the name '{after['template_name']}' just now. "
+                    "(Platform, Group, Template) is unique."}) from exc
     # the hash is recomputed from the row itself, the expression publish_candidate() uses
     row = db.execute(
         """
@@ -578,23 +588,28 @@ def edit_fields(si_id: str, body: FieldsBody, db=Depends(get_db), user: User = D
             WHERE l.si_id = %s AND r.status NOT IN ('DRAFT','CALCULATED')""", (si_id,)).fetchone()["n"]
     refreshed, revisions = [], set()
     if body.refresh_editable_lines:
-        snap_sets = ", ".join(f"{SNAP_OF[f]} = %({f})s" for f in changed)
+        # the WHOLE snapshot, not only the fields this edit changed: a line
+        # whose item was edited earlier without a refresh would otherwise carry a
+        # hash certifying text it does not hold. Each line's event records what
+        # actually moved on that line.
         refreshed = db.execute(
             f"""
             WITH target AS (
               SELECT l.line_id, l.revision_id, r.estimate_id,
-                     {", ".join(f"l.{SNAP_OF[f]} AS old_{f}" for f in changed)}
+                     {", ".join(f"l.{SNAP_OF[f]} AS old_{f}" for f in EDITABLE_FIELDS)}
                 FROM estimate.estimate_line l JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
                WHERE l.si_id = %(si)s AND r.status IN ('DRAFT','CALCULATED')
                FOR UPDATE OF l
             )
             UPDATE estimate.estimate_line l
-               SET {snap_sets}, snap_source_row_hash = %(hash)s
+               SET {", ".join(f"{SNAP_OF[f]} = %({f})s" for f in EDITABLE_FIELDS)},
+                   snap_platform = %(platform_name)s, snap_group = %(group_name)s, snap_source_row_hash = %(hash)s
               FROM target t
              WHERE l.line_id = t.line_id
-            RETURNING t.line_id, t.revision_id, t.estimate_id, {", ".join(f"t.old_{f}" for f in changed)}
+            RETURNING t.line_id, t.revision_id, t.estimate_id, {", ".join(f"t.old_{f}" for f in EDITABLE_FIELDS)}
             """,  # noqa: S608 — fixed column names
-            {**{f: after[f] for f in changed}, "si": si_id, "hash": row["source_row_hash"]},
+            {**{f: after[f] for f in EDITABLE_FIELDS}, "platform_name": item["platform_name"], "group_name": item["group_name"],
+             "si": si_id, "hash": row["source_row_hash"]},
         ).fetchall()
         revisions = {r["revision_id"] for r in refreshed}
     edit_row = db.execute(
@@ -606,12 +621,13 @@ def edit_fields(si_id: str, body: FieldsBody, db=Depends(get_db), user: User = D
          body.reason, len(refreshed), len(revisions), frozen, user.user_id),
     ).fetchone()
     for r in refreshed:
+        moved = [f for f in EDITABLE_FIELDS if _plain(r[f"old_{f}"]) != _plain(after[f])] or list(changed)
         db.execute(
             """INSERT INTO insight.estimate_event (actor_user_id, estimate_id, revision_id, line_id, event_type, si_id, before_value, after_value)
                VALUES (%s, %s, %s, %s, 'LINE_REFRESHED_FROM_LIBRARY', %s, %s, %s)""",
             (user.user_id, r["estimate_id"], r["revision_id"], r["line_id"], si_id,
-             Jsonb({SNAP_OF[f]: _plain(r[f"old_{f}"]) for f in changed}),
-             Jsonb({**{SNAP_OF[f]: _plain(after[f]) for f in changed}, "edit_id": edit_row["edit_id"], "reason": body.reason})),
+             Jsonb({SNAP_OF[f]: _plain(r[f"old_{f}"]) for f in moved}),
+             Jsonb({**{SNAP_OF[f]: _plain(after[f]) for f in moved}, "edit_id": edit_row["edit_id"], "reason": body.reason})),
         )
     record_audit(db, user.user_id, "EDIT_SCOPE_ITEM_FIELDS", "gsim.scope_item", si_id,
                  {"edit_id": edit_row["edit_id"], "changed_fields": changed, "reason": body.reason,

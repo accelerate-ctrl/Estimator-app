@@ -473,3 +473,28 @@ def test_publication_reaches_a_copy_in_a_newer_revision_and_a_published_cluster_
     scout.run_scout(conn)
     (c3,) = clusters(conn)
     assert c3["status"] == "PUBLISHED" and c3["estimates_count"] == 5 and c3["evidence"]["custom_lines_remaining"] == 1
+
+
+def test_publication_of_a_scouted_candidate_records_its_inherited_bridges_and_skips_a_divergent_line(client, conn, people, approved):
+    # the Group is one with APPROVED bridges, so inherited_l4_rows must be the bridge count, not a lines count
+    group = conn.execute(
+        """SELECT g.group_name, count(*) AS n FROM mapping.group_l4_link g
+            JOIN capref.capability_release r ON r.release_id = g.release_id AND r.is_current
+           WHERE g.platform_name = %s AND g.mapping_status = 'APPROVED' GROUP BY g.group_name ORDER BY n DESC LIMIT 1""", (PLATFORM,)).fetchone()
+    built = [custom(client, OWNERS[i], name=f"deal {i}", group=group["group_name"], template="Bridged Scouted Thing") for i in range(5)]
+    # a sixth line in the first estimate, same key, unrelated text: held out as divergent
+    est0, rev0, _ = built[0]
+    client.post(f"/api/revisions/{rev0}/lines/custom", headers=OWNERS[0], json={
+        "template_name": "Bridged Scouted Thing", "platform": PLATFORM, "group": group["group_name"],
+        "description": UNRELATED[0], "role": "Consultant", "level_1_hours": 1, "level_2_hours": 1, "level_3_hours": 1})
+    scout.run_scout(conn)
+    (c,) = clusters(conn, "Bridged Scouted Thing")
+    assert c["status"] == "PROPOSED" and c["evidence"]["semantic"]["diverging_lines"] == 1
+    (cand,) = candidates(conn)
+    client.post(f"/api/candidates/{cand['candidate_id']}/review", headers=STEWARD, json={"decision": "APPROVE"})
+    out = client.post(f"/api/candidates/{cand['candidate_id']}/publish", headers=STEWARD).json()
+    assert out["inherited_l4_rows"] == group["n"] and out["classified_no_capability"] is False
+    linked = conn.execute("SELECT count(*) AS n FROM estimate.estimate_line WHERE si_id = %s", (out["si_id"],)).fetchone()["n"]
+    assert linked == 5                       # the five agreeing lines; the divergent one in the same revision stays custom
+    assert conn.execute(
+        "SELECT count(*) AS n FROM estimate.estimate_line WHERE revision_id = %s AND si_id IS NULL AND line_kind = 'CUSTOM'", (rev0,)).fetchone()["n"] == 1
