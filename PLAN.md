@@ -4019,3 +4019,85 @@ beside them (`offering.v_integrity_violations`, `offering.scope_item_link_histor
 `integrity.actor`). Package-caused deviations are also feedback items for the
 next package version. BUILD_LOG cites identifiers (`D-29.2`) rather than
 restating rules. The rule itself is in `CLAUDE.md`.
+
+## 35. The traceability audit: both rails, every published Scope Item, and the gap register (2026-10-06, before v1.29.0 is released)
+
+Asked for before the pull request ("conduct a full QA audit and review … ensure
+that a user can trace what was built to a productised offering as well as the
+capability catalog … identify offering gaps … the link is accurate and
+defendable"). Read only against the seeded database, as found and with every
+seeded bridge and decision approved the way `infra/scripts/approve_seeded_bridges.sh`
+approves them (simulated inside a rolled-back transaction, because a fresh seed
+has nothing approved and both rails read APPROVED rows only).
+
+### 35.1 What the audit found
+
+- **Both rails are internally sound.** No dangling L1/L2/L3 or Platform-name
+  reference; every crosswalk row resolves to a catalogue offering of the
+  current release; every Data Modernization decision names a data product;
+  no decision or link on an unpublished item and no link without a decision;
+  `v_integrity_violations` and `v_mapping_link_mismatch` empty in both states;
+  every approved productised decision has a primary trace row carrying the
+  offering, the capability and the catalogue twin; in the approved state every
+  published item reaches a sub-capability (360) or carries an approved
+  classification (27 SERVICE_ACTIVITY), none neither. Estimate lines freeze
+  their offering attribution from the contract rail only (`offering.v_rail`),
+  so a line never carries two offerings.
+- **The two rails disagree, visibly.** The catalogue's own derivation
+  (`mapping.v_scope_item_offering`, an L2-overlap view) does not reach the
+  decided offering's catalogue twin for about two fifths of the productised
+  decisions (110 DIFFERS + 27 CATALOGUE_SILENT of 257 in the approved state;
+  110 + 4 when item narrowing stays PROPOSED). Its `is_primary` is an
+  alphabetical tie-break among equally overlapping offerings for 152 items, so
+  it favours OFF-AGENTIC-WORKFORCE and OFF-API-INTEG by name order and is not
+  evidence of anything on its own. The derivation is evidence; the reviewed
+  decision is the link. Nothing in the application presented the derivation's
+  pick as the offering, but nothing told a person per item whether the catalogue
+  agreed either.
+- **The catalogue carries thirteen productised offerings; the contract eight.**
+  OFF-API-INTEG, OFF-FRAUD-COMP, OFF-LOYALTY, OFF-MMS and OFF-PMI have no
+  contract offering, so no item can be decided to them while the matrix reaches
+  116 / 80 / 46 / 45 / 153 items for them. Gap cluster GC-INT is, by exact
+  name, OFF-API-INTEG: a gap for an offering the catalogue already lists.
+- **"Gap" had one meaning where three were needed.** Of the 25 GAP items in
+  the approved state, 6 are outside every catalogue offering's matrix (new
+  intellectual property, defendable), 8 are inside a catalogue offering the
+  contract does not carry (an offering to contract, not new IP), and 11 are
+  contested by a contracted offering's matrix (a person should look). A
+  Platform-declared reach (the offering merely uses the item's Platform) is not
+  a contest and is kept apart.
+- **No cross-estimate view of what the team builds that no offering covers.**
+  The Results screen gives NOT_PRODUCTISED per revision; nothing aggregated it
+  by gap cluster across estimates with hours.
+
+### 35.2 What was refined (additive, schema `offering`, migration 0016 — unreleased)
+
+| Object | What it is |
+|---|---|
+| `offering.v_rail_agreement` | one row per published item: the decision (offering · data product · capability · gap cluster · service type), its catalogue twin, what the catalogue's sub-capability matrix reaches (contracted / uncontracted apart), the Platform-declared reach apart, the derivation's first pick and whether it is a tie-break, the capability-rail reach (sub-capabilities, L3 platforms, classification), and a **verdict**: AGREES, DIFFERS, CATALOGUE_SILENT; GAP_OUTSIDE_CATALOGUE, GAP_IN_UNCONTRACTED_OFFERING, GAP_CONTESTED; NOT_APPLICABLE (enabling, delivery service); NO_DECISION |
+| `offering.v_gap_register` | every gap cluster: items and their verdict split, what the catalogue reaches, estimates / lines / hours resolved NOT_PRODUCTISED to it in revisions not superseded (hours as the revision screen prints them), and a name-equality hint when the candidate offering is a catalogue offering or alias (a hint for a person, never a join the data relies on) |
+| `offering.v_catalogue_offering_coverage` | the catalogue's thirteen offerings against the contract: crosswalked or not, items the matrix reaches, the derivation's first pick, items decided, and where an uncontracted offering's first-pick items were decided instead |
+| `offering.v_dq_contradicts_catalogue` | re-based: the agreement view's DIFFERS and CATALOGUE_SILENT rows for approved decisions — one rule, one place |
+| `offering.v_overview` | `offering_rails_differ` (equals the dq view's count), `offering_gap_items`, `offering_gap_estimate_lines`, `offering_catalogue_offerings_uncontracted` |
+
+API: `GET /offering-review/traceability` (counts by verdict; `?verdict=` lists
+items), `GET /offering-review/gaps` (register + coverage + totals),
+`rail_agreement` on `GET /scope-items/{si_id}/offerings`; connector tools
+`offering_traceability`, `offering_gaps`; console attention when live estimate
+lines resolve to a gap; Overview tile. Screens: the trace panel prints the
+item's verdict and what the matrix reaches beside the catalogue evidence; the
+*Gaps and traceability* panel on Offering Mapping Review carries the register,
+the verdict table and the coverage. Gate: `qa/offering_map/traceability_audit.py`
+(ten hard gates, both states; report `docs/qa/2026-10-06_v55/traceability_audit.md`),
+in `make offering-gates`. Tests: `test_offering_traceability.py`; e2e AC-044.
+Register: `docs/qa/DEVIATIONS.md` D-29.9, F-9, F-10.
+
+### 35.3 What was deliberately not done
+
+- The catalogue's derivation is not changed (`mapping.v_scope_item_offering_derived`
+  is schema-of-record DDL) and is never written from the offering layer.
+- No decision was moved. The 110 DIFFERS and 11 GAP_CONTESTED items are the
+  reviewer's to look at, item by item, with the evidence now on the trace; the
+  audit does not decide them.
+- The five uncontracted catalogue offerings are not added to the contract
+  (F-10): that is the package owner's call; the repository reports the coverage.

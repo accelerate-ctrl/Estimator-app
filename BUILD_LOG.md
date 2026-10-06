@@ -3649,6 +3649,63 @@ instances, kept here for the release record.
    `offering_id`) so the screens, the e2e suite and the connector's callers did
    not have to move; the data-product fields are new keys (D-N5).
 
+### The traceability audit, before the pull request (2026-10-06; PLAN.md §35)
+
+Asked for as the last step before the pull request: "test for the database
+accuracy and consistency … a user can trace what was built to a productised
+offering as well as the capability catalog … identify offering gaps … the link
+is accurate and defendable". `qa/offering_map/traceability_audit.py` (read only;
+the approved state simulated inside a rolled-back transaction, approving exactly
+what `infra/scripts/approve_seeded_bridges.sh` approves plus every offering
+decision) now runs in `make offering-gates`, and its report is
+`docs/qa/2026-10-06_v55/traceability_audit.md`.
+
+**Found.** Both rails are internally sound in both states (no dangling L1/L2/L3
+or Platform-name reference; every crosswalk row resolves; every Data
+Modernization decision names a data product; no decision or link off a published
+item, no link without a decision; `v_integrity_violations` and
+`v_mapping_link_mismatch` empty; every approved productised decision has a
+primary trace row to offering, capability and catalogue twin; in the approved
+state 360 items reach a sub-capability and 27 carry SERVICE_ACTIVITY, none
+neither; estimate lines freeze their offering from the contract rail only). What
+was not sound was the *reading*: the catalogue's own L2-overlap derivation
+disagrees with 137 of the 257 productised decisions in the approved state (110
+reach other offerings only, 27 reach none), its `is_primary` is an alphabetical
+tie-break for 152 items, the catalogue carries thirteen productised offerings
+against the contract's eight (the matrix reaches 116 items for OFF-API-INTEG
+alone, and gap cluster GC-INT is that offering by name), and "gap" had one
+meaning where the 25 gap items needed three: 6 outside every catalogue
+offering's matrix, 8 inside a catalogue offering the contract does not carry,
+11 contested by a contracted offering. Nothing aggregated what the team builds
+that no offering covers across estimates.
+
+**Refined** (additive, schema `offering`, 0016 — unreleased):
+`offering.v_rail_agreement` (one row per published item, the decision beside
+what the catalogue's sub-capability matrix reaches, Platform-declared reach kept
+apart, a verdict in eight named values), `offering.v_gap_register` (items and
+their verdict split, estimates / lines / hours resolved NOT_PRODUCTISED in
+revisions not superseded, a name-equality hint when the candidate offering is
+already a catalogue offering), `offering.v_catalogue_offering_coverage` (the
+thirteen against the contract), `v_dq_contradicts_catalogue` re-based on the
+agreement view, four `v_overview` counts; `GET /offering-review/traceability`,
+`GET /offering-review/gaps`, `rail_agreement` on an item's offerings; connector
+tools `offering_traceability` and `offering_gaps`; the trace panel prints the
+verdict; the *Gaps and traceability* panel on Offering Mapping Review; an
+Overview tile and a console attention row when live estimate lines resolve to a
+gap. No decision was moved and the catalogue derivation is unchanged and never
+written (D-29.9; feedback F-9, F-10).
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0018, roles, seed, validation.sql, grants) | PASSED |
+| backend tests | **937 passed** (11 new in `test_offering_traceability.py`; the connector walk covers the two tools) |
+| `traceability_audit.py` | 10 hard gates pass, as found and approved; verdicts approved: AGREES 120 · DIFFERS 110 · CATALOGUE_SILENT 27 · GAP_OUTSIDE_CATALOGUE 6 · GAP_IN_UNCONTRACTED_OFFERING 8 · GAP_CONTESTED 11 · NOT_APPLICABLE 105 · NO_DECISION 0 |
+| `relationship_gate.py` | 32 / 32 probes rejected |
+| `isolation_gate.py` | 0 changed / 0 added / 0 removed outside schema `offering` (239 objects; 41 offering tables and views) |
+| `contract_gate.py` | 80 passed, 1 skipped, 1 deselected (D-29.3) |
+| `make openapi-check` | 134 paths, matches |
+| Playwright | 49 passed (AC-044 extended: the gaps panel, six clusters, thirteen catalogue offerings of which five uncontracted, a verdict per item) |
+
 ## The offering mapping re-based on MAP-2026-10-06-v5.2, and a sync for every future Scope Item (2026-10-06, v1.28.0)
 
 PLAN.md §32, approved by the product owner on 2026-10-06 ("approved") after the

@@ -383,6 +383,24 @@ CATALOGUE: tuple[Tool, ...] = (
          "Where the offering layer's own delivery-service list and the capability side's SERVICE_ACTIVITY "
          "classification differ (read only; neither is written from the other). Needs the Administrator role.",
          "GET", "/api/offering-review/disagreement"),
+    Tool("offering_traceability",
+         "The two rails side by side for every published Scope Item: the reviewed offering decision beside what the "
+         "capability catalogue's own sub-capability derivation reaches, counted by verdict (AGREES, DIFFERS, "
+         "CATALOGUE_SILENT, GAP_OUTSIDE_CATALOGUE, GAP_IN_UNCONTRACTED_OFFERING, GAP_CONTESTED, NOT_APPLICABLE, "
+         "NO_DECISION). Pass verdict to list that verdict's items. The decision is the link; the catalogue is "
+         "evidence. Needs the Administrator role.",
+         "GET", "/api/offering-review/traceability",
+         {"verdict": {"type": "string", "enum": ["AGREES", "DIFFERS", "CATALOGUE_SILENT", "GAP_OUTSIDE_CATALOGUE",
+                                                  "GAP_IN_UNCONTRACTED_OFFERING", "GAP_CONTESTED", "NOT_APPLICABLE", "NO_DECISION"]},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100},
+          "offset": {"type": "integer", "minimum": 0, "default": 0}}),
+    Tool("offering_gaps",
+         "The gap register: every gap cluster with its items, how defendable the gap is against the catalogue, the "
+         "estimate lines and hours resolved to it in live revisions, and a hint when the candidate offering is already "
+         "a catalogue offering by name — what the team builds that no productised offering covers. Also the catalogue "
+         "offering coverage: which catalogue offerings the contract carries and where an uncontracted one's items were "
+         "decided instead. Needs the Administrator role.",
+         "GET", "/api/offering-review/gaps"),
     Tool("list_offering_rulings",
          "The business rulings the v5.2 reference mapping left open — R1-INTEGRATION, R2-EXPERIENCE-CLOUD, "
          "R3-GTM-SOLD-SERVICE, R4-GTM-OVERLAP-PRIMARY — each with its question as the workbook words it, the "

@@ -569,21 +569,160 @@ SELECT s.si_id, s.platform_name, s.group_name, s.template_name
   FROM gsim.scope_item s
  WHERE s.lifecycle_status = 'PUBLISHED' AND NOT EXISTS (SELECT 1 FROM offering.scope_item_mapping m WHERE m.si_id = s.si_id);
 COMMENT ON VIEW offering.v_dq_items_without_decision IS 'Published Scope Items with no offering decision in any state: the reviewer''s worklist after a publication the linker could not place (an unregistered Platform, no precedent, no rule).';
-CREATE OR REPLACE VIEW offering.v_dq_contradicts_catalogue AS
-WITH derived AS MATERIALIZED (
-  SELECT d.si_id, array_agg(DISTINCT d.offering_id ORDER BY d.offering_id) AS offering_ids
+-- The two rails side by side, and the gap register (QA audit of the link, PLAN.md §35).
+--
+-- A Scope Item reaches the Capability Catalogue through the reviewed Platform and Group
+-- bridges (mapping.v_scope_item_capability) and reaches a Productised Offering through its
+-- reviewed decision (offering.scope_item_mapping). The catalogue's own derivation
+-- (mapping.v_scope_item_offering: the offerings whose sub-capability matrix overlaps the
+-- item's) is EVIDENCE for that decision, never the decision, and is never written from
+-- here. This view is the one place the two are compared, per item, with a verdict a person
+-- can read on the trace and the audit can count. Its `catalogue_first` is the derivation's
+-- own first pick, which among tied candidates is an alphabetical tie-break — it is printed
+-- for the record and is not an opinion about the item. offering.v_dq_contradicts_catalogue
+-- is this view's DIFFERS and CATALOGUE_SILENT rows for approved decisions: one rule, one place.
+CREATE OR REPLACE VIEW offering.v_rail_agreement AS
+WITH derived AS (
+  -- the sub-capability matrix (CATALOGUE_L2) and an approved commercial exception are evidence
+  -- about what the item builds; a PLATFORM_DECLARED row says only that the offering uses the
+  -- item's Platform and is kept apart, never a reason to call a decision contested
+  SELECT d.si_id,
+         array_agg(DISTINCT d.offering_id ORDER BY d.offering_id) FILTER (WHERE d.mapping_basis <> 'CATALOGUE_L3') AS catalogue_reaches,
+         array_agg(DISTINCT d.offering_id ORDER BY d.offering_id) FILTER (WHERE d.mapping_basis = 'CATALOGUE_L3') AS catalogue_platform_declared,
+         (array_agg(d.offering_id ORDER BY d.is_primary DESC, d.overlap_count DESC, d.offering_id) FILTER (WHERE d.mapping_basis <> 'CATALOGUE_L3'))[1] AS catalogue_first,
+         bool_or(d.is_primary AND d.alignment_status = 'MULTIPLE_CANDIDATES') AS catalogue_first_is_tie_break
     FROM mapping.v_scope_item_offering d
     JOIN capref.capability_release r ON r.release_id = d.release_id AND r.is_current
    GROUP BY d.si_id
+), caps AS (
+  SELECT c.si_id, count(DISTINCT c.sub_cap_id) AS sub_capabilities, count(DISTINCT c.l3_id) AS l3_platforms
+    FROM mapping.v_scope_item_capability c
+    JOIN capref.capability_release r ON r.release_id = c.release_id AND r.is_current
+   GROUP BY c.si_id
+), base AS (
+  SELECT s.si_id, s.platform_name, s.group_name, s.template_name,
+         m.status AS link_status, m.mapping_status, m.offering_id, m.sub_offering_id AS data_product_offering_id,
+         m.capability_id, m.gap_cluster_id, m.service_type,
+         x.catalogue_offering_id,
+         coalesce(d.catalogue_reaches, ARRAY[]::text[]) AS catalogue_reaches,
+         coalesce(d.catalogue_platform_declared, ARRAY[]::text[]) AS catalogue_platform_declared,
+         d.catalogue_first, coalesce(d.catalogue_first_is_tie_break, false) AS catalogue_first_is_tie_break,
+         (SELECT array_agg(c ORDER BY c) FROM unnest(coalesce(d.catalogue_reaches, ARRAY[]::text[])) c
+           WHERE EXISTS (SELECT 1 FROM offering.offering_catalogue_crosswalk k WHERE k.catalogue_offering_id = c)) AS catalogue_reaches_contracted,
+         (SELECT array_agg(c ORDER BY c) FROM unnest(coalesce(d.catalogue_reaches, ARRAY[]::text[])) c
+           WHERE NOT EXISTS (SELECT 1 FROM offering.offering_catalogue_crosswalk k WHERE k.catalogue_offering_id = c)) AS catalogue_reaches_uncontracted,
+         coalesce(cp.sub_capabilities, 0) AS sub_capabilities, coalesce(cp.l3_platforms, 0) AS l3_platforms,
+         (SELECT k.classification FROM mapping.scope_item_classification k
+           WHERE k.si_id = s.si_id AND k.domain = 'CAPABILITY' AND k.mapping_status = 'APPROVED') AS capability_classification
+    FROM gsim.scope_item s
+    LEFT JOIN offering.scope_item_mapping m ON m.si_id = s.si_id
+    LEFT JOIN offering.offering_catalogue_crosswalk x ON x.offering_id = m.offering_id
+    LEFT JOIN derived d ON d.si_id = s.si_id
+    LEFT JOIN caps cp ON cp.si_id = s.si_id
+   WHERE s.lifecycle_status = 'PUBLISHED'
 )
-SELECT m.si_id, s.platform_name, s.group_name, s.template_name, m.offering_id, x.catalogue_offering_id, d.offering_ids AS catalogue_reaches
-  FROM offering.scope_item_mapping m
-  JOIN gsim.scope_item s ON s.si_id = m.si_id AND s.lifecycle_status = 'PUBLISHED'
-  JOIN offering.offering_catalogue_crosswalk x ON x.offering_id = m.offering_id
-  LEFT JOIN derived d ON d.si_id = m.si_id
- WHERE m.mapping_status = 'APPROVED' AND m.status = 'PRODUCTISED'
-   AND NOT (x.catalogue_offering_id = ANY(coalesce(d.offering_ids, ARRAY[]::text[])));
-COMMENT ON VIEW offering.v_dq_contradicts_catalogue IS 'Approved productised decisions whose offering the catalogue''s sub-capability derivation does not reach for the item (read from mapping.v_scope_item_offering, never written). The decision stands; this is the evidence an SME may want to look at.';
+SELECT b.*,
+       (b.sub_capabilities > 0) AS capability_reached,
+       CASE
+         WHEN b.link_status IS NULL                                                   THEN 'NO_DECISION'
+         WHEN b.link_status IN ('ENABLING', 'DELIVERY_SERVICE')                       THEN 'NOT_APPLICABLE'
+         WHEN b.link_status = 'PRODUCTISED' AND b.catalogue_offering_id = ANY(b.catalogue_reaches) THEN 'AGREES'
+         WHEN b.link_status = 'PRODUCTISED' AND cardinality(b.catalogue_reaches) = 0  THEN 'CATALOGUE_SILENT'
+         WHEN b.link_status = 'PRODUCTISED'                                           THEN 'DIFFERS'
+         WHEN b.link_status = 'GAP' AND cardinality(b.catalogue_reaches) = 0          THEN 'GAP_OUTSIDE_CATALOGUE'
+         WHEN b.link_status = 'GAP' AND b.catalogue_reaches_contracted IS NULL        THEN 'GAP_IN_UNCONTRACTED_OFFERING'
+         WHEN b.link_status = 'GAP'                                                   THEN 'GAP_CONTESTED'
+       END AS verdict
+  FROM base b;
+COMMENT ON VIEW offering.v_rail_agreement IS 'One row per published Scope Item: the reviewed offering decision beside what the catalogue''s own derivation reaches, with a verdict (AGREES, DIFFERS, CATALOGUE_SILENT; GAP_OUTSIDE_CATALOGUE, GAP_IN_UNCONTRACTED_OFFERING, GAP_CONTESTED; NOT_APPLICABLE for enabling and delivery-service rows; NO_DECISION). The decision is the link; the catalogue is evidence and is never written from here (PLAN.md §35, DEVIATIONS D-29.9).';
+
+-- The gap register: every gap cluster with the items decided to it, how defendable the gap
+-- is against the catalogue (verdicts above), the estimate evidence — lines in live (not
+-- superseded) revisions that resolved NOT_PRODUCTISED to the cluster, with their hours — and
+-- a hint when the cluster's candidate offering is the exact name or alias of a catalogue
+-- offering (then it is not new intellectual property but an offering the contract does not
+-- carry; the hint is a name equality printed for a person, never a join the data relies on).
+CREATE OR REPLACE VIEW offering.v_gap_register AS
+WITH items AS (
+  SELECT a.gap_cluster_id,
+         count(*) AS item_count,
+         array_agg(a.si_id ORDER BY a.si_id) AS si_ids,
+         count(*) FILTER (WHERE a.verdict = 'GAP_OUTSIDE_CATALOGUE') AS items_outside_catalogue,
+         count(*) FILTER (WHERE a.verdict = 'GAP_IN_UNCONTRACTED_OFFERING') AS items_in_uncontracted_offering,
+         count(*) FILTER (WHERE a.verdict = 'GAP_CONTESTED') AS items_contested,
+         (SELECT array_agg(DISTINCT c ORDER BY c) FROM offering.v_rail_agreement a2, unnest(a2.catalogue_reaches) c
+           WHERE a2.gap_cluster_id = a.gap_cluster_id AND a2.link_status = 'GAP' AND a2.mapping_status <> 'REJECTED') AS catalogue_reaches
+    FROM offering.v_rail_agreement a
+   WHERE a.link_status = 'GAP' AND a.mapping_status <> 'REJECTED'
+   GROUP BY a.gap_cluster_id
+), lines AS (
+  SELECT r.gap_cluster_id,
+         count(DISTINCT v.estimate_id) AS estimates,
+         count(*) AS estimate_lines,
+         coalesce(sum(coalesce(l.resolved_hours, estimate.line_resolved_hours(l))), 0) AS estimate_hours   -- what the line says now, as the revision screen prints it
+    FROM offering.estimate_line_resolution r
+    JOIN estimate.estimate_line l ON l.line_id = r.line_id
+    JOIN estimate.estimate_revision v ON v.revision_id = l.revision_id AND v.status <> 'SUPERSEDED'
+   WHERE r.method = 'NOT_PRODUCTISED'
+   GROUP BY r.gap_cluster_id
+)
+SELECT g.gap_cluster_id, g.candidate_offering, g.finding, g.is_active, g.retired_version, g.source_version,
+       coalesce(i.item_count, 0) AS item_count, coalesce(i.si_ids, ARRAY[]::text[]) AS si_ids,
+       coalesce(i.items_outside_catalogue, 0) AS items_outside_catalogue,
+       coalesce(i.items_in_uncontracted_offering, 0) AS items_in_uncontracted_offering,
+       coalesce(i.items_contested, 0) AS items_contested,
+       coalesce(i.catalogue_reaches, ARRAY[]::text[]) AS catalogue_reaches,
+       (SELECT p.offering_id FROM offref.productised_offering p
+          JOIN capref.capability_release r ON r.release_id = p.release_id AND r.is_current
+         WHERE lower(p.offering_name) = lower(g.candidate_offering)
+            OR EXISTS (SELECT 1 FROM offref.offering_alias al
+                        WHERE al.release_id = p.release_id AND al.offering_id = p.offering_id
+                          AND lower(al.alias_name) = lower(g.candidate_offering))
+         ORDER BY p.offering_id LIMIT 1) AS catalogue_offering_named_alike,
+       coalesce(e.estimates, 0) AS estimates, coalesce(e.estimate_lines, 0) AS estimate_lines,
+       coalesce(e.estimate_hours, 0) AS estimate_hours
+  FROM offering.gap_cluster g
+  LEFT JOIN items i ON i.gap_cluster_id = g.gap_cluster_id
+  LEFT JOIN lines e ON e.gap_cluster_id = g.gap_cluster_id;
+COMMENT ON VIEW offering.v_gap_register IS 'Every gap cluster: the items decided to it and how the catalogue sees them, the estimate lines (live revisions) and hours resolved to it, and a name-equality hint when the candidate offering is already a catalogue offering. What the team builds that no productised offering covers (PLAN.md §35).';
+
+-- Every productised offering the catalogue knows, and how the contract covers it: the contract
+-- offering it is crosswalked to (none for the five the contract does not carry), the items the
+-- catalogue's derivation reaches, the derivation's first pick (its tie-break among equals), and —
+-- for an uncontracted offering — where those items were decided instead.
+CREATE OR REPLACE VIEW offering.v_catalogue_offering_coverage AS
+WITH reach AS (
+  SELECT d.offering_id, d.si_id, d.is_primary
+    FROM mapping.v_scope_item_offering d
+    JOIN capref.capability_release r ON r.release_id = d.release_id AND r.is_current
+)
+SELECT p.offering_id AS catalogue_offering_id, p.offering_name, p.status AS catalogue_status,
+       x.offering_id AS contract_offering_id, (x.offering_id IS NOT NULL) AS is_contracted,
+       (SELECT count(DISTINCT si_id) FROM reach WHERE reach.offering_id = p.offering_id) AS items_reached,
+       (SELECT count(*) FROM reach WHERE reach.offering_id = p.offering_id AND reach.is_primary) AS items_first_pick,
+       (SELECT count(*) FROM offering.scope_item_mapping m
+         WHERE m.offering_id = x.offering_id AND m.status = 'PRODUCTISED' AND m.mapping_status <> 'REJECTED') AS items_decided,
+       (SELECT count(*) FROM reach JOIN offering.scope_item_mapping m ON m.si_id = reach.si_id
+         WHERE reach.offering_id = p.offering_id AND reach.is_primary AND m.status = 'PRODUCTISED'
+           AND m.offering_id IS DISTINCT FROM x.offering_id) AS first_pick_productised_elsewhere,
+       (SELECT count(*) FROM reach JOIN offering.scope_item_mapping m ON m.si_id = reach.si_id
+         WHERE reach.offering_id = p.offering_id AND reach.is_primary AND m.status = 'ENABLING') AS first_pick_enabling,
+       (SELECT count(*) FROM reach JOIN offering.scope_item_mapping m ON m.si_id = reach.si_id
+         WHERE reach.offering_id = p.offering_id AND reach.is_primary AND m.status = 'DELIVERY_SERVICE') AS first_pick_delivery_service,
+       (SELECT count(*) FROM reach JOIN offering.scope_item_mapping m ON m.si_id = reach.si_id
+         WHERE reach.offering_id = p.offering_id AND reach.is_primary AND m.status = 'GAP') AS first_pick_gap
+  FROM offref.productised_offering p
+  JOIN capref.capability_release r ON r.release_id = p.release_id AND r.is_current
+  LEFT JOIN offering.offering_catalogue_crosswalk x ON x.catalogue_offering_id = p.offering_id;
+COMMENT ON VIEW offering.v_catalogue_offering_coverage IS 'The catalogue''s productised offerings against the contract: crosswalked or not, items the derivation reaches, and where an uncontracted offering''s first-pick items were decided instead (PLAN.md §35).';
+
+CREATE OR REPLACE VIEW offering.v_dq_contradicts_catalogue AS
+SELECT a.si_id, a.platform_name, a.group_name, a.template_name, a.offering_id, a.catalogue_offering_id,
+       a.catalogue_reaches, a.catalogue_platform_declared, a.verdict
+  FROM offering.v_rail_agreement a
+ WHERE a.mapping_status = 'APPROVED' AND a.verdict IN ('DIFFERS', 'CATALOGUE_SILENT');
+COMMENT ON VIEW offering.v_dq_contradicts_catalogue IS 'Approved productised decisions whose offering the catalogue''s sub-capability derivation does not reach for the item (offering.v_rail_agreement DIFFERS and CATALOGUE_SILENT; read from mapping.v_scope_item_offering, never written). The decision stands; this is the evidence an SME may want to look at.';
+
 CREATE OR REPLACE VIEW offering.v_dq_on_inactive_gap AS
 SELECT m.si_id, m.gap_cluster_id, g.candidate_offering, g.retired_version, m.mapping_status
   FROM offering.scope_item_mapping m JOIN offering.gap_cluster g ON g.gap_cluster_id = m.gap_cluster_id
@@ -626,7 +765,11 @@ SELECT
   (SELECT count(*) FROM offering.v_not_estimable)                                                                           AS offering_targets_not_estimable,
   (SELECT count(*) FROM offering.v_delivery_service_disagreement)                                                           AS offering_delivery_service_disagreements,
   (SELECT count(*) FROM offering.v_relationship_violations)                                                                 AS offering_relationship_violations,
-  (SELECT count(*) FROM offering.v_integrity_violations)                                                                    AS offering_integrity_violations;
+  (SELECT count(*) FROM offering.v_integrity_violations)                                                                    AS offering_integrity_violations,
+  (SELECT count(*) FROM offering.v_rail_agreement WHERE verdict IN ('DIFFERS', 'CATALOGUE_SILENT') AND mapping_status = 'APPROVED') AS offering_rails_differ,
+  (SELECT count(*) FROM offering.scope_item_mapping WHERE status = 'GAP' AND mapping_status <> 'REJECTED')                   AS offering_gap_items,
+  (SELECT coalesce(sum(estimate_lines), 0) FROM offering.v_gap_register)                                                    AS offering_gap_estimate_lines,
+  (SELECT count(*) FROM offering.v_catalogue_offering_coverage WHERE NOT is_contracted)                                      AS offering_catalogue_offerings_uncontracted;
 COMMENT ON VIEW offering.v_overview IS 'The offering layer''s counts for the Admin Console overview, merged by the API with mapping.v_console_overview (which the offering layer never touches).';
 
 -- ---------------------------------------------------------------------------

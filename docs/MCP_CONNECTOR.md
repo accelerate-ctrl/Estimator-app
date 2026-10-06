@@ -106,7 +106,16 @@ since v1.29.0 `offering_trace` (one item's Scope Item → offering → data
 product → capability → catalogue offering, per link) and
 `delivery_service_disagreement` (where the offering layer's delivery-service
 list and the capability side's SERVICE_ACTIVITY list differ — read only;
-neither is written from the other, PLAN.md §33). Offering, data-product
+neither is written from the other, PLAN.md §33); and, from the traceability
+audit (PLAN.md §35), `offering_traceability` (the two rails side by side for
+every published Scope Item, counted by verdict — AGREES, DIFFERS,
+CATALOGUE_SILENT, the three gap verdicts, NOT_APPLICABLE, NO_DECISION — with
+`verdict` to list one verdict's items) and `offering_gaps` (the gap register:
+each cluster's items, how defendable the gap is against the catalogue's
+sub-capability matrix, the estimate lines and hours resolved to it in live
+revisions, a name hint when the candidate offering is already a catalogue
+offering; plus the catalogue offering coverage — which of the thirteen the
+contract carries). The decision is the link; the catalogue is evidence. Offering, data-product
 offering and capability are three separate fields in every answer; never
 match them by name (Campaign Performance Analytics is both a PCE capability
 and a Data Modernization data product).

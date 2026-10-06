@@ -278,6 +278,20 @@ export const METHOD_LABELS: Record<string, string> = {
 };
 
 /** The four decision statuses, in words. */
+/** The two rails side by side (offering.v_rail_agreement, PLAN.md §35): what the
+ * verdict says in a sentence. The reviewed decision is the link; the catalogue's
+ * sub-capability derivation is evidence beside it and is never written. */
+export const VERDICT_LABELS: Record<string, string> = {
+  AGREES: "Catalogue agrees — its sub-capability matrix reaches this offering for the item",
+  DIFFERS: "Catalogue differs — its matrix reaches other offerings; the decision stands, this is the evidence to look at",
+  CATALOGUE_SILENT: "Catalogue silent — the item reaches no catalogue offering",
+  GAP_OUTSIDE_CATALOGUE: "Gap outside the catalogue — no offering's matrix reaches it; defendable as new IP",
+  GAP_IN_UNCONTRACTED_OFFERING: "Gap inside a catalogue offering the contract does not carry — an offering to contract, not new IP",
+  GAP_CONTESTED: "Gap contested — a contracted offering's matrix reaches it; look before calling it a gap",
+  NOT_APPLICABLE: "Not a claim about a built capability (enabling or delivery service)",
+  NO_DECISION: "No offering decision yet",
+};
+
 export const LINK_STATUS_LABELS: Record<string, string> = {
   PRODUCTISED: "Productised",
   ENABLING: "Enabling",

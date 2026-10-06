@@ -1,6 +1,6 @@
 import { api } from "../api";
 import ScopeItemRecord from "./ScopeItemRecord";
-import { Badge, METHOD_LABELS, decisionLabel, useLoad } from "./common";
+import { Badge, METHOD_LABELS, VERDICT_LABELS, decisionLabel, useLoad } from "./common";
 
 /** The trace panel (UI brief §5.3): Source — the 13 fields verbatim under
  * "From the GSIM" with blank markers; Capability — L1→L2 rows with the L3
@@ -97,6 +97,18 @@ export default function TracePanel({ siId, onClose }: { siId: string; onClose: (
         <div className="field small" data-testid="offering-enables">
           <span className="muted">enables</span> {offs.enables.map((e: any) => e.offering_name).join(", ")}
           <div className="muted">set-up work these offerings need; not a capability built</div>
+        </div>
+      )}
+      {offs?.rail_agreement && offs.rail_agreement.verdict !== "NOT_APPLICABLE" && offs.rail_agreement.verdict !== "NO_DECISION" && (
+        <div className="field small" data-testid="rail-agreement" data-verdict={offs.rail_agreement.verdict}>
+          <b>{VERDICT_LABELS[offs.rail_agreement.verdict] ?? offs.rail_agreement.verdict}</b>
+          <div className="muted">
+            {offs.rail_agreement.catalogue_reaches?.length
+              ? <>matrix reaches {offs.rail_agreement.catalogue_reaches.join(", ")}{offs.rail_agreement.catalogue_reaches_uncontracted?.length ? <> (not in the contract: {offs.rail_agreement.catalogue_reaches_uncontracted.join(", ")})</> : null}</>
+              : "the matrix reaches no catalogue offering for this item"}
+            {offs.rail_agreement.catalogue_platform_declared?.length > 0 && <> · Platform declared by {offs.rail_agreement.catalogue_platform_declared.length} offering(s)</>}
+            {offs.rail_agreement.catalogue_first_is_tie_break && <> · the catalogue's first pick is a tie-break</>}
+          </div>
         </div>
       )}
       {offs?.catalogue_evidence?.length > 0 && (

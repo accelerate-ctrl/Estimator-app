@@ -114,6 +114,13 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     assert "builds" in membership and "enables" in membership
     assert call("offering_trace", si_id="SI-DC-027")["links"] >= 1
     assert call("delivery_service_disagreement")["count"] == 16
+    # the two rails side by side and the gap register (PLAN.md §35): every published item has a verdict;
+    # the register names the six clusters and the thirteen catalogue offerings
+    tr = call("offering_traceability")
+    assert sum(v["items"] for v in tr["verdicts"]) == tr["published"] >= 387
+    assert call("offering_traceability", verdict="NOT_APPLICABLE", limit=5)["total"] >= 100
+    gp = call("offering_gaps")
+    assert len(gp["gaps"]) == 6 and gp["totals"]["catalogue_offerings"] == 13 and gp["totals"]["catalogue_offerings_uncontracted"] == 5
     rulings = call("list_offering_rulings")
     assert rulings["pending_rulings"] == 4 and rulings["pending_rows"] == 35
     ruled = call("apply_offering_ruling", ruling_id="R1-INTEGRATION", decision="KEEP", note="QA walk: GTM wording stands")

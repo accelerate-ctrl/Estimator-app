@@ -49,7 +49,7 @@ enforces that rule, and a status. BUILD_LOG entries cite the identifiers.
 
 ## The register
 
-Identifiers are `D-<minor version>.<n>`. v1.28.0 is 28; v1.29.0 is 29.
+Identifiers are `D-<minor version>.<n>`. v1.28.0 is 28; v1.29.0 is 29 (D-29.9 was added by the traceability audit, PLAN.md §35, before v1.29.0 was released).
 
 | Id | Category | What differed | Rule applied | Enforced by | Status |
 |---|---|---|---|---|---|
@@ -64,6 +64,7 @@ Identifiers are `D-<minor version>.<n>`. v1.28.0 is 28; v1.29.0 is 29.
 | D-29.5 | D | A Data Modernization decision's capability is named "Data Modernization" | The label prints offering · data product, and the capability only when its name differs from the offering's; the three fields stay separate in every payload and on the review drawer | `labels._target_words` / `common.tsx targetWords`; `test_offering_labels.py` | standing |
 | D-29.6 | E | The isolation gate needs the repository at 0001–0014 before the offering layer | `migrate.py --through NNNN` (apply up to a prefix); the ledger rules are unchanged | `db/migrate.py`; `isolation_gate.py` | standing |
 | D-29.7 | A | v1.28.0's alignment endpoints wrote the capability side from the offering layer; v5.5 forbids it | Removed, not deprecated; the read-only disagreement view replaces them; tests assert the endpoints are gone and the capability side keeps its 27 rows throughout | `GET /offering-review/disagreement`; `test_ac_n09_…`; AC-044 (e2e) | standing |
+| D-29.9 | A | The catalogue's own derivation (`mapping.v_scope_item_offering`, an L2-overlap view whose `is_primary` is an alphabetical tie-break among equals) and the contract's reviewed decision disagree on about two fifths of the productised items in the approved state, and the catalogue carries five productised offerings the contract does not (so no item can be decided to them, and gap cluster GC-INT names one of them) | The reviewed decision is the Scope Item's link; the catalogue derivation is evidence beside it and is never written from the offering layer; the comparison lives in one view with a verdict per item, the data-quality view is that view's differing rows, and the gap register says for every gap whether the catalogue reaches its items (outside the catalogue, inside an uncontracted catalogue offering, or contested) so a gap claim is defendable or visibly not | 0016 `offering.v_rail_agreement`, `v_gap_register`, `v_catalogue_offering_coverage`; `v_dq_contradicts_catalogue` (re-based on the agreement view); `qa/offering_map/traceability_audit.py`; `test_offering_traceability.py` | standing; also **feedback** F-9, F-10 |
 | D-29.8 | D | The API payload key for the offering stayed `gtm_offering_id` (beside the canonical `offering_id`) so the screens, the e2e suite and connector callers did not have to move in the same release | Transitional alias emitted beside the canonical key by every endpoint that carries it; the data-product fields are new keys | `offering_review.py` `DECISION_COLUMNS`, `LINK_COLUMNS`; `resolver.RESOLUTION_COLUMNS` | **transitional** — sunset: the release after every frontend and connector read of `gtm_offering_id` is moved to `offering_id` (target v1.30.0); removing the alias then is a one-line change per SQL block |
 
 ## Feedback to the mapping-contract owner (package MAP-2026-10-06-v5.5)
@@ -80,6 +81,8 @@ Reported, none changed here; each is a line the next package version can close.
 | F-6 | `schema.sql` `v_relationship_violations` | counts a published item with no decision as a violation; in a live database that row is the reviewer's worklist after a publication the linker could not place (D-29.2) |
 | F-7 | `tests/test_14_repo_isolation.py`, `tools/repo_isolation_check.py` | cannot run against a repository whose migrations install `pg_trgm`/`unaccent` on `pgserver`'s embedded PostgreSQL (D-29.3) |
 | F-8 | the note says 82 tests | 82 collect here with `pgserver` installed and `ESTIMATOR_REPO` set; 80 without |
+| F-9 | `gap_clusters.csv` GC-INT "API & Integration Platform (Integration Factory)" | is, by exact name, the capability catalogue's productised offering OFF-API-INTEG (Active, marketing positioning): a gap cluster for an offering the catalogue already lists; the contract should either carry the offering or retire the cluster (D-29.9) |
+| F-10 | `offerings.csv` / `offering_catalogue_crosswalk.csv` | the contract carries 8 of the catalogue's 13 productised offerings; OFF-API-INTEG, OFF-FRAUD-COMP, OFF-LOYALTY, OFF-MMS and OFF-PMI have no contract offering, so no Scope Item can be decided to them while the catalogue's matrix reaches 116 / 80 / 46 / 45 / 153 items for them and is the first pick for 67 / 7 / 0 / 1 / 10 (approved state). The repository reports this in `offering.v_catalogue_offering_coverage`; whether to contract them is the package owner's call (D-29.9) |
 
 ## Adding a deviation
 

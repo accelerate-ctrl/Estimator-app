@@ -1,6 +1,6 @@
 # The offering layer's gates
 
-Four scripts prove the offering layer (schema `offering`, migrations 0015 +
+Five scripts prove the offering layer (schema `offering`, migrations 0015 +
 0016, reference `MAP-2026-10-06-v5.5`) against the seeded database. They are
 run before anything loads on Development and their figures go into
 `BUILD_LOG.md`; the rules behind the places they differ from the package are
@@ -8,7 +8,7 @@ in `docs/qa/DEVIATIONS.md`.
 
 ```
 make db-gate                      # fresh database, migrations, roles, seed, validation.sql
-make offering-gates               # contract_gate, relationship_gate, isolation_gate
+make offering-gates               # contract_gate, relationship_gate, isolation_gate, traceability_audit
 PGPASSWORD=pg .venv/bin/python qa/offering_map/holdout.py      # 5–10 min, on its own
 ```
 
@@ -18,6 +18,7 @@ PGPASSWORD=pg .venv/bin/python qa/offering_map/holdout.py      # 5–10 min, on 
 | `relationship_gate.py` | 32 probes against R1–R4, the four shapes, the stack, the guard, the routing agreement, a retired cluster, the rule guard and the companion target are rejected; `v_integrity_violations` empty before and after | the seeded database | nothing (every probe is rolled back) |
 | `isolation_gate.py` | 0001–0014 + the real seed, then 0015 + 0016 + the loader: 0 changed / 0 added / 0 removed outside schema `offering`, no exception list; then 0017/0018 for the record | a database of its own (`estimator_isolation_gate`) | that database only; dropped afterwards |
 | `holdout.py` | the linker's blind hold-out gates (AC-20..22) over the 387 reference decisions and 70 targets | the seeded database | nothing |
+| `traceability_audit.py` | the traceability audit (PLAN.md §35): ten hard gates on both rails, as found and with every seeded bridge and decision approved (simulated, rolled back); writes `docs/qa/2026-10-06_v55/traceability_audit.md` with the verdict table, the gap register and the catalogue coverage | the seeded database | the report file only |
 
 ## Acceptance-criterion crosswalk
 
@@ -35,6 +36,7 @@ about this repository rather than the package, this is the gate that proves it.
 | AC-53 (`test_13`, real PostgreSQL) | `contract_gate.py` runs it (needs `pgserver`) | |
 | AC-54 (`test_14`, isolation) | `isolation_gate.py` | the package's own tool cannot apply 0017 on `pgserver`; DEVIATIONS D-29.3 |
 | the trace for SI-DC-027 | `test_offering_link_seed.py`, e2e AC-044 | offering → data product → capability → catalogue offering |
+| traceability both ways, the gap register | `traceability_audit.py`, `test_offering_traceability.py`, e2e AC-044 | the two rails side by side per item (`offering.v_rail_agreement`), the gap register, the catalogue coverage |
 
 ## Environment
 

@@ -272,6 +272,16 @@ def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(curren
         """,
         (si_id,),
     ).fetchall()
+    # the two rails side by side for this item (0016 offering.v_rail_agreement,
+    # PLAN.md §35): the verdict the trace prints beside the catalogue evidence
+    agreement = db.execute(
+        """
+        SELECT a.verdict, a.catalogue_offering_id, a.catalogue_reaches, a.catalogue_reaches_contracted, a.catalogue_reaches_uncontracted,
+               a.catalogue_platform_declared, a.catalogue_first, a.catalogue_first_is_tie_break, a.capability_reached, a.sub_capabilities
+          FROM offering.v_rail_agreement a WHERE a.si_id = %s
+        """,
+        (si_id,),
+    ).fetchone()
     return {"si_id": si_id, "offerings": rows, "builds": rows, "enables": enables,
             "decision": ({**decision, "label": decision_label(decision)} if decision else None),
-            "catalogue_evidence": evidence}
+            "catalogue_evidence": evidence, "rail_agreement": agreement}

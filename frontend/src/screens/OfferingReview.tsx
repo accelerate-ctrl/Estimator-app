@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
-import { LINK_STATUS_LABELS, METHOD_LABELS, decisionLabel, serviceWords, targetWords, useLoad } from "../components/common";
+import { LINK_STATUS_LABELS, METHOD_LABELS, VERDICT_LABELS, decisionLabel, serviceWords, targetWords, useLoad } from "../components/common";
 import { BulkBar, DataTable, Drawer, Feedback, FilterBar, KeyValue, PAGE, PageHeader, StatusPill, useAction, useUrlFilters, when } from "../console/components";
 
 /** Productised Offering Mapping Review — the decision row in schema offering
@@ -27,7 +27,8 @@ const STATES: Array<[string, string]> = [
   ["CAPABILITY_TO_CONFIRM", "Capability to confirm"], ["APPROVED", "Approved"], ["REJECTED", "Rejected"], ["", "All"]];
 const PANELS: Array<[string, string]> = [
   ["", "Decisions"], ["rulings", "Pending rulings"], ["reference-changes", "Reference changes"],
-  ["companions", "Companion proposals"], ["not-estimable", "Not estimable"], ["disagreement", "Delivery services: two lists"]];
+  ["companions", "Companion proposals"], ["not-estimable", "Not estimable"], ["disagreement", "Delivery services: two lists"],
+  ["gaps", "Gaps and traceability"]];
 
 export default function OfferingReview() {
   const f = useUrlFilters({ state: "PROPOSED", link_status: "", confidence: "", platform: "", offering: "", data_product: "", q: "", si_id: "", panel: "" });
@@ -88,6 +89,7 @@ export default function OfferingReview() {
       {panel === "companions" && <Companions run={run} busy={busy} />}
       {panel === "not-estimable" && <NotEstimable />}
       {panel === "disagreement" && <Disagreement />}
+      {panel === "gaps" && <Gaps />}
 
       {panel === "" && (
         <>
@@ -392,6 +394,68 @@ function Disagreement() {
       <div className="card">
         <div className="eyebrow quiet">CLASSIFIED SERVICE_ACTIVITY ON THE CAPABILITY SIDE, NOT A DELIVERY SERVICE HERE · {data.capability_only.length}</div>
         {data.capability_only.length ? <ul className="small" data-testid="or-disagreement-capability-only">{data.capability_only.map(row)}</ul> : <p className="small muted">None.</p>}
+      </div>
+    </div>
+  );
+}
+
+/** The gap register and the two rails side by side (offering.v_gap_register,
+ * offering.v_catalogue_offering_coverage, offering.v_rail_agreement; PLAN.md §35).
+ * Read only: what the team builds that no productised offering covers, how
+ * defendable each gap is against the Capability Catalogue, and where the
+ * catalogue's own derivation disagrees with a decision. */
+function Gaps() {
+  const [data] = useLoad<any>(() => api.get("/api/offering-review/gaps"), []);
+  const [trace] = useLoad<any>(() => api.get("/api/offering-review/traceability"), []);
+  if (!data || !trace) return <div className="small muted">Loading…</div>;
+  const n = (v: any) => (typeof v === "number" ? v : Number(v ?? 0));
+  return (
+    <div data-testid="or-gaps">
+      <p className="small muted">{data.note} The decision on each Scope Item is the link; the catalogue's sub-capability matrix is evidence beside it and is never written from here.</p>
+      <div className="card">
+        <div className="eyebrow quiet">GAP REGISTER · {data.totals.gap_items} items in active clusters · {data.totals.gap_estimate_lines} estimate line(s) · {n(data.totals.gap_estimate_hours).toLocaleString()} h</div>
+        <table className="console-grid dense" data-testid="or-gap-register">
+          <thead><tr><th>Cluster</th><th>Candidate offering</th><th>Items</th><th>Outside catalogue</th><th>In an uncontracted offering</th><th>Contested</th><th>Catalogue reaches</th><th>Estimates</th><th>Lines</th><th>Hours</th></tr></thead>
+          <tbody>
+            {data.gaps.map((g: any) => (
+              <tr key={g.gap_cluster_id} data-testid={`or-gap-${g.gap_cluster_id}`} className={g.is_active ? "" : "muted"}>
+                <td><span className="siid">{g.gap_cluster_id}</span>{!g.is_active && <span className="muted"> retired</span>}</td>
+                <td>{g.candidate_offering}{g.catalogue_offering_named_alike && <div className="small warn">already a catalogue offering: {g.catalogue_offering_named_alike} — to contract, not new IP</div>}</td>
+                <td>{g.item_count}</td><td>{g.items_outside_catalogue}</td><td>{g.items_in_uncontracted_offering}</td><td>{g.items_contested}</td>
+                <td className="small muted">{(g.catalogue_reaches ?? []).join(", ") || "—"}</td>
+                <td>{g.estimates}</td><td>{g.estimate_lines}</td><td>{n(g.estimate_hours).toLocaleString()}</td>
+              </tr>))}
+          </tbody>
+        </table>
+      </div>
+      <div className="card">
+        <div className="eyebrow quiet">THE TWO RAILS SIDE BY SIDE · {trace.published} published items · the catalogue's first pick is a tie-break for {trace.tie_break_first_picks}</div>
+        <table className="console-grid dense" data-testid="or-verdicts">
+          <thead><tr><th>Verdict</th><th>Items</th><th>Approved</th><th>Reach a capability</th><th>Meaning</th></tr></thead>
+          <tbody>
+            {trace.verdicts.filter((v: any) => v.items > 0).map((v: any) => (
+              <tr key={v.verdict} data-testid={`or-verdict-${v.verdict}`}>
+                <td><b>{v.verdict}</b></td><td>{v.items}</td><td>{v.approved_items}</td><td>{v.capability_reached}</td>
+                <td className="small muted">{VERDICT_LABELS[v.verdict] ?? v.meaning}</td>
+              </tr>))}
+          </tbody>
+        </table>
+        <p className="small muted">Items where the rails differ are listed on Data Quality under <Link to="/admin/data-quality?view=v_dq_contradicts_catalogue">v_dq_contradicts_catalogue</Link>; each item's trace prints its own verdict.</p>
+      </div>
+      <div className="card">
+        <div className="eyebrow quiet">CATALOGUE OFFERING COVERAGE · {data.totals.catalogue_offerings} catalogue offerings · {data.totals.catalogue_offerings_uncontracted} not in the contract</div>
+        <table className="console-grid dense" data-testid="or-coverage">
+          <thead><tr><th>Catalogue offering</th><th>Contract offering</th><th>Items the matrix reaches</th><th>First pick</th><th>Items decided</th><th>First-pick items decided elsewhere</th></tr></thead>
+          <tbody>
+            {data.catalogue_coverage.map((c: any) => (
+              <tr key={c.catalogue_offering_id} data-testid={`or-coverage-${c.catalogue_offering_id}`} className={c.is_contracted ? "" : "warn"}>
+                <td><span className="siid">{c.catalogue_offering_id}</span> {c.offering_name}</td>
+                <td>{c.contract_offering_id ?? <span className="warn">not in the contract</span>}</td>
+                <td>{c.items_reached}</td><td>{c.items_first_pick}</td><td>{c.items_decided}</td>
+                <td className="small muted">{c.is_contracted ? `${c.first_pick_productised_elsewhere} productised elsewhere` : `${c.first_pick_productised_elsewhere} productised elsewhere · ${c.first_pick_enabling} enabling · ${c.first_pick_delivery_service} delivery service · ${c.first_pick_gap} gap`}</td>
+              </tr>))}
+          </tbody>
+        </table>
       </div>
     </div>
   );
