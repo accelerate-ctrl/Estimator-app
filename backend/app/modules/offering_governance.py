@@ -276,14 +276,15 @@ def apply_ruling(ruling_id: str, body: RulingDecision, db=Depends(get_db), user:
                     (before["gtm_offering_id"], before["capability_id"], actor, ruling_id, change["swap_with"]["secondary_id"]))
             else:
                 autolink.sync_secondary(db, r["si_id"], change["link_status"], actor)
-                if change["link_status"] == "ENABLING":
+                if change["link_status"] == "ENABLING" and before["gtm_offering_id"]:
+                    # set-up work for the offering the row was productised under (R2: Digital Account Opening)
                     db.execute(
                         """INSERT INTO mapping.scope_item_offering_link_secondary
                              (si_id, gtm_offering_id, capability_id, link_type, confidence, mapping_version, mapping_status, origin, proposed_by, reviewed_by, reviewed_at, rationale)
-                           VALUES (%s, 'OFF-DAO', NULL, 'ENABLES', 'H', %s, 'APPROVED', 'USER', %s, %s, now(), %s)
+                           VALUES (%s, %s, NULL, 'ENABLES', 'H', %s, 'APPROVED', 'USER', %s, %s, now(), %s)
                            ON CONFLICT (si_id, gtm_offering_id, link_type, coalesce(capability_id, '')) DO UPDATE
                              SET mapping_status = 'APPROVED', reviewed_by = EXCLUDED.reviewed_by, reviewed_at = now()""",
-                        (r["si_id"], f"SME@{autolink.reference_version(db)}", actor, actor, f"ruling {ruling_id}"))
+                        (r["si_id"], before["gtm_offering_id"], f"SME@{autolink.reference_version(db)}", actor, actor, f"ruling {ruling_id}"))
             resolver.resolve_editable_revisions_for_item(db, r["si_id"])
             changed.append(r["si_id"])
         record_audit(db, actor, "OFFERING_LINK_RULED", "mapping.scope_item_offering_link", r["si_id"],

@@ -82,6 +82,37 @@
         "title": "ActiveBody",
         "type": "object"
       },
+      "AliasBody": {
+        "properties": {
+          "gsim_platform": {
+            "minLength": 1,
+            "title": "Gsim Platform",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "platform_id": {
+            "minLength": 1,
+            "title": "Platform Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gsim_platform",
+          "platform_id"
+        ],
+        "title": "AliasBody",
+        "type": "object"
+      },
       "Body_create_import_api_revisions__revision_id__imports_post": {
         "properties": {
           "file": {
@@ -124,7 +155,7 @@
           "link_status": {
             "anyOf": [
               {
-                "pattern": "^(PRODUCTISED|ENABLING|GAP)$",
+                "pattern": "^(PRODUCTISED|ENABLING|GAP|DELIVERY_SERVICE)$",
                 "type": "string"
               },
               {
@@ -1244,6 +1275,37 @@
         "title": "LineUpdate",
         "type": "object"
       },
+      "Note": {
+        "properties": {
+          "note": {
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "Note",
+        "type": "object"
+      },
+      "OptionalNote": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "OptionalNote",
+        "type": "object"
+      },
       "PlatformLinkProposal": {
         "properties": {
           "l3_id": {
@@ -1563,6 +1625,92 @@
         "title": "RowsBody",
         "type": "object"
       },
+      "RuleActive": {
+        "properties": {
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "reason": {
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "is_active",
+          "reason"
+        ],
+        "title": "RuleActive",
+        "type": "object"
+      },
+      "RulingDecision": {
+        "properties": {
+          "decision": {
+            "minLength": 1,
+            "title": "Decision",
+            "type": "string"
+          },
+          "gap_cluster_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Cluster Id"
+          },
+          "note": {
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          },
+          "service_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Type"
+          }
+        },
+        "required": [
+          "decision",
+          "note"
+        ],
+        "title": "RulingDecision",
+        "type": "object"
+      },
+      "SecondaryDecision": {
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "decision": {
+            "pattern": "^(APPROVE|REJECT)$",
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "SecondaryDecision",
+        "type": "object"
+      },
       "SettingsUpdate": {
         "description": "The five deal settings. Every field is optional and only what is sent\nis written: the workspace's Project settings modal used to post whatever it\nheld, and on a never-saved estimate it held nothing \u2014 five missing fields,\na 422, and Proceed went nowhere (PLAN.md \u00a719.1, D1).",
         "properties": {
@@ -1630,7 +1778,7 @@
         "type": "object"
       },
       "SmeDecision": {
-        "description": "The reviewer's own decision, replacing whatever stood. A productised row\nnames an offering and a capability; a gap row names a cluster; an enabling\nrow names neither. The reason is required; the override reason only when\nthe offering disagrees with the routing rule (the trigger says when).",
+        "description": "The reviewer's own decision, replacing whatever stood. A productised row\nnames an offering and a capability; a gap row names an active cluster; a\ndelivery service names its service type; an enabling row names none. The reason is required; the override reason only when\nthe offering disagrees with the routing rule (the trigger says when).",
         "properties": {
           "capability_id": {
             "anyOf": [
@@ -1672,7 +1820,7 @@
             "title": "Gtm Offering Id"
           },
           "link_status": {
-            "pattern": "^(PRODUCTISED|ENABLING|GAP)$",
+            "pattern": "^(PRODUCTISED|ENABLING|GAP|DELIVERY_SERVICE)$",
             "title": "Link Status",
             "type": "string"
           },
@@ -1691,6 +1839,17 @@
             "minLength": 1,
             "title": "Reason",
             "type": "string"
+          },
+          "service_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Type"
           }
         },
         "required": [
@@ -1886,7 +2045,7 @@
   },
   "info": {
     "title": "Zennify Estimator API",
-    "version": "1.27.0"
+    "version": "1.28.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2723,6 +2882,64 @@
         "summary": "Overview",
         "tags": [
           "console"
+        ]
+      }
+    },
+    "/api/admin/platforms": {
+      "get": {
+        "operationId": "registry_api_admin_platforms_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Registry",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/platforms/aliases": {
+      "post": {
+        "operationId": "register_alias_api_admin_platforms_aliases_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AliasBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register Alias",
+        "tags": [
+          "admin"
         ]
       }
     },
@@ -6502,6 +6719,46 @@
         ]
       }
     },
+    "/api/offering-review/alignment": {
+      "get": {
+        "description": "Where the two rails do not yet say one thing: delivery services with no\ncapability classification, and SERVICE_ACTIVITY classifications on items\nthe offering mapping calls productised (the R3 rows until ruled).",
+        "operationId": "alignment_api_offering_review_alignment_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Alignment",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/alignment/propose": {
+      "post": {
+        "description": "Propose a SERVICE_ACTIVITY capability classification for every delivery\nservice that has none \u2014 the same statement the loader runs on request\n(`--propose-service-classifications`), here under the Administrator's\nname. The proposals wait on Capability Mapping Review like any other.",
+        "operationId": "propose_service_classifications_api_offering_review_alignment_propose_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Propose Service Classifications",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
     "/api/offering-review/bulk-approve": {
       "post": {
         "description": "Approve every PROPOSED decision of the given confidence band(s), each\naudited on its own \u2014 the way the 387 reference rows are taken on\n(PLAN.md \u00a731.2.6): High, then Medium, then the Low rows singly.",
@@ -6542,9 +6799,29 @@
         ]
       }
     },
+    "/api/offering-review/companions": {
+      "get": {
+        "description": "Secondary links the companion rules proposed for new items (AC-M11):\nPROPOSED, origin AUTOLINK, waiting for a person. Approving one makes the\nitem a member of that offering; the database checks the stack.",
+        "operationId": "list_companions_api_offering_review_companions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Companions",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
     "/api/offering-review/items": {
       "get": {
-        "description": "Every published item's decision, paged server-side (PLAN.md \u00a719.3):\n`total` for the filters, `counts` by state for the tabs. `state` is one of\nPROPOSED, APPROVED, REJECTED, UNCONFIRMED (approved by the linker, not yet\nby a person), CAPABILITY_TO_CONFIRM (offering approved, capability waits).",
+        "description": "Every published item's decision, paged server-side (PLAN.md \u00a719.3):\n`total` for the filters, `counts` by state for the tabs. `state` is one of\nPROPOSED, APPROVED, REJECTED, UNCONFIRMED (approved by the linker, not yet\nby a person), CAPABILITY_TO_CONFIRM (offering approved, capability waits),\nPENDING_RULING (the reference left it to a business ruling, R1\u2013R4).",
         "operationId": "list_decisions_api_offering_review_items_get",
         "parameters": [
           {
@@ -6905,6 +7182,77 @@
         ]
       }
     },
+    "/api/offering-review/items/{si_id}/revert": {
+      "post": {
+        "description": "An automatic decision a person does NOT stand behind goes back to\nPROPOSED \u2014 off every rail \u2014 with the person's note on the row. The\nlinker's suggestion stays on it for the reviewer who replaces it.",
+        "operationId": "revert_api_offering_review_items__si_id__revert_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "si_id",
+            "required": true,
+            "schema": {
+              "title": "Si Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Note"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revert",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/not-estimable": {
+      "get": {
+        "description": "Productised capabilities no APPROVED Scope Item reaches \u2014 derived from\nthe links, never stored (23 in v5.2 once the reference is approved) \u2014 and\nthe ones whose first approved link is under thirty days old.",
+        "operationId": "not_estimable_api_offering_review_not_estimable_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Not Estimable",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
     "/api/offering-review/offerings": {
       "get": {
         "description": "The eight offerings with their capabilities, for the SME form's pickers;\nand the gap clusters. Offerings are never typed by hand.",
@@ -6920,6 +7268,149 @@
           }
         },
         "summary": "Offerings For Picker",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/reference-changes": {
+      "get": {
+        "description": "A later version of the reference disagreed with a decision a person had\napproved or touched (D-M4): the proposal waits here; the decision stands.",
+        "operationId": "list_reference_changes_api_offering_review_reference_changes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "PENDING",
+              "title": "Status",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Reference Changes",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/reference-changes/{change_id}/apply": {
+      "post": {
+        "description": "The reference's row replaces the decision \u2014 the SME-replace write,\ntrigger-checked, audited OFFERING_LINK_REFERENCE_APPLIED \u2014 and the item's\nlines in editable revisions are re-resolved; frozen ones keep theirs.",
+        "operationId": "apply_reference_change_api_offering_review_reference_changes__change_id__apply_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "title": "Change Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionalNote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Reference Change",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/reference-changes/{change_id}/decline": {
+      "post": {
+        "operationId": "decline_reference_change_api_offering_review_reference_changes__change_id__decline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "title": "Change Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Note"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decline Reference Change",
         "tags": [
           "offering-review"
         ]
@@ -7044,6 +7535,197 @@
         ]
       }
     },
+    "/api/offering-review/rules/{rule_id}/active": {
+      "post": {
+        "description": "Retire or restore one rule \u2014 a routing rule (R\u2026) or a service rule\n(S\u2026). The database refuses the change when the active rules would no\nlonger reproduce the reference (AC-M09), in those words.",
+        "operationId": "set_rule_active_api_offering_review_rules__rule_id__active_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleActive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Rule Active",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/rulings": {
+      "get": {
+        "description": "The rulings the reference left to the business (D-M1): each with its\nquestion as the workbook words it, the options, and the rows waiting.",
+        "operationId": "list_rulings_api_offering_review_rulings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Rulings",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/rulings/{ruling_id}": {
+      "post": {
+        "description": "Decide one ruling for every row still carrying it. Only those rows\nchange; each is audited on its own (OFFERING_LINK_RULED) and the ruling\nonce (OFFERING_RULING_APPLIED). Lines in editable revisions of a changed\nitem are re-resolved; frozen revisions keep theirs. The database refuses a\nresult that breaks a rule, in the rule's words, and nothing is written.",
+        "operationId": "apply_ruling_api_offering_review_rulings__ruling_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ruling_id",
+            "required": true,
+            "schema": {
+              "title": "Ruling Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RulingDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Ruling",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/secondary/{secondary_id}/decision": {
+      "post": {
+        "operationId": "decide_secondary_api_offering_review_secondary__secondary_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secondary_id",
+            "required": true,
+            "schema": {
+              "title": "Secondary Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondaryDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Secondary",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
+    "/api/offering-review/service-rules": {
+      "get": {
+        "operationId": "service_rules_api_offering_review_service_rules_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Service Rules",
+        "tags": [
+          "offering-review"
+        ]
+      }
+    },
     "/api/offerings": {
       "get": {
         "operationId": "list_offerings_api_offerings_get",
@@ -7145,6 +7827,7 @@
     },
     "/api/offerings/{offering_id}/scope-items": {
       "get": {
+        "description": "Every Scope Item approved as BUILDING a capability of this offering \u2014\nits primary or a secondary DELIVERS link (membership is every link,\nPLAN.md \u00a732.4). With include_enabling, the items whose set-up work ENABLES\nit as well, listed separately.",
         "operationId": "items_for_offering_api_offerings__offering_id__scope_items_get",
         "parameters": [
           {
@@ -7154,6 +7837,16 @@
             "schema": {
               "title": "Offering Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_enabling",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Enabling",
+              "type": "boolean"
             }
           }
         ],
@@ -7976,7 +8669,7 @@
     },
     "/api/scope-items/{si_id}/offerings": {
       "get": {
-        "description": "The item's offering decision (migration 0016): the approved offerings it\ndelivers (primary first), the decision row in whatever state it is in with\nthe label the screens print, and \u2014 folded under evidence \u2014 what the\ncatalogue's own sub-capability derivation reaches.",
+        "description": "The item's offering membership (migration 0016, 0019): the approved\nofferings it BUILDS a capability of (primary first \u2014 `offerings`, also\n`builds`), the offerings its set-up work ENABLES (`enables`), the decision\nrow in whatever state it is in with the label the screens print, and \u2014\nfolded under evidence \u2014 what the catalogue's own derivation reaches.",
         "operationId": "get_scope_item_offerings_api_scope_items__si_id__offerings_get",
         "parameters": [
           {

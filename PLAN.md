@@ -3594,7 +3594,7 @@ job schedules shown in words.
 | D-C3 | **`LINE_REFRESHED_FROM_LIBRARY`** is added to `insight.estimate_event`'s CHECK — the first alteration of a `schema.sql` CHECK by migration. The alternative is to record the refresh in the audit log only and leave the insight journal silent about it. | Add the event type; the collective store should know a snapshot moved by an edit and not by drift. |
 | D-C4 | **Bulk edits through the spreadsheet import** (a row carrying an `SI_ID` updates the item — document 01 §5.3's "refresh … compares by SI_ID") are **not** in this release; the single-item edit is. | Defer; propose separately once the single edit has been used. |
 
-## 32. The offering mapping, re-based on MAP-2026-10-06-v5.2, and a sync for every future Scope Item — REVISED 2026-10-06, awaiting approval
+## 32. The offering mapping, re-based on MAP-2026-10-06-v5.2, and a sync for every future Scope Item — REVISED 2026-10-06, approved 2026-10-06, built in v1.28.0 (BUILD_LOG records the gates and the four deviations)
 
 Supersedes the v5 proposal of the same day. The product owner checked that proposal against the
 package, confirmed the analysis (the 23 / 12 / 4 delivery-service split, the 40 decision moves, the 3

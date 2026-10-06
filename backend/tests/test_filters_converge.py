@@ -28,11 +28,12 @@ def test_offering_endpoints_union_is_every_productised_item(client, conn, approv
     """The direct, reviewed decision (migration 0016, PLAN.md §31.2): eight
     offerings, and an item is in an offering because a person approved that it
     delivers one of its capabilities — not because the catalogue's matrix
-    reached it. 261 productised items; 332 item x offering pairs once the 87
-    secondary "also delivers" rows are counted per distinct offering (two name a
-    second capability of an offering already counted, fourteen name the
-    primary's own offering). The catalogue derivation gave 1,432 pairs over
-    360 items, 440 of them on offerings Zennify does not sell."""
+    reached it. v5.2: 257 productised items; 310 item x offering pairs once the
+    70 secondary "also builds" rows are counted per distinct offering (17 name
+    a second capability of an offering already counted). Membership is every
+    DELIVERS link, never the primary alone (48 items build for two or more
+    offerings). The catalogue derivation gave 1,432 pairs over 360 items, 440
+    of them on offerings Zennify does not sell."""
     offerings = client.get("/api/offerings", headers=TESTER).json()["offerings"]
     assert len(offerings) == 8
     assert {o["offering_id"] for o in offerings} == {"OFF-AGW", "OFF-CCM", "OFF-DAO", "OFF-DLP", "OFF-DMOD", "OFF-FSCP", "OFF-PCE", "OFF-SPOG"}
@@ -45,9 +46,11 @@ def test_offering_endpoints_union_is_every_productised_item(client, conn, approv
         pairs += body["total"]
     productised = {r["si_id"] for r in conn.execute(
         "SELECT si_id FROM mapping.scope_item_offering_link WHERE link_status = 'PRODUCTISED'").fetchall()}
-    assert union == productised and len(union) == 261
-    assert pairs == 332
-    # an enabling or gap item is in no offering: it carries its status instead
+    assert union == productised and len(union) == 257
+    assert pairs == 310
+    multi = conn.execute("SELECT count(*) AS n FROM (SELECT si_id FROM mapping.v_scope_item_offering_membership WHERE link_type = 'DELIVERS' GROUP BY si_id HAVING count(DISTINCT gtm_offering_id) >= 2) t").fetchone()["n"]
+    assert multi == 48
+    # an enabling, gap or delivery-service item is in no offering: it carries its status instead
     enabling = conn.execute("SELECT si_id FROM mapping.scope_item_offering_link WHERE link_status <> 'PRODUCTISED' LIMIT 1").fetchone()["si_id"]
     assert enabling not in union
 

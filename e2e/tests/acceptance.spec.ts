@@ -160,14 +160,16 @@ test("fixture: approve every seeded bridge and classification through the review
   }
   // The offering decisions (migration 0016) arrive PROPOSED like the bridges
   // and are taken on the way the owner takes them (PLAN.md §31.2.6): the High
-  // and Medium bands in bulk, each row audited, then the eleven Low rows — here
+  // and Medium bands in bulk, each row audited, then the ten Low rows — here
   // in one more band, since this fixture stands in for the owner.
   for (const band of ["H", "M", "L"]) {
     const res = await request.post("/api/offering-review/bulk-approve", { data: { confidence: [band] } });
     expect(res.ok(), `bulk-approve ${band}: ${res.status()}`).toBeTruthy();
   }
   expect(psql("SELECT count(*)::text FROM mapping.scope_item_offering_link WHERE mapping_status = 'APPROVED'")).toBe("387");
-  expect(psql("SELECT count(DISTINCT si_id)::text FROM mapping.v_scope_item_offering_link")).toBe("261");
+  // v5.2 (migration 0019): 257 productised items on the rail; 35 delivery services, 70 enabling and 25 gaps carry no offering
+  expect(psql("SELECT count(DISTINCT si_id)::text FROM mapping.v_scope_item_offering_link")).toBe("257");
+  expect(psql("SELECT count(*)::text FROM mapping.scope_item_offering_link WHERE link_status = 'DELIVERY_SERVICE'")).toBe("35");
   expect(platforms.length).toBe(61);
   expect(groups.length).toBe(191);
   expect(items.length).toBe(637);
@@ -2063,5 +2065,110 @@ test("AC-043: an Administrator edits a published item with a reason; the line st
   await expect(ePage.getByTestId("library-updated-1")).toContainText("acceptance: wording re-based, assumption withdrawn");
   await expect(ePage.getByTestId("scope-item-record-1").getByTestId("field-description")).toContainText("Re-based description for the acceptance edit.");
   await expect(ePage.getByTestId("scope-item-record-1").getByTestId("field-assumptions")).toContainText("blank in the source");
+  await estimator.close();
+});
+
+test("AC-044: the fourth decision status and the rulings card — a delivery service carries its type and no offering; a ruling changes only its own rows", async ({ page }) => {
+  // PLAN.md §32.6 AC-M14. The fixture approved every reference row, so the 35
+  // delivery services are on the review screen with their types, on no rail.
+  await page.goto("admin/offering?state=APPROVED&link_status=DELIVERY_SERVICE");
+  await enter(page);
+  await expect(page.getByTestId("or-row-SI-CHM-001")).toBeVisible();
+  await expect(page.getByTestId("or-service-SI-CHM-001")).toContainText("Change management");
+  await page.getByTestId("or-row-SI-CHM-001").click();
+  await expect(page.getByTestId("or-detail-label")).toHaveText("Delivery service · Change management");
+  await expect(page.getByTestId("or-detail-builds")).toContainText("not productised");
+  await page.keyboard.press("Escape");
+
+  // the rulings card: four questions as the workbook words them, 35 rows
+  await page.getByTestId("or-panel-rulings").click();
+  await expect(page.getByTestId("or-rulings")).toContainText("35 rows under four business rulings");
+  await expect(page.getByTestId("or-ruling-R4-GTM-OVERLAP-PRIMARY")).toContainText("Which is PRIMARY");
+  // R1 is kept: nothing moves, its eight rows become FINAL, the other 27 still wait
+  await page.getByTestId("or-ruling-R1-INTEGRATION-KEEP").click();
+  await page.getByTestId("or-ruling-R1-INTEGRATION-note").fill("GTM wording stands — acceptance");
+  await page.getByTestId("or-ruling-R1-INTEGRATION-apply").click();
+  await expect(page.getByTestId("notice")).toContainText("R1-INTEGRATION decided KEEP: 0 row(s) changed, 8 kept");
+  await expect(page.getByTestId("or-ruling-R1-INTEGRATION")).toContainText("DECIDED · KEEP");
+  expect(psql("SELECT count(*)::text FROM mapping.scope_item_offering_link WHERE decision_status = 'PENDING_RULING'")).toBe("27");
+  expect(psql("SELECT gtm_offering_id FROM mapping.scope_item_offering_link WHERE si_id = 'SI-MS-010'")).toBe("OFF-FSCP");
+  expect(psql("SELECT count(*)::text FROM audit.audit_event WHERE action = 'OFFERING_LINK_RULED'")).toBe("8");
+});
+
+test("AC-045: an item is listed under every offering it builds for, and the deal shows the lead prompt until a lead is set", async ({ browser, page }) => {
+  // PLAN.md §32.6 AC-M06 / AC-M07: SI-DC-050 (Segment Design & Build) builds
+  // for Data Modernization (primary) and Personalized Customer Engagement.
+  await page.goto("catalogue");
+  await enter(page);
+  await page.getByTestId("rail-offering").click();
+  await page.getByTestId("offering-OFF-PCE").click();
+  await page.getByTestId("catalogue-search").fill("Segment Design");
+  await expect(page.getByTestId("open-SI-DC-050")).toBeVisible();
+  await page.getByTestId("offering-OFF-PCE").click();   // put it down
+  await page.getByTestId("offering-OFF-DMOD").click();
+  await expect(page.getByTestId("open-SI-DC-050")).toBeVisible();
+  await openTrace(page, "SI-DC-050");
+  await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(2);
+  await expect(page.locator('[data-testid="offering-row"]').first()).toContainText("primary");
+  // an enabling item: set-up for the offerings it serves, under none of them
+  await page.getByTestId("catalogue-search").fill("User Profiles and Permissions");
+  await expect(page.getByTestId("distinct-count")).toHaveText("0");   // not on the DMOD rail: it builds nothing
+
+  const estimator = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const ePage = await estimator.newPage();
+  await ownEstimate(ePage, "AC-045 lead prompt");
+  await ePage.getByTestId("catalogue-search").fill("Change Readiness Assessment");
+  await ePage.getByTestId("add-SI-CHM-001").click();
+  await ePage.getByTestId("save-estimate").click();
+  await expect(ePage.getByTestId("saved-hint")).not.toContainText("unsaved");
+  // non-blocking: the prompt shows, the line says unallocated, Proceed is enabled
+  await expect(ePage.getByTestId("lead-prompt")).toContainText("No lead offering set");
+  await expect(ePage.getByTestId("offering-1")).toContainText("Delivery service · Change management · unallocated (no lead offering)");
+  await expect(ePage.getByTestId("proceed-top")).toBeEnabled();
+  // setting a lead moves the line under it and the prompt goes
+  await ePage.getByTestId("deal-offerings-edit").click();
+  await ePage.getByTestId("deal-offering-OFF-DMOD").locator("input").check();
+  await ePage.getByTestId("deal-offerings-save").click();
+  await expect(ePage.getByTestId("lead-prompt")).toHaveCount(0);
+  await expect(ePage.getByTestId("offering-1")).toContainText("Delivery service · Change management · under Data Modernization");
+  await estimator.close();
+});
+
+test("AC-046: the Results table carries the Delivery services row under the lead, and an Unallocated row only without one; the column sums to the total", async ({ browser }) => {
+  // PLAN.md §32.6 AC-M07 / D-M6
+  const estimator = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await estimator.newPage();
+  await ownEstimate(page, "AC-046 two rows");
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByTestId("add-SI-DC-037").click();                       // DMOD · 16 h
+  await page.getByTestId("catalogue-search").fill("Change Readiness Assessment");
+  await page.getByTestId("add-SI-CHM-001").click();                      // delivery service · 20 h
+  await page.getByTestId("catalogue-search").fill("User Profiles and Permissions");
+  await page.getByTestId("add-SI-FSC-130").click();                      // enabling · 2 h
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click();
+  await expect(page.getByTestId("scope-hours")).toHaveText("38");
+  // no lead: the set-up and service hours sit in one Unallocated row
+  await expect(page.getByTestId("offering-hours-OFF-DMOD")).toHaveText("16");
+  await expect(page.getByTestId("offering-hours-UNALLOCATED")).toHaveText("22");
+  await expect(page.getByTestId("offering-row-UNALLOCATED")).toContainText("set a lead offering");
+  await expect(page.getByTestId("offering-row-DELIVERY_SERVICES")).toHaveCount(0);
+
+  // with a lead, the two rows under it; the column still sums to 38
+  await page.goBack();
+  await enter(page);
+  await page.getByTestId("deal-offerings-edit").click();
+  await page.getByTestId("deal-offering-OFF-DMOD").locator("input").check();
+  await page.getByTestId("deal-offerings-save").click();
+  await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click();
+  await expect(page.getByTestId("scope-hours")).toHaveText("38");
+  await expect(page.getByTestId("offering-hours-OFF-DMOD")).toHaveText("16");
+  await expect(page.getByTestId("offering-hours-DELIVERY_SERVICES")).toHaveText("20");
+  await expect(page.getByTestId("offering-hours-ENABLING")).toHaveText("2");
+  await expect(page.getByTestId("offering-row-UNALLOCATED")).toHaveCount(0);
+  await expect(page.getByTestId("offering-row-DELIVERY_SERVICES")).toContainText("Delivery services (under Data Modernization)");
   await estimator.close();
 });

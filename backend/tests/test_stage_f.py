@@ -17,10 +17,10 @@ FIFTEEN = ("SI-AGF-009", "SI-AGF-010", "SI-AGF-011", "SI-AGF-014", "SI-AGF-016",
 
 def test_an_approved_no_capability_link_keeps_the_item_off_the_capability_rail(client, conn, approved):
     # The offering rail is the direct, reviewed decision since migration 0016
-    # and no longer follows the capability classification: five of these
-    # fifteen are productised under Agentic Workforce by the reference workbook
-    # (workshops, readout, design, readiness are capabilities that offering
-    # sells); the rest are enabling or gap items, which carry no offering.
+    # and no longer follows the capability classification: three of these
+    # fifteen are productised under Agentic Workforce by the v5.2 reference
+    # (workshops, readout, readiness — pending ruling R3); the rest are
+    # delivery services, enabling or gap items, which carry no offering.
     for si_id in FIFTEEN:
         caps = client.get(f"/api/scope-items/{si_id}/capabilities", headers=TESTER).json()["capabilities"]
         assert caps == [], si_id
@@ -43,7 +43,11 @@ def test_the_catalogue_card_names_the_classification_not_an_approved_link(client
     item = client.get("/api/scope-items/SI-AGF-009", headers=TESTER).json()
     assert item["linkage_status"] == "DELIVERY_SERVICE"
     assert item["sub_cap_ids"] is None
-    assert item["offering_ids"] == ["OFF-AGW"]   # the reviewed decision, not the catalogue (0016)
+    # the reviewed decision, not the catalogue (0016); in v5.2 Deployment is a
+    # delivery service on both rails — one language — so it is in no offering
+    assert item["offering_ids"] is None and item["offering_link_status"] == "DELIVERY_SERVICE" and item["service_type"] == "DEPLOYMENT"
+    # and a productised classified item still carries its offering (Feature Enablement, AGW)
+    assert client.get("/api/scope-items/SI-AGF-012", headers=TESTER).json()["offering_ids"] == ["OFF-AGW"]
 
 
 def test_a_no_capability_link_recorded_by_a_reviewer_governs_like_a_service_activity(client, conn, approved):
@@ -60,7 +64,8 @@ def test_a_no_capability_link_recorded_by_a_reviewer_governs_like_a_service_acti
     caps = client.get("/api/scope-items/SI-AGF-009/capabilities", headers=TESTER).json()["capabilities"]
     body = client.get("/api/scope-items/SI-AGF-009/offerings", headers=TESTER).json()
     assert caps == [] and body["catalogue_evidence"] == []
-    assert [o["offering_id"] for o in body["offerings"]] == ["OFF-AGW"]   # the reviewed decision stands (0016)
+    assert body["offerings"] == [] and body["decision"]["link_status"] == "DELIVERY_SERVICE"   # the reviewed decision stands (0016, 0019)
+    assert body["decision"]["label"] == "Delivery service · Deployment"
 
 
 def test_the_widest_item_is_no_longer_a_classified_one(conn, approved):

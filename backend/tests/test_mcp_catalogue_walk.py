@@ -106,6 +106,18 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     call("get_group_review", platform_name=group_row["platform_name"], group_name=group_row["group_name"])
     call("offering_review_items", si_id=si)
     assert call("offering_review_items", state="PROPOSED", limit=5)["total"] >= 1
+    # the v5.2 queues (0019): membership, the rulings, the auto-approved queue, the registry
+    membership = call("offering_membership", si_id="SI-DC-050")
+    assert "builds" in membership and "enables" in membership
+    rulings = call("list_offering_rulings")
+    assert rulings["pending_rulings"] == 4 and rulings["pending_rows"] == 35
+    ruled = call("apply_offering_ruling", ruling_id="R1-INTEGRATION", decision="KEEP", note="QA walk: GTM wording stands")
+    assert ruled["rows"] == 8 and ruled["changed"] == []
+    conn.execute("UPDATE mapping.scope_item_offering_link SET mapping_status = 'APPROVED', origin = 'AUTOLINK', method = 'AUTO_LINK', reviewed_by = 'autolink', reviewed_at = now() WHERE si_id = 'SI-DC-037'")
+    assert call("revert_auto_link", si_id="SI-DC-037", note="QA walk: a person does not stand behind it")["mapping_status"] == "PROPOSED"
+    conn.execute("INSERT INTO gsim.platform (platform_name, platform_abbr) VALUES ('Tableau', 'TBL') ON CONFLICT DO NOTHING")
+    alias = call("register_platform_alias", gsim_platform="Tableau", platform_id="PLT-TBL", note="QA walk")
+    assert "OFF-DLP" in alias["offerings_now_valid"]
 
     # ---- estimating, in the order the objects come into existence ----
     est = call("create_estimate", estimate_name="Catalogue walk", client_name="QA")

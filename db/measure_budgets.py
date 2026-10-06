@@ -48,6 +48,10 @@ CALLS = [
     ("one item's offering decision", "/api/scope-items/SI-DC-037/offerings", 1.0),
     ("offering decisions worklist", "/api/offering-review/items?limit=50", 1.0),
     ("one offering decision with its evidence", "/api/offering-review/items/SI-DC-037", 1.0),
+    # the v5.2 queues (0019, PLAN.md §32.5)
+    ("the offering rulings card", "/api/offering-review/rulings", 1.0),
+    ("not estimable, derived", "/api/offering-review/not-estimable", 1.0),
+    ("the platform registry", "/api/admin/platforms", 1.0),
     ("Group review worklist", "/api/mapping/groups", 3.0),
     ("one Group with its evidence", "/api/mapping/groups/Data Cloud/Identity Resolution", 1.0),
     ("legal set (bridged Group)", "/api/capabilities/legal-set?platform=Data Cloud&group=Identity Resolution", 1.0),

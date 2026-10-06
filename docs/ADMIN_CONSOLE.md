@@ -31,7 +31,7 @@ open access requests), and a card for every screen.
 | Screen | Does |
 |---|---|
 | **Capability Mapping Review** | Confirm Groups one by one; approve or reject Platform→L3 bridges, Group→L4 bridges and per-item narrowing rows, singly or in bulk; only APPROVED rows feed the rails |
-| **Offering Mapping Review** | The offering decision for every Scope Item (migration 0016, PLAN.md §31.2): productised (offering + capability), enabling, or a named gap, with the routing rule, confidence and reason behind it. Approve the reference workbook's rows in bulk by confidence band or one at a time; confirm the linker's automatic decisions; replace a decision with your own, with a reason (the database refuses a platform-forbidden offering, and a rule disagreement without an override reason); read the rules and the catalogue's derivation as evidence |
+| **Offering Mapping Review** | The offering decision for every Scope Item (migrations 0016 and 0019, PLAN.md §31.2, §32): productised (offering + capability), enabling, a named gap, or — since v1.28.0 — a **delivery service** with its type (named by a service rule, never given an offering), with the routing rule, confidence and reason behind it. Approve the reference workbook's rows in bulk by confidence band or one at a time; decide the four **business rulings** the v5.2 reference left open (R1–R4), each changing only its own rows; confirm or **revert** the linker's auto-approved decisions; apply or decline what a **later reference** proposed against a reviewed decision (the decision stands until then); approve or reject **companion link proposals**; read which capabilities are **not estimable** (derived from the links) and which became estimable; propose the SERVICE_ACTIVITY classification for delivery services that lack one (one list, D-M5); replace a decision with your own, with a reason (the database refuses a platform-forbidden offering, a link outside the offering's GTM tech stack, a gap decision on a retired cluster, and a rule disagreement without an override reason); read the routing and service rules — retire or restore one only while the active rules still reproduce the reference — and the catalogue's derivation as evidence. An item belongs to **every** offering it builds a capability of; "builds" and "enables" are shown apart |
 
 ## Data
 
@@ -63,6 +63,7 @@ under My estimates.
 |---|---|
 | **Users & roles** | Register accounts, grant and revoke the roles, deactivate; the workspace owner is protected |
 | **Database access** | Who has a database login as the database sees it; record a request to grant or revoke READ or READ_WRITE, with the exact Terraform entry and `gcloud` steps; mark it applied only once `pg_auth_members` agrees (RUNBOOK §6a) |
+| **Platforms** (v1.28.0) | The GTM platform registry (21 canonical platforms, each offering's tech stack) and which GSIM Platform stands for which. Register a GSIM Platform with **one alias row** — that alone makes links valid for every offering whose stack has the platform; the allowed pairs are a view over registry × alias, never a loaded table. Rows are registered once and never deleted or rewritten from a screen; the first Scope Item on a newly registered Platform still goes to a person until a routing rule exists for it |
 
 ## System
 

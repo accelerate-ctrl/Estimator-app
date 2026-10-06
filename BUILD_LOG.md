@@ -3454,6 +3454,183 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## The offering mapping re-based on MAP-2026-10-06-v5.2, and a sync for every future Scope Item (2026-10-06, v1.28.0)
+
+PLAN.md §32, approved by the product owner on 2026-10-06 ("approved") after the
+write-back of the delivery-service comparison (23 agree, 12 v5-only, 4
+capability-side only, MS-018 under R3) and the v5.2 delta. The capability
+mapping is untouched; only the GSIM → Productised Offering side is refined.
+**Nothing has been loaded on Development: this entry records the gates, and
+the load waits for approval.**
+
+### What was built
+
+- **The source set** `handoff/sources/offering_map/MAP-2026-10-06-v5.2/` — the
+  v5.2 package committed whole (data, tests, scripts, workbook, evidence) with
+  an authored `MANIFEST.json`; every file in `SHA256SUMS.txt` (68 checksums
+  verified). v5 was never committed; v5.2 supersedes it.
+- **Migration 0019** (`db/migrations/0019_offering_map_v52.sql`, PLAN.md §32.3
+  S42–S56): the fourth decision status `DELIVERY_SERVICE` with
+  `offref.gtm_service_type` (8) and `mapping.offering_service_rule` (11, with
+  `exclude_regex` and the `PRODUCTISED_SERVICE` exception) run BEFORE routing
+  by `mapping.detect_service()`; the ruling columns (`decision_status`,
+  `ruling_id`, `sme_check`); the platform registry (`offref.gtm_platform` 21,
+  `mapping.offering_platform_stack` 51, `mapping.gsim_platform_alias` 13) with
+  the allowed pairs **derived** as `mapping.v_offering_tech_stack` (31) and
+  `mapping.platform_in_stack()` guarding every link; retired gap clusters kept
+  inactive; the companion rules (10) and `mapping.propose_companions()`;
+  not-estimable **derived** (`mapping.v_capability_not_estimable`) with
+  `dq.v_capability_newly_estimable`; membership as every APPROVED link
+  (`mapping.v_scope_item_offering_membership`, `filter_by_offering_link(text,
+  boolean)`); the line's resolution learns `service_type`, `also_serves` and a
+  `bucket` (OFFERING / UNALLOCATED / NOT_PRODUCTISED / NONE) and the two new
+  methods; the sync ledger `mapping.offering_link_reference_change`; the
+  rule-change guard `mapping.rules_reproduce_reference()` as an AFTER UPDATE
+  trigger on both rule tables; two dq views; the overview counts the new
+  queues. 0016's rule-id CHECK widened to allow `R12a`. The `rule_id` FK keeps
+  naming routing rules only: a delivery service records its service rule in
+  the decision's words and the view's `detected_service_rule_id`.
+- **The loader as a sync** (`seed/load_offering_map.py`): an untouched
+  reference row is replaced in place; a reviewed row the new reference
+  disagrees with becomes ONE PENDING ledger row and the decision stands;
+  dropped secondary links are REJECTED, never deleted; retired clusters go
+  inactive; the registry view must equal `offering_tech_stack.csv`; the rules
+  must reproduce 257/257 and 35/35 with 0 false positives, or the whole load
+  rolls back.
+- **Services** (`backend/app/offering_link/`): the contract's v2 linker read
+  from the database (registry → precedent → service rules → routing → the
+  four-status vote with the service definition and a topic-specific rule as
+  evidence → capability → stack → cold start → companions), with the pinned
+  write policy (a service match or AUTO_LINK ≥ 0.75 → APPROVED under
+  `autolink` in the "Auto-approved — confirm" queue; 0.60–0.75 productised →
+  capability to confirm; REVIEW → a PROPOSED suggestion; companions always
+  PROPOSED); `services.py` (SQL calls plus the Python parity oracles); the
+  resolver with HEADER_ENABLING, DELIVERY_SERVICE, UNALLOCATED and
+  `also_serves`; the labels on both sides ("Delivery service · Training",
+  "Unallocated (no lead offering)").
+- **API**: `offering_governance.py` (rulings R1–R4 as the workbook words them,
+  decided once per ruling; revert; the ledger's apply and decline; companion
+  proposals; not estimable; service rules; retire/restore under the guard;
+  the one list for delivery services) and `platforms.py` (the registry and
+  the alias row). The review API, offerings, scope items, estimates (the
+  *Delivery services* and *Unallocated* rows, `lead_offering_prompt`),
+  exports, the console and `errors.py` carry the rest; the connector gains
+  `list_offering_rulings`, `apply_offering_ruling`, `revert_auto_link`,
+  `register_platform_alias`, `offering_membership`, and
+  `scope_items_for_offering` gains `include_enabling` (61 tools).
+- **Screens**: Offering Mapping Review with the fourth status, the *Pending
+  rulings* card, the *Auto-approved — confirm* queue with revert, *Reference
+  changes*, *Companion proposals*, *Not estimable*, *One list for delivery
+  services*, "builds" and "enables" apart; Access → **Platforms**; the
+  Workspace's non-blocking lead prompt and `also_serves` on the line; the
+  Results and workbook rows; the trace panel's enables; the rules screen with
+  the service rules and retire/restore; Data Quality's two new views.
+
+### Deviations from PLAN.md §32 as written (four), each for a reason
+
+1. **The 12 SERVICE_ACTIVITY proposals are written on request, not by the
+   seed.** `validation.sql` (authority #1) pins the freshly seeded capability
+   side at exactly 27 SERVICE_ACTIVITY rows and the catalogue derivation at
+   360/315/45, and a PROPOSED classification already changes that derivation;
+   writing the 12 at seed time failed the gate (348/305/43). The loader
+   reports them on every run (`service_activity_classifications_missing`) and
+   writes them only with `--propose-service-classifications`; the same
+   statement is an Administrator's action on the review screen (*One list for
+   delivery services → Propose*) and the proposals wait on Capability Mapping
+   Review. The byte-level gate (AC-M13) holds either way: zero rows change on
+   the seed, exactly the 12 declared IDs change on request.
+2. **A FINAL row names no ruling.** S42's own CHECK
+   (`(decision_status = 'PENDING_RULING') = (ruling_id IS NOT NULL)`) means a
+   ruled row cannot keep its `ruling_id`; which ruling decided it is on
+   `sme_check` ("ruling R1-INTEGRATION KEEP: …") and in the audit ledger
+   (`OFFERING_LINK_RULED` per row, `OFFERING_RULING_APPLIED` once).
+3. **R4 SWAP respects the platform guard.** The alternative (Data Modernization
+   or Contact Center) may be a secondary link on Agentforce and MuleSoft items
+   (the stack allows it) but is not an allowed PRIMARY offering for those
+   Platforms under 0016's guard — the contract's own `validate.py` ALLOWED map
+   says the same. SWAP therefore swaps the five Data Cloud rows and keeps the
+   six Agentforce/MuleSoft rows, saying so for each (`kept_by_guard`); both
+   links stay on every row and membership is unchanged. Reported below as a
+   v5.2 observation, not changed.
+4. **`rationale` on the secondary link table** (0019 addendum to S30): a
+   companion proposal names the rule that proposed it and a retired link the
+   version that dropped it. One nullable column; no behaviour of 0016 changes.
+
+Also worth knowing: a reviewer's own replacement (PUT) still leaves a saved
+line as it stood (the v1.25.0 pin); a ruling or an applied reference change
+re-resolves the item's lines in editable revisions only. And the v2 linker's
+topic-specific-rule evidence moves one of PLAN §31's worked examples: *Case
+Auto-Close Rules* (FSC / Case Management, rule R07) now clears the offering
+threshold and waits only for its capability (AUTO_OFFERING_CONFIRM_CAPABILITY)
+where v1.25.0 sent it to REVIEW; the test records both.
+
+### Gates (PLAN.md §32.7), with numbers
+
+1. `make db-gate` on a fresh database, `validation.sql` and `check_validation.py`
+   unchanged: **PASSED**; 26 grant probes (G1–G25 incl. the new G21–G25). The
+   loader's summary: 387 decisions inserted (257 PRODUCTISED / 70 ENABLING /
+   35 DELIVERY_SERVICE / 25 GAP), 226 secondary links, 35 rows PENDING_RULING
+   (R1 8, R2 11, R3 5, R4 11), 352 FINAL, 20 routing rules, 11 service rules,
+   6 gap clusters active, 18 platform-guard pairs, 31 tech-stack pairs,
+   routing 257/257, service 35/35, 0 false positives, 0 ledger rows,
+   12 delivery services reported without a classification.
+2. The package's own tests against the committed source set
+   (`qa/offering_map/contract_gate.py`): **47 fast passed, 3 slow passed** (50).
+3. The repository suite: **902 backend tests passed** (the offering files
+   re-pinned to v5.2 and extended: autolink 23, resolver 14, rules 16,
+   governance 17, plus seed, routing, rail, review, labels, filters, MCP
+   walk); frontend `tsc` + build clean; `make openapi-check` matches.
+4. Service rules 35/35 with 0 false positives; routing 257/257; the registry
+   view 31 pairs; 483 links (48 items build for 2+ offerings, 86 link to 2+);
+   23 not estimable once the reference is approved; 310 distinct item ×
+   offering pairs on the rail over 257 items.
+5. The byte-level capability gate: identical before and after the load with
+   0 exceptions; with `--propose-service-classifications`, exactly the 12
+   declared IDs (FSC-021, MC-014, MC-016, MC-023, MS-022, MS-029, MS-032,
+   MS-033, MS-034, PERS-005, PERS-021, PERS-028) and nothing else; the 5 R3
+   rows change only at ruling time (tested both ways).
+6. The hold-out gates (`qa/offering_map/holdout.py`, v2 linker on the v5.2
+   reference, 50 s): known group — 188/387 auto-saved (48.6 %),
+   status+offering precision 0.9894, full AUTO_LINK precision 0.9593, 0 wrong
+   offering; new group — 109/387 auto-saved, precision 1.0000, full 0.9833,
+   0 wrong offering. AC-20, AC-21, AC-22 all pass.
+7. Budgets: 30 of 30 interactions inside budget (three new: the rulings card,
+   not estimable, the platform registry).
+8. Playwright: **49 of 49 acceptance tests pass** on a fresh database (the fixture
+   re-pinned to 257 on the rail and 35 delivery services; AC-044, AC-045 and
+   AC-046 added for the fourth status and the rulings card, membership on the
+   rail with the lead prompt, and the two Results rows).
+
+### Rows in v5.2 the build thinks are worth a look (reported, none changed)
+
+- **R12a vs the ALLOWED map.** Routing rule R12a sends Financial Services
+  Cloud org-remediation items to OFF-SPOG, but the contract's `validate.py`
+  ALLOWED map has no (Financial Services Cloud, OFF-SPOG) pair, and no
+  existing item fires R12a. Here the platform guard is derived from the active
+  routing rules × GSIM platforms (18 pairs, SPOG included for FSC) so such a
+  decision is accepted; the registry's stack has (SPOG, FSC) too. If the
+  ALLOWED map is the intent, R12a cannot ever produce a valid row.
+- **R4 SWAP on Agentforce and MuleSoft rows** (AGF-002, AGF-015, MS-023,
+  MS-024, MS-025, MS-026): the question offers the Data Modernization /
+  Contact Center alternative as primary, but neither is an allowed primary
+  offering for those Platforms (ALLOWED map, and the derived guard). The
+  build keeps those rows under SWAP and says so; the five Data Cloud rows
+  swap.
+- **Catalogue derivation (Tab 12), for the catalogue owner, not fixed:**
+  Cross-Channel Orchestration (P2C1.5.6) and Real-Time Decisioning (P2C4.2.2)
+  link only to Agentic Workforce; Marketing Automation Platform (P2C1.5.1)
+  links to no offering. `mapping.v_scope_item_offering` stays as evidence on
+  the review screen and in `dq.v_offering_link_contradicts_catalogue`.
+
+### Not done, on purpose
+
+- No load on Development. The branch carries the source set, 0019, the
+  loader and the application; `make db-gate` proves them on a fresh database.
+  The product owner's approval is awaited before the gate job runs them there.
+- The four rulings are not decided by the build: 35 rows wait on the review
+  screen (D-M1). The 12 classification proposals are not written by the
+  build either (deviation 1).
+
 ## The Scope Item as one record, and editing a published item (2026-10-05, v1.27.0)
 
 Release C of PLAN.md §31 (§31.4), built to the approved plan. Two things: the

@@ -100,8 +100,10 @@ def preview_link(body: PreviewBody, db=Depends(get_db), user=Depends(current_use
     gap = db.execute("SELECT candidate_offering FROM mapping.offering_gap_cluster WHERE gap_cluster_id = %s",
                      (sg.gap_cluster_id,)).fetchone() if sg.gap_cluster_id else None
     return {
-        "routed_offering_id": offering, "routed_offering_name": names.get(offering), "rule_id": rule,
         **sg.as_dict(),
+        # the routing rule's own answer, whatever the linker decided (a delivery
+        # service's rule_id above is its SERVICE rule; the routing rule is here)
+        "routed_offering_id": offering, "routed_offering_name": names.get(offering), "routing_rule_id": rule,
         "offering_name": names.get(sg.offering_id),
         "capability_name": cap["capability_name"] if cap else None,
         "gap_candidate_offering": gap["candidate_offering"] if gap else None,

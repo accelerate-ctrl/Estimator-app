@@ -307,8 +307,9 @@ def main() -> int:
         counters["secondary_restored"] = cur.rowcount
         retire = [r[0] for r in db_rows if r[5] == "REFERENCE" and r[6] != "REJECTED" and (r[1], r[2], r[3], r[4]) not in ref_keys and r[1] in mapping]
         if retire:
-            cur.execute("""UPDATE mapping.scope_item_offering_link_secondary SET mapping_status = 'REJECTED', reviewed_by = %s, reviewed_at = now(), mapping_version = %s
-                            WHERE secondary_id = ANY(%s)""", (proposed_by, version, retire))
+            cur.execute("""UPDATE mapping.scope_item_offering_link_secondary SET mapping_status = 'REJECTED', reviewed_by = %s, reviewed_at = now(), mapping_version = %s,
+                                  rationale = 'dropped by ' || %s
+                            WHERE secondary_id = ANY(%s)""", (proposed_by, version, version, retire))
         counters["secondary_retired"] = len(retire)
 
         # ---- the one list for delivery services (PLAN.md §32.2) ----
