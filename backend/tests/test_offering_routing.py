@@ -1,6 +1,6 @@
-"""AC-B04 — routing is deterministic, complete and platform-safe (contract AC-07..AC-10).
+"""AC-B04 — routing is deterministic, complete and platform-safe (contract AC-07..AC-10; schema offering).
 
-mapping.route_offering() is the one implementation; route_in_python is the
+offering.route_offering() is the one implementation; route_in_python is the
 contract's router over the same stored rules, read back into Python's dialect,
 so the two engines are proved to agree on every reference item and every
 new-item case.
@@ -11,9 +11,9 @@ from pathlib import Path
 
 from app.offering_link import routing
 
-SOURCE = Path(__file__).resolve().parents[2] / "handoff" / "sources" / "offering_map" / "MAP-2026-10-06-v5.2" / "data"
+SOURCE = Path(__file__).resolve().parents[2] / "handoff" / "sources" / "offering_map" / "MAP-2026-10-06-v5.5" / "data"
 
-ALLOWED = {  # platform -> offerings any productised item on that platform may be routed to (the guard table)
+ALLOWED = {  # platform -> offerings any productised item on that platform may be routed to (the guard, derived from the rules)
     "Agentforce": {"OFF-AGW"}, "Data Cloud": {"OFF-DMOD", "OFF-PCE", "OFF-AGW"}, "Experience Cloud": {"OFF-DAO"},
     "Financial Services Cloud": {"OFF-FSCP", "OFF-CCM", "OFF-DAO", "OFF-DLP", "OFF-SPOG"}, "Marketing Cloud": {"OFF-PCE"},
     "Marketing Cloud Next": {"OFF-PCE"}, "Salesforce Personalization": {"OFF-PCE"},
@@ -27,10 +27,10 @@ def _cases():
 
 def test_ac07_rules_well_formed(conn):
     rules = routing.load_rules(conn)
-    assert len(rules) == 20   # v5.2: R12a sits between R11 and R12
+    assert len(rules) == 20   # R12a sits between R11 and R12
     assert len({r["rule_id"] for r in rules}) == 20 and len({r["priority"] for r in rules}) == 20
-    offerings = {r["gtm_offering_id"] for r in conn.execute("SELECT gtm_offering_id FROM offref.gtm_offering").fetchall()}
-    assert {r["gtm_offering_id"] for r in rules} <= offerings
+    offerings = {r["offering_id"] for r in conn.execute("SELECT offering_id FROM offering.offering WHERE offering_level = 'OFFERING'").fetchall()}
+    assert {r["offering_id"] for r in rules} <= offerings   # R1: a rule routes to a productised offering, never a data product
     for r in rules:
         for col in ("platform_regex", "group_regex", "template_regex"):
             if r[col]:
@@ -40,26 +40,30 @@ def test_ac07_rules_well_formed(conn):
 
 def test_ac08_rules_reproduce_every_productised_decision(conn):
     rows = conn.execute(
-        """SELECT l.si_id, l.gtm_offering_id, s.platform_name, s.group_name, s.template_name
-             FROM mapping.scope_item_offering_link l JOIN gsim.scope_item s ON s.si_id = l.si_id
-            WHERE l.link_status = 'PRODUCTISED' ORDER BY l.si_id"""
+        """SELECT m.si_id, m.offering_id, s.platform_name, s.group_name, s.template_name
+             FROM offering.scope_item_mapping m JOIN gsim.scope_item s ON s.si_id = m.si_id
+            WHERE m.status = 'PRODUCTISED' ORDER BY m.si_id"""
     ).fetchall()
     assert len(rows) == 257
-    wrong = [(r["si_id"], r["gtm_offering_id"], routing.route(conn, r["platform_name"], r["group_name"], r["template_name"]))
-             for r in rows if routing.route(conn, r["platform_name"], r["group_name"], r["template_name"])[0] != r["gtm_offering_id"]]
+    wrong = [(r["si_id"], r["offering_id"], routing.route(conn, r["platform_name"], r["group_name"], r["template_name"]))
+             for r in rows if routing.route(conn, r["platform_name"], r["group_name"], r["template_name"])[0] != r["offering_id"]]
     assert not wrong, wrong
 
 
-def test_ac09_platform_guard_holds_on_the_reference_and_in_the_table(conn):
+def test_ac09_platform_guard_holds_on_the_reference_and_is_derived_from_the_rules(conn):
     rows = conn.execute(
-        """SELECT s.platform_name, l.gtm_offering_id FROM mapping.scope_item_offering_link l JOIN gsim.scope_item s ON s.si_id = l.si_id
-            WHERE l.link_status = 'PRODUCTISED'"""
+        """SELECT s.platform_name, m.offering_id FROM offering.scope_item_mapping m JOIN gsim.scope_item s ON s.si_id = m.si_id
+            WHERE m.status = 'PRODUCTISED'"""
     ).fetchall()
-    assert all(r["gtm_offering_id"] in ALLOWED[r["platform_name"]] for r in rows)
+    assert all(r["offering_id"] in ALLOWED[r["platform_name"]] for r in rows)
     guard = {}
-    for r in conn.execute("SELECT platform_name, gtm_offering_id FROM mapping.offering_platform_guard").fetchall():
-        guard.setdefault(r["platform_name"], set()).add(r["gtm_offering_id"])
+    for r in conn.execute("SELECT platform_name, offering_id FROM offering.v_platform_guard").fetchall():
+        guard.setdefault(r["platform_name"], set()).add(r["offering_id"])
     assert guard == {k: v for k, v in ALLOWED.items() if v}
+    for platform, offs in ALLOWED.items():
+        for off in offs:
+            assert conn.execute("SELECT offering.platform_allowed(%s, %s) AS ok", (platform, off)).fetchone()["ok"] is True
+    assert conn.execute("SELECT offering.platform_allowed('Data Cloud', 'OFF-FSCP') AS ok").fetchone()["ok"] is False
 
 
 def test_ac09_data_cloud_never_routes_to_a_crm_offering(conn):

@@ -45,13 +45,13 @@ def test_offering_endpoints_union_is_every_productised_item(client, conn, approv
         union.update(body["si_ids"])
         pairs += body["total"]
     productised = {r["si_id"] for r in conn.execute(
-        "SELECT si_id FROM mapping.scope_item_offering_link WHERE link_status = 'PRODUCTISED'").fetchall()}
+        "SELECT si_id FROM offering.scope_item_mapping WHERE status = 'PRODUCTISED'").fetchall()}
     assert union == productised and len(union) == 257
     assert pairs == 310
-    multi = conn.execute("SELECT count(*) AS n FROM (SELECT si_id FROM mapping.v_scope_item_offering_membership WHERE link_type = 'DELIVERS' GROUP BY si_id HAVING count(DISTINCT gtm_offering_id) >= 2) t").fetchone()["n"]
+    multi = conn.execute("SELECT count(*) AS n FROM (SELECT si_id FROM offering.v_membership WHERE link_type = 'DELIVERS' GROUP BY si_id HAVING count(DISTINCT offering_id) >= 2) t").fetchone()["n"]
     assert multi == 48
     # an enabling, gap or delivery-service item is in no offering: it carries its status instead
-    enabling = conn.execute("SELECT si_id FROM mapping.scope_item_offering_link WHERE link_status <> 'PRODUCTISED' LIMIT 1").fetchone()["si_id"]
+    enabling = conn.execute("SELECT si_id FROM offering.scope_item_mapping WHERE status <> 'PRODUCTISED' LIMIT 1").fetchone()["si_id"]
     assert enabling not in union
 
 
@@ -88,8 +88,8 @@ def test_trace_panel_shows_l3_justification_and_l4_evidence(client, approved):
     offs = body["offerings"]
     # the reviewed decision, primary first: Data Modernization · Customer 360
     # Golden Record, also delivering FSCP · Unified Client & Household Management
-    assert [(o["offering_id"], o["is_primary"], o["capability_id"]) for o in offs] == [
-        ("OFF-DMOD", True, "OFF-DMOD.D01"), ("OFF-FSCP", False, "OFF-FSCP.C01")]
+    assert [(o["offering_id"], o["is_primary"], o["data_product_offering_id"], o["capability_id"]) for o in offs] == [
+        ("OFF-DMOD", True, "OFF-DMOD-D01", "OFF-DMOD.C01"), ("OFF-FSCP", False, None, "OFF-FSCP.C01")]
     assert body["decision"]["link_status"] == "PRODUCTISED" and body["decision"]["rule_id"] == "R06"
     assert body["decision"]["label"] == "Productised · Data Modernization · Customer 360 Golden Record"
     # the catalogue's own derivation is still readable, as evidence, and shows

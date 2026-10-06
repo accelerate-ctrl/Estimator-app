@@ -403,7 +403,7 @@ CREATE TRIGGER mapping_deleted AFTER DELETE ON offering.scope_item_mapping FOR E
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS offering.reference_change (
   change_id       bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  si_id           text NOT NULL REFERENCES gsim.scope_item(si_id),
+  si_id           text NOT NULL REFERENCES gsim.scope_item(si_id) ON DELETE CASCADE,   -- a permanently deleted item takes its ledger rows (recorded in the deletion record); the app role never deletes here
   source_version  text NOT NULL,
   field_changes   text[] NOT NULL,
   previous        jsonb NOT NULL,

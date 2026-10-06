@@ -52,15 +52,16 @@ def test_the_offering_is_previewed_from_the_rule_not_tagged(client, steward, con
     """The Add-to-library form shows what the words imply before anyone decides
     (PLAN.md §31.2.8 d): the routing rule's offering and the linker's status and
     capability, and nothing is written."""
-    before = conn.execute("SELECT count(*) AS n FROM mapping.scope_item_offering_link").fetchone()["n"]
+    before = conn.execute("SELECT count(*) AS n FROM offering.scope_item_mapping").fetchone()["n"]
     preview = client.post("/api/offerings/preview-link", headers=steward, json={
         "platform": "Data Cloud", "group": "Identity Resolution", "template_name": "Member 360 Household Roll-up",
         "description": "Build a household roll-up of member accounts across cores with match rules on address and shared account ownership"}).json()
     assert preview["routed_offering_id"] == "OFF-DMOD" and preview["rule_id"] == "R06"
     assert preview["status"] == "PRODUCTISED" and preview["offering_id"] == "OFF-DMOD"
-    assert preview["capability_id"].startswith("OFF-DMOD.") and preview["offering_name"] == "Data Modernization"
+    assert preview["capability_id"] == "OFF-DMOD.C01" and preview["offering_name"] == "Data Modernization"
+    assert preview["data_product_offering_id"].startswith("OFF-DMOD-D") and preview["data_product_offering_name"]
     assert preview["action"] in ("AUTO_LINK", "AUTO_OFFERING_CONFIRM_CAPABILITY", "REVIEW")
-    assert conn.execute("SELECT count(*) AS n FROM mapping.scope_item_offering_link").fetchone()["n"] == before
+    assert conn.execute("SELECT count(*) AS n FROM offering.scope_item_mapping").fetchone()["n"] == before
 
 
 def test_a_binding_outside_the_legal_set_is_refused_by_name(client, steward, approved):

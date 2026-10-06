@@ -399,10 +399,14 @@ def test_bulk_linkage_decisions_go_through_the_triggers(client, conn):
 def test_the_offerings_picker_lists_the_release(client, conn):
     headers = _admin(conn)
     o = client.get("/api/offering-review/offerings", headers=headers).json()
-    # the eight GTM offerings (migration 0016), each with its capabilities for the SME form's picker
+    # the eight GTM offerings (schema offering), each with its capabilities for the SME form's picker;
+    # Data Modernization's one capability sits beside its twenty-one data products
     assert len(o["offerings"]) == 8 and all("offering_name" in x and x["capabilities"] for x in o["offerings"])
-    assert sum(len(x["capabilities"]) for x in o["offerings"]) == 70
-    assert len(o["gap_clusters"]) == 6 and all(g["is_active"] for g in o["gap_clusters"])   # v5.2: six clusters, none retired on a fresh load
+    assert sum(len(x["capabilities"]) for x in o["offerings"]) == 50
+    dmod = next(x for x in o["offerings"] if x["offering_id"] == "OFF-DMOD")
+    assert len(dmod["capabilities"]) == 1 and len(dmod["data_products"]) == 21
+    assert all(x["data_products"] is None for x in o["offerings"] if x["offering_id"] != "OFF-DMOD")
+    assert len(o["gap_clusters"]) == 6 and all(g["is_active"] for g in o["gap_clusters"])   # six clusters, none retired on a fresh load
     assert len(o["service_types"]) == 8 and sum(len(t["offering_ids"]) for t in o["tech_stack"]) == 31   # the registry's 31 pairs
 
 

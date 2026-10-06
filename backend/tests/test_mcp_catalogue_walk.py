@@ -50,10 +50,10 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     si = conn.execute("SELECT si_id FROM gsim.scope_item ORDER BY si_id LIMIT 1").fetchone()["si_id"]
     l1 = conn.execute("SELECT l1_key FROM capref.l1_capability WHERE release_id = 1 ORDER BY 1 LIMIT 1").fetchone()["l1_key"]
     l2 = conn.execute("SELECT sub_cap_id FROM capref.l2_subcapability WHERE release_id = 1 ORDER BY 1 LIMIT 1").fetchone()["sub_cap_id"]
-    offering = conn.execute("SELECT gtm_offering_id FROM offref.gtm_offering ORDER BY 1 LIMIT 1").fetchone()["gtm_offering_id"]
+    offering = conn.execute("SELECT offering_id FROM offering.offering WHERE offering_level = 'OFFERING' ORDER BY 1 LIMIT 1").fetchone()["offering_id"]
     # an item whose offering decision is PROPOSED (the whole reference set is, at seed)
     pending = conn.execute(
-        "SELECT si_id FROM mapping.scope_item_offering_link WHERE mapping_status = 'PROPOSED' AND link_status = 'PRODUCTISED' ORDER BY si_id LIMIT 2").fetchall()
+        "SELECT si_id FROM offering.scope_item_mapping WHERE mapping_status = 'PROPOSED' AND status = 'PRODUCTISED' ORDER BY si_id LIMIT 2").fetchall()
     bridge = conn.execute(
         "SELECT platform_name, l3_id FROM mapping.platform_l3_link WHERE mapping_status = 'PROPOSED' ORDER BY 1, 2 LIMIT 1").fetchone()
     group_row = conn.execute(
@@ -84,6 +84,9 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     call("list_offerings")
     call("offering_capabilities", offering_id=offering)
     call("scope_items_for_offering", offering_id=offering)
+    dps = call("list_data_product_offerings", offering_id="OFF-DMOD")
+    assert dps["count"] == 21
+    call("scope_items_for_offering", offering_id="OFF-DMOD", data_product="OFF-DMOD-D01")
     preview = call("preview_offering_link", platform="Data Cloud", group="Identity Resolution",
                    template_name="Walked preview", description="household identity resolution across cores")
     assert preview["routed_offering_id"] == "OFF-DMOD"
@@ -109,11 +112,13 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     # the v5.2 queues (0019): membership, the rulings, the auto-approved queue, the registry
     membership = call("offering_membership", si_id="SI-DC-050")
     assert "builds" in membership and "enables" in membership
+    assert call("offering_trace", si_id="SI-DC-027")["links"] >= 1
+    assert call("delivery_service_disagreement")["count"] == 16
     rulings = call("list_offering_rulings")
     assert rulings["pending_rulings"] == 4 and rulings["pending_rows"] == 35
     ruled = call("apply_offering_ruling", ruling_id="R1-INTEGRATION", decision="KEEP", note="QA walk: GTM wording stands")
     assert ruled["rows"] == 8 and ruled["changed"] == []
-    conn.execute("UPDATE mapping.scope_item_offering_link SET mapping_status = 'APPROVED', origin = 'AUTOLINK', method = 'AUTO_LINK', reviewed_by = 'autolink', reviewed_at = now() WHERE si_id = 'SI-DC-037'")
+    conn.execute("UPDATE offering.scope_item_mapping SET mapping_status = 'APPROVED', origin = 'AUTOLINK', method = 'AUTO_LINK', reviewed_by = 'autolink', reviewed_at = now() WHERE si_id = 'SI-DC-037'")
     assert call("revert_auto_link", si_id="SI-DC-037", note="QA walk: a person does not stand behind it")["mapping_status"] == "PROPOSED"
     conn.execute("INSERT INTO gsim.platform (platform_name, platform_abbr) VALUES ('Tableau', 'TBL') ON CONFLICT DO NOTHING")
     alias = call("register_platform_alias", gsim_platform="Tableau", platform_id="PLT-TBL", note="QA walk")
@@ -165,7 +170,7 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     assert decided["mapping_status"] == "APPROVED"
     call("decide_offering_link", si_id=pending[1]["si_id"], decision="REJECT")
     assert call("bulk_approve_offering_links", confidence=["L"])["approved"] >= 1
-    conn.execute("UPDATE mapping.scope_item_offering_link SET reviewed_by = 'autolink' WHERE si_id = %s", (pending[0]["si_id"],))
+    conn.execute("UPDATE offering.scope_item_mapping SET reviewed_by = 'autolink' WHERE si_id = %s", (pending[0]["si_id"],))
     assert call("confirm_offering_link", si_id=pending[0]["si_id"])["reviewed_by"] == STEWARD
 
     # ---- the library (PLAN.md §19.4): propose, import, review, publish, map, classify, retire ----

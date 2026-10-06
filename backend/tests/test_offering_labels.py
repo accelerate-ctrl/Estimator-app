@@ -14,12 +14,21 @@ COMMON_TSX = Path(__file__).resolve().parents[2] / "frontend" / "src" / "compone
 
 
 def test_decision_labels():
-    d = {"link_status": "PRODUCTISED", "mapping_status": "APPROVED", "offering_name": "Data Modernization",
-         "capability_name": "Customer 360 Golden Record", "capability_confirmed": True, "auto_unconfirmed": False}
-    assert labels.decision_label(d) == "Productised · Data Modernization · Customer 360 Golden Record"
+    d = {"link_status": "PRODUCTISED", "mapping_status": "APPROVED", "offering_name": "Contact Center Modernization",
+         "capability_name": "Agent Desktop", "capability_confirmed": True, "auto_unconfirmed": False}
+    assert labels.decision_label(d) == "Productised · Contact Center Modernization · Agent Desktop"
     assert labels.decision_label({**d, "auto_unconfirmed": True}).endswith("(auto, unconfirmed)")
     assert labels.decision_label({**d, "capability_confirmed": False}).endswith("(capability to confirm)")
-    assert labels.decision_label({**d, "mapping_status": "PROPOSED"}) == "Offering decision awaiting review · suggested Data Modernization"
+    assert labels.decision_label({**d, "mapping_status": "PROPOSED"}) == "Offering decision awaiting review · suggested Contact Center Modernization · Agent Desktop"
+    # three fields apart: a Data Modernization decision names its data product and its one capability
+    dm = {"link_status": "PRODUCTISED", "mapping_status": "APPROVED", "gtm_offering_id": "OFF-DMOD", "offering_name": "Data Modernization",
+          "data_product_offering_name": "Customer 360 Golden Record", "capability_name": "Data Modernization", "capability_confirmed": True}
+    # the capability of a Data Modernization decision IS Data Modernization: printed once, not twice
+    assert labels.decision_label(dm) == "Productised · Data Modernization · Customer 360 Golden Record"
+    assert labels.decision_label({**dm, "capability_confirmed": False}).endswith("(data product to confirm)")
+    assert labels.decision_label({**dm, "mapping_status": "PROPOSED"}) == "Offering decision awaiting review · suggested Data Modernization · Customer 360 Golden Record"
+    other = {**dm, "offering_name": "Data Modernization", "capability_name": "Other"}
+    assert labels.decision_label(other) == "Productised · Data Modernization · Customer 360 Golden Record · Other"
     assert labels.decision_label({**d, "mapping_status": "REJECTED"}) == "Offering decision rejected · awaiting a replacement"
     assert labels.decision_label({"link_status": "GAP", "mapping_status": "APPROVED", "gap_candidate_offering": "Change Management & Adoption"}) \
         == "Not productised · gap: Change Management & Adoption"
@@ -38,6 +47,8 @@ def test_resolution_labels():
     assert labels.resolution_label({"method": "NOT_PRODUCTISED", "gap_candidate_offering": "X"}) == "Not productised · gap: X"
     assert labels.resolution_label({"method": "ENABLING", "offering_name": "Data Modernization"}) == "Enabling · set-up for Data Modernization"
     assert labels.resolution_label({"method": "ENABLING"}) == "Enabling · no lead offering set on this deal"
+    dm = {"method": "HEADER_MATCH", "offering_name": "Data Modernization", "data_product_offering_name": "Campaign Performance Analytics", "capability_name": "Data Modernization"}
+    assert labels.resolution_label(dm) == "Data Modernization · Campaign Performance Analytics"
 
 
 def test_the_typescript_prints_the_same_phrases():
@@ -46,6 +57,6 @@ def test_the_typescript_prints_the_same_phrases():
         "Custom · not in the library · no offering", "Not resolved to an offering", "not among this deal's offerings",
         "Offering decision awaiting review · suggested", "Offering decision rejected · awaiting a replacement",
         "Not productised · gap:", "Enabling · set-up for", "the offerings it serves", "(auto, unconfirmed)",
-        "(capability to confirm)", "No offering decision yet", "Enabling · no lead offering set on this deal", "Overridden to",
+        "(capability to confirm)", "(data product to confirm)", "No offering decision yet", "Enabling · no lead offering set on this deal", "Overridden to",
     ):
         assert phrase in tsx, phrase

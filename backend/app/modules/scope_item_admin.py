@@ -715,6 +715,10 @@ def delete_scope_item(si_id: str, body: DeleteBody,
                                if k in ("link_status", "gtm_offering_id", "data_product_offering_id", "capability_id", "gap_cluster_id", "confidence", "method",
                                         "rule_id", "mapping_status", "origin", "reviewed_by", "rationale")}
                               if mapping_before["offering_decision"] else None),
+        "offering_reference_changes": db.execute(
+            "SELECT change_id, source_version, status, field_changes FROM offering.reference_change WHERE si_id = %s ORDER BY change_id", (si_id,)).fetchall(),
+        "offering_links_removed": db.execute(
+            "SELECT offering_id, sub_offering_id, capability_id, link_type, is_primary, mapping_status FROM offering.scope_item_link WHERE si_id = %s ORDER BY link_id", (si_id,)).fetchall(),
         "narrowing_l4_keys": [n["l4_key"] for n in mapping_before["narrowing"]],
         "classification": (mapping_before["classification"] or {}).get("classification"),
         "counts": {k: dependants[k] for k in REMOVED_WITH_ITEM},
@@ -749,13 +753,14 @@ def delete_scope_item(si_id: str, body: DeleteBody,
     )
     # the offering layer (schema offering): the decision goes with the item and
     # takes its links with it — into offering.scope_item_link_history, under
-    # this person's name and reason, never silently (0016); a pending or decided
-    # reference-change row references the item and goes too (recorded above)
+    # this person's name and reason, never silently (0016); the ledger rows
+    # that reference the item cascade with it (recorded in removed_linkage
+    # above), since the app role never deletes a ledger row itself
     db.execute("SELECT set_config('offering.actor', %s, true), set_config('offering.reason', %s, true)",
                (user.user_id, f"scope item deleted: {body.reason}"[:300]))
     for table in ("mapping.scope_item_feature_link", "mapping.scope_item_classification",
                   "mapping.scope_item_offering_exception", "mapping.scope_item_sales_play_link",
-                  "offering.reference_change", "offering.scope_item_mapping", "offering.scope_item_link",
+                  "offering.scope_item_mapping", "offering.scope_item_link",
                   "insight.scope_item_usage_stats"):
         db.execute(f"DELETE FROM {table} WHERE si_id = %s", (si_id,))  # noqa: S608 — fixed identifiers
     db.execute("DELETE FROM insight.scope_item_cooccurrence WHERE si_id_a = %s OR si_id_b = %s", (si_id, si_id))

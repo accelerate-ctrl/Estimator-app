@@ -18,7 +18,7 @@ def test_ac16_header_match_prefers_the_deal_s_offering(conn, approved):
     r = resolver.resolve(conn, "SI-DC-050", {"OFF-PCE"}, "OFF-PCE")
     assert (r["method"], r["gtm_offering_id"], r["capability_id"]) == ("HEADER_MATCH", "OFF-PCE", "OFF-PCE.C01")
     r = resolver.resolve(conn, "SI-DC-050", {"OFF-DMOD"}, "OFF-DMOD")
-    assert (r["method"], r["gtm_offering_id"], r["capability_id"]) == ("HEADER_MATCH", "OFF-DMOD", "OFF-DMOD.D06")
+    assert (r["method"], r["gtm_offering_id"], r["sub_offering_id"], r["capability_id"]) == ("HEADER_MATCH", "OFF-DMOD", "OFF-DMOD-D06", "OFF-DMOD.C01")
 
 
 def test_ac17_off_header_uses_the_primary(conn, approved):
@@ -240,7 +240,7 @@ def test_saving_the_deal_offerings_again_keeps_when_each_was_added(client, conn,
     est, rev = make_estimate(client)
     client.put(f"/api/estimates/{est}/offerings", headers=TESTER, json={"offering_ids": ["OFF-DMOD", "OFF-CCM"], "lead_offering_id": "OFF-DMOD"})
     first = {o["offering_id"]: o["added_at"] for o in client.get(f"/api/estimates/{est}/offerings", headers=TESTER).json()["offerings"]}
-    conn.execute("UPDATE estimate.estimate_offering SET added_at = added_at - interval '1 day' WHERE estimate_id = %s", (est,))
+    conn.execute("UPDATE offering.estimate_deal_offering SET added_at = added_at - interval '1 day' WHERE estimate_id = %s", (est,))
     aged = {o["offering_id"]: o["added_at"] for o in client.get(f"/api/estimates/{est}/offerings", headers=TESTER).json()["offerings"]}
     assert aged["OFF-DMOD"] != first["OFF-DMOD"]
     # the lead moves and one offering is dropped; the rows that stay keep their provenance

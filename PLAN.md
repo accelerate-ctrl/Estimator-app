@@ -3786,11 +3786,13 @@ Connector: `list_offering_rulings`, `apply_offering_ruling`, `confirm_auto_link`
 | D-M5 | One list for delivery services: `service_type` is the authority; the capability side follows on exactly 17 rows |
 | D-M6 | Delivery-service hours as their own row under the lead; an Unallocated row whenever non-zero |
 
-## 33. The offering layer isolated in schema `offering`, and Data Modernization as 21 data-product offerings (MAP-2026-10-06-v5.5) — REVISED 2026-10-06, awaiting approval
+## 33. The offering layer isolated in schema `offering`, and Data Modernization as 21 data-product offerings (MAP-2026-10-06-v5.5) — APPROVED 2026-10-06 ("approved and evaluate data integrity in comparision with the existing schema"), built as v1.29.0
 
 v5.5 supersedes v5.2 (§32). Everything in §32 that v5.5 does not contradict stands; this section
 records what changes, what it costs on the branch as built (v1.28.0), and the decisions that are
-the product owner's. **Nothing here is built; nothing is loaded on Development.**
+the product owner's. **Built as v1.29.0 with D-N1–D-N6 as recommended (option A); the gates and
+deviations are in BUILD_LOG. Nothing is loaded on Development: the load waits for approval.** The
+data-integrity evaluation against the existing schema is `docs/qa/2026-10-06_v55/data_integrity_evaluation.md`.
 
 ### 33.1 What v5.5 is, against what v1.28.0 built
 

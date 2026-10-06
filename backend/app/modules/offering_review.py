@@ -324,6 +324,11 @@ def _shape(body: SmeDecision) -> dict:
     a data product and its one capability; every other offering a capability."""
     off, dp, cap = body.gtm_offering_id, body.data_product_offering_id, body.capability_id
     if body.link_status != "PRODUCTISED":
+        if off or dp or cap:
+            raise HTTPException(status_code=422, detail={
+                "code": "OFFERING_LINK_SHAPE",
+                "rule": "A productised decision names an offering and a capability (for Data Modernization, a data product); a gap, enabling or "
+                        "delivery-service decision names none of them."})
         return {"off": None, "dp": None, "cap": None}
     if off == DMOD:
         if not dp:

@@ -3454,6 +3454,179 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## The offering layer isolated in schema `offering`, Data Modernization as twenty-one data-product offerings (2026-10-06, v1.29.0)
+
+PLAN.md §33, approved by the product owner on 2026-10-06 ("approved and evaluate
+data integrity in comparision with the existing schema") with D-N1–D-N6 as
+recommended (option A: the branch-only migrations 0015–0019 of v1.25.0–v1.28.0
+are rewritten, not patched; Development and `main` are at 0014). The
+data-integrity evaluation against the existing schema is
+`docs/qa/2026-10-06_v55/data_integrity_evaluation.md`. The capability mapping
+is untouched; the GSIM → Productised Offering side moves whole into schema
+`offering`. **Nothing has been loaded on Development: this entry records the
+gates, and the load waits for approval.**
+
+### What was built
+
+- **The source set** `handoff/sources/offering_map/MAP-2026-10-06-v5.5/` — the
+  v5.5 package committed whole (schema, data, tests, tools, workbook, evidence)
+  with an authored `MANIFEST.json` (`mapping_version` v5.5, `data_version`
+  v5.4, as the package stamps its rows); every file in `SHA256SUMS.txt` (128
+  checksums verified). The v5.2 set stays committed as history.
+- **Migration 0015** (`db/migrations/0015_offering_layer.sql`) is the package's
+  `schema.sql` **byte for byte** (`cmp` clean): schema `offering` with the
+  offering table (8 productised + 21 data-product offerings under `OFF-DMOD`,
+  `offering_level`), one capability table (50: 49 + `OFF-DMOD.C01`), the
+  catalogue and draft crosswalks, gap clusters, the platform registry (21 / 51
+  / 13 → the derived `offering_tech_stack` of 31), service types, one decision
+  per item (`scope_item_mapping`, with `sub_offering_id`) and one link table
+  (`scope_item_link`, primary + secondary, `is_primary`, DELIVERS / ENABLES),
+  the routing, companion and service rules, and the views `v_not_estimable`,
+  `v_scope_item_offering_trace`, `v_mapping_link_mismatch`,
+  `v_relationship_violations`, `v_delivery_service_disagreement`. R1–R4 are
+  composite foreign keys, kept **as written**: nothing relaxed.
+- **Migration 0016** (`db/migrations/0016_offering_governance.sql`, S60–S69):
+  what the application needs, all of it inside `offering` and all of it
+  additive — review columns as text + CHECK (no `mapping.*` enums), `link_id`,
+  provenance and `is_active` on the reference tables, R1 on `routing_rule` by
+  a composite FK and a companion-target trigger (the two DDL gaps §33.9
+  reported), **`scope_item_link_history`** with an AFTER DELETE trigger (a
+  link that no longer fits its decision cannot stay as REJECTED history in a
+  table whose integrity view forbids it, so it is removed — to a history that
+  records who and why — never silently), the functions `route_offering`,
+  `detect_service`, `platform_in_stack`, `platform_allowed` (the guard
+  **derived** from the active routing rules, D-N3), `propose_companions` (over
+  `v_target`: a capability or a data product), `rules_reproduce_reference` and
+  the rule-change guard triggers, the validator `trg_check_mapping`,
+  **`trg_sync_primary_link`** (the decision row is what a person approves; the
+  database writes the primary DELIVERS row through and keeps its status,
+  reviewer and version in step), the sync ledger `reference_change`
+  (`ON DELETE CASCADE` on the item, so the permanent-delete path never deletes
+  a ledger row itself; the deletion record carries them), `v_membership`
+  (APPROVED, published), `v_rail`, `v_target` (70), the decision view with the
+  three fields apart, `v_newly_estimable`, `estimate_deal_offering` and
+  `estimate_line_resolution` (moved out of schema `estimate`, with
+  `sub_offering_id` and the frozen data-product name), the `v_dq_*` views and
+  `v_overview`, conditional grants. 0017 and 0018 no longer reach into the old
+  offering objects (`mapping.v_console_overview` is back to its 0011 shape plus
+  the scout counts; the offering counts live in `offering.v_overview` and the
+  API merges the two, D-N6). The old 0015/0016/0019 are gone from the branch.
+- **The loader as a sync** (`seed/load_offering_map.py`) writes only schema
+  `offering`: load order per the package, decisions first (the trigger writes
+  the primary rows), then links.csv's non-primary rows; the Data Modernization
+  **re-key** (`OFF-DMOD.Dnn` → `sub_offering_id OFF-DMOD-Dnn` +
+  `OFF-DMOD.C01`) is the same decision, written in place, never a ledger row
+  (§33.6); the untouched / replaced-in-place / PENDING-ledger semantics of
+  v1.28.0 are kept; the load refuses itself unless the registry view equals
+  `offering_tech_stack.csv`, the rules reproduce 257/257 and 35/35 with 0 false
+  positives, and **both integrity views are empty**. The capability side's
+  SERVICE_ACTIVITY list is never written (Decision 1 reversed): the
+  `--propose-service-classifications` switch is gone.
+- **Services** (`backend/app/offering_link/`): the linker (AUTOLINK-v3) votes
+  over TARGETS — the 49 capabilities and the 21 data products — so a Data
+  Modernization suggestion names its data product under `OFF-DMOD.C01`; cold
+  start is per target ("first scope item for OFF-DMOD-D15 … confirming makes
+  the data product estimable"); companions carry offering, data product and
+  capability; an enabling item that can inherit no ENABLES link gets the routed
+  offering's, or goes to a person. The resolver stores the three fields and
+  accepts an override by capability **or by data product**. `integrity.py`:
+  every write path checks the two views afterwards and rolls back with
+  `INTEGRITY_VIOLATION` (the one view row that is a worklist, not a violation
+  of a save — a published item with no decision — is excluded there and
+  reported by the loader separately).
+- **API**: the review API with the three fields (`gtm_offering_id` kept as the
+  payload key for the offering, D-N5's `data_product_offering_id` /
+  `data_product_offering_name` beside it), a `data_product` filter, the SME
+  form's data-product picker (Data Modernization) and `enables_offering_ids`
+  (an enabling decision names what it enables, else `ENABLES_REQUIRED`), the
+  trace endpoint, the read-only **disagreement** endpoint replacing the
+  alignment endpoints; rulings change offering rows only (R3 writes no
+  classification; R4 SWAP re-labels the old primary before the decision moves,
+  so **both links stay**); the Offering rail drills `OFF-DMOD-Dnn`;
+  `/offerings/{id}/data-products`; platforms, data quality (`offering.v_dq_*`,
+  the two integrity views and the disagreement beside the catalogue's `dq.*`),
+  estimates and exports on the moved tables; `errors.py` names every new
+  constraint; three MCP tools added (`list_data_product_offerings`,
+  `offering_trace`, `delivery_service_disagreement`), none removed.
+- **Screens**: offering, data product and capability printed apart everywhere
+  (a Data Modernization decision reads "Data Modernization · Customer 360
+  Golden Record"; its capability IS Data Modernization and is not printed
+  twice); the review screen filters by data product, picks a data product for
+  a Data Modernization decision, names what an enabling decision enables, shows
+  the trace and the "Delivery services: two lists" panel; the rail drills
+  Data Modernization; the line override takes a data product.
+
+### Gates (local, fresh database, 2026-10-06)
+
+- `make db-gate`: 18 migrations applied; validation.sql **passes** (27
+  SERVICE_ACTIVITY, 360/315/45 untouched); grant probes G1–G26 pass.
+- Loader: 387 decisions (257/70/25/35), 483 links (257 primary + 70 DELIVERS +
+  156 ENABLES), 45 Data Modernization decisions all naming a data product,
+  routing 257/257, services 35/35, 0 false positives, tech stack 31, guard 18,
+  not estimable 23 (10 capabilities + 13 data products), disagreement 12 / 4,
+  both integrity views empty; a re-run: 387 unchanged, 0 inserted, 0 ledger
+  rows; the sync paths exercised (a reviewed row → one PENDING ledger row; an
+  untouched drifted row → replaced in place; a reviewer's own link left alone).
+- **Isolation gate** (`qa/offering_map/isolation_gate.py`, real cluster, 0001–
+  0014 + the real seed, then 0015 + 0016 + the loader): 239 objects outside
+  `offering` before and after, **0 changed / 0 added / 0 removed**, no exception
+  list (extension functions compared by presence; the two ledger rows reported);
+  37 tables and views in `offering`; both views empty before and after 0017/0018.
+- **Relationship gate** (`qa/offering_map/relationship_gate.py`): 32 probes
+  (R1–R4, the four shapes, stack, guard, routing agreement, retired cluster,
+  rule guard, companion target) — **32 rejected, 0 accepted**; integrity views
+  0 / 0 before and after.
+- **Hold-out** (`qa/offering_map/holdout.py`, v5.4 data, 70 targets): known
+  group auto-saved 188/387 (48.6 %), status+offering precision 0.9894, full
+  AUTO_LINK precision 0.9593, 0 wrong offerings; new group auto-saved 109
+  (28.2 %), precision 1.0000 / 0.9833, 0 wrong offerings — all five gates pass.
+- **Contract gate** (the package's tests with pgserver, `ESTIMATOR_REPO` set):
+  82 collected — **80 passed**, 1 skipped (the slow hold-out, run on its own above), 1 deselected (`test_14`, note 3 below); `test_13` (the DDL, the seed and every relationship probe on real PostgreSQL) passes.
+- Backend tests: {{PYTEST}}
+- Playwright acceptance suite: {{E2E}}
+- Budgets (`make perf`): {{PERF}}
+- `make openapi-check`: the specification regenerated (132 paths) and committed.
+
+### Deviations and notes
+
+1. **The link history.** v5.5's one link table with `v_relationship_violations`
+   leaves no place for a REJECTED link of the wrong kind (a DELIVERS row on an
+   item that became ENABLING). v1.28.0 rejected, never deleted; v1.29.0 removes
+   the row to `offering.scope_item_link_history` with who and why, by trigger,
+   never from a screen and never silently. A link of a kind that still fits
+   (an ENABLES row on a productised item) is kept, rejected or approved on its own.
+2. **A published item without a decision.** `v_relationship_violations` counts
+   it. The loader and the API gate on the view **excluding** that one row kind,
+   which is the reviewer's worklist (`offering.v_dq_items_without_decision`,
+   the Data Quality screen) after a publication the linker could not place (an
+   unregistered Platform, no precedent, no rule). On a fresh seed the view is
+   empty either way.
+3. **The package's `test_14`** (its own isolation check on an embedded
+   PostgreSQL) cannot run here: `pgserver` ships without `pg_trgm` and
+   `unaccent`, which this repository's migration 0017 installs. The contract
+   gate deselects it when the embedded server lacks the extension and says so;
+   the same proof on the real cluster, against what the repository actually
+   ships, is `qa/offering_map/isolation_gate.py` (0 / 0 / 0 above).
+4. **The guard as a trigger message, not a FK.** A decision naming a data
+   product as its offering is refused by the validator first ("Offering
+   OFF-DMOD-D01 is not allowed for platform …") because no routing rule routes
+   to a data product; the composite FK (R1) refuses it on the link table and on
+   a practice-label item. Both are probed.
+5. **The capability name of a Data Modernization decision is "Data
+   Modernization".** The label prints offering · data product, and adds the
+   capability only when its name differs from the offering's. The three fields
+   are separate in every payload and on the review drawer.
+6. **`migrate.py --through NNNN`** was added for the isolation gate (apply up to
+   a prefix). The ledger rules are unchanged; nothing in the migration logic moved.
+7. The old alignment endpoints (`/offering-review/alignment`,
+   `/alignment/propose`) are gone, not deprecated: nothing may write the
+   capability side from the offering layer. The e2e and backend tests that
+   pinned them now pin the disagreement view (12 / 4) and that
+   `mapping.scope_item_classification` keeps 27 SERVICE_ACTIVITY rows throughout.
+8. The API keeps `gtm_offering_id` as the payload key for the offering (beside
+   `offering_id`) so the screens, the e2e suite and the connector's callers did
+   not have to move; the data-product fields are new keys (D-N5).
+
 ## The offering mapping re-based on MAP-2026-10-06-v5.2, and a sync for every future Scope Item (2026-10-06, v1.28.0)
 
 PLAN.md §32, approved by the product owner on 2026-10-06 ("approved") after the

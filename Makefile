@@ -17,7 +17,7 @@ PGDATABASE ?= estimator
 PG_ENV      = DATABASE_URL= PGHOST=$(PGHOST) PGPORT=$(PGPORT) PGUSER=$(PGUSER) PGPASSWORD=$(PGPASSWORD)
 PSQL        = $(PG_ENV) psql -q -v ON_ERROR_STOP=1 -h $(PGHOST) -p $(PGPORT) -U $(PGUSER)
 
-.PHONY: verify-sources extract-proto db-fresh migrate bootstrap seed validate verify-grants db-gate openapi openapi-check
+.PHONY: verify-sources extract-proto db-fresh migrate bootstrap seed validate verify-grants db-gate openapi openapi-check offering-gates
 
 verify-sources:
 	python3 seed/verify_sources.py
@@ -109,3 +109,14 @@ openapi-check:
 	@diff build/openapi.generated.json docs/openapi.json \
 	  && echo "docs/openapi.json matches the application" \
 	  || (echo "ABORT: docs/openapi.json is out of date (the diff above) — run make openapi and commit it" && exit 1)
+
+# The offering layer's gates (PLAN.md §33.8), against the seeded database:
+# the package's own 82 tests (pgserver; ESTIMATOR_REPO is set by the gate),
+# every relationship probe rejected with both integrity views empty, and the
+# byte-level isolation of schema offering (0 changed / 0 added / 0 removed
+# outside it, no exception list). The hold-out (5–10 min) is run on its own:
+# `.venv/bin/python qa/offering_map/holdout.py`.
+offering-gates:
+	.venv/bin/python qa/offering_map/contract_gate.py
+	$(PG_ENV) PGDATABASE=$(PGDATABASE) .venv/bin/python qa/offering_map/relationship_gate.py
+	$(PG_ENV) .venv/bin/python qa/offering_map/isolation_gate.py

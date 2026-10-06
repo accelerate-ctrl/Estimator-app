@@ -45,6 +45,12 @@ def connect():
 
 def main() -> int:
     files = sorted(p for p in MIGRATIONS.glob("*.sql"))
+    # --through NNNN: stop after the migration with that prefix (the isolation
+    # gate builds 0001–0014 first and snapshots before the offering layer).
+    # The ledger rules are unchanged: what is applied is applied once, byte for byte.
+    if "--through" in sys.argv[1:]:
+        through = sys.argv[sys.argv.index("--through") + 1]
+        files = [p for p in files if p.name[:4] <= through]
     if not files:
         print("No migration files found", file=sys.stderr)
         return 1

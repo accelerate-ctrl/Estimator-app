@@ -166,10 +166,13 @@ test("fixture: approve every seeded bridge and classification through the review
     const res = await request.post("/api/offering-review/bulk-approve", { data: { confidence: [band] } });
     expect(res.ok(), `bulk-approve ${band}: ${res.status()}`).toBeTruthy();
   }
-  expect(psql("SELECT count(*)::text FROM mapping.scope_item_offering_link WHERE mapping_status = 'APPROVED'")).toBe("387");
-  // v5.2 (migration 0019): 257 productised items on the rail; 35 delivery services, 70 enabling and 25 gaps carry no offering
-  expect(psql("SELECT count(DISTINCT si_id)::text FROM mapping.v_scope_item_offering_link")).toBe("257");
-  expect(psql("SELECT count(*)::text FROM mapping.scope_item_offering_link WHERE link_status = 'DELIVERY_SERVICE'")).toBe("35");
+  expect(psql("SELECT count(*)::text FROM offering.scope_item_mapping WHERE mapping_status = 'APPROVED'")).toBe("387");
+  // schema offering (v5.5, migrations 0015 + 0016): 257 productised items on the rail; 35 delivery services, 70 enabling and 25 gaps carry no offering;
+  // the two relationship views stay empty after the approval
+  expect(psql("SELECT count(DISTINCT si_id)::text FROM offering.v_rail")).toBe("257");
+  expect(psql("SELECT count(*)::text FROM offering.scope_item_mapping WHERE status = 'DELIVERY_SERVICE'")).toBe("35");
+  expect(psql("SELECT count(*)::text FROM offering.v_relationship_violations")).toBe("0");
+  expect(psql("SELECT count(*)::text FROM offering.v_mapping_link_mismatch")).toBe("0");
   expect(platforms.length).toBe(61);
   expect(groups.length).toBe(191);
   expect(items.length).toBe(637);
@@ -2079,6 +2082,23 @@ test("AC-044: the fourth decision status and the rulings card — a delivery ser
   await expect(page.getByTestId("or-detail-label")).toHaveText("Delivery service · Change management");
   await expect(page.getByTestId("or-detail-builds")).toContainText("not productised");
   await page.keyboard.press("Escape");
+  // a Data Modernization decision prints offering, data product and capability apart (v5.5), and its trace ends at the catalogue offering
+  await page.goto("admin/offering?state=APPROVED&si_id=SI-DC-027");
+  await enter(page);
+  await expect(page.getByTestId("or-dp-SI-DC-027")).toContainText("Data Platform Foundation and Setup");
+  await page.getByTestId("or-row-SI-DC-027").click();
+  await expect(page.getByTestId("or-detail-offering")).toContainText("OFF-DMOD");
+  await expect(page.getByTestId("or-detail-data-product")).toContainText("OFF-DMOD-D20");
+  await expect(page.getByTestId("or-detail-capability")).toContainText("OFF-DMOD.C01");
+  await expect(page.getByTestId("or-trace")).toContainText("OFF-DATA-MOD");
+  await page.keyboard.press("Escape");
+  // the two delivery-service lists are reported, never aligned by code (Decision 1 reversed): 12 + 4
+  await page.getByTestId("or-panel-disagreement").click();
+  await expect(page.getByTestId("or-disagreement-offering-only").locator("li")).toHaveCount(12);
+  await expect(page.getByTestId("or-disagreement-capability-only").locator("li")).toHaveCount(4);
+  expect(psql("SELECT count(*)::text FROM mapping.scope_item_classification WHERE classification = 'SERVICE_ACTIVITY'")).toBe("27");
+  await page.goto("admin/offering?state=APPROVED&link_status=DELIVERY_SERVICE");
+  await enter(page);
 
   // the rulings card: four questions as the workbook words them, 35 rows
   await page.getByTestId("or-panel-rulings").click();
@@ -2090,8 +2110,8 @@ test("AC-044: the fourth decision status and the rulings card — a delivery ser
   await page.getByTestId("or-ruling-R1-INTEGRATION-apply").click();
   await expect(page.getByTestId("notice")).toContainText("R1-INTEGRATION decided KEEP: 0 row(s) changed, 8 kept");
   await expect(page.getByTestId("or-ruling-R1-INTEGRATION")).toContainText("DECIDED · KEEP");
-  expect(psql("SELECT count(*)::text FROM mapping.scope_item_offering_link WHERE decision_status = 'PENDING_RULING'")).toBe("27");
-  expect(psql("SELECT gtm_offering_id FROM mapping.scope_item_offering_link WHERE si_id = 'SI-MS-010'")).toBe("OFF-FSCP");
+  expect(psql("SELECT count(*)::text FROM offering.scope_item_mapping WHERE decision_status = 'PENDING_RULING'")).toBe("27");
+  expect(psql("SELECT offering_id FROM offering.scope_item_mapping WHERE si_id = 'SI-MS-010'")).toBe("OFF-FSCP");
   expect(psql("SELECT count(*)::text FROM audit.audit_event WHERE action = 'OFFERING_LINK_RULED'")).toBe("8");
 });
 
@@ -2110,6 +2130,17 @@ test("AC-045: an item is listed under every offering it builds for, and the deal
   await openTrace(page, "SI-DC-050");
   await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(2);
   await expect(page.locator('[data-testid="offering-row"]').first()).toContainText("primary");
+  // three fields apart (v5.5): the Data Modernization row names its data product beside the one capability
+  await expect(page.locator('[data-testid="offering-data-product"]').first()).toContainText("Audience Intelligence & Segmentation");
+  await page.keyboard.press("Escape");
+  // the drill: Data Modernization opens into its data products; picking one narrows the rail to the items that build it
+  await expect(page.getByTestId("offering-data-products")).toBeVisible();
+  await page.getByTestId("offering-OFF-DMOD-D06").click();
+  await expect(page.getByTestId("open-SI-DC-050")).toBeVisible();
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset");
+  await expect(page.getByTestId("distinct-count")).toHaveText("0");   // D01 items are not under D06
+  await page.getByTestId("offering-OFF-DMOD-D06").click();   // back to the whole of Data Modernization
+  await page.getByTestId("catalogue-search").fill("Segment Design");
   // an enabling item: set-up for the offerings it serves, under none of them
   await page.getByTestId("catalogue-search").fill("User Profiles and Permissions");
   await expect(page.getByTestId("distinct-count")).toHaveText("0");   // not on the DMOD rail: it builds nothing

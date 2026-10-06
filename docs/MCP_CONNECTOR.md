@@ -77,9 +77,11 @@ else has to move.
 **Finding things** — `search_scope_items`, `get_scope_item`,
 `scope_item_capabilities`, `scope_item_offerings`, `list_platforms`,
 `list_capabilities`, `list_sub_capabilities`, `scope_items_for_sub_capability`,
-`list_offerings`, `offering_capabilities`, `scope_items_for_offering` (with
-`include_enabling` since v1.28.0), `offering_membership`,
-`preview_offering_link`, `current_release`, `whoami`,
+`list_offerings`, `offering_capabilities`, `list_data_product_offerings` (since
+v1.29.0: Data Modernization's twenty-one data-product offerings, a separate
+field from its one capability), `scope_items_for_offering` (with
+`include_enabling` since v1.28.0 and `data_product` since v1.29.0),
+`offering_membership`, `preview_offering_link`, `current_release`, `whoami`,
 `vocabulary`, `legal_binding_set`. The last two were added in v1.20.0 because
 `propose_scope_item`'s own description pointed at them and they were not in the
 catalogue, so a model had to guess a Role name and a legal set and be told 422.
@@ -99,7 +101,15 @@ the Admin Console, which the connector does not expose.
 `confirm_offering_link`, `bulk_approve_offering_links`, and since v1.28.0
 `revert_auto_link`, `list_offering_rulings`, `apply_offering_ruling` and
 `register_platform_alias` (PLAN.md §32.5: the auto-approved queue, the four
-business rulings the v5.2 reference left open, and the platform registry).
+business rulings the reference left open, and the platform registry), and
+since v1.29.0 `offering_trace` (one item's Scope Item → offering → data
+product → capability → catalogue offering, per link) and
+`delivery_service_disagreement` (where the offering layer's delivery-service
+list and the capability side's SERVICE_ACTIVITY list differ — read only;
+neither is written from the other, PLAN.md §33). Offering, data-product
+offering and capability are three separate fields in every answer; never
+match them by name (Campaign Performance Analytics is both a PCE capability
+and a Data Modernization data product).
 `decide_offering_link`, `confirm_offering_link` and `bulk_approve_offering_links` replaced
 `decide_offering_exception` and `decide_offering_classification` in v1.25.0:
 an item's offering is now one reviewed decision (migration 0016, PLAN.md
