@@ -220,7 +220,8 @@ END $$;
 
 -- ---------------------------------------------------------------------------
 -- the overview counts the scouted candidates and the clusters forming
--- (columns appended; CREATE OR REPLACE keeps the existing ones in place)
+-- (columns appended to the 0011 shape; the offering layer's counts live in
+-- offering.v_overview, never here — schema offering is isolated, PLAN.md §33)
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW mapping.v_console_overview AS
 SELECT
@@ -250,12 +251,6 @@ SELECT
   (SELECT release_label FROM capref.capability_release WHERE is_current)                             AS current_release_label,
   (SELECT max(finished_at) FROM capref.capability_sync_run WHERE status = 'APPLIED')                 AS last_sync_applied_at,
   (SELECT max(computed_at) FROM insight.scope_item_usage_stats)                                      AS last_insight_computed_at,
-  -- the direct offering link (0016)
-  (SELECT count(*) FROM mapping.scope_item_offering_link WHERE mapping_status IN ('PROPOSED','IN_REVIEW'))  AS offering_links_pending,
-  (SELECT count(*) FROM mapping.scope_item_offering_link WHERE mapping_status = 'APPROVED' AND reviewed_by = 'autolink') AS offering_links_unconfirmed,
-  (SELECT count(*) FROM mapping.scope_item_offering_link WHERE mapping_status = 'APPROVED' AND NOT capability_confirmed) AS offering_capabilities_to_confirm,
-  (SELECT count(*) FROM mapping.scope_item_offering_link WHERE mapping_status = 'APPROVED')                 AS offering_links_approved,
-  (SELECT count(*) FROM dq.v_items_without_offering_link)                                                   AS items_without_offering_link,
   -- the custom-scope scout (0017)
   (SELECT count(*) FROM govern.scope_item_candidate WHERE scout_cluster_id IS NOT NULL AND status IN ('SUBMITTED','IN_REVIEW')) AS scouted_candidates_awaiting_review,
   (SELECT count(*) FROM govern.scout_cluster WHERE status = 'WATCHING')                                    AS scout_clusters_watching,

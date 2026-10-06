@@ -37,8 +37,8 @@ bootstrap:
 
 seed: verify-sources extract-proto
 	$(PG_ENV) PGDATABASE=$(PGDATABASE) python3 seed/load_backend.py
-	@# the direct GSIM -> Productised Offering mapping contract (migration 0016,
-	@# PLAN.md §31.2.3): every decision row arrives PROPOSED; idempotent, so the
+	@# the GSIM -> Productised Offering mapping contract in schema offering (0015 +
+	@# 0016, PLAN.md §33): every decision row arrives PROPOSED; idempotent, so the
 	@# cloud gate job runs it on a database already in use
 	$(PG_ENV) PGDATABASE=$(PGDATABASE) python3 seed/load_offering_map.py
 	@diff -q build/prototype_witness_unresolved.json handoff/discovery/prototype_witness_unresolved.json \

@@ -1,0 +1,43 @@
+%% Schema "offering" (MAP-2026-10-06-v5.5). GSIM_* are the existing gsim schema, referenced read-only. The Capability Catalogue mapping (capref, mapping) is not referenced except a read-only comparison view.
+erDiagram
+    OFFERING ||--o{ OFFERING : "houses (Data Modernization -> 21 data-product offerings)"
+    OFFERING ||--|{ OFFERING_CAPABILITY : "has (7 offerings: GTM capabilities; Data Modernization: 1)"
+    OFFERING ||--o{ OFFERING_PLATFORM_STACK : "runs on (productised offerings only)"
+    PLATFORM_REGISTRY ||--o{ OFFERING_PLATFORM_STACK : ""
+    PLATFORM_REGISTRY ||--o{ PLATFORM_ALIAS : "GSIM platform names"
+    OFFERING ||--o| OFFERING_CATALOGUE_CROSSWALK : "traces to catalogue offering"
+    GSIM_SCOPE_ITEM ||--|| SCOPE_ITEM_MAPPING : "one offering decision (gsim.scope_item is read, never written)"
+    GSIM_SCOPE_ITEM ||--o{ SCOPE_ITEM_LINK : "serves many offerings"
+    GSIM_PLATFORM ||--o{ PLATFORM_ALIAS : "aliases name a GSIM platform (read only)"
+    SCOPE_ITEM_MAPPING }o--o| OFFERING : "offering_id: productised offering (R1)"
+    SCOPE_ITEM_MAPPING }o--o| OFFERING : "sub_offering_id: data product under offering_id (R2)"
+    SCOPE_ITEM_MAPPING }o--o| OFFERING_CAPABILITY : "capability_id of offering_id (R3)"
+    SCOPE_ITEM_LINK }o--|| OFFERING : "offering_id: productised offering (R1)"
+    SCOPE_ITEM_LINK }o--o| OFFERING : "sub_offering_id: data product under offering_id (R2)"
+    SCOPE_ITEM_LINK }o--o| OFFERING_CAPABILITY : "capability_id of offering_id (R3)"
+    SCOPE_ITEM_MAPPING }o--o| GAP_CLUSTER : "GAP only"
+    SCOPE_ITEM_MAPPING }o--o| SERVICE_TYPE : "DELIVERY_SERVICE only"
+    OFFERING {
+        text offering_id PK
+        text offering_level "OFFERING | DATA_PRODUCT_OFFERING"
+        text parent_offering_id FK "OFF-DMOD for data products, else null"
+    }
+    OFFERING_CAPABILITY {
+        text capability_id PK
+        text offering_id FK "productised offering"
+    }
+    SCOPE_ITEM_MAPPING {
+        text si_id PK
+        text status "PRODUCTISED | ENABLING | DELIVERY_SERVICE | GAP"
+        text offering_id FK
+        text sub_offering_id FK "Data Modernization only"
+        text capability_id FK
+    }
+    SCOPE_ITEM_LINK {
+        text si_id FK
+        text offering_id FK
+        text sub_offering_id FK "Data Modernization DELIVERS only"
+        text capability_id FK "every DELIVERS link"
+        text link_type "DELIVERS | ENABLES"
+        bool is_primary "DELIVERS only, one per item"
+    }

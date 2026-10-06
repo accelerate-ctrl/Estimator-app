@@ -5,6 +5,8 @@
 --
 -- Four roles:
 --   estimator_app        the application: DML on all schemas EXCEPT capref/offref
+--                        (and, in schema offering, only the decisions, links,
+--                        estimate rows and the few governed write paths)
 --                        (read-only, TRD-SEC-004); audit and insight events
 --                        append-only (TRD-SEC-007, TRD-INT-004)
 --   estimator_sync       the synchronisation job: the only writer of capref/offref;
@@ -66,28 +68,34 @@ DO $del$ BEGIN
   END IF;
 END $del$;
 
--- The direct offering link's reference tables (migration 0016, PLAN.md §31.2):
--- the rules may be retired or re-prioritised by an Administrator, never added
--- or deleted from a screen (a new rule is a source-set change with its own
--- acceptance test); the gap clusters and the platform guard are the contract's
--- and change only with it. Guarded: bootstrap may run before 0016.
-DO $link$ BEGIN
-  IF to_regclass('mapping.offering_routing_rule') IS NOT NULL THEN
-    REVOKE INSERT, DELETE ON mapping.offering_routing_rule FROM estimator_app;
-    REVOKE INSERT, UPDATE, DELETE ON mapping.offering_gap_cluster, mapping.offering_platform_guard FROM estimator_app;
+-- The offering layer (migrations 0015 + 0016, PLAN.md §33) lives in schema
+-- `offering`. On a fresh cluster the roles are created here, AFTER the
+-- migrations, so 0016's conditional grants did not fire and the same grants are
+-- carried here, guarded. The rules may be retired or re-prioritised by an
+-- Administrator, never added or deleted from a screen; the offerings, the
+-- capabilities, the gap clusters, the platform registry and stack, the service
+-- types and the companion rules are the contract's and change only with it; a
+-- platform alias is registered once and never deleted or rewritten from a
+-- screen; removed links are kept in a history nobody rewrites; the sync ledger
+-- is decided (UPDATE) but never unwritten.
+DO $offering$ BEGIN
+  IF to_regclass('offering.scope_item_mapping') IS NOT NULL THEN
+    GRANT USAGE ON SCHEMA offering TO estimator_app, estimator_sync, estimator_readonly, estimator_superuser;
+    GRANT SELECT ON ALL TABLES IN SCHEMA offering TO estimator_app, estimator_sync, estimator_readonly, estimator_superuser;
+    GRANT INSERT, UPDATE, DELETE ON offering.scope_item_mapping, offering.scope_item_link TO estimator_app, estimator_superuser;
+    GRANT UPDATE ON offering.routing_rule, offering.service_rule TO estimator_app, estimator_superuser;
+    GRANT INSERT ON offering.platform_alias TO estimator_app;
+    GRANT INSERT, UPDATE ON offering.platform_alias TO estimator_superuser;
+    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA offering TO estimator_app, estimator_sync, estimator_superuser;
+    -- the custom-scope scout publishes and links as the jobs role; the link does not move with a catalogue release
+    GRANT INSERT, UPDATE ON offering.scope_item_mapping, offering.scope_item_link TO estimator_sync;
   END IF;
-  -- The v5.2 re-base (migration 0019, PLAN.md §32.3): the service rules are
-  -- retired or re-prioritised like the routing rules, never added or deleted
-  -- from a screen; the platform stack and the companion rules are the
-  -- contract's; a platform alias is registered once and never deleted or
-  -- rewritten; the sync ledger is decided (UPDATE) but never unwritten.
-  IF to_regclass('mapping.offering_service_rule') IS NOT NULL THEN
-    REVOKE INSERT, DELETE ON mapping.offering_service_rule FROM estimator_app;
-    REVOKE INSERT, UPDATE, DELETE ON mapping.offering_platform_stack, mapping.offering_companion_rule FROM estimator_app;
-    REVOKE UPDATE, DELETE ON mapping.gsim_platform_alias FROM estimator_app;
-    REVOKE DELETE ON mapping.offering_link_reference_change FROM estimator_app;
+  IF to_regclass('offering.scope_item_link_history') IS NOT NULL THEN
+    GRANT INSERT ON offering.scope_item_link_history TO estimator_app, estimator_sync, estimator_superuser;
+    GRANT INSERT, UPDATE ON offering.reference_change TO estimator_app, estimator_superuser;
+    GRANT INSERT, UPDATE, DELETE ON offering.estimate_deal_offering, offering.estimate_line_resolution TO estimator_app, estimator_superuser;
   END IF;
-END $link$;
+END $offering$;
 
 -- synchronisation job role: the only writer of the reference projections
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA capref, offref TO estimator_sync;

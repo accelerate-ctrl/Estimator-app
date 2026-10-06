@@ -209,28 +209,4 @@ BEGIN
 END $$;
 
 
--- ---------------------------------------------------------------------------
--- performance: dq.v_offering_link_contradicts_catalogue computed the catalogue
--- derivation once per decision row (a correlated anti-join and a correlated
--- array_agg over mapping.v_scope_item_offering), which the planner nested at
--- 11 s for a 50-row page once the estimates filled in. The derivation is now
--- taken once, as a materialised CTE, and joined; same rows, same columns.
--- ---------------------------------------------------------------------------
-CREATE OR REPLACE VIEW dq.v_offering_link_contradicts_catalogue AS
-WITH derived AS MATERIALIZED (
-  SELECT d.si_id, array_agg(DISTINCT d.offering_id ORDER BY d.offering_id) AS offering_ids
-    FROM mapping.v_scope_item_offering d
-    JOIN capref.capability_release r ON r.release_id = d.release_id AND r.is_current
-   GROUP BY d.si_id
-)
-SELECT l.si_id, s.platform_name, s.group_name, s.template_name, l.gtm_offering_id, o.catalogue_offering_id,
-       d.offering_ids AS catalogue_reaches
-  FROM mapping.scope_item_offering_link l
-  JOIN gsim.scope_item s ON s.si_id = l.si_id AND s.lifecycle_status = 'PUBLISHED'
-  JOIN offref.gtm_offering o ON o.gtm_offering_id = l.gtm_offering_id
-  LEFT JOIN derived d ON d.si_id = l.si_id
- WHERE l.mapping_status = 'APPROVED' AND l.link_status = 'PRODUCTISED'
-   AND o.catalogue_offering_id IS NOT NULL
-   AND NOT (o.catalogue_offering_id = ANY(coalesce(d.offering_ids, ARRAY[]::text[])));
-COMMENT ON VIEW dq.v_offering_link_contradicts_catalogue IS
-  'Approved productised decisions whose offering the catalogue''s sub-capability derivation does not reach for the item. The decision stands; this is the evidence an SME may want to look at.';
+-- (the offering layer's catalogue-contradiction view lives in schema offering since PLAN.md §33: offering.v_dq_contradicts_catalogue)

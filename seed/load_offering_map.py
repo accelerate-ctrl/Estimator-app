@@ -1,42 +1,49 @@
 #!/usr/bin/env python3
-"""Load (and re-base) the GSIM -> Productised Offering mapping contract (PLAN.md §31.2.3, §32).
+"""Load (and re-base) the GSIM -> Productised Offering mapping contract into schema `offering`
+(PLAN.md §33, migrations 0015 + 0016).
 
 Reads one versioned source set under handoff/sources/offering_map/<version>/ and writes
-the offering layer of migrations 0016 and 0019: the eight GTM offerings and their
-seventy capabilities, the gap clusters, the service types and rules, the routing
-rules, the platform guard, the platform registry (canonical platforms, each
-offering's stack, the GSIM aliases), the companion rules, and one decision per
-Scope Item with its links.
+ONLY schema `offering`: the eight productised offerings and the twenty-one data-product
+offerings Data Modernization houses, the fifty GTM capabilities, the catalogue crosswalk,
+the gap clusters, the platform registry (canonical platforms, each offering's stack, the
+GSIM aliases), the service types and rules, the routing rules, the companion rules, one
+decision per Scope Item and the links that are not its primary.
 
-THE LOAD IS A SYNC, NEVER AN OVERWRITE (PLAN.md §32.4). The cloud gate job runs
-this on every deploy against a database that is already in use, so a later
-version of the reference:
+Nothing outside schema `offering` is written. `gsim.scope_item`, `gsim.platform` and
+`offref.productised_offering` are READ to check keys; `mapping.scope_item_classification`
+is never written (the capability side's SERVICE_ACTIVITY list is the capability side's;
+`offering.v_delivery_service_disagreement` only reports where the two lists disagree).
 
-  * inserts a decision for an item that has none (PROPOSED, origin REFERENCE);
+THE LOAD IS A SYNC, NEVER AN OVERWRITE (PLAN.md §32.4, kept in §33). The cloud gate job
+runs this on every deploy against a database already in use, so a later version of the
+reference:
+
+  * inserts a decision for an item that has none (PROPOSED, origin REFERENCE); the
+    database's own trigger writes the PRIMARY link row through from the decision, so
+    links.csv's is_primary rows are checked against final_mapping.csv and never
+    inserted twice;
   * REPLACES IN PLACE a decision that is still the untouched reference
-    (PROPOSED, origin REFERENCE);
-  * for a decision a person APPROVED or touched (origin not REFERENCE, or any
-    reviewed row) that the new reference disagrees with, writes ONE PENDING row
-    in mapping.offering_link_reference_change and leaves the decision alone;
+    (PROPOSED, origin REFERENCE, no reviewer);
+  * for a decision a person APPROVED or touched that the new reference disagrees with,
+    writes ONE PENDING row in offering.reference_change and leaves the decision alone;
+  * treats a Data Modernization re-key (capability OFF-DMOD.Dnn -> data product
+    OFF-DMOD-Dnn + capability OFF-DMOD.C01) as the SAME decision: re-keyed in place,
+    no ledger row (PLAN.md §33.6);
   * stamps mapping_version on a decision the reference agrees with;
-  * adds the secondary links the reference carries and the database lacks
-    (PROPOSED), and REJECTS (never deletes) reference links the new version
-    dropped;
+  * adds the secondary links the reference carries and the database lacks (PROPOSED),
+    and REJECTS (never deletes) reference links the new version dropped — a link that
+    no longer fits its item's decision is removed to offering.scope_item_link_history
+    by the database, never silently;
   * marks a gap cluster the new version no longer carries inactive;
-  * reports every delivery service that has no capability classification and,
-    only with --propose-service-classifications (never from `make seed`, whose
-    state validation.sql pins), PROPOSES a SERVICE_ACTIVITY classification for
-    each (PLAN.md §32.2 — the one list for delivery services);
   * refuses the whole load, inside one transaction, when the reference does not
-    reproduce itself: the registry view must equal offering_tech_stack.csv, the
-    active service rules must name every delivery service with 0 false
-    positives, the routing rules every productised offering, and every primary
-    link must agree with its decision row.
+    reproduce itself: the registry view must equal offering_tech_stack.csv, the active
+    rules must reproduce every productised offering and every delivery service with 0
+    false positives, and both integrity views (v_mapping_link_mismatch,
+    v_relationship_violations) must be empty.
 
-The loader translates nothing except the regex dialect (Python's `\\b` is
-PostgreSQL's `\\y`). scope_items.csv in the set is reconciliation evidence and is
-never loaded: the GSIM comes from the workbook through load_backend.py and
-nowhere else (CLAUDE.md).
+The loader translates nothing except the regex dialect (Python's `\\b` is PostgreSQL's
+`\\y`). scope_items.csv in the set is reconciliation evidence and is never loaded: the
+GSIM comes from the workbook through load_backend.py and nowhere else (CLAUDE.md).
 
 Connection: DATABASE_URL, else PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD.
 """
@@ -54,16 +61,10 @@ from psycopg2.extras import Json
 
 REPO = Path(__file__).resolve().parent.parent
 SOURCES = REPO / "handoff" / "sources" / "offering_map"
-DEFAULT_VERSION = "MAP-2026-10-06-v5.2"
+DEFAULT_VERSION = "MAP-2026-10-06-v5.5"
 PRACTICE_LABELS = ("Change Management", "Data Migration")   # GSIM practice labels, not technologies
-# The GTM offerings join offref.productised_offering through this explicit crosswalk only,
-# never by string (PLAN.md §32.1). The v2 set carried it as a file; later sets inherit it.
-CATALOGUE_CROSSWALK = {
-    "OFF-FSCP": "OFF-FSC-PLATFORM", "OFF-PCE": "OFF-PERSONALIZED-ENGAGEMENT", "OFF-DAO": "OFF-DAO",
-    "OFF-DLP": "OFF-DIGITAL-LENDING", "OFF-CCM": "OFF-CONTACT-CENTER", "OFF-SPOG": "OFF-SF-OPT",
-    "OFF-AGW": "OFF-AGENTIC-WORKFORCE", "OFF-DMOD": "OFF-DATA-MOD",
-}
-DECISION_FIELDS = ("link_status", "gtm_offering_id", "capability_id", "gap_cluster_id", "service_type", "confidence")
+DECISION_FIELDS = ("status", "offering_id", "sub_offering_id", "capability_id", "gap_cluster_id", "service_type", "confidence")
+DMOD_OLD_KEY = re.compile(r"^OFF-DMOD\.D(\d{2})$")           # the v5.2 shape of a data-product target
 
 
 def connect():
@@ -87,19 +88,21 @@ def rx(pattern: str | None) -> str | None:
     return None if pattern is None else pattern.replace("\\b", "\\y")
 
 
-PROPOSE_SERVICE_ACTIVITY_SQL = """
-    INSERT INTO mapping.scope_item_classification (si_id, domain, classification, rationale, mapping_status, origin, proposed_by)
-    SELECT l.si_id, 'CAPABILITY', 'SERVICE_ACTIVITY',
-           'Delivery service in the offering mapping (' || %s || ', service type ' || l.service_type || '): engagement work with no capability binding — proposed so the two rails say one thing',
-           'PROPOSED', 'REFERENCE', %s
-      FROM mapping.scope_item_offering_link l
-     WHERE l.link_status = 'DELIVERY_SERVICE' AND l.origin = 'REFERENCE'
-       AND NOT EXISTS (SELECT 1 FROM mapping.scope_item_classification c WHERE c.si_id = l.si_id AND c.domain = 'CAPABILITY')
-    RETURNING si_id"""
+def flag(v) -> bool:
+    return str(v) in ("1", "true", "True")
+
+
+def rekey(row: dict) -> dict:
+    """PLAN.md §33.6: a v5.2 target OFF-DMOD.Dnn is the data product OFF-DMOD-Dnn under the one
+    Data Modernization capability. Applied to a database row before it is compared with the
+    reference, so the re-key is never counted as a change."""
+    m = DMOD_OLD_KEY.match(row.get("capability_id") or "")
+    if m and row.get("offering_id") == "OFF-DMOD":
+        return {**row, "sub_offering_id": f"OFF-DMOD-D{m.group(1)}", "capability_id": "OFF-DMOD.C01"}
+    return row
 
 
 def main() -> int:
-    propose_classifications = "--propose-service-classifications" in sys.argv[1:]
     version = os.environ.get("ESTIMATOR_OFFERING_MAP_VERSION", DEFAULT_VERSION)
     src = SOURCES / version
     data = src / "data" if (src / "data").exists() else src
@@ -115,236 +118,249 @@ def main() -> int:
 
     offerings = read_csv(data / "offerings.csv")
     capabilities = read_csv(data / "capabilities.csv")
+    crosswalk = read_csv(data / "offering_catalogue_crosswalk.csv")
+    draft_crosswalk = read_csv(data / "data_product_draft_crosswalk.csv") if (data / "data_product_draft_crosswalk.csv").exists() else []
     gaps = read_csv(data / "gap_clusters.csv")
     rules = read_csv(data / "routing_rules.csv")
     links = read_csv(data / "links.csv")
-    mapping = {r["si_id"]: r for r in read_csv(data / "final_mapping.csv")} if (data / "final_mapping.csv").exists() \
-        else {r["si_id"]: {**r, "decision_status": "FINAL", "ruling_id": None, "sme_check": None, "rationale": None, "service_type": None}
-              for r in read_csv(data / "mapping.csv")}
-    service_types = read_csv(data / "service_types.csv") if (data / "service_types.csv").exists() else []
-    service_rules = read_csv(data / "service_rules.csv") if (data / "service_rules.csv").exists() else []
-    registry = read_csv(data / "platform_registry.csv") if (data / "platform_registry.csv").exists() else []
-    stack = read_csv(data / "offering_platform_stack.csv") if (data / "offering_platform_stack.csv").exists() else []
-    aliases = read_csv(data / "platform_alias.csv") if (data / "platform_alias.csv").exists() else []
-    expected_stack = read_csv(data / "offering_tech_stack.csv") if (data / "offering_tech_stack.csv").exists() else None
-    companions = read_csv(data / "companion_rules.csv") if (data / "companion_rules.csv").exists() else []
-    platforms_prose = read_csv(data / "offering_platforms.csv") if (data / "offering_platforms.csv").exists() else []
-    guard_file = read_csv(data / "platform_guard.csv") if (data / "platform_guard.csv").exists() else None
-    prose_stack = defaultdict(list)
-    for p in platforms_prose:
-        prose_stack[p["offering_id"]].append(p["platform_name"])
+    mapping = {r["si_id"]: r for r in read_csv(data / "final_mapping.csv")}
+    service_types = read_csv(data / "service_types.csv")
+    service_rules = read_csv(data / "service_rules.csv")
+    registry = read_csv(data / "platform_registry.csv")
+    stack = read_csv(data / "offering_platform_stack.csv")
+    aliases = read_csv(data / "platform_alias.csv")
+    expected_stack = read_csv(data / "offering_tech_stack.csv")
+    companions = read_csv(data / "companion_rules.csv")
 
-    summary: dict = {"mapping_version": version}
+    summary: dict = {"mapping_version": version, "data_version": manifest.get("data_version", version)}
     conn = connect()
     conn.autocommit = False
     cur = conn.cursor()
     try:
+        # the loader's own writes to the link table are recorded under its name
+        cur.execute("SELECT set_config('offering.actor', %s, true), set_config('offering.reason', %s, true)",
+                    (proposed_by, f"no longer fits the decision after loading {version}"))
         cur.execute("SELECT platform_name FROM gsim.platform")
         gsim_platforms = sorted(r[0] for r in cur.fetchall())
+        cur.execute("SELECT offering_id FROM offref.productised_offering")
+        catalogue_offerings = {r[0] for r in cur.fetchall()}
+        unknown = sorted({c["catalogue_offering_id"] for c in crosswalk} - catalogue_offerings)
+        if unknown:
+            raise RuntimeError(f"offering_catalogue_crosswalk.csv names catalogue offerings offref does not have: {unknown}")
 
-        # ---- reference tables (insert what is new; a row a person edited keeps its edit) ----
+        # ---- the offerings: productised first (the data products hang off OFF-DMOD) ----
+        ordered = sorted(offerings, key=lambda o: (o["offering_level"] != "OFFERING", o["offering_id"]))
         ex.execute_values(cur, """
-            INSERT INTO offref.gtm_offering (gtm_offering_id, offering_name, short_code, catalogue_offering_id, tech_stack, source_doc, source_version)
-            VALUES %s ON CONFLICT (gtm_offering_id) DO NOTHING""",
-            [(o["offering_id"], o["offering_name"], o["short_code"], CATALOGUE_CROSSWALK.get(o["offering_id"]),
-              "; ".join(prose_stack.get(o["offering_id"], [])) or None,
-              manifest.get("offerings_source", "Productized_Offerings_GTM_Positioning.docx"), version) for o in offerings])
+            INSERT INTO offering.offering (offering_id, offering_name, short_code, parent_offering_id, offering_level, category, description, source)
+            VALUES %s ON CONFLICT (offering_id) DO NOTHING""",
+            [(o["offering_id"], o["offering_name"], o["short_code"], o["parent_offering_id"], o["offering_level"], o["category"],
+              o["description"], o["source"]) for o in ordered])
         ex.execute_values(cur, """
-            INSERT INTO offref.gtm_offering_capability (capability_id, gtm_offering_id, capability_name, capability_type, description)
+            INSERT INTO offering.offering_capability (capability_id, offering_id, capability_name, description)
             VALUES %s ON CONFLICT (capability_id) DO NOTHING""",
-            [(c["capability_id"], c["offering_id"], c["capability_name"], c["capability_type"], c["description"]) for c in capabilities])
+            [(c["capability_id"], c["offering_id"], c["capability_name"], c["description"]) for c in capabilities])
         ex.execute_values(cur, """
-            INSERT INTO mapping.offering_gap_cluster (gap_cluster_id, candidate_offering, finding)
-            VALUES %s ON CONFLICT (gap_cluster_id) DO NOTHING""",
-            [(g["gap_cluster_id"], g["candidate_offering"], g["finding"]) for g in gaps])
-        # a cluster the new version no longer carries is retired, kept, inactive
-        cur.execute("UPDATE mapping.offering_gap_cluster SET is_active = false, retired_version = %s WHERE is_active AND NOT (gap_cluster_id = ANY(%s)) RETURNING gap_cluster_id",
-                    (version, [g["gap_cluster_id"] for g in gaps]))
-        summary["gap_clusters_retired_now"] = sorted(r[0] for r in cur.fetchall())
-        cur.execute("UPDATE mapping.offering_gap_cluster SET is_active = true, retired_version = NULL WHERE NOT is_active AND gap_cluster_id = ANY(%s)",
-                    ([g["gap_cluster_id"] for g in gaps],))
-        if service_types:
+            INSERT INTO offering.offering_catalogue_crosswalk (offering_id, catalogue_offering_id)
+            VALUES %s ON CONFLICT (offering_id) DO NOTHING""", [(c["offering_id"], c["catalogue_offering_id"]) for c in crosswalk])
+        if draft_crosswalk:
             ex.execute_values(cur, """
-                INSERT INTO offref.gtm_service_type (service_type, definition, source_version)
-                VALUES %s ON CONFLICT (service_type) DO NOTHING""",
-                [(t["service_type"], t["definition"], version) for t in service_types])
+                INSERT INTO offering.data_product_draft_crosswalk (offering_id, draft_offering_id, draft_offering_name, draft_status, note)
+                VALUES %s ON CONFLICT (offering_id) DO NOTHING""",
+                [(d["offering_id"], d["draft_offering_id"], d["draft_offering_name"], d["draft_status"], d["note"]) for d in draft_crosswalk])
+
+        # ---- gap clusters: a cluster the new version no longer carries is retired, kept, inactive ----
         ex.execute_values(cur, """
-            INSERT INTO mapping.offering_routing_rule (rule_id, priority, platform_regex, group_regex, template_regex, gtm_offering_id, rationale, source_version)
+            INSERT INTO offering.gap_cluster (gap_cluster_id, candidate_offering, finding, source_version)
+            VALUES %s ON CONFLICT (gap_cluster_id) DO NOTHING""",
+            [(g["gap_cluster_id"], g["candidate_offering"], g["finding"], version) for g in gaps])
+        gap_ids = [g["gap_cluster_id"] for g in gaps]
+        cur.execute("UPDATE offering.gap_cluster SET is_active = false, retired_version = %s WHERE is_active AND NOT (gap_cluster_id = ANY(%s)) RETURNING gap_cluster_id",
+                    (version, gap_ids))
+        summary["gap_clusters_retired_now"] = sorted(r[0] for r in cur.fetchall())
+        cur.execute("UPDATE offering.gap_cluster SET is_active = true, retired_version = NULL WHERE NOT is_active AND gap_cluster_id = ANY(%s)", (gap_ids,))
+
+        # ---- the platform registry: canonical platforms, each offering's stack, the GSIM aliases ----
+        ex.execute_values(cur, """
+            INSERT INTO offering.platform_registry (platform_id, platform_name, in_gsim, source_version)
+            VALUES %s ON CONFLICT (platform_id) DO NOTHING""",
+            [(p["platform_id"], p["platform_name"], flag(p["in_gsim"]), version) for p in registry])
+        ex.execute_values(cur, """
+            INSERT INTO offering.offering_platform_stack (offering_id, platform_id, source_version)
+            VALUES %s ON CONFLICT DO NOTHING""", [(s["offering_id"], s["platform_id"], version) for s in stack])
+        unknown = sorted({a["gsim_platform"] for a in aliases} - set(gsim_platforms))
+        if unknown:
+            raise RuntimeError(f"platform_alias.csv names GSIM platforms the master does not have: {unknown}")
+        ex.execute_values(cur, """
+            INSERT INTO offering.platform_alias (gsim_platform, platform_id, registered_by, source_version)
+            VALUES %s ON CONFLICT DO NOTHING""", [(a["gsim_platform"], a["platform_id"], proposed_by, version) for a in aliases])
+        cur.execute("SELECT offering_id, gsim_platform FROM offering.offering_tech_stack")
+        derived = {tuple(r) for r in cur.fetchall()}
+        expected = {(r["offering_id"], r["gsim_platform"]) for r in expected_stack}
+        if derived != expected:
+            raise RuntimeError(f"the registry view does not reproduce offering_tech_stack.csv: only derived {sorted(derived - expected)}, only expected {sorted(expected - derived)}")
+        summary["tech_stack_pairs"] = len(derived)
+
+        # ---- service types, routing rules, service rules, companion rules ----
+        ex.execute_values(cur, """
+            INSERT INTO offering.service_type (service_type, definition) VALUES %s ON CONFLICT (service_type) DO NOTHING""",
+            [(t["service_type"], t["definition"]) for t in service_types])
+        ex.execute_values(cur, """
+            INSERT INTO offering.routing_rule (rule_id, priority, platform_regex, group_regex, template_regex, offering_id, rationale, source_version)
             VALUES %s ON CONFLICT (rule_id) DO NOTHING""",
             [(r["rule_id"], int(r["priority"]), rx(r["platform_regex"]), rx(r["group_regex"]), rx(r["template_regex"]),
               r["offering_id"], r["rationale"], version) for r in rules])
-        if service_rules:
-            ex.execute_values(cur, """
-                INSERT INTO mapping.offering_service_rule (rule_id, priority, platform_regex, group_regex, template_regex, exclude_regex, service_type, rationale, source_version)
-                VALUES %s ON CONFLICT (rule_id) DO NOTHING""",
-                [(r["rule_id"], int(r["priority"]), rx(r["platform_regex"]), rx(r["group_regex"]), rx(r["template_regex"]),
-                  rx(r["exclude_regex"]), r["service_type"], r["rationale"], version) for r in service_rules])
-        # the platform guard for a PRODUCTISED decision: the file where the set carries one,
-        # else the (GSIM platform, offering) pairs the routing rules can produce
-        if guard_file is not None:
-            guard = {(g["platform_name"], g["gtm_offering_id"]) for g in guard_file}
-        else:
-            guard = set()
-            for r in rules:
-                for p in gsim_platforms:
-                    if re.search(r["platform_regex"], p):
-                        guard.add((p, r["offering_id"]))
         ex.execute_values(cur, """
-            INSERT INTO mapping.offering_platform_guard (platform_name, gtm_offering_id, source_version)
-            VALUES %s ON CONFLICT DO NOTHING""", [(p, o, version) for p, o in sorted(guard)])
-        summary["platform_guard_rows"] = len(guard)
-
-        # ---- the platform registry: canonical platforms, each offering's stack, the GSIM aliases ----
-        if registry:
-            ex.execute_values(cur, """
-                INSERT INTO offref.gtm_platform (platform_id, platform_name, in_gsim, source_version)
-                VALUES %s ON CONFLICT (platform_id) DO NOTHING""",
-                [(p["platform_id"], p["platform_name"], p["in_gsim"] in ("1", "true", "True"), version) for p in registry])
-            ex.execute_values(cur, """
-                INSERT INTO mapping.offering_platform_stack (gtm_offering_id, platform_id, source_version)
-                VALUES %s ON CONFLICT DO NOTHING""", [(s["offering_id"], s["platform_id"], version) for s in stack])
-            unknown = sorted({a["gsim_platform"] for a in aliases} - set(gsim_platforms))
-            if unknown:
-                raise RuntimeError(f"platform_alias.csv names GSIM platforms the master does not have: {unknown}")
-            ex.execute_values(cur, """
-                INSERT INTO mapping.gsim_platform_alias (gsim_platform, platform_id, registered_by, source_version)
-                VALUES %s ON CONFLICT DO NOTHING""", [(a["gsim_platform"], a["platform_id"], proposed_by, version) for a in aliases])
-            cur.execute("SELECT gtm_offering_id, gsim_platform FROM mapping.v_offering_tech_stack")
-            derived = {tuple(r) for r in cur.fetchall()}
-            if expected_stack is not None:
-                expected = {(r["offering_id"], r["gsim_platform"]) for r in expected_stack}
-                if derived != expected:
-                    raise RuntimeError(f"the registry view does not reproduce offering_tech_stack.csv: only derived {sorted(derived - expected)}, only expected {sorted(expected - derived)}")
-            summary["tech_stack_pairs"] = len(derived)
-        if companions:
-            ex.execute_values(cur, """
-                INSERT INTO mapping.offering_companion_rule (rule_id, primary_capability, platform_regex, text_regex, companion_capability, origin, evidence, is_active, source_version)
-                VALUES %s ON CONFLICT (rule_id) DO NOTHING""",
-                [(c["rule_id"], c["primary_capability"], rx(c["platform_regex"]), rx(c["text_regex"]), c["companion_capability"], c["origin"],
-                  c["evidence"], c["active"] in ("1", "true", "True"), version) for c in companions])
+            INSERT INTO offering.service_rule (rule_id, priority, platform_regex, group_regex, template_regex, exclude_regex, service_type, rationale, source_version)
+            VALUES %s ON CONFLICT (rule_id) DO NOTHING""",
+            [(r["rule_id"], int(r["priority"]), rx(r["platform_regex"]), rx(r["group_regex"]), rx(r["template_regex"]),
+              rx(r["exclude_regex"]), r["service_type"], r["rationale"], version) for r in service_rules])
+        ex.execute_values(cur, """
+            INSERT INTO offering.companion_rule (rule_id, primary_target, platform_regex, text_regex, companion_target, origin, evidence, active, source_version)
+            VALUES %s ON CONFLICT (rule_id) DO NOTHING""",
+            [(c["rule_id"], c["primary_target"], rx(c["platform_regex"]), rx(c["text_regex"]), c["companion_target"], c["origin"],
+              c["evidence"], flag(c["active"]), version) for c in companions])
+        # the platform guard is DERIVED from the routing rules (offering.v_platform_guard); nothing to load
+        cur.execute("SELECT count(*) FROM offering.v_platform_guard")
+        summary["platform_guard_pairs"] = cur.fetchone()[0]
 
         # ---- the decisions: a sync ----
         cur.execute("SELECT si_id FROM gsim.scope_item")
         in_master = {r[0] for r in cur.fetchall()}
-        cur.execute("SELECT * FROM mapping.scope_item_offering_link")
+        cur.execute("SELECT * FROM offering.scope_item_mapping")
         cols = [d[0] for d in cur.description]
         existing = {row[0]: dict(zip(cols, row)) for row in cur.fetchall()}
-        primary_links = {(l["si_id"], l["offering_id"]): l for l in links if l["link_type"] == "DELIVERS" and l["is_primary"] == "1"}
+        primary_links = {l["si_id"]: l for l in links if l["link_type"] == "DELIVERS" and flag(l["is_primary"])}
+        if len(primary_links) != sum(1 for l in links if flag(l["is_primary"])):
+            raise RuntimeError("links.csv carries more than one primary for an item")
         missing = sorted(s for s in mapping if s not in in_master)
         counters = defaultdict(int)
-        pending_changes = []
+        pending_changes, rekeyed = [], []
 
-        def proposed_row(m):
-            return {"link_status": m["status"], "gtm_offering_id": m["offering_id"], "capability_id": m["capability_id"],
-                    "gap_cluster_id": m["gap_cluster_id"], "service_type": m.get("service_type"), "confidence": m["confidence"]}
+        def reference_row(m):
+            return {"status": m["status"], "offering_id": m["offering_id"], "sub_offering_id": m["sub_offering_id"],
+                    "capability_id": m["capability_id"], "gap_cluster_id": m["gap_cluster_id"], "service_type": m["service_type"],
+                    "confidence": m["confidence"]}
 
         for si, m in mapping.items():
             if si not in in_master:
                 continue
+            prim = primary_links.get(si)
             if m["status"] == "PRODUCTISED":
-                prim = primary_links.get((si, m["offering_id"]))
-                if prim is None or prim["capability_id"] != m["capability_id"]:
+                if prim is None or prim["offering_id"] != m["offering_id"] or prim["capability_id"] != m["capability_id"] \
+                        or (prim["sub_offering_id"] or None) != (m["sub_offering_id"] or None):
                     raise RuntimeError(f"{si}: final_mapping.csv and links.csv disagree on the primary link")
-            new = proposed_row(m)
-            ruled = m.get("decision_status") or "FINAL"
-            params = {**new, "si": si, "ver": version, "reason": m.get("rationale"), "by": proposed_by,
-                      "dec": ruled, "ruling": m.get("ruling_id"), "sme": m.get("sme_check")}
+            elif prim is not None:
+                raise RuntimeError(f"{si}: links.csv carries a primary link for a {m['status']} item")
+            new = reference_row(m)
+            params = {**new, "si": si, "ver": version, "reason": m["rationale"], "by": proposed_by,
+                      "dec": m["decision_status"] or "FINAL", "ruling": m["ruling_id"], "sme": m["sme_check"]}
             cur_row = existing.get(si)
             if cur_row is None:
                 cur.execute("""
-                    INSERT INTO mapping.scope_item_offering_link
-                      (si_id, link_status, gtm_offering_id, capability_id, gap_cluster_id, service_type, confidence, method,
-                       mapping_version, rationale, capability_confirmed, mapping_status, origin, proposed_by, decision_status, ruling_id, sme_check)
-                    VALUES (%(si)s, %(link_status)s, %(gtm_offering_id)s, %(capability_id)s, %(gap_cluster_id)s, %(service_type)s, %(confidence)s, 'REFERENCE',
-                            %(ver)s, %(reason)s, true, 'PROPOSED', 'REFERENCE', %(by)s, %(dec)s, %(ruling)s, %(sme)s)""", params)
+                    INSERT INTO offering.scope_item_mapping
+                      (si_id, status, offering_id, sub_offering_id, capability_id, gap_cluster_id, service_type, confidence,
+                       decision_status, ruling_id, sme_check, rationale, mapping_version, method,
+                       mapping_status, origin, proposed_by, capability_confirmed)
+                    VALUES (%(si)s, %(status)s, %(offering_id)s, %(sub_offering_id)s, %(capability_id)s, %(gap_cluster_id)s, %(service_type)s, %(confidence)s,
+                            %(dec)s, %(ruling)s, %(sme)s, %(reason)s, %(ver)s, 'REFERENCE',
+                            'PROPOSED', 'REFERENCE', %(by)s, true)""", params)
                 counters["decisions_inserted"] += 1
                 continue
-            same = all((cur_row[f] or None) == (new[f] or None) for f in DECISION_FIELDS)
-            untouched = cur_row["origin"] == "REFERENCE" and str(cur_row["mapping_status"]) == "PROPOSED" and cur_row["reviewed_by"] is None
+            compared = rekey(cur_row)
+            was_rekeyed = compared is not cur_row and compared["capability_id"] != cur_row["capability_id"]
+            same = all((compared[f] or None) == (new[f] or None) for f in DECISION_FIELDS)
+            untouched = cur_row["origin"] == "REFERENCE" and cur_row["mapping_status"] == "PROPOSED" and cur_row["reviewed_by"] is None
             if same:
-                cur.execute("""UPDATE mapping.scope_item_offering_link
-                                  SET mapping_version = %(ver)s, decision_status = %(dec)s, ruling_id = %(ruling)s, sme_check = %(sme)s,
-                                      rationale = coalesce(%(reason)s, rationale)
-                                WHERE si_id = %(si)s AND origin = 'REFERENCE'""", params)
+                # the re-key is written in place for any row, reviewed or not: it is the same decision (PLAN.md §33.6)
+                cur.execute("""UPDATE offering.scope_item_mapping
+                                  SET sub_offering_id = %(sub_offering_id)s, capability_id = %(capability_id)s,
+                                      mapping_version = %(ver)s, decision_status = %(dec)s, ruling_id = %(ruling)s, sme_check = %(sme)s,
+                                      rationale = CASE WHEN origin = 'REFERENCE' THEN coalesce(%(reason)s, rationale) ELSE rationale END
+                                WHERE si_id = %(si)s""", params)
                 counters["decisions_unchanged"] += 1
+                if was_rekeyed:
+                    rekeyed.append(si)
             elif untouched:
-                cur.execute("""UPDATE mapping.scope_item_offering_link
-                                  SET link_status = %(link_status)s, gtm_offering_id = %(gtm_offering_id)s, capability_id = %(capability_id)s,
+                cur.execute("""UPDATE offering.scope_item_mapping
+                                  SET status = %(status)s, offering_id = %(offering_id)s, sub_offering_id = %(sub_offering_id)s, capability_id = %(capability_id)s,
                                       gap_cluster_id = %(gap_cluster_id)s, service_type = %(service_type)s, confidence = %(confidence)s,
                                       rule_id = NULL, override_reason = NULL, mapping_version = %(ver)s, rationale = %(reason)s,
                                       decision_status = %(dec)s, ruling_id = %(ruling)s, sme_check = %(sme)s, proposed_by = %(by)s, proposed_at = now()
                                 WHERE si_id = %(si)s""", params)
                 counters["decisions_replaced_in_place"] += 1
             else:
-                changed = [f for f in DECISION_FIELDS if (cur_row[f] or None) != (new[f] or None)]
-                cur.execute("UPDATE mapping.offering_link_reference_change SET status = 'SUPERSEDED', decided_at = now(), decided_by = %s, note = 'superseded by a later reference' WHERE si_id = %s AND status = 'PENDING'",
+                changed = [f for f in DECISION_FIELDS if (compared[f] or None) != (new[f] or None)]
+                cur.execute("UPDATE offering.reference_change SET status = 'SUPERSEDED', decided_at = now(), decided_by = %s, note = 'superseded by a later reference' WHERE si_id = %s AND status = 'PENDING'",
                             (proposed_by, si))
-                cur.execute("""INSERT INTO mapping.offering_link_reference_change (si_id, source_version, field_changes, previous, proposed)
+                cur.execute("""INSERT INTO offering.reference_change (si_id, source_version, field_changes, previous, proposed)
                                VALUES (%s, %s, %s, %s, %s)""",
-                            (si, version, changed, Json({f: (str(cur_row[f]) if cur_row[f] is not None else None) for f in DECISION_FIELDS} | {"mapping_status": str(cur_row["mapping_status"]), "origin": str(cur_row["origin"])}),
-                             Json({**new, "rationale": m.get("rationale"), "decision_status": ruled, "ruling_id": m.get("ruling_id")})))
+                            (si, version, changed,
+                             Json({f: cur_row[f] for f in DECISION_FIELDS} | {"mapping_status": cur_row["mapping_status"], "origin": cur_row["origin"]}),
+                             Json({**new, "rationale": m["rationale"], "decision_status": params["dec"], "ruling_id": m["ruling_id"]})))
                 counters["reference_changes_pending"] += 1
                 pending_changes.append(si)
 
-        # ---- secondary links: add what the reference has, reject what it dropped ----
-        secondary = [l for l in links if l["si_id"] in in_master and not (l["link_type"] == "DELIVERS" and l["is_primary"] == "1")]
-        ref_keys = {(l["si_id"], l["offering_id"], l["capability_id"], l["link_type"]) for l in secondary}
-        cur.execute("SELECT secondary_id, si_id, gtm_offering_id, capability_id, link_type, origin::text, mapping_status::text FROM mapping.scope_item_offering_link_secondary")
+        # ---- the links that are not an item's primary: add what the reference has, reject what it dropped ----
+        secondary = [l for l in links if l["si_id"] in in_master and not flag(l["is_primary"])]
+        key = lambda si, off, sub, cap, lt: (si, off, sub or "", cap or "", lt)  # noqa: E731
+        ref_keys = {key(l["si_id"], l["offering_id"], l["sub_offering_id"], l["capability_id"], l["link_type"]) for l in secondary}
+        cur.execute("SELECT link_id, si_id, offering_id, sub_offering_id, capability_id, link_type, origin, mapping_status, is_primary FROM offering.scope_item_link")
         db_rows = cur.fetchall()
-        db_keys = {(r[1], r[2], r[3], r[4]) for r in db_rows if r[6] != "REJECTED"}
+        db_keys = {key(r[1], r[2], r[3], r[4], r[5]) for r in db_rows if r[7] != "REJECTED"}
+        to_add = [l for l in secondary if key(l["si_id"], l["offering_id"], l["sub_offering_id"], l["capability_id"], l["link_type"]) not in db_keys]
         ex.execute_values(cur, """
-            INSERT INTO mapping.scope_item_offering_link_secondary
-              (si_id, gtm_offering_id, capability_id, link_type, confidence, mapping_version, mapping_status, origin, proposed_by)
-            VALUES %s ON CONFLICT DO NOTHING""",
-            [(l["si_id"], l["offering_id"], l["capability_id"], l["link_type"], l["confidence"], version, "PROPOSED", "REFERENCE", proposed_by)
-             for l in secondary if (l["si_id"], l["offering_id"], l["capability_id"], l["link_type"]) not in db_keys])
-        counters["secondary_added"] = len([1 for l in secondary if (l["si_id"], l["offering_id"], l["capability_id"], l["link_type"]) not in db_keys])
-        # a REJECTED row the reference carries again comes back PROPOSED
-        cur.execute("""UPDATE mapping.scope_item_offering_link_secondary x SET mapping_status = 'PROPOSED', reviewed_by = NULL, reviewed_at = NULL, mapping_version = %s
-                        WHERE x.mapping_status = 'REJECTED' AND x.origin = 'REFERENCE'
-                          AND (x.si_id, x.gtm_offering_id, coalesce(x.capability_id, ''), x.link_type) IN %s""",
-                    (version, tuple((k[0], k[1], k[2] or "", k[3]) for k in ref_keys) or (("", "", "", ""),)))
+            INSERT INTO offering.scope_item_link
+              (si_id, offering_id, sub_offering_id, capability_id, link_type, confidence, is_primary, mapping_status, origin, proposed_by, mapping_version, rationale)
+            VALUES %s ON CONFLICT (si_id, offering_id, COALESCE(sub_offering_id, ''), COALESCE(capability_id, ''), link_type) DO NOTHING""",
+            [(l["si_id"], l["offering_id"], l["sub_offering_id"], l["capability_id"], l["link_type"], l["confidence"], False,
+              "PROPOSED", "REFERENCE", proposed_by, version, f"reference {version}") for l in to_add])
+        counters["secondary_added"] = len(to_add)
+        # a REJECTED reference row the reference carries again comes back PROPOSED
+        cur.execute("""UPDATE offering.scope_item_link x SET mapping_status = 'PROPOSED', reviewed_by = NULL, reviewed_at = NULL, mapping_version = %s
+                        WHERE x.mapping_status = 'REJECTED' AND x.origin = 'REFERENCE' AND NOT x.is_primary
+                          AND (x.si_id, x.offering_id, coalesce(x.sub_offering_id, ''), coalesce(x.capability_id, ''), x.link_type) IN %s""",
+                    (version, tuple(ref_keys) or (("", "", "", "", ""),)))
         counters["secondary_restored"] = cur.rowcount
-        retire = [r[0] for r in db_rows if r[5] == "REFERENCE" and r[6] != "REJECTED" and (r[1], r[2], r[3], r[4]) not in ref_keys and r[1] in mapping]
+        retire = [r[0] for r in db_rows if r[6] == "REFERENCE" and r[7] != "REJECTED" and not r[8]
+                  and key(r[1], r[2], r[3], r[4], r[5]) not in ref_keys and r[1] in mapping]
         if retire:
-            cur.execute("""UPDATE mapping.scope_item_offering_link_secondary SET mapping_status = 'REJECTED', reviewed_by = %s, reviewed_at = now(), mapping_version = %s,
+            cur.execute("""UPDATE offering.scope_item_link SET mapping_status = 'REJECTED', reviewed_by = %s, reviewed_at = now(), mapping_version = %s,
                                   rationale = 'dropped by ' || %s
-                            WHERE secondary_id = ANY(%s)""", (proposed_by, version, version, retire))
+                            WHERE link_id = ANY(%s)""", (proposed_by, version, version, retire))
         counters["secondary_retired"] = len(retire)
 
-        # ---- the one list for delivery services (PLAN.md §32.2) ----
-        # A delivery service with no capability classification is reported here
-        # and PROPOSED as SERVICE_ACTIVITY only on request (--propose-service-
-        # classifications, or the Administrator's action on the Offering Review
-        # screen, which runs the same statement). It is not part of the seed:
-        # validation.sql (authority #1) pins the freshly seeded capability side
-        # at 27 SERVICE_ACTIVITY rows, and a PROPOSED classification already
-        # changes the catalogue derivation it measures.
-        cur.execute("""
-            SELECT l.si_id FROM mapping.scope_item_offering_link l
-             WHERE l.link_status = 'DELIVERY_SERVICE' AND l.origin = 'REFERENCE'
-               AND NOT EXISTS (SELECT 1 FROM mapping.scope_item_classification c WHERE c.si_id = l.si_id AND c.domain = 'CAPABILITY')
-             ORDER BY 1""")
-        summary["service_activity_classifications_missing"] = [r[0] for r in cur.fetchall()]
-        if propose_classifications:
-            cur.execute(PROPOSE_SERVICE_ACTIVITY_SQL, (version, proposed_by))
-            summary["service_activity_classifications_proposed"] = sorted(r[0] for r in cur.fetchall())
-
-        # ---- the load gates: the reference must reproduce itself ----
-        cur.execute("SELECT * FROM mapping.rules_reproduce_reference()")
+        # ---- the load gates: the reference must reproduce itself and the relationships must hold ----
+        cur.execute("SELECT * FROM offering.rules_reproduce_reference()")
         routing_ok, routing_total, service_ok, service_total, service_fp = cur.fetchone()
         if routing_ok != routing_total or service_ok != service_total or service_fp != 0:
             raise RuntimeError(f"the rules do not reproduce the reference: routing {routing_ok}/{routing_total}, service {service_ok}/{service_total}, false positives {service_fp}")
-        cur.execute("SELECT count(*) FROM dq.v_offering_link_on_inactive_gap"); on_inactive = cur.fetchone()[0]
+        cur.execute("SELECT si_id FROM offering.v_mapping_link_mismatch ORDER BY 1")
+        mismatch = [r[0] for r in cur.fetchall()]
+        if mismatch:
+            raise RuntimeError(f"{len(mismatch)} primary link(s) disagree with their decision row: {mismatch[:10]}")
+        cur.execute("SELECT si_id, violation FROM offering.v_relationship_violations ORDER BY 1, 2")
+        violations = cur.fetchall()
+        if violations:
+            raise RuntimeError(f"{len(violations)} relationship violation(s) after the load: {violations[:10]}")
+        cur.execute("SELECT count(*) FROM offering.v_dq_on_inactive_gap"); on_inactive = cur.fetchone()[0]
         if on_inactive:
             raise RuntimeError(f"{on_inactive} live gap decision(s) sit on a retired cluster")
-        cur.execute("SELECT link_status, count(*) FROM mapping.scope_item_offering_link GROUP BY 1 ORDER BY 1")
+        cur.execute("SELECT status, count(*) FROM offering.scope_item_mapping GROUP BY 1 ORDER BY 1")
         summary["decisions_by_status"] = {k: v for k, v in cur.fetchall()}
-        cur.execute("SELECT count(*) FROM mapping.scope_item_offering_link WHERE decision_status = 'PENDING_RULING'"); summary["rows_pending_ruling"] = cur.fetchone()[0]
-        cur.execute("SELECT count(*) FROM mapping.scope_item_offering_link_secondary WHERE mapping_status <> 'REJECTED'"); summary["secondary_links_live"] = cur.fetchone()[0]
-        cur.execute("SELECT count(*) FROM mapping.offering_routing_rule WHERE is_active"); summary["routing_rules_active"] = cur.fetchone()[0]
-        cur.execute("SELECT count(*) FROM mapping.offering_service_rule WHERE is_active"); summary["service_rules_active"] = cur.fetchone()[0]
-        cur.execute("SELECT count(*) FROM mapping.offering_gap_cluster WHERE is_active"); summary["gap_clusters_active"] = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM offering.scope_item_mapping WHERE offering_id = 'OFF-DMOD'"); summary["data_modernization_decisions"] = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM offering.scope_item_mapping WHERE decision_status = 'PENDING_RULING'"); summary["rows_pending_ruling"] = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FILTER (WHERE is_primary), count(*) FILTER (WHERE NOT is_primary AND mapping_status <> 'REJECTED'), count(*) FROM offering.scope_item_link")
+        summary["links_primary"], summary["links_secondary_live"], summary["links_total"] = cur.fetchone()
+        cur.execute("SELECT count(*) FROM offering.offering WHERE offering_level = 'OFFERING'"); summary["offerings"] = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM offering.offering WHERE offering_level = 'DATA_PRODUCT_OFFERING'"); summary["data_product_offerings"] = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM offering.offering_capability"); summary["capabilities"] = cur.fetchone()[0]
+        cur.execute("SELECT target_type, count(*) FROM offering.v_not_estimable GROUP BY 1 ORDER BY 1"); summary["not_estimable"] = {k: v for k, v in cur.fetchall()}
+        cur.execute("SELECT count(*) FILTER (WHERE offering_side_delivery_service AND NOT capability_side_service_activity), count(*) FILTER (WHERE capability_side_service_activity AND NOT offering_side_delivery_service) FROM offering.v_delivery_service_disagreement")
+        summary["delivery_service_disagreement"] = dict(zip(("offering_only", "capability_only"), cur.fetchone()))
+        cur.execute("SELECT count(*) FROM offering.routing_rule WHERE is_active"); summary["routing_rules_active"] = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM offering.service_rule WHERE is_active"); summary["service_rules_active"] = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM offering.companion_rule WHERE active"); summary["companion_rules_active"] = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM offering.gap_cluster WHERE is_active"); summary["gap_clusters_active"] = cur.fetchone()[0]
         conn.commit()
     except Exception:
         conn.rollback()
@@ -354,8 +370,8 @@ def main() -> int:
 
     summary.update(counters)
     summary.update({"rules_reproduce": {"routing": f"{routing_ok}/{routing_total}", "service": f"{service_ok}/{service_total}", "service_false_positives": service_fp},
-                    "reference_changes_pending_items": pending_changes, "contract_items_not_in_master": missing,
-                    "every_new_decision_proposed": True})
+                    "integrity_views_empty": True, "reference_changes_pending_items": pending_changes, "rekeyed_in_place": rekeyed,
+                    "contract_items_not_in_master": missing, "every_new_decision_proposed": True, "writes_outside_schema_offering": 0})
     print(json.dumps(summary, indent=1, default=str))
     return 0
 

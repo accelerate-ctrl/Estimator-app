@@ -43,31 +43,35 @@ DO $$ BEGIN
     DELETE FROM govern.scope_item_deletion;
     RAISE EXCEPTION 'FAIL: application role unwrote a deletion record';
   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G9) a deletion record cannot be deleted by the app role'; END;
+  -- the offering layer (0015 + 0016, schema offering)
   BEGIN
-    DELETE FROM mapping.offering_routing_rule;
+    DELETE FROM offering.routing_rule;
     RAISE EXCEPTION 'FAIL: application role deleted an offering routing rule';
   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G16) offering routing rules cannot be deleted by the app role'; END;
   BEGIN
-    DELETE FROM mapping.offering_platform_guard;
-    RAISE EXCEPTION 'FAIL: application role rewrote the offering platform guard';
-  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G17) the platform guard is the contract''s, not the app role''s'; END;
-  -- the v5.2 reference tables (0019)
+    INSERT INTO offering.offering (offering_id, offering_name, short_code, offering_level, source) VALUES ('OFF-X', 'x', 'X', 'OFFERING', 'grant-check');
+    RAISE EXCEPTION 'FAIL: application role invented an offering';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G17) the offerings and their capabilities are the contract''s, not the app role''s'; END;
   BEGIN
-    DELETE FROM mapping.offering_service_rule;
+    DELETE FROM offering.service_rule;
     RAISE EXCEPTION 'FAIL: application role deleted an offering service rule';
   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G21) offering service rules cannot be deleted by the app role'; END;
   BEGIN
-    DELETE FROM mapping.offering_platform_stack;
+    DELETE FROM offering.offering_platform_stack;
     RAISE EXCEPTION 'FAIL: application role rewrote the offering platform stack';
   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G22) the platform stack is the contract''s, not the app role''s'; END;
   BEGIN
-    DELETE FROM mapping.gsim_platform_alias;
+    DELETE FROM offering.platform_alias;
     RAISE EXCEPTION 'FAIL: application role deleted a platform alias';
   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G23) a registered platform alias cannot be deleted by the app role'; END;
   BEGIN
-    DELETE FROM mapping.offering_link_reference_change;
+    DELETE FROM offering.reference_change;
     RAISE EXCEPTION 'FAIL: application role unwrote a reference-change ledger row';
   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G24) the reference-change ledger cannot be unwritten by the app role'; END;
+  BEGIN
+    DELETE FROM offering.scope_item_link_history;
+    RAISE EXCEPTION 'FAIL: application role unwrote the link history';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G26) removed links stay in history for the app role'; END;
 END $$;
 
 -- positive probes: the write paths the application depends on (rolled back)
@@ -79,16 +83,18 @@ INSERT INTO estimate.estimate (estimate_name, owner_user_id)
 VALUES ('grant-check (rolled back)', 'grant-check');
 UPDATE mapping.platform_l3_link SET rationale = rationale;
 UPDATE gsim.scope_item SET updated_at = updated_at WHERE si_id = 'SI-DC-037';
--- the v5.2 write paths the review screens depend on (0019): retire a service
--- rule, register a platform alias, decide a reference change
-UPDATE mapping.offering_service_rule SET priority = priority;
-INSERT INTO mapping.gsim_platform_alias (gsim_platform, platform_id, registered_by, source_version)
+-- the offering layer's write paths the review screens depend on (0016): retire a
+-- service rule, register a platform alias, decide a reference change, approve a
+-- decision (its primary link follows by trigger)
+UPDATE offering.service_rule SET priority = priority;
+INSERT INTO offering.platform_alias (gsim_platform, platform_id, registered_by, source_version)
 SELECT p.platform_name, g.platform_id, 'grant-check', 'grant-check (rolled back)'
-  FROM gsim.platform p CROSS JOIN offref.gtm_platform g
- WHERE NOT EXISTS (SELECT 1 FROM mapping.gsim_platform_alias a WHERE a.gsim_platform = p.platform_name)
+  FROM gsim.platform p CROSS JOIN offering.platform_registry g
+ WHERE NOT EXISTS (SELECT 1 FROM offering.platform_alias a WHERE a.gsim_platform = p.platform_name)
  LIMIT 1;
-UPDATE mapping.offering_link_reference_change SET note = note;
-SELECT 'PASS(G25) app role write paths for the v5.2 reference work (service rule update, alias insert, ledger update)' AS probe;
+UPDATE offering.reference_change SET note = note;
+UPDATE offering.scope_item_mapping SET mapping_status = mapping_status WHERE si_id = 'SI-DC-027';
+SELECT 'PASS(G25) app role write paths for the offering layer work (service rule update, alias insert, ledger update, decision update)' AS probe;
 INSERT INTO govern.scope_item_deletion
   (si_id, platform_name, group_name, template_name, description, role_name,
    level_1_hours, level_2_hours, level_3_hours, lifecycle_status, removed_linkage, reason, deleted_by)

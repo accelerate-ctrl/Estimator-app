@@ -1,0 +1,9 @@
+service_type,definition
+DISCOVERY_DESIGN,"Discovery, requirements, solution design, roadmaps, blueprints, strategy and use-case ideation sessions"
+TRAINING,"Training needs analysis, training material development and training delivery"
+TESTING,"Integration, unit, performance and user acceptance testing"
+DEPLOYMENT,"Deployment, activation and release of built components"
+MIGRATION,"Data, content or platform migration assessment and execution"
+CHANGE_MANAGEMENT,"Readiness, stakeholder, communication, adoption and hypercare work"
+ADVISORY,"Consulting, guidance, coordination, readiness and licence checks with no configuration"
+HANDOFF,"Runbooks, operational documentation and managed hand-off"
