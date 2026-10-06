@@ -55,12 +55,13 @@ def approved(conn):
     conn.execute("UPDATE mapping.group_l4_link SET mapping_status='APPROVED', reviewed_by='test', reviewed_at=now()")
     conn.execute("UPDATE mapping.scope_item_classification SET mapping_status='APPROVED'")
     # item narrowing rows stay PROPOSED on purpose: items inherit their full Group set
-    # The direct offering decisions (migration 0016) arrive PROPOSED like the
-    # bridges, and the owner approves them on Offering Mapping Review; this is
-    # that approval, simulated inside the rollback. The secondary links go with
-    # their items, exactly as the review endpoint approves them.
-    conn.execute("UPDATE mapping.scope_item_offering_link SET mapping_status='APPROVED', reviewed_by='test', reviewed_at=now()")
-    conn.execute("UPDATE mapping.scope_item_offering_link_secondary SET mapping_status='APPROVED', reviewed_by='test', reviewed_at=now()")
+    # The offering decisions (schema offering, 0015 + 0016) arrive PROPOSED like
+    # the bridges, and the owner approves them on Offering Mapping Review; this
+    # is that approval, simulated inside the rollback. The primary link follows
+    # the decision by trigger; the other links go with their items, exactly as
+    # the review endpoint approves them.
+    conn.execute("UPDATE offering.scope_item_mapping SET mapping_status='APPROVED', reviewed_by='test', reviewed_at=now()")
+    conn.execute("UPDATE offering.scope_item_link SET mapping_status='APPROVED', reviewed_by='test', reviewed_at=now() WHERE NOT is_primary")
 
 
 @pytest.fixture

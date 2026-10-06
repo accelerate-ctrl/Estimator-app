@@ -487,7 +487,7 @@ def publish_candidate(candidate_id: UUID, db=Depends(get_db), user: User = Depen
     # a PROPOSED suggestion that reaches no rail. Never a silent write: the
     # outcome is audited and returned, and the Candidates screen prints it.
     link = autolink.apply(db, row["si_id"], user.user_id)
-    record_audit(db, user.user_id, "AUTOLINK_SCOPE_ITEM", "mapping.scope_item_offering_link", row["si_id"],
+    record_audit(db, user.user_id, "AUTOLINK_SCOPE_ITEM", "offering.scope_item_mapping", row["si_id"],
                  {"candidate": str(candidate_id), **{k: (str(v) if v is not None else None) for k, v in link.items() if k != "si_id"}})
     return {"candidate_id": candidate_id, "si_id": row["si_id"], "status": "PUBLISHED", **outcome, "offering_link": link}
 

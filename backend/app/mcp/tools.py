@@ -197,14 +197,22 @@ CATALOGUE: tuple[Tool, ...] = (
          "each is approved to deliver.",
          "GET", "/api/offerings"),
     Tool("offering_capabilities",
-         "The capabilities (L2 capabilities, or Data Products for Data Modernization) one offering delivers, "
-         "with how many Scope Items build each.",
+         "The GTM capabilities one offering delivers, with how many Scope Items build each. Data Modernization "
+         "has ONE capability; its data products are a separate field — see list_data_product_offerings.",
          "GET", "/api/offerings/{offering_id}/capabilities", {"offering_id": _STR}, ("offering_id",)),
+    Tool("list_data_product_offerings",
+         "The data-product offerings housed under one offering: Data Modernization (OFF-DMOD) has twenty-one "
+         "(OFF-DMOD-D01 … D21), every other offering none. Each with how many Scope Items build it and whether "
+         "it is estimable yet. Offering, data-product offering and capability are three separate fields; never "
+         "match them by name (Campaign Performance Analytics is both a PCE capability and a DMOD data product).",
+         "GET", "/api/offerings/{offering_id}/data-products", {"offering_id": _STR}, ("offering_id",)),
     Tool("scope_items_for_offering",
          "Every Scope Item approved as BUILDING a capability of one Productised Offering — its primary, or one "
          "it also delivers (membership is every DELIVERS link, never the primary alone). With "
          "include_enabling=true the items whose set-up work ENABLES the offering are listed separately.",
-         "GET", "/api/offerings/{offering_id}/scope-items", {"offering_id": _STR, "include_enabling": {"type": "boolean", "default": False}},
+         "GET", "/api/offerings/{offering_id}/scope-items",
+         {"offering_id": _STR, "include_enabling": {"type": "boolean", "default": False},
+          "data_product": {"type": "string", "description": "Narrow Data Modernization to one data-product offering, e.g. OFF-DMOD-D08."}},
          ("offering_id",)),
     Tool("offering_membership",
          "One Scope Item's membership: the offerings it builds a capability of (primary first), the offerings "
@@ -366,6 +374,15 @@ CATALOGUE: tuple[Tool, ...] = (
          "A person does NOT stand behind an automatic offering decision: it goes back to PROPOSED, off every "
          "rail, with the person's note on the row. Needs the Administrator role.",
          "POST", "/api/offering-review/items/{si_id}/revert", {"si_id": _SI, "note": _STR}, ("si_id", "note"), writes=True, destructive=True),
+    Tool("offering_trace",
+         "One Scope Item's traceability: Scope Item -> productised offering (-> data-product offering for Data "
+         "Modernization) + capability -> capability-catalogue offering, one row per link with its review state. "
+         "Needs the Administrator role.",
+         "GET", "/api/offering-review/items/{si_id}/trace", {"si_id": _SI}, ("si_id",)),
+    Tool("delivery_service_disagreement",
+         "Where the offering layer's own delivery-service list and the capability side's SERVICE_ACTIVITY "
+         "classification differ (read only; neither is written from the other). Needs the Administrator role.",
+         "GET", "/api/offering-review/disagreement"),
     Tool("list_offering_rulings",
          "The business rulings the v5.2 reference mapping left open — R1-INTEGRATION, R2-EXPERIENCE-CLOUD, "
          "R3-GTM-SOLD-SERVICE, R4-GTM-OVERLAP-PRIMARY — each with its question as the workbook words it, the "

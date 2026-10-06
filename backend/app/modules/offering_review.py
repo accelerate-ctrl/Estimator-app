@@ -1,22 +1,28 @@
-"""Productised Offering Mapping Review — the direct link (PLAN.md §31.2.5, §31.2.8).
+"""Productised Offering Mapping Review — the decision row (PLAN.md §31.2.5, §31.2.8, §33.4).
 
-One decision per Scope Item lives in mapping.scope_item_offering_link. This
-module is how a person reviews it:
+One decision per Scope Item lives in offering.scope_item_mapping; the database
+keeps its PRIMARY link row in offering.scope_item_link in step (0016). This
+module is how a person reviews the decision:
 
   GET  /offering-review/items                 the worklist, paged and filtered
-  GET  /offering-review/items/{si_id}         one item: decision, secondary links,
+  GET  /offering-review/items/{si_id}         one item: decision, its other links,
                                               what the rule says, the catalogue's evidence
-  POST /offering-review/items/{si_id}/decision  APPROVE or REJECT the row (and its secondary rows)
+  GET  /offering-review/items/{si_id}/trace   the traceability rows (0015 v_scope_item_offering_trace)
+  POST /offering-review/items/{si_id}/decision  APPROVE or REJECT the row (and its other links)
   POST /offering-review/items/{si_id}/confirm   a person stands behind an auto-linked row
   PUT  /offering-review/items/{si_id}         replace the decision with the SME's, with a reason
   POST /offering-review/bulk-approve          approve every PROPOSED row of a confidence band
   POST /offering-review/relink                re-run the linker on unconfirmed automatic rows
-  GET  /offering-review/offerings             the eight offerings and their capabilities (picker)
+  GET  /offering-review/offerings             the eight offerings, their capabilities and data products (picker)
   GET  /offering-review/rules                 the routing rules, as data
+  GET  /offering-review/route                 what the rules say for a Platform / Group / Template
 
-The database trigger (migration 0016) refuses an offering the item's Platform
-does not allow and an offering that disagrees with the routing rule without a
-stated override reason; errors.py surfaces both in the rule's own words.
+Three fields, apart: the offering, the data-product offering (Data
+Modernization only) and the capability. The database refuses an offering the
+item's Platform does not allow, an offering outside its stack, and an
+offering that disagrees with the routing rule without a stated override
+reason; errors.py surfaces each in the rule's own words. After every write the
+two relationship views are checked (INTEGRITY_VIOLATION rolls the write back).
 Every decision is audited under the person's address.
 """
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -26,7 +32,7 @@ from pydantic import BaseModel, Field
 from ..db import current_release_id, get_db
 from ..events import record_audit
 from ..identity import GOVERNED, User, require_roles
-from ..offering_link import autolink, labels
+from ..offering_link import autolink, integrity, labels
 from .scope_items import _like_escape
 
 router = APIRouter(tags=["offering-review"])
@@ -34,17 +40,36 @@ router = APIRouter(tags=["offering-review"])
 REVIEWERS = GOVERNED   # the admin layer is the Administrator's (identity.GOVERNED)
 DECIDABLE = ("PROPOSED", "IN_REVIEW")
 STATES = ("PROPOSED", "APPROVED", "REJECTED", "UNCONFIRMED", "CAPABILITY_TO_CONFIRM", "PENDING_RULING")
+DMOD = "OFF-DMOD"
+DMOD_CAPABILITY = "OFF-DMOD.C01"
+ENTITY = "offering.scope_item_mapping"
 
 DECISION_COLUMNS = """
   d.si_id, d.platform_name, d.group_name, d.template_name,
-  d.link_status, d.gtm_offering_id, d.offering_name, d.capability_id, d.capability_name, d.capability_type,
+  d.link_status, d.offering_id, d.offering_id AS gtm_offering_id, d.offering_name,
+  d.data_product_offering_id, d.data_product_offering_name, d.data_product_category,
+  d.capability_id, d.capability_name,
   d.gap_cluster_id, d.gap_candidate_offering, d.confidence, d.method, d.rule_id, d.override_reason,
   d.mapping_version, d.rationale, d.capability_confirmed, d.mapping_status, d.origin,
   d.proposed_by, d.proposed_at, d.reviewed_by, d.reviewed_at, d.auto_unconfirmed,
   d.enables_offering_ids, d.also_delivers, d.delivers_offering_ids, d.routed_offering_id, d.routed_rule_id,
   d.gap_cluster_active, d.service_type, d.service_type_definition, d.decision_status, d.ruling_id, d.sme_check,
-  d.detected_service_type, d.detected_service_rule_id
+  d.detected_service_type, d.detected_service_rule_id, d.catalogue_offering_id
 """
+LINK_COLUMNS = """
+  l.link_id, l.link_id AS secondary_id, l.si_id, l.offering_id, l.offering_id AS gtm_offering_id, o.offering_name,
+  l.sub_offering_id, l.sub_offering_id AS data_product_offering_id, so.offering_name AS data_product_offering_name,
+  l.capability_id, c.capability_name, l.link_type, l.is_primary, l.confidence, l.mapping_status, l.origin,
+  l.proposed_by, l.proposed_at, l.reviewed_by, l.reviewed_at, l.rationale, l.mapping_version
+"""
+LINK_FROM = """
+  FROM offering.scope_item_link l
+  JOIN offering.offering o ON o.offering_id = l.offering_id
+  LEFT JOIN offering.offering so ON so.offering_id = l.sub_offering_id
+  LEFT JOIN offering.offering_capability c ON c.capability_id = l.capability_id
+"""
+AUDIT_FIELDS = ("link_status", "status", "offering_id", "sub_offering_id", "capability_id", "gap_cluster_id", "service_type",
+                "confidence", "method", "rule_id", "origin", "mapping_status", "reviewed_by")
 
 
 class Decision(BaseModel):
@@ -54,14 +79,19 @@ class Decision(BaseModel):
 
 class SmeDecision(BaseModel):
     """The reviewer's own decision, replacing whatever stood. A productised row
-    names an offering and a capability; a gap row names an active cluster; a
-    delivery service names its service type; an enabling row names none. The reason is required; the override reason only when
-    the offering disagrees with the routing rule (the trigger says when)."""
+    names an offering and a capability — for Data Modernization the data-product
+    offering, whose capability is the one Data Modernization capability; a gap
+    row names an active cluster; a delivery service names its service type; an
+    enabling row names the offerings its set-up work enables. The reason is
+    required; the override reason only when the offering disagrees with the
+    routing rule (the trigger says when)."""
     link_status: str = Field(pattern="^(PRODUCTISED|ENABLING|GAP|DELIVERY_SERVICE)$")
     gtm_offering_id: str | None = None
+    data_product_offering_id: str | None = None
     capability_id: str | None = None
     gap_cluster_id: str | None = None
     service_type: str | None = None
+    enables_offering_ids: list[str] | None = None
     confidence: str = Field("H", pattern="^(H|M|L)$")
     reason: str = Field(min_length=1)
     override_reason: str | None = None
@@ -81,19 +111,30 @@ def _with_label(row: dict) -> dict:
     return {**row, "label": labels.decision_label(row)}
 
 
+def _audit_detail(row: dict | None) -> dict:
+    return {k: (str(v) if v is not None else None) for k, v in (row or {}).items() if k in AUDIT_FIELDS}
+
+
+def _other_links(db, si_id: str) -> list[dict]:
+    return db.execute(
+        f"SELECT {LINK_COLUMNS} {LINK_FROM} WHERE l.si_id = %s AND NOT l.is_primary ORDER BY l.link_type, l.offering_id, l.sub_offering_id, l.capability_id",  # noqa: S608
+        (si_id,)).fetchall()
+
+
 # ---------------- the worklist ----------------
 
 @router.get("/offering-review/items")
 def list_decisions(state: str | None = None, link_status: str | None = None, confidence: str | None = None,
-                   platform: str | None = None, offering: str | None = None, origin: str | None = None,
+                   platform: str | None = None, offering: str | None = None, data_product: str | None = None, origin: str | None = None,
                    q: str | None = None, si_id: str | None = None,
                    limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
                    db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
     """Every published item's decision, paged server-side (PLAN.md §19.3):
     `total` for the filters, `counts` by state for the tabs. `state` is one of
     PROPOSED, APPROVED, REJECTED, UNCONFIRMED (approved by the linker, not yet
-    by a person), CAPABILITY_TO_CONFIRM (offering approved, capability waits),
-    PENDING_RULING (the reference left it to a business ruling, R1–R4)."""
+    by a person), CAPABILITY_TO_CONFIRM (offering approved, capability — or
+    data product — waits), PENDING_RULING (the reference left it to a business
+    ruling, R1–R4). `data_product` narrows Data Modernization to one data product."""
     if state is not None and state not in STATES:
         raise HTTPException(status_code=422, detail={"code": "UNKNOWN_STATE", "rule": f"state is one of {', '.join(STATES)}."})
     like = f"%{_like_escape((q or '').strip().lower())}%" if (q or "").strip() else None
@@ -102,10 +143,12 @@ def list_decisions(state: str | None = None, link_status: str | None = None, con
           AND (%(ls)s::text IS NULL OR d.link_status = %(ls)s)
           AND (%(conf)s::text IS NULL OR d.confidence = %(conf)s)
           AND (%(platform)s::text IS NULL OR d.platform_name = %(platform)s)
-          AND (%(offering)s::text IS NULL OR d.gtm_offering_id = %(offering)s)
+          AND (%(offering)s::text IS NULL OR d.offering_id = %(offering)s)
+          AND (%(dp)s::text IS NULL OR d.data_product_offering_id = %(dp)s)
           AND (%(origin)s::text IS NULL OR d.origin = %(origin)s)
           AND (%(like)s::text IS NULL OR lower(d.template_name) LIKE %(like)s OR lower(d.si_id) LIKE %(like)s
-               OR lower(coalesce(d.offering_name, '')) LIKE %(like)s OR lower(coalesce(d.capability_name, '')) LIKE %(like)s)
+               OR lower(coalesce(d.offering_name, '')) LIKE %(like)s OR lower(coalesce(d.capability_name, '')) LIKE %(like)s
+               OR lower(coalesce(d.data_product_offering_name, '')) LIKE %(like)s)
           AND (%(state)s::text IS NULL
                OR (%(state)s = 'PROPOSED' AND d.mapping_status IN ('PROPOSED','IN_REVIEW'))
                OR (%(state)s = 'APPROVED' AND d.mapping_status = 'APPROVED')
@@ -114,11 +157,11 @@ def list_decisions(state: str | None = None, link_status: str | None = None, con
                OR (%(state)s = 'CAPABILITY_TO_CONFIRM' AND d.mapping_status = 'APPROVED' AND NOT d.capability_confirmed)
                OR (%(state)s = 'PENDING_RULING' AND d.decision_status = 'PENDING_RULING'))
     """
-    params = {"si": si_id, "ls": link_status, "conf": confidence, "platform": platform, "offering": offering,
+    params = {"si": si_id, "ls": link_status, "conf": confidence, "platform": platform, "offering": offering, "dp": data_product,
               "origin": origin, "like": like, "state": state, "limit": limit, "offset": offset}
-    total = db.execute(f"SELECT count(*) AS n FROM mapping.v_scope_item_offering_decision d {where}", params).fetchone()["n"]  # noqa: S608
+    total = db.execute(f"SELECT count(*) AS n FROM offering.v_scope_item_offering_decision d {where}", params).fetchone()["n"]  # noqa: S608
     rows = db.execute(
-        f"SELECT {DECISION_COLUMNS} FROM mapping.v_scope_item_offering_decision d {where} ORDER BY d.si_id LIMIT %(limit)s OFFSET %(offset)s",  # noqa: S608
+        f"SELECT {DECISION_COLUMNS} FROM offering.v_scope_item_offering_decision d {where} ORDER BY d.si_id LIMIT %(limit)s OFFSET %(offset)s",  # noqa: S608
         params).fetchall()
     counts = db.execute(
         """
@@ -130,10 +173,11 @@ def list_decisions(state: str | None = None, link_status: str | None = None, con
                count(*) FILTER (WHERE link_status IS NULL) AS undecided,
                count(*) FILTER (WHERE decision_status = 'PENDING_RULING') AS pending_ruling,
                count(*) FILTER (WHERE link_status = 'DELIVERY_SERVICE') AS delivery_service,
+               count(*) FILTER (WHERE offering_id = 'OFF-DMOD') AS data_modernization,
                count(*) FILTER (WHERE mapping_status IN ('PROPOSED','IN_REVIEW') AND confidence = 'H') AS proposed_h,
                count(*) FILTER (WHERE mapping_status IN ('PROPOSED','IN_REVIEW') AND confidence = 'M') AS proposed_m,
                count(*) FILTER (WHERE mapping_status IN ('PROPOSED','IN_REVIEW') AND confidence = 'L') AS proposed_l
-          FROM mapping.v_scope_item_offering_decision
+          FROM offering.v_scope_item_offering_decision
         """
     ).fetchone()
     return {"total": total, "limit": limit, "offset": offset, "items": [_with_label(r) for r in rows], "counts": counts}
@@ -141,48 +185,67 @@ def list_decisions(state: str | None = None, link_status: str | None = None, con
 
 @router.get("/offering-review/items/{si_id}")
 def one_decision(si_id: str, db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
-    d = db.execute(f"SELECT {DECISION_COLUMNS} FROM mapping.v_scope_item_offering_decision d WHERE d.si_id = %s", (si_id,)).fetchone()
+    d = db.execute(f"SELECT {DECISION_COLUMNS} FROM offering.v_scope_item_offering_decision d WHERE d.si_id = %s", (si_id,)).fetchone()  # noqa: S608
     if d is None:
         raise HTTPException(status_code=404, detail={"code": "SCOPE_ITEM_NOT_FOUND", "rule": f"No published Scope Item {si_id}."})
-    secondary = db.execute(
-        """
-        SELECT x.secondary_id, x.gtm_offering_id, o.offering_name, x.capability_id, c.capability_name, x.link_type,
-               x.confidence, x.mapping_status::text AS mapping_status, x.origin::text AS origin, x.reviewed_by, x.rationale
-          FROM mapping.scope_item_offering_link_secondary x
-          JOIN offref.gtm_offering o ON o.gtm_offering_id = x.gtm_offering_id
-          LEFT JOIN offref.gtm_offering_capability c ON c.capability_id = x.capability_id
-         WHERE x.si_id = %s ORDER BY x.link_type, x.gtm_offering_id, x.capability_id
-        """,
-        (si_id,),
-    ).fetchall()
+    secondary = _other_links(db, si_id)
     rel = current_release_id(db)
     # the catalogue's own derivation, as evidence: what the sub-capability
-    # matrix reaches for this item, by its Tab 10 codes
+    # matrix reaches for this item, by its Tab 10 codes (read, never written)
     evidence = db.execute(
         """
         SELECT v.offering_id AS catalogue_offering_id, po.offering_name, v.mapping_basis::text AS basis,
                v.overlap_count, v.item_l2_count, v.alignment_status::text AS alignment_status,
-               g.gtm_offering_id
+               x.offering_id AS gtm_offering_id
           FROM mapping.v_scope_item_offering v
           JOIN offref.productised_offering po ON po.release_id = v.release_id AND po.offering_id = v.offering_id
-          LEFT JOIN offref.gtm_offering g ON g.catalogue_offering_id = v.offering_id
+          LEFT JOIN offering.offering_catalogue_crosswalk x ON x.catalogue_offering_id = v.offering_id
          WHERE v.si_id = %s AND v.release_id = %s
          ORDER BY v.overlap_count DESC, v.offering_id
         """,
         (si_id, rel),
     ).fetchall()
-    return {**_with_label(d), "secondary": secondary, "catalogue_evidence": evidence}
+    return {**_with_label(d), "secondary": secondary, "links": secondary, "catalogue_evidence": evidence,
+            "integrity": integrity.violations(db, si_id)}
+
+
+@router.get("/offering-review/items/{si_id}/trace")
+def trace(si_id: str, db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    """Scope Item -> productised offering (-> data-product offering for Data
+    Modernization) + capability -> capability-catalogue offering, one row per
+    link, whatever its review state (0015 v_scope_item_offering_trace), with
+    the state beside it. Offering and capability are separate columns and
+    never stand in for each other."""
+    rows = db.execute(
+        """
+        SELECT t.si_id, t.template_name, t.is_primary, t.link_type, t.offering_id, t.offering_id AS gtm_offering_id, t.offering_name,
+               t.data_product_offering_id, t.data_product_offering_name, t.capability_id, t.capability_name, t.catalogue_offering_id,
+               l.mapping_status, l.origin, l.confidence, l.link_id,
+               (a.si_id IS NOT NULL) AS reaches_rail
+          FROM offering.v_scope_item_offering_trace t
+          JOIN offering.scope_item_link l ON l.si_id = t.si_id AND l.offering_id = t.offering_id AND l.link_type = t.link_type
+           AND l.sub_offering_id IS NOT DISTINCT FROM t.data_product_offering_id AND l.capability_id IS NOT DISTINCT FROM t.capability_id
+          LEFT JOIN offering.v_scope_item_offering_trace_approved a ON a.si_id = t.si_id AND a.offering_id = t.offering_id AND a.link_type = t.link_type
+           AND a.data_product_offering_id IS NOT DISTINCT FROM t.data_product_offering_id AND a.capability_id IS NOT DISTINCT FROM t.capability_id
+         WHERE t.si_id = %s
+         ORDER BY t.is_primary DESC, t.link_type, t.offering_id, t.data_product_offering_id, t.capability_id
+        """,
+        (si_id,),
+    ).fetchall()
+    if not rows and db.execute("SELECT 1 FROM gsim.scope_item WHERE si_id = %s", (si_id,)).fetchone() is None:
+        raise HTTPException(status_code=404, detail={"code": "SCOPE_ITEM_NOT_FOUND", "rule": f"No Scope Item {si_id}."})
+    return {"si_id": si_id, "trace": rows, "links": len(rows)}
 
 
 # ---------------- decisions ----------------
 
-def _approve_item(db, si_id: str, actor: str, comment: str | None = None) -> dict:
+def _approve_item(db, si_id: str, actor: str, comment: str | None = None) -> dict | None:
     row = db.execute(
         """
-        UPDATE mapping.scope_item_offering_link
+        UPDATE offering.scope_item_mapping
            SET mapping_status = 'APPROVED', reviewed_by = %(actor)s, reviewed_at = now(), capability_confirmed = true
-         WHERE si_id = %(si)s AND mapping_status::text = ANY(%(decidable)s)
-        RETURNING si_id, link_status, gtm_offering_id, capability_id, gap_cluster_id, confidence, method
+         WHERE si_id = %(si)s AND mapping_status = ANY(%(decidable)s)
+        RETURNING si_id, status AS link_status, offering_id, sub_offering_id, capability_id, gap_cluster_id, service_type, confidence, method
         """,
         {"actor": actor, "si": si_id, "decidable": list(DECIDABLE)},
     ).fetchone()
@@ -190,14 +253,15 @@ def _approve_item(db, si_id: str, actor: str, comment: str | None = None) -> dic
         return None
     db.execute(
         """
-        UPDATE mapping.scope_item_offering_link_secondary
+        UPDATE offering.scope_item_link
            SET mapping_status = 'APPROVED', reviewed_by = %s, reviewed_at = now()
-         WHERE si_id = %s AND mapping_status::text = ANY(%s)
+         WHERE si_id = %s AND NOT is_primary AND mapping_status = ANY(%s)
         """,
         (actor, si_id, list(DECIDABLE)),
     )
-    record_audit(db, actor, "OFFERING_LINK_APPROVE", "mapping.scope_item_offering_link", si_id,
-                 {k: v for k, v in row.items() if k != "si_id"} | ({"comment": comment} if comment else {}))
+    record_audit(db, actor, "OFFERING_LINK_APPROVE", ENTITY, si_id,
+                 _audit_detail(row) | ({"comment": comment} if comment else {}))
+    integrity.assert_clean(db, si_id, "approving this decision")
     return row
 
 
@@ -208,21 +272,22 @@ def decide(si_id: str, body: Decision, db=Depends(get_db), user: User = Depends(
     else:
         row = db.execute(
             """
-            UPDATE mapping.scope_item_offering_link
+            UPDATE offering.scope_item_mapping
                SET mapping_status = 'REJECTED', reviewed_by = %(actor)s, reviewed_at = now()
-             WHERE si_id = %(si)s AND mapping_status::text = ANY(%(decidable)s)
-            RETURNING si_id, link_status, gtm_offering_id, capability_id, gap_cluster_id
+             WHERE si_id = %(si)s AND mapping_status = ANY(%(decidable)s)
+            RETURNING si_id, status AS link_status, offering_id, sub_offering_id, capability_id, gap_cluster_id, service_type
             """,
             {"actor": user.user_id, "si": si_id, "decidable": list(DECIDABLE)},
         ).fetchone()
         if row is not None:
             db.execute(
-                "UPDATE mapping.scope_item_offering_link_secondary SET mapping_status = 'REJECTED', reviewed_by = %s, reviewed_at = now() WHERE si_id = %s AND mapping_status::text = ANY(%s)",
+                "UPDATE offering.scope_item_link SET mapping_status = 'REJECTED', reviewed_by = %s, reviewed_at = now() WHERE si_id = %s AND NOT is_primary AND mapping_status = ANY(%s)",
                 (user.user_id, si_id, list(DECIDABLE)))
-            record_audit(db, user.user_id, "OFFERING_LINK_REJECT", "mapping.scope_item_offering_link", si_id,
-                         {k: v for k, v in row.items() if k != "si_id"} | ({"comment": body.comment} if body.comment else {}))
+            record_audit(db, user.user_id, "OFFERING_LINK_REJECT", ENTITY, si_id,
+                         _audit_detail(row) | ({"comment": body.comment} if body.comment else {}))
+            integrity.assert_clean(db, si_id, "rejecting this decision")
     if row is None:
-        current = db.execute("SELECT mapping_status::text AS s FROM mapping.scope_item_offering_link WHERE si_id = %s", (si_id,)).fetchone()
+        current = db.execute("SELECT mapping_status AS s FROM offering.scope_item_mapping WHERE si_id = %s", (si_id,)).fetchone()
         if current is None:
             raise HTTPException(status_code=404, detail={"code": "NO_OFFERING_DECISION", "rule": f"{si_id} has no offering decision to decide on."})
         raise HTTPException(status_code=409, detail={
@@ -233,14 +298,14 @@ def decide(si_id: str, body: Decision, db=Depends(get_db), user: User = Depends(
 @router.post("/offering-review/items/{si_id}/confirm")
 def confirm(si_id: str, db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
     """A person stands behind an automatic row: reviewed_by becomes the
-    person, the capability counts as confirmed. The method stays as written,
-    so the history says it was automatic."""
+    person, the capability (or the data product) counts as confirmed. The
+    method stays as written, so the history says it was automatic."""
     row = db.execute(
         """
-        UPDATE mapping.scope_item_offering_link
+        UPDATE offering.scope_item_mapping
            SET reviewed_by = %s, reviewed_at = now(), capability_confirmed = true
          WHERE si_id = %s AND mapping_status = 'APPROVED' AND (reviewed_by = 'autolink' OR NOT capability_confirmed)
-        RETURNING si_id, link_status, gtm_offering_id, capability_id, method
+        RETURNING si_id, status AS link_status, offering_id, sub_offering_id, capability_id, method
         """,
         (user.user_id, si_id),
     ).fetchone()
@@ -248,11 +313,44 @@ def confirm(si_id: str, db=Depends(get_db), user: User = Depends(require_roles(*
         raise HTTPException(status_code=409, detail={
             "code": "NOTHING_TO_CONFIRM", "rule": f"{si_id} has no automatic or unconfirmed decision to confirm."})
     db.execute(
-        "UPDATE mapping.scope_item_offering_link_secondary SET reviewed_by = %s, reviewed_at = now() WHERE si_id = %s AND reviewed_by = 'autolink'",
+        "UPDATE offering.scope_item_link SET reviewed_by = %s, reviewed_at = now() WHERE si_id = %s AND NOT is_primary AND reviewed_by = 'autolink'",
         (user.user_id, si_id))
-    record_audit(db, user.user_id, "OFFERING_LINK_CONFIRM", "mapping.scope_item_offering_link", si_id,
-                 {k: v for k, v in row.items() if k != "si_id"})
+    record_audit(db, user.user_id, "OFFERING_LINK_CONFIRM", ENTITY, si_id, _audit_detail(row))
     return one_decision(si_id, db, user)
+
+
+def _shape(body: SmeDecision) -> dict:
+    """The three fields as the database expects them: Data Modernization names
+    a data product and its one capability; every other offering a capability."""
+    off, dp, cap = body.gtm_offering_id, body.data_product_offering_id, body.capability_id
+    if body.link_status != "PRODUCTISED":
+        return {"off": None, "dp": None, "cap": None}
+    if off == DMOD:
+        if not dp:
+            raise HTTPException(status_code=422, detail={
+                "code": "DATA_PRODUCT_REQUIRED",
+                "rule": "A Data Modernization decision names the data-product offering the item builds (OFF-DMOD-D01 … D21); its capability is Data Modernization."})
+        cap = cap or DMOD_CAPABILITY
+    elif dp:
+        raise HTTPException(status_code=422, detail={
+            "code": "DATA_PRODUCT_NOT_OF_OFFERING",
+            "rule": f"Only Data Modernization has data-product offerings; {off or 'this offering'} is described by a capability."})
+    return {"off": off, "dp": dp, "cap": cap}
+
+
+def _write_enables(db, si_id: str, offering_ids: list[str], actor: str, version: str, rationale: str) -> int:
+    n = 0
+    for oid in dict.fromkeys(offering_ids):
+        n += db.execute(
+            """
+            INSERT INTO offering.scope_item_link
+              (si_id, offering_id, link_type, confidence, is_primary, mapping_version, mapping_status, origin, proposed_by, reviewed_by, reviewed_at, rationale)
+            VALUES (%s, %s, 'ENABLES', 'H', false, %s, 'APPROVED', 'USER', %s, %s, now(), %s)
+            ON CONFLICT (si_id, offering_id, COALESCE(sub_offering_id, ''), COALESCE(capability_id, ''), link_type) DO UPDATE
+               SET mapping_status = 'APPROVED', reviewed_by = EXCLUDED.reviewed_by, reviewed_at = now()
+            """,
+            (si_id, oid, version, actor, actor, rationale)).rowcount
+    return n
 
 
 @router.put("/offering-review/items/{si_id}")
@@ -260,50 +358,62 @@ def replace(si_id: str, body: SmeDecision, db=Depends(get_db), user: User = Depe
     """The reviewer's decision replaces what stood — reference, automatic or
     an earlier SME's — in place, APPROVED, method SME, with the reason. The
     previous row goes into the audit detail as `before`. The database refuses
-    a platform-forbidden offering, and a rule disagreement without
-    override_reason, in those words."""
-    before = db.execute("SELECT * FROM mapping.scope_item_offering_link WHERE si_id = %s", (si_id,)).fetchone()
+    a platform-forbidden offering, an offering outside the stack, and a rule
+    disagreement without override_reason, in those words; the primary link
+    follows the decision by trigger, and links that no longer fit go to the
+    link history."""
+    before = db.execute("SELECT * FROM offering.scope_item_mapping WHERE si_id = %s", (si_id,)).fetchone()
     if db.execute("SELECT 1 FROM gsim.scope_item WHERE si_id = %s", (si_id,)).fetchone() is None:
         raise HTTPException(status_code=404, detail={"code": "SCOPE_ITEM_NOT_FOUND", "rule": f"No Scope Item {si_id}."})
+    shape = _shape(body)
     version = f"SME@{autolink.reference_version(db)}"
-    params = {"si": si_id, "ls": body.link_status, "off": body.gtm_offering_id, "cap": body.capability_id,
+    db.execute("SELECT set_config('offering.actor', %s, true), set_config('offering.reason', %s, true)",
+               (user.user_id, f"replaced by the reviewer: {body.reason.strip()[:200]}"))
+    params = {"si": si_id, "ls": body.link_status, "off": shape["off"], "dp": shape["dp"], "cap": shape["cap"],
               "gap": body.gap_cluster_id, "svc": body.service_type, "conf": body.confidence, "reason": body.reason.strip(),
               "override": (body.override_reason or "").strip() or None, "actor": user.user_id, "ver": version}
     if before is None:
         row = db.execute(
             """
-            INSERT INTO mapping.scope_item_offering_link
-              (si_id, link_status, gtm_offering_id, capability_id, gap_cluster_id, service_type, confidence, method, override_reason,
-               mapping_version, rationale, capability_confirmed, mapping_status, origin, proposed_by, reviewed_by, reviewed_at)
-            VALUES (%(si)s, %(ls)s, %(off)s, %(cap)s, %(gap)s, %(svc)s, %(conf)s, 'SME', %(override)s, %(ver)s, %(reason)s, true,
+            INSERT INTO offering.scope_item_mapping
+              (si_id, status, offering_id, sub_offering_id, capability_id, gap_cluster_id, service_type, confidence, method, override_reason,
+               decision_status, mapping_version, rationale, capability_confirmed, mapping_status, origin, proposed_by, reviewed_by, reviewed_at)
+            VALUES (%(si)s, %(ls)s, %(off)s, %(dp)s, %(cap)s, %(gap)s, %(svc)s, %(conf)s, 'SME', %(override)s, 'FINAL', %(ver)s, %(reason)s, true,
                     'APPROVED', 'USER', %(actor)s, %(actor)s, now())
             RETURNING *
             """, params).fetchone()
     else:
         row = db.execute(
             """
-            UPDATE mapping.scope_item_offering_link
-               SET link_status = %(ls)s, gtm_offering_id = %(off)s, capability_id = %(cap)s, gap_cluster_id = %(gap)s,
+            UPDATE offering.scope_item_mapping
+               SET status = %(ls)s, offering_id = %(off)s, sub_offering_id = %(dp)s, capability_id = %(cap)s, gap_cluster_id = %(gap)s,
                    service_type = %(svc)s, confidence = %(conf)s, method = 'SME', rule_id = NULL, override_reason = %(override)s,
                    mapping_version = %(ver)s, rationale = %(reason)s, capability_confirmed = true,
-                   decision_status = 'FINAL',
+                   decision_status = 'FINAL', ruling_id = NULL,
                    mapping_status = 'APPROVED', origin = 'USER', reviewed_by = %(actor)s, reviewed_at = now()
              WHERE si_id = %(si)s
             RETURNING *
             """, params).fetchone()
-    # the secondary rows follow the decision: the kind that fits the new
-    # status is approved along with it (a reviewer asked for this item whole),
-    # the kind that no longer fits is rejected, never deleted
-    autolink.sync_secondary(db, si_id, body.link_status, user.user_id)
+    # the links of the kind that fits the new status are approved along with
+    # it (a reviewer asked for this item whole); the kind that no longer fits
+    # was removed to history by the database when the decision was written
     db.execute(
-        "UPDATE mapping.scope_item_offering_link_secondary SET mapping_status = 'APPROVED', reviewed_by = %s, reviewed_at = now() WHERE si_id = %s AND mapping_status::text = ANY(%s)",
+        "UPDATE offering.scope_item_link SET mapping_status = 'APPROVED', reviewed_by = %s, reviewed_at = now() WHERE si_id = %s AND NOT is_primary AND mapping_status = ANY(%s)",
         (user.user_id, si_id, list(DECIDABLE)))
-    detail = {"after": {k: str(v) for k, v in row.items() if k in ("link_status", "gtm_offering_id", "capability_id", "gap_cluster_id", "service_type", "confidence", "rule_id")},
-              "reason": body.reason.strip(), "override_reason": params["override"]}
+    enables_written = 0
+    if body.link_status == "ENABLING":
+        if body.enables_offering_ids:
+            enables_written = _write_enables(db, si_id, body.enables_offering_ids, user.user_id, version, f"reviewer: {body.reason.strip()[:200]}")
+        has = db.execute("SELECT 1 FROM offering.scope_item_link WHERE si_id = %s AND link_type = 'ENABLES' AND mapping_status = 'APPROVED'", (si_id,)).fetchone()
+        if has is None:
+            raise HTTPException(status_code=422, detail={
+                "code": "ENABLES_REQUIRED",
+                "rule": "An enabling decision names the offering(s) its set-up work enables (enables_offering_ids); the item's Platform must be in each one's tech stack."})
+    detail = {"after": _audit_detail(row), "reason": body.reason.strip(), "override_reason": params["override"], "enables_written": enables_written}
     if before is not None:
-        detail["before"] = {k: str(v) for k, v in before.items()
-                            if k in ("link_status", "gtm_offering_id", "capability_id", "gap_cluster_id", "service_type", "confidence", "method", "origin", "mapping_status", "reviewed_by")}
-    record_audit(db, user.user_id, "OFFERING_LINK_SME", "mapping.scope_item_offering_link", si_id, detail)
+        detail["before"] = _audit_detail(before)
+    record_audit(db, user.user_id, "OFFERING_LINK_SME", ENTITY, si_id, detail)
+    integrity.assert_clean(db, si_id, "this decision")
     return one_decision(si_id, db, user)
 
 
@@ -317,18 +427,19 @@ def bulk_approve(body: BulkApprove, db=Depends(get_db), user: User = Depends(req
         raise HTTPException(status_code=422, detail={"code": "BAD_CONFIDENCE", "rule": "confidence is H, M or L."})
     rows = db.execute(
         """
-        SELECT l.si_id FROM mapping.scope_item_offering_link l
-          JOIN gsim.scope_item s ON s.si_id = l.si_id
-         WHERE l.mapping_status::text = ANY(%(decidable)s) AND l.confidence = ANY(%(bands)s)
-           AND (%(ls)s::text IS NULL OR l.link_status = %(ls)s)
+        SELECT m.si_id FROM offering.scope_item_mapping m
+          JOIN gsim.scope_item s ON s.si_id = m.si_id
+         WHERE m.mapping_status = ANY(%(decidable)s) AND m.confidence = ANY(%(bands)s)
+           AND (%(ls)s::text IS NULL OR m.status = %(ls)s)
            AND (%(platform)s::text IS NULL OR s.platform_name = %(platform)s)
-         ORDER BY l.si_id
+         ORDER BY m.si_id
         """,
         {"decidable": list(DECIDABLE), "bands": bands, "ls": body.link_status, "platform": body.platform},
     ).fetchall()
     approved = [r["si_id"] for r in rows if _approve_item(db, r["si_id"], user.user_id, f"bulk approve {','.join(bands)}") is not None]
-    record_audit(db, user.user_id, "OFFERING_LINK_BULK_APPROVE", "mapping.scope_item_offering_link", ",".join(bands),
+    record_audit(db, user.user_id, "OFFERING_LINK_BULK_APPROVE", ENTITY, ",".join(bands),
                  {"confidence": bands, "link_status": body.link_status, "platform": body.platform, "approved": len(approved)})
+    integrity.assert_clean(db, None, "this bulk approval")
     return {"approved": len(approved), "si_ids": approved}
 
 
@@ -340,55 +451,61 @@ def relink(body: Relink, db=Depends(get_db), user: User = Depends(require_roles(
     is never rewritten. Each changed row says what it was."""
     targets = db.execute(
         """
-        SELECT l.si_id, l.link_status, l.gtm_offering_id, l.capability_id, l.gap_cluster_id, l.mapping_status::text AS mapping_status
-          FROM mapping.scope_item_offering_link l
-         WHERE l.origin = 'AUTOLINK' AND (l.reviewed_by = 'autolink' OR l.mapping_status IN ('PROPOSED','IN_REVIEW'))
-           AND (%(ids)s::text[] IS NULL OR l.si_id = ANY(%(ids)s))
-         ORDER BY l.si_id
+        SELECT m.si_id, m.status AS link_status, m.offering_id, m.sub_offering_id, m.capability_id, m.gap_cluster_id, m.mapping_status
+          FROM offering.scope_item_mapping m
+         WHERE m.origin = 'AUTOLINK' AND (m.reviewed_by = 'autolink' OR m.mapping_status IN ('PROPOSED','IN_REVIEW'))
+           AND (%(ids)s::text[] IS NULL OR m.si_id = ANY(%(ids)s))
+         ORDER BY m.si_id
         """,
         {"ids": body.si_ids},
     ).fetchall()
     linker = autolink.AutoLinker.from_db(db)
+    db.execute("SELECT set_config('offering.actor', %s, true), set_config('offering.reason', %s, true)",
+               (user.user_id, "re-linked after a rule or precedent change"))
     changed, unchanged = [], 0
     for t in targets:
         item = db.execute("SELECT platform_name, group_name, template_name, description FROM gsim.scope_item WHERE si_id = %s", (t["si_id"],)).fetchone()
         sg = linker.link(db, item["platform_name"], item["group_name"], item["template_name"], item["description"])
         if sg.status is None:
             continue
-        same = (sg.status, sg.offering_id, sg.capability_id, sg.gap_cluster_id) == (t["link_status"], t["gtm_offering_id"], t["capability_id"], t["gap_cluster_id"])
+        same = (sg.status, sg.offering_id, sg.sub_offering_id, sg.capability_id, sg.gap_cluster_id) == \
+               (t["link_status"], t["offering_id"], t["sub_offering_id"], t["capability_id"], t["gap_cluster_id"])
         if same:
             unchanged += 1
             continue
-        was = labels.decision_label({"link_status": t["link_status"], "gtm_offering_id": t["gtm_offering_id"], "capability_id": t["capability_id"],
-                                     "gap_cluster_id": t["gap_cluster_id"], "mapping_status": "APPROVED"})
+        was = labels.decision_label({"link_status": t["link_status"], "gtm_offering_id": t["offering_id"], "data_product_offering_id": t["sub_offering_id"],
+                                     "capability_id": t["capability_id"], "gap_cluster_id": t["gap_cluster_id"], "mapping_status": "APPROVED"})
         if sg.status == "PRODUCTISED" and not sg.offering_id:
             continue   # productised work no rule routes: the row stays as it is for a person
         # the same write policy as publication (D-B1): a suggestion stays
         # PROPOSED; anything at or above the offering threshold is approved
         # under 'autolink' for a person to confirm
         new_state = "PROPOSED" if sg.action == "REVIEW" else "APPROVED"
+        version = f"{autolink.LINKER_VERSION}@{autolink.reference_version(db)}"
         db.execute(
             """
-            UPDATE mapping.scope_item_offering_link
-               SET link_status = %(ls)s, gtm_offering_id = %(off)s, capability_id = %(cap)s, gap_cluster_id = %(gap)s,
-                   confidence = %(conf)s, method = %(method)s, rule_id = NULL,
+            UPDATE offering.scope_item_mapping
+               SET status = %(ls)s, offering_id = %(off)s, sub_offering_id = %(dp)s, capability_id = %(cap)s, gap_cluster_id = %(gap)s,
+                   service_type = %(svc)s, confidence = %(conf)s, method = %(method)s, rule_id = NULL,
                    rationale = %(reason)s, capability_confirmed = %(confirmed)s, mapping_status = %(state)s,
                    mapping_version = %(ver)s,
                    reviewed_by = CASE WHEN %(state)s = 'APPROVED' THEN 'autolink' ELSE NULL END,
                    reviewed_at = CASE WHEN %(state)s = 'APPROVED' THEN now() ELSE NULL END
              WHERE si_id = %(si)s
             """,
-            {"ls": sg.status, "off": sg.offering_id, "cap": sg.capability_id, "gap": sg.gap_cluster_id,
+            {"ls": sg.status, "off": sg.offering_id, "dp": sg.sub_offering_id, "cap": sg.capability_id, "gap": sg.gap_cluster_id, "svc": sg.service_type,
              "conf": autolink.confidence_band(sg.confidence), "method": sg.action if sg.action != "REVIEW" else "AUTO_LINK",
              "reason": f"{sg.reason}; was: {was}", "confirmed": sg.action != "AUTO_OFFERING_CONFIRM_CAPABILITY",
-             "state": new_state, "ver": f"{autolink.LINKER_VERSION}@{autolink.reference_version(db)}", "si": t["si_id"]},
+             "state": new_state, "ver": version, "si": t["si_id"]},
         )
-        if sg.status != t["link_status"]:
-            autolink.sync_secondary(db, t["si_id"], sg.status, autolink.AUTOLINK_ACTOR, nearest_si_id=sg.nearest_si_id,
-                                    mapping_status=new_state, reviewed_by=("autolink" if new_state == "APPROVED" else None))
+        if sg.status == "ENABLING":
+            autolink.ensure_enables(db, t["si_id"], autolink.AUTOLINK_ACTOR, nearest_si_id=sg.nearest_si_id, version=version,
+                                    mapping_status=new_state, reviewed_by=("autolink" if new_state == "APPROVED" else None),
+                                    fallback_offering_id=sg.routed_offering_id)
         changed.append({"si_id": t["si_id"], "was": was, "now": sg.as_dict()})
-    record_audit(db, user.user_id, "OFFERING_LINK_RELINK", "mapping.scope_item_offering_link", "unconfirmed",
+    record_audit(db, user.user_id, "OFFERING_LINK_RELINK", ENTITY, "unconfirmed",
                  {"considered": len(targets), "changed": [c["si_id"] for c in changed], "unchanged": unchanged})
+    integrity.assert_clean(db, None, "re-linking")
     return {"considered": len(targets), "changed": changed, "unchanged": unchanged}
 
 
@@ -396,22 +513,27 @@ def relink(body: Relink, db=Depends(get_db), user: User = Depends(require_roles(
 
 @router.get("/offering-review/offerings")
 def offerings_for_picker(db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
-    """The eight offerings with their capabilities, for the SME form's pickers;
-    and the gap clusters. Offerings are never typed by hand."""
+    """The eight offerings with their capabilities — and, for Data
+    Modernization, its twenty-one data-product offerings — for the SME form's
+    pickers; the gap clusters; the platform guard and the stack. Offerings are
+    never typed by hand."""
     offerings = db.execute(
         """
-        SELECT o.gtm_offering_id AS offering_id, o.offering_name, o.short_code, o.catalogue_offering_id,
-               (SELECT count(DISTINCT si_id) FROM mapping.v_scope_item_offering_link v WHERE v.gtm_offering_id = o.gtm_offering_id) AS item_count,
-               (SELECT count(*) FROM mapping.scope_item_offering_link l WHERE l.gtm_offering_id = o.gtm_offering_id AND l.mapping_status IN ('PROPOSED','IN_REVIEW')) AS pending_count,
-               (SELECT jsonb_agg(jsonb_build_object('capability_id', k.capability_id, 'capability_name', k.capability_name, 'capability_type', k.capability_type) ORDER BY k.capability_id)
-                  FROM offref.gtm_offering_capability k WHERE k.gtm_offering_id = o.gtm_offering_id) AS capabilities
-          FROM offref.gtm_offering o ORDER BY o.offering_name
+        SELECT o.offering_id, o.offering_id AS gtm_offering_id, o.offering_name, o.short_code, x.catalogue_offering_id,
+               (SELECT count(DISTINCT si_id) FROM offering.v_rail v WHERE v.offering_id = o.offering_id) AS item_count,
+               (SELECT count(*) FROM offering.scope_item_mapping m WHERE m.offering_id = o.offering_id AND m.mapping_status IN ('PROPOSED','IN_REVIEW')) AS pending_count,
+               (SELECT jsonb_agg(jsonb_build_object('capability_id', k.capability_id, 'capability_name', k.capability_name) ORDER BY k.capability_id)
+                  FROM offering.offering_capability k WHERE k.offering_id = o.offering_id) AS capabilities,
+               (SELECT jsonb_agg(jsonb_build_object('offering_id', d.offering_id, 'offering_name', d.offering_name, 'category', d.category) ORDER BY d.offering_id)
+                  FROM offering.offering d WHERE d.parent_offering_id = o.offering_id) AS data_products
+          FROM offering.offering o LEFT JOIN offering.offering_catalogue_crosswalk x ON x.offering_id = o.offering_id
+         WHERE o.offering_level = 'OFFERING' ORDER BY o.offering_name
         """
     ).fetchall()
-    gaps = db.execute("SELECT gap_cluster_id, candidate_offering, finding, is_active, retired_version FROM mapping.offering_gap_cluster ORDER BY is_active DESC, gap_cluster_id").fetchall()
-    guard = db.execute("SELECT platform_name, array_agg(gtm_offering_id ORDER BY gtm_offering_id) AS offering_ids FROM mapping.offering_platform_guard GROUP BY platform_name ORDER BY platform_name").fetchall()
-    stack = db.execute("SELECT gsim_platform AS platform_name, array_agg(gtm_offering_id ORDER BY gtm_offering_id) AS offering_ids FROM mapping.v_offering_tech_stack GROUP BY gsim_platform ORDER BY gsim_platform").fetchall()
-    types = db.execute("SELECT service_type, definition FROM offref.gtm_service_type ORDER BY service_type").fetchall()
+    gaps = db.execute("SELECT gap_cluster_id, candidate_offering, finding, is_active, retired_version FROM offering.gap_cluster ORDER BY is_active DESC, gap_cluster_id").fetchall()
+    guard = db.execute("SELECT platform_name, array_agg(offering_id ORDER BY offering_id) AS offering_ids FROM offering.v_platform_guard GROUP BY platform_name ORDER BY platform_name").fetchall()
+    stack = db.execute("SELECT gsim_platform AS platform_name, array_agg(offering_id ORDER BY offering_id) AS offering_ids FROM offering.offering_tech_stack GROUP BY gsim_platform ORDER BY gsim_platform").fetchall()
+    types = db.execute("SELECT service_type, definition FROM offering.service_type ORDER BY service_type").fetchall()
     return {"offerings": offerings, "gap_clusters": gaps, "platform_guard": guard, "tech_stack": stack, "service_types": types}
 
 
@@ -419,10 +541,10 @@ def offerings_for_picker(db=Depends(get_db), user: User = Depends(require_roles(
 def routing_rules(db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
     rows = db.execute(
         """
-        SELECT r.rule_id, r.priority, r.platform_regex, r.group_regex, r.template_regex, r.gtm_offering_id, o.offering_name,
+        SELECT r.rule_id, r.priority, r.platform_regex, r.group_regex, r.template_regex, r.offering_id, r.offering_id AS gtm_offering_id, o.offering_name,
                r.rationale, r.is_active, r.source_version,
-               (SELECT count(*) FROM mapping.scope_item_offering_link l WHERE l.rule_id = r.rule_id) AS decisions_citing
-          FROM mapping.offering_routing_rule r JOIN offref.gtm_offering o ON o.gtm_offering_id = r.gtm_offering_id
+               (SELECT count(*) FROM offering.scope_item_mapping m WHERE m.rule_id = r.rule_id) AS decisions_citing
+          FROM offering.routing_rule r JOIN offering.offering o ON o.offering_id = r.offering_id
          ORDER BY r.priority
         """
     ).fetchall()
@@ -432,7 +554,7 @@ def routing_rules(db=Depends(get_db), user: User = Depends(require_roles(*REVIEW
 @router.get("/offering-review/route")
 def route_preview(platform: str, group: str = "", template: str = "",
                   db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
-    row = db.execute("SELECT gtm_offering_id, rule_id FROM mapping.route_offering(%s, %s, %s)", (platform, group, template)).fetchone()
+    row = db.execute("SELECT offering_id, offering_id AS gtm_offering_id, rule_id FROM offering.route_offering(%s, %s, %s)", (platform, group, template)).fetchone()
     return {"platform": platform, "group": group, "template": template, **row}
 
 

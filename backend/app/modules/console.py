@@ -182,7 +182,11 @@ def _job_health(db) -> list[dict]:
 
 @router.get("/admin/overview")
 def overview(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
-    counts = db.execute("SELECT * FROM mapping.v_console_overview").fetchone()
+    # two views, one row: the catalogue side's counts (mapping.v_console_overview,
+    # which the offering layer never touches) and the offering layer's own
+    # (offering.v_overview), merged here (PLAN.md §33.4)
+    counts = {**db.execute("SELECT * FROM mapping.v_console_overview").fetchone(),
+              **db.execute("SELECT * FROM offering.v_overview").fetchone()}
     jobs = _job_health(db)
     attention = []
     for j in jobs:
@@ -221,6 +225,9 @@ def overview(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
     if counts.get("offering_reference_changes_pending"):
         attention.append({"kind": "offering", "what": f"{counts['offering_reference_changes_pending']} later-reference proposal(s) against reviewed offering decisions",
                           "to": "/admin/offering?panel=reference-changes"})
+    if counts.get("offering_relationship_violations"):
+        attention.append({"kind": "offering", "what": f"{counts['offering_relationship_violations']} relationship violation(s) in the offering layer — the two integrity views must be empty",
+                          "to": "/admin/data-quality?view=v_relationship_violations"})
     if counts.get("offering_companion_proposals_pending"):
         attention.append({"kind": "offering", "what": f"{counts['offering_companion_proposals_pending']} companion link proposal(s) awaiting a decision",
                           "to": "/admin/offering?panel=companions"})

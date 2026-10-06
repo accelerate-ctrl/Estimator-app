@@ -26,7 +26,7 @@ items too.
 
 Offerings are not set here either, but for a different reason than before
 (migration 0016, PLAN.md §31.2): an item's offering is a reviewed DECISION in
-mapping.scope_item_offering_link — status, offering, capability, the rule and the
+offering.scope_item_mapping — status, offering, data product, capability, the rule and the
 reason — made on Offering Mapping Review, not derived from the capability
 mapping. The decision is returned with every mapping read so the two halves of
 the item are seen together.
@@ -239,8 +239,8 @@ def _dependants(db, si_id: str) -> dict:
           (SELECT count(*) FROM mapping.scope_item_classification WHERE si_id = %(si)s)         AS classifications,
           (SELECT count(*) FROM mapping.scope_item_offering_exception WHERE si_id = %(si)s)     AS offering_exceptions,
           (SELECT count(*) FROM mapping.scope_item_sales_play_link WHERE si_id = %(si)s)        AS sales_play_links,
-          (SELECT count(*) FROM mapping.scope_item_offering_link WHERE si_id = %(si)s)           AS offering_links,
-          (SELECT count(*) FROM mapping.scope_item_offering_link_secondary WHERE si_id = %(si)s) AS offering_secondary_links
+          (SELECT count(*) FROM offering.scope_item_mapping WHERE si_id = %(si)s)                AS offering_links,
+          (SELECT count(*) FROM offering.scope_item_link WHERE si_id = %(si)s AND NOT is_primary)  AS offering_secondary_links
         """,
         {"si": si_id},
     ).fetchone()
@@ -301,22 +301,23 @@ def _effective_mapping(db, si_id: str, rel: int) -> dict:
     # carries, and it is reviewed on Offering Mapping Review
     offerings = db.execute(
         """
-        SELECT o.gtm_offering_id AS offering_id, o.offering_name, o.is_primary, o.capability_id, o.capability_name,
-               o.confidence, o.method, o.mapping_basis
-          FROM mapping.v_scope_item_offering_link o
+        SELECT o.offering_id, o.offering_id AS gtm_offering_id, o.offering_name, o.is_primary, o.capability_id, o.capability_name,
+               o.data_product_offering_id, o.data_product_offering_name, o.confidence, o.method, o.mapping_basis
+          FROM offering.v_rail o
          WHERE o.si_id = %(si)s
-         ORDER BY o.is_primary DESC, o.gtm_offering_id
+         ORDER BY o.is_primary DESC, o.offering_id
         """,
         {"si": si_id},
     ).fetchall()
     offering_decision = db.execute(
         """
-        SELECT d.link_status, d.gtm_offering_id, d.offering_name, d.capability_id, d.capability_name,
+        SELECT d.link_status, d.offering_id, d.offering_id AS gtm_offering_id, d.offering_name,
+               d.data_product_offering_id, d.data_product_offering_name, d.capability_id, d.capability_name,
                d.gap_cluster_id, d.gap_candidate_offering, d.confidence, d.method, d.rule_id, d.rationale,
                d.capability_confirmed, d.mapping_status, d.origin, d.reviewed_by, d.auto_unconfirmed,
                d.enables_offering_ids, d.delivers_offering_ids, d.routed_offering_id, d.routed_rule_id,
                d.service_type, d.decision_status, d.ruling_id
-          FROM mapping.v_scope_item_offering_decision d WHERE d.si_id = %s
+          FROM offering.v_scope_item_offering_decision d WHERE d.si_id = %s
         """,
         (si_id,),
     ).fetchone()
@@ -711,7 +712,7 @@ def delete_scope_item(si_id: str, body: DeleteBody,
         # the direct offering decision goes with the item (its row references
         # the item and nothing else references the row); what it said is kept
         "offering_decision": ({k: (str(v) if v is not None else None) for k, v in mapping_before["offering_decision"].items()
-                               if k in ("link_status", "gtm_offering_id", "capability_id", "gap_cluster_id", "confidence", "method",
+                               if k in ("link_status", "gtm_offering_id", "data_product_offering_id", "capability_id", "gap_cluster_id", "confidence", "method",
                                         "rule_id", "mapping_status", "origin", "reviewed_by", "rationale")}
                               if mapping_before["offering_decision"] else None),
         "narrowing_l4_keys": [n["l4_key"] for n in mapping_before["narrowing"]],
@@ -746,9 +747,15 @@ def delete_scope_item(si_id: str, body: DeleteBody,
          "lc": item["lifecycle_status"], "hash": item["source_row_hash"],
          "removed": Jsonb(removed), "reason": body.reason, "actor": user.user_id},
     )
+    # the offering layer (schema offering): the decision goes with the item and
+    # takes its links with it — into offering.scope_item_link_history, under
+    # this person's name and reason, never silently (0016); a pending or decided
+    # reference-change row references the item and goes too (recorded above)
+    db.execute("SELECT set_config('offering.actor', %s, true), set_config('offering.reason', %s, true)",
+               (user.user_id, f"scope item deleted: {body.reason}"[:300]))
     for table in ("mapping.scope_item_feature_link", "mapping.scope_item_classification",
                   "mapping.scope_item_offering_exception", "mapping.scope_item_sales_play_link",
-                  "mapping.scope_item_offering_link",   # its secondary rows cascade
+                  "offering.reference_change", "offering.scope_item_mapping", "offering.scope_item_link",
                   "insight.scope_item_usage_stats"):
         db.execute(f"DELETE FROM {table} WHERE si_id = %s", (si_id,))  # noqa: S608 — fixed identifiers
     db.execute("DELETE FROM insight.scope_item_cooccurrence WHERE si_id_a = %s OR si_id_b = %s", (si_id, si_id))

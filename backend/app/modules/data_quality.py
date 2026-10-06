@@ -1,4 +1,4 @@
-"""Data-quality screen: the thirteen dq views, with counts, for owner routing.
+"""Data-quality screen: the dq views and the offering layer's own, with counts, for owner routing.
 
 Navigation access is GSIM Steward and above (UI brief §4); blanks are
 reported, never filled.
@@ -10,26 +10,32 @@ from ..identity import GOVERNED, require_roles
 
 router = APIRouter(tags=["data-quality"])
 
-DQ_VIEWS = [
-    "v_blank_estimating_factor",
-    "v_si_prefix_platform_mismatch",
-    "v_platforms_without_l3",
-    "v_groups_without_l4",
-    "v_items_without_capability",
-    # the direct offering link (migration 0016): the catalogue's own
-    # "items without offering" view stays in the database for validation.sql
-    # and is no longer a quality signal — the decision is the link
-    "v_items_without_offering_link",
-    "v_offering_link_contradicts_catalogue",
-    # the v5.2 re-base (migration 0019): a gap decision on a retired cluster,
-    # a link outside the offering's GTM tech stack
-    "v_offering_link_on_inactive_gap",
-    "v_offering_link_off_stack",
-    "v_classification_overrides_bridge",
-    "v_pending_review",
-    "v_l4_duplicate_triples",
-    "v_failed_sync_runs",
-]
+# view name -> schema. The offering layer (0015 + 0016, PLAN.md §33) keeps its
+# quality views in schema offering; dq is the catalogue side's and is never
+# touched by it. The names stay unique across the two schemas.
+DQ_VIEWS = {
+    "v_blank_estimating_factor": "dq",
+    "v_si_prefix_platform_mismatch": "dq",
+    "v_platforms_without_l3": "dq",
+    "v_groups_without_l4": "dq",
+    "v_items_without_capability": "dq",
+    # the offering layer: a published item with no decision in any state (the
+    # reviewer's worklist after a publication the linker could not place), an
+    # approved decision the catalogue's derivation does not reach, a gap
+    # decision on a retired cluster, a link outside the offering's GTM tech
+    # stack, and the two relationship views that must stay empty
+    "v_dq_items_without_decision": "offering",
+    "v_dq_contradicts_catalogue": "offering",
+    "v_dq_on_inactive_gap": "offering",
+    "v_dq_off_stack": "offering",
+    "v_relationship_violations": "offering",
+    "v_mapping_link_mismatch": "offering",
+    "v_delivery_service_disagreement": "offering",
+    "v_classification_overrides_bridge": "dq",
+    "v_pending_review": "dq",
+    "v_l4_duplicate_triples": "dq",
+    "v_failed_sync_runs": "dq",
+}
 
 ROW_CAP = 1000
 
@@ -44,9 +50,10 @@ def data_quality(view: str | None = None, limit: int = Query(50, ge=1, le=500), 
     if view is not None:
         if view not in DQ_VIEWS:
             raise HTTPException(status_code=404, detail={"code": "UNKNOWN_VIEW", "rule": "No such data quality view."})
-        count = db.execute(f"SELECT count(*) AS n FROM dq.{view}").fetchone()["n"]  # noqa: S608 — fixed identifier list
-        rows = db.execute(f"SELECT * FROM dq.{view} LIMIT %s OFFSET %s", (limit, offset)).fetchall()  # noqa: S608
-        return {"view": view, "total": count, "limit": limit, "offset": offset, "rows": rows}
+        schema = DQ_VIEWS[view]
+        count = db.execute(f"SELECT count(*) AS n FROM {schema}.{view}").fetchone()["n"]  # noqa: S608 — fixed identifier list
+        rows = db.execute(f"SELECT * FROM {schema}.{view} LIMIT %s OFFSET %s", (limit, offset)).fetchall()  # noqa: S608
+        return {"view": view, "schema": schema, "total": count, "limit": limit, "offset": offset, "rows": rows}
     # THE ALL-VIEWS BRANCH HAS ITS OWN KNOB, and that is not fussiness.
     #
     # It used to ignore `limit` entirely and run LIMIT {ROW_CAP} across ten
@@ -65,8 +72,8 @@ def data_quality(view: str | None = None, limit: int = Query(50, ge=1, le=500), 
     # connector passes it; the screen does not need to.
     per_view = rows_per_view if rows_per_view is not None else ROW_CAP
     result = {}
-    for name in DQ_VIEWS:
-        rows = db.execute(f"SELECT * FROM dq.{name} LIMIT %s", (per_view,)).fetchall()  # noqa: S608 — fixed identifier list
-        count = db.execute(f"SELECT count(*) AS n FROM dq.{name}").fetchone()["n"]  # noqa: S608
-        result[name] = {"count": count, "rows": rows}
+    for name, schema in DQ_VIEWS.items():
+        rows = db.execute(f"SELECT * FROM {schema}.{name} LIMIT %s", (per_view,)).fetchall()  # noqa: S608 — fixed identifier list
+        count = db.execute(f"SELECT count(*) AS n FROM {schema}.{name}").fetchone()["n"]  # noqa: S608
+        result[name] = {"count": count, "rows": rows, "schema": schema}
     return result

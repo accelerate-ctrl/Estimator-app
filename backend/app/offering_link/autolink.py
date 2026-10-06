@@ -1,38 +1,45 @@
-"""The auto-linker: status, service type and capability for a new Scope Item
-(PLAN.md §31.2.4, §31.2.8 d; re-based on MAP-2026-10-06-v5.2 in §32.4).
+"""The auto-linker: status, service type, offering and TARGET for a new Scope Item
+(PLAN.md §31.2.4, §31.2.8 d; §32.4; re-based on schema offering, v5.5, in §33.5).
 
-A port of the mapping contract's autolink.py (v2), reading its precedent and
-its rules from the database instead of CSVs. Decision order, deterministic
-for the same inputs, the same rules and the same approved precedent set:
+A port of the mapping contract's autolink.py, reading its precedent and its
+rules from the database instead of CSVs. A TARGET is what distinguishes a
+productised item: one of the 49 GTM capabilities of the seven offerings, or
+one of the 21 data-product offerings of Data Modernization, which all sit
+under its one capability OFF-DMOD.C01 (offering.v_target). Decision order,
+deterministic for the same inputs, the same rules and the same approved
+precedent set:
 
-  1. Registry        the Platform must be registered (one mapping.gsim_platform_alias
+  1. Registry        the Platform must be registered (one offering.platform_alias
                      row, or a practice label), else REVIEW with no offering
   1a. Precedent      the Platform must have at least one approved decision, else
                      REVIEW ("first scope item on this platform")
-  1b. Service rules  mapping.detect_service(): a delivery service (training,
+  1b. Service rules  offering.detect_service(): a delivery service (training,
                      testing, discovery, ...) never gets an offering — it is
                      DELIVERY_SERVICE with its type, confidence 0.95, AUTO_LINK.
                      PRODUCTISED_SERVICE is the GTM-sold exception and forces
                      the productised path.
-  2. Offering        mapping.route_offering() — the rule, never the model.
+  2. Offering        offering.route_offering() — the rule, never the model.
   3. Status          PRODUCTISED / ENABLING / GAP / DELIVERY_SERVICE from the five
                      nearest linked items (weighted by similarity, scaled by how
                      close the nearest is) plus how the text reads against the
-                     capability descriptions inside the routed offering, the gap
+                     target descriptions inside the routed offering, the gap
                      findings, the enabling definition and the service definition.
                      A topic-specific routing rule (one with a Group or Template
-                     pattern) is evidence of a named capability.
-  4. Capability      the best capability WITHIN the routed offering, by the same
-                     precedent-plus-text vote.
+                     pattern) is evidence of a named target.
+  4. Target          the best target WITHIN the routed offering, by the same
+                     precedent-plus-text vote: a capability, or for Data
+                     Modernization a data product (capability OFF-DMOD.C01 follows)
   4a. Stack          the routed offering must have the Platform in its GTM tech
-                     stack (mapping.platform_in_stack), else REVIEW
-  4b. Cold start     a capability no approved item delivers yet goes to REVIEW
+                     stack (offering.platform_in_stack), else REVIEW
+  4b. Cold start     a target no approved item delivers yet goes to REVIEW
                      ("first scope item for ... currently not estimable");
-                     approving it makes the capability estimable
-  4c. Companions     mapping.propose_companions(): secondary links to PROPOSE
+                     approving it makes the target estimable
+  4c. Companions     offering.propose_companions(): secondary links to PROPOSE
                      for a reviewer; never approved by code
   5. Action          confidence >= AUTO_THRESHOLD      AUTO_LINK
-                     OFFERING_THRESHOLD..AUTO          AUTO_OFFERING_CONFIRM_CAPABILITY (productised)
+                     OFFERING_THRESHOLD..AUTO          AUTO_OFFERING_CONFIRM_CAPABILITY (productised:
+                                                       "confirm the capability", or for Data
+                                                       Modernization "confirm the data product")
                                                        or AUTO_LINK (enabling / gap / service)
                      below OFFERING_THRESHOLD          REVIEW, suggestion pre-filled
 
@@ -41,13 +48,13 @@ The hold-out gates the contract ships (0 auto-links to a wrong offering;
 >= 35 % auto-saved) were measured against exactly this algorithm with
 scikit-learn's TF-IDF; qa/offering_map/holdout.py re-measures it here.
 
-`apply` writes the row the action calls for (PLAN.md §31.6 D-B1, pinned in
-§32.4): AUTO_LINK rows (a service match included) are APPROVED with origin
-AUTOLINK and reviewed_by 'autolink', listed in the review screen's
-"Auto-approved — confirm" queue; AUTO_OFFERING_CONFIRM_CAPABILITY rows are
-APPROVED with capability_confirmed = false; REVIEW writes a PROPOSED row
-carrying the suggestion, which reaches no rail. Companion proposals land
-PROPOSED, origin AUTOLINK, whatever the action.
+`apply` writes the DECISION row (offering.scope_item_mapping); the database
+writes the primary link through (0016 sync_primary_link). AUTO_LINK rows (a
+service match included) are APPROVED with origin AUTOLINK and reviewed_by
+'autolink', listed in the review screen's "Auto-approved — confirm" queue;
+AUTO_OFFERING_CONFIRM_CAPABILITY rows are APPROVED with capability_confirmed =
+false; REVIEW writes a PROPOSED row carrying the suggestion, which reaches no
+rail. Companion proposals land PROPOSED, origin AUTOLINK, whatever the action.
 """
 from __future__ import annotations
 
@@ -60,9 +67,10 @@ import numpy as np
 from . import routing, services
 
 AUTOLINK_ACTOR = "autolink"
-LINKER_VERSION = "AUTOLINK-v2"
+LINKER_VERSION = "AUTOLINK-v3"
 K_NEAREST = 5
 SERVICE_CONFIDENCE = 0.95
+DMOD = services.DMOD
 
 # The enabling definition the contract uses: the vocabulary of platform set-up.
 ENABLING_DEF = (
@@ -92,6 +100,11 @@ def _text(platform, group, template, description) -> str:
     return f"{platform} | {group} | {template} | {template} | {str(description or '')[:500]}"
 
 
+def target_key(offering_id: str | None, sub_offering_id: str | None, capability_id: str | None) -> str | None:
+    """The target an item delivers: the data product for Data Modernization, else the capability."""
+    return sub_offering_id or capability_id
+
+
 @dataclass
 class Suggestion:
     platform: str
@@ -104,15 +117,18 @@ class Suggestion:
     confidence: float
     action: str
     reason: str
+    sub_offering_id: str | None = None             # the data-product offering (Data Modernization only)
+    target_id: str | None = None                   # sub_offering_id or capability_id
     service_type: str | None = None
-    routed_offering_id: str | None = None      # what the rule says, kept as context when the status is not productised
+    routed_offering_id: str | None = None          # what the rule says, kept as context when the status is not productised
     proposed_secondaries: list[dict] = field(default_factory=list)
     nearest_si_id: str | None = None
     nearest_similarity: float = 0.0
 
     def as_dict(self) -> dict:
         return {
-            "status": self.status, "offering_id": self.offering_id, "capability_id": self.capability_id,
+            "status": self.status, "offering_id": self.offering_id, "sub_offering_id": self.sub_offering_id,
+            "data_product_offering_id": self.sub_offering_id, "capability_id": self.capability_id, "target_id": self.target_id,
             "gap_cluster_id": self.gap_cluster_id, "service_type": self.service_type, "rule_id": self.rule_id,
             "confidence": self.confidence, "action": self.action, "reason": self.reason,
             "nearest_si_id": self.nearest_si_id, "routed_offering_id": self.routed_offering_id, "proposed_secondaries": list(self.proposed_secondaries),
@@ -124,89 +140,86 @@ class AutoLinker:
     `from_db(db)` for the approved precedent, or pass the frames directly (the
     hold-out does, with one item held out)."""
 
-    def __init__(self, ref: list[dict], caps: list[dict], gaps: list[dict], service_types: list[dict] | None = None,
-                 cap_count: dict[str, int] | None = None, specific_rules: set[str] | None = None, k: int = K_NEAREST):
+    def __init__(self, ref: list[dict], targets: list[dict], gaps: list[dict], service_types: list[dict] | None = None,
+                 target_count: dict[str, int] | None = None, specific_rules: set[str] | None = None, k: int = K_NEAREST):
         from sklearn.feature_extraction.text import TfidfVectorizer
 
-        self.ref, self.caps, self.gaps, self.k = list(ref), list(caps), list(gaps), k
+        self.ref, self.targets, self.gaps, self.k = list(ref), list(targets), list(gaps), k
         self.service_types = list(service_types or [])
-        self.cap_count = dict(cap_count or {})
+        self.target_count = dict(target_count or {})
         self.specific_rules = set(specific_rules or ())
         self.platforms = {r["platform"] for r in self.ref}
         self.ref_platform = np.array([r["platform"] for r in self.ref])
         self.ref_status_label = [("GAP:" + r["gap_cluster_id"]) if r["status"] == "GAP" else r["status"] for r in self.ref]
+        self.ref_target = [target_key(r.get("offering_id"), r.get("sub_offering_id"), r.get("capability_id")) for r in self.ref]
         docs_ref = [_text(r["platform"], r["group_name"], r["template_name"], r["description"]) for r in self.ref]
-        self.cap_docs = [f"{c['capability_name']} {c['capability_name']} {c['description']}" for c in self.caps]
+        self.target_docs = [f"{t['target_name']} {t['target_name']} {t['description']}" for t in self.targets]
         self.gap_docs = [f"{g['candidate_offering']} {g['candidate_offering']} {g['finding']}" for g in self.gaps]
         self.svc_docs = [f"{t['service_type'].replace('_', ' ')} {t['definition']}" for t in self.service_types]
         self.vec = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), sublinear_tf=True).fit(
-            docs_ref + self.cap_docs + self.gap_docs + [ENABLING_DEF, SERVICE_DEF] + self.svc_docs)
+            docs_ref + self.target_docs + self.gap_docs + [ENABLING_DEF, SERVICE_DEF] + self.svc_docs)
         self.X = self.vec.transform(docs_ref) if docs_ref else None
-        self.C = self.vec.transform(self.cap_docs)
+        self.C = self.vec.transform(self.target_docs)
         self.G = self.vec.transform(self.gap_docs)
         self.E = self.vec.transform([ENABLING_DEF])
         self.V = self.vec.transform([SERVICE_DEF])
         self.VT = self.vec.transform(self.svc_docs) if self.svc_docs else None
-        self.cap_offering = np.array([c["gtm_offering_id"] for c in self.caps])
-        self.cap_ids = [c["capability_id"] for c in self.caps]
+        self.target_offering = np.array([t["offering_id"] for t in self.targets])
+        self.target_ids = [t["target_id"] for t in self.targets]
+        self.target_by_id = {t["target_id"]: t for t in self.targets}
 
     # ---- building the precedent ---------------------------------------------------
     @staticmethod
     def precedent_rows(db, statuses=("APPROVED",), exclude_si_id: str | None = None) -> list[dict]:
         return db.execute(
             """
-            SELECT l.si_id, s.platform_name AS platform, s.group_name, s.template_name, s.description,
-                   l.link_status AS status, l.gtm_offering_id AS offering_id, l.capability_id, l.gap_cluster_id, l.service_type
-              FROM mapping.scope_item_offering_link l
-              JOIN gsim.scope_item s ON s.si_id = l.si_id
-             WHERE l.mapping_status::text = ANY(%s) AND s.lifecycle_status = 'PUBLISHED'
-               AND (%s::text IS NULL OR l.si_id <> %s)
-             ORDER BY l.si_id
+            SELECT m.si_id, s.platform_name AS platform, s.group_name, s.template_name, s.description,
+                   m.status, m.offering_id, m.sub_offering_id, m.capability_id, m.gap_cluster_id, m.service_type
+              FROM offering.scope_item_mapping m
+              JOIN gsim.scope_item s ON s.si_id = m.si_id
+             WHERE m.mapping_status = ANY(%s) AND s.lifecycle_status = 'PUBLISHED'
+               AND (%s::text IS NULL OR m.si_id <> %s)
+             ORDER BY m.si_id
             """,
             (list(statuses), exclude_si_id, exclude_si_id),
         ).fetchall()
 
     @staticmethod
-    def capability_rows(db) -> list[dict]:
-        return db.execute(
-            "SELECT capability_id, gtm_offering_id, capability_name, description FROM offref.gtm_offering_capability ORDER BY capability_id"
-        ).fetchall()
+    def target_rows(db) -> list[dict]:
+        return services.targets(db)
 
     @staticmethod
     def gap_rows(db) -> list[dict]:
         # a retired cluster is history: never suggested for a new decision (D-M3)
         return db.execute(
-            "SELECT gap_cluster_id, candidate_offering, finding FROM mapping.offering_gap_cluster WHERE is_active ORDER BY gap_cluster_id"
+            "SELECT gap_cluster_id, candidate_offering, finding FROM offering.gap_cluster WHERE is_active ORDER BY gap_cluster_id"
         ).fetchall()
 
     @staticmethod
-    def capability_precedent_counts(db, statuses=("APPROVED",), exclude_si_id: str | None = None) -> dict[str, int]:
-        """How many approved items deliver each capability (primary or secondary
-        DELIVERS): zero means the capability is not estimable yet (cold start)."""
+    def target_precedent_counts(db, statuses=("APPROVED",), exclude_si_id: str | None = None) -> dict[str, int]:
+        """How many approved items deliver each target (primary or secondary
+        DELIVERS link): zero means the target is not estimable yet (cold start)."""
         rows = db.execute(
             """
-            SELECT capability_id, count(DISTINCT si_id) AS n FROM (
-              SELECT l.capability_id, l.si_id FROM mapping.scope_item_offering_link l
-               WHERE l.link_status = 'PRODUCTISED' AND l.mapping_status::text = ANY(%(st)s) AND (%(ex)s::text IS NULL OR l.si_id <> %(ex)s)
-              UNION ALL
-              SELECT x.capability_id, x.si_id FROM mapping.scope_item_offering_link_secondary x
-               WHERE x.link_type = 'DELIVERS' AND x.mapping_status::text = ANY(%(st)s) AND (%(ex)s::text IS NULL OR x.si_id <> %(ex)s)
-            ) u WHERE capability_id IS NOT NULL GROUP BY capability_id
+            SELECT coalesce(l.sub_offering_id, l.capability_id) AS target_id, count(DISTINCT l.si_id) AS n
+              FROM offering.scope_item_link l
+             WHERE l.link_type = 'DELIVERS' AND l.mapping_status = ANY(%(st)s) AND (%(ex)s::text IS NULL OR l.si_id <> %(ex)s)
+             GROUP BY 1
             """,
             {"st": list(statuses), "ex": exclude_si_id},
         ).fetchall()
-        return {r["capability_id"]: r["n"] for r in rows}
+        return {r["target_id"]: r["n"] for r in rows}
 
     @staticmethod
     def specific_rule_ids(db) -> set[str]:
         return {r["rule_id"] for r in db.execute(
-            "SELECT rule_id FROM mapping.offering_routing_rule WHERE is_active AND (group_regex IS NOT NULL OR template_regex IS NOT NULL)"
+            "SELECT rule_id FROM offering.routing_rule WHERE is_active AND (group_regex IS NOT NULL OR template_regex IS NOT NULL)"
         ).fetchall()}
 
     @classmethod
     def from_db(cls, db, statuses=("APPROVED",), exclude_si_id: str | None = None) -> "AutoLinker":
-        return cls(cls.precedent_rows(db, statuses, exclude_si_id), cls.capability_rows(db), cls.gap_rows(db),
-                   services.service_types(db), cls.capability_precedent_counts(db, statuses, exclude_si_id),
+        return cls(cls.precedent_rows(db, statuses, exclude_si_id), cls.target_rows(db), cls.gap_rows(db),
+                   services.service_types(db), cls.target_precedent_counts(db, statuses, exclude_si_id),
                    cls.specific_rule_ids(db))
 
     # ---- the decision ---------------------------------------------------------------
@@ -246,7 +259,7 @@ class AutoLinker:
         for j in top:
             sv[self.ref_status_label[int(j)]] += 0.7 * float(s[j]) / denom * closeness
         cs = cosine_similarity(q, self.C).ravel()
-        in_off = (self.cap_offering == offering) if offering else np.zeros(len(self.caps), bool)
+        in_off = (self.target_offering == offering) if offering else np.zeros(len(self.targets), bool)
         gs = cosine_similarity(q, self.G).ravel()
         es = float(cosine_similarity(q, self.E).ravel()[0])
         vs = float(cosine_similarity(q, self.V).ravel()[0])
@@ -260,7 +273,7 @@ class AutoLinker:
         if svc == services.PRODUCTISED_SERVICE:      # the GTM sells this activity
             sv.pop("DELIVERY_SERVICE", None)
             sv["PRODUCTISED"] += 1.0
-        if rule in self.specific_rules:               # a topic-specific rule is evidence of a named capability
+        if rule in self.specific_rules:               # a topic-specific rule is evidence of a named target
             sv["PRODUCTISED"] += 0.3
         ranked = sorted(sv.items(), key=lambda kv: -kv[1])
         lab, v1 = ranked[0]
@@ -286,33 +299,37 @@ class AutoLinker:
                 out.reason = "Productised work but no routing rule decides the offering"
                 out.confidence = round(status_conf, 3)
                 return out
+            # the target WITHIN the routed offering: for Data Modernization the
+            # data products, for every other offering its capabilities
             cv: dict[str, float] = defaultdict(float)
-            cand = [self.cap_ids[i] for i in range(len(self.caps)) if in_off[i]]
+            cand = {self.target_ids[i] for i in range(len(self.targets)) if in_off[i]}
             for j in top:
-                c = self.ref[int(j)]["capability_id"]
-                if isinstance(c, str) and c in cand:
-                    cv[c] += 0.7 * float(s[j]) / denom * closeness
+                t = self.ref_target[int(j)]
+                if isinstance(t, str) and t in cand:
+                    cv[t] += 0.7 * float(s[j]) / denom * closeness
             cmx = max(float(cs[in_off].max()), 1e-9)
-            for i in range(len(self.caps)):
+            for i in range(len(self.targets)):
                 if in_off[i]:
-                    cv[self.cap_ids[i]] += 0.3 * float(cs[i]) / cmx
+                    cv[self.target_ids[i]] += 0.3 * float(cs[i]) / cmx
             cr = sorted(cv.items(), key=lambda kv: -kv[1])
-            c1, w1 = cr[0]
+            t1, w1 = cr[0]
             w2 = cr[1][1] if len(cr) > 1 else 0.0
-            out.capability_id = c1
+            tgt = self.target_by_id[t1]
+            out.target_id, out.capability_id, out.sub_offering_id = t1, tgt["capability_id"], tgt["sub_offering_id"]
             conf = status_conf * (0.5 + 0.5 * (w1 - w2) / max(w1, 1e-9))
 
         out.confidence = round(float(conf), 3)
-        if out.status == "PRODUCTISED" and out.capability_id:
-            out.proposed_secondaries = services.propose_companions(db, out.capability_id, platform, f"{template} {description or ''}")
+        if out.status == "PRODUCTISED" and out.target_id:
+            out.proposed_secondaries = services.propose_companions(db, out.target_id, platform, f"{template} {description or ''}")
             if not services.platform_in_stack(db, platform, out.offering_id):
                 out.action = "REVIEW"
                 out.reason = f"routed offering {out.offering_id} is not in the GTM tech stack for {platform}"
                 return out
-            if self.cap_count.get(out.capability_id, 0) == 0:
+            if self.target_count.get(out.target_id, 0) == 0:
                 out.action = "REVIEW"
-                out.reason = (f"first scope item for {out.capability_id} (currently not estimable) — an SME confirms; "
-                              "confirming makes the capability estimable")
+                kind = "data product" if out.sub_offering_id else "capability"
+                out.reason = (f"first scope item for {out.target_id} (currently not estimable) — an SME confirms; "
+                              f"confirming makes the {kind} estimable")
                 return out
         if conf >= at:
             out.action = "AUTO_LINK"
@@ -342,52 +359,55 @@ def confidence_band(confidence: float) -> str:
 
 def reference_version(db) -> str:
     row = db.execute(
-        "SELECT max(mapping_version) AS v FROM mapping.scope_item_offering_link WHERE origin = 'REFERENCE'"
+        "SELECT max(mapping_version) AS v FROM offering.scope_item_mapping WHERE origin = 'REFERENCE'"
     ).fetchone()
     return row["v"] or "none"
 
 
-STALE_SECONDARY = {"PRODUCTISED": ["ENABLES"], "ENABLING": ["DELIVERS"], "GAP": ["DELIVERS", "ENABLES"],
-                   "DELIVERY_SERVICE": ["DELIVERS", "ENABLES"]}
-
-
-def sync_secondary(db, si_id: str, link_status: str, actor: str, nearest_si_id: str | None = None,
-                   version: str | None = None, mapping_status: str = "APPROVED", reviewed_by: str | None = None) -> None:
-    """Make the secondary rows fit a decision that was just (re)written.
-    Secondary DELIVERS rows belong to a PRODUCTISED decision and ENABLES rows
-    to an ENABLING one; a GAP or a DELIVERY_SERVICE has neither. The rows of
-    the other kind are REJECTED, never deleted, so the history keeps them. An
-    ENABLING decision with no ENABLES rows of its own inherits them from its
-    nearest enabling precedent, as apply() does."""
-    stale = STALE_SECONDARY[link_status]
-    db.execute(
-        """
-        UPDATE mapping.scope_item_offering_link_secondary
-           SET mapping_status = 'REJECTED', reviewed_by = %s, reviewed_at = now()
-         WHERE si_id = %s AND link_type = ANY(%s) AND mapping_status <> 'REJECTED'
-        """,
-        (actor, si_id, stale),
-    )
-    if link_status == "ENABLING" and nearest_si_id:
-        has = db.execute(
-            "SELECT 1 FROM mapping.scope_item_offering_link_secondary WHERE si_id = %s AND link_type = 'ENABLES' AND mapping_status <> 'REJECTED'",
-            (si_id,)).fetchone()
-        if has is None:
-            db.execute(
-                """
-                INSERT INTO mapping.scope_item_offering_link_secondary
-                  (si_id, gtm_offering_id, capability_id, link_type, confidence, mapping_version, mapping_status, origin, proposed_by, reviewed_by, reviewed_at)
-                SELECT %(si)s, x.gtm_offering_id, NULL, 'ENABLES', x.confidence, %(ver)s, %(status)s, 'AUTOLINK', %(actor)s,
-                       %(rev)s, CASE WHEN %(rev)s::text IS NULL THEN NULL ELSE now() END
-                  FROM mapping.scope_item_offering_link_secondary x
-                 WHERE x.si_id = %(nearest)s AND x.link_type = 'ENABLES' AND x.mapping_status = 'APPROVED'
-                   AND mapping.platform_in_stack((SELECT platform_name FROM gsim.scope_item WHERE si_id = %(si)s), x.gtm_offering_id)
-                ON CONFLICT (si_id, gtm_offering_id, link_type, coalesce(capability_id, '')) DO UPDATE
-                   SET mapping_status = EXCLUDED.mapping_status, reviewed_by = EXCLUDED.reviewed_by, reviewed_at = EXCLUDED.reviewed_at
-                """,
-                {"si": si_id, "ver": version or f"{LINKER_VERSION}@{reference_version(db)}", "status": mapping_status,
-                 "actor": actor, "rev": reviewed_by, "nearest": nearest_si_id},
-            )
+def ensure_enables(db, si_id: str, actor: str, nearest_si_id: str | None = None, version: str | None = None,
+                   mapping_status: str = "APPROVED", reviewed_by: str | None = None, fallback_offering_id: str | None = None) -> int:
+    """An ENABLING decision must have at least one ENABLES link (0015
+    v_relationship_violations). The links of the kind that no longer fit were
+    already removed by the database when the decision was written; this adds
+    what an enabling item enables when it has none of its own: what its
+    nearest enabling precedent enables (the set-up work is the same work, for
+    the same offerings), else the routed offering as context, when the item's
+    Platform is in its stack. Returns the rows written."""
+    has = db.execute(
+        "SELECT 1 FROM offering.scope_item_link WHERE si_id = %s AND link_type = 'ENABLES' AND mapping_status <> 'REJECTED'", (si_id,)).fetchone()
+    if has is not None:
+        return 0
+    ver = version or f"{LINKER_VERSION}@{reference_version(db)}"
+    n = 0
+    if nearest_si_id:
+        n = db.execute(
+            """
+            INSERT INTO offering.scope_item_link
+              (si_id, offering_id, sub_offering_id, capability_id, link_type, confidence, is_primary, mapping_version, mapping_status, origin, proposed_by, reviewed_by, reviewed_at, rationale)
+            SELECT %(si)s, x.offering_id, NULL, NULL, 'ENABLES', x.confidence, false, %(ver)s, %(status)s, 'AUTOLINK', %(actor)s,
+                   %(rev)s, CASE WHEN %(rev)s::text IS NULL THEN NULL ELSE now() END, 'enables what ' || %(nearest)s || ' enables'
+              FROM offering.scope_item_link x
+             WHERE x.si_id = %(nearest)s AND x.link_type = 'ENABLES' AND x.mapping_status = 'APPROVED'
+               AND offering.platform_in_stack((SELECT platform_name FROM gsim.scope_item WHERE si_id = %(si)s), x.offering_id)
+            ON CONFLICT (si_id, offering_id, COALESCE(sub_offering_id, ''), COALESCE(capability_id, ''), link_type) DO UPDATE
+               SET mapping_status = EXCLUDED.mapping_status, reviewed_by = EXCLUDED.reviewed_by, reviewed_at = EXCLUDED.reviewed_at
+            """,
+            {"si": si_id, "ver": ver, "status": mapping_status, "actor": actor, "rev": reviewed_by, "nearest": nearest_si_id},
+        ).rowcount
+    if n == 0 and fallback_offering_id and services.platform_in_stack(
+            db, db.execute("SELECT platform_name FROM gsim.scope_item WHERE si_id = %s", (si_id,)).fetchone()["platform_name"], fallback_offering_id):
+        n = db.execute(
+            """
+            INSERT INTO offering.scope_item_link
+              (si_id, offering_id, link_type, confidence, is_primary, mapping_version, mapping_status, origin, proposed_by, reviewed_by, reviewed_at, rationale)
+            VALUES (%(si)s, %(off)s, 'ENABLES', 'M', false, %(ver)s, %(status)s, 'AUTOLINK', %(actor)s,
+                    %(rev)s, CASE WHEN %(rev)s::text IS NULL THEN NULL ELSE now() END, 'set-up work on the offering the routing rule names')
+            ON CONFLICT (si_id, offering_id, COALESCE(sub_offering_id, ''), COALESCE(capability_id, ''), link_type) DO UPDATE
+               SET mapping_status = EXCLUDED.mapping_status, reviewed_by = EXCLUDED.reviewed_by, reviewed_at = EXCLUDED.reviewed_at
+            """,
+            {"si": si_id, "off": fallback_offering_id, "ver": ver, "status": mapping_status, "actor": actor, "rev": reviewed_by},
+        ).rowcount
+    return n
 
 
 def write_companion_proposals(db, si_id: str, proposals: list[dict], version: str, actor: str = AUTOLINK_ACTOR) -> list[str]:
@@ -397,16 +417,16 @@ def write_companion_proposals(db, si_id: str, proposals: list[dict], version: st
     for p in proposals:
         row = db.execute(
             """
-            INSERT INTO mapping.scope_item_offering_link_secondary
-              (si_id, gtm_offering_id, capability_id, link_type, confidence, mapping_version, mapping_status, origin, proposed_by, rationale)
-            VALUES (%s, %s, %s, 'DELIVERS', 'M', %s, 'PROPOSED', 'AUTOLINK', %s, %s)
-            ON CONFLICT (si_id, gtm_offering_id, link_type, coalesce(capability_id, '')) DO NOTHING
-            RETURNING capability_id
+            INSERT INTO offering.scope_item_link
+              (si_id, offering_id, sub_offering_id, capability_id, link_type, confidence, is_primary, mapping_version, mapping_status, origin, proposed_by, rationale)
+            VALUES (%s, %s, %s, %s, 'DELIVERS', 'M', false, %s, 'PROPOSED', 'AUTOLINK', %s, %s)
+            ON CONFLICT (si_id, offering_id, COALESCE(sub_offering_id, ''), COALESCE(capability_id, ''), link_type) DO NOTHING
+            RETURNING coalesce(sub_offering_id, capability_id) AS target_id
             """,
-            (si_id, p["gtm_offering_id"], p["capability_id"], version, actor, f"companion rule {p['rule_id']}"),
+            (si_id, p["offering_id"], p.get("sub_offering_id"), p["capability_id"], version, actor, f"companion rule {p['rule_id']}"),
         ).fetchone()
         if row:
-            written.append(row["capability_id"])
+            written.append(row["target_id"])
     return written
 
 
@@ -417,7 +437,7 @@ def cached_linker(db) -> AutoLinker:
     """A fitted linker over the APPROVED decisions, refitted only when they
     change (count or latest review). preview_link is called per keystroke."""
     key = db.execute(
-        "SELECT count(*) AS n, max(reviewed_at) AS t FROM mapping.scope_item_offering_link WHERE mapping_status = 'APPROVED'"
+        "SELECT count(*) AS n, max(reviewed_at) AS t FROM offering.scope_item_mapping WHERE mapping_status = 'APPROVED'"
     ).fetchone()
     k = (key["n"], str(key["t"]))
     if _LINKER_CACHE.get("key") != k:
@@ -439,7 +459,7 @@ def apply(db, si_id: str, actor: str, linker: AutoLinker | None = None) -> dict:
     """Link one published Scope Item that has no decision yet. Returns what was
     written (or why nothing was). Never overwrites an existing row: a person's
     or the reference's decision stands."""
-    existing = db.execute("SELECT si_id FROM mapping.scope_item_offering_link WHERE si_id = %s", (si_id,)).fetchone()
+    existing = db.execute("SELECT si_id FROM offering.scope_item_mapping WHERE si_id = %s", (si_id,)).fetchone()
     if existing:
         return {"si_id": si_id, "action": "ALREADY_LINKED", "written": False}
     item = db.execute(
@@ -454,28 +474,33 @@ def apply(db, si_id: str, actor: str, linker: AutoLinker | None = None) -> dict:
     if sg.status is None or (sg.status == "PRODUCTISED" and not sg.offering_id):
         # an unregistered or unprecedented Platform, or productised work no
         # rule routes: nothing to write (a productised row needs an offering),
-        # and the item is listed under dq.v_items_without_offering_link until a
-        # person decides
+        # and the item is listed under offering.v_dq_items_without_decision
+        # until a person decides
         outcome["reason"] = sg.reason or outcome.get("reason")
         return outcome
     status, reviewed_by, confirmed = write_policy(sg.action)
     db.execute(
         """
-        INSERT INTO mapping.scope_item_offering_link
-          (si_id, link_status, gtm_offering_id, capability_id, gap_cluster_id, service_type, confidence, method, rule_id,
-           mapping_version, rationale, capability_confirmed, mapping_status, origin, proposed_by, reviewed_by, reviewed_at)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'AUTOLINK', %s, %s,
+        INSERT INTO offering.scope_item_mapping
+          (si_id, status, offering_id, sub_offering_id, capability_id, gap_cluster_id, service_type, confidence, method, rule_id,
+           decision_status, mapping_version, rationale, capability_confirmed, mapping_status, origin, proposed_by, reviewed_by, reviewed_at)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'FINAL', %s, %s, %s, %s, 'AUTOLINK', %s, %s,
                 CASE WHEN %s::text IS NULL THEN NULL ELSE now() END)
         """,
-        (si_id, sg.status, sg.offering_id, sg.capability_id, sg.gap_cluster_id, sg.service_type,
+        (si_id, sg.status, sg.offering_id, sg.sub_offering_id, sg.capability_id, sg.gap_cluster_id, sg.service_type,
          confidence_band(sg.confidence), sg.action if sg.action != "REVIEW" else "AUTO_LINK", None, version, sg.reason,
          confirmed, status, AUTOLINK_ACTOR, reviewed_by, reviewed_by),
     )
-    # an enabling item enables what its nearest enabling precedent enables:
-    # the set-up work is the same work, for the same offerings
+    # an enabling item enables what its nearest enabling precedent enables
     if sg.status == "ENABLING":
-        sync_secondary(db, si_id, "ENABLING", AUTOLINK_ACTOR, nearest_si_id=sg.nearest_si_id, version=version,
-                       mapping_status=status, reviewed_by=reviewed_by)
+        outcome["enables_written"] = ensure_enables(db, si_id, AUTOLINK_ACTOR, nearest_si_id=sg.nearest_si_id, version=version,
+                                                    mapping_status=status, reviewed_by=reviewed_by, fallback_offering_id=sg.routed_offering_id)
+        if outcome["enables_written"] == 0:
+            # an enabling decision with nothing it enables cannot stand (R-rules); the item goes to a person
+            db.execute("DELETE FROM offering.scope_item_mapping WHERE si_id = %s", (si_id,))
+            outcome["reason"] = f"{sg.reason}; enabling, but no offering to enable could be found for a person to confirm"
+            outcome["action"] = "REVIEW"
+            return outcome
     # companion proposals: a reviewer's worklist, never a rail
     if sg.proposed_secondaries:
         outcome["companions_proposed"] = write_companion_proposals(db, si_id, sg.proposed_secondaries, version)

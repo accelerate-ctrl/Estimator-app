@@ -30,6 +30,7 @@ from ..events import record_audit
 from ..factor import REVIEW_FLAG_LABELS, factor_label, is_fixed_with_quantity
 from ..identity import User, current_user
 from ..snapshot import input_hash, input_snapshot, line_rows
+from ..offering_link import resolver
 from ..offering_link.labels import resolution_label
 from .estimates import _hours_by_offering
 from .estimates import _revision_for
@@ -365,11 +366,7 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
         offs.setdefault(a["line_id"], []).append(a)
     resolutions: dict = {}
     for a in db.execute(
-        """SELECT r.line_id, r.method, r.gtm_offering_id, r.offering_name, r.capability_id, r.capability_name,
-                  r.gap_cluster_id, g.candidate_offering AS gap_candidate_offering, r.service_type, r.also_serves, r.bucket, r.override_reason
-             FROM estimate.estimate_line_offering_resolution r
-             LEFT JOIN mapping.offering_gap_cluster g ON g.gap_cluster_id = r.gap_cluster_id
-            WHERE r.line_id = ANY(%s)""",
+        f"""SELECT {resolver.RESOLUTION_COLUMNS} {resolver.RESOLUTION_FROM} WHERE r.line_id = ANY(%s)""",  # noqa: S608
         (ids,),
     ).fetchall():
         resolutions[a.pop("line_id")] = a

@@ -194,8 +194,8 @@ def _freeze_attribution(db, line_id, si_id):
     db.execute(
         """
         INSERT INTO estimate.estimate_line_offering_attribution
-        SELECT %(line)s, r.release_id, o.gtm_offering_id, o.offering_name, o.is_primary, o.mapping_basis
-          FROM mapping.v_scope_item_offering_link o
+        SELECT %(line)s, r.release_id, o.offering_id, o.offering_name, o.is_primary, o.mapping_basis
+          FROM offering.v_rail o
           CROSS JOIN capref.capability_release r
          WHERE r.is_current AND o.si_id = %(si)s
         """,
@@ -249,12 +249,7 @@ def _revision_payload(db, rev):
     resolutions: dict = {}
     if ids:
         for a in db.execute(
-            """SELECT r.line_id, r.method, r.gtm_offering_id, r.offering_name, r.capability_id, r.capability_name,
-                      r.gap_cluster_id, g.candidate_offering AS gap_candidate_offering, r.service_type, r.also_serves, r.bucket,
-                      r.override_reason, r.resolved_at
-                 FROM estimate.estimate_line_offering_resolution r
-                 LEFT JOIN mapping.offering_gap_cluster g ON g.gap_cluster_id = r.gap_cluster_id
-                WHERE r.line_id = ANY(%s)""",
+            f"""SELECT {resolver.RESOLUTION_COLUMNS} {resolver.RESOLUTION_FROM} WHERE r.line_id = ANY(%s)""",  # noqa: S608
             (ids,),
         ).fetchall():
             resolutions[a.pop("line_id")] = a
@@ -317,8 +312,8 @@ def _revision_payload(db, rev):
     # the two columns the schema of record gives it.
     offerings = _hours_by_offering(db, rev["revision_id"]) if run else []
     deal = db.execute(
-        """SELECT eo.gtm_offering_id AS offering_id, o.offering_name, eo.is_lead
-             FROM estimate.estimate_offering eo JOIN offref.gtm_offering o ON o.gtm_offering_id = eo.gtm_offering_id
+        """SELECT eo.offering_id, o.offering_name, eo.is_lead
+             FROM offering.estimate_deal_offering eo JOIN offering.offering o ON o.offering_id = eo.offering_id
             WHERE eo.estimate_id = %s ORDER BY eo.is_lead DESC, o.offering_name""",
         (rev["estimate_id"],),
     ).fetchall()
@@ -341,14 +336,14 @@ def _hours_by_offering(db, revision_id) -> list[dict]:
     return db.execute(
         """
         WITH bucketed AS (
-          SELECT CASE WHEN r.method IN ('HEADER_MATCH','OFF_HEADER_CAPABILITY','OVERRIDE','HEADER_ENABLING') THEN r.gtm_offering_id
-                      WHEN r.method IN ('ENABLING','DELIVERY_SERVICE') AND r.gtm_offering_id IS NULL THEN 'UNALLOCATED'
+          SELECT CASE WHEN r.method IN ('HEADER_MATCH','OFF_HEADER_CAPABILITY','OVERRIDE','HEADER_ENABLING') THEN r.offering_id
+                      WHEN r.method IN ('ENABLING','DELIVERY_SERVICE') AND r.offering_id IS NULL THEN 'UNALLOCATED'
                       WHEN r.method = 'ENABLING' THEN 'ENABLING'
                       WHEN r.method = 'DELIVERY_SERVICE' THEN 'DELIVERY_SERVICES'
                       WHEN r.method = 'NOT_PRODUCTISED' THEN 'NOT_PRODUCTISED'
                       ELSE 'NOT_RESOLVED' END AS bucket,
                  CASE WHEN r.method IN ('HEADER_MATCH','OFF_HEADER_CAPABILITY','OVERRIDE','HEADER_ENABLING') THEN r.offering_name
-                      WHEN r.method IN ('ENABLING','DELIVERY_SERVICE') AND r.gtm_offering_id IS NULL THEN 'Unallocated (no lead offering)'
+                      WHEN r.method IN ('ENABLING','DELIVERY_SERVICE') AND r.offering_id IS NULL THEN 'Unallocated (no lead offering)'
                       WHEN r.method = 'ENABLING' THEN 'Enabling (platform set-up for ' || r.offering_name || ')'
                       WHEN r.method = 'DELIVERY_SERVICE' THEN 'Delivery services (under ' || r.offering_name || ')'
                       WHEN r.method = 'NOT_PRODUCTISED' THEN 'Not productised'
@@ -356,7 +351,7 @@ def _hours_by_offering(db, revision_id) -> list[dict]:
                  l.resolved_hours, (r.method = 'OFF_HEADER_CAPABILITY') AS off_header,
                  (r.method = 'HEADER_ENABLING') AS header_enabling
             FROM estimate.estimate_line l
-            LEFT JOIN estimate.estimate_line_offering_resolution r ON r.line_id = l.line_id
+            LEFT JOIN offering.estimate_line_resolution r ON r.line_id = l.line_id
            WHERE l.revision_id = %s
         )
         SELECT bucket, label, coalesce(sum(resolved_hours), 0) AS hours, count(*) AS lines,
@@ -505,8 +500,8 @@ class DealOfferings(BaseModel):
 def get_deal_offerings(estimate_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
     _estimate_for(db, user, estimate_id)
     rows = db.execute(
-        """SELECT eo.gtm_offering_id AS offering_id, o.offering_name, o.short_code, eo.is_lead, eo.added_by, eo.added_at
-             FROM estimate.estimate_offering eo JOIN offref.gtm_offering o ON o.gtm_offering_id = eo.gtm_offering_id
+        """SELECT eo.offering_id, eo.offering_id AS gtm_offering_id, o.offering_name, o.short_code, eo.is_lead, eo.added_by, eo.added_at
+             FROM offering.estimate_deal_offering eo JOIN offering.offering o ON o.offering_id = eo.offering_id
             WHERE eo.estimate_id = %s ORDER BY eo.is_lead DESC, o.offering_name""",
         (estimate_id,),
     ).fetchall()
@@ -523,23 +518,23 @@ def set_deal_offerings(estimate_id: UUID, body: DealOfferings, db=Depends(get_db
     if body.lead_offering_id and body.lead_offering_id not in ids:
         ids.append(body.lead_offering_id)
     if ids:
-        known = {r["gtm_offering_id"] for r in db.execute(
-            "SELECT gtm_offering_id FROM offref.gtm_offering WHERE gtm_offering_id = ANY(%s)", (ids,)).fetchall()}
+        known = {r["offering_id"] for r in db.execute(
+            "SELECT offering_id FROM offering.offering WHERE offering_level = 'OFFERING' AND offering_id = ANY(%s)", (ids,)).fetchall()}
         unknown = [i for i in ids if i not in known]
         if unknown:
             raise HTTPException(status_code=422, detail={
                 "code": "UNKNOWN_OFFERING", "rule": f"{', '.join(unknown)} is not one of the eight productised offerings."})
     before = [r["offering_id"] for r in get_deal_offerings(estimate_id, db, user)["offerings"]]
     # the rows that stay keep who added them and when; only the removed ones go
-    db.execute("DELETE FROM estimate.estimate_offering WHERE estimate_id = %s AND NOT (gtm_offering_id = ANY(%s))",
+    db.execute("DELETE FROM offering.estimate_deal_offering WHERE estimate_id = %s AND NOT (offering_id = ANY(%s))",
                (estimate_id, ids))
     # clear the old lead first so the one-lead constraint never sees two
-    db.execute("UPDATE estimate.estimate_offering SET is_lead = false WHERE estimate_id = %s AND is_lead", (estimate_id,))
+    db.execute("UPDATE offering.estimate_deal_offering SET is_lead = false WHERE estimate_id = %s AND is_lead", (estimate_id,))
     for oid in ids:
         db.execute(
             """
-            INSERT INTO estimate.estimate_offering (estimate_id, gtm_offering_id, is_lead, added_by) VALUES (%s, %s, %s, %s)
-            ON CONFLICT (estimate_id, gtm_offering_id) DO UPDATE SET is_lead = EXCLUDED.is_lead
+            INSERT INTO offering.estimate_deal_offering (estimate_id, offering_id, is_lead, added_by) VALUES (%s, %s, %s, %s)
+            ON CONFLICT (estimate_id, offering_id) DO UPDATE SET is_lead = EXCLUDED.is_lead
             """,
             (estimate_id, oid, oid == body.lead_offering_id, user.user_id))
     resolved = 0
@@ -748,12 +743,12 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
         # is the estimate as it stood, not a re-reading of it
         db.execute(
             """
-            INSERT INTO estimate.estimate_line_offering_resolution
-              (line_id, method, gtm_offering_id, offering_name, capability_id, capability_name, gap_cluster_id,
-               service_type, also_serves, bucket, override_reason, resolved_at)
-            SELECT %(new)s, method, gtm_offering_id, offering_name, capability_id, capability_name, gap_cluster_id,
-                   service_type, also_serves, bucket, override_reason, resolved_at
-              FROM estimate.estimate_line_offering_resolution WHERE line_id = %(old)s
+            INSERT INTO offering.estimate_line_resolution
+              (line_id, method, offering_id, offering_name, sub_offering_id, data_product_offering_name, capability_id, capability_name,
+               gap_cluster_id, service_type, also_serves, bucket, override_reason, resolved_at)
+            SELECT %(new)s, method, offering_id, offering_name, sub_offering_id, data_product_offering_name, capability_id, capability_name,
+                   gap_cluster_id, service_type, also_serves, bucket, override_reason, resolved_at
+              FROM offering.estimate_line_resolution WHERE line_id = %(old)s
             """,
             {"new": new_line["line_id"], "old": old["line_id"]},
         )
