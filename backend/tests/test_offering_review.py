@@ -28,7 +28,7 @@ def test_nothing_reaches_the_rail_until_a_person_approves(client, conn):
     reviewer = _reviewer(conn)
     counts = client.get("/api/offering-review/items", headers=reviewer, params={"limit": 1}).json()["counts"]
     assert counts["proposed"] == 387 and counts["approved"] == 0 and counts["undecided"] == 0
-    assert counts["proposed_h"] == 173 and counts["proposed_m"] == 203 and counts["proposed_l"] == 11
+    assert counts["proposed_h"] == 194 and counts["proposed_m"] == 183 and counts["proposed_l"] == 10
     offerings = client.get("/api/offerings", headers=TESTER).json()["offerings"]
     assert len(offerings) == 8 and all(o["item_count"] == 0 for o in offerings)
     card = client.get("/api/scope-items/SI-DC-037", headers=TESTER).json()
@@ -41,20 +41,20 @@ def test_nothing_reaches_the_rail_until_a_person_approves(client, conn):
 def test_bulk_approval_by_confidence_takes_the_reference_on_in_three_steps(client, conn):
     reviewer = _reviewer(conn)
     first = client.post("/api/offering-review/bulk-approve", headers=reviewer, json={"confidence": ["H"]}).json()
-    assert first["approved"] == 173
+    assert first["approved"] == 194
     rail = client.get("/api/offerings", headers=TESTER).json()["offerings"]
     assert sum(o["item_count"] for o in rail) > 0
     second = client.post("/api/offering-review/bulk-approve", headers=reviewer, json={"confidence": ["M"]}).json()
-    assert second["approved"] == 203
+    assert second["approved"] == 183
     counts = client.get("/api/offering-review/items", headers=reviewer, params={"limit": 1}).json()["counts"]
-    assert counts["proposed"] == 11 and counts["approved"] == 376
+    assert counts["proposed"] == 10 and counts["approved"] == 377
     # the Low rows are decided singly, with the workbook's reason in front of the person
     low = client.get("/api/offering-review/items", headers=reviewer, params={"state": "PROPOSED"}).json()
-    assert low["total"] == 11 and all(i["confidence"] == "L" and i["rationale"] for i in low["items"])
+    assert low["total"] == 10 and all(i["confidence"] == "L" and i["rationale"] for i in low["items"])
     # one audit row per decision, under the person's address
     n = conn.execute("SELECT count(*) AS n FROM audit.audit_event WHERE action = 'OFFERING_LINK_APPROVE' AND actor = %s",
                      (REVIEWER["X-Dev-User"],)).fetchone()["n"]
-    assert n == 376
+    assert n == 377
     # a second bulk approval of the same band approves nothing twice
     assert client.post("/api/offering-review/bulk-approve", headers=reviewer, json={"confidence": ["H"]}).json()["approved"] == 0
 
@@ -87,10 +87,22 @@ def test_an_enabling_item_carries_its_status_and_no_offering(client, conn):
 
 def test_a_gap_item_names_its_cluster(client, conn):
     reviewer = _reviewer(conn)
-    client.post("/api/offering-review/items/SI-CHM-001/decision", headers=reviewer, json={"decision": "APPROVE"})
+    client.post("/api/offering-review/items/SI-FSC-087/decision", headers=reviewer, json={"decision": "APPROVE"})
+    body = client.get("/api/scope-items/SI-FSC-087/offerings", headers=TESTER).json()
+    assert body["offerings"] == [] and body["decision"]["gap_cluster_id"] == "GC-FBK"
+    assert body["decision"]["label"] == "Not productised · gap: Customer Feedback & Voice of Customer"
+
+
+def test_a_delivery_service_carries_its_type_and_reaches_no_rail(client, conn):
+    reviewer = _reviewer(conn)
+    r = client.post("/api/offering-review/items/SI-CHM-001/decision", headers=reviewer, json={"decision": "APPROVE"})
+    assert r.status_code == 200 and r.json()["link_status"] == "DELIVERY_SERVICE" and r.json()["service_type"] == "CHANGE_MANAGEMENT"
     body = client.get("/api/scope-items/SI-CHM-001/offerings", headers=TESTER).json()
-    assert body["offerings"] == [] and body["decision"]["gap_cluster_id"] == "GC-CHG"
-    assert body["decision"]["label"] == "Not productised · gap: Change Management & Adoption"
+    assert body["offerings"] == [] and body["decision"]["label"] == "Delivery service · Change management"
+    for o in client.get("/api/offerings", headers=TESTER).json()["offerings"]:
+        assert "SI-CHM-001" not in client.get(f"/api/offerings/{o['offering_id']}/scope-items", headers=TESTER).json()["si_ids"]
+    page = client.get("/api/offering-review/items", headers=reviewer, params={"link_status": "DELIVERY_SERVICE"}).json()
+    assert page["total"] == 35 and all(i["service_type"] for i in page["items"])
 
 
 def test_a_rejected_decision_is_kept_and_cannot_be_decided_twice(client, conn):
@@ -172,7 +184,7 @@ def test_the_detail_shows_the_rule_the_secondary_links_and_the_catalogue_s_evide
 def test_the_worklist_filters_and_pages(client, conn, approved):
     reviewer = _reviewer(conn)
     page = client.get("/api/offering-review/items", headers=reviewer, params={"link_status": "GAP", "limit": 10}).json()
-    assert page["total"] == 39 and len(page["items"]) == 10
+    assert page["total"] == 25 and len(page["items"]) == 10
     page = client.get("/api/offering-review/items", headers=reviewer, params={"offering": "OFF-SPOG"}).json()
     assert page["total"] == 4
     page = client.get("/api/offering-review/items", headers=reviewer, params={"platform": "Change Management", "state": "APPROVED"}).json()
@@ -185,7 +197,7 @@ def test_the_worklist_filters_and_pages(client, conn, approved):
 def test_the_rules_and_the_route_are_readable(client, conn):
     reviewer = _reviewer(conn)
     rules = client.get("/api/offering-review/rules", headers=reviewer).json()["rules"]
-    assert len(rules) == 19 and [r["rule_id"] for r in rules][:3] == ["R01", "R02", "R03"]
+    assert len(rules) == 20 and [r["rule_id"] for r in rules][:3] == ["R01", "R02", "R03"]
     assert all(r["is_active"] for r in rules)
     routed = client.get("/api/offering-review/route", headers=reviewer,
                         params={"platform": "Financial Services Cloud", "group": "FSC", "template": "Mortgage Application Document Checklist"}).json()

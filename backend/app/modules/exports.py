@@ -366,7 +366,7 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
     resolutions: dict = {}
     for a in db.execute(
         """SELECT r.line_id, r.method, r.gtm_offering_id, r.offering_name, r.capability_id, r.capability_name,
-                  r.gap_cluster_id, g.candidate_offering AS gap_candidate_offering, r.override_reason
+                  r.gap_cluster_id, g.candidate_offering AS gap_candidate_offering, r.service_type, r.also_serves, r.bucket, r.override_reason
              FROM estimate.estimate_line_offering_resolution r
              LEFT JOIN mapping.offering_gap_cluster g ON g.gap_cluster_id = r.gap_cluster_id
             WHERE r.line_id = ANY(%s)""",

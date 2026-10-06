@@ -207,6 +207,7 @@ export function decisionLabel(d: any | null | undefined): string {
   if (state === "PROPOSED" || state === "IN_REVIEW") {
     if (d.link_status === "PRODUCTISED") return `Offering decision awaiting review · suggested ${d.offering_name ?? d.gtm_offering_id}`;
     if (d.link_status === "GAP") return `Offering decision awaiting review · suggested not productised (${d.gap_candidate_offering ?? d.gap_cluster_id})`;
+    if (d.link_status === "DELIVERY_SERVICE") return `Offering decision awaiting review · suggested delivery service (${serviceWords(d.service_type)})`;
     return "Offering decision awaiting review · suggested enabling";
   }
   if (state === "REJECTED") return "Offering decision rejected · awaiting a replacement";
@@ -217,6 +218,9 @@ export function decisionLabel(d: any | null | undefined): string {
     return text;
   }
   if (d.link_status === "GAP") return `Not productised · gap: ${d.gap_candidate_offering ?? d.gap_cluster_id}`;
+  if (d.link_status === "DELIVERY_SERVICE") {
+    return `Delivery service · ${serviceWords(d.service_type)}` + (d.auto_unconfirmed ? " (auto, unconfirmed)" : "");
+  }
   const enables: string[] = d.enables_offering_names ?? d.enables_offering_ids ?? [];
   return "Enabling · set-up for " + (enables.length ? enables.join(", ") : "the offerings it serves");
 }
@@ -232,10 +236,25 @@ export function resolutionLabel(r: any | null | undefined, lineKind?: string | n
     case "HEADER_MATCH": return `${off} · ${cap}`;
     case "OFF_HEADER_CAPABILITY": return `${off} · ${cap} — not among this deal's offerings`;
     case "NOT_PRODUCTISED": return `Not productised · gap: ${r.gap_candidate_offering ?? r.gap_cluster_id}`;
+    case "HEADER_ENABLING": return `${off} · shared foundation this item enables`;
+    case "DELIVERY_SERVICE": {
+      const words = serviceWords(r.service_type);
+      return off ? `Delivery service · ${words} · under ${off}` : `Delivery service · ${words} · unallocated (no lead offering)`;
+    }
     case "ENABLING": return off ? `Enabling · set-up for ${off}` : "Enabling · no lead offering set on this deal";
     default: return String(r.method);
   }
 }
+
+/** TRAINING -> Training, CHANGE_MANAGEMENT -> Change management. */
+export function serviceWords(serviceType: string | null | undefined): string {
+  if (!serviceType) return "service";
+  const words = serviceType.replaceAll("_", " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export const UNALLOCATED_LABEL = "Unallocated (no lead offering)";
+export const DELIVERY_SERVICES_LABEL = "Delivery services";
 
 /** What a decision's `method` means, in words. */
 export const METHOD_LABELS: Record<string, string> = {
@@ -243,4 +262,12 @@ export const METHOD_LABELS: Record<string, string> = {
   AUTO_LINK: "linked automatically at publication",
   AUTO_OFFERING_CONFIRM_CAPABILITY: "offering linked automatically; capability to confirm",
   SME: "decided by a reviewer",
+};
+
+/** The four decision statuses, in words. */
+export const LINK_STATUS_LABELS: Record<string, string> = {
+  PRODUCTISED: "Productised",
+  ENABLING: "Enabling",
+  GAP: "Not productised",
+  DELIVERY_SERVICE: "Delivery service",
 };

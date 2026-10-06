@@ -41,7 +41,9 @@ DECISION_COLUMNS = """
   d.gap_cluster_id, d.gap_candidate_offering, d.confidence, d.method, d.rule_id, d.override_reason,
   d.mapping_version, d.rationale, d.capability_confirmed, d.mapping_status, d.origin,
   d.proposed_by, d.proposed_at, d.reviewed_by, d.reviewed_at, d.auto_unconfirmed,
-  d.enables_offering_ids, d.also_delivers, d.routed_offering_id, d.routed_rule_id
+  d.enables_offering_ids, d.also_delivers, d.delivers_offering_ids, d.routed_offering_id, d.routed_rule_id,
+  d.gap_cluster_active, d.service_type, d.service_type_definition, d.decision_status, d.ruling_id, d.sme_check,
+  d.detected_service_type, d.detected_service_rule_id
 """
 
 

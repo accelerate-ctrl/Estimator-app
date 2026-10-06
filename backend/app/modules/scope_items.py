@@ -148,7 +148,7 @@ def _select_items(db, ids_sql: str, params: dict):
                off.offering_ids, off.primary_offering_id, off.primary_offering_name,
                off.primary_capability_id, off.primary_capability_name,
                d.link_status AS offering_link_status, d.mapping_status AS offering_link_state,
-               d.gap_candidate_offering, d.enables_offering_ids, d.capability_confirmed, d.auto_unconfirmed,
+               d.gap_candidate_offering, d.enables_offering_ids, d.capability_confirmed, d.auto_unconfirmed, d.service_type,
                d.offering_name AS decision_offering_name, d.capability_name AS decision_capability_name,
                d.gtm_offering_id AS decision_offering_id, d.gap_cluster_id,
                kc.classification AS capability_classification, ko.classification AS offering_classification,
@@ -237,7 +237,8 @@ def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(curren
         SELECT d.link_status, d.gtm_offering_id, d.offering_name, d.capability_id, d.capability_name, d.capability_type,
                d.gap_cluster_id, d.gap_candidate_offering, d.confidence, d.method, d.rule_id, d.override_reason,
                d.rationale, d.capability_confirmed, d.mapping_status, d.origin, d.reviewed_by, d.auto_unconfirmed,
-               d.enables_offering_ids, d.also_delivers, d.routed_offering_id, d.routed_rule_id,
+               d.enables_offering_ids, d.also_delivers, d.delivers_offering_ids, d.routed_offering_id, d.routed_rule_id,
+               d.service_type, d.service_type_definition, d.decision_status, d.ruling_id, d.gap_cluster_active,
                (SELECT array_agg(g.offering_name ORDER BY g.offering_name) FROM offref.gtm_offering g
                  WHERE g.gtm_offering_id = ANY(coalesce(d.enables_offering_ids, ARRAY[]::text[]))) AS enables_offering_names
           FROM mapping.v_scope_item_offering_decision d WHERE d.si_id = %s

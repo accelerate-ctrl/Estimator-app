@@ -149,6 +149,12 @@ COMMENT ON VIEW mapping.v_offering_tech_stack IS
 -- ---------------------------------------------------------------------------
 -- S47  every link sits inside its offering's GTM stack
 -- ---------------------------------------------------------------------------
+-- A secondary link says why it is there: the companion rule that proposed it,
+-- or the reference version that dropped it (REJECTED, never deleted).
+ALTER TABLE mapping.scope_item_offering_link_secondary ADD COLUMN IF NOT EXISTS rationale text;
+COMMENT ON COLUMN mapping.scope_item_offering_link_secondary.rationale IS
+  'Why the link exists or was retired: "companion rule C01", "dropped by MAP-…" — never the decision itself.';
+
 CREATE OR REPLACE FUNCTION mapping.platform_in_stack(p_platform text, p_offering text) RETURNS boolean LANGUAGE sql STABLE AS $$
   SELECT p_platform IN ('Change Management','Data Migration')      -- GSIM practice labels, not technologies
       OR EXISTS (SELECT 1 FROM mapping.v_offering_tech_stack t WHERE t.gtm_offering_id = p_offering AND t.gsim_platform = p_platform)
@@ -189,7 +195,9 @@ BEGIN
     RETURN NEW;
   END IF;
   IF NEW.link_status = 'GAP' THEN
-    IF NOT EXISTS (SELECT 1 FROM mapping.offering_gap_cluster g WHERE g.gap_cluster_id = NEW.gap_cluster_id AND g.is_active) THEN
+    -- a missing cluster is the shape CHECK's to refuse, in its own words; the trigger speaks only for a retired one
+    IF NEW.gap_cluster_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM mapping.offering_gap_cluster g WHERE g.gap_cluster_id = NEW.gap_cluster_id AND g.is_active) THEN
       RAISE EXCEPTION 'Gap cluster % is retired; a new gap decision names an active cluster', NEW.gap_cluster_id
         USING ERRCODE = 'check_violation';
     END IF;

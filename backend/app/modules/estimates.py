@@ -250,7 +250,8 @@ def _revision_payload(db, rev):
     if ids:
         for a in db.execute(
             """SELECT r.line_id, r.method, r.gtm_offering_id, r.offering_name, r.capability_id, r.capability_name,
-                      r.gap_cluster_id, g.candidate_offering AS gap_candidate_offering, r.override_reason, r.resolved_at
+                      r.gap_cluster_id, g.candidate_offering AS gap_candidate_offering, r.service_type, r.also_serves, r.bucket,
+                      r.override_reason, r.resolved_at
                  FROM estimate.estimate_line_offering_resolution r
                  LEFT JOIN mapping.offering_gap_cluster g ON g.gap_cluster_id = r.gap_cluster_id
                 WHERE r.line_id = ANY(%s)""",
@@ -321,33 +322,51 @@ def _revision_payload(db, rev):
             WHERE eo.estimate_id = %s ORDER BY eo.is_lead DESC, o.offering_name""",
         (rev["estimate_id"],),
     ).fetchall()
+    # the lead is optional (PLAN.md §32.8 D-M2): without one, enabling and
+    # delivery-service lines land in the Unallocated row, so the Workspace shows
+    # a non-blocking prompt before "Proceed to full estimate"
+    lead_prompt = not any(d["is_lead"] for d in deal)
     return {**rev, "lines": lines, "latest_run": run, "calculation_stale": stale,
-            "hours_by_offering": offerings, "deal_offerings": deal,
+            "hours_by_offering": offerings, "deal_offerings": deal, "lead_offering_prompt": lead_prompt,
             "lines_refreshed_from_library": sum(1 for line in lines if line.get("library_refresh"))}
 
 
 def _hours_by_offering(db, revision_id) -> list[dict]:
+    """Hours by resolved Productised Offering (PLAN.md §31.2.5, §32.4 D-M6).
+    The offerings first; then the rows that make the column sum to the scope
+    total: enabling (named for the lead it serves), delivery services (under
+    the lead), unallocated (lead-attributed lines on an estimate with no lead;
+    present only when non-zero, like every row here), not productised, not
+    resolved. Hours only; version 1 resolves hours."""
     return db.execute(
         """
         WITH bucketed AS (
-          SELECT CASE WHEN r.method IN ('HEADER_MATCH','OFF_HEADER_CAPABILITY','OVERRIDE') THEN r.gtm_offering_id
+          SELECT CASE WHEN r.method IN ('HEADER_MATCH','OFF_HEADER_CAPABILITY','OVERRIDE','HEADER_ENABLING') THEN r.gtm_offering_id
+                      WHEN r.method IN ('ENABLING','DELIVERY_SERVICE') AND r.gtm_offering_id IS NULL THEN 'UNALLOCATED'
                       WHEN r.method = 'ENABLING' THEN 'ENABLING'
+                      WHEN r.method = 'DELIVERY_SERVICE' THEN 'DELIVERY_SERVICES'
                       WHEN r.method = 'NOT_PRODUCTISED' THEN 'NOT_PRODUCTISED'
                       ELSE 'NOT_RESOLVED' END AS bucket,
-                 CASE WHEN r.method IN ('HEADER_MATCH','OFF_HEADER_CAPABILITY','OVERRIDE') THEN r.offering_name
-                      WHEN r.method = 'ENABLING' THEN 'Enabling (platform set-up' || coalesce(' for ' || r.offering_name, '') || ')'
+                 CASE WHEN r.method IN ('HEADER_MATCH','OFF_HEADER_CAPABILITY','OVERRIDE','HEADER_ENABLING') THEN r.offering_name
+                      WHEN r.method IN ('ENABLING','DELIVERY_SERVICE') AND r.gtm_offering_id IS NULL THEN 'Unallocated (no lead offering)'
+                      WHEN r.method = 'ENABLING' THEN 'Enabling (platform set-up for ' || r.offering_name || ')'
+                      WHEN r.method = 'DELIVERY_SERVICE' THEN 'Delivery services (under ' || r.offering_name || ')'
                       WHEN r.method = 'NOT_PRODUCTISED' THEN 'Not productised'
                       ELSE 'Not resolved to an offering' END AS label,
-                 l.resolved_hours, (r.method = 'OFF_HEADER_CAPABILITY') AS off_header
+                 l.resolved_hours, (r.method = 'OFF_HEADER_CAPABILITY') AS off_header,
+                 (r.method = 'HEADER_ENABLING') AS header_enabling
             FROM estimate.estimate_line l
             LEFT JOIN estimate.estimate_line_offering_resolution r ON r.line_id = l.line_id
            WHERE l.revision_id = %s
         )
         SELECT bucket, label, coalesce(sum(resolved_hours), 0) AS hours, count(*) AS lines,
-               count(*) FILTER (WHERE off_header) AS off_header_lines
+               count(*) FILTER (WHERE off_header) AS off_header_lines,
+               count(*) FILTER (WHERE header_enabling) AS header_enabling_lines
           FROM bucketed
          GROUP BY bucket, label
-         ORDER BY (bucket IN ('ENABLING','NOT_PRODUCTISED','NOT_RESOLVED')), hours DESC, label
+         ORDER BY CASE bucket WHEN 'ENABLING' THEN 1 WHEN 'DELIVERY_SERVICES' THEN 2 WHEN 'UNALLOCATED' THEN 3
+                              WHEN 'NOT_PRODUCTISED' THEN 4 WHEN 'NOT_RESOLVED' THEN 5 ELSE 0 END,
+                  hours DESC, label
         """,
         (revision_id,),
     ).fetchall()
@@ -730,8 +749,10 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
         db.execute(
             """
             INSERT INTO estimate.estimate_line_offering_resolution
-              (line_id, method, gtm_offering_id, offering_name, capability_id, capability_name, gap_cluster_id, override_reason, resolved_at)
-            SELECT %(new)s, method, gtm_offering_id, offering_name, capability_id, capability_name, gap_cluster_id, override_reason, resolved_at
+              (line_id, method, gtm_offering_id, offering_name, capability_id, capability_name, gap_cluster_id,
+               service_type, also_serves, bucket, override_reason, resolved_at)
+            SELECT %(new)s, method, gtm_offering_id, offering_name, capability_id, capability_name, gap_cluster_id,
+                   service_type, also_serves, bucket, override_reason, resolved_at
               FROM estimate.estimate_line_offering_resolution WHERE line_id = %(old)s
             """,
             {"new": new_line["line_id"], "old": old["line_id"]},

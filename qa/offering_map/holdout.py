@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """AC-B07 — the blind hold-out accuracy gates for the offering auto-linker (contract AC-20..AC-22).
 
-Each of the 387 reference decisions is hidden in turn and the item is linked
+Each of the 387 reference decisions (v5.2: 257 productised, 70 enabling, 35
+delivery services, 25 gaps) is hidden in turn and the item is linked
 as if new, twice: (a) with its Group still in the precedent set, (b) with its
 whole Group removed. The gates:
 
@@ -28,7 +29,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
-from app.offering_link import autolink  # noqa: E402
+from app.offering_link import autolink, services  # noqa: E402
 
 GATES = {"wrong_offering_auto": 0, "auto_precision_known": 0.97, "auto_precision_new_group": 0.95,
          "full_auto_link_precision_known": 0.95, "auto_share_known": 0.35}
@@ -41,14 +42,23 @@ def conninfo() -> str:
         f"password={os.environ.get('PGPASSWORD', 'pg')}")
 
 
-def run(conn, mode: str, ref, caps, gaps, ok_caps) -> dict:
+def run(conn, mode: str, ref, caps, gaps, ok_caps, service_types, specific_rules, deliverers) -> dict:
     rows = []
     for i, t in enumerate(ref):
         if mode == "known":
             train = ref[:i] + ref[i + 1:]
         else:
             train = [r for r in ref if (r["group_name"] != t["group_name"] or r["platform"] != t["platform"])]
-        o = autolink.AutoLinker(train, caps, gaps).link(conn, t["platform"], t["group_name"], t["template_name"], t["description"])
+        # the capability precedent counts of THIS training set: a capability
+        # only the held-out item delivers is a cold start, as it would be live
+        held = {t["si_id"]} if mode == "known" else {r["si_id"] for r in ref} - {r["si_id"] for r in train}
+        cap_count = {}
+        for cap_id, items in deliverers.items():
+            n = len(items - held)
+            if n:
+                cap_count[cap_id] = n
+        o = autolink.AutoLinker(train, caps, gaps, service_types, cap_count, specific_rules).link(
+            conn, t["platform"], t["group_name"], t["template_name"], t["description"])
         so = (o.status == t["status"]
               and (t["status"] != "PRODUCTISED" or o.offering_id == t["offering_id"])
               and (t["status"] != "GAP" or o.gap_cluster_id == t["gap_cluster_id"]))
@@ -73,17 +83,22 @@ def main() -> int:
         ref = autolink.AutoLinker.precedent_rows(conn, statuses=("PROPOSED", "IN_REVIEW", "APPROVED"))
         caps = autolink.AutoLinker.capability_rows(conn)
         gaps = autolink.AutoLinker.gap_rows(conn)
+        service_types = services.service_types(conn)
+        specific_rules = autolink.AutoLinker.specific_rule_ids(conn)
         ok_caps: dict[str, set] = {}
+        deliverers: dict[str, set] = {}
         for r in conn.execute(
             """SELECT si_id, capability_id FROM mapping.scope_item_offering_link WHERE link_status = 'PRODUCTISED'
                UNION ALL SELECT si_id, capability_id FROM mapping.scope_item_offering_link_secondary WHERE link_type = 'DELIVERS'"""
         ).fetchall():
             ok_caps.setdefault(r["si_id"], set()).add(r["capability_id"])
+            deliverers.setdefault(r["capability_id"], set()).add(r["si_id"])
         if len(ref) != 387:
             print(f"ABORT: expected 387 reference decisions, found {len(ref)}", file=sys.stderr)
             return 1
-        results = {"known_group": run(conn, "known", ref, caps, gaps, ok_caps),
-                   "new_group": run(conn, "new", ref, caps, gaps, ok_caps)}
+        extra = (service_types, specific_rules, deliverers)
+        results = {"known_group": run(conn, "known", ref, caps, gaps, ok_caps, *extra),
+                   "new_group": run(conn, "new", ref, caps, gaps, ok_caps, *extra)}
     k, n = results["known_group"], results["new_group"]
     gates = {
         "AC-20 no auto-link to a wrong offering (both runs)": k["auto_links_with_wrong_offering"] == 0 and n["auto_links_with_wrong_offering"] == 0,

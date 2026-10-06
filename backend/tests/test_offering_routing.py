@@ -11,11 +11,11 @@ from pathlib import Path
 
 from app.offering_link import routing
 
-SOURCE = Path(__file__).resolve().parents[2] / "handoff" / "sources" / "offering_map" / "MAP-2026-10-05-v2"
+SOURCE = Path(__file__).resolve().parents[2] / "handoff" / "sources" / "offering_map" / "MAP-2026-10-06-v5.2" / "data"
 
 ALLOWED = {  # platform -> offerings any productised item on that platform may be routed to (the guard table)
     "Agentforce": {"OFF-AGW"}, "Data Cloud": {"OFF-DMOD", "OFF-PCE", "OFF-AGW"}, "Experience Cloud": {"OFF-DAO"},
-    "Financial Services Cloud": {"OFF-FSCP", "OFF-CCM", "OFF-DAO", "OFF-DLP"}, "Marketing Cloud": {"OFF-PCE"},
+    "Financial Services Cloud": {"OFF-FSCP", "OFF-CCM", "OFF-DAO", "OFF-DLP", "OFF-SPOG"}, "Marketing Cloud": {"OFF-PCE"},
     "Marketing Cloud Next": {"OFF-PCE"}, "Salesforce Personalization": {"OFF-PCE"},
     "MuleSoft": {"OFF-FSCP", "OFF-DAO", "OFF-SPOG", "OFF-AGW"}, "Change Management": {"OFF-SPOG"}, "Data Migration": set()}
 
@@ -27,8 +27,8 @@ def _cases():
 
 def test_ac07_rules_well_formed(conn):
     rules = routing.load_rules(conn)
-    assert len(rules) == 19
-    assert len({r["rule_id"] for r in rules}) == 19 and len({r["priority"] for r in rules}) == 19
+    assert len(rules) == 20   # v5.2: R12a sits between R11 and R12
+    assert len({r["rule_id"] for r in rules}) == 20 and len({r["priority"] for r in rules}) == 20
     offerings = {r["gtm_offering_id"] for r in conn.execute("SELECT gtm_offering_id FROM offref.gtm_offering").fetchall()}
     assert {r["gtm_offering_id"] for r in rules} <= offerings
     for r in rules:
@@ -44,7 +44,7 @@ def test_ac08_rules_reproduce_every_productised_decision(conn):
              FROM mapping.scope_item_offering_link l JOIN gsim.scope_item s ON s.si_id = l.si_id
             WHERE l.link_status = 'PRODUCTISED' ORDER BY l.si_id"""
     ).fetchall()
-    assert len(rows) == 261
+    assert len(rows) == 257
     wrong = [(r["si_id"], r["gtm_offering_id"], routing.route(conn, r["platform_name"], r["group_name"], r["template_name"]))
              for r in rows if routing.route(conn, r["platform_name"], r["group_name"], r["template_name"])[0] != r["gtm_offering_id"]]
     assert not wrong, wrong
@@ -82,7 +82,7 @@ def test_ac10_deterministic_and_unknown_platform_is_no_rule(conn):
 def test_the_sql_router_and_the_python_router_agree_everywhere(conn):
     """The parity oracle: the contract's patterns were written for Python's
     `re`; the loader stores them in PostgreSQL's ARE dialect. Both engines must
-    answer identically on all 387 reference items and the 30 new-item cases."""
+    answer identically on all 387 reference items and the 35 new-item cases."""
     rules = routing.load_rules(conn)
     items = conn.execute("SELECT platform_name, group_name, template_name FROM gsim.scope_item ORDER BY si_id").fetchall()
     for it in items:
@@ -98,6 +98,8 @@ def test_the_new_item_cases_route_to_their_expected_offering(conn):
         offering, rule = routing.route(conn, c["platform"], c["group"], c["template"])
         if c["expected_status"] == "PRODUCTISED":
             assert offering == c["expected_offering"], (c["case_id"], offering, rule)
+        if c["expected_status"] == "DELIVERY_SERVICE":
+            continue   # the service rules run before routing; the router alone is not asked about these
         forbidden = [f for f in (c["forbidden_offerings"] or "").split("|") if f]
         assert offering not in forbidden, (c["case_id"], offering)
 

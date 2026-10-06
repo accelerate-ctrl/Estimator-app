@@ -314,7 +314,8 @@ def _effective_mapping(db, si_id: str, rel: int) -> dict:
         SELECT d.link_status, d.gtm_offering_id, d.offering_name, d.capability_id, d.capability_name,
                d.gap_cluster_id, d.gap_candidate_offering, d.confidence, d.method, d.rule_id, d.rationale,
                d.capability_confirmed, d.mapping_status, d.origin, d.reviewed_by, d.auto_unconfirmed,
-               d.enables_offering_ids, d.routed_offering_id, d.routed_rule_id
+               d.enables_offering_ids, d.delivers_offering_ids, d.routed_offering_id, d.routed_rule_id,
+               d.service_type, d.decision_status, d.ruling_id
           FROM mapping.v_scope_item_offering_decision d WHERE d.si_id = %s
         """,
         (si_id,),
