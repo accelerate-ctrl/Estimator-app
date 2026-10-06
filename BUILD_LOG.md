@@ -3454,6 +3454,40 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## v1.29.0 deployed to Development (2026-10-06)
+
+Released by the product owner from Cloud Shell after PR #22 merged (`73c909f`,
+a fast-forward of `main` from `4384dcc`; the tree is byte-identical to the PR
+head `dc59b5a` that CI passed). Image `v1.29.0-73c909f`, replacing
+`v1.24.0-4384dcc`. **v1.25.0–v1.28.0 were never deployed on their own**, so
+this release carried all of PLAN.md §31–§35: the offering layer in schema
+`offering` (migrations 0015–0018 on a database that was at 0014), Data
+Modernization as twenty-one data-product offerings, the custom-scope scout,
+Scope Item editing, the deviations register and the traceability audit.
+
+| Step | Result |
+|---|---|
+| Checkout | `main` at `73c909f`, `VERSION` 1.29.0; `git pull` fast-forwarded 222 files from `4384dcc` |
+| Cloud Build | SUCCESS, 2m29s; `tsc --noEmit` passed inside the image; `psycopg2-binary` installed beside the backend |
+| Gate job brought to the new image (targeted apply) | 1 changed: the image, plus the job's command gaining `seed/verify_sources.py` before the seed branch and the offering loader after it |
+| Gate job (`estimator-db-gate-slvfk`) | **succeeded** in 2m47s: 0015–0018 applied, `roles.sql`, the database-user map, the GSIM not re-seeded (`source_snapshot` APPLIED), `seed/load_offering_map.py` against the empty schema `offering` with its own gates, `ground_provenance()`, `ANALYZE`; the fresh-database `validation.sql` branch did not apply (the database has approvals) |
+| Full apply | 0 / 4 / 0 as expected: the service and the three jobs (catalogue-sync, dataset-snapshot, insight-nightly) moved to `v1.29.0-73c909f`; `deployed_image` output confirms it |
+
+The loader's summary (decisions inserted, targets, the integrity views empty,
+the published-items-without-decision worklist) is in the execution's logs:
+
+```
+gcloud run jobs executions logs read estimator-db-gate-slvfk --region us-central1 --project drive-indexer-493611
+```
+
+What Development now shows that it did not before: the Offering Mapping Review
+screen with the 387 reference decisions PROPOSED (approve by confidence band,
+then singly), the rulings card, the *Gaps and traceability* panel, the Scope
+Item trace with both rails and a verdict per item, the Gap register tile on the
+Overview, and the connector's offering tools. Nothing is on the offering rail
+until the owner approves decisions; the capability side's approvals from
+2026-09-07 are untouched.
+
 ## The offering layer isolated in schema `offering`, Data Modernization as twenty-one data-product offerings (2026-10-06, v1.29.0)
 
 PLAN.md §33, approved by the product owner on 2026-10-06 ("approved and evaluate
