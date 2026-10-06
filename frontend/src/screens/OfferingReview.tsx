@@ -2,14 +2,15 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
-import { LINK_STATUS_LABELS, METHOD_LABELS, decisionLabel, serviceWords, useLoad } from "../components/common";
+import { LINK_STATUS_LABELS, METHOD_LABELS, decisionLabel, serviceWords, targetWords, useLoad } from "../components/common";
 import { BulkBar, DataTable, Drawer, Feedback, FilterBar, KeyValue, PAGE, PageHeader, StatusPill, useAction, useUrlFilters, when } from "../console/components";
 
-/** Productised Offering Mapping Review — the direct link (migration 0016,
- * re-based on MAP-2026-10-06-v5.2 by migration 0019; PLAN.md §31.2.5, §32.5).
+/** Productised Offering Mapping Review — the decision row in schema offering
+ * (migrations 0015 + 0016, MAP-2026-10-06-v5.5; PLAN.md §31.2.5, §32.5, §33.4).
  *
- * One decision per Scope Item: productised (which offering, which
- * capability), enabling, a named gap, or a delivery service with its type —
+ * One decision per Scope Item: productised (which offering, which data-product
+ * offering for Data Modernization, which capability — three fields, printed
+ * apart), enabling, a named gap, or a delivery service with its type —
  * with the routing rule, confidence and reason behind it. The reference
  * workbook's 387 rows arrive PROPOSED and reach nothing until a person
  * approves them — in bulk by confidence band (High, then Medium), then the Low
@@ -26,10 +27,10 @@ const STATES: Array<[string, string]> = [
   ["CAPABILITY_TO_CONFIRM", "Capability to confirm"], ["APPROVED", "Approved"], ["REJECTED", "Rejected"], ["", "All"]];
 const PANELS: Array<[string, string]> = [
   ["", "Decisions"], ["rulings", "Pending rulings"], ["reference-changes", "Reference changes"],
-  ["companions", "Companion proposals"], ["not-estimable", "Not estimable"], ["alignment", "One list for delivery services"]];
+  ["companions", "Companion proposals"], ["not-estimable", "Not estimable"], ["disagreement", "Delivery services: two lists"]];
 
 export default function OfferingReview() {
-  const f = useUrlFilters({ state: "PROPOSED", link_status: "", confidence: "", platform: "", offering: "", q: "", si_id: "", panel: "" });
+  const f = useUrlFilters({ state: "PROPOSED", link_status: "", confidence: "", platform: "", offering: "", data_product: "", q: "", si_id: "", panel: "" });
   const [data, reload, loadError] = useLoad<any>(
     () => api.get(`/api/offering-review/items?${f.query({ limit: PAGE, offset: f.offset })}`), [f.raw.toString()]);
   const [reference] = useLoad<any>(() => api.get("/api/offering-review/offerings"), []);
@@ -69,7 +70,7 @@ export default function OfferingReview() {
     <div>
       <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Offering Mapping Review" }]} />
       <PageHeader eyebrow="LINKAGE" title="Productised Offering Mapping Review"
-                  lede="One decision per Scope Item: productised — which of the eight offerings and which of its capabilities — enabling, a named gap, or a delivery service with its type. The offering comes from a routing rule, never from a model; a delivery service is named by a service rule and never gets an offering; the reference workbook's rows arrive proposed and reach nothing until you approve them; a reviewer's decision replaces any other, with a reason. An item belongs to every offering it builds a capability of — 'builds' and 'enables' are shown apart."
+                  lede="One decision per Scope Item: productised — which of the eight offerings, which data-product offering for Data Modernization, and which capability, three fields printed apart — enabling, a named gap, or a delivery service with its type. The offering comes from a routing rule, never from a model; a delivery service is named by a service rule and never gets an offering; the reference workbook's rows arrive proposed and reach nothing until you approve them; a reviewer's decision replaces any other, with a reason. An item belongs to every offering it builds a capability of — 'builds' and 'enables' are shown apart."
                   actions={<Link className="secondary-btn" to="/admin/offering/rules">Routing and service rules</Link>} />
       <Feedback error={error ?? loadError} notice={notice} onDismissError={() => setError(null)} onDismissNotice={() => setNotice(null)} />
 
@@ -86,7 +87,7 @@ export default function OfferingReview() {
       {panel === "reference-changes" && <ReferenceChanges run={run} busy={busy} />}
       {panel === "companions" && <Companions run={run} busy={busy} />}
       {panel === "not-estimable" && <NotEstimable />}
-      {panel === "alignment" && <Alignment run={run} busy={busy} />}
+      {panel === "disagreement" && <Disagreement />}
 
       {panel === "" && (
         <>
@@ -131,10 +132,16 @@ export default function OfferingReview() {
               <option value="">Any platform</option>
               {platforms.map((p) => <option key={p}>{p}</option>)}
             </select>
-            <select value={f.get("offering")} onChange={(e) => f.set("offering", e.target.value)} data-testid="or-offering">
+            <select value={f.get("offering")} onChange={(e) => { f.set("offering", e.target.value); f.set("data_product", ""); }} data-testid="or-offering">
               <option value="">Any offering</option>
               {(reference?.offerings ?? []).map((o: any) => <option key={o.offering_id} value={o.offering_id}>{o.offering_name}</option>)}
             </select>
+            {f.get("offering") === "OFF-DMOD" && (
+              <select value={f.get("data_product")} onChange={(e) => f.set("data_product", e.target.value)} data-testid="or-data-product">
+                <option value="">Any data product</option>
+                {(reference?.offerings?.find((o: any) => o.offering_id === "OFF-DMOD")?.data_products ?? []).map((d: any) => <option key={d.offering_id} value={d.offering_id}>{d.offering_name}</option>)}
+              </select>
+            )}
             <input placeholder="Search identifier, name, offering, capability" value={f.get("q")} onChange={(e) => f.set("q", e.target.value)} data-testid="or-search" />
             <input placeholder="SI_ID" value={f.get("si_id")} onChange={(e) => f.set("si_id", e.target.value.toUpperCase())} data-testid="or-item-filter" style={{ maxWidth: "9rem" }} />
           </FilterBar>
@@ -211,7 +218,7 @@ function DecisionCell({ r }: { r: any }) {
   return (
     <div className="small">
       <span className={`pill ${tone}`}>{LINK_STATUS_LABELS[r.link_status] ?? "—"}</span>{" "}
-      {r.link_status === "PRODUCTISED" && <>{r.offering_name} <span className="muted">· {r.capability_name}</span>
+      {r.link_status === "PRODUCTISED" && <>{r.offering_name}{r.data_product_offering_name && <span data-testid={`or-dp-${r.si_id}`}> <span className="pill quiet small">{r.data_product_offering_name}</span></span>} <span className="muted">· {r.capability_name}</span>
         {(r.also_delivers?.length ?? 0) > 0 && <span className="muted"> · also builds for {r.also_delivers.join(", ")}</span>}</>}
       {r.link_status === "ENABLING" && <span className="muted">set-up for {(r.enables_offering_ids ?? []).join(", ") || "its offerings"}</span>}
       {r.link_status === "GAP" && <span className="muted">gap: {r.gap_candidate_offering}{r.gap_cluster_active === false ? " (retired cluster)" : ""}</span>}
@@ -230,7 +237,7 @@ function RulingsCard({ rulings, reference, run, busy }: { rulings: any; referenc
   const types: any[] = reference?.service_types ?? [];
   return (
     <div data-testid="or-rulings">
-      <p className="small muted">The reference mapping (MAP-2026-10-06-v5.2) left {rulings.pending_rows} rows under four business rulings. Each ruling is decided once, for every row still carrying it; a decision that changes a row becomes yours (method SME) and is audited row by row. Nothing else moves.</p>
+      <p className="small muted">The reference mapping (MAP-2026-10-06-v5.5, data v5.4) left {rulings.pending_rows} rows under four business rulings. Each ruling is decided once, for every row still carrying it; a decision that changes a row becomes yours (method SME) and is audited row by row. Nothing else moves.</p>
       {rulings.rulings.map((r: any) => {
         const st = form[r.ruling_id] ?? { decision: "", note: "", gap_cluster_id: "", service_type: "" };
         const set = (patch: any) => setForm({ ...form, [r.ruling_id]: { ...st, ...patch } });
@@ -348,47 +355,43 @@ function NotEstimable() {
   if (!data) return <div className="small muted">Loading…</div>;
   return (
     <div data-testid="or-not-estimable">
-      <p className="small muted">{data.count} of {data.capabilities} productised capabilities are reached by no approved Scope Item: the Estimator cannot price them from the library yet. Derived from the links every time — a capability leaves this list the moment one DELIVERS link to it is approved, and is listed as newly estimable for thirty days.</p>
+      <p className="small muted" data-testid="or-not-estimable-summary">{data.count} of {data.targets} targets are reached by no Scope Item — {data.capabilities_not_estimable} capabilities of the seven offerings and {data.data_products_not_estimable} data-product offerings of Data Modernization: the Estimator cannot price them from the library yet. Derived from the links every time — a target leaves this list the moment one DELIVERS link to it exists, and is listed as newly estimable for thirty days after its first approved link.</p>
       {data.newly_estimable.length > 0 && (
         <div className="card">
           <div className="eyebrow quiet">NEWLY ESTIMABLE</div>
-          <ul className="small">{data.newly_estimable.map((c: any) => <li key={c.capability_id}><b>{c.capability_id}</b> {c.capability_name} <span className="muted">· first approved link {when(c.first_approved_at)}</span></li>)}</ul>
+          <ul className="small">{data.newly_estimable.map((c: any) => <li key={c.target_id}><b>{c.target_id}</b> {c.target_name} <span className="muted">· {c.target_type === "DATA_PRODUCT_OFFERING" ? "data product" : "capability"} · first approved link {when(c.first_approved_at)}</span></li>)}</ul>
         </div>
       )}
-      <DataTable testid="or-not-estimable-table" dense rows={data.not_estimable} rowKey={(r: any) => r.capability_id} empty="Every productised capability is reached by at least one approved Scope Item."
+      <DataTable testid="or-not-estimable-table" dense rows={data.not_estimable} rowKey={(r: any) => r.target_id} empty="Every capability and data product is reached by at least one Scope Item."
                  columns={[
                    { key: "offering", label: "Offering", render: (r: any) => r.offering_name },
-                   { key: "capability", label: "Capability", render: (r: any) => <><b>{r.capability_id}</b> {r.capability_name} <span className="small muted">· {r.capability_type}</span></> },
+                   { key: "kind", label: "Kind", render: (r: any) => <span className="small muted">{r.target_type === "DATA_PRODUCT_OFFERING" ? "data-product offering" : "capability"}</span> },
+                   { key: "target", label: "Target", render: (r: any) => <><b>{r.target_id}</b> {r.target_name}</> },
                  ]} />
     </div>
   );
 }
 
-/** One list for delivery services (D-M5): service_type is the authority; the
- * capability side follows, by proposal. */
-function Alignment({ run, busy }: { run: any; busy: boolean }) {
-  const [data, reload] = useLoad<any>(() => api.get("/api/offering-review/alignment"), []);
+/** Two lists for delivery services (v5.5, Decision 1 reversed): the offering
+ * layer keeps its own (status DELIVERY_SERVICE); the capability side keeps its
+ * SERVICE_ACTIVITY classification. Neither is written from the other — this
+ * panel only reports where they differ. */
+function Disagreement() {
+  const [data] = useLoad<any>(() => api.get("/api/offering-review/disagreement"), []);
   if (!data) return <div className="small muted">Loading…</div>;
+  const row = (r: any) => (
+    <li key={r.si_id}><span className="siid">{r.si_id}</span> {r.template_name} <span className="muted">· {r.platform_name}{r.service_type ? ` · ${serviceWords(r.service_type)}` : ""}{r.link_status && r.link_status !== "DELIVERY_SERVICE" ? ` · offering side: ${LINK_STATUS_LABELS[r.link_status] ?? r.link_status}${r.gtm_offering_id ? ` (${r.gtm_offering_id})` : ""}` : ""}{r.capability_side_status ? ` · capability side: SERVICE_ACTIVITY ${r.capability_side_status.toLowerCase()}` : ""}{r.ruling_id ? ` · pending ${r.ruling_id}` : ""}</span>
+      {" · "}<Link to={`/admin/offering?si_id=${encodeURIComponent(r.si_id)}&state=`}>decision</Link>{" · "}<Link to={`/admin/scope-items/${encodeURIComponent(r.si_id)}`}>classification</Link></li>);
   return (
-    <div data-testid="or-alignment">
-      <p className="small muted">The two rails say one thing about a delivery service: the offering mapping names it by its service rule (the authority), and the capability side classifies it SERVICE_ACTIVITY. Where a delivery service has no classification yet, propose one here; it waits on Capability Mapping Review like any other. Where a classified item is still productised, a ruling (R3) decides.</p>
+    <div data-testid="or-disagreement">
+      <p className="small muted">{data.note} Each row below is decided on its own screen: the offering decision here, the capability classification on Scope Item Maintenance. Nothing on this panel writes either list.</p>
       <div className="card">
-        <div className="eyebrow quiet">DELIVERY SERVICES WITHOUT A CAPABILITY CLASSIFICATION · {data.services_without_classification.length}</div>
-        {data.services_without_classification.length > 0 ? (
-          <>
-            <ul className="small">{data.services_without_classification.map((r: any) => <li key={r.si_id}><span className="siid">{r.si_id}</span> {r.template_name} <span className="muted">· {serviceWords(r.service_type)} · {r.platform_name}</span></li>)}</ul>
-            <button className="primary compact" disabled={busy} data-testid="or-alignment-propose"
-                    onClick={() => run(() => api.post("/api/offering-review/alignment/propose"), (out: any) => `${out.proposed} SERVICE_ACTIVITY classification(s) proposed — they wait on Capability Mapping Review.`).then(() => reload())}>
-              Propose SERVICE_ACTIVITY for all {data.services_without_classification.length}
-            </button>
-          </>
-        ) : <p className="small muted">Every delivery service carries a capability classification.</p>}
+        <div className="eyebrow quiet">DELIVERY SERVICE HERE, NOT CLASSIFIED SERVICE_ACTIVITY ON THE CAPABILITY SIDE · {data.offering_only.length}</div>
+        {data.offering_only.length ? <ul className="small" data-testid="or-disagreement-offering-only">{data.offering_only.map(row)}</ul> : <p className="small muted">None.</p>}
       </div>
       <div className="card">
-        <div className="eyebrow quiet">CLASSIFIED SERVICE_ACTIVITY, STILL PRODUCTISED · {data.classified_services_not_delivery.length}</div>
-        {data.classified_services_not_delivery.length > 0 ? (
-          <ul className="small">{data.classified_services_not_delivery.map((r: any) => <li key={r.si_id}><span className="siid">{r.si_id}</span> {r.template_name} <span className="muted">· {r.gtm_offering_id}{r.ruling_id ? ` · pending ${r.ruling_id}` : ""}</span></li>)}</ul>
-        ) : <p className="small muted">None.</p>}
+        <div className="eyebrow quiet">CLASSIFIED SERVICE_ACTIVITY ON THE CAPABILITY SIDE, NOT A DELIVERY SERVICE HERE · {data.capability_only.length}</div>
+        {data.capability_only.length ? <ul className="small" data-testid="or-disagreement-capability-only">{data.capability_only.map(row)}</ul> : <p className="small muted">None.</p>}
       </div>
     </div>
   );
@@ -398,6 +401,7 @@ function Alignment({ run, busy }: { run: any; busy: boolean }) {
  * links (builds / enables), the catalogue's evidence — and the form to replace it. */
 function Decision({ siId, reference, run, onChanged }: { siId: string; reference: any; run: any; onChanged: () => void }) {
   const [d, reload] = useLoad<any>(() => api.get(`/api/offering-review/items/${encodeURIComponent(siId)}`), [siId]);
+  const [trace] = useLoad<any>(() => api.get(`/api/offering-review/items/${encodeURIComponent(siId)}/trace`), [siId, d?.reviewed_at, d?.mapping_status]);
   const [form, setForm] = useState<any>(null);
   if (!d) return <div className="small muted">Loading…</div>;
   const offerings: any[] = reference?.offerings ?? [];
@@ -406,19 +410,26 @@ function Decision({ siId, reference, run, onChanged }: { siId: string; reference
   const allowed: string[] = reference?.platform_guard?.find((g: any) => g.platform_name === d.platform_name)?.offering_ids ?? [];
   const start = () => setForm({
     link_status: d.link_status ?? "PRODUCTISED", gtm_offering_id: d.gtm_offering_id ?? d.routed_offering_id ?? "",
+    data_product_offering_id: d.data_product_offering_id ?? "",
     capability_id: d.capability_id ?? "", gap_cluster_id: d.gap_cluster_id ?? "", service_type: d.service_type ?? d.detected_service_type ?? "",
+    enables_offering_ids: d.enables_offering_ids ?? [],
     confidence: "H", reason: "", override_reason: "" });
-  const caps = (form && offerings.find((o) => o.offering_id === form.gtm_offering_id)?.capabilities) ?? [];
+  const picked = form && offerings.find((o) => o.offering_id === form.gtm_offering_id);
+  const isDmod = form?.gtm_offering_id === "OFF-DMOD";
+  const caps = picked?.capabilities ?? [];
+  const dataProducts: any[] = picked?.data_products ?? [];
   const disagrees = form && form.link_status === "PRODUCTISED" && d.routed_offering_id && form.gtm_offering_id !== d.routed_offering_id;
   const ready = form && form.reason.trim() && (
-    (form.link_status === "PRODUCTISED" && form.gtm_offering_id && form.capability_id && (!disagrees || form.override_reason.trim()))
+    (form.link_status === "PRODUCTISED" && form.gtm_offering_id && (isDmod ? form.data_product_offering_id : form.capability_id) && (!disagrees || form.override_reason.trim()))
     || (form.link_status === "GAP" && form.gap_cluster_id)
     || (form.link_status === "DELIVERY_SERVICE" && form.service_type)
-    || form.link_status === "ENABLING");
+    || (form.link_status === "ENABLING" && form.enables_offering_ids.length > 0));
   const save = () => run(() => api.put(`/api/offering-review/items/${encodeURIComponent(siId)}`, {
     link_status: form.link_status,
     gtm_offering_id: form.link_status === "PRODUCTISED" ? form.gtm_offering_id : null,
-    capability_id: form.link_status === "PRODUCTISED" ? form.capability_id : null,
+    data_product_offering_id: form.link_status === "PRODUCTISED" && isDmod ? form.data_product_offering_id : null,
+    capability_id: form.link_status === "PRODUCTISED" ? (isDmod ? "OFF-DMOD.C01" : form.capability_id) : null,
+    enables_offering_ids: form.link_status === "ENABLING" ? form.enables_offering_ids : null,
     gap_cluster_id: form.link_status === "GAP" ? form.gap_cluster_id : null,
     service_type: form.link_status === "DELIVERY_SERVICE" ? form.service_type : null,
     confidence: form.confidence, reason: form.reason.trim(), override_reason: form.override_reason.trim() || null,
@@ -438,10 +449,32 @@ function Decision({ siId, reference, run, onChanged }: { siId: string; reference
         ["Service rule", d.detected_service_type ? `${d.detected_service_rule_id} → ${d.detected_service_type === "PRODUCTISED_SERVICE" ? "GTM-sold service: productised" : serviceWords(d.detected_service_type)}` : "no service rule matches"],
         ["Reason", d.rationale ?? "—"],
         ["Ruling", d.sme_check ?? "—"],
-        ["Builds", <span data-testid="or-detail-builds">{d.link_status === "PRODUCTISED" ? [`${d.offering_name} · ${d.capability_name} (primary)`, ...builds.map((x: any) => `${x.offering_name} · ${x.capability_name} (${x.confidence}${x.mapping_status !== "APPROVED" ? `, ${x.mapping_status.toLowerCase()}` : ""})`)].join("; ") : "— (not productised)"}</span>],
+        ["Offering", <span data-testid="or-detail-offering">{d.offering_name ? <>{d.offering_name} <span className="muted">{d.gtm_offering_id}</span></> : "—"}</span>],
+        ["Data-product offering", <span data-testid="or-detail-data-product">{d.data_product_offering_id ? <>{d.data_product_offering_name} <span className="muted">{d.data_product_offering_id}{d.data_product_category ? ` · ${d.data_product_category}` : ""}</span></> : (d.gtm_offering_id === "OFF-DMOD" ? "—" : "— (only Data Modernization has data products)")}</span>],
+        ["Capability", <span data-testid="or-detail-capability">{d.capability_id ? <>{d.capability_name} <span className="muted">{d.capability_id}</span></> : "—"}</span>],
+        ["Builds", <span data-testid="or-detail-builds">{d.link_status === "PRODUCTISED" ? [`${targetWords(d)} (primary)`, ...builds.map((x: any) => `${targetWords(x)} (${x.confidence}${x.mapping_status !== "APPROVED" ? `, ${x.mapping_status.toLowerCase()}` : ""})`)].join("; ") : "— (not productised)"}</span>],
         ["Enables", <span data-testid="or-detail-enables">{enables.length ? enables.map((x: any) => `${x.offering_name} (${x.confidence}${x.mapping_status !== "APPROVED" ? `, ${x.mapping_status.toLowerCase()}` : ""})`).join("; ") : "—"}</span>],
         ["Mapping version", d.mapping_version ?? "—"],
       ]} />
+
+      <div className="eyebrow quiet">TRACE · SCOPE ITEM → OFFERING (→ DATA PRODUCT) + CAPABILITY → CATALOGUE OFFERING</div>
+      {trace?.trace?.length ? (
+        <table className="dense small" data-testid="or-trace">
+          <thead><tr><th>Link</th><th>Offering</th><th>Data-product offering</th><th>Capability</th><th>Catalogue offering</th><th>State</th></tr></thead>
+          <tbody>
+            {trace.trace.map((t: any) => (
+              <tr key={t.link_id} data-testid={`or-trace-row-${t.link_id}`}>
+                <td>{t.is_primary ? "primary · " : ""}{t.link_type}</td>
+                <td>{t.offering_name} <span className="muted">{t.offering_id}</span></td>
+                <td>{t.data_product_offering_id ? <>{t.data_product_offering_name} <span className="muted">{t.data_product_offering_id}</span></> : "—"}</td>
+                <td>{t.capability_id ? <>{t.capability_name} <span className="muted">{t.capability_id}</span></> : "—"}</td>
+                <td>{t.catalogue_offering_id ?? "—"}</td>
+                <td><StatusPill value={t.mapping_status} />{t.reaches_rail ? "" : <span className="muted"> not on a rail</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : <p className="small muted">No link rows: the item is not productised and enables nothing yet, or has no decision.</p>}
 
       <div className="eyebrow quiet">CATALOGUE EVIDENCE · WHAT THE SUB-CAPABILITY MATRIX REACHES</div>
       {d.catalogue_evidence?.length ? (
@@ -465,14 +498,34 @@ function Decision({ siId, reference, run, onChanged }: { siId: string; reference
           </div>
           {form.link_status === "PRODUCTISED" && (
             <div className="inline-fields">
-              <select value={form.gtm_offering_id} onChange={(e) => setForm({ ...form, gtm_offering_id: e.target.value, capability_id: "" })} data-testid="or-sme-offering">
+              <select value={form.gtm_offering_id} onChange={(e) => setForm({ ...form, gtm_offering_id: e.target.value, capability_id: "", data_product_offering_id: "" })} data-testid="or-sme-offering">
                 <option value="">Offering…</option>
                 {offerings.map((o) => <option key={o.offering_id} value={o.offering_id} disabled={allowed.length > 0 && !allowed.includes(o.offering_id)}>{o.offering_name}{allowed.length > 0 && !allowed.includes(o.offering_id) ? " — not allowed for this platform" : ""}</option>)}
               </select>
-              <select value={form.capability_id} onChange={(e) => setForm({ ...form, capability_id: e.target.value })} data-testid="or-sme-capability" disabled={!form.gtm_offering_id}>
-                <option value="">Capability…</option>
-                {caps.map((c: any) => <option key={c.capability_id} value={c.capability_id}>{c.capability_id} {c.capability_name}</option>)}
-              </select>
+              {isDmod ? (
+                <select value={form.data_product_offering_id} onChange={(e) => setForm({ ...form, data_product_offering_id: e.target.value })} data-testid="or-sme-data-product">
+                  <option value="">Data-product offering…</option>
+                  {dataProducts.map((x: any) => <option key={x.offering_id} value={x.offering_id}>{x.offering_id} {x.offering_name}</option>)}
+                </select>
+              ) : (
+                <select value={form.capability_id} onChange={(e) => setForm({ ...form, capability_id: e.target.value })} data-testid="or-sme-capability" disabled={!form.gtm_offering_id}>
+                  <option value="">Capability…</option>
+                  {caps.map((c: any) => <option key={c.capability_id} value={c.capability_id}>{c.capability_id} {c.capability_name}</option>)}
+                </select>
+              )}
+              {isDmod && <span className="small muted">capability: Data Modernization (OFF-DMOD.C01) — the one capability every data product sits under</span>}
+            </div>
+          )}
+          {form.link_status === "ENABLING" && (
+            <div className="inline-fields" data-testid="or-sme-enables">
+              <span className="small muted">set-up work for:</span>
+              {offerings.map((o) => (
+                <label key={o.offering_id} className="check small">
+                  <input type="checkbox" checked={form.enables_offering_ids.includes(o.offering_id)}
+                         onChange={() => setForm({ ...form, enables_offering_ids: form.enables_offering_ids.includes(o.offering_id) ? form.enables_offering_ids.filter((x: string) => x !== o.offering_id) : [...form.enables_offering_ids, o.offering_id] })}
+                         data-testid={`or-sme-enables-${o.offering_id}`} /> {o.offering_name}
+                </label>
+              ))}
             </div>
           )}
           {form.link_status === "GAP" && (

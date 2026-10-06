@@ -1294,3 +1294,8 @@ textarea.sql { width: 100%; box-sizing: border-box; font-family: ui-monospace, S
 .si-edit-form input, .si-edit-form textarea, .si-edit-form select { font: inherit; font-size: 13px; }
 .si-edit-form .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .si-edit-history .edit-row { padding: 4px 0; border-top: 1px solid var(--quiet-line); }
+
+/* the Offering rail's drill: Data Modernization's data-product offerings (PLAN.md §33.4) */
+.scroll-rail .rail-children { margin: 2px 0 8px 10px; border-left: 2px solid var(--line); padding-left: 6px; }
+.scroll-rail .rail-children .node.child { font-size: 12px; padding: 3px 6px; }
+.scroll-rail .rail-children .node.child.muted { opacity: 0.65; }

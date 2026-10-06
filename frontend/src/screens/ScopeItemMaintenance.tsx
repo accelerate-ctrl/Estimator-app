@@ -311,7 +311,7 @@ function Mapping({ siId, mapping, act }:
           )}
           {mapping.mapping.offerings.map((o: any) => (
             <span key={o.offering_id} className={o.is_primary ? "off primary" : "off"}>
-              {o.is_primary ? "★ " : ""}{o.offering_name}
+              {o.is_primary ? "★ " : ""}{o.offering_name}{o.data_product_offering_name ? ` › ${o.data_product_offering_name}` : ""}
             </span>
           ))}
           {mapping.mapping.offerings.length === 0 && !mapping.mapping.offering_decision?.link_status && (

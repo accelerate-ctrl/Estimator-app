@@ -201,19 +201,32 @@ export function startDownload(url: string) {
  * keeps the two in step. A word means one thing on the catalogue card, the
  * trace panel, Scope Item Maintenance, the Candidates drawer, the estimate line
  * and the connector. */
+/** offering · [data product ·] capability, by name where the row carries one
+ * (three fields, printed apart — v5.5). */
+export function targetWords(d: any): string {
+  const off = d.offering_name ?? d.gtm_offering_id ?? d.offering_id;
+  const dp = d.data_product_offering_name ?? d.data_product_offering_id ?? d.sub_offering_id;
+  const cap = d.capability_name ?? d.capability_id;
+  const parts: any[] = [off];
+  if (dp) parts.push(dp);
+  if (cap && (!dp || cap !== off)) parts.push(cap);
+  return parts.filter(Boolean).map(String).join(" · ");
+}
+
 export function decisionLabel(d: any | null | undefined): string {
   if (!d || !d.link_status) return "No offering decision yet";
   const state = d.mapping_status;
+  const dmod = (d.gtm_offering_id ?? d.offering_id) === "OFF-DMOD";
   if (state === "PROPOSED" || state === "IN_REVIEW") {
-    if (d.link_status === "PRODUCTISED") return `Offering decision awaiting review · suggested ${d.offering_name ?? d.gtm_offering_id}`;
+    if (d.link_status === "PRODUCTISED") return `Offering decision awaiting review · suggested ${targetWords(d)}`;
     if (d.link_status === "GAP") return `Offering decision awaiting review · suggested not productised (${d.gap_candidate_offering ?? d.gap_cluster_id})`;
     if (d.link_status === "DELIVERY_SERVICE") return `Offering decision awaiting review · suggested delivery service (${serviceWords(d.service_type)})`;
     return "Offering decision awaiting review · suggested enabling";
   }
   if (state === "REJECTED") return "Offering decision rejected · awaiting a replacement";
   if (d.link_status === "PRODUCTISED") {
-    let text = `Productised · ${d.offering_name ?? d.gtm_offering_id} · ${d.capability_name ?? d.capability_id}`;
-    if (d.capability_confirmed === false) text += " (capability to confirm)";
+    let text = `Productised · ${targetWords(d)}`;
+    if (d.capability_confirmed === false) text += dmod ? " (data product to confirm)" : " (capability to confirm)";
     else if (d.auto_unconfirmed) text += " (auto, unconfirmed)";
     return text;
   }
@@ -229,12 +242,12 @@ export function resolutionLabel(r: any | null | undefined, lineKind?: string | n
   if (!r || !r.method || r.method === "NEW_ROW") {
     return lineKind === "CUSTOM" ? "Custom · not in the library · no offering" : "Not resolved to an offering";
   }
-  const off = r.offering_name ?? r.gtm_offering_id;
-  const cap = r.capability_name ?? r.capability_id;
+  const off = r.offering_name ?? r.gtm_offering_id ?? r.offering_id;
+  const target = targetWords(r);
   switch (r.method) {
-    case "OVERRIDE": return `Overridden to ${off} · ${cap} — "${r.override_reason ?? ""}"`;
-    case "HEADER_MATCH": return `${off} · ${cap}`;
-    case "OFF_HEADER_CAPABILITY": return `${off} · ${cap} — not among this deal's offerings`;
+    case "OVERRIDE": return `Overridden to ${target} — "${r.override_reason ?? ""}"`;
+    case "HEADER_MATCH": return target;
+    case "OFF_HEADER_CAPABILITY": return `${target} — not among this deal's offerings`;
     case "NOT_PRODUCTISED": return `Not productised · gap: ${r.gap_candidate_offering ?? r.gap_cluster_id}`;
     case "HEADER_ENABLING": return `${off} · shared foundation this item enables`;
     case "DELIVERY_SERVICE": {
@@ -260,7 +273,7 @@ export const DELIVERY_SERVICES_LABEL = "Delivery services";
 export const METHOD_LABELS: Record<string, string> = {
   REFERENCE: "from the reviewed mapping workbook",
   AUTO_LINK: "linked automatically at publication",
-  AUTO_OFFERING_CONFIRM_CAPABILITY: "offering linked automatically; capability to confirm",
+  AUTO_OFFERING_CONFIRM_CAPABILITY: "offering linked automatically; capability (or data product) to confirm",
   SME: "decided by a reviewer",
 };
 

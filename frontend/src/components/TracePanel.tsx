@@ -86,9 +86,10 @@ export default function TracePanel({ siId, onClose }: { siId: string; onClose: (
       {offs?.offerings.map((o: any) => (
         <div className="field" key={o.offering_id} data-testid="offering-row">
           <b>{o.offering_id}</b> {o.offering_name} {o.is_primary && <span className="badge approved">primary</span>}
+          {o.data_product_offering_id && <div className="small" data-testid="offering-data-product"><span className="muted">data product</span> {o.data_product_offering_name} <span className="siid">{o.data_product_offering_id}</span>{o.data_product_offering_ids?.length > 1 && <span className="muted"> (+{o.data_product_offering_ids.length - 1} more)</span>}</div>}
           <div className="small muted">
             {o.is_primary ? "builds" : "also builds"} {o.capability_name}
-            {o.capability_ids?.length > 1 && <> (+{o.capability_ids.length - 1} more)</>}
+            {!o.data_product_offering_id && o.capability_ids?.length > 1 && <> (+{o.capability_ids.length - 1} more)</>}
           </div>
         </div>
       ))}

@@ -1621,9 +1621,10 @@ function DealOfferings({ estimateId, editable, current, act, onChanged }:
   );
 }
 
-/** One line's offering decision on this deal (PLAN.md §31.2.8 e, f): the
+/** One line's offering decision on this deal (PLAN.md §31.2.8 e, f; §33.5): the
  * resolver's answer in words, and the override — a capability of one of the
- * eight offerings, with the reason, the same rule as an hours override. */
+ * eight offerings, or a Data Modernization data product, with the reason, the
+ * same rule as an hours override. */
 function OfferingOnThisDeal({ line, editable, onSaveLine }: { line: any; editable: boolean; onSaveLine: (patch: any) => void }) {
   const [open, setOpen] = useState(false);
   const [offerings] = useLoad<any>(() => (open ? api.get("/api/offering-review/offerings").catch(() => api.get("/api/offerings")) : Promise.resolve(null)), [open]);
@@ -1631,6 +1632,7 @@ function OfferingOnThisDeal({ line, editable, onSaveLine }: { line: any; editabl
   const [capability, setCapability] = useState("");
   const [reason, setReason] = useState("");
   const [caps] = useLoad<any>(() => (offering ? api.get(`/api/offerings/${encodeURIComponent(offering)}/capabilities`) : Promise.resolve(null)), [offering]);
+  const [products] = useLoad<any>(() => (offering === "OFF-DMOD" ? api.get("/api/offerings/OFF-DMOD/data-products") : Promise.resolve(null)), [offering]);
   const res = line.offering_resolution;
   return (
     <div className="line-offering small" data-testid={`line-offering-${line.line_no}`}>
@@ -1654,10 +1656,17 @@ function OfferingOnThisDeal({ line, editable, onSaveLine }: { line: any; editabl
             <option value="">Offering…</option>
             {(offerings?.offerings ?? []).map((o: any) => <option key={o.offering_id} value={o.offering_id}>{o.offering_name}</option>)}
           </select>
-          <select value={capability} onChange={(e) => setCapability(e.target.value)} disabled={!offering} data-testid={`offering-override-capability-${line.line_no}`}>
-            <option value="">Capability…</option>
-            {(caps?.capabilities ?? []).map((c: any) => <option key={c.capability_id} value={c.capability_id}>{c.capability_name}</option>)}
-          </select>
+          {offering === "OFF-DMOD" ? (
+            <select value={capability} onChange={(e) => setCapability(e.target.value)} data-testid={`offering-override-data-product-${line.line_no}`}>
+              <option value="">Data-product offering…</option>
+              {(products?.data_products ?? []).map((d: any) => <option key={d.offering_id} value={d.offering_id}>{d.offering_name}</option>)}
+            </select>
+          ) : (
+            <select value={capability} onChange={(e) => setCapability(e.target.value)} disabled={!offering} data-testid={`offering-override-capability-${line.line_no}`}>
+              <option value="">Capability…</option>
+              {(caps?.capabilities ?? []).map((c: any) => <option key={c.capability_id} value={c.capability_id}>{c.capability_name}</option>)}
+            </select>
+          )}
           <input className="grow" placeholder="Why this offering on this deal?" value={reason} onChange={(e) => setReason(e.target.value)} data-testid={`offering-override-reason-${line.line_no}`} />
           <button className="primary compact" disabled={!capability || !reason.trim()} data-testid={`offering-override-save-${line.line_no}`}
                   onClick={() => { onSaveLine({ override_capability_id: capability, override_reason: reason.trim() }); setOpen(false); }}>Apply</button>
