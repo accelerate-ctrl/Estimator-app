@@ -15,11 +15,23 @@ FIFTEEN = ("SI-AGF-009", "SI-AGF-010", "SI-AGF-011", "SI-AGF-014", "SI-AGF-016",
 
 # ---- F-01: a classification of either kind governs inheritance ---------------
 
-def test_an_approved_no_capability_link_keeps_the_item_off_both_rails(client, conn, approved):
+def test_an_approved_no_capability_link_keeps_the_item_off_the_capability_rail(client, conn, approved):
+    # The offering rail is the direct, reviewed decision since migration 0016
+    # and no longer follows the capability classification: three of these
+    # fifteen are productised under Agentic Workforce by the v5.2 reference
+    # (workshops, readout, readiness — pending ruling R3); the rest are
+    # delivery services, enabling or gap items, which carry no offering.
     for si_id in FIFTEEN:
         caps = client.get(f"/api/scope-items/{si_id}/capabilities", headers=TESTER).json()["capabilities"]
-        offs = client.get(f"/api/scope-items/{si_id}/offerings", headers=TESTER).json()["offerings"]
-        assert caps == [] and offs == [], si_id
+        assert caps == [], si_id
+        body = client.get(f"/api/scope-items/{si_id}/offerings", headers=TESTER).json()
+        assert body["catalogue_evidence"] == [], si_id   # the catalogue reaches nothing for them
+        if body["decision"]["link_status"] == "PRODUCTISED":
+            # Agentic Workforce is the decision; Readiness & Prerequisites also
+            # delivers SPOG's Agentforce-readiness capability, as the workbook says
+            assert body["offerings"][0]["offering_id"] == "OFF-AGW" and body["offerings"][0]["is_primary"], si_id
+        else:
+            assert body["offerings"] == [], si_id
     on_rail = conn.execute(
         "SELECT count(*) AS n FROM mapping.filter_by_capability(1, NULL, NULL) f "
         "JOIN mapping.scope_item_classification k ON k.si_id = f.si_id"
@@ -30,7 +42,12 @@ def test_an_approved_no_capability_link_keeps_the_item_off_both_rails(client, co
 def test_the_catalogue_card_names_the_classification_not_an_approved_link(client, approved):
     item = client.get("/api/scope-items/SI-AGF-009", headers=TESTER).json()
     assert item["linkage_status"] == "DELIVERY_SERVICE"
-    assert item["sub_cap_ids"] is None and item["offering_ids"] is None
+    assert item["sub_cap_ids"] is None
+    # the reviewed decision, not the catalogue (0016); in v5.2 Deployment is a
+    # delivery service on both rails — one language — so it is in no offering
+    assert item["offering_ids"] is None and item["offering_link_status"] == "DELIVERY_SERVICE" and item["service_type"] == "DEPLOYMENT"
+    # and a productised classified item still carries its offering (Feature Enablement, AGW)
+    assert client.get("/api/scope-items/SI-AGF-012", headers=TESTER).json()["offering_ids"] == ["OFF-AGW"]
 
 
 def test_a_no_capability_link_recorded_by_a_reviewer_governs_like_a_service_activity(client, conn, approved):
@@ -43,10 +60,12 @@ def test_a_no_capability_link_recorded_by_a_reviewer_governs_like_a_service_acti
     )
     item = client.get("/api/scope-items/SI-AGF-009", headers=TESTER).json()
     assert item["linkage_status"] == "NO_CAPABILITY_LINK"
-    assert item["sub_cap_ids"] is None and item["offering_ids"] is None
+    assert item["sub_cap_ids"] is None
     caps = client.get("/api/scope-items/SI-AGF-009/capabilities", headers=TESTER).json()["capabilities"]
-    offs = client.get("/api/scope-items/SI-AGF-009/offerings", headers=TESTER).json()["offerings"]
-    assert caps == [] and offs == []
+    body = client.get("/api/scope-items/SI-AGF-009/offerings", headers=TESTER).json()
+    assert caps == [] and body["catalogue_evidence"] == []
+    assert body["offerings"] == [] and body["decision"]["link_status"] == "DELIVERY_SERVICE"   # the reviewed decision stands (0016, 0019)
+    assert body["decision"]["label"] == "Delivery service · Deployment"
 
 
 def test_the_widest_item_is_no_longer_a_classified_one(conn, approved):

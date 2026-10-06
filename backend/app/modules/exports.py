@@ -30,6 +30,9 @@ from ..events import record_audit
 from ..factor import REVIEW_FLAG_LABELS, factor_label, is_fixed_with_quantity
 from ..identity import User, current_user
 from ..snapshot import input_hash, input_snapshot, line_rows
+from ..offering_link import resolver
+from ..offering_link.labels import resolution_label
+from .estimates import _hours_by_offering
 from .estimates import _revision_for
 
 router = APIRouter(tags=["exports"])
@@ -74,6 +77,7 @@ COLUMNS = [
     ("Deal Assumptions", "deal_assumptions", (18, 50), None, True),
     ("Sub-capabilities", "sub_capabilities", (16, 40), None, True),
     ("Primary Offering", "primary_offering", (18, 40), None, True),
+    ("Offering on this deal", "offering_resolution", (18, 44), None, True),
 ]
 
 
@@ -108,6 +112,8 @@ def _row_values(line) -> dict:
         "sub_capabilities": ", ".join(a["sub_cap_id"] for a in line["capability_attribution"]) or None,
         "primary_offering": (f"{primary['offering_name']} ({primary['offering_id']})"
                              if primary and primary.get("offering_name") else (primary["offering_id"] if primary else None)),
+        # the line's resolved offering on this deal (PLAN.md §31.2.8 f), in the words the screens use
+        "offering_resolution": resolution_label(line.get("offering_resolution"), line["line_kind"]),
     }
 
 
@@ -161,7 +167,7 @@ def _fit_widths(ws, header_row: int, last_row: int):
         ws.column_dimensions[get_column_letter(idx)].width = width
 
 
-def _build_workbook(est, rev, lines, result, exported_by: str) -> bytes:
+def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering: list | None = None) -> bytes:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Full Estimate"
@@ -273,6 +279,16 @@ def _build_workbook(est, rev, lines, result, exported_by: str) -> bytes:
     rows += [(None, None), ("Hours by platform", None)]
     for platform, hours in sorted((result["hours_by_platform"] or {}).items()):
         rows.append((platform, float(hours)))
+    # hours by resolved Productised Offering (PLAN.md §31.2.5): the offerings,
+    # then the three rows that make the table sum to the total — enabling,
+    # not productised, not resolved. Hours only; version 1 resolves hours.
+    if hours_by_offering:
+        rows += [(None, None), ("Hours by productised offering", None)]
+        for row in hours_by_offering:
+            label = row["label"]
+            if row.get("off_header_lines"):
+                label += f" ({row['off_header_lines']} line(s) not among this deal's offerings)"
+            rows.append((label, float(row["hours"])))
     for i, (k, v) in enumerate(rows, start=3):
         if k is None:
             continue
@@ -348,11 +364,19 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
         (ids,),
     ).fetchall():
         offs.setdefault(a["line_id"], []).append(a)
+    resolutions: dict = {}
+    for a in db.execute(
+        f"""SELECT {resolver.RESOLUTION_COLUMNS} {resolver.RESOLUTION_FROM} WHERE r.line_id = ANY(%s)""",  # noqa: S608
+        (ids,),
+    ).fetchall():
+        resolutions[a.pop("line_id")] = a
     for line in lines:
         line["capability_attribution"] = caps.get(line["line_id"], [])
         line["offering_attribution"] = offs.get(line["line_id"], [])
+        line["offering_resolution"] = resolutions.get(line["line_id"])
+    hours_by_offering = _hours_by_offering(db, revision_id)
 
-    content = _build_workbook(est, rev, lines, run, user.user_id)
+    content = _build_workbook(est, rev, lines, run, user.user_id, hours_by_offering)
     filename = export_file_name(est)
     uri = storage.save(content, "exports", filename)
     job = db.execute(

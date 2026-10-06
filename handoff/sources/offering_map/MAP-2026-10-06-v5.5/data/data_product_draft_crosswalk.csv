@@ -1,0 +1,22 @@
+offering_id,draft_offering_id,draft_offering_name,draft_status,note
+OFF-DMOD-D01,OFF-DATA-M5,Customer 360 / Golden Record,"DRAFT - data practice catalogue, not ratified",
+OFF-DMOD-D02,OFF-DATA-M4,Core Systems Data Integration,"DRAFT - data practice catalogue, not ratified",
+OFF-DMOD-D03,OFF-DATA-M4,Core Systems Data Integration,"DRAFT - data practice catalogue, not ratified",M4 extended to insurance cores (sales play M4-6)
+OFF-DMOD-D04,OFF-DATA-M4,Core Systems Data Integration,"DRAFT - data practice catalogue, not ratified",M4 extended to wealth cores (sales play M4-5)
+OFF-DMOD-D05,OFF-DATA-N2,Predictive Intelligence,"DRAFT - data practice catalogue, not ratified",
+OFF-DMOD-D06,OFF-DATA-T2,Segmentation & Audience Activation,"DRAFT - data practice catalogue, not ratified",
+OFF-DMOD-D07,OFF-DATA-T2,Segmentation & Audience Activation,"DRAFT - data practice catalogue, not ratified",
+OFF-DMOD-D08,OFF-DATA-N1,FS Analytics Suite,"DRAFT - data practice catalogue, not ratified",Domain pack N1-1
+OFF-DMOD-D09,OFF-DATA-N1,FS Analytics Suite,"DRAFT - data practice catalogue, not ratified",Domain pack N1-2
+OFF-DMOD-D10,OFF-DATA-N1,FS Analytics Suite,"DRAFT - data practice catalogue, not ratified",Domain pack N1-3
+OFF-DMOD-D11,OFF-DATA-N1,FS Analytics Suite,"DRAFT - data practice catalogue, not ratified",Domain pack N1-4; activation twin T1
+OFF-DMOD-D12,OFF-DATA-N1,FS Analytics Suite,"DRAFT - data practice catalogue, not ratified",Domain pack N1-5; activation twin T4
+OFF-DMOD-D13,OFF-DATA-N1,FS Analytics Suite,"DRAFT - data practice catalogue, not ratified",Domain pack N1-6
+OFF-DMOD-D14,OFF-DATA-T7,Risk & Decisioning,"DRAFT - data practice catalogue, not ratified",
+OFF-DMOD-D15,OFF-DATA-T7,Risk & Decisioning,"DRAFT - data practice catalogue, not ratified",
+OFF-DMOD-D16,OFF-DATA-A2,Unstructured Document Enablement,"DRAFT - data practice catalogue, not ratified",
+OFF-DMOD-D17,OFF-DATA-A3,Conversation & Interaction Enablement,"DRAFT - data practice catalogue, not ratified",
+OFF-DMOD-D18,OFF-DATA-A4,Knowledge & Retrieval Foundation,"DRAFT - data practice catalogue, not ratified",
+OFF-DMOD-D19,OFF-DATA-M2,Data Platform Provisioning,"DRAFT - data practice catalogue, not ratified",Not itemised in the allocation check; M2 is the provisioning offering
+OFF-DMOD-D20,OFF-DATA-M2,Data Platform Provisioning,"DRAFT - data practice catalogue, not ratified",
+OFF-DMOD-D21,OFF-DATA-G1,Enterprise Data Governance,"DRAFT - data practice catalogue, not ratified",

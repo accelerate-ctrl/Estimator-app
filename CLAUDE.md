@@ -25,6 +25,7 @@ A governed catalogue-and-estimate application on one PostgreSQL 16 database. The
 - Do not modify DDL in `schema.sql` to make code easier. If a change is needed, propose it in `PLAN.md` with the reason and wait for approval.
 - Do not invent Scope Items, offerings, capability rows, users or sample estimates. Seeds are generated from the real files by `discovery/load_backend.py` (adapt its paths; do not change its logic).
 - Stop and ask when a source file is missing, a checksum does not match, or a validation check fails.
+- A deviation from an approved plan section or from the mapping-contract package is recorded in `docs/qa/DEVIATIONS.md` under one of its categories, with the one named object or test that enforces the rule applied; a deviation that fits no category is a plan change and goes to `PLAN.md` first.
 
 ## Definition of done for any task
 `database/validation.sql` passes end to end on a fresh database; the automated tests for the touched module pass; no rule above is violated; the change is recorded in `BUILD_LOG.md`.

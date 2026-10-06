@@ -15,6 +15,8 @@ from pydantic import BaseModel, Field
 from ..db import current_release_id, get_db
 from ..events import record_audit, record_event
 from ..identity import User, current_user
+from ..offering_link import resolver
+from ..offering_link.labels import resolution_label
 from ..snapshot import SETTINGS_FIELDS, input_hash, input_snapshot, line_rows
 
 router = APIRouter(tags=["estimates"])
@@ -85,6 +87,9 @@ class CustomLineCreate(BaseModel):
     quantity: Decimal = Field(Decimal(1), gt=0)
     story_name: str | None = None
     line_id: UUID | None = None
+    # optional, so the scout has guidance to read and promotion carries it (PLAN.md §31.3, D-A5); blank stays NULL
+    scoping_guidance: str | None = None
+    scoping_questions: str | None = None
 
 
 class LineUpdate(BaseModel):
@@ -95,6 +100,13 @@ class LineUpdate(BaseModel):
     adjustment_reason: str | None = None
     story_name: str | None = None
     clear_override: bool = False
+    # the offering decision for this line on this deal (PLAN.md §31.2.8 f):
+    # a capability of one of the eight offerings, with the reason — the same
+    # rule as an hours override. clear_offering_override returns the line to
+    # the resolver's answer.
+    override_capability_id: str | None = None
+    override_reason: str | None = None
+    clear_offering_override: bool = False
 
 
 # ---------------- access helpers ----------------
@@ -175,17 +187,30 @@ def _freeze_attribution(db, line_id, si_id):
         """,
         {"line": line_id, "si": si_id},
     )
+    # the offering attribution is the direct, reviewed decision (migration
+    # 0016): the primary offering and the ones the item also delivers, frozen
+    # with the release in force. release_id is kept for the row's lineage even
+    # though the link does not move with a catalogue release.
     db.execute(
         """
         INSERT INTO estimate.estimate_line_offering_attribution
-        SELECT %(line)s, o.release_id, o.offering_id, po.offering_name, o.is_primary, o.mapping_basis::text
-          FROM mapping.v_scope_item_offering o
-          JOIN capref.capability_release r ON r.release_id = o.release_id AND r.is_current
-          JOIN offref.productised_offering po ON po.release_id = o.release_id AND po.offering_id = o.offering_id
-         WHERE o.si_id = %(si)s
+        SELECT %(line)s, r.release_id, o.offering_id, o.offering_name, o.is_primary, o.mapping_basis
+          FROM offering.v_rail o
+          CROSS JOIN capref.capability_release r
+         WHERE r.is_current AND o.si_id = %(si)s
         """,
         {"line": line_id, "si": si_id},
     )
+
+
+def _resolve(db, line, estimate_id, override_capability_id=None, override_reason=None):
+    """One offering decision for the line (PLAN.md §31.2.8 f), frozen with it."""
+    try:
+        return resolver.resolve_line(db, line, estimate_id, override_capability_id, override_reason)
+    except resolver.UnknownCapability as exc:
+        raise HTTPException(status_code=422, detail={"code": "UNKNOWN_CAPABILITY", "rule": str(exc)}) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={"code": "OVERRIDE_NEEDS_REASON", "rule": str(exc)}) from exc
 
 
 def _revision_payload(db, rev):
@@ -221,9 +246,42 @@ def _revision_payload(db, rev):
             (ids,),
         ).fetchall():
             offs.setdefault(a.pop("line_id"), []).append(a)
+    resolutions: dict = {}
+    if ids:
+        for a in db.execute(
+            f"""SELECT {resolver.RESOLUTION_COLUMNS} {resolver.RESOLUTION_FROM} WHERE r.line_id = ANY(%s)""",  # noqa: S608
+            (ids,),
+        ).fetchall():
+            resolutions[a.pop("line_id")] = a
+    # what the custom-scope scout knows about each custom line that is not yet
+    # in the library (0017, PLAN.md §31.3.6): counts and the cluster's state, or
+    # the library item it looks like — the quiet note on the line
+    from .scout import line_hints
+    hints = line_hints(db, [line for line in lines if line["line_kind"] == "CUSTOM" and line["si_id"] is None], rev["estimate_id"])
+    # a line refreshed by an Administrator's edit of its item (0018, PLAN.md
+    # §31.4) says so: the latest refresh event, its reason, and what moved
+    refreshes: dict = {}
+    if ids:
+        for a in db.execute(
+            """SELECT DISTINCT ON (line_id) line_id, occurred_at, actor_user_id, before_value, after_value
+                 FROM insight.estimate_event
+                WHERE estimate_id = %s AND line_id = ANY(%s) AND event_type = 'LINE_REFRESHED_FROM_LIBRARY'
+                ORDER BY line_id, occurred_at DESC""",
+            (rev["estimate_id"], ids),
+        ).fetchall():
+            after_v = a["after_value"] or {}
+            refreshes[a["line_id"]] = {"at": a["occurred_at"], "by": a["actor_user_id"], "reason": after_v.get("reason"),
+                                       "edit_id": after_v.get("edit_id"),
+                                       "fields": sorted(k for k in after_v if k.startswith("snap_")),
+                                       "before": a["before_value"]}
     for line in lines:
         line["capability_attribution"] = caps.get(line["line_id"], [])
         line["offering_attribution"] = offs.get(line["line_id"], [])
+        res = resolutions.get(line["line_id"])
+        line["offering_resolution"] = res
+        line["offering_label"] = resolution_label(res, line["line_kind"])
+        line["scout"] = hints.get(line["line_id"])
+        line["library_refresh"] = refreshes.get(line["line_id"])
     # Which run to show, and whether it still describes these lines — asked the
     # way the export asks it (by input hash, not by timestamp), so a screen and
     # a workbook can never disagree about whether a total is current.
@@ -247,7 +305,66 @@ def _revision_payload(db, rev):
         {"rev": rev["revision_id"], "hash": current_hash},
     ).fetchone()
     stale = bool(run) and not run["describes_current_lines"]
-    return {**rev, "lines": lines, "latest_run": run, "calculation_stale": stale}
+    # Hours by resolved offering: the lines' own resolved_hours (what the last
+    # run wrote) grouped by the frozen resolution, plus the three rows that
+    # make the table sum to the scope total — enabling, not productised, not
+    # resolved. Computed here, not stored: estimate.calculation_result keeps
+    # the two columns the schema of record gives it.
+    offerings = _hours_by_offering(db, rev["revision_id"]) if run else []
+    deal = db.execute(
+        """SELECT eo.offering_id, o.offering_name, eo.is_lead
+             FROM offering.estimate_deal_offering eo JOIN offering.offering o ON o.offering_id = eo.offering_id
+            WHERE eo.estimate_id = %s ORDER BY eo.is_lead DESC, o.offering_name""",
+        (rev["estimate_id"],),
+    ).fetchall()
+    # the lead is optional (PLAN.md §32.8 D-M2): without one, enabling and
+    # delivery-service lines land in the Unallocated row, so the Workspace shows
+    # a non-blocking prompt before "Proceed to full estimate"
+    lead_prompt = not any(d["is_lead"] for d in deal)
+    return {**rev, "lines": lines, "latest_run": run, "calculation_stale": stale,
+            "hours_by_offering": offerings, "deal_offerings": deal, "lead_offering_prompt": lead_prompt,
+            "lines_refreshed_from_library": sum(1 for line in lines if line.get("library_refresh"))}
+
+
+def _hours_by_offering(db, revision_id) -> list[dict]:
+    """Hours by resolved Productised Offering (PLAN.md §31.2.5, §32.4 D-M6).
+    The offerings first; then the rows that make the column sum to the scope
+    total: enabling (named for the lead it serves), delivery services (under
+    the lead), unallocated (lead-attributed lines on an estimate with no lead;
+    present only when non-zero, like every row here), not productised, not
+    resolved. Hours only; version 1 resolves hours."""
+    return db.execute(
+        """
+        WITH bucketed AS (
+          SELECT CASE WHEN r.method IN ('HEADER_MATCH','OFF_HEADER_CAPABILITY','OVERRIDE','HEADER_ENABLING') THEN r.offering_id
+                      WHEN r.method IN ('ENABLING','DELIVERY_SERVICE') AND r.offering_id IS NULL THEN 'UNALLOCATED'
+                      WHEN r.method = 'ENABLING' THEN 'ENABLING'
+                      WHEN r.method = 'DELIVERY_SERVICE' THEN 'DELIVERY_SERVICES'
+                      WHEN r.method = 'NOT_PRODUCTISED' THEN 'NOT_PRODUCTISED'
+                      ELSE 'NOT_RESOLVED' END AS bucket,
+                 CASE WHEN r.method IN ('HEADER_MATCH','OFF_HEADER_CAPABILITY','OVERRIDE','HEADER_ENABLING') THEN r.offering_name
+                      WHEN r.method IN ('ENABLING','DELIVERY_SERVICE') AND r.offering_id IS NULL THEN 'Unallocated (no lead offering)'
+                      WHEN r.method = 'ENABLING' THEN 'Enabling (platform set-up for ' || r.offering_name || ')'
+                      WHEN r.method = 'DELIVERY_SERVICE' THEN 'Delivery services (under ' || r.offering_name || ')'
+                      WHEN r.method = 'NOT_PRODUCTISED' THEN 'Not productised'
+                      ELSE 'Not resolved to an offering' END AS label,
+                 l.resolved_hours, (r.method = 'OFF_HEADER_CAPABILITY') AS off_header,
+                 (r.method = 'HEADER_ENABLING') AS header_enabling
+            FROM estimate.estimate_line l
+            LEFT JOIN offering.estimate_line_resolution r ON r.line_id = l.line_id
+           WHERE l.revision_id = %s
+        )
+        SELECT bucket, label, coalesce(sum(resolved_hours), 0) AS hours, count(*) AS lines,
+               count(*) FILTER (WHERE off_header) AS off_header_lines,
+               count(*) FILTER (WHERE header_enabling) AS header_enabling_lines
+          FROM bucketed
+         GROUP BY bucket, label
+         ORDER BY CASE bucket WHEN 'ENABLING' THEN 1 WHEN 'DELIVERY_SERVICES' THEN 2 WHEN 'UNALLOCATED' THEN 3
+                              WHEN 'NOT_PRODUCTISED' THEN 4 WHEN 'NOT_RESOLVED' THEN 5 ELSE 0 END,
+                  hours DESC, label
+        """,
+        (revision_id,),
+    ).fetchall()
 
 
 # ---------------- estimates ----------------
@@ -368,6 +485,66 @@ class EstimateHeader(BaseModel):
     revisions, their lines and their snapshots are untouched by a rename."""
     estimate_name: str | None = None
     client_name: str | None = None
+
+
+class DealOfferings(BaseModel):
+    """The Productised Offerings this deal is sold as, one of them the lead.
+    Optional in version 1 (PLAN.md §31.6 D-B5): an empty list is a deal that
+    has not said, and every productised line then resolves to its own primary
+    offering."""
+    offering_ids: list[str] = Field(default_factory=list, max_length=8)
+    lead_offering_id: str | None = None
+
+
+@router.get("/estimates/{estimate_id}/offerings")
+def get_deal_offerings(estimate_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
+    _estimate_for(db, user, estimate_id)
+    rows = db.execute(
+        """SELECT eo.offering_id, eo.offering_id AS gtm_offering_id, o.offering_name, o.short_code, eo.is_lead, eo.added_by, eo.added_at
+             FROM offering.estimate_deal_offering eo JOIN offering.offering o ON o.offering_id = eo.offering_id
+            WHERE eo.estimate_id = %s ORDER BY eo.is_lead DESC, o.offering_name""",
+        (estimate_id,),
+    ).fetchall()
+    return {"estimate_id": estimate_id, "offerings": rows}
+
+
+@router.put("/estimates/{estimate_id}/offerings")
+def set_deal_offerings(estimate_id: UUID, body: DealOfferings, db=Depends(get_db), user: User = Depends(current_user)):
+    """Replace the deal's offerings. Every line of every EDITABLE revision is
+    re-resolved against the new header (a line the builder overrode keeps its
+    override); frozen revisions keep the resolutions they were frozen with."""
+    _estimate_for(db, user, estimate_id, write=True)
+    ids = list(dict.fromkeys(body.offering_ids))
+    if body.lead_offering_id and body.lead_offering_id not in ids:
+        ids.append(body.lead_offering_id)
+    if ids:
+        known = {r["offering_id"] for r in db.execute(
+            "SELECT offering_id FROM offering.offering WHERE offering_level = 'OFFERING' AND offering_id = ANY(%s)", (ids,)).fetchall()}
+        unknown = [i for i in ids if i not in known]
+        if unknown:
+            raise HTTPException(status_code=422, detail={
+                "code": "UNKNOWN_OFFERING", "rule": f"{', '.join(unknown)} is not one of the eight productised offerings."})
+    before = [r["offering_id"] for r in get_deal_offerings(estimate_id, db, user)["offerings"]]
+    # the rows that stay keep who added them and when; only the removed ones go
+    db.execute("DELETE FROM offering.estimate_deal_offering WHERE estimate_id = %s AND NOT (offering_id = ANY(%s))",
+               (estimate_id, ids))
+    # clear the old lead first so the one-lead constraint never sees two
+    db.execute("UPDATE offering.estimate_deal_offering SET is_lead = false WHERE estimate_id = %s AND is_lead", (estimate_id,))
+    for oid in ids:
+        db.execute(
+            """
+            INSERT INTO offering.estimate_deal_offering (estimate_id, offering_id, is_lead, added_by) VALUES (%s, %s, %s, %s)
+            ON CONFLICT (estimate_id, offering_id) DO UPDATE SET is_lead = EXCLUDED.is_lead
+            """,
+            (estimate_id, oid, oid == body.lead_offering_id, user.user_id))
+    resolved = 0
+    for rev in db.execute(
+        "SELECT revision_id FROM estimate.estimate_revision WHERE estimate_id = %s AND status = ANY(%s)",
+        (estimate_id, list(EDITABLE_REVISION_STATUSES))).fetchall():
+        resolved += resolver.resolve_revision(db, rev["revision_id"], estimate_id)
+    record_audit(db, user.user_id, "SET_DEAL_OFFERINGS", "estimate.estimate", estimate_id,
+                 {"before": before, "after": ids, "lead": body.lead_offering_id, "lines_re_resolved": resolved})
+    return {**get_deal_offerings(estimate_id, db, user), "lead_offering_id": body.lead_offering_id, "lines_re_resolved": resolved}
 
 
 @router.patch("/estimates/{estimate_id}")
@@ -562,6 +739,19 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
             """,
             {"new": new_line["line_id"], "old": old["line_id"]},
         )
+        # the line's offering resolution travels with it, frozen: a new revision
+        # is the estimate as it stood, not a re-reading of it
+        db.execute(
+            """
+            INSERT INTO offering.estimate_line_resolution
+              (line_id, method, offering_id, offering_name, sub_offering_id, data_product_offering_name, capability_id, capability_name,
+               gap_cluster_id, service_type, also_serves, bucket, override_reason, resolved_at)
+            SELECT %(new)s, method, offering_id, offering_name, sub_offering_id, data_product_offering_name, capability_id, capability_name,
+                   gap_cluster_id, service_type, also_serves, bucket, override_reason, resolved_at
+              FROM offering.estimate_line_resolution WHERE line_id = %(old)s
+            """,
+            {"new": new_line["line_id"], "old": old["line_id"]},
+        )
     if prev["status"] not in ("SUPERSEDED",):
         db.execute(
             "UPDATE estimate.estimate_revision SET status = 'SUPERSEDED' WHERE revision_id = %s",
@@ -641,6 +831,7 @@ def add_gsim_line(revision_id: UUID, body: GsimLineCreate,
     if line is None:
         raise HTTPException(status_code=404, detail={"code": "SCOPE_ITEM_NOT_FOUND", "rule": f"No published Scope Item {body.si_id}."})
     _freeze_attribution(db, line["line_id"], body.si_id)
+    _resolve(db, line, rev["estimate_id"])
     record_event(db, user.user_id, "LINE_ADDED", rev["estimate_id"], revision_id, line["line_id"], body.si_id,
                  after={"si_id": body.si_id, "selected_complexity": body.selected_complexity, "quantity": str(body.quantity)})
     record_audit(db, user.user_id, "ADD_LINE", "estimate.estimate_line", line["line_id"],
@@ -662,6 +853,12 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
     if db.execute("SELECT 1 FROM gsim.role WHERE role_name = %s", (body.role,)).fetchone() is None:
         raise HTTPException(status_code=422, detail={
             "code": "UNKNOWN_ROLE", "rule": f"'{body.role}' is not one of the GSIM Roles."})
+    # and its Platform is one of the GSIM's: the form offers the picker, the
+    # connector may type anything, and a line under a Platform the master does
+    # not have cannot be promoted or scouted
+    if db.execute("SELECT 1 FROM gsim.platform WHERE platform_name = %s", (body.platform,)).fetchone() is None:
+        raise HTTPException(status_code=422, detail={
+            "code": "UNKNOWN_PLATFORM", "rule": f"'{body.platform}' is not one of the GSIM Platforms; adding a Platform is a governance decision."})
     if body.line_id:
         existing = db.execute(
             f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (body.line_id,)
@@ -677,10 +874,12 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
           (line_id, revision_id, line_no, line_kind, si_id,
            snap_platform, snap_group, snap_template_name, snap_description, snap_assumptions,
            snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
+           snap_scoping_guidance, snap_scoping_questions,
            selected_complexity, quantity, deal_assumptions, story_name)
         VALUES (coalesce(%(line_id)s, gen_random_uuid()), %(rev)s, %(line_no)s, 'CUSTOM', NULL,
                 %(platform)s, %(group)s, %(template)s, %(description)s, %(assumptions)s,
                 %(factor)s, %(role)s, %(h1)s, %(h2)s, %(h3)s,
+                %(guidance)s, %(questions)s,
                 %(tier)s, %(qty)s, %(assumptions)s, %(story)s)
         RETURNING *
         """,
@@ -688,8 +887,10 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
          "platform": body.platform, "group": body.group, "template": body.template_name,
          "description": body.description, "assumptions": body.assumptions, "factor": body.estimating_factor,
          "role": body.role, "h1": body.level_1_hours, "h2": body.level_2_hours, "h3": body.level_3_hours,
+         "guidance": (body.scoping_guidance or "").strip() or None, "questions": (body.scoping_questions or "").strip() or None,
          "tier": body.selected_complexity, "qty": body.quantity, "story": body.story_name},
     ).fetchone()
+    _resolve(db, line, rev["estimate_id"])   # a custom line resolves NEW_ROW: not in the library, no offering
     record_event(db, user.user_id, "LINE_ADDED", rev["estimate_id"], revision_id, line["line_id"], None,
                  after={"line_kind": "CUSTOM", "template_name": body.template_name, "platform": body.platform})
     record_audit(db, user.user_id, "ADD_CUSTOM_LINE", "estimate.estimate_line", line["line_id"],
@@ -751,7 +952,22 @@ def update_line(line_id: UUID, body: LineUpdate,
                 "code": "OVERRIDE_NEEDS_REASON", "rule": "An hours override requires a reason."})
         updates["adjustment_reason"] = body.adjustment_reason
 
+    resolution_changed = False
+    if body.clear_offering_override and body.override_capability_id:
+        raise HTTPException(status_code=422, detail={
+            "code": "OVERRIDE_AMBIGUOUS", "rule": "clear_offering_override and override_capability_id ask for opposite things. Send one of them."})
+    if body.override_capability_id:
+        _resolve(db, line, rev["estimate_id"], body.override_capability_id, body.override_reason)
+        resolution_changed = True
+        record_audit(db, user.user_id, "OVERRIDE_LINE_OFFERING", "estimate.estimate_line", line_id,
+                     {"capability_id": body.override_capability_id, "reason": body.override_reason})
+    elif body.clear_offering_override:
+        _resolve(db, line, rev["estimate_id"])
+        resolution_changed = True
+        record_audit(db, user.user_id, "CLEAR_LINE_OFFERING_OVERRIDE", "estimate.estimate_line", line_id)
     if not updates:
+        if resolution_changed:
+            return db.execute(f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (line_id,)).fetchone()
         return line
     sets = ", ".join(f"{col} = %({col})s" for col in updates)
     updated = db.execute(

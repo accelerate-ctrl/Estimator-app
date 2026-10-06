@@ -114,13 +114,49 @@ export default function Results(_props: { me?: Me }) {
               </table>
             </div>
 
+            {/* hours by resolved Productised Offering (PLAN.md §31.2.5): the
+                offerings, then enabling / not productised / not resolved, so the
+                column sums to the scope total. Hours only — version 1. */}
+            <div className="eyebrow quiet section">HOURS BY PRODUCTISED OFFERING</div>
+            <div className="panel">
+              {revision.deal_offerings?.length > 0 && (
+                <p className="small muted" data-testid="deal-offerings-note">
+                  This deal is sold as {revision.deal_offerings.map((d: any) => d.offering_name + (d.is_lead ? " (lead)" : "")).join(", ")}.
+                </p>
+              )}
+              <table className="grid">
+                <thead><tr><th>Offering</th><th>Lines</th><th>Hours</th></tr></thead>
+                <tbody>
+                  {(revision.hours_by_offering ?? []).map((row: any) => (
+                    <tr key={row.bucket} className={["ENABLING", "DELIVERY_SERVICES", "UNALLOCATED", "NOT_PRODUCTISED", "NOT_RESOLVED"].includes(row.bucket) ? "muted" : ""}
+                        data-testid={`offering-row-${row.bucket}`}>
+                      <td>
+                        {row.label}
+                        {row.off_header_lines > 0 && (
+                          <div className="small warn">{row.off_header_lines} line{row.off_header_lines === 1 ? "" : "s"} not among this deal's offerings</div>
+                        )}
+                        {row.header_enabling_lines > 0 && (
+                          <div className="small muted">{row.header_enabling_lines} shared-foundation line{row.header_enabling_lines === 1 ? "" : "s"} attributed here as enabling</div>
+                        )}
+                        {row.bucket === "UNALLOCATED" && (
+                          <div className="small warn">set a lead offering on the deal to attribute these hours</div>
+                        )}
+                      </td>
+                      <td>{row.lines}</td>
+                      <td data-testid={`offering-hours-${row.bucket}`}>{Number(row.hours)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
             <div className="eyebrow quiet section">LINES IN THIS REVISION</div>
             <div className="panel">
               <table className="grid">
                 <thead>
                   {/* the figures sit together, as in the workbook: what is counted,
                       how many, and the hours it resolves to */}
-                  <tr><th>Scope Item</th><th>Platform / Group</th><th>Role</th><th>Tier</th>
+                  <tr><th>Scope Item</th><th>Platform / Group</th><th>Offering</th><th>Role</th><th>Tier</th>
                       <th>Estimating Factor</th><th>Qty</th><th>Resolved Hours</th></tr>
                 </thead>
                 <tbody>
@@ -133,6 +169,7 @@ export default function Results(_props: { me?: Me }) {
                         )}
                       </td>
                       <td>{l.snap_platform} / {l.snap_group}</td>
+                      <td className="small">{l.offering_label}</td>
                       <td>{l.snap_role}</td>
                       <td>{TIER_LABELS[l.selected_complexity]}</td>
                       <td><FactorLabel value={l.snap_estimating_factor} /></td>

@@ -1,0 +1,24 @@
+{
+  "mapping_version": "MAP-2026-10-05-v2",
+  "title": "Scope Item -> Productised Offering mapping contract",
+  "delivered": "2026-10-05",
+  "delivered_by": "product owner (accelerate@zennify.com), as scope_offering_mapping_contract.zip + Scope_Item_Offering_Map.xlsx",
+  "offerings_source": "Productized_Offerings_GTM_Positioning.docx (the eight GTM offerings and their capabilities)",
+  "reviewed_by_sme": false,
+  "note": "Every mapping row is loaded PROPOSED. The workbook's Read_Me says an SME has not yet reviewed the Mapping tab; approval is a person's act on Offering Mapping Review (PLAN.md section 31.2.6).",
+  "files": {
+    "offerings.csv": "the 8 GTM offerings: id, name, short code",
+    "capabilities.csv": "the 70 capabilities (49 L2 capabilities, 21 Data Products) each offering delivers",
+    "gap_clusters.csv": "the 9 clusters of estimable work no GTM offering includes",
+    "routing_rules.csv": "the 19 deterministic offering routing rules (Python re dialect; the loader writes PostgreSQL ARE)",
+    "offering_platforms.csv": "each offering's tech stack with the GSIM platform it corresponds to (informational)",
+    "mapping.csv": "one decision per Scope Item: status, offering, capability, gap cluster, confidence",
+    "links.csv": "the primary DELIVERS link per productised item plus secondary DELIVERS and ENABLES links",
+    "scope_items.csv": "the 387 GSIM items as the contract saw them (reconciled 387/387 against the GSIM workbook)",
+    "new_item_cases.csv": "30 hand-written new items with their expected outcome (the autolinker's acceptance cases)",
+    "Scope_Item_Offering_Map.xlsx": "the human-readable workbook; its Mapping tab carries the Reason per row",
+    "ACCEPTANCE_CRITERIA.md": "AC-01..AC-24 as delivered",
+    "platform_guard.csv": "the platform guard: which offerings a productised item on each GSIM Platform may carry (the contract's validator ALLOWED map; Data Migration has no row)",
+    "catalogue_crosswalk.csv": "each GTM offering's Pillar-1 canonical Tab 10 code (decision D-01) and its Pillar-4 alias code; informational, no FK"
+  }
+}

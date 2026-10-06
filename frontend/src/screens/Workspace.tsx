@@ -3,8 +3,9 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api";
 import { canUseLibrary, type Me } from "../App";
 import AddToLibrary from "../components/AddToLibrary";
+import ScopeItemRecord, { fromLineSnapshot } from "../components/ScopeItemRecord";
 import CatalogueBrowser from "../components/CatalogueBrowser";
-import { Badge, ErrorNotice, Notice, TIERS, TIER_LABELS, factorLabel, factorMode, isFixedWithQuantity, startDownload, useLoad } from "../components/common";
+import { resolutionLabel, Badge, ErrorNotice, Notice, TIERS, TIER_LABELS, factorLabel, factorMode, isFixedWithQuantity, startDownload, useLoad } from "../components/common";
 
 /** The estimate workspace in the prototype's build shape: the build bar, the
  * catalogue with its facet rail, the Estimate lines panel with its two ways of
@@ -173,6 +174,8 @@ export default function Workspace({ me }: { me: Me }) {
       snap_role: item.role_name,
       snap_level_1_hours: item.level_1_hours, snap_level_2_hours: item.level_2_hours,
       snap_level_3_hours: item.level_3_hours,
+      // the record block shows a draft "as it will be snapshotted", guidance and questions included
+      snap_scoping_guidance: item.scoping_guidance ?? null, snap_scoping_questions: item.scoping_questions ?? null,
       selected_complexity: 2, quantity: qty, deal_assumptions: null,
       adjusted_hours: null, adjustment_reason: null, resolved_hours: null,
       capability_attribution: [], offering_attribution: [],
@@ -520,6 +523,12 @@ export default function Workspace({ me }: { me: Me }) {
           onDirty={setHeaderEdits}
         />
         <span className="spacer" />
+        {revision.lines_refreshed_from_library > 0 && (
+          <span className="small refreshmark" data-testid="library-updated-count"
+                title="An Administrator edited the library item; these lines' snapshots were refreshed and say so in their editor">
+            {revision.lines_refreshed_from_library} line{revision.lines_refreshed_from_library === 1 ? "" : "s"} updated from the library
+          </span>
+        )}
         <span className={pending ? "saved-hint unsaved" : "saved-hint"} data-testid="saved-hint">
           {pending
             ? `${pending} unsaved change${pending === 1 ? "" : "s"}`
@@ -592,6 +601,11 @@ export default function Workspace({ me }: { me: Me }) {
             View full estimate
           </button>
         )}
+        {revision.lead_offering_prompt && lines.length > 0 && !isNew && (
+          <span className="small muted lead-prompt" data-testid="lead-prompt" title="Enabling and delivery-service lines are attributed to the lead offering; without one they land in an Unallocated row. The total is unaffected.">
+            No lead offering set — set-up and delivery-service hours will show as Unallocated.
+          </span>
+        )}
         <button
           className="proceed compact"
           disabled={lines.length === 0}
@@ -629,6 +643,13 @@ export default function Workspace({ me }: { me: Me }) {
           </div>
 
           <div className="cart">
+            {/* the offerings this deal is sold as (migration 0016, PLAN.md
+                §31.2.5): optional, one of them the lead; every editable line
+                re-resolves against them, and the Results total by them */}
+            {(!isNew || madeId) && (
+              <DealOfferings estimateId={(isNew ? madeId : estimateId) as string} editable={editable}
+                             current={revision.deal_offerings ?? []} act={act} onChanged={reloadAll} />
+            )}
             <div className="cart-head">
               <div className="title">Estimate lines</div>
               <span className="spacer" />
@@ -675,6 +696,13 @@ export default function Workspace({ me }: { me: Me }) {
                   onStage={(patch: any) => stage(line.line_id, patch)}
                   onSaveLine={(patch: any) => saveLine(line.line_id, patch)}
                   onRemove={() => stageRemove(line.line_id)}
+                  onSwap={async (siId: string) => {
+                    // "this looks like SI-X": the library line takes the custom one's
+                    // place — the existing add and remove, staged, nothing new saved
+                    const item = await api.get(`/api/scope-items/${siId}`);
+                    stageAdd(item, Number(line.quantity) || 1);
+                    stageRemove(line.line_id);
+                  }}
                 />
               ))}
             </div>
@@ -882,9 +910,10 @@ export function fmt(n: number): string {
  * never shows text the line no longer holds. There is no "use library hours"
  * control: an empty adjusted box IS the library hours, and applying it on a
  * line that has an adjustment clears the adjustment. */
-function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
+function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSwap }:
                   { line: any; editable: boolean; act: any; me: Me;
-                    onStage: (patch: any) => void; onSaveLine: (patch: any) => void; onRemove: () => void }) {
+                    onStage: (patch: any) => void; onSaveLine: (patch: any) => void; onRemove: () => void;
+                    onSwap?: (siId: string) => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [promoted, setPromoted] = useState(false);
   const [promoting, setPromoting] = useState(false);
@@ -950,6 +979,10 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
             {line.snap_platform} / {line.snap_group} · {line.snap_role} · {TIER_LABELS[line.selected_complexity]} ×{" "}
             {line.quantity}
             {adjusted && <span className="adjmark"> · adjusted</span>}
+            {line.library_refresh && <span className="refreshmark" data-testid={`refreshmark-${line.line_no}`} title={`Library updated — ${line.library_refresh.reason}`}> · library updated</span>}
+            {!line.draft && (
+              <span className="offmark" data-testid={`offering-${line.line_no}`}> · {line.offering_label ?? resolutionLabel(line.offering_resolution, line.line_kind)}</span>
+            )}
             {fixedWithQty && (
               <span className="flagmark" data-testid={`fixed-qty-flag-${line.line_no}`}
                     title="A fixed estimate counted more than once resolves as quantity × hours, and is flagged for review">
@@ -1138,6 +1171,23 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
           )}
 
           {!line.draft && (
+            <OfferingOnThisDeal line={line} editable={editable} onSaveLine={onSaveLine} />
+          )}
+
+          {/* the snapshot's thirteen fields exactly as the line holds them (PLAN.md
+              §31.4.1): a snapshot, so changed master text never appears here unless
+              an Administrator's audited edit refreshed this line — which it then says */}
+          <details className="frozen si-record-details" data-testid={`record-${line.line_no}`}>
+            <summary>The Scope Item{line.draft ? " (as it will be snapshotted)" : " · as added to this estimate"}</summary>
+            <ScopeItemRecord item={fromLineSnapshot(line)} compact testid={`scope-item-record-${line.line_no}`}
+              note={line.library_refresh && (
+                <span data-testid={`library-updated-${line.line_no}`}>
+                  Library updated {new Date(line.library_refresh.at).toLocaleDateString()} by {line.library_refresh.by} — “{line.library_refresh.reason}”
+                  {line.library_refresh.fields?.length ? ` (${line.library_refresh.fields.map((f: string) => f.replace("snap_", "").replaceAll("_", " ")).join(", ")})` : ""}
+                </span>)} />
+          </details>
+
+          {!line.draft && (
           <details className="frozen">
             <summary>Frozen attribution</summary>
             <div className="small" data-testid={`attribution-${line.line_no}`}>
@@ -1157,6 +1207,28 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove }:
           </details>
           )}
 
+          {line.scout && (line.scout.other_estimates > 0 || line.scout.matched_si_id || line.scout.published_si_id) && (
+            <div className="scout-note small" data-testid={`scout-note-${line.line_no}`}>
+              {line.scout.status === "MATCHES_EXISTING" && line.scout.matched_si_id ? (
+                <>
+                  This looks like <b>{line.scout.matched_si_id}</b> · {line.scout.matched_template_name}
+                  {line.scout.other_estimates ? ` — estimated as custom in ${line.scout.other_estimates} other engagement${line.scout.other_estimates === 1 ? "" : "s"}` : ""}.
+                  {editable && onSwap && (
+                    <button className="linklike" data-testid={`scout-swap-${line.line_no}`} onClick={() => void onSwap(line.scout.matched_si_id)}>
+                      Use the library line instead
+                    </button>
+                  )}
+                </>
+              ) : line.scout.published_si_id ? (
+                <>Published to the library as <b>{line.scout.published_si_id}</b>; this line keeps its own figures.</>
+              ) : (
+                <>
+                  Estimated in {line.scout.other_estimates} other engagement{line.scout.other_estimates === 1 ? "" : "s"}
+                  {line.scout.status === "PROPOSED" ? "; proposed for the library" : line.scout.status === "DISMISSED" ? "; a library proposal was declined" : line.scout.status === "BLOCKED_DUPLICATE" ? "; a proposal with this name is already in the queue" : ""}.
+                </>
+              )}
+            </div>
+          )}
           <div className="line-foot">
             {!line.draft && line.line_kind === "CUSTOM" && line.si_id === null && editable && !promoted && canUseLibrary(me) && (
               <button
@@ -1306,6 +1378,7 @@ function SettingsModal({ revision, onClose, editable, onProceed }: any) {
 function CustomLineForm({ onClose, onAdd }: any) {
   const [form, setForm] = useState<any>({
     template_name: "", platform: "", group: "Custom", description: "", assumptions: "",
+    scoping_guidance: "", scoping_questions: "",
     // STRINGS, for the same reason CatalogueBrowser holds its quantity as one:
     // a controlled number input whose state is Number(e.target.value) has the
     // decimal point eaten as it is typed, because the DOM returns "" for an
@@ -1347,6 +1420,9 @@ function CustomLineForm({ onClose, onAdd }: any) {
     onAdd({
       template_name: form.template_name, platform: form.platform, group: form.group,
       description: form.description, assumptions: form.assumptions,
+      // optional (PLAN.md §31.3, D-A5): guidance the scout can read across
+      // estimates and promotion carries into the candidate; blank stays blank
+      scoping_guidance: form.scoping_guidance.trim() || null, scoping_questions: form.scoping_questions.trim() || null,
       // the factor the line carries: the unit's name, or the fixed marker —
       // exactly what the source workbook itself does
       estimating_factor: perUnit ? form.unit_label.trim() : "Fixed Estimate",
@@ -1376,6 +1452,13 @@ function CustomLineForm({ onClose, onAdd }: any) {
                 onChange={(e) => set("description", e.target.value)} />
       <input placeholder="Assumptions (optional)" value={form.assumptions}
              onChange={(e) => set("assumptions", e.target.value)} />
+      <details className="small">
+        <summary className="muted">Scoping guidance and questions (optional)</summary>
+        <textarea rows={2} placeholder="Scoping guidance — what to confirm before estimating this" data-testid="cf-guidance"
+                  value={form.scoping_guidance} onChange={(e) => set("scoping_guidance", e.target.value)} />
+        <textarea rows={2} placeholder="Scoping questions to ask the client" data-testid="cf-questions"
+                  value={form.scoping_questions} onChange={(e) => set("scoping_questions", e.target.value)} />
+      </details>
 
       <div className="eyebrow quiet">ESTIMATING FACTOR</div>
       <div className="factor-row">
@@ -1478,5 +1561,117 @@ function ImportControl({ revisionId, materialise, onDone, onError, disabled, aut
         {busy ? "Importing…" : "Import SDW…"}
       </button>
     </>
+  );
+}
+
+
+/** The offerings this deal is sold as, one of them the lead (PLAN.md §31.2.5).
+ * Optional in version 1: with none set, every productised line resolves to
+ * its own primary offering and the results say "not among this deal's
+ * offerings" for nothing. Saving re-resolves every line of every editable
+ * revision; a frozen revision keeps what it was frozen with. */
+function DealOfferings({ estimateId, editable, current, act, onChanged }:
+                       { estimateId: string; editable: boolean; current: any[]; act: any; onChanged: () => void }) {
+  const [all] = useLoad<any>(() => api.get("/api/offerings"), []);
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<string[]>(current.map((d: any) => d.offering_id));
+  const [lead, setLead] = useState<string | null>(current.find((d: any) => d.is_lead)?.offering_id ?? null);
+  useEffect(() => {
+    setPicked(current.map((d: any) => d.offering_id));
+    setLead(current.find((d: any) => d.is_lead)?.offering_id ?? null);
+  }, [current.map((d: any) => `${d.offering_id}:${d.is_lead}`).join(",")]);
+  const toggle = (id: string) => {
+    const next = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
+    setPicked(next);
+    if (lead && !next.includes(lead)) setLead(null);
+    if (!lead && next.length === 1) setLead(next[0]);
+  };
+  const save = () => act(async () => {
+    await api.put(`/api/estimates/${estimateId}/offerings`, { offering_ids: picked, lead_offering_id: lead });
+    setOpen(false);
+    onChanged();
+  }, picked.length ? "Deal offerings saved — every editable line was re-resolved against them." : "Deal offerings cleared — lines resolve to their own primary offering.");
+  return (
+    <div className="deal-offerings" data-testid="deal-offerings">
+      <div className="small">
+        <span className="eyebrow quiet">OFFERINGS ON THIS DEAL</span>{" "}
+        {current.length === 0
+          ? <span className="muted">none set — lines resolve to their own primary offering</span>
+          : current.map((d: any) => <span key={d.offering_id} className={`pill ${d.is_lead ? "role fixed" : "quiet"}`}>{d.offering_name}{d.is_lead ? " · lead" : ""}</span>)}
+        {editable && <button className="linklike" data-testid="deal-offerings-edit" onClick={() => setOpen(!open)}>{open ? "close" : "change"}</button>}
+      </div>
+      {open && (
+        <div className="deal-offerings-editor">
+          {(all?.offerings ?? []).map((o: any) => (
+            <label key={o.offering_id} className="check small" data-testid={`deal-offering-${o.offering_id}`}>
+              <input type="checkbox" checked={picked.includes(o.offering_id)} onChange={() => toggle(o.offering_id)} /> {o.offering_name}
+              {picked.includes(o.offering_id) && (
+                <button className={`linklike ${lead === o.offering_id ? "" : "muted"}`} onClick={(e) => { e.preventDefault(); setLead(o.offering_id); }}
+                        data-testid={`deal-lead-${o.offering_id}`}>{lead === o.offering_id ? "lead" : "make lead"}</button>
+              )}
+            </label>
+          ))}
+          <div className="inline-fields">
+            <button className="primary compact" data-testid="deal-offerings-save" onClick={save}>Save</button>
+            <span className="small muted">Every line of this revision is re-resolved; a line you overrode keeps its override.</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One line's offering decision on this deal (PLAN.md §31.2.8 e, f; §33.5): the
+ * resolver's answer in words, and the override — a capability of one of the
+ * eight offerings, or a Data Modernization data product, with the reason, the
+ * same rule as an hours override. */
+function OfferingOnThisDeal({ line, editable, onSaveLine }: { line: any; editable: boolean; onSaveLine: (patch: any) => void }) {
+  const [open, setOpen] = useState(false);
+  const [offerings] = useLoad<any>(() => (open ? api.get("/api/offering-review/offerings").catch(() => api.get("/api/offerings")) : Promise.resolve(null)), [open]);
+  const [offering, setOffering] = useState("");
+  const [capability, setCapability] = useState("");
+  const [reason, setReason] = useState("");
+  const [caps] = useLoad<any>(() => (offering ? api.get(`/api/offerings/${encodeURIComponent(offering)}/capabilities`) : Promise.resolve(null)), [offering]);
+  const [products] = useLoad<any>(() => (offering === "OFF-DMOD" ? api.get("/api/offerings/OFF-DMOD/data-products") : Promise.resolve(null)), [offering]);
+  const res = line.offering_resolution;
+  return (
+    <div className="line-offering small" data-testid={`line-offering-${line.line_no}`}>
+      <span className="eyebrow quiet">OFFERING ON THIS DEAL</span>{" "}
+      <span>{line.offering_label ?? resolutionLabel(res, line.line_kind)}</span>
+      {(res?.also_serves?.length ?? 0) > 0 && (
+        <span className="muted" data-testid={`line-also-serves-${line.line_no}`}> · also builds for {res.also_serves.join(", ")} (no hours moved)</span>
+      )}
+      {editable && line.line_kind !== "CUSTOM" && (
+        <>
+          {" "}
+          <button className="linklike" onClick={() => setOpen(!open)} data-testid={`offering-override-${line.line_no}`}>{open ? "close" : res?.method === "OVERRIDE" ? "change override" : "override"}</button>
+          {res?.method === "OVERRIDE" && (
+            <button className="linklike" onClick={() => onSaveLine({ clear_offering_override: true })} data-testid={`offering-override-clear-${line.line_no}`}>clear override</button>
+          )}
+        </>
+      )}
+      {open && (
+        <div className="inline-fields">
+          <select value={offering} onChange={(e) => { setOffering(e.target.value); setCapability(""); }} data-testid={`offering-override-offering-${line.line_no}`}>
+            <option value="">Offering…</option>
+            {(offerings?.offerings ?? []).map((o: any) => <option key={o.offering_id} value={o.offering_id}>{o.offering_name}</option>)}
+          </select>
+          {offering === "OFF-DMOD" ? (
+            <select value={capability} onChange={(e) => setCapability(e.target.value)} data-testid={`offering-override-data-product-${line.line_no}`}>
+              <option value="">Data-product offering…</option>
+              {(products?.data_products ?? []).map((d: any) => <option key={d.offering_id} value={d.offering_id}>{d.offering_name}</option>)}
+            </select>
+          ) : (
+            <select value={capability} onChange={(e) => setCapability(e.target.value)} disabled={!offering} data-testid={`offering-override-capability-${line.line_no}`}>
+              <option value="">Capability…</option>
+              {(caps?.capabilities ?? []).map((c: any) => <option key={c.capability_id} value={c.capability_id}>{c.capability_name}</option>)}
+            </select>
+          )}
+          <input className="grow" placeholder="Why this offering on this deal?" value={reason} onChange={(e) => setReason(e.target.value)} data-testid={`offering-override-reason-${line.line_no}`} />
+          <button className="primary compact" disabled={!capability || !reason.trim()} data-testid={`offering-override-save-${line.line_no}`}
+                  onClick={() => { onSaveLine({ override_capability_id: capability, override_reason: reason.trim() }); setOpen(false); }}>Apply</button>
+        </div>
+      )}
+    </div>
   );
 }

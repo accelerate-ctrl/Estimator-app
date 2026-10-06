@@ -1,0 +1,24 @@
+capability_id,offering_id,capability_name
+OFF-AGW.C06,OFF-AGW,AI Governance & Guardrails
+OFF-DAO.C06,OFF-DAO,Onboarding Funnel Analytics
+OFF-DAO.C07,OFF-DAO,Agentforce for Onboarding Operations
+OFF-DLP.C03,OFF-DLP,Loan Product Configuration
+OFF-DLP.C05,OFF-DLP,Portfolio Analytics & Lending Dashboards
+OFF-DLP.C07,OFF-DLP,Agentforce and Banking Advisor for Underwriter & Loan Officer Assistance
+OFF-DMOD.D03,OFF-DMOD,Core Insurance Data Integration
+OFF-DMOD.D04,OFF-DMOD,Core Wealth Data Integration
+OFF-DMOD.D05,OFF-DMOD,Predictive Intelligence Suite
+OFF-DMOD.D08,OFF-DMOD,Campaign Performance Analytics
+OFF-DMOD.D09,OFF-DMOD,Omnichannel Journey Analytics
+OFF-DMOD.D10,OFF-DMOD,Advisor & RM Analytics
+OFF-DMOD.D11,OFF-DMOD,Application Funnel Analytics
+OFF-DMOD.D12,OFF-DMOD,Agent & Contact Center Analytics
+OFF-DMOD.D13,OFF-DMOD,Loan Portfolio Analytics
+OFF-DMOD.D14,OFF-DMOD,Fraud Detection & Anomaly Intelligence
+OFF-DMOD.D15,OFF-DMOD,Credit Risk Scoring
+OFF-DMOD.D17,OFF-DMOD,Conversation Intelligence
+OFF-DMOD.D19,OFF-DMOD,Cloud Data Platform Foundation & Setup
+OFF-SPOG.C01,OFF-SPOG,Platform Health Assessment
+OFF-SPOG.C02,OFF-SPOG,Configuration Optimization
+OFF-SPOG.C03,OFF-SPOG,Process Re-engineering
+OFF-SPOG.C05,OFF-SPOG,"Performance, Adoption & Governance Dashboards"

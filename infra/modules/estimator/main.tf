@@ -1080,13 +1080,23 @@ resource "google_cloud_run_v2_job" "db_gate" {
           # fails on the first duplicate key and stops the deploy. The loader
           # writes gsim.source_snapshot itself and nothing in the application
           # touches it, so it answers the question that was actually meant.
+          python seed/verify_sources.py
           if [ "$(psql -tAc "SELECT count(*) FROM gsim.source_snapshot WHERE load_status = 'APPLIED'")" != "0" ]; then
             echo "the Global Scope Item Master has already been loaded here; not re-seeding"
           else
-            python seed/verify_sources.py
             python seed/extract_prototype_data.py
             python seed/load_backend.py
           fi
+          # The offering layer (schema offering, migrations 0015 + 0016,
+          # PLAN.md §33), whichever branch ran: idempotent. Reference rows go
+          # in ON CONFLICT DO NOTHING; a reference decision is inserted where
+          # the item has none, left alone where it is unchanged, replaced in
+          # place where it is still an untouched PROPOSED reference row, and
+          # where a person approved or edited it the loader writes one
+          # PENDING row in offering.reference_change and changes nothing. It
+          # ends on its own gates (rules_reproduce_reference, the two
+          # integrity views empty) and fails the deploy if one does not hold.
+          python seed/load_offering_map.py
           # Re-assert the grounding, whichever branch ran. mapping.ground_provenance()
           # rewrites seeded rationales from the catalogue and returns a Platform
           # bridge the catalogue cannot corroborate to the review queue. It used

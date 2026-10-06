@@ -1,0 +1,22 @@
+platform_id,platform_name,in_gsim
+PLT-SF-FSC,Salesforce Financial Services Cloud,1
+PLT-SF-SVC,Salesforce Service Cloud,1
+PLT-SF-SCV,Service Cloud Voice,0
+PLT-SF-EXP,Experience Cloud,1
+PLT-SF-OMNI,OmniStudio,1
+PLT-SF-MCE,Marketing Cloud Engagement,1
+PLT-SF-MCP,Marketing Cloud Personalization,1
+PLT-SF-DC,Salesforce Data Cloud (Data 360),1
+PLT-SF-AF,Salesforce Agentforce,1
+PLT-SF-TRUST,Einstein Trust Layer,1
+PLT-SF-PLAT,Salesforce Platform (Lightning),1
+PLT-SF-DEVOPS,Salesforce DevOps Center,0
+PLT-HUBBL,Hubbl Diagnostics,0
+PLT-MS,MuleSoft Anypoint Platform,1
+PLT-TBL,Tableau Analytics,0
+PLT-NCINO,nCino Lending,0
+PLT-NCINO-BA,nCino Banking Advisor,0
+PLT-TWILIO,Twilio Programmable Voice & Messaging,0
+PLT-DBX,Databricks Data Intelligence Platform,0
+PLT-SNOW,Snowflake,0
+PLT-ANTHROPIC,Anthropic Claude,0

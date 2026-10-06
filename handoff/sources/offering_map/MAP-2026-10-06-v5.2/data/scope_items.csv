@@ -1,0 +1,857 @@
+si_id,platform,group_name,template_name,description,role,estimating_factor,hours_l1,hours_l2,hours_l3
+SI-AGF-001,Agentforce,Agentforce,Agentforce Analytics,Enable Agentforce Analytics (a.k.a Observability) for use in Agentforce Studio. May also include creation of custom Semantic Data Model to join User data ingested into Data360 and creation of custom Reports/Dashboard to display User information with Agentforce usage data for user and team based adoption metrics.,Developer,Fixed Estimate,4.0,6.0,12.0
+SI-AGF-002,Agentforce,Agentforce,Agentforce Data Library - External Files,"Configure Data360 Connector to a supported File source to establish Data Stream, Search Index, and Retriever. Configure a Data Library and select custom Retriever. Configure Agent to use Data Library. Configure Citations.",Developer,Fixed Estimate,15.0,30.0,50.0
+SI-AGF-003,Agentforce,Agentforce,Agentforce Data Library - Knowledge Articles,Configure a Data Library and select Knowledge Articles. Configure Agent to use Data Library. Configure Citations.,Developer,Fixed Estimate,5.0,10.0,15.0
+SI-AGF-004,Agentforce,Agentforce,Agentforce Data Library - Salesforce Files,Configure a Data Library and upload files. Configure Agent to use Data Library. Configure Citations.,Developer,Fixed Estimate,5.0,10.0,20.0
+SI-AGF-005,Agentforce,Agentforce,Custom Apex Action,"Creation of a invocable Apex class and custom Action. Define Action instructions, inputs, outputs, and settings. Assign Action to a Topic.",Developer,# of actions,20.0,30.0,60.0
+SI-AGF-006,Agentforce,Agentforce,Custom Flow Action,"Creation of an Autolaunched Flow and custom Action. Define Action instructions, inputs, outputs, and settings. Assign Action to a Topic.",Developer,# of actions,10.0,20.0,40.0
+SI-AGF-007,Agentforce,Agentforce,Custom Prompt Template Action,"Creation of a Prompt Template and custom Action. Includes time for prompt engineering, large language model selection, and prompt testing. Define agent Action with instructions, inputs, outputs, and settings. Assign Action to a Topic.",Developer,# of actions,10.0,20.0,40.0
+SI-AGF-008,Agentforce,Agentforce,Custom Topic,"Create a custom Topic including classification description, scope, and instructions",Developer,# of topics,2.0,6.0,12.0
+SI-AGF-009,Agentforce,Agentforce,Deployment,"Deployment and Activation of Agentforce Agent, Topics, Actions and associated dependencies (i.e. Permission Sets, Prompt Templates, Flow, Apex, any Custom Objects/Fields). Use of the Salesforce CLI to deploy GenAiPlannerBundle (Legacy Builder) and/or AiAuthoringBundle (New Builder). Assignment to users via Permission Set/Group. ",Developer,Fixed Estimate,8.0,16.0,24.0
+SI-AGF-010,Agentforce,Agentforce,Discovery & Ideation Workshops,"Align on business goals, priorities, and challenges.
+Review Agentforce capabilities and use cases.
+Ideate list of cross-functional AI use cases.
+Prioritize based on impact, feasibility, and readiness.",Consultant,Fixed Estimate,20.0,30.0,40.0
+SI-AGF-011,Agentforce,Agentforce,Executive Readout,"Summary of workshop outcomes.
+Business value articulation and ROI.
+Recommended implementation roadmap.",Consultant,Fixed Estimate,20.0,30.0,40.0
+SI-AGF-012,Agentforce,Agentforce,Feature Enablement,"Enable Agentforce features and prerequisites, configure settings, and verify license requirements. Includes enablement of Einstein AI, Einstein Trust Layer, Agentforce, and Data360 as needed.",Developer,Fixed Estimate,4.0,6.0,8.0
+SI-AGF-013,Agentforce,Agentforce,Internal Employee Agent,"Create an agent for facilitating internal employee use cases (1 role or line of business). Includes business and role definitions, channel connections, Permission Set assignments, and system prompts.",Developer,Fixed Estimate,2.0,4.0,6.0
+SI-AGF-014,Agentforce,Agentforce,Readiness & Prerequisites,"Assess data quality and availability
+Identify integration and infrastructure needs.
+Review governance and access controls.",Architect,Fixed Estimate,20.0,30.0,40.0
+SI-AGF-015,Agentforce,Agentforce,Service Agent,"Create an external agent for facilitating end customer use cases via Web Chat, Email, or Voice. Includes Agent user creation, business and role definitions, channel connections, Permission Set assignments, and system prompts.",Developer,Fixed Estimate,4.0,6.0,8.0
+SI-AGF-016,Agentforce,Agentforce,Solution Design,Design and recommend architecture for prioritized use cases,Architect,Fixed Estimate,20.0,30.0,40.0
+SI-AGF-017,Agentforce,Agentforce,Standard Action,Select and configure a standard action. Add the action to a Topic.,Developer,# of actions,1.0,1.0,1.0
+SI-AGF-018,Agentforce,Agentforce,Standard Topic,"Select, configure, and edit a standard Topic",Developer,# of topics,1.0,4.0,6.0
+SI-CHM-001,Change Management,Change Management Assessment,Change Readiness Assessment,"Evaluate the organization's readiness for the Salesforce transition through structured interviews, surveys, and stakeholder analysis. Activities include:
+• Conduct structured interviews with leadership, sales teams, and operational stakeholders
+• Design and administer readiness survey (if applicable)
+• Analyze results and identify change risk areas
+• Document current state of change awareness and sponsorship
+
+Estimated Deliverable:
+Change Management Readiness Summary",Change Management Consultant,Fixed Estimate,12.0,20.0,32.0
+SI-CHM-002,Change Management,Change Management Assessment,Change Strategy & Recommendations,"Synthesize assessment findings into a high-level change strategy and actionable recommendations. Activities include:
+• Define key change themes and priorities
+• Develop High-Level Change Strategy & Recommendations document
+• Facilitate readout session with project leadership
+• Document risks and mitigations related to organizational adoption
+
+Estimated Deliverable:
+High-Level Change Strategy & Recommendations",Change Management Consultant,Fixed Estimate,6.0,10.0,16.0
+SI-CHM-003,Change Management,Change Management Assessment,Platform Governance / CoE Recommendations,"Develop recommendations for ongoing Salesforce platform governance and Center of Excellence (CoE) structure. Activities include:
+• Review existing communication and training structures across Navacord (or customer org)
+• Define recommended CoE roles, responsibilities, and ownership model
+• Document governance framework for ongoing platform management
+• Provide recommendations on cadence and structure for ongoing adoption activities
+
+Estimated Deliverable:
+Recommendation on Ongoing Platform Governance / Center of Excellence",Change Management Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-CHM-004,Change Management,Change Management Assessment,Stakeholder & Impact Assessment,"Identify and assess all roles and teams impacted by the Salesforce implementation. Activities include:
+• Map impacted roles and define a stakeholder register
+• Assess level of impact per role (High / Medium / Low)
+• Define a high-level stakeholder influence and interest grid
+• Document anticipated change impacts relating to process, technology, and behavior
+
+Estimated Deliverable:
+Stakeholder & Impact Assessment",Change Management Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-CHM-005,Change Management,Change Management Assessment,Training Needs Analysis,"Assess training requirements across impacted roles and define a training strategy for the Salesforce rollout. Activities include:
+• Identify training needs per role based on system changes and impact assessment
+• Define training modalities (live, recorded, job aids, etc.)
+• Develop Training Needs Analysis document
+• Recommend training sequencing and scheduling approach
+
+Estimated Deliverable:
+Training Needs Analysis",Change Management Consultant,Record Types,6.0,12.0,18.0
+SI-CHM-006,Change Management,Change Management Delivery,Behavior Stacking & Adoption Metrics Program,"Design and execute a structured Behavior Stacking program to drive critical behavior change and measure sustained Salesforce adoption at defined intervals post go-live. Activities include:
+• Identify 3–5 critical behaviors required for Salesforce adoption per key role (e.g., logging activities, updating pipeline stages, using dashboards)
+• Map new platform behaviors to existing workflows using behavior stacking methodology (anchoring new habits to established routines)
+• Establish baseline metrics and define measurable indicators per critical behavior
+• Design reinforcement mechanisms: manager coaching prompts, nudge communications, recognition touchpoints, and peer accountability structures
+• Conduct structured adoption check-ins at defined post-go-live intervals, assess behavior uptake, and adjust reinforcement levers
+• Produce adoption metric reports at each cycle with trend analysis and course-correction recommendations
+
+Measurement Cycles by Complexity:
+Simple, 2 cycles: 30 & 60 days post go-live (up to 100 users)
+Moderate, 3 cycles: 30, 60, & 90 days post go-live (100–500 users)
+Complex, 4 cycles: 30, 60, 90, & 180 days post go-live (500+ users or multi-region)
+
+Estimated Deliverables:
+Critical Behavior Register (by role)
+Behavior Stacking Map & Reinforcement Plan
+Adoption Metrics Dashboard / Scorecard (per cycle)
+Cycle-Over-Cycle Trend Report & Recommendations",Change Management Consultant,Fixed Estimate,16.0,28.0,48.0
+SI-CHM-007,Change Management,Change Management Delivery,Change Management Plan,"Develop a detailed Change Management Plan to guide execution throughout the project lifecycle. Activities include:
+• Define change management milestones and workstreams
+• Align plan to project timeline and key go-live dates
+• Identify owners and responsibilities for each change activity
+• Establish success metrics and adoption KPIs
+
+Estimated Deliverable:
+Change Management Plan / Roadmap",Change Management Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-CHM-008,Change Management,Change Management Delivery,Communication Plan & Templates,"Develop a structured communication plan and supporting templates to keep stakeholders informed throughout the project. Activities include:
+• Define communication objectives, audiences, and key messages
+• Build a communication calendar aligned to project milestones
+• Develop email/communication templates for key moments (kickoff, go-live, hypercare)
+• Provide guidance on communication channels and cadence
+
+Estimated Deliverables:
+Communication Plan
+Communication Templates (up to <X> templates)",Change Management Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-CHM-009,Change Management,Change Management Delivery,Go-Live Readiness Check & Hypercare Support,"Assess organizational readiness ahead of go-live and provide structured post-launch support. Activities include:
+• Conduct go-live readiness assessment (survey or checkpoint review)
+• Identify outstanding change management risks and mitigation actions
+• Provide hypercare support during initial post-launch period
+• Document adoption metrics and early feedback
+
+Estimated Deliverable:
+Go-Live Readiness Summary
+Hypercare Support Log",Change Management Consultant,Fixed Estimate,6.0,12.0,18.0
+SI-CHM-010,Change Management,Change Management Delivery,Training Delivery,"Facilitate live training sessions for end users and administrators on the Salesforce platform. Activities include:
+• Facilitate role-based training sessions (virtual or in-person)
+• Conduct train-the-trainer sessions if applicable
+• Capture Q&A and document follow-up items
+• Provide post-session materials and recordings (if applicable)
+
+Estimated Deliverable:
+Training Session Facilitation (per session)",Change Management Consultant,Email Templates,8.0,16.0,24.0
+SI-CHM-011,Change Management,Change Management Delivery,Training Material Development,"Develop role-based training materials to support end-user adoption of Salesforce. Activities include:
+• Develop training content per role/module based on Training Needs Analysis
+• Create job aids, quick reference guides, or slide decks as appropriate
+• Incorporate customer branding and content as provided
+• Review and iterate based on customer feedback (up to 1 round of revisions)
+
+Estimated Deliverables:
+Training Materials (per role/module)",Change Management Consultant,Macros,8.0,20.0,40.0
+SI-DC-001,Data Cloud,Activation,API Activation from Flow,"Configure API activations that let Flow initiate a Data Cloud activation on demand via API call, enabling event-driven or scheduled campaign triggers outside standard publish schedules, including flow design, invocation configuration, and publish monitoring.",Consultant,# of Trigger Patterns,6.0,12.0,24.0
+SI-DC-002,Data Cloud,Activation,Activation-Triggered Flows,"Implement activation-triggered flows (GA) that launch when an activation with a Data Cloud target publishes, delivering audience members to any API-based destination through Flow, including flow build, callout and transformation logic, retry/error handling, batch DMO activation inputs, and throughput validation.",Consultant,# of Destination Flows,8.0,16.0,32.0
+SI-DC-003,Data Cloud,Activation,Activations & Publish Configuration (per activation),"Build activations that publish segments or DMOs to targets, including activation membership selection (individual vs. unified individual vs. household member targeting), contact point selection with source priority and filters, additional attribute payloads, refresh type (full vs. incremental), and publish scheduling; validate publish history and target-side counts.",Consultant,# of Activations,3.0,6.0,12.0
+SI-DC-004,Data Cloud,Activation,B2C Commerce & Data Cloud Activation Targets,"Create B2C Commerce activation targets and Data Cloud (DMO) activation targets for publishing segments to Commerce Cloud experiences or writing activation output back to data model objects for downstream use, including streaming versus batch DMO activation selection.",Consultant,Fixed Estimate,4.0,8.0,12.0
+SI-DC-005,Data Cloud,Activation,Cloud File Storage Activation Targets,"Create file storage activation targets (Amazon S3, SFTP, Google Cloud Storage, Azure Blob) including credentials and directory configuration, file format and delimiter selection, PGP encryption, custom file naming with date/time suffixes, and record/file-size splitting rules. Common pattern for dialer files, direct mail vendors, and core-adjacent batch consumers.",Consultant,# of Targets,4.0,8.0,16.0
+SI-DC-006,Data Cloud,Activation,External Ad Platform Activation Targets,"Create External Activation Platform targets for paid media (Meta, Google Ads, LinkedIn, Amazon Ads, TikTok, Snapchat, Pinterest) including platform account authentication, platform-specific requirements, conversion API configuration (Meta/LinkedIn/TikTok CAPI) where in scope, and match count monitoring. Requires the Advertising Audiences add-on license.",Consultant,# of Platforms,4.0,8.0,16.0
+SI-DC-007,Data Cloud,Activation,Marketing Cloud Engagement Activation Target,"Create a Marketing Cloud Engagement activation target including business unit selection and authentication, validate the Data 360 shared data extension folder structure in Contact Builder, and confirm segment publish behavior across parent/child BUs (EID/MID access rules).",Consultant,# of MCE Tenants,4.0,8.0,16.0
+SI-DC-008,Data Cloud,Activation,Marketing Cloud Personalization Activation Target,"Create a Marketing Cloud Personalization (Interaction Studio) activation target to publish segments for real-time web and in-app personalization, including dataset alignment and validation of segment membership arrival.",Consultant,Fixed Estimate,4.0,8.0,12.0
+SI-DC-009,Data Cloud,Analytics & Reporting,Data Cloud Reports & Dashboards,"Build Data Cloud reports and dashboards on DMOs and calculated insights (including summary reports with up to 10 groupings and row-level formulas), covering operational monitoring (stream health, IR consolidation) and business views of unified data.",Consultant,# of Dashboards,4.0,8.0,16.0
+SI-DC-010,Data Cloud,Analytics & Reporting,Data Exploration Enablement,"Enable and train teams on Data Explorer, Profile Explorer, Query Editor (and Data Cloud Query MCP where applicable), including access permissions and validation workflows used during and after implementation.",Consultant,Fixed Estimate,2.0,4.0,8.0
+SI-DC-011,Data Cloud,Analytics & Reporting,Semantic Layer (Tableau Semantics),"Build semantic models over Data Cloud objects including dimension hierarchies, metrics definitions, and semantic builder canvas modeling; share models via Analytics Groups and connect Tableau or downstream analytics consumers.",Consultant,# of Semantic Models,8.0,16.0,32.0
+SI-DC-012,Data Cloud,CRM Enrichment & Data Actions,CRM Enrichments (Copy Field & Related Lists),"Configure copy field enrichments to write Data Cloud attributes (including calculated insights and currency fields) onto CRM standard and custom object records, and related list enrichments to surface DMO data (including person account linkage) on record pages; note each copy field enrichment consumes a data action and data action target.",Consultant,# of Enriched Objects,4.0,8.0,16.0
+SI-DC-013,Data Cloud,CRM Enrichment & Data Actions,Data Actions & Data Action Targets,"Create data actions on streaming insights, real-time events, or vector search results that fire to data action targets (Salesforce platform events or webhooks), including target setup, rule configuration, enrichment with profile attributes, and downstream automation (Flow subscriptions) with event activity monitoring.",Consultant,# of Action Patterns,6.0,12.0,24.0
+SI-DC-014,Data Cloud,Data Cloud One (Multi-Org),Companion Org Connection Setup,"Establish Data Cloud One by adding the Companion Org SKU to each companion org, connecting companion orgs to the home org, validating metadata sync and the Data Cloud One app, and reviewing data residency implications (companion data becomes resident in the home org region).",Consultant,# of Companion Orgs,8.0,16.0,32.0
+SI-DC-015,Data Cloud,Data Cloud One (Multi-Org),Shared Data Spaces & Companion Access,"Share data spaces from the home org to companion orgs, assign Data Cloud One User permission sets and data-space-associated permissions in each companion org, and validate the feature access matrix (full vs. view-only per feature) against each org's intended use.",Consultant,# of Companion Orgs,6.0,12.0,24.0
+SI-DC-016,Data Cloud,Data Modeling & Harmonization,Batch Data Transforms,"Build batch data transforms to reshape, join, aggregate, and cleanse ingested data before mapping or consumption, including scheduling, target DLO/engagement object creation, and dependency sequencing with upstream streams.",Consultant,# of Transforms,6.0,12.0,24.0
+SI-DC-017,Data Cloud,Data Modeling & Harmonization,Custom Data Model Objects,"Create custom DMOs and relationships where the standard Customer 360 Data Model does not cover source entities (e.g., product hierarchies, branch structures, policy or loan constructs), including category assignment and relationship paths that support data graphs and segmentation.",Consultant,# of Custom DMO Clusters,4.0,8.0,16.0
+SI-DC-018,Data Cloud,Data Modeling & Harmonization,DLO-to-DMO Mapping (per source),"Map data lake objects to Customer 360 Data Model DMOs for each source, including required identity resolution fields (Contact Point Email/Phone/Address, Party Identification), custom field mappings beyond bundle defaults, and mapping validation in Data Explorer.",Consultant,# of Data Streams,4.0,8.0,16.0
+SI-DC-019,Data Cloud,Data Modeling & Harmonization,Data Graphs (Standard & Real-Time),"Build data graphs that materialize DMO data into precomputed JSON views, selecting primary and related DMO fields, applying graph filters, choosing standard versus real-time graph types with consumption limits, and setting refresh intervals.",Consultant,# of Data Graphs,6.0,12.0,24.0
+SI-DC-020,Data Cloud,Data Modeling & Harmonization,Streaming Data Transforms,"Configure streaming data transforms that continuously reshape records from streaming sources, including SQL definition with joins and filters, target DLO creation, and processing status monitoring.",Consultant,# of Transforms,6.0,12.0,24.0
+SI-DC-021,Data Cloud,External Source Ingestion,Cloud Storage Connector Setup (per source),"Configure a cloud file storage connector (Amazon S3, Google Cloud Storage, Azure Blob, or SFTP) including authentication, bucket/directory structure, file format and delimiter validation, schema definition, and refresh scheduling. Common landing pattern for core banking, card processor, and trust accounting extracts.",Consultant,# of Source Systems,8.0,16.0,32.0
+SI-DC-022,Data Cloud,External Source Ingestion,Data Stream Refresh & Cleansing Configuration,"Configure refresh modes (full vs. incremental/upsert), schedules, and formula-field cleansing across all data streams; establish stream monitoring, failure alerting, and a problem-records review process using Problem Records DLOs.",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-DC-023,Data Cloud,External Source Ingestion,Ingestion API Data Streams,"Stand up the Ingestion API connector for streaming or bulk pushes from external systems, including connected app authentication, schema (OpenAPI) payload definition, DLO targets, and error handling and monitoring for the ingestion jobs.",Consultant,# of Feeds,12.0,24.0,48.0
+SI-DC-024,Data Cloud,External Source Ingestion,MuleSoft-Fed Ingestion Pipelines,"Design and configure MuleSoft Direct or MuleSoft-built pipelines feeding Data Cloud, including source connectors, transformation logic, and delivery into the Ingestion API or cloud storage landing zones.",Consultant,# of Pipelines,12.0,24.0,48.0
+SI-DC-025,Data Cloud,External Source Ingestion,Web & Mobile SDK Implementation,"Deploy the Salesforce Interactions SDK (web) and Engagement SDK (mobile) to stream behavioral events into Data Cloud, including sitemap/event schema design, consent capture at the point of collection, tag deployment coordination, and validation of the resulting engagement data streams.",Consultant,# of Digital Properties,12.0,24.0,40.0
+SI-DC-026,Data Cloud,Foundation & Provisioning,Consumption Monitoring & Credit Governance,"Configure Digital Wallet consumption monitoring, review consumption cards (Data Services), set up per-data-space credit attribution, and establish alerting and a governance cadence for credit burn.",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-DC-027,Data Cloud,Foundation & Provisioning,Data Cloud Provisioning & Tenant Setup,"Enable Data 360 from Data Cloud Setup, complete initial tenant provisioning, verify home org details, and configure org defaults including time zone and default data space.",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-DC-028,Data Cloud,Foundation & Provisioning,Data Spaces Design & Provisioning,"Design and provision data spaces as logical partitions for data, insights, segments, and activations; associate data spaces with permission sets and define the partitioning model (line of business, legal entity, or brand).",Consultant,Fixed Estimate,6.0,16.0,32.0
+SI-DC-029,Data Cloud,Foundation & Provisioning,Encryption & Key Management (BYOK),"Configure platform encryption for Data 360 including Bring Your Own Key (BYOK), define key rotation procedures, and document the encryption posture for security review.",Consultant,Fixed Estimate,4.0,10.0,20.0
+SI-DC-030,Data Cloud,Foundation & Provisioning,Private Connect Network Integration,Set up Private Connect using AWS PrivateLink to establish point-to-point network integration between the customer VPC and the Data 360 tenant so ingestion traffic avoids the public internet; coordinate allowlists and VPC endpoint configuration with network teams.,Consultant,Fixed Estimate,8.0,16.0,32.0
+SI-DC-031,Data Cloud,Foundation & Provisioning,Sandbox & Deployment Strategy,"Stand up Data Cloud sandbox support, define the deployment path using data kits and DevOps deployment, configure sandbox mergeback for DMO customizations, and validate zero-copy connection settings across environments (matching database/schema/table names).",Consultant,Fixed Estimate,8.0,16.0,32.0
+SI-DC-032,Data Cloud,Foundation & Provisioning,User Access & Permission Sets,"Assign standard permission sets (Data Cloud Architect, Data Cloud User, Activation Manager, Activation Specialist), create custom permission sets where standard sets over-grant, and associate data spaces to permission sets.",Consultant,Fixed Estimate,4.0,10.0,20.0
+SI-DC-033,Data Cloud,"Governance, Consent & Privacy",Consent Enforcement in Segmentation & Activation,"Implement consent preference checks in segment criteria and activation contact point filters, configure communication capping thresholds for B2C engagement compliance, and document the enforcement pattern so every future segment inherits it.",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-DC-034,Data Cloud,"Governance, Consent & Privacy",Consent Ingestion & Data Model Preferences,"Ingest consent preferences from source systems (CRM consent objects, MCE data extensions, external preference centers) into the Customer 360 consent data model, configure data model preferences, and map consent to unified individuals for downstream enforcement.",Consultant,Fixed Estimate,8.0,16.0,32.0
+SI-DC-035,Data Cloud,"Governance, Consent & Privacy","Data Governance Tags, Classifications & Policies","Configure the Data Governance tab: create tags, classification taxonomies, and policies over sensitive fields (PII, account numbers), enable tag suggestions, and define policy behavior on core applications including enrichment and related list exposure.",Consultant,Fixed Estimate,6.0,12.0,24.0
+SI-DC-036,Data Cloud,"Governance, Consent & Privacy",Data Subject Rights (DSR) Processing,"Implement Data Subject Rights handling in Data Cloud (access, deletion, portability) using the Consent API and data deletion processes, including propagation behavior through transforms and unified profiles, and an operational runbook for privacy requests.",Consultant,Fixed Estimate,6.0,12.0,24.0
+SI-DC-037,Data Cloud,Identity Resolution,Identity Resolution Ruleset - Accounts & Households,"Create Account-based and/or Household-based rulesets to unify business entities and household groupings, including match rules on business name, address, and Party Identification, and household modeling that supports household-level segmentation and activation.",Consultant,Fixed Estimate,8.0,16.0,40.0
+SI-DC-038,Data Cloud,Identity Resolution,Identity Resolution Ruleset - Individuals,"Create and configure the Individual-based identity resolution ruleset: select default match rules (name plus email/phone/address), add custom match rules using Party Identification (e.g., SSN/TIN, member number, CIF), configure match methods (exact, fuzzy, normalized), and set object- and field-level reconciliation rules.",Consultant,Fixed Estimate,8.0,16.0,32.0
+SI-DC-039,Data Cloud,Identity Resolution,Match & Reconciliation Tuning Cycles,"Run identity resolution jobs, analyze Resolution Summary consolidation rates and processing history, validate unified profiles against known-truth samples with business stakeholders, and iterate match criteria and reconciliation source priorities until acceptance thresholds are met.",Consultant,Fixed Estimate,8.0,16.0,32.0
+SI-DC-040,Data Cloud,Identity Resolution,Real-Time Identity Resolution,"Enable real-time identity resolution on a real-time data graph to unify known and unknown profiles across devices as events arrive, including ruleset configuration for real-time matching and validation of sub-second profile lookup behavior.",Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-DC-041,Data Cloud,Insights,Calculated Insights (per insight),"Build calculated insights using the visual builder or SQL to compute batch metrics on DMO data (e.g., balances aggregation, engagement scores, tenure calculations), including dimensions, measures, scheduling, and validation in Data Explorer.",Consultant,# of Insights,4.0,8.0,16.0
+SI-DC-042,Data Cloud,Insights,Streaming & Real-Time Insights,"Build streaming insights (window-function aggregations over streaming engagement data) and real-time insights on data graphs to drive near-real-time orchestration, including SQL or builder configuration, time windows and granularity, and data action wiring.",Consultant,# of Insights,6.0,12.0,24.0
+SI-DC-043,Data Cloud,Salesforce Source Ingestion,Additional CRM Org Connections,"Connect additional Salesforce CRM orgs as data sources, configure fully qualified keys to differentiate records by org, and reconcile overlapping objects across orgs in the mapping layer.",Consultant,# of Additional Orgs,6.0,12.0,24.0
+SI-DC-044,Data Cloud,Salesforce Source Ingestion,Custom Object Data Streams (per object),"Create CRM connector data streams for custom or unbundled standard objects, including category assignment (Profile/Engagement/Other), primary key and event time configuration, and formula fields for cleansing at ingestion.",Consultant,# of Objects,2.0,4.0,8.0
+SI-DC-045,Data Cloud,Salesforce Source Ingestion,FSC Data Bundle Enablement,"Complete FSC prerequisites and install the Financial Services Cloud data bundle: enable Read/View All on FSC objects for the Data Cloud Salesforce Connector permission set, enable the FSC permission set license for integrations, turn on Interaction Summary and Know Your Customer settings, enable Compliant Data Sharing for Interaction and Interaction Summary, then install and validate the FSC bundle mappings for Financial Account, Financial Account Role, Financial Goal, Financial Goal Party, Financial Holding, Party Income, Party Expense, Card, Alert, and Personal Life Event.",Consultant,Fixed Estimate,8.0,16.0,32.0
+SI-DC-046,Data Cloud,Salesforce Source Ingestion,Marketing Cloud Engagement Connector,"Connect Marketing Cloud Engagement and create data streams from MCE starter bundles for email and mobile engagement data and profile attributes, honoring the one-EID-per-tenant constraint and business unit mapping.",Consultant,Fixed Estimate,6.0,12.0,24.0
+SI-DC-047,Data Cloud,Salesforce Source Ingestion,Salesforce CRM Connector & Starter Bundles,"Connect the Salesforce CRM home org via the CRM connector, install Sales Cloud and/or Service Cloud standard data bundles powered by data kits, and validate the resulting data streams, DLOs, and default DMO mappings.",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-DC-048,Data Cloud,Segmentation,Advanced Segmentation Features,"Configure advanced segmentation capabilities including Einstein-assisted segment creation, grouping/ranking/limiting rules, parameterized dynamic segments with on-demand execution, and segment preview access controls.",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-DC-049,Data Cloud,Segmentation,Real-Time Segments,"Configure real-time segments that evaluate membership in milliseconds on real-time data graphs, including qualifying/disqualifying criteria and integration with personalization or agent experiences.",Consultant,# of Segments,4.0,8.0,12.0
+SI-DC-050,Data Cloud,Segmentation,Segment Design & Build (per segment),"Design and build standard segments on unified profiles including attribute selection from DMOs and calculated insights, nested and exclusion logic, consent preference filters, and publish schedule configuration with count validation.",Consultant,# of Segments,2.0,4.0,8.0
+SI-DC-051,Data Cloud,Unstructured Data & AI Grounding,Retrievers & Prompt Grounding,"Build and tune custom retrievers in AI Models over search indexes, use Retriever Playground (GA) and retriever metrics to optimize retrieval quality, and wire retrievers into prompt templates for Agentforce and Prompt Builder grounding; note default retriever creation is deprecated.",Consultant,# of Retrievers,8.0,16.0,32.0
+SI-DC-052,Data Cloud,Unstructured Data & AI Grounding,Search Index Configuration,"Create vector and/or hybrid search indexes over unstructured (and structured) data, including chunking strategy selection, prepend-field context configuration, embedding generation, CDMO/IDMO validation, and index rebuild procedures.",Consultant,# of Search Indexes,8.0,16.0,32.0
+SI-DC-053,Data Cloud,Unstructured Data & AI Grounding,Unstructured Data Ingestion (per source),"Configure unstructured data connectors (SharePoint, S3, Azure Storage, Google Drive, Box, web crawler/sitemap, Salesforce file attachments/Knowledge) to create unstructured data lake objects, including file notification pipelines where required, supported file format validation, and ingestion status monitoring.",Consultant,# of Content Sources,6.0,12.0,24.0
+SI-DC-054,Data Cloud,Zero-Copy & Data Federation,Data Cloud Org-to-Org Sharing,"Configure data sharing between separate Data Cloud orgs (GA as of Winter '26) to expose objects across tenants, including share definitions, target org setup, and cross-org governance alignment.",Consultant,Fixed Estimate,8.0,16.0,32.0
+SI-DC-055,Data Cloud,Zero-Copy & Data Federation,Data Shares to External Platforms,"Create outbound data shares and data share targets to expose DLOs, DMOs, and calculated insight objects to Snowflake, Databricks, BigQuery, or Amazon SageMaker without copying data, including the IndividualGDPRState consent object and governance controls applied at the share target.",Consultant,# of Share Targets,6.0,12.0,24.0
+SI-DC-056,Data Cloud,Zero-Copy & Data Federation,Federation Method Selection & Acceleration,"Evaluate and configure the federation approach per external DLO: live query federation versus file federation versus acceleration (caching), including cache refresh frequency, BYOL supportability review for downstream features, and credit consumption modeling.",Consultant,Fixed Estimate,6.0,12.0,24.0
+SI-DC-057,Data Cloud,Zero-Copy & Data Federation,Zero-Copy Connector Setup (per platform),"Configure a zero-copy (BYOL) data federation connection to an external platform (Snowflake, Databricks, Google BigQuery, Amazon Redshift, Apache Iceberg, or IBM watsonx.data), including authentication, database/schema/table selection, external DLO creation, and data type compatibility validation.",Consultant,# of Platforms,8.0,16.0,32.0
+SI-DMG-001,Data Migration,Data Migration,Data Migration Assessment,"Zennify will allot hours to assess and advise on Customers data migration needs during the discovery stage of the project, in order to determine the effort and approach for completing any data migrations to support Phase 1. The assessment may include activities, such as:
+Data analysis to include object count, field count by object and record count by object
+Discuss current schema state and future schema requirements 
+Deep Dive on identified pain points 
+Data deduplication scenarios
+Identify data cleansing efforts to be completed by Customer prior to migration",Data Architect,Fixed Estimate,40.0,80.0,120.0
+SI-EXP-001,Experience Cloud,Experience Cloud,Audience,"Configure Audience(s) for Branding Set variations based on Profile, Location, Domain, User Object, Record Type, Permission.",Consultant,Audiences,5.0,10.0,15.0
+SI-EXP-002,Experience Cloud,Experience Cloud,Custom Styling,Development of custom CSS and custom fonts to provide a more advanced look and feel.,Developer,Fixed Estimate,20.0,40.0,80.0
+SI-EXP-003,Experience Cloud,Experience Cloud,Email Templates,"Creation of email templates for Registration, Welcome, and Password Reset.",Consultant,Email Templates,5.0,8.0,10.0
+SI-EXP-004,Experience Cloud,Experience Cloud,Experience Cloud Lightning Component,Create a custom Lightning Component for use within an Experience Site.,Developer,Components,24.0,40.0,64.0
+SI-EXP-005,Experience Cloud,Experience Cloud,External User Creation & License Assignment,"Configure the process for provisioning external community users, assigning Experience Cloud licenses, and automating user creation via Flow or Process Builder triggered by record changes.",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-EXP-006,Experience Cloud,Experience Cloud,Home Page,"Configuration of the home page including   navigation, welcome banner, and natively available components.",Consultant,Fixed Estimate,5.0,10.0,15.0
+SI-EXP-007,Experience Cloud,Experience Cloud,Mobile Optimization,"Optimize site layout, component behavior, and navigation for mobile responsiveness beyond LWR defaults.",Developer,Fixed Estimate,8.0,16.0,32.0
+SI-EXP-008,Experience Cloud,Experience Cloud,Navigation Menu Configuration,"Configure primary and secondary navigation menus for the site. Includes adding links to pages, objects, and external URLs. Configuration of menu item visibility by audience or profile.",Consultant,Navigation Menus,2.0,4.0,8.0
+SI-EXP-009,Experience Cloud,Experience Cloud,Registration and Login/Logout Pages,"Configuration of the native registration process.
+Configuration of the native Salesforce Forgot Password, Login and Logout landing pages.",Consultant,Fixed Estimate,5.0,8.0,10.0
+SI-EXP-010,Experience Cloud,Experience Cloud,Search Configuration,"Configure global search, Salesforce federated search, or Einstein Search within the community. https://help.salesforce.com/s/articleView?id=experience.exp_cloud_build_configure_searches.htm&type=5",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-EXP-011,Experience Cloud,Experience Cloud,Single Sign-On (SSO) Configuration,Configure SAML or OAuth-based Single Sign-On for the Experience Cloud site to enable external identity provider authentication.,Consultant,SSO Configurations,8.0,16.0,24.0
+SI-EXP-012,Experience Cloud,Experience Cloud,Site Branding,"Configuration of native theme settings including colors, fonts, and images",Consultant,Fixed Estimate,10.0,15.0,20.0
+SI-EXP-013,Experience Cloud,Experience Cloud,Site Page,"Configuration of a page and the navigation bar. Includes adding native components to the page such as an object list view, record creation, omniscript, or flow.",Consultant,Site Pages,5.0,10.0,15.0
+SI-EXP-014,Experience Cloud,Experience Cloud,Site Security and Permissions,"Configure security settings, external user profiles, roles, and sharing rules or sharing sets.",Consultant,Fixed Estimate,5.0,10.0,15.0
+SI-EXP-015,Experience Cloud,Experience Cloud,Site Setup,Creation of an experience cloud site and configure basic settings,Consultant,Fixed Estimate,8.0,12.0,18.0
+SI-FSC-001,Financial Services Cloud,Accounts & Contacts,Account & Contact Management,"Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",Consultant,Fixed Estimate,12.0,16.0,20.0
+SI-FSC-002,Financial Services Cloud,Accounts & Contacts,Account & Contact Record Types,"Configuration of additional Record Types for Accounts or Contacts, configure or update page layouts, picklist values, and profile assignments to support account & contact management processes.",Consultant,Record Types,6.0,8.0,10.0
+SI-FSC-003,Financial Services Cloud,Accounts & Contacts,Enable Account Teams,"Enable Account Teams, define account team roles, configure team member access levels",Consultant,Fixed Estimate,2.0,4.0,6.0
+SI-FSC-004,Financial Services Cloud,Accounts & Contacts,Predefined Account Team,Configure predefined Account Team roles and visibility.,Consultant,Account Teams,2.0,3.0,4.0
+SI-FSC-005,Financial Services Cloud,Action Plans,Action Plan Automation & Launch Rules,"Configure automation to auto-launch Action Plans based on record creation, field changes, or platform events using Flow. Includes trigger conditions and parameter passing to the Action Plan.",Consultant,Number of Automation Rules,4.0,8.0,16.0
+SI-FSC-006,Financial Services Cloud,Action Plans,Action Plan Templates,"Build Action Plan Templates to standardize repeatable multi-step workflows Includes task definitions, due-date logic, and assignee rules per template.",Consultant,Number of Action Plan Templates,4.0,8.0,16.0
+SI-FSC-007,Financial Services Cloud,Apps & Consoles,Lightning Apps,"Design and build a  Lightning App with targeted navigation items, utility bar, and record-specific component placement tailored to a persona or business group",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-FSC-008,Financial Services Cloud,Apps & Consoles,Salesforce Mobile App,"Configure the Salesforce Mobile App. Includes mobile navigation setup, compact layouts, mobile-optimized page layouts, and offline access configuration for key objects.",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-FSC-009,Financial Services Cloud,Case Management,CTI Integration,"CTI Integration allows Customer to quickly see who is calling, reference the corresponding pages in Salesforce, and make quick call logs from inbound and outbound calls. 
+Installation and configuration of a CTI adapter that is compatible with Customer's telephony system.
+Configuration of screen pops.
+Configuration of click-to-dial.",Consultant,Call Center Configurations,40.0,60.0,80.0
+SI-FSC-010,Financial Services Cloud,Case Management,Call Scripting / Lightning Flow,"Customer provided scripts that reps can read from while interacting with customers.
+Configure a Lightning Flow for each script path to guide users through key customer service process including screen elements, data collection, and branching logic.  Guided flows can ensure consistent process flow and reduce data errors.",Consultant,Call Scripts,16.0,24.0,32.0
+SI-FSC-011,Financial Services Cloud,Case Management,Case Assignment Rules,"Automatically assign incoming Cases to specific agents based on the defined criteria (skill, products, etc). Configure notification to automatically notify the appropriate User, or group of users, when a new Case is created.",Consultant,Assignment Rules,4.0,6.0,8.0
+SI-FSC-012,Financial Services Cloud,Case Management,Case Escalation Rules,Automatically escalate Cases to the appropriate person when the Cases are not resolved within the defined time frame.,Consultant,Escalation Rules,4.0,6.0,8.0
+SI-FSC-013,Financial Services Cloud,Case Management,Case Management,"Salesforce cases provide a mechanism to capture initial customer questions or requests and track the progress of the resulting actions and ultimate resolution across teams. Configuration of one (1) Salesforce Support Process with supporting case types, page layout, etc.",Consultant,Support Processes,32.0,40.0,48.0
+SI-FSC-014,Financial Services Cloud,Case Management,Case Queues,Creation of case queues by case types or groups of agents to prioritize the support team?s workload for specific agents.,Consultant,Case Queues,1.0,2.0,3.0
+SI-FSC-015,Financial Services Cloud,Case Management,Case Record Types,"Configuration of additional Case Record Types including Page Layout, picklist choices, and record type assignment.",Consultant,Case Record Types,4.0,8.0,12.0
+SI-FSC-016,Financial Services Cloud,Case Management,Case SLAs,"Configure Case Entitlement Processes, Milestones and Milestone workflows to support Service Level Agreements. Add Milestones component to case page layouts.",Consultant,Entitlement Processes,8.0,12.0,16.0
+SI-FSC-017,Financial Services Cloud,Case Management,Email Templates,Creation of email templates to be leveraged by users or service agents responding to customers from Salesforce.,Consultant,Email Templates,2.0,3.0,4.0
+SI-FSC-018,Financial Services Cloud,Case Management,Email-to-Case,Connect Customer's support email address to Salesforce to enable cases to automatically be created and assigned to a queue. Configure Auto-Response Rules to automatically send personalized email responses to customers based on the case details.,Consultant,Email Routing Addresses,4.0,6.0,8.0
+SI-FSC-019,Financial Services Cloud,Case Management,Knowledge Approval Process,"Configure approval processes for drafting, review and publication of knowledge articles.",Consultant,Approval Processes,2.0,3.0,4.0
+SI-FSC-020,Financial Services Cloud,Case Management,Knowledge Article Types,"Configure additional Knowledge Article Type (Record Types) including fields, knowledge page layouts, and channel visibility.",Consultant,Article Types,4.0,6.0,8.0
+SI-FSC-021,Financial Services Cloud,Case Management,Knowledge Content Migration,Migrate existing knowledge base content to Knowledge Articles.,Consultant,Content Records (x10 records),4.0,8.0,16.0
+SI-FSC-022,Financial Services Cloud,Case Management,Knowledge Data Categories,"Configure additional Knowledge Data Categories. Map categories to Roles, Permissions or Profiles. Configure category filtering based on case fields.",Consultant,Data Categories,2.0,4.0,6.0
+SI-FSC-023,Financial Services Cloud,Case Management,Macros,"Automatically complete repetitive tasks on cases, such as selecting the right email templates, or case closure tasks.",Consultant,Macros,2.0,3.0,4.0
+SI-FSC-024,Financial Services Cloud,Case Management,Quick Text,Configuration of quick text messages for agents to easily respond to common questions.,Consultant,Quick Text Messages,1.0,1.0,2.0
+SI-FSC-025,Financial Services Cloud,Case Management,Salesforce Chat,"Configure Salesforce Chat to support customer Chat initiated from a Community or web page..
+Assign user permissions
+Creation of 1 chat deployment which specifies branding, permitted domains, and other general settings.
+Configuration of 1 chat button which specifies routing, greetings, time outs, and other general settings.
+Creation of 1 embedded service deployment which determines the branding, pre-chat experience, and other general settings around the look and feel.
+Creation of 1 offline support form to enable customers to submit a case via web form when no agents are available.
+Generation of chat code to be embedded on an external website.",Consultant,Chat Deployments,24.0,32.0,48.0
+SI-FSC-026,Financial Services Cloud,Case Management,Salesforce Knowledge,"Enable Salesforce Knowledge.
+Create up to three (3) article record types, for example FAQs, tutorials, and procedures.
+Configure of up to ten (10) data categories that group articles under each record type.
+Modification of user permissions to set specific access to knowledge functionality, user access and Knowledge creators.
+Enable article search and suggested article functionality.
+Ability to control article visibility internally and externally (public knowledge).
+Configure approval process for article publishing.
+Add Knowledge Component to case page layout(s).",Consultant,Fixed Estimate,24.0,40.0,60.0
+SI-FSC-027,Financial Services Cloud,Case Management,Salesforce Messaging,"Enable SMS Channel for Leads and Contacts and assign user permissions.
+Connect to Omni Channel.
+Configure LiveMessage console.
+Configure auto-response messages.
+Automate text messages based on events.",Consultant,Fixed Estimate,24.0,32.0,48.0
+SI-FSC-028,Financial Services Cloud,Case Management,Social Customer Service,"Configure Social Customer Service to support case creation from Social Media channels.
+Enable Social Customer Service and set post defaults.
+Add  and sync social media accounts to Social Customer Service and identify which accounts create cases.
+Configure Inbound Social Posts to determine how social media communication is handled within your Salesforce organization.
+Assign Social Customer Service Agents via permission sets or profiles to access your social accounts.
+Set Feed Tracking for Cases.",Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-FSC-029,Financial Services Cloud,Case Management,Web-to-Case,Web-to-Case: Configuration of a web-to-case form to enable cases to be created from the website. Configure Auto-Response Rules to automatically send personalized email responses to customers based on the case details.,Consultant,unique Web-to-Case forms.,2.0,3.0,4.0
+SI-FSC-030,Financial Services Cloud,Compliant Data Sharing,Compliant Data Sharing Rules Configuration,Define and implement CDS sharing rules for specific object types and user groups to meet regulatory and compliance requirements. Includes share group configuration and sharing rule testing.,Consultant,Number of CDS Sharing Rules,4.0,8.0,16.0
+SI-FSC-031,Financial Services Cloud,Compliant Data Sharing,Compliant Data Sharing Setup,"Enable and configure Compliant Data Sharing (CDS) in FSC to enforce granular, role-based access controls on financial records beyond standard Salesforce sharing rules. Includes enabling CDS, configuring sharing sets, and testing access scenarios.",Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-FSC-032,Financial Services Cloud,Customization,Apex Trigger / Class Development,Develop custom Apex trigger or class to implement business logic not achievable through Flow or declarative automation.,Developer,,10.0,20.0,30.0
+SI-FSC-033,Financial Services Cloud,Customization,Approval Process,"Configureapproval process including definition of entry criteria, approval steps, approvers, approve/reject actions and email notification templates. Add Items to Approve component to page layouts and home page layouts as needed.",Consultant,Approval Processes,4.0,6.0,8.0
+SI-FSC-034,Financial Services Cloud,Customization,Batch Apex / Scheduled Job,Develop a Batch Apex class or scheduled job to process large data volumes or run periodic automated logic.,Developer,,10.0,20.0,30.0
+SI-FSC-035,Financial Services Cloud,Customization,Custom Objects,Configure Custom Objects to support business processes and requirements. Configure custom fields and page layouts as needed.,Consultant,Custom Objects,6.0,8.0,12.0
+SI-FSC-036,Financial Services Cloud,Customization,Lightning Flow,"Build a multi-step Salesforce Flow (Screen, Triggered, or Scheduled) for a specific business process.",Consultant,,5.0,10.0,20.0
+SI-FSC-037,Financial Services Cloud,Customization,Lightning Web Component (LWC) Development,Design and build a custom Lightning Web Component to deliver functionality not available via declarative configuration.,Developer,,10.0,20.0,40.0
+SI-FSC-038,Financial Services Cloud,Customization,REST API Integration (Inbound/Outbound),Design and build a Salesforce REST API integration to send or receive data from an external system.,Developer,,20.0,30.0,40.0
+SI-FSC-039,Financial Services Cloud,Data Processing Engine (DPE),DPE Job Definition,"Build individual DPE job definitions to perform batch aggregation, rollup calculations, or data transformation tasks on FSC objects (e.g., AUM rollups, goal progress, household net worth).",Developer,Number of DPE Job Definitions,4.0,8.0,16.0
+SI-FSC-040,Financial Services Cloud,Data Processing Engine (DPE),DPE Setup & Configuration,"Enable and configure the Data Processing Engine (DPE) framework in FSC for large-scale data transformations, rollup calculations, and batch data updates. Includes setting up DPE definitions, scheduling, and monitoring.",Developer,Fixed Estimate,8.0,12.0,16.0
+SI-FSC-041,Financial Services Cloud,Document Generation,Document Generation Setup (OmniStudio / Conga),"Configure document generation capabilities using OmniStudio Document Generation or Conga Composer to produce client-facing documents (proposals, account summaries, statements) directly from Salesforce FSC records.",Developer,Number of Document Templates,8.0,16.0,24.0
+SI-FSC-042,Financial Services Cloud,Document Generation,eSignature Integration (DocuSign / Salesforce eSignature),"Integrate eSignature capabilities (DocuSign or Salesforce-native eSignature) with FSC to send, track, and store signed documents from within Salesforce records.",Developer,Fixed Estimate,8.0,16.0,32.0
+SI-FSC-043,Financial Services Cloud,Duplicate Management,Custom Duplicate Rules,Configure a custom duplicate matching rule for standard or custom objects to alert or block users when creating or editing a duplicate record.,Consultant,Duplicate Rules,1.0,2.0,4.0
+SI-FSC-044,Financial Services Cloud,Duplicate Management,Enable Duplicate Management,Enable standard Salesforce duplicate matching functionality for standard objects to alert or block users when creating or editing duplicates.,Consultant,Fixed Estimate,2.0,2.0,2.0
+SI-FSC-045,Financial Services Cloud,Einstein AI,Einstein Lead Scoring,Set up Einstein Lead Scoring to give your sales team access to scores that help them prioritize leads.,Developer,Fixed Estimate,15.0,25.0,45.0
+SI-FSC-046,Financial Services Cloud,Einstein AI,Next Best Action (NBA) Strategy Configuration,"Configure Einstein Next Best Action strategies in flow to surface contextual action recommendations to advisors on client records (upsell opportunities, life event follow-ups, at-risk client alerts).",Consultant,# of strategies,8.0,16.0,24.0
+SI-FSC-047,Financial Services Cloud,Einstein AI,Sales Cloud Einstein,"Set up Einstein Automated Contacts which email and event activity to find new contacts and opportunity contact roles to add to Salesforce. 
+Set up Einstein Opportunity Insights to give your sales team relevant updates about opportunities, which can help win more deals.
+Set up Einstein Opportunity Scores to give your sales team access to scores that help them prioritize opportunities and close more deals.
+Set up Einstein Opportunity Forecasting to provide your forecast managers with AI-powered intelligence that improves forecasting accuracy, predicts results, and tracks how sales teams are doing.
+Set up Einstein Account Insights  to help you and your sales teams stay informed about business developments that affect relationships with customers.",Developer,Fixed Estimate,20.0,40.0,60.0
+SI-FSC-048,Financial Services Cloud,Email Integration,Einstein Activity Capture,"Setup Activity Capture to support logging of activities from users' email and calendar data in Exchange or Google. 
+Assign users to Activity Capture. Setup one (1) data sync configuration to define data flow/direction.
+Define Excluded Addresses as needed to define domains excluded from activity capture.",Consultant,Fixed Estimate,8.0,8.0,8.0
+SI-FSC-049,Financial Services Cloud,Email Integration,Lightning Sync for Outlook,Creation of lightning sync configuration(s) that defines the sync settings including how contacts and events get synced with Outlook and in what direction for a set of users.,Consultant,# of Sync Configurations,4.0,4.0,4.0
+SI-FSC-050,Financial Services Cloud,Email Integration,Lightning for Gmail,"Access Salesforce features in Google Mail to create, view, or search Salesforce records related to emails. Easily add emails to Salesforce records from Gmail.",Consultant,Fixed Estimate,4.0,8.0,12.0
+SI-FSC-051,Financial Services Cloud,Email Integration,Lightning for Outlook,"Access Salesforce features in Outlook to create, view, or search Salesforce records related to emails.
+Easily add emails to Salesforce records from Outlook.
+Enable and Configure Lightning for Outlook.",Consultant,Fixed Estimate,4.0,8.0,12.0
+SI-FSC-052,Financial Services Cloud,Email Integration,Salesforce Inbox,"Setup of Salesforce Inbox to sync tasks, events, and emails between Salesforce and Outlook.
+Ability to create Salesforce Contacts or Leads from an email in Outlook via the Salesforce Inbox connector.",Consultant,Fixed Estimate,4.0,4.0,6.0
+SI-FSC-053,Financial Services Cloud,FSC,1003 Application Data Model,Configuration of page layouts and lightning pages for each of the thirteen (13) 1003 objects. Configuration up to twenty (20) additional fields total. Configuration of user permissions to enable the application data model.,Consultant,Fixed Estimate,16.0,24.0,32.0
+SI-FSC-054,Financial Services Cloud,FSC,1003 Application Guided Flows,Configuration of the FSC for Mortgage guided flows to enable internal Salesforce users to complete a 1003 application in Salesforce.,Consultant,Fixed Estimate,16.0,24.0,32.0
+SI-FSC-055,Financial Services Cloud,FSC,ARC Custom Card Layouts,"Design and configure custom card layouts within ARC to surface relevant financial data (balances, holdings, goals) directly on relationship nodes, reducing clicks for advisors.",Developer,Number of ARC Card Layouts,4.0,8.0,12.0
+SI-FSC-056,Financial Services Cloud,FSC,ARC Setup & Configuration,"Configure the Actionable Relationship Center (ARC) graph to visualize household and organizational relationship networks. Includes setting up relationship nodes, card layouts, and navigation paths between related records.",Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-FSC-057,Financial Services Cloud,FSC,Assets and Liabilities,"Configure assets and liabilities to track assets, such as real estate or collectibles, and liabilities, such as a mortgage, that are not otherwise represented in the financial account.",Consultant,Record Types,4.0,8.0,12.0
+SI-FSC-058,Financial Services Cloud,FSC,Automated Relationships,"Automatically relate person accounts, business accounts, or contacts together using defined criteria.",Consultant,Fixed Estimate,40.0,80.0,120.0
+SI-FSC-059,Financial Services Cloud,FSC,Billing Statement,"Configure billing statement object to represent periodic summary of purchases, deposits, interest, fees, and charges against a Financial Account. Record types differentiate statement content and layouts between ?line of credit"" (Credit) and ""deposit"" (Debit) accounts.",Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-FSC-060,Financial Services Cloud,FSC,Branch Configuration,"Configure Branch Units, Operating Hours, Locations, Bankers and Branch Unit Business Members. Configure related Locations, Operating Hours and Service Territories.",Consultant,Branches,2.0,3.0,4.0
+SI-FSC-061,Financial Services Cloud,FSC,Branch Management,"Ability to track the performance of branches, employees, and related customers and scale organizational productivity. Activate Branch Managment. Add Branch Selector Component to User Apps to support record association to Branches.",Consultant,Fixed Estimate,4.0,6.0,8.0
+SI-FSC-062,Financial Services Cloud,FSC,Custom Rollups,Configure custom roll up by lookup functionality to summarize financial data across accounts and person accounts.,Consultant,Roll Ups,2.0,6.0,8.0
+SI-FSC-063,Financial Services Cloud,FSC,Envestnet Tamarac App,"Installation and configuration of the Tamarac for Salesforce App allowing users to:
+Create clients and Households in Tamarac from Salesforce with the click of a button.
+Sync changes made to client or Household information in either Salesforce or Tamarac. 
+Automatically send up-to-date financial account information from Tamarac to Salesforce.
+Track changes to a client's email address or Household assignment.
+Link from a client record in Salesforce directly into the same client's information in Tamarac to take immediate action on a financial account or Household.",Consultant,Fixed Estimate,32.0,40.0,48.0
+SI-FSC-064,Financial Services Cloud,FSC,FSC Insurance,"Policy 360: Complete view of an agents business including policies, premiums paid, and opportunities.
+Policy: Contract between the insurer and the insured, known as the policyholder, which determines the claims which the insurer is legally required to pay.
+Insurance Profile: Stores information about the policy holder.
+Credentials: Track licenses, education, and awards.
+Identification Document: Details of documents used to verify the identity of a person.",Consultant,Fixed Estimate,40.0,64.0,96.0
+SI-FSC-065,Financial Services Cloud,FSC,Financial Account Balances,"Configure the Financial Account Balance object with balance type picklist values (Total Balance, Current Posted, Principal, Available Credit, Available Balance, Pending Withdrawal/Deposit, Minimum Payment)",Consultant,Fixed Estimate,2.0,4.0,8.0
+SI-FSC-066,Financial Services Cloud,FSC,Financial Account Fees & Charges,"Configure the Financial Account Fee object (Stop Payment, Duplicate Card, Loan Processing, Late Payment, Prepayment) and the Charges and Fees object with Credit/Debit record types",Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-FSC-067,Financial Services Cloud,FSC,Financial Account Parties,"Configure the Financial Account Party junction object to define ownership and roles (Owner, Beneficiary, Trustee, Borrower, Joint Owner) linking persons and organizations to financial accounts",Consultant,Fixed Estimate,8.0,10.0,12.0
+SI-FSC-068,Financial Services Cloud,FSC,Financial Account Transactions,"Configure the Financial Account Transaction object for recording deposits, withdrawals, transfers, and other transaction types with status picklist values",Consultant,Fixed Estimate,2.0,4.0,8.0
+SI-FSC-069,Financial Services Cloud,FSC,Financial Accounts,"Enable Financial Account Management Standard Objects setting, configure financial account types (Checking, Savings, Credit Card, Mortgage, Investment, Loan, Auto Loan, HELOC), and design page layouts",Consultant,Products,4.0,6.0,8.0
+SI-FSC-070,Financial Services Cloud,FSC,Financial Accounts 360 Component,"Configure the FSCFinancialAccountsSummary component on record pages to give agents a consolidated view of financial accounts, transactions, and record alerts in one place",Consultant,Fixed Estimate,4.0,6.0,8.0
+SI-FSC-071,Financial Services Cloud,FSC,Financial Goal Tracking & Progress Automation,"Build automation to calculate and update goal progress metrics (current value, percent complete, projected completion date) using Data Processing Engine (DPE) or Flow, surfaced on advisor dashboards.",Consultant,Number of Goal Tracking Rules,8.0,16.0,32.0
+SI-FSC-072,Financial Services Cloud,FSC,Financial Goal Types & Categories,"Configure Financial Goal record types and picklist categories (retirement, education, home purchase, emergency fund, etc.) with supporting fields, page layouts, and validation rules per goal type.",Consultant,Number of Goal Record Types,4.0,8.0,12.0
+SI-FSC-073,Financial Services Cloud,FSC,Financial Holding,"Configure financial holdings in an investment account, such as 10,000 shares of Salesforce (CRM).",Consultant,Record Types,4.0,8.0,12.0
+SI-FSC-074,Financial Services Cloud,FSC,Financial Plan Automation,"Configure automated creation or updates to Financial Plans based on triggers such as household onboarding, life events, or advisor-initiated flows.",Consultant,Number of Automation Rules,4.0,8.0,12.0
+SI-FSC-075,Financial Services Cloud,FSC,Financial Plan Configuration,"Configure the Financial Plan object in FSC to capture client financial planning data including net worth, income, liabilities, and planning horizon. Includes page layout, record types, and relationship to household/individual accounts.",Consultant,Fixed Estimate,8.0,12.0,20.0
+SI-FSC-076,Financial Services Cloud,FSC,Household & Group Configuration,"Configure the Household record type, define group membership roles via Account Contact Relationship, set primary member and primary group flags, configure rollup options (Financial Accounts, Goals, Events, Tasks, Assets/Liabilities, Referrals), and design household page layouts",Consultant,Fixed Estimate,8.0,16.0,32.0
+SI-FSC-077,Financial Services Cloud,FSC,Identification Document,Configure identification documents to maintain details of documents used to verify the identity of a person.,Consultant,Fixed Estimate,4.0,8.0,12.0
+SI-FSC-078,Financial Services Cloud,FSC,Intelligent Form Reader,Enable Intelligent Form Reader to provide optical character recognition for data extraction from uploaded documents. Map From Types to Objects and map document fields to Salesforce fields.,Consultant,Form Templates,2.0,3.0,4.0
+SI-FSC-079,Financial Services Cloud,FSC,Interaction Summary Automation & Follow-Up Tasks,"Configure Flow automation to create follow-up tasks, Action Plans, or notifications upon completion of an Interaction Summary, based on meeting type or advisor inputs.",Consultant,Number of Automation Rules,4.0,8.0,16.0
+SI-FSC-080,Financial Services Cloud,FSC,Interaction Summary Templates,"Create structured Interaction Summary templates for common meeting types (annual review, discovery call, portfolio review). Includes template layout, default sections, and quick-text integration.",Consultant,Number of Interaction Summary Templates,4.0,8.0,12.0
+SI-FSC-081,Financial Services Cloud,FSC,Life Event Triggered Automation,"Configure Flow-based automation to initiate advisor tasks, Action Plans, or notifications when specific Life Events or Business Milestones are recorded on a client record.",Consultant,Number of Life Event Automation Rules,4.0,8.0,16.0
+SI-FSC-082,Financial Services Cloud,FSC,Person Life Events & Business Milestones,"Person Life Events & Business Milestones to visually track key events such as a home purchase, wedding, or business acquisition and take action on them.",Consultant,Fixed Estimate,8.0,10.0,12.0
+SI-FSC-083,Financial Services Cloud,FSC,Revenue Tracking,Configure revenue tracking object for revenue generated from operating a person?s financial account or by offering advisory services.,Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-FSC-084,Financial Services Cloud,FSC,Rollup Summary Data,"Configure standard packaged Roll Ups that display summary calculations of financial account information, such as account balances, and other related records in a parent/child relationship.",Consultant,Fixed Estimate,4.0,8.0,12.0
+SI-FSC-085,Financial Services Cloud,FSC,Rollup by Lookup using Data Processing Engine,"Enable RBL Using Data Processing Engine. Convert existing RBL Rules into Data Processing Engine Definitions. Configure standard packaged Roll Ups that display summary calculations of financial account information, such as account balances, and other related records in a parent/child relationship.",Consultant,Fixed Estimate,8.0,14.0,20.0
+SI-FSC-086,Financial Services Cloud,FSC,Securities,"Configure securities to represent an asset that is part of a financial holding, such as a stock.",Consultant,Record Types,4.0,8.0,12.0
+SI-FSC-087,Financial Services Cloud,Feedback Management,Experience Site,Configure an experience cloud site to host the survey,Consultant,,6.0,6.0,6.0
+SI-FSC-088,Financial Services Cloud,Feedback Management,Setup,"Enable Surveys and configure default settings
+Configure permission sets for internal and external users",Consultant,,5.0,5.0,5.0
+SI-FSC-089,Financial Services Cloud,Feedback Management,Survey Creation,"Creation of surveys with up to ten (10) questions each.
+Configuration of merge fields if necessary.
+Configuration of survey settings.",Consultant,Number of Surveys,5.0,10.0,16.0
+SI-FSC-090,Financial Services Cloud,Feedback Management,Survey Data Maps,Ability to create records when a survey is completed such as a case or opportunity.,Consultant,Number of Survey Data Maps,5.0,10.0,15.0
+SI-FSC-091,Financial Services Cloud,Feedback Management,Survey Distribution - Authenticated External Website,Ability to embed a survey on an external website using an iframe and custom development to dynamically generate a unique survey invite for authenticated members using an API.,Consultant,,80.0,100.0,120.0
+SI-FSC-092,Financial Services Cloud,Feedback Management,Survey Distribution - Flow Automation,Configuration of a flow to automatically send surveys based on record changes in Salesforce,Consultant,Number of Distribution Flows,5.0,10.0,16.0
+SI-FSC-093,Financial Services Cloud,Feedback Management,Survey Distribution - Manual Invite,Configuration of a screen flow and a lightning action to enable users to create a survey invitation manually,Consultant,Number of Manual Invite Flows,5.0,10.0,15.0
+SI-FSC-094,Financial Services Cloud,Feedback Management,Survey Distribution - Post Chat,Ability to embed a survey in a Salesforce chat window for members to provide feedback at the end of a chat session.,Consultant,,1.0,2.0,3.0
+SI-FSC-095,Financial Services Cloud,Feedback Management,Survey Distribution - Unauthenticated External Website,Ability to embed a survey on an external website using an iframe.,Consultant,,5.0,10.0,15.0
+SI-FSC-096,Financial Services Cloud,Feedback Management,Survey Reporting,"Configuration of a custom report type, up to five (5) reports, and one (1) dashboard",Consultant,,10.0,15.0,20.0
+SI-FSC-097,Financial Services Cloud,Feedback Management,User Interface,"Configure Lightning Pages to include the survey creation tabs, invite buttons, response related list, and fields on the appropriate pages",Consultant,,5.0,5.0,5.0
+SI-FSC-098,Financial Services Cloud,General,Activity Management,"Ability to track calls, emails, tasks and events within Salesforce. Ability to track notes within Salesforce.",Consultant,Fixed Estimate,6.0,8.0,12.0
+SI-FSC-099,Financial Services Cloud,General,Files Connect,"Ability to connect to sharepoint, onedrive, google drive, or box to enable users to search for files, view files and link files to salesforce records",Consultant,,5.0,5.0,5.0
+SI-FSC-100,Financial Services Cloud,General,Home Pages,"Configuration of Lightning Home Pages using natively available components.
+The Home Page provides users with information such as charts, today's tasks and events, open opportunities or cases, and more so that they are prepared to attack the day.",Consultant,Lightning Home Pages,4.0,6.0,8.0
+SI-FSC-101,Financial Services Cloud,Leads,Lead Assignment Rules,"Ability to automatically assign the lead to the appropriate user or queue when it is created or modified to meet certain criteria. Automatically notify the appropriate user, or group of users, when a new lead is created.",Consultant,Assignment Rules,2.0,2.0,3.0
+SI-FSC-102,Financial Services Cloud,Leads,Lead Management,"Configuration of one (1) Salesforce Lead Process with supporting fields, Lead Sales Path, page layouts, etc. to capture and manage leads consistently. Ability to convert a lead into a new or existing account and contact, and optionally create an opportunity.",Consultant,Record Types,8.0,12.0,16.0
+SI-FSC-103,Financial Services Cloud,Leads,Lead Queues,Lead Queues: Creation of lead queues by certain lead types to prioritize the sales team?s workload for specific users.,Consultant,Queues,2.0,2.0,3.0
+SI-FSC-104,Financial Services Cloud,Leads,Referral Management,"Ability to pass new leads and existing customer referrals between the separate lines of business (Salesforce users) for a specific product.
+Ability to re-assign referral to a different department.
+Track referral source information such as branch and team member.",Consultant,Referral/Lead Record Types,12.0,16.0,20.0
+SI-FSC-105,Financial Services Cloud,Leads,Web-to-Lead,Web-to-Lead: Configuration of a web-to-lead form to enable leads to be automatically created from the website. Automatically notify the appropriate group of users when a new lead is created via the web-to-lead form.,Consultant,Fixed Estimate,2.0,2.0,2.0
+SI-FSC-106,Financial Services Cloud,Omni-Channel,Additional Routing Rules,Creation of Omni-Channel routing rules.,Consultant,Routing Rules,1.0,2.0,3.0
+SI-FSC-107,Financial Services Cloud,Omni-Channel,Additional Skills,Definition of Resource Skills for Omni-Channel routing.,Consultant,Resource Skills,1.0,2.0,3.0
+SI-FSC-108,Financial Services Cloud,Omni-Channel,Omni Channel Routing Objects,Configure additional objects for Omni-Channel Routing.,Consultant,Objects,2.0,4.0,6.0
+SI-FSC-109,Financial Services Cloud,Omni-Channel,Omni-Channel Routing,"Setup Omni-Channel to support item routing based on skills and agent/user availability.
+Configuration of three (3) presences for the service channels.
+Creation of up to five (5) routing rules.
+Creation of up to five (5) skills. Assignment of Skills for up to 30 users.
+Setup of the supervisor console.",Consultant,Fixed Estimate,32.0,40.0,48.0
+SI-FSC-110,Financial Services Cloud,Omni-Channel,Resource Skill Assignment,Assignment of Resource Skills to Users.,Consultant,users (x 30 Users),1.0,1.5,2.0
+SI-FSC-111,Financial Services Cloud,OmniStudio,BRE Decision Tables / Expression Sets,"Build individual BRE decision tables or expression sets to evaluate complex conditional logic (e.g., product eligibility, suitability scoring, fee schedules) used in FSC processes.",Developer,Number of Decision Tables / Expression Sets,4.0,8.0,16.0
+SI-FSC-112,Financial Services Cloud,OmniStudio,Business Rules Engine Setup,"Enable and configure the Salesforce Business Rules Engine (BRE) to evaluate decision tables and expression sets for eligibility, pricing, or compliance rules in FSC workflows.",Developer,Fixed Estimate,8.0,16.0,24.0
+SI-FSC-113,Financial Services Cloud,OmniStudio,Discovery Framework Question Branches,"Build individual question branches and conversation flows within Discovery Framework for specific financial topics (retirement, insurance, estate planning, etc.).",Consultant,Number of Question Branches,4.0,8.0,16.0
+SI-FSC-114,Financial Services Cloud,OmniStudio,Discovery Framework Setup,"Configure Salesforce Discovery Framework to support structured financial needs assessments and fact-finding conversations. Includes enabling the framework, defining question sets, and mapping answers to financial plan or goal objects.",Developer,Fixed Estimate,8.0,16.0,32.0
+SI-FSC-115,Financial Services Cloud,OmniStudio,FlexCard Configuration,"Design and configure OmniStudio FlexCards to surface contextual financial data (account summaries, holdings, alerts) on FSC record pages as embedded, action-enabled cards.",Developer,Number of FlexCards,4.0,8.0,16.0
+SI-FSC-116,Financial Services Cloud,OmniStudio,OmniScript Configuration,"Build OmniStudio OmniScripts to guide advisors or clients through multi-step guided processes (onboarding, service requests, needs analysis). Includes step logic, data actions, and integration procedures.",Developer,Number of OmniScripts,8.0,16.0,32.0
+SI-FSC-117,Financial Services Cloud,OmniStudio,Service Process Definition,"Build individual service process flows in Service Process Studio for a defined financial service request type. Includes request intake, validation rules, SLA configuration, and fulfillment routing.",Consultant,Number of Service Processes,8.0,16.0,32.0
+SI-FSC-118,Financial Services Cloud,OmniStudio,Service Process Studio Setup,"Enable and configure Service Process Studio to build guided service processes for financial service requests (account updates, beneficiary changes, wire transfer requests, etc.). Includes process canvas setup, request form configuration, and routing.",Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-FSC-119,Financial Services Cloud,Opportunities,Opportunity / Pipeline Management,"Configuration of Salesforce Sales Process and Opportunity object with supporting fields, Opportunity Sales Path(s), Stages and Probabilities, page layouts, etc. to support sales cycles.",Consultant,Sales Processes,16.0,24.0,32.0
+SI-FSC-120,Financial Services Cloud,Opportunities,Opportunity Products,"Configuration of Opportunity Products to support itemized opportunity pricing. Includes setup of Products, Opportunity Line Items related lists on page layout(s) and creation of custom fields for Products.",Consultant,Fixed Estimate,4.0,8.0,12.0
+SI-FSC-121,Financial Services Cloud,Opportunities,Price Books,Configuration of Price Books to support Opportunity Product Pricing.,Consultant,Price Books,2.0,4.0,8.0
+SI-FSC-122,Financial Services Cloud,Reports & Dashboards,Reports & Dashboards,"Configuration of reports and dashboards leveraging standard Salesforce functionality.
+Creation of ?Template? reports that can be cloned and customized by users.
+Creation of dashboards that can be filterable by business unit.",Consultant,Fixed Estimate,20.0,30.0,40.0
+SI-FSC-123,Financial Services Cloud,SSO,SSO Integration,Configure Salesforce to support Single Sign On with Microsoft Active Directory Federation Services (ADFS). Provide guidance to customer IT team to support Active Directory FS configuration.,Consultant,SSO Configurations,8.0,12.0,16.0
+SI-FSC-124,Financial Services Cloud,Sales Engagement (High Velocity Sales),HVS Configuration,"Setup and configuration of High Velocity Sales including the following:
+Create/customize Profile for High Velocity Sales users. Assign permissions.
+Configure Salesforce Inbox and Activity Capture and modify as needed for HVS users
+Define Call Results for use in Sales Cadence steps.
+Update Lead and/or Contact page layouts with High Velocity Sales components.",Consultant,Fixed Estimate,24.0,32.0,40.0
+SI-FSC-125,Financial Services Cloud,Sales Engagement (High Velocity Sales),HVS Email Template,Configure Email Template for use with High Velocity Sales. Use email templates to increase productivity and ensure consistent messaging. Email templates with merge fields let you quickly send emails that include field data from Salesforce records.,Consultant,Email Templates,1.0,2.0,3.0
+SI-FSC-126,Financial Services Cloud,Sales Engagement (High Velocity Sales),Sales Cadence,"Configure Sales Cadences with up to 15 steps to reflect calls, emails, and wait steps.",Consultant,Sales Cadences,4.0,6.0,8.0
+SI-FSC-127,Financial Services Cloud,Sales Engagement (High Velocity Sales),Work Queue,Configure Work Queues,Consultant,Sales Cadences,2.0,4.0,6.0
+SI-FSC-128,Financial Services Cloud,Salesforce Org Setup,APEX Sharing Rules,Apex Class to support record sharing based on defined criteria.,Developer,APEX Sharing Rules,8.0,12.0,16.0
+SI-FSC-129,Financial Services Cloud,Salesforce Org Setup,Org Wide Settings and Sharing Rules,"Configure Organization Wide Settings to support record access for custom and standard objects. Configuration of native sharing rules, as appropriate, to share data across users.",Consultant,Objects,0.5,1.5,2.0
+SI-FSC-130,Financial Services Cloud,Salesforce Org Setup,User Profiles and Permissions,"Configuration and assignment of user profiles and permission sets, as appropriate.",Consultant,Profiles and/or Permission Sets,2.0,2.0,3.0
+SI-FSC-131,Financial Services Cloud,Salesforce Org Setup,User Roles and Hierarchy,"Configuration of the user roles and hierarchy. Assignment of the users to the appropriate roles, as determined by Customer.",Consultant,Roles,1.0,1.0,2.0
+SI-FSC-132,Financial Services Cloud,Shield,Event Monitoring,Configuration of the Einstein Analytics Event Monitoring App to provide advanced visualizations.,Consultant,Fixed Estimate,4.0,6.0,8.0
+SI-FSC-133,Financial Services Cloud,Shield,Event Policies,Setup transaction security and create up a custom event policy using the native condition builder.,Consultant,Event Policies,6.0,8.0,12.0
+SI-FSC-134,Financial Services Cloud,Shield,Field Audit Trail,"Enable Field History Tracking on Supported Objects.
+Creation of up to two (2) SOQL queries to access field audit trail data. Queries can be saved and modified in the future to retrieve other data sets.",Consultant,Objects,2.0,4.0,6.0
+SI-FSC-135,Financial Services Cloud,Shield,Field Encryption,Encrypt fields with either deterministic or probabilistic encryption.,Consultant,Objects,2.0,4.0,6.0
+SI-FSC-136,Financial Services Cloud,Shield,Shield Platform Encryption,"Assess impact of encrypting identified fields on future configuration, code, integrations, and managed packages.
+Enable platform encryption and generate secure keys.",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-FSC-137,Financial Services Cloud,Timeline & Customer History,Custom Timeline Object Configuration,"Enable additional custom objects to appear on the FSC Timeline. Includes configuring timeline API settings, defining display fields, and testing chronological ordering.",Consultant,Number of Custom Timeline Objects,2.0,4.0,8.0
+SI-FSC-138,Financial Services Cloud,Timeline & Customer History,Timeline Configuration,"Configure the FSC Timeline component to display a chronological history of client interactions, life events, milestones, cases, opportunities, and financial activities on Account pages.",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-MC-001,Marketing Cloud,MC Engagement,API Consulting,"Zennify will provide expert consulting on Salesforce Marketing Cloud APIs, including best practices guidance and collaborative troubleshooting support for Customer's development team. Scope includes:
+• Review of Marketing Cloud REST and SOAP API capabilities and use case applicability
+• Best practice consultation for authentication (OAuth 2.0 Server-to-Server), rate limits, and error handling
+• Collaborative troubleshooting sessions with Customer's developer resources
+• Guidance on API-based data ingestion, triggered sends, and journey injection patterns",Developer,API Integration(s),4.0,8.0,16.0
+SI-MC-002,Marketing Cloud,MC Engagement,Account Setup,"Zennify will perform initial account configuration of Customer's Marketing Cloud instance for one (1) Business Unit. Scope includes:
+• Verification that the account is provisioned with required Studios, Builders, and applicable business rules
+• Configuration of all account-level settings including security, time zone, and branding defaults
+• Setup and configuration of up to ten (10) named user accounts with appropriate role-based permissions
+• Review of Marketing Cloud edition entitlements and feature enablement",Consultant,Fixed Estimate,4.0,8.0,12.0
+SI-MC-003,Marketing Cloud,MC Engagement,Automation Studio,"Zennify will design and build one (1) custom automation in Marketing Cloud Automation Studio to support Customer's data processing, audience segmentation, or communication scheduling needs. Scope includes:
+• Discovery to understand the automation's goal, data inputs, required steps, and desired output
+• Review and documentation of automation logic, trigger/schedule configuration, and error handling approach
+• Build of automation and all associated activities (SQL Queries, Import Activities, Send Activities, File Transfers, etc.)
+• Testing and validation of automation end-to-end
+• Documentation of automation logic for Customer's reference",Solution Architect,Fixed Estimate,4.0,8.0,16.0
+SI-MC-004,Marketing Cloud,MC Engagement,Business Unit,"Zennify will consult on and configure an additional Marketing Cloud Business Unit (BU). Scope includes:
+• Stakeholder consultation to align BU structure with organizational hierarchy and send strategy
+• Configuration of BU-level settings including time zone, branding, and default send classifications
+• Setup of up to five (5) user accounts within the new BU
+• Configuration of shared data extensions and cross-BU sharing rules as applicable
+• Verification of BU functionality and send capability",Consultant,Fixed Estimate,4.0,8.0,14.0
+SI-MC-005,Marketing Cloud,MC Engagement,CloudPage / Landing Page,"Zennify will design and develop one (1) Marketing Cloud CloudPage to serve as a standalone web page or form hosted within the Marketing Cloud platform. CloudPages are used for landing pages, lead capture forms, event registration pages, preference centers, microsites, and any web content that must be hosted, tracked, and personalized within the MCE ecosystem. Scope includes:
+• Discovery to define the CloudPage's purpose, content requirements, and any data capture or personalization needs
+• Build of one (1) CloudPage using HTML, CSS, and AMPscript as appropriate for the use case
+• Configuration of form-based data capture (if applicable) including data extension mapping for submitted field values
+• Configuration of personalization strings or AMPscript-driven dynamic content where applicable
+• SSL configuration consultation for the CloudPage domain (reference SSL line item if not already in scope)
+• Testing of page rendering across major browsers (Chrome, Safari, Firefox, Edge) and mobile viewports
+• One (1) round of revisions based on Customer feedback prior to publish",Developer,Page(s),20.0,30.0,50.0
+SI-MC-006,Marketing Cloud,MC Engagement,Custom Preference Center,"Zennify will design and configure a mobile-responsive Custom Preference Center hosted on Marketing Cloud Cloud Pages, replacing the standard SFMC Profile Center. Scope includes:
+• Requirements gathering for branding elements (logo/hero image, colors, fonts), static instructional copy, and up to five (5) preference categories
+• Configuration of Cloud Page preference center with Customer-provided assets
+• Implementation of one (1) unsubscribe option as a required preference
+• Creation of data extension to store preference data and up to five (5) filtered exclusion list data extensions (one per preference)
+• End-to-end testing of preference submission and data capture",Developer,Fixed Estimate,25.0,50.0,75.0
+SI-MC-007,Marketing Cloud,MC Engagement,Data Cloud Integration (D360 to MCE),"Zennify will configure the integration between Salesforce Data Cloud (formerly CDP / D360) and Marketing Cloud Engagement to enable unified customer profile data and Data Cloud-built segments to activate as audiences and power personalized campaigns within MCE. Scope includes:
+• Discovery to define the integration use cases: segment activation targets, identity resolution strategy, data model alignment between Data Cloud DMOs and MCE data extensions, and consent/suppression sync requirements
+• Configuration of the Marketing Cloud Engagement connector within Data Cloud including authentication, Business Unit mapping, and data stream activation settings
+• Configuration of segment activation from Data Cloud to Marketing Cloud Engagement (activation target setup, segment publishing to Sendable Data Extensions in MCE)
+• Identity resolution alignment: mapping Data Cloud's Individual/Contact Point Email objects to MCE Subscriber Key to ensure consistent identity across platforms
+• Configuration of consent and suppression data flow from Data Cloud to MCE (opt-out propagation, suppression list sync)
+• Configuration of one (1) Data Cloud-sourced Sendable Data Extension in MCE for use in Journey Builder or Email Studio sends
+• End-to-end testing: segment population validation, DE record accuracy, and test send confirmation
+• Documentation of integration architecture and activation workflow for Customer's reference",Solution Architect,Activation Target(s),12.0,24.0,40.0
+SI-MC-008,Marketing Cloud,MC Engagement,Data Model – On-Site Discovery,"Zennify will conduct a two (2)-day on-site discovery engagement and complete Marketing Cloud data model configuration. Scope includes all activities from the Remote Discovery line item, plus:
+• In-person facilitation of data architecture workshops with Customer's marketing and IT stakeholders
+• Whiteboarding of relational data model and integration architecture
+• On-site review of source system schemas and data availability
+• Configuration of data model elements and ingestion process post-discovery",Solution Architect,Fixed Estimate,20.0,32.0,48.0
+SI-MC-009,Marketing Cloud,MC Engagement,Data Model – Remote Discovery,"Zennify will conduct a remote virtual discovery session and complete Marketing Cloud data model configuration. Scope includes:
+• Review of Customer's current data sources, structure, and data processes
+• Documentation of business objectives to validate required data will be present in Marketing Cloud
+• Discussion of integration techniques, API capabilities, and technical limitations
+• Configuration of data model elements (Data Extensions, fields, relationships) within Marketing Cloud
+• Setup of one (1) of the following: automated flat file ingestion via SFMC SFTP, Marketing Cloud API data ingestion guidance, OR Marketing Cloud Connect to a Salesforce Production Org",Solution Architect,Fixed Estimate,8.0,16.0,24.0
+SI-MC-010,Marketing Cloud,MC Engagement,Email Build,"Zennify will develop one (1) individual email in Marketing Cloud based on an approved Customer design and an existing email template. Scope includes:
+• Review of Customer's completed design in PSD, Figma, or equivalent format
+• Discovery of personalization elements and dynamic data fields required
+• Development of reusable Content Builder content blocks for the email
+• Build of the email in Marketing Cloud Content Builder with appropriate data extension field references
+• One (1) round of revisions based on Customer feedback
+• Cross-client rendering test via Litmus for responsiveness and inbox display",Developer,Fixed Estimate,4.0,8.0,12.0
+SI-MC-011,Marketing Cloud,MC Engagement,Email Studio Content Blocks,"Zennify will develop a reusable library of drag-and-drop Content Builder content blocks for use within the Zennify-built Email Template. Block types include:
+• Image blocks
+• Text blocks
+• Spacer / divider blocks
+• Mixed content blocks (image + text, side-by-side layouts)
+• Button / call-to-action blocks
+All blocks will be cross-client tested via Litmus for responsiveness and mobile rendering.",Developer,Blocks in groups of 10,16.0,32.0,48.0
+SI-MC-012,Marketing Cloud,MC Engagement,Email Template,"Zennify will design and develop one (1) branded, responsive email template in Marketing Cloud that will serve as the master layout for Customer email communications. Scope includes:
+• Review of Customer's existing emails or approved design mock-up
+• Discussion of standard template elements (header, logo, footer, legal language, preferences/unsubscribe link, social media links, CAN-SPAM requirements)
+• Build and configuration of the template in Marketing Cloud Content Builder using HTML/CSS best practices
+• One (1) round of revisions based on Customer feedback
+• Cross-client rendering and responsiveness testing via Email On Acid or equivalent HTML rendering tool
+• Locking of template sections to prevent unauthorized modification within emails built on the template",Developer,Fixed Estimate,8.0,12.0,20.0
+SI-MC-013,Marketing Cloud,MC Engagement,File Integration / SFTP,"Zennify will perform discovery and configuration within Marketing Cloud for automated file-based data ingestion via the Marketing Cloud SFTP site on a recurring schedule. Scope per file includes:
+• Requirements discovery for file naming convention, field schema, frequency, and error handling
+• Configuration of the import definition and data extension target
+• Configuration of Automation Studio automation to trigger file processing on schedule or file drop
+• Testing of end-to-end file ingestion with sample files provided by Customer",Consultant,File(s),4.0,8.0,12.0
+SI-MC-014,Marketing Cloud,MC Engagement,IP Warming,"Zennify will provide consulting and project oversight to establish a positive sender reputation for one (1) dedicated IP address. Scope includes:
+• Review of IP warming best practices, CAN-SPAM requirements, and send frequency/volume ramp schedule
+• Development of a phased IP warming calendar aligned to Customer's subscriber volume and engagement history
+• Configuration of warmup send lists using subscribers active within the prior 90 days
+• Weekly monitoring of key deliverability metrics (inbox placement, spam complaint rates, open rates) via native SFMC tools
+• Remediation consulting based on observed metrics during the warmup period",Consultant,Fixed Estimate,40.0,60.0,60.0
+SI-MC-015,Marketing Cloud,MC Engagement,Journey Builder,"Zennify will design and build one (1) Marketing Cloud Journey with up to ten (10) activities based on Customer's defined business goals and lifecycle marketing strategy. Scope includes:
+• Discovery session to define journey objective, target audience, entry source, channel interactions, wait steps, branching logic, and exit criteria
+• Configuration of data extension(s) to store journey audience data
+• Contact Builder and relational data configuration as required
+• Audience segmentation process (SQL Query Activity or entry source configuration) or consulting on API-based journey injection
+• Build of the complete journey including all in-scope activities, wait steps, decision splits, and goal conditions
+• Full testing of each journey activity and path validation
+• Enablement of Customer on journey monitoring, reporting, and activation",Solution Architect,Fixed Estimate,20.0,40.0,60.0
+SI-MC-016,Marketing Cloud,MC Engagement,Journey Builder Roadmap,"Zennify will facilitate strategic planning sessions to help Customer define and prioritize a journey roadmap aligned to their lifecycle marketing objectives. Deliverables include:
+• Documentation of business goals, target audience segments, and desired outcomes per journey
+• Mapping of customer touchpoints and channel interactions for up to three (3) proposed journeys
+• Prioritized journey roadmap with effort estimates and recommended sequencing
+• Summary presentation of recommended journeys for stakeholder review",Consultant,Fixed Estimate,4.0,8.0,12.0
+SI-MC-017,Marketing Cloud,MC Engagement,Manual Imports – Training,"Zennify will conduct recorded, working-session-style training to demonstrate the process for manually importing data files into Marketing Cloud. Scope includes:
+• Preparation and delivery of up to four (4) one-hour recorded working sessions
+• Demonstration of flat file import process, field mapping, import definition configuration, and error handling
+• Review of best practices for data hygiene prior to import
+• Documentation of import process for Customer's internal knowledge base",Consultant,Fixed Estimate,8.0,10.0,12.0
+SI-MC-018,Marketing Cloud,MC Engagement,Marketing Cloud Connect – Multi Org,"Zennify will install and configure additional Marketing Cloud Connect connections to one or more additional Salesforce org(s), beyond the primary single-org configuration. Scope per additional org includes:
+• Discovery for data replication requirements, tracking data push, and subscriber key alignment
+• Installation and configuration of MC Connect Connected App in the additional Salesforce Org
+• Permanent integration user setup and page layout modifications for Contact and Lead objects
+• Marketing Cloud configuration for the additional org connection and object synchronization (up to 10 objects per org)
+• Integration testing and validation",Solution Architect,Org(s),20.0,35.0,50.0
+SI-MC-019,Marketing Cloud,MC Engagement,Marketing Cloud Connect – Single Org,"Zennify will install and configure a single-org Marketing Cloud Connect integration between Customer's Salesforce Sales/Service Cloud org and Marketing Cloud instance. Scope includes:
+• Discovery and requirements review for Synchronized Data Sources, subscriber key alignment, and tracking data push
+• Sales/Service Cloud configuration: permanent integration user with appropriate permissions, MC Connect Connected App installation, page layout modifications for Contact and Lead objects
+• Marketing Cloud configuration: permanent integration user, org connection, synchronization of up to ten (10) Salesforce objects
+• Review and modification of Data Designer Attribute Groups to support Journey Builder
+• Integration testing and validation between Marketing Cloud and Sales/Service Cloud",Solution Architect,Fixed Estimate,16.0,24.0,32.0
+SI-MC-020,Marketing Cloud,MC Engagement,Parameter Management,"Zennify will configure UTM parameter management within Marketing Cloud to support digital attribution and campaign tracking. Scope includes:
+• Discovery session to align on Customer's UTM parameter taxonomy (source, medium, campaign, content, term)
+• Configuration of up to five (5) custom parameter rules within Marketing Cloud's out-of-box Parameter Management tool
+• Testing to validate parameter appending on email click-through links
+• Documentation of parameter rules for Customer's reference",Consultant,Fixed Estimate,2.0,8.0,15.0
+SI-MC-021,Marketing Cloud,MC Engagement,Private Domain,"Zennify will configure an additional Private Domain within Marketing Cloud to support a distinct sending identity. Activities include:
+• Consultation on domain strategy and use of private domain for sending, cloud pages, or both
+• Coordination of domain provisioning with Salesforce
+• Verification of DNS record configuration and alignment
+• Confirmation of domain activation within Marketing Cloud",Consultant,Fixed Estimate,2.0,4.0,6.0
+SI-MC-022,Marketing Cloud,MC Engagement,Reply Mail Management (RMM),"Zennify will complete the configuration of Reply Mail Management (RMM) within Marketing Cloud to automatically manage inbound email replies. Scope includes:
+• Review of Customer's reply handling requirements (auto-replies, leave requests, unsubscribe requests)
+• Configuration of RMM routing rules for standard reply types
+• Configuration of custom reply handling rules as applicable
+• Testing of reply routing and unsubscribe processing",Consultant,Fixed Estimate,2.0,4.0,6.0
+SI-MC-023,Marketing Cloud,MC Engagement,SSL Certificate(s),"Zennify will provide guidance and coordination for provisioning SSL certificates to secure Marketing Cloud sending and content infrastructure. Scope includes:
+• Consultation on SSL requirements for sending domain, Cloud Pages, click-through tracking, and hosted images
+• Coordination with Salesforce for SSL provisioning request
+• Verification of SSL activation and HTTPS enforcement across applicable domains
+• Testing of secured links and pages post-provisioning",Consultant,SSL(s),2.0,3.0,4.0
+SI-MC-024,Marketing Cloud,MC Engagement,Sender Authentication Package,"Zennify will complete full configuration of a Sender Authentication Package (SAP) to establish authenticated email sending, including:
+• Consultation on subdomain delegation strategy (dedicated subdomain vs. private domain vs. self-hosting)
+• Guidance on SAP provisioning form submission to Salesforce
+• Configuration of Private Domain, Private Domain with SSL, link and image domain branding
+• Verification of DNS propagation and authentication record alignment (SPF, DKIM, DMARC)",Consultant,Fixed Estimate,4.0,8.0,12.0
+SI-MC-025,Marketing Cloud,MC Engagement,Sender Profile,"Zennify will configure one (1) Dynamic Sender Profile in Marketing Cloud to manage the From Name, From Email Address, and reply behavior for email communications. Scope includes:
+• Discovery to determine desired sending identity per audience or campaign type
+• Configuration of reply mail routing rules (out-of-office, auto-response filtration, and unsubscribe processing)
+• Testing of sender profile rendering across key email clients
+• Documentation of Sender Profile configuration for Customer's reference",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-MC-026,Marketing Cloud,MC Engagement,Single Sign-On (SSO),"Zennify will configure Marketing Cloud to authenticate users via Customer's SAML 2.0 Identity Provider (IdP). Scope includes:
+• Discovery session to review SSO requirements, IdP capabilities, and Marketing Cloud user roster
+• Enablement of SSO authentication within the Marketing Cloud account
+• Generation of Marketing Cloud Service Provider (SP) metadata for Customer's IdP team
+• Upload of Customer's IdP metadata into Marketing Cloud
+• Configuration of Marketing Cloud user accounts with Federation IDs from Customer's IdP
+• End-to-end SSO authentication testing",Solution Architect,Fixed Estimate,4.0,8.0,12.0
+SI-MC-027,Marketing Cloud,MC Engagement,Tracking Data Extract,"Zennify will configure an automated Tracking Data Extract within Automation Studio to export a rolling 180-day history of email engagement data. Scope includes:
+• Configuration of a Tracking Extract automation to generate engagement data files including: Sent, Opens, Clicks, Unsubscribes, and Bounces
+• Configuration of file delivery to Marketing Cloud's internal SFTP site or Customer's external SFTP
+• Scheduling of automation for recurring execution (daily, weekly, or per-send)
+• Testing of extract output and file delivery validation",Consultant,Fixed Estimate,4.0,6.0,8.0
+SI-MC-028,Marketing Cloud,MC Engagement,Triggered Send,"Zennify will configure one (1) Triggered Send Definition in Marketing Cloud to enable real-time, API-initiated email delivery. Scope includes:
+• Discovery to determine the email to be sent, data elements passed via API, and desired send behavior
+• Configuration of a Triggered Send Data Extension based on the email template
+• Configuration of the Triggered Send Definition (TSD) in Marketing Cloud
+• Minor modifications to existing email content to align field names with the TSD data extension
+• Guidance and troubleshooting support for Customer's development team on API call construction
+• API key and secret setup assistance if required",Solution Architect,Triggered Send(s),4.0,8.0,12.0
+SI-MC-029,Marketing Cloud,MC Intelligence,API Connector Data Stream,"Zennify will configure one (1) API Connector Data Stream in Marketing Cloud Intelligence to ingest data from a supported SaaS or advertising platform. Supported connectors include Marketing Cloud Engagement, Google Ads, Meta Ads, LinkedIn Ads, and other MCI-native connectors. Scope includes:
+• Discovery to identify the API connector, required credentials, and data objects to be ingested
+• Configuration of API authentication (OAuth or API key) within MCI
+• Selection and configuration of data objects, metrics, and dimensions to be pulled
+• Scheduling of automated data refresh cadence
+• Data validation and field mapping review",Consultant,Connector(s),5.0,10.0,15.0
+SI-MC-030,Marketing Cloud,MC Intelligence,Account Setup,"Zennify will perform initial account configuration of Customer's Marketing Cloud Intelligence instance. Scope includes:
+• Configuration of account-level settings and security policies
+• Creation and configuration of up to three (3) user groups with role-based permissions
+• Setup and configuration of one (1) workspace with workspace-level settings
+• Walkthrough of platform navigation and key features with Customer's administrator
+• Documentation of account configuration for Customer's reference",Consultant,Fixed Estimate,10.0,10.0,10.0
+SI-MC-031,Marketing Cloud,MC Intelligence,Classification,"Zennify will create and configure a Classification file within Marketing Cloud Intelligence to categorize and organize dimensions across ingested data sources. Scope includes:
+• Discovery to understand Customer's reporting taxonomy and categorization needs
+• Design and documentation of classification structure (channel, campaign type, audience, region, etc.)
+• Creation of classification file with up to twenty-five (25) classification rules
+• Upload and validation of classification file within MCI
+• Testing to confirm classification logic is applied correctly across dashboards",Consultant,Fixed Estimate,5.0,10.0,15.0
+SI-MC-032,Marketing Cloud,MC Intelligence,Complex Custom KPI,"Zennify will design and implement one (1) complex custom calculated KPI within Marketing Cloud Intelligence. Complex Custom KPIs involve advanced conditional logic, multi-condition expressions, or cross-source calculations that cannot be achieved with simple arithmetic. Examples include IF/THEN logic, CASE statements, nested formulas, or multi-step derived metrics. Scope includes:
+• Discovery to define the KPI business objective, conditional logic, and required data inputs
+• Design documentation of formula logic prior to build
+• Configuration of the custom KPI within MCI including conditional expressions
+• Validation testing with Customer to confirm accuracy of calculated values
+• Documentation of KPI definition, logic, and assumptions",Solution Architect,KPI(s),4.0,8.0,12.0
+SI-MC-033,Marketing Cloud,MC Intelligence,Dashboard,"Zennify will configure one (1) custom Marketing Cloud Intelligence dashboard to visualize Customer's marketing performance data. Scope includes:
+• Discovery to define reporting requirements, target audience, and KPIs to be displayed
+• Dashboard design and layout planning with Customer
+• Build of dashboard using MCI's native widget library including charts, tables, scorecards, and trend visualizations
+• Configuration of dashboard filters and interactive controls
+• One (1) round of revisions based on Customer feedback
+• Walkthrough and enablement of Customer on dashboard navigation and self-service filtering",Solution Architect,Fixed Estimate,8.0,16.0,24.0
+SI-MC-034,Marketing Cloud,MC Intelligence,Dashboard Branding,"Zennify will configure the overall visual branding and styling for Marketing Cloud Intelligence dashboards and pages. Scope includes:
+• Application of Customer's brand colors, typography, and logo to dashboard themes
+• Configuration of global styling settings including background colors, font families, and widget border styles
+• Review and approval walkthrough with Customer's design stakeholder
+• Application of approved styling across all in-scope dashboards",Solution Architect,Fixed Estimate,5.0,5.0,10.0
+SI-MC-035,Marketing Cloud,MC Intelligence,Data Cloud Data Stream,"Zennify will configure one (1) Data Cloud Data Stream in Marketing Cloud Intelligence using the TotalConnect integration to pull unified customer data from Salesforce Data Cloud. Scope includes:
+• Discovery to identify Data Cloud data lake objects (DLOs) and data model objects (DMOs) to be ingested into MCI
+• Configuration of the TotalConnect-to-Data Cloud connection including authentication and data object selection
+• Field mapping from Data Cloud schema to the MCI data model
+• Configuration of refresh schedule for incremental data updates
+• Data validation testing to confirm record accuracy and completeness",Solution Architect,Data Stream(s),5.0,10.0,15.0
+SI-MC-036,Marketing Cloud,MC Intelligence,Harmonization,"Zennify will consult with Customer and configure Harmonization rules within Marketing Cloud Intelligence to normalize data across disparate sources into consistent, unified dimensions. Scope includes:
+• Discovery sessions to review Customer's data sources and identify naming inconsistencies
+• Design of up to two (2) naming convention patterns and associated harmonization logic
+• Configuration of harmonized dimensions within MCI to translate or extract data from raw fields into standardized values
+• Validation testing to confirm harmonization rules produce consistent results across data sources",Solution Architect,Fixed Estimate,10.0,20.0,30.0
+SI-MC-037,Marketing Cloud,MC Intelligence,LiteConnect Data Stream,"Zennify will configure one (1) LiteConnect Data Stream in Marketing Cloud Intelligence to enable static flat file uploads for supplemental or one-time data loads. Scope includes:
+• Review of Customer's flat file format, field schema, and upload frequency
+• Configuration of the LiteConnect data stream with field mapping to the MCI data model
+• Upload and validation of an initial test file to confirm data ingestion accuracy
+• Documentation of upload process for Customer's reference",Consultant,Data Stream(s),4.0,8.0,12.0
+SI-MC-038,Marketing Cloud,MC Intelligence,Simple Custom KPI,"Zennify will design and implement one (1) simple custom calculated KPI within Marketing Cloud Intelligence. Simple Custom KPIs involve straightforward arithmetic operations across available data fields, such as (A + B) / C or A / B × 100. Scope includes:
+• Discovery to define the KPI business objective, formula logic, and applicable data sources
+• Configuration of the custom KPI within MCI
+• Validation testing to confirm calculated values align with expected results
+• Documentation of KPI definition and formula for Customer's reference",Consultant,KPI(s),2.0,4.0,6.0
+SI-MC-039,Marketing Cloud,MC Intelligence,Standard KPIs,"Zennify will implement standard, out-of-box Key Performance Indicators (KPIs) available natively from the configured data sources and MCI platform. Scope includes:
+• Review of available standard KPIs for each connected data source
+• Configuration and validation of standard KPIs within the MCI workspace
+• Mapping of standard KPIs to applicable dashboard widgets and report views
+• Documentation of KPIs implemented and their calculation methodology",Consultant,Fixed Estimate,4.0,8.0,12.0
+SI-MC-040,Marketing Cloud,MC Intelligence,TotalConnect Data Stream,"Zennify will configure one (1) TotalConnect Data Stream in Marketing Cloud Intelligence to ingest data from Customer's designated source. TotalConnect supports a variety of ingestion methods including direct uploads, SFTP automations, scheduled email reports, or connections from cloud platforms (AWS S3, Google BigQuery, Box, or HTTP-based external databases). Scope includes:
+• Discovery to define data source, ingestion method, frequency, and field schema
+• Configuration of the TotalConnect data stream including authentication credentials and scheduling
+• Field mapping from source schema to the MCI unified data model
+• Data validation testing to confirm accuracy of ingested records",Solution Architect,Data Stream(s),10.0,20.0,30.0
+SI-MC-041,Marketing Cloud,MC Intelligence,Training,"Zennify will deliver up to four (4) hours of virtual, instructor-led training for Customer's Marketing Cloud Intelligence users. Scope includes:
+• Walkthrough of the MCI platform interface and navigation
+• Review of all configured data streams, KPIs, classifications, and dashboards
+• Hands-on demonstration of self-service filtering, date range controls, and widget interactions
+• Q&A session to address Customer's operational questions
+• Recording of training session for Customer's reference",Consultant,Fixed Estimate,4.0,5.0,6.0
+SI-MC-042,Marketing Cloud,MC Personalization,Account Configuration & Platform Setup,"Zennify will perform foundational configuration of Customer's Marketing Cloud Personalization instance to prepare the platform for use case implementation. Scope includes:
+• Platform provisioning and feature enablement verification per Customer's Order Form
+• User account setup and role-based permission configuration; walkthrough with business and developer administrators
+• Platform-level configuration: dataset settings, identity resolution settings (standard identity types), and behavioral data retention policies
+• Configuration of two (2) datasets for test (non-production) and production environments
+• Platform navigation walkthrough covering Sitemap, Campaigns, Catalog, Audiences, and Einstein Decisioning",Solution Architect,Fixed Estimate,10.0,16.0,24.0
+SI-MC-043,Marketing Cloud,MC Personalization,Einstein Decisions / Recommendations,"Zennify will configure Salesforce Einstein Decisions within Marketing Cloud Personalization to power AI-driven product or content recommendations across web, email, and/or CRM channels. Scope includes:
+• Discovery to define recommendation strategy, catalog objects, eligible audience, and channel delivery surface
+• Configuration of Einstein Decisions recipe including ingredient selection (collaborative filtering, content affinity, trending), exclusion rules, and diversity/freshness settings
+• Configuration of recommendation use case template and content zone placement on applicable channel(s)
+• Integration of recommendation output with web campaign, OTE email campaign, or Sales/Service Cloud NBA component as applicable
+• Initial recipe training period guidance and monitoring setup
+• Testing and validation of recommendation logic and rendering accuracy",Solution Architect,Recipe(s),12.0,20.0,32.0
+SI-MC-044,Marketing Cloud,MC Personalization,Identity Capture – Email URL Parameter (MCE Subscriber Key),"Zennify will configure a URL parameter-based identity capture use case within Marketing Cloud Personalization to automatically identify and resolve known visitors when they click through from MCE-sent emails and land on the domain configured in the MCP Sitemap. This use case captures the SFMC Subscriber Key passed as a URL parameter in email click-through links and uses it to merge anonymous web behavioral profiles with the known subscriber identity in MCP.
+
+This is a foundational identity resolution use case that bridges MCE email engagement with MCP web behavioral tracking, enabling real-time profile unification the moment a known subscriber lands on the site from an email click. Scope includes:
+• Discovery to confirm the URL parameter strategy used in MCE email sends (e.g., ?SubscriberKey=%%SubscriberKey%% or equivalent AMPscript-injected parameter) and the target landing pages within the Sitemap domain
+• Configuration of the URL parameter identity capture rule within the MCP Sitemap to listen for and extract the Subscriber Key value from inbound URL query strings on all tracked pages
+• Configuration of the MCP identity type mapping to associate the captured Subscriber Key with the MCP identity system, enabling merge of anonymous behavioral profiles with the known MCE subscriber record
+• Coordination with the MCE email template(s) or Parameter Management configuration to confirm the Subscriber Key parameter is consistently appended to all tracked click-through URLs
+• Validation testing: end-to-end click path from MCE test email to landing page to  MCP profile resolution confirming anonymous-to-known merge
+• Documentation of parameter naming convention and MCP identity rule configuration for Customer's reference",Developer,Fixed Estimate,20.0,20.0,20.0
+SI-MC-045,Marketing Cloud,MC Personalization,Identity Capture – Form-Based Email Capture & Profile Merge,"Zennify will configure a form-based identity capture use case within Marketing Cloud Personalization to capture a visitor's email address at point of form submission on the Sitemap-tracked domain, and merge the submitted email address with the visitor's existing MCP behavioral profile. This use case then leverages the MCE FTP subscriber feed (ingested via the MCE Data Feed gear) to resolve the captured email address against the known SFMC Subscriber Key, completing the full anonymous-to-known identity resolution loop for visitors who have not yet arrived via an MCE email click-through.
+
+This use case is the primary mechanism for converting anonymous web visitors into known, enriched MCP profiles through first-party form interactions (e.g., newsletter sign-ups, gated content downloads, contact forms, login/registration forms). Scope includes:
+• Discovery to identify the target form(s) on the Sitemap domain, the email field selector, and the desired post-submission identity merge behavior
+• Configuration of the form capture identity rule within the MCP Sitemap: defining the form element, email field selector, and submission event listener
+• Configuration of the email address identity type in MCP to serve as the merge key between the form-captured email and MCP profile records
+• Configuration of the profile merge logic: linking the captured email address to the SFMC Subscriber Key via the ingested MCE subscriber feed data, enabling full profile unification between the anonymous session and the known subscriber record
+• Validation testing across identified form(s): form submission event fires correctly, email value is captured, MCP profile resolves and merges appropriately with feed-enriched subscriber data
+• Documentation of form capture rules, identity merge logic, and dependency on MCE subscriber feed for Customer's reference",Developer,Form Type(s),20.0,40.0,60.0
+SI-MC-046,Marketing Cloud,MC Personalization,Initial Discovery & Design,"Zennify will conduct a structured discovery engagement to define Customer's business, marketing, technical, and data requirements for Marketing Cloud Personalization. Scope includes:
+• Discovery workshops covering business objectives, customer segments, and competitive landscape
+• Assessment of current personalization capabilities and existing data sources, structure, and processes
+• Review of technical integration approaches (beacon/JS SDK, API, CRM integration) and platform limitations
+• Definition of key performance indicators (KPIs) for digital personalization efforts
+• High-level use case ideation and roadmap design session to align on short-, medium-, and long-term priorities (crawl/walk/run)
+• Delivery of discovery summary document capturing objectives, requirements, and recommended implementation approach",Solution Architect,Fixed Estimate,16.0,24.0,32.0
+SI-MC-047,Marketing Cloud,MC Personalization,Journey Builder Trigger Integration,"Zennify will configure the integration between Marketing Cloud Personalization and Marketing Cloud Journey Builder to enable behavioral events captured in MCP to trigger journey entry or advance contacts through journey activities. Scope includes:
+• Discovery to define the behavioral trigger event(s), journey entry criteria, and required identity matching between MCP and MCE
+• Configuration of the Journey Builder integration gear within MCP
+• Setup of User ETL data feed from Marketing Cloud Engagement to bring Contact Key and Email Address into MCP for identity matching
+• Configuration of up to two (2) Journey Builder trigger definitions within MCP
+• Testing and validation of end-to-end trigger fire from MCP behavioral event through to Journey Builder entry
+• Coordination with MCE Journey Builder configuration (Journey build in MCE scoped separately)",Developer,Campaign(s),8.0,14.0,20.0
+SI-MC-048,Marketing Cloud,MC Personalization,"MCE Data Feed – Subscribers, Catalog & Profile (FTP Gear)","Zennify will configure the Marketing Cloud Engagement (MCE) FTP-based data feed integration within Marketing Cloud Personalization to ingest MCE subscriber, catalog, and profile data into the MCP platform. This integration uses MCP's native MCE gear and SFTP-based feed mechanism to populate the MCP user profile objects and catalog with structured data from MCE, enabling behavioral tracking to be enriched with known subscriber attributes and product/content catalog objects. Scope includes:
+
+Subscriber / User Feed:
+• Configuration of the MCE Subscriber Feed gear in MCP to ingest subscriber records from MCE via scheduled SFTP delivery
+• Mapping of MCE subscriber fields (Subscriber Key, Email Address, custom profile attributes) to MCP identity and attribute schema
+• Configuration of Subscriber Key as the primary identity anchor in MCP for cross-channel identity resolution with MCE
+• Setup of recurring feed schedule and monitoring for ingestion errors
+
+User Profile Object Feed:
+• Configuration of one (1) User Profile Object (UPO) feed in MCP to ingest customer data from MCE-hosted flat files delivered via SFTP
+• Field mapping from source catalog schema to MCP catalog data model (primary identifiers, names, relationship fields, other custom attributes)
+• Validation of UPO population and catalog browsing event linkage within MCP
+
+Profile / Attribute Feed (supplemental):
+• Configuration of up to two (2) supplemental user profile attribute feeds to enrich MCP contact profiles with CRM or transaction data sourced from MCE SFTP
+• Field mapping from supplemental feed schema to MCP profile attribute schema
+• End-to-end testing of feed ingestion, profile enrichment, and catalog population",Developer,File(s),20.0,30.0,40.0
+SI-MC-049,Marketing Cloud,MC Personalization,Mobile App Personalization,"Zennify will provide SDK implementation support and configure one (1) mobile app personalization campaign within Marketing Cloud Personalization. Scope includes:
+• Discovery to define mobile use case goal, decisioning logic, offer/content payload structure, and SDK event requirements
+• Consulting and guidance to Customer's mobile development team on MCP SDK instrumentation within Customer's iOS or Android application
+• Configuration of the mobile personalization campaign within MCP including audience rules, decision logic, and response payload definition
+• API response documentation provided to Customer's development team for rendering within the app
+• Integration testing support with Customer's mobile development team
+• Validation of event data capture and profile enrichment from mobile behavioral events",Developer,App(s),30.0,50.0,70.0
+SI-MC-050,Marketing Cloud,MC Personalization,Open-Time Email Personalization Campaign,"Zennify will configure one (1) open-time email (OTE) personalization campaign within Marketing Cloud Personalization to deliver dynamically personalized content at the moment a subscriber opens an email. Scope includes:
+• Discovery to define the OTE use case goal, content zone location within the email template, personalization strategy, and audience targeting rules
+• Configuration of the OTE campaign within MCP using available Playbook templates
+• Configuration of one (1) email content zone per campaign
+• Integration validation with Customer's Marketing Cloud Engagement email template (ensuring image dimensions, content formats, and rendering match)
+• Audience rule and segment configuration for experience targeting
+• Testing and validation of OTE content rendering across major email clients
+• Guidance on embedding the MCP OTE image tag within the Customer's MCE email template",Developer,Campaign(s),12.0,20.0,28.0
+SI-MC-051,Marketing Cloud,MC Personalization,Personalization Training,"Zennify will deliver interactive, web-based, train-the-trainer-style training to enable Customer's team on Marketing Cloud Personalization platform operations and campaign management. Training sessions are structured as solution walkthroughs, functional user training, and Q&A, covering:
+• Platform architecture overview: Sitemap, catalog, identity, and behavioral data model
+• Business user training: audience segment review, campaign monitoring, KPI interpretation, and A/B test analysis
+• Campaign and content power user training: template management, experience creation, audience configuration, and campaign activation
+• Administrator training: user management, dataset configuration, integration gear monitoring, and platform settings
+• Einstein Decisions and catalog management overview (included if Einstein Decisions is in scope)
+• Includes both a business user configuration walkthrough and a developer/technical user configuration walkthrough",Consultant,Fixed Estimate,8.0,10.0,14.0
+SI-MC-052,Marketing Cloud,MC Personalization,Sales/Service Cloud Next Best Action,"Zennify will configure a real-time Next Best Action (NBA) or Next Best Offer (NBO) personalization use case surfaced within Customer's Salesforce Sales Cloud or Service Cloud instance via Marketing Cloud Personalization. Scope includes:
+• Discovery to define the NBA/NBO use case goal, offer catalog, eligibility rules, and Sales/Service Cloud page layout requirements
+• Configuration of the Sales/Service Cloud integration gear within MCP to enable real-time decisioning
+• Configuration of NBA/NBO campaign within MCP including offer catalog, suppression rules, and Einstein Decisioning logic
+• Deployment of the NBA Lightning component to one (1) Sales Cloud or Service Cloud page layout
+• End-to-end testing and validation of real-time offer rendering within the Sales/Service Cloud UI
+• Walkthrough with Customer's Sales/Service Cloud administrator",Solution Architect,Use Case(s),20.0,40.0,60.0
+SI-MC-053,Marketing Cloud,MC Personalization,Site Map & Behavioral Tracking,"Zennify will design and implement the Marketing Cloud Personalization Sitemap, which defines how the platform captures and interprets visitor behavior across Customer's digital properties. Scope includes:
+• Sitemap design: page type definitions, content zone mapping, and catalog data model architecture
+• Implementation of MCP JavaScript SDK (beacon) on Customer's website via tag manager or direct code deployment
+• Configuration of domain(s) and subdomains within the Personalization platform (one (1) domain included; subdomains of same root domain are included)
+• Setup of standard identity attributes (known and anonymous visitor identifiers) per platform defaults
+• Configuration of catalog objects (product catalog or content catalog) as applicable to support personalization use cases
+• Definition of key behavioral actions (page views, click actions, conversions) to be tracked
+• Validation testing of beacon instrumentation and event capture across target pages",Developer,Per Domain,30.0,50.0,100.0
+SI-MC-054,Marketing Cloud,MC Personalization,Triggered Email via Marketing Cloud,"Zennify will configure the Marketing Cloud (Triggered Email) gear within Marketing Cloud Personalization to enable MCP-initiated real-time email sends via Marketing Cloud Engagement. Scope includes:
+• Discovery to define the behavioral trigger condition, email send criteria, and data payload passed from MCP to MCE
+• Configuration of the MCE Triggered Email gear within MCP including authentication and API connection
+• Mapping of MCP behavioral event attributes to MCE Triggered Send data extension fields
+• Configuration of up to two (2) triggered send definitions linked to MCP behavioral triggers
+• End-to-end testing of trigger fire through to email send confirmation in MCE
+• Guidance on building the corresponding Triggered Send Definition in MCE (MCE Triggered Send line item required separately for email content build)",Solution Architect,Trigger(s),6.0,10.0,16.0
+SI-MC-055,Marketing Cloud,MC Personalization,Use Case Ideation,"Zennify will facilitate structured ideation sessions to identify, evaluate, and prioritize high-impact personalization use cases aligned to Customer's business goals. Scope includes:
+• Review of marketing and business goals as related to personalization opportunities across web, email, mobile, and Sales/Service Cloud channels
+• Analysis of customer funnels, on-site behaviors, drop-off points, and high-impact interaction zones
+• Review of available analytics, engagement KPIs, and behavioral data to provide directional prioritization
+• Technical feasibility assessment for candidate use cases against Marketing Cloud Personalization platform capabilities
+• Facilitation of use case prioritization exercise with marketing and technology stakeholders
+• Delivery of a prioritized list of up to five (5) high-level use cases with effort estimates and recommended sequencing for implementation",Solution Architect,Fixed Estimate,8.0,12.0,16.0
+SI-MC-056,Marketing Cloud,MC Personalization,Web Personalization Campaign,"Zennify will design and implement one (1) web personalization campaign within Marketing Cloud Personalization to surface targeted content, offers, or recommendations on Customer's website. Scope per campaign includes:
+• Discovery to define campaign goal, target audience segment, user experience design, trigger conditions, and success KPIs
+• Build of one (1) campaign template using MCP's global template library or existing approved templates
+• Creation of up to five (5) experiences per campaign (e.g., control group, variant A, variant B, personalized vs. default)
+• Configuration of content zones required to surface experiences on the website
+• Audience segment and targeting rule configuration (behavioral, profile-based, or Einstein-driven)
+• A/B or multi-variate test configuration and activation
+• End-to-end testing, validation of experience rendering, and targeting logic review",Developer,Campaign(s),12.0,20.0,32.0
+SI-MCN-001,Marketing Cloud Next,Agentforce & AI Capabilities,Agentforce Lead Management Configuration,"Configure Agentforce Lead Management via Guided Agent Setup (5-step wizard). Assign AI agent, define email value proposition and nudge settings (max outreach attempts). Load product knowledge documents. Configure prospect assignment logic and conditions. Set up multi-turn conversational email and SMS workflows for lead nurturing. Configure human-in-the-loop escalation and handoff to sales.",Consultant,Fixed Estimate,12.0,24.0,48.0
+SI-MCN-002,Marketing Cloud Next,Agentforce & AI Capabilities,Agentforce Paid Media Optimization,"Configure Agentforce Paid Media Optimization (available via Marketing Intelligence add-on or Intelligence+ upgrade) to monitor and automatically optimize cross-channel paid media campaigns 24/7. Set up LinkedIn collaboration (conversion event tracking, customer/company list sync, LinkedIn Audience Insights). Connect paid media accounts (LinkedIn, Meta). Define optimization rules, pause thresholds, and budget reallocation guardrails.",Consultant,Fixed Estimate,12.0,24.0,40.0
+SI-MCN-003,Marketing Cloud Next,Agentforce & AI Capabilities,Conversational Email & Two-Way Campaign Setup,Configure Conversational Email capability powered by Agentforce for two-way email engagement. Set up the Default Agentforce Agent to handle email replies. Configure campaign flows with 'Wait Until Response' logic and conversation handoff steps. Convert existing one-way campaigns to two-way conversation flows. Define escalation criteria and handoff triggers to human agents.,Consultant,Fixed Estimate,8.0,20.0,40.0
+SI-MCN-004,Marketing Cloud Next,Agentforce & AI Capabilities,Einstein Marketing AI Features,"Configure and enable Einstein AI features within MCN: Send Time Optimization (STO) for email and SMS, Einstein Engagement Scoring (engagement frequency and scoring), and Einstein AI Segment Creation. Validate that these features are scoped at the appropriate Business Unit level. Configure STO training period and test against baseline.",Consultant,Fixed Estimate,6.0,12.0,20.0
+SI-MCN-005,Marketing Cloud Next,Analytics & Performance Management,Flexible Attribution Configuration,"Configure Flexible Attribution (GA October 2025) to measure campaign performance against custom attribution models beyond first and last touch. Define custom attribution objects, attribution windows, and multi-touch models. Align attribution configuration with business outcome metrics (account openings, policy bindings, AUM growth).",Consultant,Fixed Estimate,8.0,16.0,28.0
+SI-MCN-006,Marketing Cloud Next,Analytics & Performance Management,Marketing Performance Dashboards,"Configure and customize marketing performance dashboards for campaign and channel metrics (email delivery, open rates, click rates, conversion rates, SMS delivery and response rates). Set up Tableau Next dashboards (Tableau Next Included App Business User permission required). Configure campaign-level performance views and low-performing campaign analysis.",Consultant,# of Dashboards,6.0,12.0,20.0
+SI-MCN-007,Marketing Cloud Next,Analytics & Performance Management,Segment Intelligence Setup,"Configure Segment Intelligence within the Marketing Intelligence app to analyze audience performance by campaign, channel, and objective. Connect segment performance data with Data Cloud insights. Enable Agentforce-driven analysis to convert insights into actionable recommendations (campaign adjustments, budget reallocation, audience refinement).",Consultant,Fixed Estimate,6.0,12.0,20.0
+SI-MCN-008,Marketing Cloud Next,Campaign Creation & Content,Agentforce Campaign Creation Agent Setup,Enable and configure the Agentforce Campaign Creation Agent (Employee Agent) for MCN. Configure Campaign Planning and Campaign Preview Refinement agent topics. Set brand identity and tone for agent-generated content. Assign Agentforce permission sets to marketing users. Configure agent access by Business Unit. Test agent-generated campaign brief workflow end-to-end.,Consultant,Fixed Estimate,8.0,16.0,28.0
+SI-MCN-009,Marketing Cloud Next,Campaign Creation & Content,Agentforce Content Builder Agent Setup,"Enable and configure the Content Builder Agent for AI-assisted email and SMS content generation. Configure Content Creation agent topic, product knowledge, and brand guidelines. Build and test AI-generated email drafts, subject line suggestions, and preheader recommendations. Configure content personalization with merge fields and rule-based dynamic content.",Consultant,Fixed Estimate,6.0,12.0,24.0
+SI-MCN-010,Marketing Cloud Next,Campaign Creation & Content,Email Template & Landing Page Design,"Design and build branded email templates and landing page templates in MCN Content Builder. Implement responsive design, merge field personalization, cross-object merge fields, and rule-based dynamic content blocks (text, images, subject lines, preheaders). Build reusable template library. Configure Handlebars scripting for advanced conditional content. Set up PDF attachment capability for documents (terms, disclosures, whitepapers).",Consultant,# of Templates,12.0,24.0,48.0
+SI-MCN-011,Marketing Cloud Next,Channel Setup & Deliverability,Communication Subscriptions & Preference Center,"Configure MCN communication subscriptions and engagement channels in Consent settings, map consent to the Communication Subscription Consent DMO, configure default and custom (branded) preference pages for Email, SMS, and WhatsApp, and set the consent cache refresh strategy with audit trail monitoring. Consent source ingestion and enterprise consent architecture are estimated in the Data Cloud Scope Item Library consent items.",Consultant,Fixed Estimate,6.0,12.0,24.0
+SI-MCN-012,Marketing Cloud Next,Channel Setup & Deliverability,Email Channel Configuration & Domain Authentication,"Authenticate sending domains by configuring SPF, DKIM, and DMARC DNS records. Verify sender email addresses. Configure authenticated domains in Unified Messaging settings. Set up shared or dedicated IP addresses (dedicated IP available Spring '26+). Build an IP warming plan for high-volume senders and execute initial warm-up sequence.",Consultant,Fixed Estimate,8.0,16.0,32.0
+SI-MCN-013,Marketing Cloud Next,Channel Setup & Deliverability,Mobile App Messaging & Push Notification Setup,"Configure mobile app messaging channel for push notifications within MCN Advanced Edition. Set up app connector, configure push notification sender. Integrate with the mobile app development team to configure mobile SDK. Set up aggregate campaign analytics for mobile push (sent, delivered, viewed, interaction).",Consultant,Fixed Estimate,12.0,24.0,48.0
+SI-MCN-014,Marketing Cloud Next,Channel Setup & Deliverability,SMS Channel Configuration,Provision and configure SMS sending capability. Request a 10-digit long code (US) or short code (US/Canada) or configure an existing short code port. Associate brand and campaign registrations with long codes (10DLC). Configure SMS sender profile. Import SMS consent data per ITU E.164 standard. Configure opt-out keyword handling.,Consultant,# of Sending Codes,8.0,16.0,32.0
+SI-MCN-015,Marketing Cloud Next,Channel Setup & Deliverability,WhatsApp Channel Configuration,Configure WhatsApp Business API messaging within MCN. Set up WhatsApp sender account via Meta Business Manager. Configure WhatsApp message templates (requiring Meta approval). Import WhatsApp consent data. Configure two-way conversation handling including Unified Conversations and escalation to human agents.,Consultant,# of Sender Accounts,8.0,20.0,40.0
+SI-MCN-016,Marketing Cloud Next,Data Foundation & Segmentation,Data Graph Configuration for Marketing,"Configure the default Marketing Data Graph within the assigned data space, building on the Data Graphs capability item in the Data Cloud Scope Item Library: add profile attributes, engagement history, and financial product holdings (if FSC), and configure lookup data graphs for non-profile data such as product or offer catalogs. Estimate covers the marketing-specific graph design, not data graph enablement.",Consultant,Fixed Estimate,6.0,12.0,24.0
+SI-MCN-017,Marketing Cloud Next,Financial Services Specific Configuration,Financial Services Compliance Configuration,"Configure MCN to operate within financial services regulatory constraints: marketing communication subscription categories that respect financial product marketing opt-out rules, content review and approval workflow for financial promotional content before campaign activation, and jurisdiction-specific sending rules. Enterprise consent ingestion and enforcement architecture (GLBA, CAN-SPAM, CASL, CCPA/CPRA alignment) are estimated in the Data Cloud Scope Item Library consent items; this item covers the MCN-layer controls.",Consultant,Fixed Estimate,8.0,16.0,32.0
+SI-MCN-018,Marketing Cloud Next,Financial Services Specific Configuration,Financial Services Use Case Campaign Build,"Design and deliver priority financial services marketing use cases as end-to-end campaign flows. Examples include: new account onboarding series, product cross-sell based on AUM tier or transaction patterns, policy renewal reminder, advisor-referred digital campaign, life event-triggered offer (mortgage inquiry, CD maturity, beneficiary change), financial wellness engagement program.",Consultant,# of Use Cases,16.0,32.0,60.0
+SI-MCN-019,Marketing Cloud Next,Financial Services Specific Configuration,MCE Migration Assessment & Transition Planning,"For clients on Marketing Cloud Engagement, conduct an inventory of existing journeys, data extensions, content, segments, and automations. Assess which capabilities have MCN equivalents and produce a migration readiness assessment. Define a parallel-run strategy and phased migration plan. Identify technical gaps (e.g., AMPscript-heavy templates requiring Handlebars conversion) and document migration effort.",Consultant,Fixed Estimate,12.0,24.0,48.0
+SI-MCN-020,Marketing Cloud Next,Integration & Data Connectivity,Campaign Response Sync & Marketing Object Alignment,"Configure the MCN-specific slices of CRM integration: bidirectional sync of campaign response data back to CRM (campaign member status, engagement events), and alignment of the contact/lead data model with MCN Marketing Objects. Inbound CRM and FSC object ingestion and mapping are estimated in the Data Cloud Scope Item Library (CRM connector, FSC bundle, and mapping items).",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-MCN-021,Marketing Cloud Next,Integration & Data Connectivity,LinkedIn Audience Insights & Paid Media Tie-In (MCN),"Configure the MCN-side LinkedIn collaboration features: LinkedIn Audience Insights access within MCN, referral tracking for Click-to-WhatsApp and ad-to-conversion data flows into Data 360 (Summer '26), and alignment with Agentforce Paid Media Optimization where licensed. LinkedIn activation target setup, customer/company list sync, and CAPI conversion tracking are estimated in the Data Cloud Scope Item Library (External Ad Platform Activation Targets).",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-MCN-022,Marketing Cloud Next,Journey Orchestration & Flows,A/B Testing & Path Experimentation,"Configure A/B testing within Campaign Flows for subject lines, content variants, and send time. Implement path experiments (Advanced Edition) to test entire journey branches. Define test populations, traffic allocation, success metrics, and statistical confidence thresholds. Build post-experiment promotion workflow.",Consultant,# of Experiments,4.0,10.0,20.0
+SI-MCN-023,Marketing Cloud Next,Journey Orchestration & Flows,Campaign Flow Design & Configuration,"Design and configure Campaign Flows as the primary orchestration mechanism in MCN (the Flow-based replacement for Journey Builder journeys). Build multi-step, multi-channel campaign flows with email, SMS, and WhatsApp steps. Configure entry criteria, wait conditions, branching logic, and exit criteria. Set up 'Wait Until Response' for two-way conversation flows.",Consultant,# of Campaign Flows,12.0,24.0,48.0
+SI-MCN-024,Marketing Cloud Next,Journey Orchestration & Flows,MCE Journey Builder Integration (Hybrid Deployment),"For clients with existing Marketing Cloud Engagement, configure the hybrid MCN+MCE deployment model. Set up 'Send to Journey' action in Flow to inject contacts from MCN flows into MCE Journey Builder. Configure Journey Events as Flow triggers for MCE-MCN handoff. Align subscriber keys, data extensions, and send classification between platforms. Configure Digital Wallet credit tracking across both platforms.",Consultant,Fixed Estimate,12.0,24.0,48.0
+SI-MCN-025,Marketing Cloud Next,Journey Orchestration & Flows,Triggered & Event-Based Campaign Configuration,"Configure event-triggered campaign entries based on CRM record changes, behavioral signals from Data Cloud, and marketing engagement events (link click, form submit, email open). Set up Flow-based automation for lifecycle triggers (account opening, policy renewal, milestone dates, life event signals). Configure Journey Events as Flow triggers (Entry, Exit, Goal Met) for MCE-MCN hybrid orchestration.",Consultant,# of Trigger Patterns,8.0,16.0,32.0
+SI-MCN-026,Marketing Cloud Next,Org Readiness & Licensing,Business Units Architecture & Setup,"Design and configure Business Units to partition marketing operations by brand, region, product line, or compliance boundary. Assign channels (Email, SMS, WhatsApp, Mobile App), communication subscriptions, and Data Spaces to each Business Unit. Configure the Agentforce Campaign Creation Agent with Business Unit scope.",Consultant,# of Business Units,4.0,10.0,24.0
+SI-MCN-027,Marketing Cloud Next,Org Readiness & Licensing,License & Edition Assessment,"Validate that the Salesforce org is on Enterprise or Unlimited Edition (required for Marketing Cloud Next, rebranded Agentforce Marketing in late 2025; both names remain in circulation). Confirm MCN Growth or Advanced Edition is provisioned. Assess whether the client is net-new, an existing Marketing Cloud Engagement customer upgrading via MCN+, or an Account Engagement customer adding MCN. Document edition-specific entitlements and identify add-ons in scope (Salesforce Personalization, Marketing Intelligence, Loyalty Management). Data Cloud licensing and provisioning are estimated in the Data Cloud Scope Item Library.",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-MCN-028,Marketing Cloud Next,Org Readiness & Licensing,Marketing Data Kit Installation & Validation,"Install the Marketing Data Kit via Setup to deploy Marketing-specific Data Model Objects, data streams, and the default identity resolution ruleset into the target data space, and validate Marketing DLO/DMO availability. Data Cloud provisioning, data spaces, and foundational configuration are estimated in the Data Cloud Scope Item Library; verify prerequisite completion via the Data Cloud Prerequisites tab.",Consultant,Fixed Estimate,2.0,4.0,8.0
+SI-MCN-029,Marketing Cloud Next,Org Readiness & Licensing,User Provisioning & Permission Sets,"Create and configure Salesforce Identity-licensed users for marketing. Assign the Marketing Cloud Manager permission set and Tableau Next Included App Business User permission set. Define role-based access for Marketing Admin, Campaign Manager, Content Creator, and Analyst roles. Configure Agentforce agent access permission sets for Campaign Creation and Content Builder agents.",Consultant,Fixed Estimate,4.0,8.0,16.0
+SI-MS-001,MuleSoft,API Design & Governance,API Governance Rulesets & Profiles,"Stand up Anypoint API Governance: select or customize governance rulesets (Anypoint API Best Practices, OpenAPI Best Practices, Authentication Security Best Practices), create governance profiles targeting API groups, and establish the conformance monitoring and remediation workflow, including CI/CD validation via CLI where in scope.",Developer,Fixed Estimate,8.0,16.0,32.0
+SI-MS-002,MuleSoft,API Design & Governance,API Specification Design (per API),"Design API specifications (RAML or OAS) for system, process, and experience APIs following API-led connectivity: resource modeling, data types, examples, error contracts, and mocking service validation with consumers, published to Exchange for review. Requires clear business process understanding.",Developer,# of API Specs,12.0,18.0,24.0
+SI-MS-003,MuleSoft,API Design & Governance,C4E / Reuse Operating Model,"Define the Center for Enablement operating model: reusable asset identification criteria, contribution and review workflow, KPI definition (reuse rate, delivery velocity), and enablement plan for federated development teams.",Developer,Fixed Estimate,8.0,16.0,32.0
+SI-MS-004,MuleSoft,API Design & Governance,Exchange Catalog & Documentation Standards,"Establish Anypoint Exchange as the asset catalog: publishing standards, asset documentation templates, categories and tags taxonomy, lifecycle state management, and reuse discovery practices for developers.",Developer,Fixed Estimate,4.0,8.0,16.0
+SI-MS-005,MuleSoft,API Development,Common Error Handling & Logging Framework,"Implement the shared error handling and logging framework consumed by all APIs: standardized error types and HTTP mappings, correlation ID propagation, structured JSON logging, retry/circuit-breaker patterns for backend calls, and framework documentation for developers.",Developer,Fixed Estimate,16.0,24.0,40.0
+SI-MS-006,MuleSoft,API Development,Custom Connector Development (per connector),"Develop custom connectors using the Mule SDK for systems without supported connectors, including operation design, connection management, error mapping, documentation, and Exchange publication. Requires documented connector requirements.",Developer,# of Connectors,24.0,36.0,48.0
+SI-MS-007,MuleSoft,API Development,Event-Driven & Anypoint MQ Patterns (per pattern),"Design and implement asynchronous messaging patterns using Anypoint MQ: queues and message exchanges, FIFO where ordering matters, dead-letter queues and redelivery strategy, encrypted queues, and publisher/subscriber flow implementation for reliability-critical integrations.",Developer,# of Messaging Patterns,12.0,24.0,40.0
+SI-MS-008,MuleSoft,API Development,Experience API Development (per API),"Develop an experience API exposing process/system capabilities in a consumer-optimized shape (e.g., a Salesforce experience API surfacing all integrated use cases, or a mobile experience API), including consumer-specific payload design, security integration, and versioning.",Developer,# of Experience APIs,10.0,20.0,40.0
+SI-MS-009,MuleSoft,API Development,Process API Development (per API),"Develop a process API orchestrating and aggregating data across system APIs (e.g., financial accounts aggregation across core, cards, and trust systems) including composition logic, canonical model mapping, caching strategy, and error propagation design.",Developer,# of Process APIs,20.0,40.0,64.0
+SI-MS-010,MuleSoft,API Development,System API Development (per API),"Develop a system API unlocking a backend system of record (e.g., Fiserv DNA/Premier, Jack Henry SilverLake, Temenos, policy admin, LOS) including connector or HTTP client configuration, DataWeave transformation to canonical types, pagination and error handling, and secure property management. Anchored to core banking patterns common in financial services.",Developer,# of System APIs,40.0,64.0,96.0
+SI-MS-011,MuleSoft,API Management & Security,API Catalog for Salesforce & MCP Enablement,"Connect Anypoint Platform to the Salesforce org and configure MuleSoft API Catalog for Salesforce: sync MuleSoft APIs and MCP servers into the catalog, create API connections with appropriate authentication (Basic, JWT, OAuth 2.0), and activate actions for use in Flow and Agentforce, including sandbox-to-production catalog deployment.",Developer,Fixed Estimate,8.0,16.0,32.0
+SI-MS-012,MuleSoft,API Management & Security,API Instance Registration & Policy Configuration (per API),"Register API instances in API Manager and apply security and quality policies: OAuth 2.0 / client ID enforcement, rate limiting and throttling, IP allowlists, header injection/removal, and automated policies applied at the environment level, with contract and SLA tier configuration for consumers.",Developer,# of API Instances,4.0,8.0,16.0
+SI-MS-013,MuleSoft,API Management & Security,Gateway Deployment (Flex / Omni Gateway),"Deploy and configure Flex Gateway or managed Omni Gateway instances (CloudHub 2.0 private space or Runtime Fabric) for APIs running outside Mule runtimes or requiring edge enforcement, including gateway registration, TLS termination, and policy binding validation.",Developer,# of Gateways,16.0,32.0,64.0
+SI-MS-014,MuleSoft,API Management & Security,TLS & Certificate Management,"Configure TLS contexts across the platform: inbound TLS for private space endpoints, outbound truststores for backend connections, mutual TLS where required, certificate procurement coordination, and rotation runbooks.",Developer,Fixed Estimate,8.0,16.0,24.0
+SI-MS-015,MuleSoft,Accelerators & Prebuilt Assets,MuleSoft Accelerator for Financial Services Deployment (per use case),"Deploy and adapt a MuleSoft Accelerator for Financial Services use case (Core Banking Foundation including Jack Henry SilverLake or Thought Machine Vault unlock, Customer Onboarding for banking or wealth, Payments Modernization, Address Change Orchestration, Data Cloud ingestion, Salesforce Org Sync) including asset deployment from Exchange, configuration for the client's systems, CIM library adaptation, and FSC-side configuration per the customization guide.",Developer,# of Use Cases,24.0,48.0,96.0
+SI-MS-016,MuleSoft,Accelerators & Prebuilt Assets,MuleSoft Direct Prebuilt Integration Deployment (per integration),"Enable MuleSoft Direct (tenant relationship between Anypoint Platform and the Salesforce org) and deploy prebuilt integration assets from Salesforce Setup, including business group enablement, integration configuration, and instance validation.",Developer,# of Integrations,8.0,16.0,32.0
+SI-MS-017,MuleSoft,DevOps & Deployment,CI/CD Pipeline Setup,"Implement CI/CD for Mule applications: Maven build configuration, connected app credentials for automated deployment, pipeline construction (GitHub Actions, Azure DevOps, Jenkins), environment-specific secure property management, automated MUnit execution with coverage gates, and environment promotion workflow.",Developer,Fixed Estimate,24.0,40.0,80.0
+SI-MS-018,MuleSoft,DevOps & Deployment,Release Management & Environment Promotion Runbooks,"Document release management procedures: promotion checklists, API Manager instance promotion, property and policy parity validation across environments, rollback procedures, and deployment communication templates.",Developer,Fixed Estimate,8.0,16.0,24.0
+SI-MS-019,MuleSoft,Monitoring & Operations,Anypoint Monitoring Dashboards & Alerts,"Configure Anypoint Monitoring: validate built-in dashboards, build custom dashboards for critical flows, and configure basic and custom alerts plus API Manager and Runtime Manager alerts with notification routing to the client's channels.",Developer,Fixed Estimate,8.0,16.0,32.0
+SI-MS-020,MuleSoft,Monitoring & Operations,Integration Intelligence Enablement,"Enable MuleSoft Integration Intelligence (GA March 2026): connect the org to Anypoint Platform, centralize metrics, logs, and traces into Salesforce Data 360, configure the Integration Intelligence Lightning app with prebuilt and custom Tableau Next dashboards, and enable agent-assisted root cause analysis.",Developer,Fixed Estimate,8.0,16.0,32.0
+SI-MS-021,MuleSoft,Monitoring & Operations,Log Management & External Forwarding,"Configure log management: Anypoint Monitoring log search (subscription permitting), structured log standards enforcement, and external log forwarding to the client's SIEM/observability platform (Splunk, ELK, Datadog) with field mapping and retention alignment.",Developer,Fixed Estimate,8.0,16.0,32.0
+SI-MS-022,MuleSoft,Monitoring & Operations,Operational Runbooks & Managed Handoff,"Produce operational runbooks for the platform and each critical integration: failure modes and recovery procedures, reprocessing patterns, escalation paths, vendor contact procedures, and knowledge transfer sessions to the run team.",Developer,Fixed Estimate,8.0,16.0,24.0
+SI-MS-023,MuleSoft,MuleSoft IDP,Document Action Design & Build (per document type),"Create and configure a document action per document type: prebuilt schema (invoices, purchase orders) or Generic action with Customize Schema for custom structures, field and table extraction configuration, visibility/required flags, per-field confidence thresholds, natural-language prompts to refine extraction, model selection (GPT or Gemini families), and settings such as multimodal image reading or PII masking. FS document types commonly include loan applications, account opening packets, statements, ACORD forms, and tax forms; documents that vary significantly by vendor or channel may require separate actions.",Developer,# of Document Types,8.0,16.0,32.0
+SI-MS-024,MuleSoft,MuleSoft IDP,IDP Enablement & Credit Governance,"Enable Intelligent Document Processing: permission assignment (Manage Actions, Build Actions), connected app configuration for programmatic access, automation credit consumption modeling (credits per page processed), and organization preference review including PII masking defaults via the Einstein Trust Layer.",Developer,Fixed Estimate,4.0,8.0,16.0
+SI-MS-025,MuleSoft,MuleSoft IDP,IDP Integration & Automation (per pattern),"Integrate published document actions into automated pipelines: invocation via the IDP API from Mule flows (submit document, retrieve results by execution ID), MuleSoft for Flow: IDP for Salesforce-native invocation from Flow Builder, or RPA-driven processing, plus downstream automation mapping extracted JSON to target records (e.g., loan application data into FSC) and exception routing for review-queued documents.",Developer,# of Integration Patterns,12.0,24.0,48.0
+SI-MS-026,MuleSoft,MuleSoft IDP,Review Workflow & Accuracy Tuning (per document action),"Configure the human-in-the-loop review process: reviewer and team assignment per document action, review queue operating procedures for low-confidence or missing-field documents, accuracy validation against known-truth samples, and iterative threshold/prompt tuning until acceptance targets are met, plus document action versioning and publication management to avoid breaking integrations.",Developer,# of Document Actions,8.0,16.0,24.0
+SI-MS-027,MuleSoft,Platform Foundation & Setup,Access Management & Identity Integration,"Configure Anypoint access management: SSO/external identity provider integration (SAML/OIDC), Teams and permission assignment, connected apps for CI/CD and service access, and least-privilege role design across environments. Client performs identity provider configuration outside of Anypoint.",Developer,Fixed Estimate,8.0,16.0,32.0
+SI-MS-028,MuleSoft,Platform Foundation & Setup,Anypoint Organization & Environment Setup,"Configure the Anypoint Platform organization: business group structure, environment creation (dev, QA, production), vCore/resource allocation across business groups, and org-level settings. Assumes up to three environments; additional environments add incremental effort.",Developer,Fixed Estimate,8.0,16.0,24.0
+SI-MS-029,MuleSoft,Platform Foundation & Setup,Deployment Model & Runtime Strategy,"Select and document the runtime deployment model (CloudHub 2.0, Runtime Fabric, or hybrid), replica sizing and scaling strategy, high availability and DR posture, and Mule runtime version standards, producing an architecture decision record for the platform.",Developer,Fixed Estimate,8.0,16.0,32.0
+SI-MS-030,MuleSoft,Platform Foundation & Setup,Private Space & Network Configuration,"Create and configure a CloudHub 2.0 private space: VPC CIDR planning, Anypoint VPN connections (two tunnels per connection) and/or Transit Gateway attachments, outbound Private Link where needed (including Salesforce Private Connect), firewall/ingress-egress rules, and TLS contexts. Assumes up to four VPN tunnels across two data centers.",Developer,# of Private Spaces,16.0,32.0,64.0
+SI-MS-031,MuleSoft,Platform Foundation & Setup,Runtime Fabric Installation & Configuration,"Install and configure Anypoint Runtime Fabric on the client's Kubernetes infrastructure (EKS/AKS/GKE or self-managed), including agent installation, target spaces, ingress configuration, and cluster resource validation. Only in scope when the deployment model requires customer-hosted runtimes.",Developer,# of Clusters,24.0,48.0,96.0
+SI-MS-032,MuleSoft,Testing & Quality,Integration Testing (per integration point),"Conduct end-to-end integration testing validating API interactions across the system landscape and with external services, including test plan development, environment coordination, defect triage cycles, and evidence documentation.",Developer,# of Integration Points,20.0,30.0,40.0
+SI-MS-033,MuleSoft,Testing & Quality,MUnit Test Development (per API),"Develop MUnit test suites for each API covering happy path, error scenarios, and mocked backend behavior, meeting the agreed coverage threshold, with test data management and CI integration. Test case scenarios defined post API design.",Developer,# of APIs,24.0,40.0,56.0
+SI-MS-034,MuleSoft,Testing & Quality,Performance & Load Testing,"Design and execute performance testing against throughput and latency targets: load model definition, test tooling setup, execution against representative environments, bottleneck analysis, and replica/vCore sizing recommendations.",Developer,Fixed Estimate,16.0,32.0,64.0
+SI-PERS-001,Salesforce Personalization,Batch Personalization & Integrations,Agentforce Integration (Get Recommendations & Get Context),"Configure Salesforce Personalization agent actions within Agentforce: 'Get Recommendations' for ML-powered item recommendations in agentic conversations, and 'Get Context' for real-time customer data retrieval. Define agent topic configuration, action triggers, and response grounding.",Consultant,Fixed Estimate,12.0,24.0,48.0
+SI-PERS-002,Salesforce Personalization,Batch Personalization & Integrations,Batch Personalization via Flow (Invocable Action),"Configure batch personalization using the 'Get Personalization Decision' invocable action within Salesforce Flow. Build scheduled or triggered Flows that iterate over audience segments, request personalization decisions, and persist results for downstream consumption (email, CRM record update, push notification payload).",Consultant,# of Flows,8.0,16.0,32.0
+SI-PERS-003,Salesforce Personalization,Batch Personalization & Integrations,Decisioning API Integration (Headless / Server-Side),"Implement the Salesforce Personalization Decisioning API for server-side or headless personalization use cases where the Interactions SDK is not used (kiosks, call center IVR prompts, custom mobile apps, third-party digital banking platforms). Design API authentication, request/response handling, and fallback logic.",Consultant,# of Consuming Systems,16.0,32.0,56.0
+SI-PERS-004,Salesforce Personalization,Batch Personalization & Integrations,Marketing Cloud Email Personalization Integration,Integrate Salesforce Personalization with Marketing Cloud to deliver personalized content recommendations in email campaigns. Configure personalization points sourced from Marketing Cloud Growth/Advanced email builder or via batch invocable action. Align personalization triggers with Journey Builder journeys.,Consultant,Fixed Estimate,12.0,24.0,40.0
+SI-PERS-005,Salesforce Personalization,Data Capturing & SDK Implementation,Catalog Feed & Model Training Data Strategy,"Define the historical data strategy for recommender model training (offline transactions, prior engagement history, lookback depth) and design the ongoing item catalog feed (product/offer catalog, knowledge article catalog) including refresh cadence and catalog data quality rules. The ingestion mechanics (cloud storage, Ingestion API, or zero-copy connections) are estimated per source in the Data Cloud Scope Item Library.",Consultant,# of Catalogs,8.0,16.0,32.0
+SI-PERS-006,Salesforce Personalization,Data Capturing & SDK Implementation,Sitemap Configuration,"Build and configure the Personalization sitemap to define page types, content zones, and behavioral event tracking rules for each page template (home, product/offer listing, product/offer detail, account dashboard, etc.). Map CMS or digital banking platform page structure to Personalization page type taxonomy.",Consultant,# of Page Templates,8.0,20.0,40.0
+SI-PERS-007,Salesforce Personalization,Data Capturing & SDK Implementation,Web Schema Configuration,"Configure the web schema to define how behavioral event data (engagement events, profile attributes, identity fields) is structured and transmitted to Data Cloud. Map identity capture points (login, form submit, email capture) and configure contact point ingestion for identity resolution.",Consultant,# of Digital Properties,6.0,12.0,24.0
+SI-PERS-008,Salesforce Personalization,Data Modeling & Identity Resolution,Calculated Insights (CIs) for Personalization,"Design and build the recommender-specific Calculated Insights that power rules-based recommenders, targeting logic, and engagement signal metrics: top-sellers, most-viewed, co-browse, co-buy, and custom financial CIs (product affinity score, engagement frequency, AUM change). These substitute for, rather than stack on, generic per-insight counts in the Data Cloud Scope Item Library; count each insight once.",Consultant,# of Insights,8.0,16.0,32.0
+SI-PERS-009,Salesforce Personalization,Data Modeling & Identity Resolution,Item Data Graph Configuration,"Design the Item Data Graph organizing business objects (financial products, articles, offers, services) for ML-powered recommendations, building on the Data Graphs capability item in the Data Cloud Scope Item Library: configure item DMO as root, add item attributes and associated CIs (top sellers, most viewed, co-viewed), and set refresh schedule.",Consultant,# of Item Catalogs,6.0,12.0,24.0
+SI-PERS-010,Salesforce Personalization,Data Modeling & Identity Resolution,Profile Data Graph Configuration,"Design the real-time Profile Data Graph that powers personalization decisioning, building on the Data Graphs capability item in the Data Cloud Scope Item Library: configure Unified Individual as root, add engagement DMOs, segment membership, and Calculated Insights specific to decisioning, set cache duration, and validate via Data Explorer. Estimate covers the personalization-specific graph design, not data graph enablement.",Consultant,Fixed Estimate,8.0,16.0,28.0
+SI-PERS-011,Salesforce Personalization,Decisioning Engine Configuration,Decision Rules & Targeting Logic,"Configure decision targeting rules for each personalization point, including profile data graph attribute targeting, segment membership rules, Calculated Insight thresholds, and contextual rules (page type, device, URL). Set decision priority order. Implement suppression logic (e.g., do not show product already held).",Consultant,# of Personalization Points,8.0,20.0,40.0
+SI-PERS-012,Salesforce Personalization,Decisioning Engine Configuration,Engagement Signal & Metric Configuration,"Define and configure engagement signals representing meaningful user actions (product view, offer click, application start, application complete, account open) on relevant DMOs. Create engagement signal metrics (count, sum, compound/ratio) used for experiment measurement and recommender training.",Consultant,# of Signals,6.0,12.0,20.0
+SI-PERS-013,Salesforce Personalization,Decisioning Engine Configuration,Personalization Points Configuration,"Create personalization points for each distinct placement on web, mobile, email, or API channels. Assign the appropriate response template and profile data graph to each point. Establish naming conventions and governance for personalization point management.",Consultant,# of Personalization Points,4.0,10.0,20.0
+SI-PERS-014,Salesforce Personalization,Decisioning Engine Configuration,Personalization Types & Response Template Design,"Define and document the personalization types required per use case (Manual Content for banners, infobars, pop-ups; Recommendations for ML-driven item recommendations). Design response template schemas that specify the data payload shape returned by the decisioning engine for each personalization point.",Consultant,Fixed Estimate,6.0,12.0,20.0
+SI-PERS-015,Salesforce Personalization,Decisioning Engine Configuration,Recommender Configuration,"Configure rules-based and/or objective-based recommenders for ML-powered recommendation use cases. Define engagement signals, engagement signal metrics, and recommender filters. For objective-based recommenders, define the business objective (maximize revenue, maximize clicks). Train and validate recommenders.",Consultant,# of Recommenders,12.0,24.0,48.0
+SI-PERS-016,Salesforce Personalization,Experience Delivery,Experience Cloud / Portal Personalization,"Implement Personalization on Salesforce Experience Cloud portals (customer self-service, advisor portal, or digital account management). Integrate the Interactions SDK in Experience Cloud page templates, configure authenticated visitor identity pass-through, and deploy personalized components.",Consultant,# of Portals,12.0,24.0,40.0
+SI-PERS-017,Salesforce Personalization,Experience Delivery,Service Cloud / CRM Agent Personalization,"Implement next-best-action recommendations surfaced to Service Cloud or Sales Cloud agents within the CRM. Configure personalization points for agent desktop delivery, integrate decision responses into Flow-powered action prompts or custom LWC components on the record page.",Consultant,# of Agent Surfaces,12.0,24.0,40.0
+SI-PERS-018,Salesforce Personalization,Experience Delivery,Web Personalization Manager (WPM) Configuration,"Configure and enable the Web Personalization Manager WYSIWYG experience builder. Train business users on WPM usage. Build initial personalized experiences (banners, CTAs, pop-ups, infobars) using WPM for Manual Content use cases. Establish review and publish governance workflow.",Consultant,Fixed Estimate,6.0,12.0,20.0
+SI-PERS-019,Salesforce Personalization,Experience Delivery,Web Template (Handlebars) Development,"Develop Handlebars response templates that convert JSON decision responses into rendered HTML for recommendation carousels, product tiles, content modules, and offer banners. Includes responsive design, accessibility compliance, and brand style alignment.",Consultant,# of Templates,8.0,16.0,32.0
+SI-PERS-020,Salesforce Personalization,Experimentation & Analytics,A/B Experiment Design & Configuration,"Design and configure A/B experiments on personalization points to test decisioning strategies. Define primary and secondary metrics, configure cohorts with traffic allocation, add optional control group, and activate experiments. Includes hypothesis documentation and statistical significance planning.",Consultant,# of Experiments,6.0,12.0,24.0
+SI-PERS-021,Salesforce Personalization,Experimentation & Analytics,Personalization Governance & Operational Runbook,"Develop operational governance documentation: use case backlog management process, experiment lifecycle management, decision and personalization point naming standards, content review workflow for financial services compliance, and credit consumption monitoring. Includes handoff to client operations team.",Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-PERS-022,Salesforce Personalization,Experimentation & Analytics,Pipeline Intelligence & Attribution Analytics,"Deploy and schedule Pipeline Intelligence Calculated Insights from the Personalization Setup page. Configure Attribution Service to track how personalized content engagement drives business outcomes (revenue, conversions, product applications). Build reporting dashboards for ongoing monitoring.",Consultant,Fixed Estimate,6.0,12.0,20.0
+SI-PERS-023,Salesforce Personalization,Financial Services Specific Configuration,Financial Services Personalization Use Case Delivery,"Implement and test end-to-end delivery of priority financial services personalization use cases. Examples include: personalized product recommendations on online banking homepage, next-best-product prompts for advisors in FSC, life event-triggered offer surfacing (mortgage at home purchase signal, CD at maturity), and financial wellness nudges based on transaction insights.",Consultant,# of Use Cases,16.0,32.0,60.0
+SI-PERS-024,Salesforce Personalization,Financial Services Specific Configuration,Product Eligibility & Compliance Rule Integration,"Define and implement product eligibility rules within personalization decision targeting logic to ensure only eligible offers are shown to qualifying customers. Rules may include credit score thresholds, account tenure, product holding status (do not cross-sell what they already own), regulatory suitability, and advisor-managed customer exclusions.",Consultant,# of Product Rule Sets,12.0,24.0,40.0
+SI-PERS-025,Salesforce Personalization,Platform Setup & Licensing,Implementation Blueprint & Use Case Prioritization,"Facilitate a discovery session to identify and prioritize personalization use cases, map data requirements per use case (profile data, item data, contextual data), define identity resolution identifiers, and produce a phased rollout plan aligned to quick wins vs. ML-powered capabilities.",Consultant,Fixed Estimate,8.0,16.0,24.0
+SI-PERS-026,Salesforce Personalization,Platform Setup & Licensing,Permission Set Configuration & Role Matrix,"Create and assign Personalization-specific permission sets for operational roles (Personalization Admin, Campaign Manager, Content Author, Analyst/Viewer) and define the role matrix with least-privilege production access. Data Cloud Architect/User permission sets are estimated in the Data Cloud Scope Item Library.",Consultant,Fixed Estimate,3.0,6.0,12.0
+SI-PERS-027,Salesforce Personalization,Platform Setup & Licensing,Personalization Datakit Deployment,"Deploy the Personalization datakit via the Personalization Setup page, completing mandatory Steps 1 and 2 to install foundational Data Model Objects (DMOs) into the target data space. Verify deployment success and confirm DMO availability in Data Cloud.",Consultant,Fixed Estimate,2.0,4.0,8.0
+SI-PERS-028,Salesforce Personalization,Platform Setup & Licensing,Personalization License & Readiness Verification,"Verify provisioning of the Salesforce Personalization license and permission set license (PSL) allocation, validate org edition compatibility, and confirm the Data Cloud foundation items in the Data Cloud Prerequisites tab are provisioned or in scope. Data Cloud license and tenant provisioning are estimated in the Data Cloud Scope Item Library, not here.",Consultant,Fixed Estimate,2.0,4.0,8.0

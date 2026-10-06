@@ -1,5 +1,6 @@
 import { api } from "../api";
-import { Badge, BlankAware, TIER_LABELS, useLoad } from "./common";
+import ScopeItemRecord from "./ScopeItemRecord";
+import { Badge, METHOD_LABELS, VERDICT_LABELS, decisionLabel, useLoad } from "./common";
 
 /** The trace panel (UI brief §5.3): Source — the 13 fields verbatim under
  * "From the GSIM" with blank markers; Capability — L1→L2 rows with the L3
@@ -12,25 +13,6 @@ export default function TracePanel({ siId, onClose }: { siId: string; onClose: (
   if (itemError) return <div className="trace-panel error-notice">{itemError.message}</div>;
   if (!item) return <div className="trace-panel">Loading…</div>;
 
-  const source: Array<[string, string | null]> = [
-    ["SI_ID", item.si_id],
-    ["Platform", item.platform_name],
-    ["Scope Item Group Name", item.group_name],
-    ["Scope Item Template Name", item.template_name],
-    ["Description", item.description],
-    ["Assumptions", item.assumptions],
-    ["Estimating Factor", item.estimating_factor],
-    ["Role", item.role_name],
-    // the source column names, kept verbatim because this block is the source
-    // row — with the complexity tier named alongside so that "Level 3" here is
-    // never read as the L3 platform two headings below
-    [`Level 1 Hours (${TIER_LABELS[1]} complexity)`, String(item.level_1_hours)],
-    [`Level 2 Hours (${TIER_LABELS[2]} complexity)`, String(item.level_2_hours)],
-    [`Level 3 Hours (${TIER_LABELS[3]} complexity)`, String(item.level_3_hours)],
-    ["Scoping Guidance", item.scoping_guidance],
-    ["Scoping Questions", item.scoping_questions],
-  ];
-
   return (
     <div className="trace-panel" data-testid="trace-panel">
       <div style={{ display: "flex", justifyContent: "space-between" }}>
@@ -39,17 +21,11 @@ export default function TracePanel({ siId, onClose }: { siId: string; onClose: (
           Close
         </button>
       </div>
-      <Badge status={item.linkage_status} />
 
       <h4>From the GSIM (source, verbatim)</h4>
-      {source.map(([k, v]) => (
-        <div className="field" key={k}>
-          <div className="k">{k}</div>
-          <div>
-            <BlankAware value={v} />
-          </div>
-        </div>
-      ))}
+      {/* the thirteen fields as one record (PLAN.md §31.4.1), the same component
+          Maintenance, the Candidate drawer and the Workspace line read */}
+      <ScopeItemRecord item={item} badges={<><Badge status={item.lifecycle_status} /><Badge status={item.linkage_status} /></>} />
 
       <h4>Capability (release {item.release_label})</h4>
       {caps && caps.capabilities.length === 0 && (
@@ -86,19 +62,65 @@ export default function TracePanel({ siId, onClose }: { siId: string; onClose: (
       ))}
 
       <h4>Offerings</h4>
-      {offs && offs.offerings.length === 0 && (
+      {/* The direct, reviewed decision (migration 0016, PLAN.md §31.2.8): the
+          label first, then the offering rows it delivers — primary first — and
+          the catalogue's own derivation folded underneath as evidence. */}
+      {offs?.decision && (
+        <div className="offering-decision small" data-testid="offering-decision">
+          <b>{decisionLabel(offs.decision)}</b>
+          {offs.decision.link_status && (
+            <div className="muted">
+              {offs.decision.confidence && <>confidence {offs.decision.confidence} · </>}
+              {METHOD_LABELS[offs.decision.method] ?? offs.decision.method}
+              {offs.decision.rule_id && <> · rule {offs.decision.rule_id}</>}
+              {offs.decision.reviewed_by && offs.decision.reviewed_by !== "autolink" && <> · confirmed by {offs.decision.reviewed_by}</>}
+            </div>
+          )}
+        </div>
+      )}
+      {offs && offs.offerings.length === 0 && !offs.decision?.link_status && (
         <div className="muted">
-          {item.offering_classification ? <Badge status={item.offering_classification} /> : "No offering derived."}
+          {item.offering_classification ? <Badge status={item.offering_classification} /> : "No offering decision yet."}
         </div>
       )}
       {offs?.offerings.map((o: any) => (
         <div className="field" key={o.offering_id} data-testid="offering-row">
           <b>{o.offering_id}</b> {o.offering_name} {o.is_primary && <span className="badge approved">primary</span>}
+          {o.data_product_offering_id && <div className="small" data-testid="offering-data-product"><span className="muted">data product</span> {o.data_product_offering_name} <span className="siid">{o.data_product_offering_id}</span>{o.data_product_offering_ids?.length > 1 && <span className="muted"> (+{o.data_product_offering_ids.length - 1} more)</span>}</div>}
           <div className="small muted">
-            {o.alignment_status} · overlap {o.overlap_count}/{o.item_l2_count} · {o.mapping_basis}
+            {o.is_primary ? "builds" : "also builds"} {o.capability_name}
+            {!o.data_product_offering_id && o.capability_ids?.length > 1 && <> (+{o.capability_ids.length - 1} more)</>}
           </div>
         </div>
       ))}
+      {offs?.enables?.length > 0 && (
+        <div className="field small" data-testid="offering-enables">
+          <span className="muted">enables</span> {offs.enables.map((e: any) => e.offering_name).join(", ")}
+          <div className="muted">set-up work these offerings need; not a capability built</div>
+        </div>
+      )}
+      {offs?.rail_agreement && offs.rail_agreement.verdict !== "NOT_APPLICABLE" && offs.rail_agreement.verdict !== "NO_DECISION" && (
+        <div className="field small" data-testid="rail-agreement" data-verdict={offs.rail_agreement.verdict}>
+          <b>{VERDICT_LABELS[offs.rail_agreement.verdict] ?? offs.rail_agreement.verdict}</b>
+          <div className="muted">
+            {offs.rail_agreement.catalogue_reaches?.length
+              ? <>matrix reaches {offs.rail_agreement.catalogue_reaches.join(", ")}{offs.rail_agreement.catalogue_reaches_uncontracted?.length ? <> (not in the contract: {offs.rail_agreement.catalogue_reaches_uncontracted.join(", ")})</> : null}</>
+              : "the matrix reaches no catalogue offering for this item"}
+            {offs.rail_agreement.catalogue_platform_declared?.length > 0 && <> · Platform declared by {offs.rail_agreement.catalogue_platform_declared.length} offering(s)</>}
+            {offs.rail_agreement.catalogue_first_is_tie_break && <> · the catalogue's first pick is a tie-break</>}
+          </div>
+        </div>
+      )}
+      {offs?.catalogue_evidence?.length > 0 && (
+        <details className="small">
+          <summary className="muted">Catalogue evidence · {offs.catalogue_evidence.length} offerings the sub-capability matrix reaches</summary>
+          {offs.catalogue_evidence.map((e: any) => (
+            <div className="small muted" key={e.catalogue_offering_id}>
+              {e.offering_name} <span className="siid">{e.catalogue_offering_id}</span> · overlap {e.overlap_count}/{e.item_l2_count} · {e.alignment_status}
+            </div>
+          ))}
+        </details>
+      )}
     </div>
   );
 }

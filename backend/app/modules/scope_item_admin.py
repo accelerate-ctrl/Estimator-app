@@ -24,13 +24,17 @@ never wider than the Group's own bridge, which the database enforces on its own
 states its consequence: it changes the Group, so it reaches the Group's other
 items too.
 
-Offerings are not set here because they are not set anywhere: they are derived
-from the item's sub-capabilities through the catalogue's own matrix. Mapping the
-capability is how the offerings change, which is why the effective offerings are
-returned with every mapping read and write.
+Offerings are not set here either, but for a different reason than before
+(migration 0016, PLAN.md §31.2): an item's offering is a reviewed DECISION in
+offering.scope_item_mapping — status, offering, data product, capability, the rule and the
+reason — made on Offering Mapping Review, not derived from the capability
+mapping. The decision is returned with every mapping read so the two halves of
+the item are seen together.
 """
+from decimal import Decimal
 from typing import Annotated
 
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import AfterValidator, BaseModel, Field
@@ -38,6 +42,8 @@ from pydantic import AfterValidator, BaseModel, Field
 from ..db import current_release_id, get_db
 from ..events import record_audit
 from ..identity import GOVERNED, User, require_roles
+from ..offering_link import integrity
+from ..offering_link.labels import decision_label
 from .scope_items import _like_escape
 
 router = APIRouter(tags=["scope-item-admin"])
@@ -92,6 +98,7 @@ BLOCKERS = (
 )
 # These go with the item, in the same transaction: they say nothing without it.
 REMOVED_WITH_ITEM = ("narrowing_rows", "classifications", "offering_exceptions", "sales_play_links",
+                     "offering_links", "offering_secondary_links",
                      "usage_stats", "cooccurrence_rows", "pattern_changes_open",
                      "pattern_changes_decided", "publication_events")
 # These are records of what happened. They stay; they stop naming the item.
@@ -141,6 +148,39 @@ class WidenBody(BaseModel):
 class ClassificationBody(BaseModel):
     classification: str | None = None
     reason: Reason
+
+
+class FieldsBody(BaseModel):
+    """The editable fields of a published item (PLAN.md §31.4.2). A field left
+    out is not touched; a field sent as null or blank is emptied (blanks stay
+    blank — nothing is filled) where the source allows a blank. Platform and
+    Group are named here only so a request that sends them is refused with the
+    rule, not silently ignored."""
+    template_name: str | None = None
+    description: str | None = None
+    assumptions: str | None = None
+    estimating_factor: str | None = None
+    role_name: str | None = None
+    # the column is numeric(8,2): what is stored is what is recorded
+    level_1_hours: Decimal | None = Field(None, ge=0, max_digits=8, decimal_places=2)
+    level_2_hours: Decimal | None = Field(None, ge=0, max_digits=8, decimal_places=2)
+    level_3_hours: Decimal | None = Field(None, ge=0, max_digits=8, decimal_places=2)
+    scoping_guidance: str | None = None
+    scoping_questions: str | None = None
+    platform_name: str | None = None
+    group_name: str | None = None
+    reason: Reason
+    refresh_editable_lines: bool = True
+
+
+EDITABLE_FIELDS = ("template_name", "description", "assumptions", "estimating_factor", "role_name",
+                   "level_1_hours", "level_2_hours", "level_3_hours", "scoping_guidance", "scoping_questions")
+REQUIRED_FIELDS = ("template_name", "description", "role_name", "level_1_hours", "level_2_hours", "level_3_hours")
+# the snapshot column each editable field refreshes on an estimate line
+SNAP_OF = {"template_name": "snap_template_name", "description": "snap_description", "assumptions": "snap_assumptions",
+           "estimating_factor": "snap_estimating_factor", "role_name": "snap_role",
+           "level_1_hours": "snap_level_1_hours", "level_2_hours": "snap_level_2_hours", "level_3_hours": "snap_level_3_hours",
+           "scoping_guidance": "snap_scoping_guidance", "scoping_questions": "snap_scoping_questions"}
 
 
 # ---------------- shared reads ----------------
@@ -199,7 +239,9 @@ def _dependants(db, si_id: str) -> dict:
           (SELECT count(*) FROM mapping.scope_item_feature_link WHERE si_id = %(si)s)           AS narrowing_rows,
           (SELECT count(*) FROM mapping.scope_item_classification WHERE si_id = %(si)s)         AS classifications,
           (SELECT count(*) FROM mapping.scope_item_offering_exception WHERE si_id = %(si)s)     AS offering_exceptions,
-          (SELECT count(*) FROM mapping.scope_item_sales_play_link WHERE si_id = %(si)s)        AS sales_play_links
+          (SELECT count(*) FROM mapping.scope_item_sales_play_link WHERE si_id = %(si)s)        AS sales_play_links,
+          (SELECT count(*) FROM offering.scope_item_mapping WHERE si_id = %(si)s)                AS offering_links,
+          (SELECT count(*) FROM offering.scope_item_link WHERE si_id = %(si)s AND NOT is_primary)  AS offering_secondary_links
         """,
         {"si": si_id},
     ).fetchone()
@@ -255,17 +297,31 @@ def _effective_mapping(db, si_id: str, rel: int) -> dict:
         """,
         {"si": si_id, "rel": rel},
     ).fetchall()
+    # the direct, reviewed decision (migration 0016): offerings are no longer
+    # computed from the capability mapping — the decision row is what the item
+    # carries, and it is reviewed on Offering Mapping Review
     offerings = db.execute(
         """
-        SELECT o.offering_id, po.offering_name, o.mapping_basis::text AS mapping_basis,
-               o.alignment_status::text AS alignment_status, o.overlap_count, o.item_l2_count, o.is_primary
-          FROM mapping.v_scope_item_offering o
-          JOIN offref.productised_offering po ON po.release_id = o.release_id AND po.offering_id = o.offering_id
-         WHERE o.si_id = %(si)s AND o.release_id = %(rel)s
-         ORDER BY o.is_primary DESC, o.overlap_count DESC, o.offering_id
+        SELECT o.offering_id, o.offering_id AS gtm_offering_id, o.offering_name, o.is_primary, o.capability_id, o.capability_name,
+               o.data_product_offering_id, o.data_product_offering_name, o.confidence, o.method, o.mapping_basis
+          FROM offering.v_rail o
+         WHERE o.si_id = %(si)s
+         ORDER BY o.is_primary DESC, o.offering_id
         """,
-        {"si": si_id, "rel": rel},
+        {"si": si_id},
     ).fetchall()
+    offering_decision = db.execute(
+        """
+        SELECT d.link_status, d.offering_id, d.offering_id AS gtm_offering_id, d.offering_name,
+               d.data_product_offering_id, d.data_product_offering_name, d.capability_id, d.capability_name,
+               d.gap_cluster_id, d.gap_candidate_offering, d.confidence, d.method, d.rule_id, d.rationale,
+               d.capability_confirmed, d.mapping_status, d.origin, d.reviewed_by, d.auto_unconfirmed,
+               d.enables_offering_ids, d.delivers_offering_ids, d.routed_offering_id, d.routed_rule_id,
+               d.service_type, d.decision_status, d.ruling_id
+          FROM offering.v_scope_item_offering_decision d WHERE d.si_id = %s
+        """,
+        (si_id,),
+    ).fetchone()
     narrowing = db.execute(
         """
         SELECT f.l4_key, f.mapping_status::text AS mapping_status, f.origin::text AS origin, f.rationale,
@@ -318,6 +374,7 @@ def _effective_mapping(db, si_id: str, rel: int) -> dict:
     return {
         "capabilities": capabilities,
         "offerings": offerings,
+        "offering_decision": ({**offering_decision, "label": decision_label(offering_decision)} if offering_decision else None),
         "narrowing": narrowing,
         "pending_sub_cap_ids": pending_sub_cap_ids,
         "pending_classification": pending_classification,
@@ -416,15 +473,181 @@ def get_scope_item_for_admin(si_id: str, db=Depends(get_db), user: User = Depend
     item = _item(db, si_id)
     dependants = _dependants(db, si_id)
     blocking = _blocking(dependants)
+    # where it came from (0017): a scouted item names the cluster of estimates
+    # that invented it — counts only, never the estimates (PLAN.md §31.3.5)
+    provenance = db.execute(
+        """
+        SELECT c.candidate_id, c.created_by, c.created_at, c.scout_cluster_id, c.import_id, c.origin_line_id IS NOT NULL AS from_line,
+               sc.estimates_count AS scout_estimates, sc.owners_count AS scout_owners, sc.first_seen_at AS scout_first_seen_at
+          FROM govern.scope_item_candidate c
+          LEFT JOIN govern.scout_cluster sc ON sc.cluster_id = c.scout_cluster_id
+         WHERE c.published_si_id = %s ORDER BY c.created_at DESC LIMIT 1
+        """, (si_id,)).fetchone()
+    edits = db.execute(
+        """SELECT edit_id, changed_fields, reason, lines_refreshed, revisions_refreshed, lines_frozen_kept, edited_by, edited_at, before, after
+             FROM govern.scope_item_edit WHERE si_id = %s ORDER BY edited_at DESC LIMIT 20""", (si_id,)).fetchall()
     return {
         "release_id": rel,
         "scope_item": item,
         "mapping": _effective_mapping(db, si_id, rel),
+        "provenance": provenance,
+        "edits": edits,
         "dependants": dependants,
         "blocking_deletion": blocking,
         "can_delete": not blocking,
         "removes_with_it": {k: dependants[k] for k in REMOVED_WITH_ITEM},
     }
+
+
+# ---------------- editing the fields (PLAN.md §31.4.2) ----------------
+
+@router.put("/admin/scope-items/{si_id}/fields")
+def edit_fields(si_id: str, body: FieldsBody, db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
+    """Correct a published item, with a reason, and say how far it reached.
+
+    One transaction: the row changes (source_row_hash recomputed the way
+    publish_candidate computes it; updated_at moves; source_snapshot_id stays —
+    the row's lineage to the load that created it); the before/after record is
+    written once (govern.scope_item_edit); then, if asked (D-C1, default on),
+    the snapshot of every line pointing at the item whose revision is DRAFT or
+    CALCULATED is refreshed — the thirteen snap_* fields and the hash, leaving
+    tier, quantity, adjusted hours, reason, deal assumptions and story name as
+    the builder set them — with a LINE_REFRESHED_FROM_LIBRARY event per line.
+    A SUBMITTED, APPROVED, SUPERSEDED or REJECTED revision is never written,
+    and the response counts the lines it kept.
+
+    Platform and Group are not editable here: the identifier's prefix is the
+    Platform's, and moving an item between Groups moves its linkage, which is a
+    mapping decision proposed separately."""
+    sent = body.model_fields_set
+    for fixed in ("platform_name", "group_name"):
+        if fixed in sent:
+            raise HTTPException(status_code=422, detail={
+                "code": "FIELD_NOT_EDITABLE",
+                "rule": "Platform and Group are not edited here: the identifier carries the Platform, and a Group move is a "
+                        "mapping decision, proposed on its own. Edit the other fields, or propose the move separately."})
+    item = _item(db, si_id, lock=True)
+    after = dict(item)
+    for f in EDITABLE_FIELDS:
+        if f not in sent:
+            continue
+        v = getattr(body, f)
+        if isinstance(v, str):
+            v = v.strip() or None       # a blank is a blank, never a filled field
+        if v is None and f in REQUIRED_FIELDS:
+            raise HTTPException(status_code=422, detail={
+                "code": "FIELD_REQUIRED", "rule": f"{f} is a required GSIM field; it cannot be emptied."})
+        after[f] = v
+    changed = [f for f in EDITABLE_FIELDS if after[f] != item[f]]
+    if not changed:
+        raise HTTPException(status_code=422, detail={"code": "NO_CHANGE", "rule": "Nothing in the request differs from the item as it stands."})
+    if not (after["level_1_hours"] <= after["level_2_hours"] <= after["level_3_hours"]):
+        raise HTTPException(status_code=422, detail={
+            "code": "HOURS_NOT_MONOTONIC",
+            "rule": "Complexity hours must rise: Low must not exceed Medium, which must not exceed High."})
+    if "role_name" in changed and db.execute("SELECT 1 FROM gsim.role WHERE role_name = %s", (after["role_name"],)).fetchone() is None:
+        raise HTTPException(status_code=422, detail={"code": "UNKNOWN_ROLE", "rule": f"'{after['role_name']}' is not one of the GSIM Roles."})
+    if "template_name" in changed and db.execute(
+        "SELECT si_id FROM gsim.scope_item WHERE platform_name = %s AND group_name = %s AND template_name = %s AND si_id <> %s",
+        (item["platform_name"], item["group_name"], after["template_name"], si_id)).fetchone() is not None:
+        raise HTTPException(status_code=409, detail={
+            "code": "NATURAL_KEY_TAKEN",
+            "rule": f"Another Scope Item in {item['platform_name']} / {item['group_name']} is already named '{after['template_name']}'. "
+                    "(Platform, Group, Template) is unique."})
+    if "estimating_factor" in changed and after["estimating_factor"] is not None:
+        # a new factor joins the governed vocabulary as publication adds one (0008's rule)
+        db.execute("INSERT INTO gsim.estimating_factor VALUES (%s) ON CONFLICT DO NOTHING", (after["estimating_factor"],))
+        db.execute(
+            """INSERT INTO gsim.estimating_factor_config (factor_text, behaviour, unit_label, reviewed_by)
+               VALUES (%(f)s, CASE WHEN %(f)s = 'Fixed Estimate' THEN 'FIXED' ELSE 'PER_UNIT' END,
+                       CASE WHEN %(f)s = 'Fixed Estimate' THEN NULL ELSE %(f)s END, %(actor)s)
+               ON CONFLICT (factor_text) DO NOTHING""", {"f": after["estimating_factor"], "actor": user.user_id})
+
+    sets = ", ".join(f"{f} = %({f})s" for f in changed)   # fixed column names from EDITABLE_FIELDS
+    try:
+        with db.transaction():   # a savepoint, so a refused rename leaves the request's transaction usable
+            db.execute(f"UPDATE gsim.scope_item SET {sets}, updated_at = now() WHERE si_id = %(si)s",  # noqa: S608 — column names from a fixed tuple; values bound
+                       {**{f: after[f] for f in changed}, "si": si_id})
+    except psycopg.errors.UniqueViolation as exc:
+        # the natural-key check above raced a concurrent rename or publication
+        raise HTTPException(status_code=409, detail={
+            "code": "NATURAL_KEY_TAKEN",
+            "rule": f"Another Scope Item in {item['platform_name']} / {item['group_name']} took the name '{after['template_name']}' just now. "
+                    "(Platform, Group, Template) is unique."}) from exc
+    # the hash is recomputed from the row itself, the expression publish_candidate() uses
+    row = db.execute(
+        """
+        UPDATE gsim.scope_item
+           SET source_row_hash = encode(sha256(convert_to(concat_ws('|', si_id, platform_name, group_name, template_name, description,
+                                   assumptions, estimating_factor, role_name, level_1_hours, level_2_hours, level_3_hours,
+                                   scoping_guidance, scoping_questions), 'UTF8')), 'hex')
+         WHERE si_id = %s
+        RETURNING source_row_hash, updated_at
+        """, (si_id,)).fetchone()
+
+    # the lines: refreshed where the revision is still being built, counted where it is frozen
+    frozen = db.execute(
+        """SELECT count(*) AS n FROM estimate.estimate_line l JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
+            WHERE l.si_id = %s AND r.status NOT IN ('DRAFT','CALCULATED')""", (si_id,)).fetchone()["n"]
+    refreshed, revisions = [], set()
+    if body.refresh_editable_lines:
+        # the WHOLE snapshot, not only the fields this edit changed: a line
+        # whose item was edited earlier without a refresh would otherwise carry a
+        # hash certifying text it does not hold. Each line's event records what
+        # actually moved on that line.
+        refreshed = db.execute(
+            f"""
+            WITH target AS (
+              SELECT l.line_id, l.revision_id, r.estimate_id,
+                     {", ".join(f"l.{SNAP_OF[f]} AS old_{f}" for f in EDITABLE_FIELDS)}
+                FROM estimate.estimate_line l JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
+               WHERE l.si_id = %(si)s AND r.status IN ('DRAFT','CALCULATED')
+               FOR UPDATE OF l
+            )
+            UPDATE estimate.estimate_line l
+               SET {", ".join(f"{SNAP_OF[f]} = %({f})s" for f in EDITABLE_FIELDS)},
+                   snap_platform = %(platform_name)s, snap_group = %(group_name)s, snap_source_row_hash = %(hash)s
+              FROM target t
+             WHERE l.line_id = t.line_id
+            RETURNING t.line_id, t.revision_id, t.estimate_id, {", ".join(f"t.old_{f}" for f in EDITABLE_FIELDS)}
+            """,  # noqa: S608 — fixed column names
+            {**{f: after[f] for f in EDITABLE_FIELDS}, "platform_name": item["platform_name"], "group_name": item["group_name"],
+             "si": si_id, "hash": row["source_row_hash"]},
+        ).fetchall()
+        revisions = {r["revision_id"] for r in refreshed}
+    edit_row = db.execute(
+        """
+        INSERT INTO govern.scope_item_edit (si_id, before, after, changed_fields, reason, lines_refreshed, revisions_refreshed, lines_frozen_kept, edited_by)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING edit_id, edited_at
+        """,
+        (si_id, Jsonb({f: _plain(item[f]) for f in changed}), Jsonb({f: _plain(after[f]) for f in changed}), changed,
+         body.reason, len(refreshed), len(revisions), frozen, user.user_id),
+    ).fetchone()
+    for r in refreshed:
+        moved = [f for f in EDITABLE_FIELDS if _plain(r[f"old_{f}"]) != _plain(after[f])] or list(changed)
+        db.execute(
+            """INSERT INTO insight.estimate_event (actor_user_id, estimate_id, revision_id, line_id, event_type, si_id, before_value, after_value)
+               VALUES (%s, %s, %s, %s, 'LINE_REFRESHED_FROM_LIBRARY', %s, %s, %s)""",
+            (user.user_id, r["estimate_id"], r["revision_id"], r["line_id"], si_id,
+             Jsonb({SNAP_OF[f]: _plain(r[f"old_{f}"]) for f in moved}),
+             Jsonb({**{SNAP_OF[f]: _plain(after[f]) for f in moved}, "edit_id": edit_row["edit_id"], "reason": body.reason})),
+        )
+    record_audit(db, user.user_id, "EDIT_SCOPE_ITEM_FIELDS", "gsim.scope_item", si_id,
+                 {"edit_id": edit_row["edit_id"], "changed_fields": changed, "reason": body.reason,
+                  "lines_refreshed": len(refreshed), "revisions_refreshed": len(revisions), "lines_frozen_kept": frozen,
+                  "refresh_requested": body.refresh_editable_lines})
+    kept = f"{frozen} line{'s' if frozen != 1 else ''} in frozen revisions keep{'s' if frozen == 1 else ''} {'its' if frozen == 1 else 'their'} snapshot"
+    done = (f"{len(refreshed)} line{'s' if len(refreshed) != 1 else ''} in {len(revisions)} editable revision{'s' if len(revisions) != 1 else ''} refreshed"
+            if body.refresh_editable_lines else "no estimate line was refreshed, as asked")
+    return {"si_id": si_id, "edit_id": edit_row["edit_id"], "changed_fields": changed,
+            "before": {f: _plain(item[f]) for f in changed}, "after": {f: _plain(after[f]) for f in changed},
+            "source_row_hash": row["source_row_hash"], "updated_at": row["updated_at"],
+            "lines_refreshed": len(refreshed), "revisions_refreshed": len(revisions), "lines_frozen_kept": frozen,
+            "message": f"{done}; {kept}."}
+
+
+def _plain(v):
+    return str(v) if isinstance(v, Decimal) else v
 
 
 # ---------------- removal ----------------
@@ -487,6 +710,16 @@ def delete_scope_item(si_id: str, body: DeleteBody,
         "release_id": rel,
         "sub_cap_ids": mapping_before["sub_cap_ids"],
         "offering_ids": [o["offering_id"] for o in mapping_before["offerings"]],
+        # the direct offering decision goes with the item (its row references
+        # the item and nothing else references the row); what it said is kept
+        "offering_decision": ({k: (str(v) if v is not None else None) for k, v in mapping_before["offering_decision"].items()
+                               if k in ("link_status", "gtm_offering_id", "data_product_offering_id", "capability_id", "gap_cluster_id", "confidence", "method",
+                                        "rule_id", "mapping_status", "origin", "reviewed_by", "rationale")}
+                              if mapping_before["offering_decision"] else None),
+        "offering_reference_changes": db.execute(
+            "SELECT change_id, source_version, status, field_changes FROM offering.reference_change WHERE si_id = %s ORDER BY change_id", (si_id,)).fetchall(),
+        "offering_links_removed": db.execute(
+            "SELECT offering_id, sub_offering_id, capability_id, link_type, is_primary, mapping_status FROM offering.scope_item_link WHERE si_id = %s ORDER BY link_id", (si_id,)).fetchall(),
         "narrowing_l4_keys": [n["l4_key"] for n in mapping_before["narrowing"]],
         "classification": (mapping_before["classification"] or {}).get("classification"),
         "counts": {k: dependants[k] for k in REMOVED_WITH_ITEM},
@@ -519,8 +752,15 @@ def delete_scope_item(si_id: str, body: DeleteBody,
          "lc": item["lifecycle_status"], "hash": item["source_row_hash"],
          "removed": Jsonb(removed), "reason": body.reason, "actor": user.user_id},
     )
+    # the offering layer (schema offering): the decision goes with the item and
+    # takes its links with it — into offering.scope_item_link_history, under
+    # this person's name and reason, never silently (0016); the ledger rows
+    # that reference the item cascade with it (recorded in removed_linkage
+    # above), since the app role never deletes a ledger row itself
+    integrity.actor(db, user.user_id, f"scope item deleted: {body.reason}")
     for table in ("mapping.scope_item_feature_link", "mapping.scope_item_classification",
                   "mapping.scope_item_offering_exception", "mapping.scope_item_sales_play_link",
+                  "offering.scope_item_mapping", "offering.scope_item_link",
                   "insight.scope_item_usage_stats"):
         db.execute(f"DELETE FROM {table} WHERE si_id = %s", (si_id,))  # noqa: S608 — fixed identifiers
     db.execute("DELETE FROM insight.scope_item_cooccurrence WHERE si_id_a = %s OR si_id_b = %s", (si_id, si_id))

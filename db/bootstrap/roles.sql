@@ -5,6 +5,8 @@
 --
 -- Four roles:
 --   estimator_app        the application: DML on all schemas EXCEPT capref/offref
+--                        (and, in schema offering, only the decisions, links,
+--                        estimate rows and the few governed write paths)
 --                        (read-only, TRD-SEC-004); audit and insight events
 --                        append-only (TRD-SEC-007, TRD-INT-004)
 --   estimator_sync       the synchronisation job: the only writer of capref/offref;
@@ -60,7 +62,40 @@ DO $del$ BEGIN
   IF to_regclass('govern.scope_item_deletion') IS NOT NULL THEN
     REVOKE UPDATE, DELETE ON govern.scope_item_deletion FROM estimator_app;
   END IF;
+  -- the record of an edit (0018, PLAN.md §31.4) is the same shape: written once
+  IF to_regclass('govern.scope_item_edit') IS NOT NULL THEN
+    REVOKE UPDATE, DELETE ON govern.scope_item_edit FROM estimator_app;
+  END IF;
 END $del$;
+
+-- The offering layer (migrations 0015 + 0016, PLAN.md §33) lives in schema
+-- `offering`. On a fresh cluster the roles are created here, AFTER the
+-- migrations, so 0016's conditional grants did not fire and the same grants are
+-- carried here, guarded. The rules may be retired or re-prioritised by an
+-- Administrator, never added or deleted from a screen; the offerings, the
+-- capabilities, the gap clusters, the platform registry and stack, the service
+-- types and the companion rules are the contract's and change only with it; a
+-- platform alias is registered once and never deleted or rewritten from a
+-- screen; removed links are kept in a history nobody rewrites; the sync ledger
+-- is decided (UPDATE) but never unwritten.
+DO $offering$ BEGIN
+  IF to_regclass('offering.scope_item_mapping') IS NOT NULL THEN
+    GRANT USAGE ON SCHEMA offering TO estimator_app, estimator_sync, estimator_readonly, estimator_superuser;
+    GRANT SELECT ON ALL TABLES IN SCHEMA offering TO estimator_app, estimator_sync, estimator_readonly, estimator_superuser;
+    GRANT INSERT, UPDATE, DELETE ON offering.scope_item_mapping, offering.scope_item_link TO estimator_app, estimator_superuser;
+    GRANT UPDATE ON offering.routing_rule, offering.service_rule TO estimator_app, estimator_superuser;
+    GRANT INSERT ON offering.platform_alias TO estimator_app;
+    GRANT INSERT, UPDATE ON offering.platform_alias TO estimator_superuser;
+    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA offering TO estimator_app, estimator_sync, estimator_superuser;
+    -- the custom-scope scout publishes and links as the jobs role; the link does not move with a catalogue release
+    GRANT INSERT, UPDATE ON offering.scope_item_mapping, offering.scope_item_link TO estimator_sync;
+  END IF;
+  IF to_regclass('offering.scope_item_link_history') IS NOT NULL THEN
+    GRANT INSERT ON offering.scope_item_link_history TO estimator_app, estimator_sync, estimator_superuser;
+    GRANT INSERT, UPDATE ON offering.reference_change TO estimator_app, estimator_superuser;
+    GRANT INSERT, UPDATE, DELETE ON offering.estimate_deal_offering, offering.estimate_line_resolution TO estimator_app, estimator_superuser;
+  END IF;
+END $offering$;
 
 -- synchronisation job role: the only writer of the reference projections
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA capref, offref TO estimator_sync;
@@ -95,6 +130,16 @@ DO $jobs$ BEGIN
   END IF;
 END $jobs$;
 
+-- The custom-scope scout (0017, PLAN.md §31.3) runs as the jobs role: it
+-- writes its clusters and proposes the candidate. Guarded: bootstrap may run
+-- before 0017.
+DO $scout$ BEGIN
+  IF to_regclass('govern.scout_cluster') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON govern.scout_cluster, govern.scout_cluster_line TO estimator_sync;
+    GRANT INSERT, UPDATE ON govern.scope_item_candidate TO estimator_sync;
+  END IF;
+END $scout$;
+
 -- ---------- super database users (PLAN.md §19.5) ----------
 -- Read everything; write the operational schemas; never a ledger, never the
 -- catalogue. What the role deliberately lacks is the point: a person with
@@ -112,6 +157,9 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA gsim, mapping, estimate, govern, 
 DO $su$ BEGIN
   IF to_regclass('govern.scope_item_deletion') IS NOT NULL THEN
     REVOKE UPDATE, DELETE ON govern.scope_item_deletion FROM estimator_superuser;
+  END IF;
+  IF to_regclass('govern.scope_item_edit') IS NOT NULL THEN
+    REVOKE UPDATE, DELETE ON govern.scope_item_edit FROM estimator_superuser;
   END IF;
 END $su$;
 -- and, for the application's own append-only records from 0011, the same

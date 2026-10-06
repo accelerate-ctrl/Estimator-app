@@ -38,13 +38,20 @@ CALLS = [
     ("Platform rail", "/api/scope-items?platform=Data Cloud&limit=50", 1.0),
     ("Capability rail (L1)", "/api/scope-items?l1=P4C1.4&limit=50", 1.0),
     ("Capability rail (L2)", "/api/scope-items?l2=P4C1.4.2&limit=50", 1.0),
-    ("Offering rail", "/api/scope-items?offering=OFF-DATA-MOD&limit=50", 1.0),
+    ("Offering rail", "/api/scope-items?offering=OFF-DMOD&limit=50", 1.0),
     ("search", "/api/scope-items?q=identity&limit=50", 1.0),
     ("catalogue at the API ceiling", "/api/scope-items?limit=500", 3.0),
     ("one item's trace", "/api/scope-items/SI-DC-037/capabilities", 1.0),
     ("Platform rail tree", "/api/scope-items/platforms", 1.0),
     ("Capability rail L1 list", "/api/capabilities/l1", 1.0),
     ("Offering rail list", "/api/offerings", 1.0),
+    ("one item's offering decision", "/api/scope-items/SI-DC-037/offerings", 1.0),
+    ("offering decisions worklist", "/api/offering-review/items?limit=50", 1.0),
+    ("one offering decision with its evidence", "/api/offering-review/items/SI-DC-037", 1.0),
+    # the v5.2 queues (0019, PLAN.md §32.5)
+    ("the offering rulings card", "/api/offering-review/rulings", 1.0),
+    ("not estimable, derived", "/api/offering-review/not-estimable", 1.0),
+    ("the platform registry", "/api/admin/platforms", 1.0),
     ("Group review worklist", "/api/mapping/groups", 3.0),
     ("one Group with its evidence", "/api/mapping/groups/Data Cloud/Identity Resolution", 1.0),
     ("legal set (bridged Group)", "/api/capabilities/legal-set?platform=Data Cloud&group=Identity Resolution", 1.0),
@@ -56,6 +63,8 @@ CALLS = [
     ("one item with its dependants", "/api/admin/scope-items/SI-DC-037", 1.0),
     ("one item's mapping and legal set", "/api/admin/scope-items/SI-DC-037/mapping", 1.0),
     ("the deletion record", "/api/admin/scope-items/deletions", 1.0),
+    ("scouted candidates", "/api/candidates?scouted=true&limit=50", 1.0),
+    ("what the scout is watching", "/api/scout/clusters?status=WATCHING&limit=100", 1.0),
 ]
 
 

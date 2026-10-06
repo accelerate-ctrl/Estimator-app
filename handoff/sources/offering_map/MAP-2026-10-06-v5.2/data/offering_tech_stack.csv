@@ -1,0 +1,32 @@
+offering_id,gsim_platform
+OFF-AGW,Agentforce
+OFF-AGW,Data Cloud
+OFF-AGW,MuleSoft
+OFF-CCM,Agentforce
+OFF-CCM,Financial Services Cloud
+OFF-CCM,MuleSoft
+OFF-DAO,Agentforce
+OFF-DAO,Data Cloud
+OFF-DAO,Experience Cloud
+OFF-DAO,Financial Services Cloud
+OFF-DAO,MuleSoft
+OFF-DLP,Agentforce
+OFF-DLP,Data Cloud
+OFF-DLP,Financial Services Cloud
+OFF-DLP,MuleSoft
+OFF-DMOD,Agentforce
+OFF-DMOD,Data Cloud
+OFF-DMOD,MuleSoft
+OFF-FSCP,Agentforce
+OFF-FSCP,Data Cloud
+OFF-FSCP,Financial Services Cloud
+OFF-FSCP,MuleSoft
+OFF-PCE,Agentforce
+OFF-PCE,Data Cloud
+OFF-PCE,Marketing Cloud
+OFF-PCE,Marketing Cloud Next
+OFF-PCE,MuleSoft
+OFF-PCE,Salesforce Personalization
+OFF-SPOG,Agentforce
+OFF-SPOG,Financial Services Cloud
+OFF-SPOG,MuleSoft

@@ -8,6 +8,7 @@ import CapabilityReview from "./screens/CapabilityReview";
 import DataQuality from "./screens/DataQuality";
 import Home from "./screens/MyEstimates";
 import OfferingReview from "./screens/OfferingReview";
+import OfferingRules from "./screens/console/OfferingRules";
 import PatternChanges from "./screens/PatternChanges";
 import Results from "./screens/Results";
 import ScopeCatalogue from "./screens/ScopeCatalogue";
@@ -17,6 +18,7 @@ import Workspace from "./screens/Workspace";
 import Candidates from "./screens/console/Candidates";
 import Connector from "./screens/console/Connector";
 import DatabaseAccess from "./screens/console/DatabaseAccess";
+import Platforms from "./screens/console/Platforms";
 import DatabaseConsole from "./screens/console/DatabaseConsole";
 import Estimates from "./screens/console/Estimates";
 import Files from "./screens/console/Files";
@@ -58,7 +60,7 @@ export const ADMIN_AREAS: Area[] = [
     blurb: "Approve the Platform→L3 bridges, the Group→L4 bridges and each item's own narrowing.",
     roles: ["ADMIN"] },
   { to: "/admin/offering", section: "Linkage", icon: "◈", label: "Offering Mapping Review",
-    blurb: "Approve the commercial exceptions and classifications that deviate from the catalogue.",
+    blurb: "One decision per Scope Item — productised, enabling, a gap, or a delivery service — the business rulings, the auto-approved queue and what a later reference proposes.",
     roles: ["ADMIN"] },
   // ---- Data ----
   { to: "/admin/data-quality", section: "Data", icon: "◔", label: "Data Quality",
@@ -83,6 +85,9 @@ export const ADMIN_AREAS: Area[] = [
   // ---- Access ----
   { to: "/admin/access", section: "Access", icon: "☺", label: "Users & roles",
     blurb: "Register accounts, grant and revoke the roles. Every change is recorded against you.",
+    roles: ["ADMIN"] },
+  { to: "/admin/platforms", section: "Access", icon: "⬡", label: "Platforms",
+    blurb: "The GTM platform registry: which GSIM Platform stands for which canonical platform, and so which offerings its items may link to.",
     roles: ["ADMIN"] },
   { to: "/admin/database/access", section: "Access", icon: "⚿", label: "Database access",
     blurb: "Who can log in to the database directly, and the requests to add or remove someone.",
@@ -214,6 +219,7 @@ export default function App() {
           <Route path="scope-items/import" element={<ImportScopeItems />} />
           <Route path="capability" element={<CapabilityReview />} />
           <Route path="offering" element={<OfferingReview />} />
+          <Route path="offering/rules" element={<OfferingRules />} />
           <Route path="data-quality" element={<DataQuality />} />
           <Route path="patterns" element={<PatternChanges />} />
           <Route path="sync" element={<Sync />} />
@@ -221,6 +227,7 @@ export default function App() {
           <Route path="files" element={<Files />} />
           <Route path="access" element={<Admin me={me} />} />
           <Route path="database/access" element={<DatabaseAccess />} />
+          <Route path="platforms" element={<Platforms />} />
           <Route path="audit" element={<Audit />} />
           <Route path="jobs" element={<Jobs />} />
           <Route path="health" element={<Health />} />

@@ -1,0 +1,26 @@
+{
+ "known_group": {
+  "items": 387,
+  "status_acc": 0.915,
+  "offering_acc_productised": 0.992,
+  "capability_acc_productised": 0.716,
+  "fully_correct": 0.742,
+  "auto_link_share": 0.318,
+  "auto_link_fully_correct": 0.959,
+  "auto_link_status_correct": 0.984,
+  "auto_links_with_wrong_offering": 0,
+  "review_suggestion_fully_correct": 0.573
+ },
+ "new_group": {
+  "items": 387,
+  "status_acc": 0.793,
+  "offering_acc_productised": 0.887,
+  "capability_acc_productised": 0.479,
+  "fully_correct": 0.543,
+  "auto_link_share": 0.155,
+  "auto_link_fully_correct": 0.967,
+  "auto_link_status_correct": 1.0,
+  "auto_links_with_wrong_offering": 0,
+  "review_suggestion_fully_correct": 0.439
+ }
+}

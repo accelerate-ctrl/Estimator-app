@@ -525,13 +525,21 @@ def test_mapping_is_audited_with_what_it_was_and_what_it_became(client, conn, st
     assert row["detail"]["reason"] == "narrowed after review"
 
 
-def test_the_offerings_follow_the_mapping_rather_than_being_set(client, conn, steward, approved):
+def test_the_offering_decision_does_not_move_when_the_capability_mapping_does(client, conn, steward, approved):
+    """Migration 0016: the offering is a reviewed decision of its own, read
+    beside the capability mapping and not derived from it. Narrowing the
+    capability binding changes the sub-capabilities and leaves the offering
+    decision exactly where the reviewer put it."""
     item = _bridged_item(conn, min_subs=3)
-    before = client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["mapping"]["offerings"]
+    before = client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["mapping"]
     legal = client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["legal_set"]
     after = client.put(f"{MAINT}/{item['si_id']}/mapping", headers=steward,
-                       json={"sub_cap_ids": [legal[0]["sub_cap_id"]], "reason": "narrowed"}).json()["mapping"]["offerings"]
-    assert {o["offering_id"] for o in after} <= {o["offering_id"] for o in before}
+                       json={"sub_cap_ids": [legal[0]["sub_cap_id"]], "reason": "narrowed"}).json()["mapping"]
+    # the narrowing is a proposal until a reviewer approves it; the offering
+    # decision is a different question and does not move either way
+    assert after["offerings"] == before["offerings"]
+    assert after["offering_decision"] == before["offering_decision"]
+    assert after["offering_decision"]["label"]
 
 
 # ---------------- widening the Group ----------------
@@ -617,7 +625,8 @@ def test_a_classification_is_proposed_and_changes_nothing_until_it_is_confirmed(
 
 def test_a_confirmed_service_activity_reaches_no_capability_and_no_offering(client, conn, steward, approved):
     item = _bridged_item(conn)
-    assert client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["mapping"]["sub_cap_ids"]
+    before = client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["mapping"]
+    assert before["sub_cap_ids"]
     client.put(f"{MAINT}/{item['si_id']}/classification", headers=steward,
                json={"classification": "SERVICE_ACTIVITY", "reason": "sold as delivery work"})
     r = client.post(f"/api/mapping/capability-classifications/{item['si_id']}/decision", headers=steward,
@@ -626,7 +635,9 @@ def test_a_confirmed_service_activity_reaches_no_capability_and_no_offering(clie
 
     after = client.get(f"{MAINT}/{item['si_id']}/mapping", headers=steward).json()["mapping"]
     assert after["sub_cap_ids"] == []
-    assert after["offerings"] == []
+    # the offering decision is the reviewed link's, not the capability
+    # mapping's (migration 0016): classifying the capability leaves it as it was
+    assert after["offerings"] == before["offerings"]
 
 
 def test_re_proposing_a_classification_never_inherits_the_previous_approval(client, conn, steward, approved):

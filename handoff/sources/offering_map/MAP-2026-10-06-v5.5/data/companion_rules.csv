@@ -1,0 +1,11 @@
+rule_id,primary_target,platform_regex,text_regex,companion_target,origin,evidence,active
+C01,OFF-AGW.C07,,,OFF-DMOD-D18,DERIVED,co-occurs in 4/6 reference items with this primary,1
+C02,OFF-DAO.C03,,,OFF-DMOD-D16,DERIVED,co-occurs in 4/7 reference items with this primary,1
+C03,OFF-DMOD-D06,,,OFF-PCE.C01,DERIVED,co-occurs in 4/8 reference items with this primary,1
+C04,OFF-DMOD-D07,,,OFF-PCE.C03,DERIVED,co-occurs in 3/5 reference items with this primary,1
+C05,OFF-FSCP.C04,,,OFF-DAO.C04,DERIVED,co-occurs in 8/10 reference items with this primary,1
+K01,OFF-AGW.*,^Agentforce$,\bonboarding\b|\baccount opening\b|\bapplication (?:triage|exception)s?\b|\bapplicant\b,OFF-DAO.C07,CURATED,GTM DAO-07 Agentforce for Onboarding Operations,1
+K02,OFF-AGW.*,^Agentforce$,\bloan\b|\blending\b|\bunderwrit\w*|\bloan officer\b|\bborrower\b,OFF-DLP.C07,CURATED,GTM DLP-07 Agentforce for Underwriter & Loan Officer Assistance,1
+K03,OFF-FSCP.C04,^MuleSoft$,\binsurance\b|\bpolicy (?:admin|data)\b|\bclaims\b|\bApplied Epic\b|\bGuidewire\b|\bDuck Creek\b|\bAMS360\b,OFF-DMOD-D03,CURATED,GTM DM-03 Core Insurance Data Integration,1
+K04,OFF-FSCP.C04,^MuleSoft$,\bwealth\b|\bcustodian\b|\bportfolio accounting\b|\bEnvestnet\b|\bOrion\b|\bAddepar\b|\bFidelity\b,OFF-DMOD-D04,CURATED,GTM DM-04 Core Wealth Data Integration,1
+K05,OFF-FSCP.C04,^MuleSoft$,\bcore banking\b|\bSymitar\b|\bJack Henry\b|\bFiserv\b|\bFIS\b,OFF-DMOD-D02,CURATED,GTM DM-02 Core Banking Data Integration,1

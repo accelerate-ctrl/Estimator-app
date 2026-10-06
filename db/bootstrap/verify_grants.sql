@@ -32,9 +32,46 @@ DO $$ BEGIN
     RAISE EXCEPTION 'FAIL: application role rewrote a deletion record';
   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G8) deletion records are append-only for the app role'; END;
   BEGIN
+    UPDATE govern.scope_item_edit SET reason = reason;
+    RAISE EXCEPTION 'FAIL: application role rewrote an edit record';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G19) edit records are append-only for the app role'; END;
+  BEGIN
+    DELETE FROM govern.scope_item_edit;
+    RAISE EXCEPTION 'FAIL: application role unwrote an edit record';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G20) edit records cannot be unwritten by the app role'; END;
+  BEGIN
     DELETE FROM govern.scope_item_deletion;
     RAISE EXCEPTION 'FAIL: application role unwrote a deletion record';
   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G9) a deletion record cannot be deleted by the app role'; END;
+  -- the offering layer (0015 + 0016, schema offering)
+  BEGIN
+    DELETE FROM offering.routing_rule;
+    RAISE EXCEPTION 'FAIL: application role deleted an offering routing rule';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G16) offering routing rules cannot be deleted by the app role'; END;
+  BEGIN
+    INSERT INTO offering.offering (offering_id, offering_name, short_code, offering_level, source) VALUES ('OFF-X', 'x', 'X', 'OFFERING', 'grant-check');
+    RAISE EXCEPTION 'FAIL: application role invented an offering';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G17) the offerings and their capabilities are the contract''s, not the app role''s'; END;
+  BEGIN
+    DELETE FROM offering.service_rule;
+    RAISE EXCEPTION 'FAIL: application role deleted an offering service rule';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G21) offering service rules cannot be deleted by the app role'; END;
+  BEGIN
+    DELETE FROM offering.offering_platform_stack;
+    RAISE EXCEPTION 'FAIL: application role rewrote the offering platform stack';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G22) the platform stack is the contract''s, not the app role''s'; END;
+  BEGIN
+    DELETE FROM offering.platform_alias;
+    RAISE EXCEPTION 'FAIL: application role deleted a platform alias';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G23) a registered platform alias cannot be deleted by the app role'; END;
+  BEGIN
+    DELETE FROM offering.reference_change;
+    RAISE EXCEPTION 'FAIL: application role unwrote a reference-change ledger row';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G24) the reference-change ledger cannot be unwritten by the app role'; END;
+  BEGIN
+    DELETE FROM offering.scope_item_link_history;
+    RAISE EXCEPTION 'FAIL: application role unwrote the link history';
+  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G26) removed links stay in history for the app role'; END;
 END $$;
 
 -- positive probes: the write paths the application depends on (rolled back)
@@ -46,6 +83,18 @@ INSERT INTO estimate.estimate (estimate_name, owner_user_id)
 VALUES ('grant-check (rolled back)', 'grant-check');
 UPDATE mapping.platform_l3_link SET rationale = rationale;
 UPDATE gsim.scope_item SET updated_at = updated_at WHERE si_id = 'SI-DC-037';
+-- the offering layer's write paths the review screens depend on (0016): retire a
+-- service rule, register a platform alias, decide a reference change, approve a
+-- decision (its primary link follows by trigger)
+UPDATE offering.service_rule SET priority = priority;
+INSERT INTO offering.platform_alias (gsim_platform, platform_id, registered_by, source_version)
+SELECT p.platform_name, g.platform_id, 'grant-check', 'grant-check (rolled back)'
+  FROM gsim.platform p CROSS JOIN offering.platform_registry g
+ WHERE NOT EXISTS (SELECT 1 FROM offering.platform_alias a WHERE a.gsim_platform = p.platform_name)
+ LIMIT 1;
+UPDATE offering.reference_change SET note = note;
+UPDATE offering.scope_item_mapping SET mapping_status = mapping_status WHERE si_id = 'SI-DC-027';
+SELECT 'PASS(G25) app role write paths for the offering layer work (service rule update, alias insert, ledger update, decision update)' AS probe;
 INSERT INTO govern.scope_item_deletion
   (si_id, platform_name, group_name, template_name, description, role_name,
    level_1_hours, level_2_hours, level_3_hours, lifecycle_status, removed_linkage, reason, deleted_by)
@@ -91,6 +140,14 @@ SELECT 'PASS(G16) sync role can carry the reviewed tables forward (offering exce
 INSERT INTO govern.job_run (job_name, actor, channel) VALUES ('insight-nightly', 'grant-check', 'job');
 UPDATE govern.job_run SET status = 'SUCCEEDED', finished_at = now() WHERE actor = 'grant-check';
 SELECT 'PASS(G15) sync role opens and closes a job register row' AS probe;
+-- the custom-scope scout (0017): the jobs role writes its clusters and
+-- proposes the candidate; roles.sql must carry these for a fresh cluster too
+INSERT INTO govern.scout_cluster (fingerprint, platform_name, group_name_norm, template_name_norm)
+VALUES ('grant-check', 'Data Cloud', 'grant check', 'grant check');
+INSERT INTO govern.scope_item_candidate (status, platform_name, group_name, template_name, description, role_name,
+                                         level_1_hours, level_2_hours, level_3_hours, created_by)
+VALUES ('SUBMITTED', 'Data Cloud', 'Grant check', 'Grant check', 'probe', 'Consultant', 1, 2, 3, 'job:custom-scope-scout');
+SELECT 'PASS(G18) sync role writes the scout''s record and proposes a candidate' AS probe;
 ROLLBACK;
 
 

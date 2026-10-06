@@ -1,0 +1,24 @@
+target_id,target_type,offering_id,target_name
+OFF-AGW.C06,CAPABILITY,OFF-AGW,AI Governance & Guardrails
+OFF-DAO.C06,CAPABILITY,OFF-DAO,Onboarding Funnel Analytics
+OFF-DAO.C07,CAPABILITY,OFF-DAO,Agentforce for Onboarding Operations
+OFF-DLP.C03,CAPABILITY,OFF-DLP,Loan Product Configuration
+OFF-DLP.C05,CAPABILITY,OFF-DLP,Portfolio Analytics & Lending Dashboards
+OFF-DLP.C07,CAPABILITY,OFF-DLP,Agentforce and Banking Advisor for Underwriter & Loan Officer Assistance
+OFF-SPOG.C01,CAPABILITY,OFF-SPOG,Platform Health Assessment
+OFF-SPOG.C02,CAPABILITY,OFF-SPOG,Configuration Optimization
+OFF-SPOG.C03,CAPABILITY,OFF-SPOG,Process Re-engineering
+OFF-SPOG.C05,CAPABILITY,OFF-SPOG,"Performance, Adoption & Governance Dashboards"
+OFF-DMOD-D03,DATA_PRODUCT_OFFERING,OFF-DMOD,Core Insurance Data Integration
+OFF-DMOD-D04,DATA_PRODUCT_OFFERING,OFF-DMOD,Core Wealth Data Integration
+OFF-DMOD-D05,DATA_PRODUCT_OFFERING,OFF-DMOD,Predictive Intelligence Suite
+OFF-DMOD-D08,DATA_PRODUCT_OFFERING,OFF-DMOD,Campaign Performance Analytics
+OFF-DMOD-D09,DATA_PRODUCT_OFFERING,OFF-DMOD,Omnichannel Journey Analytics
+OFF-DMOD-D10,DATA_PRODUCT_OFFERING,OFF-DMOD,Advisor & RM Analytics
+OFF-DMOD-D11,DATA_PRODUCT_OFFERING,OFF-DMOD,Application Funnel Analytics
+OFF-DMOD-D12,DATA_PRODUCT_OFFERING,OFF-DMOD,Agent & Contact Center Analytics
+OFF-DMOD-D13,DATA_PRODUCT_OFFERING,OFF-DMOD,Loan Portfolio Analytics
+OFF-DMOD-D14,DATA_PRODUCT_OFFERING,OFF-DMOD,Fraud Detection & Anomaly Intelligence
+OFF-DMOD-D15,DATA_PRODUCT_OFFERING,OFF-DMOD,Credit Risk Scoring
+OFF-DMOD-D17,DATA_PRODUCT_OFFERING,OFF-DMOD,Conversation Intelligence
+OFF-DMOD-D19,DATA_PRODUCT_OFFERING,OFF-DMOD,Cloud Data Platform Foundation & Setup

@@ -36,8 +36,11 @@ from .modules import (
     imports,
     mapping_review,
     me,
+    offering_governance,
     offering_review,
     offerings,
+    platforms,
+    scout,
     pattern_changes,
     reference,
     scope_item_admin,
@@ -179,7 +182,7 @@ def create_app() -> FastAPI:
     # otherwise be read by /admin/scope-items/{si_id} as an identifier
     for module in (me, reference, scope_items, capabilities, offerings, data_quality,
                    estimates, calculation, imports, exports, candidates,
-                   mapping_review, offering_review, sync, audit_log, admin, pattern_changes,
+                   mapping_review, offering_review, offering_governance, platforms, scout, sync, audit_log, admin, pattern_changes,
                    scope_item_import, scope_item_admin, console):
         app.include_router(module.router, prefix="/api")
 

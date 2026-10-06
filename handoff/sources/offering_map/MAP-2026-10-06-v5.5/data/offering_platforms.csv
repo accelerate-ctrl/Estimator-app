@@ -1,0 +1,52 @@
+offering_id,platform_name,gsim_platform
+OFF-AGW,Anthropic Claude,
+OFF-AGW,Databricks Data Intelligence Platform,
+OFF-AGW,MuleSoft Anypoint Platform,MuleSoft
+OFF-AGW,Salesforce Agentforce,Agentforce
+OFF-AGW,Salesforce Data Cloud (Data 360),Data Cloud
+OFF-AGW,Einstein Trust Layer,Agentforce
+OFF-AGW,Tableau Analytics,
+OFF-CCM,MuleSoft Anypoint Platform,MuleSoft
+OFF-CCM,Salesforce Agentforce,Agentforce
+OFF-CCM,Service Cloud Voice,
+OFF-CCM,Salesforce Service Cloud,Financial Services Cloud
+OFF-CCM,Tableau Analytics,
+OFF-CCM,Twilio Programmable Voice & Messaging,
+OFF-DAO,MuleSoft Anypoint Platform,MuleSoft
+OFF-DAO,Salesforce Agentforce,Agentforce
+OFF-DAO,Salesforce Data Cloud (Data 360),Data Cloud
+OFF-DAO,Experience Cloud,Experience Cloud
+OFF-DAO,Salesforce Financial Services Cloud,Financial Services Cloud
+OFF-DAO,OmniStudio,Financial Services Cloud
+OFF-DAO,Tableau Analytics,
+OFF-DLP,MuleSoft Anypoint Platform,MuleSoft
+OFF-DLP,nCino Lending,
+OFF-DLP,nCino Banking Advisor,
+OFF-DLP,Salesforce Agentforce,Agentforce
+OFF-DLP,Salesforce Data Cloud (Data 360),Data Cloud
+OFF-DLP,Salesforce Financial Services Cloud,Financial Services Cloud
+OFF-DLP,Tableau Analytics,
+OFF-DMOD,Databricks Data Intelligence Platform,
+OFF-DMOD,MuleSoft Anypoint Platform,MuleSoft
+OFF-DMOD,Salesforce Agentforce,Agentforce
+OFF-DMOD,Salesforce Data Cloud (Data 360),Data Cloud
+OFF-DMOD,Snowflake,
+OFF-DMOD,Tableau Analytics,
+OFF-FSCP,MuleSoft Anypoint Platform,MuleSoft
+OFF-FSCP,Salesforce Agentforce,Agentforce
+OFF-FSCP,Salesforce Data Cloud (Data 360),Data Cloud
+OFF-FSCP,Salesforce Financial Services Cloud,Financial Services Cloud
+OFF-FSCP,Tableau Analytics,
+OFF-PCE,MuleSoft Anypoint Platform,MuleSoft
+OFF-PCE,Salesforce Agentforce,Agentforce
+OFF-PCE,Salesforce Data Cloud (Data 360),Data Cloud
+OFF-PCE,Marketing Cloud Engagement,Marketing Cloud
+OFF-PCE,Marketing Cloud Personalization,Marketing Cloud
+OFF-PCE,Tableau Analytics,
+OFF-SPOG,Hubbl Diagnostics,
+OFF-SPOG,MuleSoft Anypoint Platform,MuleSoft
+OFF-SPOG,Salesforce Agentforce,Agentforce
+OFF-SPOG,Salesforce DevOps Center,
+OFF-SPOG,Salesforce Platform (Lightning),Financial Services Cloud
+OFF-SPOG,Einstein Trust Layer,Agentforce
+OFF-SPOG,Tableau Analytics,

@@ -1,0 +1,12 @@
+rule_id,priority,platform_regex,group_regex,template_regex,exclude_regex,service_type,rationale
+S00,1,^Agentforce$,,\bDiscovery\b|\bIdeation\b|\bReadout\b|\bReadiness\b,,PRODUCTISED_SERVICE,GTM sells AI discovery workshops and readiness as Agentic Workforce capabilities 1-2; stays productised
+S01,10,,^Testing & Quality$,,,TESTING,Testing group
+S02,11,,,\bUAT\b|\bUser Acceptance\b|\bRegression Test|\bIntegration Testing\b|\bLoad Testing\b|\bMUnit\b|\bTest Execution\b|\bTesting Support\b,\bA/B\b|\bExperiment,TESTING,Test planning and execution
+S03,20,,,\bTraining\b|\bTrain-the-Trainer\b,\bModel Training\b,TRAINING,Training needs analysis material and delivery
+S04,30,^Change Management$,,,\bGovernance\b|\bCoE\b,CHANGE_MANAGEMENT,Change management platform items (governance/CoE stays SPOG)
+S05,31,,,\bChange Management\b|\bStakeholder\b|\bCommunication Plan\b|\bHypercare\b|\bSuper-User\b|\bAdoption Program,,CHANGE_MANAGEMENT,People-side change and adoption work
+S06,40,,,\bMigration\b,,MIGRATION,Migration assessment and execution
+S07,50,,,\bDiscovery (?:&|and )?(?:Ideation )?(?:Workshops?|Sessions?|Engagement)\b|\bInitial Discovery\b|\bDesign Workshops?\b|\bSolution Design\b|\bRoadmap\b|\bBlueprint\b|\bIdeation\b|\bData Strategy\b|\bRuntime Strategy\b,\bDiscovery Framework\b,DISCOVERY_DESIGN,Discovery design roadmap and strategy sessions
+S08,60,,,^Deployment$|\bCutover\b|\bGo-Live Execution\b,,DEPLOYMENT,Release and activation of built components
+S09,70,,,\bConsulting\b|\bIP Warming\b|\bSSL Certificate|\bOperating Model\b|\bLicense (?:&|and) (?:Edition|Readiness)\b,,ADVISORY,Advisory and coordination with no configuration
+S10,80,,,\bRunbooks?\b|\bHand-?off\b|\bKnowledge Transfer\b,\bRelease Management\b,HANDOFF,Runbooks and hand-off (release management stays SPOG)

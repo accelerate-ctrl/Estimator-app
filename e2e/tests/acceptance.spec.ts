@@ -158,6 +158,21 @@ test("fixture: approve every seeded bridge and classification through the review
   for (const row of pending.filter((r: any) => r.kind === "CLASSIFICATION" && r.subject.endsWith("CAPABILITY"))) {
     await decide(`/api/mapping/capability-classifications/${encodeURIComponent(row.subject.split(" / ")[0])}/decision`);
   }
+  // The offering decisions (migration 0016) arrive PROPOSED like the bridges
+  // and are taken on the way the owner takes them (PLAN.md §31.2.6): the High
+  // and Medium bands in bulk, each row audited, then the ten Low rows — here
+  // in one more band, since this fixture stands in for the owner.
+  for (const band of ["H", "M", "L"]) {
+    const res = await request.post("/api/offering-review/bulk-approve", { data: { confidence: [band] } });
+    expect(res.ok(), `bulk-approve ${band}: ${res.status()}`).toBeTruthy();
+  }
+  expect(psql("SELECT count(*)::text FROM offering.scope_item_mapping WHERE mapping_status = 'APPROVED'")).toBe("387");
+  // schema offering (v5.5, migrations 0015 + 0016): 257 productised items on the rail; 35 delivery services, 70 enabling and 25 gaps carry no offering;
+  // the two relationship views stay empty after the approval
+  expect(psql("SELECT count(DISTINCT si_id)::text FROM offering.v_rail")).toBe("257");
+  expect(psql("SELECT count(*)::text FROM offering.scope_item_mapping WHERE status = 'DELIVERY_SERVICE'")).toBe("35");
+  expect(psql("SELECT count(*)::text FROM offering.v_relationship_violations")).toBe("0");
+  expect(psql("SELECT count(*)::text FROM offering.v_mapping_link_mismatch")).toBe("0");
   expect(platforms.length).toBe(61);
   expect(groups.length).toBe(191);
   expect(items.length).toBe(637);
@@ -220,9 +235,13 @@ test("AC-022: delivery and service activities are named in the capability rail, 
   // the card says what the item is rather than what it lacks
   await expect(page.locator('[data-testid^="card-"]').first()).toContainText("DELIVERY / SERVICE");
 
-  // and it reaches no capability and no offering, however its Group is bridged
+  // it reaches no CAPABILITY, however its Group is bridged. Its OFFERING is a
+  // reviewed decision of its own since migration 0016, and the workbook makes
+  // the Executive Readout a capability Agentic Workforce sells (C01) — the two
+  // rails answer different questions.
   await openTrace(page, "SI-AGF-011");
-  await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="capability-row"]')).toHaveCount(0);
+  await expect(page.getByTestId("offering-decision")).toContainText("Productised · Agentic Workforce");
 });
 
 test("AC-027: switching rails filters by the rail you are on, not by the one you left", async ({ page }) => {
@@ -269,8 +288,11 @@ test("AC-027: switching rails filters by the rail you are on, not by the one you
 
 test("AC-003: the trace reached through the Offering rail equals the Capability rail's", async ({ page }) => {
   const read = async () => {
-    // the panel loads its three sections progressively; wait for both
-    await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(7);
+    // the panel loads its three sections progressively; wait for both. Two
+    // offering rows since migration 0016: the reviewed decision (Data
+    // Modernization) and the one offering the item also delivers (FSCP) —
+    // where the catalogue's derivation gave seven.
+    await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(2);
     await expect(page.locator('[data-testid="capability-row"]').first()).toBeVisible();
     return {
       caps: await page.locator('[data-testid="capability-row"]').allInnerTexts(),
@@ -279,7 +301,7 @@ test("AC-003: the trace reached through the Offering rail equals the Capability 
   };
   await page.goto("catalogue");
   await page.getByTestId("rail-offering").click();
-  await page.getByTestId("offering-OFF-DATA-MOD").click();
+  await page.getByTestId("offering-OFF-DMOD").click();
   await openTrace(page, "SI-DC-037");
   const viaOffering = await read();
 
@@ -411,8 +433,12 @@ test("AC-008: an approved candidate under a bridged Group publishes as the next 
   await expect(page.getByTestId("trace-panel")).toContainText("Master & Reference Data Management");
   await expect(page.getByTestId("l3-justification")).toContainText("L3-SF-DATA-CLOUD");
   // the panel fills its three sections progressively, so this waits rather
-  // than counting once: the published item inherits its Group's seven offerings
-  await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(7);
+  // than counting once. The offering is decided at publication (migration
+  // 0016): the rule routes Data Cloud to Data Modernization and the linker
+  // places the item from its approved precedent, automatically, for a person
+  // to confirm — one offering, not the Group's seven.
+  await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(1);
+  await expect(page.getByTestId("offering-decision")).toContainText("Data Modernization");
 });
 
 test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, visible on Data Quality", async ({ page, request }) => {
@@ -921,8 +947,9 @@ test("AC-014: a Scope Item added to the library carries its designation and its 
   await expect(page.getByTestId("gf-bind-label")).toContainText("IDENTITY RESOLUTION GROUP BRIDGE");
   await page.getByTestId("gf-defaults").click();                  // "Use group defaults"
   await expect(page.getByTestId("gf-chosen-P4C1.4.2")).toBeVisible();
-  // offerings are computed from that choice, never tagged
-  await expect(page.getByTestId("gf-derived")).toContainText("Data Modernization & AI Platform");
+  // the offering is previewed from the routing rule, never tagged (0016)
+  await expect(page.getByTestId("gf-derived")).toContainText("Data Modernization");
+  await expect(page.getByTestId("gf-derived")).toContainText("R06");
   await page.getByTestId("gf-submit").click();
   await expect(page.getByTestId("notice")).toContainText("Proposed for the library");
 
@@ -1873,4 +1900,322 @@ test("AC-040: an estimate is its builder's; everyone's are the workspace owner's
   await ownerPage.getByTestId("dbq-run").click();
   await expect(ownerPage.getByTestId("dbq-result")).toContainText("AC-040 private deal");
   await owner.close();
+});
+
+test("AC-041: the same custom scope in five estimates by two accounts is scouted, proposed with its evidence, published, and the five lines carry the identifier", async ({ browser, page }) => {
+  // PLAN.md §31.3 (AC-A11). Five engagements each type the same custom line by
+  // hand — three by the Administrator, two by an Estimator. Nothing reads across
+  // estimates until the scout runs; then one candidate waits for a person.
+  const NAME = "Household Balance Roll-up — Acceptance";
+  const DESC = "Roll up every household member's balances and holdings into one view on the person account, with household hierarchy rules.";
+  const urls: string[] = [];
+  async function build(p: Page, estimateName: string) {
+    await ownEstimate(p, estimateName);
+    await p.getByTestId("open-custom").click();
+    await p.getByTestId("cf-name").fill(NAME);
+    await p.getByTestId("cf-group").fill("Member Services");
+    await p.getByTestId("cf-platform").selectOption("Financial Services Cloud");
+    await p.getByTestId("cf-description").fill(DESC);
+    await p.getByTestId("cf-hours").fill("8");
+    await p.getByTestId("cf-add").click();
+    await p.getByTestId("save-estimate").click();
+    await expect(p.getByTestId("saved-hint")).not.toContainText("unsaved");
+    await expect(p).not.toHaveURL(/\/estimates\/new/);
+    urls.push(p.url());
+  }
+  for (let i = 1; i <= 3; i++) await build(page, `AC-041 admin deal ${i}`);
+  const estimator = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const ePage = await estimator.newPage();
+  for (let i = 1; i <= 2; i++) await build(ePage, `AC-041 estimator deal ${i}`);
+
+  // before the run: the line knows nothing; the queue holds nothing scouted
+  await page.goto(urls[0]);
+  await enter(page);
+  await expect(page.getByTestId("line-1")).toContainText(NAME);
+  await page.getByTestId("line-1").locator(".line-head").click();
+  await expect(page.getByTestId("scout-note-1")).toHaveCount(0);
+
+  // the job, run from the Jobs screen
+  await page.goto("admin/jobs");
+  await page.getByTestId("job-run-custom-scope-scout").click();
+  await page.getByTestId("job-confirm-yes").click();
+  await expect(page.getByTestId("notice")).toContainText("custom-scope-scout ran now");
+
+  // the candidate, under Candidates → Scouted, with its evidence
+  await page.goto("admin/gsim?scouted=true");
+  await expect(page.getByTestId(`scouted-${NAME}`)).toContainText("scouted · 5 estimates · 2 builders");
+  await page.getByTestId(`candidate-${NAME}`).click();
+  await expect(page.getByTestId("scout-evidence")).toContainText("SCOUTED FROM 5 ESTIMATES");
+  await expect(page.getByTestId("scout-evidence")).toContainText("5 / 2 / 5");
+  await expect(page.getByTestId("scout-members").locator("tbody tr")).toHaveCount(5);
+  // no estimate name, client or address in the evidence — pseudonyms only
+  await expect(page.getByTestId("scout-evidence")).not.toContainText("AC-041");
+  await expect(page.getByTestId("scout-evidence")).not.toContainText("@zennify.com");
+  await page.keyboard.press("Escape");
+
+  // the workspace now says so, quietly, on the line
+  await page.goto(urls[0]);
+  await enter(page);
+  await page.getByTestId("line-1").locator(".line-head").click();
+  await expect(page.getByTestId("scout-note-1")).toContainText("Estimated in 4 other engagements; proposed for the library");
+
+  // approved and published by a person, like any candidate
+  await page.goto("admin/gsim?scouted=true");
+  await page.getByTestId(`approve-${NAME}`).click();
+  await page.locator(".segmented button", { hasText: "APPROVED" }).click();
+  await page.getByTestId(`publish-${NAME}`).click();
+  await expect(page.getByTestId("notice")).toContainText("Published as SI-FSC-");
+  const siId = psql(`SELECT published_si_id FROM govern.scope_item_candidate WHERE template_name = '${NAME.replace("'", "''")}'`);
+  expect(siId).toMatch(/^SI-FSC-\d+$/);
+
+  // the five lines — the Administrator's and the Estimator's — carry the identifier
+  for (const url of urls.slice(0, 3)) {
+    await page.goto(url);
+    await enter(page);
+    await expect(page.getByTestId("line-1").locator(".siid")).toHaveText(siId);
+  }
+  for (const url of urls.slice(3)) {
+    await ePage.goto(url);
+    await enter(ePage);
+    await expect(ePage.getByTestId("line-1").locator(".siid")).toHaveText(siId);
+  }
+  expect(psql(`SELECT count(*) FROM estimate.estimate_line WHERE si_id = '${siId}' AND line_kind = 'CUSTOM'`)).toBe("5");
+  // and the item names its provenance in Scope Item Maintenance
+  await page.goto("admin/scope-items");
+  await page.getByTestId("si-search").fill(siId);
+  await page.getByTestId(`si-open-${siId}`).click();
+  await expect(page.getByTestId("si-provenance")).toContainText("the custom-scope scout — the same custom scope in 5 estimates by 2 builder(s)");
+  await estimator.close();
+});
+
+test("AC-042: the thirteen fields read as one record in the trace panel, Maintenance, the Candidate drawer and the Workspace line — from the snapshot", async ({ page }) => {
+  // PLAN.md §31.4.1 / AC-C01. One component, four places, by its test ids.
+  await page.goto("catalogue");
+  await openTrace(page, "SI-DC-037");
+  const trace = page.getByTestId("trace-panel");
+  await expect(trace.getByTestId("scope-item-record")).toBeVisible();
+  await expect(trace.getByTestId("record-identity")).toContainText("SI-DC-037");
+  await expect(trace.getByTestId("record-content").getByTestId("field-scoping-questions")).toBeVisible();
+  await expect(trace.getByTestId("record-estimating").getByTestId("field-hours")).toContainText("Low");
+
+  await page.goto("admin/scope-items");
+  await page.getByTestId("si-search").fill("SI-DC-037");
+  await page.getByTestId("si-open-SI-DC-037").click();
+  const detail = page.getByTestId("si-detail");
+  await expect(detail.getByTestId("scope-item-record")).toBeVisible();
+  // Scoping questions, which the old layout left out, are on the record
+  await expect(detail.getByTestId("field-scoping-questions")).toBeVisible();
+  await expect(detail.getByTestId("si-edit-open")).toBeVisible();
+
+  // the Workspace line shows its SNAPSHOT: the master's description changed by
+  // SQL around the application does not reach a saved line (AC-006's rule)
+  await ownEstimate(page, "AC-042 record on the line");
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByTestId("add-SI-DC-037").click();
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  const original = psql("SELECT description FROM gsim.scope_item WHERE si_id = 'SI-DC-037'");
+  psql("UPDATE gsim.scope_item SET description = 'CHANGED AROUND THE APPLICATION' WHERE si_id = 'SI-DC-037'");
+  await page.reload();
+  await enter(page);
+  await page.getByTestId("line-1").locator(".line-head").click();
+  await page.getByTestId("record-1").locator("summary").click();
+  const record = page.getByTestId("scope-item-record-1");
+  await expect(record).toBeVisible();
+  await expect(record.getByTestId("field-description")).toContainText(original.slice(0, 40));
+  await expect(record.getByTestId("field-description")).not.toContainText("CHANGED AROUND THE APPLICATION");
+  await expect(page.getByTestId("library-updated-1")).toHaveCount(0);
+  psql(`UPDATE gsim.scope_item SET description = '${original.replace(/'/g, "''")}' WHERE si_id = 'SI-DC-037'`);
+});
+
+test("AC-043: an Administrator edits a published item with a reason; the line still being built is refreshed and says so, the blank shows as blank", async ({ page, browser }) => {
+  // PLAN.md §31.4.2 / AC-C07. The Estimator's draft estimate holds the item; a
+  // second, frozen revision would not be touched (the API test proves that half).
+  const estimator = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const ePage = await estimator.newPage();
+  await ownEstimate(ePage, "AC-043 refreshed deal");
+  await ePage.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Individuals");
+  await ePage.getByTestId("add-SI-DC-038").click();
+  await ePage.getByTestId("save-estimate").click();
+  await expect(ePage.getByTestId("saved-hint")).not.toContainText("unsaved");
+  const url = ePage.url();
+
+  await page.goto("admin/scope-items");
+  await page.getByTestId("si-search").fill("SI-DC-038");
+  await page.getByTestId("si-open-SI-DC-038").click();
+  await page.getByTestId("si-edit-open").click();
+  // a blank reason is refused by the form (the button stays disabled) and by the server
+  await page.getByTestId("ef-description").fill("Re-based description for the acceptance edit.");
+  await page.getByTestId("ef-assumptions").fill("");
+  await expect(page.getByTestId("ef-save")).toBeDisabled();
+  await page.getByTestId("ef-reason").fill("acceptance: wording re-based, assumption withdrawn");
+  await page.getByTestId("ef-save").click();
+  await expect(page.getByTestId("notice")).toContainText("SI-DC-038 edited (description");
+  await expect(page.getByTestId("notice")).toContainText("editable revision");
+  await expect(page.getByTestId("si-edit-history")).toContainText("acceptance: wording re-based");
+  // the record shows the blank as blank, everywhere it is read
+  await expect(page.getByTestId("si-detail").getByTestId("field-assumptions")).toContainText("blank in the source");
+  expect(psql("SELECT assumptions IS NULL FROM gsim.scope_item WHERE si_id = 'SI-DC-038'")).toBe("t");
+  expect(psql("SELECT count(*) FROM govern.scope_item_edit WHERE si_id = 'SI-DC-038'")).toBe("1");
+
+  // the builder's draft line was refreshed and says so, on the line and in the record
+  await ePage.goto(url);
+  await enter(ePage);
+  await expect(ePage.getByTestId("refreshmark-1")).toContainText("library updated");
+  await expect(ePage.getByTestId("library-updated-count")).toContainText("1 line updated from the library");
+  await ePage.getByTestId("line-1").locator(".line-head").click();
+  await ePage.getByTestId("record-1").locator("summary").click();
+  await expect(ePage.getByTestId("library-updated-1")).toContainText("acceptance: wording re-based, assumption withdrawn");
+  await expect(ePage.getByTestId("scope-item-record-1").getByTestId("field-description")).toContainText("Re-based description for the acceptance edit.");
+  await expect(ePage.getByTestId("scope-item-record-1").getByTestId("field-assumptions")).toContainText("blank in the source");
+  await estimator.close();
+});
+
+test("AC-044: the fourth decision status and the rulings card — a delivery service carries its type and no offering; a ruling changes only its own rows", async ({ page }) => {
+  // PLAN.md §32.6 AC-M14. The fixture approved every reference row, so the 35
+  // delivery services are on the review screen with their types, on no rail.
+  await page.goto("admin/offering?state=APPROVED&link_status=DELIVERY_SERVICE");
+  await enter(page);
+  await expect(page.getByTestId("or-row-SI-CHM-001")).toBeVisible();
+  await expect(page.getByTestId("or-service-SI-CHM-001")).toContainText("Change management");
+  await page.getByTestId("or-row-SI-CHM-001").click();
+  await expect(page.getByTestId("or-detail-label")).toHaveText("Delivery service · Change management");
+  await expect(page.getByTestId("or-detail-builds")).toContainText("not productised");
+  await page.keyboard.press("Escape");
+  // a Data Modernization decision prints offering, data product and capability apart (v5.5), and its trace ends at the catalogue offering
+  await page.goto("admin/offering?state=APPROVED&si_id=SI-DC-027");
+  await enter(page);
+  await expect(page.getByTestId("or-dp-SI-DC-027")).toContainText("Data Platform Foundation and Setup");
+  await page.getByTestId("or-row-SI-DC-027").click();
+  await expect(page.getByTestId("or-detail-offering")).toContainText("OFF-DMOD");
+  await expect(page.getByTestId("or-detail-data-product")).toContainText("OFF-DMOD-D20");
+  await expect(page.getByTestId("or-detail-capability")).toContainText("OFF-DMOD.C01");
+  await expect(page.getByTestId("or-trace")).toContainText("OFF-DATA-MOD");
+  await page.keyboard.press("Escape");
+  // the two delivery-service lists are reported, never aligned by code (Decision 1 reversed): 12 + 4 on a fresh
+  // seed; an earlier test in this serial run may have deleted an unused delivery service (AC-020), so the panel is
+  // pinned to the view it reads rather than to the fresh-seed figure
+  await page.getByTestId("or-panel-disagreement").click();
+  const offeringOnly = Number(psql("SELECT count(*)::text FROM offering.v_delivery_service_disagreement WHERE offering_side_delivery_service AND NOT capability_side_service_activity"));
+  expect(offeringOnly).toBeGreaterThanOrEqual(11);
+  await expect(page.getByTestId("or-disagreement-offering-only").locator("li")).toHaveCount(offeringOnly);
+  await expect(page.getByTestId("or-disagreement-capability-only").locator("li")).toHaveCount(4);
+  expect(psql("SELECT count(*)::text FROM mapping.scope_item_classification WHERE classification = 'SERVICE_ACTIVITY'")).toBe("27");
+  // the gap register and the two rails side by side (PLAN.md §35): six clusters, GC-INT named like a
+  // catalogue offering the contract does not carry, thirteen catalogue offerings of which five are
+  // uncontracted, and a verdict per published item — the catalogue agrees with some decisions and
+  // reads others differently; both are printed, neither is written
+  await page.getByTestId("or-panel-gaps").click();
+  await expect(page.getByTestId("or-gap-register").locator("tbody tr")).toHaveCount(6);
+  await expect(page.getByTestId("or-gap-GC-INT")).toContainText("OFF-API-INTEG");
+  await expect(page.getByTestId("or-coverage").locator("tbody tr")).toHaveCount(13);
+  await expect(page.getByTestId("or-coverage").locator("tbody tr.warn")).toHaveCount(5);
+  await expect(page.getByTestId("or-verdict-AGREES")).toBeVisible();
+  await expect(page.getByTestId("or-verdict-DIFFERS")).toBeVisible();
+  expect(Number(psql("SELECT count(*)::text FROM offering.v_rail_agreement"))).toBe(Number(psql("SELECT count(*)::text FROM gsim.scope_item WHERE lifecycle_status = 'PUBLISHED'")));
+  await page.goto("admin/offering?state=APPROVED&link_status=DELIVERY_SERVICE");
+  await enter(page);
+
+  // the rulings card: four questions as the workbook words them, 35 rows
+  await page.getByTestId("or-panel-rulings").click();
+  await expect(page.getByTestId("or-rulings")).toContainText("35 rows under four business rulings");
+  await expect(page.getByTestId("or-ruling-R4-GTM-OVERLAP-PRIMARY")).toContainText("Which is PRIMARY");
+  // R1 is kept: nothing moves, its eight rows become FINAL, the other 27 still wait
+  await page.getByTestId("or-ruling-R1-INTEGRATION-KEEP").click();
+  await page.getByTestId("or-ruling-R1-INTEGRATION-note").fill("GTM wording stands — acceptance");
+  await page.getByTestId("or-ruling-R1-INTEGRATION-apply").click();
+  await expect(page.getByTestId("notice")).toContainText("R1-INTEGRATION decided KEEP: 0 row(s) changed, 8 kept");
+  await expect(page.getByTestId("or-ruling-R1-INTEGRATION")).toContainText("DECIDED · KEEP");
+  expect(psql("SELECT count(*)::text FROM offering.scope_item_mapping WHERE decision_status = 'PENDING_RULING'")).toBe("27");
+  expect(psql("SELECT offering_id FROM offering.scope_item_mapping WHERE si_id = 'SI-MS-010'")).toBe("OFF-FSCP");
+  expect(psql("SELECT count(*)::text FROM audit.audit_event WHERE action = 'OFFERING_LINK_RULED'")).toBe("8");
+});
+
+test("AC-045: an item is listed under every offering it builds for, and the deal shows the lead prompt until a lead is set", async ({ browser, page }) => {
+  // PLAN.md §32.6 AC-M06 / AC-M07: SI-DC-050 (Segment Design & Build) builds
+  // for Data Modernization (primary) and Personalized Customer Engagement.
+  await page.goto("catalogue");
+  await enter(page);
+  await page.getByTestId("rail-offering").click();
+  await page.getByTestId("offering-OFF-PCE").click();
+  await page.getByTestId("catalogue-search").fill("Segment Design");
+  await expect(page.getByTestId("open-SI-DC-050")).toBeVisible();
+  await page.getByTestId("offering-OFF-PCE").click();   // put it down
+  await page.getByTestId("offering-OFF-DMOD").click();
+  await expect(page.getByTestId("open-SI-DC-050")).toBeVisible();
+  await openTrace(page, "SI-DC-050");
+  await expect(page.locator('[data-testid="offering-row"]')).toHaveCount(2);
+  await expect(page.locator('[data-testid="offering-row"]').first()).toContainText("primary");
+  // three fields apart (v5.5): the Data Modernization row names its data product beside the one capability
+  await expect(page.locator('[data-testid="offering-data-product"]').first()).toContainText("Audience Intelligence & Segmentation");
+  await page.keyboard.press("Escape");
+  // the drill: Data Modernization opens into its data products; picking one narrows the rail to the items that build it
+  await expect(page.getByTestId("offering-data-products")).toBeVisible();
+  await page.getByTestId("offering-OFF-DMOD-D06").click();
+  await expect(page.getByTestId("open-SI-DC-050")).toBeVisible();
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset");
+  await expect(page.getByTestId("distinct-count")).toHaveText("0");   // D01 items are not under D06
+  await page.getByTestId("offering-OFF-DMOD-D06").click();   // back to the whole of Data Modernization
+  await page.getByTestId("catalogue-search").fill("Segment Design");
+  // an enabling item: set-up for the offerings it serves, under none of them
+  await page.getByTestId("catalogue-search").fill("User Profiles and Permissions");
+  await expect(page.getByTestId("distinct-count")).toHaveText("0");   // not on the DMOD rail: it builds nothing
+
+  const estimator = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const ePage = await estimator.newPage();
+  await ownEstimate(ePage, "AC-045 lead prompt");
+  await ePage.getByTestId("catalogue-search").fill("Change Readiness Assessment");
+  await ePage.getByTestId("add-SI-CHM-001").click();
+  await ePage.getByTestId("save-estimate").click();
+  await expect(ePage.getByTestId("saved-hint")).not.toContainText("unsaved");
+  // non-blocking: the prompt shows, the line says unallocated, Proceed is enabled
+  await expect(ePage.getByTestId("lead-prompt")).toContainText("No lead offering set");
+  await expect(ePage.getByTestId("offering-1")).toContainText("Delivery service · Change management · unallocated (no lead offering)");
+  await expect(ePage.getByTestId("proceed-top")).toBeEnabled();
+  // setting a lead moves the line under it and the prompt goes
+  await ePage.getByTestId("deal-offerings-edit").click();
+  await ePage.getByTestId("deal-offering-OFF-DMOD").locator("input").check();
+  await ePage.getByTestId("deal-offerings-save").click();
+  await expect(ePage.getByTestId("lead-prompt")).toHaveCount(0);
+  await expect(ePage.getByTestId("offering-1")).toContainText("Delivery service · Change management · under Data Modernization");
+  await estimator.close();
+});
+
+test("AC-046: the Results table carries the Delivery services row under the lead, and an Unallocated row only without one; the column sums to the total", async ({ browser }) => {
+  // PLAN.md §32.6 AC-M07 / D-M6
+  const estimator = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await estimator.newPage();
+  await ownEstimate(page, "AC-046 two rows");
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByTestId("add-SI-DC-037").click();                       // DMOD · 16 h
+  await page.getByTestId("catalogue-search").fill("Change Readiness Assessment");
+  await page.getByTestId("add-SI-CHM-001").click();                      // delivery service · 20 h
+  await page.getByTestId("catalogue-search").fill("User Profiles and Permissions");
+  await page.getByTestId("add-SI-FSC-130").click();                      // enabling · 2 h
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
+  await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click();
+  await expect(page.getByTestId("scope-hours")).toHaveText("38");
+  // no lead: the set-up and service hours sit in one Unallocated row
+  await expect(page.getByTestId("offering-hours-OFF-DMOD")).toHaveText("16");
+  await expect(page.getByTestId("offering-hours-UNALLOCATED")).toHaveText("22");
+  await expect(page.getByTestId("offering-row-UNALLOCATED")).toContainText("set a lead offering");
+  await expect(page.getByTestId("offering-row-DELIVERY_SERVICES")).toHaveCount(0);
+
+  // with a lead, the two rows under it; the column still sums to 38
+  await page.goBack();
+  await enter(page);
+  await page.getByTestId("deal-offerings-edit").click();
+  await page.getByTestId("deal-offering-OFF-DMOD").locator("input").check();
+  await page.getByTestId("deal-offerings-save").click();
+  await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click();
+  await expect(page.getByTestId("scope-hours")).toHaveText("38");
+  await expect(page.getByTestId("offering-hours-OFF-DMOD")).toHaveText("16");
+  await expect(page.getByTestId("offering-hours-DELIVERY_SERVICES")).toHaveText("20");
+  await expect(page.getByTestId("offering-hours-ENABLING")).toHaveText("2");
+  await expect(page.getByTestId("offering-row-UNALLOCATED")).toHaveCount(0);
+  await expect(page.getByTestId("offering-row-DELIVERY_SERVICES")).toContainText("Delivery services (under Data Modernization)");
+  await estimator.close();
 });

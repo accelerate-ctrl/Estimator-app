@@ -1,0 +1,33 @@
+{
+  "mapping_version": "MAP-2026-10-06-v5.2",
+  "title": "Scope Item -> Productised Offering mapping, final for database build (supersedes MAP-2026-10-06-v5, which was never loaded)",
+  "delivered": "2026-10-06",
+  "delivered_by": "product owner (accelerate@zennify.com), as scope_offering_mapping_v5.2.zip",
+  "offerings_source": "Productized_Offerings_GTM_Positioning.docx (the eight GTM offerings and their capabilities)",
+  "reviewed_by_sme": false,
+  "note": "Every mapping row is loaded PROPOSED (or, where a later load finds a decision a person has approved or touched, as a pending reference change). 35 rows carry a ruling_id and are decided on Offering Mapping Review (PLAN.md section 32).",
+  "files": {
+    "data/offerings.csv": "the 8 GTM offerings: id, name, short code",
+    "data/capabilities.csv": "the 70 capabilities (49 L2 capabilities, 21 Data Products)",
+    "data/gap_clusters.csv": "the 6 active clusters of estimable work no GTM offering includes (GC-CHG, GC-DMIG, GC-MMS of v2 are retired, inactive)",
+    "data/service_types.csv": "the 8 delivery-service types with their definitions",
+    "data/service_rules.csv": "the 11 service rules (run before routing; PRODUCTISED_SERVICE is the GTM-sold exception)",
+    "data/routing_rules.csv": "the 20 deterministic offering routing rules (Python re dialect; the loader writes PostgreSQL ARE)",
+    "data/platform_registry.csv": "the 21 canonical GTM platforms (11 in GSIM, 10 not yet)",
+    "data/offering_platform_stack.csv": "each offering's GTM technology stack, 51 rows, by canonical platform",
+    "data/platform_alias.csv": "which canonical platforms each GSIM Platform stands for, 13 rows; a new GSIM Platform is one alias row",
+    "data/offering_tech_stack.csv": "the 31 (offering, GSIM platform) pairs the registry must reproduce — the expected result, not loaded",
+    "data/offering_platforms.csv": "the GTM stack as prose names with the GSIM platform (informational; superseded by the registry)",
+    "data/companion_rules.csv": "the 10 companion rules that PROPOSE secondary links for new items (5 derived, 5 curated)",
+    "data/mapping.csv": "one decision per Scope Item: status, offering, capability, gap cluster, service type, confidence",
+    "data/final_mapping.csv": "the mapping table with rationale, decision_status, ruling_id, sme_check, delivers/enables offerings",
+    "data/links.csv": "every link: 257 primary DELIVERS, 70 secondary DELIVERS, 156 ENABLES (483)",
+    "data/capabilities_not_estimable.csv": "the 23 capabilities no Scope Item reaches today — the expected content of the derived view, not loaded",
+    "data/scope_items.csv": "the 387 GSIM items as the contract saw them (byte-identical to v2's; never loaded — the GSIM comes from the workbook)",
+    "data/new_item_cases.csv": "35 new items with their expected outcome (the autolinker's acceptance cases)",
+    "Final_Scope_Item_Offering_Mapping_v5.2.xlsx": "the human-readable workbook",
+    "ACCEPTANCE_CRITERIA.md": "AC-01..AC-43 as delivered",
+    "schema.sql, *.py, tests/": "the contract's own reference database and behaviour, and its 50-test gate (run by qa/offering_map/contract_gate.py)",
+    "evidence/": "the catalogue comparison behind the mapping decisions"
+  }
+}

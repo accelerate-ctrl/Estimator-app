@@ -15,7 +15,7 @@ def test_vertical_slice_end_to_end(client, conn, writer, steward, approved):
     by_capability = client.get("/api/scope-items", headers=TESTER,
                                params={"l2": "P4C1.4.2", "limit": 500}).json()["items"]
     by_offering = client.get("/api/scope-items", headers=TESTER,
-                             params={"offering": "OFF-DATA-MOD", "limit": 500}).json()["items"]
+                             params={"offering": "OFF-DMOD", "limit": 500}).json()["items"]
 
     def trace(items):
         (i,) = [x for x in items if x["si_id"] == "SI-DC-037"]
@@ -75,7 +75,12 @@ def test_vertical_slice_end_to_end(client, conn, writer, steward, approved):
     assert item["l1_keys"] == ["P4C1.4"]
     assert item["sub_cap_ids"] == ["P4C1.4.2"]
     assert item["l3_ids"] == ["L3-SF-DATA-CLOUD"]
-    assert len(item["offering_ids"]) == 7
+    # the offering decision is made at publication (PLAN.md §31.2.8 d): the
+    # rule routes Data Cloud to Data Modernization and the linker places the
+    # item from its approved precedent — automatically, for a person to confirm
+    assert published["offering_link"]["offering_id"] == "OFF-DMOD" and published["offering_link"]["rule_id"] == "R06"
+    assert published["offering_link"]["written"] is True
+    assert item["offering_ids"] == ["OFF-DMOD"]
     # the originating line now carries the identifier; its snapshot is untouched
     line_after = client.get(f"/api/revisions/{rev2['revision_id']}", headers=steward).json()["lines"][-1]
     assert line_after["si_id"] == "SI-DC-058"

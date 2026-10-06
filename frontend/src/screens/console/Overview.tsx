@@ -34,10 +34,26 @@ export default function Overview({ me }: { me: Me }) {
         <StatTile label="Scope Items published" value={c?.items_published ?? "…"} sub={c ? `${c.items_retired} retired` : ""} to="/admin/scope-items" testid="ov-tile-items" />
         <StatTile label="Groups confirmed" value={c ? `${c.groups_confirmed} / ${c.groups_total}` : "…"} sub="by a person, this release" to="/admin/capability" testid="ov-tile-groups" tone={c && c.groups_confirmed < c.groups_total ? "gold" : undefined} />
         <StatTile label="Candidates awaiting review" value={c?.candidates_awaiting_review ?? "…"} sub={c ? `${c.candidates_approved} approved · ${c.candidates_published} published` : ""} to="/admin/candidates" testid="ov-tile-candidates" tone={c?.candidates_awaiting_review ? "gold" : undefined} />
+        <StatTile label="Scouted candidates awaiting review" value={c?.scouted_candidates_awaiting_review ?? "…"}
+                  sub={c ? `${c.scout_clusters_watching} cluster(s) forming · ${c.scout_clusters_matching_existing} match an existing item` : ""}
+                  to="/admin/candidates?scouted=true" testid="ov-tile-scouted" tone={c?.scouted_candidates_awaiting_review ? "gold" : undefined} />
         <StatTile label="Linkage rows awaiting a decision" value={c ? c.platform_links_pending + c.group_links_pending + c.item_links_pending + c.classifications_pending + c.offering_exceptions_pending : "…"}
                   sub={c ? `${c.platform_links_pending} platform · ${c.group_links_pending} group · ${c.item_links_pending} item` : ""} to="/admin/capability" testid="ov-tile-pending" tone={c && (c.platform_links_pending + c.group_links_pending) ? "gold" : undefined} />
         <StatTile label="Items without a capability" value={c?.items_without_capability ?? "…"} to="/admin/data-quality" testid="ov-tile-nocap" />
-        <StatTile label="Items without an offering" value={c?.items_without_offering ?? "…"} to="/admin/data-quality" testid="ov-tile-nooff" />
+        <StatTile label="Offering decisions awaiting approval" value={c?.offering_links_pending ?? "…"}
+                  sub={c ? `${c.offering_links_approved} approved · ${c.offering_links_unconfirmed} automatic, unconfirmed` : ""}
+                  to="/admin/offering" testid="ov-tile-offering" tone={c?.offering_links_pending || c?.offering_links_unconfirmed ? "gold" : undefined} />
+        <StatTile label="Offering rulings pending" value={c?.offering_rulings_pending ?? "…"}
+                  sub={c ? `${c.offering_rows_pending_ruling} rows · ${c.offering_links_delivery_service} delivery services · ${c.offering_targets_not_estimable} targets not estimable · ${c.offering_delivery_service_disagreements} two-list disagreements` : ""}
+                  to="/admin/offering?panel=rulings" testid="ov-tile-rulings" tone={c?.offering_rulings_pending ? "gold" : undefined} />
+        <StatTile label="Gap register" value={c?.offering_gap_items ?? "…"}
+                  sub={c ? `${c.offering_gap_estimate_lines} estimate line(s) resolve to a gap · ${c.offering_rails_differ} decision(s) the catalogue reads differently · ${c.offering_catalogue_offerings_uncontracted} catalogue offering(s) not in the contract` : ""}
+                  to="/admin/offering?panel=gaps" testid="ov-tile-gaps" tone={c?.offering_gap_estimate_lines ? "gold" : undefined} />
+        <StatTile label="Offering proposals waiting" value={c ? c.offering_reference_changes_pending + c.offering_companion_proposals_pending : "…"}
+                  sub={c ? `${c.offering_reference_changes_pending} from a later reference · ${c.offering_companion_proposals_pending} companion link(s)` : ""}
+                  to="/admin/offering?panel=reference-changes" testid="ov-tile-offering-proposals" tone={c && (c.offering_reference_changes_pending || c.offering_companion_proposals_pending) ? "gold" : undefined} />
+        <StatTile label="Items without an offering decision" value={c?.items_without_offering_link ?? "…"} to="/admin/data-quality" testid="ov-tile-nooff"
+                  sub={c ? `${c.offering_integrity_violations} integrity violation(s) — the gate every save checks` : ""} tone={c?.offering_integrity_violations ? "gold" : undefined} />
         <StatTile label="Blank estimating factors" value={c?.blank_estimating_factors ?? "…"} sub="stay blank until the business knows" to="/admin/data-quality" testid="ov-tile-blank" />
         <StatTile label="Open pattern changes" value={c?.pattern_changes_open ?? "…"} to="/admin/patterns" testid="ov-tile-patterns" />
       </div>

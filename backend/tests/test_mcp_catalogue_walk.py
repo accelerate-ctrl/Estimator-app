@@ -50,7 +50,10 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     si = conn.execute("SELECT si_id FROM gsim.scope_item ORDER BY si_id LIMIT 1").fetchone()["si_id"]
     l1 = conn.execute("SELECT l1_key FROM capref.l1_capability WHERE release_id = 1 ORDER BY 1 LIMIT 1").fetchone()["l1_key"]
     l2 = conn.execute("SELECT sub_cap_id FROM capref.l2_subcapability WHERE release_id = 1 ORDER BY 1 LIMIT 1").fetchone()["sub_cap_id"]
-    offering = conn.execute("SELECT offering_id FROM offref.productised_offering ORDER BY 1 LIMIT 1").fetchone()["offering_id"]
+    offering = conn.execute("SELECT offering_id FROM offering.offering WHERE offering_level = 'OFFERING' ORDER BY 1 LIMIT 1").fetchone()["offering_id"]
+    # an item whose offering decision is PROPOSED (the whole reference set is, at seed)
+    pending = conn.execute(
+        "SELECT si_id FROM offering.scope_item_mapping WHERE mapping_status = 'PROPOSED' AND status = 'PRODUCTISED' ORDER BY si_id LIMIT 2").fetchall()
     bridge = conn.execute(
         "SELECT platform_name, l3_id FROM mapping.platform_l3_link WHERE mapping_status = 'PROPOSED' ORDER BY 1, 2 LIMIT 1").fetchone()
     group_row = conn.execute(
@@ -79,7 +82,14 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     call("list_sub_capabilities", l1_key=l1)
     call("scope_items_for_sub_capability", sub_cap_id=l2)
     call("list_offerings")
+    call("offering_capabilities", offering_id=offering)
     call("scope_items_for_offering", offering_id=offering)
+    dps = call("list_data_product_offerings", offering_id="OFF-DMOD")
+    assert dps["count"] == 21
+    call("scope_items_for_offering", offering_id="OFF-DMOD", data_product="OFF-DMOD-D01")
+    preview = call("preview_offering_link", platform="Data Cloud", group="Identity Resolution",
+                   template_name="Walked preview", description="household identity resolution across cores")
+    assert preview["routed_offering_id"] == "OFF-DMOD"
     assert call("search_scope_items", q="data", limit=5)["items"]
     assert call("search_scope_items", platform=bridge["platform_name"], limit=5)["items"]
     assert call("get_scope_item", si_id=si)["si_id"] == si
@@ -98,7 +108,28 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     call("list_groups_for_review", reviewed=False)
     call("get_group_review", platform_name=group_row["platform_name"], group_name=group_row["group_name"])
     call("offering_review_items", si_id=si)
-    call("offering_review_items", unlinked_only=True)
+    assert call("offering_review_items", state="PROPOSED", limit=5)["total"] >= 1
+    # the v5.2 queues (0019): membership, the rulings, the auto-approved queue, the registry
+    membership = call("offering_membership", si_id="SI-DC-050")
+    assert "builds" in membership and "enables" in membership
+    assert call("offering_trace", si_id="SI-DC-027")["links"] >= 1
+    assert call("delivery_service_disagreement")["count"] == 16
+    # the two rails side by side and the gap register (PLAN.md §35): every published item has a verdict;
+    # the register names the six clusters and the thirteen catalogue offerings
+    tr = call("offering_traceability")
+    assert sum(v["items"] for v in tr["verdicts"]) == tr["published"] >= 387
+    assert call("offering_traceability", verdict="NOT_APPLICABLE", limit=5)["total"] >= 100
+    gp = call("offering_gaps")
+    assert len(gp["gaps"]) == 6 and gp["totals"]["catalogue_offerings"] == 13 and gp["totals"]["catalogue_offerings_uncontracted"] == 5
+    rulings = call("list_offering_rulings")
+    assert rulings["pending_rulings"] == 4 and rulings["pending_rows"] == 35
+    ruled = call("apply_offering_ruling", ruling_id="R1-INTEGRATION", decision="KEEP", note="QA walk: GTM wording stands")
+    assert ruled["rows"] == 8 and ruled["changed"] == []
+    conn.execute("UPDATE offering.scope_item_mapping SET mapping_status = 'APPROVED', origin = 'AUTOLINK', method = 'AUTO_LINK', reviewed_by = 'autolink', reviewed_at = now() WHERE si_id = 'SI-DC-037'")
+    assert call("revert_auto_link", si_id="SI-DC-037", note="QA walk: a person does not stand behind it")["mapping_status"] == "PROPOSED"
+    conn.execute("INSERT INTO gsim.platform (platform_name, platform_abbr) VALUES ('Tableau', 'TBL') ON CONFLICT DO NOTHING")
+    alias = call("register_platform_alias", gsim_platform="Tableau", platform_id="PLT-TBL", note="QA walk")
+    assert "OFF-DLP" in alias["offerings_now_valid"]
 
     # ---- estimating, in the order the objects come into existence ----
     est = call("create_estimate", estimate_name="Catalogue walk", client_name="QA")
@@ -140,17 +171,14 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     call("decide_item_link", si_id=item_row["si_id"], l4_key=item_row["l4_key"], decision="APPROVE")
     call("decide_capability_classification", si_id=classified, decision="APPROVE")
 
-    # Offering exceptions and classifications are not seeded — a person proposes
-    # them — so the walk proposes one of each through the API and decides it.
-    proposed = client.post("/api/mapping/offering-exceptions", headers={"X-Dev-User": STEWARD},
-                           json={"si_id": si, "offering_id": offering, "exception_type": "INCLUDE",
-                                 "rationale": "QA walk"})
-    assert proposed.status_code in (200, 201), proposed.text
-    call("decide_offering_exception", si_id=si, offering_id=offering, decision="REJECT")
-    proposed = client.post("/api/mapping/offering-classifications", headers={"X-Dev-User": STEWARD},
-                           json={"si_id": si, "classification": "NO_CURRENT_OFFERING", "rationale": "QA walk"})
-    assert proposed.status_code in (200, 201), proposed.text
-    call("decide_offering_classification", si_id=si, decision="REJECT")
+    # The offering decisions (migration 0016): one approved, one rejected, the
+    # Low-confidence band approved in bulk, and an automatic row confirmed.
+    decided = call("decide_offering_link", si_id=pending[0]["si_id"], decision="APPROVE", comment="QA walk")
+    assert decided["mapping_status"] == "APPROVED"
+    call("decide_offering_link", si_id=pending[1]["si_id"], decision="REJECT")
+    assert call("bulk_approve_offering_links", confidence=["L"])["approved"] >= 1
+    conn.execute("UPDATE offering.scope_item_mapping SET reviewed_by = 'autolink' WHERE si_id = %s", (pending[0]["si_id"],))
+    assert call("confirm_offering_link", si_id=pending[0]["si_id"])["reviewed_by"] == STEWARD
 
     # ---- the library (PLAN.md §19.4): propose, import, review, publish, map, classify, retire ----
     call("console_overview")
@@ -186,6 +214,13 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
         "SELECT detail->>'channel' AS c FROM audit.audit_event WHERE actor = %s AND entity = 'govern.scope_item_candidate'",
         (STEWARD,)).fetchall()}
     assert channels == {"connector"}
+
+    # ---- the custom-scope scout (0017): what it watches, and the one decision a person makes ----
+    assert "counts" in call("scout_clusters", status="WATCHING", limit=5)
+    dismissed = conn.execute(
+        """INSERT INTO govern.scout_cluster (fingerprint, platform_name, group_name_norm, template_name_norm, status, decided_by, decided_at)
+           VALUES ('walk', 'Data Cloud', 'walk', 'walk', 'DISMISSED', 'walk', now()) RETURNING cluster_id""").fetchone()["cluster_id"]
+    assert call("reopen_scout_cluster", cluster_id=str(dismissed), note="QA walk")["status"] == "WATCHING"
 
     # ---- and every one of them was walked ----
     missing = sorted(t.name for t in CATALOGUE if t.name not in walked)

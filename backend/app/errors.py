@@ -58,6 +58,92 @@ CONSTRAINT_RULES = {
         "UNKNOWN_ROLE", 422,
         "This role is not one of the governed GSIM roles.",
     ),
+    # the offering layer (migrations 0015 + 0016, schema offering)
+    "scope_item_mapping_capability_id_offering_id_fkey": (
+        "CAPABILITY_NOT_OF_OFFERING", 422,
+        "The capability does not belong to the offering. A productised Scope Item builds one capability of its own offering (R3).",
+    ),
+    "scope_item_link_capability_id_offering_id_fkey": (
+        "CAPABILITY_NOT_OF_OFFERING", 422,
+        "The capability does not belong to the offering (R3).",
+    ),
+    "line_resolution_capability_of_offering": (
+        "CAPABILITY_NOT_OF_OFFERING", 422,
+        "The capability does not belong to the offering.",
+    ),
+    "scope_item_mapping_sub_offering_id_sub_offering_level_offe_fkey": (
+        "DATA_PRODUCT_NOT_OF_OFFERING", 422,
+        "The data-product offering is not a data product of the offering: only Data Modernization houses data-product offerings (R2).",
+    ),
+    "scope_item_link_sub_offering_id_sub_offering_level_offerin_fkey": (
+        "DATA_PRODUCT_NOT_OF_OFFERING", 422,
+        "The data-product offering is not a data product of the offering (R2).",
+    ),
+    "estimate_line_resolution_sub_offering_id_sub_offering_leve_fkey": (
+        "DATA_PRODUCT_NOT_OF_OFFERING", 422,
+        "The data-product offering is not a data product of the offering (R2).",
+    ),
+    "scope_item_mapping_offering_id_offering_level_fkey": (
+        "OFFERING_NOT_PRODUCTISED", 422,
+        "An offering decision names one of the eight productised offerings, never a data product on its own (R1).",
+    ),
+    "scope_item_link_offering_id_offering_level_fkey": (
+        "OFFERING_NOT_PRODUCTISED", 422,
+        "A link names one of the eight productised offerings, never a data product on its own (R1).",
+    ),
+    "estimate_deal_offering_offering_id_offering_level_fkey": (
+        "OFFERING_NOT_PRODUCTISED", 422,
+        "A deal is sold as one or more of the eight productised offerings, never a data product on its own (R1).",
+    ),
+    "routing_rule_offering_is_productised": (
+        "OFFERING_NOT_PRODUCTISED", 422,
+        "A routing rule routes to one of the eight productised offerings (R1).",
+    ),
+    "scope_item_mapping_check": (
+        "OFFERING_LINK_SHAPE", 422,
+        "A productised decision names an offering and a capability and no gap or service type; a gap decision names a gap cluster "
+        "and nothing else; a delivery service names its service type and nothing else; an enabling decision names none.",
+    ),
+    "scope_item_mapping_check1": (
+        "DATA_PRODUCT_REQUIRED", 422,
+        "A Data Modernization decision names the data-product offering the item builds, and only a Data Modernization decision does.",
+    ),
+    "scope_item_mapping_check2": (
+        "OFFERING_LINK_RULING_SHAPE", 422,
+        "A decision pending a ruling names the ruling; a final decision names none.",
+    ),
+    "scope_item_link_check": (
+        "OFFERING_LINK_SHAPE", 422,
+        "A DELIVERS link names the capability it builds — and, for Data Modernization, the data product; an ENABLES link names neither.",
+    ),
+    "scope_item_link_check1": (
+        "OFFERING_LINK_SHAPE", 422,
+        "Only a DELIVERS link can be an item's primary link; ENABLES is never primary.",
+    ),
+    "one_link_per_target": (
+        "DUPLICATE_LINK", 409,
+        "This Scope Item already has a link of this kind to this offering and target.",
+    ),
+    "one_primary_per_item": (
+        "ONE_PRIMARY_LINK", 409,
+        "A Scope Item has exactly one primary link.",
+    ),
+    "line_resolution_override_needs_reason": (
+        "OVERRIDE_NEEDS_REASON", 422,
+        "An offering override requires a reason.",
+    ),
+    "estimate_deal_offering_one_lead": (
+        "ONE_LEAD_OFFERING", 409,
+        "A deal has at most one lead offering.",
+    ),
+    "line_resolution_bucket_shape": (
+        "LINE_RESOLUTION_SHAPE", 422,
+        "A line's hours land in an offering when, and only when, the resolution names one.",
+    ),
+    "one_dmod_capability": (
+        "ONE_DMOD_CAPABILITY", 409,
+        "Data Modernization has exactly one capability; its data products are offerings under it.",
+    ),
 }
 
 # (pattern in the raised message, error code, HTTP status); the raised message
@@ -70,6 +156,14 @@ MESSAGE_RULES = [
     (r"only APPROVED candidates publish", "CANDIDATE_NOT_APPROVED", 409),
     (r"Natural key already exists", "DUPLICATE_COMPOSITE_KEY", 409),
     (r"Unknown GSIM platform|No key counter initialised", "PLATFORM_KEY_COUNTER_MISSING", 500),
+    # the offering layer's validator trigger and link trigger (0015 + 0016, PLAN.md §33)
+    (r"is not allowed for platform", "OFFERING_NOT_ALLOWED_FOR_PLATFORM", 422),
+    (r"disagrees with routing rule", "OFFERING_DISAGREES_WITH_RULE", 422),
+    (r"is not in the offering tech stack", "LINK_OFF_TECH_STACK", 422),
+    (r"is retired; a new gap decision names an active cluster", "GAP_CLUSTER_RETIRED", 422),
+    (r"PRODUCTISED_SERVICE is the GTM-sold exception", "SERVICE_TYPE_NOT_ALLOWED", 422),
+    (r"Rule change refused", "RULE_CHANGE_BREAKS_REFERENCE", 409),
+    (r"Companion rule .* is neither a capability nor a data-product offering", "COMPANION_TARGET_UNKNOWN", 422),
 ]
 
 

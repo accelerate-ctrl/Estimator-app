@@ -193,3 +193,108 @@ export function startDownload(url: string) {
   a.click();
   a.remove();
 }
+
+
+/** The words every screen prints for an offering decision (PLAN.md §31.2.8 e).
+ *
+ * The same table as backend/app/offering_link/labels.py; test_offering_labels.py
+ * keeps the two in step. A word means one thing on the catalogue card, the
+ * trace panel, Scope Item Maintenance, the Candidates drawer, the estimate line
+ * and the connector. */
+/** offering · [data product ·] capability, by name where the row carries one
+ * (three fields, printed apart — v5.5). */
+export function targetWords(d: any): string {
+  const off = d.offering_name ?? d.gtm_offering_id ?? d.offering_id;
+  const dp = d.data_product_offering_name ?? d.data_product_offering_id ?? d.sub_offering_id;
+  const cap = d.capability_name ?? d.capability_id;
+  const parts: any[] = [off];
+  if (dp) parts.push(dp);
+  if (cap && (!dp || cap !== off)) parts.push(cap);
+  return parts.filter(Boolean).map(String).join(" · ");
+}
+
+export function decisionLabel(d: any | null | undefined): string {
+  if (!d || !d.link_status) return "No offering decision yet";
+  const state = d.mapping_status;
+  const dmod = (d.gtm_offering_id ?? d.offering_id) === "OFF-DMOD";
+  if (state === "PROPOSED" || state === "IN_REVIEW") {
+    if (d.link_status === "PRODUCTISED") return `Offering decision awaiting review · suggested ${targetWords(d)}`;
+    if (d.link_status === "GAP") return `Offering decision awaiting review · suggested not productised (${d.gap_candidate_offering ?? d.gap_cluster_id})`;
+    if (d.link_status === "DELIVERY_SERVICE") return `Offering decision awaiting review · suggested delivery service (${serviceWords(d.service_type)})`;
+    return "Offering decision awaiting review · suggested enabling";
+  }
+  if (state === "REJECTED") return "Offering decision rejected · awaiting a replacement";
+  if (d.link_status === "PRODUCTISED") {
+    let text = `Productised · ${targetWords(d)}`;
+    if (d.capability_confirmed === false) text += dmod ? " (data product to confirm)" : " (capability to confirm)";
+    else if (d.auto_unconfirmed) text += " (auto, unconfirmed)";
+    return text;
+  }
+  if (d.link_status === "GAP") return `Not productised · gap: ${d.gap_candidate_offering ?? d.gap_cluster_id}`;
+  if (d.link_status === "DELIVERY_SERVICE") {
+    return `Delivery service · ${serviceWords(d.service_type)}` + (d.auto_unconfirmed ? " (auto, unconfirmed)" : "");
+  }
+  const enables: string[] = d.enables_offering_names ?? d.enables_offering_ids ?? [];
+  return "Enabling · set-up for " + (enables.length ? enables.join(", ") : "the offerings it serves");
+}
+
+export function resolutionLabel(r: any | null | undefined, lineKind?: string | null): string {
+  if (!r || !r.method || r.method === "NEW_ROW") {
+    return lineKind === "CUSTOM" ? "Custom · not in the library · no offering" : "Not resolved to an offering";
+  }
+  const off = r.offering_name ?? r.gtm_offering_id ?? r.offering_id;
+  const target = targetWords(r);
+  switch (r.method) {
+    case "OVERRIDE": return `Overridden to ${target} — "${r.override_reason ?? ""}"`;
+    case "HEADER_MATCH": return target;
+    case "OFF_HEADER_CAPABILITY": return `${target} — not among this deal's offerings`;
+    case "NOT_PRODUCTISED": return `Not productised · gap: ${r.gap_candidate_offering ?? r.gap_cluster_id}`;
+    case "HEADER_ENABLING": return `${off} · shared foundation this item enables`;
+    case "DELIVERY_SERVICE": {
+      const words = serviceWords(r.service_type);
+      return off ? `Delivery service · ${words} · under ${off}` : `Delivery service · ${words} · unallocated (no lead offering)`;
+    }
+    case "ENABLING": return off ? `Enabling · set-up for ${off}` : "Enabling · no lead offering set on this deal";
+    default: return String(r.method);
+  }
+}
+
+/** TRAINING -> Training, CHANGE_MANAGEMENT -> Change management. */
+export function serviceWords(serviceType: string | null | undefined): string {
+  if (!serviceType) return "service";
+  const words = serviceType.replaceAll("_", " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export const UNALLOCATED_LABEL = "Unallocated (no lead offering)";
+export const DELIVERY_SERVICES_LABEL = "Delivery services";
+
+/** What a decision's `method` means, in words. */
+export const METHOD_LABELS: Record<string, string> = {
+  REFERENCE: "from the reviewed mapping workbook",
+  AUTO_LINK: "linked automatically at publication",
+  AUTO_OFFERING_CONFIRM_CAPABILITY: "offering linked automatically; capability (or data product) to confirm",
+  SME: "decided by a reviewer",
+};
+
+/** The four decision statuses, in words. */
+/** The two rails side by side (offering.v_rail_agreement, PLAN.md §35): what the
+ * verdict says in a sentence. The reviewed decision is the link; the catalogue's
+ * sub-capability derivation is evidence beside it and is never written. */
+export const VERDICT_LABELS: Record<string, string> = {
+  AGREES: "Catalogue agrees — its sub-capability matrix reaches this offering for the item",
+  DIFFERS: "Catalogue differs — its matrix reaches other offerings; the decision stands, this is the evidence to look at",
+  CATALOGUE_SILENT: "Catalogue silent — the item reaches no catalogue offering",
+  GAP_OUTSIDE_CATALOGUE: "Gap outside the catalogue — no offering's matrix reaches it; defendable as new IP",
+  GAP_IN_UNCONTRACTED_OFFERING: "Gap inside a catalogue offering the contract does not carry — an offering to contract, not new IP",
+  GAP_CONTESTED: "Gap contested — a contracted offering's matrix reaches it; look before calling it a gap",
+  NOT_APPLICABLE: "Not a claim about a built capability (enabling or delivery service)",
+  NO_DECISION: "No offering decision yet",
+};
+
+export const LINK_STATUS_LABELS: Record<string, string> = {
+  PRODUCTISED: "Productised",
+  ENABLING: "Enabling",
+  GAP: "Not productised",
+  DELIVERY_SERVICE: "Delivery service",
+};

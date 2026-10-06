@@ -49,9 +49,10 @@ export default function Jobs() {
                 answered by {j.acknowledged.by} {ago(j.acknowledged.at)} — “{j.acknowledged.note}”
               </div>
             )}
-            {j.job_name === "insight-nightly" && (
+            {(j.job_name === "insight-nightly" || j.job_name === "custom-scope-scout") && (
               <button className="secondary compact" disabled={busy} onClick={() => setConfirm(j.job_name)} data-testid={`job-run-${j.job_name}`}>Run now</button>
             )}
+            {j.job_name === "custom-scope-scout" && <Link className="small" to="/admin/candidates?scouted=true">what it proposed</Link>}
             {j.job_name === "catalogue-sync" && <Link className="small" to="/admin/sync">run from Reference Synchronisation</Link>}
             {j.job_name === "scope-item-import" && <Link className="small" to="/admin/scope-items/import">runs when an import is committed</Link>}
           </div>
@@ -110,7 +111,9 @@ export default function Jobs() {
                      }}
                      onCancel={() => setAnswering(null)} />
       <ConfirmDialog open={!!confirm} title={`Run ${confirm} now?`} confirmLabel="Run it"
-                     body="The nightly statistics recompute per-item usage, co-occurrence and the pattern-change queue from the saved estimates. It changes no estimate and no master row."
+                     body={confirm === "custom-scope-scout"
+                       ? "The scout reads every custom line across everyone's estimates, clusters the ones that share a Platform, Group and name, and proposes a library candidate where five or more estimates agree. It changes no estimate and no master row; a person decides every candidate."
+                       : "The nightly statistics recompute per-item usage, co-occurrence and the pattern-change queue from the saved estimates, then run the custom-scope scout. It changes no estimate and no master row."}
                      onConfirm={() => { const n = confirm!; setConfirm(null); runNow(n); }} onCancel={() => setConfirm(null)} testid="job-confirm" />
     </div>
   );

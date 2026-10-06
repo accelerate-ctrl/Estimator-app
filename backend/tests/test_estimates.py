@@ -37,8 +37,14 @@ def test_add_line_snapshots_and_freezes_attribution(client, conn, writer, approv
     caps = line_out["capability_attribution"]
     assert [(c["sub_cap_id"], c["l1_key"], c["l3_id"]) for c in caps] == [("P4C1.4.2", "P4C1.4", "L3-SF-DATA-CLOUD")]
     assert caps[0]["l1_name"] == "Master & Reference Data Management"
+    # the direct, reviewed decision (migration 0016): Data Modernization is the
+    # primary, and the item also delivers an FSCP capability — two rows, where
+    # the catalogue's derivation gave seven led by Agentic Workforce
     offs = line_out["offering_attribution"]
-    assert len(offs) == 7 and offs[0]["offering_id"] == "OFF-AGENTIC-WORKFORCE" and offs[0]["is_primary"]
+    assert [(o["offering_id"], o["is_primary"], o["mapping_basis"]) for o in offs] == [
+        ("OFF-DMOD", True, "DIRECT_LINK"), ("OFF-FSCP", False, "DIRECT_LINK")]
+    assert line_out["offering_resolution"]["method"] == "OFF_HEADER_CAPABILITY"   # no deal offerings set
+    assert line_out["offering_label"] == "Data Modernization · Customer 360 Golden Record — not among this deal's offerings"
 
 
 def test_line_added_without_approval_freezes_empty_attribution(client, writer):

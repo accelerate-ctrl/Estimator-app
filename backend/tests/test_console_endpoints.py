@@ -34,7 +34,7 @@ def test_overview_counts_jobs_and_attention(client, conn):
     headers = _admin(conn)
     ov = client.get("/api/admin/overview", headers=headers).json()
     assert ov["counts"]["items_published"] >= 387 and ov["counts"]["groups_total"] == 72
-    assert {j["job_name"] for j in ov["jobs"]} == {"catalogue-sync", "insight-nightly", "dataset-snapshot", "scope-item-import"}
+    assert {j["job_name"] for j in ov["jobs"]} == {"catalogue-sync", "insight-nightly", "dataset-snapshot", "scope-item-import", "custom-scope-scout"}
     assert ov["version"] and ov["environment"] == "local" and ov["release"]["label"].startswith("v7")
     assert any(a["kind"] == "review" for a in ov["attention"])       # seeded bridges await a decision
 
@@ -399,7 +399,15 @@ def test_bulk_linkage_decisions_go_through_the_triggers(client, conn):
 def test_the_offerings_picker_lists_the_release(client, conn):
     headers = _admin(conn)
     o = client.get("/api/offering-review/offerings", headers=headers).json()
-    assert len(o["offerings"]) == 13 and all("offering_name" in x for x in o["offerings"])
+    # the eight GTM offerings (schema offering), each with its capabilities for the SME form's picker;
+    # Data Modernization's one capability sits beside its twenty-one data products
+    assert len(o["offerings"]) == 8 and all("offering_name" in x and x["capabilities"] for x in o["offerings"])
+    assert sum(len(x["capabilities"]) for x in o["offerings"]) == 50
+    dmod = next(x for x in o["offerings"] if x["offering_id"] == "OFF-DMOD")
+    assert len(dmod["capabilities"]) == 1 and len(dmod["data_products"]) == 21
+    assert all(x["data_products"] is None for x in o["offerings"] if x["offering_id"] != "OFF-DMOD")
+    assert len(o["gap_clusters"]) == 6 and all(g["is_active"] for g in o["gap_clusters"])   # six clusters, none retired on a fresh load
+    assert len(o["service_types"]) == 8 and sum(len(t["offering_ids"]) for t in o["tech_stack"]) == 31   # the registry's 31 pairs
 
 
 def test_the_dataset_snapshot_is_not_run_from_the_app_and_leaves_no_run_behind(client, conn, monkeypatch):
@@ -432,7 +440,7 @@ def test_the_dataset_snapshot_card_appears_only_where_it_is_scheduled(client, co
     monkeypatch.setenv("ESTIMATOR_JOB_SCHEDULES",
                        '{"catalogue-sync": "0 6 * * 1", "insight-nightly": "0 3 * * *", "dataset-snapshot": ""}')
     dev = {j["job_name"] for j in client.get("/api/admin/jobs", headers=headers).json()["health"]}
-    assert dev == {"catalogue-sync", "insight-nightly", "scope-item-import"}
+    assert dev == {"catalogue-sync", "insight-nightly", "scope-item-import", "custom-scope-scout"}
     assert "dataset-snapshot" not in {j["job_name"] for j in client.get("/api/admin/overview", headers=headers).json()["jobs"]}
     monkeypatch.setenv("ESTIMATOR_JOB_SCHEDULES",
                        '{"catalogue-sync": "0 6 * * 1", "insight-nightly": "0 3 * * *", "dataset-snapshot": "0 4 1 * *"}')

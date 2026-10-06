@@ -131,7 +131,7 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
             ? "Delivery and service activities carry hours and belong in an estimate; they deliver no capability and are not obliged to."
             : "Capability filters through L1 and L2; each item's L3 platform is its justification.")
         : rail === "offering"
-          ? "An offering reaches every item whose sub-capabilities the catalogue maps to it."
+          ? "The eight Productised Offerings. An item is in one because a reviewer approved that it delivers one of its capabilities."
           : "Sales Play is reserved and not developed in version 1.";
 
   return (
@@ -410,21 +410,42 @@ function CapabilityRail({ l1, l2, service, onPick, onPickService }:
   );
 }
 
+/** The Offering rail: the eight productised offerings; Data Modernization
+ * drills into its twenty-one data-product offerings (PLAN.md §33.4). Picking
+ * a data product narrows the rail to the items that build it. */
 function OfferingRail({ offering, onPick }: { offering: string | null; onPick: (o: string | null) => void }) {
   const [data] = useLoad<any>(() => api.get("/api/offerings"), []);
+  const dmodOpen = offering === "OFF-DMOD" || (offering?.startsWith("OFF-DMOD-") ?? false);
+  const [products] = useLoad<any>(() => (dmodOpen ? api.get("/api/offerings/OFF-DMOD/data-products") : Promise.resolve(null)), [dmodOpen]);
   return (
     <div className="scroll-rail">
-      {data?.offerings.map((o: any) => (
-        <button
-          key={o.offering_id}
-          className={`node ${offering === o.offering_id ? "active" : ""}`}
-          onClick={() => onPick(offering === o.offering_id ? null : o.offering_id)}
-          data-testid={`offering-${o.offering_id}`}
-        >
-          <span className="ellipsis">{o.offering_name}</span>
-          <span className="count">{o.item_count}</span>
-        </button>
-      ))}
+      {data?.offerings.map((o: any) => {
+        const active = offering === o.offering_id || (o.offering_id === "OFF-DMOD" && dmodOpen);
+        return (
+          <div key={o.offering_id}>
+            <button
+              className={`node ${active ? "active" : ""}`}
+              onClick={() => onPick(offering === o.offering_id ? null : o.offering_id)}
+              data-testid={`offering-${o.offering_id}`}
+            >
+              <span className="ellipsis">{o.offering_name}</span>
+              <span className="count">{o.item_count}</span>
+            </button>
+            {o.offering_id === "OFF-DMOD" && dmodOpen && (
+              <div className="rail-children" data-testid="offering-data-products">
+                {(products?.data_products ?? []).map((d: any) => (
+                  <button key={d.offering_id} className={`node child ${offering === d.offering_id ? "active" : ""} ${d.estimable ? "" : "muted"}`}
+                          onClick={() => onPick(offering === d.offering_id ? "OFF-DMOD" : d.offering_id)} data-testid={`offering-${d.offering_id}`}
+                          title={d.estimable ? d.category : `${d.category} · not estimable yet`}>
+                    <span className="ellipsis">{d.offering_name}</span>
+                    <span className="count">{d.item_count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -17,7 +17,7 @@ from psycopg.types.json import Jsonb
 
 from .. import config
 
-JOBS = ("catalogue-sync", "insight-nightly", "dataset-snapshot", "scope-item-import")
+JOBS = ("catalogue-sync", "insight-nightly", "dataset-snapshot", "scope-item-import", "custom-scope-scout")
 
 
 def start(conn, job_name: str, actor: str, channel: str = "job") -> int:

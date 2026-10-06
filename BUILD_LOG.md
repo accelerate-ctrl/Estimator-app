@@ -3454,6 +3454,805 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## The offering layer isolated in schema `offering`, Data Modernization as twenty-one data-product offerings (2026-10-06, v1.29.0)
+
+PLAN.md §33, approved by the product owner on 2026-10-06 ("approved and evaluate
+data integrity in comparision with the existing schema") with D-N1–D-N6 as
+recommended (option A: the branch-only migrations 0015–0019 of v1.25.0–v1.28.0
+are rewritten, not patched; Development and `main` are at 0014). The
+data-integrity evaluation against the existing schema is
+`docs/qa/2026-10-06_v55/data_integrity_evaluation.md`. The capability mapping
+is untouched; the GSIM → Productised Offering side moves whole into schema
+`offering`. **Approved for Development by the product owner on 2026-10-06
+("approved").** This session holds no cloud credentials and no Terraform, so
+the release is the owner's Cloud Shell run, as every release before it:
+`infra/scripts/release.sh <project-id> development` from the merged tree. The
+gate job applies 0015–0018 on a database at 0014 (Development runs v1.24.0
+from `main`, which stops there and never carried the removed v1.28.0 files, so
+the ledger has nothing to refuse), runs `roles.sql` with the offering grants,
+skips the GSIM re-seed because `gsim.source_snapshot` is APPLIED, and then
+runs `seed/load_offering_map.py` against an empty schema `offering`: the full
+load, the same gates (`rules_reproduce_reference`, `v_mapping_link_mismatch`
+empty, `v_integrity_violations` empty) and the worklist count printed. The
+deployment record goes under this entry when the owner has run it.
+
+### What was built
+
+- **The source set** `handoff/sources/offering_map/MAP-2026-10-06-v5.5/` — the
+  v5.5 package committed whole (schema, data, tests, tools, workbook, evidence)
+  with an authored `MANIFEST.json` (`mapping_version` v5.5, `data_version`
+  v5.4, as the package stamps its rows); every file in `SHA256SUMS.txt` (128
+  checksums verified). The v5.2 set stays committed as history.
+- **Migration 0015** (`db/migrations/0015_offering_layer.sql`) is the package's
+  `schema.sql` **byte for byte** (`cmp` clean): schema `offering` with the
+  offering table (8 productised + 21 data-product offerings under `OFF-DMOD`,
+  `offering_level`), one capability table (50: 49 + `OFF-DMOD.C01`), the
+  catalogue and draft crosswalks, gap clusters, the platform registry (21 / 51
+  / 13 → the derived `offering_tech_stack` of 31), service types, one decision
+  per item (`scope_item_mapping`, with `sub_offering_id`) and one link table
+  (`scope_item_link`, primary + secondary, `is_primary`, DELIVERS / ENABLES),
+  the routing, companion and service rules, and the views `v_not_estimable`,
+  `v_scope_item_offering_trace`, `v_mapping_link_mismatch`,
+  `v_relationship_violations`, `v_delivery_service_disagreement`. R1–R4 are
+  composite foreign keys, kept **as written**: nothing relaxed.
+- **Migration 0016** (`db/migrations/0016_offering_governance.sql`, S60–S69):
+  what the application needs, all of it inside `offering` and all of it
+  additive — review columns as text + CHECK (no `mapping.*` enums), `link_id`,
+  provenance and `is_active` on the reference tables, R1 on `routing_rule` by
+  a composite FK and a companion-target trigger (the two DDL gaps §33.9
+  reported), **`scope_item_link_history`** with an AFTER DELETE trigger (a
+  link that no longer fits its decision cannot stay as REJECTED history in a
+  table whose integrity view forbids it, so it is removed — to a history that
+  records who and why — never silently), the functions `route_offering`,
+  `detect_service`, `platform_in_stack`, `platform_allowed` (the guard
+  **derived** from the active routing rules, D-N3), `propose_companions` (over
+  `v_target`: a capability or a data product), `rules_reproduce_reference` and
+  the rule-change guard triggers, the validator `trg_check_mapping`,
+  **`trg_sync_primary_link`** (the decision row is what a person approves; the
+  database writes the primary DELIVERS row through and keeps its status,
+  reviewer and version in step), the sync ledger `reference_change`
+  (`ON DELETE CASCADE` on the item, so the permanent-delete path never deletes
+  a ledger row itself; the deletion record carries them), `v_membership`
+  (APPROVED, published), `v_rail`, `v_target` (70), the decision view with the
+  three fields apart, `v_newly_estimable`, `estimate_deal_offering` and
+  `estimate_line_resolution` (moved out of schema `estimate`, with
+  `sub_offering_id` and the frozen data-product name), the `v_dq_*` views and
+  `v_overview`, conditional grants. 0017 and 0018 no longer reach into the old
+  offering objects (`mapping.v_console_overview` is back to its 0011 shape plus
+  the scout counts; the offering counts live in `offering.v_overview` and the
+  API merges the two, D-N6). The old 0015/0016/0019 are gone from the branch.
+- **The loader as a sync** (`seed/load_offering_map.py`) writes only schema
+  `offering`: load order per the package, decisions first (the trigger writes
+  the primary rows), then links.csv's non-primary rows; the Data Modernization
+  **re-key** (`OFF-DMOD.Dnn` → `sub_offering_id OFF-DMOD-Dnn` +
+  `OFF-DMOD.C01`) is the same decision, written in place, never a ledger row
+  (§33.6); the untouched / replaced-in-place / PENDING-ledger semantics of
+  v1.28.0 are kept; the load refuses itself unless the registry view equals
+  `offering_tech_stack.csv`, the rules reproduce 257/257 and 35/35 with 0 false
+  positives, and **both integrity views are empty**. The capability side's
+  SERVICE_ACTIVITY list is never written (Decision 1 reversed): the
+  `--propose-service-classifications` switch is gone.
+- **Services** (`backend/app/offering_link/`): the linker (AUTOLINK-v3) votes
+  over TARGETS — the 49 capabilities and the 21 data products — so a Data
+  Modernization suggestion names its data product under `OFF-DMOD.C01`; cold
+  start is per target ("first scope item for OFF-DMOD-D15 … confirming makes
+  the data product estimable"); companions carry offering, data product and
+  capability; an enabling item that can inherit no ENABLES link gets the routed
+  offering's, or goes to a person. The resolver stores the three fields and
+  accepts an override by capability **or by data product**. `integrity.py`:
+  every write path checks the two views afterwards and rolls back with
+  `INTEGRITY_VIOLATION` (the one view row that is a worklist, not a violation
+  of a save — a published item with no decision — is excluded there and
+  reported by the loader separately).
+- **API**: the review API with the three fields (`gtm_offering_id` kept as the
+  payload key for the offering, D-N5's `data_product_offering_id` /
+  `data_product_offering_name` beside it), a `data_product` filter, the SME
+  form's data-product picker (Data Modernization) and `enables_offering_ids`
+  (an enabling decision names what it enables, else `ENABLES_REQUIRED`), the
+  trace endpoint, the read-only **disagreement** endpoint replacing the
+  alignment endpoints; rulings change offering rows only (R3 writes no
+  classification; R4 SWAP re-labels the old primary before the decision moves,
+  so **both links stay**); the Offering rail drills `OFF-DMOD-Dnn`;
+  `/offerings/{id}/data-products`; platforms, data quality (`offering.v_dq_*`,
+  the two integrity views and the disagreement beside the catalogue's `dq.*`),
+  estimates and exports on the moved tables; `errors.py` names every new
+  constraint; three MCP tools added (`list_data_product_offerings`,
+  `offering_trace`, `delivery_service_disagreement`), none removed.
+- **Screens**: offering, data product and capability printed apart everywhere
+  (a Data Modernization decision reads "Data Modernization · Customer 360
+  Golden Record"; its capability IS Data Modernization and is not printed
+  twice); the review screen filters by data product, picks a data product for
+  a Data Modernization decision, names what an enabling decision enables, shows
+  the trace and the "Delivery services: two lists" panel; the rail drills
+  Data Modernization; the line override takes a data product.
+
+### Gates (local, fresh database, 2026-10-06)
+
+- `make db-gate`: 18 migrations applied; validation.sql **passes** (27
+  SERVICE_ACTIVITY, 360/315/45 untouched); grant probes G1–G26 pass.
+- Loader: 387 decisions (257/70/25/35), 483 links (257 primary + 70 DELIVERS +
+  156 ENABLES), 45 Data Modernization decisions all naming a data product,
+  routing 257/257, services 35/35, 0 false positives, tech stack 31, guard 18,
+  not estimable 23 (10 capabilities + 13 data products), disagreement 12 / 4,
+  both integrity views empty; a re-run: 387 unchanged, 0 inserted, 0 ledger
+  rows; the sync paths exercised (a reviewed row → one PENDING ledger row; an
+  untouched drifted row → replaced in place; a reviewer's own link left alone).
+- **Isolation gate** (`qa/offering_map/isolation_gate.py`, real cluster, 0001–
+  0014 + the real seed, then 0015 + 0016 + the loader): 239 objects outside
+  `offering` before and after, **0 changed / 0 added / 0 removed**, no exception
+  list (extension functions compared by presence; the two ledger rows reported);
+  37 tables and views in `offering`; both views empty before and after 0017/0018.
+- **Relationship gate** (`qa/offering_map/relationship_gate.py`): 32 probes
+  (R1–R4, the four shapes, stack, guard, routing agreement, retired cluster,
+  rule guard, companion target) — **32 rejected, 0 accepted**; integrity views
+  0 / 0 before and after.
+- **Hold-out** (`qa/offering_map/holdout.py`, v5.4 data, 70 targets): known
+  group auto-saved 188/387 (48.6 %), status+offering precision 0.9894, full
+  AUTO_LINK precision 0.9593, 0 wrong offerings; new group auto-saved 109
+  (28.2 %), precision 1.0000 / 0.9833, 0 wrong offerings — all five gates pass.
+- **Contract gate** (the package's tests with pgserver, `ESTIMATOR_REPO` set):
+  82 collected — **80 passed**, 1 skipped (the slow hold-out, run on its own above), 1 deselected (`test_14`, note 3 below); `test_13` (the DDL, the seed and every relationship probe on real PostgreSQL) passes.
+- Backend tests: **916 passed** on a fresh database (the whole suite, after `make db-gate`).
+- Playwright acceptance suite: **49 passed** (fresh seed, 2.1 min; frontend built type-checked). AC-044 now also checks the three fields and the trace on SI-DC-027 and the two-lists panel; AC-045 the Data Modernization drill (D06) and the data product on the trace panel.
+- Budgets (`make perf`): 30 of 30 interactions inside budget (the Offering rail 0.018 s median, the worklist 0.090 s, one decision with its evidence 0.083 s, the rulings card 0.024 s; budget 1.0 s each).
+- `make openapi-check`: the specification regenerated (132 paths) and committed.
+
+### Deviations and notes
+
+Recorded in `docs/qa/DEVIATIONS.md` as D-29.1 … D-29.8 (the register, the five
+categories and their standing rules, and the feedback list for the package
+owner); the rule itself is in `CLAUDE.md` and PLAN.md §34. The same release
+makes the rules persistent in code: `offering.v_integrity_violations` (0016)
+is the one named gate every save and the loader check — the package's two
+views with the one worklist row kind set aside, the package's views untouched
+and reported as written, the worklist counted on the Overview and listed on
+Data Quality; `integrity.actor()` is called by every write endpoint so no
+link-history row is ever signed by the database role (tested); the console
+attention names the worklist as a person's. The eight items below are the
+instances, kept here for the release record.
+
+1. **The link history.** v5.5's one link table with `v_relationship_violations`
+   leaves no place for a REJECTED link of the wrong kind (a DELIVERS row on an
+   item that became ENABLING). v1.28.0 rejected, never deleted; v1.29.0 removes
+   the row to `offering.scope_item_link_history` with who and why, by trigger,
+   never from a screen and never silently. A link of a kind that still fits
+   (an ENABLES row on a productised item) is kept, rejected or approved on its own.
+2. **A published item without a decision.** `v_relationship_violations` counts
+   it. The loader and the API gate on the view **excluding** that one row kind,
+   which is the reviewer's worklist (`offering.v_dq_items_without_decision`,
+   the Data Quality screen) after a publication the linker could not place (an
+   unregistered Platform, no precedent, no rule). On a fresh seed the view is
+   empty either way.
+3. **The package's `test_14`** (its own isolation check on an embedded
+   PostgreSQL) cannot run here: `pgserver` ships without `pg_trgm` and
+   `unaccent`, which this repository's migration 0017 installs. The contract
+   gate deselects it when the embedded server lacks the extension and says so;
+   the same proof on the real cluster, against what the repository actually
+   ships, is `qa/offering_map/isolation_gate.py` (0 / 0 / 0 above).
+4. **The guard as a trigger message, not a FK.** A decision naming a data
+   product as its offering is refused by the validator first ("Offering
+   OFF-DMOD-D01 is not allowed for platform …") because no routing rule routes
+   to a data product; the composite FK (R1) refuses it on the link table and on
+   a practice-label item. Both are probed.
+5. **The capability name of a Data Modernization decision is "Data
+   Modernization".** The label prints offering · data product, and adds the
+   capability only when its name differs from the offering's. The three fields
+   are separate in every payload and on the review drawer.
+6. **`migrate.py --through NNNN`** was added for the isolation gate (apply up to
+   a prefix). The ledger rules are unchanged; nothing in the migration logic moved.
+7. The old alignment endpoints (`/offering-review/alignment`,
+   `/alignment/propose`) are gone, not deprecated: nothing may write the
+   capability side from the offering layer. The e2e and backend tests that
+   pinned them now pin the disagreement view (12 / 4) and that
+   `mapping.scope_item_classification` keeps 27 SERVICE_ACTIVITY rows throughout.
+8. The API keeps `gtm_offering_id` as the payload key for the offering (beside
+   `offering_id`) so the screens, the e2e suite and the connector's callers did
+   not have to move; the data-product fields are new keys (D-N5).
+
+### The traceability audit, before the pull request (2026-10-06; PLAN.md §35)
+
+Asked for as the last step before the pull request: "test for the database
+accuracy and consistency … a user can trace what was built to a productised
+offering as well as the capability catalog … identify offering gaps … the link
+is accurate and defendable". `qa/offering_map/traceability_audit.py` (read only;
+the approved state simulated inside a rolled-back transaction, approving exactly
+what `infra/scripts/approve_seeded_bridges.sh` approves plus every offering
+decision) now runs in `make offering-gates`, and its report is
+`docs/qa/2026-10-06_v55/traceability_audit.md`.
+
+**Found.** Both rails are internally sound in both states (no dangling L1/L2/L3
+or Platform-name reference; every crosswalk row resolves; every Data
+Modernization decision names a data product; no decision or link off a published
+item, no link without a decision; `v_integrity_violations` and
+`v_mapping_link_mismatch` empty; every approved productised decision has a
+primary trace row to offering, capability and catalogue twin; in the approved
+state 360 items reach a sub-capability and 27 carry SERVICE_ACTIVITY, none
+neither; estimate lines freeze their offering from the contract rail only). What
+was not sound was the *reading*: the catalogue's own L2-overlap derivation
+disagrees with 137 of the 257 productised decisions in the approved state (110
+reach other offerings only, 27 reach none), its `is_primary` is an alphabetical
+tie-break for 152 items, the catalogue carries thirteen productised offerings
+against the contract's eight (the matrix reaches 116 items for OFF-API-INTEG
+alone, and gap cluster GC-INT is that offering by name), and "gap" had one
+meaning where the 25 gap items needed three: 6 outside every catalogue
+offering's matrix, 8 inside a catalogue offering the contract does not carry,
+11 contested by a contracted offering. Nothing aggregated what the team builds
+that no offering covers across estimates.
+
+**Refined** (additive, schema `offering`, 0016 — unreleased):
+`offering.v_rail_agreement` (one row per published item, the decision beside
+what the catalogue's sub-capability matrix reaches, Platform-declared reach kept
+apart, a verdict in eight named values), `offering.v_gap_register` (items and
+their verdict split, estimates / lines / hours resolved NOT_PRODUCTISED in
+revisions not superseded, a name-equality hint when the candidate offering is
+already a catalogue offering), `offering.v_catalogue_offering_coverage` (the
+thirteen against the contract), `v_dq_contradicts_catalogue` re-based on the
+agreement view, four `v_overview` counts; `GET /offering-review/traceability`,
+`GET /offering-review/gaps`, `rail_agreement` on an item's offerings; connector
+tools `offering_traceability` and `offering_gaps`; the trace panel prints the
+verdict; the *Gaps and traceability* panel on Offering Mapping Review; an
+Overview tile and a console attention row when live estimate lines resolve to a
+gap. No decision was moved and the catalogue derivation is unchanged and never
+written (D-29.9; feedback F-9, F-10).
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0018, roles, seed, validation.sql, grants) | PASSED |
+| backend tests | **937 passed** (11 new in `test_offering_traceability.py`; the connector walk covers the two tools) |
+| `traceability_audit.py` | 10 hard gates pass, as found and approved; verdicts approved: AGREES 120 · DIFFERS 110 · CATALOGUE_SILENT 27 · GAP_OUTSIDE_CATALOGUE 6 · GAP_IN_UNCONTRACTED_OFFERING 8 · GAP_CONTESTED 11 · NOT_APPLICABLE 105 · NO_DECISION 0 |
+| `relationship_gate.py` | 32 / 32 probes rejected |
+| `isolation_gate.py` | 0 changed / 0 added / 0 removed outside schema `offering` (239 objects; 41 offering tables and views) |
+| `contract_gate.py` | 80 passed, 1 skipped, 1 deselected (D-29.3) |
+| `make openapi-check` | 134 paths, matches |
+| Playwright | 49 passed (AC-044 extended: the gaps panel, six clusters, thirteen catalogue offerings of which five uncontracted, a verdict per item) |
+
+CI's first run on the pull request failed two tests that re-run
+`seed/load_offering_map.py` as a subprocess: the loader is a psycopg2 program
+and CI's virtualenv installs only `backend[test]`, which did not carry the
+driver (locally it had been installed by hand). `psycopg2-binary` is now in the
+`test` extras, and the two tests assert on the loader's exit status with its
+stderr in the message rather than a bare `CalledProcessError`, so the next such
+failure says why. 937 passed again on a fresh seed.
+
+## The offering mapping re-based on MAP-2026-10-06-v5.2, and a sync for every future Scope Item (2026-10-06, v1.28.0)
+
+PLAN.md §32, approved by the product owner on 2026-10-06 ("approved") after the
+write-back of the delivery-service comparison (23 agree, 12 v5-only, 4
+capability-side only, MS-018 under R3) and the v5.2 delta. The capability
+mapping is untouched; only the GSIM → Productised Offering side is refined.
+**Nothing has been loaded on Development: this entry records the gates, and
+the load waits for approval.**
+
+### What was built
+
+- **The source set** `handoff/sources/offering_map/MAP-2026-10-06-v5.2/` — the
+  v5.2 package committed whole (data, tests, scripts, workbook, evidence) with
+  an authored `MANIFEST.json`; every file in `SHA256SUMS.txt` (68 checksums
+  verified). v5 was never committed; v5.2 supersedes it.
+- **Migration 0019** (`db/migrations/0019_offering_map_v52.sql`, PLAN.md §32.3
+  S42–S56): the fourth decision status `DELIVERY_SERVICE` with
+  `offref.gtm_service_type` (8) and `mapping.offering_service_rule` (11, with
+  `exclude_regex` and the `PRODUCTISED_SERVICE` exception) run BEFORE routing
+  by `mapping.detect_service()`; the ruling columns (`decision_status`,
+  `ruling_id`, `sme_check`); the platform registry (`offref.gtm_platform` 21,
+  `mapping.offering_platform_stack` 51, `mapping.gsim_platform_alias` 13) with
+  the allowed pairs **derived** as `mapping.v_offering_tech_stack` (31) and
+  `mapping.platform_in_stack()` guarding every link; retired gap clusters kept
+  inactive; the companion rules (10) and `mapping.propose_companions()`;
+  not-estimable **derived** (`mapping.v_capability_not_estimable`) with
+  `dq.v_capability_newly_estimable`; membership as every APPROVED link
+  (`mapping.v_scope_item_offering_membership`, `filter_by_offering_link(text,
+  boolean)`); the line's resolution learns `service_type`, `also_serves` and a
+  `bucket` (OFFERING / UNALLOCATED / NOT_PRODUCTISED / NONE) and the two new
+  methods; the sync ledger `mapping.offering_link_reference_change`; the
+  rule-change guard `mapping.rules_reproduce_reference()` as an AFTER UPDATE
+  trigger on both rule tables; two dq views; the overview counts the new
+  queues. 0016's rule-id CHECK widened to allow `R12a`. The `rule_id` FK keeps
+  naming routing rules only: a delivery service records its service rule in
+  the decision's words and the view's `detected_service_rule_id`.
+- **The loader as a sync** (`seed/load_offering_map.py`): an untouched
+  reference row is replaced in place; a reviewed row the new reference
+  disagrees with becomes ONE PENDING ledger row and the decision stands;
+  dropped secondary links are REJECTED, never deleted; retired clusters go
+  inactive; the registry view must equal `offering_tech_stack.csv`; the rules
+  must reproduce 257/257 and 35/35 with 0 false positives, or the whole load
+  rolls back.
+- **Services** (`backend/app/offering_link/`): the contract's v2 linker read
+  from the database (registry → precedent → service rules → routing → the
+  four-status vote with the service definition and a topic-specific rule as
+  evidence → capability → stack → cold start → companions), with the pinned
+  write policy (a service match or AUTO_LINK ≥ 0.75 → APPROVED under
+  `autolink` in the "Auto-approved — confirm" queue; 0.60–0.75 productised →
+  capability to confirm; REVIEW → a PROPOSED suggestion; companions always
+  PROPOSED); `services.py` (SQL calls plus the Python parity oracles); the
+  resolver with HEADER_ENABLING, DELIVERY_SERVICE, UNALLOCATED and
+  `also_serves`; the labels on both sides ("Delivery service · Training",
+  "Unallocated (no lead offering)").
+- **API**: `offering_governance.py` (rulings R1–R4 as the workbook words them,
+  decided once per ruling; revert; the ledger's apply and decline; companion
+  proposals; not estimable; service rules; retire/restore under the guard;
+  the one list for delivery services) and `platforms.py` (the registry and
+  the alias row). The review API, offerings, scope items, estimates (the
+  *Delivery services* and *Unallocated* rows, `lead_offering_prompt`),
+  exports, the console and `errors.py` carry the rest; the connector gains
+  `list_offering_rulings`, `apply_offering_ruling`, `revert_auto_link`,
+  `register_platform_alias`, `offering_membership`, and
+  `scope_items_for_offering` gains `include_enabling` (61 tools).
+- **Screens**: Offering Mapping Review with the fourth status, the *Pending
+  rulings* card, the *Auto-approved — confirm* queue with revert, *Reference
+  changes*, *Companion proposals*, *Not estimable*, *One list for delivery
+  services*, "builds" and "enables" apart; Access → **Platforms**; the
+  Workspace's non-blocking lead prompt and `also_serves` on the line; the
+  Results and workbook rows; the trace panel's enables; the rules screen with
+  the service rules and retire/restore; Data Quality's two new views.
+
+### Deviations from PLAN.md §32 as written (four), each for a reason
+
+1. **The 12 SERVICE_ACTIVITY proposals are written on request, not by the
+   seed.** `validation.sql` (authority #1) pins the freshly seeded capability
+   side at exactly 27 SERVICE_ACTIVITY rows and the catalogue derivation at
+   360/315/45, and a PROPOSED classification already changes that derivation;
+   writing the 12 at seed time failed the gate (348/305/43). The loader
+   reports them on every run (`service_activity_classifications_missing`) and
+   writes them only with `--propose-service-classifications`; the same
+   statement is an Administrator's action on the review screen (*One list for
+   delivery services → Propose*) and the proposals wait on Capability Mapping
+   Review. The byte-level gate (AC-M13) holds either way: zero rows change on
+   the seed, exactly the 12 declared IDs change on request.
+2. **A FINAL row names no ruling.** S42's own CHECK
+   (`(decision_status = 'PENDING_RULING') = (ruling_id IS NOT NULL)`) means a
+   ruled row cannot keep its `ruling_id`; which ruling decided it is on
+   `sme_check` ("ruling R1-INTEGRATION KEEP: …") and in the audit ledger
+   (`OFFERING_LINK_RULED` per row, `OFFERING_RULING_APPLIED` once).
+3. **R4 SWAP respects the platform guard.** The alternative (Data Modernization
+   or Contact Center) may be a secondary link on Agentforce and MuleSoft items
+   (the stack allows it) but is not an allowed PRIMARY offering for those
+   Platforms under 0016's guard — the contract's own `validate.py` ALLOWED map
+   says the same. SWAP therefore swaps the five Data Cloud rows and keeps the
+   six Agentforce/MuleSoft rows, saying so for each (`kept_by_guard`); both
+   links stay on every row and membership is unchanged. Reported below as a
+   v5.2 observation, not changed.
+4. **`rationale` on the secondary link table** (0019 addendum to S30): a
+   companion proposal names the rule that proposed it and a retired link the
+   version that dropped it. One nullable column; no behaviour of 0016 changes.
+
+Also worth knowing: a reviewer's own replacement (PUT) still leaves a saved
+line as it stood (the v1.25.0 pin); a ruling or an applied reference change
+re-resolves the item's lines in editable revisions only. And the v2 linker's
+topic-specific-rule evidence moves one of PLAN §31's worked examples: *Case
+Auto-Close Rules* (FSC / Case Management, rule R07) now clears the offering
+threshold and waits only for its capability (AUTO_OFFERING_CONFIRM_CAPABILITY)
+where v1.25.0 sent it to REVIEW; the test records both.
+
+### Gates (PLAN.md §32.7), with numbers
+
+1. `make db-gate` on a fresh database, `validation.sql` and `check_validation.py`
+   unchanged: **PASSED**; 26 grant probes (G1–G25 incl. the new G21–G25). The
+   loader's summary: 387 decisions inserted (257 PRODUCTISED / 70 ENABLING /
+   35 DELIVERY_SERVICE / 25 GAP), 226 secondary links, 35 rows PENDING_RULING
+   (R1 8, R2 11, R3 5, R4 11), 352 FINAL, 20 routing rules, 11 service rules,
+   6 gap clusters active, 18 platform-guard pairs, 31 tech-stack pairs,
+   routing 257/257, service 35/35, 0 false positives, 0 ledger rows,
+   12 delivery services reported without a classification.
+2. The package's own tests against the committed source set
+   (`qa/offering_map/contract_gate.py`): **47 fast passed, 3 slow passed** (50).
+3. The repository suite: **902 backend tests passed** (the offering files
+   re-pinned to v5.2 and extended: autolink 23, resolver 14, rules 16,
+   governance 17, plus seed, routing, rail, review, labels, filters, MCP
+   walk); frontend `tsc` + build clean; `make openapi-check` matches.
+4. Service rules 35/35 with 0 false positives; routing 257/257; the registry
+   view 31 pairs; 483 links (48 items build for 2+ offerings, 86 link to 2+);
+   23 not estimable once the reference is approved; 310 distinct item ×
+   offering pairs on the rail over 257 items.
+5. The byte-level capability gate: identical before and after the load with
+   0 exceptions; with `--propose-service-classifications`, exactly the 12
+   declared IDs (FSC-021, MC-014, MC-016, MC-023, MS-022, MS-029, MS-032,
+   MS-033, MS-034, PERS-005, PERS-021, PERS-028) and nothing else; the 5 R3
+   rows change only at ruling time (tested both ways).
+6. The hold-out gates (`qa/offering_map/holdout.py`, v2 linker on the v5.2
+   reference, 50 s): known group — 188/387 auto-saved (48.6 %),
+   status+offering precision 0.9894, full AUTO_LINK precision 0.9593, 0 wrong
+   offering; new group — 109/387 auto-saved, precision 1.0000, full 0.9833,
+   0 wrong offering. AC-20, AC-21, AC-22 all pass.
+7. Budgets: 30 of 30 interactions inside budget (three new: the rulings card,
+   not estimable, the platform registry).
+8. Playwright: **49 of 49 acceptance tests pass** on a fresh database (the fixture
+   re-pinned to 257 on the rail and 35 delivery services; AC-044, AC-045 and
+   AC-046 added for the fourth status and the rulings card, membership on the
+   rail with the lead prompt, and the two Results rows).
+
+### Rows in v5.2 the build thinks are worth a look (reported, none changed)
+
+- **R12a vs the ALLOWED map.** Routing rule R12a sends Financial Services
+  Cloud org-remediation items to OFF-SPOG, but the contract's `validate.py`
+  ALLOWED map has no (Financial Services Cloud, OFF-SPOG) pair, and no
+  existing item fires R12a. Here the platform guard is derived from the active
+  routing rules × GSIM platforms (18 pairs, SPOG included for FSC) so such a
+  decision is accepted; the registry's stack has (SPOG, FSC) too. If the
+  ALLOWED map is the intent, R12a cannot ever produce a valid row.
+- **R4 SWAP on Agentforce and MuleSoft rows** (AGF-002, AGF-015, MS-023,
+  MS-024, MS-025, MS-026): the question offers the Data Modernization /
+  Contact Center alternative as primary, but neither is an allowed primary
+  offering for those Platforms (ALLOWED map, and the derived guard). The
+  build keeps those rows under SWAP and says so; the five Data Cloud rows
+  swap.
+- **Catalogue derivation (Tab 12), for the catalogue owner, not fixed:**
+  Cross-Channel Orchestration (P2C1.5.6) and Real-Time Decisioning (P2C4.2.2)
+  link only to Agentic Workforce; Marketing Automation Platform (P2C1.5.1)
+  links to no offering. `mapping.v_scope_item_offering` stays as evidence on
+  the review screen and in `dq.v_offering_link_contradicts_catalogue`.
+
+### Not done, on purpose
+
+- No load on Development. The branch carries the source set, 0019, the
+  loader and the application; `make db-gate` proves them on a fresh database.
+  The product owner's approval is awaited before the gate job runs them there.
+- The four rulings are not decided by the build: 35 rows wait on the review
+  screen (D-M1). The 12 classification proposals are not written by the
+  build either (deviation 1).
+
+## The Scope Item as one record, and editing a published item (2026-10-05, v1.27.0)
+
+Release C of PLAN.md §31 (§31.4), built to the approved plan. Two things: the
+thirteen fields of a Scope Item now read as **one record** wherever they are
+shown, and an Administrator can **edit a published item** with a reason, the
+edit reaching the estimates still being built and no further.
+
+**One component, four places.** `ScopeItemRecord` (an identity row; the long
+text in full width with blank markers, Scoping Questions one per line; a
+compact estimating grid whose hours cells carry the source column names as
+tooltips) replaces the trace panel's 26-row ladder, Scope Item Maintenance's
+field grid (which had left Scoping Questions out), the Candidate drawer's
+field list, and gives the Workspace line editor a *The Scope Item* block
+showing the **snapshot** exactly as the line holds it. It renders what it is
+given and reads nothing: a snapshot stays a snapshot, and AC-042 proves a
+master description changed by SQL around the application does not reach a
+saved line.
+
+**Editing (one migration, DDL approved in §31.4.3, `schema.sql` and `0001`
+untouched).** `0018_scope_item_edit.sql` adds `govern.scope_item_edit` — one
+row per edit: the changed fields before and after, the reason, and how far
+the refresh reached — written once (the application role may insert and read
+it and may not update or delete it: probes G19, G20); and adds
+`LINE_REFRESHED_FROM_LIBRARY` to `insight.estimate_event`'s vocabulary, the
+first alteration of a `schema.sql` CHECK by migration (D-C3): a value added,
+none removed. `PUT /api/admin/scope-items/{si_id}/fields` (Administrator)
+takes the editable fields and a reason. Editable: Template name (the natural
+key must stay unique → 409 `NATURAL_KEY_TAKEN`), Description (required),
+Assumptions, Estimating Factor (a new one joins the vocabulary as publication
+adds one), Role (one of the GSIM's), the three hours (monotonic → 422
+`HOURS_NOT_MONOTONIC`), Scoping Guidance and Questions. Not editable:
+Platform and Group — a request naming either is refused with the rule (422
+`FIELD_NOT_EDITABLE`), because the identifier carries the Platform and a Group
+move is a mapping decision. A blank stays blank: an emptied field is stored
+NULL and shown with the blank marker. Nothing changed → 422 `NO_CHANGE`.
+
+In one transaction: the row changes, `source_row_hash` is recomputed from the
+row by the expression `publish_candidate()` uses, `updated_at` moves and
+`source_snapshot_id` stays (lineage to the load that created it); the edit
+record is written; then, by default (D-C1, a checkbox on), the snapshot of
+every line pointing at the item **whose revision is DRAFT or CALCULATED** is
+refreshed — the changed `snap_*` fields and `snap_source_row_hash`, leaving
+tier, quantity, adjusted hours, reason, deal assumptions and story name as the
+builder set them — with one `LINE_REFRESHED_FROM_LIBRARY` event per line and
+one audit row naming the counts. A SUBMITTED, APPROVED, SUPERSEDED or
+REJECTED revision is **never written**, and the response says so: *"3 lines in
+3 editable revisions refreshed; 2 lines in frozen revisions keep their
+snapshot."* A CALCULATED revision whose hours moved reports its run as stale
+the way the input hash already does and recalculates to the new figure; a
+text-only edit leaves the run current. The nightly `GSIM_HOURS_CHANGED`
+detection still raises for an item edited without the refresh and does not
+raise for one whose lines were refreshed with it.
+
+**The rule this bends, and why it still holds** (§31.4.2): no screen and no
+calculation reads a line from the master; the refresh is an explicit, audited
+write by an Administrator into revisions still being built, and a frozen
+revision is never written. The builder sees it: the line carries *library
+updated* with the date, the editor and the reason, and the header counts the
+lines that moved.
+
+**Where it shows.** Scope Item Maintenance gains *Edit fields…* (the editable
+fields, the reason, the refresh checkbox) and the edit history with
+before/after; the record names a scouted item's provenance. The Workspace
+line gains the record block and the *library updated* marker.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database (0017, 0018 applied; `validation.sql` and `check_validation.py` unchanged) | PASSED, 21 grant probes |
+| Backend suite (`test_scope_item_edit.py` AC-C02..C06; the review-pass tests for the scout and for this release) | 845 passed |
+| Acceptance suite (AC-042 the record in four places from the snapshot; AC-043 the edit, the refreshed line, the blank; AC-006 unchanged) | 46 passed |
+| `db/measure_budgets.py` | 27 of 27 inside budget — after one fix: `dq.v_offering_link_contradicts_catalogue` (0016) re-derived the catalogue per decision row and the planner nested it at 11 s for a 50-row page once estimates filled in; 0018 replaces it with the derivation taken once (same rows, 0.4 s) |
+| `make openapi-check` | 116 paths, matches the application |
+| `terraform fmt -check` | **not run here** — terraform is not installed in this session; no infra file changed in this release |
+| Source workbooks, GSIM checksum, `load_backend.py` logic, `schema.sql` | untouched |
+
+**Review pass on this release, before it was closed.** An adversarial read
+found twelve items; eleven are fixed here, each pinned where a test can pin
+it. The two that mattered: (1) migration 0017 had been edited in place after
+being applied — the ledger (`db/migrate.py`) refuses a file whose bytes
+changed after it ran, so any database that applied v1.26.0 would have
+stopped before 0018. 0017 is restored to its applied bytes and the corrected
+`publish_candidate()` lives in 0018, where it belongs chronologically. (2)
+That function's new line count had overwritten the inherited-bridge count the
+publication event records, so every scouted publication would have said it
+inherited nothing; the counts are kept apart. Also: the second back-link no
+longer reaches a line the scan held out as divergent; the refresh rewrites
+the **whole** snapshot (not only the fields of this edit), so a line whose
+item was edited earlier without a refresh cannot carry a hash certifying
+text it does not hold, and each line's event lists what moved on that line;
+the refresh-event read uses the estimate index; hours are taken at the
+column's precision (`numeric(8,2)`, 422 otherwise); a rename racing a
+concurrent one answers 409, not 500; the edit form compares hours as numbers;
+Scoping Questions keep a trailing non-question fragment as written; a staged
+draft line carries guidance and questions into its record; a candidate's
+record says *CANDIDATE*, not *CUSTOM*. Not changed: a published cluster does
+not record lines typed after publication as members — the workspace note is
+found by key, not by membership, so the builder is still told the item exists.
+
+**Review pass on release A, carried in this release.** An adversarial read of
+the scout found eleven defects, two of which could abort the nightly job; all
+are fixed here, each pinned by a test. (1) A custom line whose Platform is not
+the GSIM's (a worksheet import's raw text) hit the cluster table's foreign key
+and rolled the whole nightly back; the API now refuses such a line
+(`UNKNOWN_PLATFORM`) and the scout counts and skips one it finds. (2)
+Descriptions made only of stop words crashed the vectoriser; the stop list is
+dropped before giving up. (3) The majority estimating factor crashed on a tie
+between a blank and a text; a stated factor now wins. (4) After the first run
+every custom line said "estimated in 0 other engagements"; a line alone in a
+watching cluster now says nothing. (5) A cluster whose exact natural key was
+already published could be proposed and fail at publication; it now names the
+item. (6) A refresh after publication rewrote the founding record; a published
+cluster keeps it and counts the lines still custom beside it. (7) Trigram
+similarity is not transitive, so two groups in one run could claim one
+cluster; the second now gets its own. (8) The evidence carried a line
+identifier; it does not. (9) Members without text were recorded at similarity
+1.0; they are 0.0. (10) Publication now also links the same-key copy of a
+member line in an estimate that moved on to a new revision between the scan
+and the publication. (11) The Jobs confirm for the scout described the nightly
+statistics. A cluster is also now named by its most frequent spelling, not the
+first member's by chance.
+
+---
+
+## The custom-scope scout (2026-10-05, v1.26.0)
+
+Release A of PLAN.md §31 (§31.3), built to the approved plan. People invent
+the same custom scope item in estimate after estimate, and until now nothing
+read across estimates to notice. The scout does: it runs as the last step of
+`insight-nightly` (and on demand from Jobs → *Run now*), clusters every custom
+line not yet in the library by its normalised Platform, Group and Template,
+and asks two questions of each cluster — do five or more **distinct
+estimates** carry it, and do their descriptions and scoping guidance describe
+the same work? A cluster that answers yes to both becomes one SUBMITTED
+candidate in the library queue, built from its medoid line (the member whose
+text is closest to all the others) with the evidence beside it, for an
+Administrator to approve, reject or publish like any other. Everything else is
+*watching*, with the reason written down.
+
+**Schema (one migration, DDL approved in §31.3.3, `schema.sql` and `0001`
+untouched).** `0017_custom_scope_scout.sql` adds the extensions `pg_trgm` and
+`unaccent`; `govern.scout_norm()` and `govern.scout_key()` (the one
+normalisation, used by SQL and mirrored in Python, held equal by a test);
+`govern.scout_cluster` (one row per cluster: status WATCHING | PROPOSED |
+PUBLISHED | MATCHES_EXISTING | BLOCKED_DUPLICATE | DISMISSED, counts, the
+medoid, the matched item, the candidate, the evidence as JSON) and
+`govern.scout_cluster_line` (the members, each with its similarity to the
+medoid, whether it diverges, and the training view's keyed pseudonym for its
+owner); `scope_item_candidate.scout_cluster_id`; the job name
+`custom-scope-scout` in `govern.job_run`'s CHECK; `govern.publish_candidate()`
+replaced so a scouted candidate's publication links **every member line that
+sits in a DRAFT or CALCULATED revision** to the new identifier and leaves a
+frozen revision untouched (0013's filter); `v_console_overview` counts the
+scouted candidates awaiting review and the clusters forming. The jobs role
+writes the clusters and proposes the candidate (probe G18).
+
+**One calibration of §31.3.1, recorded here.** The plan set the near-duplicate
+test at trigram similarity ≥ 0.92 on the normalised Template. Measured on the
+plan's own example, the spaced forms of "Member 360 Household Roll-up" and
+"Member360 household rollup" share only 0.70 of their trigrams, so that test
+would never have merged them. The test now runs on the **compact key** (the
+normalised text with its spaces removed), where those two are one key
+(similarity 1.0) and the tolerance is 0.85: a plural ("Household Rollups",
+0.89) merges, a different item ("Member 360 Statement Archive", 0.21) does
+not. Two spellings that normalise to one key are recorded in the evidence as
+*spelling variants*; a trigram merge is recorded with its similarity. The
+tolerance, the five-estimate threshold and the two semantic floors (0.45 to
+the medoid, 0.55 mean pairwise) are environment settings
+(`ESTIMATOR_SCOUT_*`) with the plan's defaults, printed into every cluster's
+evidence (D-A1, D-A2).
+
+**What crosses into the shared queue (D-A4).** The thirteen fields of the
+medoid line (blanks stay blank; nothing is composed), counts, the hours
+median and inter-quartile range per tier, role and factor agreement, the
+offering the autolinker *would* choose at publication (a preview, never a
+write), and the owners' keyed pseudonyms. No estimate name, client or user id:
+the owner ids are read to count distinct builders and are not stored, and the
+candidate's `created_by` is the job. An Estimator reads none of it.
+
+**Where it shows.** Candidates gains a *Scouted* filter, a `scouted · 5
+estimates · 2 builders` badge, an *Evidence* block in the drawer and *What the
+scout is watching* (the clusters by state, with the reason; a dismissed
+cluster is re-opened there). Overview gains a tile and an attention row. Jobs
+gains the card with *Run now*. The workspace's custom line carries a quiet
+note — "estimated in 4 other engagements; proposed for the library", or "this
+looks like SI-FSC-013" with *Use the library line instead* (the existing add
+and remove, staged) — and the custom-line form gains optional scoping
+guidance and questions (D-A5), which promotion now carries into the
+candidate. Scope Item Maintenance names a scouted item's provenance. The
+connector gains `scout_clusters` and `reopen_scout_cluster`; `list_candidates`
+takes `scouted`.
+
+**Rejecting a scouted candidate dismisses its cluster (D-A3)**: the nightly
+run only counts "+N estimates since dismissal" against it, and an
+Administrator re-opens it by hand, after which the next run decides it afresh.
+Two concurrent runs: the second stands down with `ANOTHER_RUN_IN_PROGRESS`
+under the nightly's advisory lock, and no FAILED row is written for a refusal.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database (0017 applied; `validation.sql` and `check_validation.py` unchanged) | PASSED, 18 grant probes |
+| Backend suite (`test_scout.py` AC-A01..A10 and the normalisation parity; console, connector and walk tests updated) | 830 passed |
+| Acceptance suite (AC-041 added: five estimates by two accounts through the UI, the job run from Jobs, the candidate under Scouted with its evidence, approved, published, the five lines carrying the identifier, the item naming its provenance) | 44 passed |
+| `db/measure_budgets.py` (two new interactions) | 27 of 27 inside budget |
+| `make openapi-check` | 115 paths, matches the application |
+| `terraform fmt -check` | **not run here** — terraform is not installed in this session; no infra file changed in this release (the scout runs inside the existing nightly job and in process) |
+| Source workbooks, GSIM checksum, `load_backend.py` logic, `schema.sql` | untouched |
+
+---
+
+## The direct GSIM → Productised Offering link (2026-10-05, v1.25.0)
+
+Release B of PLAN.md §31, built to the approved plan and §31.2.8. Every Scope
+Item now carries one reviewed **offering decision** of its own — *productised*
+under one of the eight go-to-market offerings with one capability, *not
+productised* with a named gap cluster, or *enabling* (platform set-up for the
+offerings it serves) — instead of inheriting its offerings from the catalogue
+derivation through the Group. The derivation (`mapping.v_scope_item_offering`,
+thirteen catalogue offerings) is kept, unchanged, as evidence; the Offering
+rail, the cards, the trace, estimate attribution, the Results screen, the
+workbook, the connector and the console counts read the decision.
+
+**Schema (two migrations, DDL approved in §31.2, `schema.sql` and `0001`
+untouched).** `0015_offering_link_vocabulary.sql` adds the labels. `0016_direct_offering_link.sql`
+adds `offref.gtm_offering` (8) and `offref.gtm_offering_capability` (70),
+`mapping.offering_gap_cluster` (9), `mapping.offering_routing_rule` (19;
+the contract's `\b` word boundary becomes PostgreSQL's `\y`),
+`mapping.offering_platform_guard` (17), `mapping.scope_item_offering_link`
+(one row per item; CHECKs tie the capability to its offering and the shape of
+each status; a trigger refuses an offering the Platform guard disallows and a
+disagreement with the routing rule that carries no override reason, and
+records the rule that fired), `mapping.scope_item_offering_link_secondary`
+(surrogate key; one unique expression index at the (item, offering, relation,
+capability) grain because the source carries two capabilities for one pair),
+`mapping.route_offering()`, the APPROVED-only views
+`v_scope_item_offering_link` (offering grain) and
+`v_scope_item_offering_decision`, `mapping.filter_by_offering_link`, two data
+quality views (`dq.v_items_without_offering_link`,
+`dq.v_offering_link_contradicts_catalogue` — the derivation disagreeing with the
+decision is a worklist, not an error), `estimate.estimate_offering` (the
+offerings on a deal, one lead) and `estimate.estimate_line_offering_resolution`
+(one row per line; an override needs a reason). `v_console_overview` is
+replaced to count decisions. `estimator_app` cannot insert or delete rules and
+cannot write gap clusters or guards (probes G16, G17).
+
+**The reference set.** `handoff/sources/offering_map/MAP-2026-10-05-v2/`
+(14 files, checksummed; `seed/verify_sources.py` now checks 21 files) is
+loaded by `seed/load_offering_map.py` after `load_backend.py`, idempotently:
+reference rows `ON CONFLICT DO NOTHING`, a decision only for an item that has
+none, rationale from the workbook's Reason column. All 387 decisions load
+**PROPOSED** with origin REFERENCE — 261 productised, 87 enabling, 39 gaps —
+and 238 secondary links. The trigger accepted every reference row, so the
+reference and the rules agree. Approval is bulk by confidence (D-B2: High,
+Medium, then the eleven Low rows one at a time), audited per row; an
+Administrator does it from the Offering review screen or the connector.
+
+**Routing, autolink and the resolver** (`backend/app/offering_link/`).
+`routing.route` asks the database; `route_in_python` is the same rules in
+Python for the hold-out, and the two agree on all 387 items and the contract's
+30 new-item cases (0 mismatches). `AutoLinker` (scikit-learn TF-IDF over the
+approved decisions, D-B4) scores a new item and `autolink.apply` writes to
+policy D-B1(a): AUTO_LINK (≥ 0.75) → APPROVED, `reviewed_by = 'autolink'`,
+listed as *auto-linked, unconfirmed*; AUTO_OFFERING_CONFIRM_CAPABILITY
+(≥ 0.60) → APPROVED with the capability to confirm; REVIEW → a PROPOSED
+suggestion; a productised score with no routed offering writes nothing. Both
+thresholds are environment settings (`ESTIMATOR_AUTOLINK_AUTO_THRESHOLD`,
+`ESTIMATOR_AUTOLINK_OFFERING_THRESHOLD`). Publishing a candidate calls it and
+audits `AUTOLINK_SCOPE_ITEM`. The resolver places each line on a deal in order
+OVERRIDE > HEADER_MATCH > OFF_HEADER_CAPABILITY > NOT_PRODUCTISED > ENABLING >
+NEW_ROW; a frozen revision is never re-resolved, a new revision copies its
+rows, and *Hours by productised offering* on Results and in the workbook sums
+to the scope total because the enabling, not-productised and not-resolved rows
+are in the table. Offerings on the header are optional (D-B5). The label
+vocabulary is one table on both sides (`labels.py`, `common.tsx`), held equal
+by a test.
+
+**Hold-out gate (D-B6), `qa/offering_map/holdout.py`, 59.8 s, all pass.**
+Known group (leave-one-out over the 387 reference decisions, each item scored against the other 386): 0 auto-links to a wrong offering,
+auto-saved status+offering precision 0.988, full AUTO_LINK precision 0.963,
+42.9 % auto-saved. New group (each item scored with its own Platform and Group withheld from training): 0 wrong,
+1.0, 1.0, 20.2 % auto-saved.
+
+**One decision surfaced, recorded here because a test changed.** The contract
+places the five Agentforce delivery items (SI-AGF-009, -010, -011, -014, -016)
+as *productised* under Agentic Workforce. The capability rail still names them
+without a capability; the half of the "a service activity reaches no offering"
+rule that spoke of offerings is superseded by the decision, and
+`test_scope_items` / `test_stage_f` say so.
+
+**What was replaced.** The seven-offering exception and classification
+screens, their connector tools (`decide_offering_exception`,
+`decide_offering_classification`) and `dq.v_items_without_offering` leave the
+application; the Offering review screen (`admin/offering-review`), the rules
+page (`admin/offering/rules`) and six connector tools take their place.
+`docs/MCP_CONNECTOR.md` and `docs/ADMIN_CONSOLE.md` are updated.
+
+**Review pass, before the release was closed.** An adversarial read of the
+whole diff (static, plus read-only probes of the local database) found one
+defect that mattered and five smaller ones; all six are fixed here, each with
+a test. (1) The validator trigger re-ran the routing check on every UPDATE,
+so retiring or re-prioritising a rule made every affected PROPOSED row
+undecidable — a reviewer could not even reject it. The trigger now validates
+on INSERT and when the decision itself changes (status, offering, capability,
+override reason); a review is checked against the rules as they stood when
+the decision was written. (2) An override naming an unknown capability was
+reported as `OVERRIDE_NEEDS_REASON`; it is `UNKNOWN_CAPABILITY` now. (3) A
+reviewer's replacement or a relink that changed an item's kind left the
+secondary rows of the old kind standing (an item moved to enabling still
+"also delivered" two offerings on the rail); the secondary rows now follow
+the decision — the kind that no longer fits is REJECTED, never deleted, and
+an enabling decision inherits its ENABLES rows from its nearest precedent.
+(4) *Show the Low rows* set two URL filters in two navigations and the second
+discarded the first. (5) Saving the deal's offerings deleted and re-inserted
+every row, losing who added each and when; the rows that stay keep their
+provenance. (6) The link preview refitted the TF-IDF model per keystroke; it
+is cached on the approved set's count and latest review. The contract's copy
+of the GSIM in the source set (`scope_items.csv`) is reconciliation evidence
+and is never loaded; the loader says so.
+
+| Check | Result |
+|---|---|
+| `make db-gate` on a fresh database (0015, 0016, both loaders; `validation.sql` and `check_validation.py` unchanged) | PASSED, 17 grant probes |
+| Backend suite | 807 passed (803 before the review pass) |
+| Acceptance suite (AC-003, AC-008, AC-014, AC-022 rewritten for the decision; fixture approves the reference set and asserts 387 approved / 261 productised) | 43 passed |
+| Hold-out gate | all five gates pass, figures above |
+| SQL / Python routing parity | 387 items + 30 cases, 0 mismatches |
+| `db/measure_budgets.py` (three new interactions) | 25 of 25 inside budget |
+| `make openapi-check` | 112 paths, matches the application |
+| `terraform fmt -check` | **not run here** — terraform is not installed in this session; the gate job's command line gained one step (`load_offering_map.py`) and `verify_sources.py` now runs unconditionally. Run it in the Development release |
+| Source workbooks, GSIM checksum, `load_backend.py` logic, `schema.sql` | untouched |
+
+---
+
+## v1.24.0 deployed to Development (2026-10-05)
+
+Released by the product owner from Cloud Shell after PR #21 merged (`4384dcc`).
+Image `v1.24.0-4384dcc`, replacing `v1.22.0-830a9c7`. **v1.23.0 was never
+deployed on its own**, so this release carried both: estimates visible only to
+their builder and everyone's to the workspace owner in the Admin Console
+(§28), and the estimate-safe query console, the cut-down Database console and
+the dataset snapshot no longer run from the app (§29). Neither version has a
+migration. One workspace owner, as before (§29, the withdrawn §30).
+
+| Step | Result |
+|---|---|
+| Checkout | `main` at `4384dcc`, `VERSION` 1.24.0; tree identical to `aec05c6`, the commit CI tested |
+| Cloud Build | SUCCESS, 2m16s; `tsc --noEmit` passed inside the image |
+| Gate job brought to the new image (targeted apply) | 1 changed |
+| `estimator-db-gate` | execution `estimator-db-gate-4sk5b` completed successfully |
+| Full apply, first attempt | **failed before changing anything**: refreshing `google_logging_metric.failed_sync`, Cloud Shell could not open a connection to `logging.googleapis.com` over IPv6 ("connect: cannot assign requested address"). The plan it had computed was the expected 0 / 4 / 0 |
+| Full apply, re-run directly (`terraform -chdir=infra/development apply -var image=…`, no rebuild) | 0 added, 4 changed, 0 destroyed: the service and the three jobs |
+| Deployed image (`gcloud run services describe`) | `v1.24.0-4384dcc`, as built |
+
+**What this does not prove, stated plainly.** The gate job's own log was not
+read here, so "no migrations to apply" is what the release contains, not what
+the log was seen to say. Between the first attempt's failure and the re-run,
+the gate job already ran the new image while the service still ran the old one.
+With no migration in either version that window changed nothing, but it is the
+shape of gap the release script exists to close, and it is why a failed final
+apply should be re-run promptly rather than left.
+
+---
+
 ## Administrators query the database, never anyone's estimates (2026-10-05, v1.24.0)
 
 The product owner asked for three things: Administrators able to query the

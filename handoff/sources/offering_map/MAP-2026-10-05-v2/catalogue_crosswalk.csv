@@ -1,0 +1,9 @@
+gtm_offering_id,catalogue_offering_id,catalogue_offering_name,pillar4_alias_code
+OFF-FSCP,OFF-FSC-PLATFORM,Financial Services Customer Platform,OFF-FSCP
+OFF-PCE,OFF-PERSONALIZED-ENGAGEMENT,Personalized Customer Engagement,OFF-PCE
+OFF-DAO,OFF-DAO,Digital Account Opening & Onboarding,OFF-DAO
+OFF-DLP,OFF-DIGITAL-LENDING,Digital Lending Platform,OFF-DLP
+OFF-CCM,OFF-CONTACT-CENTER,Omnichannel Contact Center Modernization,OFF-OCC
+OFF-SPOG,OFF-SF-OPT,Salesforce Platform Optimization & Governance,OFF-POG
+OFF-AGW,OFF-AGENTIC-WORKFORCE,Agentic Workforce,OFF-AGW
+OFF-DMOD,OFF-DATA-MOD,Data Modernization & AI Platform,OFF-DMAI

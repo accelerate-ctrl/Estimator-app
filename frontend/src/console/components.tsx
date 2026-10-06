@@ -142,6 +142,12 @@ export function useUrlFilters(defaults: Record<string, string>) {
     next.delete("offset");
     setParams(next, { replace: true });
   };
+  const setMany = (values: Record<string, string>) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(values)) { if (v && v !== defaults[k]) next.set(k, v); else next.delete(k); }
+    next.delete("offset");
+    setParams(next, { replace: true });
+  };
   const offset = Number(params.get("offset") ?? 0) || 0;
   const setOffset = (n: number) => {
     const next = new URLSearchParams(params);
@@ -154,7 +160,7 @@ export function useUrlFilters(defaults: Record<string, string>) {
     for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== "") q.set(k, String(v));
     return q.toString();
   };
-  return { get, set, offset, setOffset, query, raw: params };
+  return { get, set, setMany, offset, setOffset, query, raw: params };
 }
 
 export function FilterBar({ children }: { children: React.ReactNode }) {

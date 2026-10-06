@@ -98,7 +98,14 @@ def test_a_service_activity_reaches_no_capability_and_no_offering(client, conn, 
     # SI-AGF-011 is "Executive Readout" — it sits in a bridged Group and would
     # otherwise inherit nine sub-capabilities across five L1 capabilities
     assert client.get("/api/scope-items/SI-AGF-011/capabilities", headers=TESTER).json()["capabilities"] == []
-    assert client.get("/api/scope-items/SI-AGF-011/offerings", headers=TESTER).json()["offerings"] == []
+    # The OFFERING half of this rule is superseded by the direct link (migration
+    # 0016, PLAN.md §31.2): the reviewed workbook makes the Executive Readout a
+    # capability Agentic Workforce sells (C01, AI Strategy & Use Case Discovery),
+    # so the item carries that decision while still carrying no catalogue
+    # capability — the two rails answer different questions.
+    offs = client.get("/api/scope-items/SI-AGF-011/offerings", headers=TESTER).json()
+    assert [o["offering_id"] for o in offs["offerings"]] == ["OFF-AGW"]
+    assert offs["decision"]["capability_id"] == "OFF-AGW.C01" and offs["catalogue_evidence"] == []
 
 
 def test_every_published_item_is_either_mapped_or_named_as_delivery(client, conn, approved):

@@ -77,7 +77,11 @@ else has to move.
 **Finding things** — `search_scope_items`, `get_scope_item`,
 `scope_item_capabilities`, `scope_item_offerings`, `list_platforms`,
 `list_capabilities`, `list_sub_capabilities`, `scope_items_for_sub_capability`,
-`list_offerings`, `scope_items_for_offering`, `current_release`, `whoami`,
+`list_offerings`, `offering_capabilities`, `list_data_product_offerings` (since
+v1.29.0: Data Modernization's twenty-one data-product offerings, a separate
+field from its one capability), `scope_items_for_offering` (with
+`include_enabling` since v1.28.0 and `data_product` since v1.29.0),
+`offering_membership`, `preview_offering_link`, `current_release`, `whoami`,
 `vocabulary`, `legal_binding_set`. The last two were added in v1.20.0 because
 `propose_scope_item`'s own description pointed at them and they were not in the
 catalogue, so a model had to guess a Role name and a legal set and be told 422.
@@ -93,8 +97,34 @@ the Admin Console, which the connector does not expose.
 **Reviewing** — `review_queue`, `list_platform_links`, `decide_platform_link`,
 `list_group_links`, `decide_group_link`, `list_item_links`, `decide_item_link`,
 `decide_capability_classification`, `list_groups_for_review`,
-`get_group_review`, `offering_review_items`, `decide_offering_exception`,
-`decide_offering_classification`.
+`get_group_review`, `offering_review_items`, `decide_offering_link`,
+`confirm_offering_link`, `bulk_approve_offering_links`, and since v1.28.0
+`revert_auto_link`, `list_offering_rulings`, `apply_offering_ruling` and
+`register_platform_alias` (PLAN.md §32.5: the auto-approved queue, the four
+business rulings the reference left open, and the platform registry), and
+since v1.29.0 `offering_trace` (one item's Scope Item → offering → data
+product → capability → catalogue offering, per link) and
+`delivery_service_disagreement` (where the offering layer's delivery-service
+list and the capability side's SERVICE_ACTIVITY list differ — read only;
+neither is written from the other, PLAN.md §33); and, from the traceability
+audit (PLAN.md §35), `offering_traceability` (the two rails side by side for
+every published Scope Item, counted by verdict — AGREES, DIFFERS,
+CATALOGUE_SILENT, the three gap verdicts, NOT_APPLICABLE, NO_DECISION — with
+`verdict` to list one verdict's items) and `offering_gaps` (the gap register:
+each cluster's items, how defendable the gap is against the catalogue's
+sub-capability matrix, the estimate lines and hours resolved to it in live
+revisions, a name hint when the candidate offering is already a catalogue
+offering; plus the catalogue offering coverage — which of the thirteen the
+contract carries). The decision is the link; the catalogue is evidence. Offering, data-product
+offering and capability are three separate fields in every answer; never
+match them by name (Campaign Performance Analytics is both a PCE capability
+and a Data Modernization data product).
+`decide_offering_link`, `confirm_offering_link` and `bulk_approve_offering_links` replaced
+`decide_offering_exception` and `decide_offering_classification` in v1.25.0:
+an item's offering is now one reviewed decision (migration 0016, PLAN.md
+§31.2) — status, offering, capability, rule and confidence — and the connector
+approves, rejects or confirms that decision rather than an exception against a
+derivation.
 
 **Governance** — `data_quality`, `data_quality_view`, `audit_log`, `console_overview`.
 
@@ -102,7 +132,11 @@ the Admin Console, which the connector does not expose.
 `propose_scope_item`, `import_scope_items`, `list_candidates`,
 `review_candidate`, `publish_candidate`, `get_scope_item_admin`,
 `set_scope_item_mapping`, `set_scope_item_classification`,
-`set_scope_item_lifecycle`. All need the Administrator role.
+`set_scope_item_lifecycle`, and since v1.26.0 `scout_clusters` and
+`reopen_scout_cluster` (PLAN.md §31.3): what the custom-scope scout has
+noticed across everyone's estimates, and the one decision it leaves to a
+person. `list_candidates` takes `scouted` to show only the candidates the
+scout proposed. All need the Administrator role.
 
 `set_scope_item_mapping` and `set_scope_item_classification` **propose**; they
 do not decide. Until v1.20.0 they wrote their rows straight to APPROVED, which

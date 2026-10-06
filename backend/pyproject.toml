@@ -14,12 +14,20 @@ dependencies = [
     "openpyxl>=3.1",
     "python-multipart>=0.0.9",
     "pandas>=2.2",
+    # the offering auto-linker (app/offering_link/autolink.py): TF-IDF over the
+    # approved precedent set. Pinned to the release the hold-out gates were
+    # measured with (PLAN.md §31.6 D-B4); a tokeniser change moves the figures.
+    "scikit-learn>=1.5,<1.10",
 ]
 
 [project.optional-dependencies]
 test = [
     "pytest>=8",
     "httpx>=0.27",
+    # the seed scripts (seed/load_offering_map.py, seed/load_backend.py) are psycopg2
+    # programs, and the loader tests re-run them with this interpreter: CI's venv must
+    # carry the driver, as the pipeline step's system Python does
+    "psycopg2-binary>=2.9",
     # qa/mcp/live_client.py drives the connector with the official SDK as the client
     "mcp>=2.2",
 ]
