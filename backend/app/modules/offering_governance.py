@@ -99,7 +99,7 @@ class RuleActive(BaseModel):
 
 
 def _actor(db, actor: str, reason: str) -> None:
-    db.execute("SELECT set_config('offering.actor', %s, true), set_config('offering.reason', %s, true)", (actor, reason[:300]))
+    integrity.actor(db, actor, reason)
 
 
 # ---------------- rulings ----------------
@@ -316,6 +316,7 @@ def revert(si_id: str, body: Note, db=Depends(get_db), user: User = Depends(requ
     """An automatic decision a person does NOT stand behind goes back to
     PROPOSED — off every rail — with the person's note on the row. The
     linker's suggestion stays on it for the reviewer who replaces it."""
+    _actor(db, user.user_id, f"reverted an automatic decision: {body.note.strip()}")
     row = db.execute(
         """
         UPDATE offering.scope_item_mapping
@@ -445,6 +446,7 @@ def list_companions(db=Depends(get_db), user: User = Depends(require_roles(*REVI
 @router.post("/offering-review/secondary/{link_id}/decision")
 def decide_secondary(link_id: int, body: SecondaryDecision, db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
     status = "APPROVED" if body.decision == "APPROVE" else "REJECTED"
+    _actor(db, user.user_id, f"link {body.decision.lower()}d" + (f": {body.comment}" if body.comment else ""))
     row = db.execute(
         """
         UPDATE offering.scope_item_link
@@ -508,6 +510,7 @@ def set_rule_active(rule_id: str, body: RuleActive, db=Depends(get_db), user: Us
     """Retire or restore one rule — a routing rule (R…) or a service rule
     (S…). The database refuses the change when the active rules would no
     longer reproduce the reference (AC-M09), in those words."""
+    _actor(db, user.user_id, f"rule {rule_id} {'restored' if body.is_active else 'retired'}: {body.reason.strip()}")
     table = "offering.routing_rule" if rule_id.startswith("R") else "offering.service_rule" if rule_id.startswith("S") else None
     if table is None:
         raise HTTPException(status_code=404, detail={"code": "UNKNOWN_RULE", "rule": f"{rule_id} is neither a routing rule (R…) nor a service rule (S…)."})

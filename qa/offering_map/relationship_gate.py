@@ -83,7 +83,7 @@ def main() -> int:
                     with conn.transaction():
                         for stmt in [s for s in sql.split("; ") if s.strip()]:
                             conn.execute(stmt, params if "%s" in stmt else None)
-                    n = conn.execute("SELECT count(*) FROM offering.v_relationship_violations WHERE violation <> 'published scope item has no offering decision'").fetchone()[0]
+                    n = conn.execute("SELECT count(*) FROM offering.v_integrity_violations").fetchone()[0]
                     outcome = "ACCEPTED" if n == 0 else f"ACCEPTED (but {n} violation row(s) in the view)"
                     accepted.append(name)
                 except psycopg.Error as exc:

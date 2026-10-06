@@ -225,9 +225,12 @@ def overview(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
     if counts.get("offering_reference_changes_pending"):
         attention.append({"kind": "offering", "what": f"{counts['offering_reference_changes_pending']} later-reference proposal(s) against reviewed offering decisions",
                           "to": "/admin/offering?panel=reference-changes"})
-    if counts.get("offering_relationship_violations"):
-        attention.append({"kind": "offering", "what": f"{counts['offering_relationship_violations']} relationship violation(s) in the offering layer — the two integrity views must be empty",
-                          "to": "/admin/data-quality?view=v_relationship_violations"})
+    if counts.get("offering_integrity_violations"):
+        attention.append({"kind": "offering", "what": f"{counts['offering_integrity_violations']} integrity violation(s) in the offering layer — the gate every save checks must be empty",
+                          "to": "/admin/data-quality?view=v_integrity_violations"})
+    if counts.get("items_without_offering_link"):
+        attention.append({"kind": "offering", "what": f"{counts['items_without_offering_link']} published item(s) with no offering decision — the linker could not place them; a person decides",
+                          "to": "/admin/data-quality?view=v_dq_items_without_decision"})
     if counts.get("offering_companion_proposals_pending"):
         attention.append({"kind": "offering", "what": f"{counts['offering_companion_proposals_pending']} companion link proposal(s) awaiting a decision",
                           "to": "/admin/offering?panel=companions"})

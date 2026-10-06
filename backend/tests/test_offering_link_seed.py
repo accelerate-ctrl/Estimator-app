@@ -65,6 +65,7 @@ def test_ac_n01_counts_and_states(conn):
     # the two integrity views are empty; not estimable is 10 capabilities + 13 data products
     assert conn.execute("SELECT count(*) AS n FROM offering.v_relationship_violations").fetchone()["n"] == 0
     assert conn.execute("SELECT count(*) AS n FROM offering.v_mapping_link_mismatch").fetchone()["n"] == 0
+    assert conn.execute("SELECT count(*) AS n FROM offering.v_integrity_violations").fetchone()["n"] == 0
     ne = {r["target_type"]: r["n"] for r in conn.execute("SELECT target_type, count(*) AS n FROM offering.v_not_estimable GROUP BY 1").fetchall()}
     assert ne == {"CAPABILITY": 10, "DATA_PRODUCT_OFFERING": 13}
     # the two lists for delivery services differ where the reference says they do (12 + 4), and nothing aligns them by code

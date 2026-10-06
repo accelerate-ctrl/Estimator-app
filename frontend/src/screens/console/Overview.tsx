@@ -50,7 +50,7 @@ export default function Overview({ me }: { me: Me }) {
                   sub={c ? `${c.offering_reference_changes_pending} from a later reference · ${c.offering_companion_proposals_pending} companion link(s)` : ""}
                   to="/admin/offering?panel=reference-changes" testid="ov-tile-offering-proposals" tone={c && (c.offering_reference_changes_pending || c.offering_companion_proposals_pending) ? "gold" : undefined} />
         <StatTile label="Items without an offering decision" value={c?.items_without_offering_link ?? "…"} to="/admin/data-quality" testid="ov-tile-nooff"
-                  sub={c ? `${c.offering_relationship_violations} relationship violation(s) — the offering layer's two integrity views` : ""} tone={c?.offering_relationship_violations ? "gold" : undefined} />
+                  sub={c ? `${c.offering_integrity_violations} integrity violation(s) — the gate every save checks` : ""} tone={c?.offering_integrity_violations ? "gold" : undefined} />
         <StatTile label="Blank estimating factors" value={c?.blank_estimating_factors ?? "…"} sub="stay blank until the business knows" to="/admin/data-quality" testid="ov-tile-blank" />
         <StatTile label="Open pattern changes" value={c?.pattern_changes_open ?? "…"} to="/admin/patterns" testid="ov-tile-patterns" />
       </div>

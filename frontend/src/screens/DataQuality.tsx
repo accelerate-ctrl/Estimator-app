@@ -18,6 +18,7 @@ const OWNERS: Record<string, string> = {
   v_dq_off_stack: "Administrator, on Platforms — a live link sits outside the offering's GTM tech stack; register the Platform or replace the decision",
   v_relationship_violations: "Must be empty — the offering layer's cross-table rules (R1–R4); every load and every save checks it. A row here is a defect, not a worklist",
   v_mapping_link_mismatch: "Must be empty — a primary link that disagrees with its decision row; kept in step by the database",
+  v_integrity_violations: "Must be empty — the gate every save and every load checks: the two views above with the worklist row kind (a published item without a decision) set aside; a row here rolled nothing back only if it was written outside the application",
   v_delivery_service_disagreement: "Informational — the offering layer's delivery-service list and the capability side's SERVICE_ACTIVITY list differ; each is decided on its own screen (Offering Mapping Review → Delivery services: two lists)",
   v_classification_overrides_bridge: "Administrator — the classification wins over the Group's bridge; on Scope Item Maintenance either clear the classification or leave it and say why",
   v_pending_review: "The corresponding review queue",

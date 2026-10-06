@@ -593,6 +593,23 @@ SELECT l.link_id, l.si_id, s.platform_name, l.offering_id, l.sub_offering_id, l.
   FROM offering.scope_item_link l JOIN gsim.scope_item s ON s.si_id = l.si_id
  WHERE l.mapping_status <> 'REJECTED' AND NOT offering.platform_in_stack(s.platform_name, l.offering_id);
 
+-- The gate every write path and the loader check (docs/qa/DEVIATIONS.md, D-29.2). 0015's
+-- v_relationship_violations is kept verbatim and is reported as it is on the Data Quality
+-- screen; ONE of its row kinds is not a defect of a save but the reviewer's worklist — a
+-- PUBLISHED Scope Item with no decision in any state, which publication leaves behind when
+-- the linker cannot place an item (an unregistered Platform, no precedent, no rule) and
+-- which offering.v_dq_items_without_decision lists for a person. This view is the package's
+-- two integrity views with that one kind set aside, so the rule lives in one named object
+-- rather than in the application's and the loader's own words.
+CREATE OR REPLACE VIEW offering.v_integrity_violations AS
+SELECT si_id, 'primary link disagrees with the decision row (mismatch view)'::text AS violation, 'v_mapping_link_mismatch'::text AS source
+  FROM offering.v_mapping_link_mismatch
+UNION ALL
+SELECT si_id, violation, 'v_relationship_violations'
+  FROM offering.v_relationship_violations
+ WHERE violation <> 'published scope item has no offering decision';
+COMMENT ON VIEW offering.v_integrity_violations IS 'Must be empty after every load and every save (the loader and the API roll back otherwise). 0015''s two integrity views, with the one row kind that is a worklist (a published item with no decision; see v_dq_items_without_decision) set aside. Nothing is relaxed: the package''s views are untouched and reported as they are.';
+
 CREATE OR REPLACE VIEW offering.v_overview AS
 SELECT
   (SELECT count(*) FROM offering.scope_item_mapping WHERE mapping_status IN ('PROPOSED','IN_REVIEW'))                      AS offering_links_pending,
@@ -608,7 +625,8 @@ SELECT
   (SELECT count(*) FROM offering.reference_change WHERE status = 'PENDING')                                                 AS offering_reference_changes_pending,
   (SELECT count(*) FROM offering.v_not_estimable)                                                                           AS offering_targets_not_estimable,
   (SELECT count(*) FROM offering.v_delivery_service_disagreement)                                                           AS offering_delivery_service_disagreements,
-  (SELECT count(*) FROM offering.v_relationship_violations)                                                                 AS offering_relationship_violations;
+  (SELECT count(*) FROM offering.v_relationship_violations)                                                                 AS offering_relationship_violations,
+  (SELECT count(*) FROM offering.v_integrity_violations)                                                                    AS offering_integrity_violations;
 COMMENT ON VIEW offering.v_overview IS 'The offering layer''s counts for the Admin Console overview, merged by the API with mapping.v_console_overview (which the offering layer never touches).';
 
 -- ---------------------------------------------------------------------------

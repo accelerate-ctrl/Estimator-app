@@ -290,6 +290,8 @@ def test_the_loader_s_sync_proposes_a_ledger_row_against_a_person_s_decision_and
     import subprocess
     import sys
     from pathlib import Path
+    # this test commits (the loader connects on its own), so the rows it moves to the link history are signed as the test's
+    conn.execute("SELECT set_config('offering.actor', 'test_offering_governance (committed, restored below)', false), set_config('offering.reason', 'sync test', false)")
     conn.execute("UPDATE offering.scope_item_mapping SET mapping_status = 'APPROVED', reviewed_by = 'person', reviewed_at = now() WHERE si_id = 'SI-DC-037'")
     conn.execute("UPDATE offering.scope_item_mapping SET sub_offering_id = 'OFF-DMOD-D06', method = 'SME', origin = 'USER', mapping_status = 'APPROVED', reviewed_by = 'person', reviewed_at = now(), rationale = 'SME says segmentation' WHERE si_id = 'SI-DC-038'")
     conn.commit()
@@ -307,6 +309,7 @@ def test_the_loader_s_sync_proposes_a_ledger_row_against_a_person_s_decision_and
     finally:
         conn.rollback()
         conn.execute("RESET ROLE")
+        conn.execute("SELECT set_config('offering.actor', 'test_offering_governance (restoring the seed)', false), set_config('offering.reason', 'sync test', false)")
         conn.execute("DELETE FROM offering.reference_change WHERE si_id = 'SI-DC-038'")
         conn.execute("UPDATE offering.scope_item_mapping SET mapping_status = 'PROPOSED', reviewed_by = NULL, reviewed_at = NULL WHERE si_id = 'SI-DC-037'")
         conn.execute("UPDATE offering.scope_item_mapping SET sub_offering_id = 'OFF-DMOD-D01', method = 'REFERENCE', origin = 'REFERENCE', mapping_status = 'PROPOSED', reviewed_by = NULL, reviewed_at = NULL, rationale = 'Data Cloud rule: primary = Data Modernization unless the item is a marketing/ad activation target (PCE), consent/privacy (PCE-06) or AI grounding (AGW-07).' WHERE si_id = 'SI-DC-038'")

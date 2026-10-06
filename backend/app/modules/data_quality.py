@@ -30,6 +30,7 @@ DQ_VIEWS = {
     "v_dq_off_stack": "offering",
     "v_relationship_violations": "offering",
     "v_mapping_link_mismatch": "offering",
+    "v_integrity_violations": "offering",
     "v_delivery_service_disagreement": "offering",
     "v_classification_overrides_bridge": "dq",
     "v_pending_review": "dq",

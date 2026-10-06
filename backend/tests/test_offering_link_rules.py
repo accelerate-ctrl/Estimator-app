@@ -214,6 +214,43 @@ def test_the_primary_link_follows_the_decision_and_a_link_that_no_longer_fits_go
             conn.execute("DELETE FROM offering.scope_item_link_history")
 
 
+def test_the_integrity_gate_view_sets_aside_only_the_worklist_row_kind(conn):
+    """DEVIATIONS D-29.2: offering.v_integrity_violations is the package's two views with ONE row kind set
+    aside — a published item with no decision (the reviewer's worklist). Everything else it carries."""
+    assert conn.execute("SELECT count(*) AS n FROM offering.v_integrity_violations").fetchone()["n"] == 0
+    ov = conn.execute("SELECT offering_integrity_violations, offering_relationship_violations, items_without_offering_link FROM offering.v_overview").fetchone()
+    assert tuple(ov.values()) == (0, 0, 0)
+    with conn.transaction():
+        conn.execute("SELECT set_config('offering.actor', 'tester', true)")
+        conn.execute("DELETE FROM offering.scope_item_mapping WHERE si_id = 'SI-CHM-001'")
+        assert [v["violation"] for v in _violations(conn, "SI-CHM-001")] == ["published scope item has no offering decision"]
+        assert conn.execute("SELECT count(*) AS n FROM offering.v_integrity_violations").fetchone()["n"] == 0
+        assert conn.execute("SELECT si_id FROM offering.v_dq_items_without_decision").fetchone()["si_id"] == "SI-CHM-001"
+        # a real violation reaches the gate view: an enabling decision with nothing it enables
+        _write(conn, "SI-DMG-001", status="ENABLING")
+        rows = conn.execute("SELECT si_id, violation, source FROM offering.v_integrity_violations").fetchall()
+        assert [(r["si_id"], r["violation"], r["source"]) for r in rows] == [("SI-DMG-001", "enabling item has no ENABLES link", "v_relationship_violations")]
+        # and the overview counts the gate, the package's view and the worklist apart
+        ov = conn.execute("SELECT offering_integrity_violations, offering_relationship_violations, items_without_offering_link FROM offering.v_overview").fetchone()
+        assert (ov["offering_integrity_violations"], ov["offering_relationship_violations"], ov["items_without_offering_link"]) == (1, 2, 1)
+
+
+def test_every_api_write_signs_the_link_history_with_the_person(client, conn):
+    """DEVIATIONS D-29.1: no history row is ever signed by the database role."""
+    from conftest import grant
+    reviewer = {"X-Dev-User": "history.reviewer@zennify.com"}
+    grant(conn, reviewer["X-Dev-User"], "OFFERING_MAPPING_REVIEWER", "ADMIN")
+    client.post("/api/offering-review/items/SI-FSC-013/decision", headers=reviewer, json={"decision": "APPROVE"})
+    r = client.put("/api/offering-review/items/SI-FSC-013", headers=reviewer, json={"link_status": "GAP", "gap_cluster_id": "GC-SEC", "confidence": "H", "reason": "history probe"})
+    assert r.status_code == 200, r.text
+    r = client.post("/api/offering-review/rulings/R1-INTEGRATION", headers=reviewer, json={"decision": "GAP", "note": "history probe"})
+    assert r.status_code == 200, r.text
+    touched = ["SI-FSC-013", "SI-FSC-038", "SI-MS-001", "SI-MS-002", "SI-MS-006", "SI-MS-007", "SI-MS-008", "SI-MS-009", "SI-MS-010"]
+    rows = conn.execute("SELECT removed_by, reason FROM offering.scope_item_link_history WHERE si_id = ANY(%s)", (touched,)).fetchall()
+    assert rows and {r["removed_by"] for r in rows} == {reviewer["X-Dev-User"]}, rows
+    assert all(r["reason"] for r in rows)
+
+
 def test_one_link_per_target_and_one_primary_per_item(conn):
     _refused(conn, "one_link_per_target", _link, "SI-DC-037", "OFF-FSCP", capability_id="OFF-FSCP.C01")
     _refused(conn, "one_primary_per_item", _link, "SI-DC-037", "OFF-FSCP", capability_id="OFF-FSCP.C02", is_primary=True)

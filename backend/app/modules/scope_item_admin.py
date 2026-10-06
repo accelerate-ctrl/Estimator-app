@@ -42,6 +42,7 @@ from pydantic import AfterValidator, BaseModel, Field
 from ..db import current_release_id, get_db
 from ..events import record_audit
 from ..identity import GOVERNED, User, require_roles
+from ..offering_link import integrity
 from ..offering_link.labels import decision_label
 from .scope_items import _like_escape
 
@@ -756,8 +757,7 @@ def delete_scope_item(si_id: str, body: DeleteBody,
     # this person's name and reason, never silently (0016); the ledger rows
     # that reference the item cascade with it (recorded in removed_linkage
     # above), since the app role never deletes a ledger row itself
-    db.execute("SELECT set_config('offering.actor', %s, true), set_config('offering.reason', %s, true)",
-               (user.user_id, f"scope item deleted: {body.reason}"[:300]))
+    integrity.actor(db, user.user_id, f"scope item deleted: {body.reason}")
     for table in ("mapping.scope_item_feature_link", "mapping.scope_item_classification",
                   "mapping.scope_item_offering_exception", "mapping.scope_item_sales_play_link",
                   "offering.scope_item_mapping", "offering.scope_item_link",

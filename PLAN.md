@@ -4005,3 +4005,17 @@ every `mapping.*` and `capref.*` object) identical; the hold-out gates on the v5
 | D-N4 | Frozen line resolutions naming `OFF-DMOD.Dnn`, should any database hold them: re-key in place as a rename of the same meaning (audited), or leave and let the FK block the capability delete? | Re-key in place. None exist today. |
 | D-N5 | User-facing names: `data_product_offering_id` / `data_product_offering_name` in API payloads and screens, with `sub_offering_id` the database column (as the package names it)? | Yes. |
 | D-N6 | The console overview: two views (`mapping.v_console_overview` without offering counts + `offering.v_overview`) merged by the API? | Yes; it is what isolation requires. |
+
+## 34. Deviations: one register, five categories, one named object each (2026-10-06, v1.29.0)
+
+Every place the repository differs from an approved plan section or from the
+mapping-contract package is a row in `docs/qa/DEVIATIONS.md`, under one of five
+categories (contract vs governance; package tooling vs this environment;
+refusal order and wording; presentation of the model; repository tooling for
+a gate). Each category has a standing rule and each row names the one database
+object, helper, test or gate that enforces it; the package's own views stay
+verbatim and are reported as written, with the repository's reconciling object
+beside them (`offering.v_integrity_violations`, `offering.scope_item_link_history`,
+`integrity.actor`). Package-caused deviations are also feedback items for the
+next package version. BUILD_LOG cites identifiers (`D-29.2`) rather than
+restating rules. The rule itself is in `CLAUDE.md`.

@@ -3589,6 +3589,18 @@ gates, and the load waits for approval.**
 
 ### Deviations and notes
 
+Recorded in `docs/qa/DEVIATIONS.md` as D-29.1 … D-29.8 (the register, the five
+categories and their standing rules, and the feedback list for the package
+owner); the rule itself is in `CLAUDE.md` and PLAN.md §34. The same release
+makes the rules persistent in code: `offering.v_integrity_violations` (0016)
+is the one named gate every save and the loader check — the package's two
+views with the one worklist row kind set aside, the package's views untouched
+and reported as written, the worklist counted on the Overview and listed on
+Data Quality; `integrity.actor()` is called by every write endpoint so no
+link-history row is ever signed by the database role (tested); the console
+attention names the worklist as a person's. The eight items below are the
+instances, kept here for the release record.
+
 1. **The link history.** v5.5's one link table with `v_relationship_violations`
    leaves no place for a REJECTED link of the wrong kind (a DELIVERS row on an
    item that became ENABLING). v1.28.0 rejected, never deleted; v1.29.0 removes

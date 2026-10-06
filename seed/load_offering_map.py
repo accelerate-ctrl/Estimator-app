@@ -38,8 +38,10 @@ reference:
   * refuses the whole load, inside one transaction, when the reference does not
     reproduce itself: the registry view must equal offering_tech_stack.csv, the active
     rules must reproduce every productised offering and every delivery service with 0
-    false positives, and both integrity views (v_mapping_link_mismatch,
-    v_relationship_violations) must be empty.
+    false positives, and offering.v_integrity_violations (0016: the package's two
+    integrity views with the one worklist row kind set aside, docs/qa/DEVIATIONS.md
+    D-29.2) must be empty; published items without a decision are reported as the
+    reviewer's worklist, never silently.
 
 The loader translates nothing except the regex dialect (Python's `\\b` is PostgreSQL's
 `\\y`). scope_items.csv in the set is reconciliation evidence and is never loaded: the
@@ -338,10 +340,13 @@ def main() -> int:
         mismatch = [r[0] for r in cur.fetchall()]
         if mismatch:
             raise RuntimeError(f"{len(mismatch)} primary link(s) disagree with their decision row: {mismatch[:10]}")
-        cur.execute("SELECT si_id, violation FROM offering.v_relationship_violations ORDER BY 1, 2")
+        # the one named gate (0016 v_integrity_violations): the package's two views with the worklist kind set aside
+        cur.execute("SELECT si_id, violation FROM offering.v_integrity_violations ORDER BY 1, 2")
         violations = cur.fetchall()
         if violations:
             raise RuntimeError(f"{len(violations)} relationship violation(s) after the load: {violations[:10]}")
+        cur.execute("SELECT si_id FROM offering.v_dq_items_without_decision ORDER BY 1")
+        summary["published_items_without_decision_worklist"] = [r[0] for r in cur.fetchall()]
         cur.execute("SELECT count(*) FROM offering.v_dq_on_inactive_gap"); on_inactive = cur.fetchone()[0]
         if on_inactive:
             raise RuntimeError(f"{on_inactive} live gap decision(s) sit on a retired cluster")

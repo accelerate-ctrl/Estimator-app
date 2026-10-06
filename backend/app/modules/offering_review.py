@@ -240,6 +240,7 @@ def trace(si_id: str, db=Depends(get_db), user: User = Depends(require_roles(*RE
 # ---------------- decisions ----------------
 
 def _approve_item(db, si_id: str, actor: str, comment: str | None = None) -> dict | None:
+    integrity.actor(db, actor, "approved on Offering Mapping Review" + (f": {comment}" if comment else ""))
     row = db.execute(
         """
         UPDATE offering.scope_item_mapping
@@ -270,6 +271,7 @@ def decide(si_id: str, body: Decision, db=Depends(get_db), user: User = Depends(
     if body.decision == "APPROVE":
         row = _approve_item(db, si_id, user.user_id, body.comment)
     else:
+        integrity.actor(db, user.user_id, "rejected on Offering Mapping Review" + (f": {body.comment}" if body.comment else ""))
         row = db.execute(
             """
             UPDATE offering.scope_item_mapping
@@ -300,6 +302,7 @@ def confirm(si_id: str, db=Depends(get_db), user: User = Depends(require_roles(*
     """A person stands behind an automatic row: reviewed_by becomes the
     person, the capability (or the data product) counts as confirmed. The
     method stays as written, so the history says it was automatic."""
+    integrity.actor(db, user.user_id, "confirmed an automatic decision")
     row = db.execute(
         """
         UPDATE offering.scope_item_mapping
@@ -372,8 +375,7 @@ def replace(si_id: str, body: SmeDecision, db=Depends(get_db), user: User = Depe
         raise HTTPException(status_code=404, detail={"code": "SCOPE_ITEM_NOT_FOUND", "rule": f"No Scope Item {si_id}."})
     shape = _shape(body)
     version = f"SME@{autolink.reference_version(db)}"
-    db.execute("SELECT set_config('offering.actor', %s, true), set_config('offering.reason', %s, true)",
-               (user.user_id, f"replaced by the reviewer: {body.reason.strip()[:200]}"))
+    integrity.actor(db, user.user_id, f"replaced by the reviewer: {body.reason.strip()[:200]}")
     params = {"si": si_id, "ls": body.link_status, "off": shape["off"], "dp": shape["dp"], "cap": shape["cap"],
               "gap": body.gap_cluster_id, "svc": body.service_type, "conf": body.confidence, "reason": body.reason.strip(),
               "override": (body.override_reason or "").strip() or None, "actor": user.user_id, "ver": version}
@@ -465,8 +467,7 @@ def relink(body: Relink, db=Depends(get_db), user: User = Depends(require_roles(
         {"ids": body.si_ids},
     ).fetchall()
     linker = autolink.AutoLinker.from_db(db)
-    db.execute("SELECT set_config('offering.actor', %s, true), set_config('offering.reason', %s, true)",
-               (user.user_id, "re-linked after a rule or precedent change"))
+    integrity.actor(db, user.user_id, "re-linked after a rule or precedent change")
     changed, unchanged = [], 0
     for t in targets:
         item = db.execute("SELECT platform_name, group_name, template_name, description FROM gsim.scope_item WHERE si_id = %s", (t["si_id"],)).fetchone()
