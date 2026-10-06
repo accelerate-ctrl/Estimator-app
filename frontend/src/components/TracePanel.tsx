@@ -87,11 +87,17 @@ export default function TracePanel({ siId, onClose }: { siId: string; onClose: (
         <div className="field" key={o.offering_id} data-testid="offering-row">
           <b>{o.offering_id}</b> {o.offering_name} {o.is_primary && <span className="badge approved">primary</span>}
           <div className="small muted">
-            {o.is_primary ? "delivers" : "also delivers"} {o.capability_name}
+            {o.is_primary ? "builds" : "also builds"} {o.capability_name}
             {o.capability_ids?.length > 1 && <> (+{o.capability_ids.length - 1} more)</>}
           </div>
         </div>
       ))}
+      {offs?.enables?.length > 0 && (
+        <div className="field small" data-testid="offering-enables">
+          <span className="muted">enables</span> {offs.enables.map((e: any) => e.offering_name).join(", ")}
+          <div className="muted">set-up work these offerings need; not a capability built</div>
+        </div>
+      )}
       {offs?.catalogue_evidence?.length > 0 && (
         <details className="small">
           <summary className="muted">Catalogue evidence · {offs.catalogue_evidence.length} offerings the sub-capability matrix reaches</summary>

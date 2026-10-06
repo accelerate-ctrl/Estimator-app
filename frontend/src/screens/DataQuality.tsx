@@ -14,6 +14,8 @@ const OWNERS: Record<string, string> = {
   v_items_without_capability: "Administrator, on Capability Mapping Review — bridge or classify NO_CAPABILITY_LINK",
   v_items_without_offering_link: "Administrator, on Offering Mapping Review — the item has no offering decision in any state; decide it",
   v_offering_link_contradicts_catalogue: "Informational — an approved decision the catalogue's own derivation does not reach; the decision stands, the evidence is there for an SME",
+  v_offering_link_on_inactive_gap: "Administrator, on Offering Mapping Review — a live gap decision names a cluster a later contract retired; replace it with a decision on an active cluster",
+  v_offering_link_off_stack: "Administrator, on Platforms — a live link sits outside the offering's GTM tech stack; register the Platform or replace the decision",
   v_classification_overrides_bridge: "Administrator — the classification wins over the Group's bridge; on Scope Item Maintenance either clear the classification or leave it and say why",
   v_pending_review: "The corresponding review queue",
   v_l4_duplicate_triples: "Catalogue owner — duplicate feature rows in the source; corrected through the next release",

@@ -84,6 +84,19 @@ CONSTRAINT_RULES = {
         "ONE_LEAD_OFFERING", 409,
         "A deal has at most one lead offering.",
     ),
+    # the v5.2 re-base (migration 0019)
+    "offering_link_ruling_shape": (
+        "OFFERING_LINK_RULING_SHAPE", 422,
+        "A decision pending a ruling names the ruling; a final decision names none.",
+    ),
+    "line_resolution_bucket_shape": (
+        "LINE_RESOLUTION_SHAPE", 422,
+        "A line's hours land in an offering when, and only when, the resolution names one.",
+    ),
+    "offering_link_secondary_shape": (
+        "OFFERING_LINK_SHAPE", 422,
+        "A DELIVERS link names the capability it builds; an ENABLES link names none.",
+    ),
 }
 
 # (pattern in the raised message, error code, HTTP status); the raised message
@@ -99,6 +112,11 @@ MESSAGE_RULES = [
     # the direct offering link's validator trigger (migration 0016, PLAN.md §31.2.2 S31)
     (r"is not allowed for platform", "OFFERING_NOT_ALLOWED_FOR_PLATFORM", 422),
     (r"disagrees with routing rule", "OFFERING_DISAGREES_WITH_RULE", 422),
+    # the v5.2 re-base (migration 0019, PLAN.md §32.3 S47, S49, S50)
+    (r"is not in the offering's GTM tech stack", "LINK_OFF_TECH_STACK", 422),
+    (r"is retired; a new gap decision names an active cluster", "GAP_CLUSTER_RETIRED", 422),
+    (r"PRODUCTISED_SERVICE is the GTM-sold exception", "SERVICE_TYPE_NOT_ALLOWED", 422),
+    (r"Rule change refused", "RULE_CHANGE_BREAKS_REFERENCE", 409),
 ]
 
 

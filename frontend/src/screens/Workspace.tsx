@@ -601,6 +601,11 @@ export default function Workspace({ me }: { me: Me }) {
             View full estimate
           </button>
         )}
+        {revision.lead_offering_prompt && lines.length > 0 && !isNew && (
+          <span className="small muted lead-prompt" data-testid="lead-prompt" title="Enabling and delivery-service lines are attributed to the lead offering; without one they land in an Unallocated row. The total is unaffected.">
+            No lead offering set — set-up and delivery-service hours will show as Unallocated.
+          </span>
+        )}
         <button
           className="proceed compact"
           disabled={lines.length === 0}
@@ -1631,6 +1636,9 @@ function OfferingOnThisDeal({ line, editable, onSaveLine }: { line: any; editabl
     <div className="line-offering small" data-testid={`line-offering-${line.line_no}`}>
       <span className="eyebrow quiet">OFFERING ON THIS DEAL</span>{" "}
       <span>{line.offering_label ?? resolutionLabel(res, line.line_kind)}</span>
+      {(res?.also_serves?.length ?? 0) > 0 && (
+        <span className="muted" data-testid={`line-also-serves-${line.line_no}`}> · also builds for {res.also_serves.join(", ")} (no hours moved)</span>
+      )}
       {editable && line.line_kind !== "CUSTOM" && (
         <>
           {" "}

@@ -215,6 +215,15 @@ def overview(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
     if counts["offering_links_unconfirmed"]:
         attention.append({"kind": "offering", "what": f"{counts['offering_links_unconfirmed']} automatic offering decision(s) not yet confirmed by a person",
                           "to": "/admin/offering?state=UNCONFIRMED"})
+    if counts.get("offering_rulings_pending"):
+        attention.append({"kind": "offering", "what": f"{counts['offering_rulings_pending']} business ruling(s) on the offering mapping awaiting a decision ({counts['offering_rows_pending_ruling']} rows)",
+                          "to": "/admin/offering?state=PENDING_RULING"})
+    if counts.get("offering_reference_changes_pending"):
+        attention.append({"kind": "offering", "what": f"{counts['offering_reference_changes_pending']} later-reference proposal(s) against reviewed offering decisions",
+                          "to": "/admin/offering?panel=reference-changes"})
+    if counts.get("offering_companion_proposals_pending"):
+        attention.append({"kind": "offering", "what": f"{counts['offering_companion_proposals_pending']} companion link proposal(s) awaiting a decision",
+                          "to": "/admin/offering?panel=companions"})
     return {"counts": counts, "jobs": jobs, "attention": attention,
             "version": config.version(), "environment": config.env(),
             "release": {"id": counts["current_release_id"], "label": counts["current_release_label"]},

@@ -170,7 +170,8 @@ CATALOGUE: tuple[Tool, ...] = (
          "GET", "/api/scope-items/{si_id}/capabilities", {"si_id": _SI}, ("si_id",)),
     Tool("scope_item_offerings",
          "One item's offering decision: whether it is PRODUCTISED (which offering, which capability), "
-         "ENABLING (set-up work for the offerings it names) or a GAP (estimable, in no offering), with the "
+         "ENABLING (set-up work for the offerings it names), a GAP (estimable, in no offering) or a "
+         "DELIVERY_SERVICE (engagement work with its service type, under the deal's lead), with the "
          "rule and confidence behind it and its review state; the catalogue's own derivation is folded "
          "under catalogue_evidence. Only an APPROVED decision reaches the Offering rail.",
          "GET", "/api/scope-items/{si_id}/offerings", {"si_id": _SI}, ("si_id",)),
@@ -200,8 +201,16 @@ CATALOGUE: tuple[Tool, ...] = (
          "with how many Scope Items build each.",
          "GET", "/api/offerings/{offering_id}/capabilities", {"offering_id": _STR}, ("offering_id",)),
     Tool("scope_items_for_offering",
-         "Every Scope Item approved as delivering one Productised Offering (its primary, or one it also delivers).",
-         "GET", "/api/offerings/{offering_id}/scope-items", {"offering_id": _STR}, ("offering_id",)),
+         "Every Scope Item approved as BUILDING a capability of one Productised Offering — its primary, or one "
+         "it also delivers (membership is every DELIVERS link, never the primary alone). With "
+         "include_enabling=true the items whose set-up work ENABLES the offering are listed separately.",
+         "GET", "/api/offerings/{offering_id}/scope-items", {"offering_id": _STR, "include_enabling": {"type": "boolean", "default": False}},
+         ("offering_id",)),
+    Tool("offering_membership",
+         "One Scope Item's membership: the offerings it builds a capability of (primary first), the offerings "
+         "its set-up work enables, and its decision — productised, enabling, a named gap, or a delivery "
+         "service with its type. The same answer as scope_item_offerings, named for the question.",
+         "GET", "/api/scope-items/{si_id}/offerings", {"si_id": _SI}, ("si_id",)),
     Tool("preview_offering_link",
          "How a Scope Item with these fields WOULD be linked — the routing rule's offering and the linker's "
          "status and capability — without recording anything. The offering always comes from the rule.",
@@ -335,11 +344,12 @@ CATALOGUE: tuple[Tool, ...] = (
     Tool("offering_review_items",
          "The offering decisions worklist: every published Scope Item's decision with its state. Filter by "
          "state (PROPOSED awaiting approval, APPROVED, REJECTED, UNCONFIRMED = approved by the linker and "
-         "not yet by a person, CAPABILITY_TO_CONFIRM), link_status, confidence (H/M/L), platform, offering "
+         "not yet by a person, CAPABILITY_TO_CONFIRM, PENDING_RULING = waiting on a business ruling R1–R4), "
+         "link_status (PRODUCTISED, ENABLING, GAP, DELIVERY_SERVICE), confidence (H/M/L), platform, offering "
          "or si_id. Needs the Administrator role.",
          "GET", "/api/offering-review/items",
-         {"si_id": _SI, "state": {"type": "string", "enum": ["PROPOSED", "APPROVED", "REJECTED", "UNCONFIRMED", "CAPABILITY_TO_CONFIRM"]},
-          "link_status": {"type": "string", "enum": ["PRODUCTISED", "ENABLING", "GAP"]},
+         {"si_id": _SI, "state": {"type": "string", "enum": ["PROPOSED", "APPROVED", "REJECTED", "UNCONFIRMED", "CAPABILITY_TO_CONFIRM", "PENDING_RULING"]},
+          "link_status": {"type": "string", "enum": ["PRODUCTISED", "ENABLING", "GAP", "DELIVERY_SERVICE"]},
           "confidence": {"type": "string", "enum": ["H", "M", "L"]}, "platform": _STR, "offering": _STR, "q": _STR,
           **_PAGING}),
     Tool("decide_offering_link",
@@ -349,21 +359,46 @@ CATALOGUE: tuple[Tool, ...] = (
          "POST", "/api/offering-review/items/{si_id}/decision",
          {"si_id": _SI, "decision": _DECISION, "comment": _STR}, ("si_id", "decision"), writes=True, destructive=True),
     Tool("confirm_offering_link",
-         "A person stands behind an automatic (auto-linked) offering decision, or confirms a capability the "
-         "linker left to confirm. Needs the Administrator role.",
+         "A person stands behind an automatic (auto-approved) offering decision, or confirms a capability the "
+         "linker left to confirm — the 'Auto-approved — confirm' queue. Needs the Administrator role.",
          "POST", "/api/offering-review/items/{si_id}/confirm", {"si_id": _SI}, ("si_id",), writes=True, destructive=True),
+    Tool("revert_auto_link",
+         "A person does NOT stand behind an automatic offering decision: it goes back to PROPOSED, off every "
+         "rail, with the person's note on the row. Needs the Administrator role.",
+         "POST", "/api/offering-review/items/{si_id}/revert", {"si_id": _SI, "note": _STR}, ("si_id", "note"), writes=True, destructive=True),
+    Tool("list_offering_rulings",
+         "The business rulings the v5.2 reference mapping left open — R1-INTEGRATION, R2-EXPERIENCE-CLOUD, "
+         "R3-GTM-SOLD-SERVICE, R4-GTM-OVERLAP-PRIMARY — each with its question as the workbook words it, the "
+         "options, and the rows waiting on it. Needs the Administrator role.",
+         "GET", "/api/offering-review/rulings"),
+    Tool("apply_offering_ruling",
+         "Decide one ruling for every row still carrying it: KEEP, or the ruling's alternative (GAP with a "
+         "gap_cluster_id, ENABLING, RECLASSIFY with a fallback service_type, SWAP). Only those rows change; "
+         "each is audited and becomes FINAL. Needs the Administrator role. Put the question and the rows in "
+         "front of the person before deciding on their behalf.",
+         "POST", "/api/offering-review/rulings/{ruling_id}",
+         {"ruling_id": {"type": "string", "enum": ["R1-INTEGRATION", "R2-EXPERIENCE-CLOUD", "R3-GTM-SOLD-SERVICE", "R4-GTM-OVERLAP-PRIMARY"]},
+          "decision": {"type": "string", "enum": ["KEEP", "GAP", "ENABLING", "RECLASSIFY", "SWAP"]},
+          "note": _STR, "gap_cluster_id": _STR, "service_type": _STR},
+         ("ruling_id", "decision", "note"), writes=True, destructive=True),
+    Tool("register_platform_alias",
+         "Register a GSIM Platform against one canonical GTM platform (one alias row). That alone makes "
+         "links valid for every offering whose tech stack has the platform; the first Scope Item on it still "
+         "goes to a person. Needs the Administrator role.",
+         "POST", "/api/admin/platforms/aliases", {"gsim_platform": _STR, "platform_id": _STR, "note": _STR},
+         ("gsim_platform", "platform_id"), writes=True),
     Tool("bulk_approve_offering_links",
          "Approve every PROPOSED offering decision of the given confidence bands (H, M, L), each audited on its "
          "own — how the reference workbook's rows are taken on: High, then Medium, then the Low rows singly. "
          "Needs the Administrator role.",
          "POST", "/api/offering-review/bulk-approve",
          {"confidence": {"type": "array", "items": {"type": "string", "enum": ["H", "M", "L"]}},
-          "link_status": {"type": "string", "enum": ["PRODUCTISED", "ENABLING", "GAP"]}, "platform": _STR},
+          "link_status": {"type": "string", "enum": ["PRODUCTISED", "ENABLING", "GAP", "DELIVERY_SERVICE"]}, "platform": _STR},
          ("confidence",), writes=True, destructive=True),
 
     # ------------------------------------------------------------- governance
     Tool("data_quality",
-         "All ten data quality views at once — contradictions, gaps and anything the linkage cannot "
+         "All thirteen data quality views at once — contradictions, gaps and anything the linkage cannot "
          "currently justify — with a first page of each. This is the honest picture of the catalogue's "
          "state, and it is large: when you know which view you want, call data_quality_view instead.",
          "GET", "/api/data-quality",

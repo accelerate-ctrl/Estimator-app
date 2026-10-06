@@ -217,10 +217,11 @@ def get_scope_item_capabilities(si_id: str, db=Depends(get_db), user=Depends(cur
 
 @router.get("/scope-items/{si_id}/offerings")
 def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(current_user)):
-    """The item's offering decision (migration 0016): the approved offerings it
-    delivers (primary first), the decision row in whatever state it is in with
-    the label the screens print, and — folded under evidence — what the
-    catalogue's own sub-capability derivation reaches."""
+    """The item's offering membership (migration 0016, 0019): the approved
+    offerings it BUILDS a capability of (primary first — `offerings`, also
+    `builds`), the offerings its set-up work ENABLES (`enables`), the decision
+    row in whatever state it is in with the label the screens print, and —
+    folded under evidence — what the catalogue's own derivation reaches."""
     rows = db.execute(
         """
         SELECT o.gtm_offering_id AS offering_id, o.offering_name, o.short_code, o.is_primary,
@@ -256,6 +257,14 @@ def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(curren
         """,
         (si_id,),
     ).fetchall()
-    return {"si_id": si_id, "offerings": rows,
+    enables = db.execute(
+        """
+        SELECT DISTINCT m.gtm_offering_id AS offering_id, o.offering_name, o.short_code
+          FROM mapping.v_scope_item_offering_membership m JOIN offref.gtm_offering o ON o.gtm_offering_id = m.gtm_offering_id
+         WHERE m.si_id = %s AND m.link_type = 'ENABLES' ORDER BY o.offering_name
+        """,
+        (si_id,),
+    ).fetchall()
+    return {"si_id": si_id, "offerings": rows, "builds": rows, "enables": enables,
             "decision": ({**decision, "label": decision_label(decision)} if decision else None),
             "catalogue_evidence": evidence}

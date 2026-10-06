@@ -1,4 +1,4 @@
-"""Data-quality screen: the eleven dq views, with counts, for owner routing.
+"""Data-quality screen: the thirteen dq views, with counts, for owner routing.
 
 Navigation access is GSIM Steward and above (UI brief §4); blanks are
 reported, never filled.
@@ -21,6 +21,10 @@ DQ_VIEWS = [
     # and is no longer a quality signal — the decision is the link
     "v_items_without_offering_link",
     "v_offering_link_contradicts_catalogue",
+    # the v5.2 re-base (migration 0019): a gap decision on a retired cluster,
+    # a link outside the offering's GTM tech stack
+    "v_offering_link_on_inactive_gap",
+    "v_offering_link_off_stack",
     "v_classification_overrides_bridge",
     "v_pending_review",
     "v_l4_duplicate_triples",

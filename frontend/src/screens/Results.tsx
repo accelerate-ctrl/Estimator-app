@@ -128,11 +128,18 @@ export default function Results(_props: { me?: Me }) {
                 <thead><tr><th>Offering</th><th>Lines</th><th>Hours</th></tr></thead>
                 <tbody>
                   {(revision.hours_by_offering ?? []).map((row: any) => (
-                    <tr key={row.bucket} className={["ENABLING", "NOT_PRODUCTISED", "NOT_RESOLVED"].includes(row.bucket) ? "muted" : ""}>
+                    <tr key={row.bucket} className={["ENABLING", "DELIVERY_SERVICES", "UNALLOCATED", "NOT_PRODUCTISED", "NOT_RESOLVED"].includes(row.bucket) ? "muted" : ""}
+                        data-testid={`offering-row-${row.bucket}`}>
                       <td>
                         {row.label}
                         {row.off_header_lines > 0 && (
                           <div className="small warn">{row.off_header_lines} line{row.off_header_lines === 1 ? "" : "s"} not among this deal's offerings</div>
+                        )}
+                        {row.header_enabling_lines > 0 && (
+                          <div className="small muted">{row.header_enabling_lines} shared-foundation line{row.header_enabling_lines === 1 ? "" : "s"} attributed here as enabling</div>
+                        )}
+                        {row.bucket === "UNALLOCATED" && (
+                          <div className="small warn">set a lead offering on the deal to attribute these hours</div>
                         )}
                       </td>
                       <td>{row.lines}</td>
