@@ -297,14 +297,17 @@ def test_the_loader_s_sync_proposes_a_ledger_row_against_a_person_s_decision_and
     conn.commit()
     try:
         repo = Path(__file__).resolve().parents[2]
-        out = subprocess.run([sys.executable, str(repo / "seed" / "load_offering_map.py")], capture_output=True, text=True,
-                             env={**os.environ, "DATABASE_URL": ""}, check=True).stdout
+        run = subprocess.run([sys.executable, str(repo / "seed" / "load_offering_map.py")], capture_output=True, text=True,
+                             env={**os.environ, "DATABASE_URL": ""})
+        assert run.returncode == 0, run.stderr[-2000:]   # the loader's own words, not a bare exit status
+        out = run.stdout
         assert '"reference_changes_pending": 1' in out and '"reference_changes_pending_items": [\n  "SI-DC-038"\n ]' in out, out
         row = conn.execute("SELECT sub_offering_id, mapping_status AS s, reviewed_by FROM offering.scope_item_mapping WHERE si_id = 'SI-DC-038'").fetchone()
         assert row == {"sub_offering_id": "OFF-DMOD-D06", "s": "APPROVED", "reviewed_by": "person"}
         led = conn.execute("SELECT status, field_changes, proposed->>'sub_offering_id' AS dp FROM offering.reference_change WHERE si_id = 'SI-DC-038'").fetchone()
         assert led["status"] == "PENDING" and led["field_changes"] == ["sub_offering_id"] and led["dp"] == "OFF-DMOD-D01"
-        subprocess.run([sys.executable, str(repo / "seed" / "load_offering_map.py")], capture_output=True, text=True, env={**os.environ, "DATABASE_URL": ""}, check=True)
+        again = subprocess.run([sys.executable, str(repo / "seed" / "load_offering_map.py")], capture_output=True, text=True, env={**os.environ, "DATABASE_URL": ""})
+        assert again.returncode == 0, again.stderr[-2000:]
         assert conn.execute("SELECT count(*) AS n FROM offering.reference_change WHERE si_id = 'SI-DC-038' AND status = 'PENDING'").fetchone()["n"] == 1
     finally:
         conn.rollback()

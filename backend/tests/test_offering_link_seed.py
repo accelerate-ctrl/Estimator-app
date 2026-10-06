@@ -195,8 +195,10 @@ def test_the_loader_is_idempotent_and_never_overwrites_a_decision(conn):
     conn.commit()   # the loader connects on its own; it must see the person's row
     try:
         repo = Path(__file__).resolve().parents[2]
-        out = subprocess.run([sys.executable, str(repo / "seed" / "load_offering_map.py")], capture_output=True, text=True,
-                             env={**os.environ, "DATABASE_URL": ""}, check=True).stdout
+        run = subprocess.run([sys.executable, str(repo / "seed" / "load_offering_map.py")], capture_output=True, text=True,
+                             env={**os.environ, "DATABASE_URL": ""})
+        assert run.returncode == 0, run.stderr[-2000:]   # the loader's own words, not a bare exit status
+        out = run.stdout
         assert '"decisions_unchanged": 387' in out and '"decisions_inserted"' not in out and '"decisions_replaced_in_place"' not in out, out
         assert '"reference_changes_pending_items": []' in out and '"integrity_views_empty": true' in out
         row = conn.execute("SELECT mapping_status AS s, reviewed_by FROM offering.scope_item_mapping WHERE si_id = 'SI-DC-037'").fetchone()

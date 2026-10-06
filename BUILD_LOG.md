@@ -3706,6 +3706,14 @@ written (D-29.9; feedback F-9, F-10).
 | `make openapi-check` | 134 paths, matches |
 | Playwright | 49 passed (AC-044 extended: the gaps panel, six clusters, thirteen catalogue offerings of which five uncontracted, a verdict per item) |
 
+CI's first run on the pull request failed two tests that re-run
+`seed/load_offering_map.py` as a subprocess: the loader is a psycopg2 program
+and CI's virtualenv installs only `backend[test]`, which did not carry the
+driver (locally it had been installed by hand). `psycopg2-binary` is now in the
+`test` extras, and the two tests assert on the loader's exit status with its
+stderr in the message rather than a bare `CalledProcessError`, so the next such
+failure says why. 937 passed again on a fresh seed.
+
 ## The offering mapping re-based on MAP-2026-10-06-v5.2, and a sync for every future Scope Item (2026-10-06, v1.28.0)
 
 PLAN.md §32, approved by the product owner on 2026-10-06 ("approved") after the
