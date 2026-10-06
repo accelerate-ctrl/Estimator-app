@@ -2092,9 +2092,13 @@ test("AC-044: the fourth decision status and the rulings card — a delivery ser
   await expect(page.getByTestId("or-detail-capability")).toContainText("OFF-DMOD.C01");
   await expect(page.getByTestId("or-trace")).toContainText("OFF-DATA-MOD");
   await page.keyboard.press("Escape");
-  // the two delivery-service lists are reported, never aligned by code (Decision 1 reversed): 12 + 4
+  // the two delivery-service lists are reported, never aligned by code (Decision 1 reversed): 12 + 4 on a fresh
+  // seed; an earlier test in this serial run may have deleted an unused delivery service (AC-020), so the panel is
+  // pinned to the view it reads rather than to the fresh-seed figure
   await page.getByTestId("or-panel-disagreement").click();
-  await expect(page.getByTestId("or-disagreement-offering-only").locator("li")).toHaveCount(12);
+  const offeringOnly = Number(psql("SELECT count(*)::text FROM offering.v_delivery_service_disagreement WHERE offering_side_delivery_service AND NOT capability_side_service_activity"));
+  expect(offeringOnly).toBeGreaterThanOrEqual(11);
+  await expect(page.getByTestId("or-disagreement-offering-only").locator("li")).toHaveCount(offeringOnly);
   await expect(page.getByTestId("or-disagreement-capability-only").locator("li")).toHaveCount(4);
   expect(psql("SELECT count(*)::text FROM mapping.scope_item_classification WHERE classification = 'SERVICE_ACTIVITY'")).toBe("27");
   await page.goto("admin/offering?state=APPROVED&link_status=DELIVERY_SERVICE");

@@ -3582,9 +3582,9 @@ gates, and the load waits for approval.**
   (28.2 %), precision 1.0000 / 0.9833, 0 wrong offerings — all five gates pass.
 - **Contract gate** (the package's tests with pgserver, `ESTIMATOR_REPO` set):
   82 collected — **80 passed**, 1 skipped (the slow hold-out, run on its own above), 1 deselected (`test_14`, note 3 below); `test_13` (the DDL, the seed and every relationship probe on real PostgreSQL) passes.
-- Backend tests: {{PYTEST}}
-- Playwright acceptance suite: {{E2E}}
-- Budgets (`make perf`): {{PERF}}
+- Backend tests: **916 passed** on a fresh database (the whole suite, after `make db-gate`).
+- Playwright acceptance suite: **49 passed** (fresh seed, 2.1 min; frontend built type-checked). AC-044 now also checks the three fields and the trace on SI-DC-027 and the two-lists panel; AC-045 the Data Modernization drill (D06) and the data product on the trace panel.
+- Budgets (`make perf`): 30 of 30 interactions inside budget (the Offering rail 0.018 s median, the worklist 0.090 s, one decision with its evidence 0.083 s, the rulings card 0.024 s; budget 1.0 s each).
 - `make openapi-check`: the specification regenerated (132 paths) and committed.
 
 ### Deviations and notes
