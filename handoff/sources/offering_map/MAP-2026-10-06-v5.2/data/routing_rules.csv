@@ -1,0 +1,21 @@
+rule_id,priority,platform_regex,group_regex,template_regex,offering_id,rationale
+R01,10,^Change Management$,,\bGovernance\b|\bCoE\b,OFF-SPOG,Platform governance and CoE design is SPOG capability 6 (Governance Framework)
+R02,20,^Data Cloud$,^Activation$,\bMarketing Cloud\b|\bPersonalization\b|\bAd Platforms?\b|\bAds\b|\bAdvertising\b|\bPaid Media\b|\bPaid Social\b,OFF-PCE,"Activation into marketing, personalization, advertising or paid-media channels is PCE customer segmentation"
+R03,21,^Data Cloud$,Governance|Consent|Privacy,\bConsent\b|\bData Subject\b|\bDSR\b|\bPreferences?\b,OFF-PCE,Consent and privacy management is named only in PCE capability 6
+R04,22,^Data Cloud$,Unstructured|Grounding,,OFF-AGW,Retrieval and grounding for agents is AGW capability 7 (RAG & Knowledge Architecture)
+R05,23,^Data Cloud$,,\bRetrievers?\b|\bSearch Index\b|\bVector\b|\bPrompt Grounding\b|\bRAG\b,OFF-AGW,Retrieval and grounding for agents is AGW capability 7
+R06,29,^Data Cloud$,,,OFF-DMOD,Data Cloud default: Data Modernization (data platform foundation and data products)
+R07,30,^Financial Services Cloud$,^(Case Management|Omni-Channel)$,,OFF-CCM,Case management and routing are Contact Center capabilities
+R08,31,^Financial Services Cloud$,,\bService Process\b|\bCTI\b|\bKnowledge\b|\bMacros?\b|\bQuick Text\b|\bWeb-to-Case\b|\bEmail-to-Case\b|\bSocial Customer\b|\bSalesforce Chat\b|\bSalesforce Messaging\b,OFF-CCM,Service operations features are Contact Center capabilities
+R09,32,^Financial Services Cloud$,^Document Generation$,,OFF-DAO,Document generation and e-signature are DAO capability 3
+R10,33,^Financial Services Cloud$,,\bIdentification Document\b|\bIntelligent Form Reader\b|\bOmniScript\b|\bFlexCard\b|\beSignature\b,OFF-DAO,ID documents and guided application flows are DAO capabilities
+R11,34,^Financial Services Cloud$,,\b1003\b|\bLoan\b|\bMortgage\b|\bUnderwriting\b|\bBRE Decision\b|\bExpression Sets?\b,OFF-DLP,Loan application and decisioning rules are Digital Lending capabilities
+R12a,35,^Financial Services Cloud$,,\bHealth (?:Check|Assessment)\b|\bTechnical Debt\b|\bOrg Assessment\b|\bConfiguration (?:Optimi[sz]ation|Clean-?up)\b|\bAutomation Consolidation\b|\bLegacy Automation\b|\bProcess Re-?engineering\b|\bMetadata Clean-?up\b,OFF-SPOG,"Assessing or remediating an existing org (health assessment, technical debt, automation consolidation, process re-engineering) is Platform Optimization & Governance capability 1-3"
+R12,39,^Financial Services Cloud$,,,OFF-FSCP,FSC default: Financial Services Customer Platform
+R13,40,^MuleSoft$,IDP,,OFF-DAO,Intelligent document processing is DAO capability 3
+R14,41,^MuleSoft$,,\bAPI Governance\b|\bCI/CD\b|\bRelease Management\b,OFF-SPOG,API governance and release management are SPOG capabilities
+R15,42,^MuleSoft$,,\bMCP\b|\bAgents?\b,OFF-AGW,APIs exposed to agents are AGW capability 5 (Custom Agent Development)
+R16,49,^MuleSoft$,,,OFF-FSCP,MuleSoft default: FSCP capability 4 (Core System Integration via MuleSoft API-led)
+R17,50,^Agentforce$,,,OFF-AGW,Agentforce: Agentic Workforce
+R18,60,^Experience Cloud$,,,OFF-DAO,Experience Cloud is in the DAO tech stack only
+R19,70,^(Marketing Cloud|Marketing Cloud Next|Salesforce Personalization)$,,,OFF-PCE,Marketing platforms: Personalized Customer Engagement

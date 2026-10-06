@@ -76,6 +76,17 @@ DO $link$ BEGIN
     REVOKE INSERT, DELETE ON mapping.offering_routing_rule FROM estimator_app;
     REVOKE INSERT, UPDATE, DELETE ON mapping.offering_gap_cluster, mapping.offering_platform_guard FROM estimator_app;
   END IF;
+  -- The v5.2 re-base (migration 0019, PLAN.md §32.3): the service rules are
+  -- retired or re-prioritised like the routing rules, never added or deleted
+  -- from a screen; the platform stack and the companion rules are the
+  -- contract's; a platform alias is registered once and never deleted or
+  -- rewritten; the sync ledger is decided (UPDATE) but never unwritten.
+  IF to_regclass('mapping.offering_service_rule') IS NOT NULL THEN
+    REVOKE INSERT, DELETE ON mapping.offering_service_rule FROM estimator_app;
+    REVOKE INSERT, UPDATE, DELETE ON mapping.offering_platform_stack, mapping.offering_companion_rule FROM estimator_app;
+    REVOKE UPDATE, DELETE ON mapping.gsim_platform_alias FROM estimator_app;
+    REVOKE DELETE ON mapping.offering_link_reference_change FROM estimator_app;
+  END IF;
 END $link$;
 
 -- synchronisation job role: the only writer of the reference projections

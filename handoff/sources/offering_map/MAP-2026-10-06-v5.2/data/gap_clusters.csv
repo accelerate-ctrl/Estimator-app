@@ -1,0 +1,7 @@
+gap_cluster_id,candidate_offering,finding
+GC-INT,API & Integration Platform (Integration Factory),"MuleSoft operating-model work (C4E, Exchange standards) and the 'Data Integration' / 'Mulesoft' SKUs are sold standalone; GTM only carries integration as a sub-capability of other offerings."
+GC-SEC,"Platform Security, Privacy & Audit (Shield)","Shield encryption, event monitoring and field audit trail are estimable but sit in no offering capability."
+GC-INS,Insurance Distribution & Policy Management (FSC Insurance),"FSC Insurance object model is estimable and appears in real SDWs, but no GTM offering targets insurers/agencies; only the data product Core Insurance Data Integration exists."
+GC-WLTH,Wealth Planning (Goals & Financial Plans),"Financial goals and plans are estimable and the 'FSC - Wealth Quickstart' SKU is sold, but FSCP capabilities stop at holdings and advisor workflow."
+GC-FBK,Customer Feedback & Voice of Customer,Salesforce Feedback Management (11 scope items) and the 'Feedback Management' SKU have no productised home; CCM-06 only names CSAT dashboards.
+GC-SALES,Sales Productivity & Prospecting (Sales Engagement),"High Velocity Sales cadences/work queues are estimable and 'Sales & Service Cloud' is sold, but FSCP-05 covers pipeline visibility, not outbound cadence execution."
