@@ -3593,3 +3593,175 @@ job schedules shown in words.
 | D-C2 | **Platform and Group are not editable** through this endpoint; a Group move is a mapping decision and would come as its own proposal if wanted. | Agree. |
 | D-C3 | **`LINE_REFRESHED_FROM_LIBRARY`** is added to `insight.estimate_event`'s CHECK — the first alteration of a `schema.sql` CHECK by migration. The alternative is to record the refresh in the audit log only and leave the insight journal silent about it. | Add the event type; the collective store should know a snapshot moved by an edit and not by drift. |
 | D-C4 | **Bulk edits through the spreadsheet import** (a row carrying an `SI_ID` updates the item — document 01 §5.3's "refresh … compares by SI_ID") are **not** in this release; the single-item edit is. | Defer; propose separately once the single edit has been used. |
+
+## 32. The offering mapping, re-based on the final contract MAP-2026-10-06-v5, and a sync for every future Scope Item — PROPOSED 2026-10-06, awaiting approval
+
+The product owner supplied the final mapping package (`Final_Scope_Item_Offering_Mapping_v5.xlsx`,
+`scope_offering_mapping_v5.zip`: schema, seed CSVs, reference services, 37-test acceptance gate,
+catalogue QA evidence). This section is the comparative crosswalk against what the database holds
+(the v2 set loaded by migration 0016), the exact disruption to the backend schema, and the proposal
+for re-basing the mapping and keeping it in sync as Scope Items are added. **Capability mapping is
+not touched**: nothing here reads or writes `mapping.platform_l3_link`, `group_l4_link`,
+`scope_item_feature_link`, `scope_item_classification` or the derived capability views.
+
+### 32.1 What v5 says that v2 did not
+
+| Dimension | v2 (loaded, 0016) | v5 (the package) | Delta |
+|---|---|---|---|
+| Scope Items | 387, reconciled to the GSIM | 387, byte-identical to v2's `scope_items.csv` | **GSIM unchanged.** The "GSIM refinement" is the mapping layer on top of it, not the thirteen fields |
+| Offerings / capabilities | 8 / 70 | 8 / 70, identical ids, names and descriptions | none |
+| Routing rules | 19 (R01–R19) | 19, identical patterns and offerings | none; AC-08 is 257/257 because four items left PRODUCTISED |
+| Platform guard | 17 (Platform, offering) pairs | `validate.py ALLOWED` = the same 17 pairs; `offering_platforms.csv` carries 51 GTM stack rows (29 distinct GSIM pairs), used for the **link** guard (AC-28), not the mapping guard | guard unchanged; a second, wider check applies to secondary links |
+| Statuses | PRODUCTISED 261 · ENABLING 87 · GAP 39 | PRODUCTISED 257 · ENABLING 70 · **DELIVERY_SERVICE 35** · GAP 25 | a **fourth status** with 8 service types and 11 service rules; 40 items change (table below) |
+| Gap clusters | 9 | 6 — GC-CHG, GC-DMIG, GC-MMS retired (their 12 items became delivery services or enabling) | 3 clusters leave the vocabulary |
+| Decision state | every row FINAL by construction | 363 FINAL · **24 PENDING_RULING** under three rulings (R1-INTEGRATION 8, R2-EXPERIENCE-CLOUD 11, R3-GTM-SOLD-SERVICE 5) with `ruling_id` and `sme_check` (5 LOW_CONFIDENCE, 2 POSSIBLE_GAP) | the contract loads them as-is; a ruling changes only its rows (AC-30) |
+| Secondary links | 238 (87 DELIVERS, 151 ENABLES) | 224 (69 DELIVERS, 155 ENABLES): 47 removed, 33 added — 19 of the removals were off-stack links the recheck caught | AC-28 platform guard on every link |
+| Resolver | OVERRIDE > HEADER_MATCH > OFF_HEADER_CAPABILITY > NOT_PRODUCTISED > ENABLING > NEW_ROW | adds **HEADER_ENABLING** (a shared-foundation item whose primary is off the header but which *enables* a header offering) and **DELIVERY_SERVICE** (engagement effort under the lead, never a capability) | two methods |
+| Autolinker | platform guard → rule → status/capability from precedent | **service rules run first** (a delivery service never gets an offering; `PRODUCTISED_SERVICE` is the GTM-sold exception); enabling/gap at 0.60–0.75 auto-link, productised confirms the capability | one step and one branch |
+| Not estimable | — | 23 productised capabilities no Scope Item reaches (informational) | a read-only list for the review screen |
+| New-item cases | 30 | 35 (8 delivery services, 1 REVIEW) | hold-out gate widens |
+| Header | optional (D-B5) | "lead offering is a required estimate-header field" | **kept optional** — D-B5 stands; the resolver's fallbacks are unchanged |
+
+**The 40 items that move** (from the row-by-row diff, `v2/mapping.csv` → `v5/final_mapping.csv`):
+
+| Transition | Items |
+|---|---|
+| ENABLING → DELIVERY_SERVICE (18) | MC-001 API Consulting, MC-014 IP Warming, MC-017 Manual Imports – Training, MC-023 SSL Certificate(s), MC-041 Training, MC-046 Initial Discovery & Design, MC-051 Personalization Training, MC-055 Use Case Ideation, MCN-019 MCE Migration Assessment, MCN-027 License & Edition Assessment, MS-029 Deployment Model & Runtime Strategy, MS-032 Integration Testing, MS-033 MUnit Test Development, MS-034 Performance & Load Testing, PERS-005 Catalog Feed & Model Training Data Strategy, PERS-021 Personalization Governance & Runbooks, PERS-025 Implementation Blueprint, PERS-028 License & Readiness Verification |
+| GAP → DELIVERY_SERVICE (13) | CHM-001, -002, -004 … -011 (ten change-management items), DMG-001 Data Migration Assessment, MS-003 C4E / Reuse Operating Model, MS-022 Operational Runbooks & Managed Handoff |
+| PRODUCTISED → DELIVERY_SERVICE (4) | AGF-009 Deployment, AGF-016 Solution Design, FSC-021 Knowledge Content Migration, MC-016 Journey Builder Roadmap |
+| PRODUCTISED → ENABLING (1) | FSC-122 Reports & Dashboards |
+| GAP → ENABLING (1) | MS-004 Exchange Catalog & Documentation Standards |
+| ENABLING → PRODUCTISED (1) | PERS-009 Item Data Graph Configuration → PCE.C04 (made consistent with Profile Data Graph) |
+| capability only (2) | MCN-022 A/B Testing & Path Experimentation PCE.C07 → C02; PERS-020 A/B Experiment Design PCE.C07 → C05 |
+
+Coherence with the capability side, stated and left alone: 27 items carry an APPROVED or PROPOSED
+`SERVICE_ACTIVITY` capability classification; 24 of them are among v5's 35 delivery services, and
+the 3 that are not (AGF-010, AGF-011, AGF-014) are exactly the GTM-sold services v5 keeps
+productised under R3. The two rails say the same thing from two sides, and neither is edited to
+match the other here.
+
+### 32.2 Where it lands on the schema of record, and how far it disturbs it
+
+Nothing in `handoff/database/schema.sql` changes. Every object below is in the 0016 layer or new.
+`validation.sql` and `check_validation.py` stay unchanged: the catalogue derivation they pin is
+not involved.
+
+| Object | Today | Disruption | What the change is |
+|---|---|---|---|
+| `mapping.scope_item_offering_link.link_status` CHECK | 3 values | **CHECK widened** (adds a value, removes none) | `+ 'DELIVERY_SERVICE'` |
+| `… offering_link_status_fields` CHECK | 3 shapes | **CHECK replaced** | `+ (DELIVERY_SERVICE AND service_type NOT NULL AND no offering, capability, gap)`; `service_type IS NULL` added to the other three shapes |
+| `mapping.scope_item_offering_link` columns | — | **4 columns added** | `service_type text FK`, `decision_status text NOT NULL DEFAULT 'FINAL' CHECK (FINAL, PENDING_RULING)`, `ruling_id text`, `sme_check text`; `CHECK ((decision_status='PENDING_RULING') = (ruling_id IS NOT NULL))` |
+| `offref.gtm_service_type` | — | **new table** (8 rows) | the service vocabulary with its definitions |
+| `mapping.offering_service_rule` | — | **new table** (11 rows) + `mapping.detect_service()` | the service rules: priority, platform/group/template/exclude regex (`\b`→`\y`), `service_type` incl. the `PRODUCTISED_SERVICE` exception, rationale, `is_active`, `source_version`; app role may retire (UPDATE), never insert or delete — the routing-rule precedent |
+| `mapping.trg_check_offering_link` | guards PRODUCTISED | **function replaced** | DELIVERY_SERVICE rows pass the shape check only (no routing, no platform guard — they name no offering); the review-vs-decision rule from v1.25.0 stands |
+| `mapping.offering_gap_cluster` | 9 rows, no lifecycle | **1 column added**: `is_active boolean NOT NULL DEFAULT true` | GC-CHG, GC-DMIG, GC-MMS marked inactive, **not deleted**: a frozen revision's resolution may name them (none does today; the rule is the point). New GAP decisions may name only an active cluster (trigger) |
+| `mapping.scope_item_offering_link_secondary` | 238 rows | rows re-based (47 retired as REJECTED with `rationale 'off GTM stack (AC-28)'` or 'reference v5', 33 added PROPOSED) | **row data only**; a new trigger enforces AC-28 on insert: every link's Platform must be in its offering's GTM stack (`mapping.offering_platform_stack`, new table, 29 rows; Change Management and Data Migration exempt as practice labels) |
+| `mapping.offering_platform_stack` | — | **new table** (29 rows from `offering_platforms.csv` where `gsim_platform` is set) | the wider link guard; `offering_platform_guard` (17) stays the mapping guard |
+| `mapping.v_scope_item_offering_link` | PRODUCTISED, APPROVED | unchanged | a delivery service contributes no offering row, like ENABLING and GAP |
+| `mapping.v_scope_item_offering_decision` | — | **view replaced** (columns appended) | `service_type`, `service_type_definition`, `decision_status`, `ruling_id`, `sme_check`, `gap_cluster_active` |
+| `estimate.estimate_line_offering_resolution.method` CHECK | 6 values | **CHECK widened** | `+ 'HEADER_ENABLING', 'DELIVERY_SERVICE'`; **1 column added** `service_type text` |
+| `estimate.estimate_offering` | optional, one lead | unchanged | D-B5 stands |
+| `mapping.v_console_overview` | — | **view replaced** (columns appended) | `offering_rulings_pending`, `offering_links_delivery_service`, `offering_gap_clusters_inactive` |
+| `dq.v_offering_link_contradicts_catalogue` | 0018's | unchanged | |
+| **new** `dq.v_offering_link_on_inactive_gap` | — | new view | an APPROVED GAP decision on a retired cluster (expected empty) |
+| **new** `mapping.offering_link_reference_change` | — | **new table** | the sync ledger (§32.3): `(change_id, si_id, source_version, field_changes jsonb, previous jsonb, proposed jsonb, status PENDING/APPLIED/DECLINED/SUPERSEDED, decided_by, decided_at, note)` |
+
+What is **not** disturbed: `gsim.scope_item` (no column, no row), every `capref.*`, every
+capability bridge and classification, `offref.productised_offering` and the Tab 12 matrix, the
+estimates (lines, snapshots, attribution, frozen resolutions), the scout (0017) and the edit record
+(0018). Row counts the tests pin move from 261 productised items / 332 pairs to **257 / 326**
+(computed from v5's links: 257 primaries + 69 secondary DELIVERS), and the acceptance fixture's
+"387 approved" stays 387.
+
+### 32.3 Re-basing the mapping, and the sync for every future Scope Item
+
+**Re-base (one migration, `0019_offering_map_v5.sql`, plus the loader).** The v5 package lands at
+`handoff/sources/offering_map/MAP-2026-10-06-v5/` (checksummed; `verify_sources.py` checks it).
+`seed/load_offering_map.py` learns three things it did not know: a source set may carry
+`service_rules.csv`, `service_types.csv` and `offering_platforms.csv`; a row may carry
+`decision_status`, `ruling_id`, `sme_check`, `service_type`; and — the sync — **a later version of
+the reference over an existing decision is a proposal, not an overwrite**:
+
+- an item with **no** decision row → inserted PROPOSED with origin REFERENCE (as today);
+- an item whose decision is **PROPOSED, origin REFERENCE** and unchanged by a person → **replaced in
+  place** with the v5 row (the reference is still the reference until someone approves it);
+- an item whose decision is **APPROVED** (by bulk approval, a person, or `autolink`) or **PROPOSED
+  but touched** (origin USER/AUTOLINK, or an SME row) and whose v5 row differs → **one
+  `offering_link_reference_change` row, PENDING**, carrying before/after and the field list; the
+  decision stands until an Administrator applies or declines it. Applying is the SME-replace write
+  (trigger-checked, audited `OFFERING_LINK_REFERENCE_APPLIED`), and re-resolves the lines of
+  **editable** revisions only (the frozen rule, as in §31.4);
+- an item whose v5 row equals its decision → `mapping_version` stamped, nothing else;
+- a secondary link in v5 and not in the database → inserted PROPOSED; one in the database and not
+  in v5 → marked REJECTED with the version in `rationale`, never deleted.
+
+On the Development database today every reference row is still PROPOSED/REFERENCE (nothing has been
+bulk-approved), so the re-base replaces the 40 rows in place and no change ledger rows arise; the
+ledger exists for every later version. The loader prints the same JSON summary with the new counters
+(`replaced_in_place`, `reference_changes_pending`, `secondary_retired`, `secondary_added`,
+`gap_clusters_retired`).
+
+**Rulings (AC-30).** `POST /api/offering-review/rulings/{ruling_id}` with
+`{decision: KEEP | RECLASSIFY, status?, offering_id?, capability_id?, gap_cluster_id?, service_type?,
+reason}` changes only the rows carrying that `ruling_id`, sets them FINAL, audits one row per item and
+one `OFFERING_RULING_APPLIED`, and refuses when the result would break the trigger. The three rulings
+in the package are shown on the review screen as a *Pending rulings* card; nothing is decided here.
+
+**Future Scope Items (the sync at publication and promotion).** `autolink.apply` gains the service
+step first — `mapping.detect_service()` in SQL, mirrored in Python (`route_in_python`'s twin), held
+equal by a parity test over the 387 items and the 35 cases: a match other than `PRODUCTISED_SERVICE`
+writes a DELIVERY_SERVICE decision (APPROVED under `autolink` at the contract's 0.95, for a person to
+confirm) and never an offering; `PRODUCTISED_SERVICE` forces the productised branch. The scout's
+preview and the Candidates publish message say "delivery service · TRAINING" where that is the answer.
+A rule change is a source-set change: the loader refuses a `service_rules.csv` whose active rules do
+not reproduce the 35 reference delivery services with zero false positives (AC-25), the way AC-08
+guards the routing rules.
+
+**Resolver.** `HEADER_ENABLING` sits between HEADER_MATCH and OFF_HEADER_CAPABILITY: a line whose
+DELIVERS offerings are all off the header and which carries an ENABLES secondary to a header offering
+resolves to that offering (the lead if it is among them) with no capability. `DELIVERY_SERVICE`
+resolves to the lead offering with the service type and no capability (no lead → no offering, like
+ENABLING). *Hours by productised offering* gains a *Delivery services* row so the column still sums to
+the scope total. Frozen revisions keep their resolutions; a new revision copies them.
+
+### 32.4 Schema change register — proposed rows
+
+| # | Change | Reason |
+|---|---|---|
+| S42 | **Alter** `mapping.scope_item_offering_link`: `link_status` CHECK `+ DELIVERY_SERVICE`; `offering_link_status_fields` replaced with the four shapes; add `service_type text REFERENCES offref.gtm_service_type`, `decision_status text NOT NULL DEFAULT 'FINAL' CHECK IN (FINAL, PENDING_RULING)`, `ruling_id text`, `sme_check text`, `CHECK ((decision_status='PENDING_RULING') = (ruling_id IS NOT NULL))` | AC-03/04, AC-30 |
+| S43 | **New** `offref.gtm_service_type (service_type PK, definition NOT NULL, source_version)` | AC-04 |
+| S44 | **New** `mapping.offering_service_rule (rule_id PK CHECK ^S[0-9]{2,}$, priority UNIQUE, platform_regex, group_regex, template_regex, exclude_regex, service_type NOT NULL, rationale, is_active, source_version)`; **new function** `mapping.detect_service(platform, group, template) RETURNS (service_type, rule_id)`; app role SELECT+UPDATE only | AC-25/27 |
+| S45 | **Alter** `mapping.offering_gap_cluster` add `is_active boolean NOT NULL DEFAULT true`; trigger refuses a new GAP decision on an inactive cluster | the three retired clusters keep their history |
+| S46 | **New** `mapping.offering_platform_stack (gtm_offering_id, platform_name) PK` (29 rows) + trigger on `scope_item_offering_link_secondary`: a link's Platform must be in its offering's stack unless the Platform is Change Management or Data Migration | AC-28 |
+| S47 | **Replace** `mapping.trg_check_offering_link` (DELIVERY_SERVICE passes shape only; GAP needs an active cluster) and `mapping.v_scope_item_offering_decision` (append `service_type`, `service_type_definition`, `decision_status`, `ruling_id`, `sme_check`, `gap_cluster_active`); **replace** `mapping.v_console_overview` (append `offering_rulings_pending`, `offering_links_delivery_service`, `offering_gap_clusters_inactive`) | the screens read the decision |
+| S48 | **Alter** `estimate.estimate_line_offering_resolution`: `method` CHECK `+ HEADER_ENABLING, DELIVERY_SERVICE`; add `service_type text` | AC-16b/18 |
+| S49 | **New** `mapping.offering_link_reference_change` (the sync ledger, §32.3), app role SELECT/INSERT/UPDATE (status only), never DELETE | a later reference never overwrites a person's decision silently |
+| S50 | **New** `dq.v_offering_link_on_inactive_gap` | expected empty |
+
+No change to `gsim.*`, `capref.*`, any capability bridge or classification, `schema.sql` or `0001`.
+
+### 32.5 Acceptance criteria and tests
+
+| ID | Given / When / Then | Test |
+|---|---|---|
+| AC-M01 | A fresh database loads v5 → 387 decisions (257 / 70 / 35 / 25), 8 offerings, 70 capabilities, 6 active gap clusters + 3 inactive, 8 service types, 11 service rules, 29 stack rows, 224 secondary links, 24 PENDING_RULING under 3 rulings; the trigger accepts every row; `mapping.detect_service` reproduces the 35 delivery services with 0 false positives; `route_offering` reproduces 257/257 | `test_offering_link_seed.py`, `test_offering_routing.py`, new `test_offering_service_rules.py` |
+| AC-M02 | A database that already holds v2 (0016's load) runs 0019 + the loader → the 40 changed rows (all PROPOSED/REFERENCE) are replaced in place, 47 secondaries REJECTED, 33 added, 0 change-ledger rows; a database where one of the 40 was APPROVED by a person gets 1 PENDING change-ledger row and the person's decision stands | `test_offering_link_sync.py` |
+| AC-M03 | Applying a change-ledger row writes the SME-replace, audits it, re-resolves editable revisions and leaves frozen ones; declining records who and why | `test_offering_link_sync.py` |
+| AC-M04 | A ruling applied to R3-GTM-SOLD-SERVICE changes exactly its 5 rows, sets them FINAL, and AC-M01's gates still hold | `test_offering_review.py` |
+| AC-M05 | Publishing a candidate named "Admin Training for Campaign Flows" → DELIVERY_SERVICE · TRAINING, no offering, approved under `autolink`; "Agentforce Discovery Workshop" → PRODUCTISED · AGW (R3 exception); the 35 new-item cases pass; the hold-out gates (AC-20..22) pass | `test_offering_autolink.py`, `qa/offering_map/holdout.py` |
+| AC-M06 | SI-FSC-069 on a DAO-headed deal → HEADER_ENABLING · DAO · no capability; on an FSCP deal → HEADER_MATCH · FSCP.C01; SI-CHM-001 on any deal → DELIVERY_SERVICE on the lead with service type; Results sums with the *Delivery services* row | `test_offering_resolver.py` |
+| AC-M07 | A secondary link off the offering's GTM stack is refused by the trigger; a Change Management item is exempt | `test_offering_link_rules.py` |
+| AC-M08 | A new GAP decision on GC-CHG (inactive) is refused with the rule; an existing resolution naming it still reads | `test_offering_link_rules.py` |
+| AC-M09 | The review screen shows the fourth state, the service type, the pending rulings card, the change-ledger worklist; the trace label reads "Delivery service · Training"; the Offering rail counts 257 | Playwright AC-044, `test_offering_labels.py` |
+| AC-M10 | Capability mapping untouched: every `mapping.platform_l3_link`, `group_l4_link`, `scope_item_feature_link`, `scope_item_classification` row is byte-identical before and after the load; `validation.sql` and `check_validation.py` unchanged and passing | `test_offering_link_sync.py`, `make db-gate` |
+
+### 32.6 Decisions for the product owner (the build waits on these)
+
+| # | Question | Recommendation |
+|---|---|---|
+| D-M1 | **Load the 24 PENDING_RULING rows as the contract says** (their current values, with `ruling_id`), and decide the three rulings on the review screen afterwards — or decide them now, before the load? | Load as-is; the rulings card is where they are decided, with the audit trail |
+| D-M2 | **Lead offering stays optional** (D-B5) although v5 words it as required. Required would break every estimate created with a name and client only. | Optional |
+| D-M3 | **Retired gap clusters** are kept inactive, never deleted. | Agree |
+| D-M4 | **The sync rule**: a later reference version never overwrites an APPROVED or person-touched decision; it proposes a change for an Administrator. On Development today (nothing approved) the re-base is a plain replace. | Agree |
+| D-M5 | **The capability side is not edited** to match the 35 delivery services (24 already carry SERVICE_ACTIVITY; the other 11 do not). If the product owner wants them aligned, that is a capability-mapping proposal of its own. | Leave as is |
+| D-M6 | **Delivery-service hours on Results**: one *Delivery services* row under the lead offering's table (the contract's "engagement effort under the lead offering"), rather than folding them into the lead's figure. | One row |
