@@ -1087,11 +1087,15 @@ resource "google_cloud_run_v2_job" "db_gate" {
             python seed/extract_prototype_data.py
             python seed/load_backend.py
           fi
-          # The direct GSIM -> Productised Offering mapping contract (migration
-          # 0016, PLAN.md §31.2.3), whichever branch ran: idempotent, inserts
-          # reference rows ON CONFLICT DO NOTHING and a decision only for a
-          # Scope Item that has none, every one PROPOSED. A database where the
-          # owner has already approved or edited decisions redeploys untouched.
+          # The offering layer (schema offering, migrations 0015 + 0016,
+          # PLAN.md §33), whichever branch ran: idempotent. Reference rows go
+          # in ON CONFLICT DO NOTHING; a reference decision is inserted where
+          # the item has none, left alone where it is unchanged, replaced in
+          # place where it is still an untouched PROPOSED reference row, and
+          # where a person approved or edited it the loader writes one
+          # PENDING row in offering.reference_change and changes nothing. It
+          # ends on its own gates (rules_reproduce_reference, the two
+          # integrity views empty) and fails the deploy if one does not hold.
           python seed/load_offering_map.py
           # Re-assert the grounding, whichever branch ran. mapping.ground_provenance()
           # rewrites seeded rationales from the catalogue and returns a Platform

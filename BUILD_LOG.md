@@ -3463,8 +3463,18 @@ are rewritten, not patched; Development and `main` are at 0014). The
 data-integrity evaluation against the existing schema is
 `docs/qa/2026-10-06_v55/data_integrity_evaluation.md`. The capability mapping
 is untouched; the GSIM → Productised Offering side moves whole into schema
-`offering`. **Nothing has been loaded on Development: this entry records the
-gates, and the load waits for approval.**
+`offering`. **Approved for Development by the product owner on 2026-10-06
+("approved").** This session holds no cloud credentials and no Terraform, so
+the release is the owner's Cloud Shell run, as every release before it:
+`infra/scripts/release.sh <project-id> development` from the merged tree. The
+gate job applies 0015–0018 on a database at 0014 (Development runs v1.24.0
+from `main`, which stops there and never carried the removed v1.28.0 files, so
+the ledger has nothing to refuse), runs `roles.sql` with the offering grants,
+skips the GSIM re-seed because `gsim.source_snapshot` is APPLIED, and then
+runs `seed/load_offering_map.py` against an empty schema `offering`: the full
+load, the same gates (`rules_reproduce_reference`, `v_mapping_link_mismatch`
+empty, `v_integrity_violations` empty) and the worklist count printed. The
+deployment record goes under this entry when the owner has run it.
 
 ### What was built
 
