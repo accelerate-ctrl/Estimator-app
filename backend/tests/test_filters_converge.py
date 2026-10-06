@@ -106,7 +106,12 @@ def test_delivery_activities_are_named_as_what_they_are(client, conn, approved):
         "/api/scope-items", headers=TESTER, params={"platform": "Change Management", "limit": 500}
     ).json()
     assert r["total"] == 11
-    assert all(i["linkage_status"] == "DELIVERY_SERVICE" for i in r["items"])
+    # ten are a delivery service on both rails; Platform Governance / CoE Recommendations is SERVICE_ACTIVITY on the
+    # capability side while the reference keeps it productised (ruling R3 KEEP), and the card says so (PLAN.md §36)
+    by = {i["si_id"]: i for i in r["items"]}
+    assert {i["linkage_status"] for i in r["items"] if i["si_id"] != "SI-CHM-003"} == {"DELIVERY_SERVICE"}
+    assert by["SI-CHM-003"]["linkage_status"] == "SERVICE_ACTIVITY" and by["SI-CHM-003"]["delivery_service_agreement"] == "CAPABILITY_ONLY"
+    assert all(i["delivery_service_agreement"] == "BOTH" for i in r["items"] if i["si_id"] != "SI-CHM-003")
 
 
 def test_linkage_status_is_proposed_before_approval(client):

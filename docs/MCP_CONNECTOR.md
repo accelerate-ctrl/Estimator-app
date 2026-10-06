@@ -115,7 +115,12 @@ each cluster's items, how defendable the gap is against the catalogue's
 sub-capability matrix, the estimate lines and hours resolved to it in live
 revisions, a name hint when the candidate offering is already a catalogue
 offering; plus the catalogue offering coverage — which of the thirteen the
-contract carries). The decision is the link; the catalogue is evidence. Offering, data-product
+contract carries). The decision is the link; the catalogue is evidence. `replace_offering_decision`
+(PLAN.md §36) is the reviewer's own decision for one item — productised,
+enabling, gap or delivery service with its type — replacing whatever stood,
+with a reason; a delivery service has zero offerings, and
+`set_scope_item_classification` makes the capability side say the same, so
+both rails can be made to agree from the connector. Offering, data-product
 offering and capability are three separate fields in every answer; never
 match them by name (Campaign Performance Analytics is both a PCE capability
 and a Data Modernization data product).

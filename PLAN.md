@@ -4101,3 +4101,76 @@ Register: `docs/qa/DEVIATIONS.md` D-29.9, F-9, F-10.
   audit does not decide them.
 - The five uncontracted catalogue offerings are not added to the contract
   (F-10): that is the package owner's call; the repository reports the coverage.
+
+## 36. One kind across the rails: a delivery service has zero capabilities and zero offerings (2026-10-06, after the v1.29.0 release)
+
+The product owner, on Development: "a scope item with no productised offering
+listed under a productised offering"; "delivery services with zero offerings,
+the same way the capability side has delivery services with zero
+capabilities; they are classified separately on their own"; "all three
+schemas in sync; productised offerings not affected by the capability
+catalogue mapping and vice versa".
+
+### 36.1 What the connector showed
+
+- Every offering's list is exactly its approved DELIVERS links (primary and
+  also-builds): 310 memberships over 257 productised decisions, none for an
+  item that is not productised. The filter was right.
+- The *card* was not. `linkage_status` printed the capability side's
+  SERVICE_ACTIVITY as "DELIVERY / SERVICE" regardless of the offering side, so
+  the four items the reference keeps productised by ruling R3-GTM-SOLD-SERVICE
+  KEEP (Discovery & Ideation Workshops, Executive Readout, Readiness &
+  Prerequisites under Agentic Workforce; Platform Governance / CoE
+  Recommendations under Platform Optimization) showed as delivery services
+  while listed under an offering. That is the contradiction the owner saw.
+- The other way round, 12 items the service rules make delivery services
+  (testing, migration, hand-off, advisory, discovery) still carried
+  capabilities on the catalogue side. 16 disagreements in all; the console's
+  attention list did not name them.
+
+### 36.2 The rule
+
+A delivery service is one kind of Scope Item, not a mapping: it leaves no
+built component, so it has **zero capabilities and zero offerings on both
+rails**. Each rail records the kind on its own screen (Scope Item Maintenance
+→ Capability Mapping Review for `SERVICE_ACTIVITY`; Offering Mapping Review for
+`DELIVERY_SERVICE`) and is never written from the other — the rails stay
+independent in *what* they map, and consistent in *what kind of item* they
+map. A disagreement is a data-quality finding a person resolves on each side's
+own screen: `offering.v_delivery_service_disagreement` lists it, the console
+names it, and the catalogue card says DELIVERY_SERVICE only when both rails
+agree (SERVICE_ACTIVITY with the offering rail disagreeing, or a delivery
+service the capability rail still binds, is printed as that disagreement).
+
+### 36.3 What was done
+
+- **Data (Development, through the connector, audited under the owner's
+  account):** the 12 offering-side delivery services classified
+  SERVICE_ACTIVITY on the capability side and approved — SI-FSC-021,
+  SI-MC-014, SI-MC-016, SI-MC-023, SI-MS-022, SI-MS-029, SI-MS-032, SI-MS-033,
+  SI-MS-034, SI-PERS-005, SI-PERS-021, SI-PERS-028. Each now has zero
+  capabilities and zero offerings. The four R3 KEEP items are the owner's
+  call (36.4) and were not changed.
+- **Code:** the card's `linkage_status` requires both rails for
+  DELIVERY_SERVICE and a new `delivery_service_agreement` (BOTH /
+  CAPABILITY_ONLY / OFFERING_ONLY) names the side that disagrees; the console
+  attention row for disagreements; connector tool `replace_offering_decision`
+  (the reviewer's own decision, `PUT /offering-review/items/{si_id}`) so both
+  sides can be decided from the connector; tests
+  (`test_delivery_service_kind.py`, the connector walk, the pinned card
+  tests, e2e AC on the delivery-service rail). DEVIATIONS D-29.10, F-11.
+
+### 36.4 The owner's decision: the four R3 KEEP items
+
+Ruling R3-GTM-SOLD-SERVICE was decided KEEP on Development, so SI-AGF-010,
+SI-AGF-011, SI-AGF-014 and SI-CHM-003 stay productised although the capability
+catalogue calls them service activities. Under the rule in 36.2 they must be
+one or the other on both rails:
+
+| Option | Offering side | Capability side | Consequence |
+|---|---|---|---|
+| A — delivery services | replace each decision with DELIVERY_SERVICE (DISCOVERY_DESIGN / ADVISORY / CHANGE_MANAGEMENT) | unchanged (SERVICE_ACTIVITY) | OFF-AGW.C01 "AI Strategy & Use Case Discovery" has no item left and becomes not estimable (joins the 23); OFF-SPOG.C06 and C07 lose an item each |
+| B — productised | unchanged | clear SERVICE_ACTIVITY and bind the items' Group to the catalogue (they have no L4 features today) | the GTM doc's "AI Strategy & Use Case Discovery" stays sellable through these items; the capability side needs a bridge the catalogue does not yet give |
+
+The repository implements neither on its own; both are one connector call per
+item (`replace_offering_decision` or `set_scope_item_classification`).

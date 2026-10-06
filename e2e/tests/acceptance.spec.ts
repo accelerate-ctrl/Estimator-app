@@ -232,8 +232,13 @@ test("AC-022: delivery and service activities are named in the capability rail, 
   await expect(page.getByTestId("distinct-count")).toHaveText("27");
   await page.getByTestId("catalogue-search").fill("Executive Readout");
   await expect(page.getByTestId("distinct-count")).toHaveText("1");
-  // the card says what the item is rather than what it lacks
-  await expect(page.locator('[data-testid^="card-"]').first()).toContainText("DELIVERY / SERVICE");
+  // the card says what the item is rather than what it lacks — and never calls a productised item a delivery
+  // service: on the seed Executive Readout is SERVICE_ACTIVITY on the capability side while the reference keeps it
+  // productised under Agentic Workforce (ruling R3 KEEP), so the card names the disagreement (PLAN.md §36)
+  await expect(page.locator('[data-testid^="card-"]').first()).toContainText("SERVICE ACTIVITY · OFFERING RAIL DISAGREES");
+  await page.getByTestId("catalogue-search").fill("Deployment");
+  await expect(page.getByTestId("card-SI-AGF-009")).toContainText("DELIVERY / SERVICE");
+  await page.getByTestId("catalogue-search").fill("Executive Readout");
 
   // it reaches no CAPABILITY, however its Group is bridged. Its OFFERING is a
   // reviewed decision of its own since migration 0016, and the workbook makes

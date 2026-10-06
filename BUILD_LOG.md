@@ -3454,6 +3454,48 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## One kind across the rails: delivery services with zero capabilities and zero offerings (2026-10-06, PLAN.md §36; after the v1.29.0 release)
+
+The product owner, looking at Development: a Scope Item with no productised
+offering listed under a productised offering; delivery services should have
+zero offerings the way the capability side's service activities have zero
+capabilities, classified separately on their own; the three schemas in sync
+without one rail affecting the other.
+
+**Found through the connector.** Every offering's list is exactly its approved
+DELIVERS links (310 memberships over 257 productised decisions; none for an
+item that is not productised). The card was the contradiction: it printed the
+capability side's SERVICE_ACTIVITY as "DELIVERY / SERVICE" whatever the
+offering side said, so the four items ruling R3-GTM-SOLD-SERVICE KEEP keeps
+productised (SI-AGF-010, SI-AGF-011, SI-AGF-014, SI-CHM-003) showed as
+delivery services under Agentic Workforce and Platform Optimization. The other
+way round, 12 offering-side delivery services still carried capabilities. 16
+disagreements; the console's attention list named none of them.
+
+**Data, on Development, through the connector (audited under the owner's
+account):** the 12 — SI-FSC-021, SI-MC-014, SI-MC-016, SI-MC-023, SI-MS-022,
+SI-MS-029, SI-MS-032, SI-MS-033, SI-MS-034, SI-PERS-005, SI-PERS-021,
+SI-PERS-028 — classified SERVICE_ACTIVITY and approved, each with the service
+rule that makes it a delivery service as the reason. `v_delivery_service_disagreement`
+on Development: 16 → 4. The four R3 KEEP items are the owner's decision
+(PLAN.md §36.4: delivery services on both rails, at the cost of OFF-AGW.C01
+becoming not estimable, or capabilities on both) and were not changed.
+
+**Code:** the card's `linkage_status` says DELIVERY_SERVICE only when both
+rails agree, SERVICE_ACTIVITY when the offering rail disagrees, and a new
+`delivery_service_agreement` field (BOTH / CAPABILITY_ONLY / OFFERING_ONLY)
+names the side; the pill prints the disagreement; a console attention row for
+the disagreements; connector tool `replace_offering_decision` (the reviewer's
+own decision, `PUT /offering-review/items/{si_id}`), walked by the connector
+test. DEVIATIONS D-29.10 and feedback F-11 to the package owner.
+
+| Gate | Result |
+|---|---|
+| backend tests | **945 passed** (4 new in `test_delivery_service_kind.py`, the connector walk extended) |
+| `make openapi-check` | matches (no new path; the connector tool reaches an existing one) |
+| frontend `tsc --noEmit` + build | passed |
+| Playwright | 49 passed (the delivery-service rail test now asserts the disagreement pill on Executive Readout and "DELIVERY / SERVICE" on Deployment) |
+
 ## v1.29.0 deployed to Development (2026-10-06)
 
 Released by the product owner from Cloud Shell after PR #22 merged (`73c909f`,

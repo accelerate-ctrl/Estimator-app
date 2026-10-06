@@ -31,8 +31,16 @@ SEARCH_CLAUSE = """
 # Badge for the card's linkage strip: approved linkage, an explicit reviewed
 # absence, or the review state of the Group's bridge rows. The _SET variant
 # reads the set-based list query's aliases instead of the trace view's columns.
+# A delivery service is ONE kind of Scope Item, recorded on each rail on its
+# own screen (SERVICE_ACTIVITY on the capability side, status DELIVERY_SERVICE
+# on the offering side; PLAN.md §36). The card says DELIVERY_SERVICE only when
+# both rails say so; a capability-side classification the offering side does
+# not share prints as SERVICE_ACTIVITY, so a productised item is never
+# labelled a delivery service, and `delivery_service_agreement` names which
+# side disagrees (offering.v_delivery_service_disagreement lists them).
 LINKAGE_STATUS_SET = """
-  CASE WHEN kc.classification = 'SERVICE_ACTIVITY' THEN 'DELIVERY_SERVICE'
+  CASE WHEN kc.classification = 'SERVICE_ACTIVITY' AND d.link_status = 'DELIVERY_SERVICE' THEN 'DELIVERY_SERVICE'
+       WHEN kc.classification = 'SERVICE_ACTIVITY' THEN 'SERVICE_ACTIVITY'
        WHEN kc.classification = 'NO_CAPABILITY_LINK' THEN 'NO_CAPABILITY_LINK'
        WHEN cap.sub_cap_ids IS NOT NULL THEN 'APPROVED'
        WHEN EXISTS (SELECT 1 FROM mapping.group_l4_link g
@@ -42,6 +50,12 @@ LINKAGE_STATUS_SET = """
                      WHERE g.platform_name = t.platform_name AND g.group_name = t.group_name
                        AND g.release_id = rel.release_id AND g.mapping_status IN ('PROPOSED','IN_REVIEW')) THEN 'PROPOSED'
        ELSE 'NONE' END
+"""
+DELIVERY_SERVICE_AGREEMENT = """
+  CASE WHEN kc.classification = 'SERVICE_ACTIVITY' AND d.link_status = 'DELIVERY_SERVICE' THEN 'BOTH'
+       WHEN kc.classification = 'SERVICE_ACTIVITY' THEN 'CAPABILITY_ONLY'
+       WHEN d.link_status = 'DELIVERY_SERVICE' THEN 'OFFERING_ONLY'
+       ELSE NULL END
 """
 RAIL_SQL = {
     "all": "SELECT si_id FROM mapping.filter_by_platform(NULL, NULL)",
@@ -157,7 +171,7 @@ def _select_items(db, ids_sql: str, params: dict):
                d.offering_id AS decision_offering_id, d.data_product_offering_id AS decision_data_product_offering_id,
                d.data_product_offering_name AS decision_data_product_offering_name, d.gap_cluster_id,
                kc.classification AS capability_classification, ko.classification AS offering_classification,
-               {LINKAGE_STATUS_SET} AS linkage_status
+               {LINKAGE_STATUS_SET} AS linkage_status, {DELIVERY_SERVICE_AGREEMENT} AS delivery_service_agreement
           FROM page
           JOIN gsim.scope_item t ON t.si_id = page.si_id
           CROSS JOIN rel

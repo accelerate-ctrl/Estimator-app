@@ -366,6 +366,24 @@ CATALOGUE: tuple[Tool, ...] = (
          "of the person before deciding on their behalf.",
          "POST", "/api/offering-review/items/{si_id}/decision",
          {"si_id": _SI, "decision": _DECISION, "comment": _STR}, ("si_id", "decision"), writes=True, destructive=True),
+    Tool("replace_offering_decision",
+         "The reviewer's own offering decision for one Scope Item, replacing whatever stood (reference, automatic "
+         "or an earlier reviewer's), with a reason: PRODUCTISED (gtm_offering_id + capability_id, or for Data "
+         "Modernization data_product_offering_id), ENABLING (enables_offering_ids), GAP (gap_cluster_id) or "
+         "DELIVERY_SERVICE (service_type: ADVISORY, CHANGE_MANAGEMENT, DEPLOYMENT, DISCOVERY_DESIGN, HANDOFF, "
+         "MIGRATION, TESTING, TRAINING). The database refuses a platform-forbidden offering, an offering outside "
+         "the stack, and a rule disagreement without override_reason. A delivery service has no offering; make "
+         "the capability side agree with set_scope_item_classification so both rails say the same. Needs the "
+         "Administrator role. Put the current decision in front of the person before replacing it on their behalf.",
+         "PUT", "/api/offering-review/items/{si_id}",
+         {"si_id": _SI,
+          "link_status": {"type": "string", "enum": ["PRODUCTISED", "ENABLING", "GAP", "DELIVERY_SERVICE"]},
+          "gtm_offering_id": _STR, "data_product_offering_id": _STR, "capability_id": _STR, "gap_cluster_id": _STR,
+          "service_type": {"type": "string", "enum": ["ADVISORY", "CHANGE_MANAGEMENT", "DEPLOYMENT", "DISCOVERY_DESIGN", "HANDOFF", "MIGRATION", "TESTING", "TRAINING"]},
+          "enables_offering_ids": {"type": "array", "items": _STR},
+          "confidence": {"type": "string", "enum": ["H", "M", "L"], "default": "H"},
+          "reason": _STR, "override_reason": _STR},
+         ("si_id", "link_status", "reason"), writes=True, destructive=True),
     Tool("confirm_offering_link",
          "A person stands behind an automatic (auto-approved) offering decision, or confirms a capability the "
          "linker left to confirm — the 'Auto-approved — confirm' queue. Needs the Administrator role.",

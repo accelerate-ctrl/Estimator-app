@@ -177,6 +177,11 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     assert decided["mapping_status"] == "APPROVED"
     call("decide_offering_link", si_id=pending[1]["si_id"], decision="REJECT")
     assert call("bulk_approve_offering_links", confidence=["L"])["approved"] >= 1
+    # the reviewer's own decision through the connector: Platform Governance / CoE Recommendations becomes a
+    # delivery service with no offering (PLAN.md §36), and the card then says so only when the capability side agrees
+    replaced = call("replace_offering_decision", si_id="SI-CHM-003", link_status="DELIVERY_SERVICE", service_type="CHANGE_MANAGEMENT",
+                    reason="QA walk: recommendations leave no built component")
+    assert replaced["link_status"] == "DELIVERY_SERVICE" and replaced["offering_id"] is None and replaced["service_type"] == "CHANGE_MANAGEMENT"
     conn.execute("UPDATE offering.scope_item_mapping SET reviewed_by = 'autolink' WHERE si_id = %s", (pending[0]["si_id"],))
     assert call("confirm_offering_link", si_id=pending[0]["si_id"])["reviewed_by"] == STEWARD
 

@@ -138,8 +138,12 @@ def test_the_delivery_service_rail_returns_exactly_those_items(client, conn):
     r = client.get("/api/scope-items", headers=TESTER,
                    params={"delivery_service": "true", "limit": 500}).json()
     assert r["total"] == 27 and r["rail"] == "delivery_service"
-    assert {i["linkage_status"] for i in r["items"]} == {"DELIVERY_SERVICE"}
-    assert "SI-AGF-011" in {i["si_id"] for i in r["items"]}
+    # the rail is the capability side's classification; the card calls an item a delivery service only when the
+    # offering side agrees — the four the reference keeps productised (ruling R3 KEEP) print the disagreement
+    by = {i["si_id"]: i for i in r["items"]}
+    assert {si for si, i in by.items() if i["linkage_status"] == "SERVICE_ACTIVITY"} == {"SI-AGF-010", "SI-AGF-011", "SI-AGF-014", "SI-CHM-003"}
+    assert {i["linkage_status"] for si, i in by.items() if si not in ("SI-AGF-010", "SI-AGF-011", "SI-AGF-014", "SI-CHM-003")} == {"DELIVERY_SERVICE"}
+    assert by["SI-AGF-011"]["delivery_service_agreement"] == "CAPABILITY_ONLY" and by["SI-AGF-009"]["delivery_service_agreement"] == "BOTH"
 
 
 def test_delivery_service_is_a_rail_of_its_own(client):
