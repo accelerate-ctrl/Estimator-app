@@ -2070,7 +2070,7 @@
   },
   "info": {
     "title": "Zennify Estimator API",
-    "version": "1.29.0"
+    "version": "1.30.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -6826,7 +6826,7 @@
     },
     "/api/offering-review/gaps": {
       "get": {
-        "description": "The gap register (0016 offering.v_gap_register): every gap cluster with\nthe items decided to it, how the catalogue sees those items, the estimate\nlines in live revisions that resolved to it with their hours, and a hint\nwhen the candidate offering is already a catalogue offering by name; and\nthe catalogue offering coverage (offering.v_catalogue_offering_coverage):\nwhich of the catalogue's productised offerings the contract carries and\nwhere an uncontracted offering's items were decided instead. What the team\nbuilds that no productised offering covers (PLAN.md \u00a735).",
+        "description": "The gap register (0019 offering.v_gap_register): every gap cluster with\nthe items decided to it, the estimate lines in live revisions that resolved\nto it with their hours, what the catalogue reaches for those items (the\nsteward's note, not a verdict) and a hint when the candidate offering is\nalready a catalogue offering by name \u2014 each gap is an IP signal; and\nthe catalogue offering coverage (offering.v_catalogue_offering_coverage):\nwhich of the catalogue's productised offerings the contract carries and\nwhere an uncontracted offering's items were decided instead. What the team\nbuilds that no productised offering covers (PLAN.md \u00a735).",
         "operationId": "gaps_api_offering_review_gaps_get",
         "responses": {
           "200": {
@@ -7810,7 +7810,7 @@
     },
     "/api/offering-review/traceability": {
       "get": {
-        "description": "The two rails side by side (0016 offering.v_rail_agreement, PLAN.md \u00a735):\nfor every published Scope Item, the reviewed offering decision beside what\nthe Capability Catalogue's own sub-capability derivation reaches, with a\nverdict. The decision is the link; the catalogue is evidence and is never\nwritten from here. Without `verdict`, the counts (all rows and approved\nrows) and the definitions; with it, the items of that verdict, paged.",
+        "description": "The offering mapping of record beside the catalogue (0019 offering.v_rail_agreement,\nPLAN.md \u00a737): for every published Scope Item, the reviewed offering decision\nand whether the Capability Catalogue's own sub-capability derivation aligns\nwith it. The decision is the link; where the catalogue reads differently it\nis the catalogue steward's worklist, never a doubt about the decision. Without `verdict`, the counts (all rows and approved\nrows) and the definitions; with it, the items of that verdict, paged.",
         "operationId": "traceability_api_offering_review_traceability_get",
         "parameters": [
           {
@@ -8880,7 +8880,7 @@
     },
     "/api/scope-items/{si_id}/offerings": {
       "get": {
-        "description": "The item's offering membership (schema offering, PLAN.md \u00a733): the approved\nofferings it BUILDS a capability of (primary first \u2014 `offerings`, also\n`builds`), the offerings its set-up work ENABLES (`enables`), the decision\nrow in whatever state it is in with the label the screens print, and \u2014\nfolded under evidence \u2014 what the catalogue's own derivation reaches.",
+        "description": "The item's offering membership (schema offering, PLAN.md \u00a733): the approved\nofferings it BUILDS a capability of (primary first \u2014 `offerings`, also\n`builds`), the offerings its set-up work ENABLES (`enables`), the decision\nrow in whatever state it is in with the label the screens print, and \u2014\nunder catalogue_alignment \u2014 whether the catalogue's own derivation aligns\nwith the decision yet (PLAN.md \u00a737: the decision is the mapping of record).",
         "operationId": "get_scope_item_offerings_api_scope_items__si_id__offerings_get",
         "parameters": [
           {

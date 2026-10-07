@@ -346,7 +346,7 @@ def _hours_by_offering(db, revision_id) -> list[dict]:
                       WHEN r.method IN ('ENABLING','DELIVERY_SERVICE') AND r.offering_id IS NULL THEN 'Unallocated (no lead offering)'
                       WHEN r.method = 'ENABLING' THEN 'Enabling (platform set-up for ' || r.offering_name || ')'
                       WHEN r.method = 'DELIVERY_SERVICE' THEN 'Delivery services (under ' || r.offering_name || ')'
-                      WHEN r.method = 'NOT_PRODUCTISED' THEN 'Not productised'
+                      WHEN r.method = 'NOT_PRODUCTISED' THEN 'Offering gap (IP signal)'
                       ELSE 'Not resolved to an offering' END AS label,
                  l.resolved_hours, (r.method = 'OFF_HEADER_CAPABILITY') AS off_header,
                  (r.method = 'HEADER_ENABLING') AS header_enabling

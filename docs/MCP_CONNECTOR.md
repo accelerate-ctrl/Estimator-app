@@ -107,15 +107,19 @@ product → capability → catalogue offering, per link) and
 `delivery_service_disagreement` (where the offering layer's delivery-service
 list and the capability side's SERVICE_ACTIVITY list differ — read only;
 neither is written from the other, PLAN.md §33); and, from the traceability
-audit (PLAN.md §35), `offering_traceability` (the two rails side by side for
-every published Scope Item, counted by verdict — AGREES, DIFFERS,
-CATALOGUE_SILENT, the three gap verdicts, NOT_APPLICABLE, NO_DECISION — with
-`verdict` to list one verdict's items) and `offering_gaps` (the gap register:
-each cluster's items, how defendable the gap is against the catalogue's
-sub-capability matrix, the estimate lines and hours resolved to it in live
-revisions, a name hint when the candidate offering is already a catalogue
-offering; plus the catalogue offering coverage — which of the thirteen the
-contract carries). The decision is the link; the catalogue is evidence. `replace_offering_decision`
+audit (PLAN.md §35, re-cut by §37 in v1.30.0), `offering_traceability` (the
+offering mapping of record beside the catalogue for every published Scope
+Item, counted by verdict — ALIGNED, CATALOGUE_TO_ALIGN, CATALOGUE_UNMAPPED,
+GAP, NOT_APPLICABLE, NO_DECISION — with `verdict` to list one verdict's
+items) and `offering_gaps` (the gap register: each cluster's items, each gap
+an IP signal, the estimate lines and hours resolved to it in live revisions,
+what the catalogue reaches for its items as the steward's note, a name hint
+when the candidate offering is already a catalogue offering; plus the
+catalogue offering coverage — which of the thirteen the contract carries).
+The decision is the mapping of record; where the catalogue's own derivation
+reads differently, the catalogue bridges are aligned to it later, never the
+other way round; `scope_item_offerings` prints that per item under
+`catalogue_alignment`. `replace_offering_decision`
 (PLAN.md §36) is the reviewer's own decision for one item — productised,
 enabling, gap or delivery service with its type — replacing whatever stood,
 with a reason; a delivery service has zero offerings, and

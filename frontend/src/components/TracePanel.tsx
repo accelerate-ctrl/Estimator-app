@@ -99,27 +99,17 @@ export default function TracePanel({ siId, onClose }: { siId: string; onClose: (
           <div className="muted">set-up work these offerings need; not a capability built</div>
         </div>
       )}
-      {offs?.rail_agreement && offs.rail_agreement.verdict !== "NOT_APPLICABLE" && offs.rail_agreement.verdict !== "NO_DECISION" && (
-        <div className="field small" data-testid="rail-agreement" data-verdict={offs.rail_agreement.verdict}>
-          <b>{VERDICT_LABELS[offs.rail_agreement.verdict] ?? offs.rail_agreement.verdict}</b>
+      {offs?.catalogue_alignment && offs.catalogue_alignment.verdict !== "NOT_APPLICABLE" && offs.catalogue_alignment.verdict !== "NO_DECISION" && (
+        <div className="field small" data-testid="catalogue-alignment" data-verdict={offs.catalogue_alignment.verdict}>
+          <b>{VERDICT_LABELS[offs.catalogue_alignment.verdict] ?? offs.catalogue_alignment.verdict}</b>
           <div className="muted">
-            {offs.rail_agreement.catalogue_reaches?.length
-              ? <>matrix reaches {offs.rail_agreement.catalogue_reaches.join(", ")}{offs.rail_agreement.catalogue_reaches_uncontracted?.length ? <> (not in the contract: {offs.rail_agreement.catalogue_reaches_uncontracted.join(", ")})</> : null}</>
-              : "the matrix reaches no catalogue offering for this item"}
-            {offs.rail_agreement.catalogue_platform_declared?.length > 0 && <> · Platform declared by {offs.rail_agreement.catalogue_platform_declared.length} offering(s)</>}
-            {offs.rail_agreement.catalogue_first_is_tie_break && <> · the catalogue's first pick is a tie-break</>}
+            {offs.catalogue_alignment.catalogue_reaches?.length
+              ? <>the catalogue's own derivation reaches {offs.catalogue_alignment.catalogue_reaches.join(", ")}{offs.catalogue_alignment.catalogue_reaches_uncontracted?.length ? <> (not in the contract: {offs.catalogue_alignment.catalogue_reaches_uncontracted.join(", ")})</> : null}</>
+              : "the catalogue's own derivation reaches no offering for this item"}
+            {offs.catalogue_alignment.catalogue_platform_declared?.length > 0 && <> · Platform declared by {offs.catalogue_alignment.catalogue_platform_declared.length} offering(s)</>}
+            {offs.catalogue_alignment.verdict !== "ALIGNED" && offs.catalogue_alignment.verdict !== "GAP" && <> · the catalogue bridges align to the decision later; the decision is the link</>}
           </div>
         </div>
-      )}
-      {offs?.catalogue_evidence?.length > 0 && (
-        <details className="small">
-          <summary className="muted">Catalogue evidence · {offs.catalogue_evidence.length} offerings the sub-capability matrix reaches</summary>
-          {offs.catalogue_evidence.map((e: any) => (
-            <div className="small muted" key={e.catalogue_offering_id}>
-              {e.offering_name} <span className="siid">{e.catalogue_offering_id}</span> · overlap {e.overlap_count}/{e.item_l2_count} · {e.alignment_status}
-            </div>
-          ))}
-        </details>
       )}
     </div>
   );

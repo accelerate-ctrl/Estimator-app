@@ -4174,3 +4174,74 @@ one or the other on both rails:
 
 The repository implements neither on its own; both are one connector call per
 item (`replace_offering_decision` or `set_scope_item_classification`).
+
+## 37. The offering mapping is the mapping of record: Scope Item → offering capability → productised offering (2026-10-07, v1.30.0)
+
+The product owner, 2026-10-07: "Align the capability with the established
+offering mapping. They are the most accurate, so the capability mapping was
+supposed to be changed to align. Capability catalog used the old naming
+convention. What I need you to establish is a clear accurate link that traces
+what is being built and the offerings sold. The customer needs in the
+capability catalogue will be adjusted later." And before it: consistency
+between presale and delivery is a property of correct mappings in the
+database, not a check at quote time; what is delivered but not offered is a
+gap and an IP signal, never a discrepancy in the quote.
+
+### 37.1 The rule
+
+- **The offering mapping (schema `offering`, reference MAP-2026-10-06-v5.5 as
+  reviewed) is the mapping of record for what is being built and under which
+  productised offering it is sold.** The traceability the estimator carries is
+  Scope Item → offering capability (or data-product offering) → productised
+  offering, frozen on every estimate line. Delivery speaks in Scope Items;
+  presale speaks in offerings; the link between them is this mapping.
+- **The capability catalogue is aligned to it, not the other way round.** Where
+  the catalogue's own derivation (`mapping.v_scope_item_offering`) reaches a
+  different catalogue offering than the one of record, that is the catalogue's
+  bridge to adjust later (`CATALOGUE_TO_ALIGN`); where it reaches none,
+  `CATALOGUE_UNMAPPED`. Neither is doubt about the offering decision and neither
+  is shown beside it as a competing claim. The catalogue is read, never written.
+- **A gap is a gap.** An item no productised offering covers is `GAP`: an IP
+  signal in the gap register and an "Offering gap (IP signal)" row on the
+  estimate, never "not resolved" and never qualified by what the catalogue
+  reaches. The three gap sub-verdicts of §35 are retired.
+- **A delivery service is one kind on both rails** (§36) and follows the
+  offering mapping: an item the offering mapping keeps productised is not a
+  service activity on the capability side.
+
+### 37.2 What was done
+
+- **Data, on Development, through the connector:** the four R3 KEEP items
+  (SI-AGF-010, SI-AGF-011, SI-AGF-014, SI-CHM-003) had their SERVICE_ACTIVITY
+  classification cleared so the capability side follows the offering mapping
+  (three inherit their Group's capabilities again; Platform Governance / CoE
+  Recommendations has no catalogue capability until the catalogue is adjusted).
+  Delivery-service disagreements on Development: 4 → 0.
+- **Migration 0019** (schema `offering`, additive; 0016 is deployed and in the
+  ledger so its views are replaced, not edited): `v_rail_agreement` with the
+  verdicts ALIGNED / CATALOGUE_TO_ALIGN / CATALOGUE_UNMAPPED / GAP /
+  NOT_APPLICABLE / NO_DECISION; `v_dq_catalogue_to_align` (the catalogue
+  steward's worklist) replacing `v_dq_contradicts_catalogue`; `v_gap_register`
+  without the sub-verdict split; `v_overview` with `offering_catalogue_to_align`
+  replacing `offering_rails_differ`.
+- **API and screens:** the trace panel and `GET /scope-items/{si_id}/offerings`
+  print the offering of record and, under the catalogue side, one line on the
+  catalogue's alignment (`catalogue_alignment`); the "catalogue evidence" list
+  of competing offerings is gone. `GET /offering-review/traceability` counts
+  the new verdicts; `GET /offering-review/gaps` is the IP register. The
+  Results table and the export name the gap row "Offering gap (IP signal)".
+  The Data Quality screen lists `v_dq_catalogue_to_align` for the catalogue
+  steward. The console's tile says "catalogue bridges to align".
+- **Gates:** `traceability_audit.py` asserts the new verdict partition and that
+  the overview's count equals the worklist; the isolation gate applies 0019 and
+  asserts nothing outside schema `offering` changed; tests and e2e pins moved
+  to the new vocabulary. DEVIATIONS D-29.11 (D-29.9 superseded).
+
+### 37.3 Not done here, by design
+
+- The catalogue's bridges are not moved. `v_dq_catalogue_to_align` is the
+  worklist for that later adjustment of the capability catalogue; a bulk
+  re-bridge is a plan of its own.
+- `mapping.v_scope_item_offering` and `mapping.v_scope_item_trace` (schema of
+  record) are untouched; the application stops presenting their offering
+  columns as a claim.

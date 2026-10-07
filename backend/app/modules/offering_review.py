@@ -8,7 +8,7 @@ module is how a person reviews the decision:
   GET  /offering-review/items/{si_id}         one item: decision, its other links,
                                               what the rule says, the catalogue's evidence
   GET  /offering-review/items/{si_id}/trace   the traceability rows (0015 v_scope_item_offering_trace)
-  GET  /offering-review/traceability          the two rails side by side, counted by verdict (0016 v_rail_agreement); ?verdict= lists items
+  GET  /offering-review/traceability          the mapping of record beside the catalogue, counted by verdict (0019 v_rail_agreement); ?verdict= lists items
   GET  /offering-review/gaps                  the gap register and the catalogue offering coverage (0016 v_gap_register, v_catalogue_offering_coverage)
   POST /offering-review/items/{si_id}/decision  APPROVE or REJECT the row (and its other links)
   POST /offering-review/items/{si_id}/confirm   a person stands behind an auto-linked row
@@ -240,12 +240,10 @@ def trace(si_id: str, db=Depends(get_db), user: User = Depends(require_roles(*RE
 
 
 VERDICTS = {
-    "AGREES": "productised; the catalogue's sub-capability matrix reaches the decided offering for this item",
-    "DIFFERS": "productised; the matrix reaches other catalogue offerings only — the decision stands, this is the evidence to look at",
-    "CATALOGUE_SILENT": "productised; the item reaches no catalogue offering (no capability, or none the matrix covers)",
-    "GAP_OUTSIDE_CATALOGUE": "a named gap that no catalogue offering's matrix reaches — new intellectual property, defendable as a gap",
-    "GAP_IN_UNCONTRACTED_OFFERING": "a named gap that only catalogue offerings the contract does not carry reach — an offering to contract, not new IP",
-    "GAP_CONTESTED": "a named gap that a contracted offering's matrix reaches — a person should look before calling it a gap",
+    "ALIGNED": "productised; the catalogue's sub-capability derivation reaches the decided offering's catalogue twin for this item",
+    "CATALOGUE_TO_ALIGN": "productised; the catalogue's derivation reaches other catalogue offerings only — the decision is the link, the catalogue bridges are the steward's worklist to align",
+    "CATALOGUE_UNMAPPED": "productised; the catalogue's derivation reaches no catalogue offering for this item (no capability, or none its matrix covers) — a bridge to add later",
+    "GAP": "an IP signal: work the team delivers that no productised offering covers",
     "NOT_APPLICABLE": "enabling or delivery-service row: not a claim about a built capability",
     "NO_DECISION": "published item with no decision in any state (the reviewer's worklist)",
 }
@@ -259,11 +257,11 @@ AGREEMENT_COLUMNS = """a.si_id, a.platform_name, a.group_name, a.template_name, 
 @router.get("/offering-review/traceability")
 def traceability(verdict: str | None = None, limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
                  db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
-    """The two rails side by side (0016 offering.v_rail_agreement, PLAN.md §35):
-    for every published Scope Item, the reviewed offering decision beside what
-    the Capability Catalogue's own sub-capability derivation reaches, with a
-    verdict. The decision is the link; the catalogue is evidence and is never
-    written from here. Without `verdict`, the counts (all rows and approved
+    """The offering mapping of record beside the catalogue (0019 offering.v_rail_agreement,
+    PLAN.md §37): for every published Scope Item, the reviewed offering decision
+    and whether the Capability Catalogue's own sub-capability derivation aligns
+    with it. The decision is the link; where the catalogue reads differently it
+    is the catalogue steward's worklist, never a doubt about the decision. Without `verdict`, the counts (all rows and approved
     rows) and the definitions; with it, the items of that verdict, paged."""
     if verdict is not None:
         if verdict not in VERDICTS:
@@ -285,27 +283,28 @@ def traceability(verdict: str | None = None, limit: int = Query(100, ge=1, le=50
                       "approved_items": by.get(v, {}).get("approved_items", 0),
                       "capability_reached": by.get(v, {}).get("capability_reached", 0)} for v in VERDICTS],
         "tie_break_first_picks": db.execute("SELECT count(*) AS n FROM offering.v_rail_agreement WHERE catalogue_first_is_tie_break").fetchone()["n"],
-        "note": ("The reviewed decision in offering.scope_item_mapping is the Scope Item's link to a productised offering; the capability "
-                 "catalogue is reached through the reviewed Platform and Group bridges; the catalogue's own derivation is evidence beside "
-                 "the decision and is never written from the offering layer. The derivation's first pick among tied candidates is an "
-                 "alphabetical tie-break and is printed for the record only."),
+        "note": ("The reviewed decision in offering.scope_item_mapping is the mapping of record: the Scope Item's link to a productised "
+                 "offering through its offering capability or data product. The capability catalogue is reached through the reviewed "
+                 "Platform and Group bridges; where its own derivation reaches other offerings or none (CATALOGUE_TO_ALIGN, "
+                 "CATALOGUE_UNMAPPED) the catalogue bridges are aligned to the decision later, never the other way round. A GAP is an IP "
+                 "signal. The derivation's first pick among tied candidates is an alphabetical tie-break and is printed for the record only."),
     }
 
 
 @router.get("/offering-review/gaps")
 def gaps(db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
-    """The gap register (0016 offering.v_gap_register): every gap cluster with
-    the items decided to it, how the catalogue sees those items, the estimate
-    lines in live revisions that resolved to it with their hours, and a hint
-    when the candidate offering is already a catalogue offering by name; and
+    """The gap register (0019 offering.v_gap_register): every gap cluster with
+    the items decided to it, the estimate lines in live revisions that resolved
+    to it with their hours, what the catalogue reaches for those items (the
+    steward's note, not a verdict) and a hint when the candidate offering is
+    already a catalogue offering by name — each gap is an IP signal; and
     the catalogue offering coverage (offering.v_catalogue_offering_coverage):
     which of the catalogue's productised offerings the contract carries and
     where an uncontracted offering's items were decided instead. What the team
     builds that no productised offering covers (PLAN.md §35)."""
     register = db.execute(
         """SELECT gap_cluster_id, candidate_offering, finding, is_active, retired_version, source_version, item_count, si_ids,
-                  items_outside_catalogue, items_in_uncontracted_offering, items_contested, catalogue_reaches,
-                  catalogue_offering_named_alike, estimates, estimate_lines, estimate_hours
+                  catalogue_reaches, catalogue_offering_named_alike, estimates, estimate_lines, estimate_hours
              FROM offering.v_gap_register ORDER BY is_active DESC, estimate_hours DESC, item_count DESC, gap_cluster_id""").fetchall()
     coverage = db.execute(
         """SELECT catalogue_offering_id, offering_name, catalogue_status, contract_offering_id, is_contracted, items_reached, items_first_pick,
@@ -321,9 +320,8 @@ def gaps(db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
             "catalogue_offerings": len(coverage),
             "catalogue_offerings_uncontracted": sum(1 for c in coverage if not c["is_contracted"]),
         },
-        "note": ("A gap is defendable when no catalogue offering's sub-capability matrix reaches its items (items_outside_catalogue). "
-                 "Items only an uncontracted catalogue offering reaches point at an offering to bring into the contract, not at new "
-                 "intellectual property; a contested item is one a contracted offering's matrix reaches. Estimate figures count lines "
+        "note": ("Every gap is an IP signal: work the team delivers that no productised offering covers. What the catalogue reaches "
+                 "for a gap's items is printed for the catalogue steward and never softens the signal. Estimate figures count lines "
                  "in revisions that are not superseded; hours only."),
     }
 

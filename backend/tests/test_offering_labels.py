@@ -31,7 +31,7 @@ def test_decision_labels():
     assert labels.decision_label(other) == "Productised · Data Modernization · Customer 360 Golden Record · Other"
     assert labels.decision_label({**d, "mapping_status": "REJECTED"}) == "Offering decision rejected · awaiting a replacement"
     assert labels.decision_label({"link_status": "GAP", "mapping_status": "APPROVED", "gap_candidate_offering": "Change Management & Adoption"}) \
-        == "Not productised · gap: Change Management & Adoption"
+        == "Offering gap (IP signal): Change Management & Adoption"
     assert labels.decision_label({"link_status": "ENABLING", "mapping_status": "APPROVED", "enables_offering_names": ["A", "B"]}) == "Enabling · set-up for A, B"
     assert labels.decision_label({"link_status": "ENABLING", "mapping_status": "APPROVED"}) == "Enabling · set-up for the offerings it serves"
     assert labels.decision_label(None) == "No offering decision yet"
@@ -44,7 +44,7 @@ def test_resolution_labels():
     assert labels.resolution_label(r) == "Contact Center Modernization · Agent Desktop"
     assert labels.resolution_label({**r, "method": "OFF_HEADER_CAPABILITY"}).endswith("— not among this deal's offerings")
     assert labels.resolution_label({**r, "method": "OVERRIDE", "override_reason": "why"}) == 'Overridden to Contact Center Modernization · Agent Desktop — "why"'
-    assert labels.resolution_label({"method": "NOT_PRODUCTISED", "gap_candidate_offering": "X"}) == "Not productised · gap: X"
+    assert labels.resolution_label({"method": "NOT_PRODUCTISED", "gap_candidate_offering": "X"}) == "Offering gap (IP signal): X"
     assert labels.resolution_label({"method": "ENABLING", "offering_name": "Data Modernization"}) == "Enabling · set-up for Data Modernization"
     assert labels.resolution_label({"method": "ENABLING"}) == "Enabling · no lead offering set on this deal"
     dm = {"method": "HEADER_MATCH", "offering_name": "Data Modernization", "data_product_offering_name": "Campaign Performance Analytics", "capability_name": "Data Modernization"}
@@ -56,7 +56,7 @@ def test_the_typescript_prints_the_same_phrases():
     for phrase in (
         "Custom · not in the library · no offering", "Not resolved to an offering", "not among this deal's offerings",
         "Offering decision awaiting review · suggested", "Offering decision rejected · awaiting a replacement",
-        "Not productised · gap:", "Enabling · set-up for", "the offerings it serves", "(auto, unconfirmed)",
+        "Offering gap (IP signal):", "Enabling · set-up for", "the offerings it serves", "(auto, unconfirmed)",
         "(capability to confirm)", "(data product to confirm)", "No offering decision yet", "Enabling · no lead offering set on this deal", "Overridden to",
     ):
         assert phrase in tsx, phrase

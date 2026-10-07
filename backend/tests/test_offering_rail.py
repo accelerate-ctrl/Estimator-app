@@ -54,8 +54,8 @@ def test_the_five_non_gtm_catalogue_offerings_are_off_the_rail_but_still_evidenc
     assert r["total"] == 0
     # the catalogue projection is untouched and the evidence still names them
     assert conn.execute("SELECT count(*) AS n FROM offref.productised_offering WHERE offering_id = 'OFF-PMI'").fetchone()["n"] == 1
-    evidence = client.get("/api/scope-items/SI-DC-037/offerings", headers=TESTER).json()["catalogue_evidence"]
-    assert "OFF-PMI" in {e["catalogue_offering_id"] for e in evidence}
+    alignment = client.get("/api/scope-items/SI-DC-037/offerings", headers=TESTER).json()["catalogue_alignment"]
+    assert "OFF-PMI" in alignment["catalogue_reaches"] and "OFF-PMI" in alignment["catalogue_reaches_uncontracted"]
 
 
 def test_a_retired_item_leaves_the_offering_rail(client, conn, approved):
@@ -71,6 +71,6 @@ def test_the_overview_counts_the_two_new_queues(client, conn, steward):
     assert any(a["kind"] == "offering" and "387 offering decision" in a["what"] for a in attention)
     dq = client.get("/api/data-quality", headers=steward).json()
     assert dq["v_dq_items_without_decision"]["count"] == 0 and dq["v_dq_items_without_decision"]["schema"] == "offering"
-    assert "v_dq_contradicts_catalogue" in dq and dq["v_relationship_violations"]["count"] == 0 and dq["v_mapping_link_mismatch"]["count"] == 0
+    assert "v_dq_catalogue_to_align" in dq and "v_dq_contradicts_catalogue" not in dq and dq["v_relationship_violations"]["count"] == 0 and dq["v_mapping_link_mismatch"]["count"] == 0
     assert counts["offering_targets_not_estimable"] == 23 and counts["offering_relationship_violations"] == 0 and counts["offering_integrity_violations"] == 0
     assert dq["v_integrity_violations"]["count"] == 0

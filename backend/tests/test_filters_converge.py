@@ -92,9 +92,9 @@ def test_trace_panel_shows_l3_justification_and_l4_evidence(client, approved):
         ("OFF-DMOD", True, "OFF-DMOD-D01", "OFF-DMOD.C01"), ("OFF-FSCP", False, None, "OFF-FSCP.C01")]
     assert body["decision"]["link_status"] == "PRODUCTISED" and body["decision"]["rule_id"] == "R06"
     assert body["decision"]["label"] == "Productised · Data Modernization · Customer 360 Golden Record"
-    # the catalogue's own derivation is still readable, as evidence, and shows
-    # why it could not decide: seven offerings at overlap 1/1
-    assert len(body["catalogue_evidence"]) == 7
+    # the catalogue's own derivation is still readable, as the steward's note,
+    # and shows why it could not decide: seven offerings at overlap 1/1
+    assert len(body["catalogue_alignment"]["catalogue_reaches"]) == 7 and body["catalogue_alignment"]["verdict"] == "ALIGNED"
 
 
 def test_delivery_activities_are_named_as_what_they_are(client, conn, approved):

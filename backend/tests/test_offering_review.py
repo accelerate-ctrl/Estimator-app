@@ -90,7 +90,7 @@ def test_a_gap_item_names_its_cluster(client, conn):
     client.post("/api/offering-review/items/SI-FSC-087/decision", headers=reviewer, json={"decision": "APPROVE"})
     body = client.get("/api/scope-items/SI-FSC-087/offerings", headers=TESTER).json()
     assert body["offerings"] == [] and body["decision"]["gap_cluster_id"] == "GC-FBK"
-    assert body["decision"]["label"] == "Not productised · gap: Customer Feedback & Voice of Customer"
+    assert body["decision"]["label"] == "Offering gap (IP signal): Customer Feedback & Voice of Customer"
 
 
 def test_a_delivery_service_carries_its_type_and_reaches_no_rail(client, conn):

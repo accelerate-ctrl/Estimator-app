@@ -52,7 +52,7 @@ def decision_label(d: dict | None) -> str:
             text += " (auto, unconfirmed)"
         return text
     if d["link_status"] == "GAP":
-        return f"Not productised · gap: {d.get('gap_candidate_offering') or d.get('gap_cluster_id')}"
+        return f"Offering gap (IP signal): {d.get('gap_candidate_offering') or d.get('gap_cluster_id')}"
     if d["link_status"] == "DELIVERY_SERVICE":
         text = f"Delivery service · {_service_words(d.get('service_type'))}"
         if d.get("auto_unconfirmed"):
@@ -76,7 +76,7 @@ def resolution_label(r: dict | None, line_kind: str | None = None) -> str:
     if m == "OFF_HEADER_CAPABILITY":
         return f"{target} — not among this deal's offerings"
     if m == "NOT_PRODUCTISED":
-        return f"Not productised · gap: {r.get('gap_candidate_offering') or r.get('gap_cluster_id')}"
+        return f"Offering gap (IP signal): {r.get('gap_candidate_offering') or r.get('gap_cluster_id')}"
     if m == "HEADER_ENABLING":
         return f"{off} · shared foundation this item enables"
     if m == "DELIVERY_SERVICE":

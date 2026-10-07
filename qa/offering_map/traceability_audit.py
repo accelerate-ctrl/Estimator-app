@@ -19,12 +19,14 @@ Hard gates (both states unless noted)
   G4  no decision or link on an unpublished item; no link without a decision
   G5  offering.v_integrity_violations and v_mapping_link_mismatch are empty
   G6  offering.v_rail_agreement has exactly one row per published item, every
-      verdict is one of the named eight
+      verdict is one of the named six (0019: ALIGNED, CATALOGUE_TO_ALIGN,
+      CATALOGUE_UNMAPPED, GAP, NOT_APPLICABLE, NO_DECISION)
   G7  every approved PRODUCTISED decision has a primary trace row carrying the
       offering, the capability and the catalogue twin (approved state)
   G8  every published item reaches a capability or carries an approved
       classification (approved state)
-  G9  the overview's offering_rails_differ equals v_dq_contradicts_catalogue
+  G9  the overview's offering_catalogue_to_align equals v_dq_catalogue_to_align
+      (the catalogue steward's worklist; the decision is the mapping of record)
   G10 every library estimate line has a frozen resolution; none names a retired
       gap cluster
 """
@@ -39,8 +41,7 @@ import sys
 import psycopg
 from psycopg.rows import dict_row
 
-VERDICTS = ("AGREES", "DIFFERS", "CATALOGUE_SILENT", "GAP_OUTSIDE_CATALOGUE", "GAP_IN_UNCONTRACTED_OFFERING",
-            "GAP_CONTESTED", "NOT_APPLICABLE", "NO_DECISION")
+VERDICTS = ("ALIGNED", "CATALOGUE_TO_ALIGN", "CATALOGUE_UNMAPPED", "GAP", "NOT_APPLICABLE", "NO_DECISION")
 
 APPROVE = [
     # exactly what infra/scripts/approve_seeded_bridges.sh approves, in its order
@@ -141,10 +142,10 @@ def measure(cur, state: str, failures: list[str]) -> dict:
     m["differs_by_offering"] = rows(cur, """
         SELECT a.offering_id, a.catalogue_offering_id, count(*) AS items,
                (SELECT array_agg(DISTINCT c ORDER BY c) FROM offering.v_rail_agreement a2, unnest(a2.catalogue_reaches) c
-                 WHERE a2.offering_id = a.offering_id AND a2.verdict = 'DIFFERS' AND a2.mapping_status = 'APPROVED') AS catalogue_reaches
-          FROM offering.v_rail_agreement a WHERE a.verdict = 'DIFFERS' AND a.mapping_status = 'APPROVED' GROUP BY 1, 2 ORDER BY 3 DESC""")
+                 WHERE a2.offering_id = a.offering_id AND a2.verdict = 'CATALOGUE_TO_ALIGN' AND a2.mapping_status = 'APPROVED') AS catalogue_reaches
+          FROM offering.v_rail_agreement a WHERE a.verdict = 'CATALOGUE_TO_ALIGN' AND a.mapping_status = 'APPROVED' GROUP BY 1, 2 ORDER BY 3 DESC""")
     m["differs_items"] = rows(cur, """SELECT si_id, platform_name, offering_id, catalogue_offering_id, catalogue_reaches, catalogue_first, catalogue_first_is_tie_break
-          FROM offering.v_rail_agreement WHERE verdict IN ('DIFFERS', 'CATALOGUE_SILENT') AND mapping_status = 'APPROVED' ORDER BY 1""")
+          FROM offering.v_rail_agreement WHERE verdict IN ('CATALOGUE_TO_ALIGN', 'CATALOGUE_UNMAPPED') AND mapping_status = 'APPROVED' ORDER BY 1""")
     if state == "approved":
         missing_trace = one(cur, """SELECT count(*) FROM offering.scope_item_mapping m
             WHERE m.mapping_status = 'APPROVED' AND m.status = 'PRODUCTISED' AND NOT EXISTS (
@@ -155,13 +156,13 @@ def measure(cur, state: str, failures: list[str]) -> dict:
         gate("G7 every approved productised decision has a primary trace row (offering, capability, catalogue twin)", missing_trace == 0, f"{missing_trace} without")
         gate("G8 every published item reaches a capability or carries an approved classification",
              m["items_without_capability_or_classification"] == 0, f"{m['items_without_capability_or_classification']} with neither")
-    ov = one(cur, "SELECT offering_rails_differ FROM offering.v_overview")
-    dq = one(cur, "SELECT count(*) FROM offering.v_dq_contradicts_catalogue")
-    gate("G9 the overview's rails-differ count equals v_dq_contradicts_catalogue", ov == dq, f"overview {ov}, dq {dq}")
+    ov = one(cur, "SELECT offering_catalogue_to_align FROM offering.v_overview")
+    dq = one(cur, "SELECT count(*) FROM offering.v_dq_catalogue_to_align")
+    gate("G9 the overview's catalogue-to-align count equals v_dq_catalogue_to_align", ov == dq, f"overview {ov}, dq {dq}")
 
     # ---- the gap register and the catalogue coverage
-    m["gap_register"] = rows(cur, """SELECT gap_cluster_id, candidate_offering, is_active, item_count, items_outside_catalogue,
-        items_in_uncontracted_offering, items_contested, catalogue_reaches, catalogue_offering_named_alike, estimates, estimate_lines, estimate_hours
+    m["gap_register"] = rows(cur, """SELECT gap_cluster_id, candidate_offering, is_active, item_count,
+        catalogue_reaches, catalogue_offering_named_alike, estimates, estimate_lines, estimate_hours
         FROM offering.v_gap_register ORDER BY item_count DESC, gap_cluster_id""")
     m["coverage"] = rows(cur, """SELECT catalogue_offering_id, offering_name, contract_offering_id, is_contracted, items_reached, items_first_pick, items_decided,
         first_pick_productised_elsewhere, first_pick_enabling, first_pick_delivery_service, first_pick_gap
@@ -193,10 +194,11 @@ def report(found: dict, approved: dict, failures: list[str], when: str) -> str:
     L = [f"# Traceability audit — both rails, every published Scope Item ({when})", "",
          "Produced by `qa/offering_map/traceability_audit.py` (read only; the approved state is simulated inside a rolled-back transaction, "
          "approving exactly what `infra/scripts/approve_seeded_bridges.sh` approves plus every offering decision). "
-         "The reviewed decision in `offering.scope_item_mapping` is the Scope Item's link to a Productised Offering; the Capability Catalogue "
-         "is reached through the reviewed Platform and Group bridges; the catalogue's own sub-capability derivation "
-         "(`mapping.v_scope_item_offering`) is evidence beside the decision and is never written from the offering layer. "
-         "`offering.v_rail_agreement` compares them per item; this report is that view, counted.", "",
+         "The reviewed decision in `offering.scope_item_mapping` is the mapping of record: the Scope Item's link to a Productised Offering "
+         "through its offering capability or data product (PLAN.md §37). The Capability Catalogue is reached through the reviewed Platform "
+         "and Group bridges; where its own sub-capability derivation (`mapping.v_scope_item_offering`) reaches other offerings or none, the "
+         "catalogue bridges are the steward's worklist to align to the decision, never the other way round; a GAP is an IP signal. "
+         "`offering.v_rail_agreement` prints the alignment per item; this report is that view, counted.", "",
          "## Result", "",
          ("**All hard gates pass.**" if not failures else "**FAILED gates:**\n\n" + "\n".join(f"- {f}" for f in failures)), "",
          "| Gate | As found | Approved (simulated) |", "|---|---|---|"]
@@ -223,31 +225,32 @@ def report(found: dict, approved: dict, failures: list[str], when: str) -> str:
               ("targets not estimable (no item delivers them)", found["not_estimable_targets"], a["not_estimable_targets"]),
               ("delivery-service two-list disagreement (offering only / capability only)", json.dumps(found["delivery_service_disagreement"]), json.dumps(a["delivery_service_disagreement"])),
           ]), "",
-          "## The two rails side by side (`offering.v_rail_agreement`)", "",
-          "A PRODUCTISED decision AGREES when the catalogue's derivation reaches the decided offering's catalogue twin for the item, "
-          "DIFFERS when it reaches other offerings only, and is CATALOGUE_SILENT when the item reaches no catalogue offering at all "
-          "(a service-activity item has no capability, so no derivation). A GAP decision is OUTSIDE the catalogue when nothing reaches the item, "
-          "IN an UNCONTRACTED offering when only catalogue offerings the contract does not carry reach it, and CONTESTED when a contracted "
-          "offering's matrix reaches it. ENABLING and DELIVERY_SERVICE rows are NOT_APPLICABLE: they are not a claim about a built capability.", "",
+          "## The mapping of record beside the catalogue (`offering.v_rail_agreement`)", "",
+          "A PRODUCTISED decision is ALIGNED when the catalogue's derivation reaches the decided offering's catalogue twin for the item, "
+          "CATALOGUE_TO_ALIGN when it reaches other offerings only, and CATALOGUE_UNMAPPED when the item reaches no catalogue offering at all "
+          "(a service-activity item has no capability, so no derivation); the last two are the catalogue steward's worklist and never a doubt "
+          "about the decision. A GAP decision is an IP signal, whatever the catalogue reaches for its items. ENABLING and DELIVERY_SERVICE "
+          "rows are NOT_APPLICABLE: they are not a claim about a built capability.", "",
           md_table(["Verdict", "As found", "Approved (all)", "Approved (approved rows)"],
                    [(v, found["verdicts"].get(v, 0), a["verdicts"].get(v, 0), a["verdicts_approved"].get(v, 0)) for v in VERDICTS]), "",
           f"The catalogue derivation's first pick is an alphabetical tie-break among equally overlapping offerings for "
           f"{a['catalogue_first_is_tie_break']} items in the approved state (pairs by basis/alignment: `{json.dumps(a['catalogue_pairs'])}`). "
           "It is printed for the record and is never the offering of an item or an estimate line.", "",
-          "### Where the rails differ, by decided offering (approved state)", "",
-          md_table(["Decided offering", "Catalogue twin", "Items", "What the catalogue reaches instead"],
+          "### Catalogue bridges to align, by decided offering (approved state)", "",
+          md_table(["Decided offering", "Catalogue twin", "Items", "What the catalogue reaches today"],
                    [(r["offering_id"], r["catalogue_offering_id"], r["items"], r["catalogue_reaches"]) for r in a["differs_by_offering"]]), "",
           "## The gap register (`offering.v_gap_register`)", "",
-          md_table(["Cluster", "Candidate offering", "Active", "Items", "Outside catalogue", "In uncontracted offering", "Contested", "Catalogue reaches", "Named like a catalogue offering", "Estimates", "Lines", "Hours"],
-                   [(r["gap_cluster_id"], r["candidate_offering"], r["is_active"], r["item_count"], r["items_outside_catalogue"], r["items_in_uncontracted_offering"],
-                     r["items_contested"], r["catalogue_reaches"], r["catalogue_offering_named_alike"], r["estimates"], r["estimate_lines"], r["estimate_hours"]) for r in a["gap_register"]]), "",
+          "Every gap is an IP signal: work delivered that no productised offering covers. What the catalogue reaches for its items is the steward's note.", "",
+          md_table(["Cluster", "Candidate offering", "Active", "Items", "Catalogue reaches", "Named like a catalogue offering", "Estimates", "Lines", "Hours"],
+                   [(r["gap_cluster_id"], r["candidate_offering"], r["is_active"], r["item_count"],
+                     r["catalogue_reaches"], r["catalogue_offering_named_alike"], r["estimates"], r["estimate_lines"], r["estimate_hours"]) for r in a["gap_register"]]), "",
           "## Catalogue offering coverage (`offering.v_catalogue_offering_coverage`, approved state)", "",
           md_table(["Catalogue offering", "Contract offering", "Items reached", "First pick", "Items decided", "First pick productised elsewhere", "…enabling", "…delivery service", "…gap"],
                    [(f"{r['catalogue_offering_id']} {r['offering_name']}", r["contract_offering_id"] or "— not in the contract", r["items_reached"], r["items_first_pick"], r["items_decided"],
                      r["first_pick_productised_elsewhere"], r["first_pick_enabling"], r["first_pick_delivery_service"], r["first_pick_gap"]) for r in a["coverage"]]), "",
           "## Estimates (as found)", "",
           f"`{json.dumps(found['estimates'])}`", "",
-          "## Items where the rails differ (approved state)", "",
+          "## The catalogue steward's worklist: items to align or to bridge (approved state)", "",
           md_table(["Scope Item", "Platform", "Decided", "Twin", "Catalogue reaches", "Catalogue first pick", "Tie-break"],
                    [(r["si_id"], r["platform_name"], r["offering_id"], r["catalogue_offering_id"], r["catalogue_reaches"], r["catalogue_first"], "yes" if r["catalogue_first_is_tie_break"] else "") for r in a["differs_items"]]), ""]
     return "\n".join(L)

@@ -3454,6 +3454,78 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## v1.30.0 — the offering mapping is the mapping of record; the catalogue aligns to it (2026-10-07, PLAN.md §37)
+
+The product owner: align the capability side with the established offering
+mapping — it is the most accurate; the capability catalogue used the old
+naming convention and its customer-need side will be adjusted later. What the
+estimator must establish is one clear, accurate link that traces what is
+being built to the offerings sold; what is delivered but not offered is a gap
+and an IP signal, never a discrepancy in the quote.
+
+**What changed in the model.** The traceability audit (PLAN.md §35) had set
+the two rails side by side as peers — AGREES / DIFFERS / CATALOGUE_SILENT, and
+a gap graded against the catalogue as outside / in an uncontracted offering /
+contested. That read the catalogue as a competing claim. v1.30.0 fixes the
+direction: the reviewed offering decision is the mapping of record (Scope
+Item → offering capability or data product → productised offering, frozen on
+every estimate line); the catalogue's own derivation is printed per item only
+as whether it has aligned yet — ALIGNED, CATALOGUE_TO_ALIGN,
+CATALOGUE_UNMAPPED — and the two to-align verdicts are the catalogue
+steward's worklist for the later adjustment of the catalogue bridges, never a
+doubt about the decision. A GAP is a GAP: an IP signal with no sub-verdict,
+and the estimate's Results table names the row "Offering gap (IP signal)".
+Nothing is written from one rail to the other; no catalogue bridge was moved
+by code.
+
+**Data, on Development, through the connector (under the owner's account):**
+the four R3 KEEP items the offering mapping keeps productised (SI-AGF-010,
+SI-AGF-011, SI-AGF-014, SI-CHM-003) had their SERVICE_ACTIVITY classification
+cleared so the capability side follows the offering mapping (the three AGF
+items inherit their Group's capabilities again; SI-CHM-003 has no catalogue
+capability until the catalogue is adjusted). `v_delivery_service_disagreement`
+on Development: 4 → 0.
+
+**Migration 0019** (`0019_offering_mapping_of_record.sql`, schema `offering`
+only, views; 0016 is deployed and in the ledger so its views are replaced,
+not edited): `v_rail_agreement` with the six verdicts; `v_dq_catalogue_to_align`
+replacing `v_dq_contradicts_catalogue`; `v_gap_register` without the grading
+columns; `v_overview.offering_catalogue_to_align` replacing
+`offering_rails_differ`. On a fresh database in the audit's simulated approved
+state: ALIGNED 120, CATALOGUE_TO_ALIGN 110, CATALOGUE_UNMAPPED 27, GAP 25,
+NOT_APPLICABLE 105 (the 387 published items; the seed predates the
+Development data change above).
+
+**API and screens:** `GET /scope-items/{si_id}/offerings` carries
+`catalogue_alignment` (verdict, what the catalogue reaches, contracted or
+not, the Platform-declared reach, the sub-capability count) instead of
+`catalogue_evidence` + `rail_agreement`; the trace panel prints one alignment
+line under the offering of record and the list of competing catalogue
+offerings is gone. `GET /offering-review/traceability` counts the new
+verdicts and refuses the old names; `GET /offering-review/gaps` is the IP
+register (no grading columns; the catalogue's reach is the steward's note).
+The Offering Mapping Review *Gaps and traceability* panel, the Data Quality
+owner note, the console tile ("catalogue bridges to align") and the Results
+table follow. Connector: `offering_traceability` verdict enum and the
+descriptions of `scope_item_offerings` and `offering_gaps`.
+
+**Gates:** `traceability_audit.py` G6 (the six verdicts) and G9 (overview
+count = `v_dq_catalogue_to_align`); `isolation_gate.py` step 6 applies 0019
+after 0018 and asserts nothing outside schema `offering` changed, was added
+or removed (confirmed: 0 / 0 / 0). DEVIATIONS D-29.11 (D-29.9's vocabulary
+superseded); PLAN.md §37; `docs/ADMIN_CONSOLE.md`, `docs/MCP_CONNECTOR.md`,
+`qa/offering_map/README.md`; `make openapi`.
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0019, validation.sql, grants) | PASSED |
+| backend tests | **945 passed** (run alone; `test_offering_traceability.py` re-pinned to the six verdicts, the old names refused with 422) |
+| `make openapi-check` | matches |
+| `qa/offering_map/isolation_gate.py` | ISOLATION CONFIRMED (0019: changed 0, added 0, removed 0 outside `offering`) |
+| `qa/offering_map/traceability_audit.py` | G1–G10 pass; report regenerated in `docs/qa/2026-10-06_v55/` |
+| frontend `tsc --noEmit` + build | passed |
+| Playwright | 49 passed (AC-044 asserts the ALIGNED, CATALOGUE_TO_ALIGN and GAP rows and that DIFFERS is gone) |
+
 ## One kind across the rails: delivery services with zero capabilities and zero offerings (2026-10-06, PLAN.md §36; after the v1.29.0 release)
 
 The product owner, looking at Development: a Scope Item with no productised

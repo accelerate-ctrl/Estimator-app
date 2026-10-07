@@ -230,7 +230,7 @@ export function decisionLabel(d: any | null | undefined): string {
     else if (d.auto_unconfirmed) text += " (auto, unconfirmed)";
     return text;
   }
-  if (d.link_status === "GAP") return `Not productised · gap: ${d.gap_candidate_offering ?? d.gap_cluster_id}`;
+  if (d.link_status === "GAP") return `Offering gap (IP signal): ${d.gap_candidate_offering ?? d.gap_cluster_id}`;
   if (d.link_status === "DELIVERY_SERVICE") {
     return `Delivery service · ${serviceWords(d.service_type)}` + (d.auto_unconfirmed ? " (auto, unconfirmed)" : "");
   }
@@ -248,7 +248,7 @@ export function resolutionLabel(r: any | null | undefined, lineKind?: string | n
     case "OVERRIDE": return `Overridden to ${target} — "${r.override_reason ?? ""}"`;
     case "HEADER_MATCH": return target;
     case "OFF_HEADER_CAPABILITY": return `${target} — not among this deal's offerings`;
-    case "NOT_PRODUCTISED": return `Not productised · gap: ${r.gap_candidate_offering ?? r.gap_cluster_id}`;
+    case "NOT_PRODUCTISED": return `Offering gap (IP signal): ${r.gap_candidate_offering ?? r.gap_cluster_id}`;
     case "HEADER_ENABLING": return `${off} · shared foundation this item enables`;
     case "DELIVERY_SERVICE": {
       const words = serviceWords(r.service_type);
@@ -278,16 +278,15 @@ export const METHOD_LABELS: Record<string, string> = {
 };
 
 /** The four decision statuses, in words. */
-/** The two rails side by side (offering.v_rail_agreement, PLAN.md §35): what the
- * verdict says in a sentence. The reviewed decision is the link; the catalogue's
- * sub-capability derivation is evidence beside it and is never written. */
+/** The offering mapping of record beside the catalogue (offering.v_rail_agreement,
+ * PLAN.md §37): what the verdict says in a sentence. The reviewed decision is
+ * the link; where the catalogue's own derivation reads differently, the
+ * catalogue bridges are the steward's worklist to align, never the other way round. */
 export const VERDICT_LABELS: Record<string, string> = {
-  AGREES: "Catalogue agrees — its sub-capability matrix reaches this offering for the item",
-  DIFFERS: "Catalogue differs — its matrix reaches other offerings; the decision stands, this is the evidence to look at",
-  CATALOGUE_SILENT: "Catalogue silent — the item reaches no catalogue offering",
-  GAP_OUTSIDE_CATALOGUE: "Gap outside the catalogue — no offering's matrix reaches it; defendable as new IP",
-  GAP_IN_UNCONTRACTED_OFFERING: "Gap inside a catalogue offering the contract does not carry — an offering to contract, not new IP",
-  GAP_CONTESTED: "Gap contested — a contracted offering's matrix reaches it; look before calling it a gap",
+  ALIGNED: "Catalogue aligned — its derivation reaches this offering for the item",
+  CATALOGUE_TO_ALIGN: "Catalogue to align — its derivation reaches other offerings; the decision is the link, the catalogue bridges follow",
+  CATALOGUE_UNMAPPED: "Catalogue unmapped — its derivation reaches no offering for the item; a bridge to add later",
+  GAP: "Offering gap (IP signal) — delivered work no productised offering covers",
   NOT_APPLICABLE: "Not a claim about a built capability (enabling or delivery service)",
   NO_DECISION: "No offering decision yet",
 };
@@ -295,6 +294,6 @@ export const VERDICT_LABELS: Record<string, string> = {
 export const LINK_STATUS_LABELS: Record<string, string> = {
   PRODUCTISED: "Productised",
   ENABLING: "Enabling",
-  GAP: "Not productised",
+  GAP: "Offering gap (IP signal)",
   DELIVERY_SERVICE: "Delivery service",
 };

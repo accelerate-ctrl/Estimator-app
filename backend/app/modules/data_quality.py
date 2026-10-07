@@ -21,11 +21,12 @@ DQ_VIEWS = {
     "v_items_without_capability": "dq",
     # the offering layer: a published item with no decision in any state (the
     # reviewer's worklist after a publication the linker could not place), an
-    # approved decision the catalogue's derivation does not reach, a gap
+    # approved productised decision the catalogue's own derivation does not
+    # align with yet (the catalogue steward's worklist, PLAN.md §37), a gap
     # decision on a retired cluster, a link outside the offering's GTM tech
     # stack, and the two relationship views that must stay empty
     "v_dq_items_without_decision": "offering",
-    "v_dq_contradicts_catalogue": "offering",
+    "v_dq_catalogue_to_align": "offering",
     "v_dq_on_inactive_gap": "offering",
     "v_dq_off_stack": "offering",
     "v_relationship_violations": "offering",

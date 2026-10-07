@@ -4,7 +4,7 @@
 The package's own tools/repo_isolation_check.py proves this on an embedded
 PostgreSQL by applying schema.sql after the repository's migrations 0001–0014.
 This gate proves the same thing for what the repository actually ships —
-migrations 0015 AND 0016 and `seed/load_offering_map.py` — on the real
+migrations 0015, 0016 AND 0019 and `seed/load_offering_map.py` — on the real
 cluster, against the real seed:
 
   1. a fresh database with migrations 0001–0014, the GSIM and the catalogue
@@ -12,14 +12,14 @@ cluster, against the real seed:
   2. a snapshot of EVERY object outside schema offering: table columns,
      constraints, row count and content hash; view, index, function and
      trigger definitions
-  3. migrations 0015 and 0016 and the offering loader (the offering side of
+  3. migrations 0015, 0016 and 0019 and the offering loader (the offering side of
      `make seed`)
   4. a second snapshot and a byte-level diff: nothing outside `offering` may
      change, be added or be removed. No exception list. The one thing outside
      `offering` that changes by definition is the migration ledger's two rows
      (public.schema_migrations), reported, not diffed. Functions that belong
      to an installed extension are compared by presence, not body.
-  5. 0017 and 0018 on top (the custom-scope scout, editing a published item):
+  5. 0017 and 0018 on top (the custom-scope scout, editing a published item), then 0019 (views in schema offering only, counted):
      applied after the diff so the gate also shows, for the record, that they
      create their own objects and leave the offering layer's views empty.
 
@@ -120,18 +120,29 @@ def main() -> int:
     removed = sorted(k for k in before if k not in after)
     added = sorted(k for k in after if k not in before)
     # step 5: 0017 and 0018 on top (the custom-scope scout, editing a published item): their own objects, reported, never counted
-    run([sys.executable, "db/migrate.py"], DB)
+    run([sys.executable, "db/migrate.py", "--through", "0018"], DB)
     with psycopg.connect(conninfo(DB), row_factory=dict_row) as conn:
         final = snapshot(conn)
-        viol2 = conn.execute("SELECT count(*) AS n FROM offering.v_relationship_violations").fetchone()["n"]
     by_0017_0018 = {"changed": sorted(k for k in after if final.get(k) != after[k] and k != ledger), "added": sorted(k for k in final if k not in after and final.get(k) != "extension"),
                     "added_extension_functions": sum(1 for k in final if k not in after and final.get(k) == "extension"), "removed": sorted(k for k in after if k not in final)}
+    # step 6: 0019 (the offering mapping of record, PLAN.md §37) replaces views inside schema offering only: nothing
+    # outside offering may change, be added or be removed by it — counted, like the loader
+    run([sys.executable, "db/migrate.py"], DB)
+    with psycopg.connect(conninfo(DB), row_factory=dict_row) as conn:
+        final_0019 = snapshot(conn)
+        viol2 = conn.execute("SELECT count(*) AS n FROM offering.v_relationship_violations").fetchone()["n"]
+        verdicts = {r["verdict"] for r in conn.execute("SELECT DISTINCT verdict FROM offering.v_rail_agreement").fetchall()}
+    by_0019 = {"changed": sorted(k for k in final if final_0019.get(k) != final[k] and k != ledger), "added": sorted(k for k in final_0019 if k not in final),
+               "removed": sorted(k for k in final if k not in final_0019)}
+    verdicts_ok = verdicts <= {"ALIGNED", "CATALOGUE_TO_ALIGN", "CATALOGUE_UNMAPPED", "GAP", "NOT_APPLICABLE", "NO_DECISION"}
     out = {
         "objects_outside_offering_before": len(before), "objects_outside_offering_after_0015_0016_and_the_loader": len(after),
         "changed": changed, "added": added, "removed": removed, "ledger_rows_added": 2,
         "offering_relationship_violations": viol, "offering_mapping_link_mismatch": mism, "offering_tables_and_views": offering_objects,
-        "then_0017_0018_their_own_objects": by_0017_0018, "offering_relationship_violations_after_0018": viol2,
-        "isolation_confirmed": not changed and not added and not removed and viol == 0 and mism == 0 and viol2 == 0,
+        "then_0017_0018_their_own_objects": by_0017_0018, "then_0019_outside_offering": by_0019, "verdicts_after_0019": sorted(verdicts),
+        "offering_relationship_violations_after_0019": viol2,
+        "isolation_confirmed": (not changed and not added and not removed and viol == 0 and mism == 0 and viol2 == 0 and verdicts_ok
+                                and not by_0019["changed"] and not by_0019["added"] and not by_0019["removed"]),
     }
     print(json.dumps(out, indent=1))
     print("ISOLATION CONFIRMED" if out["isolation_confirmed"] else "ISOLATION BROKEN")

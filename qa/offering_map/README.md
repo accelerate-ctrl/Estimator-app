@@ -36,7 +36,7 @@ about this repository rather than the package, this is the gate that proves it.
 | AC-53 (`test_13`, real PostgreSQL) | `contract_gate.py` runs it (needs `pgserver`) | |
 | AC-54 (`test_14`, isolation) | `isolation_gate.py` | the package's own tool cannot apply 0017 on `pgserver`; DEVIATIONS D-29.3 |
 | the trace for SI-DC-027 | `test_offering_link_seed.py`, e2e AC-044 | offering → data product → capability → catalogue offering |
-| traceability both ways, the gap register | `traceability_audit.py`, `test_offering_traceability.py`, e2e AC-044 | the two rails side by side per item (`offering.v_rail_agreement`), the gap register, the catalogue coverage |
+| traceability both ways, the gap register | `traceability_audit.py`, `test_offering_traceability.py`, e2e AC-044 | the offering mapping of record beside the catalogue per item (`offering.v_rail_agreement`, 0019 verdicts ALIGNED / CATALOGUE_TO_ALIGN / CATALOGUE_UNMAPPED / GAP / NOT_APPLICABLE / NO_DECISION), the gap register (every gap an IP signal), the catalogue coverage; `isolation_gate.py` step 6 proves 0019 changes nothing outside schema `offering` |
 
 ## Environment
 

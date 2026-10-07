@@ -240,7 +240,8 @@ def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(curren
     offerings it BUILDS a capability of (primary first — `offerings`, also
     `builds`), the offerings its set-up work ENABLES (`enables`), the decision
     row in whatever state it is in with the label the screens print, and —
-    folded under evidence — what the catalogue's own derivation reaches."""
+    under catalogue_alignment — whether the catalogue's own derivation aligns
+    with the decision yet (PLAN.md §37: the decision is the mapping of record)."""
     rows = db.execute(
         """
         SELECT o.offering_id, o.offering_id AS gtm_offering_id, o.offering_name, o.short_code, o.is_primary,
@@ -267,17 +268,6 @@ def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(curren
         """,
         (si_id,),
     ).fetchone()
-    evidence = db.execute(
-        """
-        SELECT v.offering_id AS catalogue_offering_id, po.offering_name, v.mapping_basis::text AS basis,
-               v.overlap_count, v.item_l2_count, v.alignment_status::text AS alignment_status
-          FROM mapping.v_scope_item_offering v
-          JOIN capref.capability_release r ON r.release_id = v.release_id AND r.is_current
-          JOIN offref.productised_offering po ON po.release_id = v.release_id AND po.offering_id = v.offering_id
-         WHERE v.si_id = %s ORDER BY v.overlap_count DESC, v.offering_id
-        """,
-        (si_id,),
-    ).fetchall()
     enables = db.execute(
         """
         SELECT DISTINCT m.offering_id, m.offering_id AS gtm_offering_id, o.offering_name, o.short_code
@@ -286,16 +276,17 @@ def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(curren
         """,
         (si_id,),
     ).fetchall()
-    # the two rails side by side for this item (0016 offering.v_rail_agreement,
-    # PLAN.md §35): the verdict the trace prints beside the catalogue evidence
-    agreement = db.execute(
+    # the mapping of record beside the catalogue for this item (0019
+    # offering.v_rail_agreement, PLAN.md §37): the decision is the link; the
+    # alignment says whether the catalogue's own derivation agrees yet
+    alignment = db.execute(
         """
         SELECT a.verdict, a.catalogue_offering_id, a.catalogue_reaches, a.catalogue_reaches_contracted, a.catalogue_reaches_uncontracted,
-               a.catalogue_platform_declared, a.catalogue_first, a.catalogue_first_is_tie_break, a.capability_reached, a.sub_capabilities
+               a.catalogue_platform_declared, a.capability_reached, a.sub_capabilities
           FROM offering.v_rail_agreement a WHERE a.si_id = %s
         """,
         (si_id,),
     ).fetchone()
     return {"si_id": si_id, "offerings": rows, "builds": rows, "enables": enables,
             "decision": ({**decision, "label": decision_label(decision)} if decision else None),
-            "catalogue_evidence": evidence, "rail_agreement": agreement}
+            "catalogue_alignment": alignment}

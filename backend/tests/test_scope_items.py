@@ -105,7 +105,7 @@ def test_a_service_activity_reaches_no_capability_and_no_offering(client, conn, 
     # capability — the two rails answer different questions.
     offs = client.get("/api/scope-items/SI-AGF-011/offerings", headers=TESTER).json()
     assert [o["offering_id"] for o in offs["offerings"]] == ["OFF-AGW"]
-    assert offs["decision"]["capability_id"] == "OFF-AGW.C01" and offs["catalogue_evidence"] == []
+    assert offs["decision"]["capability_id"] == "OFF-AGW.C01" and offs["catalogue_alignment"]["catalogue_reaches"] == []
 
 
 def test_every_published_item_is_either_mapped_or_named_as_delivery(client, conn, approved):
