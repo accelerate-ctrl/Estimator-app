@@ -125,7 +125,7 @@ def main() -> int:
         final = snapshot(conn)
     by_0017_0018 = {"changed": sorted(k for k in after if final.get(k) != after[k] and k != ledger), "added": sorted(k for k in final if k not in after and final.get(k) != "extension"),
                     "added_extension_functions": sum(1 for k in final if k not in after and final.get(k) == "extension"), "removed": sorted(k for k in after if k not in final)}
-    # step 6: 0019 (the offering mapping of record, PLAN.md §37) and 0020 (the catalogue aligned to the offerings, §38)
+    # step 6: 0019 (the offering mapping of record, PLAN.md §37), 0020 (the catalogue aligned to the offerings, §38) and 0021 (a data repair of estimate rows, §40, nothing on a fresh database)
     # replace or add views inside schema offering only: nothing
     # outside offering may change, be added or be removed by it — counted, like the loader
     run([sys.executable, "db/migrate.py"], DB)
@@ -140,7 +140,7 @@ def main() -> int:
         "objects_outside_offering_before": len(before), "objects_outside_offering_after_0015_0016_and_the_loader": len(after),
         "changed": changed, "added": added, "removed": removed, "ledger_rows_added": 2,
         "offering_relationship_violations": viol, "offering_mapping_link_mismatch": mism, "offering_tables_and_views": offering_objects,
-        "then_0017_0018_their_own_objects": by_0017_0018, "then_0019_0020_outside_offering": by_0019, "verdicts_after_0019": sorted(verdicts),
+        "then_0017_0018_their_own_objects": by_0017_0018, "then_0019_0020_0021_outside_offering": by_0019, "verdicts_after_0019": sorted(verdicts),
         "offering_relationship_violations_after_0020": viol2,
         "isolation_confirmed": (not changed and not added and not removed and viol == 0 and mism == 0 and viol2 == 0 and verdicts_ok
                                 and not by_0019["changed"] and not by_0019["added"] and not by_0019["removed"]),

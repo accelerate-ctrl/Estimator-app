@@ -4343,3 +4343,106 @@ largest single adjustment: `P2C3.4.1 Customer Context Visibility (360)`, which
   not decided to) are not written: the matrix's other reaches are the
   catalogue's own evidence and stay readable.
 
+## 39. The custom-scope scout runs when it is asked to (2026-10-07, v1.31.1)
+
+The product owner, 2026-10-07: the scope scout does not run. If it runs by
+itself in the background it should not have a trigger on the console; if it has
+to be triggered, the trigger must work and the function must scout through the
+estimates.
+
+### 39.1 What was found
+
+- **It is meant to do both.** The scout runs every weeknight as the last step
+  of `insight-nightly` (`run_insight_stats`, under the nightly's lock) and on
+  demand from the Jobs screen. Both are kept: the schedule is what makes the
+  library grow without anyone remembering to press anything; the button is
+  what lets an Administrator see the clusters right after estimates were built.
+- **The button failed in the cloud.** `_run_scout_now` ran the scout in process
+  on `_sync_connection()`, which does `SET ROLE estimator_sync`. The API's
+  database user is a member of `estimator_app` only (the gate grants
+  `estimator_sync` to the jobs user, TRD-SEC-004), so the console answered 500
+  on Development from v1.26.0 on. It is the same defect the catalogue sync had
+  and documented (`sync.py` header) when it moved to a Cloud Run job; the scout
+  was built later on the in-process path and the tests, which connect as a
+  superuser, passed.
+- **The card lied by omission.** The nightly's step writes no `job_run` row of
+  its own — the scout's result sits in the nightly's `summary` — so the scout's
+  card said NEVER_RUN on an environment where it may have run every night.
+  (On Development the nightly's last run predates the scout's release, so
+  there the card was true; it would have been false the first night after.)
+
+### 39.2 What was done
+
+- **A Cloud Run job of its own**, `estimator-custom-scope-scout`
+  (`python -m app.jobs.custom_scope_scout`: takes the nightly's lock, writes
+  its own register row, prints its summary), no schedule, invokable by the API
+  service account; `ESTIMATOR_SCOUT_JOB` on the service selects it exactly as
+  `ESTIMATOR_INSIGHT_JOB` selects the nightly's. The console executes it in the
+  cloud and runs the scout in process locally and in CI.
+- **A readable refusal** where neither shape can work: `_jobs_connection`
+  turns a refused `SET ROLE` into 503 `JOB_NOT_RUNNABLE_IN_PROCESS` naming the
+  missing variable, for the scout and the nightly alike.
+- **The card reports the step**: the scout's last run is the later of its own
+  rows and the latest nightly run whose summary carries `custom_scope_scout`,
+  marked `as_step_of: insight-nightly` and printed as such.
+- Tests: the cloud shape (the job is executed, audited, nothing runs in
+  process), the refusal, the step on the card. Docs, BUILD_LOG, VERSION.
+
+### 39.3 Applied by the next release
+
+`infra/scripts/release.sh` applies the Terraform: the job, the IAM member and
+the environment variable. After it, "Run now" on the Jobs screen starts the
+job and its run appears on the card when it finishes.
+
+## 40. One offering per estimate line: the mapping of record, nowhere contradicted (2026-10-07, v1.31.1)
+
+The product owner, 2026-10-07: the primary offering should be the alignment of
+the new productised offerings mapping; there should not be two differing
+offerings such that the exported workbook contradicts itself; the offering
+table is updated, the old table should be removed.
+
+### 40.1 What was found
+
+The workbook's Full Estimate sheet carried two offering columns. "Offering on
+this deal" is the line's resolution — the offering mapping of record applied
+to the deal (§31.2.8 f), frozen on the line. "Primary Offering" was the
+primary row of the line's frozen attribution
+(`estimate.estimate_line_offering_attribution`, TRD-DAT-010). Until v1.29.0
+that attribution was frozen from the capability catalogue's own derivation
+(`mapping.v_scope_item_offering`, an alphabetical first pick among ties), and
+a new revision copies its lines' attribution forward verbatim — so an estimate
+started before v1.29.0 printed, for example, "Agentic Workforce
+(OFF-AGENTIC-WORKFORCE)" beside "Productised · FSC Platform" on the same line
+in every later revision. The workspace's "Frozen attribution" block printed
+the same ids.
+
+### 40.2 The rule
+
+An estimate line has one productised offering: the offering mapping of record
+resolved for the deal. Nothing printed beside it may name another. The
+attribution table stays — it is the schema of record's, the insight dataset
+reads it, and DDL is never changed here — but what it holds is the mapping of
+record, and no screen or workbook prints its "primary" as an offering.
+
+### 40.3 What was done
+
+- **The workbook** has one offering column, "Productised Offering": the
+  line's resolution, in the words the screens use. "Primary Offering" is gone.
+- **The workspace's frozen block** names the productised offering of record
+  on this deal (and, where the item also builds for others, says so) instead
+  of the attribution's id list.
+- **Migration 0021** (data, not DDL): for every library line in a revision
+  that is not SUPERSEDED, an attribution frozen from the catalogue's
+  derivation (`mapping_basis` other than DIRECT_LINK) or empty is replaced by
+  the current approved membership of record (`offering.v_rail`). Superseded
+  revisions are never edited and keep their rows as history. Idempotent;
+  nothing to do on a fresh database. This departs from "frozen attribution"
+  once, on the owner's instruction, because the source it was frozen from has
+  been ruled non-authoritative (§37); it is the one-off repair, recorded here
+  rather than as a standing rule.
+- New lines keep freezing from `offering.v_rail` (since v1.29.0), so the
+  attribution and the resolution come from the same mapping.
+- Tests: the workbook's single column equals every line's resolution; the
+  migration repairs a live revision, fills an empty attribution, and leaves a
+  superseded one alone.
+

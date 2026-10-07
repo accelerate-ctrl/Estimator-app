@@ -1198,10 +1198,9 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
                   : "none at add time"}
               </div>
               <div>
-                <b>Offerings</b>:{" "}
-                {line.offering_attribution.length
-                  ? line.offering_attribution.map((a: any) => a.offering_id).join(", ")
-                  : "none at add time"}
+                <b>Productised offering</b>:{" "}
+                {line.offering_label ?? "not resolved"}
+                {line.offering_attribution.length > 1 && <span className="muted"> · also builds for {line.offering_attribution.filter((a: any) => !a.is_primary).map((a: any) => a.offering_id).join(", ")}</span>}
               </div>
             </div>
           </details>

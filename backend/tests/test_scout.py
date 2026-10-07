@@ -325,6 +325,63 @@ def test_the_nightly_runs_the_scout_as_a_step(conn, people):
     assert "custom_scope_scout" in out and out["custom_scope_scout"]["version"] == scout.SCOUT_VERSION
 
 
+# ---- PLAN.md §39: the scout runs when it is asked to ------------------------------------------
+
+def test_in_the_cloud_the_console_executes_the_scout_s_own_job_and_runs_nothing_in_process(client, conn, people, monkeypatch):
+    from app.modules import console
+    started = []
+    monkeypatch.setenv("ESTIMATOR_SCOUT_JOB", "projects/p/locations/r/jobs/estimator-custom-scope-scout")
+    monkeypatch.setattr(console, "execute_cloud_job", lambda job: started.append(job) or f"{job}/executions/x1")
+    monkeypatch.setattr(scout, "run_scout", lambda *a, **k: (_ for _ in ()).throw(AssertionError("ran in process")))
+    before = client.get("/api/admin/jobs", headers=STEWARD, params={"job_name": "custom-scope-scout"}).json()["total"]
+    r = client.post("/api/admin/jobs/custom-scope-scout/run", headers=STEWARD, json={})
+    assert r.status_code == 202, r.text
+    assert r.json() == {"mode": "job", "job_name": "custom-scope-scout", "execution": "projects/p/locations/r/jobs/estimator-custom-scope-scout/executions/x1"}
+    assert started == ["projects/p/locations/r/jobs/estimator-custom-scope-scout"]
+    # no register row here: the job writes its own when it runs; the ask is audited
+    assert client.get("/api/admin/jobs", headers=STEWARD, params={"job_name": "custom-scope-scout"}).json()["total"] == before
+    ev = conn.execute("SELECT * FROM audit.audit_event WHERE action = 'RUN_JOB' ORDER BY event_id DESC LIMIT 1").fetchone()
+    assert ev["detail"]["job"] == "custom-scope-scout" and ev["detail"]["mode"] == "job"
+    # the environment report names the job the way it names the nightly's
+    from app import config
+    assert config.scout_job() == "projects/p/locations/r/jobs/estimator-custom-scope-scout"
+
+
+def test_a_refused_set_role_is_a_readable_refusal_not_a_500(client, conn, people, monkeypatch):
+    from app.modules import console
+    import psycopg
+
+    def refused():
+        raise psycopg.errors.InsufficientPrivilege("permission denied to set role \"estimator_sync\"")
+    monkeypatch.setattr(console, "_sync_connection", refused)
+    for job in ("custom-scope-scout", "insight-nightly"):
+        r = client.post(f"/api/admin/jobs/{job}/run", headers=STEWARD, json={})
+        assert r.status_code == 503 and r.json()["detail"]["code"] == "JOB_NOT_RUNNABLE_IN_PROCESS", r.text
+        assert "estimator_sync" in r.json()["detail"]["rule"]
+
+
+def test_the_scout_s_card_reports_the_nightly_s_step_as_its_last_run(client, conn, people):
+    from app.jobs import _register as register, insight_stats
+    # the nightly, as the job runs it: its own register row, the scout inside it
+    conn.execute("SET ROLE estimator_sync")   # recorded() commits, so no transaction block here
+    try:
+        with register.recorded(conn, "insight-nightly", "job:insight-nightly") as run:
+            run["summary"] = insight_stats.run_insight_stats(conn)
+            nightly_run = run["run_id"]
+    finally:
+        conn.execute("RESET ROLE")
+    jobs = {j["job_name"]: j for j in client.get("/api/admin/overview", headers=STEWARD).json()["jobs"]}
+    card = jobs["custom-scope-scout"]
+    assert card["status"] == "SUCCEEDED" and card["last_run"]["run_id"] == nightly_run and card["last_run"]["as_step_of"] == "insight-nightly"
+    assert card["last_run"]["actor"] == "job:insight-nightly"
+    assert jobs["insight-nightly"]["last_run"]["as_step_of"] is None
+    # a later run of its own wins over the step
+    r = client.post("/api/admin/jobs/custom-scope-scout/run", headers=STEWARD, json={})
+    assert r.status_code == 202
+    card = {j["job_name"]: j for j in client.get("/api/admin/overview", headers=STEWARD).json()["jobs"]}["custom-scope-scout"]
+    assert card["last_run"]["run_id"] == r.json()["run_id"] and card["last_run"]["as_step_of"] is None
+
+
 def test_the_jobs_role_can_run_the_scout(client, conn, people):
     for i in range(5):
         custom(client, OWNERS[i], name=f"deal {i}")

@@ -3454,6 +3454,61 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## v1.31.1 — the scout runs when asked, and one offering per estimate line (2026-10-07, PLAN.md §39, §40)
+
+Two things the product owner noticed on Development.
+
+**The custom-scope scout does not run (PLAN.md §39).** It is meant to run every
+weeknight as the last step of `insight-nightly` and on demand from the Jobs
+screen; both are kept. The button failed in the cloud: `_run_scout_now` ran
+the scout in process on `_sync_connection()`, which does `SET ROLE
+estimator_sync`, and the API's database user is a member of `estimator_app`
+only — the gate grants `estimator_sync` to the jobs user (TRD-SEC-004). The
+same defect the catalogue sync had and documented when it moved to a Cloud Run
+job (`sync.py` header); the scout was built later on the in-process path and
+the tests, which connect as a superuser, passed. The scout's card also said
+NEVER_RUN whatever the nightly did, because the nightly's step writes no
+register row of its own.
+
+- `estimator-custom-scope-scout`, a Cloud Run job of its own (no schedule,
+  `python -m app.jobs.custom_scope_scout`: the nightly's lock, its own register
+  row), invokable by the API service account; `ESTIMATOR_SCOUT_JOB` on the
+  service selects it as `ESTIMATOR_INSIGHT_JOB` selects the nightly's. The
+  console executes it in the cloud, runs the scout in process locally and in CI.
+- `_jobs_connection`: a refused `SET ROLE` is 503 `JOB_NOT_RUNNABLE_IN_PROCESS`
+  naming the missing variable, for the scout and the nightly alike — never a
+  bare 500 again.
+- The scout's card reports the later of its own runs and the latest nightly
+  run whose summary carries the scout, marked and printed "as the last step of
+  insight-nightly".
+- On Development today: `custom-scope-scout` NEVER_RUN; `insight-nightly`'s
+  last run is 2026-10-05 16:04 UTC (image v1.24.0, before the scout existed),
+  and none on 2026-10-06 is recorded, which the next release's Terraform apply
+  and the first 16:00 UTC firing after it will show one way or the other.
+
+**Two offerings on one line in the workbook (PLAN.md §40).** "Primary
+Offering" was the frozen attribution's primary — frozen from the catalogue's
+derivation until v1.29.0 and copied forward into every later revision — beside
+"Offering on this deal", the mapping of record. The workbook now carries ONE
+offering column, "Productised Offering" (the line's resolution); the
+workspace's frozen block names the offering of record on this deal; migration
+0021 (data, not DDL) repairs attribution frozen from the catalogue or left
+empty on revisions that are not SUPERSEDED, from `offering.v_rail`, and leaves
+superseded revisions as history. New lines have frozen from `offering.v_rail`
+since v1.29.0.
+
+**Applied by the next release:** Terraform creates the scout job, its IAM
+member and the environment variable; the gate job applies 0021.
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0021, validation.sql, grants) | PASSED |
+| backend tests | **964 passed** (3 new in `test_scout.py`, 2 in `test_attribution_of_record.py`) |
+| `make openapi-check` | matches (regenerated: endpoint descriptions) |
+| `make offering-gates` | contract / relationship / ISOLATION CONFIRMED (0019–0021: 0 / 0 / 0 outside `offering`) / G1–G10 / A1–A4 pass |
+| frontend `tsc --noEmit` + build | passed |
+| Playwright | 49 passed |
+
 ## v1.31.0 — the catalogue aligned to the productised offerings, evaluated per Scope Item (2026-10-07, PLAN.md §38)
 
 The product owner: align the catalogue to the productised offerings and

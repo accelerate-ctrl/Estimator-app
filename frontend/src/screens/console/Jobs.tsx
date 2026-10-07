@@ -43,7 +43,7 @@ export default function Jobs() {
           <div className={`jobcard ${(j.status === "FAILED" || j.status === "STALE_RUNNING") && !j.acknowledged ? "bad" : ""}`} key={j.job_name} data-testid={`job-${j.job_name}`}>
             <div className="t">{j.job_name} <StatusPill value={j.status} /></div>
             <div className="s">{j.schedule}</div>
-            <div className="s">{j.last_run ? `last ${ago(j.last_run.started_at)} by ${j.last_run.actor}` : "never run here"}</div>
+            <div className="s" data-testid={`job-last-${j.job_name}`}>{j.last_run ? `last ${ago(j.last_run.started_at)} by ${j.last_run.actor}${j.last_run.as_step_of ? ` (as the last step of ${j.last_run.as_step_of}, run ${j.last_run.run_id})` : ""}` : "never run here"}</div>
             {j.acknowledged && (
               <div className="s" data-testid={`job-answered-${j.job_name}`}>
                 answered by {j.acknowledged.by} {ago(j.acknowledged.at)} — “{j.acknowledged.note}”
