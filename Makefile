@@ -128,3 +128,6 @@ offering-gates:
 	$(PG_ENV) .venv/bin/python qa/offering_map/isolation_gate.py
 	$(PG_ENV) PGDATABASE=$(PGDATABASE) .venv/bin/python qa/offering_map/traceability_audit.py
 	$(PG_ENV) PGDATABASE=$(PGDATABASE) .venv/bin/python qa/offering_map/alignment_report.py
+	@# the stable link over every published Scope Item (PLAN.md §43): three rails, three
+	@# estimates, one answer per item; rolled back; writes the report
+	$(PG_ENV) PGDATABASE=$(PGDATABASE) ESTIMATOR_ENV=local .venv/bin/python qa/offering_map/line_sync_audit.py --report docs/qa/2026-10-07_sync/line_sync_audit.md

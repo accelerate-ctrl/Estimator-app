@@ -4647,7 +4647,18 @@ estimates; an estimate with no header (the common case) flagged every line.
 - Gates: the relationship gate and the deploy gate assert the sync view empty;
   the isolation gate allow-lists 0023's one object outside `offering`.
 
-### 43.4 Tests
+### 43.4 Verification over the whole population
+
+`qa/offering_map/line_sync_audit.py` (part of `make offering-gates`): every
+published Scope Item found through each rail with the application's own search,
+added to three estimates through the application's own add-line endpoint; the
+three lines must be identical and equal the mapping of record, the offering
+rail, the capability rail and the GSIM (13 fields, three level hours, resolved
+hours = level × quantity); the sync view empty; one estimate calculated and
+exported with every productised row carrying its offering and capability.
+Report: `docs/qa/2026-10-07_sync/line_sync_audit.md`.
+
+### 43.5 Tests
 
 `test_offering_resolver.py` rewritten for the record-only resolver;
 `test_resolution_follows_record.py` gains the whichever-rail test, the
