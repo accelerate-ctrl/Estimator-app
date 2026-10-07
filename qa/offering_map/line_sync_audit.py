@@ -219,6 +219,44 @@ def main() -> int:
                 out["workbook_hours_by_offering"] = tbl
                 if tbl and abs(sum(float(v) for v in tbl.values()) - float(out["scope_hours"])) > 0.001:
                     findings.append("workbook: hours by offering do not sum to the scope total")
+        # ---- the score (PLAN.md §44): what the estimate carries, and how far the evidence rail agrees
+        agreement = {r["verdict"]: r["n"] for r in conn.execute("SELECT verdict, count(*) AS n FROM offering.v_rail_agreement GROUP BY verdict").fetchall()}
+        accuracy = {r["accuracy"]: r["n"] for r in conn.execute("SELECT accuracy, count(*) AS n FROM offering.v_scope_item_alignment GROUP BY accuracy").fetchall()}
+        n_items = len(items)
+        productised = sum(1 for d in decisions.values() if d["status"] == "PRODUCTISED")
+        no_cap = conn.execute("SELECT count(*) AS n FROM dq.v_items_without_capability").fetchone()["n"]
+        ds = sum(1 for d in decisions.values() if d["status"] == "DELIVERY_SERVICE")
+        def pct(a, b):
+            return round(100.0 * a / b, 1) if b else None
+        identical = n_items - len({f.split(":")[0] for f in findings if "three rails" in f})
+        of_record = n_items - len({f.split(":")[0] for f in findings if "the record says" in f or "no approved decision" in f})
+        att_ok = n_items - len({f.split(":")[0] for f in findings if "vs rail" in f})
+        caps_ok = n_items - len({f.split(":")[0] for f in findings if "sub-capabilities differ" in f})
+        hours_ok = n_items - len({f.split(":")[0] for f in findings if "snapshot" in f or "resolved hours" in f})
+        cap_reachable_expected = sum(1 for si in caps if caps[si]["subs"])    # items the capability rail can list at all
+        out["score"] = {
+            "A_line_identity_across_rails": {"items": identical, "of": n_items, "pct": pct(identical, n_items)},
+            "B_offering_of_record": {"items": of_record, "of": n_items, "pct": pct(of_record, n_items)},
+            "C_offering_attribution_vs_rail": {"items": att_ok, "of": n_items, "pct": pct(att_ok, n_items)},
+            "D_sub_capabilities_vs_catalogue": {"items": caps_ok, "of": n_items, "pct": pct(caps_ok, n_items)},
+            "E_hours_from_the_gsim": {"items": hours_ok, "of": n_items, "pct": pct(hours_ok, n_items)},
+            "F_rail_completeness": {"platform": {"items": reach["platform"], "of": n_items, "pct": pct(reach["platform"], n_items)},
+                                    "capability": {"items": reach["capability"], "of": cap_reachable_expected, "pct": pct(reach["capability"], cap_reachable_expected),
+                                                   "excluded_by_design": n_items - cap_reachable_expected},
+                                    "offering": {"items": reach["offering"], "of": productised, "pct": pct(reach["offering"], productised),
+                                                 "excluded_by_design": n_items - productised}},
+            "sync_score_pct": pct(sum([identical, of_record, att_ok, caps_ok, hours_ok]), 5 * n_items),
+            "G_catalogue_agrees_with_the_offering_of_record": {"aligned": agreement.get("ALIGNED", 0), "of_productised": productised,
+                                                              "pct": pct(agreement.get("ALIGNED", 0), productised),
+                                                              "catalogue_to_align": agreement.get("CATALOGUE_TO_ALIGN", 0),
+                                                              "catalogue_unmapped": agreement.get("CATALOGUE_UNMAPPED", 0),
+                                                              "gap_items": agreement.get("GAP", 0), "not_applicable": agreement.get("NOT_APPLICABLE", 0)},
+            "H_sub_capabilities_support_the_offering": {"supported": accuracy.get("SUPPORTED", 0), "partial": accuracy.get("PARTIAL", 0),
+                                                        "unsupported": accuracy.get("UNSUPPORTED", 0), "no_sub_capability": accuracy.get("NO_SUB_CAPABILITY", 0),
+                                                        "of_productised": productised,
+                                                        "supported_pct": pct(accuracy.get("SUPPORTED", 0), productised),
+                                                        "supported_or_partial_pct": pct(accuracy.get("SUPPORTED", 0) + accuracy.get("PARTIAL", 0), productised)},
+        }
     finally:
         conn.rollback()
         conn.close()
@@ -255,6 +293,31 @@ def main() -> int:
             lines += ["", "## Not listed by a rail (by design, see note)", "", out["unreachable_note"], ""]
             for k, v in out["unreachable"].items():
                 lines.append(f"- {k}: {len(v)} item(s) — {', '.join(v[:12])}{' …' if len(v) > 12 else ''}")
+        sc = out.get("score", {})
+        if sc:
+            g, h, f6 = sc["G_catalogue_agrees_with_the_offering_of_record"], sc["H_sub_capabilities_support_the_offering"], sc["F_rail_completeness"]
+            lines += ["", "## Score", "",
+                      f"**Sync score: {sc['sync_score_pct']} %** — the five measures of what an estimate line carries, over every published item.", "",
+                      "| Measure | Items | Of | % |", "|---|---|---|---|"]
+            for key, label in (("A_line_identity_across_rails", "A. the three rails give one identical line"),
+                               ("B_offering_of_record", "B. the line's offering, data product and capability are the record's"),
+                               ("C_offering_attribution_vs_rail", "C. the line's offering attribution equals the offering rail"),
+                               ("D_sub_capabilities_vs_catalogue", "D. the line's sub-capabilities equal the capability rail"),
+                               ("E_hours_from_the_gsim", "E. the 13 fields and the hours are the GSIM's")):
+                m = sc[key]; lines.append(f"| {label} | {m['items']} | {m['of']} | {m['pct']} |")
+            lines += [f"| F. found by the Platform rail | {f6['platform']['items']} | {f6['platform']['of']} | {f6['platform']['pct']} |",
+                      f"| F. found by the Capability rail (items that have a capability) | {f6['capability']['items']} | {f6['capability']['of']} | {f6['capability']['pct']} |",
+                      f"| F. found by the Offering rail (productised items) | {f6['offering']['items']} | {f6['offering']['of']} | {f6['offering']['pct']} |", "",
+                      "The evidence rail — how far the capability catalogue, in its older naming, agrees with the offering",
+                      "mapping of record. Not part of the sync score: the catalogue is evidence beside the record (PLAN.md §37),",
+                      "and the alignment tool (§38) is what moves it.", "",
+                      "| Measure | Value |", "|---|---|",
+                      f"| G. catalogue reaches the offering of record (ALIGNED) | {g['aligned']} of {g['of_productised']} productised items ({g['pct']} %) |",
+                      f"| G. catalogue to align / catalogue unmapped | {g['catalogue_to_align']} / {g['catalogue_unmapped']} |",
+                      f"| G. gap items (IP signal) / not applicable (enabling, delivery service) | {g['gap_items']} / {g['not_applicable']} |",
+                      f"| H. sub-capabilities support the offering: supported / partial / unsupported / none | {h['supported']} / {h['partial']} / {h['unsupported']} / {h['no_sub_capability']} |",
+                      f"| H. supported | {h['supported_pct']} % of productised items |",
+                      f"| H. supported or partial | {h['supported_or_partial_pct']} % of productised items |"]
         lines += ["", "## Findings", ""] + ([f"- {f}" for f in findings] or ["none — every line agrees with every rail and with the GSIM"])
         report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         print(f"report: {report_path}")

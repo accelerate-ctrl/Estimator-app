@@ -1,4 +1,4 @@
-# The stable link over every published Scope Item (2026-10-07 17:12 UTC)
+# The stable link over every published Scope Item (2026-10-07 17:46 UTC)
 
 PLAN.md §43. Every published Scope Item was found through each of the three rails with the application's
 own search, added to three estimates (one per rail) through the application's own add-line endpoint, and
@@ -56,6 +56,34 @@ an item is reachable by the Capability rail only where its catalogue linkage rea
 
 - capability: 12 item(s) — SI-CHM-001, SI-CHM-002, SI-CHM-003, SI-CHM-004, SI-CHM-005, SI-CHM-006, SI-CHM-007, SI-CHM-008, SI-CHM-009, SI-CHM-010, SI-CHM-011, SI-DMG-001
 - offering: 130 item(s) — SI-AGF-009, SI-AGF-016, SI-CHM-001, SI-CHM-002, SI-CHM-004, SI-CHM-005, SI-CHM-006, SI-CHM-007, SI-CHM-008, SI-CHM-009, SI-CHM-010, SI-CHM-011 …
+
+## Score
+
+**Sync score: 100.0 %** — the five measures of what an estimate line carries, over every published item.
+
+| Measure | Items | Of | % |
+|---|---|---|---|
+| A. the three rails give one identical line | 387 | 387 | 100.0 |
+| B. the line's offering, data product and capability are the record's | 387 | 387 | 100.0 |
+| C. the line's offering attribution equals the offering rail | 387 | 387 | 100.0 |
+| D. the line's sub-capabilities equal the capability rail | 387 | 387 | 100.0 |
+| E. the 13 fields and the hours are the GSIM's | 387 | 387 | 100.0 |
+| F. found by the Platform rail | 387 | 387 | 100.0 |
+| F. found by the Capability rail (items that have a capability) | 375 | 375 | 100.0 |
+| F. found by the Offering rail (productised items) | 257 | 257 | 100.0 |
+
+The evidence rail — how far the capability catalogue, in its older naming, agrees with the offering
+mapping of record. Not part of the sync score: the catalogue is evidence beside the record (PLAN.md §37),
+and the alignment tool (§38) is what moves it.
+
+| Measure | Value |
+|---|---|
+| G. catalogue reaches the offering of record (ALIGNED) | 140 of 257 productised items (54.5 %) |
+| G. catalogue to align / catalogue unmapped | 103 / 14 |
+| G. gap items (IP signal) / not applicable (enabling, delivery service) | 25 / 105 |
+| H. sub-capabilities support the offering: supported / partial / unsupported / none | 37 / 107 / 112 / 1 |
+| H. supported | 14.4 % of productised items |
+| H. supported or partial | 56.0 % of productised items |
 
 ## Findings
 

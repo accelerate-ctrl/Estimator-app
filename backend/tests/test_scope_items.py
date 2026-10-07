@@ -151,3 +151,12 @@ def test_delivery_service_is_a_rail_of_its_own(client):
                    params={"delivery_service": "true", "l1": "P4C1.4"})
     assert r.status_code == 422
     assert r.json()["detail"]["code"] == "ONE_RAIL_AT_A_TIME"
+
+
+def test_every_rail_lists_scope_items_alphabetically(client, approved):
+    """PLAN.md §44: Template name first, SI_ID as the tie-break, on every rail and in search."""
+    for params in ({}, {"platform": "Data Cloud"}, {"l1": "P4C1.4"}, {"offering": "OFF-DMOD"}, {"q": "data"}):
+        items = client.get("/api/scope-items", headers=TESTER, params={**params, "limit": 500}).json()["items"]
+        assert items, params
+        keys = [(i["template_name"], i["si_id"]) for i in items]
+        assert keys == sorted(keys), params

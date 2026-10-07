@@ -4664,3 +4664,38 @@ Report: `docs/qa/2026-10-07_sync/line_sync_audit.md`.
 `test_resolution_follows_record.py` gains the whichever-rail test, the
 catalogue-decision refresh and the sync-view test; e2e AC-045/AC-046 rewritten.
 
+## 44. Alphabetical order on every rail, and the sync score (2026-10-07, v1.33.0)
+
+The product owner, 2026-10-07: evaluate the accuracy of the sync and establish
+a score; sort the Scope Items alphabetically across every filter.
+
+### 44.1 Order
+
+`GET /scope-items` orders by Template name, then SI_ID as the tie-break, on
+every rail (Platform, Group, Capability, Offering, Delivery & Service) and in
+free-text search; the page is chosen in that order and the connector's
+`search_scope_items` inherits it. The filter option lists were already
+alphabetical (Platforms, Groups, Offerings by name; the capability tree by its
+hierarchical key).
+
+### 44.2 The score
+
+`qa/offering_map/line_sync_audit.py` computes it on every run and writes it to
+`docs/qa/2026-10-07_sync/line_sync_audit.md`. **Sync score** = the mean of five
+measures over every published item, each the share of items that pass: A the
+three rails give one identical line; B the line's offering, data product and
+capability are the record's; C its offering attribution equals the offering
+rail; D its sub-capabilities equal the capability rail; E its 13 fields and
+hours are the GSIM's. F reports rail completeness against what each rail can
+list by design. G and H report the evidence rail — how far the capability
+catalogue agrees with the offering of record (`v_rail_agreement`) and how far its
+sub-capabilities support the offering (`v_scope_item_alignment`) — and are not
+part of the sync score: the catalogue is evidence beside the record (§37), and
+the alignment tool (§38) is what moves it.
+
+On the seeded reference, approved as Offering Mapping Review approves it:
+sync score 100.0 % (A–E 387/387); F 387/387 Platform, 375/375 Capability,
+257/257 Offering; G 140 of 257 productised items ALIGNED (54.5 %), 103 to
+align, 14 unmapped; H 37 supported, 107 partial, 112 unsupported of 257
+(14.4 % supported; 56.0 % supported or partial).
+

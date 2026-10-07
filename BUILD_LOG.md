@@ -3483,6 +3483,15 @@ offering rail, the capability rail and the GSIM's 13 fields and hours; sync view
 empty; the workbook's 387 rows all carry offering and capability; 5943 scope hours
 summing across the offering rows.
 
+**Score (PLAN.md §44):** sync score 100.0 % — A identical across rails 387/387, B offering
+of record 387/387, C attribution = offering rail 387/387, D sub-capabilities = capability
+rail 387/387, E GSIM fields and hours 387/387; rails list 387/387, 375/375, 257/257 of what
+each can list. The evidence rail, not in the score: the catalogue reaches the offering of
+record for 140 of 257 productised items (54.5 %), 103 to align, 14 unmapped; sub-capabilities
+support the offering for 37 (14.4 %), partially for 107, not for 112 — the alignment tool
+(§38) is what moves these. **Order:** Scope Items are listed alphabetically by Template
+name on every rail and in search.
+
 | Gate | Result |
 |---|---|
 | `make db-gate` (0001–0023, validation.sql, grants) | PASSED |
