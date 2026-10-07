@@ -1,4 +1,4 @@
-# The stable link over every published Scope Item (2026-10-07 17:46 UTC)
+# The stable link over every published Scope Item (2026-10-07 18:56 UTC)
 
 PLAN.md §43. Every published Scope Item was found through each of the three rails with the application's
 own search, added to three estimates (one per rail) through the application's own add-line endpoint, and
@@ -13,7 +13,7 @@ Mapping Review approves them.
 | published Scope Items | 387 |
 | lines per estimate (three estimates) | 387 |
 | found by the Platform rail | 387 |
-| found by the Capability rail | 375 |
+| found by the Capability rail | 360 |
 | found by the Offering rail | 257 |
 | resolution methods | {"OF_RECORD": 257, "DELIVERY_SERVICE": 35, "ENABLING": 70, "NOT_PRODUCTISED": 25} |
 | lines with also-serves offerings | 48 |
@@ -54,7 +54,7 @@ Mapping Review approves them.
 
 an item is reachable by the Capability rail only where its catalogue linkage reaches a sub-capability, and by the Offering rail only where its approved decision is PRODUCTISED (enabling, delivery-service and gap items have no offering to be listed under): those counts below the total are the rails' design, not drift
 
-- capability: 12 item(s) — SI-CHM-001, SI-CHM-002, SI-CHM-003, SI-CHM-004, SI-CHM-005, SI-CHM-006, SI-CHM-007, SI-CHM-008, SI-CHM-009, SI-CHM-010, SI-CHM-011, SI-DMG-001
+- capability: 27 item(s) — SI-AGF-009, SI-AGF-010, SI-AGF-011, SI-AGF-014, SI-AGF-016, SI-CHM-001, SI-CHM-002, SI-CHM-003, SI-CHM-004, SI-CHM-005, SI-CHM-006, SI-CHM-007 …
 - offering: 130 item(s) — SI-AGF-009, SI-AGF-016, SI-CHM-001, SI-CHM-002, SI-CHM-004, SI-CHM-005, SI-CHM-006, SI-CHM-007, SI-CHM-008, SI-CHM-009, SI-CHM-010, SI-CHM-011 …
 
 ## Score
@@ -69,7 +69,7 @@ an item is reachable by the Capability rail only where its catalogue linkage rea
 | D. the line's sub-capabilities equal the capability rail | 387 | 387 | 100.0 |
 | E. the 13 fields and the hours are the GSIM's | 387 | 387 | 100.0 |
 | F. found by the Platform rail | 387 | 387 | 100.0 |
-| F. found by the Capability rail (items that have a capability) | 375 | 375 | 100.0 |
+| F. found by the Capability rail (items that have a capability) | 360 | 360 | 100.0 |
 | F. found by the Offering rail (productised items) | 257 | 257 | 100.0 |
 
 The evidence rail — how far the capability catalogue, in its older naming, agrees with the offering
@@ -78,12 +78,12 @@ and the alignment tool (§38) is what moves it.
 
 | Measure | Value |
 |---|---|
-| G. catalogue reaches the offering of record (ALIGNED) | 140 of 257 productised items (54.5 %) |
-| G. catalogue to align / catalogue unmapped | 103 / 14 |
+| G. catalogue reaches the offering of record (ALIGNED) | 120 of 257 productised items (46.7 %) |
+| G. catalogue to align / catalogue unmapped | 110 / 27 |
 | G. gap items (IP signal) / not applicable (enabling, delivery service) | 25 / 105 |
-| H. sub-capabilities support the offering: supported / partial / unsupported / none | 37 / 107 / 112 / 1 |
-| H. supported | 14.4 % of productised items |
-| H. supported or partial | 56.0 % of productised items |
+| H. sub-capabilities support the offering: supported / partial / unsupported / none | 83 / 47 / 123 / 4 |
+| H. supported | 32.3 % of productised items |
+| H. supported or partial | 50.6 % of productised items |
 
 ## Findings
 

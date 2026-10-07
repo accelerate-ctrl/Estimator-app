@@ -3485,12 +3485,19 @@ summing across the offering rows.
 
 **Score (PLAN.md §44):** sync score 100.0 % — A identical across rails 387/387, B offering
 of record 387/387, C attribution = offering rail 387/387, D sub-capabilities = capability
-rail 387/387, E GSIM fields and hours 387/387; rails list 387/387, 375/375, 257/257 of what
-each can list. The evidence rail, not in the score: the catalogue reaches the offering of
-record for 140 of 257 productised items (54.5 %), 103 to align, 14 unmapped; sub-capabilities
-support the offering for 37 (14.4 %), partially for 107, not for 112 — the alignment tool
-(§38) is what moves these. **Order:** Scope Items are listed alphabetically by Template
-name on every rail and in search.
+rail 387/387, E GSIM fields and hours 387/387; rails list 387/387, 360/360, 257/257 of what
+each can list. The evidence rail, not in the score, measured in the state Development is in:
+the catalogue reaches the offering of record for 120 of 257 productised items (46.7 %), 110
+to align, 27 unmapped; sub-capabilities support the offering for 83 (32.3 %), partially for 47,
+not for 123. **Order:** Scope Items are listed alphabetically by Template name on every rail
+and in search.
+
+**Catalogue analysis (PLAN.md §45, proposal awaiting approval):** the catalogue names the
+offering of record first for 28.0 % of productised items; 13 catalogue offerings against 8
+productised, a many-to-many matrix (227 sub-capabilities under several offerings), 66 matrix
+gaps (45 with ≥ 2 supporting items). Simulated: adopt the 45 rows and rank tech-stack-first
+among the contracted offerings → 93.4 % reached, 77.0 % named. Report and amendment CSV in
+`docs/qa/2026-10-07_sync/`.
 
 | Gate | Result |
 |---|---|

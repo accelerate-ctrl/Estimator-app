@@ -77,8 +77,14 @@ def main() -> int:
         # the approval, as Offering Mapping Review performs it (rolled back below)
         conn.execute("UPDATE offering.scope_item_mapping SET mapping_status='APPROVED', reviewed_by='sync-audit', reviewed_at=now() WHERE mapping_status IN ('PROPOSED','IN_REVIEW')")
         conn.execute("UPDATE offering.scope_item_link SET mapping_status='APPROVED', reviewed_by='sync-audit', reviewed_at=now() WHERE NOT is_primary AND mapping_status IN ('PROPOSED','IN_REVIEW')")
-        conn.execute("UPDATE mapping.platform_l3_link SET mapping_status='APPROVED', reviewed_by='sync-audit', reviewed_at=now() WHERE mapping_status='PROPOSED'")
+        # the catalogue bridges as infra/scripts/approve_seeded_bridges.sh approves them: verified Platform bridges, Groups,
+        # item narrowing and classifications — the state Development is in, so the figures here are Development's
+        conn.execute("""UPDATE mapping.platform_l3_link b SET mapping_status='APPROVED', reviewed_by='sync-audit', reviewed_at=now()
+                         WHERE b.mapping_status='PROPOSED' AND EXISTS (SELECT 1 FROM mapping.v_platform_bridge_verification v
+                           WHERE v.platform_name = b.platform_name AND v.release_id = b.release_id AND v.l3_id = b.l3_id AND v.grounding <> 'UNVERIFIED')""")
         conn.execute("UPDATE mapping.group_l4_link SET mapping_status='APPROVED', reviewed_by='sync-audit', reviewed_at=now() WHERE mapping_status='PROPOSED'")
+        conn.execute("UPDATE mapping.scope_item_feature_link SET mapping_status='APPROVED', reviewed_by='sync-audit', reviewed_at=now() WHERE mapping_status='PROPOSED'")
+        conn.execute("UPDATE mapping.scope_item_classification SET mapping_status='APPROVED', reviewed_by='sync-audit', reviewed_at=now() WHERE mapping_status='PROPOSED'")
         conn.execute("INSERT INTO auth.app_user (user_id, email) VALUES (%s, %s) ON CONFLICT (user_id) DO NOTHING", (USER["X-Dev-User"], USER["X-Dev-User"]))
         items = conn.execute("SELECT * FROM gsim.scope_item WHERE lifecycle_status = 'PUBLISHED' ORDER BY si_id").fetchall()
         out["items_published"] = len(items)

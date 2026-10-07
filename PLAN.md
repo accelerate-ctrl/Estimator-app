@@ -4694,9 +4694,71 @@ sub-capabilities support the offering (`v_scope_item_alignment`) — and are not
 part of the sync score: the catalogue is evidence beside the record (§37), and
 the alignment tool (§38) is what moves it.
 
-On the seeded reference, approved as Offering Mapping Review approves it:
-sync score 100.0 % (A–E 387/387); F 387/387 Platform, 375/375 Capability,
-257/257 Offering; G 140 of 257 productised items ALIGNED (54.5 %), 103 to
-align, 14 unmapped; H 37 supported, 107 partial, 112 unsupported of 257
-(14.4 % supported; 56.0 % supported or partial).
+On the seeded reference, approved as `approve_seeded_bridges.sh` and Offering
+Mapping Review approve it (the state Development is in): sync score 100.0 %
+(A–E 387/387); F 387/387 Platform, 360/360 Capability, 257/257 Offering; G 120
+of 257 productised items ALIGNED (46.7 %), 110 to align, 27 unmapped; H 83
+supported, 47 partial, 123 unsupported, 4 without a sub-capability of 257
+(32.3 % supported; 50.6 % supported or partial).
+
+## 45. How well the capability catalogue identifies the offering being built — analysis and proposal (2026-10-07)
+
+The product owner, 2026-10-07: a deeper analysis of the capability catalogue, so
+that its offerings align with the productised offerings database and the
+accuracy of identifying which offering is being built improves.
+
+### 45.1 Method
+
+`qa/offering_map/catalogue_offering_analysis.py` (read only, rolled back, the
+state approved as Development is). Report
+`docs/qa/2026-10-07_sync/catalogue_offering_analysis.md`; amendment list
+`docs/qa/2026-10-07_sync/matrix_amendments_proposed.csv`. The offering mapping of
+record is the truth the catalogue is measured against (§37).
+
+### 45.2 Findings
+
+1. **Two offering lists.** The catalogue names 13 offerings, the productised
+   database 8; the crosswalk pairs the 8. The other five (Post-Merger
+   Integration, API & Integration Platform, Fraud & Compliance, Loyalty, Managed
+   Services) carry matrix rows and so the derivation reaches them for 67, 60,
+   21, 9 and 8 items of record — offerings nobody sells, diluting every ranking.
+2. **The matrix is not specific.** 854 active rows over 458 sub-capabilities;
+   227 sub-capabilities map to two or more offerings (one to ten). Items of
+   record reach up to ten catalogue offerings; 31 sub-capabilities they deliver
+   appear in no matrix at all; 27 items reach no offering.
+3. **Identification today.** The catalogue reaches the offering of record for
+   120 of 257 productised items (46.7 %) and names it first for 72 (28.0 %):
+   Contact Center 84.6 %, Data Modernization 66.7 %, Agentic 55.0 %, but
+   Personalized Customer Engagement 4.7 %, FSC Platform 1.9 %, DAO 4.8 %.
+   PCE items are named Agentic Workforce (38) or Data Modernization (21); FSC
+   items are named DAO; DAO items Contact Center.
+4. **The gaps.** 66 (offering, sub-capability) pairs that items of record deliver
+   and the twin's matrix does not list; 45 supported by two or more items (PCE
+   21, Data Mod 10, FSC 7, DAO 5).
+5. **What would move it (simulated).** Adopting the 45 rows: reach 93.4 %, top-1
+   59.1 %. Adding the lever the derivation ignores — the item's Platform against
+   the offering's declared tech stack (256 of 257 items of record sit on a
+   Platform their offering declares) — top-1 41.2 % today and **77.0 %** with the
+   45 rows. The residue is FSC Platform items the catalogue names DAO (33): both
+   offerings are built on the FSC platform and the DAO matrix lists the account,
+   household and onboarding sub-capabilities these items deliver.
+
+### 45.3 Proposal (awaiting approval)
+
+A. **Reference data: adopt the 45 amendment rows** in the capability catalogue
+   workbook (`offref.offering_l2_link` is synced from it; the loader never
+   invents reference rows). The CSV carries each row with its supporting items.
+   The 21 single-item rows are marked "review".
+B. **Derivation: rank among the contracted offerings, tech stack first,
+   specificity-weighted.** A migration re-stating `mapping.v_scope_item_offering_derived`'s
+   `is_primary` and `v_rail_agreement`'s `catalogue_first` (views, no table DDL;
+   the catalogue reference tables are untouched). The five uncontracted offerings
+   stay reachable as evidence but never win the ranking. Deviation D-29.x.
+C. **The FSC / DAO residue** is a catalogue-steward decision: either DAO's matrix
+   drops the FSC-platform account/household rows, or FSC Platform's gains them.
+   The analysis lists the 33 items.
+
+The sync score (§44) is unaffected by any of these: estimate lines carry the
+mapping of record. These raise the evidence rail's agreement with it, from 46.7 %
+reached / 28.0 % named to 93.4 % / 77.0 % if A and B are adopted together.
 
