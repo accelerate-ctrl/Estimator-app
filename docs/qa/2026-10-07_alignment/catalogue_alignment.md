@@ -1,4 +1,4 @@
-# The catalogue aligned to the productised offerings — evaluated per Scope Item (2026-10-07 12:59 UTC)
+# The catalogue aligned to the productised offerings — evaluated per Scope Item (2026-10-07 14:14 UTC)
 
 Produced by `qa/offering_map/alignment_report.py` (read only; the approved state and the alignment are simulated inside a rolled-back transaction, approving exactly what `infra/scripts/approve_seeded_bridges.sh` approves plus every offering decision, then running the alignment exactly as `POST /offering-review/alignment` runs it). PLAN.md §38.
 

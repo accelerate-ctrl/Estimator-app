@@ -1,4 +1,4 @@
-# Traceability audit — both rails, every published Scope Item (2026-10-07 12:59 UTC)
+# Traceability audit — both rails, every published Scope Item (2026-10-07 14:14 UTC)
 
 Produced by `qa/offering_map/traceability_audit.py` (read only; the approved state is simulated inside a rolled-back transaction, approving exactly what `infra/scripts/approve_seeded_bridges.sh` approves plus every offering decision). The reviewed decision in `offering.scope_item_mapping` is the mapping of record: the Scope Item's link to a Productised Offering through its offering capability or data product (PLAN.md §37). The Capability Catalogue is reached through the reviewed Platform and Group bridges; where its own sub-capability derivation (`mapping.v_scope_item_offering`) reaches other offerings or none, the catalogue bridges are the steward's worklist to align to the decision, never the other way round; a GAP is an IP signal. `offering.v_rail_agreement` prints the alignment per item; this report is that view, counted.
 
@@ -38,7 +38,7 @@ Produced by `qa/offering_map/traceability_audit.py` (read only; the approved sta
 |---|---|---|
 | decisions by review state / status | {"PROPOSED/DELIVERY_SERVICE": 35, "PROPOSED/ENABLING": 70, "PROPOSED/GAP": 25, "PROPOSED/PRODUCTISED": 257} | {"APPROVED/DELIVERY_SERVICE": 35, "APPROVED/ENABLING": 70, "APPROVED/GAP": 25, "APPROVED/PRODUCTISED": 257} |
 | worklist (published, no decision) | 0 | 0 |
-| targets not estimable (no item delivers them) | 23 | 23 |
+| targets not estimable (no item delivers them) | 70 | 23 |
 | delivery-service two-list disagreement (offering only / capability only) | {"offering_only": 12, "capability_only": 4} | {"offering_only": 12, "capability_only": 4} |
 
 ## The mapping of record beside the catalogue (`offering.v_rail_agreement`)
