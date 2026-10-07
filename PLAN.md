@@ -4101,3 +4101,432 @@ Register: `docs/qa/DEVIATIONS.md` D-29.9, F-9, F-10.
   audit does not decide them.
 - The five uncontracted catalogue offerings are not added to the contract
   (F-10): that is the package owner's call; the repository reports the coverage.
+
+## 36. One kind across the rails: a delivery service has zero capabilities and zero offerings (2026-10-06, after the v1.29.0 release)
+
+The product owner, on Development: "a scope item with no productised offering
+listed under a productised offering"; "delivery services with zero offerings,
+the same way the capability side has delivery services with zero
+capabilities; they are classified separately on their own"; "all three
+schemas in sync; productised offerings not affected by the capability
+catalogue mapping and vice versa".
+
+### 36.1 What the connector showed
+
+- Every offering's list is exactly its approved DELIVERS links (primary and
+  also-builds): 310 memberships over 257 productised decisions, none for an
+  item that is not productised. The filter was right.
+- The *card* was not. `linkage_status` printed the capability side's
+  SERVICE_ACTIVITY as "DELIVERY / SERVICE" regardless of the offering side, so
+  the four items the reference keeps productised by ruling R3-GTM-SOLD-SERVICE
+  KEEP (Discovery & Ideation Workshops, Executive Readout, Readiness &
+  Prerequisites under Agentic Workforce; Platform Governance / CoE
+  Recommendations under Platform Optimization) showed as delivery services
+  while listed under an offering. That is the contradiction the owner saw.
+- The other way round, 12 items the service rules make delivery services
+  (testing, migration, hand-off, advisory, discovery) still carried
+  capabilities on the catalogue side. 16 disagreements in all; the console's
+  attention list did not name them.
+
+### 36.2 The rule
+
+A delivery service is one kind of Scope Item, not a mapping: it leaves no
+built component, so it has **zero capabilities and zero offerings on both
+rails**. Each rail records the kind on its own screen (Scope Item Maintenance
+→ Capability Mapping Review for `SERVICE_ACTIVITY`; Offering Mapping Review for
+`DELIVERY_SERVICE`) and is never written from the other — the rails stay
+independent in *what* they map, and consistent in *what kind of item* they
+map. A disagreement is a data-quality finding a person resolves on each side's
+own screen: `offering.v_delivery_service_disagreement` lists it, the console
+names it, and the catalogue card says DELIVERY_SERVICE only when both rails
+agree (SERVICE_ACTIVITY with the offering rail disagreeing, or a delivery
+service the capability rail still binds, is printed as that disagreement).
+
+### 36.3 What was done
+
+- **Data (Development, through the connector, audited under the owner's
+  account):** the 12 offering-side delivery services classified
+  SERVICE_ACTIVITY on the capability side and approved — SI-FSC-021,
+  SI-MC-014, SI-MC-016, SI-MC-023, SI-MS-022, SI-MS-029, SI-MS-032, SI-MS-033,
+  SI-MS-034, SI-PERS-005, SI-PERS-021, SI-PERS-028. Each now has zero
+  capabilities and zero offerings. The four R3 KEEP items are the owner's
+  call (36.4) and were not changed.
+- **Code:** the card's `linkage_status` requires both rails for
+  DELIVERY_SERVICE and a new `delivery_service_agreement` (BOTH /
+  CAPABILITY_ONLY / OFFERING_ONLY) names the side that disagrees; the console
+  attention row for disagreements; connector tool `replace_offering_decision`
+  (the reviewer's own decision, `PUT /offering-review/items/{si_id}`) so both
+  sides can be decided from the connector; tests
+  (`test_delivery_service_kind.py`, the connector walk, the pinned card
+  tests, e2e AC on the delivery-service rail). DEVIATIONS D-29.10, F-11.
+
+### 36.4 The owner's decision: the four R3 KEEP items
+
+Ruling R3-GTM-SOLD-SERVICE was decided KEEP on Development, so SI-AGF-010,
+SI-AGF-011, SI-AGF-014 and SI-CHM-003 stay productised although the capability
+catalogue calls them service activities. Under the rule in 36.2 they must be
+one or the other on both rails:
+
+| Option | Offering side | Capability side | Consequence |
+|---|---|---|---|
+| A — delivery services | replace each decision with DELIVERY_SERVICE (DISCOVERY_DESIGN / ADVISORY / CHANGE_MANAGEMENT) | unchanged (SERVICE_ACTIVITY) | OFF-AGW.C01 "AI Strategy & Use Case Discovery" has no item left and becomes not estimable (joins the 23); OFF-SPOG.C06 and C07 lose an item each |
+| B — productised | unchanged | clear SERVICE_ACTIVITY and bind the items' Group to the catalogue (they have no L4 features today) | the GTM doc's "AI Strategy & Use Case Discovery" stays sellable through these items; the capability side needs a bridge the catalogue does not yet give |
+
+The repository implements neither on its own; both are one connector call per
+item (`replace_offering_decision` or `set_scope_item_classification`).
+
+## 37. The offering mapping is the mapping of record: Scope Item → offering capability → productised offering (2026-10-07, v1.30.0)
+
+The product owner, 2026-10-07: "Align the capability with the established
+offering mapping. They are the most accurate, so the capability mapping was
+supposed to be changed to align. Capability catalog used the old naming
+convention. What I need you to establish is a clear accurate link that traces
+what is being built and the offerings sold. The customer needs in the
+capability catalogue will be adjusted later." And before it: consistency
+between presale and delivery is a property of correct mappings in the
+database, not a check at quote time; what is delivered but not offered is a
+gap and an IP signal, never a discrepancy in the quote.
+
+### 37.1 The rule
+
+- **The offering mapping (schema `offering`, reference MAP-2026-10-06-v5.5 as
+  reviewed) is the mapping of record for what is being built and under which
+  productised offering it is sold.** The traceability the estimator carries is
+  Scope Item → offering capability (or data-product offering) → productised
+  offering, frozen on every estimate line. Delivery speaks in Scope Items;
+  presale speaks in offerings; the link between them is this mapping.
+- **The capability catalogue is aligned to it, not the other way round.** Where
+  the catalogue's own derivation (`mapping.v_scope_item_offering`) reaches a
+  different catalogue offering than the one of record, that is the catalogue's
+  bridge to adjust later (`CATALOGUE_TO_ALIGN`); where it reaches none,
+  `CATALOGUE_UNMAPPED`. Neither is doubt about the offering decision and neither
+  is shown beside it as a competing claim. The catalogue is read, never written.
+- **A gap is a gap.** An item no productised offering covers is `GAP`: an IP
+  signal in the gap register and an "Offering gap (IP signal)" row on the
+  estimate, never "not resolved" and never qualified by what the catalogue
+  reaches. The three gap sub-verdicts of §35 are retired.
+- **A delivery service is one kind on both rails** (§36) and follows the
+  offering mapping: an item the offering mapping keeps productised is not a
+  service activity on the capability side.
+
+### 37.2 What was done
+
+- **Data, on Development, through the connector:** the four R3 KEEP items
+  (SI-AGF-010, SI-AGF-011, SI-AGF-014, SI-CHM-003) had their SERVICE_ACTIVITY
+  classification cleared so the capability side follows the offering mapping
+  (three inherit their Group's capabilities again; Platform Governance / CoE
+  Recommendations has no catalogue capability until the catalogue is adjusted).
+  Delivery-service disagreements on Development: 4 → 0.
+- **Migration 0019** (schema `offering`, additive; 0016 is deployed and in the
+  ledger so its views are replaced, not edited): `v_rail_agreement` with the
+  verdicts ALIGNED / CATALOGUE_TO_ALIGN / CATALOGUE_UNMAPPED / GAP /
+  NOT_APPLICABLE / NO_DECISION; `v_dq_catalogue_to_align` (the catalogue
+  steward's worklist) replacing `v_dq_contradicts_catalogue`; `v_gap_register`
+  without the sub-verdict split; `v_overview` with `offering_catalogue_to_align`
+  replacing `offering_rails_differ`.
+- **API and screens:** the trace panel and `GET /scope-items/{si_id}/offerings`
+  print the offering of record and, under the catalogue side, one line on the
+  catalogue's alignment (`catalogue_alignment`); the "catalogue evidence" list
+  of competing offerings is gone. `GET /offering-review/traceability` counts
+  the new verdicts; `GET /offering-review/gaps` is the IP register. The
+  Results table and the export name the gap row "Offering gap (IP signal)".
+  The Data Quality screen lists `v_dq_catalogue_to_align` for the catalogue
+  steward. The console's tile says "catalogue bridges to align".
+- **Gates:** `traceability_audit.py` asserts the new verdict partition and that
+  the overview's count equals the worklist; the isolation gate applies 0019 and
+  asserts nothing outside schema `offering` changed; tests and e2e pins moved
+  to the new vocabulary. DEVIATIONS D-29.11 (D-29.9 superseded).
+
+### 37.3 Not done here, by design
+
+- The catalogue's bridges are not moved. `v_dq_catalogue_to_align` is the
+  worklist for that later adjustment of the capability catalogue; a bulk
+  re-bridge is a plan of its own.
+- `mapping.v_scope_item_offering` and `mapping.v_scope_item_trace` (schema of
+  record) are untouched; the application stops presenting their offering
+  columns as a claim.
+
+## 38. The catalogue aligned to the productised offerings, evaluated per Scope Item (2026-10-07, v1.31.0)
+
+The product owner, 2026-10-07: "Could you please align the catalog to the
+productised offerings and evaluate the accuracy of the alignment. The eval
+should be measured based on the defined scope item. With this scope item id,
+which offerings does it offer and which subcapabilities does it address."
+
+### 38.1 What "align" can mean in this schema, and what was chosen
+
+The catalogue's own derivation (`mapping.v_scope_item_offering`) reaches an
+offering for an item in two ways: through the sub-capabilities the item
+addresses (the reviewed Platform and Group bridges → L4 → L2) matched against
+the offering's catalogue matrix (`offref.offering_l2_link`, reference data from
+the catalogue release), or through an APPROVED commercial exception
+(`mapping.scope_item_offering_exception`, INCLUDE / EXCLUDE) — which the backend
+schema names as "the only way commercial membership can deviate from the
+catalogue derivation: an owner may include or exclude an offering for an item,
+always with a rationale".
+
+- **Aligning the offering reach** therefore writes that exception: one APPROVED
+  INCLUDE per approved DELIVERS link whose catalogue twin the matrix does not
+  reach, under the reviewer's name, with the offering of record as the
+  rationale; `set_primary` records whether the link is the item's primary. The
+  aligner retires (REJECTED) the inclusions it wrote earlier for links that are
+  no longer of record. It is idempotent. After it the catalogue reaches every
+  offering of record for every productised item and `v_dq_catalogue_to_align`
+  is empty — the §37 rule, made true in the data.
+- **The sub-capability accuracy is measured, never changed.** Whether the
+  sub-capabilities an item addresses are ones its offering's matrix lists is
+  the accuracy of the alignment: SUPPORTED (all), PARTIAL (some), UNSUPPORTED
+  (none), NO_SUB_CAPABILITY (the item addresses none). Changing it would mean
+  moving bridges (the catalogue's description of client needs, which the owner
+  said is adjusted later) or editing the matrix (catalogue release data, never
+  edited here). It is the catalogue steward's worklist, by item and by
+  sub-capability.
+
+### 38.2 What was done
+
+- **Migration 0020** (schema `offering`, views only; the isolation gate counts
+  it): `v_scope_item_alignment` (one row per published item: offerings of
+  record primary first, catalogue twins, sub-capabilities addressed with names,
+  what the matrix and the exceptions reach, twins reached by matrix / by
+  exception / unreached, sub-capabilities in and outside the twins' matrix,
+  `offering_reach` MATRIX / EXCEPTION / NONE, `accuracy`), `v_alignment_summary`
+  (per productised offering: items, the four accuracy counts, `accuracy_pct`,
+  the three reach counts, the sub-capabilities the matrix does not list),
+  `v_dq_alignment_unsupported` (the steward's worklist).
+- **`backend/app/offering_link/alignment.py`**: `plan` and `align` — the one
+  write path, used by the endpoint and by the report script.
+- **API**: `GET /offering-review/alignment` (summary, totals, what the
+  alignment would write, items paged and filterable by `si_id`, `offering`,
+  `accuracy`, `reach`); `POST /offering-review/alignment` (`dry_run`, `note`;
+  Administrator; one audit event ALIGN_CATALOGUE_TO_OFFERINGS with the counts
+  and the items). `GET /scope-items/{si_id}/offerings` → `catalogue_alignment`
+  now carries `offerings_of_record`, `sub_cap_ids` / `sub_cap_names`,
+  `sub_caps_outside_matrix`, `offering_reach`, `accuracy`. Connector tools
+  `catalogue_alignment` (read) and `align_catalogue_to_offerings` (writes;
+  the tool text says to show the dry run first).
+- **Screens**: the Offering Mapping Review *Gaps and traceability* panel opens
+  with the alignment card (per-offering table, the accuracy %, the button
+  "Align the catalogue to the offerings"); the trace panel prints the accuracy
+  and the sub-capabilities the item addresses under the offering of record;
+  Data Quality lists `v_dq_alignment_unsupported`.
+- **Evaluation**: `qa/offering_map/alignment_report.py` (in `make
+  offering-gates`) simulates the approved state and the alignment in a
+  rolled-back transaction, asserts A1–A4 (every offering of record reached;
+  idempotent; accuracy unchanged by the alignment; integrity clean) and writes
+  `docs/qa/2026-10-07_alignment/catalogue_alignment.md`: totals, per
+  offering, the catalogue adjustment by sub-capability, and every published
+  Scope Item with what it offers and what it addresses.
+
+### 38.3 What the evaluation says (fresh database, simulated approved state)
+
+| Figure | Before | After the alignment |
+|---|---|---|
+| items of record (approved productised decisions) | 257 | 257 |
+| reached by the matrix / by inclusion / not reached | 109 / 0 / 148 | 109 / 148 / 0 |
+| accuracy SUPPORTED / PARTIAL / UNSUPPORTED / NO_SUB_CAPABILITY | 83 / 47 / 123 / 4 | unchanged |
+| accuracy (% of items of record SUPPORTED) | 32.3 | 32.3 |
+
+By offering: Contact Center 92.9 %, Digital Lending 85.7 %, Agentic Workforce
+80.0 %, Data Modernization 50.0 %, Digital Account Opening 40.5 %, Personalized
+Customer Engagement 19.4 %, FSC Platform 15.8 %, Platform Optimization 0 %. The
+largest single adjustment: `P2C3.4.1 Customer Context Visibility (360)`, which
+33 items of four offerings address and no twin's matrix lists.
+
+### 38.4 Not done here, by design
+
+- No bridge, no classification and no matrix row is changed. The accuracy
+  tables are the catalogue steward's worklist.
+- The alignment is written on Development by the owner through the connector
+  (`align_catalogue_to_offerings`, dry run first) once v1.31.0 is released;
+  the repository never writes reviewed rows to Development by itself.
+- EXCLUDE exceptions (removing an offering the matrix reaches but the item is
+  not decided to) are not written: the matrix's other reaches are the
+  catalogue's own evidence and stay readable.
+
+## 39. The custom-scope scout runs when it is asked to (2026-10-07, v1.31.1)
+
+The product owner, 2026-10-07: the scope scout does not run. If it runs by
+itself in the background it should not have a trigger on the console; if it has
+to be triggered, the trigger must work and the function must scout through the
+estimates.
+
+### 39.1 What was found
+
+- **It is meant to do both.** The scout runs every weeknight as the last step
+  of `insight-nightly` (`run_insight_stats`, under the nightly's lock) and on
+  demand from the Jobs screen. Both are kept: the schedule is what makes the
+  library grow without anyone remembering to press anything; the button is
+  what lets an Administrator see the clusters right after estimates were built.
+- **The button failed in the cloud.** `_run_scout_now` ran the scout in process
+  on `_sync_connection()`, which does `SET ROLE estimator_sync`. The API's
+  database user is a member of `estimator_app` only (the gate grants
+  `estimator_sync` to the jobs user, TRD-SEC-004), so the console answered 500
+  on Development from v1.26.0 on. It is the same defect the catalogue sync had
+  and documented (`sync.py` header) when it moved to a Cloud Run job; the scout
+  was built later on the in-process path and the tests, which connect as a
+  superuser, passed.
+- **The card lied by omission.** The nightly's step writes no `job_run` row of
+  its own — the scout's result sits in the nightly's `summary` — so the scout's
+  card said NEVER_RUN on an environment where it may have run every night.
+  (On Development the nightly's last run predates the scout's release, so
+  there the card was true; it would have been false the first night after.)
+
+### 39.2 What was done
+
+- **A Cloud Run job of its own**, `estimator-custom-scope-scout`
+  (`python -m app.jobs.custom_scope_scout`: takes the nightly's lock, writes
+  its own register row, prints its summary), no schedule, invokable by the API
+  service account; `ESTIMATOR_SCOUT_JOB` on the service selects it exactly as
+  `ESTIMATOR_INSIGHT_JOB` selects the nightly's. The console executes it in the
+  cloud and runs the scout in process locally and in CI.
+- **A readable refusal** where neither shape can work: `_jobs_connection`
+  turns a refused `SET ROLE` into 503 `JOB_NOT_RUNNABLE_IN_PROCESS` naming the
+  missing variable, for the scout and the nightly alike.
+- **The card reports the step**: the scout's last run is the later of its own
+  rows and the latest nightly run whose summary carries `custom_scope_scout`,
+  marked `as_step_of: insight-nightly` and printed as such.
+- Tests: the cloud shape (the job is executed, audited, nothing runs in
+  process), the refusal, the step on the card. Docs, BUILD_LOG, VERSION.
+
+### 39.3 Applied by the next release
+
+`infra/scripts/release.sh` applies the Terraform: the job, the IAM member and
+the environment variable. After it, "Run now" on the Jobs screen starts the
+job and its run appears on the card when it finishes.
+
+## 40. One offering per estimate line: the mapping of record, nowhere contradicted (2026-10-07, v1.31.1)
+
+The product owner, 2026-10-07: the primary offering should be the alignment of
+the new productised offerings mapping; there should not be two differing
+offerings such that the exported workbook contradicts itself; the offering
+table is updated, the old table should be removed.
+
+### 40.1 What was found
+
+The workbook's Full Estimate sheet carried two offering columns. "Offering on
+this deal" is the line's resolution — the offering mapping of record applied
+to the deal (§31.2.8 f), frozen on the line. "Primary Offering" was the
+primary row of the line's frozen attribution
+(`estimate.estimate_line_offering_attribution`, TRD-DAT-010). Until v1.29.0
+that attribution was frozen from the capability catalogue's own derivation
+(`mapping.v_scope_item_offering`, an alphabetical first pick among ties), and
+a new revision copies its lines' attribution forward verbatim — so an estimate
+started before v1.29.0 printed, for example, "Agentic Workforce
+(OFF-AGENTIC-WORKFORCE)" beside "Productised · FSC Platform" on the same line
+in every later revision. The workspace's "Frozen attribution" block printed
+the same ids.
+
+### 40.2 The rule
+
+An estimate line has one productised offering: the offering mapping of record
+resolved for the deal. Nothing printed beside it may name another. The
+attribution table stays — it is the schema of record's, the insight dataset
+reads it, and DDL is never changed here — but what it holds is the mapping of
+record, and no screen or workbook prints its "primary" as an offering.
+
+### 40.3 What was done
+
+- **The workbook** has one offering column, "Productised Offering": the
+  line's resolution, in the words the screens use. "Primary Offering" is gone.
+- **The workspace's frozen block** names the productised offering of record
+  on this deal (and, where the item also builds for others, says so) instead
+  of the attribution's id list.
+- **Migration 0021** (data, not DDL): for every library line in a revision
+  that is not SUPERSEDED, an attribution frozen from the catalogue's
+  derivation (`mapping_basis` other than DIRECT_LINK) or empty is replaced by
+  the current approved membership of record (`offering.v_rail`). Superseded
+  revisions are never edited and keep their rows as history. Idempotent;
+  nothing to do on a fresh database. This departs from "frozen attribution"
+  once, on the owner's instruction, because the source it was frozen from has
+  been ruled non-authoritative (§37); it is the one-off repair, recorded here
+  rather than as a standing rule.
+- New lines keep freezing from `offering.v_rail` (since v1.29.0), so the
+  attribution and the resolution come from the same mapping.
+- Tests: the workbook's single column equals every line's resolution; the
+  migration repairs a live revision, fills an empty attribution, and leaves a
+  superseded one alone.
+
+## 41. Pipeline QA: the database enforces what the rules say (2026-10-07, v1.32.0)
+
+The product owner, 2026-10-07: conduct a QA and review of the codebase; an
+accuracy evaluation of the entire pipeline so the application database is
+accurate, consistent, coherent and persistent; evaluate the backend as the
+foundation of the persistent, accurate estimation tool; flag inaccuracies and
+inconsistencies and refine them; integrity high.
+
+The full register — method, every finding fixed with the object that now
+enforces it, every finding flagged with the reason it is left — is
+`docs/qa/2026-10-07_pipeline_qa/REPORT.md`. This section records the decisions.
+
+### 41.1 Rules the database now enforces itself (migration 0022)
+
+Five rules were enforced by application code alone. The review found each
+could be broken from a second code path or a race, so each is now refused by
+the database, additively, with the application's own check still answering
+first in words:
+
+- a superseded (or any non-DRAFT / CALCULATED) revision's lines, attribution
+  and resolution are never written; a SUPERSEDED revision row never changes
+  (`estimate.trg_frozen_revision*`; the whole-estimate delete sets
+  `estimate.allow_frozen_write` for its transaction, nothing else does);
+- SI_ID and Platform never change on a Scope Item (`gsim.trg_scope_item_immutable`);
+- narrowing a catalogue release left behind never silently widens an item
+  (`mapping.v_scope_item_feature` replaced: STALE and no approved narrowing at
+  the current release means no Group feature until a person decides;
+  `dq.v_items_narrowing_pending`);
+- a commercial inclusion reaches an offering for a PUBLISHED item only
+  (`mapping.v_scope_item_offering` replaced);
+- a target is estimable only through an APPROVED link (`offering.v_not_estimable`
+  replaced), and decision / primary-link status parity is a row kind of
+  `offering.v_integrity_violations`.
+
+These replace schema-of-record views and add triggers to schema-of-record
+tables. CLAUDE.md asks that DDL changes be proposed here first; they are
+proposed and applied in the same release on the owner's explicit instruction
+that integrity be high, and the pull request is the approval point — a veto
+there removes 0022 before anything runs on Development. No DDL in
+`handoff/database/schema.sql` changes; every replaced view keeps its columns.
+
+### 41.2 The application fixes
+
+Listed in the report: revision locking (E2), one source for the line's hours
+(E3), imported lines resolved (E4), review decisions re-resolving editable
+lines and their attribution (E5, E7), the audit ledger's estimate rows owner-only
+(E6), blanks never reaching the master and Groups snapped to the master's
+casing (G1, G3), the edit refresh on library lines only (G2), the catalogue
+sync carrying the platform-declared projection (C1), the aligner never touching
+a person's exception (C4), the loader never undoing a person's decision on the
+next deploy (L1–L5), publication never writing an off-stack row (O7), and the
+jobs, console, release and ledger items (J1–J9).
+
+### 41.3 The two tests that would have caught the §39 defect
+
+`test_privileges.py` compares every table the API writes and every function it
+calls against the application role's grants on the fresh database, and asserts
+the one remaining `SET ROLE estimator_sync` in the API is the guarded one. The
+suite was also run with the application connecting as a login member of
+`estimator_app`: every denial traced to a test fixture. CI now runs
+`make offering-gates` too. The isolation gate (§33.7 gate 4) now applies 0019–0021
+as the counted step and 0022 as a last, reported step: 0022 is cross-schema by
+design (triggers on `estimate.*` and `gsim.scope_item`, `dq` views, the two
+`mapping` views that read the mapping of record), so the gate asserts it changes
+or adds exactly the objects it names, removes nothing, and leaves
+`offering.v_integrity_violations` empty.
+
+### 41.4 Flagged, for the owner (not changed here)
+
+F1 Development's backups (point-in-time recovery off; a cost decision — the
+comment that the gate reseeds the database is wrong). F2 three Administrator
+paths that change the rails before approval. F3 `approve_seeded_bridges.sh`
+approves more than it says. F4 Group confirmations carried unconditionally.
+F5 publishing into a Group with no bridge at the current release fails.
+F6 companion proposals approved with the decision. F7 a demoted former primary
+keeps the decision's status. F8 retiring a gap cluster with approved decisions
+blocks every later load. F9 the loader never updates reference tables and a
+renamed catalogue offering id breaks the crosswalk. F10 the scout's composite
+candidate and the "Custom" / "Unnamed item" placeholders. F11 two row-hash
+algorithms, never verified. F12 SDW import defaults and rounding. F13 CALCULATED
+after an edit. F14 storage files left by a deleted estimate. F15 the 0019
+verdict counts an approved inclusion as reach (by design, §38). F16 connector
+consent not audited. Each has its proposed fix in the report.
+

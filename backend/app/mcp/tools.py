@@ -172,8 +172,9 @@ CATALOGUE: tuple[Tool, ...] = (
          "One item's offering decision: whether it is PRODUCTISED (which offering, which capability), "
          "ENABLING (set-up work for the offerings it names), a GAP (estimable, in no offering) or a "
          "DELIVERY_SERVICE (engagement work with its service type, under the deal's lead), with the "
-         "rule and confidence behind it and its review state; the catalogue's own derivation is folded "
-         "under catalogue_evidence. Only an APPROVED decision reaches the Offering rail.",
+         "rule and confidence behind it and its review state; catalogue_alignment says whether the capability "
+         "catalogue's own derivation aligns with the decision yet (ALIGNED, CATALOGUE_TO_ALIGN, CATALOGUE_UNMAPPED). "
+         "Only an APPROVED decision reaches the Offering rail.",
          "GET", "/api/scope-items/{si_id}/offerings", {"si_id": _SI}, ("si_id",)),
     Tool("list_platforms",
          "The GSIM Platforms and their Scope Item Groups, with item counts.",
@@ -366,6 +367,24 @@ CATALOGUE: tuple[Tool, ...] = (
          "of the person before deciding on their behalf.",
          "POST", "/api/offering-review/items/{si_id}/decision",
          {"si_id": _SI, "decision": _DECISION, "comment": _STR}, ("si_id", "decision"), writes=True, destructive=True),
+    Tool("replace_offering_decision",
+         "The reviewer's own offering decision for one Scope Item, replacing whatever stood (reference, automatic "
+         "or an earlier reviewer's), with a reason: PRODUCTISED (gtm_offering_id + capability_id, or for Data "
+         "Modernization data_product_offering_id), ENABLING (enables_offering_ids), GAP (gap_cluster_id) or "
+         "DELIVERY_SERVICE (service_type: ADVISORY, CHANGE_MANAGEMENT, DEPLOYMENT, DISCOVERY_DESIGN, HANDOFF, "
+         "MIGRATION, TESTING, TRAINING). The database refuses a platform-forbidden offering, an offering outside "
+         "the stack, and a rule disagreement without override_reason. A delivery service has no offering; make "
+         "the capability side agree with set_scope_item_classification so both rails say the same. Needs the "
+         "Administrator role. Put the current decision in front of the person before replacing it on their behalf.",
+         "PUT", "/api/offering-review/items/{si_id}",
+         {"si_id": _SI,
+          "link_status": {"type": "string", "enum": ["PRODUCTISED", "ENABLING", "GAP", "DELIVERY_SERVICE"]},
+          "gtm_offering_id": _STR, "data_product_offering_id": _STR, "capability_id": _STR, "gap_cluster_id": _STR,
+          "service_type": {"type": "string", "enum": ["ADVISORY", "CHANGE_MANAGEMENT", "DEPLOYMENT", "DISCOVERY_DESIGN", "HANDOFF", "MIGRATION", "TESTING", "TRAINING"]},
+          "enables_offering_ids": {"type": "array", "items": _STR},
+          "confidence": {"type": "string", "enum": ["H", "M", "L"], "default": "H"},
+          "reason": _STR, "override_reason": _STR},
+         ("si_id", "link_status", "reason"), writes=True, destructive=True),
     Tool("confirm_offering_link",
          "A person stands behind an automatic (auto-approved) offering decision, or confirms a capability the "
          "linker left to confirm — the 'Auto-approved — confirm' queue. Needs the Administrator role.",
@@ -384,18 +403,39 @@ CATALOGUE: tuple[Tool, ...] = (
          "classification differ (read only; neither is written from the other). Needs the Administrator role.",
          "GET", "/api/offering-review/disagreement"),
     Tool("offering_traceability",
-         "The two rails side by side for every published Scope Item: the reviewed offering decision beside what the "
-         "capability catalogue's own sub-capability derivation reaches, counted by verdict (AGREES, DIFFERS, "
-         "CATALOGUE_SILENT, GAP_OUTSIDE_CATALOGUE, GAP_IN_UNCONTRACTED_OFFERING, GAP_CONTESTED, NOT_APPLICABLE, "
-         "NO_DECISION). Pass verdict to list that verdict's items. The decision is the link; the catalogue is "
-         "evidence. Needs the Administrator role.",
+         "The offering mapping of record beside the catalogue for every published Scope Item: the reviewed offering "
+         "decision and whether the capability catalogue's own derivation aligns with it, counted by verdict (ALIGNED, "
+         "CATALOGUE_TO_ALIGN, CATALOGUE_UNMAPPED, GAP, NOT_APPLICABLE, NO_DECISION). Pass verdict to list that "
+         "verdict's items. The decision is the link; the catalogue bridges align to it later, never the other way "
+         "round; a GAP is an IP signal. Needs the Administrator role.",
          "GET", "/api/offering-review/traceability",
-         {"verdict": {"type": "string", "enum": ["AGREES", "DIFFERS", "CATALOGUE_SILENT", "GAP_OUTSIDE_CATALOGUE",
-                                                  "GAP_IN_UNCONTRACTED_OFFERING", "GAP_CONTESTED", "NOT_APPLICABLE", "NO_DECISION"]},
+         {"verdict": {"type": "string", "enum": ["ALIGNED", "CATALOGUE_TO_ALIGN", "CATALOGUE_UNMAPPED", "GAP", "NOT_APPLICABLE", "NO_DECISION"]},
           "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100},
           "offset": {"type": "integer", "minimum": 0, "default": 0}}),
+    Tool("catalogue_alignment",
+         "The catalogue aligned to the productised offerings, evaluated per Scope Item: for each item the offerings "
+         "of record it delivers, the sub-capabilities it addresses, whether the catalogue's own derivation reaches "
+         "every offering of record (offering_reach MATRIX / EXCEPTION / NONE) and whether those sub-capabilities are "
+         "ones the offering's catalogue matrix lists (accuracy SUPPORTED / PARTIAL / UNSUPPORTED / NO_SUB_CAPABILITY), "
+         "with the per-offering summary and accuracy percentage. Pass si_id for one item, offering / accuracy / reach "
+         "to filter. Needs the Administrator role.",
+         "GET", "/api/offering-review/alignment",
+         {"si_id": _SI, "offering": _STR,
+          "accuracy": {"type": "string", "enum": ["SUPPORTED", "PARTIAL", "UNSUPPORTED", "NO_SUB_CAPABILITY", "NOT_APPLICABLE"]},
+          "reach": {"type": "string", "enum": ["MATRIX", "EXCEPTION", "NONE"]},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100},
+          "offset": {"type": "integer", "minimum": 0, "default": 0}}),
+    Tool("align_catalogue_to_offerings",
+         "Align the capability catalogue to the offerings of record: for every approved DELIVERS link whose catalogue "
+         "twin the sub-capability matrix does not reach, write an approved commercial inclusion "
+         "(mapping.scope_item_offering_exception) under your name with the offering of record as the rationale; retire "
+         "the ones written earlier for links no longer of record. Idempotent; dry_run reports without writing. The "
+         "accuracy (sub-capabilities vs the matrix) is measured, never changed. Needs the Administrator role. Show the "
+         "dry run to the person before writing.",
+         "POST", "/api/offering-review/alignment",
+         {"dry_run": {"type": "boolean", "default": False}, "note": _STR}, writes=True),
     Tool("offering_gaps",
-         "The gap register: every gap cluster with its items, how defendable the gap is against the catalogue, the "
+         "The gap register: every gap cluster with its items (each an IP signal: work delivered that no offering covers), the "
          "estimate lines and hours resolved to it in live revisions, and a hint when the candidate offering is already "
          "a catalogue offering by name — what the team builds that no productised offering covers. Also the catalogue "
          "offering coverage: which catalogue offerings the contract carries and where an uncontracted one's items were "

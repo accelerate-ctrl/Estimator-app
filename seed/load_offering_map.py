@@ -273,12 +273,20 @@ def main() -> int:
             same = all((compared[f] or None) == (new[f] or None) for f in DECISION_FIELDS)
             untouched = cur_row["origin"] == "REFERENCE" and cur_row["mapping_status"] == "PROPOSED" and cur_row["reviewed_by"] is None
             if same:
-                # the re-key is written in place for any row, reviewed or not: it is the same decision (PLAN.md §33.6)
-                cur.execute("""UPDATE offering.scope_item_mapping
-                                  SET sub_offering_id = %(sub_offering_id)s, capability_id = %(capability_id)s,
-                                      mapping_version = %(ver)s, decision_status = %(dec)s, ruling_id = %(ruling)s, sme_check = %(sme)s,
-                                      rationale = CASE WHEN origin = 'REFERENCE' THEN coalesce(%(reason)s, rationale) ELSE rationale END
-                                WHERE si_id = %(si)s""", params)
+                # the re-key is written in place for any row, reviewed or not: it is the same decision (PLAN.md §33.6).
+                # The RULING fields are the reference's only while the row is untouched: a KEEP ruling a person
+                # decided leaves the decision fields unchanged, so the row read "same" and every deploy put it
+                # back to PENDING_RULING and overwrote the person's sme_check (QA 2026-10-07, PLAN.md §41 L1)
+                if untouched:
+                    cur.execute("""UPDATE offering.scope_item_mapping
+                                      SET sub_offering_id = %(sub_offering_id)s, capability_id = %(capability_id)s,
+                                          mapping_version = %(ver)s, decision_status = %(dec)s, ruling_id = %(ruling)s, sme_check = %(sme)s,
+                                          rationale = coalesce(%(reason)s, rationale)
+                                    WHERE si_id = %(si)s""", params)
+                else:
+                    cur.execute("""UPDATE offering.scope_item_mapping
+                                      SET sub_offering_id = %(sub_offering_id)s, capability_id = %(capability_id)s, mapping_version = %(ver)s
+                                    WHERE si_id = %(si)s""", params)
                 counters["decisions_unchanged"] += 1
                 if was_rekeyed:
                     rekeyed.append(si)
@@ -292,13 +300,22 @@ def main() -> int:
                 counters["decisions_replaced_in_place"] += 1
             else:
                 changed = [f for f in DECISION_FIELDS if (compared[f] or None) != (new[f] or None)]
+                # the same proposal from the same reference version, already pending or already declined, is not
+                # raised again: the loader runs on every deploy (QA 2026-10-07, PLAN.md §41 L5)
+                proposed_payload = {**new, "rationale": m["rationale"], "decision_status": params["dec"], "ruling_id": m["ruling_id"]}
+                cur.execute("""SELECT 1 FROM offering.reference_change
+                                WHERE si_id = %s AND source_version = %s AND status IN ('PENDING','DECLINED')
+                                  AND proposed::jsonb = %s::jsonb""", (si, version, Json(proposed_payload)))
+                if cur.fetchone():
+                    counters["reference_changes_already_raised"] = counters.get("reference_changes_already_raised", 0) + 1
+                    continue
                 cur.execute("UPDATE offering.reference_change SET status = 'SUPERSEDED', decided_at = now(), decided_by = %s, note = 'superseded by a later reference' WHERE si_id = %s AND status = 'PENDING'",
                             (proposed_by, si))
                 cur.execute("""INSERT INTO offering.reference_change (si_id, source_version, field_changes, previous, proposed)
                                VALUES (%s, %s, %s, %s, %s)""",
                             (si, version, changed,
                              Json({f: cur_row[f] for f in DECISION_FIELDS} | {"mapping_status": cur_row["mapping_status"], "origin": cur_row["origin"]}),
-                             Json({**new, "rationale": m["rationale"], "decision_status": params["dec"], "ruling_id": m["ruling_id"]})))
+                             Json(proposed_payload)))
                 counters["reference_changes_pending"] += 1
                 pending_changes.append(si)
 
@@ -306,10 +323,26 @@ def main() -> int:
         secondary = [l for l in links if l["si_id"] in in_master and not flag(l["is_primary"])]
         key = lambda si, off, sub, cap, lt: (si, off, sub or "", cap or "", lt)  # noqa: E731
         ref_keys = {key(l["si_id"], l["offering_id"], l["sub_offering_id"], l["capability_id"], l["link_type"]) for l in secondary}
+        # every reference link, primaries included: an R4 SWAP keeps the former primary as a secondary DELIVERS
+        # link, which the reference still lists as a primary — the retire step must not call it dropped (§41 L3)
+        all_ref_keys = ref_keys | {key(l["si_id"], l["offering_id"], l["sub_offering_id"], l["capability_id"], l["link_type"]) for l in links if l["si_id"] in in_master}
         cur.execute("SELECT link_id, si_id, offering_id, sub_offering_id, capability_id, link_type, origin, mapping_status, is_primary FROM offering.scope_item_link")
         db_rows = cur.fetchall()
         db_keys = {key(r[1], r[2], r[3], r[4], r[5]) for r in db_rows if r[7] != "REJECTED"}
-        to_add = [l for l in secondary if key(l["si_id"], l["offering_id"], l["sub_offering_id"], l["capability_id"], l["link_type"]) not in db_keys]
+        # a reference secondary is added only where it fits the item's CURRENT decision: a person who moved an
+        # item to GAP / DELIVERY_SERVICE / ENABLING had its DELIVERS links taken to history by the trigger, and the
+        # next deploy re-added them as PROPOSED rows that v_relationship_violations refused — and the load aborted
+        # (QA 2026-10-07, PLAN.md §41 L2)
+        cur.execute("SELECT si_id, status FROM offering.scope_item_mapping")
+        current_status = dict(cur.fetchall())
+        def fits(l):
+            st = current_status.get(l["si_id"])
+            if st is None:
+                return True
+            if l["link_type"] == "DELIVERS":
+                return st == "PRODUCTISED"
+            return st in ("PRODUCTISED", "ENABLING")
+        to_add = [l for l in secondary if fits(l) and key(l["si_id"], l["offering_id"], l["sub_offering_id"], l["capability_id"], l["link_type"]) not in db_keys]
         ex.execute_values(cur, """
             INSERT INTO offering.scope_item_link
               (si_id, offering_id, sub_offering_id, capability_id, link_type, confidence, is_primary, mapping_status, origin, proposed_by, mapping_version, rationale)
@@ -318,13 +351,16 @@ def main() -> int:
               "PROPOSED", "REFERENCE", proposed_by, version, f"reference {version}") for l in to_add])
         counters["secondary_added"] = len(to_add)
         # a REJECTED reference row the reference carries again comes back PROPOSED
+        # a REJECTED reference row the reference carries again comes back PROPOSED — when the LOADER rejected it
+        # ("dropped by vX"); a rejection a person made stands, or every deploy would undo it (PLAN.md §41 L4)
         cur.execute("""UPDATE offering.scope_item_link x SET mapping_status = 'PROPOSED', reviewed_by = NULL, reviewed_at = NULL, mapping_version = %s
                         WHERE x.mapping_status = 'REJECTED' AND x.origin = 'REFERENCE' AND NOT x.is_primary
+                          AND x.rationale LIKE 'dropped by %%'
                           AND (x.si_id, x.offering_id, coalesce(x.sub_offering_id, ''), coalesce(x.capability_id, ''), x.link_type) IN %s""",
                     (version, tuple(ref_keys) or (("", "", "", "", ""),)))
         counters["secondary_restored"] = cur.rowcount
         retire = [r[0] for r in db_rows if r[6] == "REFERENCE" and r[7] != "REJECTED" and not r[8]
-                  and key(r[1], r[2], r[3], r[4], r[5]) not in ref_keys and r[1] in mapping]
+                  and key(r[1], r[2], r[3], r[4], r[5]) not in all_ref_keys and r[1] in mapping]
         if retire:
             cur.execute("""UPDATE offering.scope_item_link SET mapping_status = 'REJECTED', reviewed_by = %s, reviewed_at = now(), mapping_version = %s,
                                   rationale = 'dropped by ' || %s

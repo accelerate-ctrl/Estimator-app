@@ -121,3 +121,4 @@ offering-gates:
 	$(PG_ENV) PGDATABASE=$(PGDATABASE) .venv/bin/python qa/offering_map/relationship_gate.py
 	$(PG_ENV) .venv/bin/python qa/offering_map/isolation_gate.py
 	$(PG_ENV) PGDATABASE=$(PGDATABASE) .venv/bin/python qa/offering_map/traceability_audit.py
+	$(PG_ENV) PGDATABASE=$(PGDATABASE) .venv/bin/python qa/offering_map/alignment_report.py

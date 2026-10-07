@@ -31,17 +31,33 @@ SEARCH_CLAUSE = """
 # Badge for the card's linkage strip: approved linkage, an explicit reviewed
 # absence, or the review state of the Group's bridge rows. The _SET variant
 # reads the set-based list query's aliases instead of the trace view's columns.
+# A delivery service is ONE kind of Scope Item, recorded on each rail on its
+# own screen (SERVICE_ACTIVITY on the capability side, status DELIVERY_SERVICE
+# on the offering side; PLAN.md §36). The card says DELIVERY_SERVICE only when
+# both rails say so; a capability-side classification the offering side does
+# not share prints as SERVICE_ACTIVITY, so a productised item is never
+# labelled a delivery service, and `delivery_service_agreement` names which
+# side disagrees (offering.v_delivery_service_disagreement lists them).
 LINKAGE_STATUS_SET = """
-  CASE WHEN kc.classification = 'SERVICE_ACTIVITY' THEN 'DELIVERY_SERVICE'
+  CASE WHEN kc.classification = 'SERVICE_ACTIVITY' AND d.link_status = 'DELIVERY_SERVICE' THEN 'DELIVERY_SERVICE'
+       WHEN kc.classification = 'SERVICE_ACTIVITY' THEN 'SERVICE_ACTIVITY'
        WHEN kc.classification = 'NO_CAPABILITY_LINK' THEN 'NO_CAPABILITY_LINK'
        WHEN cap.sub_cap_ids IS NOT NULL THEN 'APPROVED'
        WHEN EXISTS (SELECT 1 FROM mapping.group_l4_link g
                      WHERE g.platform_name = t.platform_name AND g.group_name = t.group_name
                        AND g.release_id = rel.release_id AND g.mapping_status = 'STALE') THEN 'STALE'
+       -- narrowing a release left behind (0022 v_scope_item_feature: no silent inheritance while it is pending)
+       WHEN EXISTS (SELECT 1 FROM dq.v_items_narrowing_pending np WHERE np.si_id = t.si_id) THEN 'STALE'
        WHEN EXISTS (SELECT 1 FROM mapping.group_l4_link g
                      WHERE g.platform_name = t.platform_name AND g.group_name = t.group_name
                        AND g.release_id = rel.release_id AND g.mapping_status IN ('PROPOSED','IN_REVIEW')) THEN 'PROPOSED'
        ELSE 'NONE' END
+"""
+DELIVERY_SERVICE_AGREEMENT = """
+  CASE WHEN kc.classification = 'SERVICE_ACTIVITY' AND d.link_status = 'DELIVERY_SERVICE' THEN 'BOTH'
+       WHEN kc.classification = 'SERVICE_ACTIVITY' THEN 'CAPABILITY_ONLY'
+       WHEN d.link_status = 'DELIVERY_SERVICE' THEN 'OFFERING_ONLY'
+       ELSE NULL END
 """
 RAIL_SQL = {
     "all": "SELECT si_id FROM mapping.filter_by_platform(NULL, NULL)",
@@ -157,7 +173,7 @@ def _select_items(db, ids_sql: str, params: dict):
                d.offering_id AS decision_offering_id, d.data_product_offering_id AS decision_data_product_offering_id,
                d.data_product_offering_name AS decision_data_product_offering_name, d.gap_cluster_id,
                kc.classification AS capability_classification, ko.classification AS offering_classification,
-               {LINKAGE_STATUS_SET} AS linkage_status
+               {LINKAGE_STATUS_SET} AS linkage_status, {DELIVERY_SERVICE_AGREEMENT} AS delivery_service_agreement
           FROM page
           JOIN gsim.scope_item t ON t.si_id = page.si_id
           CROSS JOIN rel
@@ -226,7 +242,11 @@ def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(curren
     offerings it BUILDS a capability of (primary first — `offerings`, also
     `builds`), the offerings its set-up work ENABLES (`enables`), the decision
     row in whatever state it is in with the label the screens print, and —
-    folded under evidence — what the catalogue's own derivation reaches."""
+    under catalogue_alignment — the offerings of record it delivers, the
+    sub-capabilities it addresses, whether the catalogue's own derivation reaches
+    every offering of record (offering_reach) and whether those sub-capabilities
+    are ones the offering's catalogue matrix lists (accuracy) (PLAN.md §37, §38:
+    the decision is the mapping of record; the catalogue is aligned to it)."""
     rows = db.execute(
         """
         SELECT o.offering_id, o.offering_id AS gtm_offering_id, o.offering_name, o.short_code, o.is_primary,
@@ -253,17 +273,6 @@ def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(curren
         """,
         (si_id,),
     ).fetchone()
-    evidence = db.execute(
-        """
-        SELECT v.offering_id AS catalogue_offering_id, po.offering_name, v.mapping_basis::text AS basis,
-               v.overlap_count, v.item_l2_count, v.alignment_status::text AS alignment_status
-          FROM mapping.v_scope_item_offering v
-          JOIN capref.capability_release r ON r.release_id = v.release_id AND r.is_current
-          JOIN offref.productised_offering po ON po.release_id = v.release_id AND po.offering_id = v.offering_id
-         WHERE v.si_id = %s ORDER BY v.overlap_count DESC, v.offering_id
-        """,
-        (si_id,),
-    ).fetchall()
     enables = db.execute(
         """
         SELECT DISTINCT m.offering_id, m.offering_id AS gtm_offering_id, o.offering_name, o.short_code
@@ -272,16 +281,21 @@ def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(curren
         """,
         (si_id,),
     ).fetchall()
-    # the two rails side by side for this item (0016 offering.v_rail_agreement,
-    # PLAN.md §35): the verdict the trace prints beside the catalogue evidence
-    agreement = db.execute(
+    # the mapping of record beside the catalogue for this item (0019
+    # offering.v_rail_agreement, PLAN.md §37): the decision is the link; the
+    # alignment says whether the catalogue's own derivation agrees yet
+    alignment = db.execute(
         """
         SELECT a.verdict, a.catalogue_offering_id, a.catalogue_reaches, a.catalogue_reaches_contracted, a.catalogue_reaches_uncontracted,
-               a.catalogue_platform_declared, a.catalogue_first, a.catalogue_first_is_tie_break, a.capability_reached, a.sub_capabilities
-          FROM offering.v_rail_agreement a WHERE a.si_id = %s
+               a.catalogue_platform_declared, a.capability_reached, a.sub_capabilities,
+               x.offerings_of_record, x.catalogue_twins, x.sub_cap_ids, x.sub_cap_names, x.sub_caps_in_matrix, x.sub_caps_outside_matrix,
+               x.twins_reached_by_matrix, x.twins_reached_by_exception, x.twins_unreached, x.offering_reach, x.accuracy
+          FROM offering.v_rail_agreement a
+          JOIN offering.v_scope_item_alignment x ON x.si_id = a.si_id
+         WHERE a.si_id = %s
         """,
         (si_id,),
     ).fetchone()
     return {"si_id": si_id, "offerings": rows, "builds": rows, "enables": enables,
             "decision": ({**decision, "label": decision_label(decision)} if decision else None),
-            "catalogue_evidence": evidence, "rail_agreement": agreement}
+            "catalogue_alignment": alignment}

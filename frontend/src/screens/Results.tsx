@@ -128,7 +128,7 @@ export default function Results(_props: { me?: Me }) {
                 <thead><tr><th>Offering</th><th>Lines</th><th>Hours</th></tr></thead>
                 <tbody>
                   {(revision.hours_by_offering ?? []).map((row: any) => (
-                    <tr key={row.bucket} className={["ENABLING", "DELIVERY_SERVICES", "UNALLOCATED", "NOT_PRODUCTISED", "NOT_RESOLVED"].includes(row.bucket) ? "muted" : ""}
+                    <tr key={row.bucket} className={row.bucket === "NOT_PRODUCTISED" ? "warn" : ["ENABLING", "DELIVERY_SERVICES", "UNALLOCATED", "NOT_RESOLVED"].includes(row.bucket) ? "muted" : ""}
                         data-testid={`offering-row-${row.bucket}`}>
                       <td>
                         {row.label}

@@ -8,7 +8,9 @@ module is how a person reviews the decision:
   GET  /offering-review/items/{si_id}         one item: decision, its other links,
                                               what the rule says, the catalogue's evidence
   GET  /offering-review/items/{si_id}/trace   the traceability rows (0015 v_scope_item_offering_trace)
-  GET  /offering-review/traceability          the two rails side by side, counted by verdict (0016 v_rail_agreement); ?verdict= lists items
+  GET  /offering-review/traceability          the mapping of record beside the catalogue, counted by verdict (0019 v_rail_agreement); ?verdict= lists items
+  GET  /offering-review/alignment             the catalogue aligned to the offerings, evaluated per Scope Item (0020 v_scope_item_alignment)
+  POST /offering-review/alignment             align: approved commercial inclusions for every offering of record the matrix does not reach
   GET  /offering-review/gaps                  the gap register and the catalogue offering coverage (0016 v_gap_register, v_catalogue_offering_coverage)
   POST /offering-review/items/{si_id}/decision  APPROVE or REJECT the row (and its other links)
   POST /offering-review/items/{si_id}/confirm   a person stands behind an auto-linked row
@@ -34,7 +36,7 @@ from pydantic import BaseModel, Field
 from ..db import current_release_id, get_db
 from ..events import record_audit
 from ..identity import GOVERNED, User, require_roles
-from ..offering_link import autolink, integrity, labels
+from ..offering_link import alignment, autolink, integrity, labels, resolver
 from .scope_items import _like_escape
 
 router = APIRouter(tags=["offering-review"])
@@ -240,12 +242,10 @@ def trace(si_id: str, db=Depends(get_db), user: User = Depends(require_roles(*RE
 
 
 VERDICTS = {
-    "AGREES": "productised; the catalogue's sub-capability matrix reaches the decided offering for this item",
-    "DIFFERS": "productised; the matrix reaches other catalogue offerings only — the decision stands, this is the evidence to look at",
-    "CATALOGUE_SILENT": "productised; the item reaches no catalogue offering (no capability, or none the matrix covers)",
-    "GAP_OUTSIDE_CATALOGUE": "a named gap that no catalogue offering's matrix reaches — new intellectual property, defendable as a gap",
-    "GAP_IN_UNCONTRACTED_OFFERING": "a named gap that only catalogue offerings the contract does not carry reach — an offering to contract, not new IP",
-    "GAP_CONTESTED": "a named gap that a contracted offering's matrix reaches — a person should look before calling it a gap",
+    "ALIGNED": "productised; the catalogue's sub-capability derivation reaches the decided offering's catalogue twin for this item",
+    "CATALOGUE_TO_ALIGN": "productised; the catalogue's derivation reaches other catalogue offerings only — the decision is the link, the catalogue bridges are the steward's worklist to align",
+    "CATALOGUE_UNMAPPED": "productised; the catalogue's derivation reaches no catalogue offering for this item (no capability, or none its matrix covers) — a bridge to add later",
+    "GAP": "an IP signal: work the team delivers that no productised offering covers",
     "NOT_APPLICABLE": "enabling or delivery-service row: not a claim about a built capability",
     "NO_DECISION": "published item with no decision in any state (the reviewer's worklist)",
 }
@@ -259,11 +259,11 @@ AGREEMENT_COLUMNS = """a.si_id, a.platform_name, a.group_name, a.template_name, 
 @router.get("/offering-review/traceability")
 def traceability(verdict: str | None = None, limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
                  db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
-    """The two rails side by side (0016 offering.v_rail_agreement, PLAN.md §35):
-    for every published Scope Item, the reviewed offering decision beside what
-    the Capability Catalogue's own sub-capability derivation reaches, with a
-    verdict. The decision is the link; the catalogue is evidence and is never
-    written from here. Without `verdict`, the counts (all rows and approved
+    """The offering mapping of record beside the catalogue (0019 offering.v_rail_agreement,
+    PLAN.md §37): for every published Scope Item, the reviewed offering decision
+    and whether the Capability Catalogue's own sub-capability derivation aligns
+    with it. The decision is the link; where the catalogue reads differently it
+    is the catalogue steward's worklist, never a doubt about the decision. Without `verdict`, the counts (all rows and approved
     rows) and the definitions; with it, the items of that verdict, paged."""
     if verdict is not None:
         if verdict not in VERDICTS:
@@ -285,27 +285,28 @@ def traceability(verdict: str | None = None, limit: int = Query(100, ge=1, le=50
                       "approved_items": by.get(v, {}).get("approved_items", 0),
                       "capability_reached": by.get(v, {}).get("capability_reached", 0)} for v in VERDICTS],
         "tie_break_first_picks": db.execute("SELECT count(*) AS n FROM offering.v_rail_agreement WHERE catalogue_first_is_tie_break").fetchone()["n"],
-        "note": ("The reviewed decision in offering.scope_item_mapping is the Scope Item's link to a productised offering; the capability "
-                 "catalogue is reached through the reviewed Platform and Group bridges; the catalogue's own derivation is evidence beside "
-                 "the decision and is never written from the offering layer. The derivation's first pick among tied candidates is an "
-                 "alphabetical tie-break and is printed for the record only."),
+        "note": ("The reviewed decision in offering.scope_item_mapping is the mapping of record: the Scope Item's link to a productised "
+                 "offering through its offering capability or data product. The capability catalogue is reached through the reviewed "
+                 "Platform and Group bridges; where its own derivation reaches other offerings or none (CATALOGUE_TO_ALIGN, "
+                 "CATALOGUE_UNMAPPED) the catalogue bridges are aligned to the decision later, never the other way round. A GAP is an IP "
+                 "signal. The derivation's first pick among tied candidates is an alphabetical tie-break and is printed for the record only."),
     }
 
 
 @router.get("/offering-review/gaps")
 def gaps(db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
-    """The gap register (0016 offering.v_gap_register): every gap cluster with
-    the items decided to it, how the catalogue sees those items, the estimate
-    lines in live revisions that resolved to it with their hours, and a hint
-    when the candidate offering is already a catalogue offering by name; and
+    """The gap register (0019 offering.v_gap_register): every gap cluster with
+    the items decided to it, the estimate lines in live revisions that resolved
+    to it with their hours, what the catalogue reaches for those items (the
+    steward's note, not a verdict) and a hint when the candidate offering is
+    already a catalogue offering by name — each gap is an IP signal; and
     the catalogue offering coverage (offering.v_catalogue_offering_coverage):
     which of the catalogue's productised offerings the contract carries and
     where an uncontracted offering's items were decided instead. What the team
     builds that no productised offering covers (PLAN.md §35)."""
     register = db.execute(
         """SELECT gap_cluster_id, candidate_offering, finding, is_active, retired_version, source_version, item_count, si_ids,
-                  items_outside_catalogue, items_in_uncontracted_offering, items_contested, catalogue_reaches,
-                  catalogue_offering_named_alike, estimates, estimate_lines, estimate_hours
+                  catalogue_reaches, catalogue_offering_named_alike, estimates, estimate_lines, estimate_hours
              FROM offering.v_gap_register ORDER BY is_active DESC, estimate_hours DESC, item_count DESC, gap_cluster_id""").fetchall()
     coverage = db.execute(
         """SELECT catalogue_offering_id, offering_name, catalogue_status, contract_offering_id, is_contracted, items_reached, items_first_pick,
@@ -321,11 +322,108 @@ def gaps(db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
             "catalogue_offerings": len(coverage),
             "catalogue_offerings_uncontracted": sum(1 for c in coverage if not c["is_contracted"]),
         },
-        "note": ("A gap is defendable when no catalogue offering's sub-capability matrix reaches its items (items_outside_catalogue). "
-                 "Items only an uncontracted catalogue offering reaches point at an offering to bring into the contract, not at new "
-                 "intellectual property; a contested item is one a contracted offering's matrix reaches. Estimate figures count lines "
+        "note": ("Every gap is an IP signal: work the team delivers that no productised offering covers. What the catalogue reaches "
+                 "for a gap's items is printed for the catalogue steward and never softens the signal. Estimate figures count lines "
                  "in revisions that are not superseded; hours only."),
     }
+
+
+# ---------------- the catalogue aligned to the offerings (PLAN.md §38) ----------------
+
+ACCURACY = {
+    "SUPPORTED": "every sub-capability the item addresses is one its offering's catalogue matrix lists",
+    "PARTIAL": "some of the sub-capabilities the item addresses are in the matrix, some are not — the matrix is the steward's worklist",
+    "UNSUPPORTED": "the item addresses sub-capabilities, none of which the offering's catalogue matrix lists",
+    "NO_SUB_CAPABILITY": "the item addresses no sub-capability on the capability rail (classified, or not yet bridged)",
+    "NOT_APPLICABLE": "not an approved productised decision",
+}
+REACH = {
+    "MATRIX": "the catalogue's own derivation reaches every offering of record through the sub-capability matrix",
+    "EXCEPTION": "reached through an approved commercial inclusion written by the alignment — the catalogue aligned to the offering of record",
+    "NONE": "an offering of record the catalogue does not reach yet — run the alignment",
+}
+ALIGNMENT_COLUMNS = """a.si_id, a.platform_name, a.group_name, a.template_name, a.link_status, a.mapping_status,
+       a.offering_id, a.data_product_offering_id, a.capability_id, a.offerings_of_record, a.catalogue_twins,
+       a.sub_cap_ids, a.sub_cap_names, a.sub_capabilities, a.matrix_reaches, a.exception_reaches,
+       a.twins_reached_by_matrix, a.twins_reached_by_exception, a.twins_unreached,
+       a.sub_caps_in_matrix, a.sub_caps_outside_matrix, a.is_of_record, a.offering_reach, a.accuracy"""
+
+
+class AlignRequest(BaseModel):
+    dry_run: bool = False
+    note: str | None = Field(default=None, max_length=500)
+
+
+def _alignment_rows(db) -> list[dict]:
+    # one pass over the view: it rests on the catalogue's derivation, which costs seconds in the
+    # approved state, so the totals, the count and the page are all cut from this one fetch
+    return db.execute(f"SELECT {ALIGNMENT_COLUMNS} FROM offering.v_scope_item_alignment a ORDER BY a.si_id").fetchall()  # noqa: S608
+
+
+def _alignment_summary(db, rows: list[dict] | None = None) -> dict:
+    rows = _alignment_rows(db) if rows is None else rows
+    of_record = [r for r in rows if r["is_of_record"]]
+    per_offering = db.execute(
+        """SELECT offering_id, offering_name, catalogue_offering_id, items, supported, partial, unsupported, no_sub_capability,
+                  reached_by_matrix, reached_by_exception, unreached, accuracy_pct, sub_caps_outside_matrix
+             FROM offering.v_alignment_summary ORDER BY items DESC, offering_id""").fetchall()
+    totals = {"items": len(of_record),
+              **{k.lower(): sum(1 for r in of_record if r["accuracy"] == k) for k in ("SUPPORTED", "PARTIAL", "UNSUPPORTED", "NO_SUB_CAPABILITY")},
+              "reached_by_matrix": sum(1 for r in of_record if r["offering_reach"] == "MATRIX"),
+              "reached_by_exception": sum(1 for r in of_record if r["offering_reach"] == "EXCEPTION"),
+              "unreached": sum(1 for r in of_record if r["offering_reach"] == "NONE")}
+    totals["accuracy_pct"] = round(100.0 * totals["supported"] / totals["items"], 1) if totals["items"] else None
+    return {"per_offering": per_offering, "totals": totals}
+
+
+@router.get("/offering-review/alignment")
+def catalogue_alignment(offering: str | None = None, accuracy: str | None = None, reach: str | None = None, si_id: str | None = None,
+                        limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
+                        db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    """The catalogue aligned to the productised offerings, evaluated per Scope
+    Item (0020 offering.v_scope_item_alignment, PLAN.md §38): for every published
+    item, the offerings of record it delivers, the sub-capabilities it addresses,
+    whether the catalogue's own derivation reaches every offering of record
+    (offering_reach) and whether the sub-capabilities are ones the offering's
+    catalogue matrix lists (accuracy). The summary counts per offering of record;
+    the items are paged and filterable."""
+    if accuracy is not None and accuracy not in ACCURACY:
+        raise HTTPException(status_code=422, detail={"code": "UNKNOWN_ACCURACY", "rule": f"accuracy must be one of {', '.join(ACCURACY)}."})
+    if reach is not None and reach not in REACH:
+        raise HTTPException(status_code=422, detail={"code": "UNKNOWN_REACH", "rule": f"reach must be one of {', '.join(REACH)}."})
+    rows = _alignment_rows(db)
+    hits = [r for r in rows
+            if (not offering or offering in r["offerings_of_record"]) and (not accuracy or r["accuracy"] == accuracy)
+            and (not reach or r["offering_reach"] == reach) and (not si_id or r["si_id"] == si_id)]
+    total, items = len(hits), hits[offset:offset + limit]
+    pending = alignment.plan(db)
+    return {
+        **_alignment_summary(db, rows),
+        "to_align": {"write": len(pending["write"]), "re_approve": len(pending["re_approve"]), "retire": len(pending["retire"])},
+        "accuracy_meanings": ACCURACY, "reach_meanings": REACH,
+        "total": total, "limit": limit, "offset": offset, "items": items,
+        "note": ("The offering decision is the mapping of record. Aligning the catalogue writes an approved commercial inclusion "
+                 "(mapping.scope_item_offering_exception) for every offering of record the catalogue's sub-capability matrix does "
+                 "not reach, under the reviewer's name. The accuracy is measured, never changed: a sub-capability the item addresses "
+                 "that the offering's matrix does not list is the catalogue steward's adjustment, made later."),
+    }
+
+
+@router.post("/offering-review/alignment")
+def align_catalogue(body: AlignRequest, db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    """Align the catalogue to the offerings of record (PLAN.md §38): one approved
+    INCLUDE exception per approved DELIVERS link whose catalogue twin the matrix
+    does not reach, written under the caller's name with the offering of record
+    as the rationale; exceptions this aligner wrote for links no longer of
+    record are retired. Idempotent. `dry_run` reports without writing."""
+    result = alignment.align(db, user.user_id, dry_run=body.dry_run)
+    if not body.dry_run:
+        integrity.assert_clean(db, None, "the catalogue alignment")
+        record_audit(db, user.user_id, "ALIGN_CATALOGUE_TO_OFFERINGS", "mapping.scope_item_offering_exception", f"release {result['release_id']}",
+                     {"written": len(result["written"]), "re_approved": len(result["re_approved"]), "retired": len(result["retired"]),
+                      "si_ids": sorted({w.split("→")[0] for w in result["written"] + result["re_approved"] + result["retired"]}),
+                      "note": body.note})
+    return {**result, **_alignment_summary(db)}
 
 
 # ---------------- decisions ----------------
@@ -354,6 +452,8 @@ def _approve_item(db, si_id: str, actor: str, comment: str | None = None) -> dic
     record_audit(db, actor, "OFFERING_LINK_APPROVE", ENTITY, si_id,
                  _audit_detail(row) | ({"comment": comment} if comment else {}))
     integrity.assert_clean(db, si_id, "approving this decision")
+    # lines of this item in DRAFT / CALCULATED revisions follow the decision now, not at the next header change
+    resolver.resolve_editable_revisions_for_item(db, si_id)
     return row
 
 
@@ -379,6 +479,7 @@ def decide(si_id: str, body: Decision, db=Depends(get_db), user: User = Depends(
             record_audit(db, user.user_id, "OFFERING_LINK_REJECT", ENTITY, si_id,
                          _audit_detail(row) | ({"comment": body.comment} if body.comment else {}))
             integrity.assert_clean(db, si_id, "rejecting this decision")
+            resolver.resolve_editable_revisions_for_item(db, si_id)
     if row is None:
         current = db.execute("SELECT mapping_status AS s FROM offering.scope_item_mapping WHERE si_id = %s", (si_id,)).fetchone()
         if current is None:
@@ -512,6 +613,7 @@ def replace(si_id: str, body: SmeDecision, db=Depends(get_db), user: User = Depe
         detail["before"] = _audit_detail(before)
     record_audit(db, user.user_id, "OFFERING_LINK_SME", ENTITY, si_id, detail)
     integrity.assert_clean(db, si_id, "this decision")
+    resolver.resolve_editable_revisions_for_item(db, si_id)
     return one_decision(si_id, db, user)
 
 
@@ -603,6 +705,8 @@ def relink(body: Relink, db=Depends(get_db), user: User = Depends(require_roles(
     record_audit(db, user.user_id, "OFFERING_LINK_RELINK", ENTITY, "unconfirmed",
                  {"considered": len(targets), "changed": [c["si_id"] for c in changed], "unchanged": unchanged})
     integrity.assert_clean(db, None, "re-linking")
+    for c in changed:
+        resolver.resolve_editable_revisions_for_item(db, c["si_id"])
     return {"considered": len(targets), "changed": changed, "unchanged": unchanged}
 
 

@@ -567,6 +567,10 @@ resource "google_cloud_run_v2_service" "api" {
         value = google_cloud_run_v2_job.jobs["dataset-snapshot"].id
       }
       env {
+        name  = "ESTIMATOR_SCOUT_JOB"
+        value = google_cloud_run_v2_job.jobs["custom-scope-scout"].id
+      }
+      env {
         name  = "ESTIMATOR_GCP_PROJECT"
         value = var.project_id
       }
@@ -920,6 +924,13 @@ resource "google_cloud_run_v2_job" "jobs" {
     catalogue-sync   = ["python", "-m", "app.jobs.sync_catalogue", "/gcs/sources"]
     insight-nightly  = ["python", "-m", "app.jobs.insight_stats"]
     dataset-snapshot = ["python", "-m", "app.jobs.dataset_snapshot"]
+    # the custom-scope scout on demand (PLAN.md §39). It has no schedule of its
+    # own — the nightly runs it as its last step — but the console's "Run now"
+    # could not run it in process here: the API's database user is a member of
+    # estimator_app, not estimator_sync, so the SET ROLE was refused (the same
+    # defect the catalogue sync had, app/modules/sync.py). Its entry point takes
+    # the nightly's lock and writes its own register row.
+    custom-scope-scout = ["python", "-m", "app.jobs.custom_scope_scout"]
   }
   project  = var.project_id
   location = var.region
@@ -1231,7 +1242,7 @@ resource "google_cloud_run_v2_job_iam_member" "api_runs_catalogue_sync" {
 # snapshot on demand the same way (PLAN.md §19.3); each run lands in
 # govern.job_run under the Administrator who pressed the button.
 resource "google_cloud_run_v2_job_iam_member" "api_runs_console_jobs" {
-  for_each = toset(["insight-nightly", "dataset-snapshot"])
+  for_each = toset(["insight-nightly", "dataset-snapshot", "custom-scope-scout"])
   project  = var.project_id
   location = var.region
   name     = google_cloud_run_v2_job.jobs[each.key].name

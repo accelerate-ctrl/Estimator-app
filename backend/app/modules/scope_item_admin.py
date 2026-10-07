@@ -95,6 +95,9 @@ ADMINS = GOVERNED   # the admin layer is the Administrator's (identity.GOVERNED)
 BLOCKERS = (
     ("estimate_lines_from_library", "it has been put into estimates from the library, and a library line must name its Scope Item"),
     ("estimate_lines_custom_frozen", "a custom line in a revision that is no longer editable proposed it, and releasing that reference would rewrite a frozen revision — retire the item instead"),
+    # write-once records that name the item: they are history, not references to release (QA 2026-10-07)
+    ("edit_records", "it was edited after publication and the edit record must keep naming it — retire the item instead"),
+    ("scout_matches", "the custom-scope scout matched a cluster to it and that match must keep naming it — retire the item instead"),
 )
 # These go with the item, in the same transaction: they say nothing without it.
 REMOVED_WITH_ITEM = ("narrowing_rows", "classifications", "offering_exceptions", "sales_play_links",
@@ -241,7 +244,9 @@ def _dependants(db, si_id: str) -> dict:
           (SELECT count(*) FROM mapping.scope_item_offering_exception WHERE si_id = %(si)s)     AS offering_exceptions,
           (SELECT count(*) FROM mapping.scope_item_sales_play_link WHERE si_id = %(si)s)        AS sales_play_links,
           (SELECT count(*) FROM offering.scope_item_mapping WHERE si_id = %(si)s)                AS offering_links,
-          (SELECT count(*) FROM offering.scope_item_link WHERE si_id = %(si)s AND NOT is_primary)  AS offering_secondary_links
+          (SELECT count(*) FROM offering.scope_item_link WHERE si_id = %(si)s AND NOT is_primary)  AS offering_secondary_links,
+          (SELECT count(*) FROM govern.scope_item_edit WHERE si_id = %(si)s)                      AS edit_records,
+          (SELECT count(*) FROM govern.scout_cluster WHERE matched_si_id = %(si)s)                AS scout_matches
         """,
         {"si": si_id},
     ).fetchone()
@@ -588,7 +593,7 @@ def edit_fields(si_id: str, body: FieldsBody, db=Depends(get_db), user: User = D
     # the lines: refreshed where the revision is still being built, counted where it is frozen
     frozen = db.execute(
         """SELECT count(*) AS n FROM estimate.estimate_line l JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
-            WHERE l.si_id = %s AND r.status NOT IN ('DRAFT','CALCULATED')""", (si_id,)).fetchone()["n"]
+            WHERE l.si_id = %s AND l.line_kind = 'GSIM' AND r.status NOT IN ('DRAFT','CALCULATED')""", (si_id,)).fetchone()["n"]
     refreshed, revisions = [], set()
     if body.refresh_editable_lines:
         # the WHOLE snapshot, not only the fields this edit changed: a line
@@ -601,7 +606,7 @@ def edit_fields(si_id: str, body: FieldsBody, db=Depends(get_db), user: User = D
               SELECT l.line_id, l.revision_id, r.estimate_id,
                      {", ".join(f"l.{SNAP_OF[f]} AS old_{f}" for f in EDITABLE_FIELDS)}
                 FROM estimate.estimate_line l JOIN estimate.estimate_revision r ON r.revision_id = l.revision_id
-               WHERE l.si_id = %(si)s AND r.status IN ('DRAFT','CALCULATED')
+               WHERE l.si_id = %(si)s AND l.line_kind = 'GSIM' AND r.status IN ('DRAFT','CALCULATED')
                FOR UPDATE OF l
             )
             UPDATE estimate.estimate_line l

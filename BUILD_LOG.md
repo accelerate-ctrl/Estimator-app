@@ -3454,6 +3454,337 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## v1.32.0 — pipeline QA: the database enforces what the rules say (2026-10-07, PLAN.md §41)
+
+The product owner asked for a QA of the whole pipeline: accuracy, consistency,
+coherence and persistence of the database; the backend evaluated as the
+foundation of the estimation tool; inaccuracies flagged and refined; integrity
+high. Five read-only reviews (one per layer) plus mechanical checks; every
+finding verified in the code before it was fixed. The register is
+`docs/qa/2026-10-07_pipeline_qa/REPORT.md`: 36 findings fixed, 16 flagged
+with their proposed fix.
+
+**Rules the database now enforces itself (migration 0022, additive):** a
+frozen revision's lines, attribution and resolution are never written and a
+SUPERSEDED revision row never changes (triggers; the whole-estimate delete
+sets a transaction-local flag); SI_ID and Platform never change on a Scope
+Item (trigger); narrowing a catalogue release left behind never silently
+widens an item (`mapping.v_scope_item_feature`; `dq.v_items_narrowing_pending`);
+a commercial inclusion reaches a PUBLISHED item only; a target is estimable
+through an APPROVED link only; decision / primary-link status parity joins
+`offering.v_integrity_violations`. Worklists: `dq.v_blank_strings`,
+`dq.v_natural_key_variants`, `dq.v_linkage_at_stale_release`.
+
+**Application fixes.** Estimates: the revision row is locked before a write
+(a write could race `create_revision` into history); the workbook's line
+column and hours-by-offering read the line as it stands (the last calculate's
+figure lagged an edit); imported lines are resolved; review decisions
+re-resolve editable lines and their attribution; the audit ledger's estimate
+rows are the owner's. GSIM: blanks never reach the master (validators at the
+form, the connector, promotion and custom lines); a Group typed in another
+casing is the master's Group; the edit refresh touches library lines only.
+Catalogue: the sync carries Tab 10's platform-declared projection on a release
+(it vanished on the first release after the seed); the aligner never flips a
+person's exception and retires with RETIRED. Offering loader (runs on every
+deploy): a KEEP ruling, a person's rejection and an R4 SWAP's kept link now
+survive the next deploy; a secondary link is added only where it fits the
+current decision; a declined reference change is not re-raised. Publication
+never writes an off-stack row. Jobs and operations: a lost lock is a refusal
+not a FAILED run; answering a run cannot overwrite a success; weekday-only
+schedules are not overdue on Sunday; Cloud Build moves the four jobs' image;
+the ledger refuses a missing or out-of-order migration; two more deletion
+blockers named; job audit rows carry their channel; no connection leak on a
+refused role.
+
+**Tests and CI.** `test_pipeline_qa.py` (15, one per guard or fix),
+`test_privileges.py` (every API write and function call against the
+application role's grants; the one guarded SET ROLE), expectations moved where
+semantics changed (not estimable before approval is 49 + 21; a draft follows a
+new decision, a frozen revision keeps the old). CI runs `make offering-gates`.
+0021 (unreleased) limited to DRAFT / CALCULATED revisions and library lines.
+
+**Development today** (connector): every integrity view 0; no stale narrowing;
+0022 moves nothing there. 132 catalogue bridges to align await v1.31.0's
+alignment; two duplicate L4 triples are the catalogue release's own.
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0022, validation.sql, grants) | pass |
+| backend tests | 982 passed |
+| `make openapi-check` | matches |
+| `make offering-gates` | contract, relationship and isolation (0022 as the reported cross-schema step) pass; traceability audit and alignment report regenerated |
+| `db/measure_budgets.py` | pass |
+| frontend `tsc --noEmit` + build | pass |
+| Playwright | 49 passed |
+
+## v1.31.1 — the scout runs when asked, and one offering per estimate line (2026-10-07, PLAN.md §39, §40)
+
+Two things the product owner noticed on Development.
+
+**The custom-scope scout does not run (PLAN.md §39).** It is meant to run every
+weeknight as the last step of `insight-nightly` and on demand from the Jobs
+screen; both are kept. The button failed in the cloud: `_run_scout_now` ran
+the scout in process on `_sync_connection()`, which does `SET ROLE
+estimator_sync`, and the API's database user is a member of `estimator_app`
+only — the gate grants `estimator_sync` to the jobs user (TRD-SEC-004). The
+same defect the catalogue sync had and documented when it moved to a Cloud Run
+job (`sync.py` header); the scout was built later on the in-process path and
+the tests, which connect as a superuser, passed. The scout's card also said
+NEVER_RUN whatever the nightly did, because the nightly's step writes no
+register row of its own.
+
+- `estimator-custom-scope-scout`, a Cloud Run job of its own (no schedule,
+  `python -m app.jobs.custom_scope_scout`: the nightly's lock, its own register
+  row), invokable by the API service account; `ESTIMATOR_SCOUT_JOB` on the
+  service selects it as `ESTIMATOR_INSIGHT_JOB` selects the nightly's. The
+  console executes it in the cloud, runs the scout in process locally and in CI.
+- `_jobs_connection`: a refused `SET ROLE` is 503 `JOB_NOT_RUNNABLE_IN_PROCESS`
+  naming the missing variable, for the scout and the nightly alike — never a
+  bare 500 again.
+- The scout's card reports the later of its own runs and the latest nightly
+  run whose summary carries the scout, marked and printed "as the last step of
+  insight-nightly".
+- On Development today: `custom-scope-scout` NEVER_RUN; `insight-nightly`'s
+  last run is 2026-10-05 16:04 UTC (image v1.24.0, before the scout existed),
+  and none on 2026-10-06 is recorded, which the next release's Terraform apply
+  and the first 16:00 UTC firing after it will show one way or the other.
+
+**Two offerings on one line in the workbook (PLAN.md §40).** "Primary
+Offering" was the frozen attribution's primary — frozen from the catalogue's
+derivation until v1.29.0 and copied forward into every later revision — beside
+"Offering on this deal", the mapping of record. The workbook now carries ONE
+offering column, "Productised Offering" (the line's resolution); the
+workspace's frozen block names the offering of record on this deal; migration
+0021 (data, not DDL) repairs attribution frozen from the catalogue or left
+empty on revisions that are not SUPERSEDED, from `offering.v_rail`, and leaves
+superseded revisions as history. New lines have frozen from `offering.v_rail`
+since v1.29.0.
+
+**Applied by the next release:** Terraform creates the scout job, its IAM
+member and the environment variable; the gate job applies 0021.
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0021, validation.sql, grants) | PASSED |
+| backend tests | **964 passed** (3 new in `test_scout.py`, 2 in `test_attribution_of_record.py`) |
+| `make openapi-check` | matches (regenerated: endpoint descriptions) |
+| `make offering-gates` | contract / relationship / ISOLATION CONFIRMED (0019–0021: 0 / 0 / 0 outside `offering`) / G1–G10 / A1–A4 pass |
+| frontend `tsc --noEmit` + build | passed |
+| Playwright | 49 passed |
+
+## v1.31.0 — the catalogue aligned to the productised offerings, evaluated per Scope Item (2026-10-07, PLAN.md §38)
+
+The product owner: align the catalogue to the productised offerings and
+evaluate the accuracy of the alignment, measured per defined Scope Item — for
+this SI_ID, which offerings does it offer and which sub-capabilities does it
+address.
+
+**The lever.** The catalogue's own derivation reaches an offering through the
+item's sub-capabilities matched against the offering's catalogue matrix, or
+through an approved commercial exception — `mapping.scope_item_offering_exception`,
+which the backend schema names as the only way commercial membership may
+deviate from the derivation. The alignment writes that exception: one APPROVED
+INCLUDE per approved DELIVERS link whose catalogue twin the matrix does not
+reach, under the reviewer's name, with the offering of record as the rationale;
+inclusions written earlier for links no longer of record are retired. It is
+idempotent, audited once (ALIGN_CATALOGUE_TO_OFFERINGS, with the items), and
+leaves the integrity views empty.
+
+**The measure, never changed.** For every item, the sub-capabilities it
+addresses on the capability rail against the ones its offering's catalogue
+matrix lists: SUPPORTED, PARTIAL, UNSUPPORTED, NO_SUB_CAPABILITY. No bridge,
+classification or matrix row moves; the accuracy tables are the catalogue
+steward's worklist for the later adjustment the owner described.
+
+**What the evaluation says** (fresh database, simulated approved state, from
+`docs/qa/2026-10-07_alignment/catalogue_alignment.md`):
+
+| Figure | Before | After the alignment |
+|---|---|---|
+| items of record (approved productised decisions) | 257 | 257 |
+| reached by the matrix / by inclusion / not reached | 109 / 0 / 148 | 109 / 148 / 0 |
+| inclusions written | — | 166 (310 DELIVERS links; 144 already reached) |
+| accuracy SUPPORTED / PARTIAL / UNSUPPORTED / NO_SUB_CAPABILITY | 83 / 47 / 123 / 4 | unchanged |
+| accuracy (% SUPPORTED) | 32.3 | 32.3 |
+
+By offering (accuracy %): Contact Center 92.9, Digital Lending 85.7, Agentic
+Workforce 80.0, Data Modernization 50.0, Digital Account Opening 40.5,
+Personalized Customer Engagement 19.4, FSC Platform 15.8, Platform
+Optimization 0. The largest adjustment for the steward: P2C3.4.1 Customer
+Context Visibility (360), addressed by 33 items of four offerings and listed by
+no twin's matrix.
+
+**Code:** migration 0020 (`v_scope_item_alignment`, `v_alignment_summary`,
+`v_dq_alignment_unsupported`; views, schema `offering` only);
+`backend/app/offering_link/alignment.py`; `GET`/`POST /offering-review/alignment`;
+`catalogue_alignment` enriched on `GET /scope-items/{si_id}/offerings`;
+connector tools `catalogue_alignment` and `align_catalogue_to_offerings`; the
+alignment card and button on the *Gaps and traceability* panel; the trace
+panel's accuracy line; Data Quality owner note; `qa/offering_map/alignment_report.py`
+(A1–A4, in `make offering-gates`); `test_catalogue_alignment.py` (6 tests);
+e2e AC-044 presses the button and checks the accuracy does not move; the
+isolation gate counts 0020; DEVIATIONS D-29.12; PLAN.md §38; docs.
+
+**On Development:** nothing is written by this release. After the release the
+owner runs `align_catalogue_to_offerings` through the connector (dry run first).
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0020, validation.sql, grants) | PASSED |
+| backend tests | **959 passed** (run alone; 6 new in `test_catalogue_alignment.py`, the connector walk and the governance test extended) |
+| `make openapi-check` | matches (one new path, two methods) |
+| `make offering-gates` (contract, relationship, isolation, traceability audit, alignment report) | contract 82 / relationship / ISOLATION CONFIRMED (0019 + 0020: 0 / 0 / 0 outside `offering`) / G1–G10 pass / A1–A4 pass |
+| frontend `tsc --noEmit` + build | passed |
+| Playwright | 49 passed (AC-044 presses the alignment button; the accuracy does not move) |
+
+## v1.30.0 — the offering mapping is the mapping of record; the catalogue aligns to it (2026-10-07, PLAN.md §37)
+
+The product owner: align the capability side with the established offering
+mapping — it is the most accurate; the capability catalogue used the old
+naming convention and its customer-need side will be adjusted later. What the
+estimator must establish is one clear, accurate link that traces what is
+being built to the offerings sold; what is delivered but not offered is a gap
+and an IP signal, never a discrepancy in the quote.
+
+**What changed in the model.** The traceability audit (PLAN.md §35) had set
+the two rails side by side as peers — AGREES / DIFFERS / CATALOGUE_SILENT, and
+a gap graded against the catalogue as outside / in an uncontracted offering /
+contested. That read the catalogue as a competing claim. v1.30.0 fixes the
+direction: the reviewed offering decision is the mapping of record (Scope
+Item → offering capability or data product → productised offering, frozen on
+every estimate line); the catalogue's own derivation is printed per item only
+as whether it has aligned yet — ALIGNED, CATALOGUE_TO_ALIGN,
+CATALOGUE_UNMAPPED — and the two to-align verdicts are the catalogue
+steward's worklist for the later adjustment of the catalogue bridges, never a
+doubt about the decision. A GAP is a GAP: an IP signal with no sub-verdict,
+and the estimate's Results table names the row "Offering gap (IP signal)".
+Nothing is written from one rail to the other; no catalogue bridge was moved
+by code.
+
+**Data, on Development, through the connector (under the owner's account):**
+the four R3 KEEP items the offering mapping keeps productised (SI-AGF-010,
+SI-AGF-011, SI-AGF-014, SI-CHM-003) had their SERVICE_ACTIVITY classification
+cleared so the capability side follows the offering mapping (the three AGF
+items inherit their Group's capabilities again; SI-CHM-003 has no catalogue
+capability until the catalogue is adjusted). `v_delivery_service_disagreement`
+on Development: 4 → 0.
+
+**Migration 0019** (`0019_offering_mapping_of_record.sql`, schema `offering`
+only, views; 0016 is deployed and in the ledger so its views are replaced,
+not edited): `v_rail_agreement` with the six verdicts; `v_dq_catalogue_to_align`
+replacing `v_dq_contradicts_catalogue`; `v_gap_register` without the grading
+columns; `v_overview.offering_catalogue_to_align` replacing
+`offering_rails_differ`. On a fresh database in the audit's simulated approved
+state: ALIGNED 120, CATALOGUE_TO_ALIGN 110, CATALOGUE_UNMAPPED 27, GAP 25,
+NOT_APPLICABLE 105 (the 387 published items; the seed predates the
+Development data change above).
+
+**API and screens:** `GET /scope-items/{si_id}/offerings` carries
+`catalogue_alignment` (verdict, what the catalogue reaches, contracted or
+not, the Platform-declared reach, the sub-capability count) instead of
+`catalogue_evidence` + `rail_agreement`; the trace panel prints one alignment
+line under the offering of record and the list of competing catalogue
+offerings is gone. `GET /offering-review/traceability` counts the new
+verdicts and refuses the old names; `GET /offering-review/gaps` is the IP
+register (no grading columns; the catalogue's reach is the steward's note).
+The Offering Mapping Review *Gaps and traceability* panel, the Data Quality
+owner note, the console tile ("catalogue bridges to align") and the Results
+table follow. Connector: `offering_traceability` verdict enum and the
+descriptions of `scope_item_offerings` and `offering_gaps`.
+
+**Gates:** `traceability_audit.py` G6 (the six verdicts) and G9 (overview
+count = `v_dq_catalogue_to_align`); `isolation_gate.py` step 6 applies 0019
+after 0018 and asserts nothing outside schema `offering` changed, was added
+or removed (confirmed: 0 / 0 / 0). DEVIATIONS D-29.11 (D-29.9's vocabulary
+superseded); PLAN.md §37; `docs/ADMIN_CONSOLE.md`, `docs/MCP_CONNECTOR.md`,
+`qa/offering_map/README.md`; `make openapi`.
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0019, validation.sql, grants) | PASSED |
+| backend tests | **945 passed** (run alone; `test_offering_traceability.py` re-pinned to the six verdicts, the old names refused with 422) |
+| `make openapi-check` | matches |
+| `qa/offering_map/isolation_gate.py` | ISOLATION CONFIRMED (0019: changed 0, added 0, removed 0 outside `offering`) |
+| `qa/offering_map/traceability_audit.py` | G1–G10 pass; report regenerated in `docs/qa/2026-10-06_v55/` |
+| frontend `tsc --noEmit` + build | passed |
+| Playwright | 49 passed (AC-044 asserts the ALIGNED, CATALOGUE_TO_ALIGN and GAP rows and that DIFFERS is gone) |
+
+## One kind across the rails: delivery services with zero capabilities and zero offerings (2026-10-06, PLAN.md §36; after the v1.29.0 release)
+
+The product owner, looking at Development: a Scope Item with no productised
+offering listed under a productised offering; delivery services should have
+zero offerings the way the capability side's service activities have zero
+capabilities, classified separately on their own; the three schemas in sync
+without one rail affecting the other.
+
+**Found through the connector.** Every offering's list is exactly its approved
+DELIVERS links (310 memberships over 257 productised decisions; none for an
+item that is not productised). The card was the contradiction: it printed the
+capability side's SERVICE_ACTIVITY as "DELIVERY / SERVICE" whatever the
+offering side said, so the four items ruling R3-GTM-SOLD-SERVICE KEEP keeps
+productised (SI-AGF-010, SI-AGF-011, SI-AGF-014, SI-CHM-003) showed as
+delivery services under Agentic Workforce and Platform Optimization. The other
+way round, 12 offering-side delivery services still carried capabilities. 16
+disagreements; the console's attention list named none of them.
+
+**Data, on Development, through the connector (audited under the owner's
+account):** the 12 — SI-FSC-021, SI-MC-014, SI-MC-016, SI-MC-023, SI-MS-022,
+SI-MS-029, SI-MS-032, SI-MS-033, SI-MS-034, SI-PERS-005, SI-PERS-021,
+SI-PERS-028 — classified SERVICE_ACTIVITY and approved, each with the service
+rule that makes it a delivery service as the reason. `v_delivery_service_disagreement`
+on Development: 16 → 4. The four R3 KEEP items are the owner's decision
+(PLAN.md §36.4: delivery services on both rails, at the cost of OFF-AGW.C01
+becoming not estimable, or capabilities on both) and were not changed.
+
+**Code:** the card's `linkage_status` says DELIVERY_SERVICE only when both
+rails agree, SERVICE_ACTIVITY when the offering rail disagrees, and a new
+`delivery_service_agreement` field (BOTH / CAPABILITY_ONLY / OFFERING_ONLY)
+names the side; the pill prints the disagreement; a console attention row for
+the disagreements; connector tool `replace_offering_decision` (the reviewer's
+own decision, `PUT /offering-review/items/{si_id}`), walked by the connector
+test. DEVIATIONS D-29.10 and feedback F-11 to the package owner.
+
+| Gate | Result |
+|---|---|
+| backend tests | **945 passed** (4 new in `test_delivery_service_kind.py`, the connector walk extended) |
+| `make openapi-check` | matches (no new path; the connector tool reaches an existing one) |
+| frontend `tsc --noEmit` + build | passed |
+| Playwright | 49 passed (the delivery-service rail test now asserts the disagreement pill on Executive Readout and "DELIVERY / SERVICE" on Deployment) |
+
+## v1.29.0 deployed to Development (2026-10-06)
+
+Released by the product owner from Cloud Shell after PR #22 merged (`73c909f`,
+a fast-forward of `main` from `4384dcc`; the tree is byte-identical to the PR
+head `dc59b5a` that CI passed). Image `v1.29.0-73c909f`, replacing
+`v1.24.0-4384dcc`. **v1.25.0–v1.28.0 were never deployed on their own**, so
+this release carried all of PLAN.md §31–§35: the offering layer in schema
+`offering` (migrations 0015–0018 on a database that was at 0014), Data
+Modernization as twenty-one data-product offerings, the custom-scope scout,
+Scope Item editing, the deviations register and the traceability audit.
+
+| Step | Result |
+|---|---|
+| Checkout | `main` at `73c909f`, `VERSION` 1.29.0; `git pull` fast-forwarded 222 files from `4384dcc` |
+| Cloud Build | SUCCESS, 2m29s; `tsc --noEmit` passed inside the image; `psycopg2-binary` installed beside the backend |
+| Gate job brought to the new image (targeted apply) | 1 changed: the image, plus the job's command gaining `seed/verify_sources.py` before the seed branch and the offering loader after it |
+| Gate job (`estimator-db-gate-slvfk`) | **succeeded** in 2m47s: 0015–0018 applied, `roles.sql`, the database-user map, the GSIM not re-seeded (`source_snapshot` APPLIED), `seed/load_offering_map.py` against the empty schema `offering` with its own gates, `ground_provenance()`, `ANALYZE`; the fresh-database `validation.sql` branch did not apply (the database has approvals) |
+| Full apply | 0 / 4 / 0 as expected: the service and the three jobs (catalogue-sync, dataset-snapshot, insight-nightly) moved to `v1.29.0-73c909f`; `deployed_image` output confirms it |
+
+The loader's summary (decisions inserted, targets, the integrity views empty,
+the published-items-without-decision worklist) is in the execution's logs:
+
+```
+gcloud run jobs executions logs read estimator-db-gate-slvfk --region us-central1 --project drive-indexer-493611
+```
+
+What Development now shows that it did not before: the Offering Mapping Review
+screen with the 387 reference decisions PROPOSED (approve by confidence band,
+then singly), the rulings card, the *Gaps and traceability* panel, the Scope
+Item trace with both rails and a verdict per item, the Gap register tile on the
+Overview, and the connector's offering tools. Nothing is on the offering rail
+until the owner approves decisions; the capability side's approvals from
+2026-09-07 are untouched.
+
 ## The offering layer isolated in schema `offering`, Data Modernization as twenty-one data-product offerings (2026-10-06, v1.29.0)
 
 PLAN.md §33, approved by the product owner on 2026-10-06 ("approved and evaluate

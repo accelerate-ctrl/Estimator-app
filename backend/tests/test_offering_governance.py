@@ -398,9 +398,12 @@ def test_ac_n09_the_two_delivery_service_lists_are_reported_never_aligned_by_cod
     assert {r["si_id"] for r in body["capability_only"]} == {"SI-AGF-010", "SI-AGF-011", "SI-AGF-014", "SI-CHM-003"}
     assert body["count"] == 16 and all(r["service_type"] for r in body["offering_only"])
     assert all(r["ruling_id"] == "R3-GTM-SOLD-SERVICE" for r in body["capability_only"] if r["si_id"] != "SI-CHM-003" or True)
-    # the old alignment write path is gone: nothing proposes a classification from the offering layer
+    # the old alignment write path is gone: nothing proposes a classification from the offering layer.
+    # Since v1.31.0 /offering-review/alignment is the §38 catalogue alignment (commercial inclusions in
+    # mapping.scope_item_offering_exception, read by the catalogue's derivation) — it never touches a classification
     assert client.post("/api/offering-review/alignment/propose", headers=reviewer).status_code in (404, 405)
-    assert client.get("/api/offering-review/alignment", headers=reviewer).status_code == 404
+    assert "accuracy" in client.get("/api/offering-review/alignment", headers=reviewer).json()["items"][0]
+    client.post("/api/offering-review/alignment", headers=reviewer, json={})
     assert _capability_side(conn) == before
     # the console counts it
     counts = client.get("/api/admin/overview", headers=reviewer).json()["counts"]

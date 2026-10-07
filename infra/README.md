@@ -38,10 +38,13 @@ them except the container image, promoted by tag.
   managed-socket form; nothing in the application knows the difference.
 - Cloud Run jobs + Cloud Scheduler: `catalogue-sync` (weekly, sources bucket
   mounted read-only), `insight-nightly` (nightly statistics and pattern
-  changes), `dataset-snapshot` (monthly, Production only by application guard).
+  changes, then the custom-scope scout as its last step), `dataset-snapshot`
+  (monthly, Production only by application guard), and since v1.31.1
+  `custom-scope-scout` (no schedule; the console's "Run now" executes it — in
+  process the API's database user may not act as `estimator_sync`, PLAN.md §39).
   Schedules are `job_schedules`; Development runs them at 16:00 UTC.
-  The console's Jobs screen runs the last two on demand and every run lands in
-  `govern.job_run`. The service has a startup probe on `GET /api/startup`, which
+  The console's Jobs screen runs the nightly statistics and the scout on demand
+  and every run lands in `govern.job_run`. The service has a startup probe on `GET /api/startup`, which
   reports on the process and never opens the database, so a stopped instance
   does not take the service down with it. The database's own state is reported
   by `GET /healthz` and `GET /api/healthz` — the same check at two addresses;
@@ -214,9 +217,9 @@ Every grant is on the individual resource, never the project, except the two
 | Identity | May do | Where |
 |---|---|---|
 | `estimator-api` | read `estimator-download-secret`; read/write the uploads and exports buckets; connect to Cloud SQL as an IAM user with the in-database `estimator_app` role | the secret, two buckets, the instance |
-| `estimator-jobs` | read `estimator-db-admin-password`; **read-only** on the sources bucket; read/write the datasets bucket; invoke the three scheduled jobs; connect to Cloud SQL as `estimator_sync` (and as `postgres` for the gate) | the secret, two buckets, three jobs, the instance |
+| `estimator-jobs` | read `estimator-db-admin-password`; **read-only** on the sources bucket; read/write the datasets bucket; invoke the four jobs; connect to Cloud SQL as `estimator_sync` (and as `postgres` for the gate) | the secret, two buckets, three jobs, the instance |
 | IAP service agent | invoke the Cloud Run service | the service |
-| `estimator-api` (added v1.17.0) | list the sources bucket; invoke `insight-nightly` and `dataset-snapshot` from the console | the bucket, two jobs |
+| `estimator-api` (added v1.17.0) | list the sources bucket; invoke `insight-nightly`, `dataset-snapshot` and (v1.31.1) `custom-scope-scout` from the console | the bucket, three jobs |
 | `estimator-sql-schedule` (Development only) | patch the instance's activation policy | `roles/cloudsql.editor` on the project — no data access |
 | each `database_users` address | connect to Cloud SQL as an IAM user with `estimator_readonly` or `estimator_superuser` | the instance |
 

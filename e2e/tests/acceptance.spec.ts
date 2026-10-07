@@ -232,8 +232,13 @@ test("AC-022: delivery and service activities are named in the capability rail, 
   await expect(page.getByTestId("distinct-count")).toHaveText("27");
   await page.getByTestId("catalogue-search").fill("Executive Readout");
   await expect(page.getByTestId("distinct-count")).toHaveText("1");
-  // the card says what the item is rather than what it lacks
-  await expect(page.locator('[data-testid^="card-"]').first()).toContainText("DELIVERY / SERVICE");
+  // the card says what the item is rather than what it lacks — and never calls a productised item a delivery
+  // service: on the seed Executive Readout is SERVICE_ACTIVITY on the capability side while the reference keeps it
+  // productised under Agentic Workforce (ruling R3 KEEP), so the card names the disagreement (PLAN.md §36)
+  await expect(page.locator('[data-testid^="card-"]').first()).toContainText("SERVICE ACTIVITY · OFFERING RAIL DISAGREES");
+  await page.getByTestId("catalogue-search").fill("Deployment");
+  await expect(page.getByTestId("card-SI-AGF-009")).toContainText("DELIVERY / SERVICE");
+  await page.getByTestId("catalogue-search").fill("Executive Readout");
 
   // it reaches no CAPABILITY, however its Group is bridged. Its OFFERING is a
   // reviewed decision of its own since migration 0016, and the workbook makes
@@ -2101,17 +2106,28 @@ test("AC-044: the fourth decision status and the rulings card — a delivery ser
   await expect(page.getByTestId("or-disagreement-offering-only").locator("li")).toHaveCount(offeringOnly);
   await expect(page.getByTestId("or-disagreement-capability-only").locator("li")).toHaveCount(4);
   expect(psql("SELECT count(*)::text FROM mapping.scope_item_classification WHERE classification = 'SERVICE_ACTIVITY'")).toBe("27");
-  // the gap register and the two rails side by side (PLAN.md §35): six clusters, GC-INT named like a
-  // catalogue offering the contract does not carry, thirteen catalogue offerings of which five are
-  // uncontracted, and a verdict per published item — the catalogue agrees with some decisions and
-  // reads others differently; both are printed, neither is written
+  // the gap register and the mapping of record beside the catalogue (PLAN.md §35, §37): six clusters,
+  // GC-INT named like a catalogue offering the contract does not carry, thirteen catalogue offerings of
+  // which five are uncontracted, and a verdict per published item — the catalogue already aligns with
+  // some decisions and is the steward's worklist for the rest; the decision is the link
   await page.getByTestId("or-panel-gaps").click();
+  // the catalogue aligned to the offerings (PLAN.md §38): the per-offering accuracy, then the button writes
+  // an approved inclusion for every offering of record the matrix does not reach; the accuracy does not move
+  await expect(page.getByTestId("or-alignment-summary").locator("tbody tr").first()).toBeVisible();
+  const supportedBefore = psql("SELECT count(*)::text FROM offering.v_scope_item_alignment WHERE accuracy = 'SUPPORTED'");
+  expect(Number(psql("SELECT count(*)::text FROM offering.v_scope_item_alignment WHERE offering_reach = 'NONE'"))).toBeGreaterThan(0);
+  await page.getByTestId("or-align-button").click();
+  await expect(page.getByTestId("or-align-button")).toContainText("nothing to write", { timeout: 60_000 });   // the write, then the reload of the derivation-backed view
+  expect(psql("SELECT count(*)::text FROM offering.v_scope_item_alignment WHERE offering_reach = 'NONE'")).toBe("0");
+  expect(psql("SELECT count(*)::text FROM offering.v_scope_item_alignment WHERE accuracy = 'SUPPORTED'")).toBe(supportedBefore);
+  expect(psql("SELECT count(*)::text FROM offering.v_dq_catalogue_to_align")).toBe("0");
   await expect(page.getByTestId("or-gap-register").locator("tbody tr")).toHaveCount(6);
   await expect(page.getByTestId("or-gap-GC-INT")).toContainText("OFF-API-INTEG");
   await expect(page.getByTestId("or-coverage").locator("tbody tr")).toHaveCount(13);
   await expect(page.getByTestId("or-coverage").locator("tbody tr.warn")).toHaveCount(5);
-  await expect(page.getByTestId("or-verdict-AGREES")).toBeVisible();
-  await expect(page.getByTestId("or-verdict-DIFFERS")).toBeVisible();
+  await expect(page.getByTestId("or-verdict-ALIGNED")).toBeVisible();
+  await expect(page.getByTestId("or-verdict-GAP")).toBeVisible();
+  await expect(page.getByTestId("or-verdicts")).not.toContainText("DIFFERS");
   expect(Number(psql("SELECT count(*)::text FROM offering.v_rail_agreement"))).toBe(Number(psql("SELECT count(*)::text FROM gsim.scope_item WHERE lifecycle_status = 'PUBLISHED'")));
   await page.goto("admin/offering?state=APPROVED&link_status=DELIVERY_SERVICE");
   await enter(page);

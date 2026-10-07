@@ -389,12 +389,22 @@ def main() -> int:
     from .. import config
     from . import _register as register
 
+    import sys
     with psycopg.connect(config.conninfo(), row_factory=dict_row) as conn:
         conn.execute("SET ROLE estimator_sync")
         conn.commit()
-        with register.recorded(conn, "insight-nightly", "job:insight-nightly") as run:
-            result = run_insight_stats(conn)
-            run["summary"] = result
+        # settled BEFORE a run exists: a scheduled firing that meets the console's or the scout's lock
+        # used to write a FAILED row (the latest, so the card said failed) and exit non-zero; a refusal
+        # is not a failure (AlreadyRunning's docstring; QA 2026-10-07, PLAN.md §41 J1)
+        if not try_lock(conn):
+            print("another insight-nightly or custom-scope-scout run holds the lock; standing down", file=sys.stderr)
+            return 0
+        try:
+            with register.recorded(conn, "insight-nightly", "job:insight-nightly") as run:
+                result = run_insight_stats(conn, holds_lock=True)
+                run["summary"] = result
+        finally:
+            release_lock(conn)
     print(json.dumps(result, default=str, indent=1))
     return 0
 

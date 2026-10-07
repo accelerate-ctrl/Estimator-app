@@ -111,14 +111,15 @@ def _four_revisions(client, conn):
     est_x, rev_x = make_estimate(client, name="superseded deal")
     client.post(f"/api/revisions/{rev_x}/lines", headers=TESTER, json={"si_id": SI})
     client.post(f"/api/revisions/{rev_x}/calculate", headers=TESTER)
+    # everything above happens in one transaction, so every revision carries
+    # the same created_at; in life a frozen revision is older than the one
+    # being built, and the nightly's "most recent line" reads created_at. Done
+    # BEFORE rev_x is superseded: 0022 refuses any later change to a superseded row.
+    conn.execute("UPDATE estimate.estimate_revision SET created_at = created_at - interval '1 hour' WHERE revision_id = ANY(%s)",
+                 ([rev_s, rev_x],))
     rev_x2 = client.post(f"/api/estimates/{est_x}/revisions", headers=TESTER, json={}).json()["revision_id"]
     revs["SUPERSEDED"] = rev_x
     revs["DRAFT_COPY"] = rev_x2
-    # everything above happens in one transaction, so every revision carries
-    # the same created_at; in life a frozen revision is older than the one
-    # being built, and the nightly's "most recent line" reads created_at
-    conn.execute("UPDATE estimate.estimate_revision SET created_at = created_at - interval '1 hour' WHERE revision_id = ANY(%s)",
-                 ([rev_s, rev_x],))
     return revs
 
 

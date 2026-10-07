@@ -47,7 +47,7 @@ export default function Overview({ me }: { me: Me }) {
                   sub={c ? `${c.offering_rows_pending_ruling} rows · ${c.offering_links_delivery_service} delivery services · ${c.offering_targets_not_estimable} targets not estimable · ${c.offering_delivery_service_disagreements} two-list disagreements` : ""}
                   to="/admin/offering?panel=rulings" testid="ov-tile-rulings" tone={c?.offering_rulings_pending ? "gold" : undefined} />
         <StatTile label="Gap register" value={c?.offering_gap_items ?? "…"}
-                  sub={c ? `${c.offering_gap_estimate_lines} estimate line(s) resolve to a gap · ${c.offering_rails_differ} decision(s) the catalogue reads differently · ${c.offering_catalogue_offerings_uncontracted} catalogue offering(s) not in the contract` : ""}
+                  sub={c ? `${c.offering_gap_estimate_lines} estimate line(s) resolve to a gap · ${c.offering_catalogue_to_align} catalogue bridge(s) to align · ${c.offering_catalogue_offerings_uncontracted} catalogue offering(s) not in the contract` : ""}
                   to="/admin/offering?panel=gaps" testid="ov-tile-gaps" tone={c?.offering_gap_estimate_lines ? "gold" : undefined} />
         <StatTile label="Offering proposals waiting" value={c ? c.offering_reference_changes_pending + c.offering_companion_proposals_pending : "…"}
                   sub={c ? `${c.offering_reference_changes_pending} from a later reference · ${c.offering_companion_proposals_pending} companion link(s)` : ""}

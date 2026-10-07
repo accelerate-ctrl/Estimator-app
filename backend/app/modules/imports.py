@@ -34,7 +34,7 @@ from ..db import get_db
 from ..events import record_audit, record_event
 from ..identity import User, current_user
 from ..importing import MAX_ROWS
-from .estimates import _freeze_attribution, _next_line_no, _revision_for
+from .estimates import _freeze_attribution, _next_line_no, _resolve, _revision_for
 
 router = APIRouter(tags=["imports"])
 
@@ -348,6 +348,9 @@ def _commit_rows(db, user, rev, job, rows) -> list:
                  "factor": r["raw_factor"] or None, "role": r["raw_role"] or "Consultant",
                  "h": base_hours, "tier": level, "qty": qty, "story": r["raw_story"]},
             ).fetchone()
+        # the line's offering resolution, frozen with it, as add-line does (PLAN.md §31.2.8 f):
+        # an imported line used to fall into "Not resolved to an offering" until the deal's offerings changed
+        _resolve(db, {"line_id": line["line_id"], "si_id": line["si_id"]}, rev["estimate_id"])
         created.append(line["line_id"])
         record_event(db, user.user_id, "LINE_ADDED", rev["estimate_id"], rev["revision_id"],
                      line["line_id"], line["si_id"],

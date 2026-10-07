@@ -471,6 +471,12 @@ def apply(db, si_id: str, actor: str, linker: AutoLinker | None = None) -> dict:
     sg = linker.link(db, item["platform_name"], item["group_name"], item["template_name"], item["description"])
     version = f"{LINKER_VERSION}@{reference_version(db)}"
     outcome = {**sg.as_dict(), "si_id": si_id, "written": False}
+    if sg.action == "REVIEW" and sg.reason and "not in the GTM tech stack" in sg.reason:
+        # the routed offering is outside the Platform's stack: trg_check_mapping would refuse the
+        # row and take the whole publication down with it. The item stays on the worklist
+        # (offering.v_dq_items_without_decision) for a person (QA 2026-10-07, PLAN.md §41 O7).
+        outcome["reason"] = sg.reason
+        return outcome
     if sg.status is None or (sg.status == "PRODUCTISED" and not sg.offering_id):
         # an unregistered or unprecedented Platform, or productised work no
         # rule routes: nothing to write (a productised row needs an offering),

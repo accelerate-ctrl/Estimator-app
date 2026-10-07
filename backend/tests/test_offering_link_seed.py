@@ -62,12 +62,13 @@ def test_ac_n01_counts_and_states(conn):
     assert conn.execute(
         "SELECT count(*) AS n FROM offering.scope_item_mapping WHERE origin <> 'REFERENCE' OR method <> 'REFERENCE' OR mapping_version <> %s", (VERSION,)
     ).fetchone()["n"] == 0
-    # the two integrity views are empty; not estimable is 10 capabilities + 13 data products
+    # the two integrity views are empty; before anything is approved NOTHING is estimable (0022: an APPROVED
+    # DELIVERS link is what makes a target estimable) — 49 capabilities outside Data Modernization and 21 data products
     assert conn.execute("SELECT count(*) AS n FROM offering.v_relationship_violations").fetchone()["n"] == 0
     assert conn.execute("SELECT count(*) AS n FROM offering.v_mapping_link_mismatch").fetchone()["n"] == 0
     assert conn.execute("SELECT count(*) AS n FROM offering.v_integrity_violations").fetchone()["n"] == 0
     ne = {r["target_type"]: r["n"] for r in conn.execute("SELECT target_type, count(*) AS n FROM offering.v_not_estimable GROUP BY 1").fetchall()}
-    assert ne == {"CAPABILITY": 10, "DATA_PRODUCT_OFFERING": 13}
+    assert ne == {"CAPABILITY": 49, "DATA_PRODUCT_OFFERING": 21}
     # the two lists for delivery services differ where the reference says they do (12 + 4), and nothing aligns them by code
     dis = conn.execute("SELECT count(*) FILTER (WHERE offering_side_delivery_service) AS o, count(*) FILTER (WHERE capability_side_service_activity) AS c FROM offering.v_delivery_service_disagreement").fetchone()
     assert (dis["o"], dis["c"]) == (12, 4)

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
-import { LINK_STATUS_LABELS, METHOD_LABELS, VERDICT_LABELS, decisionLabel, serviceWords, targetWords, useLoad } from "../components/common";
+import { ACCURACY_LABELS, LINK_STATUS_LABELS, METHOD_LABELS, VERDICT_LABELS, decisionLabel, serviceWords, targetWords, useLoad } from "../components/common";
 import { BulkBar, DataTable, Drawer, Feedback, FilterBar, KeyValue, PAGE, PageHeader, StatusPill, useAction, useUrlFilters, when } from "../console/components";
 
 /** Productised Offering Mapping Review — the decision row in schema offering
@@ -402,26 +402,54 @@ function Disagreement() {
 /** The gap register and the two rails side by side (offering.v_gap_register,
  * offering.v_catalogue_offering_coverage, offering.v_rail_agreement; PLAN.md §35).
  * Read only: what the team builds that no productised offering covers, how
- * defendable each gap is against the Capability Catalogue, and where the
- * catalogue's own derivation disagrees with a decision. */
+ * gap as an IP signal, and where the Capability Catalogue's own derivation
+ * has yet to align with the mapping of record (PLAN.md §37). */
 function Gaps() {
   const [data] = useLoad<any>(() => api.get("/api/offering-review/gaps"), []);
-  const [trace] = useLoad<any>(() => api.get("/api/offering-review/traceability"), []);
-  if (!data || !trace) return <div className="small muted">Loading…</div>;
+  const [trace, reloadTrace] = useLoad<any>(() => api.get("/api/offering-review/traceability"), []);
+  const [alignment, reloadAlignment] = useLoad<any>(() => api.get("/api/offering-review/alignment?limit=1"), []);
+  const { run, error, notice, busy } = useAction(async () => { await reloadTrace(); await reloadAlignment(); });
+  if (!data || !trace || !alignment) return <div className="small muted">Loading…</div>;
   const n = (v: any) => (typeof v === "number" ? v : Number(v ?? 0));
+  const toAlign = alignment.to_align.write + alignment.to_align.re_approve + alignment.to_align.retire;
+  const t = alignment.totals;
   return (
     <div data-testid="or-gaps">
-      <p className="small muted">{data.note} The decision on each Scope Item is the link; the catalogue's sub-capability matrix is evidence beside it and is never written from here.</p>
+      <Feedback error={error} notice={notice} />
+      <div className="card" data-testid="or-alignment">
+        <div className="eyebrow quiet">THE CATALOGUE ALIGNED TO THE OFFERINGS · {t.items} productised items · accuracy {t.accuracy_pct ?? "—"}% supported · {t.reached_by_matrix} reached by the matrix · {t.reached_by_exception} by inclusion · {t.unreached} not yet</div>
+        <p className="small muted">{alignment.note}</p>
+        <table className="console-grid dense" data-testid="or-alignment-summary">
+          <thead><tr><th>Offering of record</th><th>Catalogue twin</th><th>Items</th><th>Supported</th><th>Partial</th><th>Unsupported</th><th>No sub-capability</th><th>Accuracy</th><th>Matrix</th><th>Inclusion</th><th>Not reached</th><th>Sub-capabilities the matrix does not list</th></tr></thead>
+          <tbody>
+            {alignment.per_offering.filter((o: any) => o.items > 0).map((o: any) => (
+              <tr key={o.offering_id} data-testid={`or-alignment-${o.offering_id}`} className={o.unreached ? "warn" : ""}>
+                <td><b>{o.offering_id}</b> {o.offering_name}</td><td><span className="siid">{o.catalogue_offering_id ?? "—"}</span></td>
+                <td>{o.items}</td><td>{o.supported}</td><td>{o.partial}</td><td>{o.unsupported}</td><td>{o.no_sub_capability}</td>
+                <td>{o.accuracy_pct ?? "—"}%</td><td>{o.reached_by_matrix}</td><td>{o.reached_by_exception}</td><td>{o.unreached}</td>
+                <td className="small muted">{(o.sub_caps_outside_matrix ?? []).join(", ") || "—"}</td>
+              </tr>))}
+          </tbody>
+        </table>
+        <div className="row small" style={{ gap: 8, alignItems: "center", marginTop: 8 }}>
+          <button className="primary" disabled={busy || toAlign === 0} data-testid="or-align-button"
+                  onClick={() => run(() => api.post("/api/offering-review/alignment", {}), (r: any) => `${r.written.length} inclusion(s) written, ${r.re_approved.length} re-approved, ${r.retired.length} retired — the catalogue reaches every offering of record.`)}>
+            Align the catalogue to the offerings{toAlign ? ` (${toAlign} to write)` : " — nothing to write"}
+          </button>
+          <span className="muted">Writes an approved commercial inclusion under your name for every offering of record the matrix does not reach. The accuracy column is the catalogue steward's worklist (<Link to="/admin/data-quality?view=v_dq_alignment_unsupported">v_dq_alignment_unsupported</Link>); it is measured, never changed here. Meanings: {Object.entries(ACCURACY_LABELS).filter(([k]) => k !== "NOT_APPLICABLE").map(([k, v]) => `${k}: ${v}`).join(" · ")}</span>
+        </div>
+      </div>
+      <p className="small muted">{data.note} The decision on each Scope Item is the mapping of record; where the catalogue's own derivation reads differently, the catalogue bridges are aligned to it later, never the other way round.</p>
       <div className="card">
         <div className="eyebrow quiet">GAP REGISTER · {data.totals.gap_items} items in active clusters · {data.totals.gap_estimate_lines} estimate line(s) · {n(data.totals.gap_estimate_hours).toLocaleString()} h</div>
         <table className="console-grid dense" data-testid="or-gap-register">
-          <thead><tr><th>Cluster</th><th>Candidate offering</th><th>Items</th><th>Outside catalogue</th><th>In an uncontracted offering</th><th>Contested</th><th>Catalogue reaches</th><th>Estimates</th><th>Lines</th><th>Hours</th></tr></thead>
+          <thead><tr><th>Cluster</th><th>Candidate offering</th><th>Items</th><th>Catalogue reaches (steward's note)</th><th>Estimates</th><th>Lines</th><th>Hours</th></tr></thead>
           <tbody>
             {data.gaps.map((g: any) => (
               <tr key={g.gap_cluster_id} data-testid={`or-gap-${g.gap_cluster_id}`} className={g.is_active ? "" : "muted"}>
                 <td><span className="siid">{g.gap_cluster_id}</span>{!g.is_active && <span className="muted"> retired</span>}</td>
-                <td>{g.candidate_offering}{g.catalogue_offering_named_alike && <div className="small warn">already a catalogue offering: {g.catalogue_offering_named_alike} — to contract, not new IP</div>}</td>
-                <td>{g.item_count}</td><td>{g.items_outside_catalogue}</td><td>{g.items_in_uncontracted_offering}</td><td>{g.items_contested}</td>
+                <td>{g.candidate_offering}{g.catalogue_offering_named_alike && <div className="small muted">named like catalogue offering {g.catalogue_offering_named_alike}; still a gap until an offering is contracted for it</div>}</td>
+                <td>{g.item_count}</td>
                 <td className="small muted">{(g.catalogue_reaches ?? []).join(", ") || "—"}</td>
                 <td>{g.estimates}</td><td>{g.estimate_lines}</td><td>{n(g.estimate_hours).toLocaleString()}</td>
               </tr>))}
@@ -429,7 +457,7 @@ function Gaps() {
         </table>
       </div>
       <div className="card">
-        <div className="eyebrow quiet">THE TWO RAILS SIDE BY SIDE · {trace.published} published items · the catalogue's first pick is a tie-break for {trace.tie_break_first_picks}</div>
+        <div className="eyebrow quiet">MAPPING OF RECORD BESIDE THE CATALOGUE · {trace.published} published items · the catalogue's first pick is a tie-break for {trace.tie_break_first_picks}</div>
         <table className="console-grid dense" data-testid="or-verdicts">
           <thead><tr><th>Verdict</th><th>Items</th><th>Approved</th><th>Reach a capability</th><th>Meaning</th></tr></thead>
           <tbody>
@@ -440,7 +468,7 @@ function Gaps() {
               </tr>))}
           </tbody>
         </table>
-        <p className="small muted">Items where the rails differ are listed on Data Quality under <Link to="/admin/data-quality?view=v_dq_contradicts_catalogue">v_dq_contradicts_catalogue</Link>; each item's trace prints its own verdict.</p>
+        <p className="small muted">The catalogue steward's worklist (items to align or to bridge) is on Data Quality under <Link to="/admin/data-quality?view=v_dq_catalogue_to_align">v_dq_catalogue_to_align</Link>; each item's trace prints its own verdict.</p>
       </div>
       <div className="card">
         <div className="eyebrow quiet">CATALOGUE OFFERING COVERAGE · {data.totals.catalogue_offerings} catalogue offerings · {data.totals.catalogue_offerings_uncontracted} not in the contract</div>
@@ -540,7 +568,7 @@ function Decision({ siId, reference, run, onChanged }: { siId: string; reference
         </table>
       ) : <p className="small muted">No link rows: the item is not productised and enables nothing yet, or has no decision.</p>}
 
-      <div className="eyebrow quiet">CATALOGUE EVIDENCE · WHAT THE SUB-CAPABILITY MATRIX REACHES</div>
+      <div className="eyebrow quiet">CATALOGUE DERIVATION · WHAT ITS SUB-CAPABILITY MATRIX REACHES (ALIGNS TO THE DECISION LATER)</div>
       {d.catalogue_evidence?.length ? (
         <ul className="small muted">
           {d.catalogue_evidence.map((e: any) => (

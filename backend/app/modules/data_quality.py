@@ -21,11 +21,13 @@ DQ_VIEWS = {
     "v_items_without_capability": "dq",
     # the offering layer: a published item with no decision in any state (the
     # reviewer's worklist after a publication the linker could not place), an
-    # approved decision the catalogue's derivation does not reach, a gap
+    # approved productised decision the catalogue's own derivation does not
+    # align with yet (the catalogue steward's worklist, PLAN.md §37), a gap
     # decision on a retired cluster, a link outside the offering's GTM tech
     # stack, and the two relationship views that must stay empty
     "v_dq_items_without_decision": "offering",
-    "v_dq_contradicts_catalogue": "offering",
+    "v_dq_catalogue_to_align": "offering",
+    "v_dq_alignment_unsupported": "offering",
     "v_dq_on_inactive_gap": "offering",
     "v_dq_off_stack": "offering",
     "v_relationship_violations": "offering",
@@ -33,6 +35,13 @@ DQ_VIEWS = {
     "v_integrity_violations": "offering",
     "v_delivery_service_disagreement": "offering",
     "v_classification_overrides_bridge": "dq",
+    # QA 2026-10-07 (PLAN.md §41): narrowing a catalogue release left behind (no silent
+    # inheritance), blank strings where NULL is the rule, natural keys that differ only by
+    # case or spacing, and linkage rows approved at a release that is no longer current
+    "v_items_narrowing_pending": "dq",
+    "v_blank_strings": "dq",
+    "v_natural_key_variants": "dq",
+    "v_linkage_at_stale_release": "dq",
     "v_pending_review": "dq",
     "v_l4_duplicate_triples": "dq",
     "v_failed_sync_runs": "dq",

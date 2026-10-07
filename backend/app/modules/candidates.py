@@ -13,7 +13,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..db import current_release_id, get_db
 from ..events import record_audit
@@ -32,8 +32,21 @@ STEWARDS = GOVERNED    # the admin layer is the Administrator's (identity.GOVERN
 LIBRARIANS = STEWARDS
 
 
+def _blank_to_none(v):
+    """A blank or whitespace-only optional field is NULL, never ''. The loader's
+    `nz` and the spreadsheet import already do this; the form, the connector and
+    promotion did not, and '' passed every IS NOT NULL test on the way to the
+    master (QA 2026-10-07, PLAN.md §41 G1)."""
+    if v is None:
+        return None
+    if isinstance(v, str):
+        v = v.strip()
+        return v or None
+    return v
+
+
 class PromoteBody(BaseModel):
-    # optional refinements of the line's values; blanks stay blank
+    # optional refinements of the line's values; blanks stay blank (NULL, never '')
     group_name: str | None = None
     description: str | None = None
     assumptions: str | None = None
@@ -43,6 +56,11 @@ class PromoteBody(BaseModel):
     level_1_hours: Decimal | None = Field(None, ge=0)
     level_2_hours: Decimal | None = Field(None, ge=0)
     level_3_hours: Decimal | None = Field(None, ge=0)
+
+    @field_validator("group_name", "description", "assumptions", "estimating_factor", "scoping_guidance", "scoping_questions", mode="before")
+    @classmethod
+    def _blanks(cls, v):
+        return _blank_to_none(v)
 
 
 class ReviewBody(BaseModel):
@@ -124,15 +142,18 @@ def promote_line(line_id: UUID, body: PromoteBody,
             "code": "UNKNOWN_ROLE", "rule": f"'{role}' is not one of the 6 GSIM Roles."})
 
     group = body.group_name or line["snap_group"]
-    description = body.description or line["snap_description"]
+    existing_group = db.execute(
+        "SELECT group_name FROM gsim.scope_item_group WHERE platform_name = %s AND lower(btrim(group_name)) = lower(btrim(%s))",
+        (platform, group),
+    ).fetchone()
+    if existing_group is not None:
+        group = existing_group["group_name"]
+    description = body.description or _blank_to_none(line["snap_description"])
     if not description:
         raise HTTPException(status_code=422, detail={
             "code": "DESCRIPTION_REQUIRED", "rule": "A candidate needs a Description; it is a required GSIM field."})
 
-    is_new_group = db.execute(
-        "SELECT 1 FROM gsim.scope_item_group WHERE platform_name = %s AND group_name = %s",
-        (platform, group),
-    ).fetchone() is None
+    is_new_group = existing_group is None
     similar = db.execute(
         "SELECT si_id FROM gsim.scope_item WHERE lower(template_name) = lower(%s) ORDER BY si_id LIMIT 1",
         (line["snap_template_name"],),
@@ -149,14 +170,14 @@ def promote_line(line_id: UUID, body: PromoteBody,
         RETURNING *
         """,
         (line_id, platform, group, line["snap_template_name"], description,
-         body.assumptions if body.assumptions is not None else line["snap_assumptions"],
-         body.estimating_factor if body.estimating_factor is not None else line["snap_estimating_factor"],
+         body.assumptions if body.assumptions is not None else _blank_to_none(line["snap_assumptions"]),
+         body.estimating_factor if body.estimating_factor is not None else _blank_to_none(line["snap_estimating_factor"]),
          role,
          body.level_1_hours if body.level_1_hours is not None else line["snap_level_1_hours"],
          body.level_2_hours if body.level_2_hours is not None else line["snap_level_2_hours"],
          body.level_3_hours if body.level_3_hours is not None else line["snap_level_3_hours"],
-         body.scoping_guidance if body.scoping_guidance is not None else line["snap_scoping_guidance"],
-         body.scoping_questions if body.scoping_questions is not None else line["snap_scoping_questions"],
+         body.scoping_guidance if body.scoping_guidance is not None else _blank_to_none(line["snap_scoping_guidance"]),
+         body.scoping_questions if body.scoping_questions is not None else _blank_to_none(line["snap_scoping_questions"]),
          is_new_group,
          _natural_key_taken(db, platform, group, line["snap_template_name"]),
          similar["si_id"] if similar else None,
@@ -185,6 +206,19 @@ class CandidateBody(BaseModel):
     # PLAN.md §9.2: exactly one path. A platform build binds to capabilities; a
     # service activity is sold as delivery work and deliberately binds to none.
     designation: str = Field(default="PLATFORM_BUILD", pattern="^(PLATFORM_BUILD|SERVICE_ACTIVITY)$")
+
+    @field_validator("platform_name", "group_name", "template_name", "description", "role_name", mode="before")
+    @classmethod
+    def _required_text(cls, v):
+        v = _blank_to_none(v)
+        if v is None:
+            raise ValueError("a required GSIM field cannot be blank")
+        return v
+
+    @field_validator("assumptions", "estimating_factor", "scoping_guidance", "scoping_questions", mode="before")
+    @classmethod
+    def _optional_text(cls, v):
+        return _blank_to_none(v)
     # the sub-capabilities the proposer picked from the legal set; resolved here
     # to the L4 features that witness them, which are the item's evidence rows
     sub_cap_ids: list[str] = Field(default_factory=list, max_length=6)
@@ -206,10 +240,16 @@ def create_candidate(body: CandidateBody, db=Depends(get_db), user: User = Depen
         raise HTTPException(status_code=422, detail={
             "code": "DESCRIPTION_REQUIRED", "rule": "A candidate needs a Description; it is a required GSIM field."})
 
-    is_new_group = db.execute(
-        "SELECT 1 FROM gsim.scope_item_group WHERE platform_name = %s AND group_name = %s",
+    # the Group is the master's where it already exists, whatever the casing or
+    # spacing typed: a second "identity resolution" next to "Identity Resolution"
+    # would be a new Group with no bridge (QA 2026-10-07, PLAN.md §41 G3)
+    existing_group = db.execute(
+        "SELECT group_name FROM gsim.scope_item_group WHERE platform_name = %s AND lower(btrim(group_name)) = lower(btrim(%s))",
         (body.platform_name, body.group_name),
-    ).fetchone() is None
+    ).fetchone()
+    if existing_group is not None:
+        body.group_name = existing_group["group_name"]
+    is_new_group = existing_group is None
     similar = db.execute(
         "SELECT si_id FROM gsim.scope_item WHERE lower(template_name) = lower(%s) ORDER BY si_id LIMIT 1",
         (body.template_name,),

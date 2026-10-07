@@ -20,7 +20,9 @@ const LINKAGE_PILL: Record<string, { label: string; cls: string } | null> = {
   STALE: { label: "LINK STALE", cls: "stale" },
   DELIVERY_SERVICE: { label: "DELIVERY / SERVICE", cls: "service" },
   NO_CAPABILITY_LINK: { label: "NO CAPABILITY LINK", cls: "quiet" },
-  SERVICE_ACTIVITY: { label: "SERVICE ACTIVITY", cls: "quiet" },
+  // the capability side says service activity while the offering side still gives it an offering (PLAN.md §36):
+  // printed as a disagreement, never as a delivery service
+  SERVICE_ACTIVITY: { label: "SERVICE ACTIVITY · OFFERING RAIL DISAGREES", cls: "stale" },
   NONE: { label: "NOT LINKED", cls: "quiet" },
 };
 
@@ -210,7 +212,9 @@ export default function CatalogueBrowser({ onAdd, inEstimate }:
               </div>
             )}
             {!loadError && result?.items.map((item: any) => {
-              const pill = LINKAGE_PILL[item.linkage_status as string];
+              const pill = item.delivery_service_agreement === "OFFERING_ONLY"
+                ? { label: "DELIVERY SERVICE · CAPABILITY RAIL DISAGREES", cls: "stale" }
+                : LINKAGE_PILL[item.linkage_status as string];
               const traceOpen = openTrace === item.si_id;
               return (
                 <div className="item-card" key={item.si_id} data-testid={`card-${item.si_id}`}>

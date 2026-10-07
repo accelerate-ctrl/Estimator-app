@@ -48,7 +48,7 @@ router = APIRouter(tags=["console"])
 ADMINS = GOVERNED
 JOB_SCHEDULES = {"catalogue-sync": "weekly, Monday 06:00 UTC", "insight-nightly": "nightly 03:00 UTC",
                  "dataset-snapshot": "monthly, the 1st 04:00 UTC", "scope-item-import": "on demand",
-                 "custom-scope-scout": "nightly, as a step of insight-nightly; or on demand"}
+                 "custom-scope-scout": "every night as the last step of insight-nightly; or on demand from here"}
 STALE_AFTER_HOURS = {"catalogue-sync": 24 * 8, "insight-nightly": 48, "dataset-snapshot": 24 * 40, "scope-item-import": 6,
                      "custom-scope-scout": 6}
 
@@ -73,6 +73,11 @@ def attention_flags(job_name: str, status: str, started_at, finished_at, now) ->
                 duration honest — and a SUCCEEDED run cannot be acknowledged,
                 so the Overview could never be cleared."""
     threshold = STALE_AFTER_HOURS[job_name]
+    # a weekday-only schedule (Development and Staging run the nightly 1-5) is not late on
+    # Sunday evening: the longest legitimate gap is Friday to Monday (QA 2026-10-07, PLAN.md §41 J3)
+    cron = (config.job_schedules().get(job_name) or "").split()
+    if len(cron) == 5 and cron[4] in ("1-5", "MON-FRI") and threshold < 80:
+        threshold = 80
     age_h = (now - started_at).total_seconds() / 3600
     since_h = (now - (finished_at or started_at)).total_seconds() / 3600
     return {
@@ -134,6 +139,27 @@ def _job_health(db) -> list[dict]:
         """
     ).fetchall()
     latest = {r["job_name"]: r for r in rows}
+    # THE SCOUT'S LAST RUN MAY BE THE NIGHTLY'S. The nightly runs the scout as its
+    # last step inside its own register row (insight_stats.run_insight_stats), so
+    # the scout's own rows only ever come from "Run now" — and the card said
+    # NEVER_RUN on an environment where the scout had run every weeknight
+    # (PLAN.md §39). The later of the two is the scout's last run; a step is
+    # named as one so the card does not claim a run that was never triggered.
+    step = db.execute(
+        """
+        SELECT 'custom-scope-scout' AS job_name, run_id, started_at, finished_at, status, actor, channel, error,
+               acknowledged_at, acknowledged_by, acknowledged_note,
+               extract(epoch FROM (coalesce(finished_at, now()) - started_at)) AS seconds
+          FROM govern.job_run
+         WHERE job_name = 'insight-nightly' AND summary ? 'custom_scope_scout'
+         ORDER BY started_at DESC, run_id DESC LIMIT 1
+        """
+    ).fetchone()
+    as_step_of: dict[str, str] = {}
+    own = latest.get("custom-scope-scout")
+    if step is not None and (own is None or (step["started_at"], step["run_id"]) > (own["started_at"], own["run_id"])):
+        latest["custom-scope-scout"] = step
+        as_step_of["custom-scope-scout"] = "insight-nightly"
     out = []
     now = datetime.now(timezone.utc)
     for name in register.JOBS:
@@ -161,7 +187,8 @@ def _job_health(db) -> list[dict]:
         stale = flags["stale"]
         out.append({"job_name": name, "schedule": describe_schedule(name),
                     "status": "STALE_RUNNING" if stale else r["status"],
-                    "last_run": {k: r[k] for k in ("run_id", "started_at", "finished_at", "actor", "channel", "error", "seconds")},
+                    "last_run": {**{k: r[k] for k in ("run_id", "started_at", "finished_at", "actor", "channel", "error", "seconds")},
+                                 "as_step_of": as_step_of.get(name)},
                     # an answered failure keeps its status — the register stays
                     # truthful — and stops asking for attention (PLAN.md §23)
                     "acknowledged": None if r["acknowledged_at"] is None else {
@@ -231,6 +258,9 @@ def overview(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
     if counts.get("items_without_offering_link"):
         attention.append({"kind": "offering", "what": f"{counts['items_without_offering_link']} published item(s) with no offering decision — the linker could not place them; a person decides",
                           "to": "/admin/data-quality?view=v_dq_items_without_decision"})
+    if counts.get("offering_delivery_service_disagreements"):
+        attention.append({"kind": "offering", "what": f"{counts['offering_delivery_service_disagreements']} item(s) a delivery service on one rail only — decide each on its own screen so both rails say the same",
+                          "to": "/admin/offering?panel=disagreement"})
     if counts.get("offering_gap_estimate_lines"):
         attention.append({"kind": "offering", "what": f"{counts['offering_gap_estimate_lines']} estimate line(s) in live revisions resolve to a gap cluster — work no productised offering covers",
                           "to": "/admin/offering?panel=gaps"})
@@ -360,7 +390,7 @@ def environment(user: User = Depends(require_roles(*ADMINS))):
         "sources_dir": None if config.sync_job() else _sources_dir(),
         "sources_bucket": config.sources_bucket(),
         "jobs": {"catalogue-sync": config.sync_job(), "insight-nightly": config.insight_job(),
-                 "dataset-snapshot": config.snapshot_job()},
+                 "dataset-snapshot": config.snapshot_job(), "custom-scope-scout": config.scout_job()},
         "secrets_set": {"session_secret": bool(config.session_secret()),
                         "oauth_client": bool(config.oauth_client_id()),
                         "download_secret": bool(os.environ.get("ESTIMATOR_DOWNLOAD_SECRET"))},
@@ -444,12 +474,16 @@ def acknowledge_job_run(run_id: int, body: AcknowledgeBody,
                acknowledged_at   = now(),
                acknowledged_by   = %s,
                acknowledged_note = %s
-         WHERE run_id = %s
+         WHERE run_id = %s AND status <> 'SUCCEEDED' AND acknowledged_at IS NULL
         RETURNING run_id, job_name, status, finished_at, error,
                   acknowledged_at, acknowledged_by, acknowledged_note
         """,
         (user.user_id, note, run_id),
     ).fetchone()
+    if updated is None:
+        # the job finished, or someone else answered, between the read above and this write
+        raise HTTPException(status_code=409, detail={
+            "code": "RUN_CHANGED", "rule": "This run finished or was answered a moment ago; read it again before answering."})
     record_audit(db, user.user_id, "ACKNOWLEDGE_JOB_FAILURE", "govern.job_run", str(run_id),
                  {"job": updated["job_name"], "was": row["status"], "note": note})
     return updated
@@ -480,7 +514,7 @@ def run_job(job_name: str, db=Depends(get_db), user: User = Depends(require_role
         return {"mode": "job", "job_name": job_name, "execution": execution}
     from ..jobs import insight_stats
 
-    with _sync_connection() as conn:
+    with _jobs_connection(job_name) as conn:
         conn.commit()
         # SETTLED BEFORE A RUN EXISTS. Taking the lock inside `recorded` meant a
         # refusal was written to the register as a FAILURE and answered 500 —
@@ -503,14 +537,42 @@ def run_job(job_name: str, db=Depends(get_db), user: User = Depends(require_role
     return {"mode": "in-process", "job_name": job_name, "run_id": run_id, "summary": summary}
 
 
+def _jobs_connection(job_name: str):
+    """The jobs connection for an in-process run, or a readable refusal.
+
+    THE IN-PROCESS PATH IS LOCAL AND CI ONLY. `_sync_connection` does
+    SET ROLE estimator_sync, and in the cloud the API's database user is a
+    member of estimator_app alone (the gate grants estimator_sync to the jobs
+    user only, TRD-SEC-004) — so the console's "Run now" for the scout answered
+    500 "permission denied to set role" on Development from v1.26.0 to v1.31.0,
+    while the tests, which connect as a superuser, passed (PLAN.md §39). The
+    cloud shape is a Cloud Run job of its own, selected by ESTIMATOR_SCOUT_JOB
+    exactly as ESTIMATOR_INSIGHT_JOB selects the nightly's; this refusal is
+    what a person reads if an environment has neither."""
+    try:
+        return _sync_connection()
+    except psycopg.errors.InsufficientPrivilege as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "JOB_NOT_RUNNABLE_IN_PROCESS",
+            "rule": f"{job_name} cannot run inside the API here: its database user may not act as estimator_sync. "
+                    "In the cloud the job runs as a Cloud Run job; this environment has none configured "
+                    f"({'ESTIMATOR_SCOUT_JOB' if job_name == 'custom-scope-scout' else 'ESTIMATOR_INSIGHT_JOB'} is unset)."}) from exc
+
+
 def _run_scout_now(db, user: User):
-    """The custom-scope scout on demand (PLAN.md §31.3.4): in process, on the
-    jobs connection, under insight-nightly's lock — the two must not overlap
-    because the nightly runs the scout as its last step. No Cloud Run job of
-    its own, so the same code path everywhere."""
+    """The custom-scope scout on demand (PLAN.md §31.3.4, §39): a Cloud Run job
+    of its own in the cloud (app.jobs.custom_scope_scout, which takes the
+    nightly's lock and writes its own register row); in process locally and in
+    CI, on the jobs connection, under insight-nightly's lock — the two must not
+    overlap because the nightly runs the scout as its last step."""
     from ..jobs import custom_scope_scout, insight_stats
 
-    with _sync_connection() as conn:
+    cloud = config.scout_job()
+    if cloud:
+        execution = execute_cloud_job(cloud)
+        record_audit(db, user.user_id, "RUN_JOB", "govern.job_run", execution, {"job": custom_scope_scout.JOB_NAME, "mode": "job"})
+        return {"mode": "job", "job_name": custom_scope_scout.JOB_NAME, "execution": execution}
+    with _jobs_connection(custom_scope_scout.JOB_NAME) as conn:
         conn.commit()
         if not insight_stats.try_lock(conn):
             raise HTTPException(status_code=409, detail={

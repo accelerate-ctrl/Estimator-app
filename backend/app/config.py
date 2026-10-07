@@ -247,6 +247,14 @@ def insight_job() -> str | None:
     return (os.environ.get("ESTIMATOR_INSIGHT_JOB") or "").strip() or None
 
 
+def scout_job() -> str | None:
+    """The Cloud Run job for the custom-scope scout on demand (PLAN.md §39), as
+    its full resource name; unset locally and in CI, where the console runs
+    the scout in process. In the cloud the in-process path cannot work: the
+    API's database user may not SET ROLE estimator_sync."""
+    return (os.environ.get("ESTIMATOR_SCOUT_JOB") or "").strip() or None
+
+
 def snapshot_job() -> str | None:
     return (os.environ.get("ESTIMATOR_SNAPSHOT_JOB") or "").strip() or None
 

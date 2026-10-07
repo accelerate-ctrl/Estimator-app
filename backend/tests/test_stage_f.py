@@ -25,7 +25,7 @@ def test_an_approved_no_capability_link_keeps_the_item_off_the_capability_rail(c
         caps = client.get(f"/api/scope-items/{si_id}/capabilities", headers=TESTER).json()["capabilities"]
         assert caps == [], si_id
         body = client.get(f"/api/scope-items/{si_id}/offerings", headers=TESTER).json()
-        assert body["catalogue_evidence"] == [], si_id   # the catalogue reaches nothing for them
+        assert body["catalogue_alignment"]["catalogue_reaches"] == [], si_id   # the catalogue reaches nothing for them
         if body["decision"]["link_status"] == "PRODUCTISED":
             # Agentic Workforce is the decision; Readiness & Prerequisites also
             # delivers SPOG's Agentforce-readiness capability, as the workbook says
@@ -63,7 +63,7 @@ def test_a_no_capability_link_recorded_by_a_reviewer_governs_like_a_service_acti
     assert item["sub_cap_ids"] is None
     caps = client.get("/api/scope-items/SI-AGF-009/capabilities", headers=TESTER).json()["capabilities"]
     body = client.get("/api/scope-items/SI-AGF-009/offerings", headers=TESTER).json()
-    assert caps == [] and body["catalogue_evidence"] == []
+    assert caps == [] and body["catalogue_alignment"]["catalogue_reaches"] == []
     assert body["offerings"] == [] and body["decision"]["link_status"] == "DELIVERY_SERVICE"   # the reviewed decision stands (0016, 0019)
     assert body["decision"]["label"] == "Delivery service · Deployment"
 

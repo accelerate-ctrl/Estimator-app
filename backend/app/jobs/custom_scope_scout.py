@@ -350,7 +350,7 @@ def propose(conn, cluster_id, platform: str, medoid: dict, members: list[dict], 
          is_new_group, possible_si_id, actor, cluster_id),
     ).fetchone()
     conn.execute(
-        "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES (%s, 'SCOUT_PROPOSE_CANDIDATE', 'govern.scope_item_candidate', %s, %s)",
+        "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES (%s, 'SCOUT_PROPOSE_CANDIDATE', 'govern.scope_item_candidate', %s, %s::jsonb || jsonb_build_object('channel', 'job'))",
         (actor, str(row["candidate_id"]), Jsonb({"cluster_id": str(cluster_id), "template": medoid["snap_template_name"],
                                                  "estimates": len({m["estimate_id"] for m in members})})),
     )

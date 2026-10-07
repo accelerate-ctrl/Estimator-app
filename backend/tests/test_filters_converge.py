@@ -92,9 +92,9 @@ def test_trace_panel_shows_l3_justification_and_l4_evidence(client, approved):
         ("OFF-DMOD", True, "OFF-DMOD-D01", "OFF-DMOD.C01"), ("OFF-FSCP", False, None, "OFF-FSCP.C01")]
     assert body["decision"]["link_status"] == "PRODUCTISED" and body["decision"]["rule_id"] == "R06"
     assert body["decision"]["label"] == "Productised · Data Modernization · Customer 360 Golden Record"
-    # the catalogue's own derivation is still readable, as evidence, and shows
-    # why it could not decide: seven offerings at overlap 1/1
-    assert len(body["catalogue_evidence"]) == 7
+    # the catalogue's own derivation is still readable, as the steward's note,
+    # and shows why it could not decide: seven offerings at overlap 1/1
+    assert len(body["catalogue_alignment"]["catalogue_reaches"]) == 7 and body["catalogue_alignment"]["verdict"] == "ALIGNED"
 
 
 def test_delivery_activities_are_named_as_what_they_are(client, conn, approved):
@@ -106,7 +106,12 @@ def test_delivery_activities_are_named_as_what_they_are(client, conn, approved):
         "/api/scope-items", headers=TESTER, params={"platform": "Change Management", "limit": 500}
     ).json()
     assert r["total"] == 11
-    assert all(i["linkage_status"] == "DELIVERY_SERVICE" for i in r["items"])
+    # ten are a delivery service on both rails; Platform Governance / CoE Recommendations is SERVICE_ACTIVITY on the
+    # capability side while the reference keeps it productised (ruling R3 KEEP), and the card says so (PLAN.md §36)
+    by = {i["si_id"]: i for i in r["items"]}
+    assert {i["linkage_status"] for i in r["items"] if i["si_id"] != "SI-CHM-003"} == {"DELIVERY_SERVICE"}
+    assert by["SI-CHM-003"]["linkage_status"] == "SERVICE_ACTIVITY" and by["SI-CHM-003"]["delivery_service_agreement"] == "CAPABILITY_ONLY"
+    assert all(i["delivery_service_agreement"] == "BOTH" for i in r["items"] if i["si_id"] != "SI-CHM-003")
 
 
 def test_linkage_status_is_proposed_before_approval(client):

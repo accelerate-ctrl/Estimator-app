@@ -41,9 +41,12 @@ router = APIRouter(tags=["exports"])
 # ---- the workbook -------------------------------------------------------------
 # One table a person can read and filter, not a dump: a header row where
 # spreadsheet tools expect one, widths that fit what is in the column, long text
-# wrapped, numbers as numbers, the primary offering only (the derived list is on
-# the trace panel), and the full source description — the short name alone had
-# left the reader opening the catalogue beside the workbook (PLAN.md §19.1).
+# wrapped, numbers as numbers, ONE offering column — the line's productised
+# offering on this deal, from the offering mapping of record (PLAN.md §40; the
+# frozen attribution's "primary" used to sit beside it and, on lines frozen from
+# the catalogue's derivation before v1.29.0, contradicted it) — and the full
+# source description, since the short name alone had left the reader opening the
+# catalogue beside the workbook (PLAN.md §19.1).
 TEAL = "185F60"
 LIGHT = "E8F7F6"
 LINE = "D6E4E4"
@@ -76,8 +79,7 @@ COLUMNS = [
     ("Adjustment Reason", "adjustment_reason", (18, 50), None, True),
     ("Deal Assumptions", "deal_assumptions", (18, 50), None, True),
     ("Sub-capabilities", "sub_capabilities", (16, 40), None, True),
-    ("Primary Offering", "primary_offering", (18, 40), None, True),
-    ("Offering on this deal", "offering_resolution", (18, 44), None, True),
+    ("Productised Offering", "offering_resolution", (18, 48), None, True),
 ]
 
 
@@ -88,9 +90,6 @@ def _num(v):
 def _row_values(line) -> dict:
     tier = line["selected_complexity"]
     library = [None, line["snap_level_1_hours"], line["snap_level_2_hours"], line["snap_level_3_hours"]][tier]
-    primary = next((a for a in line["offering_attribution"] if a.get("is_primary")), None)
-    if primary is None and line["offering_attribution"]:
-        primary = line["offering_attribution"][0]
     return {
         "line_no": line["line_no"],
         "si_id": line["si_id"] or "custom",
@@ -104,15 +103,16 @@ def _row_values(line) -> dict:
         "quantity": _num(line["quantity"]),
         "library_hours": _num(library),
         "adjusted_hours": _num(line["adjusted_hours"]),
-        "resolved_hours": _num(line["resolved_hours"]),
+        # the line's figure as it stands — the export only proceeds when the hash proves a run computed exactly
+        # these lines, and estimate.line_resolved_hours(l) is that run's figure; l.resolved_hours lags an edit
+        "resolved_hours": _num(line.get("current_hours", line["resolved_hours"])),
         "review_flag": (REVIEW_FLAG_LABELS["FIXED_WITH_QUANTITY"]
                         if is_fixed_with_quantity(line["snap_estimating_factor"], line["quantity"]) else None),
         "adjustment_reason": line["adjustment_reason"],
         "deal_assumptions": line["deal_assumptions"],
         "sub_capabilities": ", ".join(a["sub_cap_id"] for a in line["capability_attribution"]) or None,
-        "primary_offering": (f"{primary['offering_name']} ({primary['offering_id']})"
-                             if primary and primary.get("offering_name") else (primary["offering_id"] if primary else None)),
-        # the line's resolved offering on this deal (PLAN.md §31.2.8 f), in the words the screens use
+        # the line's productised offering on this deal — the offering mapping of record, resolved for
+        # the deal (PLAN.md §31.2.8 f, §40) — in the words the screens use; the only offering column
         "offering_resolution": resolution_label(line.get("offering_resolution"), line["line_kind"]),
     }
 
@@ -347,7 +347,7 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
         raise HTTPException(status_code=409, detail={
             "code": "NO_CALCULATION_RUN", "rule": "Export requires a completed calculation run."})
     lines = db.execute(
-        "SELECT * FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no", (revision_id,)
+        "SELECT l.*, estimate.line_resolved_hours(l) AS current_hours FROM estimate.estimate_line l WHERE revision_id = %s ORDER BY line_no", (revision_id,)
     ).fetchall()
     ids = [line["line_id"] for line in lines]
     caps: dict = {}

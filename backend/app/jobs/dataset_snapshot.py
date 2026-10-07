@@ -98,7 +98,7 @@ def run_dataset_snapshot(conn, actor: str, allow_nonprod: bool = False) -> dict:
             (actor, len(rows), gsim_snapshot, release, uri, checksum),
         ).fetchone()
         conn.execute(
-            "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES (%s, 'DATASET_SNAPSHOT', 'insight.dataset_snapshot', %s, %s)",
+            "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES (%s, 'DATASET_SNAPSHOT', 'insight.dataset_snapshot', %s, %s::jsonb || jsonb_build_object('channel', 'job'))",
             (actor, str(row["snapshot_id"]), Jsonb({"rows": len(rows), "checksum": checksum, "uri": uri})),
         )
     except BaseException:
