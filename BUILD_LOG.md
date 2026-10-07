@@ -3483,10 +3483,10 @@ current answer.
 
 | Gate | Result |
 |---|---|
-| backend tests | __BACKEND__ |
-| `make openapi-check` | __OPENAPI__ |
-| isolation gate | __ISOLATION__ |
-| frontend `tsc --noEmit` + build | __FRONTEND__ |
+| backend tests | 988 passed |
+| `make openapi-check` | matches |
+| isolation gate | ISOLATION CONFIRMED |
+| frontend `tsc --noEmit` + build | pass |
 
 ## v1.32.0 — pipeline QA: the database enforces what the rules say (2026-10-07, PLAN.md §41)
 
