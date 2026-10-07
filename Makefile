@@ -41,6 +41,8 @@ seed: verify-sources extract-proto
 	@# 0016, PLAN.md §33): every decision row arrives PROPOSED; idempotent, so the
 	@# cloud gate job runs it on a database already in use
 	$(PG_ENV) PGDATABASE=$(PGDATABASE) python3 seed/load_offering_map.py
+	@# editable revisions follow the mapping of record the loader asserted (PLAN.md §42)
+	cd backend && $(PG_ENV) PGDATABASE=$(PGDATABASE) ../.venv/bin/python -m app.jobs.repair_line_resolutions
 	@diff -q build/prototype_witness_unresolved.json handoff/discovery/prototype_witness_unresolved.json \
 	  && echo "witness-resolution fidelity: matches the delivered discovery output" \
 	  || (echo "ABORT: witness resolution differs from the delivered discovery output" && exit 1)

@@ -3454,6 +3454,40 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## v1.32.1 — an estimate line's offering follows the mapping of record (2026-10-07, PLAN.md §42)
+
+The product owner, after v1.32.0 reached Development: the workbook still
+printed "Not resolved to an offering" for productised Scope Items.
+
+**Root cause.** A line's offering resolution was computed once, when the line
+was added, from the decision as it stood, and copied verbatim into every later
+revision. Nothing re-resolved it when the decision was approved in bulk,
+replaced by the loader, or approved after the line existed. On Development the
+387 decisions were approved at 19:21 on 2026-10-06; every line added before
+that resolved NEW_ROW and stayed so. Migration 0021 repaired the attribution,
+not the resolution. The decisions themselves are all APPROVED and correct.
+
+**Changes (no DDL).** `resolver.repair_editable_revisions` re-resolves every
+DRAFT / CALCULATED revision (overrides kept) and refreshes its attribution; the
+gate runs it (`python -m app.jobs.repair_line_resolutions`) after the offering
+loader on every deploy, and `make seed` runs it locally. A new revision
+re-resolves the lines it carries forward. A SUPERSEDED revision whose line
+holds no answer prints the mapping of record's current answer, marked
+"(current mapping of record; this revision was frozen before the decision was
+approved)", and writes nothing. The workbook prints **Productised Offering**
+and **Offering Capability** as two columns.
+
+**On Development after this release:** the gate's repair step resolves every
+line of every editable revision; superseded revisions print the marked
+current answer.
+
+| Gate | Result |
+|---|---|
+| backend tests | __BACKEND__ |
+| `make openapi-check` | __OPENAPI__ |
+| isolation gate | __ISOLATION__ |
+| frontend `tsc --noEmit` + build | __FRONTEND__ |
+
 ## v1.32.0 — pipeline QA: the database enforces what the rules say (2026-10-07, PLAN.md §41)
 
 The product owner asked for a QA of the whole pipeline: accuracy, consistency,

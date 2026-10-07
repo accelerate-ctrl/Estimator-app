@@ -296,10 +296,14 @@ def _revision_payload(db, rev):
                                        "edit_id": after_v.get("edit_id"),
                                        "fields": sorted(k for k in after_v if k.startswith("snap_")),
                                        "before": a["before_value"]}
+    # a SUPERSEDED revision prints the mapping of record's answer where it stores none, marked (PLAN.md §42)
+    headers, lead = resolver.header_offerings(db, rev["estimate_id"])
+    from_record = False
     for line in lines:
         line["capability_attribution"] = caps.get(line["line_id"], [])
         line["offering_attribution"] = offs.get(line["line_id"], [])
-        res = resolutions.get(line["line_id"])
+        res = resolver.effective_resolution(db, line, resolutions.get(line["line_id"]), rev["status"], headers, lead)
+        from_record = from_record or bool(res and res.get("from_current_record"))
         line["offering_resolution"] = res
         line["offering_label"] = resolution_label(res, line["line_kind"])
         line["scout"] = hints.get(line["line_id"])
@@ -332,7 +336,8 @@ def _revision_payload(db, rev):
     # make the table sum to the scope total — enabling, not productised, not
     # resolved. Computed here, not stored: estimate.calculation_result keeps
     # the two columns the schema of record gives it.
-    offerings = _hours_by_offering(db, rev["revision_id"]) if run else []
+    offerings = ([] if not run else
+                 resolver.hours_by_offering_from_lines(lines) if from_record else _hours_by_offering(db, rev["revision_id"]))
     deal = db.execute(
         """SELECT eo.offering_id, o.offering_name, eo.is_lead
              FROM offering.estimate_deal_offering eo JOIN offering.offering o ON o.offering_id = eo.offering_id
@@ -766,8 +771,10 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
             """,
             {"new": new_line["line_id"], "old": old["line_id"]},
         )
-        # the line's offering resolution travels with it, frozen: a new revision
-        # is the estimate as it stood, not a re-reading of it
+        # the line's offering resolution is copied first (an OVERRIDE and its reason
+        # survive), then the new revision — editable — is re-resolved against the
+        # mapping of record below (PLAN.md §42): the 13-field snapshot and the hours
+        # are never re-read; the offering a line's hours land under follows the record
         db.execute(
             """
             INSERT INTO offering.estimate_line_resolution
@@ -779,6 +786,11 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
             """,
             {"new": new_line["line_id"], "old": old["line_id"]},
         )
+    # the new revision follows the mapping of record (PLAN.md §42): a line whose item's
+    # decision was approved, replaced or re-linked since the previous revision resolves
+    # to it now; the builder's overrides are kept; the attribution follows too
+    resolver.resolve_revision(db, rev["revision_id"], estimate_id)
+    resolver.refresh_attribution(db, rev["revision_id"])
     if prev["status"] not in ("SUPERSEDED",):
         db.execute(
             "UPDATE estimate.estimate_revision SET status = 'SUPERSEDED' WHERE revision_id = %s",

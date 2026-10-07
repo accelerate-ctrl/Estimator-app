@@ -4530,3 +4530,64 @@ after an edit. F14 storage files left by a deleted estimate. F15 the 0019
 verdict counts an approved inclusion as reach (by design, §38). F16 connector
 consent not audited. Each has its proposed fix in the report.
 
+## 42. An estimate line's offering follows the mapping of record (2026-10-07, v1.32.1)
+
+The product owner, after the v1.32.0 release reached Development: the workbook
+still prints "Not resolved to an offering" for productised Scope Items; find
+the root cause; the export should carry the offering and its capability.
+
+### 42.1 Root cause
+
+A line's offering resolution (`offering.estimate_line_resolution`) is computed
+once, when the line is added, from the decision as it stands at that moment
+(`resolver.resolve_line`), and `create_revision` copied the row verbatim into
+every later revision. Nothing re-resolved a line when the decision it depended
+on changed behind it: the bulk approval of 2026-10-06 19:21 (`_approve_item`
+re-resolved only since v1.32.0), the offering loader (which writes decisions
+in SQL on every deploy), or a plain approval that came after the line existed.
+On Development every decision arrived PROPOSED at 19:05 and was approved at
+19:21; every line added before 19:21 resolved NEW_ROW and has read "Not
+resolved to an offering" in every revision since — and v1.32.0's trigger (0022)
+now forbids writing a superseded revision's rows, so those could never be
+repaired. Migration 0021 repaired the *attribution* and left the *resolution*
+alone, which is why the fix of §40 did not reach the workbook. Nothing was
+wrong with the decisions: all 387 are APPROVED and the connector's own
+estimate, built after the approval, resolves correctly.
+
+### 42.2 The rule
+
+An EDITABLE revision's library lines follow the offering mapping of record;
+a SUPERSEDED revision's rows are history and never move. The 13-field snapshot
+and the hours are never re-read (CLAUDE.md); the offering a line's hours land
+under is a derived attribution, like the capability attribution §41 E7 already
+made follow the record.
+
+### 42.3 Changes (no DDL; no migration)
+
+- `resolver.repair_editable_revisions(db)`: every DRAFT / CALCULATED revision
+  re-resolved against the record (overrides kept) and its attribution refreshed
+  (`resolver.refresh_attribution`, now shared with the per-item path). Run by
+  `python -m app.jobs.repair_line_resolutions` as a gate step after the offering
+  loader on every deploy (main.tf), and by `make seed` locally. Idempotent.
+- `create_revision` copies the resolution rows (an OVERRIDE and its reason
+  survive) and then re-resolves the new, editable revision and refreshes its
+  attribution.
+- `resolver.effective_resolution`: a SUPERSEDED revision whose library line holds
+  no answer (no row, or NEW_ROW) while the record now has one prints the current
+  answer marked `from_current_record`, with the note "(current mapping of
+  record; this revision was frozen before the decision was approved)" on the
+  screen label and in the workbook; nothing is written. Its hours-by-offering
+  table follows the printed answers (`hours_by_offering_from_lines`).
+- The workbook prints two columns: **Productised Offering** (the offering, and
+  the data product for Data Modernization, with the deal qualifier) and
+  **Offering Capability** (that offering's capability the line delivers, or the
+  delivery-service type). Still one offering per line (§40).
+
+### 42.4 Tests
+
+`backend/tests/test_resolution_follows_record.py` (6): the defect as found; bulk
+approval re-resolves; the deploy-time repair; a new revision re-resolves and
+keeps an override; a superseded revision prints the marked current answer and
+stores nothing; the two workbook columns. `test_attribution_of_record.py`
+updated to the new revision rule.
+

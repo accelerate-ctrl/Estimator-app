@@ -31,7 +31,7 @@ from ..factor import REVIEW_FLAG_LABELS, factor_label, is_fixed_with_quantity
 from ..identity import User, current_user
 from ..snapshot import input_hash, input_snapshot, line_rows
 from ..offering_link import resolver
-from ..offering_link.labels import resolution_label
+from ..offering_link.labels import resolution_capability_label, resolution_offering_label
 from .estimates import _hours_by_offering
 from .estimates import _revision_for
 
@@ -79,7 +79,8 @@ COLUMNS = [
     ("Adjustment Reason", "adjustment_reason", (18, 50), None, True),
     ("Deal Assumptions", "deal_assumptions", (18, 50), None, True),
     ("Sub-capabilities", "sub_capabilities", (16, 40), None, True),
-    ("Productised Offering", "offering_resolution", (18, 48), None, True),
+    ("Productised Offering", "offering_resolution", (18, 44), None, True),
+    ("Offering Capability", "offering_capability", (18, 40), None, True),
 ]
 
 
@@ -113,7 +114,9 @@ def _row_values(line) -> dict:
         "sub_capabilities": ", ".join(a["sub_cap_id"] for a in line["capability_attribution"]) or None,
         # the line's productised offering on this deal — the offering mapping of record, resolved for
         # the deal (PLAN.md §31.2.8 f, §40) — in the words the screens use; the only offering column
-        "offering_resolution": resolution_label(line.get("offering_resolution"), line["line_kind"]),
+        "offering_resolution": resolution_offering_label(line.get("offering_resolution"), line["line_kind"]),
+        # ... and the capability of that offering the line delivers (PLAN.md §42), beside it
+        "offering_capability": resolution_capability_label(line.get("offering_resolution")),
     }
 
 
@@ -370,11 +373,16 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
         (ids,),
     ).fetchall():
         resolutions[a.pop("line_id")] = a
+    # a SUPERSEDED revision prints the mapping of record's answer where it stores none, marked (PLAN.md §42)
+    headers, lead = resolver.header_offerings(db, rev["estimate_id"])
+    from_record = False
     for line in lines:
         line["capability_attribution"] = caps.get(line["line_id"], [])
         line["offering_attribution"] = offs.get(line["line_id"], [])
-        line["offering_resolution"] = resolutions.get(line["line_id"])
-    hours_by_offering = _hours_by_offering(db, revision_id)
+        res = resolver.effective_resolution(db, line, resolutions.get(line["line_id"]), rev["status"], headers, lead)
+        from_record = from_record or bool(res and res.get("from_current_record"))
+        line["offering_resolution"] = res
+    hours_by_offering = resolver.hours_by_offering_from_lines(lines) if from_record else _hours_by_offering(db, revision_id)
 
     content = _build_workbook(est, rev, lines, run, user.user_id, hours_by_offering)
     filename = export_file_name(est)

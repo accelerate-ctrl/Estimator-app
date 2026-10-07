@@ -1108,6 +1108,11 @@ resource "google_cloud_run_v2_job" "db_gate" {
           # ends on its own gates (rules_reproduce_reference, the two
           # integrity views empty) and fails the deploy if one does not hold.
           python seed/load_offering_map.py
+          # Every editable estimate revision's library lines follow the mapping
+          # of record the loader just asserted (PLAN.md §42): a decision
+          # approved in bulk or replaced by the loader reaches the lines here,
+          # not at the next header edit. Superseded revisions are not touched.
+          python -m app.jobs.repair_line_resolutions
           # Re-assert the grounding, whichever branch ran. mapping.ground_provenance()
           # rewrites seeded rationales from the catalogue and returns a Platform
           # bridge the catalogue cannot corroborate to the review queue. It used
