@@ -3509,13 +3509,13 @@ alignment; two duplicate L4 triples are the catalogue release's own.
 
 | Gate | Result |
 |---|---|
-| `make db-gate` (fresh database, 0001–0022, validation.sql, grants) | __DBGATE__ |
-| backend tests | __BACKEND__ |
-| `make openapi-check` | __OPENAPI__ |
-| `make offering-gates` | __GATES__ |
-| `db/measure_budgets.py` | __BUDGETS__ |
-| frontend `tsc --noEmit` + build | __FRONTEND__ |
-| Playwright | __E2E__ |
+| `make db-gate` (fresh database, 0001–0022, validation.sql, grants) | pass |
+| backend tests | 982 passed |
+| `make openapi-check` | matches |
+| `make offering-gates` | contract, relationship and isolation (0022 as the reported cross-schema step) pass; traceability audit and alignment report regenerated |
+| `db/measure_budgets.py` | pass |
+| frontend `tsc --noEmit` + build | pass |
+| Playwright | 49 passed |
 
 ## v1.31.1 — the scout runs when asked, and one offering per estimate line (2026-10-07, PLAN.md §39, §40)
 

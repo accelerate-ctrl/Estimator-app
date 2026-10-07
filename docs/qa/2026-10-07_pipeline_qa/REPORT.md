@@ -109,7 +109,7 @@ production.
 |---|---|---|---|
 | `offering.v_not_estimable` on the seed (nothing approved) | 10 capabilities, 13 data products | 49 capabilities, 21 data products | O1: an APPROVED link is what makes a target estimable |
 | the Overview's `offering_targets_not_estimable` before approval | 23 | 70 | same |
-| backend tests | 964 | see BUILD_LOG | 18 new in `test_pipeline_qa.py` and `test_privileges.py` |
+| backend tests | 964 | 982 | 18 new in `test_pipeline_qa.py` and `test_privileges.py` |
 
 Development today (through the connector): every integrity view 0, no STALE
 narrowing, 637 approved narrowing rows, so 0022's view change moves nothing
