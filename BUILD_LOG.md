@@ -3472,14 +3472,25 @@ relationship gate asserts it, the console counts it. Catalogue decisions
 re-freeze editable lines' sub-capabilities. Hours: `dq.v_lines_behind_the_master`
 lists an editable line whose library hours are not its item's.
 
+**Verified over the whole population** (`qa/offering_map/line_sync_audit.py`, report
+`docs/qa/2026-10-07_sync/line_sync_audit.md`): all 387 published Scope Items found
+by the Platform rail, 375 by the Capability rail (the 11 change-management delivery
+services and the one item without a capability have no sub-capability to be listed
+under), 257 by the Offering rail (the productised ones); each added to three
+estimates, one per rail; the three lines identical for every item and equal to the
+mapping of record (257 OF_RECORD, 35 DELIVERY_SERVICE, 70 ENABLING, 25 gap), the
+offering rail, the capability rail and the GSIM's 13 fields and hours; sync view
+empty; the workbook's 387 rows all carry offering and capability; 5943 scope hours
+summing across the offering rows.
+
 | Gate | Result |
 |---|---|
-| `make db-gate` (0001–0023) | __DBGATE__ |
-| backend tests | __BACKEND__ |
-| `make openapi-check` | __OPENAPI__ |
-| `make offering-gates` | __GATES__ |
-| frontend `tsc --noEmit` + build | __FRONTEND__ |
-| Playwright | __E2E__ |
+| `make db-gate` (0001–0023, validation.sql, grants) | PASSED |
+| backend tests | 985 passed |
+| `make openapi-check` | matches |
+| `make offering-gates` (contract, relationship incl. sync view, isolation, traceability, alignment, line sync audit) | all pass; ISOLATION CONFIRMED; SYNC CONFIRMED over 387 items × 3 rails, 0 violations |
+| frontend `tsc --noEmit` + build | pass |
+| Playwright | 49 passed |
 
 ## v1.32.1 — an estimate line's offering follows the mapping of record (2026-10-07, PLAN.md §42)
 

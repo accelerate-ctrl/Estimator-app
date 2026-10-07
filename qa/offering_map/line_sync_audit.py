@@ -46,7 +46,7 @@ from app import config, db as db_module  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 USER = {"X-Dev-User": "sync.audit@zennify.com"}
-SNAP = ["platform_name", "group_name", "template_name", "description", "assumptions", "estimating_factor", "role",
+SNAP = ["platform_name", "group_name", "template_name", "description", "assumptions", "estimating_factor", "role_name",
         "level_1_hours", "level_2_hours", "level_3_hours", "scoping_guidance", "scoping_questions", "source_row_hash"]
 SNAP_LINE = ["snap_platform", "snap_group", "snap_template_name", "snap_description", "snap_assumptions", "snap_estimating_factor", "snap_role",
              "snap_level_1_hours", "snap_level_2_hours", "snap_level_3_hours", "snap_scoping_guidance", "snap_scoping_questions", "snap_source_row_hash"]
@@ -105,10 +105,10 @@ def main() -> int:
                 # found through each rail by the application's own search
                 found = {r["si_id"] for r in client.get("/api/scope-items", headers=USER, params={"platform": it["platform_name"], "limit": 500}).json()["items"]}
                 (reach.__setitem__("platform", reach["platform"] + 1) if si in found else unreachable["platform"].append(si))
-                l2s = caps.get(si, {}).get("l2s", set())
+                subs = caps.get(si, {}).get("subs", set())      # the Capability rail filters by sub-capability (l2) or capability (l1)
                 hit = False
-                for l2 in sorted(l2s):
-                    page = client.get("/api/scope-items", headers=USER, params={"l2": l2, "limit": 500}).json()["items"]
+                for sub in sorted(subs):
+                    page = client.get("/api/scope-items", headers=USER, params={"l2": sub, "limit": 500}).json()["items"]
                     if si in {r["si_id"] for r in page}:
                         hit = True; break
                 (reach.__setitem__("capability", reach["capability"] + 1) if hit else unreachable["capability"].append(si))
@@ -173,7 +173,11 @@ def main() -> int:
                     findings.append(f"{si}: sub-capabilities differ from the capability rail")
                 for k, lk in zip(SNAP, SNAP_LINE):
                     a, b = it[k], line[lk]
-                    if str(a) != str(b) and not (a is None and b is None):
+                    if k.endswith("_hours"):
+                        same = (a is None and b is None) or (a is not None and b is not None and float(a) == float(b))
+                    else:
+                        same = (a is None and b is None) or str(a) == str(b)
+                    if not same:
                         findings.append(f"{si}: snapshot {lk} = {b!r}, GSIM {k} = {a!r}")
                 tier = line["selected_complexity"]
                 lib = [None, it["level_1_hours"], it["level_2_hours"], it["level_3_hours"]][tier]
