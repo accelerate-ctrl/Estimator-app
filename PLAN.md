@@ -4671,7 +4671,8 @@ a score; sort the Scope Items alphabetically across every filter.
 
 ### 44.1 Order
 
-`GET /scope-items` orders by Template name, then SI_ID as the tie-break, on
+`GET /scope-items` orders by Template name (case-insensitive, code-point order,
+so the same on every database locale), then SI_ID as the tie-break, on
 every rail (Platform, Group, Capability, Offering, Delivery & Service) and in
 free-text search; the page is chosen in that order and the connector's
 `search_scope_items` inherits it. The filter option lists were already

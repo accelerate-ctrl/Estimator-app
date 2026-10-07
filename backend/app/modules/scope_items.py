@@ -133,7 +133,7 @@ def _select_items(db, ids_sql: str, params: dict):
             FROM gsim.scope_item t
             JOIN ids ON ids.si_id = t.si_id
            WHERE t.lifecycle_status = 'PUBLISHED' {SEARCH_CLAUSE}
-           ORDER BY t.template_name, t.si_id LIMIT %(limit)s OFFSET %(offset)s   -- alphabetical on every rail (PLAN.md §44)
+           ORDER BY lower(t.template_name) COLLATE "C", t.si_id LIMIT %(limit)s OFFSET %(offset)s   -- alphabetical on every rail, the same on every locale (PLAN.md §44)
         ),
         cap AS (
           SELECT c.si_id, array_agg(DISTINCT c.l1_key) AS l1_keys,
@@ -185,7 +185,7 @@ def _select_items(db, ids_sql: str, params: dict):
             ON kc.si_id = t.si_id AND kc.domain = 'CAPABILITY' AND kc.mapping_status = 'APPROVED'
           LEFT JOIN mapping.scope_item_classification ko
             ON ko.si_id = t.si_id AND ko.domain = 'OFFERING' AND ko.mapping_status = 'APPROVED'
-         ORDER BY t.template_name, t.si_id
+         ORDER BY lower(t.template_name) COLLATE "C", t.si_id
         """,
         params,
     ).fetchall()
