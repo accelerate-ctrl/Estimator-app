@@ -4591,3 +4591,65 @@ keeps an override; a superseded revision prints the marked current answer and
 stores nothing; the two workbook columns. `test_attribution_of_record.py`
 updated to the new revision rule.
 
+## 43. The stable link: a line's offering and capability come from the mapping of record only (2026-10-07, v1.33.0)
+
+The product owner, 2026-10-07, approved: the offering filter exists so a person
+can build an estimate from an offering's Scope Items; it was never a declaration
+of what the deal is sold as. Whichever rail found a Scope Item — Platform,
+Capability or Offering — the line must carry the same offering, the same
+offering capability and the same catalogue sub-capabilities, so the three
+schemas and the estimate never contradict. The GSIM is the only source of hours.
+
+### 43.1 What was wrong
+
+The estimate header carried "deal offerings" with a lead
+(`offering.estimate_deal_offering`); the resolver compared each line's item
+with it. A line whose item belonged to an offering the header did not name was
+flagged "not among this deal's offerings"; enabling and delivery-service hours
+went to the lead, so the same item landed in different rows on different
+estimates; an estimate with no header (the common case) flagged every line.
+
+### 43.2 The rule
+
+1. The three rails find Scope Items. The path taken is never recorded on the line.
+2. A library line's offering, data product and offering capability come from the
+   item's approved offering decision (the primary of record); its sub-capabilities
+   from the approved catalogue linkage; its Platform and Group from the GSIM.
+3. There is no deal-level declaration. Methods: OVERRIDE (the builder, with a
+   reason; explicit, visible on the line and in the workbook) > OF_RECORD >
+   DELIVERY_SERVICE (its type, no offering, own row) > NOT_PRODUCTISED (gap, IP
+   signal) > ENABLING (set-up, no offering, own row) > NEW_ROW. The header-only
+   methods survive as history on superseded revisions.
+4. Hours: the GSIM only. The 13-field snapshot and the three level hours are
+   frozen from the GSIM; `estimate.line_resolved_hours` is the one function every
+   screen and the workbook read; nothing but an adjustment with a reason moves an hour.
+5. Sync is an invariant: `offering.v_line_sync_violations` (0023) lists any
+   editable library line whose resolution, attribution or sub-capabilities differ
+   from the rails; the deploy gate fails if it is not empty after the repair; the
+   console counts it. `dq.v_lines_behind_the_master` is the hours worklist (an
+   Administrator's un-propagated edit).
+6. Editable revisions follow the record (§42); superseded ones keep their history
+   and print the marked current answer where they stored none.
+
+### 43.3 Changes
+
+- Migration 0023: OF_RECORD in the method CHECK; `offering.v_line_sync_violations`;
+  `dq.v_lines_behind_the_master`; `offering.v_overview` gains `offering_line_sync_violations`.
+  The deal-header tables stay unused (dropping them is a later proposal).
+- Resolver: no header; `refresh_capability_attribution`, `catalogue_changed` (called
+  by the Platform/Group/item bridge and classification decisions and the hand
+  mapping), `repair_editable_revisions` refreshes offering and capability attribution.
+- API: `GET/PUT /estimates/{id}/offerings` removed; the revision payload loses
+  `deal_offerings` and `lead_offering_prompt`; hours by offering rows are
+  offerings, Enabling (platform set-up), Delivery services, Offering gap, Not resolved.
+- Screens: the deal-offerings picker and the lead prompt go; the Results notes go;
+  the line's block reads "PRODUCTISED OFFERING". Workbook: two columns (§42).
+- Gates: the relationship gate and the deploy gate assert the sync view empty;
+  the isolation gate allow-lists 0023's one object outside `offering`.
+
+### 43.4 Tests
+
+`test_offering_resolver.py` rewritten for the record-only resolver;
+`test_resolution_follows_record.py` gains the whichever-rail test, the
+catalogue-decision refresh and the sync-view test; e2e AC-045/AC-046 rewritten.
+

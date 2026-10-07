@@ -26,7 +26,6 @@ def _run_migration(conn):
 
 def test_the_workbook_carries_one_offering_column_and_it_is_the_resolution(client, conn, writer, approved):
     est, rev = make_estimate(client)
-    client.put(f"/api/estimates/{est}/offerings", headers=TESTER, json={"offering_ids": ["OFF-DMOD"], "lead_offering_id": "OFF-DMOD"})
     for si in ("SI-DC-037", "SI-FSC-001", "SI-FSC-087"):
         assert client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": si}).status_code == 201
     assert client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).status_code in (200, 201)
@@ -42,7 +41,7 @@ def test_the_workbook_carries_one_offering_column_and_it_is_the_resolution(clien
     col = header.index("Productised Offering")
     cells = [row[col].value for row in full.iter_rows(min_row=6, max_row=5 + len(lines))]
     assert [c.split(" — ")[0].split(" · ")[0] for c in cells] == [line["offering_resolution"].get("offering_name") or "Offering gap (IP signal)" for line in lines[:2]] + ["Offering gap (IP signal): " + lines[2]["offering_resolution"]["gap_candidate_offering"]]
-    assert cells[0].startswith("Data Modernization") and cells[1].endswith("not among this deal's offerings") and cells[2].startswith("Offering gap (IP signal)")
+    assert cells[0].startswith("Data Modernization") and cells[1].startswith("Financial Services Customer Platform") and cells[2].startswith("Offering gap (IP signal)")
 
 
 def test_migration_0021_repairs_attribution_frozen_from_the_catalogue_on_live_revisions_only(client, conn, writer, approved):

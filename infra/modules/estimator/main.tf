@@ -1113,6 +1113,10 @@ resource "google_cloud_run_v2_job" "db_gate" {
           # approved in bulk or replaced by the loader reaches the lines here,
           # not at the next header edit. Superseded revisions are not touched.
           python -m app.jobs.repair_line_resolutions
+          # ... and the sync invariant holds: every editable line carries what the
+          # rails show for its Scope Item (offering.v_line_sync_violations, 0023)
+          n="$(psql -tAc "SELECT count(*) FROM offering.v_line_sync_violations")"
+          if [ "$n" != "0" ]; then echo "ABORT: $n estimate line(s) disagree with the rails (offering.v_line_sync_violations)"; exit 1; fi
           # Re-assert the grounding, whichever branch ran. mapping.ground_provenance()
           # rewrites seeded rationales from the catalogue and returns a Platform
           # bridge the catalogue cannot corroborate to the review queue. It used

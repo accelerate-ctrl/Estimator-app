@@ -46,7 +46,10 @@ def test_resolution_labels():
     assert labels.resolution_label({**r, "method": "OVERRIDE", "override_reason": "why"}) == 'Overridden to Contact Center Modernization · Agent Desktop — "why"'
     assert labels.resolution_label({"method": "NOT_PRODUCTISED", "gap_candidate_offering": "X"}) == "Offering gap (IP signal): X"
     assert labels.resolution_label({"method": "ENABLING", "offering_name": "Data Modernization"}) == "Enabling · set-up for Data Modernization"
-    assert labels.resolution_label({"method": "ENABLING"}) == "Enabling · no lead offering set on this deal"
+    assert labels.resolution_label({"method": "ENABLING"}) == "Enabling · platform set-up"
+    assert labels.resolution_label({"method": "OF_RECORD", "offering_name": "Agentic Workforce", "capability_name": "Agent Analytics & Performance"}) == "Agentic Workforce · Agent Analytics & Performance"
+    assert labels.resolution_label({"method": "DELIVERY_SERVICE", "service_type": "CHANGE_MANAGEMENT"}) == "Delivery service · Change management"
+    assert labels.resolution_label({**r, "from_current_record": True}).endswith("(current mapping of record; this revision was frozen before the decision was approved)")
     dm = {"method": "HEADER_MATCH", "offering_name": "Data Modernization", "data_product_offering_name": "Campaign Performance Analytics", "capability_name": "Data Modernization"}
     assert labels.resolution_label(dm) == "Data Modernization · Campaign Performance Analytics"
 
@@ -57,6 +60,6 @@ def test_the_typescript_prints_the_same_phrases():
         "Custom · not in the library · no offering", "Not resolved to an offering", "not among this deal's offerings",
         "Offering decision awaiting review · suggested", "Offering decision rejected · awaiting a replacement",
         "Offering gap (IP signal):", "Enabling · set-up for", "the offerings it serves", "(auto, unconfirmed)",
-        "(capability to confirm)", "(data product to confirm)", "No offering decision yet", "Enabling · no lead offering set on this deal", "Overridden to",
+        "(capability to confirm)", "(data product to confirm)", "No offering decision yet", "Enabling · platform set-up", "Overridden to", "current mapping of record",
     ):
         assert phrase in tsx, phrase

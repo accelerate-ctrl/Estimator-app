@@ -3454,6 +3454,33 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## v1.33.0 — the stable link: offering and capability from the mapping of record only (2026-10-07, PLAN.md §43)
+
+The product owner, after reading an export: the offering filter is for finding
+Scope Items, not for declaring what a deal is sold as; whichever rail found an
+item, the line must carry the same offering and capability; the GSIM is the only
+source of hours; the database must be in complete sync.
+
+**Gone:** the deal-offerings header and lead offering, the "not among this
+deal's offerings" qualifier, the lead-dependent Enabling / Delivery services /
+Unallocated rows. **Now:** a line resolves OF_RECORD to its item's primary
+approved offering and capability (OVERRIDE with a reason above it; delivery
+service, gap and enabling as their own rows), its attribution and
+sub-capabilities follow the rails, and `offering.v_line_sync_violations` (0023)
+must stay empty — the deploy gate checks it after the repair step, the
+relationship gate asserts it, the console counts it. Catalogue decisions
+re-freeze editable lines' sub-capabilities. Hours: `dq.v_lines_behind_the_master`
+lists an editable line whose library hours are not its item's.
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (0001–0023) | __DBGATE__ |
+| backend tests | __BACKEND__ |
+| `make openapi-check` | __OPENAPI__ |
+| `make offering-gates` | __GATES__ |
+| frontend `tsc --noEmit` + build | __FRONTEND__ |
+| Playwright | __E2E__ |
+
 ## v1.32.1 — an estimate line's offering follows the mapping of record (2026-10-07, PLAN.md §42)
 
 The product owner, after v1.32.0 reached Development: the workbook still

@@ -15,6 +15,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from ..offering_link import resolver
 from ..db import current_release_id, get_db
 from ..events import record_audit
 from .scope_items import _like_escape
@@ -200,6 +201,7 @@ def decide_platform_link(platform_name: str, l3_id: str, body: Decision,
                        "platform_name = %s AND l3_id = %s", (platform_name, l3_id))
     record_audit(db, user.user_id, f"PLATFORM_LINK_{body.decision}", "mapping.platform_l3_link",
                  f"{platform_name}/{l3_id}", {"release_id": row["release_id"]})
+    resolver.catalogue_changed(db)   # editable lines re-freeze their sub-capabilities from the rail (PLAN.md §43)
     return row
 
 
@@ -295,6 +297,7 @@ def decide_group_link_row(platform_name: str, group_name: str, l4_key: str, body
                        (platform_name, group_name, l4_key))
     record_audit(db, user.user_id, f"GROUP_LINK_{body.decision}", "mapping.group_l4_link",
                  f"{platform_name}/{group_name}/{l4_key}", {"release_id": row["release_id"]})
+    resolver.catalogue_changed(db)   # editable lines re-freeze their sub-capabilities from the rail (PLAN.md §43)
     return row
 
 
@@ -381,6 +384,7 @@ def decide_item_link(si_id: str, l4_key: str, body: Decision,
                        "si_id = %s AND l4_key = %s", (si_id, l4_key))
     record_audit(db, user.user_id, f"ITEM_LINK_{body.decision}", "mapping.scope_item_feature_link",
                  f"{si_id}/{l4_key}", {"release_id": row["release_id"]})
+    resolver.catalogue_changed(db)   # editable lines re-freeze their sub-capabilities from the rail (PLAN.md §43)
     return row
 
 
@@ -424,6 +428,7 @@ def decide_capability_classification(si_id: str, body: Decision,
                        "si_id = %s AND domain = 'CAPABILITY'", (si_id,))
     record_audit(db, user.user_id, f"CAPABILITY_CLASSIFICATION_{body.decision}",
                  "mapping.scope_item_classification", f"{si_id}/CAPABILITY", None)
+    resolver.catalogue_changed(db)   # editable lines re-freeze their sub-capabilities from the rail (PLAN.md §43)
     return row
 
 

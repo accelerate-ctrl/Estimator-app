@@ -33,6 +33,8 @@ DQ_VIEWS = {
     "v_relationship_violations": "offering",
     "v_mapping_link_mismatch": "offering",
     "v_integrity_violations": "offering",
+    "v_line_sync_violations": "offering",
+    "v_lines_behind_the_master": "dq",
     "v_delivery_service_disagreement": "offering",
     "v_classification_overrides_bridge": "dq",
     # QA 2026-10-07 (PLAN.md §41): narrowing a catalogue release left behind (no silent

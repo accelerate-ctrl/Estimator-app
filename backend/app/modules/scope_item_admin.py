@@ -39,6 +39,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import AfterValidator, BaseModel, Field
 
+from ..offering_link import resolver
 from ..db import current_release_id, get_db
 from ..events import record_audit
 from ..identity import GOVERNED, User, require_roles
@@ -917,6 +918,7 @@ def set_mapping(si_id: str, body: MappingBody,
                   "proposed_sub_cap_ids": requested,
                   "after_sub_cap_ids": after["sub_cap_ids"],
                   "l4_rows_proposed": len(to_insert)})
+    resolver.catalogue_changed(db)   # PLAN.md §43
     return {"release_id": rel, "si_id": si_id, "l4_rows_proposed": len(to_insert),
             "mapping_status": "PROPOSED" if to_insert else None,
             "reset_to_group_defaults": not requested, "mapping": after,
@@ -996,6 +998,7 @@ def widen_group_bridge(si_id: str, body: WidenBody,
                  f"{item['platform_name']}/{item['group_name']}",
                  {"release_id": rel, "sub_cap_ids": requested, "l4_rows_added": len(added),
                   "reason": body.reason, "for_si_id": si_id, "siblings_inheriting": siblings})
+    resolver.catalogue_changed(db)   # PLAN.md §43
     return {"release_id": rel, "platform_name": item["platform_name"], "group_name": item["group_name"],
             "sub_cap_ids": requested, "l4_rows_added": len(added), "siblings_inheriting": siblings}
 

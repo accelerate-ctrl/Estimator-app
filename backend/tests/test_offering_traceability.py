@@ -96,7 +96,6 @@ def test_the_gap_register_carries_the_items_the_steward_s_note_and_the_name_hint
 
 def test_estimate_lines_resolved_to_a_gap_show_in_the_register_with_their_hours_live_revisions_only(client, conn, writer, approved):
     est, rev = make_estimate(client)
-    client.put(f"/api/estimates/{est}/offerings", headers=TESTER, json={"offering_ids": ["OFF-FSCP"], "lead_offering_id": "OFF-FSCP"})
     r = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-FSC-087"})   # GC-FBK survey item
     assert r.status_code == 201, r.text
     line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]

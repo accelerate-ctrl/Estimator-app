@@ -81,7 +81,7 @@ def test_a_new_revision_re_resolves_what_it_carries_forward_and_keeps_an_overrid
     client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
     rev2 = client.post(f"/api/estimates/{est}/revisions", headers=TESTER, json={}).json()["revision_id"]
     lines = {l["si_id"]: l for l in _lines(client, rev2)}
-    assert lines["SI-AGF-001"]["offering_resolution"]["method"] in ("HEADER_MATCH", "OFF_HEADER_CAPABILITY")
+    assert lines["SI-AGF-001"]["offering_resolution"]["method"] == "OF_RECORD"
     assert lines["SI-AGF-001"]["offering_resolution"]["offering_id"] == "OFF-AGW"
     assert lines["SI-AGF-002"]["offering_resolution"]["method"] == "OVERRIDE"
     assert lines["SI-AGF-002"]["offering_resolution"]["capability_id"] == "OFF-CCM.C05"
@@ -107,9 +107,8 @@ def test_a_superseded_revision_prints_the_current_answer_marked_and_writes_nothi
 
 def test_the_workbook_prints_the_offering_and_its_capability_in_two_columns(client, conn, writer, approved):
     est, rev = make_estimate(client)
-    client.put(f"/api/estimates/{est}/offerings", headers=TESTER, json={"offering_ids": ["OFF-AGW"], "lead_offering_id": "OFF-AGW"})
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-AGF-001"})
-    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-FSC-013"})          # CCM, off-header
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-FSC-013"})          # CCM of record
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-CHM-001"})          # delivery service
     client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
     job = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
@@ -119,6 +118,39 @@ def test_the_workbook_prints_the_offering_and_its_capability_in_two_columns(clie
     off, cap = header.index("Productised Offering"), header.index("Offering Capability")
     rows = [(r[off].value, r[cap].value) for r in full.iter_rows(min_row=6, max_row=8)]
     assert rows[0] == ("Agentic Workforce", "Agent Analytics & Performance")
-    assert rows[1][0].startswith("Contact Center Modernization — not among this deal's offerings") and rows[1][1]
-    assert rows[2][0].startswith("Delivery service · Change management · under Agentic Workforce") and rows[2][1] == "Change management"
+    assert rows[1] == ("Contact Center Modernization", "Agent Desktop")
+    assert rows[2] == ("Delivery service · Change management", "Change management")
     assert UNRESOLVED not in [r[0] for r in rows]
+
+
+def test_a_catalogue_decision_re_freezes_the_sub_capabilities_of_editable_lines(client, conn, writer, approved):
+    """PLAN.md §43: the Capability filter and the line never disagree. SI-DC-037's narrowing rows
+    are put back to PROPOSED (the item inherits its Group's whole set), a line is added, then a
+    reviewer approves the narrowing: the editable line's frozen sub-capabilities follow the rail."""
+    grant(conn, REVIEWER["X-Dev-User"], "CAPABILITY_MAPPING_REVIEWER", "ADMIN")
+    conn.execute("UPDATE mapping.scope_item_feature_link SET mapping_status='PROPOSED' WHERE si_id='SI-DC-037'")
+    est, rev = make_estimate(client)
+    line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"}).json()["line_id"]
+    # drift, as a line frozen before a catalogue decision would show it
+    conn.execute("DELETE FROM estimate.estimate_line_capability_attribution WHERE line_id = %s", (line,))
+    assert _lines(client, rev)[0]["capability_attribution"] == []
+    for link in client.get("/api/mapping/item-links", headers=REVIEWER, params={"si_id": "SI-DC-037", "status": "PROPOSED"}).json()["links"]:
+        r = client.post(f"/api/mapping/item-links/SI-DC-037/{link['l4_key']}/decision", headers=REVIEWER, json={"decision": "APPROVE"})
+        assert r.status_code == 200, r.text
+    rail = {c["sub_cap_id"] for c in conn.execute(
+        "SELECT c.sub_cap_id FROM mapping.v_scope_item_capability c JOIN capref.capability_release r ON r.release_id = c.release_id AND r.is_current WHERE c.si_id = 'SI-DC-037'").fetchall()}
+    after = {a["sub_cap_id"] for a in _lines(client, rev)[0]["capability_attribution"]}
+    assert after == rail and rail
+    assert conn.execute("SELECT count(*) AS n FROM offering.v_line_sync_violations WHERE revision_id = %s", (rev,)).fetchone()["n"] == 0
+
+
+def test_the_sync_view_names_a_line_that_drifted_and_the_repair_clears_it(client, conn, writer, approved):
+    est, rev = make_estimate(client)
+    line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-AGF-001"}).json()["line_id"]
+    assert conn.execute("SELECT count(*) AS n FROM offering.v_line_sync_violations WHERE revision_id = %s", (rev,)).fetchone()["n"] == 0
+    conn.execute("UPDATE offering.estimate_line_resolution SET offering_id = 'OFF-CCM', capability_id = 'OFF-CCM.C05' WHERE line_id = %s", (line,))
+    conn.execute("DELETE FROM estimate.estimate_line_capability_attribution WHERE line_id = %s", (line,))
+    kinds = {r["violation"] for r in conn.execute("SELECT violation FROM offering.v_line_sync_violations WHERE revision_id = %s", (rev,)).fetchall()}
+    assert kinds == {"line offering differs from the mapping of record", "line sub-capabilities differ from the capability catalogue"}
+    from app.offering_link import resolver
+    assert resolver.repair_editable_revisions(conn)["line_sync_violations_after"] == 0

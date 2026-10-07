@@ -138,7 +138,7 @@ def main() -> int:
         final_0019 = snapshot(conn)
     by_0019 = {"changed": sorted(k for k in final if final_0019.get(k) != final[k] and k != ledger), "added": sorted(k for k in final_0019 if k not in final),
                "removed": sorted(k for k in final if k not in final_0019)}
-    # step 7: 0022 (the integrity guards, PLAN.md §41) is a cross-schema migration BY DESIGN: it adds triggers on
+    # step 7: 0022 (the integrity guards, PLAN.md §41) and 0023 (the stable link, §43) are cross-schema BY DESIGN: it adds triggers on
     # estimate.* and gsim.scope_item, dq views, and re-creates mapping.v_scope_item_feature / v_scope_item_offering
     # so the catalogue rail reads the approved narrowing and the PUBLISHED offering (0019 made the offering layer the
     # mapping of record; 0022 makes the other schemas honour it). Its objects outside offering are reported, like
@@ -158,7 +158,9 @@ def main() -> int:
                 "fn:estimate.trg_frozen_revision_child()", "fn:estimate.trg_frozen_revision_row()", "fn:gsim.trg_scope_item_immutable()",
                 "trg:estimate.estimate_line.trg_frozen_revision", "trg:estimate.estimate_line_capability_attribution.trg_frozen_revision",
                 "trg:estimate.estimate_line_offering_attribution.trg_frozen_revision", "trg:estimate.estimate_revision.trg_frozen_revision_row",
-                "trg:gsim.scope_item.trg_scope_item_immutable"}
+                "trg:gsim.scope_item.trg_scope_item_immutable",
+                # 0023 (PLAN.md §43): the one object it adds outside offering
+                "dq.v_lines_behind_the_master"}
     changed_0022_ok = set(by_0022["changed"]) <= OWN_0022
     added_0022_ok = set(by_0022["added"]) <= OWN_0022
     verdicts_ok = verdicts <= {"ALIGNED", "CATALOGUE_TO_ALIGN", "CATALOGUE_UNMAPPED", "GAP", "NOT_APPLICABLE", "NO_DECISION"}

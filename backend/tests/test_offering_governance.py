@@ -200,16 +200,15 @@ def test_ac_m05_r4_swap_makes_the_alternative_primary_and_keeps_both_links(clien
 def test_a_ruling_re_resolves_editable_lines_and_leaves_frozen_ones(client, conn, writer, approved):
     reviewer = _reviewer(conn)
     est, rev = make_estimate(client)
-    client.put(f"/api/estimates/{est}/offerings", headers=TESTER, json={"offering_ids": ["OFF-DMOD"], "lead_offering_id": "OFF-DMOD"})
-    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-FSC-038"})     # R1 row: FSCP.C04, off-header
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-FSC-038"})     # R1 row: FSCP.C04
     line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
-    assert line["offering_resolution"]["method"] == "OFF_HEADER_CAPABILITY"
+    assert line["offering_resolution"]["method"] == "OF_RECORD"
     rev2 = client.post(f"/api/estimates/{est}/revisions", headers=TESTER).json()["revision_id"]   # rev is frozen now
     r = client.post("/api/offering-review/rulings/R1-INTEGRATION", headers=reviewer, json={"decision": "GAP", "note": "gap"})
     assert r.status_code == 200, r.text
     frozen = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
     live = client.get(f"/api/revisions/{rev2}", headers=TESTER).json()["lines"][0]
-    assert frozen["offering_resolution"]["method"] == "OFF_HEADER_CAPABILITY"
+    assert frozen["offering_resolution"]["method"] == "OF_RECORD"
     assert live["offering_resolution"]["method"] == "NOT_PRODUCTISED" and live["offering_resolution"]["gap_cluster_id"] == "GC-INT"
 
 
@@ -245,7 +244,6 @@ def _ledger_row(conn, si_id="SI-DC-037"):
 def test_ac_m04_applying_a_reference_change_writes_audits_and_re_resolves_editable_lines_only(client, conn, writer, approved):
     reviewer = _reviewer(conn)
     est, rev = make_estimate(client)
-    client.put(f"/api/estimates/{est}/offerings", headers=TESTER, json={"offering_ids": ["OFF-DMOD"], "lead_offering_id": "OFF-DMOD"})
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"})
     rev2 = client.post(f"/api/estimates/{est}/revisions", headers=TESTER).json()["revision_id"]
     cid = _ledger_row(conn)

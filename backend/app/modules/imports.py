@@ -348,9 +348,9 @@ def _commit_rows(db, user, rev, job, rows) -> list:
                  "factor": r["raw_factor"] or None, "role": r["raw_role"] or "Consultant",
                  "h": base_hours, "tier": level, "qty": qty, "story": r["raw_story"]},
             ).fetchone()
-        # the line's offering resolution, frozen with it, as add-line does (PLAN.md §31.2.8 f):
-        # an imported line used to fall into "Not resolved to an offering" until the deal's offerings changed
-        _resolve(db, {"line_id": line["line_id"], "si_id": line["si_id"]}, rev["estimate_id"])
+        # the line's offering resolution, frozen with it, as add-line does (PLAN.md §43):
+        # an imported line used to fall into "Not resolved to an offering"
+        _resolve(db, {"line_id": line["line_id"], "si_id": line["si_id"]})
         created.append(line["line_id"])
         record_event(db, user.user_id, "LINE_ADDED", rev["estimate_id"], rev["revision_id"],
                      line["line_id"], line["si_id"],

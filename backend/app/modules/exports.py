@@ -282,15 +282,13 @@ def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering
     rows += [(None, None), ("Hours by platform", None)]
     for platform, hours in sorted((result["hours_by_platform"] or {}).items()):
         rows.append((platform, float(hours)))
-    # hours by resolved Productised Offering (PLAN.md §31.2.5): the offerings,
-    # then the three rows that make the table sum to the total — enabling,
-    # not productised, not resolved. Hours only; version 1 resolves hours.
+    # hours by the line's Productised Offering of record (PLAN.md §43): the offerings,
+    # then the rows that make the table sum to the total — enabling, delivery
+    # services, not productised, not resolved. Hours only; version 1 resolves hours.
     if hours_by_offering:
         rows += [(None, None), ("Hours by productised offering", None)]
         for row in hours_by_offering:
             label = row["label"]
-            if row.get("off_header_lines"):
-                label += f" ({row['off_header_lines']} line(s) not among this deal's offerings)"
             rows.append((label, float(row["hours"])))
     for i, (k, v) in enumerate(rows, start=3):
         if k is None:
@@ -374,12 +372,11 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
     ).fetchall():
         resolutions[a.pop("line_id")] = a
     # a SUPERSEDED revision prints the mapping of record's answer where it stores none, marked (PLAN.md §42)
-    headers, lead = resolver.header_offerings(db, rev["estimate_id"])
     from_record = False
     for line in lines:
         line["capability_attribution"] = caps.get(line["line_id"], [])
         line["offering_attribution"] = offs.get(line["line_id"], [])
-        res = resolver.effective_resolution(db, line, resolutions.get(line["line_id"]), rev["status"], headers, lead)
+        res = resolver.effective_resolution(db, line, resolutions.get(line["line_id"]), rev["status"])
         from_record = from_record or bool(res and res.get("from_current_record"))
         line["offering_resolution"] = res
     hours_by_offering = resolver.hours_by_offering_from_lines(lines) if from_record else _hours_by_offering(db, revision_id)

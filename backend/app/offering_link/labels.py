@@ -72,19 +72,19 @@ def resolution_label(r: dict | None, line_kind: str | None = None) -> str:
     note = FROM_RECORD_NOTE if r.get("from_current_record") else ""
     if m == "OVERRIDE":
         return f"Overridden to {target} — \"{r.get('override_reason', '')}\"" + note
-    if m == "HEADER_MATCH":
+    if m in ("OF_RECORD", "HEADER_MATCH"):
         return target + note
-    if m == "OFF_HEADER_CAPABILITY":
+    if m == "OFF_HEADER_CAPABILITY":          # history on superseded revisions (before v1.33.0)
         return f"{target} — not among this deal's offerings" + note
     if m == "NOT_PRODUCTISED":
         return f"Offering gap (IP signal): {r.get('gap_candidate_offering') or r.get('gap_cluster_id')}" + note
-    if m == "HEADER_ENABLING":
+    if m == "HEADER_ENABLING":                # history on superseded revisions (before v1.33.0)
         return f"{off} · shared foundation this item enables" + note
     if m == "DELIVERY_SERVICE":
         words = _service_words(r.get("service_type"))
-        return (f"Delivery service · {words} · under {off}" if off else f"Delivery service · {words} · unallocated (no lead offering)") + note
+        return (f"Delivery service · {words} · under {off}" if off else f"Delivery service · {words}") + note
     if m == "ENABLING":
-        return (f"Enabling · set-up for {off}" if off else "Enabling · no lead offering set on this deal") + note
+        return (f"Enabling · set-up for {off}" if off else "Enabling · platform set-up") + note
     return m
 
 
@@ -107,9 +107,9 @@ def resolution_offering_label(r: dict | None, line_kind: str | None = None) -> s
     head = f"{off} · {dp}" if dp else str(off)
     if m == "OVERRIDE":
         return with_record_note(f"{head} — overridden: \"{r.get('override_reason', '')}\"", r)
-    if m == "HEADER_MATCH":
+    if m in ("OF_RECORD", "HEADER_MATCH"):
         return with_record_note(head, r)
-    if m == "OFF_HEADER_CAPABILITY":
+    if m == "OFF_HEADER_CAPABILITY":          # history on superseded revisions (before v1.33.0)
         return with_record_note(f"{head} — not among this deal's offerings", r)
     if m == "HEADER_ENABLING":
         return with_record_note(f"{off} — shared foundation this item enables", r)
@@ -133,5 +133,4 @@ def _service_words(service_type: str | None) -> str:
     return service_type.replace("_", " ").capitalize()
 
 
-UNALLOCATED_LABEL = "Unallocated (no lead offering)"
 DELIVERY_SERVICES_LABEL = "Delivery services"
