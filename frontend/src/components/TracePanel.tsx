@@ -106,6 +106,7 @@ export default function TracePanel({ siId, onClose }: { siId: string; onClose: (
             {offs.catalogue_alignment.catalogue_reaches?.length
               ? <>the catalogue's own derivation reaches {offs.catalogue_alignment.catalogue_reaches.join(", ")}{offs.catalogue_alignment.catalogue_reaches_uncontracted?.length ? <> (not in the contract: {offs.catalogue_alignment.catalogue_reaches_uncontracted.join(", ")})</> : null}</>
               : "the catalogue's own derivation reaches no offering for this item"}
+            {(offs.catalogue_alignment.catalogue_tied?.length ?? 0) > 1 && <span data-testid="catalogue-tied"> · tied at the top: {offs.catalogue_alignment.catalogue_tied.join(", ")} — the catalogue cannot separate them; the decision above is the link</span>}
             {offs.catalogue_alignment.catalogue_platform_declared?.length > 0 && <> · Platform declared by {offs.catalogue_alignment.catalogue_platform_declared.length} offering(s)</>}
             {offs.catalogue_alignment.verdict !== "ALIGNED" && offs.catalogue_alignment.verdict !== "GAP" && <> · the catalogue bridges align to the decision later; the decision is the link</>}
             {offs.catalogue_alignment.offering_reach === "EXCEPTION" && <> · aligned to the offering of record by an approved commercial inclusion</>}

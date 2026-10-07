@@ -286,8 +286,9 @@ def main() -> int:
         L += ["", "## 5. The matrix gaps — the amendment list", "",
               f"{out['gap_rows']} (offering, sub-capability) pairs that items of record deliver and the twin's effective matrix does not",
               f"list; {out['gap_rows_2plus']} of them are supported by two or more items. The full list, with the supporting items, is",
-              "`matrix_amendments_proposed.csv` beside this report. The rows two or more items supported on 2026-10-07 were approved",
-              "and are already in the effective matrix (migration 0024); what remains here are the single-item rows awaiting review.", "",
+              "`matrix_amendments_proposed.csv` beside this report. All 66 rows of the 2026-10-07 analysis are approved by the owner",
+              "(the 45 with two or more items with the analysis, the 21 single-item rows on the owner's instruction, v1.35.0) and are in",
+              "the effective matrix; a row listed here is a gap that has appeared since.", "",
               "| Catalogue twin | Gap rows | Item hits | Rows with ≥ 2 items |", "|---|---|---|---|"]
         L += [f"| {g['twin']} | {g['rows']} | {g['item_hits']} | {g['rows_2plus']} |" for g in out["gaps_summary"]]
         L += ["", f"Items the catalogue reaches no offering for ({len(out['unmapped'])}):", ""]

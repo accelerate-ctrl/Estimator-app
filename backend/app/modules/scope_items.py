@@ -296,6 +296,13 @@ def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(curren
         """,
         (si_id,),
     ).fetchone()
+    if alignment is not None:
+        # the catalogue offerings tied at the top of the derivation (0024, PLAN.md §45): the
+        # catalogue cannot tell them apart and says so; the mapping of record is the link
+        alignment = {**alignment, "catalogue_tied": [r["offering_id"] for r in db.execute(
+            """SELECT d.offering_id FROM mapping.v_scope_item_offering_derived d
+                JOIN capref.capability_release r ON r.release_id = d.release_id AND r.is_current
+               WHERE d.si_id = %s AND d.alignment_status = 'MULTIPLE_CANDIDATES' ORDER BY d.offering_id""", (si_id,)).fetchall()]}
     return {"si_id": si_id, "offerings": rows, "builds": rows, "enables": enables,
             "decision": ({**decision, "label": decision_label(decision)} if decision else None),
             "catalogue_alignment": alignment}

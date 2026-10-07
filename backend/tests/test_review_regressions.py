@@ -31,17 +31,18 @@ def test_changed_override_needs_its_own_reason(client, writer):
     assert cleared["adjusted_hours"] is None and cleared["adjustment_reason"] is None
 
 
-def test_export_refuses_a_stale_calculation(client, writer):
+def test_export_never_cites_a_stale_calculation(client, writer):
     _, rev = make_estimate(client)
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 3})
     client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
     line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["line_id"]
     client.patch(f"/api/lines/{line_id}", headers=TESTER, json={"quantity": 5})
+    # the run no longer describes the lines: the export prints the saved lines' working figures, marked, citing no run
     r = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
-    assert r.status_code == 409
-    assert r.json()["detail"]["code"] == "CALCULATION_STALE"
+    assert r.status_code == 201 and r.json()["calculated"] is False
     client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
-    assert client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()["status"] == "DONE"
+    again = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
+    assert again["status"] == "DONE" and again["calculated"] is True
 
 
 def test_an_archived_estimate_is_read_only(client, writer):

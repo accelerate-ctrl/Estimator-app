@@ -1,4 +1,4 @@
-# The catalogue aligned to the productised offerings — evaluated per Scope Item (2026-10-07 20:07 UTC)
+# The catalogue aligned to the productised offerings — evaluated per Scope Item (2026-10-07 22:31 UTC)
 
 Produced by `qa/offering_map/alignment_report.py` (read only; the approved state and the alignment are simulated inside a rolled-back transaction, approving exactly what `infra/scripts/approve_seeded_bridges.sh` approves plus every offering decision, then running the alignment exactly as `POST /offering-review/alignment` runs it). PLAN.md §38.
 
@@ -23,23 +23,23 @@ Produced by `qa/offering_map/alignment_report.py` (read only; the approved state
 |---|---|---|
 | published Scope Items | 387 | 387 |
 | approved productised decisions (items of record) | 257 | 257 |
-| reached by the matrix / by inclusion / not reached | 226 / 0 / 31 | 226 / 31 / 0 |
-| inclusions written / re-approved / retired by the alignment | — | 36 / 0 / 0 |
-| approved INCLUDE exceptions after | — | 36 |
-| accuracy SUPPORTED / PARTIAL / UNSUPPORTED / NO_SUB_CAPABILITY | 238 / 5 / 10 / 4 | 238 / 5 / 10 / 4 |
-| accuracy (% of items of record SUPPORTED) | 92.6 | 92.6 |
+| reached by the matrix / by inclusion / not reached | 238 / 0 / 19 | 238 / 19 / 0 |
+| inclusions written / re-approved / retired by the alignment | — | 22 / 0 / 0 |
+| approved INCLUDE exceptions after | — | 22 |
+| accuracy SUPPORTED / PARTIAL / UNSUPPORTED / NO_SUB_CAPABILITY | 253 / 0 / 0 / 4 | 253 / 0 / 0 / 4 |
+| accuracy (% of items of record SUPPORTED) | 98.4 | 98.4 |
 
 ## Per offering of record (after the alignment)
 
 | Offering | Catalogue twin | Items | Supported | Partial | Unsupported | No sub-cap | Accuracy % | Matrix | Inclusion | Not reached | Sub-capabilities the twin's matrix does not list |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| OFF-PCE Personalized Customer Engagement | OFF-PERSONALIZED-ENGAGEMENT | 98 | 93 | 3 | 2 | 0 | 94.9 | 91 | 7 | 0 | P1C2.5.4 Data Privacy Governance; P2C1.2.1 Website Quality; P2C1.4.1 Lead Capture Forms; P2C1.4.3 Lead Scoring & Qualification; P2C1.6.3 A/B Testing; P2C4.5.1 Product Propensity Modeling |
-| OFF-DMOD Data Modernization | OFF-DATA-MOD | 58 | 57 | 1 | 0 | 0 | 98.3 | 53 | 5 | 0 | P1C2.5.4 Data Privacy Governance |
-| OFF-FSCP Financial Services Customer Platform | OFF-FSC-PLATFORM | 57 | 52 | 0 | 5 | 0 | 91.2 | 45 | 12 | 0 | P2C1.4.1 Lead Capture Forms; P2C1.6.7 Predictive Analytics; P2C1.8.5 Referral Program Management; P2C4.2.1 Next Best Action (NBA); P4C3.1.1 EA Framework & Governance; P4C3.3.4 API Lifecycle Management |
-| OFF-DAO Digital Account Opening & Onboarding | OFF-DAO | 37 | 34 | 1 | 2 | 0 | 91.9 | 23 | 14 | 0 | P2C4.2.5 Content Personalization; P3C1.4.4 Document Generation; P4C3.1.1 EA Framework & Governance; P4C3.3.4 API Lifecycle Management |
-| OFF-CCM Contact Center Modernization | OFF-CONTACT-CENTER | 28 | 27 | 0 | 1 | 0 | 96.4 | 22 | 6 | 0 | P2C3.6.1 Unified Agent Desktop |
-| OFF-AGW Agentic Workforce | OFF-AGENTIC-WORKFORCE | 20 | 16 | 0 | 1 | 3 | 80.0 | 15 | 5 | 0 | P4C3.3.5 API Security & Gateway Controls |
-| OFF-DLP Digital Lending Platform | OFF-DIGITAL-LENDING | 7 | 6 | 0 | 1 | 0 | 85.7 | 3 | 4 | 0 | P3C1.4.4 Document Generation |
+| OFF-PCE Personalized Customer Engagement | OFF-PERSONALIZED-ENGAGEMENT | 98 | 98 | 0 | 0 | 0 | 100.0 | 94 | 4 | 0 | — |
+| OFF-DMOD Data Modernization | OFF-DATA-MOD | 58 | 58 | 0 | 0 | 0 | 100.0 | 54 | 4 | 0 | — |
+| OFF-FSCP Financial Services Customer Platform | OFF-FSC-PLATFORM | 57 | 57 | 0 | 0 | 0 | 100.0 | 51 | 6 | 0 | — |
+| OFF-DAO Digital Account Opening & Onboarding | OFF-DAO | 37 | 37 | 0 | 0 | 0 | 100.0 | 26 | 11 | 0 | — |
+| OFF-CCM Contact Center Modernization | OFF-CONTACT-CENTER | 28 | 28 | 0 | 0 | 0 | 100.0 | 24 | 4 | 0 | — |
+| OFF-AGW Agentic Workforce | OFF-AGENTIC-WORKFORCE | 20 | 17 | 0 | 0 | 3 | 85.0 | 16 | 4 | 0 | — |
+| OFF-DLP Digital Lending Platform | OFF-DIGITAL-LENDING | 7 | 7 | 0 | 0 | 0 | 100.0 | 3 | 4 | 0 | — |
 | OFF-SPOG Salesforce Platform Optimization & Governance | OFF-SF-OPT | 5 | 3 | 0 | 0 | 2 | 60.0 | 3 | 2 | 0 | — |
 
 ## The catalogue adjustment, by sub-capability
@@ -48,21 +48,6 @@ Sub-capabilities that delivered items address and that no offering-of-record twi
 
 | Sub-capability | Offerings of record whose items address it | Items |
 |---|---|---|
-| P1C2.5.4 Data Privacy Governance | OFF-DMOD, OFF-PCE | 2 |
-| P2C1.4.1 Lead Capture Forms | OFF-FSCP, OFF-PCE | 2 |
-| P2C1.2.1 Website Quality | OFF-PCE | 1 |
-| P2C1.4.3 Lead Scoring & Qualification | OFF-PCE | 1 |
-| P2C1.6.3 A/B Testing | OFF-PCE | 1 |
-| P2C1.6.7 Predictive Analytics | OFF-FSCP | 1 |
-| P2C1.8.5 Referral Program Management | OFF-FSCP | 1 |
-| P2C3.6.1 Unified Agent Desktop | OFF-CCM | 1 |
-| P2C4.2.1 Next Best Action (NBA) | OFF-FSCP | 1 |
-| P2C4.2.5 Content Personalization | OFF-DAO | 1 |
-| P2C4.5.1 Product Propensity Modeling | OFF-PCE | 1 |
-| P3C1.4.4 Document Generation | OFF-DAO, OFF-DLP | 1 |
-| P4C3.1.1 EA Framework & Governance | OFF-DAO, OFF-FSCP | 1 |
-| P4C3.3.4 API Lifecycle Management | OFF-DAO, OFF-FSCP | 1 |
-| P4C3.3.5 API Security & Gateway Controls | OFF-AGW | 1 |
 
 ## Every published Scope Item (after the alignment)
 
@@ -123,7 +108,7 @@ Which offerings it offers (the offerings of record, primary first; `—` for an 
 | SI-DC-022 | Data Cloud · External Source Ingestion | PRODUCTISED | OFF-DMOD | P2C4.1.3 External Data Integration; P4C1.3.2 Batch/Bulk Integration Patterns | — | MATRIX | SUPPORTED |
 | SI-DC-023 | Data Cloud · External Source Ingestion | PRODUCTISED | OFF-DMOD | P2C4.1.3 External Data Integration; P4C1.3.3 Real-Time (Zero-Copy) Integration | — | MATRIX | SUPPORTED |
 | SI-DC-024 | Data Cloud · External Source Ingestion | PRODUCTISED | OFF-DMOD | P2C4.1.3 External Data Integration; P4C1.3.2 Batch/Bulk Integration Patterns | — | MATRIX | SUPPORTED |
-| SI-DC-025 | Data Cloud · External Source Ingestion | PRODUCTISED | OFF-DMOD, OFF-PCE | P2C4.1.2 Behavioral Data Capture | — | EXCEPTION | SUPPORTED |
+| SI-DC-025 | Data Cloud · External Source Ingestion | PRODUCTISED | OFF-DMOD, OFF-PCE | P2C4.1.2 Behavioral Data Capture | — | MATRIX | SUPPORTED |
 | SI-DC-026 | Data Cloud · Foundation & Provisioning | PRODUCTISED | OFF-DMOD | P4C1.1.2 Data Governance Operating Model | — | MATRIX | SUPPORTED |
 | SI-DC-027 | Data Cloud · Foundation & Provisioning | PRODUCTISED | OFF-DMOD | P4C1.3.1 Enterprise Data Architecture; P4C1.8.3 Data Segregation & Security Controls | — | MATRIX | SUPPORTED |
 | SI-DC-028 | Data Cloud · Foundation & Provisioning | PRODUCTISED | OFF-DMOD | P4C1.3.1 Enterprise Data Architecture; P4C1.8.3 Data Segregation & Security Controls | — | MATRIX | SUPPORTED |
@@ -132,8 +117,8 @@ Which offerings it offers (the offerings of record, primary first; `—` for an 
 | SI-DC-031 | Data Cloud · Foundation & Provisioning | PRODUCTISED | OFF-DMOD | P4C1.3.1 Enterprise Data Architecture; P4C1.8.3 Data Segregation & Security Controls | — | MATRIX | SUPPORTED |
 | SI-DC-032 | Data Cloud · Foundation & Provisioning | ENABLING | — | P4C1.3.1 Enterprise Data Architecture; P4C1.8.3 Data Segregation & Security Controls | P4C1.3.1, P4C1.8.3 | — | NOT_APPLICABLE |
 | SI-DC-033 | Data Cloud · Governance, Consent & Privacy | PRODUCTISED | OFF-PCE | P4C1.5.3 Audience Segmentation & Activation; P4C1.8.6 Consent Lifecycle Management | — | MATRIX | SUPPORTED |
-| SI-DC-034 | Data Cloud · Governance, Consent & Privacy | PRODUCTISED | OFF-PCE | P1C2.5.4 Data Privacy Governance; P4C1.8.6 Consent Lifecycle Management | P1C2.5.4 | MATRIX | PARTIAL |
-| SI-DC-035 | Data Cloud · Governance, Consent & Privacy | PRODUCTISED | OFF-DMOD | P1C2.5.4 Data Privacy Governance; P1C2.5.5 Data Classification | P1C2.5.4 | MATRIX | PARTIAL |
+| SI-DC-034 | Data Cloud · Governance, Consent & Privacy | PRODUCTISED | OFF-PCE | P1C2.5.4 Data Privacy Governance; P4C1.8.6 Consent Lifecycle Management | — | MATRIX | SUPPORTED |
+| SI-DC-035 | Data Cloud · Governance, Consent & Privacy | PRODUCTISED | OFF-DMOD | P1C2.5.4 Data Privacy Governance; P1C2.5.5 Data Classification | — | MATRIX | SUPPORTED |
 | SI-DC-036 | Data Cloud · Governance, Consent & Privacy | PRODUCTISED | OFF-PCE, OFF-DMOD | P4C1.8.2 Privacy by Design & Data Minimization; P4C1.8.6 Consent Lifecycle Management | — | MATRIX | SUPPORTED |
 | SI-DC-037 | Data Cloud · Identity Resolution | PRODUCTISED | OFF-DMOD, OFF-FSCP | P4C1.4.2 Identity Resolution & Unified Customer Profile | — | MATRIX | SUPPORTED |
 | SI-DC-038 | Data Cloud · Identity Resolution | PRODUCTISED | OFF-DMOD | P4C1.4.2 Identity Resolution & Unified Customer Profile | — | MATRIX | SUPPORTED |
@@ -157,7 +142,7 @@ Which offerings it offers (the offerings of record, primary first; `—` for an 
 | SI-DC-056 | Data Cloud · Zero-Copy & Data Federation | PRODUCTISED | OFF-DMOD | P4C1.3.3 Real-Time (Zero-Copy) Integration; P4C1.5.6 Governed Federation of External Data Sources; P4C2.6.4 Data Virtualization & Federation | — | MATRIX | SUPPORTED |
 | SI-DC-057 | Data Cloud · Zero-Copy & Data Federation | PRODUCTISED | OFF-DMOD | P4C1.3.3 Real-Time (Zero-Copy) Integration; P4C1.5.6 Governed Federation of External Data Sources; P4C2.6.4 Data Virtualization & Federation | — | MATRIX | SUPPORTED |
 | SI-DMG-001 | Data Migration · Data Migration | DELIVERY_SERVICE | — | — | — | — | NOT_APPLICABLE |
-| SI-EXP-001 | Experience Cloud · Experience Cloud | PRODUCTISED | OFF-DAO | P2C3.2.1 Digital Self-Service Coverage; P2C4.2.5 Content Personalization | P2C4.2.5 | MATRIX | PARTIAL |
+| SI-EXP-001 | Experience Cloud · Experience Cloud | PRODUCTISED | OFF-DAO | P2C3.2.1 Digital Self-Service Coverage; P2C4.2.5 Content Personalization | — | MATRIX | SUPPORTED |
 | SI-EXP-002 | Experience Cloud · Experience Cloud | PRODUCTISED | OFF-DAO | P2C3.2.1 Digital Self-Service Coverage | — | MATRIX | SUPPORTED |
 | SI-EXP-003 | Experience Cloud · Experience Cloud | ENABLING | — | P2C3.2.1 Digital Self-Service Coverage | P2C3.2.1 | — | NOT_APPLICABLE |
 | SI-EXP-004 | Experience Cloud · Experience Cloud | PRODUCTISED | OFF-DAO | P2C3.2.1 Digital Self-Service Coverage | — | MATRIX | SUPPORTED |
@@ -180,7 +165,7 @@ Which offerings it offers (the offerings of record, primary first; `—` for an 
 | SI-FSC-006 | Financial Services Cloud · Action Plans | PRODUCTISED | OFF-FSCP, OFF-DAO | P3C1.5.1 Workflow Design & Orchestration | — | EXCEPTION | SUPPORTED |
 | SI-FSC-007 | Financial Services Cloud · Apps & Consoles | ENABLING | — | P2C3.6.1 Unified Agent Desktop | P2C3.6.1 | — | NOT_APPLICABLE |
 | SI-FSC-008 | Financial Services Cloud · Apps & Consoles | ENABLING | — | P2C3.2.2 Mobile App Experience | P2C3.2.2 | — | NOT_APPLICABLE |
-| SI-FSC-009 | Financial Services Cloud · Case Management | PRODUCTISED | OFF-CCM | P2C3.6.1 Unified Agent Desktop | P2C3.6.1 | EXCEPTION | UNSUPPORTED |
+| SI-FSC-009 | Financial Services Cloud · Case Management | PRODUCTISED | OFF-CCM | P2C3.6.1 Unified Agent Desktop | — | MATRIX | SUPPORTED |
 | SI-FSC-010 | Financial Services Cloud · Case Management | PRODUCTISED | OFF-CCM | P2C3.5.1 Case Intake & Classification; P2C3.5.7 Service Process Configuration & Routing | — | MATRIX | SUPPORTED |
 | SI-FSC-011 | Financial Services Cloud · Case Management | PRODUCTISED | OFF-CCM | P2C3.5.1 Case Intake & Classification; P2C3.5.7 Service Process Configuration & Routing | — | MATRIX | SUPPORTED |
 | SI-FSC-012 | Financial Services Cloud · Case Management | PRODUCTISED | OFF-CCM | P2C3.5.1 Case Intake & Classification; P2C3.5.7 Service Process Configuration & Routing | — | MATRIX | SUPPORTED |
@@ -212,13 +197,13 @@ Which offerings it offers (the offerings of record, primary first; `—` for an 
 | SI-FSC-038 | Financial Services Cloud · Customization | PRODUCTISED | OFF-FSCP, OFF-DAO | P3C1.5.1 Workflow Design & Orchestration | — | EXCEPTION | SUPPORTED |
 | SI-FSC-039 | Financial Services Cloud · Data Processing Engine (DPE) | PRODUCTISED | OFF-FSCP | P2C3.4.1 Customer Context Visibility (360) | — | MATRIX | SUPPORTED |
 | SI-FSC-040 | Financial Services Cloud · Data Processing Engine (DPE) | ENABLING | — | P2C3.4.1 Customer Context Visibility (360) | P2C3.4.1 | — | NOT_APPLICABLE |
-| SI-FSC-041 | Financial Services Cloud · Document Generation | PRODUCTISED | OFF-DAO, OFF-DLP | P3C1.4.4 Document Generation | P3C1.4.4 | EXCEPTION | UNSUPPORTED |
+| SI-FSC-041 | Financial Services Cloud · Document Generation | PRODUCTISED | OFF-DAO, OFF-DLP | P3C1.4.4 Document Generation | — | EXCEPTION | SUPPORTED |
 | SI-FSC-042 | Financial Services Cloud · Document Generation | PRODUCTISED | OFF-DAO, OFF-DLP | P2C2.5.1 E-Signature & Document Execution | — | EXCEPTION | SUPPORTED |
 | SI-FSC-043 | Financial Services Cloud · Duplicate Management | ENABLING | — | P3C3.8.4 Data Quality Management | P3C3.8.4 | — | NOT_APPLICABLE |
 | SI-FSC-044 | Financial Services Cloud · Duplicate Management | ENABLING | — | P3C3.8.4 Data Quality Management | P3C3.8.4 | — | NOT_APPLICABLE |
 | SI-FSC-045 | Financial Services Cloud · Einstein AI | PRODUCTISED | OFF-FSCP | P2C1.4.3 Lead Scoring & Qualification | — | MATRIX | SUPPORTED |
-| SI-FSC-046 | Financial Services Cloud · Einstein AI | PRODUCTISED | OFF-FSCP | P2C4.2.1 Next Best Action (NBA) | P2C4.2.1 | EXCEPTION | UNSUPPORTED |
-| SI-FSC-047 | Financial Services Cloud · Einstein AI | PRODUCTISED | OFF-FSCP | P2C1.6.7 Predictive Analytics | P2C1.6.7 | EXCEPTION | UNSUPPORTED |
+| SI-FSC-046 | Financial Services Cloud · Einstein AI | PRODUCTISED | OFF-FSCP | P2C4.2.1 Next Best Action (NBA) | — | MATRIX | SUPPORTED |
+| SI-FSC-047 | Financial Services Cloud · Einstein AI | PRODUCTISED | OFF-FSCP | P2C1.6.7 Predictive Analytics | — | MATRIX | SUPPORTED |
 | SI-FSC-048 | Financial Services Cloud · Email Integration | ENABLING | — | P2C3.6.6 Employee Experience Enablement | P2C3.6.6 | — | NOT_APPLICABLE |
 | SI-FSC-049 | Financial Services Cloud · Email Integration | ENABLING | — | P2C3.6.6 Employee Experience Enablement | P2C3.6.6 | — | NOT_APPLICABLE |
 | SI-FSC-050 | Financial Services Cloud · Email Integration | ENABLING | — | P2C3.6.6 Employee Experience Enablement | P2C3.6.6 | — | NOT_APPLICABLE |
@@ -275,8 +260,8 @@ Which offerings it offers (the offerings of record, primary first; `—` for an 
 | SI-FSC-101 | Financial Services Cloud · Leads | PRODUCTISED | OFF-FSCP | P2C1.4.3 Lead Scoring & Qualification; P2C1.4.4 Lead Routing | — | MATRIX | SUPPORTED |
 | SI-FSC-102 | Financial Services Cloud · Leads | PRODUCTISED | OFF-FSCP | P2C1.4.3 Lead Scoring & Qualification; P2C1.4.4 Lead Routing | — | MATRIX | SUPPORTED |
 | SI-FSC-103 | Financial Services Cloud · Leads | PRODUCTISED | OFF-FSCP | P2C1.4.3 Lead Scoring & Qualification; P2C1.4.4 Lead Routing | — | MATRIX | SUPPORTED |
-| SI-FSC-104 | Financial Services Cloud · Leads | PRODUCTISED | OFF-FSCP | P2C1.8.5 Referral Program Management | P2C1.8.5 | EXCEPTION | UNSUPPORTED |
-| SI-FSC-105 | Financial Services Cloud · Leads | PRODUCTISED | OFF-FSCP | P2C1.4.1 Lead Capture Forms | P2C1.4.1 | EXCEPTION | UNSUPPORTED |
+| SI-FSC-104 | Financial Services Cloud · Leads | PRODUCTISED | OFF-FSCP | P2C1.8.5 Referral Program Management | — | MATRIX | SUPPORTED |
+| SI-FSC-105 | Financial Services Cloud · Leads | PRODUCTISED | OFF-FSCP | P2C1.4.1 Lead Capture Forms | — | MATRIX | SUPPORTED |
 | SI-FSC-106 | Financial Services Cloud · Omni-Channel | PRODUCTISED | OFF-CCM | P2C3.5.7 Service Process Configuration & Routing | — | MATRIX | SUPPORTED |
 | SI-FSC-107 | Financial Services Cloud · Omni-Channel | PRODUCTISED | OFF-CCM | P2C3.5.7 Service Process Configuration & Routing | — | MATRIX | SUPPORTED |
 | SI-FSC-108 | Financial Services Cloud · Omni-Channel | PRODUCTISED | OFF-CCM | P2C3.5.7 Service Process Configuration & Routing | — | MATRIX | SUPPORTED |
@@ -284,11 +269,11 @@ Which offerings it offers (the offerings of record, primary first; `—` for an 
 | SI-FSC-110 | Financial Services Cloud · Omni-Channel | PRODUCTISED | OFF-CCM | P2C3.5.7 Service Process Configuration & Routing | — | MATRIX | SUPPORTED |
 | SI-FSC-111 | Financial Services Cloud · OmniStudio | PRODUCTISED | OFF-DLP, OFF-DAO | P2C2.2.10 Application Flow Screen Configuration | — | MATRIX | SUPPORTED |
 | SI-FSC-112 | Financial Services Cloud · OmniStudio | ENABLING | — | P2C2.2.10 Application Flow Screen Configuration | P2C2.2.10 | — | NOT_APPLICABLE |
-| SI-FSC-113 | Financial Services Cloud · OmniStudio | PRODUCTISED | OFF-FSCP, OFF-DAO | P2C2.2.10 Application Flow Screen Configuration | — | EXCEPTION | SUPPORTED |
+| SI-FSC-113 | Financial Services Cloud · OmniStudio | PRODUCTISED | OFF-FSCP, OFF-DAO | P2C2.2.10 Application Flow Screen Configuration | — | MATRIX | SUPPORTED |
 | SI-FSC-114 | Financial Services Cloud · OmniStudio | ENABLING | — | P2C2.2.10 Application Flow Screen Configuration | P2C2.2.10 | — | NOT_APPLICABLE |
-| SI-FSC-115 | Financial Services Cloud · OmniStudio | PRODUCTISED | OFF-DAO, OFF-FSCP | P2C2.2.10 Application Flow Screen Configuration | — | EXCEPTION | SUPPORTED |
+| SI-FSC-115 | Financial Services Cloud · OmniStudio | PRODUCTISED | OFF-DAO, OFF-FSCP | P2C2.2.10 Application Flow Screen Configuration | — | MATRIX | SUPPORTED |
 | SI-FSC-116 | Financial Services Cloud · OmniStudio | PRODUCTISED | OFF-DAO | P2C2.2.10 Application Flow Screen Configuration | — | MATRIX | SUPPORTED |
-| SI-FSC-117 | Financial Services Cloud · OmniStudio | PRODUCTISED | OFF-CCM, OFF-DAO | P2C2.2.10 Application Flow Screen Configuration | — | EXCEPTION | SUPPORTED |
+| SI-FSC-117 | Financial Services Cloud · OmniStudio | PRODUCTISED | OFF-CCM, OFF-DAO | P2C2.2.10 Application Flow Screen Configuration | — | MATRIX | SUPPORTED |
 | SI-FSC-118 | Financial Services Cloud · OmniStudio | ENABLING | — | P2C2.2.10 Application Flow Screen Configuration | P2C2.2.10 | — | NOT_APPLICABLE |
 | SI-FSC-119 | Financial Services Cloud · Opportunities | PRODUCTISED | OFF-FSCP | P2C1.4.8 Sales Process & Opportunity Configuration | — | MATRIX | SUPPORTED |
 | SI-FSC-120 | Financial Services Cloud · Opportunities | PRODUCTISED | OFF-FSCP | P2C1.4.8 Sales Process & Opportunity Configuration | — | MATRIX | SUPPORTED |
@@ -314,7 +299,7 @@ Which offerings it offers (the offerings of record, primary first; `—` for an 
 | SI-MC-002 | Marketing Cloud · MC Engagement | ENABLING | — | P2C1.2.5 Email Marketing; P2C1.5.1 Marketing Automation Platform; P2C4.4.3 Journey Orchestration | P2C1.2.5, P2C1.5.1, P2C4.4.3 | — | NOT_APPLICABLE |
 | SI-MC-003 | Marketing Cloud · MC Engagement | PRODUCTISED | OFF-PCE | P2C1.5.1 Marketing Automation Platform; P2C1.5.6 Cross-Channel Orchestration | — | MATRIX | SUPPORTED |
 | SI-MC-004 | Marketing Cloud · MC Engagement | ENABLING | — | P2C1.2.5 Email Marketing; P2C1.5.1 Marketing Automation Platform; P2C4.4.3 Journey Orchestration | P2C1.2.5, P2C1.5.1, P2C4.4.3 | — | NOT_APPLICABLE |
-| SI-MC-005 | Marketing Cloud · MC Engagement | PRODUCTISED | OFF-PCE | P2C1.2.1 Website Quality; P2C1.4.1 Lead Capture Forms | P2C1.2.1, P2C1.4.1 | EXCEPTION | UNSUPPORTED |
+| SI-MC-005 | Marketing Cloud · MC Engagement | PRODUCTISED | OFF-PCE | P2C1.2.1 Website Quality; P2C1.4.1 Lead Capture Forms | — | MATRIX | SUPPORTED |
 | SI-MC-006 | Marketing Cloud · MC Engagement | PRODUCTISED | OFF-PCE | P2C1.7.2 Consent Management; P2C4.7.3 Preference Management | — | MATRIX | SUPPORTED |
 | SI-MC-007 | Marketing Cloud · MC Engagement | PRODUCTISED | OFF-PCE | P2C1.4.6 CRM Integration | — | MATRIX | SUPPORTED |
 | SI-MC-008 | Marketing Cloud · MC Engagement | ENABLING | — | P2C1.2.5 Email Marketing; P2C1.5.1 Marketing Automation Platform; P2C4.4.3 Journey Orchestration | P2C1.2.5, P2C1.5.1, P2C4.4.3 | — | NOT_APPLICABLE |
@@ -366,7 +351,7 @@ Which offerings it offers (the offerings of record, primary first; `—` for an 
 | SI-MC-054 | Marketing Cloud · MC Personalization | PRODUCTISED | OFF-PCE | P2C4.2.2 Real-Time Decisioning; P2C4.2.3 Contextual Personalization; P2C4.2.7 In-Session Personalization | — | MATRIX | SUPPORTED |
 | SI-MC-055 | Marketing Cloud · MC Personalization | DELIVERY_SERVICE | — | — | — | — | NOT_APPLICABLE |
 | SI-MC-056 | Marketing Cloud · MC Personalization | PRODUCTISED | OFF-PCE | P2C4.2.2 Real-Time Decisioning; P2C4.2.3 Contextual Personalization; P2C4.2.7 In-Session Personalization | — | MATRIX | SUPPORTED |
-| SI-MCN-001 | Marketing Cloud Next · Agentforce & AI Capabilities | PRODUCTISED | OFF-PCE | P2C1.4.3 Lead Scoring & Qualification; P2C1.5.7 GenAI Content Generation | P2C1.4.3 | MATRIX | PARTIAL |
+| SI-MCN-001 | Marketing Cloud Next · Agentforce & AI Capabilities | PRODUCTISED | OFF-PCE | P2C1.4.3 Lead Scoring & Qualification; P2C1.5.7 GenAI Content Generation | — | MATRIX | SUPPORTED |
 | SI-MCN-002 | Marketing Cloud Next · Agentforce & AI Capabilities | PRODUCTISED | OFF-PCE | P2C1.2.3 Paid Search (SEM); P2C1.6.2 Attribution Modeling | — | MATRIX | SUPPORTED |
 | SI-MCN-003 | Marketing Cloud Next · Agentforce & AI Capabilities | PRODUCTISED | OFF-PCE | P2C1.5.7 GenAI Content Generation; P2C1.6.7 Predictive Analytics | — | MATRIX | SUPPORTED |
 | SI-MCN-004 | Marketing Cloud Next · Agentforce & AI Capabilities | PRODUCTISED | OFF-PCE | P2C1.5.7 GenAI Content Generation; P2C1.6.7 Predictive Analytics | — | MATRIX | SUPPORTED |
@@ -387,7 +372,7 @@ Which offerings it offers (the offerings of record, primary first; `—` for an 
 | SI-MCN-019 | Marketing Cloud Next · Financial Services Specific Configuration | DELIVERY_SERVICE | — | — | — | — | NOT_APPLICABLE |
 | SI-MCN-020 | Marketing Cloud Next · Integration & Data Connectivity | PRODUCTISED | OFF-PCE | P2C1.4.6 CRM Integration | — | MATRIX | SUPPORTED |
 | SI-MCN-021 | Marketing Cloud Next · Integration & Data Connectivity | PRODUCTISED | OFF-PCE | P2C1.2.3 Paid Search (SEM); P2C1.6.2 Attribution Modeling | — | MATRIX | SUPPORTED |
-| SI-MCN-022 | Marketing Cloud Next · Journey Orchestration & Flows | PRODUCTISED | OFF-PCE | P2C1.6.3 A/B Testing | P2C1.6.3 | EXCEPTION | UNSUPPORTED |
+| SI-MCN-022 | Marketing Cloud Next · Journey Orchestration & Flows | PRODUCTISED | OFF-PCE | P2C1.6.3 A/B Testing | — | MATRIX | SUPPORTED |
 | SI-MCN-023 | Marketing Cloud Next · Journey Orchestration & Flows | PRODUCTISED | OFF-PCE | P2C1.5.6 Cross-Channel Orchestration; P2C4.4.3 Journey Orchestration | — | MATRIX | SUPPORTED |
 | SI-MCN-024 | Marketing Cloud Next · Journey Orchestration & Flows | PRODUCTISED | OFF-PCE | P2C1.5.6 Cross-Channel Orchestration; P2C4.4.3 Journey Orchestration | — | MATRIX | SUPPORTED |
 | SI-MCN-025 | Marketing Cloud Next · Journey Orchestration & Flows | PRODUCTISED | OFF-PCE | P2C1.5.6 Cross-Channel Orchestration; P2C4.4.3 Journey Orchestration | — | MATRIX | SUPPORTED |
@@ -396,7 +381,7 @@ Which offerings it offers (the offerings of record, primary first; `—` for an 
 | SI-MCN-028 | Marketing Cloud Next · Org Readiness & Licensing | ENABLING | — | P2C1.5.1 Marketing Automation Platform | P2C1.5.1 | — | NOT_APPLICABLE |
 | SI-MCN-029 | Marketing Cloud Next · Org Readiness & Licensing | ENABLING | — | P2C1.5.1 Marketing Automation Platform | P2C1.5.1 | — | NOT_APPLICABLE |
 | SI-MS-001 | MuleSoft · API Design & Governance | PRODUCTISED | OFF-SPOG | P4C3.1.1 EA Framework & Governance; P4C3.3.4 API Lifecycle Management | — | MATRIX | SUPPORTED |
-| SI-MS-002 | MuleSoft · API Design & Governance | PRODUCTISED | OFF-FSCP, OFF-DAO | P4C3.1.1 EA Framework & Governance; P4C3.3.4 API Lifecycle Management | P4C3.1.1, P4C3.3.4 | EXCEPTION | UNSUPPORTED |
+| SI-MS-002 | MuleSoft · API Design & Governance | PRODUCTISED | OFF-FSCP, OFF-DAO | P4C3.1.1 EA Framework & Governance; P4C3.3.4 API Lifecycle Management | — | EXCEPTION | SUPPORTED |
 | SI-MS-003 | MuleSoft · API Design & Governance | DELIVERY_SERVICE | — | — | — | — | NOT_APPLICABLE |
 | SI-MS-004 | MuleSoft · API Design & Governance | ENABLING | — | P4C3.1.1 EA Framework & Governance; P4C3.3.4 API Lifecycle Management | P4C3.1.1, P4C3.3.4 | — | NOT_APPLICABLE |
 | SI-MS-005 | MuleSoft · API Development | ENABLING | — | P4C3.3.3 Real-Time API Development | P4C3.3.3 | — | NOT_APPLICABLE |
@@ -405,7 +390,7 @@ Which offerings it offers (the offerings of record, primary first; `—` for an 
 | SI-MS-008 | MuleSoft · API Development | PRODUCTISED | OFF-FSCP, OFF-DAO | P4C3.3.3 Real-Time API Development | — | MATRIX | SUPPORTED |
 | SI-MS-009 | MuleSoft · API Development | PRODUCTISED | OFF-FSCP, OFF-DAO | P4C3.3.3 Real-Time API Development | — | MATRIX | SUPPORTED |
 | SI-MS-010 | MuleSoft · API Development | PRODUCTISED | OFF-FSCP, OFF-DAO, OFF-DMOD | P4C3.3.3 Real-Time API Development | — | MATRIX | SUPPORTED |
-| SI-MS-011 | MuleSoft · API Management & Security | PRODUCTISED | OFF-AGW | P4C3.3.5 API Security & Gateway Controls | P4C3.3.5 | EXCEPTION | UNSUPPORTED |
+| SI-MS-011 | MuleSoft · API Management & Security | PRODUCTISED | OFF-AGW | P4C3.3.5 API Security & Gateway Controls | — | MATRIX | SUPPORTED |
 | SI-MS-012 | MuleSoft · API Management & Security | ENABLING | — | P4C3.3.5 API Security & Gateway Controls | P4C3.3.5 | — | NOT_APPLICABLE |
 | SI-MS-013 | MuleSoft · API Management & Security | ENABLING | — | P4C3.3.5 API Security & Gateway Controls | P4C3.3.5 | — | NOT_APPLICABLE |
 | SI-MS-014 | MuleSoft · API Management & Security | ENABLING | — | P4C3.3.5 API Security & Gateway Controls | P4C3.3.5 | — | NOT_APPLICABLE |
@@ -436,7 +421,7 @@ Which offerings it offers (the offerings of record, primary first; `—` for an 
 | SI-PERS-005 | Salesforce Personalization · Data Capturing & SDK Implementation | DELIVERY_SERVICE | — | P2C4.1.2 Behavioral Data Capture | P2C4.1.2 | — | NOT_APPLICABLE |
 | SI-PERS-006 | Salesforce Personalization · Data Capturing & SDK Implementation | PRODUCTISED | OFF-PCE | P2C4.1.2 Behavioral Data Capture | — | MATRIX | SUPPORTED |
 | SI-PERS-007 | Salesforce Personalization · Data Capturing & SDK Implementation | PRODUCTISED | OFF-PCE | P2C4.1.2 Behavioral Data Capture | — | MATRIX | SUPPORTED |
-| SI-PERS-008 | Salesforce Personalization · Data Modeling & Identity Resolution | PRODUCTISED | OFF-PCE | P2C4.2.2 Real-Time Decisioning; P2C4.5.1 Product Propensity Modeling | P2C4.5.1 | MATRIX | PARTIAL |
+| SI-PERS-008 | Salesforce Personalization · Data Modeling & Identity Resolution | PRODUCTISED | OFF-PCE | P2C4.2.2 Real-Time Decisioning; P2C4.5.1 Product Propensity Modeling | — | MATRIX | SUPPORTED |
 | SI-PERS-009 | Salesforce Personalization · Data Modeling & Identity Resolution | PRODUCTISED | OFF-PCE | P2C4.1.1 Customer Data Foundation (CDP); P4C1.4.2 Identity Resolution & Unified Customer Profile | — | MATRIX | SUPPORTED |
 | SI-PERS-010 | Salesforce Personalization · Data Modeling & Identity Resolution | PRODUCTISED | OFF-PCE | P2C4.1.1 Customer Data Foundation (CDP); P4C1.4.2 Identity Resolution & Unified Customer Profile | — | MATRIX | SUPPORTED |
 | SI-PERS-011 | Salesforce Personalization · Decisioning Engine Configuration | PRODUCTISED | OFF-PCE | P2C4.2.1 Next Best Action (NBA); P2C4.2.2 Real-Time Decisioning | — | MATRIX | SUPPORTED |

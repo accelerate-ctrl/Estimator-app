@@ -75,12 +75,13 @@ export default function Results(_props: { me?: Me }) {
             ? "Resolved from each line's frozen snapshot — tier hours × quantity, or the adjusted hours where a reason was given."
             : "Run Calculate in the workspace; the result records its rule version and an input hash so the same input always reproduces it."}
         </p>
-        {/* the same test the export refuses on: this run's input hash no longer
-            matches the lines below it, so the figures are the old lines' */}
+        {/* the same test the export makes: this run's input hash no longer matches the
+            lines below it, so the figures are the old lines'. An export made now prints
+            the saved lines' working figures and says so, rather than this run's. */}
         {stale && (
           <div className="error-notice" data-testid="stale-run">
             These figures belong to an earlier calculation — the lines have changed since. Recalculate from the
-            workspace before relying on or exporting them.
+            workspace before relying on them; an export made now carries the saved lines' working figures, marked as such.
           </div>
         )}
 

@@ -142,13 +142,24 @@ def test_a_blank_worksheet_quantity_still_means_one(client, writer):
 
 def test_export_requires_a_run_then_produces_the_workbook(client, writer, approved, conn):
     _, rev = make_estimate(client)
-    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 3})
+    # nothing saved: nothing to export
     r = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "NO_CALCULATION_RUN"
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "NO_LINES"
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 3})
+    # a saved line exports before any calculation (product owner, 2026-10-07): the workbook carries the
+    # saved lines' working figures, says so, and cites no run
+    working = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
+    assert working.status_code == 201, working.text
+    assert working.json()["calculated"] is False
+    wbw = openpyxl.load_workbook(io.BytesIO(client.get(working.json()["download_url"], headers=TESTER).content))
+    assert "working figures" in wbw["Full Estimate"]["A3"].value
+    summary_w = {r[0].value: r[1].value for r in wbw["Summary"].iter_rows(min_row=3) if r[0].value}
+    assert summary_w["Total hours"] == 48 and summary_w["Figures"].startswith("Working figures")
+    assert conn.execute("SELECT run_id FROM estimate.export_job WHERE export_id = %s", (working.json()["export_id"],)).fetchone()["run_id"] is None
 
     client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
     export = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
-    assert export["status"] == "DONE"
+    assert export["status"] == "DONE" and export["calculated"] is True
 
     download = client.get(export["download_url"], headers=TESTER)
     assert download.status_code == 200
@@ -163,7 +174,7 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     # the title block names the project and the client, and says the revision once
     assert full["A1"].value == "Test estimate"
     assert full["A2"].value == "Client: Test client"
-    assert full["A3"].value.startswith("Revision 1 · exported ")
+    assert full["A3"].value.startswith("Revision 1 · exported ") and "working figures" not in full["A3"].value
     title_block = " ".join(str(full.cell(row=r, column=1).value or "") for r in (1, 2, 3))
     for noise in ("catalogue release", "rule", "version 1", "hours only"):
         assert noise not in title_block.lower(), noise
@@ -208,7 +219,7 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     assert isinstance(total, str) and total.startswith("=SUM(")
     summary = {r[0].value: r[1].value for r in wb["Summary"].iter_rows(min_row=3) if r[0].value}
     assert wb["Summary"]["A1"].value == "Test estimate — Test client"
-    assert summary["Total hours"] == 48 and summary["Overall size"] == "Medium"
+    assert summary["Total hours"] == 48 and summary["Overall size"] == "Medium" and "Figures" not in summary
     assert "line 1" in summary["Review flags"]
     for noise in ("Scope hours", "Run", "Input hash", "Calculation rule", "Catalogue release"):
         assert noise not in summary, noise
@@ -392,11 +403,35 @@ def test_an_expired_file_says_so_rather_than_failing(client, writer, approved, c
     assert r.status_code == 410 and r.json()["detail"]["code"] == "EXPORT_FILE_EXPIRED"
 
 
-def test_exporting_after_the_lines_moved_asks_for_a_recalculation(client, writer, approved):
-    """CALCULATION_STALE and NO_CALCULATION_RUN are different answers: one says
-    recalculate, the other says calculate at all."""
+def test_exporting_after_the_lines_moved_prints_the_saved_lines_and_says_so(client, writer, approved):
+    """A run that no longer describes the lines is not cited: the export carries the
+    saved lines' working figures and marks them (product owner, 2026-10-07)."""
     _, rev = make_estimate(client)
-    _exported(client, rev)
+    assert _exported(client, rev)["calculated"] is True
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 5})
     r = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "CALCULATION_STALE"
+    assert r.status_code == 201 and r.json()["calculated"] is False
+    wb = openpyxl.load_workbook(io.BytesIO(client.get(r.json()["download_url"], headers=TESTER).content))
+    assert "working figures" in wb["Full Estimate"]["A3"].value
+
+
+def test_the_review_flag_and_adjustment_reason_columns_appear_only_when_a_line_carries_one(client, writer, approved):
+    """No blank columns (product owner, 2026-10-07): the two optional columns are written only when some line has a value."""
+    _, rev = make_estimate(client)
+    # SI-DC-037 at quantity 1 is neither flagged nor adjusted
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 1})
+    wb = openpyxl.load_workbook(io.BytesIO(client.get(_exported(client, rev)["download_url"], headers=TESTER).content))
+    header = [c.value for c in wb["Full Estimate"][5]]
+    assert "Review Flag" not in header and "Adjustment Reason" not in header
+    i = header.index("Estimating Factor")
+    assert header[i:i + 6] == ["Estimating Factor", "Quantity", "Library Hours", "Adjusted Hours", "Resolved Hours", "Deal Assumptions"]
+    total = next(r for r in wb["Full Estimate"].iter_rows(min_row=7, max_row=9) if r[0].value == "Total hours")
+    assert str(total[header.index("Resolved Hours")].value).startswith("=SUM(")
+    # an adjustment with its reason brings the one column back, and only that one
+    line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["line_id"]
+    client.patch(f"/api/lines/{line_id}", headers=TESTER, json={"adjusted_hours": 40, "adjustment_reason": "agreed on the call"})
+    wb = openpyxl.load_workbook(io.BytesIO(client.get(_exported(client, rev)["download_url"], headers=TESTER).content))
+    header = [c.value for c in wb["Full Estimate"][5]]
+    assert "Adjustment Reason" in header and "Review Flag" not in header
+    row = dict(zip(header, [c.value for c in wb["Full Estimate"][6]]))
+    assert row["Adjustment Reason"] == "agreed on the call" and row["Resolved Hours"] == 40

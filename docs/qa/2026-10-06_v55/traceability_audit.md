@@ -1,4 +1,4 @@
-# Traceability audit — both rails, every published Scope Item (2026-10-07 20:06 UTC)
+# Traceability audit — both rails, every published Scope Item (2026-10-07 22:31 UTC)
 
 Produced by `qa/offering_map/traceability_audit.py` (read only; the approved state is simulated inside a rolled-back transaction, approving exactly what `infra/scripts/approve_seeded_bridges.sh` approves plus every offering decision). The reviewed decision in `offering.scope_item_mapping` is the mapping of record: the Scope Item's link to a Productised Offering through its offering capability or data product (PLAN.md §37). The Capability Catalogue is reached through the reviewed Platform and Group bridges; where its own sub-capability derivation (`mapping.v_scope_item_offering`) reaches other offerings or none, the catalogue bridges are the steward's worklist to align to the decision, never the other way round; a GAP is an IP signal. `offering.v_rail_agreement` prints the alignment per item; this report is that view, counted.
 
@@ -47,23 +47,19 @@ A PRODUCTISED decision is ALIGNED when the catalogue's derivation reaches the de
 
 | Verdict | As found | Approved (all) | Approved (approved rows) |
 |---|---|---|---|
-| ALIGNED | 0 | 240 | 240 |
-| CATALOGUE_TO_ALIGN | 0 | 8 | 8 |
-| CATALOGUE_UNMAPPED | 257 | 9 | 9 |
+| ALIGNED | 0 | 253 | 253 |
+| CATALOGUE_TO_ALIGN | 0 | 0 | 0 |
+| CATALOGUE_UNMAPPED | 257 | 4 | 4 |
 | GAP | 25 | 25 | 25 |
 | NOT_APPLICABLE | 105 | 105 | 105 |
 | NO_DECISION | 0 | 0 | 0 |
 
-The catalogue derivation's first pick is an alphabetical tie-break among equally overlapping offerings for 96 items in the approved state (pairs by basis/alignment: `{"CATALOGUE_L2/ALIGNED": 331, "CATALOGUE_L2/MULTIPLE_CANDIDATES": 246, "CATALOGUE_L2/PARTIALLY_ALIGNED": 217, "CATALOGUE_L3/PLATFORM_DECLARED": 303}`). It is printed for the record and is never the offering of an item or an estimate line.
+The catalogue derivation's first pick is an alphabetical tie-break among equally overlapping offerings for 107 items in the approved state (pairs by basis/alignment: `{"CATALOGUE_L2/ALIGNED": 347, "CATALOGUE_L2/MULTIPLE_CANDIDATES": 284, "CATALOGUE_L2/PARTIALLY_ALIGNED": 230, "CATALOGUE_L3/PLATFORM_DECLARED": 200}`). It is printed for the record and is never the offering of an item or an estimate line.
 
 ### Catalogue bridges to align, by decided offering (approved state)
 
 | Decided offering | Catalogue twin | Items | What the catalogue reaches today |
 |---|---|---|---|
-| OFF-FSCP | OFF-FSC-PLATFORM | 4 | OFF-AGENTIC-WORKFORCE, OFF-DAO, OFF-DATA-MOD, OFF-DIGITAL-LENDING, OFF-PERSONALIZED-ENGAGEMENT, OFF-SF-OPT |
-| OFF-CCM | OFF-CONTACT-CENTER | 2 | OFF-AGENTIC-WORKFORCE, OFF-DAO, OFF-DIGITAL-LENDING |
-| OFF-DAO | OFF-DAO | 1 | OFF-DATA-MOD, OFF-SF-OPT |
-| OFF-DMOD | OFF-DATA-MOD | 1 | OFF-PERSONALIZED-ENGAGEMENT |
 
 ## The gap register (`offering.v_gap_register`)
 
@@ -82,19 +78,19 @@ Every gap is an IP signal: work delivered that no productised offering covers. W
 
 | Catalogue offering | Contract offering | Items reached | First pick | Items decided | First pick productised elsewhere | …enabling | …delivery service | …gap |
 |---|---|---|---|---|---|---|---|---|
-| OFF-API-INTEG API & Integration Platform (Integration Factory) | — not in the contract | 9 | 0 | 0 | 0 | 0 | 0 | 0 |
-| OFF-FRAUD-COMP Fraud & Compliance Solution | — not in the contract | 30 | 0 | 0 | 0 | 0 | 0 | 0 |
-| OFF-LOYALTY Customer Loyalty & Retention | — not in the contract | 22 | 0 | 0 | 0 | 0 | 0 | 0 |
-| OFF-MMS Modern Managed Services | — not in the contract | 19 | 0 | 0 | 0 | 0 | 0 | 0 |
-| OFF-PMI Post-Merger Integration Solution | — not in the contract | 30 | 0 | 0 | 0 | 0 | 0 | 0 |
-| OFF-PERSONALIZED-ENGAGEMENT Personalized Customer Engagement | OFF-PCE | 176 | 107 | 85 | 1 | 19 | 6 | 0 |
-| OFF-DAO Digital Account Opening & Onboarding | OFF-DAO | 123 | 70 | 21 | 35 | 10 | 0 | 5 |
-| OFF-DATA-MOD Data Modernization & AI Platform | OFF-DMOD | 187 | 55 | 45 | 3 | 2 | 0 | 10 |
-| OFF-AGENTIC-WORKFORCE Agentic Workforce | OFF-AGW | 130 | 34 | 20 | 8 | 10 | 1 | 0 |
-| OFF-CONTACT-CENTER Omnichannel Contact Center Modernization | OFF-CCM | 88 | 29 | 26 | 1 | 2 | 1 | 1 |
-| OFF-FSC-PLATFORM Financial Services Customer Platform | OFF-FSCP | 193 | 21 | 53 | 0 | 8 | 0 | 0 |
-| OFF-SF-OPT Salesforce Platform Optimization & Governance | OFF-SPOG | 34 | 11 | 4 | 2 | 3 | 3 | 0 |
-| OFF-DIGITAL-LENDING Digital Lending Platform | OFF-DLP | 56 | 2 | 3 | 0 | 0 | 0 | 0 |
+| OFF-API-INTEG API & Integration Platform (Integration Factory) | — not in the contract | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
+| OFF-FRAUD-COMP Fraud & Compliance Solution | — not in the contract | 20 | 0 | 0 | 0 | 0 | 0 | 0 |
+| OFF-LOYALTY Customer Loyalty & Retention | — not in the contract | 16 | 0 | 0 | 0 | 0 | 0 | 0 |
+| OFF-MMS Modern Managed Services | — not in the contract | 15 | 0 | 0 | 0 | 0 | 0 | 0 |
+| OFF-PMI Post-Merger Integration Solution | — not in the contract | 20 | 0 | 0 | 0 | 0 | 0 | 0 |
+| OFF-PERSONALIZED-ENGAGEMENT Personalized Customer Engagement | OFF-PCE | 175 | 108 | 85 | 0 | 19 | 6 | 0 |
+| OFF-DAO Digital Account Opening & Onboarding | OFF-DAO | 117 | 63 | 21 | 32 | 7 | 0 | 5 |
+| OFF-DATA-MOD Data Modernization & AI Platform | OFF-DMOD | 188 | 57 | 45 | 2 | 4 | 0 | 10 |
+| OFF-CONTACT-CENTER Omnichannel Contact Center Modernization | OFF-CCM | 89 | 38 | 26 | 4 | 6 | 1 | 1 |
+| OFF-AGENTIC-WORKFORCE Agentic Workforce | OFF-AGW | 129 | 37 | 20 | 6 | 13 | 1 | 0 |
+| OFF-FSC-PLATFORM Financial Services Customer Platform | OFF-FSCP | 212 | 33 | 53 | 3 | 9 | 3 | 0 |
+| OFF-DIGITAL-LENDING Digital Lending Platform | OFF-DLP | 46 | 2 | 3 | 0 | 0 | 0 | 0 |
+| OFF-SF-OPT Salesforce Platform Optimization & Governance | OFF-SPOG | 30 | 2 | 4 | 0 | 2 | 0 | 0 |
 
 ## The catalogue aligned to the offerings (`offering.v_scope_item_alignment`, approved state, before any alignment is written)
 
@@ -102,16 +98,16 @@ Per offering of record: how many items address sub-capabilities the twin's catal
 
 | Offering | Items | Supported | Partial | Unsupported | No sub-cap | Accuracy % | Matrix | Inclusion | Not reached |
 |---|---|---|---|---|---|---|---|---|---|
-| OFF-PCE | 98 | 93 | 3 | 2 | 0 | 94.9 | 91 | 0 | 7 |
-| OFF-DMOD | 58 | 57 | 1 | 0 | 0 | 98.3 | 53 | 0 | 5 |
-| OFF-FSCP | 57 | 52 | 0 | 5 | 0 | 91.2 | 45 | 0 | 12 |
-| OFF-DAO | 37 | 34 | 1 | 2 | 0 | 91.9 | 23 | 0 | 14 |
-| OFF-CCM | 28 | 27 | 0 | 1 | 0 | 96.4 | 22 | 0 | 6 |
-| OFF-AGW | 20 | 16 | 0 | 1 | 3 | 80.0 | 15 | 0 | 5 |
-| OFF-DLP | 7 | 6 | 0 | 1 | 0 | 85.7 | 3 | 0 | 4 |
+| OFF-PCE | 98 | 98 | 0 | 0 | 0 | 100.0 | 94 | 0 | 4 |
+| OFF-DMOD | 58 | 58 | 0 | 0 | 0 | 100.0 | 54 | 0 | 4 |
+| OFF-FSCP | 57 | 57 | 0 | 0 | 0 | 100.0 | 51 | 0 | 6 |
+| OFF-DAO | 37 | 37 | 0 | 0 | 0 | 100.0 | 26 | 0 | 11 |
+| OFF-CCM | 28 | 28 | 0 | 0 | 0 | 100.0 | 24 | 0 | 4 |
+| OFF-AGW | 20 | 17 | 0 | 0 | 3 | 85.0 | 16 | 0 | 4 |
+| OFF-DLP | 7 | 7 | 0 | 0 | 0 | 100.0 | 3 | 0 | 4 |
 | OFF-SPOG | 5 | 3 | 0 | 0 | 2 | 60.0 | 3 | 0 | 2 |
 
-accuracy × reach: `{"NO_SUB_CAPABILITY/NONE": 4, "PARTIAL/MATRIX": 5, "SUPPORTED/MATRIX": 221, "SUPPORTED/NONE": 17, "UNSUPPORTED/NONE": 10}`
+accuracy × reach: `{"NO_SUB_CAPABILITY/NONE": 4, "SUPPORTED/MATRIX": 238, "SUPPORTED/NONE": 15}`
 
 ## Estimates (as found)
 
@@ -125,16 +121,3 @@ accuracy × reach: `{"NO_SUB_CAPABILITY/NONE": 4, "PARTIAL/MATRIX": 5, "SUPPORTE
 | SI-AGF-011 | Agentforce | OFF-AGW | OFF-AGENTIC-WORKFORCE |  |  |  |
 | SI-AGF-014 | Agentforce | OFF-AGW | OFF-AGENTIC-WORKFORCE |  |  |  |
 | SI-CHM-003 | Change Management | OFF-SPOG | OFF-SF-OPT |  |  |  |
-| SI-DC-025 | Data Cloud | OFF-DMOD | OFF-DATA-MOD | OFF-PERSONALIZED-ENGAGEMENT | OFF-PERSONALIZED-ENGAGEMENT |  |
-| SI-FSC-009 | Financial Services Cloud | OFF-CCM | OFF-CONTACT-CENTER | OFF-AGENTIC-WORKFORCE | OFF-AGENTIC-WORKFORCE |  |
-| SI-FSC-041 | Financial Services Cloud | OFF-DAO | OFF-DAO | OFF-DATA-MOD, OFF-SF-OPT | OFF-SF-OPT |  |
-| SI-FSC-046 | Financial Services Cloud | OFF-FSCP | OFF-FSC-PLATFORM | OFF-AGENTIC-WORKFORCE, OFF-PERSONALIZED-ENGAGEMENT | OFF-AGENTIC-WORKFORCE | yes |
-| SI-FSC-047 | Financial Services Cloud | OFF-FSCP | OFF-FSC-PLATFORM | OFF-DATA-MOD, OFF-PERSONALIZED-ENGAGEMENT | OFF-DATA-MOD | yes |
-| SI-FSC-104 | Financial Services Cloud | OFF-FSCP | OFF-FSC-PLATFORM |  |  |  |
-| SI-FSC-105 | Financial Services Cloud | OFF-FSCP | OFF-FSC-PLATFORM |  |  |  |
-| SI-FSC-113 | Financial Services Cloud | OFF-FSCP | OFF-FSC-PLATFORM | OFF-DAO, OFF-DIGITAL-LENDING | OFF-DAO | yes |
-| SI-FSC-117 | Financial Services Cloud | OFF-CCM | OFF-CONTACT-CENTER | OFF-DAO, OFF-DIGITAL-LENDING | OFF-DAO | yes |
-| SI-MC-005 | Marketing Cloud | OFF-PCE | OFF-PERSONALIZED-ENGAGEMENT |  |  |  |
-| SI-MCN-022 | Marketing Cloud Next | OFF-PCE | OFF-PERSONALIZED-ENGAGEMENT |  |  |  |
-| SI-MS-002 | MuleSoft | OFF-FSCP | OFF-FSC-PLATFORM | OFF-SF-OPT | OFF-SF-OPT |  |
-| SI-MS-011 | MuleSoft | OFF-AGW | OFF-AGENTIC-WORKFORCE |  |  |  |

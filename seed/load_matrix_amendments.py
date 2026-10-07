@@ -8,8 +8,10 @@ The rows were derived from the offering mapping of record and reviewed by the ow
 2026-10-07: the rows two or more Scope Items support arrive APPROVED with that review
 recorded, the single-item rows arrive PROPOSED for the catalogue steward.
 
-Idempotent: ON CONFLICT DO NOTHING on (release, offering, sub-capability), so a row a person
-has since reviewed or rejected is never overwritten. Runs after the catalogue is loaded (the
+Idempotent. On (release, offering, sub-capability) a row that is still an untouched PROPOSED row
+follows the source (so the owner's later approval of the single-item rows, 2026-10-07, reaches a
+database that already holds them as proposed); a row a person has reviewed, approved or rejected
+is never overwritten. Runs after the catalogue is loaded (the
 rows reference the current release) and writes nothing outside mapping.offering_matrix_amendment.
 """
 import csv
@@ -71,7 +73,11 @@ def main() -> int:
             INSERT INTO mapping.offering_matrix_amendment
                    (release_id, catalogue_offering_id, sub_cap_id, action, rationale, evidence_si_ids, mapping_status, proposed_by, reviewed_by, reviewed_at)
             VALUES %s
-            ON CONFLICT (release_id, catalogue_offering_id, sub_cap_id) DO NOTHING""",
+            ON CONFLICT (release_id, catalogue_offering_id, sub_cap_id) DO UPDATE
+               SET mapping_status = EXCLUDED.mapping_status, reviewed_by = EXCLUDED.reviewed_by, reviewed_at = EXCLUDED.reviewed_at,
+                   rationale = EXCLUDED.rationale, evidence_si_ids = EXCLUDED.evidence_si_ids
+             WHERE mapping.offering_matrix_amendment.mapping_status = 'PROPOSED'
+               AND mapping.offering_matrix_amendment.reviewed_by IS NULL""",
             [(release_id, r["catalogue_offering_id"], r["sub_cap_id"], r["action"], r["rationale"], r["evidence_si_ids"].split(),
               r["mapping_status"], r["proposed_by"], r["reviewed_by"] or None, (r["reviewed_on"] + " 00:00:00+00") if r["reviewed_on"] else None)
              for r in rows])

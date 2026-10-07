@@ -88,6 +88,34 @@ def _num(v):
     return float(v) if v is not None else None
 
 
+# A column that would be blank on every row is not written (product owner,
+# 2026-10-07): the review flag and the adjustment reason appear only when some
+# line carries one, so the sheet never shows an empty column to be puzzled over.
+OPTIONAL_COLUMNS = ("review_flag", "adjustment_reason")
+
+
+def columns_for(values: list[dict]) -> list:
+    present = {key for key in OPTIONAL_COLUMNS if any(v.get(key) for v in values)}
+    return [c for c in COLUMNS if c[1] not in OPTIONAL_COLUMNS or c[1] in present]
+
+
+def working_result(lines) -> dict:
+    """The totals a calculation run would record, taken from the saved lines as
+    they stand (estimate.line_resolved_hours per line): what the export prints
+    when the revision has no run, or its run no longer describes these lines
+    (product owner, 2026-10-07: a saved estimate exports; a full calculation is
+    not a precondition). Same grouping as calculation.py, by role and Platform."""
+    by_role: dict = {}
+    by_platform: dict = {}
+    total = 0.0
+    for line in lines:
+        h = float(line.get("current_hours", line["resolved_hours"]) or 0)
+        total += h
+        by_role[line["snap_role"]] = by_role.get(line["snap_role"], 0.0) + h
+        by_platform[line["snap_platform"]] = by_platform.get(line["snap_platform"], 0.0) + h
+    return {"run_id": None, "scope_hours": total, "hours_by_role": by_role, "hours_by_platform": by_platform}
+
+
 def _row_values(line) -> dict:
     tier = line["selected_complexity"]
     library = [None, line["snap_level_1_hours"], line["snap_level_2_hours"], line["snap_level_3_hours"]][tier]
@@ -153,12 +181,12 @@ def content_disposition(file_name: str) -> str:
     return f'attachment; filename="{fallback}"; filename*=UTF-8\'\'{quote(file_name, safe="")}'
 
 
-def _fit_widths(ws, header_row: int, last_row: int):
+def _fit_widths(ws, header_row: int, last_row: int, columns=COLUMNS):
     """Column widths from the content: the longest cell in the column, bounded
     per column so a description does not push everything off screen and an id
     is never squeezed. Wrapped columns are bounded by their maximum and wrap
     inside it; a spreadsheet tool cannot be asked to autofit at write time."""
-    for idx, (header, _key, (lo, hi), _fmt, wrap) in enumerate(COLUMNS, start=1):
+    for idx, (header, _key, (lo, hi), _fmt, wrap) in enumerate(columns, start=1):
         longest = len(header)
         for r in range(header_row + 1, last_row + 1):
             v = ws.cell(row=r, column=idx).value
@@ -170,7 +198,8 @@ def _fit_widths(ws, header_row: int, last_row: int):
         ws.column_dimensions[get_column_letter(idx)].width = width
 
 
-def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering: list | None = None) -> bytes:
+def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering: list | None = None,
+                    calculated: bool = True) -> bytes:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Full Estimate"
@@ -191,11 +220,14 @@ def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering
     ws["A1"].font = title
     ws["A2"] = f"Client: {client}" if client else None
     ws["A2"].font = Font(bold=True, color="3F5F60")
-    ws["A3"] = f"Revision {rev['revision_no']} · exported {exported_at} by {exported_by}"
+    ws["A3"] = (f"Revision {rev['revision_no']} · exported {exported_at} by {exported_by}"
+                + ("" if calculated else " · working figures from the saved lines (not yet calculated)"))
     ws["A3"].font = Font(color="567A7C")
 
+    values_by_line = [_row_values(line) for line in lines]
+    columns = columns_for(values_by_line)
     header_row = 5
-    for idx, (header, *_rest) in enumerate(COLUMNS, start=1):
+    for idx, (header, *_rest) in enumerate(columns, start=1):
         c = ws.cell(row=header_row, column=idx, value=header)
         c.font = head_font
         c.fill = head_fill
@@ -204,10 +236,9 @@ def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering
     ws.row_dimensions[header_row].height = 30
 
     r = header_row
-    for i, line in enumerate(lines):
+    for i, values in enumerate(values_by_line):
         r += 1
-        values = _row_values(line)
-        for idx, (_header, key, _bounds, fmt, wrap) in enumerate(COLUMNS, start=1):
+        for idx, (_header, key, _bounds, fmt, wrap) in enumerate(columns, start=1):
             c = ws.cell(row=r, column=idx, value=values[key])
             c.border = border
             c.alignment = Alignment(vertical="top", wrap_text=wrap,
@@ -229,7 +260,7 @@ def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering
     # 2026-09-30). The formula stays because it is the one that remains right
     # if a reader filters or edits the sheet.
     r += 1
-    hours_idx = [k for _h, k, *_ in COLUMNS].index("resolved_hours") + 1
+    hours_idx = [k for _h, k, *_ in columns].index("resolved_hours") + 1
     hours_col = get_column_letter(hours_idx)
     ws.cell(row=r, column=1, value="Total hours").font = bold
     total = ws.cell(row=r, column=hours_idx)
@@ -241,12 +272,12 @@ def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering
     total.font = bold
     total.alignment = Alignment(horizontal="right")
     top = Border(top=Side(style="medium", color=TEAL))
-    for col in range(1, len(COLUMNS) + 1):
+    for col in range(1, len(columns) + 1):
         ws.cell(row=r, column=col).border = top
 
     ws.freeze_panes = ws.cell(row=header_row + 1, column=3)     # header and the first two columns stay put
-    ws.auto_filter.ref = f"A{header_row}:{get_column_letter(len(COLUMNS))}{max(last_line_row, header_row)}"
-    _fit_widths(ws, header_row, last_line_row)
+    ws.auto_filter.ref = f"A{header_row}:{get_column_letter(len(columns))}{max(last_line_row, header_row)}"
+    _fit_widths(ws, header_row, last_line_row, columns)
     ws.sheet_view.zoomScale = 90
 
     # ---- Summary ----
@@ -264,6 +295,8 @@ def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering
                      f"{len(flagged_lines)} fixed-estimate "
                      f"{'line has' if len(flagged_lines) == 1 else 'lines have'} a quantity above 1 "
                      f"(line {', '.join(str(ln['line_no']) for ln in flagged_lines)})"))
+    if not calculated:
+        rows.append(("Figures", "Working figures from the saved lines — the estimate has not been calculated since they were saved"))
     rows += [
         ("Revision", rev["revision_no"]),
         ("Exported", f"{exported_at} by {exported_by}"),
@@ -300,7 +333,7 @@ def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering
         elif isinstance(v, float):
             vc.number_format = "0.00"
             vc.alignment = Alignment(horizontal="right")
-        elif k == "Review flags":
+        elif k in ("Review flags", "Figures"):
             vc.fill = PatternFill("solid", fgColor=AMBER)
             vc.alignment = Alignment(wrap_text=True, vertical="top")
     ws2.column_dimensions["A"].width = 30
@@ -322,9 +355,12 @@ def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering
 @router.post("/revisions/{revision_id}/export", status_code=201)
 def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
     rev, est = _revision_for(db, user, revision_id)
-    # the exported workbook must be internally consistent: the run it cites
-    # must have calculated exactly the lines as they stand now, proven by the
-    # input hash rather than by timestamps
+    # A saved estimate exports (product owner, 2026-10-07): a full calculation is
+    # not a precondition. The workbook cites a calculation run only when one
+    # computed exactly the lines as they stand now, proven by the input hash
+    # rather than by timestamps; otherwise it prints the saved lines' own figures
+    # (estimate.line_resolved_hours per line, the same rule a run applies),
+    # says so in the title block and on the Summary, and records no run.
     current_hash = input_hash(input_snapshot(rev, line_rows(db, revision_id)))
     run = db.execute(
         """
@@ -336,17 +372,6 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
         """,
         (revision_id, current_hash),
     ).fetchone()
-    if run is None:
-        any_run = db.execute(
-            "SELECT 1 FROM estimate.calculation_run WHERE revision_id = %s AND status = 'SUCCEEDED' LIMIT 1",
-            (revision_id,),
-        ).fetchone()
-        if any_run:
-            raise HTTPException(status_code=409, detail={
-                "code": "CALCULATION_STALE",
-                "rule": "The lines changed since the last calculation; recalculate before exporting."})
-        raise HTTPException(status_code=409, detail={
-            "code": "NO_CALCULATION_RUN", "rule": "Export requires a completed calculation run."})
     lines = db.execute(
         "SELECT l.*, estimate.line_resolved_hours(l) AS current_hours FROM estimate.estimate_line l WHERE revision_id = %s ORDER BY line_no", (revision_id,)
     ).fetchall()
@@ -380,8 +405,12 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
         from_record = from_record or bool(res and res.get("from_current_record"))
         line["offering_resolution"] = res
     hours_by_offering = resolver.hours_by_offering_from_lines(lines) if from_record else _hours_by_offering(db, revision_id)
+    if not lines:
+        raise HTTPException(status_code=409, detail={"code": "NO_LINES", "rule": "There is nothing saved on this revision to export yet."})
+    calculated = run is not None
+    result = run if calculated else working_result(lines)
 
-    content = _build_workbook(est, rev, lines, run, user.user_id, hours_by_offering)
+    content = _build_workbook(est, rev, lines, result, user.user_id, hours_by_offering, calculated=calculated)
     filename = export_file_name(est)
     uri = storage.save(content, "exports", filename)
     job = db.execute(
@@ -389,13 +418,13 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
         INSERT INTO estimate.export_job (revision_id, run_id, format, storage_uri, status, created_by)
         VALUES (%s, %s, 'XLSX', %s, 'DONE', %s) RETURNING export_id
         """,
-        (revision_id, run["run_id"], uri, user.user_id),
+        (revision_id, result["run_id"], uri, user.user_id),
     ).fetchone()
     record_audit(db, user.user_id, "EXPORT_REVISION", "estimate.export_job", job["export_id"],
-                 {"revision_id": str(revision_id)})
+                 {"revision_id": str(revision_id), "calculated": calculated})
     token = storage.sign_download(str(job["export_id"]))
     return {
-        "export_id": job["export_id"], "status": "DONE", "file_name": filename,
+        "export_id": job["export_id"], "status": "DONE", "file_name": filename, "calculated": calculated,
         "download_url": f"/api/exports/{job['export_id']}/file?token={token}",
         "expires_in_seconds": 600,
     }
