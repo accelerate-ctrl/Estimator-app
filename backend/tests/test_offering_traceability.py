@@ -51,11 +51,13 @@ def test_one_agreement_row_per_published_item_and_the_verdict_follows_from_its_o
 
 def test_the_verdict_counts_partition_the_decisions_and_the_dq_view_is_the_steward_s_worklist(conn, approved):
     by = {r["verdict"]: r["n"] for r in _rows(conn, "SELECT verdict, count(*) AS n FROM offering.v_rail_agreement GROUP BY 1")}
-    assert by["ALIGNED"] + by["CATALOGUE_TO_ALIGN"] + by.get("CATALOGUE_UNMAPPED", 0) == 257
+    # v1.35.0: with every amendment approved no productised decision is CATALOGUE_TO_ALIGN; four items with no
+    # sub-capability stay CATALOGUE_UNMAPPED
+    assert by["ALIGNED"] + by.get("CATALOGUE_TO_ALIGN", 0) + by.get("CATALOGUE_UNMAPPED", 0) == 257
     assert by["GAP"] == 25
     assert by["NOT_APPLICABLE"] == 105 and "NO_DECISION" not in by
     dq = conn.execute("SELECT count(*) AS n FROM offering.v_dq_catalogue_to_align").fetchone()["n"]
-    assert dq == by["CATALOGUE_TO_ALIGN"] + by.get("CATALOGUE_UNMAPPED", 0) > 0
+    assert dq == by.get("CATALOGUE_TO_ALIGN", 0) + by.get("CATALOGUE_UNMAPPED", 0) > 0
     assert {r["verdict"] for r in _rows(conn, "SELECT DISTINCT verdict FROM offering.v_dq_catalogue_to_align")} <= {"CATALOGUE_TO_ALIGN", "CATALOGUE_UNMAPPED"}
     assert conn.execute("SELECT offering_catalogue_to_align FROM offering.v_overview").fetchone()["offering_catalogue_to_align"] == dq
     # the catalogue already aligns with the mapping of record on well over a third of the productised decisions, and the
@@ -126,10 +128,11 @@ def test_the_traceability_endpoint_counts_and_lists_and_refuses_an_unknown_verdi
     body = client.get("/api/offering-review/traceability", headers=reviewer).json()
     assert body["published"] == 387 and {v["verdict"] for v in body["verdicts"]} == VERDICTS
     assert sum(v["items"] for v in body["verdicts"]) == 387 and all(v["meaning"] for v in body["verdicts"])
-    differs = client.get("/api/offering-review/traceability", headers=reviewer, params={"verdict": "CATALOGUE_TO_ALIGN", "limit": 5}).json()
-    assert differs["total"] == next(v["items"] for v in body["verdicts"] if v["verdict"] == "CATALOGUE_TO_ALIGN") == 3 and len(differs["items"]) == 3
+    assert next(v["items"] for v in body["verdicts"] if v["verdict"] == "CATALOGUE_TO_ALIGN") == 0   # v1.35.0: every amendment approved
+    differs = client.get("/api/offering-review/traceability", headers=reviewer, params={"verdict": "CATALOGUE_UNMAPPED", "limit": 5}).json()
+    assert differs["total"] == next(v["items"] for v in body["verdicts"] if v["verdict"] == "CATALOGUE_UNMAPPED") == 4 and len(differs["items"]) == 4
     item = differs["items"][0]
-    assert item["verdict"] == "CATALOGUE_TO_ALIGN" and item["offering_id"] == item["gtm_offering_id"] and item["catalogue_offering_id"] not in item["catalogue_reaches"]
+    assert item["verdict"] == "CATALOGUE_UNMAPPED" and item["offering_id"] == item["gtm_offering_id"] and item["catalogue_offering_id"] not in item["catalogue_reaches"]
     for old in ("MAYBE", "AGREES", "DIFFERS", "GAP_CONTESTED"):   # the pre-0019 vocabulary is gone
         assert client.get("/api/offering-review/traceability", headers=reviewer, params={"verdict": old}).status_code == 422
 
@@ -144,8 +147,12 @@ def test_the_gaps_endpoint_and_the_item_s_offerings_carry_the_alignment(client, 
     ca = offs["catalogue_alignment"]
     assert ca["verdict"] == "ALIGNED" and ca["catalogue_offering_id"] == "OFF-DATA-MOD" and "OFF-DATA-MOD" in ca["catalogue_reaches"]
     assert "rail_agreement" not in offs and "catalogue_evidence" not in offs
+    # SI-FSC-113 is reached since the owner approved the single-item amendments (v1.35.0); SI-AGF-010 addresses no
+    # sub-capability, so the catalogue reaches nothing for it
     fsc = client.get("/api/scope-items/SI-FSC-113/offerings", headers=TESTER).json()["catalogue_alignment"]
-    assert fsc["verdict"] == "CATALOGUE_TO_ALIGN" and "OFF-FSC-PLATFORM" not in fsc["catalogue_reaches_contracted"] and not fsc["catalogue_reaches_uncontracted"]
+    assert fsc["verdict"] == "ALIGNED" and "OFF-FSC-PLATFORM" in fsc["catalogue_reaches_contracted"] and not fsc["catalogue_reaches_uncontracted"]
+    agf = client.get("/api/scope-items/SI-AGF-010/offerings", headers=TESTER).json()["catalogue_alignment"]
+    assert agf["verdict"] == "CATALOGUE_UNMAPPED" and not agf["catalogue_reaches"] and agf["catalogue_tied"] == []
 
 
 def test_the_connector_names_the_two_tools(client):

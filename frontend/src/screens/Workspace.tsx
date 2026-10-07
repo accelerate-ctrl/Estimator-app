@@ -583,7 +583,7 @@ export default function Workspace({ me }: { me: Me }) {
         <button
           className="secondary"
           disabled={lines.length === 0 || pending > 0 || (isNew && !madeId)}
-          title={pending || (isNew && !madeId) ? "Save your changes first — the export reads what is saved" : undefined}
+          title={pending || (isNew && !madeId) ? "Save your changes first — the export reads what is saved" : "Exports the saved lines; a calculated total is cited when one matches them"}
           data-testid="export-lines"
           onClick={() => act(async () => {
             const job = await api.post(`/api/revisions/${revision.revision_id}/export`);
@@ -1573,6 +1573,11 @@ function OfferingOnThisDeal({ line, editable, onSaveLine }: { line: any; editabl
       <span>{line.offering_label ?? resolutionLabel(res, line.line_kind)}</span>
       {(res?.also_serves?.length ?? 0) > 0 && (
         <span className="muted" data-testid={`line-also-serves-${line.line_no}`}> · also builds for {res.also_serves.join(", ")} (no hours moved)</span>
+      )}
+      {/* the catalogue's own derivation beside the offering of record (PLAN.md §45): where it cannot
+          separate two offerings both are listed here, and the mapping of record above stays the link */}
+      {(line.catalogue_tied?.length ?? 0) > 1 && (
+        <span className="muted" data-testid={`line-catalogue-tie-${line.line_no}`}> · the catalogue reaches {line.catalogue_candidates.filter((c: any) => c.tied).map((c: any) => c.offering_name).join(" and ")} equally (tied); the mapping of record above is the link</span>
       )}
       {editable && line.line_kind !== "CUSTOM" && (
         <>

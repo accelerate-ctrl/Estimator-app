@@ -17,40 +17,57 @@ def _rows(conn, sql, *params):
 
 def test_the_amendments_arrive_with_the_seed_from_the_checksummed_source(conn):
     by = {r["mapping_status"]: r["n"] for r in _rows(conn, "SELECT mapping_status, count(*) AS n FROM mapping.offering_matrix_amendment GROUP BY 1")}
-    assert by == {"APPROVED": 45, "PROPOSED": 21}
-    # an approved row carries the owner's review; a proposed one carries none and is the steward's worklist
+    # 45 rows approved on 2026-10-07 with the analysis, the 21 single-item rows approved by the owner the same day (v1.35.0)
+    assert by == {"APPROVED": 66}
+    # every approved row carries the owner's review; nothing waits on the steward
     assert conn.execute("SELECT count(*) AS n FROM mapping.offering_matrix_amendment WHERE mapping_status = 'APPROVED' AND (reviewed_by <> 'owner' OR reviewed_at IS NULL)").fetchone()["n"] == 0
-    assert conn.execute("SELECT count(*) AS n FROM mapping.v_offering_matrix_amendments_pending").fetchone()["n"] == 21
+    assert conn.execute("SELECT count(*) AS n FROM mapping.v_offering_matrix_amendments_pending").fetchone()["n"] == 0
     assert DQ_VIEWS["v_offering_matrix_amendments_pending"] == "mapping"
     # every row names a crosswalked offering, a current-release sub-capability and at least one Scope Item of the master
     assert conn.execute("""SELECT count(*) AS n FROM mapping.offering_matrix_amendment a
                             WHERE NOT EXISTS (SELECT 1 FROM offering.offering_catalogue_crosswalk x WHERE x.catalogue_offering_id = a.catalogue_offering_id)
                                OR cardinality(a.evidence_si_ids) = 0
                                OR EXISTS (SELECT 1 FROM unnest(a.evidence_si_ids) s WHERE NOT EXISTS (SELECT 1 FROM gsim.scope_item g WHERE g.si_id = s))""").fetchone()["n"] == 0
-    # the rows two or more items support were the ones approved
-    assert conn.execute("SELECT count(*) AS n FROM mapping.offering_matrix_amendment WHERE (cardinality(evidence_si_ids) >= 2) <> (mapping_status = 'APPROVED')").fetchone()["n"] == 0
+    # 45 of them are supported by two or more Scope Items, 21 by one
+    assert conn.execute("SELECT count(*) AS n FROM mapping.offering_matrix_amendment WHERE cardinality(evidence_si_ids) >= 2").fetchone()["n"] == 45
 
 
-def test_the_seed_is_idempotent_and_never_overwrites_a_review(conn):
+UPSERT = """INSERT INTO mapping.offering_matrix_amendment (release_id, catalogue_offering_id, sub_cap_id, action, rationale, evidence_si_ids, mapping_status, proposed_by, reviewed_by, reviewed_at)
+            SELECT release_id, 'OFF-DAO', 'P2C4.2.5', 'ADD', %s, ARRAY['SI-EXP-001'], %s, 'again', %s, %s FROM capref.capability_release WHERE is_current
+            ON CONFLICT (release_id, catalogue_offering_id, sub_cap_id) DO UPDATE
+               SET mapping_status = EXCLUDED.mapping_status, reviewed_by = EXCLUDED.reviewed_by, reviewed_at = EXCLUDED.reviewed_at,
+                   rationale = EXCLUDED.rationale, evidence_si_ids = EXCLUDED.evidence_si_ids
+             WHERE mapping.offering_matrix_amendment.mapping_status = 'PROPOSED' AND mapping.offering_matrix_amendment.reviewed_by IS NULL"""
+
+
+def test_the_seed_is_idempotent_follows_the_source_on_an_untouched_proposed_row_and_never_overwrites_a_review(conn):
+    """The seed's conflict clause (seed/load_matrix_amendments.py): an untouched PROPOSED row follows the source —
+    that is how the owner's approval of the 21 single-item rows reached a database already holding them — while a
+    row a person reviewed, approved or rejected never moves."""
+    # a reviewed row: the source cannot move it
     conn.execute("UPDATE mapping.offering_matrix_amendment SET mapping_status = 'REJECTED', reviewed_by = 'steward', reviewed_at = now() WHERE catalogue_offering_id = 'OFF-DAO' AND sub_cap_id = 'P2C4.2.5'")
-    conn.execute("""INSERT INTO mapping.offering_matrix_amendment (release_id, catalogue_offering_id, sub_cap_id, action, rationale, evidence_si_ids, mapping_status, proposed_by)
-                    SELECT release_id, 'OFF-DAO', 'P2C4.2.5', 'ADD', 'again', ARRAY['SI-EXP-001'], 'PROPOSED', 'again' FROM capref.capability_release WHERE is_current
-                    ON CONFLICT (release_id, catalogue_offering_id, sub_cap_id) DO NOTHING""")
+    conn.execute(UPSERT, ("again", "APPROVED", "owner", "2026-10-07"))
     r = conn.execute("SELECT mapping_status, reviewed_by, rationale FROM mapping.offering_matrix_amendment WHERE catalogue_offering_id = 'OFF-DAO' AND sub_cap_id = 'P2C4.2.5'").fetchone()
     assert (r["mapping_status"], r["reviewed_by"]) == ("REJECTED", "steward") and r["rationale"] != "again"
+    # an untouched proposed row: the source's approval reaches it
+    conn.execute("UPDATE mapping.offering_matrix_amendment SET mapping_status = 'PROPOSED', reviewed_by = NULL, reviewed_at = NULL WHERE catalogue_offering_id = 'OFF-DAO' AND sub_cap_id = 'P2C4.2.5'")
+    conn.execute(UPSERT, ("approved by the owner", "APPROVED", "owner", "2026-10-07"))
+    r = conn.execute("SELECT mapping_status, reviewed_by, rationale FROM mapping.offering_matrix_amendment WHERE catalogue_offering_id = 'OFF-DAO' AND sub_cap_id = 'P2C4.2.5'").fetchone()
+    assert (r["mapping_status"], r["reviewed_by"], r["rationale"]) == ("APPROVED", "owner", "approved by the owner")
     assert conn.execute("SELECT count(*) AS n FROM mapping.offering_matrix_amendment").fetchone()["n"] == 66
 
 
 def test_the_effective_matrix_is_the_crosswalked_eight_plus_approved_additions_minus_approved_removals(conn):
     assert conn.execute("SELECT count(*) AS n FROM mapping.v_offering_matrix m WHERE NOT EXISTS (SELECT 1 FROM offering.offering_catalogue_crosswalk x WHERE x.catalogue_offering_id = m.offering_id)").fetchone()["n"] == 0
     by = {r["source"]: r["n"] for r in _rows(conn, "SELECT source, count(*) AS n FROM mapping.v_offering_matrix GROUP BY 1")}
-    assert by["AMENDMENT"] == 45 and by["CATALOGUE"] > 400
+    assert by["AMENDMENT"] == 66 and by["CATALOGUE"] > 400
     assert conn.execute("SELECT count(DISTINCT offering_id) AS n FROM mapping.v_offering_matrix").fetchone()["n"] == 8
     # a proposed addition is not in the matrix; approving it puts it there; an approved removal takes a catalogue row out
-    pending = conn.execute("SELECT release_id, catalogue_offering_id, sub_cap_id FROM mapping.v_offering_matrix_amendments_pending LIMIT 1").fetchone()
-    key = (pending["release_id"], pending["catalogue_offering_id"], pending["sub_cap_id"])
+    key = tuple(conn.execute("SELECT release_id, catalogue_offering_id, sub_cap_id FROM mapping.offering_matrix_amendment WHERE catalogue_offering_id = 'OFF-DAO' AND sub_cap_id = 'P2C4.2.5'").fetchone().values())
     q = "SELECT count(*) AS n FROM mapping.v_offering_matrix WHERE release_id = %s AND offering_id = %s AND sub_cap_id = %s"
-    assert conn.execute(q, key).fetchone()["n"] == 0
+    assert conn.execute(q, key).fetchone()["n"] == 1
+    conn.execute("UPDATE mapping.offering_matrix_amendment SET mapping_status = 'PROPOSED', reviewed_by = NULL, reviewed_at = NULL WHERE release_id = %s AND catalogue_offering_id = %s AND sub_cap_id = %s", key)
+    assert conn.execute(q, key).fetchone()["n"] == 0 and conn.execute("SELECT count(*) AS n FROM mapping.v_offering_matrix_amendments_pending").fetchone()["n"] == 1
     conn.execute("UPDATE mapping.offering_matrix_amendment SET mapping_status = 'APPROVED', reviewed_by = 'steward', reviewed_at = now() WHERE release_id = %s AND catalogue_offering_id = %s AND sub_cap_id = %s", key)
     assert conn.execute(q, key).fetchone()["n"] == 1
     cat = conn.execute("SELECT release_id, offering_id, sub_cap_id FROM mapping.v_offering_matrix WHERE source = 'CATALOGUE' AND offering_id = 'OFF-DAO' LIMIT 1").fetchone()
@@ -60,7 +77,7 @@ def test_the_effective_matrix_is_the_crosswalked_eight_plus_approved_additions_m
     # a row that is not PROPOSED must say who reviewed it
     with pytest.raises(psycopg.errors.CheckViolation):
         with conn.transaction():
-            conn.execute("UPDATE mapping.offering_matrix_amendment SET mapping_status = 'APPROVED', reviewed_by = NULL, reviewed_at = NULL WHERE mapping_status = 'PROPOSED'")
+            conn.execute("UPDATE mapping.offering_matrix_amendment SET reviewed_by = NULL, reviewed_at = NULL WHERE catalogue_offering_id = 'OFF-DAO' AND sub_cap_id = 'P2C4.2.5'")
 
 
 def test_the_derivation_ranks_the_contracted_eight_stack_first_and_reports_a_tie(conn, approved):
@@ -99,3 +116,21 @@ def test_the_derivation_ranks_the_contracted_eight_stack_first_and_reports_a_tie
     assert s["items"] == 257 and s["named"] >= 150 and s["named_other"] <= 40 and s["tied"] < 100 and s["named"] > 4 * s["named_other"]
     # the rails and the agreement view read the same derivation: no verdict names an uncontracted offering any more
     assert conn.execute("SELECT count(*) AS n FROM offering.v_rail_agreement WHERE cardinality(catalogue_reaches_uncontracted) > 0").fetchone()["n"] == 0
+
+
+def test_a_tie_is_listed_wherever_the_item_is_traced(client, conn, writer, approved):
+    """The owner, 2026-10-07: an FSC Platform item may sit under Digital Account Opening too, so long as both are
+    listed when it is traced in the estimate. The item endpoint and every estimate line name the tied offerings;
+    the line's offering of record stays the link."""
+    from conftest import TESTER, make_estimate
+    item = client.get("/api/scope-items/SI-FSC-001/offerings", headers=TESTER).json()
+    assert set(item["catalogue_alignment"]["catalogue_tied"]) >= {"OFF-DAO", "OFF-FSC-PLATFORM"}
+    _, rev = make_estimate(client)
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-FSC-001"})
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-027"})
+    lines = {ln["si_id"]: ln for ln in client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"]}
+    fsc = lines["SI-FSC-001"]
+    assert fsc["offering_resolution"]["offering_id"] == "OFF-FSCP" and set(fsc["catalogue_tied"]) >= {"OFF-DAO", "OFF-FSCP"}
+    assert {c["offering_id"] for c in fsc["catalogue_candidates"] if c["tied"]} == set(fsc["catalogue_tied"])
+    dc = lines["SI-DC-027"]
+    assert dc["catalogue_tied"] == [] and dc["catalogue_candidates"][0]["offering_id"] == "OFF-DMOD" and dc["catalogue_candidates"][0]["is_primary"]

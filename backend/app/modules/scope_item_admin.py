@@ -89,8 +89,8 @@ ADMINS = GOVERNED   # the admin layer is the Administrator's (identity.GOVERNED)
 # foreign key from estimate_line.si_id means the reference has to be released
 # before the item can go, and releasing it edits that revision — which is the
 # one thing a SUPERSEDED, SUBMITTED or APPROVED revision never allows, and which
-# would change its calculation input hash and make its export refuse
-# CALCULATION_STALE for good (PLAN.md §25.3, the same mechanism as §25.2). So
+# would change its calculation input hash, so its export could never again cite
+# the run it was calculated with (PLAN.md §25.3, the same mechanism as §25.2). So
 # the deletion is refused instead, and the item is retired through its lifecycle
 # rather than deleted: retirement keeps the row and nobody's frozen work moves.
 BLOCKERS = (

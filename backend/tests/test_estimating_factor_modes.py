@@ -144,7 +144,8 @@ def test_the_workbook_reads_each_factor_as_one_of_three(client, writer, approved
         BLANK_ITEM: "Undefined",
     }
     # nothing flagged, so the column is empty and the summary does not mention it
-    assert all(r["Review Flag"] is None for r in rows)
+    # no line is flagged, so the workbook writes no Review Flag column at all (PLAN.md §46: no blank columns)
+    assert all("Review Flag" not in r for r in rows)
     assert "Review flags" not in summary
     # "Undefined" is the workbook's word, never the database's: the blank source
     # field is still NULL on the line and in the master (CLAUDE.md)

@@ -3454,6 +3454,40 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## v1.35.0 — the amendments approved in full, ties listed where an item is traced, export from a saved estimate (2026-10-07, PLAN.md §46)
+
+The product owner's four instructions after the v1.34.0 report, all implemented:
+
+- **Ties are listed.** An item the catalogue cannot separate between two offerings (28 FSC
+  Platform items tied with Digital Account Opening) shows both wherever it is traced: the item
+  endpoint and the Trace panel name the tied catalogue offerings, every estimate line carries the
+  catalogue's candidates with the tied ones marked and the workspace line prints them. The line's
+  offering of record stays the link; the sync score is untouched.
+- **The 21 single-item amendments are approved.** The source CSV carries all 66 rows APPROVED by
+  the owner; the seed now follows the source on an untouched PROPOSED row and never moves a
+  reviewed one, so the approval reaches Development where the rows already exist. Pending
+  worklist empty. Measured: the derivation names the offering of record uniquely for 169 of 257
+  (65.8 %), leaves 84 tied with the record among them, names another for 0, reaches none for 4;
+  the matrix reaches the record for 253 (98.4 %). Alignment accuracy SUPPORTED 253 / no
+  sub-capability 4 / PARTIAL 0 / UNSUPPORTED 0.
+- **Data products confirmed against the authoritative docx.** Its table lists 21 (18 plus three
+  Foundation rows); the database carries exactly those 21 under Data Modernization. The "20" in the
+  document's prose is its own inconsistency, reported, not acted on.
+- **Export from a saved estimate.** No calculation run is required: a matching run is cited when
+  one exists, otherwise the workbook prints the saved lines' own resolved hours, marked as working
+  figures in the title block and the Summary, and records the export with no run. Review Flag and
+  Adjustment Reason columns are written only when a line carries one; no blank columns.
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (0001–0024, validation.sql, grants) | PASSED (section-C offering figures re-pinned to 1,316 / 340 / 20 with the reason in `db/check_validation.py`) |
+| `make seed` incl. `load_matrix_amendments.py` (66 approved; a second run changes nothing) | 66 APPROVED, 0 pending; a second run reports rows_after 66 and changes nothing; the DO UPDATE path verified on a database holding the 21 as PROPOSED |
+| backend tests | 992 passed (fresh database) |
+| `make openapi-check` | regenerated (version 1.35.0), matches |
+| `make offering-gates` | all pass; ISOLATION CONFIRMED; traceability G1–G10 (approved: ALIGNED 253, UNMAPPED 4, GAP 25, N/A 105, TO_ALIGN 0); alignment A1–A4; SYNC CONFIRMED, score 100.0 % |
+| frontend `tsc --noEmit` + build | pass |
+| Playwright | 49 passed |
+
 ## v1.34.0 — the catalogue identifies the offering (2026-10-07, PLAN.md §45, migration 0024)
 
 The product owner approved the analysis's proposal: make the matrix amendments (A), rank

@@ -43,19 +43,23 @@ EXPECTED_REJECTIONS = 4  # PASS(1)..PASS(4) notices from section B
 #   45 -> 31 items reached only through the Platform declaration (fourteen of them
 #            now reached through the matrix as well).
 #   360 items with an offering, 360 with a capability: unchanged.
+#
+# v1.35.0 (PLAN.md §46): the owner approved the 21 single-item amendments too, so
+# the effective matrix carries all 66: 1,293 -> 1,316 offering rows, 329 -> 340
+# items reached through the matrix, 31 -> 20 only through the Platform declaration.
 EXPECTED_METRICS = {
     "groups bridged": "69",
     "items with capability (inherited from Group)": "360",
     "items with >=1 offering": "360",
-    "offering rows (many-to-many, item x offering)": "1293",
+    "offering rows (many-to-many, item x offering)": "1316",
     # C2: the item's own narrowing, approved - per-item accuracy
     "items with capability when items are narrowed": "360",
     "average sub-capabilities per item when narrowed": "1.60",
     "groups whose items carry different sub-capability sets": "29",
     "items with an offering when narrowed": "360",
     "items with a capability but no offering": "0",
-    "items reached through the sub-capability matrix": "329",
-    "items reached only through the offering platform declaration": "31",
+    "items reached through the sub-capability matrix": "340",
+    "items reached only through the offering platform declaration": "20",
     "items without capability and unclassified (need NO_CAPABILITY_LINK review)": "0",
     "groups still without a bridge": "3",
 }

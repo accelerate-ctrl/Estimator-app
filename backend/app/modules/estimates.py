@@ -296,6 +296,25 @@ def _revision_payload(db, rev):
                                        "edit_id": after_v.get("edit_id"),
                                        "fields": sorted(k for k in after_v if k.startswith("snap_")),
                                        "before": a["before_value"]}
+    # the catalogue's own candidates for each line's item (0024, PLAN.md §45): the productised
+    # offerings the derivation reaches, with the ones tied at the top marked. Evidence beside the
+    # line's offering of record — the owner, 2026-10-07: an item may sit under two offerings so
+    # long as both are listed when the line is traced; the mapping of record stays the link
+    candidates: dict = {}
+    si_ids = sorted({line["si_id"] for line in lines if line["si_id"]})
+    if si_ids:
+        for c in db.execute(
+            """SELECT d.si_id, x.offering_id, o.offering_name, d.offering_id AS catalogue_offering_id,
+                      (d.alignment_status = 'MULTIPLE_CANDIDATES') AS tied, d.is_primary
+                 FROM mapping.v_scope_item_offering_derived d
+                 JOIN capref.capability_release r ON r.release_id = d.release_id AND r.is_current
+                 JOIN offering.offering_catalogue_crosswalk x ON x.catalogue_offering_id = d.offering_id
+                 JOIN offering.offering o ON o.offering_id = x.offering_id
+                WHERE d.si_id = ANY(%s)
+                ORDER BY d.si_id, d.is_primary DESC, tied DESC, d.offering_id""",
+            (si_ids,),
+        ).fetchall():
+            candidates.setdefault(c.pop("si_id"), []).append(c)
     # a SUPERSEDED revision prints the mapping of record's answer where it stores none, marked (PLAN.md §42)
     from_record = False
     for line in lines:
@@ -305,6 +324,8 @@ def _revision_payload(db, rev):
         from_record = from_record or bool(res and res.get("from_current_record"))
         line["offering_resolution"] = res
         line["offering_label"] = resolution_label(res, line["line_kind"])
+        line["catalogue_candidates"] = candidates.get(line["si_id"], []) if line["si_id"] else []
+        line["catalogue_tied"] = [c["offering_id"] for c in line["catalogue_candidates"] if c["tied"]]
         line["scout"] = hints.get(line["line_id"])
         line["library_refresh"] = refreshes.get(line["line_id"])
     # Which run to show, and whether it still describes these lines — asked the

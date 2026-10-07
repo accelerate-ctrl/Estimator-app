@@ -4837,3 +4837,88 @@ Deviation D-29.13. Tests: `test_catalogue_alignment.py`,
 new figures; `test_offering_matrix.py` (amendments seeded, effective matrix,
 contracted-only ranking, ties reported, idempotent seed).
 
+## 46. The amendments approved in full, ties listed where an item is traced, and an export that needs a saved estimate only (2026-10-07, v1.35.0)
+
+The product owner, 2026-10-07, after reading the v1.34.0 report:
+
+1. "The 28 FSC can appear on both so long as both are listed when being traced in
+   the estimate." — A tie between Financial Services Customer Platform and Digital
+   Account Opening is acceptable; the estimate must show both.
+2. "I need the proposed amendments implemented." — The 21 single-item ADD rows
+   left PROPOSED by §45.4 are approved.
+3. "Align the data products with the authoritative docs."
+4. "The export to Excel function should enable export directly from the estimate
+   line so long as the estimate is saved; it is not a must the user creates a
+   full estimate. The review flag or adjustment reason columns should only be
+   created if there is a review flag and adjustment reason in the estimate
+   line; no blank columns."
+
+### 46.1 Ties are listed, the mapping of record stays the link
+
+No change to the derivation. Two places now name the tied offerings explicitly:
+`GET /scope-items/{si_id}/offerings` carries `catalogue_alignment.catalogue_tied`
+(the catalogue offerings at MULTIPLE_CANDIDATES for the item), and every line of
+a revision carries `catalogue_candidates` (the productised offerings the
+derivation reaches for its item, with `tied` and `is_primary`) and
+`catalogue_tied`. The Trace panel prints "tied at the top: …", the workspace
+line prints "the catalogue reaches X and Y equally (tied); the mapping of record
+above is the link". The line's offering, attribution and export column stay the
+mapping of record (§43); nothing in the sync score moves.
+
+### 46.2 The 21 single-item amendments are approved
+
+The source CSV (`handoff/sources/catalogue_amendments/matrix_amendments_2026-10-07.csv`,
+checksum updated) carries all 66 rows APPROVED, reviewed by the owner on
+2026-10-07. The seed's conflict clause changes from DO NOTHING to: an untouched
+PROPOSED row (no reviewer) follows the source; a row a person reviewed, approved
+or rejected never moves — the same rule the offering loader applies to its
+reference decisions. That is how the approval reaches Development, where the 21
+rows already exist as PROPOSED. `mapping.v_offering_matrix_amendments_pending`
+is empty; the effective matrix has 539 catalogue + 66 amendment rows.
+
+Measured (analysis §0, Development's approval state, 257 items of record): named
+uniquely **169 (65.8 %)**, tied **84** with the record among the tied, named
+another **0**, unreached **4** (no sub-capability); the matrix reaches the record
+for **253 (98.4 %)**. Alignment accuracy SUPPORTED 253, NO_SUB_CAPABILITY 4,
+PARTIAL 0, UNSUPPORTED 0; rail agreement ALIGNED 253, CATALOGUE_UNMAPPED 4,
+CATALOGUE_TO_ALIGN 0. `db/check_validation.py` section-C figures move with the
+derivation: 1,293 → 1,316 offering rows, 329 → 340 items reached through the
+matrix, 31 → 20 only through the Platform declaration; `validation.sql` unchanged.
+
+### 46.3 Data products: aligned with the authoritative document
+
+`Productized_Offerings_GTM_Positioning_2.docx`, "The data product catalog",
+says "20 data products" in prose, but its Data Products table lists 21 rows: 18
+("Cross-referenced against real SOW delivery history …, 18 data products") plus
+the three Foundation rows (Cloud Data Platform Foundation & Setup, Data Platform
+Foundation and Setup, Enterprise Data Governance Implementation & Enablement).
+The offerings database carries exactly those 21 (`OFF-DMOD-D01`–`D21`, source
+set v5.5), name for name and category for category, under Data Modernization.
+The database is aligned with the table; the "20" is the document's own
+inconsistency and is reported back, not acted on. No data row changes.
+
+### 46.4 Export from a saved estimate
+
+`POST /revisions/{id}/export` no longer refuses NO_CALCULATION_RUN or
+CALCULATION_STALE. A calculation run is cited only when one computed exactly the
+lines as they stand (input hash); otherwise the workbook prints the saved lines'
+own figures (`estimate.line_resolved_hours` per line, the rule a run applies,
+grouped by role and Platform as `calculation.py` does), says "working figures
+from the saved lines (not yet calculated)" in the title block and in a
+highlighted Summary row, and records the export with no run
+(`export_job.run_id` NULL, already nullable in the schema of record). The one
+refusal left is NO_LINES. The response carries `calculated`. The workspace's
+Export button already demanded a saved revision; its tooltip now says what is
+exported. The Results screen's stale notice says an export made now carries the
+saved lines' working figures.
+
+**Columns.** Review Flag and Adjustment Reason are written only when some line
+carries a value (`columns_for`); every other column is unchanged, the hours
+still read left to right as one calculation, and the total formula follows the
+Resolved Hours column wherever it lands.
+
+Deviation D-29.14 (the TRD's "export requires a completed calculation run" is
+superseded by the owner's instruction). Tests: `test_import_export.py` (export
+before a run, after lines moved, optional columns), `test_review_regressions.py`,
+`test_offering_matrix.py` (all approved; the seed follows the source on an
+untouched proposed row; a tie listed on the item and on the line).
