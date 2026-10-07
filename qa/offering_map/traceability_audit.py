@@ -168,6 +168,12 @@ def measure(cur, state: str, failures: list[str]) -> dict:
         first_pick_productised_elsewhere, first_pick_enabling, first_pick_delivery_service, first_pick_gap
         FROM offering.v_catalogue_offering_coverage ORDER BY is_contracted, items_first_pick DESC, catalogue_offering_id""")
 
+    # ---- the catalogue aligned to the offerings (0020, PLAN.md §38): measured here, written by alignment_report.py / the endpoint
+    m["alignment"] = {f"{r['accuracy']}/{r['offering_reach']}": r["n"] for r in rows(cur,
+        "SELECT accuracy, offering_reach, count(*) AS n FROM offering.v_scope_item_alignment WHERE is_of_record GROUP BY 1, 2 ORDER BY 1, 2")}
+    m["alignment_summary"] = rows(cur, """SELECT offering_id, items, supported, partial, unsupported, no_sub_capability, reached_by_matrix, reached_by_exception, unreached, accuracy_pct
+        FROM offering.v_alignment_summary WHERE items > 0 ORDER BY items DESC, offering_id""")
+
     # ---- estimates
     m["estimates"] = {
         "estimates": one(cur, "SELECT count(*) FROM estimate.estimate"),
@@ -248,6 +254,13 @@ def report(found: dict, approved: dict, failures: list[str], when: str) -> str:
           md_table(["Catalogue offering", "Contract offering", "Items reached", "First pick", "Items decided", "First pick productised elsewhere", "…enabling", "…delivery service", "…gap"],
                    [(f"{r['catalogue_offering_id']} {r['offering_name']}", r["contract_offering_id"] or "— not in the contract", r["items_reached"], r["items_first_pick"], r["items_decided"],
                      r["first_pick_productised_elsewhere"], r["first_pick_enabling"], r["first_pick_delivery_service"], r["first_pick_gap"]) for r in a["coverage"]]), "",
+          "## The catalogue aligned to the offerings (`offering.v_scope_item_alignment`, approved state, before any alignment is written)", "",
+          "Per offering of record: how many items address sub-capabilities the twin's catalogue matrix lists (accuracy), and how the catalogue reaches "
+          "the offering (matrix, approved inclusion, not yet). `qa/offering_map/alignment_report.py` runs the alignment and writes the per-item evaluation.", "",
+          md_table(["Offering", "Items", "Supported", "Partial", "Unsupported", "No sub-cap", "Accuracy %", "Matrix", "Inclusion", "Not reached"],
+                   [(r["offering_id"], r["items"], r["supported"], r["partial"], r["unsupported"], r["no_sub_capability"], r["accuracy_pct"],
+                     r["reached_by_matrix"], r["reached_by_exception"], r["unreached"]) for r in a["alignment_summary"]]), "",
+          f"accuracy × reach: `{json.dumps(a['alignment'])}`", "",
           "## Estimates (as found)", "",
           f"`{json.dumps(found['estimates'])}`", "",
           "## The catalogue steward's worklist: items to align or to bridge (approved state)", "",

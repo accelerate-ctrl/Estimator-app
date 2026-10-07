@@ -9,6 +9,8 @@ module is how a person reviews the decision:
                                               what the rule says, the catalogue's evidence
   GET  /offering-review/items/{si_id}/trace   the traceability rows (0015 v_scope_item_offering_trace)
   GET  /offering-review/traceability          the mapping of record beside the catalogue, counted by verdict (0019 v_rail_agreement); ?verdict= lists items
+  GET  /offering-review/alignment             the catalogue aligned to the offerings, evaluated per Scope Item (0020 v_scope_item_alignment)
+  POST /offering-review/alignment             align: approved commercial inclusions for every offering of record the matrix does not reach
   GET  /offering-review/gaps                  the gap register and the catalogue offering coverage (0016 v_gap_register, v_catalogue_offering_coverage)
   POST /offering-review/items/{si_id}/decision  APPROVE or REJECT the row (and its other links)
   POST /offering-review/items/{si_id}/confirm   a person stands behind an auto-linked row
@@ -34,7 +36,7 @@ from pydantic import BaseModel, Field
 from ..db import current_release_id, get_db
 from ..events import record_audit
 from ..identity import GOVERNED, User, require_roles
-from ..offering_link import autolink, integrity, labels
+from ..offering_link import alignment, autolink, integrity, labels
 from .scope_items import _like_escape
 
 router = APIRouter(tags=["offering-review"])
@@ -324,6 +326,104 @@ def gaps(db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
                  "for a gap's items is printed for the catalogue steward and never softens the signal. Estimate figures count lines "
                  "in revisions that are not superseded; hours only."),
     }
+
+
+# ---------------- the catalogue aligned to the offerings (PLAN.md §38) ----------------
+
+ACCURACY = {
+    "SUPPORTED": "every sub-capability the item addresses is one its offering's catalogue matrix lists",
+    "PARTIAL": "some of the sub-capabilities the item addresses are in the matrix, some are not — the matrix is the steward's worklist",
+    "UNSUPPORTED": "the item addresses sub-capabilities, none of which the offering's catalogue matrix lists",
+    "NO_SUB_CAPABILITY": "the item addresses no sub-capability on the capability rail (classified, or not yet bridged)",
+    "NOT_APPLICABLE": "not an approved productised decision",
+}
+REACH = {
+    "MATRIX": "the catalogue's own derivation reaches every offering of record through the sub-capability matrix",
+    "EXCEPTION": "reached through an approved commercial inclusion written by the alignment — the catalogue aligned to the offering of record",
+    "NONE": "an offering of record the catalogue does not reach yet — run the alignment",
+}
+ALIGNMENT_COLUMNS = """a.si_id, a.platform_name, a.group_name, a.template_name, a.link_status, a.mapping_status,
+       a.offering_id, a.data_product_offering_id, a.capability_id, a.offerings_of_record, a.catalogue_twins,
+       a.sub_cap_ids, a.sub_cap_names, a.sub_capabilities, a.matrix_reaches, a.exception_reaches,
+       a.twins_reached_by_matrix, a.twins_reached_by_exception, a.twins_unreached,
+       a.sub_caps_in_matrix, a.sub_caps_outside_matrix, a.is_of_record, a.offering_reach, a.accuracy"""
+
+
+class AlignRequest(BaseModel):
+    dry_run: bool = False
+    note: str | None = Field(default=None, max_length=500)
+
+
+def _alignment_rows(db) -> list[dict]:
+    # one pass over the view: it rests on the catalogue's derivation, which costs seconds in the
+    # approved state, so the totals, the count and the page are all cut from this one fetch
+    return db.execute(f"SELECT {ALIGNMENT_COLUMNS} FROM offering.v_scope_item_alignment a ORDER BY a.si_id").fetchall()  # noqa: S608
+
+
+def _alignment_summary(db, rows: list[dict] | None = None) -> dict:
+    rows = _alignment_rows(db) if rows is None else rows
+    of_record = [r for r in rows if r["is_of_record"]]
+    per_offering = db.execute(
+        """SELECT offering_id, offering_name, catalogue_offering_id, items, supported, partial, unsupported, no_sub_capability,
+                  reached_by_matrix, reached_by_exception, unreached, accuracy_pct, sub_caps_outside_matrix
+             FROM offering.v_alignment_summary ORDER BY items DESC, offering_id""").fetchall()
+    totals = {"items": len(of_record),
+              **{k.lower(): sum(1 for r in of_record if r["accuracy"] == k) for k in ("SUPPORTED", "PARTIAL", "UNSUPPORTED", "NO_SUB_CAPABILITY")},
+              "reached_by_matrix": sum(1 for r in of_record if r["offering_reach"] == "MATRIX"),
+              "reached_by_exception": sum(1 for r in of_record if r["offering_reach"] == "EXCEPTION"),
+              "unreached": sum(1 for r in of_record if r["offering_reach"] == "NONE")}
+    totals["accuracy_pct"] = round(100.0 * totals["supported"] / totals["items"], 1) if totals["items"] else None
+    return {"per_offering": per_offering, "totals": totals}
+
+
+@router.get("/offering-review/alignment")
+def catalogue_alignment(offering: str | None = None, accuracy: str | None = None, reach: str | None = None, si_id: str | None = None,
+                        limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
+                        db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    """The catalogue aligned to the productised offerings, evaluated per Scope
+    Item (0020 offering.v_scope_item_alignment, PLAN.md §38): for every published
+    item, the offerings of record it delivers, the sub-capabilities it addresses,
+    whether the catalogue's own derivation reaches every offering of record
+    (offering_reach) and whether the sub-capabilities are ones the offering's
+    catalogue matrix lists (accuracy). The summary counts per offering of record;
+    the items are paged and filterable."""
+    if accuracy is not None and accuracy not in ACCURACY:
+        raise HTTPException(status_code=422, detail={"code": "UNKNOWN_ACCURACY", "rule": f"accuracy must be one of {', '.join(ACCURACY)}."})
+    if reach is not None and reach not in REACH:
+        raise HTTPException(status_code=422, detail={"code": "UNKNOWN_REACH", "rule": f"reach must be one of {', '.join(REACH)}."})
+    rows = _alignment_rows(db)
+    hits = [r for r in rows
+            if (not offering or offering in r["offerings_of_record"]) and (not accuracy or r["accuracy"] == accuracy)
+            and (not reach or r["offering_reach"] == reach) and (not si_id or r["si_id"] == si_id)]
+    total, items = len(hits), hits[offset:offset + limit]
+    pending = alignment.plan(db)
+    return {
+        **_alignment_summary(db, rows),
+        "to_align": {"write": len(pending["write"]), "re_approve": len(pending["re_approve"]), "retire": len(pending["retire"])},
+        "accuracy_meanings": ACCURACY, "reach_meanings": REACH,
+        "total": total, "limit": limit, "offset": offset, "items": items,
+        "note": ("The offering decision is the mapping of record. Aligning the catalogue writes an approved commercial inclusion "
+                 "(mapping.scope_item_offering_exception) for every offering of record the catalogue's sub-capability matrix does "
+                 "not reach, under the reviewer's name. The accuracy is measured, never changed: a sub-capability the item addresses "
+                 "that the offering's matrix does not list is the catalogue steward's adjustment, made later."),
+    }
+
+
+@router.post("/offering-review/alignment")
+def align_catalogue(body: AlignRequest, db=Depends(get_db), user: User = Depends(require_roles(*REVIEWERS))):
+    """Align the catalogue to the offerings of record (PLAN.md §38): one approved
+    INCLUDE exception per approved DELIVERS link whose catalogue twin the matrix
+    does not reach, written under the caller's name with the offering of record
+    as the rationale; exceptions this aligner wrote for links no longer of
+    record are retired. Idempotent. `dry_run` reports without writing."""
+    result = alignment.align(db, user.user_id, dry_run=body.dry_run)
+    if not body.dry_run:
+        integrity.assert_clean(db, None, "the catalogue alignment")
+        record_audit(db, user.user_id, "ALIGN_CATALOGUE_TO_OFFERINGS", "mapping.scope_item_offering_exception", f"release {result['release_id']}",
+                     {"written": len(result["written"]), "re_approved": len(result["re_approved"]), "retired": len(result["retired"]),
+                      "si_ids": sorted({w.split("→")[0] for w in result["written"] + result["re_approved"] + result["retired"]}),
+                      "note": body.note})
+    return {**result, **_alignment_summary(db)}
 
 
 # ---------------- decisions ----------------

@@ -13,6 +13,7 @@ const OWNERS: Record<string, string> = {
   v_groups_without_l4: "Administrator, on Capability Mapping Review — bridge the Group's L4 rows",
   v_items_without_capability: "Administrator, on Capability Mapping Review — bridge or classify NO_CAPABILITY_LINK",
   v_dq_items_without_decision: "Administrator, on Offering Mapping Review — the item has no offering decision in any state; decide it",
+  v_dq_alignment_unsupported: "Catalogue steward, later — the item addresses sub-capabilities its offering's catalogue matrix does not list (or none); the offering decision is the mapping of record, the matrix or the bridges are what to adjust",
   v_dq_catalogue_to_align: "Catalogue steward, later — an approved productised decision the catalogue's own derivation does not reach yet; the decision is the mapping of record, the catalogue bridges are aligned to it",
   v_dq_on_inactive_gap: "Administrator, on Offering Mapping Review — a live gap decision names a cluster a later contract retired; replace it with a decision on an active cluster",
   v_dq_off_stack: "Administrator, on Platforms — a live link sits outside the offering's GTM tech stack; register the Platform or replace the decision",

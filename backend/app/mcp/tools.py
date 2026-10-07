@@ -412,6 +412,28 @@ CATALOGUE: tuple[Tool, ...] = (
          {"verdict": {"type": "string", "enum": ["ALIGNED", "CATALOGUE_TO_ALIGN", "CATALOGUE_UNMAPPED", "GAP", "NOT_APPLICABLE", "NO_DECISION"]},
           "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100},
           "offset": {"type": "integer", "minimum": 0, "default": 0}}),
+    Tool("catalogue_alignment",
+         "The catalogue aligned to the productised offerings, evaluated per Scope Item: for each item the offerings "
+         "of record it delivers, the sub-capabilities it addresses, whether the catalogue's own derivation reaches "
+         "every offering of record (offering_reach MATRIX / EXCEPTION / NONE) and whether those sub-capabilities are "
+         "ones the offering's catalogue matrix lists (accuracy SUPPORTED / PARTIAL / UNSUPPORTED / NO_SUB_CAPABILITY), "
+         "with the per-offering summary and accuracy percentage. Pass si_id for one item, offering / accuracy / reach "
+         "to filter. Needs the Administrator role.",
+         "GET", "/api/offering-review/alignment",
+         {"si_id": _SI, "offering": _STR,
+          "accuracy": {"type": "string", "enum": ["SUPPORTED", "PARTIAL", "UNSUPPORTED", "NO_SUB_CAPABILITY", "NOT_APPLICABLE"]},
+          "reach": {"type": "string", "enum": ["MATRIX", "EXCEPTION", "NONE"]},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100},
+          "offset": {"type": "integer", "minimum": 0, "default": 0}}),
+    Tool("align_catalogue_to_offerings",
+         "Align the capability catalogue to the offerings of record: for every approved DELIVERS link whose catalogue "
+         "twin the sub-capability matrix does not reach, write an approved commercial inclusion "
+         "(mapping.scope_item_offering_exception) under your name with the offering of record as the rationale; retire "
+         "the ones written earlier for links no longer of record. Idempotent; dry_run reports without writing. The "
+         "accuracy (sub-capabilities vs the matrix) is measured, never changed. Needs the Administrator role. Show the "
+         "dry run to the person before writing.",
+         "POST", "/api/offering-review/alignment",
+         {"dry_run": {"type": "boolean", "default": False}, "note": _STR}, writes=True),
     Tool("offering_gaps",
          "The gap register: every gap cluster with its items (each an IP signal: work delivered that no offering covers), the "
          "estimate lines and hours resolved to it in live revisions, and a hint when the candidate offering is already "

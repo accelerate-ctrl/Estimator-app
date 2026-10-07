@@ -3454,6 +3454,71 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## v1.31.0 — the catalogue aligned to the productised offerings, evaluated per Scope Item (2026-10-07, PLAN.md §38)
+
+The product owner: align the catalogue to the productised offerings and
+evaluate the accuracy of the alignment, measured per defined Scope Item — for
+this SI_ID, which offerings does it offer and which sub-capabilities does it
+address.
+
+**The lever.** The catalogue's own derivation reaches an offering through the
+item's sub-capabilities matched against the offering's catalogue matrix, or
+through an approved commercial exception — `mapping.scope_item_offering_exception`,
+which the backend schema names as the only way commercial membership may
+deviate from the derivation. The alignment writes that exception: one APPROVED
+INCLUDE per approved DELIVERS link whose catalogue twin the matrix does not
+reach, under the reviewer's name, with the offering of record as the rationale;
+inclusions written earlier for links no longer of record are retired. It is
+idempotent, audited once (ALIGN_CATALOGUE_TO_OFFERINGS, with the items), and
+leaves the integrity views empty.
+
+**The measure, never changed.** For every item, the sub-capabilities it
+addresses on the capability rail against the ones its offering's catalogue
+matrix lists: SUPPORTED, PARTIAL, UNSUPPORTED, NO_SUB_CAPABILITY. No bridge,
+classification or matrix row moves; the accuracy tables are the catalogue
+steward's worklist for the later adjustment the owner described.
+
+**What the evaluation says** (fresh database, simulated approved state, from
+`docs/qa/2026-10-07_alignment/catalogue_alignment.md`):
+
+| Figure | Before | After the alignment |
+|---|---|---|
+| items of record (approved productised decisions) | 257 | 257 |
+| reached by the matrix / by inclusion / not reached | 109 / 0 / 148 | 109 / 148 / 0 |
+| inclusions written | — | 166 (310 DELIVERS links; 144 already reached) |
+| accuracy SUPPORTED / PARTIAL / UNSUPPORTED / NO_SUB_CAPABILITY | 83 / 47 / 123 / 4 | unchanged |
+| accuracy (% SUPPORTED) | 32.3 | 32.3 |
+
+By offering (accuracy %): Contact Center 92.9, Digital Lending 85.7, Agentic
+Workforce 80.0, Data Modernization 50.0, Digital Account Opening 40.5,
+Personalized Customer Engagement 19.4, FSC Platform 15.8, Platform
+Optimization 0. The largest adjustment for the steward: P2C3.4.1 Customer
+Context Visibility (360), addressed by 33 items of four offerings and listed by
+no twin's matrix.
+
+**Code:** migration 0020 (`v_scope_item_alignment`, `v_alignment_summary`,
+`v_dq_alignment_unsupported`; views, schema `offering` only);
+`backend/app/offering_link/alignment.py`; `GET`/`POST /offering-review/alignment`;
+`catalogue_alignment` enriched on `GET /scope-items/{si_id}/offerings`;
+connector tools `catalogue_alignment` and `align_catalogue_to_offerings`; the
+alignment card and button on the *Gaps and traceability* panel; the trace
+panel's accuracy line; Data Quality owner note; `qa/offering_map/alignment_report.py`
+(A1–A4, in `make offering-gates`); `test_catalogue_alignment.py` (6 tests);
+e2e AC-044 presses the button and checks the accuracy does not move; the
+isolation gate counts 0020; DEVIATIONS D-29.12; PLAN.md §38; docs.
+
+**On Development:** nothing is written by this release. After the release the
+owner runs `align_catalogue_to_offerings` through the connector (dry run first).
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0020, validation.sql, grants) | PASSED |
+| backend tests | **959 passed** (run alone; 6 new in `test_catalogue_alignment.py`, the connector walk and the governance test extended) |
+| `make openapi-check` | matches (one new path, two methods) |
+| `make offering-gates` (contract, relationship, isolation, traceability audit, alignment report) | contract 82 / relationship / ISOLATION CONFIRMED (0019 + 0020: 0 / 0 / 0 outside `offering`) / G1–G10 pass / A1–A4 pass |
+| frontend `tsc --noEmit` + build | passed |
+| Playwright | 49 passed (AC-044 presses the alignment button; the accuracy does not move) |
+
 ## v1.30.0 — the offering mapping is the mapping of record; the catalogue aligns to it (2026-10-07, PLAN.md §37)
 
 The product owner: align the capability side with the established offering

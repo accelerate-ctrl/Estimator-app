@@ -4245,3 +4245,101 @@ gap and an IP signal, never a discrepancy in the quote.
 - `mapping.v_scope_item_offering` and `mapping.v_scope_item_trace` (schema of
   record) are untouched; the application stops presenting their offering
   columns as a claim.
+
+## 38. The catalogue aligned to the productised offerings, evaluated per Scope Item (2026-10-07, v1.31.0)
+
+The product owner, 2026-10-07: "Could you please align the catalog to the
+productised offerings and evaluate the accuracy of the alignment. The eval
+should be measured based on the defined scope item. With this scope item id,
+which offerings does it offer and which subcapabilities does it address."
+
+### 38.1 What "align" can mean in this schema, and what was chosen
+
+The catalogue's own derivation (`mapping.v_scope_item_offering`) reaches an
+offering for an item in two ways: through the sub-capabilities the item
+addresses (the reviewed Platform and Group bridges → L4 → L2) matched against
+the offering's catalogue matrix (`offref.offering_l2_link`, reference data from
+the catalogue release), or through an APPROVED commercial exception
+(`mapping.scope_item_offering_exception`, INCLUDE / EXCLUDE) — which the backend
+schema names as "the only way commercial membership can deviate from the
+catalogue derivation: an owner may include or exclude an offering for an item,
+always with a rationale".
+
+- **Aligning the offering reach** therefore writes that exception: one APPROVED
+  INCLUDE per approved DELIVERS link whose catalogue twin the matrix does not
+  reach, under the reviewer's name, with the offering of record as the
+  rationale; `set_primary` records whether the link is the item's primary. The
+  aligner retires (REJECTED) the inclusions it wrote earlier for links that are
+  no longer of record. It is idempotent. After it the catalogue reaches every
+  offering of record for every productised item and `v_dq_catalogue_to_align`
+  is empty — the §37 rule, made true in the data.
+- **The sub-capability accuracy is measured, never changed.** Whether the
+  sub-capabilities an item addresses are ones its offering's matrix lists is
+  the accuracy of the alignment: SUPPORTED (all), PARTIAL (some), UNSUPPORTED
+  (none), NO_SUB_CAPABILITY (the item addresses none). Changing it would mean
+  moving bridges (the catalogue's description of client needs, which the owner
+  said is adjusted later) or editing the matrix (catalogue release data, never
+  edited here). It is the catalogue steward's worklist, by item and by
+  sub-capability.
+
+### 38.2 What was done
+
+- **Migration 0020** (schema `offering`, views only; the isolation gate counts
+  it): `v_scope_item_alignment` (one row per published item: offerings of
+  record primary first, catalogue twins, sub-capabilities addressed with names,
+  what the matrix and the exceptions reach, twins reached by matrix / by
+  exception / unreached, sub-capabilities in and outside the twins' matrix,
+  `offering_reach` MATRIX / EXCEPTION / NONE, `accuracy`), `v_alignment_summary`
+  (per productised offering: items, the four accuracy counts, `accuracy_pct`,
+  the three reach counts, the sub-capabilities the matrix does not list),
+  `v_dq_alignment_unsupported` (the steward's worklist).
+- **`backend/app/offering_link/alignment.py`**: `plan` and `align` — the one
+  write path, used by the endpoint and by the report script.
+- **API**: `GET /offering-review/alignment` (summary, totals, what the
+  alignment would write, items paged and filterable by `si_id`, `offering`,
+  `accuracy`, `reach`); `POST /offering-review/alignment` (`dry_run`, `note`;
+  Administrator; one audit event ALIGN_CATALOGUE_TO_OFFERINGS with the counts
+  and the items). `GET /scope-items/{si_id}/offerings` → `catalogue_alignment`
+  now carries `offerings_of_record`, `sub_cap_ids` / `sub_cap_names`,
+  `sub_caps_outside_matrix`, `offering_reach`, `accuracy`. Connector tools
+  `catalogue_alignment` (read) and `align_catalogue_to_offerings` (writes;
+  the tool text says to show the dry run first).
+- **Screens**: the Offering Mapping Review *Gaps and traceability* panel opens
+  with the alignment card (per-offering table, the accuracy %, the button
+  "Align the catalogue to the offerings"); the trace panel prints the accuracy
+  and the sub-capabilities the item addresses under the offering of record;
+  Data Quality lists `v_dq_alignment_unsupported`.
+- **Evaluation**: `qa/offering_map/alignment_report.py` (in `make
+  offering-gates`) simulates the approved state and the alignment in a
+  rolled-back transaction, asserts A1–A4 (every offering of record reached;
+  idempotent; accuracy unchanged by the alignment; integrity clean) and writes
+  `docs/qa/2026-10-07_alignment/catalogue_alignment.md`: totals, per
+  offering, the catalogue adjustment by sub-capability, and every published
+  Scope Item with what it offers and what it addresses.
+
+### 38.3 What the evaluation says (fresh database, simulated approved state)
+
+| Figure | Before | After the alignment |
+|---|---|---|
+| items of record (approved productised decisions) | 257 | 257 |
+| reached by the matrix / by inclusion / not reached | 109 / 0 / 148 | 109 / 148 / 0 |
+| accuracy SUPPORTED / PARTIAL / UNSUPPORTED / NO_SUB_CAPABILITY | 83 / 47 / 123 / 4 | unchanged |
+| accuracy (% of items of record SUPPORTED) | 32.3 | 32.3 |
+
+By offering: Contact Center 92.9 %, Digital Lending 85.7 %, Agentic Workforce
+80.0 %, Data Modernization 50.0 %, Digital Account Opening 40.5 %, Personalized
+Customer Engagement 19.4 %, FSC Platform 15.8 %, Platform Optimization 0 %. The
+largest single adjustment: `P2C3.4.1 Customer Context Visibility (360)`, which
+33 items of four offerings address and no twin's matrix lists.
+
+### 38.4 Not done here, by design
+
+- No bridge, no classification and no matrix row is changed. The accuracy
+  tables are the catalogue steward's worklist.
+- The alignment is written on Development by the owner through the connector
+  (`align_catalogue_to_offerings`, dry run first) once v1.31.0 is released;
+  the repository never writes reviewed rows to Development by itself.
+- EXCLUDE exceptions (removing an offering the matrix reaches but the item is
+  not decided to) are not written: the matrix's other reaches are the
+  catalogue's own evidence and stay readable.
+

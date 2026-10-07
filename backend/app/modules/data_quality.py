@@ -27,6 +27,7 @@ DQ_VIEWS = {
     # stack, and the two relationship views that must stay empty
     "v_dq_items_without_decision": "offering",
     "v_dq_catalogue_to_align": "offering",
+    "v_dq_alignment_unsupported": "offering",
     "v_dq_on_inactive_gap": "offering",
     "v_dq_off_stack": "offering",
     "v_relationship_violations": "offering",

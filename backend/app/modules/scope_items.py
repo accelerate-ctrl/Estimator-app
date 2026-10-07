@@ -240,8 +240,11 @@ def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(curren
     offerings it BUILDS a capability of (primary first — `offerings`, also
     `builds`), the offerings its set-up work ENABLES (`enables`), the decision
     row in whatever state it is in with the label the screens print, and —
-    under catalogue_alignment — whether the catalogue's own derivation aligns
-    with the decision yet (PLAN.md §37: the decision is the mapping of record)."""
+    under catalogue_alignment — the offerings of record it delivers, the
+    sub-capabilities it addresses, whether the catalogue's own derivation reaches
+    every offering of record (offering_reach) and whether those sub-capabilities
+    are ones the offering's catalogue matrix lists (accuracy) (PLAN.md §37, §38:
+    the decision is the mapping of record; the catalogue is aligned to it)."""
     rows = db.execute(
         """
         SELECT o.offering_id, o.offering_id AS gtm_offering_id, o.offering_name, o.short_code, o.is_primary,
@@ -282,8 +285,12 @@ def get_scope_item_offerings(si_id: str, db=Depends(get_db), user=Depends(curren
     alignment = db.execute(
         """
         SELECT a.verdict, a.catalogue_offering_id, a.catalogue_reaches, a.catalogue_reaches_contracted, a.catalogue_reaches_uncontracted,
-               a.catalogue_platform_declared, a.capability_reached, a.sub_capabilities
-          FROM offering.v_rail_agreement a WHERE a.si_id = %s
+               a.catalogue_platform_declared, a.capability_reached, a.sub_capabilities,
+               x.offerings_of_record, x.catalogue_twins, x.sub_cap_ids, x.sub_cap_names, x.sub_caps_in_matrix, x.sub_caps_outside_matrix,
+               x.twins_reached_by_matrix, x.twins_reached_by_exception, x.twins_unreached, x.offering_reach, x.accuracy
+          FROM offering.v_rail_agreement a
+          JOIN offering.v_scope_item_alignment x ON x.si_id = a.si_id
+         WHERE a.si_id = %s
         """,
         (si_id,),
     ).fetchone()

@@ -121,6 +121,13 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     assert call("offering_traceability", verdict="NOT_APPLICABLE", limit=5)["total"] >= 100
     gp = call("offering_gaps")
     assert len(gp["gaps"]) == 6 and gp["totals"]["catalogue_offerings"] == 13 and gp["totals"]["catalogue_offerings_uncontracted"] == 5
+    # the catalogue aligned to the offerings (PLAN.md §38): the evaluation per item, the dry run, the write
+    al = call("catalogue_alignment", si_id="SI-DC-027")
+    assert al["total"] == 1 and "offerings_of_record" in al["items"][0] and "accuracy" in al["items"][0] and "accuracy_pct" in al["totals"]
+    dry = call("align_catalogue_to_offerings", dry_run=True)
+    assert dry["dry_run"] and isinstance(dry["written"], list)
+    done = call("align_catalogue_to_offerings", note="QA walk")
+    assert len(done["written"]) == len(dry["written"]) and done["totals"]["unreached"] == 0
     rulings = call("list_offering_rulings")
     assert rulings["pending_rulings"] == 4 and rulings["pending_rows"] == 35
     ruled = call("apply_offering_ruling", ruling_id="R1-INTEGRATION", decision="KEEP", note="QA walk: GTM wording stands")

@@ -1,4 +1,4 @@
-# Traceability audit — both rails, every published Scope Item (2026-10-07 11:07 UTC)
+# Traceability audit — both rails, every published Scope Item (2026-10-07 12:28 UTC)
 
 Produced by `qa/offering_map/traceability_audit.py` (read only; the approved state is simulated inside a rolled-back transaction, approving exactly what `infra/scripts/approve_seeded_bridges.sh` approves plus every offering decision). The reviewed decision in `offering.scope_item_mapping` is the mapping of record: the Scope Item's link to a Productised Offering through its offering capability or data product (PLAN.md §37). The Capability Catalogue is reached through the reviewed Platform and Group bridges; where its own sub-capability derivation (`mapping.v_scope_item_offering`) reaches other offerings or none, the catalogue bridges are the steward's worklist to align to the decision, never the other way round; a GAP is an IP signal. `offering.v_rail_agreement` prints the alignment per item; this report is that view, counted.
 
@@ -98,6 +98,23 @@ Every gap is an IP signal: work delivered that no productised offering covers. W
 | OFF-SF-OPT Salesforce Platform Optimization & Governance | OFF-SPOG | 30 | 4 | 4 | 4 | 0 | 0 | 0 |
 | OFF-DAO Digital Account Opening & Onboarding | OFF-DAO | 68 | 1 | 21 | 0 | 0 | 0 | 0 |
 | OFF-FSC-PLATFORM Financial Services Customer Platform | OFF-FSCP | 141 | 0 | 53 | 0 | 0 | 0 | 0 |
+
+## The catalogue aligned to the offerings (`offering.v_scope_item_alignment`, approved state, before any alignment is written)
+
+Per offering of record: how many items address sub-capabilities the twin's catalogue matrix lists (accuracy), and how the catalogue reaches the offering (matrix, approved inclusion, not yet). `qa/offering_map/alignment_report.py` runs the alignment and writes the per-item evaluation.
+
+| Offering | Items | Supported | Partial | Unsupported | No sub-cap | Accuracy % | Matrix | Inclusion | Not reached |
+|---|---|---|---|---|---|---|---|---|---|
+| OFF-PCE | 98 | 19 | 28 | 51 | 0 | 19.4 | 40 | 0 | 58 |
+| OFF-DMOD | 58 | 29 | 19 | 10 | 0 | 50.0 | 37 | 0 | 21 |
+| OFF-FSCP | 57 | 9 | 0 | 48 | 0 | 15.8 | 4 | 0 | 53 |
+| OFF-DAO | 37 | 15 | 0 | 22 | 0 | 40.5 | 1 | 0 | 36 |
+| OFF-CCM | 28 | 26 | 0 | 2 | 0 | 92.9 | 22 | 0 | 6 |
+| OFF-AGW | 20 | 16 | 0 | 1 | 3 | 80.0 | 15 | 0 | 5 |
+| OFF-DLP | 7 | 6 | 0 | 1 | 0 | 85.7 | 2 | 0 | 5 |
+| OFF-SPOG | 5 | 0 | 1 | 2 | 2 | 0.0 | 1 | 0 | 4 |
+
+accuracy × reach: `{"NO_SUB_CAPABILITY/NONE": 4, "PARTIAL/MATRIX": 46, "PARTIAL/NONE": 1, "SUPPORTED/MATRIX": 63, "SUPPORTED/NONE": 20, "UNSUPPORTED/NONE": 123}`
 
 ## Estimates (as found)
 

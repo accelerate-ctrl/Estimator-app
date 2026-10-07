@@ -1,6 +1,6 @@
 import { api } from "../api";
 import ScopeItemRecord from "./ScopeItemRecord";
-import { Badge, METHOD_LABELS, VERDICT_LABELS, decisionLabel, useLoad } from "./common";
+import { ACCURACY_LABELS, Badge, METHOD_LABELS, VERDICT_LABELS, decisionLabel, useLoad } from "./common";
 
 /** The trace panel (UI brief §5.3): Source — the 13 fields verbatim under
  * "From the GSIM" with blank markers; Capability — L1→L2 rows with the L3
@@ -108,7 +108,17 @@ export default function TracePanel({ siId, onClose }: { siId: string; onClose: (
               : "the catalogue's own derivation reaches no offering for this item"}
             {offs.catalogue_alignment.catalogue_platform_declared?.length > 0 && <> · Platform declared by {offs.catalogue_alignment.catalogue_platform_declared.length} offering(s)</>}
             {offs.catalogue_alignment.verdict !== "ALIGNED" && offs.catalogue_alignment.verdict !== "GAP" && <> · the catalogue bridges align to the decision later; the decision is the link</>}
+            {offs.catalogue_alignment.offering_reach === "EXCEPTION" && <> · aligned to the offering of record by an approved commercial inclusion</>}
           </div>
+          {offs.catalogue_alignment.accuracy && offs.catalogue_alignment.accuracy !== "NOT_APPLICABLE" && (
+            <div className="muted" data-testid="alignment-accuracy" data-accuracy={offs.catalogue_alignment.accuracy}>
+              <b>{ACCURACY_LABELS[offs.catalogue_alignment.accuracy] ?? offs.catalogue_alignment.accuracy}</b>
+              {offs.catalogue_alignment.sub_cap_names?.length > 0
+                ? <> · addresses {offs.catalogue_alignment.sub_cap_names.join("; ")}</>
+                : <> · addresses no sub-capability on the capability rail</>}
+              {offs.catalogue_alignment.sub_caps_outside_matrix?.length > 0 && <> · not in the offering's catalogue matrix: {offs.catalogue_alignment.sub_caps_outside_matrix.join(", ")}</>}
+            </div>
+          )}
         </div>
       )}
     </div>

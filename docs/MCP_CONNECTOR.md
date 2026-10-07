@@ -119,7 +119,16 @@ catalogue offering coverage — which of the thirteen the contract carries).
 The decision is the mapping of record; where the catalogue's own derivation
 reads differently, the catalogue bridges are aligned to it later, never the
 other way round; `scope_item_offerings` prints that per item under
-`catalogue_alignment`. `replace_offering_decision`
+`catalogue_alignment`, with the offerings of record, the sub-capabilities the
+item addresses and the accuracy. Since v1.31.0 (PLAN.md §38)
+`catalogue_alignment` evaluates the alignment per Scope Item — which offerings
+it offers, which sub-capabilities it addresses, whether the catalogue reaches
+the offerings (MATRIX / EXCEPTION / NONE) and whether the matrix lists those
+sub-capabilities (SUPPORTED / PARTIAL / UNSUPPORTED / NO_SUB_CAPABILITY), with
+the per-offering accuracy — and `align_catalogue_to_offerings` writes the
+alignment: an approved commercial inclusion under your name for every offering
+of record the matrix does not reach (idempotent; `dry_run` first; the accuracy
+is measured, never changed). `replace_offering_decision`
 (PLAN.md §36) is the reviewer's own decision for one item — productised,
 enabling, gap or delivery service with its type — replacing whatever stood,
 with a reason; a delivery service has zero offerings, and

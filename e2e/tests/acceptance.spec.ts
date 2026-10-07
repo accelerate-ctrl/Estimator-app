@@ -2111,12 +2111,21 @@ test("AC-044: the fourth decision status and the rulings card — a delivery ser
   // which five are uncontracted, and a verdict per published item — the catalogue already aligns with
   // some decisions and is the steward's worklist for the rest; the decision is the link
   await page.getByTestId("or-panel-gaps").click();
+  // the catalogue aligned to the offerings (PLAN.md §38): the per-offering accuracy, then the button writes
+  // an approved inclusion for every offering of record the matrix does not reach; the accuracy does not move
+  await expect(page.getByTestId("or-alignment-summary").locator("tbody tr").first()).toBeVisible();
+  const supportedBefore = psql("SELECT count(*)::text FROM offering.v_scope_item_alignment WHERE accuracy = 'SUPPORTED'");
+  expect(Number(psql("SELECT count(*)::text FROM offering.v_scope_item_alignment WHERE offering_reach = 'NONE'"))).toBeGreaterThan(0);
+  await page.getByTestId("or-align-button").click();
+  await expect(page.getByTestId("or-align-button")).toContainText("nothing to write", { timeout: 60_000 });   // the write, then the reload of the derivation-backed view
+  expect(psql("SELECT count(*)::text FROM offering.v_scope_item_alignment WHERE offering_reach = 'NONE'")).toBe("0");
+  expect(psql("SELECT count(*)::text FROM offering.v_scope_item_alignment WHERE accuracy = 'SUPPORTED'")).toBe(supportedBefore);
+  expect(psql("SELECT count(*)::text FROM offering.v_dq_catalogue_to_align")).toBe("0");
   await expect(page.getByTestId("or-gap-register").locator("tbody tr")).toHaveCount(6);
   await expect(page.getByTestId("or-gap-GC-INT")).toContainText("OFF-API-INTEG");
   await expect(page.getByTestId("or-coverage").locator("tbody tr")).toHaveCount(13);
   await expect(page.getByTestId("or-coverage").locator("tbody tr.warn")).toHaveCount(5);
   await expect(page.getByTestId("or-verdict-ALIGNED")).toBeVisible();
-  await expect(page.getByTestId("or-verdict-CATALOGUE_TO_ALIGN")).toBeVisible();
   await expect(page.getByTestId("or-verdict-GAP")).toBeVisible();
   await expect(page.getByTestId("or-verdicts")).not.toContainText("DIFFERS");
   expect(Number(psql("SELECT count(*)::text FROM offering.v_rail_agreement"))).toBe(Number(psql("SELECT count(*)::text FROM gsim.scope_item WHERE lifecycle_status = 'PUBLISHED'")));

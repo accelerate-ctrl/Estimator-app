@@ -291,6 +291,22 @@ export const VERDICT_LABELS: Record<string, string> = {
   NO_DECISION: "No offering decision yet",
 };
 
+/** The accuracy of the catalogue's alignment per Scope Item (offering.v_scope_item_alignment,
+ * PLAN.md §38): are the sub-capabilities the item addresses ones its offering's
+ * catalogue matrix lists? Measured, never changed by the alignment. */
+export const ACCURACY_LABELS: Record<string, string> = {
+  SUPPORTED: "Sub-capabilities supported — every one the item addresses is in the offering's catalogue matrix",
+  PARTIAL: "Partly supported — some sub-capabilities the item addresses are not in the offering's matrix",
+  UNSUPPORTED: "Unsupported — none of the sub-capabilities the item addresses is in the offering's matrix",
+  NO_SUB_CAPABILITY: "No sub-capability — the item addresses none on the capability rail",
+  NOT_APPLICABLE: "Not an approved productised decision",
+};
+export const REACH_LABELS: Record<string, string> = {
+  MATRIX: "reached through the sub-capability matrix",
+  EXCEPTION: "aligned by an approved commercial inclusion",
+  NONE: "not reached yet — run the alignment",
+};
+
 export const LINK_STATUS_LABELS: Record<string, string> = {
   PRODUCTISED: "Productised",
   ENABLING: "Enabling",
