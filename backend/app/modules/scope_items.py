@@ -46,6 +46,8 @@ LINKAGE_STATUS_SET = """
        WHEN EXISTS (SELECT 1 FROM mapping.group_l4_link g
                      WHERE g.platform_name = t.platform_name AND g.group_name = t.group_name
                        AND g.release_id = rel.release_id AND g.mapping_status = 'STALE') THEN 'STALE'
+       -- narrowing a release left behind (0022 v_scope_item_feature: no silent inheritance while it is pending)
+       WHEN EXISTS (SELECT 1 FROM dq.v_items_narrowing_pending np WHERE np.si_id = t.si_id) THEN 'STALE'
        WHEN EXISTS (SELECT 1 FROM mapping.group_l4_link g
                      WHERE g.platform_name = t.platform_name AND g.group_name = t.group_name
                        AND g.release_id = rel.release_id AND g.mapping_status IN ('PROPOSED','IN_REVIEW')) THEN 'PROPOSED'

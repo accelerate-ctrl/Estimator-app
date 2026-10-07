@@ -49,6 +49,9 @@ def main() -> int:
     # gate builds 0001–0014 first and snapshots before the offering layer).
     # The ledger rules are unchanged: what is applied is applied once, byte for byte.
     if "--through" in sys.argv[1:]:
+        if sys.argv.index("--through") + 1 >= len(sys.argv):
+            print("usage: migrate.py [--through NNNN]", file=sys.stderr)
+            return 2
         through = sys.argv[sys.argv.index("--through") + 1]
         files = [p for p in files if p.name[:4] <= through]
     if not files:
@@ -76,6 +79,21 @@ def main() -> int:
 
     cur.execute("SELECT filename, sha256 FROM public.schema_migrations")
     applied = dict(cur.fetchall())
+    # THE LEDGER AND THE DIRECTORY MUST AGREE (QA 2026-10-07, PLAN.md §41 J5). An applied file
+    # that is no longer on disk means history was rewritten; a new file that sorts before one
+    # already applied would run out of order and silently change what "the schema" means.
+    on_disk = {p.name for p in MIGRATIONS.glob("*.sql")}
+    missing = sorted(name for name in applied if name not in on_disk)
+    if missing:
+        print(f"ABORT: applied migration(s) missing from db/migrations: {', '.join(missing)}", file=sys.stderr)
+        con.rollback()
+        return 1
+    highest_applied = max(applied, default="")
+    out_of_order = sorted(p.name for p in files if p.name not in applied and p.name < highest_applied)
+    if out_of_order:
+        print(f"ABORT: migration(s) sort before an applied one and would run out of order: {', '.join(out_of_order)}", file=sys.stderr)
+        con.rollback()
+        return 1
 
     ran = 0
     for path in files:

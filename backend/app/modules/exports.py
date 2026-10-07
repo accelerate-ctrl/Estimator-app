@@ -103,7 +103,9 @@ def _row_values(line) -> dict:
         "quantity": _num(line["quantity"]),
         "library_hours": _num(library),
         "adjusted_hours": _num(line["adjusted_hours"]),
-        "resolved_hours": _num(line["resolved_hours"]),
+        # the line's figure as it stands — the export only proceeds when the hash proves a run computed exactly
+        # these lines, and estimate.line_resolved_hours(l) is that run's figure; l.resolved_hours lags an edit
+        "resolved_hours": _num(line.get("current_hours", line["resolved_hours"])),
         "review_flag": (REVIEW_FLAG_LABELS["FIXED_WITH_QUANTITY"]
                         if is_fixed_with_quantity(line["snap_estimating_factor"], line["quantity"]) else None),
         "adjustment_reason": line["adjustment_reason"],
@@ -345,7 +347,7 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
         raise HTTPException(status_code=409, detail={
             "code": "NO_CALCULATION_RUN", "rule": "Export requires a completed calculation run."})
     lines = db.execute(
-        "SELECT * FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no", (revision_id,)
+        "SELECT l.*, estimate.line_resolved_hours(l) AS current_hours FROM estimate.estimate_line l WHERE revision_id = %s ORDER BY line_no", (revision_id,)
     ).fetchall()
     ids = [line["line_id"] for line in lines]
     caps: dict = {}

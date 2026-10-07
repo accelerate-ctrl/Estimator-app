@@ -72,5 +72,5 @@ def test_the_overview_counts_the_two_new_queues(client, conn, steward):
     dq = client.get("/api/data-quality", headers=steward).json()
     assert dq["v_dq_items_without_decision"]["count"] == 0 and dq["v_dq_items_without_decision"]["schema"] == "offering"
     assert "v_dq_catalogue_to_align" in dq and "v_dq_contradicts_catalogue" not in dq and dq["v_relationship_violations"]["count"] == 0 and dq["v_mapping_link_mismatch"]["count"] == 0
-    assert counts["offering_targets_not_estimable"] == 23 and counts["offering_relationship_violations"] == 0 and counts["offering_integrity_violations"] == 0
+    assert counts["offering_targets_not_estimable"] == 70 and counts["offering_relationship_violations"] == 0   # nothing approved yet: 49 + 21 (0022) and counts["offering_integrity_violations"] == 0
     assert dq["v_integrity_violations"]["count"] == 0

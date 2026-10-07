@@ -73,6 +73,19 @@ steps:
     entrypoint: gcloud
     args: [run, jobs, execute, estimator-db-gate, "--region=${_REGION}", --wait]
 
+  # the jobs run the same image as the service: left on the previous one they would run
+  # old code against the new schema until the next terraform apply (QA 2026-10-07, PLAN.md §41 J4)
+  - id: update-jobs
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -e
+        for job in estimator-catalogue-sync estimator-insight-nightly estimator-dataset-snapshot estimator-custom-scope-scout; do
+          gcloud run jobs update "$job" --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/estimator:$TAG_NAME --region=${_REGION}
+        done
+
   - id: deploy
     name: gcr.io/google.com/cloudsdktool/cloud-sdk
     entrypoint: gcloud

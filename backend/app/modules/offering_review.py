@@ -36,7 +36,7 @@ from pydantic import BaseModel, Field
 from ..db import current_release_id, get_db
 from ..events import record_audit
 from ..identity import GOVERNED, User, require_roles
-from ..offering_link import alignment, autolink, integrity, labels
+from ..offering_link import alignment, autolink, integrity, labels, resolver
 from .scope_items import _like_escape
 
 router = APIRouter(tags=["offering-review"])
@@ -452,6 +452,8 @@ def _approve_item(db, si_id: str, actor: str, comment: str | None = None) -> dic
     record_audit(db, actor, "OFFERING_LINK_APPROVE", ENTITY, si_id,
                  _audit_detail(row) | ({"comment": comment} if comment else {}))
     integrity.assert_clean(db, si_id, "approving this decision")
+    # lines of this item in DRAFT / CALCULATED revisions follow the decision now, not at the next header change
+    resolver.resolve_editable_revisions_for_item(db, si_id)
     return row
 
 
@@ -477,6 +479,7 @@ def decide(si_id: str, body: Decision, db=Depends(get_db), user: User = Depends(
             record_audit(db, user.user_id, "OFFERING_LINK_REJECT", ENTITY, si_id,
                          _audit_detail(row) | ({"comment": body.comment} if body.comment else {}))
             integrity.assert_clean(db, si_id, "rejecting this decision")
+            resolver.resolve_editable_revisions_for_item(db, si_id)
     if row is None:
         current = db.execute("SELECT mapping_status AS s FROM offering.scope_item_mapping WHERE si_id = %s", (si_id,)).fetchone()
         if current is None:
@@ -610,6 +613,7 @@ def replace(si_id: str, body: SmeDecision, db=Depends(get_db), user: User = Depe
         detail["before"] = _audit_detail(before)
     record_audit(db, user.user_id, "OFFERING_LINK_SME", ENTITY, si_id, detail)
     integrity.assert_clean(db, si_id, "this decision")
+    resolver.resolve_editable_revisions_for_item(db, si_id)
     return one_decision(si_id, db, user)
 
 
@@ -701,6 +705,8 @@ def relink(body: Relink, db=Depends(get_db), user: User = Depends(require_roles(
     record_audit(db, user.user_id, "OFFERING_LINK_RELINK", ENTITY, "unconfirmed",
                  {"considered": len(targets), "changed": [c["si_id"] for c in changed], "unchanged": unchanged})
     integrity.assert_clean(db, None, "re-linking")
+    for c in changed:
+        resolver.resolve_editable_revisions_for_item(db, c["si_id"])
     return {"considered": len(targets), "changed": changed, "unchanged": unchanged}
 
 

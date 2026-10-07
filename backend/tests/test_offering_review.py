@@ -217,17 +217,23 @@ def test_the_rules_and_the_route_are_readable(client, conn):
     assert routed["gtm_offering_id"] == "OFF-DLP" and routed["rule_id"] == "R11"
 
 
-def test_a_new_line_freezes_the_decision_as_it_stood(client, conn, writer, approved):
+def test_a_frozen_revision_keeps_the_decision_as_it_stood_and_a_draft_follows_the_new_one(client, conn, writer, approved):
     reviewer = _reviewer(conn)
-    _, rev = make_estimate(client)
+    est, rev = make_estimate(client)
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-FSC-069"})
-    # the reviewer then moves SI-FSC-069 to Contact Center; the saved line keeps FSCP
+    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    rev2 = client.post(f"/api/estimates/{est}/revisions", headers=TESTER, json={}).json()["revision_id"]   # rev is SUPERSEDED now
+    # the reviewer then moves SI-FSC-069 to Contact Center: the frozen revision keeps FSCP in its resolution
+    # and its attribution; the draft copy follows the mapping of record in both (PLAN.md §41 E5, E7)
     client.put("/api/offering-review/items/SI-FSC-069", headers=reviewer, json={
         "link_status": "PRODUCTISED", "gtm_offering_id": "OFF-CCM", "capability_id": "OFF-CCM.C02",
         "reason": "moved", "override_reason": "SME ruling"})
-    line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
-    assert [o["offering_id"] for o in line["offering_attribution"]] == ["OFF-FSCP"]
-    assert line["offering_resolution"]["gtm_offering_id"] == "OFF-FSCP"
+    frozen = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
+    assert [o["offering_id"] for o in frozen["offering_attribution"]] == ["OFF-FSCP"]
+    assert frozen["offering_resolution"]["gtm_offering_id"] == "OFF-FSCP"
+    draft = client.get(f"/api/revisions/{rev2}", headers=TESTER).json()["lines"][0]
+    assert [o["offering_id"] for o in draft["offering_attribution"]] == ["OFF-CCM"]
+    assert draft["offering_resolution"]["gtm_offering_id"] == "OFF-CCM"
     # a line added now carries the new decision
     _, rev2 = make_estimate(client, name="later")
     client.post(f"/api/revisions/{rev2}/lines", headers=TESTER, json={"si_id": "SI-FSC-069"})

@@ -73,6 +73,11 @@ def attention_flags(job_name: str, status: str, started_at, finished_at, now) ->
                 duration honest — and a SUCCEEDED run cannot be acknowledged,
                 so the Overview could never be cleared."""
     threshold = STALE_AFTER_HOURS[job_name]
+    # a weekday-only schedule (Development and Staging run the nightly 1-5) is not late on
+    # Sunday evening: the longest legitimate gap is Friday to Monday (QA 2026-10-07, PLAN.md §41 J3)
+    cron = (config.job_schedules().get(job_name) or "").split()
+    if len(cron) == 5 and cron[4] in ("1-5", "MON-FRI") and threshold < 80:
+        threshold = 80
     age_h = (now - started_at).total_seconds() / 3600
     since_h = (now - (finished_at or started_at)).total_seconds() / 3600
     return {
@@ -469,12 +474,16 @@ def acknowledge_job_run(run_id: int, body: AcknowledgeBody,
                acknowledged_at   = now(),
                acknowledged_by   = %s,
                acknowledged_note = %s
-         WHERE run_id = %s
+         WHERE run_id = %s AND status <> 'SUCCEEDED' AND acknowledged_at IS NULL
         RETURNING run_id, job_name, status, finished_at, error,
                   acknowledged_at, acknowledged_by, acknowledged_note
         """,
         (user.user_id, note, run_id),
     ).fetchone()
+    if updated is None:
+        # the job finished, or someone else answered, between the read above and this write
+        raise HTTPException(status_code=409, detail={
+            "code": "RUN_CHANGED", "rule": "This run finished or was answered a moment ago; read it again before answering."})
     record_audit(db, user.user_id, "ACKNOWLEDGE_JOB_FAILURE", "govern.job_run", str(run_id),
                  {"job": updated["job_name"], "was": row["status"], "note": note})
     return updated

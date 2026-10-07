@@ -4446,3 +4446,87 @@ record, and no screen or workbook prints its "primary" as an offering.
   migration repairs a live revision, fills an empty attribution, and leaves a
   superseded one alone.
 
+## 41. Pipeline QA: the database enforces what the rules say (2026-10-07, v1.32.0)
+
+The product owner, 2026-10-07: conduct a QA and review of the codebase; an
+accuracy evaluation of the entire pipeline so the application database is
+accurate, consistent, coherent and persistent; evaluate the backend as the
+foundation of the persistent, accurate estimation tool; flag inaccuracies and
+inconsistencies and refine them; integrity high.
+
+The full register — method, every finding fixed with the object that now
+enforces it, every finding flagged with the reason it is left — is
+`docs/qa/2026-10-07_pipeline_qa/REPORT.md`. This section records the decisions.
+
+### 41.1 Rules the database now enforces itself (migration 0022)
+
+Five rules were enforced by application code alone. The review found each
+could be broken from a second code path or a race, so each is now refused by
+the database, additively, with the application's own check still answering
+first in words:
+
+- a superseded (or any non-DRAFT / CALCULATED) revision's lines, attribution
+  and resolution are never written; a SUPERSEDED revision row never changes
+  (`estimate.trg_frozen_revision*`; the whole-estimate delete sets
+  `estimate.allow_frozen_write` for its transaction, nothing else does);
+- SI_ID and Platform never change on a Scope Item (`gsim.trg_scope_item_immutable`);
+- narrowing a catalogue release left behind never silently widens an item
+  (`mapping.v_scope_item_feature` replaced: STALE and no approved narrowing at
+  the current release means no Group feature until a person decides;
+  `dq.v_items_narrowing_pending`);
+- a commercial inclusion reaches an offering for a PUBLISHED item only
+  (`mapping.v_scope_item_offering` replaced);
+- a target is estimable only through an APPROVED link (`offering.v_not_estimable`
+  replaced), and decision / primary-link status parity is a row kind of
+  `offering.v_integrity_violations`.
+
+These replace schema-of-record views and add triggers to schema-of-record
+tables. CLAUDE.md asks that DDL changes be proposed here first; they are
+proposed and applied in the same release on the owner's explicit instruction
+that integrity be high, and the pull request is the approval point — a veto
+there removes 0022 before anything runs on Development. No DDL in
+`handoff/database/schema.sql` changes; every replaced view keeps its columns.
+
+### 41.2 The application fixes
+
+Listed in the report: revision locking (E2), one source for the line's hours
+(E3), imported lines resolved (E4), review decisions re-resolving editable
+lines and their attribution (E5, E7), the audit ledger's estimate rows owner-only
+(E6), blanks never reaching the master and Groups snapped to the master's
+casing (G1, G3), the edit refresh on library lines only (G2), the catalogue
+sync carrying the platform-declared projection (C1), the aligner never touching
+a person's exception (C4), the loader never undoing a person's decision on the
+next deploy (L1–L5), publication never writing an off-stack row (O7), and the
+jobs, console, release and ledger items (J1–J9).
+
+### 41.3 The two tests that would have caught the §39 defect
+
+`test_privileges.py` compares every table the API writes and every function it
+calls against the application role's grants on the fresh database, and asserts
+the one remaining `SET ROLE estimator_sync` in the API is the guarded one. The
+suite was also run with the application connecting as a login member of
+`estimator_app`: every denial traced to a test fixture. CI now runs
+`make offering-gates` too. The isolation gate (§33.7 gate 4) now applies 0019–0021
+as the counted step and 0022 as a last, reported step: 0022 is cross-schema by
+design (triggers on `estimate.*` and `gsim.scope_item`, `dq` views, the two
+`mapping` views that read the mapping of record), so the gate asserts it changes
+or adds exactly the objects it names, removes nothing, and leaves
+`offering.v_integrity_violations` empty.
+
+### 41.4 Flagged, for the owner (not changed here)
+
+F1 Development's backups (point-in-time recovery off; a cost decision — the
+comment that the gate reseeds the database is wrong). F2 three Administrator
+paths that change the rails before approval. F3 `approve_seeded_bridges.sh`
+approves more than it says. F4 Group confirmations carried unconditionally.
+F5 publishing into a Group with no bridge at the current release fails.
+F6 companion proposals approved with the decision. F7 a demoted former primary
+keeps the decision's status. F8 retiring a gap cluster with approved decisions
+blocks every later load. F9 the loader never updates reference tables and a
+renamed catalogue offering id breaks the crosswalk. F10 the scout's composite
+candidate and the "Custom" / "Unnamed item" placeholders. F11 two row-hash
+algorithms, never verified. F12 SDW import defaults and rounding. F13 CALCULATED
+after an edit. F14 storage files left by a deleted estimate. F15 the 0019
+verdict counts an approved inclusion as reach (by design, §38). F16 connector
+consent not audited. Each has its proposed fix in the report.
+

@@ -44,6 +44,7 @@ class Staged:
     offerings: list = field(default_factory=list)   # (offering_id, ...16 source cols..., canonical_file)
     offering_aliases: list = field(default_factory=list)  # (alias_code, alias_name, source_file, offering_id)
     offering_l2: list = field(default_factory=list)  # (offering_id, sub_cap_id, rationale, lift, caps, url, status, file)
+    offering_l3: list = field(default_factory=list)  # (offering_id, l3_id, source_file) — Tab 10 L3_Platforms_Used, the platform-declared path (0003)
     issues: list = field(default_factory=list)      # (severity, entity, reference, detail)
 
 
@@ -128,6 +129,20 @@ def stage(sources_dir: str | Path) -> Staged:
     for p in PILLAR_TITLE:
         for _, r in offs[p].iterrows():
             staged.offering_aliases.append((r.Offering_ID, r.Offering_Name, PILLAR_TITLE[p], XW.get(r.Offering_ID, r.Offering_ID)))
+    # Tab 10's L3_Platforms_Used is the second path from an item to an offering (0003,
+    # offref.offering_l3_link). The seed loads it; until QA 2026-10-07 the sync did not, so
+    # the first catalogue release after the seed emptied the platform-declared path
+    # (PLAN.md §41 C1). Tokens verbatim; only an L3 the release knows is kept.
+    known_l3 = {row[0] for row in staged.l3}
+    seen_l3: set = set()
+    for p in PILLAR_TITLE:
+        for _, r in offs[p].iterrows():
+            off = XW.get(r.Offering_ID, r.Offering_ID)
+            for tok in re.split(r"[,;]", str(r["L3_Platforms_Used"] or "")):
+                tok = tok.strip()
+                if tok and tok in known_l3 and (off, tok) not in seen_l3:
+                    seen_l3.add((off, tok))
+                    staged.offering_l3.append((off, tok, PILLAR_TITLE[p]))
     mx = pd.concat([rd(p, "12_Offering_SubCap_Matrix").assign(_f=PILLAR_TITLE[p]) for p in PILLAR_TITLE])
     mx = mx[mx.Sub_Cap_ID.notna()]
     for _, r in mx.iterrows():

@@ -106,7 +106,7 @@ def test_an_inclusion_follows_the_decision_it_was_written_for(client, conn, revi
     again = client.post("/api/offering-review/alignment", headers=reviewer, json={}).json()
     assert again["retired"] == ["SI-FSC-001→OFF-FSC-PLATFORM"] and again["written"] == []
     e = conn.execute("SELECT mapping_status FROM mapping.scope_item_offering_exception WHERE si_id = 'SI-FSC-001'").fetchone()
-    assert e["mapping_status"] == "REJECTED"
+    assert e["mapping_status"] == "RETIRED"   # nobody rejected it: the link it mirrored stopped being of record
     assert conn.execute("SELECT accuracy, offering_reach FROM offering.v_scope_item_alignment WHERE si_id = 'SI-FSC-001'").fetchone() == {"accuracy": "NOT_APPLICABLE", "offering_reach": None}
 
 

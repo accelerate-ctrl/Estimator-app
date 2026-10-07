@@ -48,8 +48,12 @@ def _sources_dir() -> str:
 
 
 def _sync_connection():
-    conn = psycopg.connect(config.conninfo(), row_factory=dict_row)
-    conn.execute("SET ROLE estimator_sync")
+    conn = psycopg.connect(config.conninfo(), row_factory=dict_row, connect_timeout=10)
+    try:
+        conn.execute("SET ROLE estimator_sync")
+    except Exception:
+        conn.close()   # a refused SET ROLE must not leak the connection (QA 2026-10-07)
+        raise
     return conn
 
 

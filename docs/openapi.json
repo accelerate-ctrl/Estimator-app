@@ -2093,7 +2093,7 @@
   },
   "info": {
     "title": "Zennify Estimator API",
-    "version": "1.31.1"
+    "version": "1.32.0"
   },
   "openapi": "3.1.0",
   "paths": {

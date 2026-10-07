@@ -237,4 +237,21 @@ def resolve_editable_revisions_for_item(db, si_id: str) -> int:
                 continue
             write(db, line["line_id"], resolve(db, si_id, headers, lead))
             n += 1
+        # the attribution follows the decision too, in editable revisions only (PLAN.md §40, §41 E7):
+        # a draft line's "also builds for" must not name the membership of a decision that is gone
+        db.execute(
+            """
+            DELETE FROM estimate.estimate_line_offering_attribution a
+             USING estimate.estimate_line l
+             WHERE a.line_id = l.line_id AND l.revision_id = %s AND l.si_id = %s AND l.line_kind = 'GSIM'
+            """, (rev["revision_id"], si_id))
+        db.execute(
+            """
+            INSERT INTO estimate.estimate_line_offering_attribution (line_id, release_id, offering_id, offering_name, is_primary, mapping_basis)
+            SELECT l.line_id, r.release_id, o.offering_id, o.offering_name, o.is_primary, o.mapping_basis
+              FROM estimate.estimate_line l
+              JOIN offering.v_rail o ON o.si_id = l.si_id
+              CROSS JOIN capref.capability_release r
+             WHERE r.is_current AND l.revision_id = %s AND l.si_id = %s AND l.line_kind = 'GSIM'
+            """, (rev["revision_id"], si_id))
     return n

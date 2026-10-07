@@ -98,6 +98,11 @@ def _apply_reference_rows(conn, new_rel, staged: staging.Staged):
     for row in staged.offering_l2:
         conn.execute("INSERT INTO offref.offering_l2_link VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                      (new_rel, *row))
+    # the platform-declared path (0003): only for offerings this release carries
+    offering_ids = {row[0] for row in staged.offerings}
+    for off, l3, src in staged.offering_l3:
+        if off in offering_ids:
+            conn.execute("INSERT INTO offref.offering_l3_link VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING", (new_rel, off, l3, src))
 
 
 def _carry_bridges(conn, old_rel, new_rel) -> dict:
@@ -262,7 +267,7 @@ def _carry_bridges(conn, old_rel, new_rel) -> dict:
     ).fetchall()
     for row in orphaned_binding:
         conn.execute(
-            "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES ('job:catalogue-sync', 'DROP_ORPHANED_CANDIDATE_BINDING', 'govern.candidate_l4_binding', %s, %s)",
+            "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES ('job:catalogue-sync', 'DROP_ORPHANED_CANDIDATE_BINDING', 'govern.candidate_l4_binding', %s, %s::jsonb || jsonb_build_object('channel', 'job'))",
             (str(row["candidate_id"]), Jsonb({"l4_key": row["l4_key"], "reason": "target absent in the new release"})),
         )
 
@@ -307,7 +312,7 @@ def _carry_bridges(conn, old_rel, new_rel) -> dict:
     ).fetchall()
     for row in orphaned:
         conn.execute(
-            "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES ('job:catalogue-sync', 'DROP_ORPHANED_GROUP_PROPOSAL', 'govern.candidate_group_l4_proposal', %s, %s)",
+            "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES ('job:catalogue-sync', 'DROP_ORPHANED_GROUP_PROPOSAL', 'govern.candidate_group_l4_proposal', %s, %s::jsonb || jsonb_build_object('channel', 'job'))",
             (str(row["candidate_id"]), Jsonb({"l4_key": row["l4_key"], "reason": "target absent in the new release"})),
         )
 
@@ -412,7 +417,7 @@ def run_capability_sync(conn, actor: str, sources_dir, staged: staging.Staged | 
         (new_rel, actor, Jsonb({k: impact[k] for k in ("offerings", "offering_l2_links")})),
     )
     conn.execute(
-        "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES (%s, 'APPLY_CATALOGUE_RELEASE', 'capref.capability_release', %s, %s)",
+        "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES (%s, 'APPLY_CATALOGUE_RELEASE', 'capref.capability_release', %s, %s::jsonb || jsonb_build_object('channel', 'job'))",
         (actor, str(new_rel), Jsonb({"label": staged.release_label, "bridges": impact["bridges"]})),
     )
     return {"sync_run_id": run_id, "status": "APPLIED", "release_id": new_rel, "impact": impact}

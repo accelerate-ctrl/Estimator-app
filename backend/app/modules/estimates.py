@@ -10,7 +10,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..db import current_release_id, get_db
 from ..events import record_audit, record_event
@@ -91,6 +91,22 @@ class CustomLineCreate(BaseModel):
     scoping_guidance: str | None = None
     scoping_questions: str | None = None
 
+    @field_validator("description", "assumptions", "estimating_factor", "scoping_guidance", "scoping_questions", mode="before")
+    @classmethod
+    def _optional_text(cls, v):
+        # a blank or whitespace-only optional field is NULL, never '': these lines feed
+        # promotion and the scout, and '' used to pass every IS NOT NULL on the way to
+        # the master (QA 2026-10-07, PLAN.md §41 G1)
+        if isinstance(v, str):
+            v = v.strip()
+            return v or None
+        return v
+
+    @field_validator("template_name", "platform", "group", "role", mode="before")
+    @classmethod
+    def _trimmed(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
 
 class LineUpdate(BaseModel):
     selected_complexity: int | None = Field(None, ge=1, le=3)
@@ -131,8 +147,14 @@ def _estimate_for(db, user: User, estimate_id, write: bool = False):
 
 
 def _revision_for(db, user: User, revision_id, write: bool = False):
+    # A WRITE LOCKS THE REVISION ROW FIRST. The status check below and the write
+    # that follows it used to run with no lock, while create_revision copied the
+    # lines and then marked the old revision SUPERSEDED: a write that passed the
+    # check could land in the superseded revision after the copy, and was lost
+    # from the new one. The row lock makes the check and the write one step, and
+    # create_revision takes the same lock before copying (PLAN.md §41).
     rev = db.execute(
-        "SELECT * FROM estimate.estimate_revision WHERE revision_id = %s", (revision_id,)
+        "SELECT * FROM estimate.estimate_revision WHERE revision_id = %s" + (" FOR UPDATE" if write else ""), (revision_id,)
     ).fetchone()
     if rev is None:
         raise HTTPException(status_code=404, detail={"code": "REVISION_NOT_FOUND", "rule": "No such revision."})
@@ -348,7 +370,9 @@ def _hours_by_offering(db, revision_id) -> list[dict]:
                       WHEN r.method = 'DELIVERY_SERVICE' THEN 'Delivery services (under ' || r.offering_name || ')'
                       WHEN r.method = 'NOT_PRODUCTISED' THEN 'Offering gap (IP signal)'
                       ELSE 'Not resolved to an offering' END AS label,
-                 l.resolved_hours, (r.method = 'OFF_HEADER_CAPABILITY') AS off_header,
+                 -- what the line says NOW, as the revision screen and the hash-matched export print it;
+                 -- l.resolved_hours is what the LAST calculate wrote and lags an edit (PLAN.md §41 E3)
+                 estimate.line_resolved_hours(l) AS resolved_hours, (r.method = 'OFF_HEADER_CAPABILITY') AS off_header,
                  (r.method = 'HEADER_ENABLING') AS header_enabling
             FROM estimate.estimate_line l
             LEFT JOIN offering.estimate_line_resolution r ON r.line_id = l.line_id
@@ -658,6 +682,9 @@ def delete_estimate(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
         )
         db.execute("DELETE FROM estimate.calculation_run WHERE revision_id = ANY(%s)", (revisions,))
         db.execute("DELETE FROM estimate.import_job WHERE revision_id = ANY(%s)", (revisions,))
+        # deleting the whole estimate is the one write that may touch a frozen
+        # revision's lines (0022 trg_frozen_revision); the flag is transaction-local
+        db.execute("SELECT set_config('estimate.allow_frozen_write', 'on', true)")
         db.execute("DELETE FROM estimate.estimate_line WHERE revision_id = ANY(%s)", (revisions,))
         db.execute("DELETE FROM estimate.estimate_revision WHERE estimate_id = %s", (estimate_id,))
     db.execute("DELETE FROM estimate.estimate WHERE estimate_id = %s", (estimate_id,))
@@ -684,7 +711,7 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
     # question only one caller can be asking at a time.
     db.execute("SELECT 1 FROM estimate.estimate WHERE estimate_id = %s FOR UPDATE", (estimate_id,))
     prev = db.execute(
-        "SELECT * FROM estimate.estimate_revision WHERE estimate_id = %s ORDER BY revision_no DESC LIMIT 1",
+        "SELECT * FROM estimate.estimate_revision WHERE estimate_id = %s ORDER BY revision_no DESC LIMIT 1 FOR UPDATE",
         (estimate_id,),
     ).fetchone()
     rev = db.execute(

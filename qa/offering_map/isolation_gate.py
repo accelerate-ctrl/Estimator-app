@@ -19,9 +19,14 @@ cluster, against the real seed:
      `offering` that changes by definition is the migration ledger's two rows
      (public.schema_migrations), reported, not diffed. Functions that belong
      to an installed extension are compared by presence, not body.
-  5. 0017 and 0018 on top (the custom-scope scout, editing a published item), then 0019 and 0020 (views in schema offering only, counted):
+  5. 0017 and 0018 on top (the custom-scope scout, editing a published item), then 0019, 0020 and 0021 (views in schema offering only, counted):
      applied after the diff so the gate also shows, for the record, that they
      create their own objects and leave the offering layer's views empty.
+  6. 0022 (the integrity guards, PLAN.md §41) last: a cross-schema migration by
+     design, which may change or add exactly the objects it names (frozen-revision
+     and immutable-key triggers, dq views, the two mapping views that read the
+     offering mapping of record) and nothing else; offering.v_integrity_violations
+     must be empty after it.
 
     PGPASSWORD=pg .venv/bin/python qa/offering_map/isolation_gate.py
 """
@@ -128,22 +133,45 @@ def main() -> int:
     # step 6: 0019 (the offering mapping of record, PLAN.md §37), 0020 (the catalogue aligned to the offerings, §38) and 0021 (a data repair of estimate rows, §40, nothing on a fresh database)
     # replace or add views inside schema offering only: nothing
     # outside offering may change, be added or be removed by it — counted, like the loader
-    run([sys.executable, "db/migrate.py"], DB)
+    run([sys.executable, "db/migrate.py", "--through", "0021"], DB)
     with psycopg.connect(conninfo(DB), row_factory=dict_row) as conn:
         final_0019 = snapshot(conn)
-        viol2 = conn.execute("SELECT count(*) AS n FROM offering.v_relationship_violations").fetchone()["n"]
-        verdicts = {r["verdict"] for r in conn.execute("SELECT DISTINCT verdict FROM offering.v_rail_agreement").fetchall()}
     by_0019 = {"changed": sorted(k for k in final if final_0019.get(k) != final[k] and k != ledger), "added": sorted(k for k in final_0019 if k not in final),
                "removed": sorted(k for k in final if k not in final_0019)}
+    # step 7: 0022 (the integrity guards, PLAN.md §41) is a cross-schema migration BY DESIGN: it adds triggers on
+    # estimate.* and gsim.scope_item, dq views, and re-creates mapping.v_scope_item_feature / v_scope_item_offering
+    # so the catalogue rail reads the approved narrowing and the PUBLISHED offering (0019 made the offering layer the
+    # mapping of record; 0022 makes the other schemas honour it). Its objects outside offering are reported, like
+    # 0017/0018's, and asserted to be exactly its own: nothing it does not name may change.
+    run([sys.executable, "db/migrate.py"], DB)
+    with psycopg.connect(conninfo(DB), row_factory=dict_row) as conn:
+        final_0022 = snapshot(conn)
+        viol2 = conn.execute("SELECT count(*) AS n FROM offering.v_relationship_violations").fetchone()["n"]
+        verdicts = {r["verdict"] for r in conn.execute("SELECT DISTINCT verdict FROM offering.v_rail_agreement").fetchall()}
+        integrity = conn.execute("SELECT count(*) AS n FROM offering.v_integrity_violations").fetchone()["n"]
+    by_0022 = {"changed": sorted(k for k in final_0019 if final_0022.get(k) != final_0019[k] and k != ledger), "added": sorted(k for k in final_0022 if k not in final_0019),
+               "removed": sorted(k for k in final_0019 if k not in final_0022)}
+    # exactly the objects 0022 names, outside offering (schema-qualified; triggers and functions carry their prefix)
+    OWN_0022 = {"mapping.v_scope_item_feature", "mapping.v_scope_item_offering", "dq.v_items_narrowing_pending",
+                "dq.v_blank_strings", "dq.v_natural_key_variants", "dq.v_linkage_at_stale_release",
+                "fn:estimate.assert_revision_editable(p_line_id uuid, p_what text)", "fn:estimate.trg_frozen_revision_line()",
+                "fn:estimate.trg_frozen_revision_child()", "fn:estimate.trg_frozen_revision_row()", "fn:gsim.trg_scope_item_immutable()",
+                "trg:estimate.estimate_line.trg_frozen_revision", "trg:estimate.estimate_line_capability_attribution.trg_frozen_revision",
+                "trg:estimate.estimate_line_offering_attribution.trg_frozen_revision", "trg:estimate.estimate_revision.trg_frozen_revision_row",
+                "trg:gsim.scope_item.trg_scope_item_immutable"}
+    changed_0022_ok = set(by_0022["changed"]) <= OWN_0022
+    added_0022_ok = set(by_0022["added"]) <= OWN_0022
     verdicts_ok = verdicts <= {"ALIGNED", "CATALOGUE_TO_ALIGN", "CATALOGUE_UNMAPPED", "GAP", "NOT_APPLICABLE", "NO_DECISION"}
     out = {
         "objects_outside_offering_before": len(before), "objects_outside_offering_after_0015_0016_and_the_loader": len(after),
         "changed": changed, "added": added, "removed": removed, "ledger_rows_added": 2,
         "offering_relationship_violations": viol, "offering_mapping_link_mismatch": mism, "offering_tables_and_views": offering_objects,
         "then_0017_0018_their_own_objects": by_0017_0018, "then_0019_0020_0021_outside_offering": by_0019, "verdicts_after_0019": sorted(verdicts),
+        "then_0022_integrity_guards_outside_offering": by_0022, "offering_integrity_violations_after_0022": integrity,
         "offering_relationship_violations_after_0020": viol2,
-        "isolation_confirmed": (not changed and not added and not removed and viol == 0 and mism == 0 and viol2 == 0 and verdicts_ok
-                                and not by_0019["changed"] and not by_0019["added"] and not by_0019["removed"]),
+        "isolation_confirmed": (not changed and not added and not removed and viol == 0 and mism == 0 and viol2 == 0 and verdicts_ok and integrity == 0
+                                and not by_0019["changed"] and not by_0019["added"] and not by_0019["removed"]
+                                and changed_0022_ok and added_0022_ok and not by_0022["removed"]),
     }
     print(json.dumps(out, indent=1))
     print("ISOLATION CONFIRMED" if out["isolation_confirmed"] else "ISOLATION BROKEN")

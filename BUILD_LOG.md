@@ -3454,6 +3454,69 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## v1.32.0 — pipeline QA: the database enforces what the rules say (2026-10-07, PLAN.md §41)
+
+The product owner asked for a QA of the whole pipeline: accuracy, consistency,
+coherence and persistence of the database; the backend evaluated as the
+foundation of the estimation tool; inaccuracies flagged and refined; integrity
+high. Five read-only reviews (one per layer) plus mechanical checks; every
+finding verified in the code before it was fixed. The register is
+`docs/qa/2026-10-07_pipeline_qa/REPORT.md`: 36 findings fixed, 16 flagged
+with their proposed fix.
+
+**Rules the database now enforces itself (migration 0022, additive):** a
+frozen revision's lines, attribution and resolution are never written and a
+SUPERSEDED revision row never changes (triggers; the whole-estimate delete
+sets a transaction-local flag); SI_ID and Platform never change on a Scope
+Item (trigger); narrowing a catalogue release left behind never silently
+widens an item (`mapping.v_scope_item_feature`; `dq.v_items_narrowing_pending`);
+a commercial inclusion reaches a PUBLISHED item only; a target is estimable
+through an APPROVED link only; decision / primary-link status parity joins
+`offering.v_integrity_violations`. Worklists: `dq.v_blank_strings`,
+`dq.v_natural_key_variants`, `dq.v_linkage_at_stale_release`.
+
+**Application fixes.** Estimates: the revision row is locked before a write
+(a write could race `create_revision` into history); the workbook's line
+column and hours-by-offering read the line as it stands (the last calculate's
+figure lagged an edit); imported lines are resolved; review decisions
+re-resolve editable lines and their attribution; the audit ledger's estimate
+rows are the owner's. GSIM: blanks never reach the master (validators at the
+form, the connector, promotion and custom lines); a Group typed in another
+casing is the master's Group; the edit refresh touches library lines only.
+Catalogue: the sync carries Tab 10's platform-declared projection on a release
+(it vanished on the first release after the seed); the aligner never flips a
+person's exception and retires with RETIRED. Offering loader (runs on every
+deploy): a KEEP ruling, a person's rejection and an R4 SWAP's kept link now
+survive the next deploy; a secondary link is added only where it fits the
+current decision; a declined reference change is not re-raised. Publication
+never writes an off-stack row. Jobs and operations: a lost lock is a refusal
+not a FAILED run; answering a run cannot overwrite a success; weekday-only
+schedules are not overdue on Sunday; Cloud Build moves the four jobs' image;
+the ledger refuses a missing or out-of-order migration; two more deletion
+blockers named; job audit rows carry their channel; no connection leak on a
+refused role.
+
+**Tests and CI.** `test_pipeline_qa.py` (15, one per guard or fix),
+`test_privileges.py` (every API write and function call against the
+application role's grants; the one guarded SET ROLE), expectations moved where
+semantics changed (not estimable before approval is 49 + 21; a draft follows a
+new decision, a frozen revision keeps the old). CI runs `make offering-gates`.
+0021 (unreleased) limited to DRAFT / CALCULATED revisions and library lines.
+
+**Development today** (connector): every integrity view 0; no stale narrowing;
+0022 moves nothing there. 132 catalogue bridges to align await v1.31.0's
+alignment; two duplicate L4 triples are the catalogue release's own.
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0022, validation.sql, grants) | __DBGATE__ |
+| backend tests | __BACKEND__ |
+| `make openapi-check` | __OPENAPI__ |
+| `make offering-gates` | __GATES__ |
+| `db/measure_budgets.py` | __BUDGETS__ |
+| frontend `tsc --noEmit` + build | __FRONTEND__ |
+| Playwright | __E2E__ |
+
 ## v1.31.1 — the scout runs when asked, and one offering per estimate line (2026-10-07, PLAN.md §39, §40)
 
 Two things the product owner noticed on Development.

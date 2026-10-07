@@ -4,7 +4,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query
 
 from ..db import get_db
-from ..identity import GOVERNED, require_roles
+from ..identity import GOVERNED, is_owner, require_roles
 
 router = APIRouter(tags=["audit"])
 
@@ -17,8 +17,15 @@ def audit_log(actor: str | None = None, action: str | None = None, entity: str |
               db=Depends(get_db), user=Depends(require_roles(*GOVERNED))):
     params = {"actor": actor, "action": action, "entity": entity, "entity_id": entity_id, "channel": channel,
               "from": date_from, "to": date_to, "limit": limit, "offset": offset}
+    # EVERYONE'S ESTIMATES ARE THE WORKSPACE OWNER'S TO READ, AND ONLY THEIRS (PLAN.md §28).
+    # The ledger's estimate rows carry names, clients, line text and override reasons in
+    # their detail, so an Administrator who is not the owner reads estimate events only
+    # where they are the actor (QA 2026-10-07, PLAN.md §41 E6).
+    params["me"] = user.user_id
+    params["owner"] = is_owner(user.user_id)
     where = """
-        (%(actor)s::text IS NULL OR actor = %(actor)s)
+        (%(owner)s OR entity NOT LIKE 'estimate.%%' OR actor = %(me)s)
+        AND (%(actor)s::text IS NULL OR actor = %(actor)s)
         AND (%(action)s::text IS NULL OR action = %(action)s)
         AND (%(entity)s::text IS NULL OR entity = %(entity)s)
         AND (%(entity_id)s::text IS NULL OR entity_id = %(entity_id)s)

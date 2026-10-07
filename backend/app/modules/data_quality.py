@@ -35,6 +35,13 @@ DQ_VIEWS = {
     "v_integrity_violations": "offering",
     "v_delivery_service_disagreement": "offering",
     "v_classification_overrides_bridge": "dq",
+    # QA 2026-10-07 (PLAN.md §41): narrowing a catalogue release left behind (no silent
+    # inheritance), blank strings where NULL is the rule, natural keys that differ only by
+    # case or spacing, and linkage rows approved at a release that is no longer current
+    "v_items_narrowing_pending": "dq",
+    "v_blank_strings": "dq",
+    "v_natural_key_variants": "dq",
+    "v_linkage_at_stale_release": "dq",
     "v_pending_review": "dq",
     "v_l4_duplicate_triples": "dq",
     "v_failed_sync_runs": "dq",

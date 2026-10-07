@@ -77,6 +77,19 @@ def test_audit_screen_is_role_gated_and_filterable(client, conn, writer, steward
     assert client.get("/api/audit", headers={"X-Dev-User": "auditor.only@zennify.com"}).status_code == 403
     grant(conn, "auditor@zennify.com", "AUDITOR", "ADMIN")
     auditor = {"X-Dev-User": "auditor@zennify.com"}
+    # an estimate's events are the workspace owner's to read (PLAN.md §28, §41 E6): an Administrator who is
+    # not the owner sees estimate events only where they are the actor; the builder sees their own
     log = client.get("/api/audit", headers=auditor, params={"action": "CREATE_ESTIMATE"}).json()
-    assert log["total"] >= 1
-    assert all(e["action"] == "CREATE_ESTIMATE" for e in log["events"])
+    assert log["total"] == 0
+    mine = client.get("/api/audit", headers={**TESTER}, params={"action": "CREATE_ESTIMATE"})
+    assert mine.status_code == 403   # the builder is not an Administrator here; the ledger is the console's
+    import os
+    os.environ["ESTIMATOR_OWNER_EMAIL"] = "auditor@zennify.com"
+    try:
+        log = client.get("/api/audit", headers=auditor, params={"action": "CREATE_ESTIMATE"}).json()
+        assert log["total"] >= 1
+        assert all(e["action"] == "CREATE_ESTIMATE" for e in log["events"])
+    finally:
+        os.environ.pop("ESTIMATOR_OWNER_EMAIL", None)
+    log = client.get("/api/audit", headers=auditor, params={"action": "PROPOSE_PLATFORM_LINK"}).json()
+    assert all(e["action"] == "PROPOSE_PLATFORM_LINK" for e in log["events"])
