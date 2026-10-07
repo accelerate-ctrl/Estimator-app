@@ -1,4 +1,4 @@
-# The stable link over every published Scope Item (2026-10-07 18:56 UTC)
+# The stable link over every published Scope Item (2026-10-07 20:07 UTC)
 
 PLAN.md §43. Every published Scope Item was found through each of the three rails with the application's
 own search, added to three estimates (one per rail) through the application's own add-line endpoint, and
@@ -78,12 +78,12 @@ and the alignment tool (§38) is what moves it.
 
 | Measure | Value |
 |---|---|
-| G. catalogue reaches the offering of record (ALIGNED) | 120 of 257 productised items (46.7 %) |
-| G. catalogue to align / catalogue unmapped | 110 / 27 |
+| G. catalogue reaches the offering of record (ALIGNED) | 240 of 257 productised items (93.4 %) |
+| G. catalogue to align / catalogue unmapped | 8 / 9 |
 | G. gap items (IP signal) / not applicable (enabling, delivery service) | 25 / 105 |
-| H. sub-capabilities support the offering: supported / partial / unsupported / none | 83 / 47 / 123 / 4 |
-| H. supported | 32.3 % of productised items |
-| H. supported or partial | 50.6 % of productised items |
+| H. sub-capabilities support the offering: supported / partial / unsupported / none | 238 / 5 / 10 / 4 |
+| H. supported | 92.6 % of productised items |
+| H. supported or partial | 94.6 % of productised items |
 
 ## Findings
 

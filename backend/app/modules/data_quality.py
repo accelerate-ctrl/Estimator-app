@@ -37,6 +37,9 @@ DQ_VIEWS = {
     "v_lines_behind_the_master": "dq",
     "v_delivery_service_disagreement": "offering",
     "v_classification_overrides_bridge": "dq",
+    # PLAN.md §45 (0024): amendments to the catalogue's offering matrix awaiting the
+    # catalogue steward (ADD/REMOVE rows still PROPOSED)
+    "v_offering_matrix_amendments_pending": "mapping",
     # QA 2026-10-07 (PLAN.md §41): narrowing a catalogue release left behind (no silent
     # inheritance), blank strings where NULL is the rule, natural keys that differ only by
     # case or spacing, and linkage rows approved at a release that is no longer current

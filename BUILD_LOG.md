@@ -3454,6 +3454,48 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## v1.34.0 — the catalogue identifies the offering (2026-10-07, PLAN.md §45, migration 0024)
+
+The product owner approved the analysis's proposal: make the matrix amendments (A), rank
+tech-stack-first among the contracted offerings (B), and align the catalogue's offering list
+with the productised offerings table — 8 offerings, Data Modernization's data products as
+products under it (C), with `Productized_Offerings_GTM_Positioning_2.docx` authoritative.
+
+**What changed.** The catalogue reference tables stay a verbatim projection of the workbook;
+the amendments are governed rows beside them: `mapping.offering_matrix_amendment` (ADD |
+REMOVE, rationale, supporting Scope Items, PROPOSED | APPROVED | REJECTED with reviewer),
+seeded from the checksummed `handoff/sources/catalogue_amendments/matrix_amendments_2026-10-07.csv`
+by `seed/load_matrix_amendments.py` (ON CONFLICT DO NOTHING; in `make seed` and the cloud
+gate after the offering loader): 45 rows two or more items support arrive APPROVED with the
+owner's review recorded, 21 single-item rows PROPOSED (`mapping.v_offering_matrix_amendments_pending`,
+on Data Quality). `mapping.v_offering_matrix` is the effective matrix — the eight crosswalked
+offerings' catalogue rows ∪ approved ADD − approved REMOVE. `mapping.v_scope_item_offering_derived`
+is re-stated over it: candidates ranked by the item's Platform in the offering's tech stack,
+then specificity-weighted overlap, then raw overlap; a tie at the top is MULTIPLE_CANDIDATES
+on every tied row, never broken alphabetically. The rails, `v_rail_agreement` and the
+alignment views read it unchanged; estimate lines keep following the mapping of record.
+
+**Measured** (`catalogue_offering_analysis.py` §0, Development's approval state, 257
+productised items of record): the derivation names the offering of record uniquely for
+**164 (63.8 %)** — before, 68 (26.5 %) with an alphabetical pick among 13 offerings; **79**
+tied at the top with the record among the tied (28 are FSC Platform items that DAO's matrix
+also lists, both built on the FSC platform), **5** named another, **9** reached by none; the
+effective matrix reaches the record for 240 (93.4 %, from 120). Per offering named uniquely:
+PCE 95.3 %, CCM 73.1 %, DMOD 68.9 %, DAO 57.1 %, FSCP 24.5 % (the ties), AGW 15.0 %. The
+ties and the 21 proposed rows are the catalogue steward's worklist, each with its evidence.
+Data products: the docx lists 20 under Data Modernization, the offerings database carries
+21 (`OFF-DMOD-D01`–`D21`, source set v5.5) — reported to the owner, not changed.
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (0001–0024, validation.sql, grants) | PASSED (validation gate: all checks true, 4 rejections fired; section-C offering figures re-pinned to 1,293 / 329 / 31 with the reason in `db/check_validation.py`) |
+| `make seed` incl. `load_matrix_amendments.py` (66 rows, 45 approved / 21 proposed, idempotent) | 66 rows, 45 APPROVED / 21 PROPOSED; second run adds nothing; effective matrix 539 CATALOGUE + 45 AMENDMENT rows |
+| backend tests | 990 passed (fresh database) |
+| `make openapi-check` | regenerated (version 1.34.0), matches |
+| `make offering-gates` (contract, relationship, isolation, traceability, alignment, line sync audit) | all pass; ISOLATION CONFIRMED (0024's objects allow-listed); traceability G1–G10 pass (approved: ALIGNED 240, TO_ALIGN 8, UNMAPPED 9, GAP 25, N/A 105); alignment A1–A4 pass; SYNC CONFIRMED, score 100.0 % |
+| frontend `tsc --noEmit` + build | pass (no frontend change) |
+| Playwright | 49 passed |
+
 ## v1.33.0 — the stable link: offering and capability from the mapping of record only (2026-10-07, PLAN.md §43)
 
 The product owner, after reading an export: the offering filter is for finding

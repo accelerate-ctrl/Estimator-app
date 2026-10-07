@@ -1108,6 +1108,10 @@ resource "google_cloud_run_v2_job" "db_gate" {
           # ends on its own gates (rules_reproduce_reference, the two
           # integrity views empty) and fails the deploy if one does not hold.
           python seed/load_offering_map.py
+          # The owner's amendments to the catalogue's offering matrix (PLAN.md
+          # §45, migration 0024): governed rows from a checksummed source, ON
+          # CONFLICT DO NOTHING, so a steward's later review is never overwritten.
+          python seed/load_matrix_amendments.py
           # Every editable estimate revision's library lines follow the mapping
           # of record the loader just asserted (PLAN.md §42): a decision
           # approved in bulk or replaced by the loader reaches the lines here,

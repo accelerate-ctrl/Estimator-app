@@ -41,6 +41,10 @@ seed: verify-sources extract-proto
 	@# 0016, PLAN.md §33): every decision row arrives PROPOSED; idempotent, so the
 	@# cloud gate job runs it on a database already in use
 	$(PG_ENV) PGDATABASE=$(PGDATABASE) python3 seed/load_offering_map.py
+	@# the owner's amendments to the catalogue's offering matrix (PLAN.md §45, migration
+	@# 0024): governed rows in mapping.offering_matrix_amendment from a checksummed source,
+	@# ON CONFLICT DO NOTHING, so a steward's later review is never overwritten
+	$(PG_ENV) PGDATABASE=$(PGDATABASE) python3 seed/load_matrix_amendments.py
 	@# editable revisions follow the mapping of record the loader asserted (PLAN.md §42).
 	@# The step needs the backend (psycopg 3), which CI's Phase 0 gate installs only
 	@# later; a fresh database holds no estimates, so there the step has nothing to do.

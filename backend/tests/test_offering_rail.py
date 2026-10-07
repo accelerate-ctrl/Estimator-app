@@ -47,15 +47,17 @@ def test_the_trace_reached_through_the_offering_rail_equals_the_capability_rail_
     assert "SI-DC-037" not in {i["si_id"] for i in client.get("/api/scope-items", headers=TESTER, params={"offering": "OFF-DMOD-D06", "limit": 500}).json()["items"]}
 
 
-def test_the_five_non_gtm_catalogue_offerings_are_off_the_rail_but_still_evidence(client, conn, approved):
+def test_the_five_non_gtm_catalogue_offerings_are_off_the_rail_and_since_0024_out_of_the_derivation(client, conn, approved):
     rail = {o["offering_id"] for o in client.get("/api/offerings", headers=TESTER).json()["offerings"]}
     assert not rail & {"OFF-PMI", "OFF-API-INTEG", "OFF-FRAUD-COMP", "OFF-LOYALTY", "OFF-MMS", "OFF-DATA-MOD", "OFF-FSC-PLATFORM"}
     r = client.get("/api/offerings/OFF-PMI/scope-items", headers=TESTER).json()
     assert r["total"] == 0
-    # the catalogue projection is untouched and the evidence still names them
+    # the catalogue projection is untouched; the derivation (PLAN.md §45) ranks the contracted eight only, so the
+    # evidence no longer names an offering nobody sells
     assert conn.execute("SELECT count(*) AS n FROM offref.productised_offering WHERE offering_id = 'OFF-PMI'").fetchone()["n"] == 1
     alignment = client.get("/api/scope-items/SI-DC-037/offerings", headers=TESTER).json()["catalogue_alignment"]
-    assert "OFF-PMI" in alignment["catalogue_reaches"] and "OFF-PMI" in alignment["catalogue_reaches_uncontracted"]
+    assert "OFF-PMI" not in alignment["catalogue_reaches"] and not alignment["catalogue_reaches_uncontracted"]
+    assert set(alignment["catalogue_reaches"]) <= {r["catalogue_offering_id"] for r in conn.execute("SELECT catalogue_offering_id FROM offering.offering_catalogue_crosswalk").fetchall()}
 
 
 def test_a_retired_item_leaves_the_offering_rail(client, conn, approved):

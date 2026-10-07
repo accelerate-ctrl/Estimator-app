@@ -160,7 +160,11 @@ def main() -> int:
                 "trg:estimate.estimate_line_offering_attribution.trg_frozen_revision", "trg:estimate.estimate_revision.trg_frozen_revision_row",
                 "trg:gsim.scope_item.trg_scope_item_immutable",
                 # 0023 (PLAN.md §43): the one object it adds outside offering
-                "dq.v_lines_behind_the_master"}
+                "dq.v_lines_behind_the_master",
+                # 0024 (PLAN.md §45): the catalogue's offering matrix amendments and the derivation that reads them
+                "mapping.offering_matrix_amendment", "mapping.offering_matrix_amendment_amendment_id_seq",
+                "mapping.offering_matrix_amendment_one_per_pair", "mapping.offering_matrix_amendment_pkey",
+                "mapping.v_offering_matrix", "mapping.v_offering_matrix_amendments_pending", "mapping.v_scope_item_offering_derived"}
     changed_0022_ok = set(by_0022["changed"]) <= OWN_0022
     added_0022_ok = set(by_0022["added"]) <= OWN_0022
     verdicts_ok = verdicts <= {"ALIGNED", "CATALOGUE_TO_ALIGN", "CATALOGUE_UNMAPPED", "GAP", "NOT_APPLICABLE", "NO_DECISION"}

@@ -119,7 +119,7 @@ def main() -> int:
          "under the reviewer's name, with the offering of record as the rationale. After it, the catalogue reaches every offering of record for "
          "every productised item, and `v_dq_catalogue_to_align` is empty.", "",
          "**What is measured, and not changed.** For every item: the sub-capabilities it addresses on the capability rail (through the reviewed "
-         "Platform and Group bridges) against the sub-capabilities the offering's catalogue matrix (`offref.offering_l2_link`) lists for its twin. "
+         "Platform and Group bridges) against the sub-capabilities the offering's effective matrix (`mapping.v_offering_matrix`: the catalogue's rows plus the owner's approved amendments, 0024) lists for its twin. "
          "SUPPORTED: every one is listed. PARTIAL: some are. UNSUPPORTED: none is. NO_SUB_CAPABILITY: the item addresses none. This is the accuracy "
          "of the alignment, and it is the catalogue steward's worklist: the matrix or the bridges are what to adjust, later, from the tables below.", "",
          "## Result", "",

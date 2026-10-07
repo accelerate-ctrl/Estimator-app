@@ -60,10 +60,13 @@ CREATE TEMP TABLE rec AS
 CREATE TEMP TABLE caps AS
   SELECT DISTINCT c.si_id, c.sub_cap_id, c.sub_cap_name
     FROM mapping.v_scope_item_capability c JOIN capref.capability_release r ON r.release_id = c.release_id AND r.is_current;
-CREATE TEMP TABLE mx AS
+CREATE TEMP TABLE mx_raw AS
   SELECT DISTINCT l.offering_id, l.sub_cap_id
     FROM offref.offering_l2_link l JOIN capref.capability_release r ON r.release_id = l.release_id AND r.is_current
    WHERE l.source_status = 'Active';
+CREATE TEMP TABLE mx AS
+  SELECT DISTINCT m.offering_id, m.sub_cap_id
+    FROM mapping.v_offering_matrix m JOIN capref.capability_release r ON r.release_id = m.release_id AND r.is_current;
 CREATE TEMP TABLE contracted AS SELECT catalogue_offering_id AS offering_id FROM offering.offering_catalogue_crosswalk;
 CREATE TEMP TABLE gaps AS
   SELECT r.twin, c.sub_cap_id, min(c.sub_cap_name) AS sub_cap_name, count(DISTINCT r.si_id) AS items,
@@ -103,8 +106,9 @@ def main() -> int:
             # 1. offering lists
             out["catalogue_offerings"] = q("""
                 SELECT p.offering_id, p.offering_name, (x.offering_id IS NOT NULL) AS contracted, x.offering_id AS productised_offering,
-                       (SELECT count(*) FROM mx WHERE mx.offering_id = p.offering_id) AS matrix_rows,
-                       (SELECT count(DISTINCT c.si_id) FROM caps c JOIN mx ON mx.sub_cap_id = c.sub_cap_id WHERE mx.offering_id = p.offering_id) AS items_reached
+                       (SELECT count(*) FROM mx_raw WHERE mx_raw.offering_id = p.offering_id) AS matrix_rows,
+                       (SELECT count(*) FROM mx WHERE mx.offering_id = p.offering_id) AS effective_rows,
+                       (SELECT count(DISTINCT c.si_id) FROM caps c JOIN mx_raw ON mx_raw.sub_cap_id = c.sub_cap_id WHERE mx_raw.offering_id = p.offering_id) AS items_reached
                   FROM offref.productised_offering p
                   JOIN capref.capability_release r ON r.release_id = p.release_id AND r.is_current
                   LEFT JOIN offering.offering_catalogue_crosswalk x ON x.catalogue_offering_id = p.offering_id
@@ -112,6 +116,31 @@ def main() -> int:
             out["productised_offerings"] = q("SELECT o.offering_id, o.offering_name, x.catalogue_offering_id FROM offering.offering o LEFT JOIN offering.offering_catalogue_crosswalk x ON x.offering_id = o.offering_id WHERE o.offering_level = 'OFFERING' ORDER BY 1")
             # 2. specificity
             out["matrix"] = q("SELECT count(*) AS rows, count(DISTINCT sub_cap_id) AS sub_caps FROM mx")[0]
+            out["matrix_raw"] = q("SELECT count(*) AS rows, count(DISTINCT sub_cap_id) AS sub_caps FROM mx_raw")[0]
+            out["amendments"] = q("SELECT mapping_status, action, count(*) AS n FROM mapping.offering_matrix_amendment GROUP BY 1, 2 ORDER BY 1, 2")
+            # 0. what the database derives now (mapping.v_scope_item_offering_derived, the view the rails and the
+            #    alignment read): the primary candidate against the offering of record, ties reported as ties
+            out["derived"] = q("""
+                WITH d AS (SELECT si_id, offering_id, alignment_status FROM mapping.v_scope_item_offering_derived WHERE is_primary)
+                SELECT r.record_name,
+                       count(*) AS items,
+                       count(*) FILTER (WHERE d.offering_id = r.twin AND d.alignment_status <> 'MULTIPLE_CANDIDATES') AS named,
+                       count(*) FILTER (WHERE d.alignment_status = 'MULTIPLE_CANDIDATES') AS tied,
+                       count(*) FILTER (WHERE d.offering_id IS NOT NULL AND d.offering_id <> r.twin AND d.alignment_status <> 'MULTIPLE_CANDIDATES') AS named_other,
+                       count(*) FILTER (WHERE d.offering_id IS NULL) AS unreached
+                  FROM rec r LEFT JOIN d ON d.si_id = r.si_id GROUP BY 1 ORDER BY 2 DESC""")
+            out["derived_confusion"] = q("""
+                WITH p AS (SELECT r.si_id, r.record_name, r.twin, d.offering_id, d.alignment_status
+                             FROM rec r JOIN mapping.v_scope_item_offering_derived d ON d.si_id = r.si_id AND d.is_primary
+                            WHERE d.offering_id <> r.twin OR d.alignment_status = 'MULTIPLE_CANDIDATES'),
+                     named AS (SELECT p.si_id, p.record_name, p.alignment_status,
+                                      CASE WHEN p.alignment_status = 'MULTIPLE_CANDIDATES'
+                                           THEN (SELECT string_agg(t.offering_id, ' + ' ORDER BY t.offering_id) FROM mapping.v_scope_item_offering_derived t
+                                                  WHERE t.si_id = p.si_id AND t.alignment_status = 'MULTIPLE_CANDIDATES')
+                                           ELSE p.offering_id END AS catalogue_names
+                                 FROM p)
+                SELECT record_name AS record, catalogue_names, alignment_status, count(*) AS items
+                  FROM named GROUP BY 1, 2, 3 ORDER BY 4 DESC""")
             out["specificity"] = q("WITH df AS (SELECT sub_cap_id, count(*) AS n_off FROM mx GROUP BY 1) SELECT n_off, count(*) AS sub_caps FROM df GROUP BY 1 ORDER BY 1")
             out["items_of_record"] = q("SELECT count(*) AS n FROM rec")[0]["n"]
             out["items_of_record_with_caps"] = q("SELECT count(DISTINCT r.si_id) AS n FROM rec r JOIN caps c ON c.si_id = r.si_id")[0]["n"]
@@ -119,13 +148,13 @@ def main() -> int:
             out["reach_breadth"] = q("""WITH s AS (SELECT c.si_id, count(DISTINCT m.offering_id) AS n FROM rec r JOIN caps c ON c.si_id = r.si_id JOIN mx m ON m.sub_cap_id = c.sub_cap_id GROUP BY 1)
                                        SELECT n AS offerings_reached, count(*) AS items FROM s GROUP BY 1 ORDER BY 1""")
             # 3. top-1 identification
-            all13 = q(scores_sql("mx", False)); c8 = q(scores_sql("mx", True))
+            all13 = q(scores_sql("mx_raw", False)); c8 = q(scores_sql("mx", True))
             n = len(all13)
             def hit(rows, key):  # noqa: E306
                 return sum(1 for r in rows if r[key] == r["twin"])
             out["top1"] = {"items": n,
                            "raw_all_13": hit(all13, "top_raw"), "raw_contracted_8": hit(c8, "top_raw"), "weighted_contracted_8": hit(c8, "top_weighted"),
-                           "reached_by_matrix": sum(1 for r in all13 if r["reached"])}
+                           "reached_by_matrix": sum(1 for r in c8 if r["reached"]), "reached_by_raw_catalogue": sum(1 for r in all13 if r["reached"])}
             by = {}
             for r in c8:
                 b = by.setdefault(r["record_name"], {"items": 0, "top1_weighted": 0, "reached": 0})
@@ -186,10 +215,10 @@ def main() -> int:
                     if r["top"] and r["top"] != r["twin"]:
                         k = (r["record_name"], r["top"]); conf[k] = conf.get(k, 0) + 1
                 return sum(1 for r in rows if r["top"] == r["twin"]), [{"record": k[0], "catalogue_names": k[1], "items": v} for k, v in sorted(conf.items(), key=lambda kv: -kv[1])]
-            t_today, c_today = stack_top1("mx"); t_am, c_am = stack_top1("mx2")
+            t_raw, _ = stack_top1("mx_raw"); t_today, c_today = stack_top1("mx"); t_am, c_am = stack_top1("mx2")
             out["stack"] = {"stack_rows": conn.execute("SELECT count(*) AS n FROM stack").fetchone()["n"],
                             "record_platform_in_own_stack": conn.execute("SELECT count(*) AS n FROM rec r JOIN recp p ON p.si_id = r.si_id WHERE EXISTS (SELECT 1 FROM stack s WHERE s.twin = r.twin AND s.gsim_platform = p.platform_name)").fetchone()["n"],
-                            "top1_today": t_today, "top1_with_amendments": t_am, "remaining_confusion": c_am[:8]}
+                            "top1_raw_catalogue": t_raw, "top1_today": t_today, "top1_with_amendments": t_am, "remaining_confusion": c_am[:8]}
         finally:
             conn.rollback()
 
@@ -210,14 +239,30 @@ def main() -> int:
              "PLAN.md §45. Read only; the seeded state approved as `infra/scripts/approve_seeded_bridges.sh` plus Offering Mapping",
              "Review approve it, inside a rolled-back transaction. The offering mapping of record (`offering.scope_item_mapping`,",
              "APPROVED) is the truth the catalogue is measured against, as the owner decided (§37).", "",
-             "## 1. The two offering lists", "",
+             "## 0. What the database derives today", "",
+             "`mapping.v_scope_item_offering_derived` is the view the offering rail, the alignment verdicts and the Data Quality",
+             "panel read. Since 0024 (§45) it ranks the eight contracted offerings only, by the item's Platform against the",
+             "offering's tech stack first, then by specificity-weighted overlap with the effective matrix (`mapping.v_offering_matrix`:",
+             "the catalogue's rows plus the approved amendments). A tie at the top is reported as MULTIPLE_CANDIDATES, never",
+             "broken alphabetically. Primary candidate against the offering of record:", "",
+             "| Offering of record | Items | Named correctly | Tied | Named another | Not reached | Named % |", "|---|---|---|---|---|---|---|"]
+        dn = sum(d["named"] for d in out["derived"]); dt = sum(d["tied"] for d in out["derived"]); do = sum(d["named_other"] for d in out["derived"]); du = sum(d["unreached"] for d in out["derived"])
+        L += [f"| {d['record_name']} | {d['items']} | {d['named']} | {d['tied']} | {d['named_other']} | {d['unreached']} | {100.0 * d['named'] / d['items']:.1f} % |" for d in out["derived"]]
+        L += [f"| **all** | {n} | {dn} | {dt} | {do} | {du} | {pct(dn)} |", "",
+              "What the derivation names instead, or leaves tied:", "", "| Offering of record | Catalogue names | Status | Items |", "|---|---|---|---|"]
+        L += [f"| {c['record']} | {c['catalogue_names']} | {c['alignment_status']} | {c['items']} |" for c in out["derived_confusion"][:12]]
+        L += ["", "Amendments on file (`mapping.offering_matrix_amendment`):", "", "| Status | Action | Rows |", "|---|---|---|"]
+        L += [f"| {a['mapping_status']} | {a['action']} | {a['n']} |" for a in out["amendments"]]
+        L += ["", "## 1. The two offering lists", "",
              f"The capability catalogue names {len(out['catalogue_offerings'])} offerings; the productised offerings database names {len(out['productised_offerings'])},",
              "and the crosswalk pairs each productised offering with one catalogue twin. The five catalogue offerings without a",
-             "productised counterpart still carry matrix rows, so the derivation reaches them for items of record:", "",
-             "| Catalogue offering | Contracted | Productised twin | Matrix rows | Items of record it reaches |", "|---|---|---|---|---|"]
-        L += [f"| {o['offering_id']} {o['offering_name']} | {'yes' if o['contracted'] else 'no'} | {o['productised_offering'] or '—'} | {o['matrix_rows']} | {o['items_reached']} |" for o in out["catalogue_offerings"]]
+             "productised counterpart carry matrix rows in the source workbook; since 0024 the effective matrix carries the eight",
+             "contracted offerings only (effective rows = catalogue rows + approved additions − approved removals):", "",
+             "| Catalogue offering | Contracted | Productised twin | Catalogue rows | Effective rows | Items of record the raw rows reach |", "|---|---|---|---|---|---|"]
+        L += [f"| {o['offering_id']} {o['offering_name']} | {'yes' if o['contracted'] else 'no'} | {o['productised_offering'] or '—'} | {o['matrix_rows']} | {o['effective_rows']} | {o['items_reached']} |" for o in out["catalogue_offerings"]]
         L += ["", "## 2. How specific the matrix is", "",
-              f"{out['matrix']['rows']} active rows over {out['matrix']['sub_caps']} sub-capabilities. A sub-capability listed under several offerings",
+              f"Effective matrix: {out['matrix']['rows']} rows over {out['matrix']['sub_caps']} sub-capabilities (the raw catalogue: {out['matrix_raw']['rows']} active rows over",
+              f"{out['matrix_raw']['sub_caps']} sub-capabilities across all thirteen offerings). A sub-capability listed under several offerings",
               "cannot, on its own, say which offering is being built:", "", "| Offerings a sub-capability maps to | Sub-capabilities |", "|---|---|"]
         L += [f"| {s['n_off']} | {s['sub_caps']} |" for s in out["specificity"]]
         L += ["", f"{out['sub_caps_in_items_in_no_matrix']} sub-capabilities that items of record deliver appear in no offering's matrix at all.", "",
@@ -226,10 +271,12 @@ def main() -> int:
         L += ["", "## 3. Identification: does the catalogue name the offering of record?", "",
               f"Over the {n} productised items of record ({out['items_of_record_with_caps']} with a sub-capability):", "",
               "| Method | Correct | % |", "|---|---|---|",
-              f"| the catalogue reaches the offering of record at all (ALIGNED) | {out['top1']['reached_by_matrix']} | {pct(out['top1']['reached_by_matrix'])} |",
-              f"| top-1 by raw overlap, all 13 catalogue offerings | {out['top1']['raw_all_13']} | {pct(out['top1']['raw_all_13'])} |",
-              f"| top-1 by raw overlap, the 8 contracted only | {out['top1']['raw_contracted_8']} | {pct(out['top1']['raw_contracted_8'])} |",
-              f"| top-1 specificity-weighted, the 8 contracted only | {out['top1']['weighted_contracted_8']} | {pct(out['top1']['weighted_contracted_8'])} |", "",
+              f"| the raw catalogue reaches the offering of record at all | {out['top1']['reached_by_raw_catalogue']} | {pct(out['top1']['reached_by_raw_catalogue'])} |",
+              f"| the effective matrix reaches the offering of record at all | {out['top1']['reached_by_matrix']} | {pct(out['top1']['reached_by_matrix'])} |",
+              f"| top-1 by raw overlap, raw catalogue, all 13 offerings (the derivation before 0024) | {out['top1']['raw_all_13']} | {pct(out['top1']['raw_all_13'])} |",
+              f"| top-1 by raw overlap, effective matrix, the 8 contracted only | {out['top1']['raw_contracted_8']} | {pct(out['top1']['raw_contracted_8'])} |",
+              f"| top-1 specificity-weighted, effective matrix, the 8 contracted only | {out['top1']['weighted_contracted_8']} | {pct(out['top1']['weighted_contracted_8'])} |", "",
+              "(Ties broken alphabetically in this table; section 0 reports them as ties, as the database does.)", "",
               "Per offering of record (specificity-weighted, contracted):", "", "| Offering of record | Items | Reached | Named top-1 | % |", "|---|---|---|---|---|"]
         L += [f"| {k} | {v['items']} | {v['reached']} | {v['top1_weighted']} | {100.0 * v['top1_weighted'] / v['items']:.1f} % |" for k, v in sorted(out["top1_by_record"].items(), key=lambda kv: -kv[1]['items'])]
         L += ["", "## 4. What the catalogue names instead", "", "| Offering of record | Catalogue names | Items |", "|---|---|---|"]
@@ -237,9 +284,10 @@ def main() -> int:
         L += ["", "The pull of the five catalogue offerings that are not productised:", "", "| Catalogue offering | Items of record it reaches |", "|---|---|"]
         L += [f"| {u['offering_id']} {u['offering_name']} | {u['items_of_record_reached']} |" for u in out["uncontracted_pull"]]
         L += ["", "## 5. The matrix gaps — the amendment list", "",
-              f"{out['gap_rows']} (offering, sub-capability) pairs that items of record deliver and the twin's matrix does not list;",
-              f"{out['gap_rows_2plus']} of them are supported by two or more items. The full list, with the supporting items, is",
-              "`matrix_amendments_proposed.csv` beside this report.", "",
+              f"{out['gap_rows']} (offering, sub-capability) pairs that items of record deliver and the twin's effective matrix does not",
+              f"list; {out['gap_rows_2plus']} of them are supported by two or more items. The full list, with the supporting items, is",
+              "`matrix_amendments_proposed.csv` beside this report. The rows two or more items supported on 2026-10-07 were approved",
+              "and are already in the effective matrix (migration 0024); what remains here are the single-item rows awaiting review.", "",
               "| Catalogue twin | Gap rows | Item hits | Rows with ≥ 2 items |", "|---|---|---|---|"]
         L += [f"| {g['twin']} | {g['rows']} | {g['item_hits']} | {g['rows_2plus']} |" for g in out["gaps_summary"]]
         L += ["", f"Items the catalogue reaches no offering for ({len(out['unmapped'])}):", ""]
@@ -257,17 +305,19 @@ def main() -> int:
         st = out["stack"]
         L += ["", "## 7. One more lever: the item's Platform against the offering's tech stack", "",
               f"Every productised offering declares the GSIM Platforms it is built on (`offering.offering_tech_stack`, {st['stack_rows']} rows);",
-              f"{st['record_platform_in_own_stack']} of {n} items of record sit on a Platform their offering declares. The catalogue's derivation does not",
-              "use this. Ranking the contracted candidates stack-first, then by specificity-weighted overlap:", "",
+              f"{st['record_platform_in_own_stack']} of {n} items of record sit on a Platform their offering declares. Since 0024 the derivation ranks",
+              "stack-first, then by specificity-weighted overlap (alphabetical tie-break in this table only):", "",
               "| Scenario | Named top-1 | % |", "|---|---|---|",
-              f"| today's matrix, stack-first | {st['top1_today']} | {pct(st['top1_today'])} |",
+              f"| raw catalogue, stack-first | {st['top1_raw_catalogue']} | {pct(st['top1_raw_catalogue'])} |",
+              f"| today's effective matrix, stack-first | {st['top1_today']} | {pct(st['top1_today'])} |",
               f"| with the ≥ 2 amendments, stack-first | {st['top1_with_amendments']} | {pct(st['top1_with_amendments'])} |", "",
               "What remains confused after both:", "", "| Offering of record | Catalogue names | Items |", "|---|---|---|"]
         L += [f"| {c['record']} | {c['catalogue_names']} | {c['items']} |" for c in st["remaining_confusion"]]
-        L += ["", "The one large residue is Financial Services Customer Platform items the catalogue names Digital Account Opening:",
+        L += ["", "The one large residue is Financial Services Customer Platform items that tie with Digital Account Opening:",
               "both offerings are built on the FSC platform and the DAO matrix lists the account, household and onboarding",
-              "sub-capabilities these items deliver. Only the matrix (or an explicit exclusion) can separate them; that is a",
-              "catalogue-steward decision, and the amendment list carries the rows involved."]
+              "sub-capabilities these items deliver. The database reports these as MULTIPLE_CANDIDATES (section 0) rather than",
+              "picking one; only the matrix (or an explicit REMOVE amendment) can separate them, and that is a catalogue-steward",
+              "decision. The offering mapping of record, not this derivation, is what estimate lines follow."]
         report.write_text("\n".join(L) + "\n", encoding="utf-8")
         print(f"report: {report}")
     return 0

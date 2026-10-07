@@ -4743,7 +4743,7 @@ record is the truth the catalogue is measured against (§37).
    offerings are built on the FSC platform and the DAO matrix lists the account,
    household and onboarding sub-capabilities these items deliver.
 
-### 45.3 Proposal (awaiting approval)
+### 45.3 Proposal (approved 2026-10-07)
 
 A. **Reference data: adopt the 45 amendment rows** in the capability catalogue
    workbook (`offref.offering_l2_link` is synced from it; the loader never
@@ -4761,4 +4761,79 @@ C. **The FSC / DAO residue** is a catalogue-steward decision: either DAO's matri
 The sync score (§44) is unaffected by any of these: estimate lines carry the
 mapping of record. These raise the evidence rail's agreement with it, from 46.7 %
 reached / 28.0 % named to 93.4 % / 77.0 % if A and B are adopted together.
+
+### 45.4 Decision and implementation (v1.34.0, migration 0024)
+
+The product owner, 2026-10-07: "Make the amendments in A. B is approved. For C
+kindly align with the productised offerings listed by the new offering table
+that has 8 offerings with Data Modernization having additional number of data
+products as product", with `Productized_Offerings_GTM_Positioning_2.docx` as
+the authoritative copy. Read as: C is not a steward's pick between FSC Platform
+and DAO; the catalogue's offering list is to be the productised offerings
+table's (8 offerings; Data Modernization's data products stay products under
+it), so the five uncontracted catalogue offerings leave the derivation.
+
+**A — the amendments are governed rows, not workbook edits.** The catalogue
+reference tables (`offref.*`) stay a verbatim projection of the workbook and
+the loader never invents a reference row (CLAUDE.md), so the 66 rows live in a
+new table `mapping.offering_matrix_amendment` (release, catalogue offering,
+sub-capability, ADD | REMOVE, rationale, the supporting Scope Items, PROPOSED |
+APPROVED | REJECTED, who proposed and who reviewed; one row per pair; a row
+that is not PROPOSED carries its reviewer). They arrive with the seed from a
+checksummed source (`handoff/sources/catalogue_amendments/matrix_amendments_2026-10-07.csv`,
+`seed/load_matrix_amendments.py`, ON CONFLICT DO NOTHING so a steward's later
+review is never overwritten; `make seed` and the cloud gate run it after the
+offering loader): the 45 rows two or more items support arrive APPROVED with
+the owner's review of 2026-10-07 recorded, the 21 single-item rows PROPOSED
+(`mapping.v_offering_matrix_amendments_pending`, on Data Quality). The rows
+cannot sit in the migration: a fresh database receives the catalogue release
+they reference only after its migrations.
+
+**C — the effective matrix.** `mapping.v_offering_matrix` = the catalogue's
+active rows for the eight crosswalked offerings ∪ approved ADD − approved
+REMOVE, with a `source` column (CATALOGUE | AMENDMENT). The five uncontracted
+offerings keep their reference rows and `offering.v_catalogue_offering_coverage`
+still lists them (items reached 0), but no derivation reads them.
+
+**B — the derivation.** `mapping.v_scope_item_offering_derived` is re-stated
+(same columns) over the effective matrix: candidates are ranked by the item's
+Platform in the offering's declared tech stack first
+(`gsim.scope_item.platform_name` → `offering.offering_catalogue_crosswalk` →
+`offering.offering_tech_stack`), then specificity-weighted overlap (each shared
+sub-capability counts 1 / the number of offerings listing it), then raw
+overlap. **A tie at the top is reported, not broken:** every offering tied at
+rank 1 is MULTIPLE_CANDIDATES (the primary row too); ALIGNED and
+PARTIALLY_ALIGNED keep their meaning. `mapping.v_scope_item_offering`,
+`offering.v_rail_agreement`, `v_scope_item_alignment` and the rails read it
+unchanged. Estimate lines do not: they follow the mapping of record (§43), so
+the sync score is untouched.
+
+**Measured after 0024** (`catalogue_offering_analysis.py`, section 0, state as
+Development): of 257 productised items of record the derivation names the
+offering of record uniquely for **164 (63.8 %)**, leaves **79** tied at the top
+with the record among the tied (28 FSC Platform + DAO, both on the FSC platform
+and both matrices listing the account/household sub-capabilities), names
+another for **5** and reaches none for **9**; the effective matrix reaches the
+record for 240 (93.4 %). Before: 68 named (26.5 %), 120 reached, and the
+alphabetical tie-break silently picked a name. The ties are the catalogue
+steward's remaining decision: a REMOVE amendment on the DAO or FSC Platform
+rows involved, or the 21 single-item ADD rows, each visible with its evidence.
+
+**Data products.** The docx lists 20 data products under Data Modernization
+(including the three Foundation ones); the productised offerings database
+carries 21 `DATA_PRODUCT_OFFERING` rows from source set v5.5. The one extra row
+is reported to the owner, not removed: the source set is the package owner's.
+
+`validation.sql` is unchanged; `db/check_validation.py`'s section-C offering
+figures move with the derivation it reads (1,432 → 1,293 offering rows, 315 → 329
+items reached through the matrix, 45 → 31 only through the Platform declaration;
+360 items with an offering and with a capability, unchanged), with the reason
+recorded beside them. `offering.v_scope_item_alignment` (0020) reads the
+effective matrix too, so accuracy and reach agree on what the matrix is:
+SUPPORTED 136 / PARTIAL 115 / UNSUPPORTED 2 of 257 (was 37 / 104 / 112).
+
+Deviation D-29.13. Tests: `test_catalogue_alignment.py`,
+`test_offering_traceability.py`, `test_mcp_catalogue_walk.py` re-pinned to the
+new figures; `test_offering_matrix.py` (amendments seeded, effective matrix,
+contracted-only ranking, ties reported, idempotent seed).
 

@@ -32,19 +32,30 @@ EXPECTED_REJECTIONS = 4  # PASS(1)..PASS(4) notices from section B
 # approved NO_CAPABILITY_LINK now excludes an item exactly as SERVICE_ACTIVITY
 # does, so a classification of either kind governs inheritance. On the seeded
 # data every such row is already SERVICE_ACTIVITY, and the figures do not move.
+#
+# Migration 0024 (PLAN.md §45, v1.34.0) re-states mapping.v_scope_item_offering_derived
+# over the effective matrix: the eight productised offerings only (the five catalogue
+# offerings nobody sells leave the derivation) plus the owner's 45 approved matrix
+# amendments. Section C's offering figures move with it and nothing else does:
+#   1,432 -> 1,293 offering rows: the uncontracted offerings' rows leave, the
+#            amendments' rows arrive;
+#   315 -> 329 items reached through the sub-capability matrix (the amendments);
+#   45 -> 31 items reached only through the Platform declaration (fourteen of them
+#            now reached through the matrix as well).
+#   360 items with an offering, 360 with a capability: unchanged.
 EXPECTED_METRICS = {
     "groups bridged": "69",
     "items with capability (inherited from Group)": "360",
     "items with >=1 offering": "360",
-    "offering rows (many-to-many, item x offering)": "1432",
+    "offering rows (many-to-many, item x offering)": "1293",
     # C2: the item's own narrowing, approved - per-item accuracy
     "items with capability when items are narrowed": "360",
     "average sub-capabilities per item when narrowed": "1.60",
     "groups whose items carry different sub-capability sets": "29",
     "items with an offering when narrowed": "360",
     "items with a capability but no offering": "0",
-    "items reached through the sub-capability matrix": "315",
-    "items reached only through the offering platform declaration": "45",
+    "items reached through the sub-capability matrix": "329",
+    "items reached only through the offering platform declaration": "31",
     "items without capability and unclassified (need NO_CAPABILITY_LINK review)": "0",
     "groups still without a bridge": "3",
 }
