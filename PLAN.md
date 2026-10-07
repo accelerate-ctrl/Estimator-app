@@ -4530,3 +4530,310 @@ after an edit. F14 storage files left by a deleted estimate. F15 the 0019
 verdict counts an approved inclusion as reach (by design, §38). F16 connector
 consent not audited. Each has its proposed fix in the report.
 
+## 42. An estimate line's offering follows the mapping of record (2026-10-07, v1.32.1)
+
+The product owner, after the v1.32.0 release reached Development: the workbook
+still prints "Not resolved to an offering" for productised Scope Items; find
+the root cause; the export should carry the offering and its capability.
+
+### 42.1 Root cause
+
+A line's offering resolution (`offering.estimate_line_resolution`) is computed
+once, when the line is added, from the decision as it stands at that moment
+(`resolver.resolve_line`), and `create_revision` copied the row verbatim into
+every later revision. Nothing re-resolved a line when the decision it depended
+on changed behind it: the bulk approval of 2026-10-06 19:21 (`_approve_item`
+re-resolved only since v1.32.0), the offering loader (which writes decisions
+in SQL on every deploy), or a plain approval that came after the line existed.
+On Development every decision arrived PROPOSED at 19:05 and was approved at
+19:21; every line added before 19:21 resolved NEW_ROW and has read "Not
+resolved to an offering" in every revision since — and v1.32.0's trigger (0022)
+now forbids writing a superseded revision's rows, so those could never be
+repaired. Migration 0021 repaired the *attribution* and left the *resolution*
+alone, which is why the fix of §40 did not reach the workbook. Nothing was
+wrong with the decisions: all 387 are APPROVED and the connector's own
+estimate, built after the approval, resolves correctly.
+
+### 42.2 The rule
+
+An EDITABLE revision's library lines follow the offering mapping of record;
+a SUPERSEDED revision's rows are history and never move. The 13-field snapshot
+and the hours are never re-read (CLAUDE.md); the offering a line's hours land
+under is a derived attribution, like the capability attribution §41 E7 already
+made follow the record.
+
+### 42.3 Changes (no DDL; no migration)
+
+- `resolver.repair_editable_revisions(db)`: every DRAFT / CALCULATED revision
+  re-resolved against the record (overrides kept) and its attribution refreshed
+  (`resolver.refresh_attribution`, now shared with the per-item path). Run by
+  `python -m app.jobs.repair_line_resolutions` as a gate step after the offering
+  loader on every deploy (main.tf), and by `make seed` locally. Idempotent.
+- `create_revision` copies the resolution rows (an OVERRIDE and its reason
+  survive) and then re-resolves the new, editable revision and refreshes its
+  attribution.
+- `resolver.effective_resolution`: a SUPERSEDED revision whose library line holds
+  no answer (no row, or NEW_ROW) while the record now has one prints the current
+  answer marked `from_current_record`, with the note "(current mapping of
+  record; this revision was frozen before the decision was approved)" on the
+  screen label and in the workbook; nothing is written. Its hours-by-offering
+  table follows the printed answers (`hours_by_offering_from_lines`).
+- The workbook prints two columns: **Productised Offering** (the offering, and
+  the data product for Data Modernization, with the deal qualifier) and
+  **Offering Capability** (that offering's capability the line delivers, or the
+  delivery-service type). Still one offering per line (§40).
+
+### 42.4 Tests
+
+`backend/tests/test_resolution_follows_record.py` (6): the defect as found; bulk
+approval re-resolves; the deploy-time repair; a new revision re-resolves and
+keeps an override; a superseded revision prints the marked current answer and
+stores nothing; the two workbook columns. `test_attribution_of_record.py`
+updated to the new revision rule.
+
+## 43. The stable link: a line's offering and capability come from the mapping of record only (2026-10-07, v1.33.0)
+
+The product owner, 2026-10-07, approved: the offering filter exists so a person
+can build an estimate from an offering's Scope Items; it was never a declaration
+of what the deal is sold as. Whichever rail found a Scope Item — Platform,
+Capability or Offering — the line must carry the same offering, the same
+offering capability and the same catalogue sub-capabilities, so the three
+schemas and the estimate never contradict. The GSIM is the only source of hours.
+
+### 43.1 What was wrong
+
+The estimate header carried "deal offerings" with a lead
+(`offering.estimate_deal_offering`); the resolver compared each line's item
+with it. A line whose item belonged to an offering the header did not name was
+flagged "not among this deal's offerings"; enabling and delivery-service hours
+went to the lead, so the same item landed in different rows on different
+estimates; an estimate with no header (the common case) flagged every line.
+
+### 43.2 The rule
+
+1. The three rails find Scope Items. The path taken is never recorded on the line.
+2. A library line's offering, data product and offering capability come from the
+   item's approved offering decision (the primary of record); its sub-capabilities
+   from the approved catalogue linkage; its Platform and Group from the GSIM.
+3. There is no deal-level declaration. Methods: OVERRIDE (the builder, with a
+   reason; explicit, visible on the line and in the workbook) > OF_RECORD >
+   DELIVERY_SERVICE (its type, no offering, own row) > NOT_PRODUCTISED (gap, IP
+   signal) > ENABLING (set-up, no offering, own row) > NEW_ROW. The header-only
+   methods survive as history on superseded revisions.
+4. Hours: the GSIM only. The 13-field snapshot and the three level hours are
+   frozen from the GSIM; `estimate.line_resolved_hours` is the one function every
+   screen and the workbook read; nothing but an adjustment with a reason moves an hour.
+5. Sync is an invariant: `offering.v_line_sync_violations` (0023) lists any
+   editable library line whose resolution, attribution or sub-capabilities differ
+   from the rails; the deploy gate fails if it is not empty after the repair; the
+   console counts it. `dq.v_lines_behind_the_master` is the hours worklist (an
+   Administrator's un-propagated edit).
+6. Editable revisions follow the record (§42); superseded ones keep their history
+   and print the marked current answer where they stored none.
+
+### 43.3 Changes
+
+- Migration 0023: OF_RECORD in the method CHECK; `offering.v_line_sync_violations`;
+  `dq.v_lines_behind_the_master`; `offering.v_overview` gains `offering_line_sync_violations`.
+  The deal-header tables stay unused (dropping them is a later proposal).
+- Resolver: no header; `refresh_capability_attribution`, `catalogue_changed` (called
+  by the Platform/Group/item bridge and classification decisions and the hand
+  mapping), `repair_editable_revisions` refreshes offering and capability attribution.
+- API: `GET/PUT /estimates/{id}/offerings` removed; the revision payload loses
+  `deal_offerings` and `lead_offering_prompt`; hours by offering rows are
+  offerings, Enabling (platform set-up), Delivery services, Offering gap, Not resolved.
+- Screens: the deal-offerings picker and the lead prompt go; the Results notes go;
+  the line's block reads "PRODUCTISED OFFERING". Workbook: two columns (§42).
+- Gates: the relationship gate and the deploy gate assert the sync view empty;
+  the isolation gate allow-lists 0023's one object outside `offering`.
+
+### 43.4 Verification over the whole population
+
+`qa/offering_map/line_sync_audit.py` (part of `make offering-gates`): every
+published Scope Item found through each rail with the application's own search,
+added to three estimates through the application's own add-line endpoint; the
+three lines must be identical and equal the mapping of record, the offering
+rail, the capability rail and the GSIM (13 fields, three level hours, resolved
+hours = level × quantity); the sync view empty; one estimate calculated and
+exported with every productised row carrying its offering and capability.
+Report: `docs/qa/2026-10-07_sync/line_sync_audit.md`.
+
+### 43.5 Tests
+
+`test_offering_resolver.py` rewritten for the record-only resolver;
+`test_resolution_follows_record.py` gains the whichever-rail test, the
+catalogue-decision refresh and the sync-view test; e2e AC-045/AC-046 rewritten.
+
+## 44. Alphabetical order on every rail, and the sync score (2026-10-07, v1.33.0)
+
+The product owner, 2026-10-07: evaluate the accuracy of the sync and establish
+a score; sort the Scope Items alphabetically across every filter.
+
+### 44.1 Order
+
+`GET /scope-items` orders by Template name (case-insensitive, code-point order,
+so the same on every database locale), then SI_ID as the tie-break, on
+every rail (Platform, Group, Capability, Offering, Delivery & Service) and in
+free-text search; the page is chosen in that order and the connector's
+`search_scope_items` inherits it. The filter option lists were already
+alphabetical (Platforms, Groups, Offerings by name; the capability tree by its
+hierarchical key).
+
+### 44.2 The score
+
+`qa/offering_map/line_sync_audit.py` computes it on every run and writes it to
+`docs/qa/2026-10-07_sync/line_sync_audit.md`. **Sync score** = the mean of five
+measures over every published item, each the share of items that pass: A the
+three rails give one identical line; B the line's offering, data product and
+capability are the record's; C its offering attribution equals the offering
+rail; D its sub-capabilities equal the capability rail; E its 13 fields and
+hours are the GSIM's. F reports rail completeness against what each rail can
+list by design. G and H report the evidence rail — how far the capability
+catalogue agrees with the offering of record (`v_rail_agreement`) and how far its
+sub-capabilities support the offering (`v_scope_item_alignment`) — and are not
+part of the sync score: the catalogue is evidence beside the record (§37), and
+the alignment tool (§38) is what moves it.
+
+On the seeded reference, approved as `approve_seeded_bridges.sh` and Offering
+Mapping Review approve it (the state Development is in): sync score 100.0 %
+(A–E 387/387); F 387/387 Platform, 360/360 Capability, 257/257 Offering; G 120
+of 257 productised items ALIGNED (46.7 %), 110 to align, 27 unmapped; H 83
+supported, 47 partial, 123 unsupported, 4 without a sub-capability of 257
+(32.3 % supported; 50.6 % supported or partial).
+
+## 45. How well the capability catalogue identifies the offering being built — analysis and proposal (2026-10-07)
+
+The product owner, 2026-10-07: a deeper analysis of the capability catalogue, so
+that its offerings align with the productised offerings database and the
+accuracy of identifying which offering is being built improves.
+
+### 45.1 Method
+
+`qa/offering_map/catalogue_offering_analysis.py` (read only, rolled back, the
+state approved as Development is). Report
+`docs/qa/2026-10-07_sync/catalogue_offering_analysis.md`; amendment list
+`docs/qa/2026-10-07_sync/matrix_amendments_proposed.csv`. The offering mapping of
+record is the truth the catalogue is measured against (§37).
+
+### 45.2 Findings
+
+1. **Two offering lists.** The catalogue names 13 offerings, the productised
+   database 8; the crosswalk pairs the 8. The other five (Post-Merger
+   Integration, API & Integration Platform, Fraud & Compliance, Loyalty, Managed
+   Services) carry matrix rows and so the derivation reaches them for 67, 60,
+   21, 9 and 8 items of record — offerings nobody sells, diluting every ranking.
+2. **The matrix is not specific.** 854 active rows over 458 sub-capabilities;
+   227 sub-capabilities map to two or more offerings (one to ten). Items of
+   record reach up to ten catalogue offerings; 31 sub-capabilities they deliver
+   appear in no matrix at all; 27 items reach no offering.
+3. **Identification today.** The catalogue reaches the offering of record for
+   120 of 257 productised items (46.7 %) and names it first for 72 (28.0 %):
+   Contact Center 84.6 %, Data Modernization 66.7 %, Agentic 55.0 %, but
+   Personalized Customer Engagement 4.7 %, FSC Platform 1.9 %, DAO 4.8 %.
+   PCE items are named Agentic Workforce (38) or Data Modernization (21); FSC
+   items are named DAO; DAO items Contact Center.
+4. **The gaps.** 66 (offering, sub-capability) pairs that items of record deliver
+   and the twin's matrix does not list; 45 supported by two or more items (PCE
+   21, Data Mod 10, FSC 7, DAO 5).
+5. **What would move it (simulated).** Adopting the 45 rows: reach 93.4 %, top-1
+   59.1 %. Adding the lever the derivation ignores — the item's Platform against
+   the offering's declared tech stack (256 of 257 items of record sit on a
+   Platform their offering declares) — top-1 41.2 % today and **77.0 %** with the
+   45 rows. The residue is FSC Platform items the catalogue names DAO (33): both
+   offerings are built on the FSC platform and the DAO matrix lists the account,
+   household and onboarding sub-capabilities these items deliver.
+
+### 45.3 Proposal (approved 2026-10-07)
+
+A. **Reference data: adopt the 45 amendment rows** in the capability catalogue
+   workbook (`offref.offering_l2_link` is synced from it; the loader never
+   invents reference rows). The CSV carries each row with its supporting items.
+   The 21 single-item rows are marked "review".
+B. **Derivation: rank among the contracted offerings, tech stack first,
+   specificity-weighted.** A migration re-stating `mapping.v_scope_item_offering_derived`'s
+   `is_primary` and `v_rail_agreement`'s `catalogue_first` (views, no table DDL;
+   the catalogue reference tables are untouched). The five uncontracted offerings
+   stay reachable as evidence but never win the ranking. Deviation D-29.x.
+C. **The FSC / DAO residue** is a catalogue-steward decision: either DAO's matrix
+   drops the FSC-platform account/household rows, or FSC Platform's gains them.
+   The analysis lists the 33 items.
+
+The sync score (§44) is unaffected by any of these: estimate lines carry the
+mapping of record. These raise the evidence rail's agreement with it, from 46.7 %
+reached / 28.0 % named to 93.4 % / 77.0 % if A and B are adopted together.
+
+### 45.4 Decision and implementation (v1.34.0, migration 0024)
+
+The product owner, 2026-10-07: "Make the amendments in A. B is approved. For C
+kindly align with the productised offerings listed by the new offering table
+that has 8 offerings with Data Modernization having additional number of data
+products as product", with `Productized_Offerings_GTM_Positioning_2.docx` as
+the authoritative copy. Read as: C is not a steward's pick between FSC Platform
+and DAO; the catalogue's offering list is to be the productised offerings
+table's (8 offerings; Data Modernization's data products stay products under
+it), so the five uncontracted catalogue offerings leave the derivation.
+
+**A — the amendments are governed rows, not workbook edits.** The catalogue
+reference tables (`offref.*`) stay a verbatim projection of the workbook and
+the loader never invents a reference row (CLAUDE.md), so the 66 rows live in a
+new table `mapping.offering_matrix_amendment` (release, catalogue offering,
+sub-capability, ADD | REMOVE, rationale, the supporting Scope Items, PROPOSED |
+APPROVED | REJECTED, who proposed and who reviewed; one row per pair; a row
+that is not PROPOSED carries its reviewer). They arrive with the seed from a
+checksummed source (`handoff/sources/catalogue_amendments/matrix_amendments_2026-10-07.csv`,
+`seed/load_matrix_amendments.py`, ON CONFLICT DO NOTHING so a steward's later
+review is never overwritten; `make seed` and the cloud gate run it after the
+offering loader): the 45 rows two or more items support arrive APPROVED with
+the owner's review of 2026-10-07 recorded, the 21 single-item rows PROPOSED
+(`mapping.v_offering_matrix_amendments_pending`, on Data Quality). The rows
+cannot sit in the migration: a fresh database receives the catalogue release
+they reference only after its migrations.
+
+**C — the effective matrix.** `mapping.v_offering_matrix` = the catalogue's
+active rows for the eight crosswalked offerings ∪ approved ADD − approved
+REMOVE, with a `source` column (CATALOGUE | AMENDMENT). The five uncontracted
+offerings keep their reference rows and `offering.v_catalogue_offering_coverage`
+still lists them (items reached 0), but no derivation reads them.
+
+**B — the derivation.** `mapping.v_scope_item_offering_derived` is re-stated
+(same columns) over the effective matrix: candidates are ranked by the item's
+Platform in the offering's declared tech stack first
+(`gsim.scope_item.platform_name` → `offering.offering_catalogue_crosswalk` →
+`offering.offering_tech_stack`), then specificity-weighted overlap (each shared
+sub-capability counts 1 / the number of offerings listing it), then raw
+overlap. **A tie at the top is reported, not broken:** every offering tied at
+rank 1 is MULTIPLE_CANDIDATES (the primary row too); ALIGNED and
+PARTIALLY_ALIGNED keep their meaning. `mapping.v_scope_item_offering`,
+`offering.v_rail_agreement`, `v_scope_item_alignment` and the rails read it
+unchanged. Estimate lines do not: they follow the mapping of record (§43), so
+the sync score is untouched.
+
+**Measured after 0024** (`catalogue_offering_analysis.py`, section 0, state as
+Development): of 257 productised items of record the derivation names the
+offering of record uniquely for **164 (63.8 %)**, leaves **79** tied at the top
+with the record among the tied (28 FSC Platform + DAO, both on the FSC platform
+and both matrices listing the account/household sub-capabilities), names
+another for **5** and reaches none for **9**; the effective matrix reaches the
+record for 240 (93.4 %). Before: 68 named (26.5 %), 120 reached, and the
+alphabetical tie-break silently picked a name. The ties are the catalogue
+steward's remaining decision: a REMOVE amendment on the DAO or FSC Platform
+rows involved, or the 21 single-item ADD rows, each visible with its evidence.
+
+**Data products.** The docx lists 20 data products under Data Modernization
+(including the three Foundation ones); the productised offerings database
+carries 21 `DATA_PRODUCT_OFFERING` rows from source set v5.5. The one extra row
+is reported to the owner, not removed: the source set is the package owner's.
+
+`validation.sql` is unchanged; `db/check_validation.py`'s section-C offering
+figures move with the derivation it reads (1,432 → 1,293 offering rows, 315 → 329
+items reached through the matrix, 45 → 31 only through the Platform declaration;
+360 items with an offering and with a capability, unchanged), with the reason
+recorded beside them. `offering.v_scope_item_alignment` (0020) reads the
+effective matrix too, so accuracy and reach agree on what the matrix is:
+SUPPORTED 136 / PARTIAL 115 / UNSUPPORTED 2 of 257 (was 37 / 104 / 112).
+
+Deviation D-29.13. Tests: `test_catalogue_alignment.py`,
+`test_offering_traceability.py`, `test_mcp_catalogue_walk.py` re-pinned to the
+new figures; `test_offering_matrix.py` (amendments seeded, effective matrix,
+contracted-only ranking, ties reported, idempotent seed).
+

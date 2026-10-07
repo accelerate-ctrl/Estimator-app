@@ -187,8 +187,8 @@ def test_the_detail_shows_the_rule_the_secondary_links_and_the_catalogue_s_evide
     assert d["routed_offering_id"] == "OFF-DMOD" and d["routed_rule_id"] == "R06" and d["rule_id"] == "R06"
     assert [(x["gtm_offering_id"], x["link_type"], x["is_primary"]) for x in d["secondary"]] == [("OFF-FSCP", "DELIVERS", False)]
     assert (d["data_product_offering_id"], d["data_product_offering_name"], d["capability_id"]) == ("OFF-DMOD-D01", "Customer 360 Golden Record", "OFF-DMOD.C01")
-    # the catalogue derivation: seven offerings at overlap 1/1, none of them a decision
-    assert len(d["catalogue_evidence"]) == 7 and {e["alignment_status"] for e in d["catalogue_evidence"]} == {"MULTIPLE_CANDIDATES"}
+    # the catalogue derivation: five contracted offerings tied at overlap 1/1, none of them a decision (0024)
+    assert len(d["catalogue_evidence"]) == 5 and {e["alignment_status"] for e in d["catalogue_evidence"]} == {"MULTIPLE_CANDIDATES"}
     assert d["rationale"].startswith("Data Cloud rule: primary = Data Modernization")
 
 

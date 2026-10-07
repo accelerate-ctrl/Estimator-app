@@ -73,7 +73,8 @@ def main() -> int:
         def views():
             v = conn.execute("SELECT count(*) FROM offering.v_relationship_violations").fetchone()[0]
             m = conn.execute("SELECT count(*) FROM offering.v_mapping_link_mismatch").fetchone()[0]
-            return v, m
+            ls = conn.execute("SELECT count(*) FROM offering.v_line_sync_violations").fetchone()[0]   # PLAN.md §43: the lines agree with the rails
+            return v, m, ls
         before = views()
         for name, sql, params, expect in PROBES:
             with conn.transaction():
@@ -96,9 +97,9 @@ def main() -> int:
                 raise psycopg.Rollback   # noqa: TRY301 — every probe is rolled back
         after = views()
     out = {"probes": len(PROBES), "rejected": len(PROBES) - len(accepted), "accepted": accepted, "results": results,
-           "integrity_before": {"relationship_violations": before[0], "mapping_link_mismatch": before[1]},
-           "integrity_after": {"relationship_violations": after[0], "mapping_link_mismatch": after[1]},
-           "all_pass": not accepted and before == (0, 0) and after == (0, 0)}
+           "integrity_before": {"relationship_violations": before[0], "mapping_link_mismatch": before[1], "line_sync_violations": before[2]},
+           "integrity_after": {"relationship_violations": after[0], "mapping_link_mismatch": after[1], "line_sync_violations": after[2]},
+           "all_pass": not accepted and before == (0, 0, 0) and after == (0, 0, 0)}
     print(json.dumps(out, indent=1))
     return 0 if out["all_pass"] else 2
 

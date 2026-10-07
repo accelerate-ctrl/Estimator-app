@@ -601,11 +601,6 @@ export default function Workspace({ me }: { me: Me }) {
             View full estimate
           </button>
         )}
-        {revision.lead_offering_prompt && lines.length > 0 && !isNew && (
-          <span className="small muted lead-prompt" data-testid="lead-prompt" title="Enabling and delivery-service lines are attributed to the lead offering; without one they land in an Unallocated row. The total is unaffected.">
-            No lead offering set — set-up and delivery-service hours will show as Unallocated.
-          </span>
-        )}
         <button
           className="proceed compact"
           disabled={lines.length === 0}
@@ -643,13 +638,8 @@ export default function Workspace({ me }: { me: Me }) {
           </div>
 
           <div className="cart">
-            {/* the offerings this deal is sold as (migration 0016, PLAN.md
-                §31.2.5): optional, one of them the lead; every editable line
-                re-resolves against them, and the Results total by them */}
-            {(!isNew || madeId) && (
-              <DealOfferings estimateId={(isNew ? madeId : estimateId) as string} editable={editable}
-                             current={revision.deal_offerings ?? []} act={act} onChanged={reloadAll} />
-            )}
+            {/* no deal header since v1.33.0 (PLAN.md §43): a line's offering and capability come from
+                its Scope Item's mapping of record, whichever rail found it */}
             <div className="cart-head">
               <div className="title">Estimate lines</div>
               <span className="spacer" />
@@ -1564,62 +1554,6 @@ function ImportControl({ revisionId, materialise, onDone, onError, disabled, aut
 }
 
 
-/** The offerings this deal is sold as, one of them the lead (PLAN.md §31.2.5).
- * Optional in version 1: with none set, every productised line resolves to
- * its own primary offering and the results say "not among this deal's
- * offerings" for nothing. Saving re-resolves every line of every editable
- * revision; a frozen revision keeps what it was frozen with. */
-function DealOfferings({ estimateId, editable, current, act, onChanged }:
-                       { estimateId: string; editable: boolean; current: any[]; act: any; onChanged: () => void }) {
-  const [all] = useLoad<any>(() => api.get("/api/offerings"), []);
-  const [open, setOpen] = useState(false);
-  const [picked, setPicked] = useState<string[]>(current.map((d: any) => d.offering_id));
-  const [lead, setLead] = useState<string | null>(current.find((d: any) => d.is_lead)?.offering_id ?? null);
-  useEffect(() => {
-    setPicked(current.map((d: any) => d.offering_id));
-    setLead(current.find((d: any) => d.is_lead)?.offering_id ?? null);
-  }, [current.map((d: any) => `${d.offering_id}:${d.is_lead}`).join(",")]);
-  const toggle = (id: string) => {
-    const next = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
-    setPicked(next);
-    if (lead && !next.includes(lead)) setLead(null);
-    if (!lead && next.length === 1) setLead(next[0]);
-  };
-  const save = () => act(async () => {
-    await api.put(`/api/estimates/${estimateId}/offerings`, { offering_ids: picked, lead_offering_id: lead });
-    setOpen(false);
-    onChanged();
-  }, picked.length ? "Deal offerings saved — every editable line was re-resolved against them." : "Deal offerings cleared — lines resolve to their own primary offering.");
-  return (
-    <div className="deal-offerings" data-testid="deal-offerings">
-      <div className="small">
-        <span className="eyebrow quiet">OFFERINGS ON THIS DEAL</span>{" "}
-        {current.length === 0
-          ? <span className="muted">none set — lines resolve to their own primary offering</span>
-          : current.map((d: any) => <span key={d.offering_id} className={`pill ${d.is_lead ? "role fixed" : "quiet"}`}>{d.offering_name}{d.is_lead ? " · lead" : ""}</span>)}
-        {editable && <button className="linklike" data-testid="deal-offerings-edit" onClick={() => setOpen(!open)}>{open ? "close" : "change"}</button>}
-      </div>
-      {open && (
-        <div className="deal-offerings-editor">
-          {(all?.offerings ?? []).map((o: any) => (
-            <label key={o.offering_id} className="check small" data-testid={`deal-offering-${o.offering_id}`}>
-              <input type="checkbox" checked={picked.includes(o.offering_id)} onChange={() => toggle(o.offering_id)} /> {o.offering_name}
-              {picked.includes(o.offering_id) && (
-                <button className={`linklike ${lead === o.offering_id ? "" : "muted"}`} onClick={(e) => { e.preventDefault(); setLead(o.offering_id); }}
-                        data-testid={`deal-lead-${o.offering_id}`}>{lead === o.offering_id ? "lead" : "make lead"}</button>
-              )}
-            </label>
-          ))}
-          <div className="inline-fields">
-            <button className="primary compact" data-testid="deal-offerings-save" onClick={save}>Save</button>
-            <span className="small muted">Every line of this revision is re-resolved; a line you overrode keeps its override.</span>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** One line's offering decision on this deal (PLAN.md §31.2.8 e, f; §33.5): the
  * resolver's answer in words, and the override — a capability of one of the
  * eight offerings, or a Data Modernization data product, with the reason, the
@@ -1635,7 +1569,7 @@ function OfferingOnThisDeal({ line, editable, onSaveLine }: { line: any; editabl
   const res = line.offering_resolution;
   return (
     <div className="line-offering small" data-testid={`line-offering-${line.line_no}`}>
-      <span className="eyebrow quiet">OFFERING ON THIS DEAL</span>{" "}
+      <span className="eyebrow quiet">PRODUCTISED OFFERING</span>{" "}
       <span>{line.offering_label ?? resolutionLabel(res, line.line_kind)}</span>
       {(res?.also_serves?.length ?? 0) > 0 && (
         <span className="muted" data-testid={`line-also-serves-${line.line_no}`}> · also builds for {res.also_serves.join(", ")} (no hours moved)</span>

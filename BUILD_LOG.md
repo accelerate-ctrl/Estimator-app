@@ -3454,6 +3454,136 @@ ledger grant, the job-register grant), so run `infra/scripts/apply_grants.sh
 
 ---
 
+## v1.34.0 — the catalogue identifies the offering (2026-10-07, PLAN.md §45, migration 0024)
+
+The product owner approved the analysis's proposal: make the matrix amendments (A), rank
+tech-stack-first among the contracted offerings (B), and align the catalogue's offering list
+with the productised offerings table — 8 offerings, Data Modernization's data products as
+products under it (C), with `Productized_Offerings_GTM_Positioning_2.docx` authoritative.
+
+**What changed.** The catalogue reference tables stay a verbatim projection of the workbook;
+the amendments are governed rows beside them: `mapping.offering_matrix_amendment` (ADD |
+REMOVE, rationale, supporting Scope Items, PROPOSED | APPROVED | REJECTED with reviewer),
+seeded from the checksummed `handoff/sources/catalogue_amendments/matrix_amendments_2026-10-07.csv`
+by `seed/load_matrix_amendments.py` (ON CONFLICT DO NOTHING; in `make seed` and the cloud
+gate after the offering loader): 45 rows two or more items support arrive APPROVED with the
+owner's review recorded, 21 single-item rows PROPOSED (`mapping.v_offering_matrix_amendments_pending`,
+on Data Quality). `mapping.v_offering_matrix` is the effective matrix — the eight crosswalked
+offerings' catalogue rows ∪ approved ADD − approved REMOVE. `mapping.v_scope_item_offering_derived`
+is re-stated over it: candidates ranked by the item's Platform in the offering's tech stack,
+then specificity-weighted overlap, then raw overlap; a tie at the top is MULTIPLE_CANDIDATES
+on every tied row, never broken alphabetically. The rails, `v_rail_agreement` and the
+alignment views read it unchanged; estimate lines keep following the mapping of record.
+
+**Measured** (`catalogue_offering_analysis.py` §0, Development's approval state, 257
+productised items of record): the derivation names the offering of record uniquely for
+**164 (63.8 %)** — before, 68 (26.5 %) with an alphabetical pick among 13 offerings; **79**
+tied at the top with the record among the tied (28 are FSC Platform items that DAO's matrix
+also lists, both built on the FSC platform), **5** named another, **9** reached by none; the
+effective matrix reaches the record for 240 (93.4 %, from 120). Per offering named uniquely:
+PCE 95.3 %, CCM 73.1 %, DMOD 68.9 %, DAO 57.1 %, FSCP 24.5 % (the ties), AGW 15.0 %. The
+ties and the 21 proposed rows are the catalogue steward's worklist, each with its evidence.
+Data products: the docx lists 20 under Data Modernization, the offerings database carries
+21 (`OFF-DMOD-D01`–`D21`, source set v5.5) — reported to the owner, not changed.
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (0001–0024, validation.sql, grants) | PASSED (validation gate: all checks true, 4 rejections fired; section-C offering figures re-pinned to 1,293 / 329 / 31 with the reason in `db/check_validation.py`) |
+| `make seed` incl. `load_matrix_amendments.py` (66 rows, 45 approved / 21 proposed, idempotent) | 66 rows, 45 APPROVED / 21 PROPOSED; second run adds nothing; effective matrix 539 CATALOGUE + 45 AMENDMENT rows |
+| backend tests | 990 passed (fresh database) |
+| `make openapi-check` | regenerated (version 1.34.0), matches |
+| `make offering-gates` (contract, relationship, isolation, traceability, alignment, line sync audit) | all pass; ISOLATION CONFIRMED (0024's objects allow-listed); traceability G1–G10 pass (approved: ALIGNED 240, TO_ALIGN 8, UNMAPPED 9, GAP 25, N/A 105); alignment A1–A4 pass; SYNC CONFIRMED, score 100.0 % |
+| frontend `tsc --noEmit` + build | pass (no frontend change) |
+| Playwright | 49 passed |
+
+## v1.33.0 — the stable link: offering and capability from the mapping of record only (2026-10-07, PLAN.md §43)
+
+The product owner, after reading an export: the offering filter is for finding
+Scope Items, not for declaring what a deal is sold as; whichever rail found an
+item, the line must carry the same offering and capability; the GSIM is the only
+source of hours; the database must be in complete sync.
+
+**Gone:** the deal-offerings header and lead offering, the "not among this
+deal's offerings" qualifier, the lead-dependent Enabling / Delivery services /
+Unallocated rows. **Now:** a line resolves OF_RECORD to its item's primary
+approved offering and capability (OVERRIDE with a reason above it; delivery
+service, gap and enabling as their own rows), its attribution and
+sub-capabilities follow the rails, and `offering.v_line_sync_violations` (0023)
+must stay empty — the deploy gate checks it after the repair step, the
+relationship gate asserts it, the console counts it. Catalogue decisions
+re-freeze editable lines' sub-capabilities. Hours: `dq.v_lines_behind_the_master`
+lists an editable line whose library hours are not its item's.
+
+**Verified over the whole population** (`qa/offering_map/line_sync_audit.py`, report
+`docs/qa/2026-10-07_sync/line_sync_audit.md`): all 387 published Scope Items found
+by the Platform rail, 375 by the Capability rail (the 11 change-management delivery
+services and the one item without a capability have no sub-capability to be listed
+under), 257 by the Offering rail (the productised ones); each added to three
+estimates, one per rail; the three lines identical for every item and equal to the
+mapping of record (257 OF_RECORD, 35 DELIVERY_SERVICE, 70 ENABLING, 25 gap), the
+offering rail, the capability rail and the GSIM's 13 fields and hours; sync view
+empty; the workbook's 387 rows all carry offering and capability; 5943 scope hours
+summing across the offering rows.
+
+**Score (PLAN.md §44):** sync score 100.0 % — A identical across rails 387/387, B offering
+of record 387/387, C attribution = offering rail 387/387, D sub-capabilities = capability
+rail 387/387, E GSIM fields and hours 387/387; rails list 387/387, 360/360, 257/257 of what
+each can list. The evidence rail, not in the score, measured in the state Development is in:
+the catalogue reaches the offering of record for 120 of 257 productised items (46.7 %), 110
+to align, 27 unmapped; sub-capabilities support the offering for 83 (32.3 %), partially for 47,
+not for 123. **Order:** Scope Items are listed alphabetically by Template name on every rail
+and in search.
+
+**Catalogue analysis (PLAN.md §45, proposal awaiting approval):** the catalogue names the
+offering of record first for 28.0 % of productised items; 13 catalogue offerings against 8
+productised, a many-to-many matrix (227 sub-capabilities under several offerings), 66 matrix
+gaps (45 with ≥ 2 supporting items). Simulated: adopt the 45 rows and rank tech-stack-first
+among the contracted offerings → 93.4 % reached, 77.0 % named. Report and amendment CSV in
+`docs/qa/2026-10-07_sync/`.
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (0001–0023, validation.sql, grants) | PASSED |
+| backend tests | 985 passed |
+| `make openapi-check` | matches |
+| `make offering-gates` (contract, relationship incl. sync view, isolation, traceability, alignment, line sync audit) | all pass; ISOLATION CONFIRMED; SYNC CONFIRMED over 387 items × 3 rails, 0 violations |
+| frontend `tsc --noEmit` + build | pass |
+| Playwright | 49 passed |
+
+## v1.32.1 — an estimate line's offering follows the mapping of record (2026-10-07, PLAN.md §42)
+
+The product owner, after v1.32.0 reached Development: the workbook still
+printed "Not resolved to an offering" for productised Scope Items.
+
+**Root cause.** A line's offering resolution was computed once, when the line
+was added, from the decision as it stood, and copied verbatim into every later
+revision. Nothing re-resolved it when the decision was approved in bulk,
+replaced by the loader, or approved after the line existed. On Development the
+387 decisions were approved at 19:21 on 2026-10-06; every line added before
+that resolved NEW_ROW and stayed so. Migration 0021 repaired the attribution,
+not the resolution. The decisions themselves are all APPROVED and correct.
+
+**Changes (no DDL).** `resolver.repair_editable_revisions` re-resolves every
+DRAFT / CALCULATED revision (overrides kept) and refreshes its attribution; the
+gate runs it (`python -m app.jobs.repair_line_resolutions`) after the offering
+loader on every deploy, and `make seed` runs it locally. A new revision
+re-resolves the lines it carries forward. A SUPERSEDED revision whose line
+holds no answer prints the mapping of record's current answer, marked
+"(current mapping of record; this revision was frozen before the decision was
+approved)", and writes nothing. The workbook prints **Productised Offering**
+and **Offering Capability** as two columns.
+
+**On Development after this release:** the gate's repair step resolves every
+line of every editable revision; superseded revisions print the marked
+current answer.
+
+| Gate | Result |
+|---|---|
+| backend tests | 988 passed |
+| `make openapi-check` | matches |
+| isolation gate | ISOLATION CONFIRMED |
+| frontend `tsc --noEmit` + build | pass |
+
 ## v1.32.0 — pipeline QA: the database enforces what the rules say (2026-10-07, PLAN.md §41)
 
 The product owner asked for a QA of the whole pipeline: accuracy, consistency,

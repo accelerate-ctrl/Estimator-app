@@ -258,6 +258,9 @@ def overview(db=Depends(get_db), user: User = Depends(require_roles(*ADMINS))):
     if counts.get("items_without_offering_link"):
         attention.append({"kind": "offering", "what": f"{counts['items_without_offering_link']} published item(s) with no offering decision — the linker could not place them; a person decides",
                           "to": "/admin/data-quality?view=v_dq_items_without_decision"})
+    if counts.get("offering_line_sync_violations"):
+        attention.append({"kind": "offering", "what": f"{counts['offering_line_sync_violations']} estimate line(s) disagree with the rails for their Scope Item — the deploy-time repair should have cleared this (PLAN.md §43)",
+                          "to": "/admin/data-quality?view=v_line_sync_violations"})
     if counts.get("offering_delivery_service_disagreements"):
         attention.append({"kind": "offering", "what": f"{counts['offering_delivery_service_disagreements']} item(s) a delivery service on one rail only — decide each on its own screen so both rails say the same",
                           "to": "/admin/offering?panel=disagreement"})

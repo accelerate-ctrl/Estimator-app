@@ -244,17 +244,20 @@ export function resolutionLabel(r: any | null | undefined, lineKind?: string | n
   }
   const off = r.offering_name ?? r.gtm_offering_id ?? r.offering_id;
   const target = targetWords(r);
+  // a superseded revision printing the mapping of record's answer where it stores none says so (PLAN.md §42)
+  const note = r.from_current_record ? " (current mapping of record; this revision was frozen before the decision was approved)" : "";
   switch (r.method) {
-    case "OVERRIDE": return `Overridden to ${target} — "${r.override_reason ?? ""}"`;
-    case "HEADER_MATCH": return target;
-    case "OFF_HEADER_CAPABILITY": return `${target} — not among this deal's offerings`;
-    case "NOT_PRODUCTISED": return `Offering gap (IP signal): ${r.gap_candidate_offering ?? r.gap_cluster_id}`;
-    case "HEADER_ENABLING": return `${off} · shared foundation this item enables`;
+    case "OVERRIDE": return `Overridden to ${target} — "${r.override_reason ?? ""}"` + note;
+    case "OF_RECORD":
+    case "HEADER_MATCH": return target + note;
+    case "OFF_HEADER_CAPABILITY": return `${target} — not among this deal's offerings` + note;
+    case "NOT_PRODUCTISED": return `Offering gap (IP signal): ${r.gap_candidate_offering ?? r.gap_cluster_id}` + note;
+    case "HEADER_ENABLING": return `${off} · shared foundation this item enables` + note;
     case "DELIVERY_SERVICE": {
       const words = serviceWords(r.service_type);
-      return off ? `Delivery service · ${words} · under ${off}` : `Delivery service · ${words} · unallocated (no lead offering)`;
+      return (off ? `Delivery service · ${words} · under ${off}` : `Delivery service · ${words}`) + note;
     }
-    case "ENABLING": return off ? `Enabling · set-up for ${off}` : "Enabling · no lead offering set on this deal";
+    case "ENABLING": return (off ? `Enabling · set-up for ${off}` : "Enabling · platform set-up") + note;
     default: return String(r.method);
   }
 }
@@ -266,7 +269,6 @@ export function serviceWords(serviceType: string | null | undefined): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export const UNALLOCATED_LABEL = "Unallocated (no lead offering)";
 export const DELIVERY_SERVICES_LABEL = "Delivery services";
 
 /** What a decision's `method` means, in words. */

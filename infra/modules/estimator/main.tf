@@ -1108,6 +1108,19 @@ resource "google_cloud_run_v2_job" "db_gate" {
           # ends on its own gates (rules_reproduce_reference, the two
           # integrity views empty) and fails the deploy if one does not hold.
           python seed/load_offering_map.py
+          # The owner's amendments to the catalogue's offering matrix (PLAN.md
+          # §45, migration 0024): governed rows from a checksummed source, ON
+          # CONFLICT DO NOTHING, so a steward's later review is never overwritten.
+          python seed/load_matrix_amendments.py
+          # Every editable estimate revision's library lines follow the mapping
+          # of record the loader just asserted (PLAN.md §42): a decision
+          # approved in bulk or replaced by the loader reaches the lines here,
+          # not at the next header edit. Superseded revisions are not touched.
+          python -m app.jobs.repair_line_resolutions
+          # ... and the sync invariant holds: every editable line carries what the
+          # rails show for its Scope Item (offering.v_line_sync_violations, 0023)
+          n="$(psql -tAc "SELECT count(*) FROM offering.v_line_sync_violations")"
+          if [ "$n" != "0" ]; then echo "ABORT: $n estimate line(s) disagree with the rails (offering.v_line_sync_violations)"; exit 1; fi
           # Re-assert the grounding, whichever branch ran. mapping.ground_provenance()
           # rewrites seeded rationales from the catalogue and returns a Platform
           # bridge the catalogue cannot corroborate to the review queue. It used

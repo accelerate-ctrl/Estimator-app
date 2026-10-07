@@ -43,8 +43,8 @@ def test_add_line_snapshots_and_freezes_attribution(client, conn, writer, approv
     offs = line_out["offering_attribution"]
     assert [(o["offering_id"], o["is_primary"], o["mapping_basis"]) for o in offs] == [
         ("OFF-DMOD", True, "DIRECT_LINK"), ("OFF-FSCP", False, "DIRECT_LINK")]
-    assert line_out["offering_resolution"]["method"] == "OFF_HEADER_CAPABILITY"   # no deal offerings set
-    assert line_out["offering_label"] == "Data Modernization · Customer 360 Golden Record — not among this deal's offerings"
+    assert line_out["offering_resolution"]["method"] == "OF_RECORD"   # the mapping of record, whichever rail found the item (PLAN.md §43)
+    assert line_out["offering_label"] == "Data Modernization · Customer 360 Golden Record"
 
 
 def test_line_added_without_approval_freezes_empty_attribution(client, writer):

@@ -71,7 +71,6 @@ def test_e2_a_write_waits_for_the_revision_lock_and_lands_in_the_right_place(cli
 
 def test_e3_hours_by_offering_and_the_workbook_follow_the_line_not_the_last_calculate(client, conn, writer, approved):
     est, rev = make_estimate(client)
-    client.put(f"/api/estimates/{est}/offerings", headers=TESTER, json={"offering_ids": ["OFF-DMOD"], "lead_offering_id": "OFF-DMOD"})
     line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"}).json()
     client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)                       # run A: quantity 1
     client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"quantity": 3})
@@ -98,7 +97,6 @@ def test_e3_hours_by_offering_and_the_workbook_follow_the_line_not_the_last_calc
 def test_e4_a_worksheet_import_resolves_every_line_it_creates(client, conn, writer, approved):
     from openpyxl import Workbook
     est, rev = make_estimate(client)
-    client.put(f"/api/estimates/{est}/offerings", headers=TESTER, json={"offering_ids": ["OFF-DMOD"], "lead_offering_id": "OFF-DMOD"})
     wb = Workbook(); ws = wb.active
     ws.append(["Platform", "Group", "Item", "Complexity", "Quantity", "Total Hours", "Role", "Assumptions", "Story", "Estimating Factor"])
     ws.append(["Data Cloud", "Foundation & Provisioning", "Data Cloud Provisioning & Tenant Setup", "Medium", 1, 16, "Consultant", None, None, None])

@@ -126,3 +126,4 @@ e9253133cc76d905806c84d4893db6014a01ac5eccd525ef436538011dc383ae  offering_map/M
 cffc8745057005cc5f0f45b13e4db77c540c363fb8d60089c9d856eabcfc30e4  offering_map/MAP-2026-10-06-v5.5/tools/relationship_probes.py
 3ab319e24b8df64214ccf5b71650b3c11e5bca65eab0bfd5f01c86352c2e8d9e  offering_map/MAP-2026-10-06-v5.5/tools/repo_isolation_check.py
 271593c373419900e8362d5ef697c406bb80482b1747099aa2b5ab1fd0c12299  offering_map/MAP-2026-10-06-v5.5/validate.py
+c5e3c1cacb93cc2503ceba3c370a0864b2530305eeac3de712d8be940fd59266  catalogue_amendments/matrix_amendments_2026-10-07.csv

@@ -93,8 +93,8 @@ def test_trace_panel_shows_l3_justification_and_l4_evidence(client, approved):
     assert body["decision"]["link_status"] == "PRODUCTISED" and body["decision"]["rule_id"] == "R06"
     assert body["decision"]["label"] == "Productised · Data Modernization · Customer 360 Golden Record"
     # the catalogue's own derivation is still readable, as the steward's note,
-    # and shows why it could not decide: seven offerings at overlap 1/1
-    assert len(body["catalogue_alignment"]["catalogue_reaches"]) == 7 and body["catalogue_alignment"]["verdict"] == "ALIGNED"
+    # and shows why it could not decide: five contracted offerings tied at overlap 1/1 (0024: the uncontracted five are no longer ranked)
+    assert len(body["catalogue_alignment"]["catalogue_reaches"]) == 5 and body["catalogue_alignment"]["verdict"] == "ALIGNED"
 
 
 def test_delivery_activities_are_named_as_what_they_are(client, conn, approved):

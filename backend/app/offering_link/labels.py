@@ -69,22 +69,61 @@ def resolution_label(r: dict | None, line_kind: str | None = None) -> str:
     m = r["method"]
     off = r.get("offering_name") or r.get("gtm_offering_id") or r.get("offering_id")
     target = _target_words(r)
+    note = FROM_RECORD_NOTE if r.get("from_current_record") else ""
     if m == "OVERRIDE":
-        return f"Overridden to {target} — \"{r.get('override_reason', '')}\""
-    if m == "HEADER_MATCH":
-        return target
-    if m == "OFF_HEADER_CAPABILITY":
-        return f"{target} — not among this deal's offerings"
+        return f"Overridden to {target} — \"{r.get('override_reason', '')}\"" + note
+    if m in ("OF_RECORD", "HEADER_MATCH"):
+        return target + note
+    if m == "OFF_HEADER_CAPABILITY":          # history on superseded revisions (before v1.33.0)
+        return f"{target} — not among this deal's offerings" + note
     if m == "NOT_PRODUCTISED":
-        return f"Offering gap (IP signal): {r.get('gap_candidate_offering') or r.get('gap_cluster_id')}"
-    if m == "HEADER_ENABLING":
-        return f"{off} · shared foundation this item enables"
+        return f"Offering gap (IP signal): {r.get('gap_candidate_offering') or r.get('gap_cluster_id')}" + note
+    if m == "HEADER_ENABLING":                # history on superseded revisions (before v1.33.0)
+        return f"{off} · shared foundation this item enables" + note
     if m == "DELIVERY_SERVICE":
         words = _service_words(r.get("service_type"))
-        return f"Delivery service · {words} · under {off}" if off else f"Delivery service · {words} · unallocated (no lead offering)"
+        return (f"Delivery service · {words} · under {off}" if off else f"Delivery service · {words}") + note
     if m == "ENABLING":
-        return f"Enabling · set-up for {off}" if off else "Enabling · no lead offering set on this deal"
+        return (f"Enabling · set-up for {off}" if off else "Enabling · platform set-up") + note
     return m
+
+
+FROM_RECORD_NOTE = " (current mapping of record; this revision was frozen before the decision was approved)"
+
+
+def with_record_note(text: str, r: dict | None) -> str:
+    """A superseded revision printing an answer it does not store says so (PLAN.md §42)."""
+    return text + FROM_RECORD_NOTE if r and r.get("from_current_record") else text
+
+
+def resolution_offering_label(r: dict | None, line_kind: str | None = None) -> str:
+    """The workbook's Productised Offering column: the offering (and data product) a line's
+    hours land under, with the deal qualifier — the capability goes in its own column."""
+    if r is None or r.get("method") in (None, "NEW_ROW"):
+        return "Custom · not in the library · no offering" if line_kind == "CUSTOM" else "Not resolved to an offering"
+    m = r["method"]
+    off = r.get("offering_name") or r.get("gtm_offering_id") or r.get("offering_id")
+    dp = r.get("data_product_offering_name") or r.get("data_product_offering_id") or r.get("sub_offering_id")
+    head = f"{off} · {dp}" if dp else str(off)
+    if m == "OVERRIDE":
+        return with_record_note(f"{head} — overridden: \"{r.get('override_reason', '')}\"", r)
+    if m in ("OF_RECORD", "HEADER_MATCH"):
+        return with_record_note(head, r)
+    if m == "OFF_HEADER_CAPABILITY":          # history on superseded revisions (before v1.33.0)
+        return with_record_note(f"{head} — not among this deal's offerings", r)
+    if m == "HEADER_ENABLING":
+        return with_record_note(f"{off} — shared foundation this item enables", r)
+    return with_record_note(resolution_label(r, line_kind), r)
+
+
+def resolution_capability_label(r: dict | None) -> str | None:
+    """The workbook's Offering Capability column: the capability of the productised offering
+    the line resolves to (or the delivery-service type); blank where there is none."""
+    if r is None or r.get("method") in (None, "NEW_ROW", "NOT_PRODUCTISED", "ENABLING", "HEADER_ENABLING"):
+        return None
+    if r["method"] == "DELIVERY_SERVICE":
+        return _service_words(r.get("service_type")) if r.get("service_type") else None
+    return r.get("capability_name") or r.get("capability_id")
 
 
 def _service_words(service_type: str | None) -> str:
@@ -94,5 +133,4 @@ def _service_words(service_type: str | None) -> str:
     return service_type.replace("_", " ").capitalize()
 
 
-UNALLOCATED_LABEL = "Unallocated (no lead offering)"
 DELIVERY_SERVICES_LABEL = "Delivery services"

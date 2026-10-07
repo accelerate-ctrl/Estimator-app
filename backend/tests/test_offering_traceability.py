@@ -69,10 +69,10 @@ def test_named_items_trace_both_ways(conn, approved):
     # SI-DC-027: Data Modernization, data product, capability; the catalogue's matrix reaches Data Modernization too
     assert a["SI-DC-027"]["verdict"] == "ALIGNED" and a["SI-DC-027"]["catalogue_offering_id"] == "OFF-DATA-MOD"
     assert a["SI-DC-027"]["data_product_offering_id"] and a["SI-DC-027"]["capability_id"] == "OFF-DMOD.C01" and a["SI-DC-027"]["capability_reached"]
-    # SI-FSC-001: decided FSCP; the catalogue's derivation reaches only offerings the contract does not carry, by an
-    # alphabetical first pick — the catalogue bridges are the ones to align
-    assert a["SI-FSC-001"]["verdict"] == "CATALOGUE_TO_ALIGN" and a["SI-FSC-001"]["catalogue_reaches_contracted"] is None
-    assert set(a["SI-FSC-001"]["catalogue_reaches_uncontracted"]) >= {"OFF-API-INTEG", "OFF-PMI"} and a["SI-FSC-001"]["catalogue_first_is_tie_break"]
+    # SI-FSC-001: decided FSCP; since 0024 the FSC Platform matrix lists its sub-capability (approved amendment) and the
+    # derivation ranks the contracted eight only — ALIGNED, with the first pick a tie with DAO that is reported, not broken
+    assert a["SI-FSC-001"]["verdict"] == "ALIGNED" and "OFF-FSC-PLATFORM" in a["SI-FSC-001"]["catalogue_reaches_contracted"]
+    assert not a["SI-FSC-001"]["catalogue_reaches_uncontracted"] and a["SI-FSC-001"]["catalogue_first_is_tie_break"]
 
 
 def test_before_anything_is_approved_every_productised_decision_is_catalogue_unmapped(conn):
@@ -96,7 +96,6 @@ def test_the_gap_register_carries_the_items_the_steward_s_note_and_the_name_hint
 
 def test_estimate_lines_resolved_to_a_gap_show_in_the_register_with_their_hours_live_revisions_only(client, conn, writer, approved):
     est, rev = make_estimate(client)
-    client.put(f"/api/estimates/{est}/offerings", headers=TESTER, json={"offering_ids": ["OFF-FSCP"], "lead_offering_id": "OFF-FSCP"})
     r = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-FSC-087"})   # GC-FBK survey item
     assert r.status_code == 201, r.text
     line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
@@ -116,7 +115,8 @@ def test_the_catalogue_coverage_names_the_five_offerings_the_contract_does_not_c
     assert len(cov) == 13 and {k for k, v in cov.items() if not v["is_contracted"]} == {"OFF-API-INTEG", "OFF-FRAUD-COMP", "OFF-LOYALTY", "OFF-MMS", "OFF-PMI"}
     assert cov["OFF-FSC-PLATFORM"]["contract_offering_id"] == "OFF-FSCP" and cov["OFF-FSC-PLATFORM"]["items_decided"] == 53
     api = cov["OFF-API-INTEG"]
-    assert api["items_decided"] == 0 and api["items_reached"] > 50 and api["items_first_pick"] > 0
+    # since 0024 an uncontracted offering is never a first pick and the L2 matrix no longer reaches it (what remains is the L3 basis)
+    assert api["items_decided"] == 0 and api["items_reached"] < 50 and api["items_first_pick"] == 0
     assert api["first_pick_productised_elsewhere"] + api["first_pick_enabling"] + api["first_pick_delivery_service"] + api["first_pick_gap"] <= api["items_first_pick"]
     assert conn.execute("SELECT offering_catalogue_offerings_uncontracted FROM offering.v_overview").fetchone()["offering_catalogue_offerings_uncontracted"] == 5
 
@@ -127,7 +127,7 @@ def test_the_traceability_endpoint_counts_and_lists_and_refuses_an_unknown_verdi
     assert body["published"] == 387 and {v["verdict"] for v in body["verdicts"]} == VERDICTS
     assert sum(v["items"] for v in body["verdicts"]) == 387 and all(v["meaning"] for v in body["verdicts"])
     differs = client.get("/api/offering-review/traceability", headers=reviewer, params={"verdict": "CATALOGUE_TO_ALIGN", "limit": 5}).json()
-    assert differs["total"] == next(v["items"] for v in body["verdicts"] if v["verdict"] == "CATALOGUE_TO_ALIGN") and len(differs["items"]) == 5
+    assert differs["total"] == next(v["items"] for v in body["verdicts"] if v["verdict"] == "CATALOGUE_TO_ALIGN") == 3 and len(differs["items"]) == 3
     item = differs["items"][0]
     assert item["verdict"] == "CATALOGUE_TO_ALIGN" and item["offering_id"] == item["gtm_offering_id"] and item["catalogue_offering_id"] not in item["catalogue_reaches"]
     for old in ("MAYBE", "AGREES", "DIFFERS", "GAP_CONTESTED"):   # the pre-0019 vocabulary is gone
@@ -144,8 +144,8 @@ def test_the_gaps_endpoint_and_the_item_s_offerings_carry_the_alignment(client, 
     ca = offs["catalogue_alignment"]
     assert ca["verdict"] == "ALIGNED" and ca["catalogue_offering_id"] == "OFF-DATA-MOD" and "OFF-DATA-MOD" in ca["catalogue_reaches"]
     assert "rail_agreement" not in offs and "catalogue_evidence" not in offs
-    fsc = client.get("/api/scope-items/SI-FSC-001/offerings", headers=TESTER).json()["catalogue_alignment"]
-    assert fsc["verdict"] == "CATALOGUE_TO_ALIGN" and fsc["catalogue_reaches_contracted"] is None and fsc["catalogue_reaches_uncontracted"]
+    fsc = client.get("/api/scope-items/SI-FSC-113/offerings", headers=TESTER).json()["catalogue_alignment"]
+    assert fsc["verdict"] == "CATALOGUE_TO_ALIGN" and "OFF-FSC-PLATFORM" not in fsc["catalogue_reaches_contracted"] and not fsc["catalogue_reaches_uncontracted"]
 
 
 def test_the_connector_names_the_two_tools(client):

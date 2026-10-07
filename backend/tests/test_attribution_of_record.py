@@ -26,7 +26,6 @@ def _run_migration(conn):
 
 def test_the_workbook_carries_one_offering_column_and_it_is_the_resolution(client, conn, writer, approved):
     est, rev = make_estimate(client)
-    client.put(f"/api/estimates/{est}/offerings", headers=TESTER, json={"offering_ids": ["OFF-DMOD"], "lead_offering_id": "OFF-DMOD"})
     for si in ("SI-DC-037", "SI-FSC-001", "SI-FSC-087"):
         assert client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": si}).status_code == 201
     assert client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).status_code in (200, 201)
@@ -36,11 +35,13 @@ def test_the_workbook_carries_one_offering_column_and_it_is_the_resolution(clien
     wb = openpyxl.load_workbook(io.BytesIO(client.get(job["download_url"], headers=TESTER).content), read_only=True)
     full = wb["Full Estimate"]
     header = [c.value for c in next(full.iter_rows(min_row=5, max_row=5))]
-    assert header.count("Productised Offering") == 1 and sum(1 for h in header if h and "ffering" in h) == 1
+    # one OFFERING column (the resolution) — and, since v1.32.1, that offering's capability beside it (PLAN.md §42)
+    assert header.count("Productised Offering") == 1 and sum(1 for h in header if h and "ffering" in h) == 2
+    assert header[header.index("Productised Offering") + 1] == "Offering Capability"
     col = header.index("Productised Offering")
     cells = [row[col].value for row in full.iter_rows(min_row=6, max_row=5 + len(lines))]
-    assert cells == [line["offering_label"] for line in lines]
-    assert cells[0].startswith("Data Modernization") and cells[1].endswith("not among this deal's offerings") and cells[2].startswith("Offering gap (IP signal)")
+    assert [c.split(" — ")[0].split(" · ")[0] for c in cells] == [line["offering_resolution"].get("offering_name") or "Offering gap (IP signal)" for line in lines[:2]] + ["Offering gap (IP signal): " + lines[2]["offering_resolution"]["gap_candidate_offering"]]
+    assert cells[0].startswith("Data Modernization") and cells[1].startswith("Financial Services Customer Platform") and cells[2].startswith("Offering gap (IP signal)")
 
 
 def test_migration_0021_repairs_attribution_frozen_from_the_catalogue_on_live_revisions_only(client, conn, writer, approved):
@@ -59,10 +60,16 @@ def test_migration_0021_repairs_attribution_frozen_from_the_catalogue_on_live_re
     r2 = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-FSC-001"})
     empty = r2.json()["line_id"]
     conn.execute("DELETE FROM estimate.estimate_line_offering_attribution WHERE line_id = %s", (empty,))
-    # a new revision supersedes the first and copies the stale rows forward, as it always has
+    # a new revision supersedes the first; since v1.32.1 it re-reads the attribution of record for its
+    # library lines (PLAN.md §42) — so, to exercise the migration, the stale rows are put back on the copy
     rev2 = client.post(f"/api/estimates/{est}/revisions", headers=TESTER).json()["revision_id"]
     new_lines = {l["si_id"]: l["line_id"] for l in client.get(f"/api/revisions/{rev2}", headers=TESTER).json()["lines"]}
-    assert _attribution(conn, new_lines["SI-DC-037"])[0] == ("OFF-AGENTIC-WORKFORCE", True, "CATALOGUE_L2")
+    assert _attribution(conn, new_lines["SI-DC-037"]) == of_record                 # the new revision follows the record
+    conn.execute("DELETE FROM estimate.estimate_line_offering_attribution WHERE line_id = ANY(%s)", ([new_lines["SI-DC-037"], new_lines["SI-FSC-001"]],))
+    conn.execute(
+        """INSERT INTO estimate.estimate_line_offering_attribution VALUES
+             (%(l)s, 1, 'OFF-AGENTIC-WORKFORCE', 'Agentic Workforce', true, 'CATALOGUE_L2'),
+             (%(l)s, 1, 'OFF-API-INTEG', 'API & Integration Platform', false, 'CATALOGUE_L2')""", {"l": new_lines["SI-DC-037"]})
     assert conn.execute("SELECT status FROM estimate.estimate_revision WHERE revision_id = %s", (rev,)).fetchone()["status"] == "SUPERSEDED"
 
     _run_migration(conn)

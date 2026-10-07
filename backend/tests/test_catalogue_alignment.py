@@ -33,7 +33,8 @@ def test_one_alignment_row_per_published_item_and_the_measures_follow_from_their
     rows = _rows(conn, "SELECT * FROM offering.v_scope_item_alignment")
     assert len(rows) == 387 == len({r["si_id"] for r in rows})
     matrix = {}
-    for r in _rows(conn, "SELECT offering_id, sub_cap_id FROM offref.offering_l2_link l JOIN capref.capability_release c ON c.release_id = l.release_id AND c.is_current WHERE l.source_status = 'Active'"):
+    # the effective matrix (0024): the catalogue's rows for the crosswalked eight plus the approved amendments
+    for r in _rows(conn, "SELECT offering_id, sub_cap_id FROM mapping.v_offering_matrix m JOIN capref.capability_release c ON c.release_id = m.release_id AND c.is_current"):
         matrix.setdefault(r["offering_id"], set()).add(r["sub_cap_id"])
     for r in rows:
         assert r["accuracy"] in ACCURACY and (r["offering_reach"] in REACH or r["offering_reach"] is None), r["si_id"]
@@ -57,77 +58,82 @@ def test_before_the_alignment_the_matrix_reaches_a_minority_and_the_accuracy_is_
     by = {(r["accuracy"], r["offering_reach"]): r["n"] for r in _rows(conn, "SELECT accuracy, offering_reach, count(*) AS n FROM offering.v_scope_item_alignment WHERE is_of_record GROUP BY 1, 2")}
     assert sum(by.values()) == 257
     # (the fixture approves every Platform bridge; the audit script approves the verified ones only, so its figures differ)
-    assert sum(n for (a, rch), n in by.items() if rch == "NONE") == 128 and sum(n for (a, rch), n in by.items() if rch == "MATRIX") == 129
-    assert sum(n for (a, rch), n in by.items() if a == "SUPPORTED") == 37 and sum(n for (a, rch), n in by.items() if a == "UNSUPPORTED") == 112
-    # SI-FSC-001 addresses Customer Context Visibility (360), which the FSC Platform matrix does not list
+    # since 0024 (PLAN.md §45) the effective matrix carries the owner's approved amendments and the derivation ranks the
+    # contracted eight only: the matrix reaches the offering of record for 236 items (was 129) and the sub-capabilities
+    # support it for 136 (was 37); 21 items still need the alignment's inclusion
+    assert sum(n for (a, rch), n in by.items() if rch == "NONE") == 21 and sum(n for (a, rch), n in by.items() if rch == "MATRIX") == 236
+    assert sum(n for (a, rch), n in by.items() if a == "SUPPORTED") == 136 and sum(n for (a, rch), n in by.items() if a == "UNSUPPORTED") == 2
+    # SI-FSC-001 addresses Customer Context Visibility (360): the FSC Platform matrix lists it since the approved amendment,
+    # so the item is SUPPORTED and reached by the matrix (tied with DAO, which also lists it — reported as a tie)
     a = conn.execute("SELECT * FROM offering.v_scope_item_alignment WHERE si_id = 'SI-FSC-001'").fetchone()
     assert a["offerings_of_record"] == ["OFF-FSCP"] and a["catalogue_twins"] == ["OFF-FSC-PLATFORM"]
-    assert a["sub_cap_ids"] == ["P2C3.4.1"] and a["sub_caps_outside_matrix"] == ["P2C3.4.1"] and a["accuracy"] == "UNSUPPORTED" and a["offering_reach"] == "NONE"
+    assert a["sub_cap_ids"] == ["P2C3.4.1"] and a["sub_caps_outside_matrix"] == [] and a["accuracy"] == "SUPPORTED" and a["offering_reach"] == "MATRIX"
     summary = {r["offering_id"]: r for r in _rows(conn, "SELECT * FROM offering.v_alignment_summary")}
-    assert "OFF-DMOD-D01" not in summary and summary["OFF-FSCP"]["items"] == 57 and summary["OFF-FSCP"]["unreached"] == 49
-    assert summary["OFF-FSCP"]["unsupported"] == 48 and "P2C3.4.1" in summary["OFF-FSCP"]["sub_caps_outside_matrix"]
+    assert "OFF-DMOD-D01" not in summary and summary["OFF-FSCP"]["items"] == 57 and summary["OFF-FSCP"]["unreached"] == 8
+    assert summary["OFF-FSCP"]["unsupported"] == 1 and "P2C3.4.1" not in summary["OFF-FSCP"]["sub_caps_outside_matrix"]
 
 
 def test_the_alignment_writes_approved_inclusions_for_every_unreached_twin_and_is_idempotent(client, conn, reviewer, approved):
     assert client.post("/api/offering-review/alignment", headers=TESTER, json={}).status_code == 403
     dry = client.post("/api/offering-review/alignment", headers=reviewer, json={"dry_run": True}).json()
-    assert dry["dry_run"] and len(dry["written"]) == 143 and dry["links_of_record"] == 310 and dry["already_reached"] == 167
+    assert dry["dry_run"] and len(dry["written"]) == 24 and dry["links_of_record"] == 310 and dry["already_reached"] == 286
     assert conn.execute("SELECT count(*) AS n FROM mapping.scope_item_offering_exception").fetchone()["n"] == 0   # a dry run writes nothing
     before = _rows(conn, "SELECT si_id, accuracy, sub_cap_ids FROM offering.v_scope_item_alignment ORDER BY si_id")
     r = client.post("/api/offering-review/alignment", headers=reviewer, json={"note": "aligned on the owner's instruction"})
     assert r.status_code == 200, r.text
     body = r.json()
-    assert len(body["written"]) == 143 and body["re_approved"] == [] and body["retired"] == []
-    assert body["totals"]["unreached"] == 0 and body["totals"]["reached_by_exception"] == 128 and body["totals"]["reached_by_matrix"] == 129
+    assert len(body["written"]) == 24 and body["re_approved"] == [] and body["retired"] == []
+    assert body["totals"]["unreached"] == 0 and body["totals"]["reached_by_exception"] == 21 and body["totals"]["reached_by_matrix"] == 236
     ex = _rows(conn, "SELECT * FROM mapping.scope_item_offering_exception")
-    assert len(ex) == 143 and all(e["mapping_status"] == "APPROVED" and e["exception_type"] == "INCLUDE" and e["reviewed_by"] == REVIEWER["X-Dev-User"] for e in ex)
+    assert len(ex) == 24 and all(e["mapping_status"] == "APPROVED" and e["exception_type"] == "INCLUDE" and e["reviewed_by"] == REVIEWER["X-Dev-User"] for e in ex)
     assert all(e["rationale"].startswith("Aligned to the offering mapping of record") and "OFF-" in e["rationale"] for e in ex)
     # the catalogue now reaches every offering of record; the steward's to-align list is empty; the accuracy did not move
     assert conn.execute("SELECT count(*) AS n FROM offering.v_dq_catalogue_to_align").fetchone()["n"] == 0
     assert {r["verdict"] for r in _rows(conn, "SELECT DISTINCT verdict FROM offering.v_rail_agreement")} == {"ALIGNED", "GAP", "NOT_APPLICABLE"}
     assert _rows(conn, "SELECT si_id, accuracy, sub_cap_ids FROM offering.v_scope_item_alignment ORDER BY si_id") == before
-    fsc = conn.execute("SELECT * FROM offering.v_scope_item_alignment WHERE si_id = 'SI-FSC-001'").fetchone()
-    assert fsc["offering_reach"] == "EXCEPTION" and fsc["twins_reached_by_exception"] == ["OFF-FSC-PLATFORM"] and fsc["accuracy"] == "UNSUPPORTED"
+    fsc = conn.execute("SELECT * FROM offering.v_scope_item_alignment WHERE si_id = 'SI-FSC-113'").fetchone()
+    assert fsc["offering_reach"] == "EXCEPTION" and fsc["twins_reached_by_exception"] == ["OFF-FSC-PLATFORM"] and fsc["accuracy"] == "SUPPORTED"
     # audited once, under the reviewer's name, through the API channel
     ev = conn.execute("SELECT * FROM audit.audit_event WHERE action = 'ALIGN_CATALOGUE_TO_OFFERINGS' ORDER BY event_id DESC LIMIT 1").fetchone()
-    assert ev["actor"] == REVIEWER["X-Dev-User"] and ev["detail"]["written"] == 143 and ev["detail"]["note"] == "aligned on the owner's instruction"
+    assert ev["actor"] == REVIEWER["X-Dev-User"] and ev["detail"]["written"] == 24 and ev["detail"]["note"] == "aligned on the owner's instruction"
     # a second run writes nothing
     again = client.post("/api/offering-review/alignment", headers=reviewer, json={}).json()
-    assert again["written"] == [] and again["re_approved"] == [] and again["retired"] == [] and again["already_aligned"] == 143
-    assert conn.execute("SELECT count(*) AS n FROM mapping.scope_item_offering_exception").fetchone()["n"] == 143
+    assert again["written"] == [] and again["re_approved"] == [] and again["retired"] == [] and again["already_aligned"] == 24
+    assert conn.execute("SELECT count(*) AS n FROM mapping.scope_item_offering_exception").fetchone()["n"] == 24
 
 
 def test_an_inclusion_follows_the_decision_it_was_written_for(client, conn, reviewer, approved):
     client.post("/api/offering-review/alignment", headers=reviewer, json={})
-    # the reviewer replaces SI-FSC-001's decision with a gap: the inclusion written for FSCP is no longer of record
-    r = client.put("/api/offering-review/items/SI-FSC-001", headers=reviewer,
+    # the reviewer replaces SI-AGF-010's decision with a gap: the inclusion written for Agentic Workforce is no longer of record
+    r = client.put("/api/offering-review/items/SI-AGF-010", headers=reviewer,
                    json={"link_status": "GAP", "gap_cluster_id": "GC-FBK", "reason": "test: the item is a gap"})
     assert r.status_code == 200, r.text
     again = client.post("/api/offering-review/alignment", headers=reviewer, json={}).json()
-    assert again["retired"] == ["SI-FSC-001→OFF-FSC-PLATFORM"] and again["written"] == []
-    e = conn.execute("SELECT mapping_status FROM mapping.scope_item_offering_exception WHERE si_id = 'SI-FSC-001'").fetchone()
+    assert again["retired"] == ["SI-AGF-010→OFF-AGENTIC-WORKFORCE"] and again["written"] == []
+    e = conn.execute("SELECT mapping_status FROM mapping.scope_item_offering_exception WHERE si_id = 'SI-AGF-010'").fetchone()
     assert e["mapping_status"] == "RETIRED"   # nobody rejected it: the link it mirrored stopped being of record
-    assert conn.execute("SELECT accuracy, offering_reach FROM offering.v_scope_item_alignment WHERE si_id = 'SI-FSC-001'").fetchone() == {"accuracy": "NOT_APPLICABLE", "offering_reach": None}
+    assert conn.execute("SELECT accuracy, offering_reach FROM offering.v_scope_item_alignment WHERE si_id = 'SI-AGF-010'").fetchone() == {"accuracy": "NOT_APPLICABLE", "offering_reach": None}
 
 
 def test_the_alignment_endpoint_answers_per_item_which_offerings_and_which_sub_capabilities(client, conn, reviewer, approved):
     assert client.get("/api/offering-review/alignment", headers=TESTER).status_code == 403
     body = client.get("/api/offering-review/alignment", headers=reviewer, params={"si_id": "SI-DC-027"}).json()
-    assert body["total"] == 1 and body["totals"]["items"] == 257 and body["to_align"]["write"] == 143
+    assert body["total"] == 1 and body["totals"]["items"] == 257 and body["to_align"]["write"] == 24
     item = body["items"][0]
     assert item["offerings_of_record"] == ["OFF-DMOD"] and item["data_product_offering_id"] and item["catalogue_twins"] == ["OFF-DATA-MOD"]
-    assert item["sub_cap_ids"] == ["P4C1.1.2", "P4C1.3.1", "P4C1.8.3"] and item["sub_caps_outside_matrix"] == ["P4C1.8.3"] and item["accuracy"] == "PARTIAL" and item["offering_reach"] == "MATRIX"
+    # P4C1.8.3 (Data Segregation & Security Controls) is in Data Modernization's matrix since the approved amendment
+    assert item["sub_cap_ids"] == ["P4C1.1.2", "P4C1.3.1", "P4C1.8.3"] and item["sub_caps_outside_matrix"] == [] and item["accuracy"] == "SUPPORTED" and item["offering_reach"] == "MATRIX"
     assert set(body["accuracy_meanings"]) == ACCURACY and set(body["reach_meanings"]) == REACH
     unsupported = client.get("/api/offering-review/alignment", headers=reviewer, params={"accuracy": "UNSUPPORTED", "offering": "OFF-FSCP", "limit": 500}).json()
-    assert unsupported["total"] == 48 and all(i["accuracy"] == "UNSUPPORTED" and "OFF-FSCP" in i["offerings_of_record"] for i in unsupported["items"])
+    assert unsupported["total"] == 1 and all(i["accuracy"] == "UNSUPPORTED" and "OFF-FSCP" in i["offerings_of_record"] for i in unsupported["items"])
     assert client.get("/api/offering-review/alignment", headers=reviewer, params={"accuracy": "GOOD"}).status_code == 422
     assert client.get("/api/offering-review/alignment", headers=reviewer, params={"reach": "MAYBE"}).status_code == 422
     # the item's own offerings payload carries the same answer
     offs = client.get("/api/scope-items/SI-DC-027/offerings", headers=TESTER).json()["catalogue_alignment"]
-    assert offs["offerings_of_record"] == ["OFF-DMOD"] and offs["accuracy"] == "PARTIAL" and offs["offering_reach"] == "MATRIX"
+    assert offs["offerings_of_record"] == ["OFF-DMOD"] and offs["accuracy"] == "SUPPORTED" and offs["offering_reach"] == "MATRIX"
     assert offs["sub_cap_names"] == ["P4C1.1.2 Data Governance Operating Model", "P4C1.3.1 Enterprise Data Architecture", "P4C1.8.3 Data Segregation & Security Controls"]
     dq = client.get("/api/data-quality", headers=reviewer).json()
-    assert dq["v_dq_alignment_unsupported"]["count"] == 220 and dq["v_dq_alignment_unsupported"]["schema"] == "offering"
+    assert dq["v_dq_alignment_unsupported"]["count"] == 121 and dq["v_dq_alignment_unsupported"]["schema"] == "offering"
 
 
 def test_the_connector_names_the_alignment_tools(client):
