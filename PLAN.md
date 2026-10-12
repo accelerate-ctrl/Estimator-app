@@ -5023,4 +5023,5 @@ Checked and sound: the Offering Mapping Review address parameters the Overview u
 (`state=PROPOSED|UNCONFIRMED|PENDING_RULING`, `panel=rulings|gaps|reference-changes|disagreement`),
 `candidates?scouted=true`, the sidebar badge against the attention list, the job cards,
 and the browser console on every console screen (no errors). AC-034 now asserts the deep
-link and the breakdown. No DDL, no view, no API change.
+link and the breakdown. No DDL, no view, no API change; `docs/openapi.json` regenerated for
+the version it carries.

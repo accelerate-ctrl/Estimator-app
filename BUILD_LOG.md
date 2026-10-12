@@ -6082,7 +6082,9 @@ What changed: `frontend/src/screens/DataQuality.tsx` reads and writes `?view=` (
 — the "Linkage rows awaiting a decision" breakdown names every part of its figure
 (classifications and offering exceptions were counted above and missing below), and the three
 Data Quality tiles name their view. AC-034 asserts both. No DDL, no view, no API change;
-`docs/openapi.json` unchanged.
+`docs/openapi.json` regenerated for 1.36.1 (the spec carries VERSION — the first CI run of the
+pull request failed `make openapi-check` on exactly that line, the version bump without the
+regenerated spec; 998 backend tests had passed before it).
 
 ## Appendix — Full validation.sql output (Phase 0)
 
