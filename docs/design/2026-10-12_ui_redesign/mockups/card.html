@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Scope item card — proposed</title><link rel="stylesheet" href="mock.css">
+<style>body{width:860px}.cards{gap:14px}</style></head>
+<body>
+<div class="frame">
+  <h2>Scope item card — proposed</h2>
+  <div class="cap">Four states: default · already on the estimate · linkage awaiting review · details open. Codes gone from the face of the card; capability and offering are named, nothing is explained.</div>
+  <div class="cards">
+
+    <article class="card">
+      <div class="path"><span class="id">SI-DC-037</span><span class="sep">·</span>Data Cloud › Identity Resolution</div>
+      <div class="tiers"><div><i>LOW</i><b>8</b></div><div><i>MED</i><b>16</b></div><div><i>HIGH</i><b>40</b></div></div>
+      <div class="head"><span class="name">Identity Resolution Ruleset - Accounts &amp; Households</span></div>
+      <div class="desc">Create Account-based and/or Household-based rulesets to unify business entities and household groupings, including match rules on business name, address, and Party Identification.</div>
+      <div class="foot">
+        <div class="links">
+          <i>Capability</i><span><b>Identity Resolution &amp; Unified Customer Profile</b></span>
+          <i>Offering</i><span><b>Data Modernization</b> · Customer 360 Golden Record</span>
+        </div>
+        <div class="actions"><span class="details">Details ▸</span><div class="stepper"><button>−</button><input value="1"><button>+</button></div><button class="btn compact primary">Add</button></div>
+      </div>
+    </article>
+
+    <article class="card added">
+      <div class="path"><span class="id">SI-DC-050</span><span class="sep">·</span>Data Cloud › Segmentation</div>
+      <div class="tiers"><div><i>LOW</i><b>2</b></div><div class="sel"><i>MED</i><b>4</b></div><div><i>HIGH</i><b>8</b></div></div>
+      <div class="head"><span class="name">Segment Design &amp; Build (per segment)</span></div>
+      <div class="desc">Design and build standard segments on unified profiles including attribute selection from DMOs and calculated insights, nested and exclusion logic, consent preferences and suppression.</div>
+      <div class="foot">
+        <div class="links">
+          <i>Capability</i><span><b>Audience Segmentation</b></span>
+          <i>Offering</i><span><b>Data Modernization</b> · Audience Intelligence &amp; Segmentation</span>
+        </div>
+        <div class="actions"><span class="details">Details ▸</span><span class="meta">per <b>segment</b> · Consultant</span><button class="btn compact disabled">✓ Added · 6</button></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="path"><span class="id">SI-DC-039</span><span class="sep">·</span>Data Cloud › Identity Resolution</div>
+      <div class="tiers"><div><i>LOW</i><b>8</b></div><div><i>MED</i><b>16</b></div><div><i>HIGH</i><b>32</b></div></div>
+      <div class="head"><span class="name">Match &amp; Reconciliation Tuning Cycles</span><span class="pill pending">Link pending review</span></div>
+      <div class="desc">Run identity resolution jobs, analyze Resolution Summary consolidation rates and processing history, validate unified profiles against known-truth samples with the business.</div>
+      <div class="foot">
+        <div class="links">
+          <i>Capability</i><span class="none">awaiting review</span>
+          <i>Offering</i><span><b>Data Modernization</b> · Customer 360 Golden Record</span>
+        </div>
+        <div class="actions"><span class="details">Details ▸</span><div class="stepper"><button>−</button><input value="1"><button>+</button></div><button class="btn compact primary">Add</button></div>
+      </div>
+    </article>
+
+    <article class="card" style="border-color:var(--bright-teal)">
+      <div class="path"><span class="id">SI-DC-037</span><span class="sep">·</span>Data Cloud › Identity Resolution</div>
+      <div class="tiers"><div><i>LOW</i><b>8</b></div><div><i>MED</i><b>16</b></div><div><i>HIGH</i><b>40</b></div></div>
+      <div class="head"><span class="name">Identity Resolution Ruleset - Accounts &amp; Households</span></div>
+      <div class="desc">Create Account-based and/or Household-based rulesets to unify business entities and household groupings, including match rules on business name, address, and Party Identification.</div>
+      <div class="foot">
+        <div class="links">
+          <i>Capability</i><span><b>Identity Resolution &amp; Unified Customer Profile</b></span>
+          <i>Offering</i><span><b>Data Modernization</b> · Customer 360 Golden Record</span>
+        </div>
+        <div class="actions"><span class="details" style="color:var(--ink)">Details ▾</span><div class="stepper"><button>−</button><input value="1"><button>+</button></div><button class="btn compact primary">Add</button></div>
+      </div>
+      <div class="details-pane">
+        <div>
+          <h5>From the source · 13 fields, verbatim</h5>
+          <div class="f"><i>Description</i>Create Account-based and/or Household-based rulesets to unify business entities and household groupings, including match rules on business name, address, and Party Identification; reconciliation rules for conflicting attributes; household membership rules.</div>
+          <div class="f"><i>Assumptions</i><span class="blank">blank in the source</span></div>
+          <div class="f"><i>Scoping guidance</i>L1: simple account unification across two CRM sources. L2: household construction aligned to an existing FSC household model with reconciliation of conflicting attributes. L3: multi-source commercial hierarchy with custom reconciliation.</div>
+          <div class="f"><i>Scoping questions</i><ul><li>Does FSC already maintain households and is it the system of record for grouping?</li><li>Do commercial clients need entity hierarchy unification?</li><li>Will marketing activation need household-level consent?</li></ul></div>
+          <div class="f" style="display:flex;gap:26px"><span><i>Role</i>Consultant</span><span><i>Estimating factor</i>Fixed estimate</span><span><i>Hours</i>Low 8 · Medium 16 · High 40</span></div>
+        </div>
+        <div>
+          <h5>Capabilities · catalogue v7.1</h5>
+          <ul class="list">
+            <li><span>Identity Resolution &amp; Unified Customer Profile</span><span class="via">Salesforce Data Cloud</span></li>
+          </ul>
+          <h5 style="margin-top:14px">Offerings</h5>
+          <ul class="list">
+            <li><b>Data Modernization</b><span class="via">Customer 360 Golden Record</span></li>
+            <li><span>Financial Services Customer Platform</span><span class="via">also builds</span></li>
+          </ul>
+        </div>
+        <div class="close"><button class="btn compact">Close</button></div>
+      </div>
+    </article>
+
+  </div>
+</div>
+</body></html>

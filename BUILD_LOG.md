@@ -5999,6 +5999,29 @@ reports "already in place" and never touches the new table.
 
 ---
 
+## QA before the front-end redesign (2026-10-12, proposal only — PLAN.md §47)
+
+**Date:** 2026-10-12 · **Actor:** accelerate@zennify.com via Claude Code
+**Environment:** PostgreSQL 16.15 (Ubuntu 24.04) · Python 3.13.16 · Node 22.22 · fresh database
+
+| Gate | Result |
+|---|---|
+| `seed/verify_sources.py` | all 129 source checksums verified |
+| `handoff/database/schema.sql` vs `db/migrations/0001_schema.sql` | byte-identical |
+| `make db-gate` (fresh database, migrations 0001–0024, bootstrap, seed, `validation.sql`, grants) | **PHASE 0 GATE: PASSED**; `check_validation.py`: all checks true, 4 rejections fired, metrics match the facts register; G1–G18 grant probes PASS |
+| `backend/tests` | **992 passed, 0 failed** in 736 s |
+
+Note: a first run (`-x`) stopped at
+`test_ac_m04_applying_a_reference_change_writes_audits_and_re_resolves_editable_lines_only`
+with `lines_re_resolved == 2`: the screenshot session had an editable estimate
+carrying SI-DC-037 in the same database, and the test counts every editable line that
+carries the changed item. The estimate was deleted and the suite re-run clean. A
+test-isolation sensitivity, not a product defect.
+
+No code changed. The proposal, the before/after screenshots and the mockup sources are
+in `docs/design/2026-10-12_ui_redesign/`; PLAN.md §47 is awaiting the product owner's
+approval of the screenshots before anything is built.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
