@@ -1,6 +1,6 @@
 # Front-end redesign proposal and QA (2026-10-12)
 
-Status: **PROPOSED — nothing built.** Revised 2026-10-12 after the owner's reviews (Details under the offering row, labelled quantity, bold subtitles, full description in Details; the row relabelled Sub-capability; the many-to-many rule mocked on the heaviest item). The product owner asked to see the envisioned
+Status: **PROPOSED — nothing built.** Revised 2026-10-12 after the owner's reviews: the card's face carries the primary productised offering and one Details & mapping link; sub-capabilities and other offerings are behind that link; the catalogue-reach and alignment material is gone from the estimator screens. The product owner asked to see the envisioned
 screens before any front-end change is made. This folder holds the QA that preceded
 the proposal, the before-screenshots of the current interface, the proposed screens as
 screenshots, and the mockup sources they were rendered from. The build plan is at the
@@ -84,51 +84,41 @@ workbook; nothing is invented.
 |---|---|---|
 | Creating an estimate (workspace) | `before-workspace.png` | `after-workspace.png` |
 | Scope item card (four states, details open) | `before-card.png`, `before-card-open.png` | `after-card.png` |
-| Scope item card, the many-to-many case (SI-AGF-008: 9 sub-capabilities, 5 capabilities, 7 offerings reached) | — | `after-card-many.png` |
+| Scope item card, the heaviest item (SI-AGF-008: 9 sub-capabilities under 5 capabilities) | — | `after-card-many.png` |
 | Scope catalogue (standalone) | `before-catalogue.png` | `after-catalogue.png` |
 | Estimate line (collapsed, open, adjusted, record open) | `before-line-open.png` | `after-line.png` |
 
 ### 2.1 Scope item card
 
-- **One identity line** — `SI-DC-037 · Data Cloud › Identity Resolution` in small type
-  above the name; the name is the only bold thing on the card.
-- **Hours as a three-cell strip** (Low · Med · High) at the top right, numbers large,
-  labels tiny. The cell of the tier an added line uses is tinted.
-- **Description clamped to two lines**; the full text is in Details.
-- **Sub-capability and Offering as two labelled rows of names.** The vocabulary is the
-  catalogue's: L1 is a *capability*, L2 a *sub-capability*, L3 the platform. The names
-  an item carries are L2, so the row is labelled Sub-capability (owner's correction,
-  2026-10-12); Details groups them under their L1 capability. The offering row names
-  the mapping of record with its capability or data product. No codes, no counts, no
-  justification/evidence/basis/confidence/rule text.
-- **The many-to-many rule** (`after-card-many.png`, SI-AGF-008 Custom Topic, the
-  heaviest item in the library: 9 sub-capabilities under 5 capabilities, a catalogue
-  derivation reaching 7 offerings). The top of the card never changes: identity line,
-  name, tiers, two-line description. Each linkage row is one line: the first two names,
-  then a `+N` chip. The chip opens *in place*, as a wrapped list of small chips under
-  its own row, below the description; nothing is added above it. On the offering row the
-  chip reads `+N via the catalogue`: the mapping of record stays first and bold, and the
-  unfolded list marks it "of record" and shows each other offering with how many of the
-  item's sub-capabilities it reaches ("4 of 9"). Details carries the whole picture,
-  grouped: capabilities as bold subtitles with their sub-capabilities and platform
-  beneath, then the offering of record, then "The catalogue also reaches" with the same
-  counts. The counts come from `mapping.v_scope_item_offering_derived` (`overlap_count`
-  / `item_l2_count`), already returned per line as `catalogue_candidates`; the card
-  needs the same two numbers from the list endpoint, a read-only addition to
-  `_select_items` with no view or DDL change.
-- **A state pill only when something is exceptional** (Link pending review, Link
-  stale, Delivery / service, No capability link) — approved linkage says nothing.
-- **Details sits under the offering row** (owner's refinement, 2026-10-12), as a link
-  with a hint of what it opens: full description, guidance & questions. The word
-  "Traceability" is gone everywhere; what the old toggle opened is now Details.
-- **Actions on one row**: a labelled quantity (QTY · stepper) and Add. Once on the
-  estimate the card reads "✓ Added" (with the quantity when it is not 1). Outside an
-  estimate the action slot shows the factor and role instead.
-- **Details** opens under the card with a bold title and bold subtitles: the full
-  description (the card clamps it to two lines; the whole text is read here), the
-  assumptions, scoping guidance and scoping questions verbatim with blank markers, role,
-  factor and hours (left); the capabilities with their platform and the offerings with
-  their data product (right). Nothing else.
+The owner's rule (2026-10-12): what must be accurate is the productised-offering mapping,
+because SSAs and AEs filter by offering and platform. The face of the card therefore
+establishes **one thing about mapping: the primary productised offering**. Everything else
+about the mapping is one link away, and nothing about the catalogue's own reach or
+alignment appears anywhere on these screens.
+
+- **Top line**: the Platform as a small tag, the Group, the identifier in quiet type.
+- **Name**, then the **description clamped to two lines**.
+- **Hours as a three-cell strip** (Low · Med · High) top right; the cell of the tier an
+  added line uses is tinted.
+- **Footer**: a dot and the **primary offering in bold** with its capability or data
+  product after it (Data Modernization · Customer 360 Golden Record); then one link,
+  **Details & mapping ▸**; then the labelled quantity and Add. On the catalogue page,
+  where there is nothing to add, the factor and role sit in the action slot.
+- **States on the dot**: teal for a productised offering of record, amber with an
+  *awaiting review* pill while the decision is still proposed, blue-grey for a delivery
+  service (Delivery service · Change management). Once on the estimate the button reads
+  ✓ Added (with the quantity when it is not 1).
+- **Details & mapping** opens under the card with bold subtitles: the thirteen source
+  fields verbatim with blank markers (left); the productised offering of record marked
+  *primary*, any offering the item also builds, then the capabilities as bold subtitles
+  with their sub-capabilities and platform beneath (right). The vocabulary is the
+  catalogue's: L1 capability, L2 sub-capability, L3 platform.
+- **Many-to-many items look the same** (`after-card-many.png`: SI-AGF-008 Custom Topic,
+  9 sub-capabilities under 5 capabilities). The face shows the primary offering and the
+  link; the full trace is in Details & mapping. No chips, no counts, no "+N".
+- **Removed from the card and the pane**: the sub-capability row, the catalogue's
+  "also reaches" list with its counts, the alignment verdicts, confidence, method, rule
+  and evidence text, and the capability-linkage pill.
 
 ### 2.2 Scope catalogue page
 
@@ -163,8 +153,9 @@ Fifty per page is unchanged.
 
 ## 3. Decisions for the product owner
 
-1. **Pending linkage on the card.** Show the suggested offering with an *awaiting
-   review* mark (as mocked), or show nothing until the decision is approved?
+1. **Pending offering decision on the card.** Show the proposed offering with an amber
+   dot and an *awaiting review* pill (as mocked), or show nothing until the decision is
+   approved?
 2. ~~Details placement~~ — decided 2026-10-12: under the card, entered from a Details
    link under the offering row.
 3. **Hours strip.** Always all three tiers (mocked), or the tier in use only once the
@@ -185,7 +176,6 @@ database view or function.
 | Estimate line | `screens/Workspace.tsx` (`CartLine`; `OfferingOnThisDeal` and the frozen-attribution block removed) | `line-*`, `.line-head`, `resolved-*`, `remove-*`, `tier-*`, `qty-*`, `qty-label-*`, `override-*`, `override-reason-*`, `override-hint-*`, `apply-override-*`, `save-line-*`, `assumptions-*`, `record-*`, `scope-item-record-*`, `fixed-qty-*`, `scout-note-*`, `promote-*`, `library-updated-*`, `.arith` |
 | Catalogue page | `screens/ScopeCatalogue.tsx` | `breadcrumbs` |
 | Export | `backend/app/modules/exports.py` (sub-capability names; the query selects `sub_cap_name`) | `test_import_export.py` gains one assertion |
-| Catalogue list payload | `backend/app/modules/scope_items.py` `_select_items`: the catalogue's reachable offerings with `overlap_count`/`item_l2_count` per item (read of `mapping.v_scope_item_offering_derived` through the crosswalk, the same query `_revision_payload` already runs per line) | `test_scope_items.py` gains one assertion; no view or DDL change |
 | Records | PLAN.md §47 approval note, `docs/qa/DEVIATIONS.md` (category D: frozen attribution and the override hidden on screen, kept in the data and the workbook), BUILD_LOG |
 
 The acceptance suite (`e2e/tests/acceptance.spec.ts`) and the backend suite run
