@@ -4,7 +4,7 @@
 <body>
 <div class="frame">
   <h2>Scope item card — proposed</h2>
-  <div class="cap">Four states: default · already on the estimate · linkage awaiting review · details open. Codes gone from the face of the card; capability and offering are named, nothing is explained.</div>
+  <div class="cap">Four states: default · already on the estimate · linkage awaiting review · details open. Details sits under the offering row; the quantity is labelled; the full description, guidance and questions are read in Details.</div>
   <div class="cards">
 
     <article class="card">
@@ -16,8 +16,9 @@
         <div class="links">
           <i>Capability</i><span><b>Identity Resolution &amp; Unified Customer Profile</b></span>
           <i>Offering</i><span><b>Data Modernization</b> · Customer 360 Golden Record</span>
+        <i></i><span class="details">Details ▸ <span class="hint">full description, guidance &amp; questions</span></span>
         </div>
-        <div class="actions"><span class="details">Details ▸</span><div class="stepper"><button>−</button><input value="1"><button>+</button></div><button class="btn compact primary">Add</button></div>
+        <div class="actions"><span class="qlab">Qty</span><div class="stepper"><button>−</button><input value="1"><button>+</button></div><button class="btn compact primary">Add</button></div>
       </div>
     </article>
 
@@ -30,8 +31,9 @@
         <div class="links">
           <i>Capability</i><span><b>Audience Segmentation</b></span>
           <i>Offering</i><span><b>Data Modernization</b> · Audience Intelligence &amp; Segmentation</span>
+        <i></i><span class="details">Details ▸ <span class="hint">full description, guidance &amp; questions</span></span>
         </div>
-        <div class="actions"><span class="details">Details ▸</span><span class="meta">per <b>segment</b> · Consultant</span><button class="btn compact disabled">✓ Added · 6</button></div>
+        <div class="actions"><span class="meta">per <b>segment</b> · Consultant</span><button class="btn compact disabled">✓ Added · 6</button></div>
       </div>
     </article>
 
@@ -44,12 +46,13 @@
         <div class="links">
           <i>Capability</i><span class="none">awaiting review</span>
           <i>Offering</i><span><b>Data Modernization</b> · Customer 360 Golden Record</span>
+        <i></i><span class="details">Details ▸ <span class="hint">full description, guidance &amp; questions</span></span>
         </div>
-        <div class="actions"><span class="details">Details ▸</span><div class="stepper"><button>−</button><input value="1"><button>+</button></div><button class="btn compact primary">Add</button></div>
+        <div class="actions"><span class="qlab">Qty</span><div class="stepper"><button>−</button><input value="1"><button>+</button></div><button class="btn compact primary">Add</button></div>
       </div>
     </article>
 
-    <article class="card" style="border-color:var(--bright-teal)">
+    <article class="card open" style="border-color:var(--bright-teal)">
       <div class="path"><span class="id">SI-DC-037</span><span class="sep">·</span>Data Cloud › Identity Resolution</div>
       <div class="tiers"><div><i>LOW</i><b>8</b></div><div><i>MED</i><b>16</b></div><div><i>HIGH</i><b>40</b></div></div>
       <div class="head"><span class="name">Identity Resolution Ruleset - Accounts &amp; Households</span></div>
@@ -58,12 +61,14 @@
         <div class="links">
           <i>Capability</i><span><b>Identity Resolution &amp; Unified Customer Profile</b></span>
           <i>Offering</i><span><b>Data Modernization</b> · Customer 360 Golden Record</span>
+        <i></i><span class="details open">Details ▾ <span class="hint">shown below</span></span>
         </div>
-        <div class="actions"><span class="details" style="color:var(--ink)">Details ▾</span><div class="stepper"><button>−</button><input value="1"><button>+</button></div><button class="btn compact primary">Add</button></div>
+        <div class="actions"><span class="qlab">Qty</span><div class="stepper"><button>−</button><input value="1"><button>+</button></div><button class="btn compact primary">Add</button></div>
       </div>
       <div class="details-pane">
+        <div class="dtitle"><b>Details</b><span>SI-DC-037 · the 13 source fields verbatim, and the linkage the catalogue reviewed</span></div>
         <div>
-          <h5>From the source · 13 fields, verbatim</h5>
+          <h5>From the source</h5>
           <div class="f"><i>Description</i>Create Account-based and/or Household-based rulesets to unify business entities and household groupings, including match rules on business name, address, and Party Identification; reconciliation rules for conflicting attributes; household membership rules.</div>
           <div class="f"><i>Assumptions</i><span class="blank">blank in the source</span></div>
           <div class="f"><i>Scoping guidance</i>L1: simple account unification across two CRM sources. L2: household construction aligned to an existing FSC household model with reconciliation of conflicting attributes. L3: multi-source commercial hierarchy with custom reconciliation.</div>
@@ -71,7 +76,7 @@
           <div class="f" style="display:flex;gap:26px"><span><i>Role</i>Consultant</span><span><i>Estimating factor</i>Fixed estimate</span><span><i>Hours</i>Low 8 · Medium 16 · High 40</span></div>
         </div>
         <div>
-          <h5>Capabilities · catalogue v7.1</h5>
+          <h5>Capabilities <span style="font-weight:400;color:var(--muted)">· catalogue v7.1</span></h5>
           <ul class="list">
             <li><span>Identity Resolution &amp; Unified Customer Profile</span><span class="via">Salesforce Data Cloud</span></li>
           </ul>

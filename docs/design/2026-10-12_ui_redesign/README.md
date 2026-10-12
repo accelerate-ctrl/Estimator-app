@@ -1,6 +1,6 @@
 # Front-end redesign proposal and QA (2026-10-12)
 
-Status: **PROPOSED — nothing built.** The product owner asked to see the envisioned
+Status: **PROPOSED — nothing built.** Revised 2026-10-12 after the owner's first review (Details under the offering row, labelled quantity, bold subtitles, full description in Details). The product owner asked to see the envisioned
 screens before any front-end change is made. This folder holds the QA that preceded
 the proposal, the before-screenshots of the current interface, the proposed screens as
 screenshots, and the mockup sources they were rendered from. The build plan is at the
@@ -100,12 +100,17 @@ workbook; nothing is invented.
   "· also …".
 - **A state pill only when something is exceptional** (Link pending review, Link
   stale, Delivery / service, No capability link) — approved linkage says nothing.
-- **Actions on one row**: Details ▸ · quantity stepper · Add. Once on the estimate the
-  card reads "✓ Added" (with the quantity when it is not 1). Outside an estimate the
-  action slot shows the factor and role instead.
-- **Details** opens under the card: the 13 fields verbatim with blank markers (left),
-  the capabilities with their platform and the offerings with their data product
-  (right). Nothing else.
+- **Details sits under the offering row** (owner's refinement, 2026-10-12), as a link
+  with a hint of what it opens: full description, guidance & questions. The word
+  "Traceability" is gone everywhere; what the old toggle opened is now Details.
+- **Actions on one row**: a labelled quantity (QTY · stepper) and Add. Once on the
+  estimate the card reads "✓ Added" (with the quantity when it is not 1). Outside an
+  estimate the action slot shows the factor and role instead.
+- **Details** opens under the card with a bold title and bold subtitles: the full
+  description (the card clamps it to two lines; the whole text is read here), the
+  assumptions, scoping guidance and scoping questions verbatim with blank markers, role,
+  factor and hours (left); the capabilities with their platform and the offerings with
+  their data product (right). Nothing else.
 
 ### 2.2 Scope catalogue page
 
@@ -142,8 +147,8 @@ Fifty per page is unchanged.
 
 1. **Pending linkage on the card.** Show the suggested offering with an *awaiting
    review* mark (as mocked), or show nothing until the decision is approved?
-2. **Details placement.** Under the card, as now (mocked), or a right-hand panel as
-   the UI brief §5.3 drew it?
+2. ~~Details placement~~ — decided 2026-10-12: under the card, entered from a Details
+   link under the offering row.
 3. **Hours strip.** Always all three tiers (mocked), or the tier in use only once the
    item is on the estimate?
 4. **Sales Play.** A sentence in the rail note (mocked) or keep the disabled tab?
