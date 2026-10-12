@@ -91,19 +91,20 @@ workbook; nothing is invented.
 ### 2.1 Scope item card
 
 What must be accurate is the productised-offering mapping (the owner, 2026-10-12): SSAs
-and AEs filter by offering and platform. The card therefore states **two labelled facts
-at the top**, and everything else drops down behind one link.
+and AEs filter by offering and platform. The card therefore reads name, description, **two labelled facts** (the primary
+productised offering and the aligned sub-capability), and one drop-down link for
+everything else.
 
 - **Top line**: the Platform as a tag, the Group, the identifier in quiet type; the
   three tiers (Low · Med · High) at the right.
-- **Name.**
-- **Two fact tiles** under the name: **Primary productised offering** (a dot, the offering
-  in bold, its capability or data product after it) and **Sub-capability** (the one that
-  aligns with the primary offering; `+N more` when the item traces to others). The dot
-  carries the state: teal for an offering of record, amber with an *awaiting review* pill
-  while the decision is proposed, blue-grey for a delivery service, whose sub-capability
-  tile reads "none — a service activity".
-- **Description clamped to two lines.**
+- **Name**, then the **description clamped to two lines**.
+- **Two fact tiles** under the description (owner's order, 2026-10-12: description,
+  then the offering and sub-capability, then Details): **Primary productised offering**
+  (a dot, the offering in bold, its capability or data product after it) and
+  **Sub-capability** (the one that aligns with the primary offering; `+N more` when the
+  item traces to others). The dot carries the state: teal for an offering of record,
+  amber with an *awaiting review* pill while the decision is proposed, blue-grey for a
+  delivery service, whose sub-capability tile reads "none — a service activity".
 - **Footer**: one link, **Details & mapping ▸**; the labelled quantity and Add. On the
   catalogue page, where there is nothing to add, the factor and role sit there instead.
   Once on the estimate the button reads ✓ Added (with the quantity when it is not 1).
