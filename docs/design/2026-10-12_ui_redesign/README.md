@@ -1,6 +1,6 @@
 # Front-end redesign proposal and QA (2026-10-12)
 
-Status: **PROPOSED — nothing built.** Revised 2026-10-12 after the owner's reviews: the card's face carries the primary productised offering and one Details & mapping link; sub-capabilities and other offerings are behind that link; the catalogue-reach and alignment material is gone from the estimator screens. The product owner asked to see the envisioned
+Status: **PROPOSED — nothing built.** Revised 2026-10-12 after the owner's reviews: two labelled facts at the top of the card (primary productised offering, aligned sub-capability), everything else in drop-downs behind Details & mapping; the estimate line edits tier and quantity on the row; the catalogue-reach and alignment material is gone from the estimator screens. The product owner asked to see the envisioned
 screens before any front-end change is made. This folder holds the QA that preceded
 the proposal, the before-screenshots of the current interface, the proposed screens as
 screenshots, and the mockup sources they were rendered from. The build plan is at the
@@ -90,35 +90,36 @@ workbook; nothing is invented.
 
 ### 2.1 Scope item card
 
-The owner's rule (2026-10-12): what must be accurate is the productised-offering mapping,
-because SSAs and AEs filter by offering and platform. The face of the card therefore
-establishes **one thing about mapping: the primary productised offering**. Everything else
-about the mapping is one link away, and nothing about the catalogue's own reach or
-alignment appears anywhere on these screens.
+What must be accurate is the productised-offering mapping (the owner, 2026-10-12): SSAs
+and AEs filter by offering and platform. The card therefore states **two labelled facts
+at the top**, and everything else drops down behind one link.
 
-- **Top line**: the Platform as a small tag, the Group, the identifier in quiet type.
-- **Name**, then the **description clamped to two lines**.
-- **Hours as a three-cell strip** (Low · Med · High) top right; the cell of the tier an
-  added line uses is tinted.
-- **Footer**: a dot and the **primary offering in bold** with its capability or data
-  product after it (Data Modernization · Customer 360 Golden Record); then one link,
-  **Details & mapping ▸**; then the labelled quantity and Add. On the catalogue page,
-  where there is nothing to add, the factor and role sit in the action slot.
-- **States on the dot**: teal for a productised offering of record, amber with an
-  *awaiting review* pill while the decision is still proposed, blue-grey for a delivery
-  service (Delivery service · Change management). Once on the estimate the button reads
-  ✓ Added (with the quantity when it is not 1).
-- **Details & mapping** opens under the card with bold subtitles: the thirteen source
-  fields verbatim with blank markers (left); the productised offering of record marked
-  *primary*, any offering the item also builds, then the capabilities as bold subtitles
-  with their sub-capabilities and platform beneath (right). The vocabulary is the
-  catalogue's: L1 capability, L2 sub-capability, L3 platform.
-- **Many-to-many items look the same** (`after-card-many.png`: SI-AGF-008 Custom Topic,
-  9 sub-capabilities under 5 capabilities). The face shows the primary offering and the
-  link; the full trace is in Details & mapping. No chips, no counts, no "+N".
-- **Removed from the card and the pane**: the sub-capability row, the catalogue's
-  "also reaches" list with its counts, the alignment verdicts, confidence, method, rule
-  and evidence text, and the capability-linkage pill.
+- **Top line**: the Platform as a tag, the Group, the identifier in quiet type; the
+  three tiers (Low · Med · High) at the right.
+- **Name.**
+- **Two fact tiles** under the name: **Primary productised offering** (a dot, the offering
+  in bold, its capability or data product after it) and **Sub-capability** (the one that
+  aligns with the primary offering; `+N more` when the item traces to others). The dot
+  carries the state: teal for an offering of record, amber with an *awaiting review* pill
+  while the decision is proposed, blue-grey for a delivery service, whose sub-capability
+  tile reads "none — a service activity".
+- **Description clamped to two lines.**
+- **Footer**: one link, **Details & mapping ▸**; the labelled quantity and Add. On the
+  catalogue page, where there is nothing to add, the factor and role sit there instead.
+  Once on the estimate the button reads ✓ Added (with the quantity when it is not 1).
+- **Details & mapping** is three drop-down sections, closed by default: *Other offerings
+  this item builds* (with a count), *All sub-capabilities, by capability* (grouped under
+  their L1 capability, platform at the right, the aligned one marked), and *Description,
+  guidance & questions* (the thirteen source fields verbatim, blanks marked).
+- **The aligned sub-capability.** The item's L2 that the primary offering's effective
+  matrix lists (`mapping.v_offering_matrix` through the crosswalk); where several, the
+  one with the most L4 feature evidence for the item; where none (a delivery service),
+  the tile says so. Read-only, from views that exist; no DDL.
+- **The heaviest item looks the same** (`after-card-many.png`: SI-AGF-008 Custom Topic,
+  9 sub-capabilities under 5 capabilities): "Autonomous AI Agent +8 more" on the tile,
+  the eight in the drop-down.
+- **Gone from these screens**: the catalogue's reach lists and counts, the alignment
+  verdicts, confidence, method, rule and evidence text, and the linkage pill.
 
 ### 2.2 Scope catalogue page
 
@@ -138,18 +139,19 @@ Fifty per page is unchanged.
 
 ### 2.4 Estimate line
 
-- **Collapsed row**: line number · name · `SI-ID · Platform › Group · Role` · tier
-  and quantity as small tags · the offering of record in words · hours at the right
-  with the arithmetic beneath (`16 × 3`, or `library 32` under an adjusted figure, in
-  amber). A draft line carries a dashed *draft* tag; a custom line a *Custom* pill.
-- **Editor** (opens on click): Complexity as one segmented control with the hours
-  on each option · Quantity stepper with the factor named · Adjusted hours and
-  reason side by side (amber when applied) · Deal assumptions with the source
-  assumptions beneath · the Offering as one read-only line · a footer with Apply,
-  Save this line, the arithmetic, Scope item record ▸ and Remove.
-- **Removed from the line**: the offering override control and the *Frozen
-  attribution* disclosure. The scout note ("This looks like SI-X …") and the
-  "Add to shared library" promotion stay where they are.
+- **The row does the common work.** Line number · name on its own line · beneath it the
+  Platform and the offering of record with a state dot, then the **tier as a drop-down
+  pill** (Medium · 16 h ▾) and the **quantity stepper**, with the unit named on a
+  per-unit line (× 6 segments). Hours at the right, the arithmetic beneath (`16 × 3`, or
+  `library 32` in amber under an adjusted figure). A draft line carries a dashed *draft*
+  tag; a custom line reads "Custom · not in the library" and has no tier pill.
+- **Opening a line shows only what the row cannot hold**: Adjusted hours and the reason
+  side by side (amber when applied), Deal assumptions with the source assumptions in
+  one quiet line, then Apply · Save line · the arithmetic · Scope item record ▸ · Remove.
+  The record drops down as the same thirteen-field block the card uses.
+- **Removed**: the offering override control, the *Frozen attribution* disclosure, the
+  explanatory sentences under each field. The scout note and "Add to shared library"
+  stay where they are. The panel header shows the line count and the working total.
 
 ## 3. Decisions for the product owner
 
@@ -161,8 +163,8 @@ Fifty per page is unchanged.
 3. **Hours strip.** Always all three tiers (mocked), or the tier in use only once the
    item is on the estimate?
 4. **Sales Play.** A sentence in the rail note (mocked) or keep the disabled tab?
-5. **The collapsed line's offering words.** Keep them on the row (mocked) or only in
-   the editor?
+5. ~~The collapsed line's offering words~~ — resolved by the row-level design: the
+   offering of record sits on the row with a state dot; the editor no longer repeats it.
 
 ## 4. Build plan (on approval)
 

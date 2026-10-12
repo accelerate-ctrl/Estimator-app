@@ -4,112 +4,81 @@
 <body>
 <div class="frame">
   <h2>Estimate line — proposed</h2>
-  <div class="cap">Collapsed rows read name · where it lives · tier × quantity · offering · hours. The editor holds everything on one card: no override button, no frozen attribution.</div>
+  <div class="cap">Tier and quantity are changed on the row itself. Opening a line shows only what the row cannot hold: the adjustment with its reason, the deal assumptions, and the record.</div>
   <div class="panel">
-    <div class="ph"><span class="t">Estimate lines</span><span class="n">4 lines · 1 unsaved</span><span class="spacer"></span><button class="btn compact">+ Custom line</button><button class="btn compact ghost">+ Add to library</button></div>
-
-    <div class="line open">
-      <div class="row">
-        <span class="no">1</span>
-        <div>
-          <div class="nm">Identity Resolution Ruleset - Accounts &amp; Households</div>
-          <div class="sub"><span class="id">SI-DC-037</span><span class="dot">·</span>Data Cloud › Identity Resolution<span class="dot">·</span>Consultant</div>
-          <div class="cfg"><span class="tag teal">Medium</span><span class="tag">× 1</span><span class="off">Data Modernization</span></div>
-        </div>
-        <div class="hrs">16 h<small>16 × 1</small></div>
-        <button class="x" title="Remove">×</button>
-      </div>
-      <div class="editor">
-        <div class="grid2">
-          <div class="field"><label>Complexity</label><div class="seg"><button>Low<small>8</small></button><button class="active">Medium<small>16</small></button><button>High<small>40</small></button></div></div>
-          <div class="field"><label>Quantity · Fixed estimate</label><div class="stepper"><button>−</button><input value="1"><button>+</button></div></div>
-        </div>
-        <div class="field"><label>Adjusted hours for this deal</label>
-          <div class="adjrow"><input placeholder="library: 16"><input placeholder="Why these hours? e.g. two legacy systems in scope"></div>
-          <div class="hint">Leave empty to use the library figure. A reason is required with an adjustment.</div>
-        </div>
-        <div class="field"><label>Deal assumptions</label><textarea placeholder="Assumptions specific to this deal"></textarea><div class="hint">Source assumptions: <span class="quiet" style="font-style:italic">blank in the source</span></div></div>
-        <div class="offline"><i>Offering</i><span><b>Data Modernization</b> · Customer 360 Golden Record</span></div>
-        <div class="foot"><button class="btn compact disabled">Apply</button><button class="btn compact">Save this line</button><span class="arith">16 × 1 = <b>16 h</b></span><span class="spacer"></span><span class="rec">▸ Scope item record</span><button class="link danger">Remove</button></div>
-      </div>
+    <div class="ph"><span class="t">Estimate lines</span><span class="n">4 ·</span><span class="tot">100 h</span><span class="spacer"></span><button class="btn compact">+ Custom</button><button class="btn compact ghost">+ Library</button></div>
+<div class="line open">
+  <div class="row">
+    <span class="no">1</span>
+    <div class="nm">Identity Resolution Ruleset - Accounts &amp; Households</div>
+    <div class="hrs">16 h<small>16 × 1</small></div>
+    <button class="x" title="Remove">×</button>
+    <div class="r2"><div class="sub"><span class="dot "></span><span class="off">Data Cloud · Data Modernization</span></div><div class="ctl"><button class="tier">Medium<span class="c">16 h ▾</span></button><div class="stepper"><button>−</button><input value="1"><button>+</button></div></div></div>
+  </div>
+  <div class="editor">
+    <div class="field"><label>Adjusted hours for this deal</label>
+      <div class="adjrow"><input value="" placeholder="library: 16"><input value="" placeholder="Why these hours?"></div>
     </div>
-
-    <div class="line">
-      <div class="row">
-        <span class="no">2</span>
-        <div>
-          <div class="nm">Change Readiness Assessment</div>
-          <div class="sub"><span class="id">SI-CHM-001</span><span class="dot">·</span>Change Management › Change Management Assessment<span class="dot">·</span>Change Management Consultant</div>
-          <div class="cfg"><span class="tag teal">High</span><span class="tag">× 1</span><span class="tag amber">adjusted</span><span class="off">Delivery service · Change management</span></div>
-        </div>
-        <div class="hrs adj">40 h<small>library 32</small></div>
-        <button class="x" title="Remove">×</button>
-      </div>
-    </div>
-
-    <div class="line draft">
-      <div class="row">
-        <span class="no">3</span>
-        <div>
-          <div class="nm">Segment Design &amp; Build (per segment)</div>
-          <div class="sub"><span class="id">SI-DC-050</span><span class="dot">·</span>Data Cloud › Segmentation<span class="dot">·</span>Consultant</div>
-          <div class="cfg"><span class="tag teal">Medium</span><span class="tag">× 6 segments</span><span class="off">Data Modernization · Audience Intelligence &amp; Segmentation</span></div>
-        </div>
-        <div class="hrs">24 h<small>4 × 6</small></div>
-        <button class="x" title="Remove">×</button>
-      </div>
-    </div>
-
-    <div class="line">
-      <div class="row">
-        <span class="no">4</span>
-        <div>
-          <div class="nm">Legacy member-portal SSO bridge</div>
-          <div class="sub"><span class="pill quiet">Custom</span><span class="dot">·</span>Experience Cloud › Custom<span class="dot">·</span>Developer</div>
-          <div class="cfg"><span class="tag">× 1</span><span class="off quiet">Not in the library · no offering</span></div>
-        </div>
-        <div class="hrs">20 h<small>fixed</small></div>
-        <button class="x" title="Remove">×</button>
-      </div>
-    </div>
+    <div class="field"><label>Deal assumptions</label><textarea placeholder="Specific to this deal"></textarea><div class="hint">Source: <span class="quiet" style="font-style:italic">blank in the source</span></div></div>
+    <div class="foot"><button class="btn compact primary">Apply</button><button class="btn compact">Save line</button><span class="arith">16 × 1 = <b>16 h</b></span><span class="spacer"></span><span class="rec">▸ Scope item record</span><button class="link danger">Remove</button></div>
+    
+  </div>
+</div>
+<div class="line">
+  <div class="row">
+    <span class="no">2</span>
+    <div class="nm">Change Readiness Assessment</div>
+    <div class="hrs adj">40 h<small>library 32</small></div>
+    <button class="x" title="Remove">×</button>
+    <div class="r2"><div class="sub"><span class="dot service"></span><span class="off">Change Management · Delivery service</span></div><div class="ctl"><button class="tier">High<span class="c">32 h ▾</span></button><div class="stepper"><button>−</button><input value="1"><button>+</button></div></div></div>
+  </div>
+  
+</div>
+<div class="line draft">
+  <div class="row">
+    <span class="no">3</span>
+    <div class="nm">Segment Design &amp; Build (per segment)</div>
+    <div class="hrs">24 h<small>4 × 6</small></div>
+    <button class="x" title="Remove">×</button>
+    <div class="r2"><div class="sub"><span class="dot "></span><span class="off">Data Cloud · Data Modernization</span></div><div class="ctl"><button class="tier">Medium<span class="c">4 h ▾</span></button><div class="stepper"><button>−</button><input value="6"><span class="unit">segments</span><button>+</button></div></div></div>
+  </div>
+  
+</div>
+<div class="line">
+  <div class="row">
+    <span class="no">4</span>
+    <div class="nm">Legacy member-portal SSO bridge</div>
+    <div class="hrs">20 h<small>fixed</small></div>
+    <button class="x" title="Remove">×</button>
+    <div class="r2"><div class="sub"><span class="dot none"></span><span class="off">Experience Cloud · Custom · not in the library</span></div><div class="ctl"><div class="stepper"><button>−</button><input value="1"><button>+</button></div></div></div>
+  </div>
+  
+</div>
   </div>
 
-  <div style="margin-top:22px" class="cap">The same line, opened, with an adjustment applied and the scope item record expanded:</div>
+  <div style="margin-top:22px" class="cap">An adjusted line, opened, with its record dropped down:</div>
   <div class="panel">
-    <div class="line open">
-      <div class="row">
-        <span class="no">2</span>
-        <div>
-          <div class="nm">Change Readiness Assessment</div>
-          <div class="sub"><span class="id">SI-CHM-001</span><span class="dot">·</span>Change Management › Change Management Assessment<span class="dot">·</span>Change Management Consultant</div>
-          <div class="cfg"><span class="tag teal">High</span><span class="tag">× 1</span><span class="tag amber">adjusted</span><span class="off">Delivery service · Change management</span></div>
-        </div>
-        <div class="hrs adj">40 h<small>library 32</small></div>
-        <button class="x" title="Remove">×</button>
-      </div>
-      <div class="editor">
-        <div class="grid2">
-          <div class="field"><label>Complexity</label><div class="seg"><button>Low<small>12</small></button><button>Medium<small>20</small></button><button class="active">High<small>32</small></button></div></div>
-          <div class="field"><label>Quantity · Fixed estimate</label><div class="stepper"><button>−</button><input value="1"><button>+</button></div></div>
-        </div>
-        <div class="field"><label>Adjusted hours for this deal</label>
-          <div class="adjrow" style="background:var(--notice-bg);border:1px solid var(--notice-line);border-radius:8px;padding:6px"><input value="40"><input value="Four stakeholder groups across three regions"></div>
-          <div class="hint">Library figure at this tier: 32 h × 1. Adjusted to 40 h for this deal. Apply with the box empty to return to the library figure.</div>
-        </div>
-        <div class="field"><label>Deal assumptions</label><textarea>Assumes up to 12 stakeholder interviews; customer schedules them.</textarea><div class="hint">Source assumptions: Assumes up to &lt;X&gt; stakeholder interviews. Does not include survey tool licensing or procurement.</div></div>
-        <div class="offline"><i>Offering</i><span><b>Delivery service</b> · Change management</span></div>
-        <div class="foot"><button class="btn compact disabled">Apply</button><button class="btn compact disabled">Save this line</button><span class="arith">32 × 1 → adjusted <b>40 h</b></span><span class="spacer"></span><span class="rec" style="color:var(--ink)">▾ Scope item record</span><button class="link danger">Remove</button></div>
-        <div class="details-pane" style="grid-template-columns:1fr;margin-top:0;padding-top:10px">
-          <div>
-            <h5>Scope item record <span style="font-weight:400;color:var(--muted)">· as added to this estimate, the 13 fields snapshotted</span></h5>
-            <div class="f"><i>Description</i>Evaluate the organization's readiness for the Salesforce transition through structured interviews, surveys, and stakeholder analysis.</div>
-            <div class="f"><i>Scoping guidance</i>Complexity based on number of stakeholder groups and geographic spread</div>
-            <div class="f"><i>Scoping questions</i><span class="blank">blank in the source</span></div>
-            <div class="f" style="display:flex;gap:26px"><span><i>Role</i>Change Management Consultant</span><span><i>Estimating factor</i>Fixed estimate</span><span><i>Hours</i>Low 12 · Medium 20 · High 32</span></div>
-          </div>
-        </div>
-      </div>
+<div class="line open">
+  <div class="row">
+    <span class="no">2</span>
+    <div class="nm">Change Readiness Assessment</div>
+    <div class="hrs adj">40 h<small>library 32</small></div>
+    <button class="x" title="Remove">×</button>
+    <div class="r2"><div class="sub"><span class="dot service"></span><span class="off">Change Management · Delivery service</span></div><div class="ctl"><button class="tier">High<span class="c">32 h ▾</span></button><div class="stepper"><button>−</button><input value="1"><button>+</button></div></div></div>
+  </div>
+  <div class="editor">
+    <div class="field"><label>Adjusted hours for this deal</label>
+      <div class="adjrow on"><input value="40" placeholder="library: 32"><input value="Four stakeholder groups across three regions" placeholder="Why these hours?"></div>
     </div>
+    <div class="field"><label>Deal assumptions</label><textarea placeholder="Specific to this deal">Assumes up to 12 stakeholder interviews; customer schedules them.</textarea><div class="hint">Source: <span class="quiet" style="font-style:italic">Assumes up to &lt;X&gt; stakeholder interviews. Does not include survey tool licensing or procurement.</span></div></div>
+    <div class="foot"><button class="btn compact primary">Apply</button><button class="btn compact">Save line</button><span class="arith">32 × 1 → adjusted <b>40 h</b></span><span class="spacer"></span><span class="rec">▾ Scope item record</span><button class="link danger">Remove</button></div>
+    <div class="acc open" style="margin-top:2px"><div class="h"><span class="chev">▾</span>Scope item record<span class="hint">as added to this estimate · the 13 fields snapshotted</span></div><div class="b">
+<div class="f"><i>Description</i>Evaluate the organization's readiness for the Salesforce transition through structured interviews, surveys, and stakeholder analysis.</div>
+<div class="f"><i>Scoping guidance</i>Complexity based on number of stakeholder groups and geographic spread</div>
+<div class="f"><i>Scoping questions</i><span class="blank">blank in the source</span></div>
+<div class="f" style="display:flex;gap:26px"><span><i>Role</i>Change Management Consultant</span><span><i>Estimating factor</i>Fixed estimate</span><span><i>Hours</i>Low 12 · Medium 20 · High 32</span></div></div></div>
+  </div>
+</div>
   </div>
 </div>
 </body></html>
