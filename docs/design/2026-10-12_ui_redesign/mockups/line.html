@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Estimate line — proposed</title><link rel="stylesheet" href="mock.css">
+<style>body{width:560px}.panel{position:static}</style></head>
+<body>
+<div class="frame">
+  <h2>Estimate line — proposed</h2>
+  <div class="cap">Tier and quantity are changed on the row itself. Opening a line shows only what the row cannot hold: the adjustment with its reason, the deal assumptions, and the record.</div>
+  <div class="panel">
+    <div class="ph"><span class="t">Estimate lines</span><span class="n">4 ·</span><span class="tot">100 h</span><span class="spacer"></span><button class="btn compact">+ Custom</button><button class="btn compact ghost">+ Library</button></div>
+<div class="line open">
+  <div class="row">
+    <span class="no">1</span>
+    <div class="nm">Identity Resolution Ruleset - Accounts &amp; Households</div>
+    <div class="hrs">16 h<small>16 × 1</small></div>
+    <button class="x" title="Remove">×</button>
+    <div class="r2"><div class="sub"><span class="dot "></span><span class="off">Data Cloud · Data Modernization</span></div><div class="ctl"><button class="tier">Medium<span class="c">16 h ▾</span></button><div class="stepper"><button>−</button><input value="1"><button>+</button></div></div></div>
+  </div>
+  <div class="editor">
+    <div class="field"><label>Adjusted hours for this deal</label>
+      <div class="adjrow"><input value="" placeholder="library: 16"><input value="" placeholder="Why these hours?"></div>
+    </div>
+    <div class="field"><label>Deal assumptions</label><textarea placeholder="Specific to this deal"></textarea><div class="hint">Source: <span class="quiet" style="font-style:italic">blank in the source</span></div></div>
+    <div class="foot"><button class="btn compact primary">Apply</button><button class="btn compact">Save line</button><span class="arith">16 × 1 = <b>16 h</b></span><span class="spacer"></span><span class="rec">▸ Scope item record</span><button class="link danger">Remove</button></div>
+    
+  </div>
+</div>
+<div class="line">
+  <div class="row">
+    <span class="no">2</span>
+    <div class="nm">Change Readiness Assessment</div>
+    <div class="hrs adj">40 h<small>library 32</small></div>
+    <button class="x" title="Remove">×</button>
+    <div class="r2"><div class="sub"><span class="dot service"></span><span class="off">Change Management · Delivery service</span></div><div class="ctl"><button class="tier">High<span class="c">32 h ▾</span></button><div class="stepper"><button>−</button><input value="1"><button>+</button></div></div></div>
+  </div>
+  
+</div>
+<div class="line draft">
+  <div class="row">
+    <span class="no">3</span>
+    <div class="nm">Segment Design &amp; Build (per segment)</div>
+    <div class="hrs">24 h<small>4 × 6</small></div>
+    <button class="x" title="Remove">×</button>
+    <div class="r2"><div class="sub"><span class="dot "></span><span class="off">Data Cloud · Data Modernization</span></div><div class="ctl"><button class="tier">Medium<span class="c">4 h ▾</span></button><div class="stepper"><button>−</button><input value="6"><span class="unit">segments</span><button>+</button></div></div></div>
+  </div>
+  
+</div>
+<div class="line">
+  <div class="row">
+    <span class="no">4</span>
+    <div class="nm">Legacy member-portal SSO bridge</div>
+    <div class="hrs">20 h<small>fixed</small></div>
+    <button class="x" title="Remove">×</button>
+    <div class="r2"><div class="sub"><span class="dot none"></span><span class="off">Experience Cloud · Custom · not in the library</span></div><div class="ctl"><div class="stepper"><button>−</button><input value="1"><button>+</button></div></div></div>
+  </div>
+  
+</div>
+  </div>
+
+  <div style="margin-top:22px" class="cap">An adjusted line, opened, with its record dropped down:</div>
+  <div class="panel">
+<div class="line open">
+  <div class="row">
+    <span class="no">2</span>
+    <div class="nm">Change Readiness Assessment</div>
+    <div class="hrs adj">40 h<small>library 32</small></div>
+    <button class="x" title="Remove">×</button>
+    <div class="r2"><div class="sub"><span class="dot service"></span><span class="off">Change Management · Delivery service</span></div><div class="ctl"><button class="tier">High<span class="c">32 h ▾</span></button><div class="stepper"><button>−</button><input value="1"><button>+</button></div></div></div>
+  </div>
+  <div class="editor">
+    <div class="field"><label>Adjusted hours for this deal</label>
+      <div class="adjrow on"><input value="40" placeholder="library: 32"><input value="Four stakeholder groups across three regions" placeholder="Why these hours?"></div>
+    </div>
+    <div class="field"><label>Deal assumptions</label><textarea placeholder="Specific to this deal">Assumes up to 12 stakeholder interviews; customer schedules them.</textarea><div class="hint">Source: <span class="quiet" style="font-style:italic">Assumes up to &lt;X&gt; stakeholder interviews. Does not include survey tool licensing or procurement.</span></div></div>
+    <div class="foot"><button class="btn compact primary">Apply</button><button class="btn compact">Save line</button><span class="arith">32 × 1 → adjusted <b>40 h</b></span><span class="spacer"></span><span class="rec">▾ Scope item record</span><button class="link danger">Remove</button></div>
+    <div class="acc open" style="margin-top:2px"><div class="h"><span class="chev">▾</span>Scope item record<span class="hint">as added to this estimate · the 13 fields snapshotted</span></div><div class="b">
+<div class="f"><i>Description</i>Evaluate the organization's readiness for the Salesforce transition through structured interviews, surveys, and stakeholder analysis.</div>
+<div class="f"><i>Scoping guidance</i>Complexity based on number of stakeholder groups and geographic spread</div>
+<div class="f"><i>Scoping questions</i><span class="blank">blank in the source</span></div>
+<div class="f" style="display:flex;gap:26px"><span><i>Role</i>Change Management Consultant</span><span><i>Estimating factor</i>Fixed estimate</span><span><i>Hours</i>Low 12 · Medium 20 · High 32</span></div></div></div>
+  </div>
+</div>
+  </div>
+</div>
+</body></html>

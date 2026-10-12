@@ -1519,6 +1519,22 @@ test("AC-034: the console's overview and health say what state the system is in"
   await expect(page.getByTestId("open-add-scope-item")).toBeVisible();
   await page.goBack();
   await expect(page.getByTestId("ov-tile-items")).toBeVisible();
+  // A tile that names a Data Quality view opens THAT view. The address carried
+  // ?view= and the screen never read it, so every such link — the Overview's
+  // tiles and attention rows, Offering Mapping Review's worklist links — landed
+  // on the closed cards (v1.36.1).
+  await page.getByTestId("ov-tile-blank").click();
+  await expect(page).toHaveURL(/\/app\/admin\/data-quality\?view=v_blank_estimating_factor$/);
+  await expect(page.getByTestId("dq-rows-v_blank_estimating_factor")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId("ov-tile-items")).toBeVisible();
+  // the breakdown under "Linkage rows awaiting a decision" names every part of its figure
+  // (the tile reads "…" until the counts land, so wait for the breakdown before reading it)
+  await expect(page.getByTestId("ov-tile-pending")).toContainText("classification");
+  const pendingTile = await page.getByTestId("ov-tile-pending").innerText();
+  const parts = [...pendingTile.matchAll(/(\d+) (platform|group|item|classification|offering exception)/g)].map((m) => Number(m[1]));
+  expect(parts.length).toBeGreaterThanOrEqual(4);
+  expect(parts.reduce((a, b) => a + b, 0)).toBe(Number(pendingTile.match(/^(\d+)/)![1]));
 
   await page.getByTestId("side-/admin/health").click();
   await expect(page.getByTestId("health-checks")).toBeVisible();
@@ -1998,6 +2014,9 @@ test("AC-042: the thirteen fields read as one record in the trace panel, Mainten
   await page.goto("catalogue");
   await openTrace(page, "SI-DC-037");
   const trace = page.getByTestId("trace-panel");
+  // the thirteen fields sit behind the pane's third drop-down (PLAN.md §47: the
+  // mapping opens with the pane, the source fields open when asked)
+  await trace.locator("details.dm-acc").last().locator("summary").click();
   await expect(trace.getByTestId("scope-item-record")).toBeVisible();
   await expect(trace.getByTestId("record-identity")).toContainText("SI-DC-037");
   await expect(trace.getByTestId("record-content").getByTestId("field-scoping-questions")).toBeVisible();

@@ -4922,3 +4922,106 @@ superseded by the owner's instruction). Tests: `test_import_export.py` (export
 before a run, after lines moved, optional columns), `test_review_regressions.py`,
 `test_offering_matrix.py` (all approved; the seed follows the source on an
 untouched proposed row; a tie listed on the item and on the line).
+
+## 47. The estimate experience redesigned: a lighter card, one estimate header, a line without diagnostics (2026-10-12, proposed)
+
+The product owner, 2026-10-12: the scope item cards "don't look impressive, and the
+information is congested"; the estimate experience should be neater without losing any
+function already established. Six changes named: strip the capability and offering
+explanations and list them; remove the offering override button; remove the frozen
+attribution from the screen (the data stays); print sub-capability names rather than
+numbers in the Excel export; remove the catalogue-alignment section; make the scope
+catalogue lighter. And: "Do not build first before I curate the design and approve your
+proposed screenshots."
+
+### 47.1 What this section is
+
+A proposal, not a build. The QA that preceded it, the before-screenshots, the proposed
+screens as screenshots and the mockup sources are in
+`docs/design/2026-10-12_ui_redesign/` (README.md: findings, the design, five decisions
+for the owner, the build plan with the test contract kept). The gate and the backend
+suite were run on a fresh database first and recorded in BUILD_LOG (2026-10-12).
+
+### 47.2 The rules it keeps
+
+No DDL, no migration, no change to a database view or function. Only APPROVED linkage
+feeds the rails. A line's offering and capability follow the mapping of record (§43).
+`estimate_line_capability_attribution`, `estimate_line_offering_attribution`, the
+override columns and the workbook's attribution columns are untouched; the screen stops
+printing two of them. Hiding the frozen attribution and the override on the line is a
+presentation deviation from PRD-FR-021 (category D) and is recorded in
+`docs/qa/DEVIATIONS.md` when built.
+
+### 47.3 Status
+
+**Approved by the product owner on 2026-10-12 ("Approved, go ahead and build it") after
+four rounds of screens**, and built as v1.36.0. The screens as approved: the card reads
+name, description, two labelled facts (the primary productised offering with a state dot,
+the sub-capability aligned with it with "+N more"), then one Details & mapping link whose
+pane is three drop-downs (offerings, all sub-capabilities by capability, the thirteen
+source fields); the estimate line edits tier and quantity on the row and opens only for
+the adjustment, the assumptions and the record; one estimate header replaces the two bars;
+the catalogue-reach and alignment material is gone from the estimator screens; the workbook
+prints sub-capability names. Decisions taken as mocked: an amber dot with "awaiting review"
+for a proposed offering decision, all three tiers always shown, Sales Play as a sentence in
+the rail note.
+
+### 47.4 What was built (v1.36.0)
+
+- `frontend/src/components/CatalogueBrowser.tsx` — the card; the rail loses the disabled
+  Sales Play tab. `TracePanel.tsx` — the Details & mapping pane, native `<details>`, the
+  L3 justification and L4 evidence kept behind a "trace" drop-down on each sub-capability
+  row so PRD-AC-002 still reads them. `ScopeCatalogue.tsx`, `Workspace.tsx` (one header,
+  the line, the panel header), `styles.css`.
+- `backend/app/modules/scope_items.py` — the list payload carries `sub_cap_names` and the
+  aligned sub-capability (`aligned_sub_cap_id`, `aligned_sub_cap_name`): the item's
+  sub-capability that the primary offering's effective matrix lists, else the one with the
+  most L4 evidence. A read of `mapping.v_scope_item_capability`, `mapping.v_offering_matrix`
+  and `offering.v_scope_item_offering_decision`; no view or DDL change.
+- `backend/app/modules/exports.py` — the Sub-capabilities column prints names.
+- Deviation D-36.1 (category D). Tests: `test_scope_items.py` (the aligned sub-capability),
+  `test_import_export.py` (names). The acceptance suite's test ids are unchanged; AC-042
+  opens the pane's source drop-down before reading the record, and the line element keeps
+  the `cart-line` class name the suite finds a line by. The pane opens with its two mapping
+  sections open and the source fields closed; each sub-capability row keeps the L3
+  justification and the L4 evidence behind a "trace" drop-down, so PRD-AC-002 reads them
+  where the owner's screens no longer print them.
+
+### 47.5 QA of what was built, and what it found (2026-10-12, v1.36.1)
+
+The product owner asked for a review of the deployed code: accuracy of the offering and
+sub-capability linkage the card prints, and the kind of defect then visible on the Admin
+Console Overview. Method: every published item in the simulated-approval state, read from
+the list payload, the two pane endpoints, the three rails and the workbook, and held to the
+views of record (`offering.v_scope_item_offering_decision`, `offering.v_rail`,
+`mapping.v_scope_item_capability`, `mapping.v_offering_matrix`, `capref.l2_subcapability`)
+and to the database's own gates (`offering.v_integrity_violations`, `v_relationship_violations`,
+`v_line_sync_violations`, `v_dq_off_stack`). Kept as `backend/tests/test_linkage_accuracy.py`.
+
+Linkage: no disagreement on any of the 387 items. The card's offering is the decision row's;
+where it is productised it is the offering the rail view marks primary and the Offering rail
+lists the item under; the card's sub-capabilities are the capability view's rows named by the
+catalogue; the aligned one is in the primary offering's effective matrix wherever any of the
+item's is, else the one with the most L4 evidence; the pane lists the same rows; the gates
+are empty; the workbook prints names. The catalogue steward's worklists are what they were
+(49 items whose sub-capabilities the offering's matrix does not list, 4 approved decisions
+the catalogue's derivation does not reach, 16 delivery-service disagreements): reviewed
+material, not defects, and none of it reaches the card.
+
+Defects found and fixed, all on the console's front page and its links:
+
+- Data Quality ignored the address. The Overview's tiles and attention rows and Offering
+  Mapping Review's worklist links all arrive as `/admin/data-quality?view=…`, and the screen
+  kept the open view in local state, so every such link landed on the closed cards.
+  `DataQuality.tsx` now reads and writes `?view=`; the three Data Quality tiles on the
+  Overview name their view.
+- The "Linkage rows awaiting a decision" tile's breakdown stopped at the three bridge kinds
+  while its figure also counted classifications and offering exceptions, so the number and
+  its own sub-line disagreed (916 against 61 + 191 + 637). The breakdown names every part.
+
+Checked and sound: the Offering Mapping Review address parameters the Overview uses
+(`state=PROPOSED|UNCONFIRMED|PENDING_RULING`, `panel=rulings|gaps|reference-changes|disagreement`),
+`candidates?scouted=true`, the sidebar badge against the attention list, the job cards,
+and the browser console on every console screen (no errors). AC-034 now asserts the deep
+link and the breakdown. No DDL, no view, no API change; `docs/openapi.json` regenerated for
+the version it carries.

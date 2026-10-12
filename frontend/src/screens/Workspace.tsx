@@ -501,27 +501,26 @@ export default function Workspace({ me }: { me: Me }) {
 
   return (
     <div className="build">
-      <div className="workbar">
-        <button className="linklike" onClick={leave} data-testid="back" aria-label="Back to my estimates">← My estimates</button>
+      {/* ONE estimate header (PLAN.md §47): back, the name and client editable in
+          place, the revision, the save state, and every action that belongs to the
+          scope you are building. The dark work bar and the estimate bar it replaces
+          stacked three bars above the catalogue. */}
+      <header className="esthead">
+        <button className="linklike back" onClick={leave} data-testid="back" aria-label="Back to my estimates">← My estimates</button>
         <span className="divider" />
-        <span className="name">{estimate.estimate_name}</span>
-        <span className="spacer" />
-        <span className="client" data-testid="revision-heading">
+        <div className="title">
+          <EstimateHeader
+            ref={headerRef}
+            estimate={estimate}
+            editable={editable}
+            act={act}
+            onSaved={() => setSavedAt(new Date())}
+            onDirty={setHeaderEdits}
+          />
+        </div>
+        <span className="rev" data-testid="revision-heading">
           Revision {revision.revision_no} <Badge status={revision.status} />
         </span>
-      </div>
-
-      {/* the estimate's own bar: what it is called, who it is for, and every
-          action that belongs to the scope you are building */}
-      <div className="estbar">
-        <EstimateHeader
-          ref={headerRef}
-          estimate={estimate}
-          editable={editable}
-          act={act}
-          onSaved={() => setSavedAt(new Date())}
-          onDirty={setHeaderEdits}
-        />
         <span className="spacer" />
         {revision.lines_refreshed_from_library > 0 && (
           <span className="small refreshmark" data-testid="library-updated-count"
@@ -536,80 +535,84 @@ export default function Workspace({ me }: { me: Me }) {
               ? `saved ${savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
               : "All changes saved"}
         </span>
-        {pending > 0 && editable && (
-          <button className="secondary" data-testid="discard-changes" onClick={discard}>
-            Discard
-          </button>
-        )}
-        <button
-          className={pending || (isNew && !madeId) ? "primary" : "secondary"}
-          disabled={!editable || saving}
-          data-testid="save-estimate"
-          onClick={async () => {
-            const n = pending;
-            // My estimates lists estimates that have lines and were saved, so
-            // promising it will be findable there is only true once it has any.
-            // Saying so is the point: an estimate with no scope on it is not
-            // hidden by accident, and the way to put it on the list is named.
-            const willList = lines.length > 0;
-            if (await saveAll()) {
-              const what = n ? `Saved ${n} change${n === 1 ? "" : "s"}.` : "Saved.";
-              setNotice(willList
-                ? `${what} Find it again under My estimates.`
-                : `${what} Add scope to it and save again — My estimates lists estimates that have lines.`);
-            }
-          }}
-        >
-          {saving ? "Saving…" : "Save"}
-        </button>
-        <ImportControl
-          revisionId={revision.revision_id}
-          // choosing a worksheet is a commitment, not browsing, and the file has
-          // to land in a revision that exists — so this is the one control that
-          // brings the estimate into being before it acts
-          materialise={materialise}
-          autoOpen={search.get("import") === "1"}
-          onOpened={() => { search.delete("import"); setSearch(search, { replace: true }); }}
-          onDone={(out: any) => {
-            reloadAll();
-            setNotice(
-              `Imported ${out.lines_created} line${out.lines_created === 1 ? "" : "s"} from the worksheet` +
-              (out.unmatched_count ? ` (${out.unmatched_count} had no match in the library and arrived as custom lines)` : "") +
-              ". They are estimate lines now — edit them like any other.");
-          }}
-          onError={setError}
-          disabled={!editable}
-        />
-        <button
-          className="secondary"
-          disabled={lines.length === 0 || pending > 0 || (isNew && !madeId)}
-          title={pending || (isNew && !madeId) ? "Save your changes first — the export reads what is saved" : "Exports the saved lines; a calculated total is cited when one matches them"}
-          data-testid="export-lines"
-          onClick={() => act(async () => {
-            const job = await api.post(`/api/revisions/${revision.revision_id}/export`);
-            startDownload(job.download_url);
-          }, "Exported to Excel — the download starts now and the link is recorded in Audit.")}
-        >
-          Export to Excel
-        </button>
-        {run && (
+        <div className="group">
+          {pending > 0 && editable && (
+            <button className="secondary compact" data-testid="discard-changes" onClick={discard}>
+              Discard
+            </button>
+          )}
           <button
-            className="secondary"
-            data-testid="view-full-estimate"
-            onClick={() => nav(`/estimates/${estimateId}/results/${revision.revision_id}`)}
+            className={pending || (isNew && !madeId) ? "primary compact" : "secondary compact"}
+            disabled={!editable || saving}
+            data-testid="save-estimate"
+            onClick={async () => {
+              const n = pending;
+              // My estimates lists estimates that have lines and were saved, so
+              // promising it will be findable there is only true once it has any.
+              const willList = lines.length > 0;
+              if (await saveAll()) {
+                const what = n ? `Saved ${n} change${n === 1 ? "" : "s"}.` : "Saved.";
+                setNotice(willList
+                  ? `${what} Find it again under My estimates.`
+                  : `${what} Add scope to it and save again — My estimates lists estimates that have lines.`);
+              }
+            }}
           >
-            View full estimate
+            {saving ? "Saving…" : "Save"}
           </button>
-        )}
-        <button
-          className="proceed compact"
-          disabled={lines.length === 0}
-          data-testid="proceed-top"
-          onClick={() => setSettingsOpen(true)}
-        >
-          Proceed to full estimate →
-        </button>
-      </div>
+        </div>
+        <div className="group">
+          <ImportControl
+            revisionId={revision.revision_id}
+            // choosing a worksheet is a commitment, not browsing, and the file has
+            // to land in a revision that exists — so this is the one control that
+            // brings the estimate into being before it acts
+            materialise={materialise}
+            autoOpen={search.get("import") === "1"}
+            onOpened={() => { search.delete("import"); setSearch(search, { replace: true }); }}
+            onDone={(out: any) => {
+              reloadAll();
+              setNotice(
+                `Imported ${out.lines_created} line${out.lines_created === 1 ? "" : "s"} from the worksheet` +
+                (out.unmatched_count ? ` (${out.unmatched_count} had no match in the library and arrived as custom lines)` : "") +
+                ". They are estimate lines now — edit them like any other.");
+            }}
+            onError={setError}
+            disabled={!editable}
+          />
+          <button
+            className="secondary compact"
+            disabled={lines.length === 0 || pending > 0 || (isNew && !madeId)}
+            title={pending || (isNew && !madeId) ? "Save your changes first — the export reads what is saved" : "Exports the saved lines; a calculated total is cited when one matches them"}
+            data-testid="export-lines"
+            onClick={() => act(async () => {
+              const job = await api.post(`/api/revisions/${revision.revision_id}/export`);
+              startDownload(job.download_url);
+            }, "Exported to Excel — the download starts now and the link is recorded in Audit.")}
+          >
+            Export to Excel
+          </button>
+          {run && (
+            <button
+              className="secondary compact"
+              data-testid="view-full-estimate"
+              onClick={() => nav(`/estimates/${estimateId}/results/${revision.revision_id}`)}
+            >
+              View full estimate
+            </button>
+          )}
+        </div>
+        <div className="group">
+          <button
+            className="proceed compact"
+            disabled={lines.length === 0}
+            data-testid="proceed-top"
+            onClick={() => setSettingsOpen(true)}
+          >
+            Proceed to full estimate →
+          </button>
+        </div>
+      </header>
 
       <div className="build-body">
         <ErrorNotice error={error} onDismiss={() => setError(null)} />
@@ -642,22 +645,22 @@ export default function Workspace({ me }: { me: Me }) {
                 its Scope Item's mapping of record, whichever rail found it */}
             <div className="cart-head">
               <div className="title">Estimate lines</div>
+              <span className="count">{lines.length} · <b>{fmt(workingTotal)} h</b></span>
               <span className="spacer" />
-              <button className="dashed" onClick={() => setCustomOpen(!customOpen)} data-testid="open-custom">
-                + Custom (this estimate)
+              <button className="secondary compact" onClick={() => setCustomOpen(!customOpen)} data-testid="open-custom">
+                + Custom
               </button>
               {canUseLibrary(me) && (
                 // An Administrator proposing a reusable item to the shared
                 // library is not doing anything to this estimate: the candidate
                 // records no line (candidates.create_candidate writes
-                // origin_line_id NULL). This used to wait for a saved estimate
-                // on a rule that does not exist, which read as a dead control.
+                // origin_line_id NULL).
                 <button
-                  className="primary compact"
+                  className="linklike"
                   onClick={() => setLibraryOpen(true)}
                   data-testid="open-library"
                 >
-                  + Add to library
+                  + Library
                 </button>
               )}
             </div>
@@ -888,18 +891,26 @@ export function fmt(n: number): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0$/, "");
 }
 
-/** One line: the name and its hours as they stand, opening to an editor that
- * holds everything about the line at once — the complexity tier, the quantity,
- * the adjusted hours with their reason, and the deal assumptions.
+/** One estimate line (PLAN.md §47).
+ *
+ * The row does the common work: the name, where it lives, the offering of
+ * record with a state dot, the complexity tier as a drop-down showing its
+ * hours, the quantity stepper with the unit named, and the hours as they stand
+ * with the arithmetic beneath. Opening the row shows only what the row cannot
+ * hold: the adjusted hours with their reason, the deal assumptions, and the
+ * thirteen-field record the line was snapshotted from.
  *
  * Tier and quantity change on the click. The three typed fields live in the
- * editor until APPLY stages them together as one change, or SAVE THIS LINE
- * writes them now — so a line can be edited and committed per Scope Item
- * without saving the whole estimate. The editor is re-derived from the line
- * whenever the line's values move (a staged apply, a save, a reload), so it
- * never shows text the line no longer holds. There is no "use library hours"
- * control: an empty adjusted box IS the library hours, and applying it on a
- * line that has an adjustment clears the adjustment. */
+ * editor until APPLY stages them together as one change, or SAVE LINE writes
+ * them now — so a line can be edited and committed per Scope Item without
+ * saving the whole estimate. The editor is re-derived from the line whenever
+ * the line's values move, so it never shows text the line no longer holds.
+ * There is no "use library hours" control: an empty adjusted box IS the
+ * library hours, and applying it on a line that has an adjustment clears it.
+ *
+ * Not on the screen any more (the data stays, and the workbook prints it): the
+ * frozen attribution and the per-line offering override. A line's offering is
+ * the mapping of record (§43) and the reviewer's screen is where it changes. */
 function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSwap }:
                   { line: any; editable: boolean; act: any; me: Me;
                     onStage: (patch: any) => void; onSaveLine: (patch: any) => void; onRemove: () => void;
@@ -918,14 +929,14 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [line.line_id, line.adjusted_hours, line.adjustment_reason, line.deal_assumptions]);
 
-  const tierHours = [null, line.snap_level_1_hours, line.snap_level_2_hours, line.snap_level_3_hours][
-    line.selected_complexity
-  ];
+  const tiers = [null, line.snap_level_1_hours, line.snap_level_2_hours, line.snap_level_3_hours];
+  const tierHours = tiers[line.selected_complexity];
   const now = hoursNow(line);
   const adjusted = line.adjusted_hours !== null && line.adjusted_hours !== undefined && line.adjusted_hours !== "";
   // a fixed estimate counted more than once: resolved as quantity × hours like
   // any row, and flagged so the reviewer sees it (FIXED_WITH_QUANTITY)
   const fixedWithQty = isFixedWithQuantity(line.snap_estimating_factor, line.quantity);
+  const custom = line.line_kind === "CUSTOM";
   const base = held();
   const dirty = draft.adjusted !== base.adjusted || draft.reason !== base.reason || draft.assumptions !== base.assumptions;
   const needsReason = draft.adjusted !== "" && !draft.reason.trim();
@@ -951,44 +962,40 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
     if (Object.keys(patch).length) onStage(patch);
   };
 
+  // the offering of record in words (components/common.tsx), and the state its dot carries
+  const res = line.offering_resolution;
+  const offeringLabel = line.offering_label ?? resolutionLabel(res, line.line_kind);
+  const dot = custom && !line.si_id ? "none"
+    : !res || !res.method || res.method === "NEW_ROW" || res.method === "NOT_PRODUCTISED" ? "none"
+    : ["DELIVERY_SERVICE", "ENABLING", "HEADER_ENABLING"].includes(res.method) ? "service"
+    : "record";
+  // the unit, when the factor names one: "# of Segments" reads "Segments" beside the number
+  const unit = factorMode(line.snap_estimating_factor) === "PER_UNIT"
+    ? String(line.snap_estimating_factor).replace(/^#\s*(of\s*)?/i, "").trim() : null;
+
+  // `cart-line` stays on the element: the name the acceptance suite finds a line by
   return (
-    <div className={`cart-line${line.draft ? " draft" : ""}${line.edited ? " edited" : ""}`}
+    <div className={`ln cart-line${line.draft ? " draft" : ""}${line.edited ? " edited" : ""}${open ? " open" : ""}`}
          data-testid={`line-${line.line_no}`}>
-      {/* Removing a line should cost one click, not three. The head stays a
-          button that opens the row, and the × sits beside it as its own
-          control — a button cannot be nested inside a button, and a remove
-          hidden behind an expand is a remove you have to go looking for. */}
-      <div className={`line-row ${open ? "open" : ""}`}>
-      <button className={`line-head ${open ? "open" : ""}`} onClick={() => setOpen(!open)}>
-        <span className="grow">
-          <span className="nm">
-            {line.si_id ? <span className="siid">{line.si_id}</span> : <span className="pill quiet">CUSTOM</span>}
-            <span className="ellipsis">{line.snap_template_name}</span>
+      <div className="ln-row">
+        <span className="ln-no">{line.line_no}</span>
+        {/* the name is the control that opens the row; the × beside it is its own control */}
+        <button className={`line-head${open ? " open" : ""}`} onClick={() => setOpen(!open)}
+                title={open ? "Close the line" : "Adjust the hours, the assumptions, or read the record"}>
+          <span className="nm ellipsis">{line.snap_template_name}</span>
+          {line.draft && <span className="ln-tag draft">draft</span>}
+          {line.edited && !line.draft && <span className="ln-tag edited" title="Changed since the last save">edited</span>}
+        </button>
+        <span className="ln-hrs">
+          <span className={`v${adjusted ? " adjusted" : ""}`} data-testid={`resolved-${line.line_no}`}
+                title={adjusted ? `Adjusted from ${tierHours ?? "—"} × ${line.quantity}: ${line.adjustment_reason ?? ""}` : `${tierHours ?? "—"} × ${line.quantity}`}>
+            {fmt(now)} h
           </span>
-          <span className="sub">
-            {line.snap_platform} / {line.snap_group} · {line.snap_role} · {TIER_LABELS[line.selected_complexity]} ×{" "}
-            {line.quantity}
-            {adjusted && <span className="adjmark"> · adjusted</span>}
-            {line.library_refresh && <span className="refreshmark" data-testid={`refreshmark-${line.line_no}`} title={`Library updated — ${line.library_refresh.reason}`}> · library updated</span>}
-            {!line.draft && (
-              <span className="offmark" data-testid={`offering-${line.line_no}`}> · {line.offering_label ?? resolutionLabel(line.offering_resolution, line.line_kind)}</span>
-            )}
-            {fixedWithQty && (
-              <span className="flagmark" data-testid={`fixed-qty-flag-${line.line_no}`}
-                    title="A fixed estimate counted more than once resolves as quantity × hours, and is flagged for review">
-                {" "}· fixed × {line.quantity} — review
-              </span>
-            )}
-          </span>
+          <small className="calc">{adjusted ? `library ${tierHours ?? "—"}` : `${tierHours ?? "—"} × ${line.quantity}`}</small>
         </span>
-        <span className={`hrs ${adjusted ? "adjusted" : ""}`} data-testid={`resolved-${line.line_no}`}
-              title={adjusted ? `Adjusted from ${tierHours ?? "—"} × ${line.quantity}: ${line.adjustment_reason ?? ""}` : `${tierHours ?? "—"} × ${line.quantity}`}>
-          {fmt(now)} h
-        </span>
-      </button>
-        {editable && (
+        {editable ? (
           <button
-            className="line-remove"
+            className="ln-x"
             data-testid={`remove-${line.line_no}`}
             aria-label={`Remove ${line.snap_template_name} from this estimate`}
             title="Remove from this estimate"
@@ -996,86 +1003,98 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
           >
             ×
           </button>
-        )}
+        ) : <span />}
+        <div className="ln-r2">
+          <div className="ln-sub">
+            {line.si_id ? <span className="siid">{line.si_id}</span> : <span className="pill quiet">CUSTOM</span>}
+            <span className="sep">·</span>
+            <span className="plat">{line.snap_platform}</span>
+            <span className="sep">·</span>
+            <span className={`dot ${dot}`} aria-hidden="true" />
+            {line.draft
+              ? <span className="off ellipsis muted">offering resolved on save</span>
+              : <span className="off ellipsis" data-testid={`offering-${line.line_no}`} title={offeringLabel}>{offeringLabel}</span>}
+            {line.library_refresh && (
+              <span className="refreshmark" data-testid={`refreshmark-${line.line_no}`}
+                    title={`Library updated — ${line.library_refresh.reason}`}>library updated</span>
+            )}
+            {fixedWithQty && (
+              <span className="flagmark" data-testid={`fixed-qty-flag-${line.line_no}`}
+                    title="A fixed estimate counted more than once resolves as quantity × hours, and is flagged for review">
+                fixed × {line.quantity} — review
+              </span>
+            )}
+          </div>
+          <div className="ln-ctl">
+            {!custom && (
+              <select
+                className="ln-tier"
+                value={line.selected_complexity}
+                disabled={!editable}
+                data-testid={`tier-${line.line_no}`}
+                aria-label="Complexity tier"
+                title="Complexity tier — the library hours it carries"
+                onChange={(e) => onStage({ selected_complexity: Number(e.target.value) })}
+              >
+                {TIERS.map((t) => (
+                  <option key={t} value={t}>{TIER_LABELS[t]} · {tiers[t]} h</option>
+                ))}
+              </select>
+            )}
+            <div className="qtystep" title={`Quantity · ${factorLabel(line.snap_estimating_factor)}`}>
+              <button
+                className="secondary"
+                disabled={!editable || Number(line.quantity) <= 1}
+                aria-label="One fewer"
+                onClick={() => onStage({ quantity: Math.max(0.01, Number(line.quantity) - 1) })}
+              >
+                −
+              </button>
+              {/* a quantity is not always whole: half a day of configuration, 2.5
+                  integrations. The column is numeric(10,2) and always has been. */}
+              <input
+                type="number"
+                min={0.01}
+                step="any"
+                inputMode="decimal"
+                disabled={!editable}
+                key={`qty-${line.line_id}-${line.quantity}`}
+                defaultValue={line.quantity}
+                data-testid={`qty-${line.line_no}`}
+                aria-label="Quantity"
+                onBlur={(e) => {
+                  const next = Number(e.target.value);
+                  if (Number.isFinite(next) && next > 0 && next !== Number(line.quantity)) onStage({ quantity: next });
+                }}
+              />
+              {unit && <span className="unit ellipsis" title={unit}>{unit}</span>}
+              <button
+                className="secondary"
+                disabled={!editable}
+                aria-label="One more"
+                onClick={() => onStage({ quantity: Number(line.quantity) + 1 })}
+              >
+                +
+              </button>
+            </div>
+            {/* the factor says what the quantity counts: read to assistive technology,
+                shown as the stepper's unit and its tooltip */}
+            <span className="sr-only" data-testid={`qty-label-${line.line_no}`}>
+              QUANTITY · {factorLabel(line.snap_estimating_factor).toUpperCase()}
+            </span>
+          </div>
+        </div>
       </div>
 
       {open && (
-        <div className="line-body">
-          <div className="editor-grid">
-            {line.line_kind !== "CUSTOM" && (
-              <div className="field">
-                <div className="eyebrow quiet">COMPLEXITY TIER</div>
-                <div className="tierpills">
-                  {TIERS.map((t) => (
-                    <button
-                      key={t}
-                      className={line.selected_complexity === t ? "active" : ""}
-                      disabled={!editable}
-                      data-testid={t === 1 ? `tier-${line.line_no}` : undefined}
-                      onClick={() => onStage({ selected_complexity: t })}
-                    >
-                      {TIER_LABELS[t]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            <div className="field">
-              {/* the prototype's own label: a per-unit quantity says what one unit
-                  is, so adjusting it is never a guess about what is being counted */}
-              <div className="eyebrow quiet" data-testid={`qty-label-${line.line_no}`}>
-                {/* the factor says what the quantity counts: a per-unit line names
-                    its unit, a fixed line says so, an undefined one says that */}
-                QUANTITY · {factorLabel(line.snap_estimating_factor).toUpperCase()}
-              </div>
-              <div className="qtystep">
-                <button
-                  className="secondary"
-                  disabled={!editable || Number(line.quantity) <= 1}
-                  onClick={() => onStage({ quantity: Math.max(0.01, Number(line.quantity) - 1) })}
-                >
-                  −
-                </button>
-                {/* a quantity is not always whole: half a day of configuration, 2.5
-                    integrations. The column is numeric(10,2) and always has been. */}
-                <input
-                  type="number"
-                  min={0.01}
-                  step="any"
-                  inputMode="decimal"
-                  disabled={!editable}
-                  key={`qty-${line.line_id}-${line.quantity}`}
-                  defaultValue={line.quantity}
-                  data-testid={`qty-${line.line_no}`}
-                  onBlur={(e) => {
-                    const next = Number(e.target.value);
-                    if (Number.isFinite(next) && next > 0 && next !== Number(line.quantity)) onStage({ quantity: next });
-                  }}
-                />
-                <button
-                  className="secondary"
-                  disabled={!editable}
-                  onClick={() => onStage({ quantity: Number(line.quantity) + 1 })}
-                >
-                  +
-                </button>
-              </div>
-              {fixedWithQty && (
-                <div className="small warn" data-testid={`fixed-qty-note-${line.line_no}`}>
-                  Fixed estimate counted {line.quantity} times: {tierHours ?? "—"} h × {line.quantity}. Flagged for review.
-                </div>
-              )}
-            </div>
-          </div>
-
+        <div className="ln-editor">
           {/* Adjusting the hours is ordinary work, not an exception: the library
-              holds a typical figure and this deal is not always typical. The
-              reason is still required — it is what tells the next person why the
-              numbers differ, and it is what the override-trend detection reads —
-              asked for beside the number rather than discovered as a rejection. */}
-          <div className={`adjust ${draft.adjusted !== "" ? "on" : ""}`}>
+              holds a typical figure and this deal is not always typical. The reason
+              is still required — it tells the next person why the numbers differ,
+              and the override-trend detection reads it. */}
+          <div className="field">
             <div className="eyebrow quiet">ADJUSTED HOURS FOR THIS DEAL</div>
-            <div className="inline-fields">
+            <div className={`adjrow${draft.adjusted !== "" ? " on" : ""}`}>
               <input
                 type="number"
                 min={0}
@@ -1090,7 +1109,7 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
               />
               <input
                 className="grow"
-                placeholder="Why these hours? e.g. two legacy systems in scope"
+                placeholder="Why these hours?"
                 aria-label="Reason for the adjustment"
                 disabled={!editable}
                 value={draft.reason}
@@ -1098,31 +1117,42 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
                 onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
               />
             </div>
-            <p className="small muted">
-              Library figure at this tier: {tierHours ?? "—"} h × {line.quantity}.{" "}
-              {adjusted ? `Adjusted to ${fmt(Number(line.adjusted_hours))} h for this deal.` : "Leave the box empty to use it."}
-              {adjusted && draft.adjusted === "" && " Apply with the box empty to return to the library figure."}
-            </p>
             {needsReason && (
               <p className="small warn" data-testid={`override-hint-${line.line_no}`}>
                 Add a reason to apply this adjustment.
               </p>
             )}
             {badFigure && <p className="small warn">Adjusted hours must be a number of zero or more.</p>}
+            {adjusted && draft.adjusted === "" && (
+              <p className="small muted">Apply with the box empty to return to the library figure.</p>
+            )}
+            {fixedWithQty && (
+              <p className="small warn" data-testid={`fixed-qty-note-${line.line_no}`}>
+                Fixed estimate counted {line.quantity} times: {tierHours ?? "—"} h × {line.quantity}. Flagged for review.
+              </p>
+            )}
+            {factorMode(line.snap_estimating_factor) === "UNDEFINED" && (
+              <p className="small warn">Estimating factor: Undefined — blank in the source</p>
+            )}
           </div>
 
-          <div className="eyebrow quiet">ASSUMPTIONS · DEAL-SPECIFIC</div>
-          <textarea
-            rows={2}
-            disabled={!editable}
-            value={draft.assumptions}
-            data-testid={`assumptions-${line.line_no}`}
-            onChange={(e) => setDraft({ ...draft, assumptions: e.target.value })}
-          />
-          {line.snap_assumptions && <div className="small muted">Source assumptions kept: {line.snap_assumptions}</div>}
+          <div className="field">
+            <div className="eyebrow quiet">DEAL ASSUMPTIONS</div>
+            <textarea
+              rows={2}
+              disabled={!editable}
+              placeholder="Specific to this deal"
+              value={draft.assumptions}
+              data-testid={`assumptions-${line.line_no}`}
+              onChange={(e) => setDraft({ ...draft, assumptions: e.target.value })}
+            />
+            <p className="small muted">
+              Source: {line.snap_assumptions ? line.snap_assumptions : <span className="blank-marker">blank in the source</span>}
+            </p>
+          </div>
 
-          {editable && (
-            <div className="line-actions">
+          <div className="ln-foot">
+            {editable && (
               <button
                 className="primary compact"
                 data-testid={`apply-override-${line.line_no}`}
@@ -1132,43 +1162,38 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
               >
                 Apply
               </button>
-              {!line.draft && (
-                <button
-                  className="secondary compact"
-                  data-testid={`save-line-${line.line_no}`}
-                  disabled={(!dirty && !line.edited) || needsReason || badFigure}
-                  title="Write this line now, without saving the rest of the estimate"
-                  onClick={() => onSaveLine(patchFromDraft())}
-                >
-                  Save this line
-                </button>
-              )}
-              <span className="arith">
-                {tierHours ?? "—"} × {line.quantity}
-                {adjusted ? <> → adjusted <b>{fmt(now)} h</b></> : <> = <b>{fmt(now)} h</b></>}
-              </span>
-            </div>
-          )}
-
-          {factorMode(line.snap_estimating_factor) === "UNDEFINED" && (
-            <div className="warn small">Estimating factor: Undefined — blank in the source</div>
-          )}
-
-          {line.draft && (
-            <p className="small muted" data-testid={`draft-note-${line.line_no}`}>
-              Not saved yet. Its thirteen fields are snapshotted and its attribution frozen when you press Save.
-            </p>
-          )}
-
-          {!line.draft && (
-            <OfferingOnThisDeal line={line} editable={editable} onSaveLine={onSaveLine} />
-          )}
+            )}
+            {editable && !line.draft && (
+              <button
+                className="secondary compact"
+                data-testid={`save-line-${line.line_no}`}
+                disabled={(!dirty && !line.edited) || needsReason || badFigure}
+                title="Write this line now, without saving the rest of the estimate"
+                onClick={() => onSaveLine(patchFromDraft())}
+              >
+                Save line
+              </button>
+            )}
+            <span className="arith">
+              {tierHours ?? "—"} × {line.quantity}
+              {adjusted ? <> → adjusted <b>{fmt(now)} h</b></> : <> = <b>{fmt(now)} h</b></>}
+            </span>
+            <span className="spacer" />
+            {editable && (
+              <button className="linklike danger" data-testid={`remove-expanded-${line.line_no}`} onClick={onRemove}>
+                Remove
+              </button>
+            )}
+          </div>
 
           {/* the snapshot's thirteen fields exactly as the line holds them (PLAN.md
               §31.4.1): a snapshot, so changed master text never appears here unless
               an Administrator's audited edit refreshed this line — which it then says */}
-          <details className="frozen si-record-details" data-testid={`record-${line.line_no}`}>
-            <summary>The Scope Item{line.draft ? " (as it will be snapshotted)" : " · as added to this estimate"}</summary>
+          <details className="ln-record si-record-details" data-testid={`record-${line.line_no}`}>
+            <summary>
+              <span className="t">Scope item record</span>
+              <span className="hint">{line.draft ? "as it will be snapshotted" : "as added to this estimate · the 13 fields snapshotted"}</span>
+            </summary>
             <ScopeItemRecord item={fromLineSnapshot(line)} compact testid={`scope-item-record-${line.line_no}`}
               note={line.library_refresh && (
                 <span data-testid={`library-updated-${line.line_no}`}>
@@ -1177,23 +1202,10 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
                 </span>)} />
           </details>
 
-          {!line.draft && (
-          <details className="frozen">
-            <summary>Frozen attribution</summary>
-            <div className="small" data-testid={`attribution-${line.line_no}`}>
-              <div>
-                <b>Capability</b>:{" "}
-                {line.capability_attribution.length
-                  ? line.capability_attribution.map((a: any) => `${a.l1_key}→${a.sub_cap_id} via ${a.l3_id}`).join("; ")
-                  : "none at add time"}
-              </div>
-              <div>
-                <b>Productised offering</b>:{" "}
-                {line.offering_label ?? "not resolved"}
-                {line.offering_attribution.length > 1 && <span className="muted"> · also builds for {line.offering_attribution.filter((a: any) => !a.is_primary).map((a: any) => a.offering_id).join(", ")}</span>}
-              </div>
-            </div>
-          </details>
+          {line.draft && (
+            <p className="small muted" data-testid={`draft-note-${line.line_no}`}>
+              Not saved yet. Its thirteen fields are snapshotted when you press Save.
+            </p>
           )}
 
           {line.scout && (line.scout.other_estimates > 0 || line.scout.matched_si_id || line.scout.published_si_id) && (
@@ -1218,34 +1230,27 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
               )}
             </div>
           )}
-          <div className="line-foot">
-            {!line.draft && line.line_kind === "CUSTOM" && line.si_id === null && editable && !promoted && canUseLibrary(me) && (
-              <button
-                className="linklike"
-                data-testid={`promote-${line.line_no}`}
-                disabled={promoting}
-                onClick={() => {
-                  // setPromoted(true) only runs after the POST resolves, so two
-                  // clicks made TWO candidates from one line — promote_line has
-                  // no dedupe — and an Administrator had to reject one by hand.
-                  if (promoting) return;
-                  setPromoting(true);
-                  void act(async () => {
-                    await api.post(`/api/lines/${line.line_id}/promote`, {});
-                    setPromoted(true);
-                  }, "Candidate created; an Administrator reviews it under Scope library → Candidates.")
-                    .finally(() => setPromoting(false));
-                }}
-              >
-                ↑ Add to shared library
-              </button>
-            )}
-            {editable && (
-              <button className="linklike danger" data-testid={`remove-expanded-${line.line_no}`} onClick={onRemove}>
-                Remove
-              </button>
-            )}
-          </div>
+          {!line.draft && custom && line.si_id === null && editable && !promoted && canUseLibrary(me) && (
+            <button
+              className="linklike"
+              data-testid={`promote-${line.line_no}`}
+              disabled={promoting}
+              onClick={() => {
+                // setPromoted(true) only runs after the POST resolves, so two
+                // clicks made TWO candidates from one line — promote_line has
+                // no dedupe — and an Administrator had to reject one by hand.
+                if (promoting) return;
+                setPromoting(true);
+                void act(async () => {
+                  await api.post(`/api/lines/${line.line_id}/promote`, {});
+                  setPromoted(true);
+                }, "Candidate created; an Administrator reviews it under Scope library → Candidates.")
+                  .finally(() => setPromoting(false));
+              }}
+            >
+              ↑ Add to shared library
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -1550,66 +1555,5 @@ function ImportControl({ revisionId, materialise, onDone, onError, disabled, aut
         {busy ? "Importing…" : "Import SDW…"}
       </button>
     </>
-  );
-}
-
-
-/** One line's offering decision on this deal (PLAN.md §31.2.8 e, f; §33.5): the
- * resolver's answer in words, and the override — a capability of one of the
- * eight offerings, or a Data Modernization data product, with the reason, the
- * same rule as an hours override. */
-function OfferingOnThisDeal({ line, editable, onSaveLine }: { line: any; editable: boolean; onSaveLine: (patch: any) => void }) {
-  const [open, setOpen] = useState(false);
-  const [offerings] = useLoad<any>(() => (open ? api.get("/api/offering-review/offerings").catch(() => api.get("/api/offerings")) : Promise.resolve(null)), [open]);
-  const [offering, setOffering] = useState("");
-  const [capability, setCapability] = useState("");
-  const [reason, setReason] = useState("");
-  const [caps] = useLoad<any>(() => (offering ? api.get(`/api/offerings/${encodeURIComponent(offering)}/capabilities`) : Promise.resolve(null)), [offering]);
-  const [products] = useLoad<any>(() => (offering === "OFF-DMOD" ? api.get("/api/offerings/OFF-DMOD/data-products") : Promise.resolve(null)), [offering]);
-  const res = line.offering_resolution;
-  return (
-    <div className="line-offering small" data-testid={`line-offering-${line.line_no}`}>
-      <span className="eyebrow quiet">PRODUCTISED OFFERING</span>{" "}
-      <span>{line.offering_label ?? resolutionLabel(res, line.line_kind)}</span>
-      {(res?.also_serves?.length ?? 0) > 0 && (
-        <span className="muted" data-testid={`line-also-serves-${line.line_no}`}> · also builds for {res.also_serves.join(", ")} (no hours moved)</span>
-      )}
-      {/* the catalogue's own derivation beside the offering of record (PLAN.md §45): where it cannot
-          separate two offerings both are listed here, and the mapping of record above stays the link */}
-      {(line.catalogue_tied?.length ?? 0) > 1 && (
-        <span className="muted" data-testid={`line-catalogue-tie-${line.line_no}`}> · the catalogue reaches {line.catalogue_candidates.filter((c: any) => c.tied).map((c: any) => c.offering_name).join(" and ")} equally (tied); the mapping of record above is the link</span>
-      )}
-      {editable && line.line_kind !== "CUSTOM" && (
-        <>
-          {" "}
-          <button className="linklike" onClick={() => setOpen(!open)} data-testid={`offering-override-${line.line_no}`}>{open ? "close" : res?.method === "OVERRIDE" ? "change override" : "override"}</button>
-          {res?.method === "OVERRIDE" && (
-            <button className="linklike" onClick={() => onSaveLine({ clear_offering_override: true })} data-testid={`offering-override-clear-${line.line_no}`}>clear override</button>
-          )}
-        </>
-      )}
-      {open && (
-        <div className="inline-fields">
-          <select value={offering} onChange={(e) => { setOffering(e.target.value); setCapability(""); }} data-testid={`offering-override-offering-${line.line_no}`}>
-            <option value="">Offering…</option>
-            {(offerings?.offerings ?? []).map((o: any) => <option key={o.offering_id} value={o.offering_id}>{o.offering_name}</option>)}
-          </select>
-          {offering === "OFF-DMOD" ? (
-            <select value={capability} onChange={(e) => setCapability(e.target.value)} data-testid={`offering-override-data-product-${line.line_no}`}>
-              <option value="">Data-product offering…</option>
-              {(products?.data_products ?? []).map((d: any) => <option key={d.offering_id} value={d.offering_id}>{d.offering_name}</option>)}
-            </select>
-          ) : (
-            <select value={capability} onChange={(e) => setCapability(e.target.value)} disabled={!offering} data-testid={`offering-override-capability-${line.line_no}`}>
-              <option value="">Capability…</option>
-              {(caps?.capabilities ?? []).map((c: any) => <option key={c.capability_id} value={c.capability_id}>{c.capability_name}</option>)}
-            </select>
-          )}
-          <input className="grow" placeholder="Why this offering on this deal?" value={reason} onChange={(e) => setReason(e.target.value)} data-testid={`offering-override-reason-${line.line_no}`} />
-          <button className="primary compact" disabled={!capability || !reason.trim()} data-testid={`offering-override-save-${line.line_no}`}
-                  onClick={() => { onSaveLine({ override_capability_id: capability, override_reason: reason.trim() }); setOpen(false); }}>Apply</button>
-        </div>
-      )}
-    </div>
   );
 }

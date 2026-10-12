@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
 import { ErrorNotice, useLoad } from "../components/common";
@@ -29,7 +30,18 @@ const OWNERS: Record<string, string> = {
 
 export default function DataQuality() {
   const [data, , error] = useLoad<any>(() => api.get("/api/data-quality"), []);
-  const [open, setOpen] = useState<string | null>(null);
+  // THE OPEN VIEW IS IN THE ADDRESS. The Overview's tiles and attention rows, and
+  // Offering Mapping Review's worklist links, all arrive as /admin/data-quality?view=…
+  // and every one of them landed on the closed cards: this screen kept the open
+  // view in local state and never read the address. Now the address names it, so
+  // a link opens the view it names and a filtered view is itself a link.
+  const [params, setParams] = useSearchParams();
+  const open = params.get("view") || null;
+  const setOpen = (view: string | null) => {
+    const next = new URLSearchParams(params);
+    if (view) next.set("view", view); else next.delete("view");
+    setParams(next, { replace: true });
+  };
   const [offset, setOffset] = useState(0);
   if (error) return <ErrorNotice error={error} />;
   if (!data) return <div>Loading…</div>;

@@ -5999,6 +5999,93 @@ reports "already in place" and never touches the new table.
 
 ---
 
+## QA before the front-end redesign (2026-10-12, proposal only — PLAN.md §47)
+
+**Date:** 2026-10-12 · **Actor:** accelerate@zennify.com via Claude Code
+**Environment:** PostgreSQL 16.15 (Ubuntu 24.04) · Python 3.13.16 · Node 22.22 · fresh database
+
+| Gate | Result |
+|---|---|
+| `seed/verify_sources.py` | all 129 source checksums verified |
+| `handoff/database/schema.sql` vs `db/migrations/0001_schema.sql` | byte-identical |
+| `make db-gate` (fresh database, migrations 0001–0024, bootstrap, seed, `validation.sql`, grants) | **PHASE 0 GATE: PASSED**; `check_validation.py`: all checks true, 4 rejections fired, metrics match the facts register; G1–G18 grant probes PASS |
+| `backend/tests` | **992 passed, 0 failed** in 736 s |
+
+Note: a first run (`-x`) stopped at
+`test_ac_m04_applying_a_reference_change_writes_audits_and_re_resolves_editable_lines_only`
+with `lines_re_resolved == 2`: the screenshot session had an editable estimate
+carrying SI-DC-037 in the same database, and the test counts every editable line that
+carries the changed item. The estimate was deleted and the suite re-run clean. A
+test-isolation sensitivity, not a product defect.
+
+No code changed. The proposal, the before/after screenshots and the mockup sources are
+in `docs/design/2026-10-12_ui_redesign/`; PLAN.md §47 is awaiting the product owner's
+approval of the screenshots before anything is built.
+
+## v1.36.0 — the estimate experience redesigned (2026-10-12, PLAN.md §47)
+
+**Date:** 2026-10-12 · **Actor:** accelerate@zennify.com via Claude Code
+**Approval:** the product owner, 2026-10-12 ("Approved, go ahead and build it"), on the fourth round of screens in `docs/design/2026-10-12_ui_redesign/`
+**Environment:** PostgreSQL 16.15 (Ubuntu 24.04) · Python 3.13.16 · Node 22.22 · Playwright 1.49 on the pinned Chromium
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0024, bootstrap, seed, `validation.sql`, grants) | **PHASE 0 GATE: PASSED** — run four times across the build, last before the acceptance suite and again before the backend suite |
+| Acceptance suite `e2e/tests/acceptance.spec.ts` (PRD-AC-001..011 and the rest) | **49 passed, 0 failed** (3.4 min) on the rebuilt screens |
+| `backend/tests` on the fresh database | **993 passed, 0 failed** (10 min 20 s) |
+| `tsc --noEmit && vite build` | clean |
+| `docs/openapi.json` | regenerated for 1.36.0 (134 paths) |
+
+What changed: `frontend/src/components/CatalogueBrowser.tsx` (the card), `TracePanel.tsx`
+(Details & mapping), `screens/ScopeCatalogue.tsx`, `screens/Workspace.tsx` (one header, the
+line, the panel header), `styles.css`; `backend/app/modules/scope_items.py` (the aligned
+sub-capability and the sub-capability names on the list payload, a read of existing views);
+`backend/app/modules/exports.py` (sub-capability names in the workbook). No DDL, no migration,
+no change to a database view or function. Deviation D-36.1 (category D) recorded in
+`docs/qa/DEVIATIONS.md`. Two test-contract notes: AC-042 opens the pane's source drop-down
+before reading the record; the line element keeps the `cart-line` class name.
+
+Three acceptance runs failed before the fourth passed, each on a contract the new screens
+had to keep rather than on a defect in them: the capability rows were inside a closed
+drop-down (the two mapping sections now open with the pane), the line lost the `cart-line`
+class the suite finds a line by (kept), and the estimating factor had left the workspace
+card (it is on the card's foot, marked by mode, with the role).
+
+## v1.36.1 — QA of the redesign: the linkage held to the views of record, two Overview defects (2026-10-12, PLAN.md §47.5)
+
+**Date:** 2026-10-12 · **Actor:** accelerate@zennify.com via Claude Code
+**Request:** the product owner, 2026-10-12 — review the deployed code, check the accuracy of the offering and sub-capability linkage the card prints, and the kind of defect then visible on the Admin Console Overview
+**Environment:** PostgreSQL 16.15 (Ubuntu 24.04) · Python 3.13.16 · Node 22.22 · Playwright 1.49 on the pinned Chromium
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0024, bootstrap, seed, `validation.sql`, grants) | **PHASE 0 GATE: PASSED** — before the backend suite and again before the acceptance suite |
+| `backend/tests/test_linkage_accuracy.py` (new: every published item, simulated approval) | **5 passed** — no disagreement on any of the 387 items |
+| `backend/tests` on the fresh database | **998 passed, 0 failed** (8 min 34 s) |
+| Acceptance suite `e2e/tests/acceptance.spec.ts` | **49 passed, 0 failed** (2.7 min) on a rebuilt database; one earlier run failed AC-034 on the new assertion itself, which read the tile before its counts had landed and now waits for the breakdown |
+| Screen sweep (30 addresses, every console screen and the Overview's deep links) | no page errors, no console errors, no failed requests |
+| `tsc --noEmit && vite build` | clean |
+
+What was checked: the card's primary offering against `offering.v_scope_item_offering_decision`
+and the primary row of `offering.v_rail`; the Offering rail lists every item its card places;
+the card's sub-capabilities against `mapping.v_scope_item_capability` named by
+`capref.l2_subcapability`; the aligned sub-capability is in the primary offering's effective
+matrix wherever any of the item's is, else the one with the most L4 evidence; the Capability
+rail lists every item under its aligned sub-capability; the Details & mapping pane lists the
+same rows; `offering.v_integrity_violations`, `v_relationship_violations`,
+`v_line_sync_violations` and `v_dq_off_stack` are empty; the workbook prints sub-capability
+names for lines from five platforms. The steward's worklists stand as reviewed material
+(49 alignment-unsupported items, 4 to align, 16 delivery-service disagreements).
+
+What changed: `frontend/src/screens/DataQuality.tsx` reads and writes `?view=` (every
+`/admin/data-quality?view=…` link had landed on the closed cards); `screens/console/Overview.tsx`
+— the "Linkage rows awaiting a decision" breakdown names every part of its figure
+(classifications and offering exceptions were counted above and missing below), and the three
+Data Quality tiles name their view. AC-034 asserts both. No DDL, no view, no API change;
+`docs/openapi.json` regenerated for 1.36.1 (the spec carries VERSION — the first CI run of the
+pull request failed `make openapi-check` on exactly that line, the version bump without the
+regenerated spec; 998 backend tests had passed before it).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
