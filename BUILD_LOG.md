@@ -6051,6 +6051,39 @@ drop-down (the two mapping sections now open with the pane), the line lost the `
 class the suite finds a line by (kept), and the estimating factor had left the workspace
 card (it is on the card's foot, marked by mode, with the role).
 
+## v1.36.1 — QA of the redesign: the linkage held to the views of record, two Overview defects (2026-10-12, PLAN.md §47.5)
+
+**Date:** 2026-10-12 · **Actor:** accelerate@zennify.com via Claude Code
+**Request:** the product owner, 2026-10-12 — review the deployed code, check the accuracy of the offering and sub-capability linkage the card prints, and the kind of defect then visible on the Admin Console Overview
+**Environment:** PostgreSQL 16.15 (Ubuntu 24.04) · Python 3.13.16 · Node 22.22 · Playwright 1.49 on the pinned Chromium
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0024, bootstrap, seed, `validation.sql`, grants) | **PHASE 0 GATE: PASSED** — before the backend suite and again before the acceptance suite |
+| `backend/tests/test_linkage_accuracy.py` (new: every published item, simulated approval) | **5 passed** — no disagreement on any of the 387 items |
+| `backend/tests` on the fresh database | **998 passed, 0 failed** (8 min 34 s) |
+| Acceptance suite `e2e/tests/acceptance.spec.ts` | **49 passed, 0 failed** (2.7 min) on a rebuilt database; one earlier run failed AC-034 on the new assertion itself, which read the tile before its counts had landed and now waits for the breakdown |
+| Screen sweep (30 addresses, every console screen and the Overview's deep links) | no page errors, no console errors, no failed requests |
+| `tsc --noEmit && vite build` | clean |
+
+What was checked: the card's primary offering against `offering.v_scope_item_offering_decision`
+and the primary row of `offering.v_rail`; the Offering rail lists every item its card places;
+the card's sub-capabilities against `mapping.v_scope_item_capability` named by
+`capref.l2_subcapability`; the aligned sub-capability is in the primary offering's effective
+matrix wherever any of the item's is, else the one with the most L4 evidence; the Capability
+rail lists every item under its aligned sub-capability; the Details & mapping pane lists the
+same rows; `offering.v_integrity_violations`, `v_relationship_violations`,
+`v_line_sync_violations` and `v_dq_off_stack` are empty; the workbook prints sub-capability
+names for lines from five platforms. The steward's worklists stand as reviewed material
+(49 alignment-unsupported items, 4 to align, 16 delivery-service disagreements).
+
+What changed: `frontend/src/screens/DataQuality.tsx` reads and writes `?view=` (every
+`/admin/data-quality?view=…` link had landed on the closed cards); `screens/console/Overview.tsx`
+— the "Linkage rows awaiting a decision" breakdown names every part of its figure
+(classifications and offering exceptions were counted above and missing below), and the three
+Data Quality tiles name their view. AC-034 asserts both. No DDL, no view, no API change;
+`docs/openapi.json` unchanged.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

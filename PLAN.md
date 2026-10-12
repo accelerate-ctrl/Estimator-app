@@ -4986,3 +4986,41 @@ the rail note.
   sections open and the source fields closed; each sub-capability row keeps the L3
   justification and the L4 evidence behind a "trace" drop-down, so PRD-AC-002 reads them
   where the owner's screens no longer print them.
+
+### 47.5 QA of what was built, and what it found (2026-10-12, v1.36.1)
+
+The product owner asked for a review of the deployed code: accuracy of the offering and
+sub-capability linkage the card prints, and the kind of defect then visible on the Admin
+Console Overview. Method: every published item in the simulated-approval state, read from
+the list payload, the two pane endpoints, the three rails and the workbook, and held to the
+views of record (`offering.v_scope_item_offering_decision`, `offering.v_rail`,
+`mapping.v_scope_item_capability`, `mapping.v_offering_matrix`, `capref.l2_subcapability`)
+and to the database's own gates (`offering.v_integrity_violations`, `v_relationship_violations`,
+`v_line_sync_violations`, `v_dq_off_stack`). Kept as `backend/tests/test_linkage_accuracy.py`.
+
+Linkage: no disagreement on any of the 387 items. The card's offering is the decision row's;
+where it is productised it is the offering the rail view marks primary and the Offering rail
+lists the item under; the card's sub-capabilities are the capability view's rows named by the
+catalogue; the aligned one is in the primary offering's effective matrix wherever any of the
+item's is, else the one with the most L4 evidence; the pane lists the same rows; the gates
+are empty; the workbook prints names. The catalogue steward's worklists are what they were
+(49 items whose sub-capabilities the offering's matrix does not list, 4 approved decisions
+the catalogue's derivation does not reach, 16 delivery-service disagreements): reviewed
+material, not defects, and none of it reaches the card.
+
+Defects found and fixed, all on the console's front page and its links:
+
+- Data Quality ignored the address. The Overview's tiles and attention rows and Offering
+  Mapping Review's worklist links all arrive as `/admin/data-quality?view=…`, and the screen
+  kept the open view in local state, so every such link landed on the closed cards.
+  `DataQuality.tsx` now reads and writes `?view=`; the three Data Quality tiles on the
+  Overview name their view.
+- The "Linkage rows awaiting a decision" tile's breakdown stopped at the three bridge kinds
+  while its figure also counted classifications and offering exceptions, so the number and
+  its own sub-line disagreed (916 against 61 + 191 + 637). The breakdown names every part.
+
+Checked and sound: the Offering Mapping Review address parameters the Overview uses
+(`state=PROPOSED|UNCONFIRMED|PENDING_RULING`, `panel=rulings|gaps|reference-changes|disagreement`),
+`candidates?scouted=true`, the sidebar badge against the attention list, the job cards,
+and the browser console on every console screen (no errors). AC-034 now asserts the deep
+link and the breakdown. No DDL, no view, no API change.

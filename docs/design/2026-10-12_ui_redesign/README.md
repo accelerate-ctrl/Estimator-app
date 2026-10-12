@@ -187,3 +187,15 @@ database view or function.
 The acceptance suite (`e2e/tests/acceptance.spec.ts`) and the backend suite run
 unchanged except for the one export assertion. The data test ids above are kept
 verbatim so the eleven PRD acceptance criteria keep passing against the new screens.
+
+## 5. QA of the built screens (v1.36.1)
+
+Every published item was held to the views of record in the simulated-approval state
+(`backend/tests/test_linkage_accuracy.py`): the card's primary offering is the decision row's and
+the rail's primary; its sub-capabilities are the capability view's rows named by the catalogue; the
+aligned one is in the primary offering's effective matrix wherever any of the item's is; the pane,
+the three rails and the workbook agree with the card; the database's gates are empty. No
+disagreement on any of the 387 items. Two defects were found on the Admin Console and fixed —
+Data Quality ignored `?view=` so every deep link to it landed on the closed cards, and the
+"Linkage rows awaiting a decision" breakdown omitted classifications and offering exceptions.
+Details in PLAN.md §47.5 and BUILD_LOG v1.36.1.
