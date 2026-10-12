@@ -139,7 +139,10 @@ def _row_values(line) -> dict:
                         if is_fixed_with_quantity(line["snap_estimating_factor"], line["quantity"]) else None),
         "adjustment_reason": line["adjustment_reason"],
         "deal_assumptions": line["deal_assumptions"],
-        "sub_capabilities": ", ".join(a["sub_cap_id"] for a in line["capability_attribution"]) or None,
+        # the sub-capabilities by NAME, not by catalogue code (product owner, 2026-10-12; PLAN.md §47):
+        # the frozen attribution carries both, and a reader of the workbook knows the names
+        "sub_capabilities": ", ".join(dict.fromkeys(
+            a.get("sub_cap_name") or a["sub_cap_id"] for a in line["capability_attribution"])) or None,
         # the line's productised offering on this deal — the offering mapping of record, resolved for
         # the deal (PLAN.md §31.2.8 f, §40) — in the words the screens use; the only offering column
         "offering_resolution": resolution_offering_label(line.get("offering_resolution"), line["line_kind"]),
@@ -378,7 +381,7 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
     ids = [line["line_id"] for line in lines]
     caps: dict = {}
     for a in db.execute(
-        "SELECT line_id, sub_cap_id FROM estimate.estimate_line_capability_attribution WHERE line_id = ANY(%s) ORDER BY sub_cap_id",
+        "SELECT line_id, sub_cap_id, sub_cap_name FROM estimate.estimate_line_capability_attribution WHERE line_id = ANY(%s) ORDER BY sub_cap_id",
         (ids,),
     ).fetchall():
         caps.setdefault(a["line_id"], []).append(a)

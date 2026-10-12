@@ -6022,6 +6022,35 @@ No code changed. The proposal, the before/after screenshots and the mockup sourc
 in `docs/design/2026-10-12_ui_redesign/`; PLAN.md §47 is awaiting the product owner's
 approval of the screenshots before anything is built.
 
+## v1.36.0 — the estimate experience redesigned (2026-10-12, PLAN.md §47)
+
+**Date:** 2026-10-12 · **Actor:** accelerate@zennify.com via Claude Code
+**Approval:** the product owner, 2026-10-12 ("Approved, go ahead and build it"), on the fourth round of screens in `docs/design/2026-10-12_ui_redesign/`
+**Environment:** PostgreSQL 16.15 (Ubuntu 24.04) · Python 3.13.16 · Node 22.22 · Playwright 1.49 on the pinned Chromium
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, 0001–0024, bootstrap, seed, `validation.sql`, grants) | **PHASE 0 GATE: PASSED** — run four times across the build, last before the acceptance suite and again before the backend suite |
+| Acceptance suite `e2e/tests/acceptance.spec.ts` (PRD-AC-001..011 and the rest) | **49 passed, 0 failed** (3.4 min) on the rebuilt screens |
+| `backend/tests` on the fresh database | **993 passed, 0 failed** (10 min 20 s) |
+| `tsc --noEmit && vite build` | clean |
+| `docs/openapi.json` | regenerated for 1.36.0 (134 paths) |
+
+What changed: `frontend/src/components/CatalogueBrowser.tsx` (the card), `TracePanel.tsx`
+(Details & mapping), `screens/ScopeCatalogue.tsx`, `screens/Workspace.tsx` (one header, the
+line, the panel header), `styles.css`; `backend/app/modules/scope_items.py` (the aligned
+sub-capability and the sub-capability names on the list payload, a read of existing views);
+`backend/app/modules/exports.py` (sub-capability names in the workbook). No DDL, no migration,
+no change to a database view or function. Deviation D-36.1 (category D) recorded in
+`docs/qa/DEVIATIONS.md`. Two test-contract notes: AC-042 opens the pane's source drop-down
+before reading the record; the line element keeps the `cart-line` class name.
+
+Three acceptance runs failed before the fourth passed, each on a contract the new screens
+had to keep rather than on a defect in them: the capability rows were inside a closed
+drop-down (the two mapping sections now open with the pane), the line lost the `cart-line`
+class the suite finds a line by (kept), and the estimating factor had left the workspace
+card (it is on the card's foot, marked by mode, with the role).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

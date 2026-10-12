@@ -1,6 +1,6 @@
 # Front-end redesign proposal and QA (2026-10-12)
 
-Status: **PROPOSED — nothing built.** Revised 2026-10-12 after the owner's reviews: two labelled facts at the top of the card (primary productised offering, aligned sub-capability), everything else in drop-downs behind Details & mapping; the estimate line edits tier and quantity on the row; the catalogue-reach and alignment material is gone from the estimator screens. The product owner asked to see the envisioned
+Status: **APPROVED 2026-10-12 and BUILT as v1.36.0** (PLAN.md §47.3–47.4). The screenshots below were the basis of the approval; `built-*.png` are the application after the build.
 screens before any front-end change is made. This folder holds the QA that preceded
 the proposal, the before-screenshots of the current interface, the proposed screens as
 screenshots, and the mockup sources they were rendered from. The build plan is at the
@@ -108,10 +108,13 @@ everything else.
 - **Footer**: one link, **Details & mapping ▸**; the labelled quantity and Add. On the
   catalogue page, where there is nothing to add, the factor and role sit there instead.
   Once on the estimate the button reads ✓ Added (with the quantity when it is not 1).
-- **Details & mapping** is three drop-down sections, closed by default: *Other offerings
-  this item builds* (with a count), *All sub-capabilities, by capability* (grouped under
-  their L1 capability, platform at the right, the aligned one marked), and *Description,
-  guidance & questions* (the thirteen source fields verbatim, blanks marked).
+- **Details & mapping** is three drop-down sections: *Offerings* (the primary first,
+  marked, then the others) and *All sub-capabilities, by capability* (grouped under their
+  L1 capability, platform at the right, the aligned one marked) open with the pane —
+  opening it is asking for the mapping — and *Description, guidance & questions* (the
+  thirteen source fields verbatim, blanks marked) closed until asked. Each sub-capability
+  row keeps its trace (the L3 justification and the L4 evidence, with the catalogue
+  identifiers) behind a small "trace" drop-down of its own.
 - **The aligned sub-capability.** The item's L2 that the primary offering's effective
   matrix lists (`mapping.v_offering_matrix` through the crosswalk); where several, the
   one with the most L4 feature evidence for the item; where none (a delivery service),

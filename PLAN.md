@@ -4954,6 +4954,35 @@ presentation deviation from PRD-FR-021 (category D) and is recorded in
 
 ### 47.3 Status
 
-**Awaiting the product owner's approval of the screenshots.** Nothing under `frontend/`
-or `backend/` changes until it is given; the five decisions in README.md §3 are taken
-then, and the build follows README.md §4.
+**Approved by the product owner on 2026-10-12 ("Approved, go ahead and build it") after
+four rounds of screens**, and built as v1.36.0. The screens as approved: the card reads
+name, description, two labelled facts (the primary productised offering with a state dot,
+the sub-capability aligned with it with "+N more"), then one Details & mapping link whose
+pane is three drop-downs (offerings, all sub-capabilities by capability, the thirteen
+source fields); the estimate line edits tier and quantity on the row and opens only for
+the adjustment, the assumptions and the record; one estimate header replaces the two bars;
+the catalogue-reach and alignment material is gone from the estimator screens; the workbook
+prints sub-capability names. Decisions taken as mocked: an amber dot with "awaiting review"
+for a proposed offering decision, all three tiers always shown, Sales Play as a sentence in
+the rail note.
+
+### 47.4 What was built (v1.36.0)
+
+- `frontend/src/components/CatalogueBrowser.tsx` — the card; the rail loses the disabled
+  Sales Play tab. `TracePanel.tsx` — the Details & mapping pane, native `<details>`, the
+  L3 justification and L4 evidence kept behind a "trace" drop-down on each sub-capability
+  row so PRD-AC-002 still reads them. `ScopeCatalogue.tsx`, `Workspace.tsx` (one header,
+  the line, the panel header), `styles.css`.
+- `backend/app/modules/scope_items.py` — the list payload carries `sub_cap_names` and the
+  aligned sub-capability (`aligned_sub_cap_id`, `aligned_sub_cap_name`): the item's
+  sub-capability that the primary offering's effective matrix lists, else the one with the
+  most L4 evidence. A read of `mapping.v_scope_item_capability`, `mapping.v_offering_matrix`
+  and `offering.v_scope_item_offering_decision`; no view or DDL change.
+- `backend/app/modules/exports.py` — the Sub-capabilities column prints names.
+- Deviation D-36.1 (category D). Tests: `test_scope_items.py` (the aligned sub-capability),
+  `test_import_export.py` (names). The acceptance suite's test ids are unchanged; AC-042
+  opens the pane's source drop-down before reading the record, and the line element keeps
+  the `cart-line` class name the suite finds a line by. The pane opens with its two mapping
+  sections open and the source fields closed; each sub-capability row keeps the L3
+  justification and the L4 evidence behind a "trace" drop-down, so PRD-AC-002 reads them
+  where the owner's screens no longer print them.

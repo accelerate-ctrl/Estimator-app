@@ -195,6 +195,9 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     row = [c.value for c in full[6]]
     line = dict(zip(header, row))
     assert line["SI_ID"] == "SI-DC-037" and line["Resolved Hours"] == 48
+    # the sub-capabilities by name, never by catalogue code (product owner, 2026-10-12; PLAN.md §47)
+    assert line["Sub-capabilities"] == "Identity Resolution & Unified Customer Profile"
+    assert "P4C1" not in line["Sub-capabilities"]
     assert line["Library Hours"] == 16 and line["Quantity"] == 3
     # SI-DC-037 is a Fixed Estimate: at quantity 3 it resolves as 3 × 16, not
     # a flat 16, and it is flagged so a reviewer sees the quantity was deliberate

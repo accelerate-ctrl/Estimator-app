@@ -1998,6 +1998,9 @@ test("AC-042: the thirteen fields read as one record in the trace panel, Mainten
   await page.goto("catalogue");
   await openTrace(page, "SI-DC-037");
   const trace = page.getByTestId("trace-panel");
+  // the thirteen fields sit behind the pane's third drop-down (PLAN.md §47: the
+  // mapping opens with the pane, the source fields open when asked)
+  await trace.locator("details.dm-acc").last().locator("summary").click();
   await expect(trace.getByTestId("scope-item-record")).toBeVisible();
   await expect(trace.getByTestId("record-identity")).toContainText("SI-DC-037");
   await expect(trace.getByTestId("record-content").getByTestId("field-scoping-questions")).toBeVisible();

@@ -160,3 +160,17 @@ def test_every_rail_lists_scope_items_alphabetically(client, approved):
         assert items, params
         keys = [(i["template_name"].lower(), i["si_id"]) for i in items]   # case-insensitive, code-point order: the same on every locale
         assert keys == sorted(keys), params
+
+
+def test_the_card_names_the_sub_capability_aligned_with_the_primary_offering(client, conn, approved):
+    """PLAN.md §47: the card's face carries the primary productised offering and ONE
+    sub-capability — the item's sub-capability that the primary offering's effective
+    matrix lists; the rest stay in the pane. Read from the views that exist."""
+    item = client.get("/api/scope-items/SI-DC-037", headers=TESTER).json()
+    assert item["sub_cap_names"] == ["Identity Resolution & Unified Customer Profile"]
+    assert item["aligned_sub_cap_id"] == "P4C1.4.2"
+    assert item["aligned_sub_cap_name"] == "Identity Resolution & Unified Customer Profile"
+    # an item with no approved capability names none, and says nothing invented
+    conn.execute("UPDATE mapping.scope_item_classification SET mapping_status = 'APPROVED'")
+    none = client.get("/api/scope-items/SI-AGF-011", headers=TESTER).json()
+    assert none["sub_cap_names"] is None and none["aligned_sub_cap_name"] is None

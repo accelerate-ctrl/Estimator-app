@@ -137,10 +137,22 @@ def _select_items(db, ids_sql: str, params: dict):
         ),
         cap AS (
           SELECT c.si_id, array_agg(DISTINCT c.l1_key) AS l1_keys,
-                 array_agg(DISTINCT c.sub_cap_id) AS sub_cap_ids, array_agg(DISTINCT c.l3_id) AS l3_ids
+                 array_agg(DISTINCT c.sub_cap_id) AS sub_cap_ids, array_agg(DISTINCT c.sub_cap_name) AS sub_cap_names,
+                 array_agg(DISTINCT c.l3_id) AS l3_ids
             FROM mapping.v_scope_item_capability c JOIN rel ON rel.release_id = c.release_id
            WHERE c.si_id IN (SELECT si_id FROM page)
            GROUP BY c.si_id),
+        -- the sub-capability the card names (PLAN.md §47): the item's sub-capability that the
+        -- primary offering's effective matrix lists; where several, the one with the most L4
+        -- feature evidence for the item. Read from views that exist; the rest are in the pane.
+        aligned AS (
+          SELECT DISTINCT ON (c.si_id) c.si_id, c.sub_cap_id AS aligned_sub_cap_id, c.sub_cap_name AS aligned_sub_cap_name
+            FROM mapping.v_scope_item_capability c JOIN rel ON rel.release_id = c.release_id
+            LEFT JOIN offering.v_scope_item_offering_decision dd ON dd.si_id = c.si_id
+            LEFT JOIN mapping.v_offering_matrix m
+              ON m.release_id = c.release_id AND m.sub_cap_id = c.sub_cap_id AND m.offering_id = dd.catalogue_offering_id
+           WHERE c.si_id IN (SELECT si_id FROM page)
+           ORDER BY c.si_id, (m.sub_cap_id IS NOT NULL) DESC, cardinality(c.evidence_features) DESC, c.sub_cap_id),
         l4s AS (
           SELECT f.si_id, array_agg(DISTINCT f.l4_key) AS l4_keys
             FROM mapping.v_scope_item_feature f JOIN rel ON rel.release_id = f.release_id
@@ -163,7 +175,8 @@ def _select_items(db, ids_sql: str, params: dict):
         SELECT t.si_id, t.platform_name, t.group_name, t.template_name, t.description, t.assumptions,
                t.estimating_factor, t.role_name, t.level_1_hours, t.level_2_hours, t.level_3_hours,
                t.scoping_guidance, t.scoping_questions, rel.release_id, rel.release_label,
-               cap.l1_keys, cap.sub_cap_ids, cap.l3_ids, l4s.l4_keys,
+               cap.l1_keys, cap.sub_cap_ids, cap.sub_cap_names, cap.l3_ids, l4s.l4_keys,
+               aligned.aligned_sub_cap_id, aligned.aligned_sub_cap_name,
                off.offering_ids, off.primary_offering_id, off.primary_offering_name,
                off.primary_capability_id, off.primary_capability_name,
                off.primary_data_product_offering_id, off.primary_data_product_offering_name,
@@ -178,6 +191,7 @@ def _select_items(db, ids_sql: str, params: dict):
           JOIN gsim.scope_item t ON t.si_id = page.si_id
           CROSS JOIN rel
           LEFT JOIN cap ON cap.si_id = t.si_id
+          LEFT JOIN aligned ON aligned.si_id = t.si_id
           LEFT JOIN l4s ON l4s.si_id = t.si_id
           LEFT JOIN off ON off.si_id = t.si_id
           LEFT JOIN offering.v_scope_item_offering_decision d ON d.si_id = t.si_id
