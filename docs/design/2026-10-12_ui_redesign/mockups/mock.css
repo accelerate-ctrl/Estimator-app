@@ -115,7 +115,7 @@ input, textarea, select { font-family: inherit; font-size: 13.5px; border: 1px s
 .card .tiers b { display: block; font-size: 14px; font-variant-numeric: tabular-nums; margin-top: 1px; }
 .card .tiers div.sel { background: var(--light-teal); }
 .card .foot { grid-column: 1 / span 2; display: flex; align-items: flex-end; gap: 14px; margin-top: 4px; padding-top: 10px; border-top: 1px solid #edf3f3; }
-.card .links { flex: 1; min-width: 0; display: grid; grid-template-columns: 74px minmax(0,1fr); row-gap: 4px; column-gap: 8px; font-size: 12.5px; align-items: baseline; }
+.card .links { flex: 1; min-width: 0; display: grid; grid-template-columns: 104px minmax(0,1fr); row-gap: 4px; column-gap: 8px; font-size: 12.5px; align-items: baseline; }
 .card .links i { font-style: normal; font-size: 10px; letter-spacing: 1.2px; color: var(--muted); text-transform: uppercase; font-weight: 600; padding-top: 2px; }
 .card .links span { color: var(--ink-2); }
 .card .links span b { color: var(--ink); font-weight: 600; }
@@ -216,3 +216,32 @@ input, textarea, select { font-family: inherit; font-size: 13.5px; border: 1px s
 .frame h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .frame .cap { font-size: 12px; color: var(--muted); margin: 6px 0 22px; }
 .callout { font-size: 11px; color: var(--deep-teal); background: var(--light-teal); border: 1px solid #bfe6e2; border-radius: 6px; padding: 3px 8px; display: inline-block; margin-top: 8px; }
+
+/* ---------- many-to-many: the overflow rule ---------- */
+/* A linkage row is one line. Names beyond the first two fold into a "+N" chip that
+   opens IN PLACE, below the names, never above the description. Details always
+   carries the whole list, grouped. */
+.card .links .row { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.card .links .row .lead { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.chip-more { display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; color: var(--deep-teal); background: var(--light-teal); border: 1px solid #bfe6e2; border-radius: 999px; padding: 1px 8px; white-space: nowrap; cursor: pointer; }
+.chip-more.open { background: var(--deep-teal); color: #fff; border-color: var(--deep-teal); }
+.card .links .unfold { grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px; margin: 1px 0 3px; }
+.card .links .unfold span { font-size: 11.5px; color: var(--ink-2); background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
+.card .links .unfold span.rec { border-color: var(--deep-teal); color: var(--deep-teal); font-weight: 600; }
+.card .links .unfold span small { color: var(--muted); margin-left: 4px; font-size: 10.5px; }
+.details-pane .grp { margin-bottom: 10px; }
+.details-pane .grp .l1 { font-size: 12.5px; font-weight: 700; color: var(--ink); margin-bottom: 2px; }
+.details-pane .grp .l1 small { font-weight: 500; color: var(--muted); font-size: 11px; margin-left: 6px; }
+.details-pane .grp .l2 { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--ink-2); padding: 3px 0 3px 12px; border-left: 2px solid var(--light-teal); }
+.details-pane .grp .l2 .via { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.details-pane .offrec { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid #edf3f3; }
+.details-pane .offrec b { font-weight: 700; }
+.details-pane .offrec .via { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.details-pane .reach { margin-top: 10px; }
+.details-pane .reach .t { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; margin-bottom: 4px; }
+.details-pane .reach li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid #edf3f3; font-size: 12.5px; color: var(--ink-2); }
+.details-pane .reach li .n { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.card .links span.chip-more { color: var(--deep-teal); }
+.card .links span.chip-more.open { color: #fff; }
+.card .links i { white-space: nowrap; }
