@@ -15,7 +15,9 @@ rails and the GSIM say:
 
 Then the sync view (offering.v_line_sync_violations) must be empty for the
 three revisions, and one of them is calculated and exported: the workbook has
-one row per item with its Productised Offering and Offering Capability filled.
+one row per item with its Productised Offering filled, and no Offering Capability
+column (PLAN.md §48.3: the line still carries the capability, checked above; the
+sheet no longer prints it).
 
 Runs inside one transaction that is rolled back: the database is left as it
 was. The decisions are approved inside that transaction, exactly as
@@ -210,16 +212,18 @@ def main() -> int:
                 wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True)
                 full = wb["Full Estimate"]
                 header = [c.value for c in next(full.iter_rows(min_row=5, max_row=5))]
-                col_si, col_off, col_cap = header.index("SI_ID"), header.index("Productised Offering"), header.index("Offering Capability")
-                rows = [(r[col_si].value, r[col_off].value, r[col_cap].value) for r in full.iter_rows(min_row=6, max_row=5 + len(items))]
+                col_si, col_off = header.index("SI_ID"), header.index("Productised Offering")
+                if "Offering Capability" in header:
+                    findings.append("workbook: the Offering Capability column is still written (PLAN.md §48.3 removed it)")
+                rows = [(r[col_si].value, r[col_off].value) for r in full.iter_rows(min_row=6, max_row=5 + len(items))]
                 out["workbook_rows"] = len(rows)
                 unresolved = [r[0] for r in rows if r[1] == "Not resolved to an offering"]
                 if unresolved:
                     findings.append(f"workbook: {len(unresolved)} row(s) 'Not resolved to an offering': {unresolved[:10]}")
                 off_rows = [r for r in rows if decisions.get(r[0], {}).get("status") == "PRODUCTISED"]
-                blank_cap = [r[0] for r in off_rows if not r[2]]
-                if blank_cap:
-                    findings.append(f"workbook: {len(blank_cap)} productised row(s) without an Offering Capability: {blank_cap[:10]}")
+                blank_off = [r[0] for r in off_rows if not r[1]]
+                if blank_off:
+                    findings.append(f"workbook: {len(blank_off)} productised row(s) without a Productised Offering: {blank_off[:10]}")
                 summary = [(r[0].value, r[1].value) for r in wb["Summary"].iter_rows(min_row=1, max_row=80) if r[0].value]
                 tbl = dict(summary[summary.index(("Hours by productised offering", None)) + 1:]) if ("Hours by productised offering", None) in summary else {}
                 out["workbook_hours_by_offering"] = tbl

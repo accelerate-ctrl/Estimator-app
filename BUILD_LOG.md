@@ -6098,11 +6098,15 @@ regenerated spec; 998 backend tests had passed before it).
 | `backend/tests` on the fresh database | **998 passed, 0 failed** — the two workbook tests now assert one offering column and no Offering Capability column, and both fail on the v1.36.1 export |
 | Acceptance suite `e2e/tests/acceptance.spec.ts` | **50 passed, 0 failed** (3.5 min), with the new AC-047 (Details opens the record and not the editor, Adjust the editor and not the record, the name opens Details, no badge, the number reads `1` with its tooltip) |
 | `make openapi-check` | spec matches the application (regenerated for 1.37.0) |
+| `make offering-gates` (contract, relationship, isolation, traceability, alignment, line-sync audit over all 387 items) | **all pass**, line-sync audit **SYNC CONFIRMED** with 0 findings |
+| `db/measure_budgets.py` | 30 of 30 interactions inside budget |
 | `tsc --noEmit && vite build` | clean |
 
 What changed: `frontend/src/screens/Workspace.tsx` (`CartLine`) — three rows, nothing truncated; **Details** and **Adjust** controls; no DRAFT or EDITED badge (a margin edge and the number's tooltip instead); the scout note and "Add to shared library" moved into Details. `components/ScopeItemRecord.tsx` — the name as heading, then the SI-ID and Platform › Group; sentence-case section titles; the estimating facts in a band; hours with their unit; a `nameless` mode for the line. `backend/app/modules/exports.py` — the Offering Capability column is no longer written; the API is unchanged. Seven acceptance steps that opened the editor by clicking the name now press `adjust-N`.
 
 Two runs on the way: one acceptance run failed AC-034 (the Overview breakdown not loaded within 10 s); the endpoint answers in about 0.6 s and AC-034 passed alone three times out of three, and in the final full run. Another failed AC-046: at 1280×720 the estimate lines panel covered the catalogue card's **Add** button. The card's factor-and-role text was held to one line and pushed Qty and Add past the card's edge (as on v1.36.1); the taller lines now reach that spot. The text now wraps inside the card (PLAN.md §48.4). No DDL, no view change.
+
+CI on PR #27 then failed the offering gates, which had not been run locally: `qa/offering_map/line_sync_audit.py` read the workbook's Offering Capability column to check that every productised row had one, and stopped on `'Offering Capability' is not in list`. The audit now checks that the column is absent and that every productised row has its Productised Offering. Measure B already checks the line's capability against the mapping of record, and that check is unchanged. `resolution_capability_label` in `backend/app/offering_link/labels.py` served only that column and is removed.
 
 ## Appendix — Full validation.sql output (Phase 0)
 
