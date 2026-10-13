@@ -116,16 +116,6 @@ def resolution_offering_label(r: dict | None, line_kind: str | None = None) -> s
     return with_record_note(resolution_label(r, line_kind), r)
 
 
-def resolution_capability_label(r: dict | None) -> str | None:
-    """The workbook's Offering Capability column: the capability of the productised offering
-    the line resolves to (or the delivery-service type); blank where there is none."""
-    if r is None or r.get("method") in (None, "NEW_ROW", "NOT_PRODUCTISED", "ENABLING", "HEADER_ENABLING"):
-        return None
-    if r["method"] == "DELIVERY_SERVICE":
-        return _service_words(r.get("service_type")) if r.get("service_type") else None
-    return r.get("capability_name") or r.get("capability_id")
-
-
 def _service_words(service_type: str | None) -> str:
     """TRAINING -> Training, CHANGE_MANAGEMENT -> Change management."""
     if not service_type:

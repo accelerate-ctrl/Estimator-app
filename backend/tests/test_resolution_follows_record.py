@@ -105,7 +105,10 @@ def test_a_superseded_revision_prints_the_current_answer_marked_and_writes_nothi
     assert [row["bucket"] for row in payload["hours_by_offering"]] == ["OFF-AGW"]
 
 
-def test_the_workbook_prints_the_offering_and_its_capability_in_two_columns(client, conn, writer, approved):
+def test_the_workbook_prints_the_offering_and_no_capability_column(client, conn, writer, approved):
+    """§42 printed the offering's capability beside the offering. The product owner
+    removed it (2026-10-13, PLAN.md §48): the offering column alone says what the
+    line is sold as."""
     est, rev = make_estimate(client)
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-AGF-001"})
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-FSC-013"})          # CCM of record
@@ -115,12 +118,11 @@ def test_the_workbook_prints_the_offering_and_its_capability_in_two_columns(clie
     content = client.get(job["download_url"], headers=TESTER).content
     full = openpyxl.load_workbook(io.BytesIO(content), read_only=True)["Full Estimate"]
     header = [c.value for c in next(full.iter_rows(min_row=5, max_row=5))]
-    off, cap = header.index("Productised Offering"), header.index("Offering Capability")
-    rows = [(r[off].value, r[cap].value) for r in full.iter_rows(min_row=6, max_row=8)]
-    assert rows[0] == ("Agentic Workforce", "Agent Analytics & Performance")
-    assert rows[1] == ("Contact Center Modernization", "Agent Desktop")
-    assert rows[2] == ("Delivery service · Change management", "Change management")
-    assert UNRESOLVED not in [r[0] for r in rows]
+    assert "Offering Capability" not in header
+    off = header.index("Productised Offering")
+    rows = [r[off].value for r in full.iter_rows(min_row=6, max_row=8)]
+    assert rows == ["Agentic Workforce", "Contact Center Modernization", "Delivery service · Change management"]
+    assert UNRESOLVED not in rows
 
 
 def test_a_catalogue_decision_re_freezes_the_sub_capabilities_of_editable_lines(client, conn, writer, approved):

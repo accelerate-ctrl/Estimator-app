@@ -43,18 +43,25 @@ export function questionLines(text: string | null): string[] {
   return parts.length <= 1 ? [text] : parts;
 }
 
-export default function ScopeItemRecord({ item, badges, note, compact, testid, identity }:
+export default function ScopeItemRecord({ item, badges, note, compact, testid, identity, nameless }:
   { item: ScopeItemFields; badges?: ReactNode; note?: ReactNode; compact?: boolean; testid?: string;
     /** what an item with no identifier is: a CUSTOM line (default) or a library CANDIDATE */
-    identity?: string }) {
+    identity?: string;
+    /** the name is already the heading above the record (an estimate line): don't repeat it */
+    nameless?: boolean }) {
   const questions = questionLines(item.scoping_questions);
   return (
     <div className={`si-record${compact ? " compact" : ""}`} data-testid={testid ?? "scope-item-record"}>
+      {/* THE NAME, THEN WHERE IT LIVES (product owner, 2026-10-13): the title reads
+          as a title, and the identifier and its place in the library sit under it
+          on one line rather than in front of it */}
       <div className="si-record-identity" data-testid="record-identity">
-        {item.si_id ? <span className="siid">{item.si_id}</span> : <span className="pill quiet">{identity ?? "CUSTOM"}</span>}
-        <span className="path">{item.platform_name} / {item.group_name}</span>
-        <b className="name">{item.template_name}</b>
-        {badges && <span className="badges">{badges}</span>}
+        {!nameless && <b className="name">{item.template_name}</b>}
+        <div className="where">
+          {item.si_id ? <span className="siid">{item.si_id}</span> : <span className="pill quiet">{identity ?? "CUSTOM"}</span>}
+          <span className="path">{item.platform_name} <span className="sep" aria-hidden="true">›</span> {item.group_name}</span>
+          {badges && <span className="badges">{badges}</span>}
+        </div>
       </div>
       {note && <div className="si-record-note small">{note}</div>}
       <div className="si-record-content" data-testid="record-content">
@@ -74,7 +81,7 @@ export default function ScopeItemRecord({ item, badges, note, compact, testid, i
               <th title="Level 1 Hours">{TIER_LABELS[1]}</th><th title="Level 2 Hours">{TIER_LABELS[2]}</th><th title="Level 3 Hours">{TIER_LABELS[3]}</th>
             </tr></thead>
             <tbody><tr>
-              <td title="Level 1 Hours">{item.level_1_hours}</td><td title="Level 2 Hours">{item.level_2_hours}</td><td title="Level 3 Hours">{item.level_3_hours}</td>
+              <td title="Level 1 Hours">{item.level_1_hours} h</td><td title="Level 2 Hours">{item.level_2_hours} h</td><td title="Level 3 Hours">{item.level_3_hours} h</td>
             </tr></tbody>
           </table>
         </div>

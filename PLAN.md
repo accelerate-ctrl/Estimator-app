@@ -5025,3 +5025,54 @@ Checked and sound: the Offering Mapping Review address parameters the Overview u
 and the browser console on every console screen (no errors). AC-034 now asserts the deep
 link and the breakdown. No DDL, no view, no API change; `docs/openapi.json` regenerated for
 the version it carries.
+
+## 48. The estimate line: Details and Adjust, no draft badge, a record that reads like a document; one offering column in the workbook (2026-10-13, v1.37.0)
+
+The product owner, 2026-10-13: *"In the estimate line, instead of having the draft opening
+the details of the estimate a details that opens the scope item details, the draft icon may
+disturb users and remember we need to ensure user experience is amazing for full adoption.
+Also, arrange the scope item records properly in the estimate lines with proper formatting
+of the titles. In the export excel remove the offering capability column."* No DDL, no view,
+no API change.
+
+### 48.1 The line (`Workspace.tsx`, `CartLine`)
+
+| Before (v1.36) | Now |
+|---|---|
+| An unsaved line carried a dashed **DRAFT** badge and was numbered `d4`; an edited one an **EDITED** badge | No badge. A thin edge in the margin marks an unsaved (teal) or edited (gold) line, the line number carries a tooltip ("Not saved yet — Save commits it"), and the estimate header already counts the unsaved changes. The number is the position: `4` |
+| The name was the only control, and it opened the deal editor; the Scope Item's record was a collapsed drop-down at the bottom of that editor | Two labelled controls on the row. **Details** opens the Scope Item's details — the thirteen snapshotted fields, open at once, no nested drop-down. **Adjust** opens the adjusted hours with their reason and the deal assumptions. The name opens Details. One panel at a time |
+| Two lines with everything truncated: "Identity Resolution Ruleset - Accounts & Househ…", "SI-D…", "Data Cl…", the offering cut off | Three lines, nothing cut: the name wraps to two lines; the SI-ID, platform and offering of record are a line of their own and wrap; then the tier, the quantity with its unit, and the two controls |
+| The library-scout note and "Add to shared library" sat in the deal editor | In Details: they are about the Scope Item, not the deal |
+
+The test ids the acceptance suite uses are unchanged (`line-N`, `.line-head`, `record-N`,
+`scope-item-record-N`, `override-N`, `promote-N`, `scout-note-N`); two are added,
+`details-N` and `adjust-N`. The deal editor's labels read as titles ("Adjusted hours for
+this deal", "Deal assumptions") instead of small capitals.
+
+### 48.2 The record (`ScopeItemRecord.tsx`, everywhere it is used)
+
+The name first, as a heading, then the SI-ID and **Platform › Group** on one line under it
+(the line's Details omits the name, which is the row's own heading). Section titles in
+sentence case and weight — **Description**, **Assumptions**, **Scoping guidance**,
+**Scoping questions**, **Role**, **Estimating factor**, **Hours by complexity** — instead of
+10-pixel capitals; the long-text sections separated by rules; the estimating facts in a
+tinted band; the hours aligned under Low / Medium / High with their unit ("16 h"). The same
+component renders the catalogue's Details & mapping pane, Scope Item Maintenance and the
+Candidate drawer, so they read the same way. Blank source fields still read "blank in the
+source" (CLAUDE.md).
+
+### 48.3 The workbook
+
+The **Offering Capability** column §42 added beside **Productised Offering** is no longer
+written. The workbook keeps one answer to "what is this line sold as": the Productised
+Offering column. The line's resolution still carries the capability (the API is
+unchanged); only the sheet stops printing it. TRD-EXP-001's attribution is still
+met by the Sub-capabilities and Productised Offering columns, so no deviation is recorded.
+
+### 48.4 The catalogue card's footer
+
+The factor and role beside Qty and Add ("Per unit — Profiles and/or Permission Sets ·
+Consultant") were held to one line, so a long pair pushed the stepper and **Add** past the
+card's right edge, under the estimate lines panel. At 1280 pixels wide the taller lines of
+48.1 now reach that spot and covered **Add** (the acceptance suite's AC-046 caught it). The
+pair now wraps to a second line inside the card; Qty, Add and Details & mapping never shrink.
