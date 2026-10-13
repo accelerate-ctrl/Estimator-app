@@ -31,7 +31,7 @@ from ..factor import REVIEW_FLAG_LABELS, factor_label, is_fixed_with_quantity
 from ..identity import User, current_user
 from ..snapshot import input_hash, input_snapshot, line_rows
 from ..offering_link import resolver
-from ..offering_link.labels import resolution_capability_label, resolution_offering_label
+from ..offering_link.labels import resolution_offering_label
 from .estimates import _hours_by_offering
 from .estimates import _revision_for
 
@@ -80,7 +80,9 @@ COLUMNS = [
     ("Deal Assumptions", "deal_assumptions", (18, 50), None, True),
     ("Sub-capabilities", "sub_capabilities", (16, 40), None, True),
     ("Productised Offering", "offering_resolution", (18, 44), None, True),
-    ("Offering Capability", "offering_capability", (18, 40), None, True),
+    # "Offering Capability" (§42) is not printed (product owner, 2026-10-13,
+    # PLAN.md §48): the offering column says what the line is sold as, and the
+    # capability reads as a second, competing answer to the same question
 ]
 
 
@@ -146,8 +148,6 @@ def _row_values(line) -> dict:
         # the line's productised offering on this deal — the offering mapping of record, resolved for
         # the deal (PLAN.md §31.2.8 f, §40) — in the words the screens use; the only offering column
         "offering_resolution": resolution_offering_label(line.get("offering_resolution"), line["line_kind"]),
-        # ... and the capability of that offering the line delivers (PLAN.md §42), beside it
-        "offering_capability": resolution_capability_label(line.get("offering_resolution")),
     }
 
 

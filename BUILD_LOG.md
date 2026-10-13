@@ -6086,6 +6086,24 @@ Data Quality tiles name their view. AC-034 asserts both. No DDL, no view, no API
 pull request failed `make openapi-check` on exactly that line, the version bump without the
 regenerated spec; 998 backend tests had passed before it).
 
+## v1.37.0 — the estimate line opens Details or Adjust, no draft badge; the record reads like a document; one offering column in the workbook (2026-10-13, PLAN.md §48)
+
+**Date:** 2026-10-13 · **Actor:** accelerate@zennify.com via Claude Code
+**Request:** the product owner, 2026-10-13 — the line's draft badge and its name opening the deal editor replaced by a Details control that opens the Scope Item's details; the Scope Item record arranged with proper titles; the Offering Capability column removed from the Excel export
+**Environment:** PostgreSQL 16 (Ubuntu 24.04) · Python 3.12 · Node 22 · Playwright 1.49 on the pinned Chromium
+
+| Gate | Result |
+|---|---|
+| `make db-gate` (fresh database, bootstrap, seed, `validation.sql`, grants) | **PHASE 0 GATE: PASSED** — before the backend suite and again before the acceptance suite |
+| `backend/tests` on the fresh database | **998 passed, 0 failed** — the two workbook tests now assert one offering column and no Offering Capability column, and both fail on the v1.36.1 export |
+| Acceptance suite `e2e/tests/acceptance.spec.ts` | **50 passed, 0 failed** (3.5 min), with the new AC-047 (Details opens the record and not the editor, Adjust the editor and not the record, the name opens Details, no badge, the number reads `1` with its tooltip) |
+| `make openapi-check` | spec matches the application (regenerated for 1.37.0) |
+| `tsc --noEmit && vite build` | clean |
+
+What changed: `frontend/src/screens/Workspace.tsx` (`CartLine`) — three rows, nothing truncated; **Details** and **Adjust** controls; no DRAFT or EDITED badge (a margin edge and the number's tooltip instead); the scout note and "Add to shared library" moved into Details. `components/ScopeItemRecord.tsx` — the name as heading, then the SI-ID and Platform › Group; sentence-case section titles; the estimating facts in a band; hours with their unit; a `nameless` mode for the line. `backend/app/modules/exports.py` — the Offering Capability column is no longer written; the API is unchanged. Seven acceptance steps that opened the editor by clicking the name now press `adjust-N`.
+
+Two runs on the way: one acceptance run failed AC-034 (the Overview breakdown not loaded within 10 s); the endpoint answers in about 0.6 s and AC-034 passed alone three times out of three, and in the final full run. Another failed AC-046: at 1280×720 the estimate lines panel covered the catalogue card's **Add** button. The card's factor-and-role text was held to one line and pushed Qty and Add past the card's edge (as on v1.36.1); the taller lines now reach that spot. The text now wraps inside the card (PLAN.md §48.4). No DDL, no view change.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

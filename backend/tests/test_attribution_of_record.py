@@ -35,9 +35,10 @@ def test_the_workbook_carries_one_offering_column_and_it_is_the_resolution(clien
     wb = openpyxl.load_workbook(io.BytesIO(client.get(job["download_url"], headers=TESTER).content), read_only=True)
     full = wb["Full Estimate"]
     header = [c.value for c in next(full.iter_rows(min_row=5, max_row=5))]
-    # one OFFERING column (the resolution) — and, since v1.32.1, that offering's capability beside it (PLAN.md §42)
-    assert header.count("Productised Offering") == 1 and sum(1 for h in header if h and "ffering" in h) == 2
-    assert header[header.index("Productised Offering") + 1] == "Offering Capability"
+    # one OFFERING column (the resolution), and nothing else about offerings: the
+    # capability column §42 added beside it was removed (PLAN.md §48)
+    assert header.count("Productised Offering") == 1 and sum(1 for h in header if h and "ffering" in h) == 1
+    assert "Offering Capability" not in header
     col = header.index("Productised Offering")
     cells = [row[col].value for row in full.iter_rows(min_row=6, max_row=5 + len(lines))]
     assert [c.split(" — ")[0].split(" · ")[0] for c in cells] == [line["offering_resolution"].get("offering_name") or "Offering gap (IP signal)" for line in lines[:2]] + ["Offering gap (IP signal): " + lines[2]["offering_resolution"]["gap_candidate_offering"]]

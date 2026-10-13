@@ -370,7 +370,7 @@ test("AC-007: adjusting the hours asks for the reason up front, and never refuse
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
   await page.goto(estimateUrl);
-  await page.getByTestId("line-1").locator(".line-head").click(); // prototype rows open on click
+  await page.getByTestId("adjust-1").click(); // Adjust opens the deal adjustments (PLAN.md §48)
 
   await page.getByTestId("override-1").fill("99");
   // the rule still holds — but it is a disabled button and a hint beside the
@@ -624,7 +624,7 @@ test("AC-016: an estimate can be saved and exported from the scope it is built o
 
   // a draft is a whole line, not a placeholder: an adjustment made on it before
   // it is ever saved is part of what Save commits, not something to retype after
-  await page.getByTestId("line-d1").locator(".line-head").click();
+  await page.getByTestId("adjust-d1").click();
   await page.getByTestId("override-d1").fill("7");
   await page.getByTestId("override-reason-d1").fill("one integration only, agreed on the call");
   await page.getByTestId("apply-override-d1").click();
@@ -650,7 +650,7 @@ test("AC-016: an estimate can be saved and exported from the scope it is built o
   await page.getByTestId("discard-changes").click();        // and nothing was written
   await expect(page.getByTestId("line-1")).toBeVisible();
 
-  await page.getByTestId("line-1").locator(".line-head").click();
+  await page.getByTestId("adjust-1").click();
   await expect(page.getByTestId("override-1")).toHaveValue("7");
   await expect(page.getByTestId("override-reason-1")).toHaveValue("one integration only, agreed on the call");
   await page.goto("");
@@ -749,7 +749,7 @@ test("AC-028: a per-unit custom scope item — the estimating factor is a mode, 
   // units, by the rule the calculation will apply — and the quantity says what
   // it counts (the arithmetic itself is written out in the editor)
   await expect(page.getByTestId("resolved-1")).toHaveText("24 h");
-  await page.getByTestId("line-1").locator(".line-head").click();
+  await page.getByTestId("adjust-1").click();
   // the factor is binary: a per-unit line names its unit after "Per unit"
   await expect(page.getByTestId("qty-label-1")).toContainText("QUANTITY · PER UNIT — RECORD TYPES");
   await expect(page.getByTestId("line-1").locator(".arith")).toContainText("8 × 3");
@@ -1427,7 +1427,7 @@ test("AC-032: an adjustment shows on the line and the bar before Calculate, and 
   await expect(page.getByTestId("line-1")).toBeVisible();
   await expect(page.getByTestId("resolved-1")).toHaveText("16 h");
 
-  await page.getByTestId("line-1").locator(".line-head").click();
+  await page.getByTestId("adjust-1").click();
   // there is no "use library hours" control: the empty box is the library
   await expect(page.getByTestId("apply-override-1")).toHaveText("Apply");
   await expect(page.getByTestId("apply-override-1")).toBeDisabled();   // nothing changed yet
@@ -1447,7 +1447,7 @@ test("AC-032: an adjustment shows on the line and the bar before Calculate, and 
   await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
   await page.reload();
   await expect(page.getByTestId("resolved-1")).toHaveText("99 h");
-  await page.getByTestId("line-1").locator(".line-head").click();
+  await page.getByTestId("adjust-1").click();
   await expect(page.getByTestId("override-1")).toHaveValue("99");
   await expect(page.getByTestId("assumptions-1")).toHaveValue("two regions, one org");
 
@@ -1822,7 +1822,7 @@ test("AC-039: a fixed estimate counted more than once resolves as quantity × ho
   // An unsaved line is numbered d1 until Save gives it its line number.
   await expect(page.getByTestId("fixed-qty-flag-d1")).toContainText("fixed × 2 — review");
   await expect(page.getByTestId("resolved-d1")).toHaveText("32 h");
-  await page.getByTestId("line-d1").locator(".line-head").click();
+  await page.getByTestId("adjust-d1").click();
   await expect(page.getByTestId("qty-label-d1")).toContainText("QUANTITY · FIXED ESTIMATE");
   await expect(page.getByTestId("fixed-qty-note-d1")).toContainText("Flagged for review");
 
@@ -2042,8 +2042,7 @@ test("AC-042: the thirteen fields read as one record in the trace panel, Mainten
   psql("UPDATE gsim.scope_item SET description = 'CHANGED AROUND THE APPLICATION' WHERE si_id = 'SI-DC-037'");
   await page.reload();
   await enter(page);
-  await page.getByTestId("line-1").locator(".line-head").click();
-  await page.getByTestId("record-1").locator("summary").click();
+  await page.getByTestId("line-1").locator(".line-head").click();   // the name opens the Scope Item's details
   const record = page.getByTestId("scope-item-record-1");
   await expect(record).toBeVisible();
   await expect(record.getByTestId("field-description")).toContainText(original.slice(0, 40));
@@ -2087,8 +2086,7 @@ test("AC-043: an Administrator edits a published item with a reason; the line st
   await enter(ePage);
   await expect(ePage.getByTestId("refreshmark-1")).toContainText("library updated");
   await expect(ePage.getByTestId("library-updated-count")).toContainText("1 line updated from the library");
-  await ePage.getByTestId("line-1").locator(".line-head").click();
-  await ePage.getByTestId("record-1").locator("summary").click();
+  await ePage.getByTestId("line-1").locator(".line-head").click();   // the name opens the Scope Item's details
   await expect(ePage.getByTestId("library-updated-1")).toContainText("acceptance: wording re-based, assumption withdrawn");
   await expect(ePage.getByTestId("scope-item-record-1").getByTestId("field-description")).toContainText("Re-based description for the acceptance edit.");
   await expect(ePage.getByTestId("scope-item-record-1").getByTestId("field-assumptions")).toContainText("blank in the source");
@@ -2235,4 +2233,43 @@ test("AC-046: the Results table carries an Enabling row and a Delivery services 
   await expect(page.getByTestId("offering-row-ENABLING")).toContainText("Enabling (platform set-up)");
   await expect(page.getByTestId("offering-row-UNALLOCATED")).toHaveCount(0);
   await estimator.close();
+});
+
+test("AC-047: an estimate line opens the Scope Item's details or the deal adjustments, and an unsaved line wears no badge", async ({ browser }) => {
+  // product owner, 2026-10-13 (PLAN.md §48): the draft tag read as a warning and
+  // the name opened the deal editor; the line now has two labelled controls
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto("");
+  await enter(page);
+  await page.getByTestId("new-estimate-name").fill("AC line details");
+  await page.getByTestId("new-estimate").click();
+  await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
+  await page.getByTestId("add-SI-DC-037").click();
+
+  const line = page.getByTestId("line-d1");
+  await expect(line).toBeVisible();
+  // no badge, and its number is its position rather than "d1"
+  await expect(line).not.toContainText(/draft/i);
+  await expect(line.locator(".ln-no")).toHaveText("1");
+  await expect(line.locator(".ln-no")).toHaveAttribute("title", /Not saved yet/);
+
+  // Details: the Scope Item's record, titled, with no nested drop-down to open
+  await page.getByTestId("details-d1").click();
+  const details = page.getByTestId("record-d1");
+  await expect(details).toContainText("Scope item details");
+  await expect(page.getByTestId("scope-item-record-d1").getByTestId("field-description")).toContainText("Description");
+  await expect(page.getByTestId("scope-item-record-d1").getByTestId("record-identity")).toContainText("SI-DC-037");
+  await expect(page.getByTestId("override-d1")).toHaveCount(0);
+
+  // Adjust: the deal's hours and assumptions — and only one panel at a time
+  await page.getByTestId("adjust-d1").click();
+  await expect(page.getByTestId("override-d1")).toBeVisible();
+  await expect(page.getByTestId("assumptions-d1")).toBeVisible();
+  await expect(details).toHaveCount(0);
+
+  // the name opens the details too
+  await line.locator(".line-head").click();
+  await expect(page.getByTestId("record-d1")).toBeVisible();
+  await context.close();
 });
