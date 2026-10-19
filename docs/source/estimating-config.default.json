@@ -1,0 +1,88 @@
+{
+  "configVersion": "2026-10-16",
+  "time": {
+    "hoursPerFteWeek": 40,
+    "sprintLengthWeeks": 2
+  },
+  "rounding": {
+    "step": 5,
+    "min": 5,
+    "max": 40
+  },
+  "builderLadder": [
+    { "builders": 1, "minSprints": 0, "maxSprints": 4 },
+    { "builders": 2, "minSprints": 3, "maxSprints": 6 },
+    { "builders": 3, "minSprints": 6, "maxSprints": null }
+  ],
+  "phases": {
+    "preKickoffWeeks": 1,
+    "preKickoffWeeksNewLogoHigh": 2,
+    "discoveryMinWeeks": 2,
+    "sprint0Threshold": 6,
+    "sprint0Weeks": 1,
+    "sprint0WeeksLarge": 2,
+    "uatExtraWeeksHigh": 1,
+    "trainingSmallMaxSprints": 3,
+    "trainingSmallWeeks": 1,
+    "trainingLargeMinSprints": 8,
+    "trainingLargeWeeks": 3,
+    "trainingMidWeeks": 2,
+    "goLiveWeeks": 1,
+    "postGoLiveWeeks": 2
+  },
+  "buildRoles": {
+    "postBuildPct": 0.5
+  },
+  "ratioRoles": {
+    "businessAnalystPct": 0.25,
+    "projectManagerPct": 0.25,
+    "solutionArchitectPct": 0.25,
+    "solutionArchitectMinPlatformHours": 80,
+    "offshoreQaPct": 0.25,
+    "dataArchitectMulesoftPct": 0.25,
+    "changeManagementPct": 1.0
+  },
+  "fixedRoles": {
+    "principalLowHrsPerWeek": 5,
+    "technicalDirectorLowHrsPerWeek": 0,
+    "mediumHrsPerWeek": 5,
+    "highHrsPerWeek": 10
+  },
+  "scopedRoles": {
+    "dataArchitectAssessmentHrsPerWeek": 20
+  },
+  "size": {
+    "smallBelowHours": 400,
+    "mediumUpToHours": 1200
+  },
+  "contingencyPct": {
+    "Low": 0,
+    "Medium": 0.05,
+    "High": 0.10
+  },
+  "scopeRoleLabels": {
+    "developer": "Developer",
+    "consultant": "Consultant",
+    "changeManagement": "Change Management Consultant",
+    "dataArchitect": "Data Architect"
+  },
+  "platformLabels": {
+    "mulesoft": "MuleSoft"
+  },
+  "locationMap": {
+    "Onshore":   { "developerLane": "Developer",           "consultantLane": "Consultant" },
+    "Nearshore": { "developerLane": "Nearshore Developer", "consultantLane": "Nearshore Config Specialist" },
+    "Offshore":  { "developerLane": "Offshore Developer",  "consultantLane": "Offshore Developer" }
+  },
+  "staffedRoleNames": {
+    "businessAnalyst": "Business Analyst Consultant",
+    "projectManager": "Project Manager",
+    "solutionArchitect": "Solution Architect",
+    "offshoreQa": "Offshore QA",
+    "dataArchitect": "Data Architect",
+    "changeManagement": "Change Management Consultant",
+    "principal": "Principal Consultant",
+    "technicalDirector": "Technical Director"
+  },
+  "rateCard": {}
+}

@@ -1,0 +1,3690 @@
+{
+ "generatedWith": "estimating-engine.reference.js",
+ "configVersion": "2026-10-16",
+ "note": "Expected values are exact. Compare numbers with a tolerance of 1e-6. Each case runs on estimating-config.default.json with the case config merged over it (shallow merge per top-level key).",
+ "cases": [
+  {
+   "id": "T01",
+   "name": "Data 360 for Marketing - Basic export (all Consultant, Data Cloud)",
+   "input": {
+    "deal": {
+     "complexity": "Low",
+     "sizeOverride": null,
+     "risk": "Low",
+     "newLogo": true,
+     "location": "Onshore"
+    },
+    "scopeLines": [
+     {
+      "platform": "Data Cloud",
+      "role": "Consultant",
+      "hours": 140
+     }
+    ]
+   },
+   "configOverrides": {},
+   "expected": {
+    "derived": {
+     "totalBuildHours": 140,
+     "largestLaneHours": 140,
+     "changeMgmtHours": 0,
+     "dataArchitectHours": 0,
+     "derivedSize": "Small",
+     "size": "Small",
+     "complexityTier": 1,
+     "sizeTier": 1,
+     "roleTier": 1,
+     "builders": 1,
+     "sprints": 2,
+     "buildWeeks": 4,
+     "totalWeeks": 14,
+     "contingencyPct": 0
+    },
+    "phases": [
+     {
+      "key": "preKickoff",
+      "weeks": 1,
+      "startWeek": 1,
+      "endWeek": 1
+     },
+     {
+      "key": "discovery",
+      "weeks": 2,
+      "startWeek": 2,
+      "endWeek": 3
+     },
+     {
+      "key": "sprint0",
+      "weeks": 1,
+      "startWeek": 4,
+      "endWeek": 4
+     },
+     {
+      "key": "build",
+      "weeks": 4,
+      "startWeek": 5,
+      "endWeek": 8
+     },
+     {
+      "key": "uat",
+      "weeks": 2,
+      "startWeek": 9,
+      "endWeek": 10
+     },
+     {
+      "key": "training",
+      "weeks": 1,
+      "startWeek": 11,
+      "endWeek": 11
+     },
+     {
+      "key": "goLive",
+      "weeks": 1,
+      "startWeek": 12,
+      "endWeek": 12
+     },
+     {
+      "key": "postGoLive",
+      "weeks": 2,
+      "startWeek": 13,
+      "endWeek": 14
+     }
+    ],
+    "lanes": [
+     {
+      "platform": "Data Cloud",
+      "role": "Consultant",
+      "scopedHours": 140,
+      "fullTimeCount": 0,
+      "partialHrsPerWeek": 35,
+      "partialWeeks": 4,
+      "fullTimePostBuildHrsPerWeek": 0,
+      "partialPostBuildHrsPerWeek": 20,
+      "allocatedBuildHours": 140,
+      "varianceHours": 0
+     }
+    ],
+    "rows": [
+     {
+      "role": "Principal Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 70,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Project Manager",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 70,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Business Analyst Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 70,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Solution Architect",
+      "platformLabel": "Data Cloud",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 70,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Consultant",
+      "platformLabel": "Data Cloud",
+      "headcount": 1,
+      "ruleType": "build-partial",
+      "totalHours": 260,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       35,
+       35,
+       35,
+       35,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20
+      ],
+      "cost": 0
+     }
+    ],
+    "totals": {
+     "totalHours": 540,
+     "totalCost": 0,
+     "totalCostWithContingency": 0
+    },
+    "warningCodes": [
+     "MISSING_RATE"
+    ]
+   }
+  },
+  {
+   "id": "T02",
+   "name": "FSC 320 Developer + 160 Consultant, Medium complexity (workbook example)",
+   "input": {
+    "deal": {
+     "complexity": "Medium",
+     "sizeOverride": null,
+     "risk": "Low",
+     "newLogo": false,
+     "location": "Onshore"
+    },
+    "scopeLines": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "hours": 320
+     },
+     {
+      "platform": "FSC",
+      "role": "Consultant",
+      "hours": 160
+     }
+    ]
+   },
+   "configOverrides": {},
+   "expected": {
+    "derived": {
+     "totalBuildHours": 480,
+     "largestLaneHours": 320,
+     "changeMgmtHours": 0,
+     "dataArchitectHours": 0,
+     "derivedSize": "Medium",
+     "size": "Medium",
+     "complexityTier": 2,
+     "sizeTier": 2,
+     "roleTier": 2,
+     "builders": 1,
+     "sprints": 4,
+     "buildWeeks": 8,
+     "totalWeeks": 19,
+     "contingencyPct": 0
+    },
+    "phases": [
+     {
+      "key": "preKickoff",
+      "weeks": 1,
+      "startWeek": 1,
+      "endWeek": 1
+     },
+     {
+      "key": "discovery",
+      "weeks": 2,
+      "startWeek": 2,
+      "endWeek": 3
+     },
+     {
+      "key": "sprint0",
+      "weeks": 1,
+      "startWeek": 4,
+      "endWeek": 4
+     },
+     {
+      "key": "build",
+      "weeks": 8,
+      "startWeek": 5,
+      "endWeek": 12
+     },
+     {
+      "key": "uat",
+      "weeks": 2,
+      "startWeek": 13,
+      "endWeek": 14
+     },
+     {
+      "key": "training",
+      "weeks": 2,
+      "startWeek": 15,
+      "endWeek": 16
+     },
+     {
+      "key": "goLive",
+      "weeks": 1,
+      "startWeek": 17,
+      "endWeek": 17
+     },
+     {
+      "key": "postGoLive",
+      "weeks": 2,
+      "startWeek": 18,
+      "endWeek": 19
+     }
+    ],
+    "lanes": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "scopedHours": 320,
+      "fullTimeCount": 1,
+      "partialHrsPerWeek": 0,
+      "partialWeeks": 0,
+      "fullTimePostBuildHrsPerWeek": 20,
+      "partialPostBuildHrsPerWeek": 0,
+      "allocatedBuildHours": 320,
+      "varianceHours": 0
+     },
+     {
+      "platform": "FSC",
+      "role": "Consultant",
+      "scopedHours": 160,
+      "fullTimeCount": 0,
+      "partialHrsPerWeek": 20,
+      "partialWeeks": 8,
+      "fullTimePostBuildHrsPerWeek": 0,
+      "partialPostBuildHrsPerWeek": 10,
+      "allocatedBuildHours": 160,
+      "varianceHours": 0
+     }
+    ],
+    "rows": [
+     {
+      "role": "Principal Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 95,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Technical Director",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 95,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Project Manager",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 95,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Business Analyst Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 95,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Solution Architect",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 95,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Developer",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "build-fulltime",
+      "totalHours": 460,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Consultant",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "build-partial",
+      "totalHours": 230,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Offshore QA",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 150,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 0
+     }
+    ],
+    "totals": {
+     "totalHours": 1315,
+     "totalCost": 0,
+     "totalCostWithContingency": 0
+    },
+    "warningCodes": [
+     "MISSING_RATE"
+    ]
+   }
+  },
+  {
+   "id": "T03",
+   "name": "Ladder edge: 320 h, one builder at max 4 sprints",
+   "input": {
+    "deal": {
+     "complexity": "Low",
+     "sizeOverride": null,
+     "risk": "Low",
+     "newLogo": false,
+     "location": "Onshore"
+    },
+    "scopeLines": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "hours": 320
+     }
+    ]
+   },
+   "configOverrides": {},
+   "expected": {
+    "derived": {
+     "totalBuildHours": 320,
+     "largestLaneHours": 320,
+     "changeMgmtHours": 0,
+     "dataArchitectHours": 0,
+     "derivedSize": "Small",
+     "size": "Small",
+     "complexityTier": 1,
+     "sizeTier": 1,
+     "roleTier": 1,
+     "builders": 1,
+     "sprints": 4,
+     "buildWeeks": 8,
+     "totalWeeks": 19,
+     "contingencyPct": 0
+    },
+    "phases": [
+     {
+      "key": "preKickoff",
+      "weeks": 1,
+      "startWeek": 1,
+      "endWeek": 1
+     },
+     {
+      "key": "discovery",
+      "weeks": 2,
+      "startWeek": 2,
+      "endWeek": 3
+     },
+     {
+      "key": "sprint0",
+      "weeks": 1,
+      "startWeek": 4,
+      "endWeek": 4
+     },
+     {
+      "key": "build",
+      "weeks": 8,
+      "startWeek": 5,
+      "endWeek": 12
+     },
+     {
+      "key": "uat",
+      "weeks": 2,
+      "startWeek": 13,
+      "endWeek": 14
+     },
+     {
+      "key": "training",
+      "weeks": 2,
+      "startWeek": 15,
+      "endWeek": 16
+     },
+     {
+      "key": "goLive",
+      "weeks": 1,
+      "startWeek": 17,
+      "endWeek": 17
+     },
+     {
+      "key": "postGoLive",
+      "weeks": 2,
+      "startWeek": 18,
+      "endWeek": 19
+     }
+    ],
+    "lanes": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "scopedHours": 320,
+      "fullTimeCount": 1,
+      "partialHrsPerWeek": 0,
+      "partialWeeks": 0,
+      "fullTimePostBuildHrsPerWeek": 20,
+      "partialPostBuildHrsPerWeek": 0,
+      "allocatedBuildHours": 320,
+      "varianceHours": 0
+     }
+    ],
+    "rows": [
+     {
+      "role": "Principal Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 95,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Project Manager",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 95,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Business Analyst Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 95,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Solution Architect",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 95,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Developer",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "build-fulltime",
+      "totalHours": 460,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20
+      ],
+      "cost": 0
+     }
+    ],
+    "totals": {
+     "totalHours": 840,
+     "totalCost": 0,
+     "totalCostWithContingency": 0
+    },
+    "warningCodes": [
+     "MISSING_RATE"
+    ]
+   }
+  },
+  {
+   "id": "T04",
+   "name": "Ladder edge: 321 h, second builder, 3-sprint minimum",
+   "input": {
+    "deal": {
+     "complexity": "Low",
+     "sizeOverride": null,
+     "risk": "Low",
+     "newLogo": false,
+     "location": "Onshore"
+    },
+    "scopeLines": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "hours": 321
+     }
+    ]
+   },
+   "configOverrides": {},
+   "expected": {
+    "derived": {
+     "totalBuildHours": 321,
+     "largestLaneHours": 321,
+     "changeMgmtHours": 0,
+     "dataArchitectHours": 0,
+     "derivedSize": "Small",
+     "size": "Small",
+     "complexityTier": 1,
+     "sizeTier": 1,
+     "roleTier": 1,
+     "builders": 2,
+     "sprints": 3,
+     "buildWeeks": 6,
+     "totalWeeks": 16,
+     "contingencyPct": 0
+    },
+    "phases": [
+     {
+      "key": "preKickoff",
+      "weeks": 1,
+      "startWeek": 1,
+      "endWeek": 1
+     },
+     {
+      "key": "discovery",
+      "weeks": 2,
+      "startWeek": 2,
+      "endWeek": 3
+     },
+     {
+      "key": "sprint0",
+      "weeks": 1,
+      "startWeek": 4,
+      "endWeek": 4
+     },
+     {
+      "key": "build",
+      "weeks": 6,
+      "startWeek": 5,
+      "endWeek": 10
+     },
+     {
+      "key": "uat",
+      "weeks": 2,
+      "startWeek": 11,
+      "endWeek": 12
+     },
+     {
+      "key": "training",
+      "weeks": 1,
+      "startWeek": 13,
+      "endWeek": 13
+     },
+     {
+      "key": "goLive",
+      "weeks": 1,
+      "startWeek": 14,
+      "endWeek": 14
+     },
+     {
+      "key": "postGoLive",
+      "weeks": 2,
+      "startWeek": 15,
+      "endWeek": 16
+     }
+    ],
+    "lanes": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "scopedHours": 321,
+      "fullTimeCount": 1,
+      "partialHrsPerWeek": 15,
+      "partialWeeks": 5,
+      "fullTimePostBuildHrsPerWeek": 20,
+      "partialPostBuildHrsPerWeek": 10,
+      "allocatedBuildHours": 315,
+      "varianceHours": -6
+     }
+    ],
+    "rows": [
+     {
+      "role": "Principal Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 80,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Project Manager",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 80,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Business Analyst Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 80,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Solution Architect",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 80,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Developer",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "build-fulltime",
+      "totalHours": 360,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Developer",
+      "platformLabel": "FSC (additional)",
+      "headcount": 1,
+      "ruleType": "build-partial",
+      "totalHours": 135,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       15,
+       15,
+       15,
+       15,
+       15,
+       0,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 0
+     }
+    ],
+    "totals": {
+     "totalHours": 815,
+     "totalCost": 0,
+     "totalCostWithContingency": 0
+    },
+    "warningCodes": [
+     "LANE_SHORTFALL",
+     "MISSING_RATE"
+    ]
+   }
+  },
+  {
+   "id": "T05",
+   "name": "Ladder edge: 961 h, third builder, 6-sprint minimum",
+   "input": {
+    "deal": {
+     "complexity": "Low",
+     "sizeOverride": null,
+     "risk": "Low",
+     "newLogo": false,
+     "location": "Onshore"
+    },
+    "scopeLines": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "hours": 961
+     }
+    ]
+   },
+   "configOverrides": {},
+   "expected": {
+    "derived": {
+     "totalBuildHours": 961,
+     "largestLaneHours": 961,
+     "changeMgmtHours": 0,
+     "dataArchitectHours": 0,
+     "derivedSize": "Medium",
+     "size": "Medium",
+     "complexityTier": 1,
+     "sizeTier": 2,
+     "roleTier": 2,
+     "builders": 3,
+     "sprints": 6,
+     "buildWeeks": 12,
+     "totalWeeks": 25,
+     "contingencyPct": 0
+    },
+    "phases": [
+     {
+      "key": "preKickoff",
+      "weeks": 1,
+      "startWeek": 1,
+      "endWeek": 1
+     },
+     {
+      "key": "discovery",
+      "weeks": 3,
+      "startWeek": 2,
+      "endWeek": 4
+     },
+     {
+      "key": "sprint0",
+      "weeks": 1,
+      "startWeek": 5,
+      "endWeek": 5
+     },
+     {
+      "key": "build",
+      "weeks": 12,
+      "startWeek": 6,
+      "endWeek": 17
+     },
+     {
+      "key": "uat",
+      "weeks": 3,
+      "startWeek": 18,
+      "endWeek": 20
+     },
+     {
+      "key": "training",
+      "weeks": 2,
+      "startWeek": 21,
+      "endWeek": 22
+     },
+     {
+      "key": "goLive",
+      "weeks": 1,
+      "startWeek": 23,
+      "endWeek": 23
+     },
+     {
+      "key": "postGoLive",
+      "weeks": 2,
+      "startWeek": 24,
+      "endWeek": 25
+     }
+    ],
+    "lanes": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "scopedHours": 961,
+      "fullTimeCount": 2,
+      "partialHrsPerWeek": 5,
+      "partialWeeks": 1,
+      "fullTimePostBuildHrsPerWeek": 20,
+      "partialPostBuildHrsPerWeek": 0,
+      "allocatedBuildHours": 965,
+      "varianceHours": 4
+     }
+    ],
+    "rows": [
+     {
+      "role": "Principal Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 125,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Technical Director",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 125,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Project Manager",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 250,
+      "weeklyHours": [
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Business Analyst Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 250,
+      "weeklyHours": [
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Solution Architect",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 250,
+      "weeklyHours": [
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Developer",
+      "platformLabel": "FSC",
+      "headcount": 2,
+      "ruleType": "build-fulltime",
+      "totalHours": 1280,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Developer",
+      "platformLabel": "FSC (additional)",
+      "headcount": 1,
+      "ruleType": "build-partial",
+      "totalHours": 5,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       5,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Offshore QA",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 200,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 0
+     }
+    ],
+    "totals": {
+     "totalHours": 2485,
+     "totalCost": 0,
+     "totalCostWithContingency": 0
+    },
+    "warningCodes": [
+     "MISSING_RATE"
+    ]
+   }
+  },
+  {
+   "id": "T06",
+   "name": "Large lane 2,000 h, three builders, duration grows",
+   "input": {
+    "deal": {
+     "complexity": "Low",
+     "sizeOverride": null,
+     "risk": "Low",
+     "newLogo": false,
+     "location": "Onshore"
+    },
+    "scopeLines": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "hours": 2000
+     }
+    ]
+   },
+   "configOverrides": {},
+   "expected": {
+    "derived": {
+     "totalBuildHours": 2000,
+     "largestLaneHours": 2000,
+     "changeMgmtHours": 0,
+     "dataArchitectHours": 0,
+     "derivedSize": "Large",
+     "size": "Large",
+     "complexityTier": 1,
+     "sizeTier": 3,
+     "roleTier": 3,
+     "builders": 3,
+     "sprints": 9,
+     "buildWeeks": 18,
+     "totalWeeks": 35,
+     "contingencyPct": 0
+    },
+    "phases": [
+     {
+      "key": "preKickoff",
+      "weeks": 1,
+      "startWeek": 1,
+      "endWeek": 1
+     },
+     {
+      "key": "discovery",
+      "weeks": 4,
+      "startWeek": 2,
+      "endWeek": 5
+     },
+     {
+      "key": "sprint0",
+      "weeks": 2,
+      "startWeek": 6,
+      "endWeek": 7
+     },
+     {
+      "key": "build",
+      "weeks": 18,
+      "startWeek": 8,
+      "endWeek": 25
+     },
+     {
+      "key": "uat",
+      "weeks": 4,
+      "startWeek": 26,
+      "endWeek": 29
+     },
+     {
+      "key": "training",
+      "weeks": 3,
+      "startWeek": 30,
+      "endWeek": 32
+     },
+     {
+      "key": "goLive",
+      "weeks": 1,
+      "startWeek": 33,
+      "endWeek": 33
+     },
+     {
+      "key": "postGoLive",
+      "weeks": 2,
+      "startWeek": 34,
+      "endWeek": 35
+     }
+    ],
+    "lanes": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "scopedHours": 2000,
+      "fullTimeCount": 2,
+      "partialHrsPerWeek": 30,
+      "partialWeeks": 18,
+      "fullTimePostBuildHrsPerWeek": 20,
+      "partialPostBuildHrsPerWeek": 15,
+      "allocatedBuildHours": 1980,
+      "varianceHours": -20
+     }
+    ],
+    "rows": [
+     {
+      "role": "Principal Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 350,
+      "weeklyHours": [
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Technical Director",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 350,
+      "weeklyHours": [
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Project Manager",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 525,
+      "weeklyHours": [
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Business Analyst Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 525,
+      "weeklyHours": [
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Solution Architect",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 525,
+      "weeklyHours": [
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Developer",
+      "platformLabel": "FSC",
+      "headcount": 2,
+      "ruleType": "build-fulltime",
+      "totalHours": 1840,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Developer",
+      "platformLabel": "FSC (additional)",
+      "headcount": 1,
+      "ruleType": "build-partial",
+      "totalHours": 690,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Offshore QA",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 560,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20
+      ],
+      "cost": 0
+     }
+    ],
+    "totals": {
+     "totalHours": 5365,
+     "totalCost": 0,
+     "totalCostWithContingency": 0
+    },
+    "warningCodes": [
+     "LANE_SHORTFALL",
+     "MISSING_RATE"
+    ]
+   }
+  },
+  {
+   "id": "T07",
+   "name": "Small second platform under SA minimum, tiny lane staffed only for weeks needed",
+   "input": {
+    "deal": {
+     "complexity": "Low",
+     "sizeOverride": null,
+     "risk": "Low",
+     "newLogo": false,
+     "location": "Onshore"
+    },
+    "scopeLines": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "hours": 320
+     },
+     {
+      "platform": "Data Cloud",
+      "role": "Developer",
+      "hours": 10
+     }
+    ]
+   },
+   "configOverrides": {},
+   "expected": {
+    "derived": {
+     "totalBuildHours": 330,
+     "largestLaneHours": 320,
+     "changeMgmtHours": 0,
+     "dataArchitectHours": 0,
+     "derivedSize": "Small",
+     "size": "Small",
+     "complexityTier": 1,
+     "sizeTier": 1,
+     "roleTier": 1,
+     "builders": 1,
+     "sprints": 4,
+     "buildWeeks": 8,
+     "totalWeeks": 19,
+     "contingencyPct": 0
+    },
+    "phases": [
+     {
+      "key": "preKickoff",
+      "weeks": 1,
+      "startWeek": 1,
+      "endWeek": 1
+     },
+     {
+      "key": "discovery",
+      "weeks": 2,
+      "startWeek": 2,
+      "endWeek": 3
+     },
+     {
+      "key": "sprint0",
+      "weeks": 1,
+      "startWeek": 4,
+      "endWeek": 4
+     },
+     {
+      "key": "build",
+      "weeks": 8,
+      "startWeek": 5,
+      "endWeek": 12
+     },
+     {
+      "key": "uat",
+      "weeks": 2,
+      "startWeek": 13,
+      "endWeek": 14
+     },
+     {
+      "key": "training",
+      "weeks": 2,
+      "startWeek": 15,
+      "endWeek": 16
+     },
+     {
+      "key": "goLive",
+      "weeks": 1,
+      "startWeek": 17,
+      "endWeek": 17
+     },
+     {
+      "key": "postGoLive",
+      "weeks": 2,
+      "startWeek": 18,
+      "endWeek": 19
+     }
+    ],
+    "lanes": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "scopedHours": 320,
+      "fullTimeCount": 1,
+      "partialHrsPerWeek": 0,
+      "partialWeeks": 0,
+      "fullTimePostBuildHrsPerWeek": 20,
+      "partialPostBuildHrsPerWeek": 0,
+      "allocatedBuildHours": 320,
+      "varianceHours": 0
+     },
+     {
+      "platform": "Data Cloud",
+      "role": "Developer",
+      "scopedHours": 10,
+      "fullTimeCount": 0,
+      "partialHrsPerWeek": 5,
+      "partialWeeks": 2,
+      "fullTimePostBuildHrsPerWeek": 0,
+      "partialPostBuildHrsPerWeek": 0,
+      "allocatedBuildHours": 10,
+      "varianceHours": 0
+     }
+    ],
+    "rows": [
+     {
+      "role": "Principal Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 95,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Project Manager",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 95,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Business Analyst Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 95,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Solution Architect",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 95,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Developer",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "build-fulltime",
+      "totalHours": 460,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Developer",
+      "platformLabel": "Data Cloud",
+      "headcount": 1,
+      "ruleType": "build-partial",
+      "totalHours": 10,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       5,
+       5,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "cost": 0
+     }
+    ],
+    "totals": {
+     "totalHours": 850,
+     "totalCost": 0,
+     "totalCostWithContingency": 0
+    },
+    "warningCodes": [
+     "MISSING_RATE"
+    ]
+   }
+  },
+  {
+   "id": "T08",
+   "name": "High complexity, new logo, offshore, MuleSoft, Change Mgmt, Data Architect, High risk, rates",
+   "input": {
+    "deal": {
+     "complexity": "High",
+     "sizeOverride": null,
+     "risk": "High",
+     "newLogo": true,
+     "location": "Offshore"
+    },
+    "scopeLines": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "hours": 720
+     },
+     {
+      "platform": "FSC",
+      "role": "Consultant",
+      "hours": 150
+     },
+     {
+      "platform": "MuleSoft",
+      "role": "Developer",
+      "hours": 200
+     },
+     {
+      "platform": "FSC",
+      "role": "Change Management Consultant",
+      "hours": 60
+     },
+     {
+      "platform": "FSC",
+      "role": "Data Architect",
+      "hours": 50
+     }
+    ]
+   },
+   "configOverrides": {
+    "rateCard": {
+     "Offshore Developer": 60,
+     "Project Manager": 200,
+     "Business Analyst Consultant": 180,
+     "Solution Architect": 240,
+     "Offshore QA": 50,
+     "Data Architect": 230,
+     "Change Management Consultant": 190,
+     "Principal Consultant": 275,
+     "Technical Director": 275
+    }
+   },
+   "expected": {
+    "derived": {
+     "totalBuildHours": 1070,
+     "largestLaneHours": 720,
+     "changeMgmtHours": 60,
+     "dataArchitectHours": 50,
+     "derivedSize": "Medium",
+     "size": "Medium",
+     "complexityTier": 3,
+     "sizeTier": 2,
+     "roleTier": 3,
+     "builders": 2,
+     "sprints": 5,
+     "buildWeeks": 10,
+     "totalWeeks": 23,
+     "contingencyPct": 0.1
+    },
+    "phases": [
+     {
+      "key": "preKickoff",
+      "weeks": 2,
+      "startWeek": 1,
+      "endWeek": 2
+     },
+     {
+      "key": "discovery",
+      "weeks": 2,
+      "startWeek": 3,
+      "endWeek": 4
+     },
+     {
+      "key": "sprint0",
+      "weeks": 1,
+      "startWeek": 5,
+      "endWeek": 5
+     },
+     {
+      "key": "build",
+      "weeks": 10,
+      "startWeek": 6,
+      "endWeek": 15
+     },
+     {
+      "key": "uat",
+      "weeks": 3,
+      "startWeek": 16,
+      "endWeek": 18
+     },
+     {
+      "key": "training",
+      "weeks": 2,
+      "startWeek": 19,
+      "endWeek": 20
+     },
+     {
+      "key": "goLive",
+      "weeks": 1,
+      "startWeek": 21,
+      "endWeek": 21
+     },
+     {
+      "key": "postGoLive",
+      "weeks": 2,
+      "startWeek": 22,
+      "endWeek": 23
+     }
+    ],
+    "lanes": [
+     {
+      "platform": "FSC",
+      "role": "Offshore Developer",
+      "scopedHours": 720,
+      "fullTimeCount": 1,
+      "partialHrsPerWeek": 30,
+      "partialWeeks": 10,
+      "fullTimePostBuildHrsPerWeek": 20,
+      "partialPostBuildHrsPerWeek": 15,
+      "allocatedBuildHours": 700,
+      "varianceHours": -20
+     },
+     {
+      "platform": "FSC",
+      "role": "Offshore Developer",
+      "scopedHours": 150,
+      "fullTimeCount": 0,
+      "partialHrsPerWeek": 15,
+      "partialWeeks": 10,
+      "fullTimePostBuildHrsPerWeek": 0,
+      "partialPostBuildHrsPerWeek": 10,
+      "allocatedBuildHours": 150,
+      "varianceHours": 0
+     },
+     {
+      "platform": "MuleSoft",
+      "role": "Offshore Developer",
+      "scopedHours": 200,
+      "fullTimeCount": 0,
+      "partialHrsPerWeek": 20,
+      "partialWeeks": 10,
+      "fullTimePostBuildHrsPerWeek": 0,
+      "partialPostBuildHrsPerWeek": 10,
+      "allocatedBuildHours": 200,
+      "varianceHours": 0
+     }
+    ],
+    "rows": [
+     {
+      "role": "Principal Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 230,
+      "weeklyHours": [
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 63250
+     },
+     {
+      "role": "Technical Director",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 230,
+      "weeklyHours": [
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 63250
+     },
+     {
+      "role": "Project Manager",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 230,
+      "weeklyHours": [
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 46000
+     },
+     {
+      "role": "Business Analyst Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 230,
+      "weeklyHours": [
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 41400
+     },
+     {
+      "role": "Solution Architect",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 230,
+      "weeklyHours": [
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 55200
+     },
+     {
+      "role": "Offshore Developer",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "build-fulltime",
+      "totalHours": 560,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20
+      ],
+      "cost": 33600
+     },
+     {
+      "role": "Offshore Developer",
+      "platformLabel": "FSC (additional)",
+      "headcount": 1,
+      "ruleType": "build-partial",
+      "totalHours": 420,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       30,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15
+      ],
+      "cost": 25200
+     },
+     {
+      "role": "Offshore Developer",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "build-partial",
+      "totalHours": 230,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 13800
+     },
+     {
+      "role": "Offshore Developer",
+      "platformLabel": "MuleSoft",
+      "headcount": 1,
+      "ruleType": "build-partial",
+      "totalHours": 280,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 16800
+     },
+     {
+      "role": "Offshore QA",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 270,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15
+      ],
+      "cost": 13500
+     },
+     {
+      "role": "Data Architect",
+      "platformLabel": "MuleSoft",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 90,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 20700
+     },
+     {
+      "role": "Data Architect",
+      "platformLabel": "Migration Assessment",
+      "headcount": 1,
+      "ruleType": "scoped",
+      "totalHours": 60,
+      "weeklyHours": [
+       0,
+       0,
+       20,
+       20,
+       20,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "cost": 13800
+     },
+     {
+      "role": "Change Management Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 115,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 21850
+     }
+    ],
+    "totals": {
+     "totalHours": 3175,
+     "totalCost": 428350,
+     "totalCostWithContingency": 471185.00000000006
+    },
+    "warningCodes": [
+     "LANE_SHORTFALL"
+    ]
+   }
+  },
+  {
+   "id": "T09",
+   "name": "Unrecognised role and shortfall warning (nearest rounding)",
+   "input": {
+    "deal": {
+     "complexity": "Low",
+     "sizeOverride": null,
+     "risk": "Low",
+     "newLogo": false,
+     "location": "Onshore"
+    },
+    "scopeLines": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "hours": 1000
+     },
+     {
+      "platform": "FSC",
+      "role": "Consultant",
+      "hours": 150
+     },
+     {
+      "platform": "FSC",
+      "role": "QA Engineer",
+      "hours": 40
+     }
+    ]
+   },
+   "configOverrides": {},
+   "expected": {
+    "derived": {
+     "totalBuildHours": 1150,
+     "largestLaneHours": 1000,
+     "changeMgmtHours": 0,
+     "dataArchitectHours": 0,
+     "derivedSize": "Medium",
+     "size": "Medium",
+     "complexityTier": 1,
+     "sizeTier": 2,
+     "roleTier": 2,
+     "builders": 3,
+     "sprints": 6,
+     "buildWeeks": 12,
+     "totalWeeks": 25,
+     "contingencyPct": 0
+    },
+    "phases": [
+     {
+      "key": "preKickoff",
+      "weeks": 1,
+      "startWeek": 1,
+      "endWeek": 1
+     },
+     {
+      "key": "discovery",
+      "weeks": 3,
+      "startWeek": 2,
+      "endWeek": 4
+     },
+     {
+      "key": "sprint0",
+      "weeks": 1,
+      "startWeek": 5,
+      "endWeek": 5
+     },
+     {
+      "key": "build",
+      "weeks": 12,
+      "startWeek": 6,
+      "endWeek": 17
+     },
+     {
+      "key": "uat",
+      "weeks": 3,
+      "startWeek": 18,
+      "endWeek": 20
+     },
+     {
+      "key": "training",
+      "weeks": 2,
+      "startWeek": 21,
+      "endWeek": 22
+     },
+     {
+      "key": "goLive",
+      "weeks": 1,
+      "startWeek": 23,
+      "endWeek": 23
+     },
+     {
+      "key": "postGoLive",
+      "weeks": 2,
+      "startWeek": 24,
+      "endWeek": 25
+     }
+    ],
+    "lanes": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "scopedHours": 1000,
+      "fullTimeCount": 2,
+      "partialHrsPerWeek": 5,
+      "partialWeeks": 8,
+      "fullTimePostBuildHrsPerWeek": 20,
+      "partialPostBuildHrsPerWeek": 0,
+      "allocatedBuildHours": 1000,
+      "varianceHours": 0
+     },
+     {
+      "platform": "FSC",
+      "role": "Consultant",
+      "scopedHours": 150,
+      "fullTimeCount": 0,
+      "partialHrsPerWeek": 15,
+      "partialWeeks": 10,
+      "fullTimePostBuildHrsPerWeek": 0,
+      "partialPostBuildHrsPerWeek": 0,
+      "allocatedBuildHours": 150,
+      "varianceHours": 0
+     }
+    ],
+    "rows": [
+     {
+      "role": "Principal Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 125,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Technical Director",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 125,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Project Manager",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 250,
+      "weeklyHours": [
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Business Analyst Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 250,
+      "weeklyHours": [
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Solution Architect",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 250,
+      "weeklyHours": [
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Developer",
+      "platformLabel": "FSC",
+      "headcount": 2,
+      "ruleType": "build-fulltime",
+      "totalHours": 1280,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       80,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40,
+       40
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Developer",
+      "platformLabel": "FSC (additional)",
+      "headcount": 1,
+      "ruleType": "build-partial",
+      "totalHours": 40,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Consultant",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "build-partial",
+      "totalHours": 150,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Offshore QA",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 300,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15
+      ],
+      "cost": 0
+     }
+    ],
+    "totals": {
+     "totalHours": 2770,
+     "totalCost": 0,
+     "totalCostWithContingency": 0
+    },
+    "warningCodes": [
+     "UNMAPPED_ROLE",
+     "MISSING_RATE"
+    ]
+   }
+  },
+  {
+   "id": "T10",
+   "name": "Nearshore, Medium size by override",
+   "input": {
+    "deal": {
+     "complexity": "Low",
+     "sizeOverride": "Medium",
+     "risk": "Low",
+     "newLogo": false,
+     "location": "Nearshore"
+    },
+    "scopeLines": [
+     {
+      "platform": "FSC",
+      "role": "Developer",
+      "hours": 200
+     },
+     {
+      "platform": "FSC",
+      "role": "Consultant",
+      "hours": 100
+     }
+    ]
+   },
+   "configOverrides": {},
+   "expected": {
+    "derived": {
+     "totalBuildHours": 300,
+     "largestLaneHours": 200,
+     "changeMgmtHours": 0,
+     "dataArchitectHours": 0,
+     "derivedSize": "Small",
+     "size": "Medium",
+     "complexityTier": 1,
+     "sizeTier": 2,
+     "roleTier": 2,
+     "builders": 1,
+     "sprints": 3,
+     "buildWeeks": 6,
+     "totalWeeks": 16,
+     "contingencyPct": 0
+    },
+    "phases": [
+     {
+      "key": "preKickoff",
+      "weeks": 1,
+      "startWeek": 1,
+      "endWeek": 1
+     },
+     {
+      "key": "discovery",
+      "weeks": 2,
+      "startWeek": 2,
+      "endWeek": 3
+     },
+     {
+      "key": "sprint0",
+      "weeks": 1,
+      "startWeek": 4,
+      "endWeek": 4
+     },
+     {
+      "key": "build",
+      "weeks": 6,
+      "startWeek": 5,
+      "endWeek": 10
+     },
+     {
+      "key": "uat",
+      "weeks": 2,
+      "startWeek": 11,
+      "endWeek": 12
+     },
+     {
+      "key": "training",
+      "weeks": 1,
+      "startWeek": 13,
+      "endWeek": 13
+     },
+     {
+      "key": "goLive",
+      "weeks": 1,
+      "startWeek": 14,
+      "endWeek": 14
+     },
+     {
+      "key": "postGoLive",
+      "weeks": 2,
+      "startWeek": 15,
+      "endWeek": 16
+     }
+    ],
+    "lanes": [
+     {
+      "platform": "FSC",
+      "role": "Nearshore Developer",
+      "scopedHours": 200,
+      "fullTimeCount": 0,
+      "partialHrsPerWeek": 35,
+      "partialWeeks": 6,
+      "fullTimePostBuildHrsPerWeek": 0,
+      "partialPostBuildHrsPerWeek": 20,
+      "allocatedBuildHours": 210,
+      "varianceHours": 10
+     },
+     {
+      "platform": "FSC",
+      "role": "Nearshore Config Specialist",
+      "scopedHours": 100,
+      "fullTimeCount": 0,
+      "partialHrsPerWeek": 15,
+      "partialWeeks": 6,
+      "fullTimePostBuildHrsPerWeek": 0,
+      "partialPostBuildHrsPerWeek": 10,
+      "allocatedBuildHours": 90,
+      "varianceHours": -10
+     }
+    ],
+    "rows": [
+     {
+      "role": "Principal Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 80,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Technical Director",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "fixed",
+      "totalHours": 80,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Project Manager",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 80,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Business Analyst Consultant",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 80,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Solution Architect",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 80,
+      "weeklyHours": [
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Nearshore Developer",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "build-partial",
+      "totalHours": 330,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       35,
+       35,
+       35,
+       35,
+       35,
+       35,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Nearshore Config Specialist",
+      "platformLabel": "FSC",
+      "headcount": 1,
+      "ruleType": "build-partial",
+      "totalHours": 150,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       15,
+       15,
+       15,
+       15,
+       15,
+       15,
+       10,
+       10,
+       10,
+       10,
+       10,
+       10
+      ],
+      "cost": 0
+     },
+     {
+      "role": "Offshore QA",
+      "platformLabel": "All",
+      "headcount": 1,
+      "ruleType": "ratio",
+      "totalHours": 60,
+      "weeklyHours": [
+       0,
+       0,
+       0,
+       0,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5,
+       5
+      ],
+      "cost": 0
+     }
+    ],
+    "totals": {
+     "totalHours": 940,
+     "totalCost": 0,
+     "totalCostWithContingency": 0
+    },
+    "warningCodes": [
+     "SIZE_OVERRIDE_MISMATCH",
+     "LANE_SHORTFALL",
+     "MISSING_RATE"
+    ]
+   }
+  }
+ ]
+}

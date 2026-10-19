@@ -1,0 +1,583 @@
+
+Shared by Sam. This is a copy of a chat between Claude and Sam. Content may include unverified or unsafe content that does not represent the views of Anthropic. Shared snapshot may contain attachments and data not displayed here.
+Roles.md
+Roles.md
+54 lines
+MD
+Timeline.md
+Timeline.md
+29 lines
+MD
+I need help refining our estimating rules and i want to make them more deterministic and math driven. We need a rule set that is more easy to understand, simpler, and easier to adjust as well. Can you review our current rules across these two documents and give me your initialread on it
+
+Initial read
+The rules want to be deterministic but aren’t yet. Three structural issues cause most of the problems:
+
+The sprint formula has a discontinuity at 320 hours.
+The overhead roles depend on a “build week” value that is never defined, and then that value is spread flat across the whole project.
+Every threshold and percentage is embedded in prose, so changing a number means rewriting sentences.
+There are also undefined terms and missing rounding rules.
+
+The biggest problem: the 320-hour cliff
+Here is what the Timeline rules produce at different values of max lane hours:
+
+Max lane hours	FTE weeks	Sprints	Build weeks
+200	5	ceil(2.5) = 3	6
+320	8	4	8
+340	8.5	round(2.1) = 2	4
+400	10	round(2.5) = 2 or 3	4 or 6
+560	14	round(3.5) = 4	8
+A 340-hour project gets half the build duration of a 320-hour one. The >320 branch implicitly assumes two resources per lane, but the timeline rule never says so. The Roles rule then makes up the difference by adding developers. Timeline and staffing currently come from two separate rules that only roughly agree. They should come from one.
+
+Worked example: 320 build hours
+Assumptions: one platform, one onshore developer, medium complexity, not a new logo.
+
+Timeline: pre-kickoff 1, discovery 2, sprint 0 1, build 8, UAT 2, training 2, go-live 1, hypercare 2. Total: 19 weeks.
+
+Roles:
+
+Developer: 40 × 8 build weeks, plus 40 × 7 post-build weeks = 600 hours
+BA, PM, SA: 25% of 40 is 10/wk, × 19 weeks = 190 hours each
+Principal and TD: 5 × 19 = 95 hours each
+Offshore QA: 10 × 15 weeks = 150 hours
+That totals 1,510 hours for 320 hours of scoped build, a 4.7x multiplier. Two things drive it:
+
+The developer stays at full allocation for 7 weeks after build. That adds 280 hours, almost as much as the build itself.
+Overhead roles run at their full weekly rate through discovery and hypercare.
+The multiplier may be correct for your delivery model. Right now, though, it falls out of the rules as a side effect instead of being a number you chose and can adjust.
+
+Ambiguities that break determinism
+Timeline
+
+The hardening sprint has no defined length. It’s also unclear whether it counts in the sprint total that drives discovery, sprint 0, and training.
+UAT is set to “the total number of weeks calculated above for discovery.” That could mean discovery alone or discovery plus sprint 0.
+“If the project is complex” isn’t defined. It could mean High only, or Medium and above.
+“Build hours by platform and role” doesn’t say which roles count. Does Change Management or data migration scope drive the timeline?
+Rounding is inconsistent: round up at ≤320, round to nearest above 320. No tie rule is given, and Excel and Python round 2.5 differently.
+Roles
+
+“Closest to their total hours” should be weekly need, meaning hours ÷ build weeks.
+Ties between bands (15, 30) are undefined.
+Rounding down leaves hours unallocated, which contradicts “total must be allocated.” Rounding up overshoots. You need one explicit rule.
+“Dev + config hours in a build week” changes from week to week once a second developer rolls off. Pick peak or average.
+With multiple platforms, it’s unclear whether each SA gets 25% of all build hours or 25% of their own platform’s hours.
+For an offshore config consultant, the rule says to allocate an “Offshore Developer.” That may be intentional or a copy error; the config section also says “developers” throughout.
+Principal and TD rules overlap when complexity is Medium and size is Large. Say “take the higher.”
+The QA rule says “complexity medium or large,” mixing the complexity scale (L/M/H) with the size scale (S/M/L). Also, low and small projects get no QA at all.
+Data Architect: 10 hours in “week 0,” then 20/wk. It’s unclear whether the 10 counts toward the total, which week is week 0, or when the 20/wk starts. The MuleSoft 25% doesn’t say whether it’s of total or weekly hours, or whether it’s banded.
+Change Management has no start week.
+Risk is an input but is never used. Size is used but never defined.
+Recommended structure
+Split the rules into three layers:
+
+Inputs with fixed values. Complexity (L/M/H), Size (S/M/L, derived from total build hours so nobody has to judge it), Risk (L/M/H), NewLogo (Y/N), Location.
+One parameter table. Every number lives here: hour bands, overhead percentages, phase lengths, allocation bands, post-build tail percentages. To adjust the model, you change a cell, not a paragraph.
+Formulas in fixed order, one line each.
+Core changes I’d propose:
+
+Get duration from a band lookup. For example, max lane hours 0–160 = 2 sprints, 161–320 = 4 sprints, and so on. Then derive staffing from duration: FTE per lane = hours ÷ (40 × build weeks), rounded up to the allocation band. Duration then always increases with hours, and the second-developer rule disappears.
+Define overhead as a percentage of total build hours, spread by a phase profile. For example, BA heavier in discovery and lighter in hypercare. If you want to keep it simple, a flat spread over the project is fine, as long as the percentage is calibrated knowing it runs across non-build weeks.
+Make the post-build developer tail an explicit parameter. For example, 50% during UAT and 25% during hypercare.
+Use one rounding rule everywhere. Either bands of 10/20/30/40 with ties rounding up, or 5-hour increments.
+Use Risk to drive a contingency percentage on cost. That gives the input a purpose.
+Decisions I need from you
+Should duration be time-boxed (duration capped, team grows) or staff-boxed (one person per lane, duration grows)? This decides the core formula.
+Is the ~4.7x total-to-build multiplier in line with what your delivered projects actually burn? If you have role-level actuals from past FSC projects, we should calibrate the percentages against those.
+Should overhead roles be flat across the project or loaded by phase?
+Once you answer these, I can draft the parameter table and formula set.
+
+on 1, basically trying to find the point at which wed add a second or 3rd, etc. developer instead of just adding sprints with one developer. 2. no that is too high and something i want to fix once i have a rule model we can work from and easily adjust the calculations. 3 generally they should be flat, but we will adjust manually after. I think for now im more focused on the rule model and a way to lay it out in a format we can look at it and review. if we need to make some sacrifices on our specific preference in various scenarios to make it easier to understand and calculate i want to do that
+
+The model below is laid out in three layers so it can be reviewed: inputs, a parameter table, and calculation steps. I made several simplifications to keep the math deterministic, and those trade-offs are listed after the worked example.
+
+Layer 1: Inputs
+Input	Values	Source
+Lane hours	Hours per Platform × Role (Developer or Consultant rows only)	Scope Definition Worksheet
+Scope-driven hours	Change Mgmt rows, Data Migration Assessment rows	Scope Definition Worksheet
+Complexity	Low / Medium / High	Judgment
+Size	Small / Medium / Large	Derived from total build hours (see P9)
+Risk	Low / Medium / High	Judgment
+New Logo	Y / N	CRM
+Location	Onshore / Nearshore / Offshore	Judgment
+Total build hours is the sum of all lanes. Scope-driven hours are excluded from it, so they don’t drive the timeline.
+
+Layer 2: Parameters
+Every number in the model lives here. Defaults marked * are placeholders I made up, not values from your current rules.
+
+#	Parameter	Default	Controls
+P1	Max build weeks	12*	The point where we add developers instead of sprints
+P2	Hours per FTE week	40	Capacity math
+P3	Sprint length	2 weeks	Sprint count
+P4	Allocation bands	10 / 20 / 30 / 40, always round up	Every weekly allocation
+P5	Post-build tail %	50%*	Build roles after the last sprint
+P6	BA % / PM % / SA % / QA %	25% each	Overhead as % of build hours
+P7	MuleSoft Data Architect %	25%	DA as % of MuleSoft lane hours
+P8	Fixed role rates	Med 5, High 10 hrs/wk	Principal, TD
+P9	Size thresholds	Small <400, Med 400–1,200, Large >1,200*	Size derivation
+P10	Scope-driven role rate	20 hrs/wk	Change Mgmt, DA assessment
+P11	Contingency by Risk	L 0%, M 5%, H 10%*	Cost
+Layer 3: Calculations
+Timeline
+T1. H_max = the largest lane’s hours.
+
+T2. Build weeks = min(2 × ceil(H_max ÷ 80), P1). Sprints = build weeks ÷ 2.
+
+The duration grows with hours until it reaches the cap. Past the cap, the build stays at the cap and the team grows instead (see S1). This removes the 320-hour cliff.
+
+T3. Phases:
+
+Phase	Rule
+Pre-kickoff	1; 2 if New Logo = Y and Complexity = High
+Discovery	max(2, floor(Sprints ÷ 2))
+Sprint 0	1 if Sprints ≤ 6, else 2
+Build	T2
+Hardening	2 if Sprints ≥ 6, else 0
+UAT	Discovery weeks, +1 if Complexity = High
+Training & Prep	1 if Sprints ≤ 3; 3 if Sprints > 8; else 2
+Go-Live	1
+Hypercare	2
+Staffing
+There are four role types, and each follows one formula.
+
+S1. Build roles (Developer, Config Consultant), one per lane:
+
+Weekly need = Lane hours ÷ Build weeks.
+People = ceil(Weekly need ÷ 40).
+Each person’s weekly allocation = Band(Weekly need ÷ People).
+That allocation is constant across all build weeks.
+After the build (Hardening through Hypercare), each person drops to Band(allocation × P5).
+Resource type comes from a lookup on Location × Role.
+S2. Ratio roles: Weekly allocation = Band(P6 % × Base hours ÷ Span weeks).
+
+Role	Base hours	Span	Condition
+BA	Total build	All weeks	Always
+PM	Total build	All weeks	Always
+SA (one per platform)	That platform’s build hours	All weeks	Always, except MuleSoft
+Offshore QA	Total build	Sprint 1 → end	Complexity ≥ Med or Size ≥ Med
+Data Architect	MuleSoft lane hours (P7)	Sprint 1 → end	MuleSoft lane exists
+S3. Fixed roles (Principal, TD):
+
+Tier = the higher of the Complexity tier and the Size tier.
+Low = 0, Medium = 5, High/Large = 10 hrs/wk, for all weeks.
+S4. Scope-driven roles (Change Mgmt, DA migration assessment):
+
+Weeks = ceil(Scope hours ÷ 20), at 20 hrs/wk, starting in Discovery week 1.
+Cost
+Cost per role = hours × rate. Project total = sum of role costs × (1 + P11 contingency).
+
+Worked example
+Inputs: FSC Developer 320 hrs, FSC Consultant 160 hrs, Medium complexity, onshore, not a new logo.
+
+Timeline:
+
+H_max = 320, so build weeks = 8 and Sprints = 4.
+Total = 19 weeks: pre-kickoff 1, discovery 2, sprint 0 1, build 8, UAT 2, training 2, go-live 1, hypercare 2.
+Staffing:
+
+Role	Weekly	Total hrs
+Developer (FSC)	40 build / 20 tail	460
+Consultant (FSC)	20 build / 10 tail	230
+BA	10	190
+PM	10	190
+SA (FSC)	10	190
+Offshore QA	10	150
+Principal	5	95
+TD	5	95
+Total		1,600
+That is 3.3x the 480 scoped hours, down from roughly 4.7x. Every hour above scope now traces to a single parameter, so you can see which dial to turn.
+
+The example also shows a problem with the bands. 25% of 480 build hours is 120 hours, but the BA lands at 190, because the 10-hour minimum band overrides the percentage on small projects. If that bothers you, switch P4 to 5-hour increments.
+
+Second-developer example: a 720-hour Developer lane with P1 = 12 gives a weekly need of 60, so 2 developers at 30 hrs/wk each for 12 weeks.
+
+Trade-offs I made
+Build duration stops at the cap. Very large projects get bigger teams, not longer builds. Raise P1 if that’s unrealistic.
+No partial-duration developers. Each build resource holds one allocation for the whole build. Round-up overshoot is at most 9 hrs/wk per person.
+Overhead % now means % of build hours, spread flat. Under your old rules it meant % of weekly build capacity, so 25% old and 25% new are not equivalent.
+SA is sized to its own platform’s hours, not the project total.
+Dropped: the Data Architect’s 10-hour week 0, the “closest band” logic, and the hardening sprint feeding back into other phase rules.
+Size is derived from hours, and “complex” means High. Complexity is now the only judgment input that changes the math.
+Open decisions
+What should P1 be? Your old rule implied a single developer up to 320 hours (8 build weeks). I defaulted to 12. This is the single most important dial in the model.
+Is the offshore config consultant really staffed as an Offshore Developer? Your current rule says so. I kept it, but it may be a copy error.
+Where do you want this to live for review? A workbook with Parameters, Inputs, and Calc tabs would let you change a cell and watch the matrix update. Or we can keep iterating on the rules here first.
+12 is fine. 2 yes. 3 a working workbook i think is right. on the round up overshoot, i want it so that lets say the hours come out to 14, in would round down to 10, if they come out to 15 or 16 and above it would go to 20
+
+Ran 5 commands, read a file, read memory
+Ran 5 commands, read a file, read memory
+The workbook is built. It comes pre-loaded with the earlier example and reproduces it exactly: 19 weeks and 1,600 hours.
+
+Rounding
+I applied your rule as the standard Band function for every role: 14 rounds to 10, 15 and 16 round to 20, with a minimum of 10 and a maximum of 40.
+
+For build roles, I added a switch on the Parameters tab (BuildRounding), because nearest rounding there can leave scoped hours with nobody assigned to them. For example, a lane that needs 14 hrs/wk over 12 weeks is 168 hours of scope. Nearest rounding gives it 10/wk, which is 120 hours, so 48 hours go uncovered.
+
+Up is the default. It guarantees every scoped hour is covered.
+Nearest applies your rule to build roles too. The Calc tab then shows the variance for each lane, and the Summary tab flags any lane that comes up short.
+I’d keep build roles on Up and use nearest rounding for everything else. The switch lets you test it both ways.
+
+How the workbook is laid out
+Tab	What it holds
+README	Rules in plain language and the input legend
+Summary	Timeline by phase, totals, the staffed-to-build multiplier, and data checks
+Parameters	Every number the rules use (42 values) and the location-to-resource mapping
+Inputs	Complexity, Risk, New Logo, Location, a platform list (up to 6), and the rate card
+Scope	Paste the Scope Definition Worksheet rows here (up to 500)
+Calc	Data checks, phase timeline with the rule text next to each result, build lanes, and role drivers
+Matrix	Roles by week (52 columns), phase-colored headers, sprint labels, and hour and cost totals
+Every cell in the matrix grid uses the same formula. Each role row on Calc defines up to two segments (a start week, an end week, and hours per week). This is how a developer gets a build allocation followed by a lower post-build allocation. To change the logic for a role type, you edit its row on Calc, not the matrix.
+
+The rate card is blank because I don’t have Zennify’s rates, so cost shows $0 until you fill it in. Formatting is neutral, not Zennify-branded, since this is an internal tool.
+
+What testing turned up
+I also ran a larger test case:
+
+High complexity, new logo, offshore, nearest rounding.
+FSC developer lane of 720 hours, plus MuleSoft, Change Management, and Data Architect scope.
+One row on a platform that isn’t in the platform list.
+Everything calculated correctly:
+
+Build capped at 12 weeks.
+The 720-hour lane split into 2 developers at 30 hrs/wk.
+A hardening sprint was added.
+The row on the unlisted platform was flagged as unmapped.
+Two results are worth your review:
+
+The 10-hour minimum distorts small ratio roles. In the test, the MuleSoft Data Architect was calculated at 25% of 200 hours, which is 50 hours. The minimum band raised it to 10/wk across 23 weeks, or 230 hours. The same thing happens to BA, PM, and SA on smaller projects. Two possible fixes:
+Set BandMin to 5.
+Let ratio roles round to 0 when the calculated amount is under 5/wk.
+The post-build tail is now the biggest single driver of the multiplier. In the test, the 2 FSC developers carry 440 tail hours on top of 720 hours of build. TailPct is the first parameter I’d tune.
+Several placeholder values are marked on the Parameters tab, so you can see which numbers came from your docs and which I filled in: the size thresholds, the contingency percentages, and TailPct.
+
+
+Estimating rule model
+Spreadsheet·XLSX 
+on 1 lets set band min to 5.
+
+
+Ran a command, shared files
+Ran a command, shared files
+BandMin is now 5.
+
+Because the rounding step is still 10, the new minimum only applies to roles whose weekly need is under 5 hours; those now get 5 instead of 10. Anything from 5 to 14 still rounds to 10, by your rule.
+
+Test results:
+
+Example project: no change. It’s still 19 weeks and 1,600 hours, because every role there already needed 5 or more hours a week.
+Larger test project: the MuleSoft Data Architect dropped from 10 to 5 hrs/wk, cutting its total from 230 to 115 hours. The total went from 3,770 to 3,655 hours, and the staffed-to-build multiplier from 3.5x to 3.4x.
+The BA, PM, and SA roles are unchanged. In both projects they need 6 to 9 hrs/wk, which still rounds up to 10. On small projects, rounding still pushes overhead above its percentage. If you want those roles to land at 5, set BandStep to 5 as well. That would also change your other rounding rule: 14 would round to 15 instead of 10.
+
+
+Estimating rule model
+Spreadsheet·XLSX 
+can you give me the top 5-10 parameters that would drive our estimates to be higher than maybe wed want
+
+The example project has 480 build hours and is staffed at 1,600. Here is where the extra 1,120 hours come from:
+
+Source	Hours added	% of build
+Overhead percentages (BA, PM, SA, QA)	480	100%
+Rounding up to 10-hour bands	240	50%
+Developers and consultants staying on after build	210	44%
+Principal and TD at a fixed weekly rate	190	40%
+The parameters below are ranked by how much they inflate typical estimates.
+
+#	Parameter	Current	Example impact	Why it inflates
+1	BA_Pct, PM_Pct, SA_Pct, QA_Pct	25% each	480 hrs	These add up to 100% of build hours before rounding. This is the largest driver, and each percentage is easy to defend on its own.
+2	BandStep (with round-half-up)	10	+240 hrs	Small weekly needs get rounded up: 6.3 becomes 10, which is +58% for BA, PM, and SA. The effect grows with the number of weeks, because the extra hours repeat every week.
+3	TailPct	50%	210 hrs	Developers and consultants stay at half their build allocation for every week after build. That adds 44% of build hours to the estimate.
+4	Size_SmallMax	400	340 hrs	At 480 build hours the project counts as Medium. That turns on QA (150 hrs) and Principal/TD (190 hrs). Most projects will land above 400.
+5	Fixed_Med / Fixed_High	5 / 10 hrs/wk	190 hrs	Principal and TD are charged per week, not per build hour. Every added week adds 10 hours, and a High project doubles it.
+6	Hypercare_Weeks, UAT (equals Discovery), Train_Mid	2 / 2 / 2	~80 hrs per post-build week	After build, each week carries the build-role tail plus every flat role. In the example, the 7 post-build weeks cost 560 hours.
+7	Disc_Min, PreKick	2 / 1	~40 hrs per pre-build week	Every flat role is staffed before build starts. Because UAT length equals Discovery length, adding a Discovery week also adds a UAT week.
+8	Role tier = max(complexity, size)	Logic, not a value	Varies	Either Medium input pushes the project into the higher tier, so a simple but large project gets the same overhead as a complex one.
+9	BuildRounding	Up	0 in the example, up to +9 hrs/wk per person	A weekly need of 21 becomes 30 (+43%). Lanes that don’t divide evenly across the build weeks inflate the most.
+10	QA span	Sprint 1 to end	Included in #1	QA runs through UAT and Hypercare. Starting it at the same time is fine, but its total is still 25% of build hours spread over more weeks, so it rounds up more.
+What this shows
+Most of the inflation comes from parameters that are charged per week (#2, #3, #5, #6, #7), not per build hour. These roles cost the same weekly whether the project is light or heavy, so the excess is proportionally worse on small projects.
+
+The percentage-based roles are the most predictable lever: changing BA, PM, SA, and QA moves the total by a known amount.
+
+Where I’d start
+Overhead percentages. Bring the four down so they add up to around 50–60% of build. For example, PM 15%, BA 15%, SA 15%, QA 10%. These values are my placeholders, not calibrated to Zennify actuals.
+TailPct. Bring it down to 25%.
+Size_SmallMax. Raise it so a 500-hour project is still Small.
+In the example, those three changes would likely bring the multiplier from 3.3x to about 2.2–2.5x. Model the changes in the workbook to confirm before relying on that range.
+
+can you give me the bugs you can find in the rules as they are now, like conflicts or whatever
+
+
+Ran a command
+Ran a command
+I tested the workbook against edge cases. Thirteen problems, grouped by how much they distort an estimate:
+
+High impact
+1. Splitting a lane evenly across developers overstaffs it.
+
+The lane’s weekly need is divided evenly across headcount, and each person’s share is then rounded up.
+A 492-hour lane at the 12-week cap needs 41 hrs/wk. That becomes 2 developers at 20.5 each, rounded up to 30 each, so 60 hrs/wk.
+Result: 720 hours allocated for 492 hours of scope (+46%).
+Fix: fill developers to 40 first and give the remainder to the last one. Here that’s 40 + 10 = 50 hrs/wk, or 600 hours.
+2. Small lanes and small platforms are heavily overstaffed.
+
+Every lane runs for the full build, sized by the largest lane.
+In my test, a 10-hour Data Cloud lane got 10 hrs/wk for 8 weeks plus tail: 150 hours. It also triggered a Data Cloud SA at 5 hrs/wk for the whole project: 95 hours.
+Result: 245 staffed hours for 10 hours of scope.
+Fix: let a lane run for only as many weeks as it needs (ceil(hours ÷ band)), and only add an SA for a platform above a minimum hours threshold.
+3. The timeline jumps at the cap boundary.
+
+A 400-hour lane gives 21 total weeks. A 401-hour lane gives 27.
+One extra hour adds 2 build weeks, 2 hardening weeks, 1 discovery week, and 1 UAT week, which is +230 staffed hours. This happens because hardening, discovery, and UAT all step up at 6 sprints, the same point the cap is reached.
+This is a smaller version of the 320-hour cliff we fixed earlier.
+Fix: trigger hardening on a separate threshold, or tie it to headcount (more than one developer in a lane) instead of sprint count.
+4. Three parameters can never take effect.
+
+With MaxBuildWeeks at 12, the maximum is 6 sprints.
+Sprint0_Large needs more than 6 sprints and Train_Large needs more than 8, so neither can fire.
+The rule set looks more complete than it is. Either delete those parameters, or re-key them to total build hours instead of sprint count.
+Medium impact
+5. Scope-driven roles are cut off at the end of the project without warning.
+
+Change Management with 600 hours needs 30 weeks at 20/wk. The project only has 18 weeks from Discovery onward, so it gets 360 hours.
+240 hours drop out and no check flags it.
+Fix: add a coverage check, or raise the weekly rate when the span is too short.
+6. All scope-driven work starts in Discovery week 1.
+
+That’s reasonable for a migration assessment. It’s wrong for Change Management, which usually concentrates around UAT and training.
+Fix: give each scope-driven role its own start phase as a parameter.
+7. Every Data Architect row is treated as a migration assessment.
+
+Any Scope row with Role = Data Architect is staffed as assessment work, starting in Discovery.
+Data model design or migration build tagged Data Architect gets the wrong timing.
+Fix: match on a scope item value instead of the role, or add a role label specific to assessments.
+8. The post-build tail doesn’t drop by 50% in practice.
+
+10 × 50% = 5, which rounds up to 10, so 10-hour resources stay at 100% after build.
+30 × 50% = 15, which rounds to 20, so they stay at 67%.
+TailPct behaves differently depending on the build allocation.
+Fix: exempt the tail from banding, or round the tail down.
+9. Ratio roles lose hours silently at 40 hrs/wk.
+
+On a large project, PM or SA could need more than 40/wk. The amount above 40 is dropped and nothing flags it.
+This is rare at current percentages, but it will surface on large multi-platform deals.
+Low impact
+10. The rate check misses mismatched role names.
+
+The check only counts blank rates.
+If someone edits the location map to a resource name that isn’t in the rate card, that role costs $0 and the check still says OK.
+11. The unmapped-hours check is inconsistent.
+
+Developer and Consultant rows on an unlisted platform are flagged.
+Change Management and Data Architect rows on an unlisted platform are not, because those roles match on role only.
+12. Hardening is staffed at the post-build rate.
+
+Developers drop to 50% during hardening.
+If hardening is meant to be real stabilization work, it should run at the build rate. This is a rules decision, not a formula bug.
+13. An odd MaxBuildWeeks breaks the sprint count.
+
+A cap of 13 gives 6.5 sprints, and the sprint-based thresholds then behave unpredictably.
+Fix: restrict the parameter to multiples of SprintLen.
+Where I’d start
+Fix 1 and 2 first. Together they can easily add 300 to 500 hours to a real multi-platform estimate. Both have simple fixes: fill developers to 40 before adding the next, and run each lane only for the weeks it needs.
+
+After that, 3 and 4 are rule-design decisions: what should trigger hardening, and what should the phase thresholds be keyed to? Neither should be keyed to sprint count while the build is capped.
+
+things i want to change: build rounding to nearest, for small projects lets add just a principal consultant at 5 hours a week, change bandstep to 5, fix high impact #1 but i want it to be closer to 492 hours not 600, fix high impact #2, on high impact 3 lets remove the concept of a hardening sprint all together, remove maxbuild weeks. on medium impact #5 lets just have change mgmt follow a even distribution of whatever hours are scoped to the nearest, i want to fix #7 but need to talk thorugh it with you
+
+Before building I need to raise one conflict. Removing MaxBuildWeeks takes away the rule that adds a second developer. Without a cap, the largest lane always stays at one developer and the build just gets longer. That also makes the #1 fix mostly inactive, because no lane will ever need more than one full-time person. I’ll build it uncapped as you asked, but leave the parameter in the workbook as an optional field (blank means no cap), so the fill-first logic still works if you turn it back on.
+
+
+Ran 6 commands, shared files
+Ran 6 commands, shared files
+The workbook is updated with all of your changes and passes recalculation with no errors. The example project (480 build hours) is now staffed at 1,315 hours, down from 1,600.
+
+What changed
+Rounding: every role now rounds to the nearest 5, with .5 rounding up, including build roles. The BuildRounding switch is removed. Your 14 example now rounds to 15, not 10.
+Principal on small projects: when both complexity and size are low, the Principal gets 5 hrs/wk (new parameter Principal_Small). The TD stays at 0.
+#1, splitting a lane across people: the first people in a lane are filled to 40 hrs/wk. Whatever is left goes to one additional resource at the nearest band, for only the weeks it takes. A 492-hour lane on a 12-week build now gets 40 hrs/wk for 12 weeks, plus 5 hrs/wk for 2 weeks: 490 hours, 2 under scope.
+#2, small lanes and platforms: a 10-hour Data Cloud lane now gets 5 hrs/wk for 2 weeks, so 10 hours instead of 150. A platform needs at least 80 build hours to get its own SA (new parameter SA_MinHours; 80 is my placeholder).
+#3: the hardening phase and its parameters are gone.
+#5, Change Management: scoped hours are now spread evenly across the whole project at the nearest band. 600 scoped hours over 19 weeks comes out to 570.
+MaxBuildWeeks: blank, so there is no cap. Entering a value turns it back on.
+One rule I had to add
+When a lane has no full-time resource, the “weeks it takes” logic could end the lane’s single resource one week before build ends. That resource then lost all its post-build hours because of a rounding artifact. A 1,000-hour lane ran 25 of 26 build weeks and got no post-build allocation.
+
+I changed the condition: a resource keeps its post-build allocation if it is staffed in the final sprint, not only the final week. A 10-hour lane that finishes in week 2 still gets no post-build hours.
+
+What removing the cap does
+A project with a 1,000-hour developer lane now runs 47 weeks:
+
+26 build weeks with 1 developer
+6 weeks each for discovery and UAT
+3 weeks of training
+Removing the cap also removed the logic that added a second developer, and you said earlier that was the trigger you wanted.
+
+Removing the cap does fix the parameters that could never take effect: with more than 6 sprints possible, Sprint0_Large and Train_Large work again. But you still need some rule for when to add a second developer. If you want that back without the old cliff, set MaxBuildWeeks to around 16. A 1,000-hour lane would then be 2 developers over 16 weeks instead of 1 over 26.
+
+#7: Data Architect scope
+Right now, any Scope row with Role = Data Architect is treated as a migration assessment. It’s staffed at 20 hrs/wk starting in Discovery week 1. Before choosing a fix, I need to know a few things:
+
+What Data Architect scope shows up in your Scope Definition Worksheets today? Is it only migration assessment, or also data model design, migration build, mapping, or cutover? If it’s always the assessment, the current rule is fine and #7 goes away.
+If there is non-assessment Data Architect scope, how should it behave? I see three options:
+Spread evenly across the project, like Change Management. This is the simplest.
+Treat it as a build lane, sized and timed like developers. This is the most accurate for migration build.
+Spread evenly across a specific phase window, such as Sprint 0 through Go-Live, to reflect cutover work.
+How should the model tell assessment rows apart? It can either look for a distinct role value (for example “Data Architect - Assessment”) or match a Scope Item value. Using a role value is more reliable, because Scope Item text varies from deal to deal.
+There’s also a double-counting risk. The MuleSoft Data Architect is calculated as 25% of MuleSoft developer hours. If a deal also has Data Architect rows covering integration data mapping, that work is counted twice. Should explicit Data Architect scope replace the MuleSoft percentage when both exist?
+
+
+Estimating rule model
+Spreadsheet·XLSX 
+on removing the cap, i think i want 4 sprints to be the max for one builder before we add another, but i also want a minimum of 3 sprints if we have more than 1 builder. not sure how to express that in a rule or something close to that
+
+Your two constraints can be written as one rule, with a third parameter to keep large projects from piling builders into a short build.
+
+Proposed rule
+For the largest lane (H = its build hours, 80 = hours per builder per sprint):
+
+Builders: N = min(MaxBuilders, ceil(H ÷ (MaxSoloSprints × 80)))
+Sprints: S = ceil(H ÷ (N × 80))
+Minimum: if N > 1, S = max(S, MinMultiSprints)
+The parameters would be MaxSoloSprints = 4 and MinMultiSprints = 3 (both yours), plus MaxBuilders = 3, which is my suggestion. The build-week cap would go away; duration comes from the rule.
+
+Here’s how it plays out for one lane:
+
+Lane hours	Builders	Sprints	Build weeks
+160	1	2	4
+320	1	4	8
+321	2	3	6
+640	2	4	8
+641	3	3	6
+960	3	4	8
+961	3	5	10
+2,000	3	9	18
+Why I added MaxBuilders
+Your two constraints alone keep every multi-builder build at 3 or 4 sprints, however big the lane is. A 2,000-hour lane would get 7 developers in 8 weeks.
+
+The cap fixes that. Once a lane has 3 builders, extra hours add sprints instead of people, so duration grows steadily from there.
+
+The trade-off
+At 321 and 641 hours, adding a builder shortens the build from 8 weeks to 6. Any rule that adds people will do this. Your 3-sprint minimum keeps the drop to one sprint. Without it, the build would fall to 2 sprints.
+
+What I need from you
+Does the 3-sprint minimum apply per lane or per project?
+Per lane: it never actually triggers. Once a lane has 2 or more builders, the math already lands at 3 sprints or more.
+Per project: it does trigger. A project with a 100-hour FSC developer and a 60-hour MuleSoft developer has 2 builders across lanes, so it would go from 2 sprints to 3.
+My guess is you meant per project, since that’s the version that changes anything. That reading would also count configuration consultants as builders.
+Is 3 the right maximum builders per lane before duration grows again?
+Once you confirm these, I’ll put the rule into the workbook.
+
+no i think 2 is the max. if we are going to add a 3rd its need to be longer duration for sure. like to add a 3rd builder it should be like 6 sprints, we dont do that very often
+
+
+Ran 2 commands, shared files
+Ran 2 commands, shared files
+The workbook now uses a builder ladder, in a small table on the Parameters tab:
+
+Builders	Min sprints	Max sprints
+1	none	4
+2	3	6
+3	6	no limit
+The rule: the largest lane gets the fewest builders whose max sprints can cover its hours. Sprints = the larger of that row’s minimum and the hours divided by builder capacity. MaxBuildWeeks is removed.
+
+I set the 2-builder max at 6 sprints so it lines up with your 6-sprint minimum for a third builder. That way the timeline doesn’t change when the third builder is added at 961 hours: it’s 12 weeks either way.
+
+Results for a single developer lane:
+
+Lane hours	Builders	Build weeks	Total weeks
+160	1	4	14
+320	1	8	19
+321	2	6	16
+480	2	6	16
+640	2	8	19
+960	2	12	25
+961	3	12	25
+1,440	3	12	25
+2,000	3	18	35
+The example project is unchanged at 19 weeks and 1,315 hours.
+
+Three things to look at:
+
+The timeline drops at 321 hours. The total goes from 19 weeks to 16, not just the 2-week build reduction. With 3 sprints instead of 4, training also drops from 2 weeks to 1. This is the only place on the ladder where duration goes down as hours go up. If you’d rather it never go down, set the 2-builder minimum to 4 sprints. Then 321 hours stays at 8 build weeks, and the second builder is part-time at first.
+The third builder starts very small. The ladder sets duration, and staffing fills full-time people first. So at 961 hours the third builder is 5 hrs/wk for 1 week, and only becomes a real third person around 1,200 hours. The same thing happens with the second builder just above 320. This is accurate to the hours, but the Matrix will show a token resource just past each threshold.
+The 3-sprint minimum only applies within the largest lane. A project with a 100-hour FSC developer and a 60-hour MuleSoft developer still builds in 2 sprints. If two builders on different platforms should also trigger the minimum, tell me and I’ll add it.
+The Data Architect question from earlier (#7) is still open.
+
+
+Estimating rule model
+Spreadsheet·XLSX 
+Images hidden when shared
+so we are oging to use these parameters and build this calculation into an app. I want to be able to test different scenarios by quickly adjusting the parameters before we develop it into the app. Im attaching the sheet the app exports today, can you give me a scenario tester where i can changes the parameters and see the new roles, timeline, and estimates  in a view more like this screenshot
+
+
+Ran 12 commands, read 7 files, created a file
+Ran 12 commands, read 7 files, created a file
+P
+
+Artifact
+Published artifact: /artifact/QFhAKnCKs6NdJCfsPGJyXH
+
+The scenario tester is published. It opens with your Data 360 for Marketing export already loaded.
+
+How it works
+
+Sidebar: deal settings, scope hours, the builder ladder, every rule parameter, the rate card, and the role labels and location mapping. Any value you change from its default is highlighted.
+Main view: the key totals, a timeline bar, and a staffing matrix laid out like your screenshot. Phases are grouped and colored, with week numbers, Total and Cost on the right, and a Totals row.
+Below the matrix: how each build lane was staffed (full-time, partial, after-build hours, variance), plus checks for unrecognized roles, uncovered hours, size mismatch, and missing rates.
+Testing scenarios
+
+Set as baseline: freezes the current result. After that, every total and every role row shows the change from it.
+Save scenario: keeps the settings, parameters, ladder, and scope under a name, and adds it to a comparison table. Load restores it.
+Load export file: reads any .xlsx the app exports. It sums Resolved Hours by platform and role, and picks up complexity, risk, new logo, and location from the Summary sheet.
+Scope hours: you can edit these directly to test a deal at different sizes without re-exporting.
+I checked the tester’s calculations against the workbook. The FSC example comes out the same (19 weeks, 1,315 hours), as do the 961- and 2,000-hour ladder cases. I also tested importing your export file.
+
+Things to know
+
+The same deal comes out differently. Your current app staffs this deal at 510 hours; the new rules give 540. The new rules have no Data Architect, but add a BA, a Solution Architect, and UAT weeks.
+Your screenshot has no UAT phase. The rules have one: 2 weeks on this deal, equal to Discovery. Decide which is right before the app is built.
+The tester’s ladder is more flexible than the workbook’s. You can add more rungs here; the workbook stops at three.
+Rates and saved scenarios stay in your browser. They don’t carry over to other people.
+The Data Architect assessment rule hasn’t changed. It still assumes any Data Architect hours are a migration assessment, and that question from earlier is still open.
+ok this is great. so now i need to figure out how to get this developed in my app. i think there is more than just the parameters needed, like the other rules on how the roles mapand stuff? can you think about that and give me a clean rules model sheet with everything i need to then work with my coding agent
+
+
+Ran 4 commands, created 3 files
+Ran 4 commands, created 3 files
+Update the package table in the spec to include the runner, then present.
+
+
+Ran a command, shared files
+Ran a command, shared files
+I made this as a set of files rather than a single sheet. A coding agent works best with a written spec, a config file it can load, a reference implementation, and tests that tell it when its version is right. Hand it all five files together.
+
+estimating-rules-spec.md: the rules model.
+Inputs: the scope-line and deal-settings inputs, mapped to your export’s columns.
+Calculation rules: rounding (including the language traps), how scope roles are classified, lane building, size and tier, the builder ladder, phase lengths and week numbering, build staffing, and the ratio, fixed and assessment roles.
+Output: row order, cost and contingency, the output format, and the warning codes.
+Config: how to version it, plus validation rules for every parameter.
+Open decisions: D1–D11, listed explicitly.
+estimating-config.default.json: every tunable value, structured so the app can store it as versioned data.
+estimating-engine.reference.js: the full calculation as one function. It’s the tie-breaker wherever the spec is ambiguous.
+estimating-golden-tests.json and run-golden-tests.reference.js: 10 cases with exact expected outputs. They cover your Data 360 export, the workbook example, every ladder threshold, offshore with MuleSoft and Change Management, and the warning cases. All 10 pass against the reference engine and match the scenario tester.
+Beyond the parameters, the spec covers rules that were implicit until now: how a scope role decides which rule applies, which resource fills a lane by location, the role names the engine writes and the rate lookup that depends on them, row ordering, and storing the config version on each estimate revision. That last one means an old estimate still gives the same numbers after you change a parameter.
+
+Settle three things before development starts:
+
+Role picklist: the engine staffs Business Analyst Consultant, Solution Architect, Offshore QA, Technical Director, Change Management Consultant, Nearshore Developer and Nearshore Config Specialist. Your app’s picklist and rate card need those roles, or the role names in the config need to change to ones your app already has.
+UAT: your current app has no UAT phase, and the rules include one (D2).
+Data Architect (D1): this is still open, and it’s the rule most likely to change how the engine is built rather than just a parameter value.
+
+Estimating rules spec
+Document·MD 
+
+Estimating config.default
+Code·JSON 
+
+Estimating engine.reference
+JS 
+
+Estimating golden tests
+Code·JSON 
+
+Run golden tests.reference
+JS 
