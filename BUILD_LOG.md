@@ -6216,23 +6216,3 @@ INSERT 0 1
 
 ROLLBACK
 ```
-
-## v2 Stage 1 — understanding and findings report, no code change (2026-10-19)
-
-Stage 1 of the version 2 (full-estimate engine) exercise: the v1 codebase was mapped and the v2 rule sources read and verified. Documents only; no application, schema, seed or test file changed.
-
-| Added | What |
-|---|---|
-| `docs/source/` | The eight v2 source files as received (spec, config, reference engine, golden tests, runner, rule workbook, scenario tester, Sam chat) with `SHA256SUMS.txt` and a README noting that Roles.docx, Timeline.docx and the 16 October 2026 meeting notes were not provided |
-| `docs/v2/01-stage1-understanding-findings.md` | The Stage 1 report: architecture brief, ERD, line-lifecycle trace with citations, legacy staffing check, source and lineage review, parameter map, verification results, data-fit table, facts re-verification, Misalignment Log, Decision Register, implications and gaps |
-
-| Gate | Result on this machine (fresh local PostgreSQL 16.15) |
-|---|---|
-| `make db-gate` | PHASE 0 GATE: PASSED (validation gate: all checks true, 4 rejections fired, metrics match the facts register) |
-| `pytest tests/test_calculation.py tests/test_estimates.py tests/test_import_export.py tests/test_mcp_contract.py` | 332 passed |
-| `node run-golden-tests.reference.js` (S2 against S4) | 10/10 pass |
-| Scenario tester `compute()` against S4 | identical on all 10 cases; T08 row order differs |
-| Workbook recalculated with LibreOffice 24.2.7 per golden case | T01–T09 match to the weekly cell; T10 differs (no size override) |
-| "test 3" recomputation | 14 weeks, 610 h, unchanged with size Medium |
-
-Findings that correct the brief: the catalogue has three fractional hour cells on two items, not "563.5"; the workbook defines 79 names, not 64; v1 has no staffing, timeline, role picklist or rate logic, and the prototype engine gives 860 h (with UAT) for the Data 360 deal, not 510 h; the five deal settings are inside the v1 input hash and so stale the hours run although no hours depend on them. No CLAUDE.md rule touched.
