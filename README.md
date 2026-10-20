@@ -4,9 +4,11 @@ A governed catalogue-and-estimate application on one PostgreSQL 16 database.
 The database is the bedrock: it holds the Global Scope Item Master (387
 reusable Scope Items with 13 source fields), a versioned projection of the
 Capability Catalogue (L1–L4), the Productised Offerings, the reviewed linkage
-between them, and every estimate with full snapshots. Version 1 resolves
-hours only; the timeline, staffing and financial engine is a designed, empty
-seam for version 2.
+between them, and every estimate with full snapshots. Version 2 turns those
+estimate lines into a full estimate — a timeline, a staffing plan by role and
+week, revenue, contingency, cost and margin — by the rule set and rate card
+governed in the Admin Console (`handoff_v2/`), and adds live analytics across
+every estimate in the collective store.
 
 **Read `CLAUDE.md` first** — the non-negotiable rules and the order of
 authority. The full design is in `handoff/` (schema of record, acceptance

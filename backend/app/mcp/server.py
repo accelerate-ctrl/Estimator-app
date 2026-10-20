@@ -176,7 +176,7 @@ def _initialize(params: dict, base: str) -> dict:
         "capabilities": {"tools": {"listChanged": False}},
         "serverInfo": {"name": SERVER_NAME, "title": "Zennify Estimator", "version": "1",
                        "description": "The governed Scope Item catalogue, its capability and offering "
-                                      "linkage, and the estimates built from it. Hours only.",
+                                      "linkage, and the estimates built from it: full estimates with timeline, staffing, revenue and margin.",
                        "websiteUrl": base, "icons": _icons(base)},
         "instructions": INSTRUCTIONS,
     }

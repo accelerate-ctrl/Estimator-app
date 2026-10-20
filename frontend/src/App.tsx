@@ -436,19 +436,22 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
             estimate it <em>the same way every time.</em>
           </h1>
           <p className="lede">
-            Pick Scope Items from the shared library or import a Scope Definition Worksheet. Version 1
+            Pick Scope Items from the shared library or import a Scope Definition Worksheet. The estimator
             resolves hours by role and by platform from the governed catalogue, keeps the capability and
-            offering trace on every line, and exports the full estimate to Excel.
+            offering trace on every line, turns the scope into a timeline, a staffing plan, revenue and
+            margin by the governed rule set and rate card, and exports the full estimate to Excel.
           </p>
           <div className="chips">
             <span>Shared scope library</span>
             <span>SDW import</span>
             <span>Excel export</span>
+            <span>Full estimate</span>
+            <span>Live analytics</span>
           </div>
         </div>
         <div className="foot">
-          Version 1 resolves hours only. Rates, timeline, revenue and margin arrive with version 2; the
-          columns exist and stay empty until then.
+          Every calculation is a full estimate: eight phases, a staffing plan by week, revenue with
+          contingency, cost and margin, from the rule set and rate card published in the Admin Console.
         </div>
       </div>
 

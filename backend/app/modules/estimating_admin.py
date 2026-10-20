@@ -130,12 +130,10 @@ def _rates_diff(before: list[dict], after: list[dict]) -> dict:
 def _validate_rules(db, params: dict, card_version: str | None = None) -> list[dict]:
     """Document 10 §4.1 against the active card, or the card named (the co-published one)."""
     platforms, roles = _refs(db)
+    # against the active card only: a publication recalculates with the active card, so a role only a
+    # card draft prices would run with no rate (code review A-2); publish the card first
     card = card_version or _active_card(db)["rate_card_version"]
     rates = _rates_map(_rates(db, card))
-    draft_card = _card_draft(db)
-    if draft_card and draft_card["rate_card_version"] != card:
-        # a role priced by the card draft counts: the two may be published together
-        rates = {**_rates_map(_rates(db, draft_card["rate_card_version"])), **rates}
     return rule_params.validate(params, rates=rates, gsim_platforms=platforms, gsim_roles=roles)
 
 
@@ -169,7 +167,7 @@ def open_revisions(db) -> list[dict]:
         """).fetchall()
 
 
-def _skipped(db) -> dict:
+def skipped_counts(db) -> dict:
     frozen = db.execute(
         """SELECT count(*) AS n FROM estimate.estimate_revision r JOIN estimate.estimate e ON e.estimate_id = r.estimate_id
             WHERE (r.status NOT IN ('DRAFT', 'CALCULATED') OR e.status = 'ARCHIVED')
@@ -224,7 +222,7 @@ def impact_of(db, revs: list[dict], rules: dict, card: dict) -> dict:
                      "status": rev["status"], "before": before, "after": after, "delta": _delta(before, after)})
     totals = {"before": _sum(rows, "before"), "after": _sum(rows, "after")}
     totals["delta"] = {k: totals["after"][k] - totals["before"][k] for k in totals["after"]}
-    return {"open_revisions": len(rows), "revisions": rows, "totals": totals, **_skipped(db)}
+    return {"open_revisions": len(rows), "revisions": rows, "totals": totals, **skipped_counts(db)}
 
 
 def recalculate(db, revs: list[dict], actor: str, *, triggered_by: str, rules: dict, card: dict, reason: str | None = None) -> list[dict]:
@@ -259,10 +257,19 @@ def _summary(impact: dict) -> dict:
 
 # ---------------- publishing (document 10 §6) ----------------
 
+def _lock_active_versions(db) -> None:
+    """Step 1, before the revisions are locked: the active rule set and the active card, in this
+    fixed order, so two publications serialise and neither recalculates on a version the other
+    is retiring (code review A-1)."""
+    db.execute("SELECT rule_version FROM estimate.calculation_rule_version WHERE is_active FOR UPDATE")
+    db.execute("SELECT rate_card_version FROM estimate.rate_card_version WHERE is_active FOR UPDATE")
+
+
 def _publish_rules(db, user: User, change_note: str | None, preview: bool) -> dict:
     draft = _rules_draft(db, lock=True)                                                     # step 1
     if draft is None:
         raise HTTPException(status_code=404, detail={"code": "NO_DRAFT", "rule": "There is no rule-set draft to publish; edit the active rule set as a draft first."})
+    _lock_active_versions(db)
     if not preview and not (change_note or "").strip():
         raise HTTPException(status_code=422, detail={"code": "CHANGE_NOTE_REQUIRED", "rule": "Publishing a rule set needs a change note saying what changed and why."})
     failures = _validate_rules(db, draft["params"])
@@ -296,6 +303,7 @@ def _publish_card(db, user: User, change_note: str | None, preview: bool) -> dic
     draft = _card_draft(db, lock=True)                                                      # step 1
     if draft is None:
         raise HTTPException(status_code=404, detail={"code": "NO_DRAFT", "rule": "There is no rate-card draft to publish; upload an export or edit the active card first."})
+    _lock_active_versions(db)
     if not preview and not (change_note or "").strip():
         raise HTTPException(status_code=422, detail={"code": "CHANGE_NOTE_REQUIRED", "rule": "Publishing a rate card needs a change note saying what changed and why."})
     rates_rows = _rates(db, draft["rate_card_version"])

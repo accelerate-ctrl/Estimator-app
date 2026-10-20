@@ -573,7 +573,6 @@ function RevisionActions({ revisionId, estimateId, revision, onError, onNotice }
           </div>
         </div>
       )}
-      {revision?.unsaved ? null : null}
     </>
   );
 }

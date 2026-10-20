@@ -290,9 +290,14 @@ def validate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depend
     warnings = _warnings_for(lines)
     # the engine checks of a dry run on the lines as they stand (TRD-V2-CAL-005); nothing blocks (D24)
     engine_checks = []
-    if lines and active_rules(db) is not None and active_rate_card(db) is not None:
-        result, _, _ = dry_run(db, rev)
-        engine_checks = [{"source": "engine", "code": c.code, "text": c.text, "lines": [str(i) for i in c.lines]} for c in result.checks]
+    if lines:
+        if active_rules(db) is None:
+            engine_checks.append({"source": "engine", "code": "NO_ACTIVE_RULES", "text": "No rule set is active; the engine checks could not run.", "lines": []})
+        elif active_rate_card(db) is None:
+            engine_checks.append({"source": "engine", "code": "NO_ACTIVE_RATE_CARD", "text": "No rate card is active; the engine checks could not run.", "lines": []})
+        else:
+            result, _, _ = dry_run(db, rev)
+            engine_checks = [{"source": "engine", "code": c.code, "text": c.text, "lines": [str(i) for i in c.lines]} for c in result.checks]
     return {"revision_id": revision_id, "line_count": len(lines), "warnings": warnings, "engine_checks": engine_checks, "blocking": []}
 
 

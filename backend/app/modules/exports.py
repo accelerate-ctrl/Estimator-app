@@ -461,9 +461,9 @@ def _lines_sheet(ws, fe, lines, show_cost, head_font, head_fill, border, bold):
         r += 1
         src = by_no.get(tl["line_no"], {})
         values = [tl["line_no"], src.get("si_id") or "custom", src.get("snap_template_name"), src.get("snap_platform"), src.get("snap_role"),
-                  float(tl["scope_hours"]), full_estimate.route_label(tl["route"]), round(float(tl["staffed_hours"]), 2), round(float(tl["revenue"]), 2)]
+                  float(tl["scope_hours"]), full_estimate.route_label(tl["route"]), float(tl["staffed_hours"]), float(tl["revenue"])]
         if show_cost:
-            values.append(round(float(tl["cost"]), 2))
+            values.append(float(tl["cost"]))
         for idx, v in enumerate(values, start=1):
             c = ws.cell(row=r, column=idx, value=v)
             c.border = border

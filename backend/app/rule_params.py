@@ -72,6 +72,9 @@ BLOCKS = [
     ("platforms", "Platforms and aliases", "document 11 §3"),
 ]
 INDEX_BY_PATH = {path: (pid, label, group) for pid, path, label, group in PARAMETER_INDEX}
+HOUR_PATHS = ("time.hoursPerFteWeek", "rounding.step", "rounding.min", "rounding.max", "ratioRoles.solutionArchitectMinPlatformHours",
+              "fixedRoles.principalLowHrsPerWeek", "fixedRoles.technicalDirectorLowHrsPerWeek", "fixedRoles.mediumHrsPerWeek",
+              "fixedRoles.highHrsPerWeek", "scopedRoles.dataArchitectAssessmentHrsPerWeek", "size.smallBelowHours", "size.mediumUpToHours")
 
 
 class _Strict(BaseModel):
@@ -270,6 +273,11 @@ def validate(params: dict, *, rates: dict, gsim_platforms: set[str], gsim_roles:
         leaf = path.rsplit(".", 1)[-1]
         if (leaf.endswith("Pct") or path.startswith("contingencyPct.")) and not (0 <= value <= (2 if leaf == "changeManagementPct" else 1)):
             fail(path, f"{_label(path)} is {value}; a percentage is between 0 and 1" + (" (up to 2 for the Change Management share)." if leaf == "changeManagementPct" else "."))
+    # the hours parameters are stored and banded at numeric(10,2): more decimals cannot be kept (code review C-1)
+    for path in HOUR_PATHS:
+        value = leaves.get(path)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and Decimal(str(value)) != Decimal(str(value)).quantize(Decimal("0.01")):
+            fail(path, f"{_label(path)} is {value}; hours are kept to 2 decimal places.")
     r = params["rounding"]
     if r["step"] <= 0:
         fail("rounding.step", f"P3 (rounding.step) is {r['step']}; the step must be greater than 0.")
@@ -347,14 +355,3 @@ def next_version(current: str) -> str:
     if not m:
         return "v2.0.0"
     return f"v{m.group(1)}.{int(m.group(2)) + 1}.0"
-
-
-def as_decimal_free(value):
-    """Decimal → float for JSON documents read back from the database."""
-    if isinstance(value, Decimal):
-        return float(value)
-    if isinstance(value, dict):
-        return {k: as_decimal_free(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [as_decimal_free(v) for v in value]
-    return value

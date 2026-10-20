@@ -201,7 +201,7 @@ def test_api_015_a_non_margin_viewer_gets_no_cost_in_any_cell(client, conn, writ
         assert staffing.cell(row=i, column=8 + weeks).value is None
     traced = wb["Lines traced"]
     for i, tl in enumerate(fe["lines"], start=4):
-        assert traced.cell(row=i, column=9).value == round(float(tl["revenue"]), 2) and traced.cell(row=i, column=10).value is None
+        assert traced.cell(row=i, column=9).value == float(tl["revenue"]) and traced.cell(row=i, column=10).value is None
 
 
 # ---- API-016: the connector ----------------------------------------------------

@@ -374,8 +374,9 @@ def _revision_payload(db, rev, viewer: User | None = None):
         "SELECT (SELECT rule_version FROM estimate.calculation_rule_version WHERE is_active) AS rules, "
         "(SELECT params -> 'contingencyPct' FROM estimate.calculation_rule_version WHERE is_active) AS contingency_pct, "
         "(SELECT rate_card_version FROM estimate.rate_card_version WHERE is_active) AS card").fetchone()
-    rules_outdated = rev["rule_version"] != active["rules"]
-    rate_card_outdated = rev["rate_card_version"] is not None and rev["rate_card_version"] != active["card"]
+    # only a calculated revision can be on older rules: a never-calculated one has no version yet (code review S-1)
+    rules_outdated = run is not None and rev["rule_version"] != active["rules"]
+    rate_card_outdated = run is not None and rev["rate_card_version"] is not None and rev["rate_card_version"] != active["card"]
     # Hours by resolved offering: the lines' own resolved_hours (what the last
     # run wrote) grouped by the frozen resolution, plus the three rows that
     # make the table sum to the scope total — enabling, not productised, not

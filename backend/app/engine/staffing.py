@@ -139,8 +139,11 @@ def price_rows(rows: list[Row], total_weeks: int, params: dict, rates: dict, che
         else:
             row.bill_rate = Decimal(str(rate["bill"]))
             row.cost_rate = Decimal(str(rate["cost"]))
-        row.revenue = row.hours * row.bill_rate                             # Matrix!BF6 = BD6 × BE6
-        row.cost = row.hours * row.cost_rate
+        # Matrix!BF6 = BD6 × BE6, kept at the cent the way the result stores it (numeric(14,2)): the
+        # totals and the line trace are built from the stored figures, so Σ rows = total exactly
+        # whatever the rates' and hours' decimals (code review C-1)
+        row.revenue = q2(row.hours * row.bill_rate)
+        row.cost = q2(row.hours * row.cost_rate)
     if missing_bill:
         roles = sorted(set(missing_bill))
         checks.add("MISSING_RATE", "no bill rate on the rate card for: " + ", ".join(roles), [])
