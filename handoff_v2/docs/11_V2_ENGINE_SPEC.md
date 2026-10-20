@@ -158,13 +158,13 @@ The candidate platforms are the lane platforms in order, followed by any platfor
 
 ```
 platHours = Σ lane.hours on p
-eligible  = p ≠ P40 and platHours ≥ P10                                 # Calc D79: no SA for MuleSoft; P10 minimum
+eligible  = p ≠ P40 and platHours > 0 and platHours ≥ P10               # Calc D79: no SA for MuleSoft; P10 minimum; 0 build hours give no share (I79)
 scoped    = Σ hours of pool:sa|p lines                                   # D12
 if scoped = 0:
     if eligible: ratio row  Band(P9 × platHours / totalWeeks) for weeks 1..totalWeeks, type 'Share of build hours'
 else:                                                                     # D12
     wR = eligible ? Band(P9 × platHours / totalWeeks) : 0
-    wS = Band(scoped / totalWeeks)
+    wS = Band(scoped / totalWeeks)                                        # RATIO_CAPPED when scoped / totalWeeks > P5 (the scoped hours cannot fit the band)
     one row, weekly max(wR, wS), weeks 1..totalWeeks, type 'Scoped hours' if wS ≥ wR else 'Share of build hours'
 ```
 
@@ -189,7 +189,7 @@ row 'daa': role dataArchitect, platform 'Migration Assessment', type 'Scoped hou
 | Principal Consultant (`pc`) | P15 | P14 | P13 |
 | Technical Director (`td`) | P15 | P14 | `fixedRoles.technicalDirectorLowHrsPerWeek` (Calc I90 = 0) |
 
-Each row covers weeks 1..totalWeeks and is created only when its weekly hours are > 0. Drivers: the first non-empty set of build lines → routed lines (a route other than `excluded` and `none`) → all lines. Every stored row has at least one driver. When no line routes to a lane or a pool, **check `NO_ROUTED_SCOPE`** is raised (non-blocking) and the fixed rows are still produced (ENG-007).
+Each row covers weeks 1..totalWeeks and is created only when its weekly hours are > 0. Drivers: the first non-empty set of build lines → routed lines (a route other than `excluded` and `none`) → all lines. Every stored row has at least one driver. When no line routes to a lane or a pool (an empty line set included), **check `NO_ROUTED_SCOPE`** is raised (non-blocking) and the fixed rows are still produced (ENG-007). The API never calculates an empty revision (409 `NO_LINES`), so an empty line set reaches the engine only in a test.
 
 ## 8. Step F: weeks, ordering, rates
 
@@ -243,7 +243,7 @@ Checks never block a calculation (D24). They are stored in `calculation_run.warn
 
 For each row, take its driver lines with hours > 0 and set `base = Σ driver hours`. Each driver line receives `row.hours × line.hours / base` staffed hours, and the same share of the row's revenue and cost. If the drivers have 0 hours in total (every line 0 h), each of the n drivers receives `1/n` of the row (refinement 1). Each line sums what it receives from all rows.
 
-**Rounding so the sums are exact.** Compute each share in `Decimal`, quantise it to 6 dp half up, and give the residual (row amount − Σ quantised shares) to the driver with the most hours (ties: lowest line_no). Then for every run:
+**Rounding so the sums are exact.** Compute each share in `Decimal`, quantise it to 6 dp half up, and give the residual (row amount − Σ quantised shares) to the driver with the most hours (ties: lowest line_no). The per-line figures of `v2_golden_expected.json` are the exact shares rounded for display, so a line's staffed hours may differ from the engine's by up to 1e-6 and its revenue by less than a cent; document 13 compares lines at 1e-4 and 0.01 (ENG-001). The sums are compared exactly. Then for every run:
 - Σ `line_allocation.staffed_hours` = staffedHours
 - Σ revenue = revenue
 - Σ cost = Σ row.cost

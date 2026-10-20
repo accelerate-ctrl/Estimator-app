@@ -129,7 +129,7 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
             continue
         seen.add(platform)
         plat_hours = sum((lane.hours for lane in lanes if lane.platform == platform), ZERO)
-        eligible = platform != mule and plat_hours >= sa_min                                        # D79
+        eligible = platform != mule and plat_hours > 0 and plat_hours >= sa_min                     # D79 (0 build hours give no share, as I79 does)
         scoped_lines = [ln for ln in routed if ln.route == f"pool:sa|{platform}"]
         scoped = sum((ln.hours for ln in scoped_lines), ZERO)
         drivers = [ln for lane in lanes if lane.platform == platform for ln in lane.lines] + scoped_lines
@@ -144,7 +144,11 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
                 if raw > Decimal(str(params["rounding"]["max"])):
                     checks.add("RATIO_CAPPED", f"{names['solutionArchitect']} ({platform}): {raw} h/wk capped", [ln.id for ln in drivers])
                 w_share = band(raw, params)
-            w_scoped = band(scoped / Decimal(total_weeks), params)
+            raw_scoped = scoped / Decimal(total_weeks)
+            if raw_scoped > Decimal(str(params["rounding"]["max"])):                               # the scoped hours cannot fit the band either (review finding D1)
+                checks.add("RATIO_CAPPED", f"{names['solutionArchitect']} ({platform}): {raw_scoped} h/wk of scoped hours capped",
+                           [ln.id for ln in scoped_lines])
+            w_scoped = band(raw_scoped, params)
             add(Row(f"sa|{platform}", "solutionArchitect", names["solutionArchitect"], platform,
                     TYPE_SCOPED if w_scoped >= w_share else TYPE_SHARE, 1, [(1, total_weeks, max(w_share, w_scoped))], drivers))
     if role_tier >= tier(COMPLEXITIES[1]):                                                          # row 85: Offshore QA, tier ≥ Medium
@@ -170,7 +174,7 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
     fr = params["fixedRoles"]
     routed_lines = [ln for ln in routed if ln.is_routed]
     fixed_drivers = build_lines or routed_lines or list(routed)
-    if routed and not routed_lines:
+    if not routed_lines:                                                                           # an empty line set raises it too (review finding D2)
         checks.add("NO_ROUTED_SCOPE", "no line routes to a build lane or a pool; the fixed roles are traced to every line",
                    [ln.id for ln in routed])
     if role_tier == tier(COMPLEXITIES[-1]):

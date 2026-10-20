@@ -203,7 +203,7 @@ def run(lines, deal, p, rates, d12=True):
         if plat in seen: continue
         seen.append(plat)
         plat_hours = sum((l["hours"] for l in lanes if l["platform"] == plat), D(0))
-        eligible = plat != mule and plat_hours >= D(str(rr["solutionArchitectMinPlatformHours"]))      # D79
+        eligible = plat != mule and plat_hours > 0 and plat_hours >= D(str(rr["solutionArchitectMinPlatformHours"]))      # D79 (I79 gives 0 at 0 build hours)
         scoped_lines = [l for l in routed if l["route"] == f"pool:sa|{plat}"]
         scoped = sum((l["hours"] for l in scoped_lines), D(0))
         drivers = [l for lane in lanes if lane["platform"] == plat for l in lane["lines"]] + scoped_lines
@@ -215,6 +215,8 @@ def run(lines, deal, p, rates, d12=True):
             wR = band(raw, p) if eligible else D(0)
             if eligible and raw > D(str(p["rounding"]["max"])):
                 check("RATIO_CAPPED", f"Solution Architect {plat}: {raw} h/wk capped", [l["id"] for l in drivers])
+            if scoped / D(total_weeks) > D(str(p["rounding"]["max"])):                                  # review finding D1
+                check("RATIO_CAPPED", f"Solution Architect {plat}: {scoped / D(total_weeks)} h/wk of scoped hours capped", [l["id"] for l in scoped_lines])
             wS = band(scoped / D(total_weeks), p)
             rows.append(("solutionArchitect", f"sa|{plat}", names["solutionArchitect"], plat,
                          "Scoped hours" if wS >= wR else "Share of build hours", 1, [(1, total_weeks, max(wR, wS))], drivers))
@@ -238,7 +240,7 @@ def run(lines, deal, p, rates, d12=True):
     # (a route other than excluded/none) -> all lines; NO_ROUTED_SCOPE when no line routes anywhere
     routed_lines = [l for l in routed if l["route"] not in ("excluded", "none")]
     fixed_drivers = build_lines or routed_lines or list(routed)
-    if not routed_lines and routed:
+    if not routed_lines:
         check("NO_ROUTED_SCOPE", "no line routes to a lane or a pool; the fixed roles are traced to every line", [l["id"] for l in routed])
     pc = D(str(fr["highHrsPerWeek"] if role_tier == 3 else fr["mediumHrsPerWeek"] if role_tier == 2 else fr["principalLowHrsPerWeek"]))
     td = D(str(fr["highHrsPerWeek"] if role_tier == 3 else fr["mediumHrsPerWeek"] if role_tier == 2 else fr["technicalDirectorLowHrsPerWeek"]))

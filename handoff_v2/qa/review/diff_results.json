@@ -1,0 +1,11 @@
+{
+ "agree": {
+  "golden": 23,
+  "random": 1000
+ },
+ "total": {
+  "golden": 23,
+  "random": 1000
+ },
+ "disagreements": []
+}
