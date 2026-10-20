@@ -5146,7 +5146,8 @@ size refusal is raised inside `update_settings` after `_revision_for(write=True)
 
 Phase 5 readings (2026-10-20): a cleared revision (a run, no lines) is left out of a publication's
 recalculation and counted as `skipped_empty`, since `NO_LINES` would refuse it (doc 10 §6 step 2 read with
-§11); `POST /admin/estimating/rules/draft` (create only) and `POST /admin/estimating/rate-cards/draft/upload`
+§11), and for the same reason it is not counted among "estimates on older rules" (which is therefore 0
+after every publish, TRD-V2-ADM-006; found by the whole e2e suite in Phase 6); `POST /admin/estimating/rules/draft` (create only) and `POST /admin/estimating/rate-cards/draft/upload`
 (multipart) stand beside doc 09's `PUT …/draft`; the rate card's publication record is its
 `PUBLISH_RATE_CARD` audit row, S60 adding no column for it.
 

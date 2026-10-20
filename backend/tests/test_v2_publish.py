@@ -404,3 +404,18 @@ def test_the_parameter_index_is_the_seeds_map(client):
     ours = {pid: path for pid, path, _, _ in rule_params.PARAMETER_INDEX if pid.startswith("P")}
     assert ours == seed_paths
     assert set(seed.STAFFING["roleNames"]) == set(rule_params.RoleNames.model_fields)
+
+
+def test_a_cleared_revision_is_skipped_by_a_publish_and_not_counted_on_older_rules(client, conn, writer, admin):
+    """A revision whose lines were all cleared keeps its run (API-010) and cannot be calculated:
+    the publication skips it (`skipped_empty`) and "estimates on older rules" stays 0 (AC-064)."""
+    revs = open_set(client)
+    est, cleared = build(client, "G-T02", name="cleared")
+    client.post(f"/api/revisions/{cleared}/calculate", headers=TESTER)
+    assert client.post(f"/api/revisions/{cleared}/lines/clear", headers=TESTER, json={"confirm": True}).status_code == 200
+    assert draft_with(client, ADMIN, **{"ratioRoles.projectManagerPct": 0.30}).status_code == 200
+    r = client.post("/api/admin/estimating/rules/draft/publish", headers=ADMIN, json={"change_note": "P8 0.30"})
+    assert r.status_code == 200 and r.json()["recalculated"] == 3 and r.json()["impact"]["skipped_empty"] == 1
+    assert r.json()["estimates_on_older_rules"] == 0
+    assert conn.execute("SELECT count(*) AS n FROM estimate.calculation_run WHERE revision_id = %s", (cleared,)).fetchone()["n"] == 1
+    assert client.get("/api/admin/estimating/runs", headers=ADMIN).json()["estimates_on_older_rules"] == 0

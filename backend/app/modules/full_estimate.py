@@ -27,7 +27,62 @@ def q2(x):
     return None if x is None else Decimal(x).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_id=None, stale=False, checks=None) -> dict:
+def route_label(route: str) -> str:
+    """The route in words (document 12 §3 row 9): 'Developer lane, MuleSoft', 'Change management pool',
+    'Not used by the rules'. Shared by Results, the export and the connector."""
+    if route.startswith("lane:"):
+        platform, kind = route[len("lane:"):].rsplit("|", 1)
+        return f"{kind.capitalize()} lane, {platform}"
+    if route.startswith("pool:sa|"):
+        return f"Solution Architect pool, {route[len('pool:sa|'):]}"
+    return {"pool:cm": "Change management pool", "pool:da": "Data Architect pool", "excluded": "Not used by the rules",
+            "none": "No hours"}.get(route, route)
+
+
+def _num(x) -> str:
+    d = Decimal(str(x))
+    return f"{d:,.0f}" if d == d.to_integral_value() else f"{d.normalize():,f}"
+
+
+def _pct(x) -> str:
+    return f"{Decimal(str(x)) * 100:.0f} %" if (Decimal(str(x)) * 100) == (Decimal(str(x)) * 100).to_integral_value() else f"{Decimal(str(x)) * 100:.2f} %"
+
+
+def explanations(derived: dict, totals: dict, settings: dict, params: dict | None) -> dict:
+    """Document 12 §1 principle 2: every derived value explained in one line that names its
+    parameter, e.g. "Size Medium: 480 build hours, between 400 (P17) and 1,200 (P18)". Empty when
+    the run's rule set is a version 1 row without parameters."""
+    if not params:
+        return {}
+    size, tier, builders, sprints = derived["size"], derived["role_tier"], derived["builders"], derived["sprints"]
+    build = _num(totals["build_hours"])
+    small, medium = params["size"]["smallBelowHours"], params["size"]["mediumUpToHours"]
+    if size == "Small":
+        size_line = f"Size Small: {build} build hours, below {_num(small)} (P17)"
+    elif size == "Medium":
+        size_line = f"Size Medium: {build} build hours, between {_num(small)} (P17) and {_num(medium)} (P18)"
+    else:
+        size_line = f"Size Large: {build} build hours, above {_num(medium)} (P18)"
+    levels = ("Low", "Medium", "High")
+    tier_line = (f"Role tier {levels[tier - 1]}: the higher of complexity {settings['complexity']} and size {size} (Calc B15)"
+                 if 1 <= tier <= 3 else f"Role tier {tier}")
+    rung = next((r for r in params["builderLadder"] if r["builders"] == builders), None)
+    if builders == 0:
+        builders_line = "No builders: no lane carries hours"
+    elif rung:
+        top = "and up" if rung["maxSprints"] is None else f"to {rung['maxSprints']}"
+        builders_line = (f"{builders} builder{'s' if builders != 1 else ''}: {sprints} sprints of {_num(params['time']['sprintLengthWeeks'])} weeks "
+                         f"at {_num(params['time']['hoursPerFteWeek'])} h per week (ladder rung {rung['minSprints']} {top} sprints, Parameters A48:C50)")
+    else:
+        builders_line = f"{builders} builders, {sprints} sprints"
+    risk = settings["risk"]
+    pid = {"Low": "P19", "Medium": "P20", "High": "P21"}.get(risk, "P19–P21")
+    contingency_line = f"Contingency {_pct(params['contingencyPct'][risk])} for {risk} risk ({pid})" if risk in params["contingencyPct"] else ""
+    weeks_line = f"{derived['total_weeks']} weeks: the eight phases end to end, Build {derived['build_weeks']} weeks ({sprints} sprints × P2)"
+    return {"size": size_line, "role_tier": tier_line, "builders": builders_line, "contingency": contingency_line, "total_weeks": weeks_line}
+
+
+def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_id=None, stale=False, checks=None, params: dict | None = None) -> dict:
     """The payload of an EngineResult (document 11 §11 → document 09 §5.2)."""
     rows = [{
         "row_key": r.row_key, "seq": r.seq, "role_key": r.role_key, "staffing_role": r.staffing_role, "priced_as": r.priced_as,
@@ -47,6 +102,7 @@ def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_
         "rows": rows,
         "lanes": [dict(l) for l in result.lanes],
         "lines": [{"line_id": str(l["id"]), "line_no": l["line_no"], "normalized_platform": l["normalized_platform"], "route": l["route"],
+                   "route_label": route_label(l["route"]),
                    "scope_hours": l["hours"], "staffed_hours": l["staffed_hours"], "revenue": l["revenue"], "cost": l["cost"]}
                   for l in result.lines],
         "totals": {"scope_hours": t["scope_hours"], "build_hours": t["build_hours"], "staffed_hours": t["staffed_hours"],
@@ -54,6 +110,7 @@ def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_
                    "revenue_with_contingency": t["revenue_with_contingency"], "cost": t["cost"],
                    "margin": q4(t["margin"]), "margin_before_contingency": q4(t["margin_before_contingency"])},
         "checks": checks if checks is not None else [{"code": c.code, "text": c.text, "lines": [str(i) for i in c.lines]} for c in result.checks],
+        "explanations": explanations(result.derived, t, settings, params),
     }
 
 
@@ -83,21 +140,24 @@ def from_run(db, run: dict, *, stale: bool) -> dict | None:
              FROM estimate.line_allocation WHERE run_id = %s ORDER BY line_no""", (run["run_id"],)).fetchall()
     for l in lines:
         l["line_id"] = str(l["line_id"])
+        l["route_label"] = route_label(l["route"])
     warnings = run.get("warnings") or []
     checks = [w for w in warnings if isinstance(w, dict) and w.get("source") == "engine"]
+    params_row = db.execute("SELECT params FROM estimate.calculation_rule_version WHERE rule_version = %s", (run["rule_version"],)).fetchone()
+    settings = {"complexity": c["calc_complexity"], "risk": c["calc_risk_level"], "new_logo": c["calc_new_logo"],
+                "location": c["calc_delivery_location"]}
+    derived = {"size": c["derived_size"], "role_tier": c["role_tier"], "builders": c["builders"], "sprints": c["sprints"],
+               "build_weeks": c["build_weeks"], "total_weeks": total_weeks}
+    totals = {"scope_hours": c["scope_hours"], "build_hours": c["build_hours"], "staffed_hours": c["allocated_hours"],
+              "revenue": c["revenue"], "contingency_pct": c["contingency_pct"], "contingency": c["contingency"],
+              "revenue_with_contingency": c["revenue_with_contingency"], "cost": c["cost"], "margin": c["margin"],
+              "margin_before_contingency": c["margin_before_contingency"]}
     return {
         "run_id": run["run_id"], "rule_version": run["rule_version"], "rate_card_version": run["rate_card_version"], "stale": stale,
         "triggered_by": run.get("triggered_by"), "run_at": run.get("run_at"),
-        "settings": {"complexity": c["calc_complexity"], "risk": c["calc_risk_level"], "new_logo": c["calc_new_logo"],
-                     "location": c["calc_delivery_location"]},
-        "derived": {"size": c["derived_size"], "role_tier": c["role_tier"], "builders": c["builders"], "sprints": c["sprints"],
-                    "build_weeks": c["build_weeks"], "total_weeks": total_weeks},
-        "phases": phases, "rows": rows, "lines": lines,
-        "totals": {"scope_hours": c["scope_hours"], "build_hours": c["build_hours"], "staffed_hours": c["allocated_hours"],
-                   "revenue": c["revenue"], "contingency_pct": c["contingency_pct"], "contingency": c["contingency"],
-                   "revenue_with_contingency": c["revenue_with_contingency"], "cost": c["cost"], "margin": c["margin"],
-                   "margin_before_contingency": c["margin_before_contingency"]},
-        "checks": checks,
+        "settings": settings, "derived": derived,
+        "phases": phases, "rows": rows, "lines": lines, "totals": totals, "checks": checks,
+        "explanations": explanations(derived, totals, settings, params_row["params"] if params_row else None),
     }
 
 

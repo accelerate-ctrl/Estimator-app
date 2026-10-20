@@ -372,6 +372,7 @@ def _revision_payload(db, rev, viewer: User | None = None):
     fe = full_estimate.visible_to(full_estimate.from_run(db, run, stale=stale), viewer) if run and run["total_weeks"] is not None else None
     active = db.execute(
         "SELECT (SELECT rule_version FROM estimate.calculation_rule_version WHERE is_active) AS rules, "
+        "(SELECT params -> 'contingencyPct' FROM estimate.calculation_rule_version WHERE is_active) AS contingency_pct, "
         "(SELECT rate_card_version FROM estimate.rate_card_version WHERE is_active) AS card").fetchone()
     rules_outdated = rev["rule_version"] != active["rules"]
     rate_card_outdated = rev["rate_card_version"] is not None and rev["rate_card_version"] != active["card"]
@@ -386,6 +387,8 @@ def _revision_payload(db, rev, viewer: User | None = None):
     return {**rev, "lines": lines, "latest_run": run, "calculation_stale": stale,
             "full_estimate": fe, "rules_outdated": rules_outdated, "rate_card_outdated": rate_card_outdated,
             "active_rule_version": active["rules"], "active_rate_card_version": active["card"],
+            # document 12 §2: the settings modal's risk pills carry the contingency each sets, read from the active rules
+            "rules_in_force": {"rule_version": active["rules"], "rate_card_version": active["card"], "contingency_pct": active["contingency_pct"] or {}},
             "hours_by_offering": offerings,
             "lines_refreshed_from_library": sum(1 for line in lines if line.get("library_refresh"))}
 
@@ -478,7 +481,14 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
                (SELECT c.scope_hours FROM estimate.calculation_run cr
                  JOIN estimate.calculation_result c ON c.run_id = cr.run_id
                 WHERE cr.revision_id = r.revision_id ORDER BY cr.run_at DESC LIMIT 1) AS scope_hours,
-               EXISTS (SELECT 1 FROM estimate.calculation_run cr WHERE cr.revision_id = r.revision_id) AS has_run
+               (SELECT c.revenue_with_contingency FROM estimate.calculation_run cr
+                 JOIN estimate.calculation_result c ON c.run_id = cr.run_id
+                WHERE cr.revision_id = r.revision_id ORDER BY cr.run_at DESC LIMIT 1) AS revenue_with_contingency,
+               EXISTS (SELECT 1 FROM estimate.calculation_run cr WHERE cr.revision_id = r.revision_id) AS has_run,
+               -- document 12 §4: the latest revision calculated on rules or a card no longer active
+               (EXISTS (SELECT 1 FROM estimate.calculation_run cr WHERE cr.revision_id = r.revision_id)
+                AND (r.rule_version IS DISTINCT FROM (SELECT rule_version FROM estimate.calculation_rule_version WHERE is_active)
+                     OR r.rate_card_version IS DISTINCT FROM (SELECT rate_card_version FROM estimate.rate_card_version WHERE is_active))) AS rules_outdated
           FROM estimate.estimate e
           JOIN LATERAL (SELECT * FROM estimate.estimate_revision x
                          WHERE x.estimate_id = e.estimate_id ORDER BY x.revision_no DESC LIMIT 1) r ON true
@@ -831,7 +841,7 @@ def try_settings(revision_id: UUID, body: TrySettings, db=Depends(get_db), user:
     result, rules, card = calculation.dry_run(db, rev, lines=lines, deal=tried_deal)
     tried = full_estimate.from_engine(result, rule_version=rules["rule_version"], rate_card_version=card["rate_card_version"],
                                       settings={"complexity": body.complexity, "risk": body.risk, "new_logo": body.new_logo,
-                                                "location": body.location})
+                                                "location": body.location}, params=rules["params"])
     current = _revision_payload(db, rev, user)["full_estimate"]
     tried = full_estimate.visible_to(tried, user)
     return {"revision_id": revision_id, "current": current, "tried": tried, "delta": full_estimate.delta(current, tried)}

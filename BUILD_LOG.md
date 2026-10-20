@@ -6296,6 +6296,45 @@ Two readings recorded (not deviations; PLAN §49.4):
 | `make db-gate` | green on a fresh database |
 | Known until Phase 6 | the build screen's settings modal still posts `overall_size`, which Phase 3 refuses (`SIZE_IS_DERIVED`); the e2e flows that calculate through the modal (AC-006/007/025/031 and their dependants) are amended with the modal in Phase 6, as doc 13 §11 lists |
 
+## v2 Phase 6 — Results, the Workspace, the settings modal, My estimates (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`Results.tsx` rewritten to document 12 §3 in the version 1 order with every reserved place
+filled from `full_estimate`: the workbar without a revision number and with Try changes; the
+headline ("390 scope hours become a 14-week, 1,190-hour delivery: $302,452.50 with 5 %
+contingency") with size, role tier and builders each explained on hover; the stale notice, the
+"Newer rules published" notice and the checks panel with its lines linked; the stat cards (cost
+and margin before contingency only when the server sent them); the v1 hours tables with a
+staffed-hours-and-revenue toggle; the phase strip to scale across the total weeks; the role
+summary with active weeks and totals; the week-by-week grid with phase bands, the Build columns
+shaded, a sticky first column and horizontal scrolling inside its panel; the lines traced with
+their route in words; the provenance naming the rule set, the rate card and the publication that
+recalculated the run. Try changes is a side panel: the four settings as pills, every change a
+POST /try, current → tried on the totals and per role with up and down markers, Apply saving and
+recalculating, Discard closing. `Workspace.tsx`: the revision label is gone from the header (the
+status badge stays), Clear all with its inline confirmation ("Remove all 14 lines from this
+estimate? This cannot be undone.", Remove all / Keep) and the "N lines removed" notice, and the
+settings modal with the size read-only under "SET BY THE RULES" with its rule line, the risk
+pills carrying the contingency each sets, the footer "Rules v2.0.0 and rate card PSA-2026-10-16
+are in force." and no "reference only". `MyEstimates.tsx`: "390 h · $302,452.50" and a "rules
+updated" marker. Backend additions behind them: `full_estimate.route_label` (shared with the
+export), `explanations` (document 12 §1 principle 2, one line per derived value naming its
+parameter), `rules_in_force` on the revision payload, and `revenue_with_contingency` and
+`rules_outdated` on the estimate list. `styles.css` tokens only; the dataviz method's single
+sequential hue for the grid heat.
+
+### Gate result
+
+| Proof | Result |
+|---|---|
+| `test_v2_api.py` (+ the two payload tests), `test_v2_api_try_clear.py`, `test_v2_visibility.py`, `test_import_export.py`, `test_estimates.py`, `test_stage_f.py` | **80 passed** |
+| e2e AC-048..055, AC-068, AC-069 | **10 passed** (AC-069 found the role summary and the lines tables wider than a 390 px viewport and the workbar not wrapping; the panels now scroll inside themselves and the workbar wraps below 700 px) |
+| e2e amendments of doc 13 §11 (AC-006 setup, AC-006/007/025, AC-031) | applied as listed |
+| the whole e2e suite AC-001..069 on a fresh gate database | **65 passed** (3.9 min). Two findings on the way: a cleared revision (a run, no lines) kept "estimates on older rules" at 1 after a publish, so the count now excludes what a publish skips (`_older_versions`, pinned in `test_v2_publish.py`); and the console publications of AC-064/AC-066 changed the rules and the card every later test priced on, so each now ends by publishing the seeded values again (never an edit of a published version). The suite is not repeatable on one database (AC-010 syncs the catalogue to v7.2, AC-033 publishes an item): a full run follows `make db-gate`, as doc 13 §1 says |
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

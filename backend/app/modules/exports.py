@@ -461,7 +461,7 @@ def _lines_sheet(ws, fe, lines, show_cost, head_font, head_fill, border, bold):
         r += 1
         src = by_no.get(tl["line_no"], {})
         values = [tl["line_no"], src.get("si_id") or "custom", src.get("snap_template_name"), src.get("snap_platform"), src.get("snap_role"),
-                  float(tl["scope_hours"]), route_label(tl["route"]), round(float(tl["staffed_hours"]), 2), round(float(tl["revenue"]), 2)]
+                  float(tl["scope_hours"]), full_estimate.route_label(tl["route"]), round(float(tl["staffed_hours"]), 2), round(float(tl["revenue"]), 2)]
         if show_cost:
             values.append(round(float(tl["cost"]), 2))
         for idx, v in enumerate(values, start=1):
@@ -479,18 +479,6 @@ def _lines_sheet(ws, fe, lines, show_cost, head_font, head_fill, border, bold):
         c.number_format = "0.00"
     for col, width in (("A", 6), ("B", 12), ("C", 40), ("D", 24), ("E", 18), ("G", 34)):
         ws.column_dimensions[col].width = width
-
-
-def route_label(route: str) -> str:
-    """The route in words (document 12 §3 row 9): 'Developer lane, MuleSoft', 'Change management pool',
-    'Not used by the rules'."""
-    if route.startswith("lane:"):
-        platform, kind = route[len("lane:"):].rsplit("|", 1)
-        return f"{kind.capitalize()} lane, {platform}"
-    if route.startswith("pool:sa|"):
-        return f"Solution Architect pool, {route[len('pool:sa|'):]}"
-    return {"pool:cm": "Change management pool", "pool:da": "Data Architect pool", "excluded": "Not used by the rules",
-            "none": "No hours"}.get(route, route)
 
 
 @router.post("/revisions/{revision_id}/export", status_code=201)

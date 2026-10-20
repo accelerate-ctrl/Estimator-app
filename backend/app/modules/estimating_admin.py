@@ -362,14 +362,17 @@ def _history_rules(db) -> list[dict]:
 
 
 def _older_versions(db) -> list[dict]:
-    """"Estimates on older rules" (TRD-V2-ADM-006): open revisions with a run whose versions are
-    not the active ones. Zero after every publish."""
+    """"Estimates on older rules" (TRD-V2-ADM-006): open revisions with a run and with lines whose
+    versions are not the active ones — the revisions a publication recalculates (`open_revisions`),
+    so the count is zero after every publish. A cleared revision (a run, no lines) cannot be
+    calculated and is not counted; it picks up the active versions when lines return."""
     return db.execute(
         """
         SELECT r.revision_id, r.revision_no, r.status, r.rule_version, r.rate_card_version, e.estimate_id, e.estimate_name, e.owner_user_id AS owner
           FROM estimate.estimate_revision r JOIN estimate.estimate e ON e.estimate_id = r.estimate_id
          WHERE r.status IN ('DRAFT', 'CALCULATED') AND e.status <> 'ARCHIVED'
            AND EXISTS (SELECT 1 FROM estimate.calculation_run cr WHERE cr.revision_id = r.revision_id)
+           AND EXISTS (SELECT 1 FROM estimate.estimate_line l WHERE l.revision_id = r.revision_id)
            AND (r.rule_version IS DISTINCT FROM (SELECT rule_version FROM estimate.calculation_rule_version WHERE is_active)
                 OR r.rate_card_version IS DISTINCT FROM (SELECT rate_card_version FROM estimate.rate_card_version WHERE is_active))
          ORDER BY e.estimate_name, r.revision_no

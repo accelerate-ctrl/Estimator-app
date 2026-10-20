@@ -243,7 +243,7 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
     # 10. the reconciliation, read back from what was stored (document 10 §4.7)
     reconcile(db, run_id)
     payload = full_estimate.from_engine(result, rule_version=rules["rule_version"], rate_card_version=card["rate_card_version"],
-                                        settings=settings_of(rev), run_id=run_id, checks=engine_checks)
+                                        settings=settings_of(rev), run_id=run_id, checks=engine_checks, params=rules["params"])
     return {
         "run_id": run_id, "run_at": run["run_at"], "rule_version": rules["rule_version"], "rate_card_version": card["rate_card_version"],
         "input_hash": snapshot_hash, "status": "SUCCEEDED", "warnings": warnings + engine_checks,

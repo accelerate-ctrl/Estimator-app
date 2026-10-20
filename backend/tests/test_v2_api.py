@@ -262,3 +262,50 @@ def test_api_014_a_version_1_run_keeps_its_hash_and_is_not_stale_until_calculate
 def margin_viewer(conn):
     grant(conn, "margin.viewer@zennify.com", "MARGIN_VIEWER")
     return MARGIN_VIEWER
+
+
+# ---- Phase 6 additions to the payload (document 12 §1 principle 2, §2, §4) ----
+
+def test_the_payload_explains_its_derived_values_and_labels_every_route(client, conn, writer, margin_viewer):
+    est, rev = build(client, "G-LT01", headers=MARGIN_VIEWER)
+    fe = client.post(f"/api/revisions/{rev}/calculate", headers=MARGIN_VIEWER).json()["full_estimate"]
+    ex = fe["explanations"]
+    assert ex["size"] == "Size Small: 266 build hours, below 400 (P17)"
+    assert ex["role_tier"].startswith("Role tier Medium: the higher of complexity Medium and size Small")
+    assert ex["contingency"] == "Contingency 5 % for Medium risk (P20)"
+    assert ex["total_weeks"].startswith("14 weeks:") and "builder" in ex["builders"]
+    labels = {l["line_no"]: l["route_label"] for l in fe["lines"]}
+    assert labels[1] == "Consultant lane, Financial Services Cloud" and labels[6] == "Developer lane, MuleSoft"
+    assert labels[8] == "Change management pool" and labels[9] == "Data Architect pool" and labels[10] == "Solution Architect pool, Marketing Cloud"
+    # the stored run says the same as the engine
+    stored = client.get(f"/api/revisions/{rev}", headers=MARGIN_VIEWER).json()
+    assert stored["full_estimate"]["explanations"] == ex
+    assert {l["line_no"]: l["route_label"] for l in stored["full_estimate"]["lines"]} == labels
+    # the settings modal's footer and risk pills (document 12 §2)
+    assert stored["rules_in_force"] == {"rule_version": "v2.0.0", "rate_card_version": "PSA-2026-10-16",
+                                        "contingency_pct": {"Low": 0, "Medium": 0.05, "High": 0.1}}
+    # Try changes carries the explanations of the tried settings
+    tried = client.post(f"/api/revisions/{rev}/try", headers=MARGIN_VIEWER,
+                        json={"complexity": "High", "risk": "High", "new_logo": True, "location": "Offshore"}).json()["tried"]
+    assert tried["explanations"]["contingency"] == "Contingency 10 % for High risk (P21)" and "Role tier High" in tried["explanations"]["role_tier"]
+
+
+def test_my_estimates_carries_the_price_and_the_rules_updated_marker(client, conn, writer):
+    est, rev = build(client, "G-LT01")
+    row = next(e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"] if e["estimate_id"] == est)
+    assert row["scope_hours"] is None and row["revenue_with_contingency"] is None and row["rules_outdated"] is False
+    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    row = next(e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"] if e["estimate_id"] == est)
+    assert D(str(row["scope_hours"])) == 390 and D(str(row["revenue_with_contingency"])) == D("302452.50")
+    assert row["rules_outdated"] is False and row["calculation_stale"] is False
+    assert "cost" not in row
+    # the active rule set moves on (a published successor): the row says so until the revision is calculated again
+    conn.execute("INSERT INTO estimate.calculation_rule_version (rule_version, description, is_active, state, params, based_on, created_by, published_by, published_at) "
+                 "SELECT 'v2.9.0-test', 'test successor', false, 'PUBLISHED', params, 'v2.0.0', 'test', 'test', now() FROM estimate.calculation_rule_version WHERE rule_version = 'v2.0.0'")
+    conn.execute("UPDATE estimate.calculation_rule_version SET is_active = false WHERE rule_version = 'v2.0.0'")
+    conn.execute("UPDATE estimate.calculation_rule_version SET is_active = true WHERE rule_version = 'v2.9.0-test'")
+    row = next(e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"] if e["estimate_id"] == est)
+    assert row["rules_outdated"] is True
+    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    row = next(e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"] if e["estimate_id"] == est)
+    assert row["rules_outdated"] is False

@@ -142,9 +142,12 @@ export default function Home({ me }: { me: Me }) {
               <Badge status={e.latest_revision_status} />
               <span className={e.calculation_stale ? "warn" : ""} data-testid={`list-hours-${e.estimate_name}`}>
                 {e.scope_hours != null
-                  ? `${e.scope_hours} h${e.calculation_stale ? " · lines changed since" : ""}`
+                  ? `${e.scope_hours} h${e.revenue_with_contingency != null ? ` · ${Number(e.revenue_with_contingency).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 })}` : ""}${e.calculation_stale ? " · lines changed since" : ""}`
                   : "not calculated"}
               </span>
+              {e.rules_outdated && (
+                <span className="badge stale" title="Calculated on rules or a rate card no longer in force; calculate again to update" data-testid={`list-rules-updated-${e.estimate_name}`}>rules updated</span>
+              )}
             </div>
             {confirming === e.estimate_id ? (
               /* deleting is permanent, so it is asked once, in place, and names
