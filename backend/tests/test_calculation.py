@@ -15,7 +15,7 @@ def test_hours_by_role_and_platform(client, writer, conn):
     est, rev = _setup(client)
     ms = conn.execute("SELECT role_name, level_1_hours, platform_name FROM gsim.scope_item WHERE si_id='SI-MS-001'").fetchone()
     run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
-    assert run["status"] == "SUCCEEDED" and run["rule_version"] == "v1-hours-only"
+    assert run["status"] == "SUCCEEDED" and run["rule_version"] == "v2.0.0"      # the active rule set (version 2; handoff_v2/docs/13 §11)
     expected_ms = float(ms["level_1_hours"])
     assert run["scope_hours"] == 48 + expected_ms
     assert run["hours_by_platform"]["Data Cloud"] == 48
@@ -114,7 +114,7 @@ def test_a_deal_setting_change_makes_the_total_stale(client, writer):
     _, rev = _setup(client)
     client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
     client.put(f"/api/revisions/{rev}/settings", headers=TESTER, json={
-        "overall_complexity": "High", "overall_size": "Large", "risk_level": "Low",
+        "overall_complexity": "High", "risk_level": "Low",            # size is derived (B3), so the four settings
         "new_logo": True, "delivery_location": "Offshore"})
     assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is True
 
@@ -139,7 +139,7 @@ def test_the_shown_run_is_the_one_that_describes_the_lines(client, writer):
     _, rev = _setup(client)
     first = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
     client.put(f"/api/revisions/{rev}/settings", headers=TESTER, json={
-        "overall_complexity": "High", "overall_size": "Large", "risk_level": "Low",
+        "overall_complexity": "High", "risk_level": "Low",            # size is derived (B3), so the four settings
         "new_logo": True, "delivery_location": "Offshore"})
     second = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
     assert first["input_hash"] != second["input_hash"]

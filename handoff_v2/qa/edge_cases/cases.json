@@ -880,8 +880,8 @@
     "hours": 50
    }
   ],
-  "hand_expectation": "one platform Data Cloud: Dev lane 200, Cons lane 50; no UNKNOWN_PLATFORM",
-  "workbook_parity": "yes"
+  "hand_expectation": "one platform Data Cloud: Dev lane 200, Cons lane 50; no UNKNOWN_PLATFORM \u2014 workbook: the double-space and trailing-space spellings are unmapped (Calc B11), only the case variant matches",
+  "workbook_parity": "partial (whitespace: 'data  cloud ' is not 'Data Cloud' to a SUMIFS; case alone matches)"
  },
  {
   "id": "EC-15",
