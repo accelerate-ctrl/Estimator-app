@@ -1,9 +1,11 @@
 """Excel export (flow F09, TRD-EXP-001).
 
-A calculated revision exports as a workbook with a Full Estimate sheet (lines,
-tier, quantity, resolved hours, attribution) and a reserved Phases sheet; the
-file is recorded in estimate.export_job and served through a signed, expiring
-link. No rates, revenue or margin appear anywhere in version 1.
+A revision exports as a workbook with a Full Estimate sheet (lines, tier,
+quantity, resolved hours, attribution), a Summary with the full estimate's totals,
+the Phases, the Staffing plan by week and the Lines traced into it (version 2,
+TRD-V2-EXP-001..003); the file is recorded in estimate.export_job and served
+through a signed, expiring link. Cost, cost rates and the margin before
+contingency are written only for Administrators and Margin Viewers.
 
 The workbook is a client-facing document, so it is named after the project and
 the client, says each thing once, and keeps the system's own bookkeeping — the
@@ -32,6 +34,7 @@ from ..identity import User, current_user
 from ..snapshot import input_hash, input_snapshot, line_rows
 from ..offering_link import resolver
 from ..offering_link.labels import resolution_offering_label
+from . import full_estimate
 from .estimates import _hours_by_offering
 from .estimates import _revision_for
 
@@ -202,7 +205,7 @@ def _fit_widths(ws, header_row: int, last_row: int, columns=COLUMNS):
 
 
 def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering: list | None = None,
-                    calculated: bool = True) -> bytes:
+                    calculated: bool = True, fe: dict | None = None, show_cost: bool = False) -> bytes:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Full Estimate"
@@ -306,10 +309,29 @@ def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering
         (None, None),
         ("Deal settings", None),
         ("Overall complexity", rev["overall_complexity"]),
-        ("Overall size", rev["overall_size"]),
-        ("Risk level (reference only)", rev["risk_level"]),
+        ("Overall size", rev["overall_size"]),            # derived by the calculation (decision B3)
+        ("Risk level (sets contingency)", rev["risk_level"]),
         ("New logo client", "Yes" if rev["new_logo"] else "No"),
         ("Delivery location", rev["delivery_location"]),
+    ]
+    # the full estimate's totals (TRD-V2-EXP-001): staffed hours, revenue, contingency, the price and the
+    # gross margin for everyone; cost and the margin before contingency for Administrators and Margin Viewers
+    if fe is not None:
+        t = fe["totals"]
+        rows += [(None, None), ("Full estimate", None),
+                 ("Build hours", float(t["build_hours"])), ("Staffed hours", float(t["staffed_hours"])),
+                 ("Total weeks", fe["derived"]["total_weeks"]),
+                 ("Revenue", float(t["revenue"])),
+                 (f"Contingency ({_pct(t['contingency_pct'])} for {fe['settings']['risk']} risk)", float(t["contingency"])),
+                 ("Revenue with contingency", float(t["revenue_with_contingency"])),
+                 ("Gross margin", _pct(t["margin"]) if t["margin"] is not None else "n/a")]
+        if show_cost:
+            rows += [("Cost", float(t["cost"])),
+                     ("Margin before contingency", _pct(t["margin_before_contingency"]) if t["margin_before_contingency"] is not None else "n/a")]
+        rows += [("Rule set", fe["rule_version"]), ("Rate card", fe["rate_card_version"])]
+    elif calculated:
+        rows += [(None, None), ("Full estimate", "Calculate to include the full estimate")]
+    rows += [
         (None, None),
         ("Hours by role", None),
     ]
@@ -342,17 +364,133 @@ def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering
     ws2.column_dimensions["A"].width = 30
     ws2.column_dimensions["B"].width = 56
 
-    # TRD-EXP-001 reserves this sheet. It is left as a titled, empty sheet: the
-    # sentence explaining what a future version might put here was the kind of
-    # internal note a client should not be reading (product owner, 2026-09-30).
+    # The Phases sheet TRD-EXP-001 reserved, filled by version 2 (TRD-V2-EXP-002), then the
+    # staffing plan by week and the lines traced into it. Without a full estimate the three
+    # sheets say so in one line and nothing else a client should not read.
     ws3 = wb.create_sheet("Phases")
     ws3["A1"] = "Phases"
     ws3["A1"].font = title
     ws3.column_dimensions["A"].width = 30
+    ws4 = wb.create_sheet("Staffing")
+    ws4["A1"] = "Staffing plan"
+    ws4["A1"].font = title
+    ws5 = wb.create_sheet("Lines traced")
+    ws5["A1"] = "Lines traced into the full estimate"
+    ws5["A1"].font = title
+    if fe is None:
+        for sheet in (ws3, ws4, ws5):
+            sheet["A2"] = "Calculate to include the full estimate"
+            sheet["A2"].font = Font(color="567A7C")
+    else:
+        _phases_sheet(ws3, fe, head_font, head_fill, border)
+        _staffing_sheet(ws4, fe, show_cost, head_font, head_fill, border, bold)
+        _lines_sheet(ws5, fe, lines, show_cost, head_font, head_fill, border, bold)
 
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+def _pct(x) -> str:
+    return f"{float(x) * 100:.2f} %"
+
+
+def _header(ws, row: int, headers, head_font, head_fill, border):
+    for idx, h in enumerate(headers, start=1):
+        c = ws.cell(row=row, column=idx, value=h)
+        c.font, c.fill, c.border = head_font, head_fill, border
+
+
+def _phases_sheet(ws, fe, head_font, head_fill, border):
+    _header(ws, 3, ["Phase", "Weeks", "Start week", "End week"], head_font, head_fill, border)
+    for i, p in enumerate(fe["phases"], start=4):
+        ws.cell(row=i, column=1, value=p["label"])
+        ws.cell(row=i, column=2, value=p["weeks"])
+        ws.cell(row=i, column=3, value=p["start_week"])
+        ws.cell(row=i, column=4, value=p["end_week"])
+    last = 3 + len(fe["phases"])
+    ws.cell(row=last + 1, column=1, value="Total weeks").font = Font(bold=True)
+    ws.cell(row=last + 1, column=2, value=f"=SUM(B4:B{last})").font = Font(bold=True)
+    for col, width in (("A", 30), ("B", 10), ("C", 12), ("D", 12)):
+        ws.column_dimensions[col].width = width
+
+
+def _staffing_sheet(ws, fe, show_cost, head_font, head_fill, border, bold):
+    weeks = fe["derived"]["total_weeks"]
+    headers = ["Role", "Platform", "Type", "Headcount", "Hours", "Bill rate", "Revenue"]
+    if show_cost:
+        headers += ["Cost rate", "Cost"]
+    first_week_col = len(headers) + 1
+    headers += [f"W{w}" for w in range(1, weeks + 1)]
+    _header(ws, 3, headers, head_font, head_fill, border)
+    r = 3
+    for row in fe["rows"]:
+        r += 1
+        values = [row["staffing_role"], row["platform_scope"], row["row_type"], row["headcount"], float(row["hours"]),
+                  float(row["bill_rate"]), float(row["revenue"])]
+        if show_cost:
+            values += [float(row["cost_rate"]), float(row["cost"])]
+        values += [float(w) if float(w) else None for w in row["weekly_hours"]]
+        for idx, v in enumerate(values, start=1):
+            c = ws.cell(row=r, column=idx, value=v)
+            c.border = border
+            if isinstance(v, float):
+                c.number_format = "0.00"
+    first, last = 4, r
+    r += 1
+    ws.cell(row=r, column=1, value="Total").font = bold
+    sum_cols = [5, 7] + ([9] if show_cost else []) + list(range(first_week_col, first_week_col + weeks))
+    for col in sum_cols:
+        letter = get_column_letter(col)
+        c = ws.cell(row=r, column=col, value=f"=SUM({letter}{first}:{letter}{last})" if fe["rows"] else 0)
+        c.font = bold
+        c.number_format = "0.00"
+    ws.freeze_panes = ws.cell(row=4, column=4)
+    for col, width in (("A", 28), ("B", 26), ("C", 24)):
+        ws.column_dimensions[col].width = width
+
+
+def _lines_sheet(ws, fe, lines, show_cost, head_font, head_fill, border, bold):
+    headers = ["Line", "SI_ID", "Scope Item", "Platform", "Role", "Scope hours", "Route", "Staffed hours", "Revenue"]
+    if show_cost:
+        headers.append("Cost")
+    _header(ws, 3, headers, head_font, head_fill, border)
+    by_no = {l["line_no"]: l for l in lines}
+    r = 3
+    for tl in fe["lines"]:
+        r += 1
+        src = by_no.get(tl["line_no"], {})
+        values = [tl["line_no"], src.get("si_id") or "custom", src.get("snap_template_name"), src.get("snap_platform"), src.get("snap_role"),
+                  float(tl["scope_hours"]), route_label(tl["route"]), round(float(tl["staffed_hours"]), 2), round(float(tl["revenue"]), 2)]
+        if show_cost:
+            values.append(round(float(tl["cost"]), 2))
+        for idx, v in enumerate(values, start=1):
+            c = ws.cell(row=r, column=idx, value=v)
+            c.border = border
+            if isinstance(v, float):
+                c.number_format = "0.00"
+    first, last = 4, r
+    r += 1
+    ws.cell(row=r, column=1, value="Total").font = bold
+    for col in [6, 8, 9] + ([10] if show_cost else []):
+        letter = get_column_letter(col)
+        c = ws.cell(row=r, column=col, value=f"=SUM({letter}{first}:{letter}{last})" if fe["lines"] else 0)
+        c.font = bold
+        c.number_format = "0.00"
+    for col, width in (("A", 6), ("B", 12), ("C", 40), ("D", 24), ("E", 18), ("G", 34)):
+        ws.column_dimensions[col].width = width
+
+
+def route_label(route: str) -> str:
+    """The route in words (document 12 §3 row 9): 'Developer lane, MuleSoft', 'Change management pool',
+    'Not used by the rules'."""
+    if route.startswith("lane:"):
+        platform, kind = route[len("lane:"):].rsplit("|", 1)
+        return f"{kind.capitalize()} lane, {platform}"
+    if route.startswith("pool:sa|"):
+        return f"Solution Architect pool, {route[len('pool:sa|'):]}"
+    return {"pool:cm": "Change management pool", "pool:da": "Data Architect pool", "excluded": "Not used by the rules",
+            "none": "No hours"}.get(route, route)
 
 
 @router.post("/revisions/{revision_id}/export", status_code=201)
@@ -367,7 +505,8 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
     current_hash = input_hash(input_snapshot(rev, line_rows(db, revision_id)))
     run = db.execute(
         """
-        SELECT r.run_id, r.input_hash, c.scope_hours, c.hours_by_role, c.hours_by_platform
+        SELECT r.run_id, r.input_hash, r.rule_version, r.rate_card_version, r.triggered_by, r.run_at, r.warnings,
+               c.scope_hours, c.hours_by_role, c.hours_by_platform, c.total_weeks
           FROM estimate.calculation_run r
           JOIN estimate.calculation_result c ON c.run_id = r.run_id
          WHERE r.revision_id = %s AND r.status = 'SUCCEEDED' AND r.input_hash = %s
@@ -412,8 +551,12 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
         raise HTTPException(status_code=409, detail={"code": "NO_LINES", "rule": "There is nothing saved on this revision to export yet."})
     calculated = run is not None
     result = run if calculated else working_result(lines)
+    # the full estimate of the run that describes these lines (TRD-V2-EXP-003); None without one or for a
+    # version 1 run. Cost columns follow the viewer's roles, server-side (TRD-V2-SEC-002)
+    fe = full_estimate.from_run(db, run, stale=False) if calculated and run["total_weeks"] is not None else None
+    show_cost = full_estimate.can_view_margin(user)
 
-    content = _build_workbook(est, rev, lines, result, user.user_id, hours_by_offering, calculated=calculated)
+    content = _build_workbook(est, rev, lines, result, user.user_id, hours_by_offering, calculated=calculated, fe=fe, show_cost=show_cost)
     filename = export_file_name(est)
     uri = storage.save(content, "exports", filename)
     job = db.execute(

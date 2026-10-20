@@ -473,7 +473,7 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
                e.created_at, e.updated_at,
                r.revision_id AS latest_revision_id, r.revision_no AS latest_revision_no,
                r.status AS latest_revision_status,
-               r.rule_version, r.capability_release_id, r.overall_complexity, r.overall_size,
+               r.rule_version, r.rate_card_version, r.capability_release_id, r.overall_complexity, r.overall_size,
                r.risk_level, r.new_logo, r.delivery_location,
                (SELECT c.scope_hours FROM estimate.calculation_run cr
                  JOIN estimate.calculation_result c ON c.run_id = cr.run_id
@@ -516,7 +516,7 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
                 (row["latest_revision_id"], current),
             ).fetchone() is None
         row["calculation_stale"] = stale
-        for k in ("rule_version", "capability_release_id", "overall_complexity", "overall_size",
+        for k in ("rule_version", "rate_card_version", "capability_release_id", "overall_complexity", "overall_size",
                   "risk_level", "new_logo", "delivery_location", "has_run"):
             row.pop(k, None)
     return {"estimates": rows}
@@ -806,6 +806,62 @@ def update_settings(revision_id: UUID, body: SettingsUpdate,
                      before={k: before[k] for k in changed}, after=changed)
         record_audit(db, user.user_id, "UPDATE_SETTINGS", "estimate.estimate_revision", revision_id, changed)
     return {"revision_id": revision_id, **after}
+
+
+class TrySettings(BaseModel):
+    """The four deal settings Try changes may vary (decision ADM: Try changes changes deal settings only)."""
+    complexity: str = Field(pattern="^(Low|Medium|High)$")
+    risk: str = Field(pattern="^(Low|Medium|High)$")
+    new_logo: bool
+    location: str = Field(pattern="^(Onshore|Nearshore|Offshore)$")
+
+
+@router.post("/revisions/{revision_id}/try")
+def try_settings(revision_id: UUID, body: TrySettings, db=Depends(get_db), user: User = Depends(current_user)):
+    """Try changes (TRD-V2-API-003): the engine on the revision's lines as they stand, with these deal
+    settings, beside the calculated estimate. Nothing is written and nothing is recorded; applying
+    it is the ordinary PUT settings followed by calculate. Owner only; a frozen revision may be
+    tried too, since this reads."""
+    from . import calculation
+    rev, _ = _revision_for(db, user, revision_id)
+    lines = calculation.engine_lines(db, revision_id, column="current")
+    if not lines:
+        raise HTTPException(status_code=409, detail={"code": "NO_LINES", "rule": "This revision has no lines; add scope before trying settings."})
+    tried_deal = {"complexity": body.complexity, "risk": body.risk, "newLogo": body.new_logo, "location": body.location}
+    result, rules, card = calculation.dry_run(db, rev, lines=lines, deal=tried_deal)
+    tried = full_estimate.from_engine(result, rule_version=rules["rule_version"], rate_card_version=card["rate_card_version"],
+                                      settings={"complexity": body.complexity, "risk": body.risk, "new_logo": body.new_logo,
+                                                "location": body.location})
+    current = _revision_payload(db, rev, user)["full_estimate"]
+    tried = full_estimate.visible_to(tried, user)
+    return {"revision_id": revision_id, "current": current, "tried": tried, "delta": full_estimate.delta(current, tried)}
+
+
+class ClearLines(BaseModel):
+    confirm: bool = False
+
+
+@router.post("/revisions/{revision_id}/lines/clear")
+def clear_lines(revision_id: UUID, body: ClearLines, db=Depends(get_db), user: User = Depends(current_user)):
+    """Clear all (TRD-V2-API-004, decision UI): every line of an editable revision goes at once, after
+    the confirmation the screen asks for. The attribution and the resolution rows follow each line
+    by ON DELETE CASCADE, as in remove_line; stored runs are untouched, so the revision reads as
+    stale. One LINE_REMOVED event per line, one CLEAR_LINES audit row."""
+    rev, _ = _revision_for(db, user, revision_id, write=True)
+    if not body.confirm:
+        raise HTTPException(status_code=422, detail={"code": "CONFIRM_REQUIRED", "rule": "Removing every line must be confirmed."})
+    lines = db.execute(
+        "SELECT line_id, line_no, si_id, snap_template_name FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no",
+        (revision_id,)).fetchall()
+    if not lines:
+        raise HTTPException(status_code=409, detail={"code": "NOTHING_TO_CLEAR", "rule": "This revision has no lines to remove."})
+    db.execute("DELETE FROM estimate.estimate_line WHERE revision_id = %s", (revision_id,))
+    for line in lines:
+        record_event(db, user.user_id, "LINE_REMOVED", rev["estimate_id"], revision_id, line["line_id"], line["si_id"],
+                     before={"line_no": line["line_no"], "template_name": line["snap_template_name"]})
+    record_audit(db, user.user_id, "CLEAR_LINES", "estimate.estimate_revision", revision_id,
+                 {"revision_id": str(revision_id), "lines": len(lines)})
+    return {"revision_id": revision_id, "removed": len(lines)}
 
 
 # ---------------- lines ----------------

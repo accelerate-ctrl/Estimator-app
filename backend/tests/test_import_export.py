@@ -222,7 +222,8 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     assert isinstance(total, str) and total.startswith("=SUM(")
     summary = {r[0].value: r[1].value for r in wb["Summary"].iter_rows(min_row=3) if r[0].value}
     assert wb["Summary"]["A1"].value == "Test estimate — Test client"
-    assert summary["Total hours"] == 48 and summary["Overall size"] == "Medium" and "Figures" not in summary
+    # version 2 (handoff_v2/docs/13 §11, as amended 2026-10-20): the size is derived by the calculation (B3) — 48 build hours is Small
+    assert summary["Total hours"] == 48 and summary["Overall size"] == "Small" and "Figures" not in summary
     assert "line 1" in summary["Review flags"]
     for noise in ("Scope hours", "Run", "Input hash", "Calculation rule", "Catalogue release"):
         assert noise not in summary, noise

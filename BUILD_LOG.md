@@ -6186,6 +6186,35 @@ Findings and decisions:
 - The per-line figures of `v2_golden_expected.json` are display roundings of the exact shares (up to 1e-6 h and under a cent from the engine's 6 dp residual rule); document 13 compares lines at 1e-4 and 0.01 and the sums exactly (doc 11 §10 amended to say so).
 - `Matrix!BF48/BF49` are unrounded in Excel; with whole-dollar rates and banded hours the quantised price equals the workbook's on every case (ANALYSIS.md §3).
 
+## v2 Phase 3 — the calculation is the full estimate: the payload, the settings refusal, the hash (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`backend/app/modules/calculation.py` rewritten around the engine in the write order of handoff_v2/docs/10
+§5: the active rule set and rate card are resolved, the revision's versions and derived size are
+stamped before the input hash is taken (so the hash describes the inputs the run used), then one
+run, one result, the phases, the staffing rows, the weekly grid and the line allocations are
+inserted, the CALCULATED event carries `triggered_by`, and a reconciliation query compares the
+stored sums with the result before the request returns (500 `CALCULATION_UNRECONCILED` otherwise;
+the transaction rolls back). `backend/app/modules/full_estimate.py` builds the §5.2 payload from a
+stored run or from an engine result (Try changes and the publish preview reuse it), and
+`visible_to` omits cost, cost rates and the margin before contingency server-side for anyone who is
+neither ADMIN nor MARGIN_VIEWER. `backend/app/snapshot.py` adds `rate_card_version` to the hash only
+once a revision carries one, so every version 1 hash is unchanged (TRD-V2-CAL-006).
+`update_settings` refuses `overall_size` with 422 `SIZE_IS_DERIVED` after the owner and status checks
+(403 → 409 → 422, refinement 1). `errors.py` maps the seven new database refusals.
+
+### Gate result
+
+| Proof | Result |
+|---|---|
+| `make db-gate` | green (validation.sql, grants, v2 schema proofs) |
+| `test_v2_api.py` API-001..008, 011..014 | **12 passed** |
+| `backend/tests` full suite | **1165 passed, 3 failed** (10 m 45 s) before the fixes below; the three were (a) `test_stage_f.py::test_the_estimate_list_says_when_a_total_is_out_of_date`, a Phase 3 defect: the estimate list's hash was built from a row that did not carry `rate_card_version`, so every freshly calculated estimate read as stale on My estimates — fixed by selecting the column (`estimates.py`), 15 of 15 stage F tests pass; (b) `test_mcp_catalogue_walk.py:145`, an approved §11 replacement applied in Phase 4 with the connector; (c) `test_import_export.py:172`, the export's sheet list, which TRD-V2-EXP-002 changes and which is **not** in doc 13 §11 — raised to the owner at the Phase 4 close |
+| §11 replacements applied | `test_calculation.py` (v2.0.0; the 4 settings), `test_console_release.py` (SIZE_IS_DERIVED), `test_vertical_slice.py:36`, `test_estimates.py:13`, `test_import_export.py:225` ("Small", confirmed 2026-10-20) |
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

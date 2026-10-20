@@ -117,3 +117,31 @@ def visible_to(payload: dict | None, user: User | None) -> dict | None:
     out["totals"] = {k: v for k, v in payload.get("totals", {}).items() if k not in COST_TOTAL_FIELDS}
     out["lanes"] = [dict(l) for l in payload.get("lanes", [])]
     return out
+
+
+def delta(current: dict | None, tried: dict) -> dict:
+    """Try changes: tried minus current, per row_key (hours and revenue) and on the totals and the
+    derived values. A row present on one side only shows the other side as 0."""
+    def num(x):
+        return Decimal(str(x)) if x is not None else None
+    cur_rows = {r["row_key"]: r for r in (current or {}).get("rows", [])}
+    new_rows = {r["row_key"]: r for r in tried.get("rows", [])}
+    rows = {}
+    for key in sorted(cur_rows.keys() | new_rows.keys()):
+        a, b = cur_rows.get(key), new_rows.get(key)
+        rows[key] = {"staffing_role": (b or a)["staffing_role"], "platform_scope": (b or a)["platform_scope"],
+                     "hours": (num(b["hours"]) if b else Decimal(0)) - (num(a["hours"]) if a else Decimal(0)),
+                     "revenue": (num(b["revenue"]) if b else Decimal(0)) - (num(a["revenue"]) if a else Decimal(0)),
+                     "in_current": a is not None, "in_tried": b is not None}
+    totals = {}
+    for key, value in tried.get("totals", {}).items():
+        before = (current or {}).get("totals", {}).get(key)
+        totals[key] = (num(value) - num(before)) if (value is not None and before is not None) else None
+    derived = {}
+    for key, value in tried.get("derived", {}).items():
+        before = (current or {}).get("derived", {}).get(key)
+        if isinstance(value, str):
+            derived[key] = {"before": before, "after": value, "changed": before != value}
+        else:
+            derived[key] = (num(value) - num(before)) if (value is not None and before is not None) else None
+    return {"has_current": current is not None, "rows": rows, "totals": totals, "derived": derived}

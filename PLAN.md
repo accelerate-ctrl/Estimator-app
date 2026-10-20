@@ -5141,7 +5141,8 @@ catalogue, the property tests and the LibreOffice parity harness of `BUILD_PLAN.
 **v1 tests replaced:** exactly the list in docs/13 §11 as amended by refinement 1 (2026-10-20):
 `test_vertical_slice.py:36` and `test_estimates.py:13` now expect `"v2.0.0"`;
 `test_console_release.py:102` and `test_estimate_visibility.py:300` stay unchanged because the
-size refusal is raised inside `update_settings` after `_revision_for(write=True)` (403 → 409 → 422).
+size refusal is raised inside `update_settings` after `_revision_for(write=True)` (403 → 409 → 422);
+`test_import_export.py:225` expects the derived size `Small` (B3; confirmed 2026-10-20 during Phase 3).
 
 ### 49.4 Refinement 1 (product owner, 2026-10-20) — the open questions resolved
 
