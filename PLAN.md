@@ -5144,6 +5144,12 @@ catalogue, the property tests and the LibreOffice parity harness of `BUILD_PLAN.
 size refusal is raised inside `update_settings` after `_revision_for(write=True)` (403 → 409 → 422);
 `test_import_export.py:225` expects the derived size `Small` (B3; confirmed 2026-10-20 during Phase 3). `test_import_export.py:172` and `:231–232` expect the five export sheets of TRD-V2-EXP-002 and the filled Phases sheet (owner, 2026-10-20, during Phase 4: "All old tests must be updated").
 
+Phase 5 readings (2026-10-20): a cleared revision (a run, no lines) is left out of a publication's
+recalculation and counted as `skipped_empty`, since `NO_LINES` would refuse it (doc 10 §6 step 2 read with
+§11); `POST /admin/estimating/rules/draft` (create only) and `POST /admin/estimating/rate-cards/draft/upload`
+(multipart) stand beside doc 09's `PUT …/draft`; the rate card's publication record is its
+`PUBLISH_RATE_CARD` audit row, S60 adding no column for it.
+
 ### 49.4 Refinement 1 (product owner, 2026-10-20) — the open questions resolved
 
 1. `overall_size` stays in `SettingsUpdate`; `update_settings` raises 422 `SIZE_IS_DERIVED` after `_revision_for(write=True)`, so the refusal order is 403 → 409 → 422 and the two non-owner probes stay unchanged.

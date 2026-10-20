@@ -1397,3 +1397,19 @@ button.secondary.compact, button.primary.compact { padding: 6px 12px; font-size:
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-fact .v .sub, .sc-fact .v .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .build-body .notice, .build-body .error-notice { padding: 8px 14px; font-size: 13px; }
+
+/* ---- Admin › Estimating (version 2, handoff_v2/docs/12 §6) ---- */
+table.grid.params td { vertical-align: middle; }
+table.grid.params tr.changed td { background: var(--light-teal); }
+.param-value.changed { font-weight: 600; color: var(--deep-teal); }
+input.param { width: 100%; box-sizing: border-box; padding: 5px 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+input.param.changed { border-color: var(--bright-teal); background: var(--light-teal); }
+input.param.invalid, textarea.block.invalid { border-color: var(--danger); background: var(--danger-bg); }
+textarea.block { width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.45; }
+pre.block { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-card); padding: 10px 12px; overflow: auto; margin: 0 0 8px; }
+.card .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.error-list { color: var(--danger); margin: 8px 0 0 18px; }
+.diff-list { margin: 6px 0 0 18px; }
+.history-row { margin-bottom: 8px; }
+.impact-totals { margin-top: 8px; color: var(--ink-2); }
+label.secondary.compact { display: inline-block; padding: 6px 15px; font-size: 12.5px; border: 1px solid var(--deep-teal); color: var(--deep-teal); background: var(--paper); border-radius: var(--r-control); font-weight: 600; }

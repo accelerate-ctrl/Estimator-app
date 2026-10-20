@@ -21,6 +21,9 @@ import DatabaseAccess from "./screens/console/DatabaseAccess";
 import Platforms from "./screens/console/Platforms";
 import DatabaseConsole from "./screens/console/DatabaseConsole";
 import Estimates from "./screens/console/Estimates";
+import EstimatingHistory from "./screens/console/EstimatingHistory";
+import EstimatingRateCard from "./screens/console/EstimatingRateCard";
+import EstimatingRules from "./screens/console/EstimatingRules";
 import Files from "./screens/console/Files";
 import Health from "./screens/console/Health";
 import ImportScopeItems from "./screens/console/ImportScopeItems";
@@ -39,7 +42,7 @@ export type Me = { user_id: string; email: string; display_name: string | null; 
  * This list is the single source of truth: the Admin Console link in the bar,
  * the cards on /admin and the route guards all read it, so a screen can never
  * be reachable without being listed here. */
-export const SECTIONS = ["Scope library", "Linkage", "Data", "Estimates", "Access", "System"] as const;
+export const SECTIONS = ["Scope library", "Linkage", "Data", "Estimates", "Estimating", "Access", "System"] as const;
 export type Section = (typeof SECTIONS)[number];
 /** ownerOnly: the workspace owner alone (ESTIMATOR_OWNER_EMAIL), whatever roles an account holds. */
 export type Area = { to: string; label: string; blurb: string; roles: string[]; section: Section; icon: string; ownerOnly?: boolean };
@@ -82,6 +85,16 @@ export const ADMIN_AREAS: Area[] = [
   { to: "/admin/files", section: "Estimates", icon: "▣", label: "Files",
     blurb: "Every export and worksheet upload, with a fresh download link on request.",
     roles: ["ADMIN"], ownerOnly: true },
+  // ---- Estimating (version 2, handoff_v2/docs/12 §6) ----
+  { to: "/admin/estimating/rules", section: "Estimating", icon: "ƒ", label: "Rules",
+    blurb: "The rule set every calculation runs on: the workbook's parameters, versioned; edit a draft, preview the impact, publish with a note.",
+    roles: ["ADMIN"] },
+  { to: "/admin/estimating/rate-card", section: "Estimating", icon: "$", label: "Rate card",
+    blurb: "The Professional Services rate card prices and costs come from; upload a new export or edit a draft, then publish.",
+    roles: ["ADMIN"] },
+  { to: "/admin/estimating/history", section: "Estimating", icon: "⏲", label: "History",
+    blurb: "Every published rule set and rate card, with its note, its diff and the estimates it recalculated.",
+    roles: ["ADMIN"] },
   // ---- Access ----
   { to: "/admin/access", section: "Access", icon: "☺", label: "Users & roles",
     blurb: "Register accounts, grant and revoke the roles. Every change is recorded against you.",
@@ -224,6 +237,9 @@ export default function App() {
           <Route path="patterns" element={<PatternChanges />} />
           <Route path="sync" element={<Sync />} />
           <Route path="estimates" element={<Estimates />} />
+          <Route path="estimating/rules" element={<EstimatingRules />} />
+          <Route path="estimating/rate-card" element={<EstimatingRateCard />} />
+          <Route path="estimating/history" element={<EstimatingHistory />} />
           <Route path="files" element={<Files />} />
           <Route path="access" element={<Admin me={me} />} />
           <Route path="database/access" element={<DatabaseAccess />} />

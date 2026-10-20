@@ -6247,6 +6247,55 @@ matching run the three sheets say "Calculate to include the full estimate". The 
 | `test_import_export.py`, `test_mcp.py`, `test_mcp_catalogue_walk.py` | 51 passed, 1 failed at first: `test_export_requires_a_run_then_produces_the_workbook` lines 172 and 231–232 asserted the three v1 sheets and an empty reserved Phases sheet, which TRD-V2-EXP-002 contradicts and doc 13 §11 did not list; raised to the owner, whose instruction was "All old tests must be updated" — the two assertions now expect the five sheets and the eight phases summing to the run's total weeks (§11 and PLAN §49.4 record it); **18 of 18 pass** |
 | `make db-gate` | green on a fresh database (validation.sql, grants, 13 v2 rejections) |
 
+## v2 Phase 5 — Admin Console › Estimating: drafts, impact, publication, the rate card, history (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`backend/app/rule_params.py`: the rule set as a validated document — the Pydantic `RuleParams`
+shape (every key required, no extra key), the publish validation of document 10 §4.1 as a list of
+failures (`RULES_INVALID`: ranges, the step, min ≤ max, the ladder's order and its one open rung,
+the three locations, every staffed and lane role priced through `pricedAs`, the canonical platforms
+and the aliases, the labels as library roles), the placeholder warnings (`RULES_WARNING`, never
+blocking), the workbook index (P1–P40, Calc E87, Calc I90; the same map the seed reads by, pinned by
+test) and the minor-version rule. It lives outside `app.engine` so the engine keeps its no-literal
+rule. `backend/app/modules/estimating_admin.py` (TRD-V2-ADM-001..006): every route under
+`require_roles(ADMIN)`; one rule-set draft at a time, created from the active set (`based_on`) and
+validated on every save (`SAVE_RULES_DRAFT`); a rate-card draft from the PSA export
+(`RATE_CARD_CURRENCY`, `RATE_CARD_INVALID`) or as a copy of the active card with edits; publishing
+as the one transaction of document 10 §6 — the draft locked and validated, the open revisions
+locked `FOR UPDATE` in `revision_id` order, their impact computed by the engine beside their latest
+run, `publish_summary` written while the row is still DRAFT, the version activated and the previous
+one deactivated, every open revision recalculated through `perform_calculation` with
+`triggered_by = RULE_PUBLISH | RATE_CARD_PUBLISH` and `run_by` the Administrator, one
+`RECALCULATE_ON_PUBLISH` audit row each and one `PUBLISH_RULES | PUBLISH_RATE_CARD` row; the impact
+preview is that same function run to its end inside a savepoint that is rolled back, so a preview
+cannot differ from the publication. History lists every version with publisher, time, note, the
+diff from the version before and the count recalculated; "estimates on older rules" is 0 after every
+publish. Console: `EstimatingRules.tsx`, `EstimatingRateCard.tsx`, `EstimatingHistory.tsx` under a
+new **Estimating** section (document 12 §6 test ids), `styles.css` tokens only.
+
+Two readings recorded (not deviations; PLAN §49.4):
+- Document 10 §6 step 2 selects open revisions "with at least one run"; a revision whose lines were
+  all cleared keeps its run and cannot be calculated (`NO_LINES`, §11), so it is left out and counted
+  as `skipped_empty` in the summary and the impact.
+- Document 09 §5.1 gives `PUT …/draft` as "create or replace"; it does both, and `POST …/draft`
+  (create only, 409 `DRAFT_EXISTS` — GOV-005) and `POST …/rate-cards/draft/upload` (the .xlsx) stand
+  beside it, because an upload is multipart and a copy is JSON. The rate card has no summary column
+  (S60 adds none), so its publisher, note, diff and count are the `PUBLISH_RATE_CARD` audit row, which
+  History reads.
+
+### Gate result
+
+| Proof | Result |
+|---|---|
+| `test_v2_publish.py` GOV-001..008 (+ the one-transaction rollback, the index pin) | **11 passed** |
+| e2e AC-063..067 | **5 passed** (the console's publications are permanent on the dev database, so the tests read the values they move from the screen) |
+| related backend suites (admin, console, v2, mcp, calculation, estimates, stage F, seed, import/export) | **637 passed** on the fresh gate database (a first run on the dev database the e2e publications had moved showed 19 state-dependent failures: v2.2.0 active, the Developer rate 240; none on the fresh database) |
+| `make db-gate` | green on a fresh database |
+| Known until Phase 6 | the build screen's settings modal still posts `overall_size`, which Phase 3 refuses (`SIZE_IS_DERIVED`); the e2e flows that calculate through the modal (AC-006/007/025/031 and their dependants) are amended with the modal in Phase 6, as doc 13 §11 lists |
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

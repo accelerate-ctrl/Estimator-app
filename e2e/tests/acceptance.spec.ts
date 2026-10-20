@@ -2273,3 +2273,218 @@ test("AC-047: an estimate line opens the Scope Item's details or the deal adjust
   await expect(page.getByTestId("record-d1")).toBeVisible();
   await context.close();
 });
+
+// ---------------------------------------------------------------------------------
+// Version 2 — Admin Console › Estimating (handoff_v2/docs/13 §10: AC-063..067)
+// ---------------------------------------------------------------------------------
+
+const API = "http://localhost:8123";
+// the values the two publications move, read from the screen so the tests hold on a database that
+// already carries earlier publications (a publish is permanent; db-gate rebuilds the database)
+const published = { pmBefore: "", pmAfter: "", devBefore: 0, devAfter: 0 };
+
+/** An estimate with one calculated revision, built through the API as the e2e estimator: the
+ * build screen's settings modal is amended in Phase 6, so the console tests do not depend on it. */
+async function calculatedEstimate(request: APIRequestContext, name: string, items: string[] = ["SI-DC-037"]) {
+  const headers = { ...ESTIMATOR, "Content-Type": "application/json" };
+  const est = await (await request.post(`${API}/api/estimates`, { headers, data: { estimate_name: name, client_name: "e2e" } })).json();
+  const rev = est.revisions[0].revision_id;
+  for (const si of items) expect((await request.post(`${API}/api/revisions/${rev}/lines`, { headers, data: { si_id: si, quantity: 3 } })).status()).toBe(201);
+  expect((await request.put(`${API}/api/revisions/${rev}/settings`, { headers, data: { overall_complexity: "Medium", risk_level: "Medium", new_logo: false, delivery_location: "Onshore" } })).status()).toBe(200);
+  const calc = await request.post(`${API}/api/revisions/${rev}/calculate`, { headers });
+  expect(calc.status()).toBe(200);
+  return { estimate_id: est.estimate_id, revision_id: rev, rule_version: (await calc.json()).rule_version as string,
+           rate_card_version: (await calc.json()).rate_card_version as string };
+}
+
+/** A draft left by an earlier run on this database is discarded first: the screens show the
+ * active rule set read-only only when no draft is open. */
+async function noDrafts(request: APIRequestContext) {
+  for (const path of ["rules", "rate-cards"]) {
+    const r = await request.delete(`${API}/api/admin/estimating/${path}/draft`, { headers: ADMIN });
+    expect([200, 404]).toContain(r.status());
+  }
+}
+
+test("AC-063: Rules shows every parameter with its workbook id and the placeholder badges; a non-Administrator cannot open it", async ({ page, browser, request }) => {
+  await noDrafts(request);
+  await page.goto("admin/estimating/rules");
+  await enter(page);
+  await expect(page.getByTestId("est-rules")).toBeVisible();
+  await expect(page.getByTestId("est-active-version")).toContainText(/v2\.\d+\.0/);
+  // the workbook's cells, grouped as the workbook groups them, with the seeded values
+  await expect(page.getByTestId("est-group-ratio-roles")).toContainText("P8");
+  await expect(page.getByTestId("est-group-ratio-roles")).toContainText("Calc E87");
+  await expect(page.getByTestId("est-group-fixed-roles")).toContainText("Calc I90");
+  await expect(page.getByTestId("est-param-time.hoursPerFteWeek")).toHaveText("40");
+  await expect(page.getByTestId("est-param-scopeRoleLabels.developer")).toHaveText("Developer");
+  await expect(page.locator("[data-testid^='est-param-']")).toHaveCount(42);
+  // the seven placeholders the rule owner has still to confirm (document 08 OI-1)
+  for (const id of ["P6", "P10", "P17", "P18", "P19", "P20", "P21"]) await expect(page.getByTestId(`est-placeholder-${id}`)).toHaveText("placeholder");
+  await expect(page.locator("[data-testid^='est-placeholder-']")).toHaveCount(7);
+  await expect(page.getByTestId("est-block-builderLadder")).toContainText("builders");
+  await expect(page.getByTestId("est-block-platforms")).toContainText("MuleSoft");
+  await expect(page.getByTestId("side-/admin/estimating/rules")).toBeVisible();
+
+  // an estimator holds no governed role: the console has nothing for them, and the API refuses
+  const estimator = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const ePage = await estimator.newPage();
+  await ePage.goto("admin/estimating/rules");
+  await enter(ePage);
+  await expect(ePage.getByTestId("admin-denied")).toContainText("Rules is not open to your account");
+  await expect(ePage.getByTestId("est-rules")).toHaveCount(0);
+  expect((await request.get(`${API}/api/admin/estimating/rules`, { headers: ESTIMATOR })).status()).toBe(403);
+  expect((await request.post(`${API}/api/admin/estimating/rules/draft`, { headers: ESTIMATOR })).status()).toBe(403);
+  await estimator.close();
+});
+
+test("AC-064: edit as draft, change P8, preview the impact, publish with a note: Results shows the new figures and the new version", async ({ page, request, browser }) => {
+  await noDrafts(request);
+  const name = `AC-064 affected ${Date.now()}`;                 // unique on a database that carries earlier runs
+  const mine = await calculatedEstimate(request, name);
+  const before = await (await request.get(`${API}/api/revisions/${mine.revision_id}`, { headers: ESTIMATOR })).json();
+  const activeBefore = (await (await request.get(`${API}/api/admin/estimating/rules`, { headers: ADMIN })).json()).active.rule_version;
+  expect(mine.rule_version).toBe(activeBefore);
+
+  await page.goto("admin/estimating/rules");
+  await enter(page);
+  await page.getByTestId("est-rules-edit").click();
+  await expect(page.getByTestId("notice")).toContainText("Draft created");
+  await expect(page.getByTestId("est-draft-bar")).toBeVisible();
+  const pm = page.getByTestId("est-param-ratioRoles.projectManagerPct");
+  await expect(pm).toHaveValue(/^0\.\d+$/);
+  published.pmBefore = await pm.inputValue();
+  published.pmAfter = (Math.round((Number(published.pmBefore) + 0.05) * 100) / 100).toString();
+  await pm.fill(published.pmAfter);
+  await page.getByTestId("est-rules-save").click();
+  await expect(page.getByTestId("notice")).toContainText("Draft saved");
+  await expect(page.getByTestId("est-draft-state")).toContainText("1 value(s) changed");
+  await expect(page.getByTestId("est-failures")).toHaveCount(0);
+
+  // the impact: the affected estimate, before → after, with its owner shown to the Administrator
+  await page.getByTestId("est-impact").click();
+  const impact = page.getByTestId("est-impact-table");
+  await expect(impact).toContainText(name);
+  await expect(impact).toContainText(ESTIMATOR["X-Dev-User"]);
+  await expect(impact).toContainText("→");
+  await expect(page.getByTestId("est-impact-totals")).toBeVisible();
+  const row = impact.locator("tr", { hasText: name });
+  await expect(row).toContainText(String(Number(before.full_estimate.totals.staffed_hours).toLocaleString("en-US", { maximumFractionDigits: 2 })));
+
+  await page.getByTestId("est-change-note").fill(`P8 project manager share ${published.pmBefore} → ${published.pmAfter} (acceptance)`);
+  await page.getByTestId("est-publish").click();
+  await expect(page.getByTestId("est-publish-confirm")).toContainText(/This recalculates \d+ open estimate/);
+  await page.getByTestId("est-publish-confirm-yes").click();
+  await expect(page.getByTestId("notice")).toContainText(/v2\.\d+\.0 published/);
+  await expect(page.getByTestId("est-draft-state")).toContainText("none");
+  await expect(page.getByTestId("est-older").locator(".v")).toHaveText("0");
+  const activeAfter = (await (await request.get(`${API}/api/admin/estimating/rules`, { headers: ADMIN })).json()).active.rule_version;
+  expect(activeAfter).not.toBe(activeBefore);
+  await expect(page.getByTestId("est-active-version")).toContainText(activeAfter);
+
+  // the estimator's revision was recalculated on the new rules, by the publication, with the previewed figures
+  const after = await (await request.get(`${API}/api/revisions/${mine.revision_id}`, { headers: ESTIMATOR })).json();
+  expect(after.rule_version).toBe(activeAfter);
+  expect(after.full_estimate.rule_version).toBe(activeAfter);
+  expect(after.full_estimate.triggered_by).toBe("RULE_PUBLISH");
+  expect(after.rules_outdated).toBe(false);
+  expect(Number(after.full_estimate.totals.revenue_with_contingency)).toBeGreaterThanOrEqual(Number(before.full_estimate.totals.revenue_with_contingency));
+  expect(psql(`SELECT triggered_by FROM estimate.calculation_run WHERE revision_id = '${mine.revision_id}' ORDER BY run_at DESC LIMIT 1`)).toBe("RULE_PUBLISH");
+  expect(psql(`SELECT count(*) FROM audit.audit_event WHERE action = 'PUBLISH_RULES' AND entity_id = '${activeAfter}'`)).toBe("1");
+
+  // and Results, opened by its owner, cites the new version
+  const estimator = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const ePage = await estimator.newPage();
+  await ePage.goto(`estimates/${mine.estimate_id}/results/${mine.revision_id}`);
+  await enter(ePage);
+  await expect(ePage.getByTestId("run-provenance")).toContainText(`rule ${activeAfter}`);
+  await estimator.close();
+});
+
+test("AC-065: publishing without a change note is refused, with the rule named", async ({ page }) => {
+  await page.goto("admin/estimating/rules");
+  await enter(page);
+  await page.getByTestId("est-rules-edit").click();
+  await expect(page.getByTestId("est-draft-bar")).toBeVisible();
+  await expect(page.getByTestId("est-note-hint")).toContainText("required");
+  await page.getByTestId("est-publish").click();
+  await expect(page.getByTestId("est-publish-confirm")).toContainText("No change note yet");
+  await page.getByTestId("est-publish-confirm-yes").click();
+  await expect(page.getByTestId("error-notice")).toContainText("change note");
+  await expect(page.getByTestId("error-notice")).toContainText("CHANGE_NOTE_REQUIRED");
+  // the draft is still a draft and the active version did not move
+  await expect(page.getByTestId("est-draft-bar")).toBeVisible();
+  expect(psql("SELECT count(*) FROM estimate.calculation_rule_version WHERE state = 'DRAFT'")).toBe("1");
+  await page.getByTestId("est-rules-discard").click();
+  await expect(page.getByTestId("notice")).toContainText("discarded");
+  expect(psql("SELECT count(*) FROM estimate.calculation_rule_version WHERE state = 'DRAFT'")).toBe("0");
+});
+
+test("AC-066: the rate card shows 34 roles; the same export with one changed rate shows the one-line diff; publishing recalculates", async ({ page, request }) => {
+  await noDrafts(request);
+  const name = `AC-066 priced ${Date.now()}`;
+  // a Developer line beside the Consultant one, so the card's one changed rate reaches a staffed row
+  const developerItem = psql("SELECT si_id FROM gsim.scope_item WHERE role_name = 'Developer' ORDER BY si_id LIMIT 1");
+  const mine = await calculatedEstimate(request, name, ["SI-DC-037", developerItem]);
+  await page.goto("admin/estimating/rate-card");
+  await enter(page);
+  await expect(page.getByTestId("est-ratecard")).toBeVisible();
+  await expect(page.locator("[data-testid^='est-rate-']")).toHaveCount(34);
+  await expect(page.getByTestId("est-rate-Developer")).toContainText("★");            // a role the rules use
+  await expect(page.getByTestId("est-bill-developer")).toHaveText(/^\$\d+$/);
+  published.devBefore = Number((await page.getByTestId("est-bill-developer").innerText()).replace(/[^0-9]/g, ""));
+  published.devAfter = published.devBefore + 10;
+  await expect(page.getByTestId("est-rate-UX Strategist")).not.toContainText("★");
+
+  // the source export with Developer's bill rate moved by 10, written by the real workbook library
+  const changed = path.resolve(__dirname, "../../build/e2e-rate-card-developer-changed.xlsx");
+  execFileSync(path.resolve(__dirname, "../../.venv/bin/python"), ["-c", `
+import openpyxl, sys
+wb = openpyxl.load_workbook(sys.argv[1])
+ws = wb.worksheets[0]
+for row in ws.iter_rows(min_row=2):
+    if row[1].value == "Developer":
+        row[3].value = int(sys.argv[3])
+wb.save(sys.argv[2])
+`, path.resolve(__dirname, "../../handoff/sources/estimating/Rate_Card-2026-10-16.xlsx"), changed, String(published.devAfter)]);
+  await page.getByTestId("est-ratecard-upload").setInputFiles(changed);
+  await expect(page.getByTestId("notice")).toContainText("34 roles");
+  await expect(page.getByTestId("est-card-draft-state")).toContainText("1 difference(s)");
+  await expect(page.getByTestId("est-diff-developer")).toContainText(`$${published.devBefore} → $${published.devAfter}`);
+  await expect(page.locator("[data-testid^='est-diff-']")).toHaveCount(1);
+
+  await page.getByTestId("est-impact").click();
+  await expect(page.getByTestId("est-impact-table")).toContainText(name);
+  await page.getByTestId("est-change-note").fill(`Developer bill rate ${published.devBefore} → ${published.devAfter} (acceptance)`);
+  await page.getByTestId("est-publish").click();
+  await page.getByTestId("est-publish-confirm-yes").click();
+  await expect(page.getByTestId("notice")).toContainText(/PSA-\d{4}-\d{2}-\d{2}(-\d+)? published/);
+  await expect(page.getByTestId("est-older").locator(".v")).toHaveText("0");
+  const after = await (await request.get(`${API}/api/revisions/${mine.revision_id}`, { headers: ESTIMATOR })).json();
+  expect(after.rate_card_version).not.toBe(mine.rate_card_version);
+  expect(after.full_estimate.triggered_by).toBe("RATE_CARD_PUBLISH");
+  expect(after.rate_card_outdated).toBe(false);
+  const dev = after.full_estimate.rows.find((r: any) => r.staffing_role === "Developer");
+  expect(dev, "a Developer staffing row").toBeTruthy();
+  expect(Number(dev.bill_rate)).toBe(published.devAfter);
+  const consultant = after.full_estimate.rows.find((r: any) => r.staffing_role === "Consultant");
+  expect(Number(consultant.bill_rate)).toBe(230);                 // the other rates are the export's, unchanged
+  expect(psql(`SELECT is_active FROM estimate.rate_card_version WHERE rate_card_version = '${mine.rate_card_version}'`)).toBe("f");
+});
+
+test("AC-067: History shows both publications with their notes, and no estimate is on older rules", async ({ page }) => {
+  await page.goto("admin/estimating/history");
+  await enter(page);
+  await expect(page.getByTestId("est-history")).toBeVisible();
+  await expect(page.getByTestId("est-history-rules")).toContainText(`P8 project manager share ${published.pmBefore} → ${published.pmAfter} (acceptance)`);
+  await expect(page.getByTestId("est-history-rules")).toContainText(ADMIN["X-Dev-User"]);
+  await expect(page.getByTestId("est-history-rules")).toContainText("P8 · ratioRoles.projectManagerPct");
+  await expect(page.getByTestId("est-history-rules")).toContainText(`${published.pmBefore} → ${published.pmAfter}`);
+  await expect(page.getByTestId("est-history-cards")).toContainText(`Developer bill rate ${published.devBefore} → ${published.devAfter} (acceptance)`);
+  await expect(page.getByTestId("est-history-cards")).toContainText(`$${published.devBefore} → $${published.devAfter}`);
+  await expect(page.getByTestId("est-history-cards")).toContainText("recalculated");
+  await expect(page.getByTestId("est-older").locator(".v")).toHaveText("0");
+  await expect(page.getByTestId("est-older-list")).toHaveCount(0);
+  await expect(page.getByTestId("est-runs")).toContainText("RULE_PUBLISH");
+  await expect(page.getByTestId("est-runs")).toContainText("RATE_CARD_PUBLISH");
+});
