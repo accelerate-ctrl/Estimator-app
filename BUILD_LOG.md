@@ -6244,7 +6244,7 @@ matching run the three sheets say "Calculate to include the full estimate". The 
 | `test_v2_api_try_clear.py` API-009, API-010 (two each), API-015 (two), API-016, EXP-003 | **8 passed** |
 | `test_v2_visibility.py` VIS-001..004 (analytics joins in Phase 7) | **4 passed** |
 | `test_mcp.py:214`, `test_mcp_catalogue_walk.py:145` (approved §11 replacements; the walk now calls the two new tools) | pass |
-| `test_import_export.py`, `test_mcp.py`, `test_mcp_catalogue_walk.py` | 51 passed, **1 failed**: `test_export_requires_a_run_then_produces_the_workbook` at line 172 (`wb.sheetnames == ["Full Estimate", "Summary", "Phases"]`) and lines 231–232 (`wb["Phases"]["A2"].value is None`), two v1 assertions TRD-V2-EXP-002 contradicts and doc 13 §11 does not list — **stopped and raised to the owner**; not edited |
+| `test_import_export.py`, `test_mcp.py`, `test_mcp_catalogue_walk.py` | 51 passed, 1 failed at first: `test_export_requires_a_run_then_produces_the_workbook` lines 172 and 231–232 asserted the three v1 sheets and an empty reserved Phases sheet, which TRD-V2-EXP-002 contradicts and doc 13 §11 did not list; raised to the owner, whose instruction was "All old tests must be updated" — the two assertions now expect the five sheets and the eight phases summing to the run's total weeks (§11 and PLAN §49.4 record it); **18 of 18 pass** |
 | `make db-gate` | green on a fresh database (validation.sql, grants, 13 v2 rejections) |
 
 ## Appendix — Full validation.sql output (Phase 0)

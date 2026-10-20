@@ -169,7 +169,8 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     assert 'filename="Test estimate - Test client.xlsx"' in disposition
     assert "estimate.xlsx\"" not in disposition.replace("Test estimate - Test client.xlsx", "")
     wb = openpyxl.load_workbook(io.BytesIO(download.content))
-    assert wb.sheetnames == ["Full Estimate", "Summary", "Phases"]   # TRD-EXP-001
+    # version 2 (handoff_v2/docs/13 §11, as amended 2026-10-20): TRD-V2-EXP-002 fills Phases and adds Staffing and Lines traced
+    assert wb.sheetnames == ["Full Estimate", "Summary", "Phases", "Staffing", "Lines traced"]   # TRD-EXP-001, TRD-V2-EXP-002
     full = wb["Full Estimate"]
     # the title block names the project and the client, and says the revision once
     assert full["A1"].value == "Test estimate"
@@ -227,9 +228,13 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     assert "line 1" in summary["Review flags"]
     for noise in ("Scope hours", "Run", "Input hash", "Calculation rule", "Catalogue release"):
         assert noise not in summary, noise
-    # the reserved sheet is present and says nothing a client should not read
+    # version 2 (handoff_v2/docs/13 §11, as amended 2026-10-20): the once-reserved sheet carries the eight phases,
+    # whose weeks sum to the run's total weeks (TRD-V2-EXP-002)
     assert wb["Phases"]["A1"].value == "Phases"
-    assert wb["Phases"]["A2"].value is None
+    phases = [(wb["Phases"].cell(row=r, column=1).value, wb["Phases"].cell(row=r, column=2).value) for r in range(4, 12)]
+    assert len(phases) == 8 and all(isinstance(w, int) and w >= 0 for _, w in phases)
+    fe = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["full_estimate"]
+    assert sum(w for _, w in phases) == fe["derived"]["total_weeks"] and wb["Phases"]["A12"].value == "Total weeks"
 
     bad = client.get(f"/api/exports/{export['export_id']}/file?token=0.deadbeef", headers=TESTER)
     assert bad.status_code == 403

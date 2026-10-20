@@ -184,6 +184,7 @@ Fixture: 12 estimates by 3 owners, built from golden-case lines and library item
 | `test_console_release.py` (settings test, lines 14–28) | Writes `overall_size` | Writes `delivery_location`; adds an assertion that `overall_size` → 422 `SIZE_IS_DERIVED`. Lines 41–46 (`"Enormous"` → `VALIDATION`) and line 102 (a non-owner's `overall_size` → 403) are **unchanged** |
 | `test_estimate_visibility.py:300` | Uses `{"overall_size":"Large"}` as the example write by a non-owner | **Unchanged**: the owner check refuses it 403 before the size refusal |
 | `test_vertical_slice.py:36`, `test_estimates.py:13` | Assert `rule_version == "v1-hours-only"` | Assert `"v2.0.0"` |
+| `test_import_export.py:172`, `:231–232` | Asserts the three v1 sheets and an empty reserved Phases sheet | Asserts the five sheets of TRD-V2-EXP-002 and the eight phases on Phases summing to the run's total weeks. Owner's instruction 2026-10-20: "All old tests must be updated" |
 | `test_import_export.py:225` | Asserts the export Summary's "Overall size" is the default `Medium` | Asserts `Small`: the size is derived by the calculation (B3; 48 build hours). Confirmed by the product owner 2026-10-20 |
 | `test_mcp_catalogue_walk.py:145` | `set_revision_settings` with size | Without size |
 | `test_mcp.py:214` | Asserts "HOURS ONLY" in the instructions | Asserts the v2 instruction text (TRD-V2-MCP-001) |
