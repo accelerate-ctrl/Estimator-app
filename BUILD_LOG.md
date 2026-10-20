@@ -6215,6 +6215,38 @@ once a revision carries one, so every version 1 hash is unchanged (TRD-V2-CAL-00
 | `backend/tests` full suite | **1165 passed, 3 failed** (10 m 45 s) before the fixes below; the three were (a) `test_stage_f.py::test_the_estimate_list_says_when_a_total_is_out_of_date`, a Phase 3 defect: the estimate list's hash was built from a row that did not carry `rate_card_version`, so every freshly calculated estimate read as stale on My estimates — fixed by selecting the column (`estimates.py`), 15 of 15 stage F tests pass; (b) `test_mcp_catalogue_walk.py:145`, an approved §11 replacement applied in Phase 4 with the connector; (c) `test_import_export.py:172`, the export's sheet list, which TRD-V2-EXP-002 changes and which is **not** in doc 13 §11 — raised to the owner at the Phase 4 close |
 | §11 replacements applied | `test_calculation.py` (v2.0.0; the 4 settings), `test_console_release.py` (SIZE_IS_DERIVED), `test_vertical_slice.py:36`, `test_estimates.py:13`, `test_import_export.py:225` ("Small", confirmed 2026-10-20) |
 
+## v2 Phase 4 — Try changes, Clear all, the export's five sheets, the connector (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`POST /revisions/{id}/try` (TRD-V2-API-003): the engine on the revision's lines as they stand, under
+the four deal settings given, beside the calculated estimate, with the difference per staffed row
+and on the totals and derived values (`full_estimate.delta`); it writes no row and records no event,
+reads a frozen revision, and refuses an empty revision 409 `NO_LINES`. `POST /revisions/{id}/lines/clear`
+(TRD-V2-API-004): every line of an editable revision at once, 422 `CONFIRM_REQUIRED` without
+`confirm: true`, 409 `NOTHING_TO_CLEAR` when empty, 409 `REVISION_IMMUTABLE` on a superseded
+revision, one `LINE_REMOVED` event per line and one `CLEAR_LINES` audit row; stored runs are kept
+and still reconcile. The export (TRD-V2-EXP-001..003) adds the full estimate's totals, the rule set
+and the rate card to Summary, fills the reserved Phases sheet, and adds Staffing (one row per
+staffing row, one column per week, `=SUM` totals) and Lines traced; cost rates, cost and the
+margin before contingency appear only for ADMIN and MARGIN_VIEWER, by column, and without a
+matching run the three sheets say "Calculate to include the full estimate". The connector
+(TRD-V2-MCP-001): the instructions describe the full estimate and the visibility rule,
+`set_revision_settings` takes the four settings, `try_revision_settings` (read) and
+`clear_revision_lines` (write, destructive) map to the new routes; `docs/MCP_CONNECTOR.md` amended.
+
+### Gate result
+
+| Proof | Result |
+|---|---|
+| `test_v2_api_try_clear.py` API-009, API-010 (two each), API-015 (two), API-016, EXP-003 | **8 passed** |
+| `test_v2_visibility.py` VIS-001..004 (analytics joins in Phase 7) | **4 passed** |
+| `test_mcp.py:214`, `test_mcp_catalogue_walk.py:145` (approved §11 replacements; the walk now calls the two new tools) | pass |
+| `test_import_export.py`, `test_mcp.py`, `test_mcp_catalogue_walk.py` | 51 passed, **1 failed**: `test_export_requires_a_run_then_produces_the_workbook` at line 172 (`wb.sheetnames == ["Full Estimate", "Summary", "Phases"]`) and lines 231–232 (`wb["Phases"]["A2"].value is None`), two v1 assertions TRD-V2-EXP-002 contradicts and doc 13 §11 does not list — **stopped and raised to the owner**; not edited |
+| `make db-gate` | green on a fresh database (validation.sql, grants, 13 v2 rejections) |
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
