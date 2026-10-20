@@ -47,7 +47,7 @@ canon(p) = params.platforms.aliases[key(p)]
 ```
 
 - Every line gets `normalized_platform = canon(snap_platform)`, and **every later step uses only the normalised platform**.
-- The role is `trim(snap_role)` and is matched exactly. Library roles come from `gsim.role`; the engine does not normalise roles (decision MS: library roles are not changed).
+- The role is matched the way Excel's `SUMIFS` matches it (refinement 1): `key(snap_role) = lower(collapse_spaces(trim(snap_role)))` is compared with `key()` of P36–P39 and of `staffing.solutionArchitectScopeLabels`. No aliases; `snap_role` and `gsim.role` are never rewritten (decision MS: library roles are not changed). `" developer "`, `"DEVELOPER"` and `"Developer"` give identical output; `"Dev"` is `UNMAPPED_ROLE` (ENG-008).
 - **Check `UNKNOWN_PLATFORM`** is raised when a line with hours > 0 has a normalised platform that is not in `canonical`. It lists the platforms and the line ids, and those lines still form their own lanes. In the workbook such hours would be "unmapped" (Calc B11) because the platform cannot be listed on Inputs B11:B16. That is the one place the engine is more generous than the workbook, and the check makes it visible.
 
 **Why this is the MuleSoft fix.** The workbook special-cases MuleSoft by name (P40 `Lbl_Mule`):
@@ -148,7 +148,7 @@ A ratio row has weekly hours `Band(pct × base / span)` over its span, provided 
 | Solution Architect (`sa|<p>`) | solutionArchitect | §7.3 | P9 | 1..totalWeeks | rows 79–84 |
 | Offshore QA (`qa`), **only if roleTier ≥ 2** | offshoreQa | totalBuild | P11 | bS..totalWeeks | row 85 |
 | Data Architect, MuleSoft (`damule`) | dataArchitect, platform `MuleSoft` | Σ hours of lanes with platform = P40 **and kind developer** | P12 | bS..totalWeeks | row 86 |
-| Change Management (`cm`) | changeManagement | cmHours | `ratioRoles.changeManagementPct` (Calc E87 = 1) | 1..totalWeeks | row 87 |
+| Change Management (`cm`) | changeManagement | cmHours | `ratioRoles.changeManagementPct` (Calc E87 = 1) | 1..totalWeeks | row 87; row type `Scoped hours, spread evenly` (Calc O87) |
 
 **Check `MULESOFT_CONSULTANT`** is raised when any MuleSoft Consultant lane exists. Those hours are built in their own lane, but they do not drive the MuleSoft Data Architect, which counts Developer hours only (row 86 `Lane_Roles = Lbl_Dev`). This is the workbook's behaviour, and the check makes it visible.
 
@@ -189,7 +189,7 @@ row 'daa': role dataArchitect, platform 'Migration Assessment', type 'Scoped hou
 | Principal Consultant (`pc`) | P15 | P14 | P13 |
 | Technical Director (`td`) | P15 | P14 | `fixedRoles.technicalDirectorLowHrsPerWeek` (Calc I90 = 0) |
 
-Each row covers weeks 1..totalWeeks and is created only when its weekly hours are > 0. Drivers: all build lines; if there are none, every routed line.
+Each row covers weeks 1..totalWeeks and is created only when its weekly hours are > 0. Drivers: the first non-empty set of build lines → routed lines (a route other than `excluded` and `none`) → all lines. Every stored row has at least one driver. When no line routes to a lane or a pool, **check `NO_ROUTED_SCOPE`** is raised (non-blocking) and the fixed rows are still produced (ENG-007).
 
 ## 8. Step F: weeks, ordering, rates
 
@@ -237,10 +237,11 @@ Checks never block a calculation (D24). They are stored in `calculation_run.warn
 | MULESOFT_CONSULTANT | §7.2 |
 | SCOPED_TRUNCATED | §7.4 |
 | MISSING_RATE, MISSING_COST_RATE | §8 |
+| NO_ROUTED_SCOPE | §7.5 |
 
 ## 10. Step H: traceability (decision D15)
 
-For each row, take its driver lines with hours > 0 and set `base = Σ driver hours`. Each driver line receives `row.hours × line.hours / base` staffed hours, and the same share of the row's revenue and cost. Each line sums what it receives from all rows.
+For each row, take its driver lines with hours > 0 and set `base = Σ driver hours`. Each driver line receives `row.hours × line.hours / base` staffed hours, and the same share of the row's revenue and cost. If the drivers have 0 hours in total (every line 0 h), each of the n drivers receives `1/n` of the row (refinement 1). Each line sums what it receives from all rows.
 
 **Rounding so the sums are exact.** Compute each share in `Decimal`, quantise it to 6 dp half up, and give the residual (row amount − Σ quantised shares) to the driver with the most hours (ties: lowest line_no). Then for every run:
 - Σ `line_allocation.staffed_hours` = staffedHours

@@ -59,6 +59,8 @@ Document 13 of the handoff set. Version 2 is **complete** only when every test i
 | G-UNK | Unknown platform and unmapped role | beyond the workbook | 16 | 270 | 710 | 172,900.00 | 68,890.00 | UNKNOWN_PLATFORM, UNMAPPED_ROLE, LANE_SHORTFALL |
 | G-7P | Seven build platforms (workbook stops at six) | beyond the workbook | 14 | 700 | 2,580 | 599,750.00 | 217,260.00 | — |
 
+**Refinement 1 (2026-10-20):** the six Change Management rows of `v2_golden_expected.json` carry `"type": "Scoped hours, spread evenly"`; no number changed.
+
 **How this was established**:
 - The 21 workbook-representable cases were written into the real workbook, recalculated (LibreOffice) and compared row by row: **21 of 21 match**. G-D12a and G-D12b match with D12 off; their expected file holds the D12-on result.
 - An independent Decimal implementation written from document 11 alone, fed with parameters built from the workbook by the seed rule in document 10 §9, reproduces **all 23** expected files exactly, including the D15 sums.
@@ -70,6 +72,9 @@ Document 13 of the handoff set. Version 2 is **complete** only when every test i
 | ENG-004 | Parameters drive the engine. Taking G-T02 and changing exactly one value at a time gives the following: P8 PM 0.25 → 0.30 changes only the PM row (Band); P19–P21 change only contingency and the totals; `locationMap.Offshore.consultantLane` changes only the resource of Consultant lanes; P40 renamed to "Mule" removes MuleSoft special treatment for lines labelled MuleSoft. No hard-coded constant remains (a code search for 0.25, 40, 80, 400 and 1200 in `backend/app/engine` finds none). |
 | ENG-005 | Empty roles: a line with hours 0 has route `none` and appears in line_allocation with zeros. |
 | ENG-006 | Margin edge: with all rates 0, revenue with contingency is 0, margin and margin before contingency are NULL, and MISSING_RATE is not raised (the rates exist, at 0). |
+| ENG-007 | No routed scope: FSC lines Tester 40 h + QA 20 h, deal Low/Low/Onshore → 10 weeks, Principal Consultant 50 h as the only row, the lines receive 33.333333 and 16.666667 staffed hours, checks NO_ROUTED_SCOPE + UNMAPPED_ROLE, the D15 sums exact. |
+| ENG-008 | Role matching: `" developer "`, `"DEVELOPER"` and `"Developer"` give identical output; `"Dev"` is UNMAPPED_ROLE; `snap_role` is stored as written. |
+| ENG-009 | The Change Management row's type is `Scoped hours, spread evenly` (Calc O87) in every golden case that has one (6 rows). |
 
 ## 4. Seed (`seed/load_estimating_rules.py`)
 
@@ -91,7 +96,7 @@ Document 13 of the handoff set. Version 2 is **complete** only when every test i
 | API-001 | Given a revision with the G-LT01 lines (built as custom lines with those platforms, roles and hours), when calculated, then `full_estimate` equals the G-LT01 vector, `rule_version='v2.0.0'`, `rate_card_version='PSA-2026-10-16'`, the revision's `overall_size='Small'` and status CALCULATED. |
 | API-002 | After calculate: `calculation_result` has every v2 column filled; `phase_allocation` has 8 rows; `staffing_row` rows = `full_estimate.rows`; Σ `role_allocation.hours` = `allocated_hours`; `line_allocation` has one row per line with the exact sums. |
 | API-003 | Calculating twice gives the same input hash and identical outputs, and two runs are stored. |
-| API-004 | `PUT settings {"overall_size":"Large"}` → 422 `SIZE_IS_DERIVED`, and nothing changes. The other 4 settings save as in v1. |
+| API-004 | `PUT settings {"overall_size":"Large"}` → 422 `SIZE_IS_DERIVED`, and nothing changes; by another user → 403; on a SUPERSEDED revision → 409 (the refusal order 403 → 409 → 422). The other 4 settings save as in v1. |
 | API-005 | A settings change after calculate → `calculation_stale` true. Recalculating → false. The new run's `calc_*` columns equal the new settings. |
 | API-006 | A revision with no lines → calculate 409 `NO_LINES`. With no active rule set (test transaction) → 409 `NO_ACTIVE_RULES`; with no active card → 409 `NO_ACTIVE_RATE_CARD`; nothing is written. |
 | API-007 | Checks never block: G-UNK lines calculate SUCCEEDED, and `warnings` holds the v1 line warnings followed by 3 engine checks with `source:"engine"`. |
@@ -176,8 +181,9 @@ Fixture: 12 estimates by 3 owners, built from golden-case lines and library item
 |---|---|---|
 | `test_calculation.py::test_hours_by_role_and_platform` | Asserts `rule_version == "v1-hours-only"` | Asserts `"v2.0.0"`; every other v1 assertion stays |
 | `test_calculation.py::test_a_deal_setting_change_makes_the_total_stale`, `::test_the_shown_run_is_the_one_that_describes_the_lines` | Send `overall_size` (B3) | Send the 4 settings without size |
-| `test_console_release.py` (settings test, lines 14–41) | Writes `overall_size` | Writes `delivery_location`; adds an assertion that `overall_size` → 422 `SIZE_IS_DERIVED` |
-| `test_estimate_visibility.py:300` | Uses `{"overall_size":"Large"}` as the example write | Uses `{"risk_level":"High"}` |
+| `test_console_release.py` (settings test, lines 14–28) | Writes `overall_size` | Writes `delivery_location`; adds an assertion that `overall_size` → 422 `SIZE_IS_DERIVED`. Lines 41–46 (`"Enormous"` → `VALIDATION`) and line 102 (a non-owner's `overall_size` → 403) are **unchanged** |
+| `test_estimate_visibility.py:300` | Uses `{"overall_size":"Large"}` as the example write by a non-owner | **Unchanged**: the owner check refuses it 403 before the size refusal |
+| `test_vertical_slice.py:36`, `test_estimates.py:13` | Assert `rule_version == "v1-hours-only"` | Assert `"v2.0.0"` |
 | `test_mcp_catalogue_walk.py:145` | `set_revision_settings` with size | Without size |
 | `test_mcp.py:214` | Asserts "HOURS ONLY" in the instructions | Asserts the v2 instruction text (TRD-V2-MCP-001) |
 | `test_pipeline_qa.py:43` | Raw SQL sets `overall_size` to make a run stale | Unchanged: raw SQL is allowed, and the size is still in the hash |

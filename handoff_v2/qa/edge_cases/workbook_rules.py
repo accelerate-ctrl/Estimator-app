@@ -64,7 +64,8 @@ def tier_of(level: str) -> int:                     # Calc B13 / B14
 
 def run(lines, deal, p, rates, d12=True):
     P1 = D(str(p["time"]["hoursPerFteWeek"])); P2 = int(p["time"]["sprintLengthWeeks"])
-    labels = p["scopeRoleLabels"]; sa_labels = set(p["staffing"]["solutionArchitectScopeLabels"])
+    labels = {k: key(v) for k, v in p["scopeRoleLabels"].items()}                 # refinement 1 §5: roles matched by key(), as Excel's SUMIFS matches case-insensitively
+    sa_labels = {key(v) for v in p["staffing"]["solutionArchitectScopeLabels"]}
     mule = p["platformLabels"]["mulesoft"]
     checks = {}
 
@@ -77,18 +78,19 @@ def run(lines, deal, p, rates, d12=True):
     for ln in lines:
         hours = D(str(ln["hours"]))
         plat = canon(ln["platform"], p)
-        role = ln["role"].strip()
+        role = ln["role"]                                                   # never rewritten (snap_role stays as it is)
+        rk = key(role)
         if hours <= 0:
             route = "none"
-        elif role == labels["developer"]:
+        elif rk == labels["developer"]:
             route = f"lane:{plat}|developer"
-        elif role == labels["consultant"]:
+        elif rk == labels["consultant"]:
             route = f"lane:{plat}|consultant"
-        elif role == labels["changeManagement"]:
+        elif rk == labels["changeManagement"]:
             route = "pool:cm"
-        elif role == labels["dataArchitect"]:
+        elif rk == labels["dataArchitect"]:
             route = "pool:da"
-        elif d12 and role in sa_labels:
+        elif d12 and rk in sa_labels:
             route = f"pool:sa|{plat}"                                   # [beyond workbook] D12
         else:
             route = "excluded"
@@ -221,7 +223,8 @@ def run(lines, deal, p, rates, d12=True):
     mule_dev = [lane for lane in lanes if lane["platform"] == mule and lane["kind"] == "developer"]   # row 86
     ratio("dataArchitectMulesoft", "damule", names["dataArchitect"], mule, sum((l["hours"] for l in mule_dev), D(0)),
           D(str(rr["dataArchitectMulesoftPct"])), bS, total_weeks, [l for lane in mule_dev for l in lane["lines"]])
-    ratio("changeManagement", "cm", names["changeManagement"], "All", cm_hours, D(str(rr["changeManagementPct"])), 1, total_weeks, cm_lines)   # row 87 (type "Share of build hours" per v2_golden_expected.json)
+    ratio("changeManagement", "cm", names["changeManagement"], "All", cm_hours, D(str(rr["changeManagementPct"])), 1, total_weeks, cm_lines,
+          "Scoped hours, spread evenly")                                                       # row 87, Calc O87 (refinement 1 §4)
     if da_hours > 0:                                                                               # row 88
         rate = D(str(p["scopedRoles"]["dataArchitectAssessmentHrsPerWeek"]))
         wks = ceil(da_hours / rate); end = min(total_weeks, dS + wks - 1)
@@ -231,10 +234,12 @@ def run(lines, deal, p, rates, d12=True):
         rows.append(("dataArchitectAssessment", "daa", names["dataArchitect"], "Migration Assessment",
                      f"Scoped hours from Discovery week 1 ({src})", 1, [(dS, end, rate)], da_lines))
     fr = p["fixedRoles"]                                                                           # rows 89–90
-    # doc 11 §7.5: "Drivers: all build lines; if there are none, every routed line". Read as every line that
-    # carries a route other than `none` (the excluded lines included), so that an estimate whose lines are all
-    # excluded still traces its fixed rows and the D15 sums hold — OPEN QUESTION OQ-3 in BUILD_PLAN.md.
-    fixed_drivers = build_lines or [l for l in routed if l["route"] != "none"]
+    # refinement 1 §3: the fixed rows' drivers are the first non-empty set of build lines -> routed lines
+    # (a route other than excluded/none) -> all lines; NO_ROUTED_SCOPE when no line routes anywhere
+    routed_lines = [l for l in routed if l["route"] not in ("excluded", "none")]
+    fixed_drivers = build_lines or routed_lines or list(routed)
+    if not routed_lines and routed:
+        check("NO_ROUTED_SCOPE", "no line routes to a lane or a pool; the fixed roles are traced to every line", [l["id"] for l in routed])
     pc = D(str(fr["highHrsPerWeek"] if role_tier == 3 else fr["mediumHrsPerWeek"] if role_tier == 2 else fr["principalLowHrsPerWeek"]))
     td = D(str(fr["highHrsPerWeek"] if role_tier == 3 else fr["mediumHrsPerWeek"] if role_tier == 2 else fr["technicalDirectorLowHrsPerWeek"]))
     if pc > 0: rows.append(("principal", "pc", names["principal"], "All", "Fixed weekly", 1, [(1, total_weeks, pc)], fixed_drivers))
@@ -273,12 +278,13 @@ def run(lines, deal, p, rates, d12=True):
     # ---- Step H: D15 [beyond workbook] ----
     alloc = {l["id"]: {"staffed": D(0), "revenue": D(0), "cost": D(0)} for l in routed}
     for r in out_rows:
-        drivers = [l for l in r["drivers"] if l["hours"] > 0]
+        drivers = [l for l in r["drivers"] if l["hours"] > 0] or list(r["drivers"])
         base = sum((l["hours"] for l in drivers), D(0))
-        if base <= 0:
+        if not drivers:
             continue
+        weights = {l["id"]: (l["hours"] / base if base > 0 else D(1) / D(len(drivers))) for l in drivers}   # 1/n when the drivers total 0 h
         for amount_key, field in (("hours", "staffed"), ("revenue", "revenue"), ("cost", "cost")):
-            shares = [(l, q6(r[amount_key] * l["hours"] / base)) for l in drivers]
+            shares = [(l, q6(r[amount_key] * weights[l["id"]])) for l in drivers]
             residual = r[amount_key] - sum((s for _, s in shares), D(0))
             top = max(drivers, key=lambda l: (l["hours"], -l["line_no"]))
             for l, s in shares:

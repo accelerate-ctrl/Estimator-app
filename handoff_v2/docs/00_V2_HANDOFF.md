@@ -61,8 +61,8 @@ The following replaces the rule "Version 1 resolves hours only. No rate card, no
 
 | Phase | Work | Done when |
 |---|---|---|
-| 0 | Approve PLAN §49 and the CLAUDE.md amendment. Copy the sources to `handoff/sources/estimating/` and extend SHA256SUMS. Author the v2 migration in `db/migrations/` and the schema proofs in `db/tests/`. Amend roles.sql, verify_grants and validation as approved | `make db-gate` passes and `make v2-schema-tests` gives 8/8 and 13/13 (SCH-001..004) |
-| 1 | `seed/load_estimating_rules.py` | SEED-001..004 |
+| 0 | Approve PLAN §49 and the CLAUDE.md amendment. Copy the sources to `handoff/sources/estimating/` and extend SHA256SUMS. Author the v2 migration in `db/migrations/` and the schema proofs in `db/tests/`. Amend roles.sql and verify_grants (R-1, R-2) as approved. `validation.sql` is not changed in this phase | `make db-gate` passes unchanged and `make v2-schema-tests` gives 8/8 and 13/13 (SCH-001..004) |
+| 1 | `seed/load_estimating_rules.py`, landed together with V-A1, V-D1 and V-C1 as one change | SEED-001..004; `validation.sql` with V-A1 and V-D1 true |
 | 2 | `backend/app/engine/` from document 11 | ENG-001 (23 cases), ENG-002..006 |
 | 3 | `calculate` v2, the payload, settings refusal, hash, errors | API-001..008, 011..014; the v1 suite with the §11 replacements |
 | 4 | Try changes, Clear all, export, connector | API-009, 010, 015, 016; VIS-001..004 |

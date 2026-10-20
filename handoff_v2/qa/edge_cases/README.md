@@ -1,6 +1,6 @@
 # Edge-case catalogue (Gate 1)
 
-`cases.json` holds the cases; `expected.json` their expected results, computed by `workbook_rules.py`, a
+`cases.json` holds the cases (47 after refinement 1); `expected.json` their expected results, computed by `workbook_rules.py`, a
 cell-by-cell Decimal transcription of the workbook's Calc and Matrix formulas (plus the documented
 decisions MS, D12, D15 marked `[beyond workbook]`). It is NOT the engine and shares no code with
 `backend/app/engine/`. `compare_golden.py` proves the transcription reproduces all 23 golden vectors
@@ -17,7 +17,7 @@ below is the script's answer.
 | EC-01-960 | ladder boundary 960 h | 25 | 6 × 2 | Medium / 2 | 960 | 2480 | 573,275.00 | 573,275.00 | — | yes |
 | EC-01-961 | ladder boundary 961 h | 25 | 6 × 3 | Medium / 2 | 961 | 2485 | 574,425.00 | 574,425.00 | — | yes |
 | EC-02 | lane total under 5 h | 12 | 1 × 1 | Small / 1 | 3 | 215 | 53,950.00 | 53,950.00 | — | yes |
-| EC-03a | 0 lanes: CM only | 10 | 0 × 0 | Small / 2 | 0 | 150 | 40,000.00 | 42,000.00 | — | yes |
+| EC-03a | 0 lanes: CM only (required case 'CM only') | 10 | 0 × 0 | Small / 2 | 0 | 150 | 40,000.00 | 42,000.00 | — | yes |
 | EC-03b | 0 lanes: DA only | 10 | 0 × 0 | Small / 2 | 0 | 160 | 45,250.00 | 47,512.50 | — | yes |
 | EC-03c | 0 lanes: scoped SA only (D12) | 10 | 0 × 0 | Small / 2 | 0 | 150 | 42,500.00 | 44,625.00 | — | D12 off |
 | EC-04a | Band 7.5 → 10 on PM and BA | 14 | 2 × 1 | Medium / 2 | 420 | 1480 | 346,900.00 | 346,900.00 | — | yes |
@@ -51,9 +51,12 @@ below is the script's answer.
 | EC-17a | rate 0 (present) — no MISSING_RATE, revenue 0 | 14 | 2 × 1 | Small / 2 | 100 | 590 | 141,400.00 | 148,470.00 | — | n/a (rates) |
 | EC-17b | missing rate — MISSING_RATE and MISSING_COST_RATE, revenue 0 | 14 | 2 × 1 | Small / 2 | 100 | 590 | 141,400.00 | 148,470.00 | — | n/a (rates) |
 | EC-18 | risk Low: 0 % contingency on the LT-01 lines | 14 | 2 × 1 | Small / 2 | 266 | 1190 | 288,050.00 | 288,050.00 | — | yes |
-| EC-19 | every line excluded (unrecognised roles only) | 10 | 0 × 0 | Small / 2 | 0 | 100 | 28,750.00 | 30,187.50 | UNMAPPED_ROLE | yes |
+| EC-19 | every line excluded (unrecognised roles only) | 10 | 0 × 0 | Small / 2 | 0 | 100 | 28,750.00 | 30,187.50 | NO_ROUTED_SCOPE, UNMAPPED_ROLE | yes |
 | EC-20 | all three pools without lanes: CM + DA + scoped SA | 12 | 0 × 0 | Small / 3 | 0 | 420 | 115,500.00 | 127,050.00 | — | D12 off |
 | EC-21 | 300 lines over 60+ weeks (performance; engine-only, beyond the 52-week Matrix) | 71 | 20 × 3 | Large / 3 | 9168 | 23115 | 4,431,675.00 | 4,874,842.50 | LANE_SHORTFALL, MULESOFT_CONSULTANT, RATIO_CAPPED | no (65 weeks > 52, 10 platforms > 6) |
+| EC-22 | every line 0 h | 10 | 0 × 0 | Small / 2 | 0 | 100 | 28,750.00 | 30,187.50 | NO_ROUTED_SCOPE | yes (empty scope) |
+| EC-23 | mixed-case imported role (refinement 1 §5) | 19 | 4 × 1 | Small / 1 | 300 | 840 | 204,600.00 | 204,600.00 | UNMAPPED_ROLE | partial (whitespace) |
+| EC-24 | ENG-007: no routed scope (Tester 40 h + QA 20 h, Low/Low/Onshore) | 10 | 0 × 0 | Small / 1 | 0 | 50 | 14,000.00 | 14,000.00 | NO_ROUTED_SCOPE, UNMAPPED_ROLE | no (unmapped in the workbook) |
 
 The D15 sums (Σ line staffed hours = staffed hours, Σ line revenue = revenue, Σ line cost = Σ row cost) hold on every case: True.
 
@@ -65,4 +68,6 @@ Hand checks (independent of the script):
 - EC-07-400: 400 is not < 400 → Medium → tier 2 → Offshore QA appears and TD = 5 ✔ (staffed 1,260 against 1,060 at 399 h).
 - EC-10-6/7: 960 h: 2 builders, ceil(960/160) = 6 → Sprint 0 = 1 (6 ≤ 6) ✔; 1,500 h: 3 builders, ceil(1500/240) = 7 → Sprint 0 = 2 ✔.
 - EC-11: DA 300 h needs 15 weeks from week 2 (ends week 16); the project has 10 → truncated to weeks 2..10 = 9 × 20 = 180 h, SCOPED_TRUNCATED ✔.
-- EC-19: all lines excluded → the fixed rows (Principal 50 h, TD 50 h) are traced to the excluded lines under the OQ-3 reading; without that reading the run cannot reconcile.
+- EC-19: all lines excluded → the fixed rows (Principal 50 h, TD 50 h) are traced to all lines (build → routed → all, refinement 1 §3) in proportion to their hours; NO_ROUTED_SCOPE.
+- EC-22: every line 0 h → the drivers carry 0 h in total, so each fixed row splits 1/n: 25 h per line per row.
+- EC-24 (ENG-007): Principal 50 h over Tester 40 h and QA 20 h → 50 × 40/60 = 33.333333, 50 × 20/60 = 16.666667, sum 50.000000 exact.

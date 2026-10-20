@@ -2439,7 +2439,7 @@
     "role_key": "changeManagement",
     "role": "Change Management Consultant",
     "platform": "All",
-    "type": "Share of build hours",
+    "type": "Scoped hours, spread evenly",
     "hc": 1,
     "weeklyHours": [
      5,
@@ -3993,7 +3993,7 @@
     "role_key": "changeManagement",
     "role": "Change Management Consultant",
     "platform": "All",
-    "type": "Share of build hours",
+    "type": "Scoped hours, spread evenly",
     "hc": 1,
     "weeklyHours": [
      40,
@@ -15030,7 +15030,7 @@
     "role_key": "changeManagement",
     "role": "Change Management Consultant",
     "platform": "All",
-    "type": "Share of build hours",
+    "type": "Scoped hours, spread evenly",
     "hc": 1,
     "weeklyHours": [
      5,
@@ -15348,6 +15348,14 @@
   ],
   "checks": [
    {
+    "code": "NO_ROUTED_SCOPE",
+    "text": "no line routes to a lane or a pool; the fixed roles are traced to every line",
+    "lines": [
+     "L1",
+     "L2"
+    ]
+   },
+   {
     "code": "UNMAPPED_ROLE",
     "text": "unmapped role hours: Scrum Master, Tester",
     "lines": [
@@ -15543,7 +15551,7 @@
     "role_key": "changeManagement",
     "role": "Change Management Consultant",
     "platform": "All",
-    "type": "Share of build hours",
+    "type": "Scoped hours, spread evenly",
     "hc": 1,
     "weeklyHours": [
      5,
@@ -18651,7 +18659,7 @@
     "role_key": "changeManagement",
     "role": "Change Management Consultant",
     "platform": "All",
-    "type": "Share of build hours",
+    "type": "Scoped hours, spread evenly",
     "hc": 1,
     "weeklyHours": [
      5,
@@ -22577,6 +22585,648 @@
      "L219",
      "L246",
      "L264"
+    ]
+   }
+  ]
+ },
+ "EC-22": {
+  "derived": {
+   "size": "Small",
+   "roleTier": 2,
+   "builders": 0,
+   "sprints": 0,
+   "buildWeeks": 0,
+   "totalWeeks": 10,
+   "largestLaneHours": 0
+  },
+  "phases": [
+   {
+    "key": "pre",
+    "label": "Pre-Kick Off",
+    "weeks": 1,
+    "start": 1,
+    "end": 1
+   },
+   {
+    "key": "disc",
+    "label": "Discovery & Refinement",
+    "weeks": 2,
+    "start": 2,
+    "end": 3
+   },
+   {
+    "key": "s0",
+    "label": "Sprint 0",
+    "weeks": 1,
+    "start": 4,
+    "end": 4
+   },
+   {
+    "key": "build",
+    "label": "Build",
+    "weeks": 0,
+    "start": null,
+    "end": null
+   },
+   {
+    "key": "uat",
+    "label": "UAT",
+    "weeks": 2,
+    "start": 5,
+    "end": 6
+   },
+   {
+    "key": "train",
+    "label": "Training & Prep",
+    "weeks": 1,
+    "start": 7,
+    "end": 7
+   },
+   {
+    "key": "golive",
+    "label": "Go Live",
+    "weeks": 1,
+    "start": 8,
+    "end": 8
+   },
+   {
+    "key": "post",
+    "label": "Post Go-Live",
+    "weeks": 2,
+    "start": 9,
+    "end": 10
+   }
+  ],
+  "rows": [
+   {
+    "row_key": "pc",
+    "role_key": "principal",
+    "role": "Principal Consultant",
+    "platform": "All",
+    "type": "Fixed weekly",
+    "hc": 1,
+    "weeklyHours": [
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5
+    ],
+    "hours": 50,
+    "billRate": 280,
+    "revenue": 14000,
+    "costRate": 123,
+    "cost": 6150,
+    "seq": 1
+   },
+   {
+    "row_key": "td",
+    "role_key": "technicalDirector",
+    "role": "Technical Director",
+    "platform": "All",
+    "type": "Fixed weekly",
+    "hc": 1,
+    "weeklyHours": [
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5
+    ],
+    "hours": 50,
+    "billRate": 295,
+    "revenue": 14750,
+    "costRate": 130,
+    "cost": 6500,
+    "seq": 2
+   }
+  ],
+  "totals": {
+   "scopeHours": 0,
+   "buildHours": 0,
+   "staffedHours": 100,
+   "revenue": 28750,
+   "contingencyPct": 0.05,
+   "contingency": 1437.5,
+   "revenueWithContingency": 30187.5,
+   "cost": 12650,
+   "grossMargin": 0.580952380952381,
+   "marginBeforeContingency": 0.56,
+   "cmHours": 0,
+   "daHours": 0,
+   "excludedHours": 0
+  },
+  "lines": [
+   {
+    "id": "L1",
+    "platform": "Data Cloud",
+    "normalized_platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 0,
+    "route": "none",
+    "staffedHours": 50,
+    "revenue": 14375,
+    "cost": 6325
+   },
+   {
+    "id": "L2",
+    "platform": "Marketing Cloud",
+    "normalized_platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 0,
+    "route": "none",
+    "staffedHours": 50,
+    "revenue": 14375,
+    "cost": 6325
+   }
+  ],
+  "checks": [
+   {
+    "code": "NO_ROUTED_SCOPE",
+    "text": "no line routes to a lane or a pool; the fixed roles are traced to every line",
+    "lines": [
+     "L1",
+     "L2"
+    ]
+   }
+  ]
+ },
+ "EC-23": {
+  "derived": {
+   "size": "Small",
+   "roleTier": 1,
+   "builders": 1,
+   "sprints": 4,
+   "buildWeeks": 8,
+   "totalWeeks": 19,
+   "largestLaneHours": 300
+  },
+  "phases": [
+   {
+    "key": "pre",
+    "label": "Pre-Kick Off",
+    "weeks": 1,
+    "start": 1,
+    "end": 1
+   },
+   {
+    "key": "disc",
+    "label": "Discovery & Refinement",
+    "weeks": 2,
+    "start": 2,
+    "end": 3
+   },
+   {
+    "key": "s0",
+    "label": "Sprint 0",
+    "weeks": 1,
+    "start": 4,
+    "end": 4
+   },
+   {
+    "key": "build",
+    "label": "Build",
+    "weeks": 8,
+    "start": 5,
+    "end": 12
+   },
+   {
+    "key": "uat",
+    "label": "UAT",
+    "weeks": 2,
+    "start": 13,
+    "end": 14
+   },
+   {
+    "key": "train",
+    "label": "Training & Prep",
+    "weeks": 2,
+    "start": 15,
+    "end": 16
+   },
+   {
+    "key": "golive",
+    "label": "Go Live",
+    "weeks": 1,
+    "start": 17,
+    "end": 17
+   },
+   {
+    "key": "post",
+    "label": "Post Go-Live",
+    "weeks": 2,
+    "start": 18,
+    "end": 19
+   }
+  ],
+  "rows": [
+   {
+    "row_key": "pc",
+    "role_key": "principal",
+    "role": "Principal Consultant",
+    "platform": "All",
+    "type": "Fixed weekly",
+    "hc": 1,
+    "weeklyHours": [
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5
+    ],
+    "hours": 95,
+    "billRate": 280,
+    "revenue": 26600,
+    "costRate": 123,
+    "cost": 11685,
+    "seq": 1
+   },
+   {
+    "row_key": "pm",
+    "role_key": "projectManager",
+    "role": "Project Manager",
+    "platform": "All",
+    "type": "Share of build hours",
+    "hc": 1,
+    "weeklyHours": [
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5
+    ],
+    "hours": 95,
+    "billRate": 255,
+    "revenue": 24225,
+    "costRate": 90,
+    "cost": 8550,
+    "seq": 2
+   },
+   {
+    "row_key": "ba",
+    "role_key": "businessAnalyst",
+    "role": "Business Analyst Consultant",
+    "platform": "All",
+    "type": "Share of build hours",
+    "hc": 1,
+    "weeklyHours": [
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5
+    ],
+    "hours": 95,
+    "billRate": 230,
+    "revenue": 21850,
+    "costRate": 80,
+    "cost": 7600,
+    "seq": 3
+   },
+   {
+    "row_key": "sa|Data Cloud",
+    "role_key": "solutionArchitect",
+    "role": "Solution Architect",
+    "platform": "Data Cloud",
+    "type": "Share of build hours",
+    "hc": 1,
+    "weeklyHours": [
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5
+    ],
+    "hours": 95,
+    "billRate": 275,
+    "revenue": 26125,
+    "costRate": 105,
+    "cost": 9975,
+    "seq": 4
+   },
+   {
+    "row_key": "lane:Data Cloud|developer|pt",
+    "role_key": "build",
+    "role": "Developer",
+    "platform": "Data Cloud",
+    "type": "Build, part-time",
+    "hc": 1,
+    "weeklyHours": [
+     0,
+     0,
+     0,
+     0,
+     40,
+     40,
+     40,
+     40,
+     40,
+     40,
+     40,
+     40,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20
+    ],
+    "hours": 460,
+    "billRate": 230,
+    "revenue": 105800,
+    "costRate": 95,
+    "cost": 43700,
+    "seq": 5
+   }
+  ],
+  "totals": {
+   "scopeHours": 350,
+   "buildHours": 300,
+   "staffedHours": 840,
+   "revenue": 204600,
+   "contingencyPct": 0,
+   "contingency": 0,
+   "revenueWithContingency": 204600,
+   "cost": 81510,
+   "grossMargin": 0.6016129032258064,
+   "marginBeforeContingency": 0.6016129032258064,
+   "cmHours": 0,
+   "daHours": 0,
+   "excludedHours": 50
+  },
+  "lines": [
+   {
+    "id": "L1",
+    "platform": "Data Cloud",
+    "normalized_platform": "Data Cloud",
+    "role": " developer ",
+    "hours": 100,
+    "route": "lane:Data Cloud|developer",
+    "staffedHours": 279.999998,
+    "revenue": 68200,
+    "cost": 27170
+   },
+   {
+    "id": "L2",
+    "platform": "Data Cloud",
+    "normalized_platform": "Data Cloud",
+    "role": "DEVELOPER",
+    "hours": 100,
+    "route": "lane:Data Cloud|developer",
+    "staffedHours": 280.000001,
+    "revenue": 68200,
+    "cost": 27170
+   },
+   {
+    "id": "L3",
+    "platform": "Data Cloud",
+    "normalized_platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 100,
+    "route": "lane:Data Cloud|developer",
+    "staffedHours": 280.000001,
+    "revenue": 68200,
+    "cost": 27170
+   },
+   {
+    "id": "L4",
+    "platform": "Data Cloud",
+    "normalized_platform": "Data Cloud",
+    "role": "Dev",
+    "hours": 50,
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
+   }
+  ],
+  "checks": [
+   {
+    "code": "UNMAPPED_ROLE",
+    "text": "unmapped role hours: Dev",
+    "lines": [
+     "L4"
+    ]
+   }
+  ]
+ },
+ "EC-24": {
+  "derived": {
+   "size": "Small",
+   "roleTier": 1,
+   "builders": 0,
+   "sprints": 0,
+   "buildWeeks": 0,
+   "totalWeeks": 10,
+   "largestLaneHours": 0
+  },
+  "phases": [
+   {
+    "key": "pre",
+    "label": "Pre-Kick Off",
+    "weeks": 1,
+    "start": 1,
+    "end": 1
+   },
+   {
+    "key": "disc",
+    "label": "Discovery & Refinement",
+    "weeks": 2,
+    "start": 2,
+    "end": 3
+   },
+   {
+    "key": "s0",
+    "label": "Sprint 0",
+    "weeks": 1,
+    "start": 4,
+    "end": 4
+   },
+   {
+    "key": "build",
+    "label": "Build",
+    "weeks": 0,
+    "start": null,
+    "end": null
+   },
+   {
+    "key": "uat",
+    "label": "UAT",
+    "weeks": 2,
+    "start": 5,
+    "end": 6
+   },
+   {
+    "key": "train",
+    "label": "Training & Prep",
+    "weeks": 1,
+    "start": 7,
+    "end": 7
+   },
+   {
+    "key": "golive",
+    "label": "Go Live",
+    "weeks": 1,
+    "start": 8,
+    "end": 8
+   },
+   {
+    "key": "post",
+    "label": "Post Go-Live",
+    "weeks": 2,
+    "start": 9,
+    "end": 10
+   }
+  ],
+  "rows": [
+   {
+    "row_key": "pc",
+    "role_key": "principal",
+    "role": "Principal Consultant",
+    "platform": "All",
+    "type": "Fixed weekly",
+    "hc": 1,
+    "weeklyHours": [
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5
+    ],
+    "hours": 50,
+    "billRate": 280,
+    "revenue": 14000,
+    "costRate": 123,
+    "cost": 6150,
+    "seq": 1
+   }
+  ],
+  "totals": {
+   "scopeHours": 60,
+   "buildHours": 0,
+   "staffedHours": 50,
+   "revenue": 14000,
+   "contingencyPct": 0,
+   "contingency": 0,
+   "revenueWithContingency": 14000,
+   "cost": 6150,
+   "grossMargin": 0.5607142857142857,
+   "marginBeforeContingency": 0.5607142857142857,
+   "cmHours": 0,
+   "daHours": 0,
+   "excludedHours": 60
+  },
+  "lines": [
+   {
+    "id": "L1",
+    "platform": "Financial Services Cloud",
+    "normalized_platform": "Financial Services Cloud",
+    "role": "Tester",
+    "hours": 40,
+    "route": "excluded",
+    "staffedHours": 33.333333,
+    "revenue": 9333.333333,
+    "cost": 4100
+   },
+   {
+    "id": "L2",
+    "platform": "Financial Services Cloud",
+    "normalized_platform": "Financial Services Cloud",
+    "role": "QA",
+    "hours": 20,
+    "route": "excluded",
+    "staffedHours": 16.666667,
+    "revenue": 4666.666667,
+    "cost": 2050
+   }
+  ],
+  "checks": [
+   {
+    "code": "NO_ROUTED_SCOPE",
+    "text": "no line routes to a lane or a pool; the fixed roles are traced to every line",
+    "lines": [
+     "L1",
+     "L2"
+    ]
+   },
+   {
+    "code": "UNMAPPED_ROLE",
+    "text": "unmapped role hours: QA, Tester",
+    "lines": [
+     "L1",
+     "L2"
     ]
    }
   ]

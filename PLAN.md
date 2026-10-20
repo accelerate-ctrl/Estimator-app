@@ -5138,18 +5138,19 @@ two lines appended to `SHA256SUMS.txt`); `v2.0.0` PUBLISHED and active, `v1-hour
 `PSA-2026-10-16` with 34 rates, published and active; idempotent; its output must equal
 `handoff_v2/tests/v2_seed_expected.json`. **Tests:** handoff_v2/docs/13, plus the edge-case
 catalogue, the property tests and the LibreOffice parity harness of `BUILD_PLAN.md` §4.
-**v1 tests replaced:** exactly the list in docs/13 §11 — and two more that the list omits and that
-will fail under v2 (`test_vertical_slice.py:36`, `test_estimates.py:13`, both asserting
-`"v1-hours-only"`), plus one 403 probe that would now read 422 (`test_console_release.py:102`): open
-question OQ-1 in `BUILD_PLAN.md` §6, waiting for a decision before Phase 3.
+**v1 tests replaced:** exactly the list in docs/13 §11 as amended by refinement 1 (2026-10-20):
+`test_vertical_slice.py:36` and `test_estimates.py:13` now expect `"v2.0.0"`;
+`test_console_release.py:102` and `test_estimate_visibility.py:300` stay unchanged because the
+size refusal is raised inside `update_settings` after `_revision_for(write=True)` (403 → 409 → 422).
 
-### 49.4 Open questions (answers needed before the phase named; detail in BUILD_PLAN.md §6)
+### 49.4 Refinement 1 (product owner, 2026-10-20) — the open questions resolved
 
-OQ-1 the three v1 tests above (Phase 3) · OQ-2 Phases 0 and 1 land as one green state because V-A1
-asserts the seed (Phase 0) · OQ-3 drivers of the fixed rows when every line is excluded: "every routed
-line" read as every line with a route other than `none`, excluded lines included, so the D15 sums
-hold (Phase 2) · OQ-4 the Change Management row type "Share of build hours" is the golden file's
-(Phase 2) · OQ-5 roles matched exactly while the workbook's SUMIFS is case-insensitive: doc 11
-followed, the check makes it visible (Phase 2) · OQ-6 six Analytics tabs as doc 12 lists them
-(Phase 7) · OQ-7 the 300 s publish timeout is a Cloud Run setting in `infra/`, the publish stays one
-synchronous transaction (Phase 5).
+1. `overall_size` stays in `SettingsUpdate`; `update_settings` raises 422 `SIZE_IS_DERIVED` after `_revision_for(write=True)`, so the refusal order is 403 → 409 → 422 and the two non-owner probes stay unchanged.
+2. Phase 0 = migration, R-1, R-2, the schema proofs; `validation.sql` unchanged. Phase 1 = the seed loader with V-A1, V-D1 and V-C1, one change.
+3. No routed scope: Principal and Technical Director rows are still produced; their drivers are the first non-empty set of build lines → routed lines → all lines, split 1/n when the drivers total 0 h; non-blocking check `NO_ROUTED_SCOPE`; every stored row has ≥ 1 driver (ENG-007).
+4. The Change Management row type is `Scoped hours, spread evenly` (Calc O87); the six rows of the golden file relabelled, no number changed (ENG-009).
+5. Roles are matched by `lower(collapse_spaces(trim(role)))` against P36–P39 and the Solution Architect scope labels, no aliases, `snap_role` and `gsim.role` never rewritten (ENG-008).
+6. Analytics: seven routes behind six tabs.
+7. Publish timeout: no infrastructure change (the Cloud Run service timeout is unset, default 300 s); NFR-002 kept, a batch design proposed only if it fails.
+
+Checked against the sources before accepting: Calc O87 reads "S2: scoped CM hours spread evenly across all weeks"; `estimates.py:767` calls `_revision_for(write=True)` first in `update_settings`; `infra/modules/estimator/main.tf` sets no service timeout (only the probe's `timeout_seconds = 3` and the jobs' 1800 s); Excel's `SUMIFS` (Calc E37) matches case-insensitively but does not trim — the API trims custom roles at the door (`estimates.py` `_trimmed`), so no workbook-representable input differs.

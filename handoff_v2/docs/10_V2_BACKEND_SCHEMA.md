@@ -186,11 +186,11 @@ A half-written full estimate cannot be stored.
 | staffing_role | The staffed role as printed |
 | priced_as | The rate-card role the rates came from; equals staffing_role unless `pricedAs` maps it |
 | platform_scope | `All`, a canonical platform, `<platform> (additional)` for a part-time lane alongside full-time builders, or `Migration Assessment` |
-| row_type | `Build, full-time` · `Build, part-time` · `Share of build hours` · `Scoped hours` · `Fixed weekly` · `Scoped hours from Discovery week 1 (<source platforms>)` |
+| row_type | `Build, full-time` · `Build, part-time` · `Share of build hours` · `Scoped hours` · `Scoped hours, spread evenly` (the Change Management row, Calc O87) · `Fixed weekly` · `Scoped hours from Discovery week 1 (<source platforms>)` |
 | headcount | ≥ 1 |
 | hours | > 0 (rows with 0 hours are not stored, as in the workbook) |
 | bill_rate, revenue, cost_rate, cost | Rates from the run's rate card through `priced_as`; 0 when missing, in which case the `MISSING_RATE` or `MISSING_COST_RATE` check is raised |
-| driver_line_ids | uuid[] of the lines this row is traced to (D15), in line order |
+| driver_line_ids | uuid[] of the lines this row is traced to (D15), in line order; never empty (document 11 §7.5: build lines → routed lines → all lines) |
 
 PK `(run_id, row_key)`, UNIQUE `(run_id, seq)`; immutable (`trg_run_output_immutable`).
 
@@ -366,7 +366,7 @@ These runs used PostgreSQL 16 on a fresh database. The full repository pipeline 
 | revision_is_frozen | 409 | REVISION_IMMUTABLE | A frozen revision is never edited; create a new revision instead. (Closes the v1 gap where it surfaced as 500.) |
 
 API-level refusals new in version 2:
-- `SIZE_IS_DERIVED` (422): `overall_size` sent to `PUT /revisions/{id}/settings`.
+- `SIZE_IS_DERIVED` (422): `overall_size` sent to `PUT /revisions/{id}/settings`, raised after the owner and status checks (403 → 409 → 422).
 - `NO_ACTIVE_RULES` and `NO_ACTIVE_RATE_CARD` (409).
 - `NO_LINES` (409, calculate).
 - `RULES_INVALID` and `RATE_CARD_INVALID` (422, with a `failures` list).
@@ -378,9 +378,9 @@ API-level refusals new in version 2:
 
 | ID | File | Change | Why |
 |---|---|---|---|
-| V-A1 | `handoff/database/validation.sql` line 20 | `'… 8 app roles; rate card PSA-2026-10-16 (34 rates, active); rule versions v0+v1+v2.0.0, only v2.0.0 active'`, asserting `count(rate_card_rate)=34`, `count(calculation_rule_version)=3`, `(SELECT rule_version FROM … WHERE is_active)='v2.0.0'` | The seed of §9 fills the card and adds the rule set; the v1 pin says "empty" and "v0+v1" |
-| V-D1 | `validation.sql` section D (append) | Checks for: analytics holds views only; `role_allocation` PK = `(run_id,row_key,week_no)`; `line_allocation`, `staffing_row` and `role_allocation` are empty at seed; `v2.0.0.params` has every key of §4.1; every `params.staffing.roleNames` value (via `pricedAs`) and every `locationMap` value has a rate in `PSA-2026-10-16` | Pins the v2 seam the way v1 pinned the v1 one |
-| V-C1 | `db/check_validation.py` | No change to `EXPECTED_REJECTIONS` (4) or `EXPECTED_METRICS`. Add `EXPECTED_V2_REJECTIONS = 13` for a new step `make v2-schema-tests` that runs `db/tests/v2_schema_tests.sql` | The v2 proofs run in the gate |
-| R-1 | `db/bootstrap/roles.sql` | Append the block in §8 | Fresh-cluster grants for `analytics` |
-| R-2 | `db/bootstrap/verify_grants.sql` | Add G-V1 and G-V2 | Grant proof |
-| M-1 | `db/migrations/<next>_full_estimate.sql` | The v2 migration, authored in the repository against its schema (cross-checked with the reference SQL) | S59–S67 |
+| V-A1 (Phase 1, with the seed) | `handoff/database/validation.sql` line 20 | `'… 8 app roles; rate card PSA-2026-10-16 (34 rates, active); rule versions v0+v1+v2.0.0, only v2.0.0 active'`, asserting `count(rate_card_rate)=34`, `count(calculation_rule_version)=3`, `(SELECT rule_version FROM … WHERE is_active)='v2.0.0'` | The seed of §9 fills the card and adds the rule set; the v1 pin says "empty" and "v0+v1" |
+| V-D1 (Phase 1, with the seed) | `validation.sql` section D (append) | Checks for: analytics holds views only; `role_allocation` PK = `(run_id,row_key,week_no)`; `line_allocation`, `staffing_row` and `role_allocation` are empty at seed; `v2.0.0.params` has every key of §4.1; every `params.staffing.roleNames` value (via `pricedAs`) and every `locationMap` value has a rate in `PSA-2026-10-16` | Pins the v2 seam the way v1 pinned the v1 one |
+| V-C1 (Phase 1, with the seed) | `db/check_validation.py` | No change to `EXPECTED_REJECTIONS` (4) or `EXPECTED_METRICS`. Add `EXPECTED_V2_REJECTIONS = 13` for a new step `make v2-schema-tests` that runs `db/tests/v2_schema_tests.sql` | The v2 proofs run in the gate |
+| R-1 (Phase 0) | `db/bootstrap/roles.sql` | Append the block in §8 | Fresh-cluster grants for `analytics` |
+| R-2 (Phase 0) | `db/bootstrap/verify_grants.sql` | Add G-V1 and G-V2 | Grant proof |
+| M-1 (Phase 0) | `db/migrations/<next>_full_estimate.sql` | The v2 migration, authored in the repository against its schema (cross-checked with the reference SQL) | S59–S67 |

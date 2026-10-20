@@ -134,7 +134,7 @@
  },
  {
   "id": "EC-03a",
-  "name": "0 lanes: CM only",
+  "name": "0 lanes: CM only (required case 'CM only')",
   "deal": {
    "complexity": "Medium",
    "risk": "Medium",
@@ -1054,7 +1054,7 @@
     "hours": 50
    }
   ],
-  "hand_expectation": "0 lanes, 0 cm, 0 da \u2192 10 wk; UNMAPPED_ROLE on both; rows: Principal 50, TD 50 (tier 2); drivers for the fixed rows = every routed line (interpretation: the excluded lines, which carry a route) so D15 sums still hold \u2014 OPEN QUESTION OQ-3",
+  "hand_expectation": "0 lanes, 0 cm, 0 da \u2192 10 wk; UNMAPPED_ROLE on both; rows: Principal 50, TD 50 (tier 2); drivers = all lines (build \u2192 routed \u2192 all): 50\u00d7100/150 and 50\u00d750/150 each row; NO_ROUTED_SCOPE (refinement 1 \u00a73)",
   "workbook_parity": "yes"
  },
  {
@@ -2599,5 +2599,87 @@
   ],
   "hand_expectation": "FSC Developer lane 4,320 h \u2192 3 builders, ceil(4320/240)=18 sprints, build 36 wk; disc 9, s0 2, uat 10, train 3, pre 2 \u2192 2+9+2+36+10+3+1+2 = 65 wk; NFR-001 budget 1.5 s p95",
   "workbook_parity": "no (65 weeks > 52, 10 platforms > 6)"
+ },
+ {
+  "id": "EC-22",
+  "name": "every line 0 h",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 0
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 0
+   }
+  ],
+  "hand_expectation": "both lines route none; scope 0; 10 wk; tier 2 (Medium): Principal 50, TD 50; drivers: no build, no routed \u2192 all lines with 0 h \u2192 split 1/n: 25 each per row; NO_ROUTED_SCOPE, no UNMAPPED_ROLE",
+  "workbook_parity": "yes (empty scope)"
+ },
+ {
+  "id": "EC-23",
+  "name": "mixed-case imported role (refinement 1 \u00a75)",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": " developer ",
+    "hours": 100
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "DEVELOPER",
+    "hours": 100
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 100
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Dev",
+    "hours": 50
+   }
+  ],
+  "hand_expectation": "one Developer lane of 300 h (three spellings); 'Dev' is UNMAPPED_ROLE (50 h excluded); Excel matches case-insensitively (Calc E37 SUMIFS) but does not trim, so the parity run uses the trimmed spellings",
+  "workbook_parity": "partial (whitespace)"
+ },
+ {
+  "id": "EC-24",
+  "name": "ENG-007: no routed scope (Tester 40 h + QA 20 h, Low/Low/Onshore)",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Tester",
+    "hours": 40
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "QA",
+    "hours": 20
+   }
+  ],
+  "hand_expectation": "10 wk; tier 1: Principal 5\u00d710 = 50 h only (TD 0); drivers = all lines \u2192 33.333333 / 16.666667; checks NO_ROUTED_SCOPE + UNMAPPED_ROLE; sums exact",
+  "workbook_parity": "no (unmapped in the workbook)"
  }
 ]

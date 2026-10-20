@@ -2811,7 +2811,7 @@
    {
     "role": "Change Management Consultant",
     "platform": "All",
-    "type": "Share of build hours",
+    "type": "Scoped hours, spread evenly",
     "hc": 1,
     "weeklyHours": [
      5,
@@ -4054,7 +4054,7 @@
    {
     "role": "Change Management Consultant",
     "platform": "All",
-    "type": "Share of build hours",
+    "type": "Scoped hours, spread evenly",
     "hc": 1,
     "weeklyHours": [
      5,
@@ -4592,7 +4592,7 @@
    {
     "role": "Change Management Consultant",
     "platform": "All",
-    "type": "Share of build hours",
+    "type": "Scoped hours, spread evenly",
     "hc": 1,
     "weeklyHours": [
      5,
@@ -5130,7 +5130,7 @@
    {
     "role": "Change Management Consultant",
     "platform": "All",
-    "type": "Share of build hours",
+    "type": "Scoped hours, spread evenly",
     "hc": 1,
     "weeklyHours": [
      5,
@@ -5692,7 +5692,7 @@
    {
     "role": "Change Management Consultant",
     "platform": "All",
-    "type": "Share of build hours",
+    "type": "Scoped hours, spread evenly",
     "hc": 1,
     "weeklyHours": [
      5,
@@ -7258,7 +7258,7 @@
    {
     "role": "Change Management Consultant",
     "platform": "All",
-    "type": "Share of build hours",
+    "type": "Scoped hours, spread evenly",
     "hc": 1,
     "weeklyHours": [
      5,
