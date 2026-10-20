@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-r
 import { ApiError, api, devUser, setDevUser } from "./api";
 import AdminShell from "./console/AdminShell";
 import Admin from "./screens/Admin";
+import Analytics from "./screens/Analytics";
 import Audit from "./screens/Audit";
 import CapabilityReview from "./screens/CapabilityReview";
 import DataQuality from "./screens/DataQuality";
@@ -221,6 +222,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home me={me} />} />
         <Route path="/catalogue" element={<Framed><ScopeCatalogue /></Framed>} />
+        <Route path="/analytics" element={<Framed><Analytics me={me} /></Framed>} />
         <Route path="/estimates/:estimateId" element={<Workspace me={me} />} />
         <Route path="/estimates/:estimateId/results/:revisionId" element={<Framed><Results me={me} /></Framed>} />
         {/* the console: one shell, every governed screen inside it, guarded by
@@ -282,6 +284,7 @@ function Topbar({ me, release }: { me: Me; release: any }) {
   const links: Array<{ to: string; label: string; match: (p: string) => boolean }> = [
     { to: "/", label: "My estimates", match: (p) => p === "/" || p.startsWith("/estimates") },
     { to: "/catalogue", label: "Scope catalogue", match: (p) => p.startsWith("/catalogue") },
+    { to: "/analytics", label: "Analytics", match: (p) => p.startsWith("/analytics") },
   ];
   if (admin) links.push({ to: "/admin", label: "Admin Console", match: (p) => p.startsWith("/admin") || ["/data-quality", "/sync", "/audit"].includes(p) });
 
@@ -343,6 +346,7 @@ function Topbar({ me, release }: { me: Me; release: any }) {
             </div>
             <Link to="/" role="menuitem" onClick={() => setMenuOpen(false)}>My estimates</Link>
             <Link to="/catalogue" role="menuitem" onClick={() => setMenuOpen(false)}>Scope catalogue</Link>
+            <Link to="/analytics" role="menuitem" onClick={() => setMenuOpen(false)}>Analytics</Link>
             {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Admin Console</Link>}
             <a
               className="out"

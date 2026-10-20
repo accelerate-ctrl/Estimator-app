@@ -6335,6 +6335,58 @@ sequential hue for the grid heat.
 | e2e amendments of doc 13 §11 (AC-006 setup, AC-006/007/025, AC-031) | applied as listed |
 | the whole e2e suite AC-001..069 on a fresh gate database | **65 passed** (3.9 min). Two findings on the way: a cleared revision (a run, no lines) kept "estimates on older rules" at 1 after a publish, so the count now excludes what a publish skips (`_older_versions`, pinned in `test_v2_publish.py`); and the console publications of AC-064/AC-066 changed the rules and the card every later test priced on, so each now ends by publishing the seeded values again (never an edit of a published version). The suite is not repeatable on one database (AC-010 syncs the catalogue to v7.2, AC-033 publishes an item): a full run follows `make db-gate`, as doc 13 §1 says |
 
+## v2 Phase 7 and Gate 4 — Analytics: the collective store, live, exact, and private (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`backend/app/modules/analytics.py` (TRD-V2-INT-001..010): seven routes under `/api/analytics/<view>`
+behind the six tabs of document 12 §5, every figure computed at request time from the three views
+of schema `analytics` and version 1's insight tables, the same filters on every route (period by
+created month, offering or category, platform, location, complexity, measure), `measure=cost`
+refused with 403 `MEASURE_NOT_PERMITTED` for anyone who is not ADMIN or MARGIN_VIEWER, and a
+`basis` on every response (estimates, runs, owners count, versions, as-of). Drift, lift and the
+recurring custom items are the version 1 job outputs read as written (the latest row per item
+and window, per pair; the scout's clusters), never recomputed. The insights of document 12 §5.7
+are rule-based statements with their numbers, the rule and the threshold applied, under the
+Gate 4 statistical rules (D-2.0.1): Σ/Σ rates with their n, median and interquartile range,
+suppression below n = 3, trend halves of at least 3 estimates with the change in points,
+outliers beyond 1.5 × IQR counted and never named. `?format=csv&table=<key>` returns any table of
+the same response as text/csv. The screen: `frontend/src/screens/Analytics.tsx` under
+`/analytics` (a top-bar destination for every account) with one filter row, the measure switch
+(scope hours by default, cost for Margin Viewers), six tabs, Copy and Download CSV on every
+figure, a table twin for every chart, a bar that filters the other tabs, Propose to library for
+an Administrator on a scouted cluster, and the drift link to Pattern changes. The chart kit
+`frontend/src/components/viz.tsx` follows the dataviz method: four categorical slots
+(`--viz-1..4`, validated on the light surface and the console's dark surface by the method's
+six checks — the teal-family tokens alone cannot pass the chroma and normal-vision floors, so the
+slots are new `styles.css` tokens drawn from the teal, gold and blue families), one sequential hue,
+"Other" for a fifth series, thin marks, hairline grids, legends for two or more series, hover
+tooltips that never gate a value, text in text tokens only.
+
+### Gate 4 result
+
+| Proof | Result |
+|---|---|
+| ANA-001 basis | the fixture's 11 non-archived estimates join the basis through their highest revision with a full run, the archived one does not; counts equal independent SQL over `estimate.*` |
+| ANA-002 exactness | **every figure of every view equals independent SQL** for 4 measures × 8 filter combinations (period × location × complexity): KPIs, by category, ranked offerings, the monthly mix and trend series (top four and Other), the outside buckets, enabling by platform, the duration histogram, by role (hours, revenue, cost, margin), by location and size (sums, Σ/Σ rates, suppression), the tier mix |
+| ANA-003 buckets | `line_allocation.category` equals the Results screen's `_hours_by_offering` buckets for every basis revision |
+| ANA-004 v1 outputs | drift rows equal `insight.scope_item_usage_stats` (flag, rate, ratio, latest per item and window) with the open OVERRIDE_TREND change; pairs equal `insight.scope_item_cooccurrence`; clusters equal `govern.scout_cluster` (the consent-banner cluster: 3 occurrences, 3 estimates, 2 owners, 36 h in the basis) |
+| ANA-005 privacy | a recursive key-and-value scan of every view for both viewers finds no estimate name, client name, owner, email or user id |
+| ANA-006 measure gate | 403 for an estimator; Σ cost for a Margin Viewer; no cost or margin key for an estimator |
+| ANA-007 live | a recalculation with another location moves the delivery-by-location counts on the next request |
+| ANA-008 insights | each fires only when its rule holds (most delivered, outside share, recurring, drift) and is silent when it does not (growth with one month, the share insights with fewer than 3 estimates); the numbers are the views' numbers; every insight states its rule and threshold |
+| ANA-009 CSV | the CSV of 20 tables equals the response's rows (dates in ISO form) |
+| Gate 4 statistics | Σ/Σ (not the mean of ratios), median and IQR by the halves' medians, outliers counted with no identifier, suppression below 3 everywhere with the thresholds stated, a trend only with 3 per half and in points |
+| `test_v2_analytics.py` | **15 passed** |
+| e2e AC-056..062 (`e2e/tests/analytics.spec.ts`, the v1 jobs run as the scheduler runs them) | **7 passed** |
+| `make db-gate` | green on a fresh database |
+
+Found on the way: the nightly job stamps each statistics row with its own `clock_timestamp()`,
+so "the latest computation" is per item and window (and per pair), not one timestamp per run;
+the analytics read it that way.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

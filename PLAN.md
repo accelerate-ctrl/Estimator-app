@@ -5147,7 +5147,13 @@ size refusal is raised inside `update_settings` after `_revision_for(write=True)
 Phase 5 readings (2026-10-20): a cleared revision (a run, no lines) is left out of a publication's
 recalculation and counted as `skipped_empty`, since `NO_LINES` would refuse it (doc 10 §6 step 2 read with
 §11), and for the same reason it is not counted among "estimates on older rules" (which is therefore 0
-after every publish, TRD-V2-ADM-006; found by the whole e2e suite in Phase 6); `POST /admin/estimating/rules/draft` (create only) and `POST /admin/estimating/rate-cards/draft/upload`
+after every publish, TRD-V2-ADM-006; found by the whole e2e suite in Phase 6);
+
+Phase 7 readings (2026-10-20): the statistical rules of Gate 4 are stricter than doc 12 §5.7 and win
+(D-2.0.1); a table of an analytics response downloads as CSV through `format=csv&table=<key>` on the same
+route, so the file is the response (ANA-009); the chart colours are four new `styles.css` tokens
+(`--viz-1..4`) from the teal, gold and blue families, because the method's validator fails the teal tokens
+alone on chroma and on the normal-vision floor; the version 1 job's "latest" row is per item and window. `POST /admin/estimating/rules/draft` (create only) and `POST /admin/estimating/rate-cards/draft/upload`
 (multipart) stand beside doc 09's `PUT …/draft`; the rate card's publication record is its
 `PUBLISH_RATE_CARD` audit row, S60 adding no column for it.
 
