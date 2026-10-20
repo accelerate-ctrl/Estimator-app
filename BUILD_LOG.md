@@ -6151,6 +6151,41 @@ No deviation. The cluster stopped once between runs (a stale pid after the conta
 | `test_seed_estimating.py` | **4 passed** (SEED-001..004) |
 | `backend/tests` on that database | **1151 passed, 1 failed** (10 m 22 s): the one failure was `test_calculation.py::test_hours_by_role_and_platform` asserting `v1-hours-only`, the first entry of the approved §11 replacement list, applied in Phase 3 with the other three; the count includes the Phase 2 engine tests already in the tree |
 
+## v2 Phase 2 and Gate 3 — the engine, proven (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`backend/app/engine/` (`normalise`, `route`, `timeline`, `staffing`, `trace`, `core`): the pure Decimal
+engine of handoff_v2/docs/11, one workbook cell on every step, every number from `params`; the
+package contains no numeric literal but 0 and 1 (`test_engine_no_constants.py` walks its AST; the
+tier numbers are positions in the vocabulary, "half" is a shift). Tests: `test_engine_golden.py`
+(ENG-001..009), `test_engine_edge_cases.py` (the 47-case catalogue of `handoff_v2/qa/edge_cases/`,
+whose expectations come from an independent cell-by-cell transcription of the workbook),
+`test_engine_params.py` (every parameter moves only its dependants), `test_engine_properties.py`
+(Hypothesis, 10 invariants × 500 examples). The LibreOffice parity harness
+`handoff_v2/qa/parity/parity.py` writes each case into a copy of the real workbook, recalculates it
+headlessly and compares rows, weeks and totals; the independent review lives in `handoff_v2/qa/review/`.
+
+### Gate 3 result
+
+| Proof | Result |
+|---|---|
+| ENG-001 golden vectors | **23 of 23**: every row in order, every weekly vector, every total to the cent, every check code, every line trace |
+| ENG-002..009 | pass (ENG-007: 10 weeks, Principal 50 h, lines 33.333333 / 16.666667, NO_ROUTED_SCOPE + UNMAPPED_ROLE, sums exact) |
+| Edge-case catalogue | **47 of 47** |
+| Workbook parity (`handoff_v2/qa/parity/PARITY.md`) | **63 match, 0 unexplained**; 4 explained (G-MS03 alias, EC-12c/EC-14/EC-23 whitespace or alias normalisation, the documented MS decision); 4 engine-only (G-7P, EC-05b, EC-21: more than 6 platforms or 52 weeks; G-UNK beyond the workbook). G-D12a/b match with D12 off |
+| Invariants (Hypothesis, ≥ 500 each) | **10 of 10**: exact D15 sums; Σ resolved = scope; routed + excluded = scope; contiguous phases with Build between Sprint 0 and UAT; banded or full-time weekly values; lane capacity or LANE_SHORTFALL; price = round(revenue × (1 + pct), 2) and margin ≤ 1 or NULL only at price 0; determinism and line-order independence; monotonicity of weeks in lane hours **per builder count** and of price in risk |
+| Parameter sensitivity | **42 of 42** (P1–P40, Calc E87, Calc I90, the location map, the labels) |
+| Independent review | the reviewer's engine, written from doc 11 and the workbook alone, agrees with the project engine on every number of the 23 golden and 1,000 random cases; its two check-code findings adopted (below); after them **0 disagreements on 1,023 cases** |
+
+Findings and decisions:
+- The Gate 3 claim "adding hours to a lane never reduces total weeks" does not hold across a rung of the builder ladder: the workbook shortens the build when a builder is added (Calc B17/B24; golden G-T03 320 h → 19 weeks, G-T04 321 h → 16 weeks). The property is stated and tested per builder count.
+- Review D1: a scoped Solution Architect whose hours exceed the band maximum now raises RATIO_CAPPED (doc 11 §7.3 amended); D2: an empty line set raises NO_ROUTED_SCOPE (§7.5); the Calc I79 guard `platHours > 0` added to the Solution Architect eligibility. None changes a number in any golden, catalogue or random case.
+- The per-line figures of `v2_golden_expected.json` are display roundings of the exact shares (up to 1e-6 h and under a cent from the engine's 6 dp residual rule); document 13 compares lines at 1e-4 and 0.01 and the sums exactly (doc 11 §10 amended to say so).
+- `Matrix!BF48/BF49` are unrounded in Excel; with whole-dollar rates and banded hours the quantised price equals the workbook's on every case (ANALYSIS.md §3).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
