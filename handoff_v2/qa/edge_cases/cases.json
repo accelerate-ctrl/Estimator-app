@@ -1,0 +1,2603 @@
+[
+ {
+  "id": "EC-01-320",
+  "name": "ladder boundary 320 h",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 320
+   }
+  ],
+  "hand_expectation": "1 builder, 4 sprints (ladder rung 1 max)",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-01-321",
+  "name": "ladder boundary 321 h",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 321
+   }
+  ],
+  "hand_expectation": "2 builders, 3-sprint minimum",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-01-480",
+  "name": "ladder boundary 480 h",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 480
+   }
+  ],
+  "hand_expectation": "2 builders, ceil(480/160)=3 sprints",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-01-481",
+  "name": "ladder boundary 481 h",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 481
+   }
+  ],
+  "hand_expectation": "2 builders, ceil(481/160)=4 sprints",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-01-960",
+  "name": "ladder boundary 960 h",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 960
+   }
+  ],
+  "hand_expectation": "2 builders, 6 sprints (rung 2 max)",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-01-961",
+  "name": "ladder boundary 961 h",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 961
+   }
+  ],
+  "hand_expectation": "3 builders, 6-sprint minimum (ceil(961/240)=5 < 6)",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-02",
+  "name": "lane total under 5 h",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 3
+   }
+  ],
+  "hand_expectation": "h_max 3: 1 builder, ceil(3/80)=1 sprint, build 2 wk, total 14 wk; part-time Band(1.5)=5 h/wk for max(1,round(0.6))=1 week; allocated 5 \u2265 3 so no LANE_SHORTFALL; PM/BA Band(0.25\u00b73/14)=5 (floor); SA: 3 < 80 so none; Principal 5/wk, TD 0 (tier 1)",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-03a",
+  "name": "0 lanes: CM only",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 60
+   }
+  ],
+  "hand_expectation": "builders 0, sprints 0, build 0 wk; phases 1+2+1+0+2+1+1+2 = 10 wk; CM Band(60/10)=5 \u00d710 = 50 h; Principal 5\u00d710, TD 5\u00d710 (tier 2 from Medium complexity); no PM/BA/QA (base 0)",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-03b",
+  "name": "0 lanes: DA only",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 50
+   }
+  ],
+  "hand_expectation": "10 wk; DA assessment ceil(50/20)=3 wk from week 2 (2..4) at 20 = 60 h; Principal 50, TD 50",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-03c",
+  "name": "0 lanes: scoped SA only (D12)",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 40
+   }
+  ],
+  "hand_expectation": "10 wk; SA Marketing Cloud = Band(40/10)=5 \u00d710 = 50 h 'Scoped hours'; UNMAPPED in the workbook (parity only with D12 off: Unmapped 40)",
+  "workbook_parity": "D12 off"
+ },
+ {
+  "id": "EC-04a",
+  "name": "Band 7.5 \u2192 10 on PM and BA",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 160
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Consultant",
+    "hours": 160
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Consultant",
+    "hours": 100
+   }
+  ],
+  "hand_expectation": "h_max 160 \u2192 2 sprints, 14 wk; total build 420; PM = Band(0.25\u00b7420/14 = 7.5) = 10; SA Data Cloud Band(0.25\u00b7160/14=2.857)=5; Experience Cloud SA Band(1.79)=5",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-04b",
+  "name": "Band 12.5 \u2192 15 on PM and BA; 2.5 \u2192 5 by floor on SA",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 140
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Consultant",
+    "hours": 140
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Consultant",
+    "hours": 140
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Consultant",
+    "hours": 140
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Consultant",
+    "hours": 140
+   }
+  ],
+  "hand_expectation": "h_max 140 \u2192 2 sprints, 14 wk; total 700; PM = Band(12.5) = 15; each SA Band(2.5)=5 (min floor)",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-05a",
+  "name": "ratio above 40 h/wk: CM 500 h in 10 weeks",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 500
+   }
+  ],
+  "hand_expectation": "raw 50 h/wk > 40 \u2192 RATIO_CAPPED; CM 40\u00d710 = 400 h",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-05b",
+  "name": "ratio above 40 h/wk on PM/BA with 10 platforms \u00d7 320 h (also 7+ platforms)",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Agentforce",
+    "role": "Developer",
+    "hours": 320
+   },
+   {
+    "platform": "Change Management",
+    "role": "Developer",
+    "hours": 320
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 320
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Developer",
+    "hours": 320
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Developer",
+    "hours": 320
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 320
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 320
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Developer",
+    "hours": 320
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 320
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Developer",
+    "hours": 320
+   }
+  ],
+  "hand_expectation": "h_max 320 \u2192 1 builder 4 sprints, 19 wk; total 3200; PM raw 0.25\u00b73200/19 = 42.1 \u2192 40, RATIO_CAPPED; 9 SA rows (none for MuleSoft) at Band(4.21)=5; DA MuleSoft Band(0.25\u00b7320/(19-5+1)=5.33)=5; size Large \u2192 tier 3: Principal/TD 10, QA Band(0.25\u00b73200/15=53.3)=40 capped",
+  "workbook_parity": "no (10 platforms > 6)"
+ },
+ {
+  "id": "EC-06a",
+  "name": "partial ends before the final sprint: no tail",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 320
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 21
+   }
+  ],
+  "hand_expectation": "build 8 wk (sprints 4); Dev ft=1 for 8 wk + tail Band(20)=20; Cons: Band(21/8=2.625)=5, pWeeks=round(4.2)=4 < 8\u22122+1=7 \u2192 tail 0; allocated 20 < 21 \u2192 LANE_SHORTFALL (\u22121)",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-06b",
+  "name": "partial ends exactly at the first week of the final sprint: tail",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 320
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 35
+   }
+  ],
+  "hand_expectation": "Cons: Band(35/8=4.375)=5, pWeeks=round(7)=7 = 8\u22122+1 \u2192 tail Band(2.5)=5 for weeks 13..19; allocated 35 = 35",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-07-399",
+  "name": "size 399 \u2192 Small",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 200
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 199
+   }
+  ],
+  "hand_expectation": "399 < 400 \u2192 Small, tier 1: no QA, TD 0",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-07-400",
+  "name": "size exactly 400 \u2192 Medium",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 200
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 200
+   }
+  ],
+  "hand_expectation": "400 is not < 400 \u2192 Medium, tier 2: QA appears, TD 5",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-07-1200",
+  "name": "size exactly 1200 \u2192 Medium",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 300
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 300
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Developer",
+    "hours": 300
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Developer",
+    "hours": 300
+   }
+  ],
+  "hand_expectation": "1200 \u2264 1200 \u2192 Medium (tier 2)",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-07-1201",
+  "name": "size 1201 \u2192 Large",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 300
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 300
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Developer",
+    "hours": 300
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Developer",
+    "hours": 300
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Developer",
+    "hours": 1
+   }
+  ],
+  "hand_expectation": "1201 > 1200 \u2192 Large, tier 3: Principal/TD 10; the 1 h lane: Band(1/8)=5 for 1 week \u2192 LANE_SHORTFALL? allocated 5 \u2265 1, no; Data Migration SA: 1 < 80 none",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-08",
+  "name": "complexity High with Small size (tier max)",
+  "deal": {
+   "complexity": "High",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 100
+   }
+  ],
+  "hand_expectation": "size Small (tier 1) but complexity High (3) \u2192 tier 3: Principal 10, TD 10, QA Band(0.25\u00b7100/(14\u22125+1 +1)) ; UAT = disc+1 = 3 \u2192 total 15 wk",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-09a",
+  "name": "new logo without High: pre-kickoff stays 1",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": true,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 100
+   }
+  ],
+  "hand_expectation": "pre 1 (P22), not 2",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-09b",
+  "name": "High without new logo: pre-kickoff 1, UAT +1",
+  "deal": {
+   "complexity": "High",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 100
+   }
+  ],
+  "hand_expectation": "pre 1, uat 3",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-09c",
+  "name": "High and new logo: pre-kickoff 2",
+  "deal": {
+   "complexity": "High",
+   "risk": "Medium",
+   "newLogo": true,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 100
+   }
+  ],
+  "hand_expectation": "pre 2 (P23), uat 3 \u2192 16 wk",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-10-6",
+  "name": "Sprint 0 at 6 sprints (threshold): 1 week",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 960
+   }
+  ],
+  "hand_expectation": "2 builders, 6 sprints: s0 = 1 (6 \u2264 6); disc floor(6/2)=3; train mid 2",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-10-7",
+  "name": "Sprint 0 at 7 sprints: 2 weeks",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 1500
+   }
+  ],
+  "hand_expectation": "3 builders, ceil(1500/240)=7 sprints: s0 = 2; disc 3; train 2",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-10-t3",
+  "name": "training at 3 sprints: 1 week",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 240
+   }
+  ],
+  "hand_expectation": "ceil(240/80)=3 sprints: train 1 (3 \u2264 3)",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-10-t4",
+  "name": "training at 4 sprints: 2 weeks",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 241
+   }
+  ],
+  "hand_expectation": "4 sprints: train 2 (mid)",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-10-t8",
+  "name": "training at 8 sprints: 2 weeks",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 1900
+   }
+  ],
+  "hand_expectation": "3 builders, ceil(1900/240)=8: train 2 (8 is not > 8)",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-10-t9",
+  "name": "training at 9 sprints: 3 weeks",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 2000
+   }
+  ],
+  "hand_expectation": "9 sprints: train 3 (> 8) = G-T06 timeline",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-11",
+  "name": "Data Architect assessment longer than the project",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 300
+   }
+  ],
+  "hand_expectation": "0 lanes \u2192 10 wk; ceil(300/20)=15 wk from week 2 would end week 16 > 10 \u2192 SCOPED_TRUNCATED; row weeks 2..10 = 9 \u00d7 20 = 180 h",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-12a",
+  "name": "MuleSoft Developer + Consultant mix",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 200
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Consultant",
+    "hours": 100
+   }
+  ],
+  "hand_expectation": "two lanes; DA MuleSoft on 200 Dev h only; MULESOFT_CONSULTANT; no SA for MuleSoft; h_max 200 \u2192 3 sprints",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-12b",
+  "name": "MuleSoft below 80 h: DA at the 5 h/wk floor, still no SA",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 60
+   }
+  ],
+  "hand_expectation": "DA = Band(0.25\u00b760/span) = 5 (floor); SA none (MuleSoft, and 60 < 80)",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-12c",
+  "name": "every MuleSoft alias spelling forms one lane",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "mulesoft",
+    "role": "Developer",
+    "hours": 10
+   },
+   {
+    "platform": "Mule Soft",
+    "role": "Developer",
+    "hours": 10
+   },
+   {
+    "platform": "MULESOFT",
+    "role": "Developer",
+    "hours": 10
+   },
+   {
+    "platform": "Anypoint",
+    "role": "Developer",
+    "hours": 10
+   },
+   {
+    "platform": "anypoint platform",
+    "role": "Developer",
+    "hours": 10
+   },
+   {
+    "platform": "MuleSoft Anypoint",
+    "role": "Developer",
+    "hours": 10
+   },
+   {
+    "platform": "MuleSoft Anypoint Platform",
+    "role": "Developer",
+    "hours": 10
+   },
+   {
+    "platform": "PLT-MS",
+    "role": "Developer",
+    "hours": 10
+   },
+   {
+    "platform": "MS",
+    "role": "Developer",
+    "hours": 10
+   },
+   {
+    "platform": " MuleSoft ",
+    "role": "Developer",
+    "hours": 10
+   },
+   {
+    "platform": "mule",
+    "role": "Developer",
+    "hours": 10
+   }
+  ],
+  "hand_expectation": "11 lines, one lane MuleSoft 110 h, no UNKNOWN_PLATFORM; DA MuleSoft Band(0.25\u00b7110/span); in the workbook all spellings match MuleSoft case-insensitively EXCEPT 'Mule Soft', 'Anypoint', 'PLT-MS', 'MS', 'mule' which are aliases (workbook: unmapped)",
+  "workbook_parity": "partial (alias rows unmapped in the workbook)"
+ },
+ {
+  "id": "EC-13",
+  "name": "unknown platform",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Salesforce Service Cloud",
+    "role": "Developer",
+    "hours": 100
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 50
+   }
+  ],
+  "hand_expectation": "UNKNOWN_PLATFORM on the first line; it still forms a lane and, with 100 \u2265 80, gets its own SA row; workbook: those hours are Unmapped",
+  "workbook_parity": "no (unknown platform is unmapped in the workbook)"
+ },
+ {
+  "id": "EC-14",
+  "name": "duplicate-looking platform with different case and whitespace",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 100
+   },
+   {
+    "platform": "data  cloud ",
+    "role": "Developer",
+    "hours": 100
+   },
+   {
+    "platform": "DATA CLOUD",
+    "role": "Consultant",
+    "hours": 50
+   }
+  ],
+  "hand_expectation": "one platform Data Cloud: Dev lane 200, Cons lane 50; no UNKNOWN_PLATFORM",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-15",
+  "name": "quantity > 1 with adjusted hours (resolved = adjusted, not \u00d7 qty) \u2014 API-level: qty 3, adjusted 50",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 50
+   }
+  ],
+  "hand_expectation": "the engine receives 50 h (estimate.line_resolved_hours); asserted at the API test, the engine case is the 50 h line",
+  "workbook_parity": "n/a (API)"
+ },
+ {
+  "id": "EC-16",
+  "name": "lines with 0 hours",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 100
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 0
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Change Management Consultant",
+    "hours": 0
+   }
+  ],
+  "hand_expectation": "route none for both 0 h lines; they appear in line_allocation with zeros; no Marketing Cloud lane; no CM row",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-17a",
+  "name": "rate 0 (present) \u2014 no MISSING_RATE, revenue 0",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 100
+   }
+  ],
+  "hand_expectation": "with rates overridden so Consultant = {bill 0, cost 0}: Consultant row revenue 0, no MISSING_RATE (see expected_rates0)",
+  "workbook_parity": "n/a (rates)"
+ },
+ {
+  "id": "EC-17b",
+  "name": "missing rate \u2014 MISSING_RATE and MISSING_COST_RATE, revenue 0",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 100
+   }
+  ],
+  "hand_expectation": "with Consultant removed from the card: checks MISSING_RATE, MISSING_COST_RATE; BA (priced as Consultant) is also unpriced (see expected_missing)",
+  "workbook_parity": "n/a (rates)"
+ },
+ {
+  "id": "EC-18",
+  "name": "risk Low: 0 % contingency on the LT-01 lines",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 32
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 48
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 90
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 28
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 80
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 16
+   }
+  ],
+  "hand_expectation": "same rows as G-LT01, contingency 0, price = revenue 288,050; gross margin = margin before contingency",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-19",
+  "name": "every line excluded (unrecognised roles only)",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Tester",
+    "hours": 100
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Scrum Master",
+    "hours": 50
+   }
+  ],
+  "hand_expectation": "0 lanes, 0 cm, 0 da \u2192 10 wk; UNMAPPED_ROLE on both; rows: Principal 50, TD 50 (tier 2); drivers for the fixed rows = every routed line (interpretation: the excluded lines, which carry a route) so D15 sums still hold \u2014 OPEN QUESTION OQ-3",
+  "workbook_parity": "yes"
+ },
+ {
+  "id": "EC-20",
+  "name": "all three pools without lanes: CM + DA + scoped SA",
+  "deal": {
+   "complexity": "High",
+   "risk": "High",
+   "newLogo": true,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 50
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 40
+   }
+  ],
+  "hand_expectation": "pre 2, disc 2, s0 1, build 0, uat 3, train 1, golive 1, post 2 = 12 wk; no QA (base 0); Principal/TD 10\u00d712",
+  "workbook_parity": "D12 off"
+ },
+ {
+  "id": "EC-21",
+  "name": "300 lines over 60+ weeks (performance; engine-only, beyond the 52-week Matrix)",
+  "deal": {
+   "complexity": "High",
+   "risk": "High",
+   "newLogo": true,
+   "location": "Nearshore"
+  },
+  "lines": [
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 36
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Developer",
+    "hours": 24
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 24
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 24
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 24
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 24
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 24
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Developer",
+    "hours": 24
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Developer",
+    "hours": 24
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Developer",
+    "hours": 8
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 8
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "role": "Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 60
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Agentforce",
+    "role": "Developer",
+    "hours": 24
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 40
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 24
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 16
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 20
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 20
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 20
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 20
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 20
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 20
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 20
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 20
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 20
+   },
+   {
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 20
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 24
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 24
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 24
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 24
+   },
+   {
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 24
+   }
+  ],
+  "hand_expectation": "FSC Developer lane 4,320 h \u2192 3 builders, ceil(4320/240)=18 sprints, build 36 wk; disc 9, s0 2, uat 10, train 3, pre 2 \u2192 2+9+2+36+10+3+1+2 = 65 wk; NFR-001 budget 1.5 s p95",
+  "workbook_parity": "no (65 weeks > 52, 10 platforms > 6)"
+ }
+]

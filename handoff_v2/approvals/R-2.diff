@@ -1,0 +1,30 @@
+--- db/bootstrap/verify_grants.sql	2026-10-20 16:59:34.356460363 +0000
++++ /tmp/claude-0/-home-user-Estimator-app/ade87a01-7d22-5aa2-b377-d33dfe9d648a/scratchpad/proposed/verify_grants.sql	2026-10-20 17:35:33.319735414 +0000
+@@ -72,6 +72,12 @@
+     DELETE FROM offering.scope_item_link_history;
+     RAISE EXCEPTION 'FAIL: application role unwrote the link history';
+   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G26) removed links stay in history for the app role'; END;
++  -- the analytics read model (0025, PLAN.md §49) is views only: nothing writes it
++  BEGIN
++    INSERT INTO analytics.v_estimate_basis (estimate_id) VALUES ('00000000-0000-0000-0000-00000000dead');
++    RAISE EXCEPTION 'FAIL: application role wrote to the analytics read model';
++  EXCEPTION WHEN insufficient_privilege OR object_not_in_prerequisite_state OR feature_not_supported
++    THEN RAISE NOTICE 'PASS(G-V1) the analytics read model is read-only for the app role'; END;
+ END $$;
+ 
+ -- positive probes: the write paths the application depends on (rolled back)
+@@ -117,6 +123,14 @@
+     UPDATE estimate.calculation_rule_version SET description = description;
+     RAISE EXCEPTION 'FAIL: sync role wrote to estimate';
+   EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G6) sync role cannot write estimate'; END;
++  -- the v2 run outputs (0025) are the application's to write, never a job's
++  BEGIN
++    INSERT INTO estimate.staffing_row (run_id, row_key, seq, role_key, staffing_role, priced_as, platform_scope, row_type,
++                                       headcount, hours, bill_rate, revenue, cost_rate, cost, driver_line_ids)
++    VALUES ('00000000-0000-0000-0000-00000000dead', 'pc', 1, 'principal', 'Principal Consultant', 'Principal Consultant',
++            'All', 'Fixed weekly', 1, 1, 0, 0, 0, 0, '{}');
++    RAISE EXCEPTION 'FAIL: sync role wrote a staffing row';
++  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS(G-V2) sync role cannot write the v2 run outputs'; END;
+ END $$;
+ 
+ -- positive probes: reference writes and the STALE-marking path (rolled back)
