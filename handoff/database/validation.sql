@@ -17,7 +17,7 @@ UNION ALL SELECT 'bridges are PROPOSED only: 61 platform->L3, group->L4 rows, it
   AND (SELECT count(*) FROM mapping.group_l4_link WHERE mapping_status='APPROVED')=0 AND (SELECT count(*) FROM mapping.platform_l3_link WHERE mapping_status='APPROVED')=0
 UNION ALL SELECT 'derived views empty while nothing is approved', (SELECT count(*) FROM mapping.v_scope_item_capability)=0 AND (SELECT count(*) FROM mapping.v_scope_item_offering)=0
 UNION ALL SELECT 'no filter function depends on L4 names or on Pillar', NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='mapping' AND p.proname LIKE 'filter_by_%' AND (pg_get_functiondef(p.oid) ILIKE '%feature_name%' OR pg_get_functiondef(p.oid) ILIKE '%pillar%'))
-UNION ALL SELECT 'estimate/govern/auth/audit schemas present; 8 app roles; rate card empty; rule versions v0+v1', (SELECT count(*) FROM auth.app_role)=8 AND (SELECT count(*) FROM estimate.rate_card_rate)=0 AND (SELECT count(*) FROM estimate.calculation_rule_version)=2 AND (SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('estimate','govern','audit'))>=15
+UNION ALL SELECT 'estimate/govern/auth/audit schemas present; 8 app roles; rate card PSA-2026-10-16 (34 rates, active); rule versions v0+v1+v2.0.0, only v2.0.0 active', (SELECT count(*) FROM auth.app_role)=8 AND (SELECT count(*) FROM estimate.rate_card_rate)=34 AND (SELECT count(*) FROM estimate.rate_card_version WHERE is_active)=1 AND (SELECT rate_card_version FROM estimate.rate_card_version WHERE is_active)='PSA-2026-10-16' AND (SELECT count(*) FROM estimate.calculation_rule_version)=3 AND (SELECT count(*) FROM estimate.calculation_rule_version WHERE is_active)=1 AND (SELECT rule_version FROM estimate.calculation_rule_version WHERE is_active)='v2.0.0' AND (SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('estimate','govern','audit'))>=15
 UNION ALL SELECT 'every offering alias resolves to exactly one canonical offering (TRD-TST-003)', (SELECT bool_and(n=1) FROM (SELECT alias_code, source_file, count(DISTINCT offering_id) n FROM offref.offering_alias GROUP BY 1,2) a)
 UNION ALL SELECT 'no derived view joins on display names (TRD-TST-002)', NOT EXISTS (SELECT 1 FROM pg_views WHERE schemaname='mapping' AND (definition ~* 'ON[^;]*\.l1_name\s*=' OR definition ~* 'ON[^;]*\.feature_name\s*=' OR definition ~* 'ON[^;]*\.offering_name\s*='))
 UNION ALL SELECT 'sales play reserved and empty', (SELECT count(*) FROM mapping.sales_play)=0 AND (SELECT count(*) FROM mapping.scope_item_sales_play_link)=0;
@@ -149,3 +149,44 @@ SELECT '00000000-0000-0000-0000-000000000002',1,'GSIM',si_id,platform_name,group
 SELECT 'training row: resolved hours = level_2 x 3, owner pseudonymised' AS check,
        (SELECT resolved_hours = snap_level_2_hours*3 AND owner_hash <> 'u9' AND length(owner_hash)=64 FROM insight.v_training_line) AS pass;
 ROLLBACK;
+
+-- ============ D2. Version 2 seam (PLAN.md §49, migration 0025): the full estimate ============
+SELECT 'analytics schema holds views only (no tables, no routines)' AS check,
+       NOT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='analytics' AND table_type<>'VIEW')
+   AND NOT EXISTS (SELECT 1 FROM information_schema.routines WHERE routine_schema='analytics')
+   AND (SELECT count(*) FROM information_schema.views WHERE table_schema='analytics' AND table_name IN ('v_estimate_basis','v_line_fact','v_staffing_fact'))=3 AS pass
+UNION ALL SELECT 'role_allocation keyed by (run_id, row_key, week_no)',
+       (SELECT array_agg(a.attname::text ORDER BY k.ord) FROM pg_constraint c
+          JOIN LATERAL unnest(c.conkey) WITH ORDINALITY k(attnum, ord) ON true
+          JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.attnum
+         WHERE c.conrelid='estimate.role_allocation'::regclass AND c.contype='p') = ARRAY['run_id','row_key','week_no']
+UNION ALL SELECT 'v2 run outputs empty at seed (staffing_row, role_allocation, line_allocation, phase_allocation)',
+       (SELECT count(*) FROM estimate.staffing_row)=0 AND (SELECT count(*) FROM estimate.role_allocation)=0
+   AND (SELECT count(*) FROM estimate.line_allocation)=0 AND (SELECT count(*) FROM estimate.phase_allocation)=0
+UNION ALL SELECT 'v2.0.0 params carry every top-level key of document 10 §4.1',
+       (SELECT params ?& ARRAY['schema','time','rounding','buildRoles','ratioRoles','fixedRoles','scopedRoles','size','contingencyPct','phases',
+                               'scopeRoleLabels','platformLabels','builderLadder','locationMap','staffing','platforms']
+          FROM estimate.calculation_rule_version WHERE rule_version='v2.0.0')
+UNION ALL SELECT 'v2.0.0 is PUBLISHED, stamped, sourced from the checksummed workbook',
+       (SELECT state='PUBLISHED' AND published_by IS NOT NULL AND published_at IS NOT NULL
+               AND source_file='Estimating_Rule_Model.xlsx'
+               AND source_sha256='9f714353d92a2b0ae723567c114963c06d5cf9252bdae4d4bcb4bb82c19424e5'
+          FROM estimate.calculation_rule_version WHERE rule_version='v2.0.0')
+UNION ALL SELECT 'every staffed role (through pricedAs) and every lane role has a rate on PSA-2026-10-16 (8 staffed + 6 lane roles)',
+       (SELECT count(*) FROM estimate.calculation_rule_version p
+         WHERE p.rule_version='v2.0.0' AND jsonb_typeof(p.params->'staffing'->'roleNames')='object' AND jsonb_typeof(p.params->'locationMap')='object')=1
+   AND NOT EXISTS (
+         SELECT 1 FROM (
+           SELECT coalesce(p.params->'staffing'->'pricedAs'->>r.name, r.name) AS role
+             FROM estimate.calculation_rule_version p
+             CROSS JOIN LATERAL (SELECT rn.value AS name FROM jsonb_each_text(p.params->'staffing'->'roleNames') rn
+                                 UNION ALL SELECT lm.value FROM jsonb_each(p.params->'locationMap') m, jsonb_each_text(m.value) lm) r
+            WHERE p.rule_version='v2.0.0') x
+          WHERE NOT EXISTS (SELECT 1 FROM estimate.rate_card_rate rr WHERE rr.rate_card_version='PSA-2026-10-16' AND rr.staffing_role=x.role))
+UNION ALL SELECT 'platforms.canonical covers every gsim.platform',
+       NOT EXISTS (SELECT 1 FROM gsim.platform g WHERE NOT EXISTS (
+           SELECT 1 FROM estimate.calculation_rule_version p, jsonb_array_elements_text(p.params->'platforms'->'canonical') c
+            WHERE p.rule_version='v2.0.0' AND c = g.platform_name))
+UNION ALL SELECT 'v1 rule rows untouched: v0-prototype inactive, v1-hours-only inactive and PUBLISHED, both without params',
+       (SELECT count(*)=2 AND bool_and(NOT is_active AND state='PUBLISHED' AND params IS NULL)
+          FROM estimate.calculation_rule_version WHERE rule_version IN ('v0-prototype','v1-hours-only'));

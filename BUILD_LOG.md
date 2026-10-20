@@ -6108,6 +6108,49 @@ Two runs on the way: one acceptance run failed AC-034 (the Overview breakdown no
 
 CI on PR #27 then failed the offering gates, which had not been run locally: `qa/offering_map/line_sync_audit.py` read the workbook's Offering Capability column to check that every productised row had one, and stopped on `'Offering Capability' is not in list`. The audit now checks that the column is absent and that every productised row has its Productised Offering. Measure B already checks the line's capability against the mapping of record, and that check is unchanged. `resolution_capability_label` in `backend/app/offering_link/labels.py` served only that column and is removed.
 
+## v2 Phase 0 — the schema seam filled: migration 0025, the schema proofs, the grants (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+**Approval:** PLAN.md §49, the approval list (M-1, R-1, R-2 in this phase) and the CLAUDE.md amendment, approved by the product owner on 2026-10-20 ("Approved") after refinement 1.
+**Environment:** PostgreSQL 16.15 (Ubuntu 24.04) · Python 3.13 · psycopg 3.3.6 · Hypothesis 6.170 · Node 22 · Playwright 1.49 · LibreOffice 24
+
+### What was built
+
+- `db/migrations/0025_full_estimate.sql` — S59–S67 exactly as approved (`handoff_v2/approvals/M-1_0025_full_estimate.sql`): rule-set parameters and lifecycle, rate-card immutability without a new column, `calculation_run.triggered_by`, the full-estimate columns of `calculation_result` with the hours-only-or-complete shape, `estimate.staffing_row`, `role_allocation` re-keyed by `(run_id, row_key, week_no)` on the empty table, `estimate.line_allocation` with its guard, run outputs immutable, phase keys and ranges, schema `analytics` (three views) and the guarded grants. The ten differences from the handoff's reference SQL are in `handoff_v2/approvals/M-1_vs_reference.md`. `schema.sql` untouched; `migrate.py` still asserts 0001 is byte-identical to it.
+- `db/tests/v2_schema_tests.sql` + `make v2-schema-tests` (wired into `make db-gate`) — 8 checks and 13 rejections, inside one rolled-back transaction; it publishes its own test versions beside the seeded ones and pins the 14 `insight.estimate_event` types literally.
+- `db/bootstrap/roles.sql` (R-1: the `analytics` grant block) and `verify_grants.sql` (R-2: G-V1, G-V2).
+- `backend/app/errors.py` — seven constraint mappings: `rule_version_is_published`, `rate_card_is_published`, the two `_one_draft` indexes, `run_output_is_immutable`, `line_allocation_line_of_run` and `revision_is_frozen` (0022's guard, which surfaced as a bare 500 before).
+- `CLAUDE.md` — the doc 00 §4 amendment, as approved.
+
+### Gate result
+
+| Gate | Result |
+|---|---|
+| `make db-gate` on a fresh database (migrations 0001–0025, roles, seed, `validation.sql` **unchanged**, grants, `v2-schema-tests`) | **PHASE 0 GATE: PASSED**; `applied 0025_full_estimate.sql`; G-V1 and G-V2 PASS; v2 schema tests: all checks true, 13 rejections fired |
+| `backend/tests` on that database | **998 passed, 0 failed** (10 m 03 s) — the v1 suite unchanged |
+
+No deviation. The cluster stopped once between runs (a stale pid after the container's PostgreSQL service was started by hand at the beginning of the session); it was restarted and the gate re-run from a fresh database.
+
+## v2 Phase 1 — the rule set and the rate card seeded from the checksummed sources; V-A1, V-D1, V-C1 (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+- `handoff/sources/estimating/Estimating_Rule_Model.xlsx`, `Rate_Card-2026-10-16.xlsx` and two lines in `handoff/sources/SHA256SUMS.txt` (`verify_sources.py`: all 131 checksums verified).
+- `seed/load_estimating_rules.py` — reads `Parameters!A5:D44` (P1–P40, each ID asserted at its row), the ladder `A48:C50`, the location map `A55:C57`, `Calc!E87` and the tier-1 literal of `Calc!I90`; the staffing block per decisions RC and MS; the platforms from `gsim.platform` plus the MuleSoft spellings; the 34 rates with USD asserted. `v2.0.0` PUBLISHED and active, `v1-hours-only` inactive; `PSA-2026-10-16` loaded as a draft then published. Idempotent on `source_sha256`; a changed source aborts. Wired into `make seed` and the Terraform `db_gate` job (which also runs the v2 schema proofs); `cloudbuild.yaml` only executes that job and is unchanged.
+- V-A1 and V-D1 in `handoff/database/validation.sql` and V-C1 in `db/check_validation.py` (`--v2`), byte for byte as approved; `make v2-schema-tests` now asserts through the checker.
+- `backend/tests/test_seed_estimating.py` — SEED-001..004.
+- The two approved v1 replacements that follow from the active rule set changing: `test_vertical_slice.py:36` and `test_estimates.py:13` now expect `v2.0.0` (handoff_v2/docs/13 §11 as amended by refinement 1).
+
+### Gate result
+
+| Gate | Result |
+|---|---|
+| `make db-gate` on a fresh database (the seed now loads v2.0.0 and the card; validation with V-A1 and V-D1) | **PHASE 0 GATE: PASSED**; `rule set v2.0.0: loaded`, `rate card PSA-2026-10-16: loaded (34 roles, USD)`; validation line 20 true; the eight D2 rows true; v2 schema tests 13 rejections |
+| `test_seed_estimating.py` | **4 passed** (SEED-001..004) |
+| `backend/tests` on that database | **1151 passed, 1 failed** (10 m 22 s): the one failure was `test_calculation.py::test_hours_by_role_and_platform` asserting `v1-hours-only`, the first entry of the approved §11 replacement list, applied in Phase 3 with the other three; the count includes the Phase 2 engine tests already in the tree |
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

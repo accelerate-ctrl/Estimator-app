@@ -10,7 +10,7 @@ def test_create_estimate_creates_revision_1(client, writer):
     assert body["status"] == "DRAFT"
     (rev,) = body["revisions"]
     assert rev["revision_no"] == 1
-    assert rev["rule_version"] == "v1-hours-only"
+    assert rev["rule_version"] == "v2.0.0"      # the active rule set (version 2, PLAN.md §49; handoff_v2/docs/13 §11)
     assert rev["capability_release_id"] == 1
 
 

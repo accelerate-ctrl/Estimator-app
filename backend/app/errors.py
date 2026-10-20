@@ -144,6 +144,37 @@ CONSTRAINT_RULES = {
         "ONE_DMOD_CAPABILITY", 409,
         "Data Modernization has exactly one capability; its data products are offerings under it.",
     ),
+    # version 2 (migration 0025, PLAN.md §49; handoff_v2/docs/10 §11): the rule sets, the rate
+    # card and the outputs of a calculation run are written once and never edited
+    "rule_version_is_published": (
+        "RULES_PUBLISHED", 409,
+        "A published rule set is never edited; save a new draft instead.",
+    ),
+    "rate_card_is_published": (
+        "RATE_CARD_PUBLISHED", 409,
+        "A published rate card is never edited; load a new card instead.",
+    ),
+    "calculation_rule_version_one_draft": (
+        "DRAFT_EXISTS", 409,
+        "There is already a draft; open it or discard it.",
+    ),
+    "rate_card_version_one_draft": (
+        "DRAFT_EXISTS", 409,
+        "There is already a draft; open it or discard it.",
+    ),
+    "run_output_is_immutable": (
+        "RUN_IMMUTABLE", 409,
+        "A calculation is never edited; calculate again.",
+    ),
+    "line_allocation_line_of_run": (
+        "CALCULATION_UNRECONCILED", 500,
+        "The calculation wrote a line that is not in the revision; nothing was saved.",
+    ),
+    # 0022's frozen-revision guard surfaced as a bare 500 before version 2 (document 10 §11)
+    "revision_is_frozen": (
+        "REVISION_IMMUTABLE", 409,
+        "A frozen revision is never edited; create a new revision instead.",
+    ),
 }
 
 # (pattern in the raised message, error code, HTTP status); the raised message
