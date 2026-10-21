@@ -6459,6 +6459,9 @@ browser suite, whose catalogue sync (AC-010) leaves ten lines behind the master.
 Deviations: D-2.0.2..5 (recorded in Phase 8 from the review's A-3; each standing). No change to
 `schema.sql`, `validation.sql`, the grants, the roles or the event vocabulary beyond PLAN §49.
 
+**Gate 5 approved** by the product owner (accelerate@zennify.com), 2026-10-21: version 2.0.0 is
+complete on this branch (commits 13948ec and 4b12397).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

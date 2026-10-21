@@ -5086,7 +5086,7 @@ rules of `Estimating_Rule_Model.xlsx`, governs those rules and the rate card in 
 and adds live analytics over every estimate. It is an upgrade: every v1 screen, table, role, job,
 rule and test stays unless the handoff names a replacement (doc 13 §11).
 
-**Status.** Built (Phases 0–8, Gates 1–5; `handoff_v2/QA_REPORT.md`; BUILD_LOG.md, one entry per phase). The plan of record is `handoff_v2/BUILD_PLAN.md` (upgrade map, phases 0–8,
+**Status.** Built and approved (Phases 0–8, Gates 1–5; Gate 5 approved by the product owner 2026-10-21; `handoff_v2/QA_REPORT.md`; BUILD_LOG.md, one entry per phase). The plan of record is `handoff_v2/BUILD_PLAN.md` (upgrade map, phases 0–8,
 approval list, test plan, edge-case catalogue, risks and open questions); the source analysis is
 `handoff_v2/ANALYSIS.md`; the prototype walk-through is `handoff_v2/qa/prototype/NOTES.md`. Nothing
 is built until this section, the approval list below and the CLAUDE.md amendment are approved.

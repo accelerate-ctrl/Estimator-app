@@ -1,5 +1,7 @@
 # Estimator Version 2 — QA report (Gate 5, 2026-10-20)
 
+**Gate 5 approved** by the product owner, 2026-10-21.
+
 Branch `claude/hopeful-lamport-xnjasd`, `VERSION` 2.0.0. The report cites the test IDs of
 `handoff_v2/docs/13_V2_ACCEPTANCE_TESTS.md` (doc 13) and the gates of `handoff_v2/BUILD_PLAN.md`.
 Everything below was run on this branch; the suite counts are from one fresh database built by
