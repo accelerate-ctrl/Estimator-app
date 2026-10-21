@@ -82,6 +82,23 @@ def explanations(derived: dict, totals: dict, settings: dict, params: dict | Non
     return {"size": size_line, "role_tier": tier_line, "builders": builders_line, "contingency": contingency_line, "total_weeks": weeks_line}
 
 
+def sprints_of(phases: list[dict], params: dict | None) -> list[dict]:
+    """The Build phase cut into its sprints: Sprint 1..N of P2 weeks each (the rule set's
+    time.sprintLengthWeeks), contiguous from Build's first week, the last one ending where Build
+    ends. The Staffing plan heads its Build weeks with these, on Results and in the workbook, so a
+    sprint boundary is the rules' and never the screen's guess."""
+    build = next((p for p in phases if p["key"] == "build"), None)
+    if not params or build is None or not build["weeks"]:
+        return []
+    length = max(1, int(params["time"]["sprintLengthWeeks"]))
+    out, start = [], build["start_week"]
+    while start <= build["end_week"]:
+        end = min(start + length - 1, build["end_week"])
+        out.append({"sprint": len(out) + 1, "label": f"Sprint {len(out) + 1}", "start_week": start, "end_week": end, "weeks": end - start + 1})
+        start = end + 1
+    return out
+
+
 def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_id=None, stale=False, checks=None, params: dict | None = None) -> dict:
     """The payload of an EngineResult (document 11 §11 → document 09 §5.2)."""
     rows = [{
@@ -91,14 +108,16 @@ def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_
         "driver_line_ids": [str(ln.id) for ln in r.drivers],
     } for r in result.rows]
     t = result.totals
+    phases = [{"key": p.key, "label": p.label, "seq": p.seq, "weeks": p.weeks, "start_week": p.start, "end_week": p.end}
+              for p in result.phases]
     return {
         "run_id": run_id, "rule_version": rule_version, "rate_card_version": rate_card_version, "stale": stale,
         "settings": dict(settings),
         "derived": {"size": result.derived["size"], "role_tier": result.derived["role_tier"], "builders": result.derived["builders"],
                     "sprints": result.derived["sprints"], "build_weeks": result.derived["build_weeks"],
                     "total_weeks": result.derived["total_weeks"], "largest_lane_hours": result.derived["largest_lane_hours"]},
-        "phases": [{"key": p.key, "label": p.label, "seq": p.seq, "weeks": p.weeks, "start_week": p.start, "end_week": p.end}
-                   for p in result.phases],
+        "phases": phases,
+        "sprints": sprints_of(phases, params),
         "rows": rows,
         "lanes": [dict(l) for l in result.lanes],
         "lines": [{"line_id": str(l["id"]), "line_no": l["line_no"], "normalized_platform": l["normalized_platform"], "route": l["route"],
@@ -156,7 +175,8 @@ def from_run(db, run: dict, *, stale: bool) -> dict | None:
         "run_id": run["run_id"], "rule_version": run["rule_version"], "rate_card_version": run["rate_card_version"], "stale": stale,
         "triggered_by": run.get("triggered_by"), "run_at": run.get("run_at"),
         "settings": settings, "derived": derived,
-        "phases": phases, "rows": rows, "lines": lines, "totals": totals, "checks": checks,
+        "phases": phases, "sprints": sprints_of(phases, params_row["params"] if params_row else None),
+        "rows": rows, "lines": lines, "totals": totals, "checks": checks,
         "explanations": explanations(derived, totals, settings, params_row["params"] if params_row else None),
     }
 

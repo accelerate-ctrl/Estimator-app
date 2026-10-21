@@ -5195,3 +5195,50 @@ being the revision's own — the full body of TRD-V2-API-003 is still accepted u
 7. Publish timeout: no infrastructure change (the Cloud Run service timeout is unset, default 300 s); NFR-002 kept, a batch design proposed only if it fails.
 
 Checked against the sources before accepting: Calc O87 reads "S2: scoped CM hours spread evenly across all weeks"; `estimates.py:767` calls `_revision_for(write=True)` first in `update_settings`; `infra/modules/estimator/main.tf` sets no service timeout (only the probe's `timeout_seconds = 3` and the jobs' 1800 s); Excel's `SUMIFS` (Calc E37) matches case-insensitively but does not trim — the API trims custom roles at the door (`estimates.py` `_trimmed`), so no workbook-representable input differs.
+
+## 50. The staffing plan as the Estimate Scenario Tester lays it out, on Results and in the workbook (2026-10-21, built)
+
+**Why.** The product owner, 2026-10-21, with the Estimate Scenario Tester (an HTML artifact) and a
+picture of its "Staffing plan": "The labeling and branding of the role summary is not depicting what
+it should, same to the exported full estimate excel. … properly implement the accurate labeling and
+branding. Ensure the timelines reflect the rules." The instruction is the approval; it amends the
+layout of document 12 §3 rows 6–8 and of TRD-V2-EXP-002's Staffing sheet. No figure, rule, role or
+visibility rule changes.
+
+**What the artifact defines, and what is taken.**
+
+| The artifact | Here |
+|---|---|
+| Timeline bar: a segment a phase, sized by its weeks, coloured by phase, labelled with the phase name and "N wk"; Build reads "Sprints 1–N"; "Week 1 … Week N" below | Results §6 (`Timeline`), every phase with weeks |
+| One matrix "Staffing plan · Hours per week by role": Role, Platform, HC, a column a week, Total | Results §7–8 (`StaffingPlan`) replaces the role summary and the week grid; the workbook's Staffing sheet |
+| Two header rows: the phase over its weeks, the Build weeks one group a sprint ("Sprint 1", "Sprint 2" …), week numbers below in the phase's colour; a strong rule where a phase or a sprint begins | both |
+| Phase palette (pre #D9D9D9, discovery #FFF2CC, sprint 0 and sprints #D9EAD3, UAT #FCE5CD, training #CFE2F3, go live #F4CCCC, post #D9D9D9), header #CFCFCF, a worked week #EEF5EC | `styles.css` `--ph-*`, `--plan-*`, `--cell-on`; `exports.py` `PHASE_FILL`, `PLAN_*` |
+| Footer "Total hours", right-aligned in italics, per week and in total; a money row by week in thousands whose last cell is the total with contingency | "Total hours"; "Revenue by week" (last cell: the price with contingency); "Cost by week" for ADMIN and MARGIN_VIEWER |
+| "Show cost" toggle, on by default; "Copy as table" (tab-separated, the week headers named "Sprint s wkN") | "Show rates and revenue" ("…, revenue and cost" for those who may see cost), on by default; "Copy as table" |
+| Rows in the order Principal, Technical Director, Project Manager, Business Analyst, Solution Architect, build rows, the rest | already the engine's order (document 11 §8, `staffing.ROLE_ORDER`) |
+
+**Labels kept from the system, not the artifact.** The artifact's "Cost" is hours × *bill* rate; here
+that is **Revenue**, and **Cost** stays hours × cost rate, shown only to ADMIN and MARGIN_VIEWER and
+omitted from everyone else's payload and workbook (TRD-V2-SEC-002). The artifact's "Show roles with no
+hours" is not offered: the rules drop a row with no hours (step F, document 11 §8), so there is none to
+show. The row type and the priced-as role move to the role cell's hover text. The application's own
+font and colours stay; the phase palette is the plan's.
+
+**The timeline reflects the rules.** The payload gains `sprints`: the Build phase cut into sprints of
+the rule set's `time.sprintLengthWeeks` (P2) from Build's first week (`full_estimate.sprints_of`, for a
+stored run read from the run's own rule version). Results and the workbook head the Build weeks with
+it, so a sprint boundary is the rule set's, never the screen's arithmetic; the Phases sheet lists the
+sprints under the eight phases.
+
+**The Staffing sheet (TRD-V2-EXP-002 as amended).** Rows 3–4 the two header rows (Role, Platform, HC,
+Total, Bill rate, Revenue and — ADMIN and MARGIN_VIEWER — Cost rate, Cost span both); row 5 on the staffing
+rows; then "Total hours" (`=SUM()` per week, Total, Revenue, Cost), "Revenue by week"
+(`=SUMPRODUCT(week, bill rate)`, in thousands), "Revenue with X % contingency", and "Cost by week" for
+those who may see cost. The "Type" column is dropped from the sheet (the artifact has none). Frozen at
+D5. A group header whose longest word does not fit across its weeks (a one-week "Training & Prep")
+widens its own week columns just enough (`group_header_width`), so a header wraps between words, never
+inside one (product owner, 2026-10-21).
+
+**Tests.** `test_v2_sprints.py` (the sprint cut follows P2); `test_v2_api_try_clear.py` API-015 (the
+sheet's layout, groups, fills, formulas, and no cost for an estimator); e2e AC-048 (the sprint headers,
+the timeline labels, the footer, the toggle), AC-054, AC-068, AC-069 unchanged in intent.

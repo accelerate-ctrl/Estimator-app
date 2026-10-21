@@ -6529,6 +6529,83 @@ Tests: `test_v2_api_try_clear.py` (a subset equals the full body; `{}` equals th
 settings; nothing written; a bad value 422), `test_mcp_catalogue_walk.py` (the custom line is
 estimated, staffed and priced; Try with one setting). `docs/MCP_CONNECTOR.md` updated.
 
+## v2.0.0 deployed to Development; the backfill run (2026-10-21, PLAN.md §49, RUNBOOK §2a)
+
+**Date:** 2026-10-21 · **Actor:** accelerate@zennify.com (Cloud Shell), recorded via Claude Code
+
+`infra/scripts/release.sh drive-indexer-493611 development` from `main` at b73728b (PRs #28, #29, #30):
+
+| Step | Result |
+|---|---|
+| Image | Cloud Build `991b837b-37cb-4cac-9e4d-506ef3d4279c`: SUCCESS in 2 m 38 s; `estimator:v2.0.0-b73728b`, digest `sha256:f2838b7282cc4500dc4e83dc485160755114f4f0a14184884f30ce471c811917` |
+| Gate job brought forward | targeted apply: 0 added, 1 changed (image `v1.37.0-f6511bc` → `v2.0.0-b73728b`; the script gains `load_estimating_rules.py` and the v2 schema proofs) |
+| Gate job run | execution `estimator-db-gate-dhzcq`: completed (migrations through 0025, roles, the v2 rule set and rate card; the database has been used, so the fresh-database proofs do not apply) |
+| Full apply | 1 added (`estimator-recalculate-open`), 5 changed (the four jobs and the service, image only), 0 destroyed; `deployed_image` = `v2.0.0-b73728b` |
+| Backfill, dry run | execution `estimator-recalculate-open-vzhh9`: `rule_version v2.0.0`, `rate_card_version PSA-2026-10-16`, recalculated 15, skipped_frozen 0, skipped_empty 0, 1.069 s, estimates_with_a_full_run 15 of 15 expected, `complete: true`, `dry_run: true` |
+| Backfill, write | execution `estimator-recalculate-open-ztskc`: the same 15 revisions, skipped 0 and 0, 0.993 s, 15 of 15, `complete: true` |
+
+Checked afterwards through the Claude connector (Development): `whoami` reports `version 2.0.0`; revision
+`d224b632…` (3 Agentforce Developer lines, 46 h; Low complexity, High risk, new logo, Nearshore), hours
+only before, now carries its full estimate from the backfill run (`triggered_by RULE_PUBLISH`, `v2.0.0`,
+`PSA-2026-10-16`, not outdated): Small, 12 weeks, 4 staffing rows, 320 staffed hours, $66,200 revenue,
+10 % contingency, **$72,820.00**, cost $24,580 — every derived value, row, line trace and total equal to
+the independent workbook transcription (`handoff_v2/qa/edge_cases/workbook_rules.py`) run on the same
+lines and deal.
+
+Still to do outside the repository: Claude's copy of the connector holds the tool list and instructions
+it read before the deployment (no `try_revision_settings`, `add_custom_line`, `clear_revision_lines`;
+"Version 1 resolves HOURS ONLY"). The server serves the version 2 list; reconnecting the connector in
+Claude refreshes it.
+
+## v2 staffing plan — the Estimate Scenario Tester's labelling and palette on Results and in the workbook (2026-10-21, PLAN.md §50)
+
+**Date:** 2026-10-21 · **Actor:** accelerate@zennify.com via Claude Code
+
+The product owner's instruction, with the Estimate Scenario Tester: the role summary and the exported
+Staffing sheet did not read as the staffing plan should, and the timeline must reflect the rules.
+
+- **Payload:** `full_estimate.sprints` — the Build phase cut into sprints of the rule set's
+  `time.sprintLengthWeeks` (`sprints_of`), from the engine result and from a stored run (its own rule
+  version's params). Nothing else in the payload changes.
+- **Results:** the phase strip becomes the artifact's timeline bar (phase colours, Build named
+  "Sprints 1–N", "N wk", Week 1 … Week N). The role summary and the week grid become one "Staffing plan ·
+  Hours per week by role": Role, Platform, HC, the weeks under their phase and the Build weeks under
+  Sprint 1..N, Total, then bill rate and revenue (cost rate and cost for ADMIN and MARGIN_VIEWER) on a
+  toggle; footer "Total hours" in italics, revenue (and cost) by week in thousands, the price with
+  contingency; Copy as table. Sticky Role and Platform on the left, the figures on the right; the
+  table scrolls inside its panel.
+- **Workbook:** the Staffing sheet in the same layout and palette (merged phase and sprint headers,
+  phase fills, worked weeks shaded, `=SUM()` and `=SUMPRODUCT()` footers, no cost for an estimator);
+  the Phases sheet's phases filled in their colour and the Build sprints listed below them.
+
+**Tests:** `make db-gate` PASSED on a fresh database; backend 1,226 passed (new: `test_v2_sprints.py`;
+API-015 rewritten to the new sheet); browser 72 of 72 (`acceptance.spec.ts`, `analytics.spec.ts`) on a
+fresh database against the built frontend, and the LT-01 walk (`qa_lt01.spec.ts`), whose Results
+screenshots and LT-01 export in `handoff_v2/qa/run/` are refreshed.
+
+Follow-up (product owner, same day, after reviewing the screenshots): the one-week "Training & Prep"
+header wrapped inside the word in the workbook; a group whose longest word does not fit across its
+weeks now widens its own columns (Training & Prep 11.1, Sprint 0 8.7, the rest 6.5). Review of the
+change: an unused variable and a name that shadowed a helper removed; no behaviour change. Noted, not
+changed here: every sheet of the workbook writes user-typed text (a custom line's platform or name) as
+given, so a value beginning with "=" opens as a formula — a pre-existing, workbook-wide matter.
+`make db-gate` PASSED; export, sprint and v2 API tests 44 passed; e2e AC-048, AC-054, AC-068, AC-069 pass.
+
+## CI on PR #31: a test that sent two session cookies (2026-10-21)
+
+**Date:** 2026-10-21 · **Actor:** accelerate@zennify.com via Claude Code
+
+The PR's first CI run failed one test of 1,226: `test_auth_oauth.py::test_only_a_session_this_deployment_signed_is_a_session`
+(`/api/me` 200, expected 401). Not this change: CI installs the backend's unpinned dependencies fresh, and
+`httpx2` 2.16.0 (the client under Starlette's TestClient), released since `main` last passed, changed which
+of two same-named cookies reaches the application. The test planted the forged cookie with `cookies.set()`
+*beside* the genuine one the sign-in had set, so the request carried both; the server read the forged one
+before and the genuine one now. The application never accepted a forged session — the test was not sending
+only the cookie it meant to test. Fixed in the test: the cookie jar is cleared before the forged and the
+tampered cookie are set. Reproduced and verified in a fresh Python 3.12 environment with CI's versions
+(fastapi 0.156.8, httpx2 2.16.0): 5 of 5 failures before, 21 of 21 after; the full backend suite 1,226 passed
+there on a fresh database, and 21 of 21 on the local versions.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

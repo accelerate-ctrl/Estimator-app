@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import type { Me } from "../App";
@@ -6,8 +6,8 @@ import { ErrorNotice, FactorLabel, Notice, TIER_LABELS, WARNING_LABELS, isFixedW
 
 /** Results: the full estimate (handoff_v2/docs/12 §3). The version 1 order is kept and every
  * reserved place is filled from `full_estimate` — the headline, the stat cards, the phase strip
- * to scale, the role summary, the week-by-week grid, the lines traced into the staffing plan
- * and the provenance. Nothing here computes a figure: every number is the stored run's, and
+ * to scale, the staffing plan (hours per week by role under the phases and the Build sprints),
+ * the lines traced into it and the provenance. Nothing here computes a figure: every number is the stored run's, and
  * what an estimator may not see (cost, cost rates, the margin before contingency) never arrives
  * (TRD-V2-SEC-002). Try changes is a side panel that calls POST /try and saves nothing until
  * Apply. */
@@ -203,77 +203,18 @@ export default function Results({ me }: { me?: Me }) {
           </>
         )}
 
-        {/* 6. the phases, to scale across the total weeks */}
-        <div className="eyebrow quiet section">PHASES{fe ? ` · ${d.total_weeks} WEEKS` : ""}</div>
-        {fe ? (
-          <div className="phasestrip scaled" data-testid="phase-strip">
-            {fe.phases.map((p: any) => (
-              <div className={`phase ${p.key} ${p.weeks === 0 ? "empty" : ""}`} key={p.key} style={{ flexGrow: Math.max(p.weeks, 0.25) }}
-                   data-testid={`phase-${p.key}`} title={p.weeks ? `${p.label}: ${p.weeks} ${p.weeks === 1 ? "week" : "weeks"}, week ${p.start_week} to ${p.end_week}` : `${p.label}: no weeks`}>
-                <div className="nm">{p.label}</div>
-                <div className="wk" data-testid={`phase-weeks-${p.key}`}>{p.weeks} {p.weeks === 1 ? "wk" : "wks"}{p.weeks ? <span className="rng"> · w{p.start_week}{p.end_week !== p.start_week ? `–${p.end_week}` : ""}</span> : null}</div>
-              </div>
-            ))}
-          </div>
-        ) : (
+        {/* 6. the timeline: the phases to scale across the total weeks, the Build phase named by its sprints */}
+        <div className="eyebrow quiet section">TIMELINE{fe ? ` · ${d.total_weeks} WEEKS` : ""}</div>
+        {fe ? <Timeline fe={fe} /> : (
           <div className="disabled-panel" data-testid="phase-strip-empty">The phases arrive with the full estimate: calculate from the workspace.</div>
         )}
 
-        {/* 7. the role summary */}
-        <div className="eyebrow quiet section">ROLE SUMMARY</div>
-        <div className="panel">
-          <table className="grid roles" data-testid="role-summary">
-            <thead>
-              <tr>
-                <th>Role</th><th>Platform</th><th>Type</th><th className="r">HC</th><th className="r">Hours</th><th className="r">Active weeks</th>
-                <th className="r">Bill rate</th><th className="r">Revenue</th>
-                {mv && <><th className="r">Cost rate</th><th className="r">Cost</th><th className="r">Margin</th></>}
-              </tr>
-            </thead>
-            <tbody>
-              {fe ? fe.rows.map((r: any) => {
-                const active = r.weekly_hours.filter((w: any) => Number(w) > 0).length;
-                const margin = mv && Number(r.revenue) > 0 ? (Number(r.revenue) - Number(r.cost)) / Number(r.revenue) : null;
-                return (
-                  <tr key={r.row_key} data-testid={`role-row-${r.row_key}`}>
-                    <td><b>{r.staffing_role}</b>{r.priced_as && r.priced_as !== r.staffing_role && <span className="small muted"> · priced as {r.priced_as}</span>}</td>
-                    <td>{r.platform_scope}</td>
-                    <td className="small">{r.row_type}</td>
-                    <td className="r">{r.headcount}</td>
-                    <td className="r" data-testid={`role-hours-${r.row_key}`}>{num(r.hours, 2)}</td>
-                    <td className="r">{active}</td>
-                    <td className="r">{money0(r.bill_rate)}</td>
-                    <td className="r" data-testid={`role-revenue-${r.row_key}`}>{money(r.revenue)}</td>
-                    {mv && <>
-                      <td className="r">{money0(r.cost_rate)}</td>
-                      <td className="r" data-testid={`role-cost-${r.row_key}`}>{money(r.cost)}</td>
-                      <td className="r">{margin == null ? "—" : pct(margin)}</td>
-                    </>}
-                  </tr>
-                );
-              }) : (
-                <tr><td colSpan={mv ? 11 : 8} className="muted">The staffing plan arrives with the full estimate.</td></tr>
-              )}
-            </tbody>
-            {fe && (
-              <tfoot>
-                <tr data-testid="role-totals">
-                  <td colSpan={4}><b>Total</b></td>
-                  <td className="r"><b>{num(t.staffed_hours, 2)}</b></td>
-                  <td className="r">{d.total_weeks}</td>
-                  <td />
-                  <td className="r"><b>{money(t.revenue)}</b></td>
-                  {mv && <><td /><td className="r"><b>{money(t.cost)}</b></td><td className="r">{pct(t.margin_before_contingency)}</td></>}
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-
-        {/* 8. week by week: phase bands above the columns, the Build columns shaded, the grid scrolls inside its panel */}
-        <div className="eyebrow quiet section">WEEK-BY-WEEK ALLOCATION</div>
-        {fe ? <WeekGrid fe={fe} /> : (
-          <div className="disabled-panel">The allocation grid arrives with the full estimate.</div>
+        {/* 7–8. the staffing plan: hours per week by role, under the phases and the Build sprints */}
+        {fe ? <StaffingPlan fe={fe} mv={mv} /> : (
+          <>
+            <div className="eyebrow quiet section">STAFFING PLAN</div>
+            <div className="disabled-panel" data-testid="role-summary">The staffing plan arrives with the full estimate.</div>
+          </>
         )}
 
         {/* 9. the lines, traced into the staffing plan */}
@@ -360,55 +301,197 @@ function Stat({ k, v, testid, title }: { k: string; v: any; testid?: string; tit
   );
 }
 
-/** One row per staffing row, one column per week; phase bands above; Build shaded; the panel
- * scrolls, the page does not (document 12 §3 row 8, AC-069). The cell heat is the single
- * sequential hue of the dataviz method, from the styles.css tokens. */
-function WeekGrid({ fe }: { fe: any }) {
-  const weeks: number[] = Array.from({ length: fe.derived.total_weeks }, (_, i) => i + 1);
-  const build = fe.phases.find((p: any) => p.key === "build");
-  const max = Math.max(1, ...fe.rows.flatMap((r: any) => r.weekly_hours.map((w: any) => Number(w))));
-  const inBuild = (w: number) => !!build && build.weeks > 0 && w >= build.start_week && w <= build.end_week;
+/** The week columns' groups, left to right: every phase with weeks, the Build phase as one group a
+ * sprint (the payload's `sprints`, cut by the rule set's sprint length), so the header, the colours
+ * and the separators follow the rules and never the screen's own arithmetic. */
+type WeekGroup = { key: string; label: string; start: number; end: number };
+function weekGroups(fe: any): WeekGroup[] {
+  const out: WeekGroup[] = [];
+  for (const p of fe.phases) {
+    if (!p.weeks) continue;
+    if (p.key === "build" && fe.sprints?.length) {
+      for (const sp of fe.sprints) out.push({ key: "build", label: sp.label, start: sp.start_week, end: sp.end_week });
+    } else {
+      out.push({ key: p.key, label: p.label, start: p.start_week, end: p.end_week });
+    }
+  }
+  return out;
+}
+
+const buildLabel = (fe: any) => {
+  const n = fe.sprints?.length ?? fe.derived.sprints;
+  return n === 1 ? "Sprint 1" : `Sprints 1–${n}`;
+};
+
+/** The timeline bar (the Estimate Scenario Tester): one segment a phase, sized by its weeks and
+ * coloured by phase, the Build segment named by its sprints; Week 1 to Week N below. */
+function Timeline({ fe }: { fe: any }) {
+  const segs = fe.phases.filter((p: any) => p.weeks > 0);
   return (
-    <div className="panel week-panel" data-testid="week-grid">
-      <div className="week-scroll">
-        <table className="grid weeks">
+    <div className="timeline" data-testid="phase-strip">
+      <div className="tl-bar" role="img" aria-label={`Timeline: ${segs.map((p: any) => `${p.label} ${p.weeks} ${p.weeks === 1 ? "week" : "weeks"}`).join(", ")}`}>
+        {segs.map((p: any) => (
+          <div key={p.key} className={`tl-seg ph-${p.key}`} style={{ flex: `${p.weeks} 1 0` }} data-testid={`phase-${p.key}`}
+               title={`${p.label}: week ${p.start_week}${p.end_week !== p.start_week ? ` to ${p.end_week}` : ""}`}>
+            <b>{p.key === "build" ? buildLabel(fe) : p.label}</b>
+            <span data-testid={`phase-weeks-${p.key}`}>{p.weeks} wk</span>
+          </div>
+        ))}
+      </div>
+      <div className="tl-axis"><span>Week 1</span><span>Week {fe.derived.total_weeks}</span></div>
+    </div>
+  );
+}
+
+/** The staffing plan (the Estimate Scenario Tester, product owner 2026-10-21): Role, Platform, HC,
+ * one column a week under its phase or sprint, Total; the rates, revenue and — for ADMIN and
+ * MARGIN_VIEWER, whose payload alone carries it — cost on a toggle; a Total hours footer in italics
+ * and the revenue (and cost) by week in thousands. Every figure is the stored run's; the by-week
+ * money is each week's hours times the row's own rate, which sums to the row's revenue. The table
+ * scrolls inside its panel, never the page (AC-069). */
+function StaffingPlan({ fe, mv }: { fe: any; mv: boolean }) {
+  const [showMoney, setShowMoney] = useState(true);
+  const [copied, setCopied] = useState<string | null>(null);
+  const table = useRef<HTMLTableElement>(null);
+  const t = fe.totals;
+  const weeks: number[] = Array.from({ length: fe.derived.total_weeks }, (_, i) => i + 1);
+  const groups = weekGroups(fe);
+  const groupOf: Record<number, WeekGroup> = {};
+  const starts = new Set<number>();
+  for (const g of groups) {
+    starts.add(g.start);
+    for (let w = g.start; w <= g.end; w++) groupOf[w] = g;
+  }
+  const wk = (w: number) => `w${starts.has(w) ? " sep" : ""}`;
+  const perWeek = (rate?: string) => weeks.map((w) => fe.rows.reduce((s: number, r: any) => s + Number(r.weekly_hours[w - 1] ?? 0) * (rate ? Number(r[rate] ?? 0) : 1), 0));
+  const hoursByWeek = perWeek();
+  const thousands = (v: number) => (v ? `${num(v / 1000, 1)}k` : "");
+  const moneyCols = showMoney ? (mv ? 4 : 2) : 0;
+
+  // the role column's width places the sticky Platform column; the trailing figures stick to the right
+  useLayoutEffect(() => {
+    const el = table.current;
+    if (!el) return;
+    const role = el.querySelector("td.role") as HTMLElement | null;
+    if (role) el.style.setProperty("--c1w", `${role.getBoundingClientRect().width}px`);
+    const n = 1 + moneyCols;
+    el.querySelectorAll("tr:not(.wk)").forEach((tr) => {
+      const cells = Array.from(tr.children).slice(-n) as HTMLElement[];
+      let right = 0;
+      for (let i = cells.length - 1; i >= 0; i--) {
+        cells[i].classList.add("sr");
+        cells[i].style.right = `${right}px`;
+        right += cells[i].getBoundingClientRect().width;
+      }
+    });
+  });
+
+  const copy = async () => {
+    const head = ["Role", "Platform", "HC", ...weeks.map((w) => `${groupOf[w]?.label ?? ""} wk${w}`), "Total",
+                  ...(showMoney ? ["Bill rate", "Revenue", ...(mv ? ["Cost rate", "Cost"] : [])] : [])];
+    const lines = [head.join("\t")];
+    for (const r of fe.rows) {
+      lines.push([r.staffing_role, r.platform_scope, r.headcount || "", ...r.weekly_hours.map((h: any) => Number(h) || ""), Number(r.hours),
+                  ...(showMoney ? [Number(r.bill_rate), Number(r.revenue), ...(mv ? [Number(r.cost_rate), Number(r.cost)] : [])] : [])].join("\t"));
+    }
+    lines.push(["Total hours", "", "", ...hoursByWeek, Number(t.staffed_hours), ...(showMoney ? ["", Number(t.revenue), ...(mv ? ["", Number(t.cost)] : [])] : [])].join("\t"));
+    const text = lines.join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied("Copied. Paste into a spreadsheet.");
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch { ok = false; }
+      ta.remove();
+      setCopied(ok ? "Copied. Paste into a spreadsheet." : "Copy is blocked here. Select the table and copy it instead.");
+    }
+  };
+
+  return (
+    <section className="staffing-plan" data-testid="week-grid">
+      <h3>Staffing plan <span className="sub">Hours per week by role</span>
+        <label className="toggle"><input type="checkbox" checked={showMoney} onChange={(e) => setShowMoney(e.target.checked)} data-testid="plan-money-toggle" />
+          {mv ? " Show rates, revenue and cost" : " Show rates and revenue"}</label>
+        <button className="secondary compact" onClick={copy} data-testid="plan-copy">Copy as table</button>
+        {copied && <span className="small muted" role="status">{copied}</span>}
+      </h3>
+      <div className="week-scroll matrix-wrap">
+        <table className="mx" ref={table} data-testid="role-summary">
           <thead>
-            <tr className="bands">
-              <th className="sticky" />
-              {fe.phases.filter((p: any) => p.weeks > 0).map((p: any) => (
-                <th key={p.key} colSpan={p.weeks} className={`band ${p.key}`} data-testid={`band-${p.key}`}>{p.label}</th>
-              ))}
-              <th className="sticky-r" />
-            </tr>
             <tr>
-              <th className="sticky">Role · platform</th>
-              {weeks.map((w) => <th key={w} className={`r ${inBuild(w) ? "build" : ""}`}>W{w}</th>)}
-              <th className="r sticky-r">Hours</th>
+              <th className="sticky" rowSpan={2} style={{ textAlign: "left" }}>Role</th>
+              <th className="sticky2" rowSpan={2} style={{ textAlign: "left" }}>Platform</th>
+              <th rowSpan={2}>HC</th>
+              {groups.map((g) => (
+                <th key={`${g.label}-${g.start}`} className={`grp ph-${g.key} sep`} colSpan={g.end - g.start + 1}
+                    data-testid={g.key === "build" ? `band-${g.label.toLowerCase().replace(" ", "-")}` : `band-${g.key}`}
+                    title={`${g.label}: week ${g.start}${g.end !== g.start ? ` to ${g.end}` : ""}`}>{g.label}</th>
+              ))}
+              <th className="tot" rowSpan={2}>Total</th>
+              {showMoney && <><th className="num" rowSpan={2}>Bill rate</th><th className="num" rowSpan={2}>Revenue</th></>}
+              {showMoney && mv && <><th className="num" rowSpan={2}>Cost rate</th><th className="num" rowSpan={2}>Cost</th></>}
+            </tr>
+            <tr className="wk">
+              {weeks.map((w) => <th key={w} className={`w ph-${groupOf[w]?.key ?? "pre"}${starts.has(w) ? " sep" : ""}`}>{w}</th>)}
             </tr>
           </thead>
           <tbody>
             {fe.rows.map((r: any) => (
-              <tr key={r.row_key}>
-                <td className="sticky"><b>{r.staffing_role}</b><div className="small muted">{r.platform_scope}</div></td>
+              <tr key={r.row_key} data-testid={`role-row-${r.row_key}`}>
+                <td className="role sticky" title={`${r.row_type}${r.priced_as && r.priced_as !== r.staffing_role ? ` · priced as ${r.priced_as}` : ""}`}>{r.staffing_role}</td>
+                <td className="plat sticky2">{r.platform_scope}</td>
+                <td className="hc">{r.headcount || ""}</td>
                 {r.weekly_hours.map((h: any, i: number) => {
                   const v = Number(h);
-                  const level = v === 0 ? 0 : Math.min(4, Math.max(1, Math.ceil((v / max) * 4)));
-                  return <td key={i} className={`r heat-${level} ${inBuild(i + 1) ? "build" : ""}`} data-testid={`week-cell-${r.row_key}-${i + 1}`}>{v ? num(v, 2) : ""}</td>;
+                  return <td key={i} className={`${wk(i + 1)}${v ? " on" : ""}`} data-testid={`week-cell-${r.row_key}-${i + 1}`}>{v ? num(v, 2) : ""}</td>;
                 })}
-                <td className="r sticky-r"><b>{num(r.hours, 2)}</b></td>
+                <td className="tot" data-testid={`role-hours-${r.row_key}`}>{num(r.hours, 2)}</td>
+                {showMoney && <>
+                  <td className="num" title={r.priced_as && r.priced_as !== r.staffing_role ? `priced as ${r.priced_as}` : undefined}>{money0(r.bill_rate)}</td>
+                  <td className="num" data-testid={`role-revenue-${r.row_key}`}>{money(r.revenue)}</td>
+                </>}
+                {showMoney && mv && <>
+                  <td className="num">{money0(r.cost_rate)}</td>
+                  <td className="num" data-testid={`role-cost-${r.row_key}`}>{money(r.cost)}</td>
+                </>}
               </tr>
             ))}
           </tbody>
           <tfoot>
-            <tr>
-              <td className="sticky"><b>Total</b></td>
-              {weeks.map((w) => <td key={w} className={`r ${inBuild(w) ? "build" : ""}`}><b>{num(fe.rows.reduce((s: number, r: any) => s + Number(r.weekly_hours[w - 1] ?? 0), 0), 2)}</b></td>)}
-              <td className="r sticky-r"><b>{num(fe.totals.staffed_hours, 2)}</b></td>
+            <tr data-testid="role-totals">
+              <td className="lbl sticky">Total hours</td><td className="sticky2" /><td />
+              {hoursByWeek.map((v, i) => <td key={i} className={wk(i + 1)}>{num(v, 2)}</td>)}
+              <td className="tot">{num(t.staffed_hours, 2)}</td>
+              {showMoney && <><td /><td className="num">{money(t.revenue)}</td></>}
+              {showMoney && mv && <><td /><td className="num">{money(t.cost)}</td></>}
             </tr>
+            {showMoney && (
+              <tr data-testid="plan-revenue-by-week">
+                <td className="lbl sticky">Revenue by week</td><td className="sticky2" /><td />
+                {perWeek("bill_rate").map((v, i) => <td key={i} className={`${wk(i + 1)} k`}>{thousands(v)}</td>)}
+                <td className="tot" />
+                <td className="num small">+ {pct(t.contingency_pct)}</td><td className="num" data-testid="plan-revenue-with-contingency">{money(t.revenue_with_contingency)}</td>
+                {mv && <><td /><td /></>}
+              </tr>
+            )}
+            {showMoney && mv && (
+              <tr data-testid="plan-cost-by-week">
+                <td className="lbl sticky">Cost by week</td><td className="sticky2" /><td />
+                {perWeek("cost_rate").map((v, i) => <td key={i} className={`${wk(i + 1)} k`}>{thousands(v)}</td>)}
+                <td className="tot" /><td /><td /><td /><td />
+              </tr>
+            )}
           </tfoot>
         </table>
       </div>
-    </div>
+      {showMoney && (
+        <p className="note">{mv ? "Revenue and cost by week are" : "Revenue by week is"} in thousands. The last cell of the revenue row is the price including {pct(t.contingency_pct)} contingency for {fe.settings.risk} risk.</p>
+      )}
+    </section>
   );
 }
 

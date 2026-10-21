@@ -401,53 +401,221 @@ def _header(ws, row: int, headers, head_font, head_fill, border):
         c.font, c.fill, c.border = head_font, head_fill, border
 
 
+# THE STAFFING PLAN'S OWN PALETTE (the Estimate Scenario Tester, product owner 2026-10-21): one fill
+# per phase over its week columns, the Build weeks headed by sprint, a grey header, a pale green for
+# a week a role works, and a sunken footer whose label reads in italics. Results uses the same
+# values (styles.css, --ph-*), so the workbook and the screen read as one plan.
+PHASE_FILL = {"pre": "D9D9D9", "disc": "FFF2CC", "s0": "D9EAD3", "build": "D9EAD3", "uat": "FCE5CD",
+              "train": "CFE2F3", "golive": "F4CCCC", "post": "D9D9D9"}
+PLAN_HEADER = "CFCFCF"
+PLAN_ON = "EEF5EC"
+PLAN_FOOT = "F7F8F6"
+PLAN_INK = "1D231F"
+PLAN_MUTED = "5B645D"
+PLAN_LINE = "D6DAD5"
+PLAN_STRONG = "B4BAB3"
+
+
 def _phases_sheet(ws, fe, head_font, head_fill, border):
     _header(ws, 3, ["Phase", "Weeks", "Start week", "End week"], head_font, head_fill, border)
     for i, p in enumerate(fe["phases"], start=4):
-        ws.cell(row=i, column=1, value=p["label"])
+        ws.cell(row=i, column=1, value=p["label"]).fill = PatternFill("solid", fgColor=PHASE_FILL.get(p["key"], PLAN_HEADER))
         ws.cell(row=i, column=2, value=p["weeks"])
         ws.cell(row=i, column=3, value=p["start_week"])
         ws.cell(row=i, column=4, value=p["end_week"])
     last = 3 + len(fe["phases"])
     ws.cell(row=last + 1, column=1, value="Total weeks").font = Font(bold=True)
     ws.cell(row=last + 1, column=2, value=f"=SUM(B4:B{last})").font = Font(bold=True)
+    # the Build phase by sprint, as the rule set cuts it (P2 weeks a sprint)
+    sprints = fe.get("sprints") or []
+    if sprints:
+        r = last + 3
+        _header(ws, r, ["Build sprint", "Weeks", "Start week", "End week"], head_font, head_fill, border)
+        for i, sp in enumerate(sprints, start=r + 1):
+            ws.cell(row=i, column=1, value=sp["label"]).fill = PatternFill("solid", fgColor=PHASE_FILL["build"])
+            ws.cell(row=i, column=2, value=sp["weeks"])
+            ws.cell(row=i, column=3, value=sp["start_week"])
+            ws.cell(row=i, column=4, value=sp["end_week"])
     for col, width in (("A", 30), ("B", 10), ("C", 12), ("D", 12)):
         ws.column_dimensions[col].width = width
 
 
+WEEK_WIDTH = 6.5                                    # a week column, in Excel character widths
+
+
+def group_header_width(label: str) -> float:
+    """The width a group header needs so its longest word sits on one line: bold text runs about a
+    fifth wider than the character count, plus the cell's padding. A header may still wrap between
+    words, and at a hyphen ("Pre-Kick Off")."""
+    longest = max((len(w) for w in re.split(r"[\s-]+", label) if w), default=0)
+    return longest * 1.2 + 1.5
+
+
+def week_groups(fe) -> list[tuple[str, str, int, int]]:
+    """The staffing plan's header groups, left to right: (phase key, label, first week, last week)
+    for every phase with weeks, the Build phase as one group per sprint."""
+    sprints = fe.get("sprints") or []
+    groups = []
+    for p in fe["phases"]:
+        if not p["weeks"]:
+            continue
+        if p["key"] == "build" and sprints:
+            groups += [("build", sp["label"], sp["start_week"], sp["end_week"]) for sp in sprints]
+        else:
+            groups.append((p["key"], p["label"], p["start_week"], p["end_week"]))
+    return groups
+
+
 def _staffing_sheet(ws, fe, show_cost, head_font, head_fill, border, bold):
+    """Staffing plan, hours per week by role: Role, Platform, HC, one column a week under its phase
+    (the Build weeks under Sprint 1..N), Total, then the bill rate and revenue (cost rate and cost
+    for Administrators and Margin Viewers); a Total hours footer, the revenue by week, and the
+    revenue with contingency (TRD-V2-EXP-002 in the plan's own layout, PLAN.md §50)."""
     weeks = fe["derived"]["total_weeks"]
-    headers = ["Role", "Platform", "Type", "Headcount", "Hours", "Bill rate", "Revenue"]
-    if show_cost:
-        headers += ["Cost rate", "Cost"]
-    first_week_col = len(headers) + 1
-    headers += [f"W{w}" for w in range(1, weeks + 1)]
-    _header(ws, 3, headers, head_font, head_fill, border)
-    r = 3
-    for row in fe["rows"]:
+    rows = fe["rows"]
+    ink, muted = Font(color=PLAN_INK, bold=True), Font(color=PLAN_MUTED)
+    thin, strong = Side(style="thin", color=PLAN_LINE), Side(style="medium", color=PLAN_STRONG)
+    cell_border = Border(right=thin, bottom=thin)
+    header_fill = PatternFill("solid", fgColor=PLAN_HEADER)
+    on_fill, foot_fill = PatternFill("solid", fgColor=PLAN_ON), PatternFill("solid", fgColor=PLAN_FOOT)
+    center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    ws["A2"] = "Hours per week by role"
+    ws["A2"].font = muted
+
+    W0 = 4                                           # column of week 1
+    tot = W0 + weeks                                 # Total
+    money = [("Bill rate", "bill_rate"), ("Revenue", "revenue")] + ([("Cost rate", "cost_rate"), ("Cost", "cost")] if show_cost else [])
+    col_of = {key: tot + 1 + i for i, (_, key) in enumerate(money)}
+    last_col = tot + len(money)
+    h1, h2, first = 3, 4, 5
+
+    # the two header rows: the fixed columns span both, the groups over their weeks, the week numbers below
+    for col, label in [(1, "Role"), (2, "Platform"), (3, "HC"), (tot, "Total")] + [(col_of[k], lbl) for lbl, k in money]:
+        ws.merge_cells(start_row=h1, start_column=col, end_row=h2, end_column=col)
+        c = ws.cell(row=h1, column=col, value=label)
+        c.font, c.fill = ink, header_fill
+        c.alignment = Alignment(horizontal="left" if col <= 2 else "center", vertical="center")
+        for r in (h1, h2):
+            ws.cell(row=r, column=col).fill = header_fill
+            ws.cell(row=r, column=col).border = cell_border
+    starts = set()
+    for key, label, a, b in week_groups(fe):
+        fill = PatternFill("solid", fgColor=PHASE_FILL.get(key, PLAN_HEADER))
+        if b > a:
+            ws.merge_cells(start_row=h1, start_column=W0 + a - 1, end_row=h1, end_column=W0 + b - 1)
+        c = ws.cell(row=h1, column=W0 + a - 1, value=label)
+        c.font, c.alignment = ink, center
+        starts.add(a)
+        for w in range(a, b + 1):
+            ws.cell(row=h1, column=W0 + w - 1).fill = fill
+            n = ws.cell(row=h2, column=W0 + w - 1, value=w)
+            n.fill, n.font, n.alignment = fill, Font(color=PLAN_INK), Alignment(horizontal="center")
+
+    def edge(c, w=None, left=None):
+        """the plan's grid: thin rules, a strong rule where a phase or a sprint begins and before Total"""
+        lft = strong if (left or (w is not None and w in starts)) else None
+        c.border = Border(left=lft, right=thin, bottom=thin)
+
+    for w in range(1, weeks + 1):
+        edge(ws.cell(row=h1, column=W0 + w - 1), w)
+        edge(ws.cell(row=h2, column=W0 + w - 1), w)
+    for r in (h1, h2):
+        edge(ws.cell(row=r, column=tot), left=True)
+
+    r = h2
+    for row in rows:
         r += 1
-        values = [row["staffing_role"], row["platform_scope"], row["row_type"], row["headcount"], float(row["hours"]),
-                  float(row["bill_rate"]), float(row["revenue"])]
-        if show_cost:
-            values += [float(row["cost_rate"]), float(row["cost"])]
-        values += [float(w) if float(w) else None for w in row["weekly_hours"]]
-        for idx, v in enumerate(values, start=1):
-            c = ws.cell(row=r, column=idx, value=v)
-            c.border = border
-            if isinstance(v, float):
-                c.number_format = "0.00"
-    first, last = 4, r
+        ws.cell(row=r, column=1, value=row["staffing_role"]).font = Font(bold=True, color=PLAN_INK)
+        ws.cell(row=r, column=2, value=row["platform_scope"]).font = muted
+        hc = ws.cell(row=r, column=3, value=row["headcount"] or None)
+        hc.font, hc.alignment = muted, Alignment(horizontal="center")
+        for c in (1, 2, 3):
+            ws.cell(row=r, column=c).border = cell_border
+        for w, h in enumerate(row["weekly_hours"], start=1):
+            v = float(h)
+            c = ws.cell(row=r, column=W0 + w - 1, value=v if v else None)
+            c.number_format, c.alignment = "General", Alignment(horizontal="center")
+            if v:
+                c.fill = on_fill
+            edge(c, w)
+        t = ws.cell(row=r, column=tot, value=float(row["hours"]))
+        t.font, t.number_format = bold, "#,##0.00"
+        edge(t, left=True)
+        for _, key in money:
+            c = ws.cell(row=r, column=col_of[key], value=float(row[key]) if row.get(key) is not None else None)
+            c.number_format = '"$"#,##0' if key.endswith("rate") else '"$"#,##0.00'
+            c.border = cell_border
+    last = r
+
+    def foot(r, label, italic=True):
+        c = ws.cell(row=r, column=1, value=label)
+        c.font, c.alignment = Font(bold=True, italic=italic, color=PLAN_INK), Alignment(horizontal="right")
+        for col in range(1, last_col + 1):
+            cell = ws.cell(row=r, column=col)
+            cell.fill = foot_fill
+            if not cell.font.bold:
+                cell.font = Font(bold=True, color=PLAN_INK)
+
+    def span(letter):
+        return f"{letter}{first}:{letter}{last}"
+
+    # Total hours: the week columns, Total, revenue and cost, each a =SUM() as in version 1
+    r = last + 1
+    foot(r, "Total hours")
+    for w in range(1, weeks + 1):
+        c = ws.cell(row=r, column=W0 + w - 1, value=f"=SUM({span(get_column_letter(W0 + w - 1))})" if rows else 0)
+        c.number_format, c.alignment = "General", Alignment(horizontal="center")
+        c.border = Border(left=strong if w in starts else None, top=strong, right=thin, bottom=thin)
+    sums = [tot, col_of["revenue"]] + ([col_of["cost"]] if show_cost else [])
+    for col in sums:
+        c = ws.cell(row=r, column=col, value=f"=SUM({span(get_column_letter(col))})" if rows else 0)
+        c.number_format = "#,##0.00" if col == tot else '"$"#,##0.00'
+    for col in (1, 2, 3, tot) + tuple(col_of.values()):
+        c = ws.cell(row=r, column=col)
+        c.border = Border(left=strong if col == tot else None, top=strong, right=thin, bottom=thin)
+
+    # Revenue (and, for those who may see it, cost) by week: each week's hours times each row's rate
+    def by_week(r, label, rate_key):
+        foot(r, label)
+        rate = get_column_letter(col_of[rate_key])
+        for w in range(1, weeks + 1):
+            letter = get_column_letter(W0 + w - 1)
+            c = ws.cell(row=r, column=W0 + w - 1, value=f"=SUMPRODUCT({span(letter)},{span(rate)})" if rows else 0)
+            c.number_format, c.alignment = '"$"#,##0,"k"', Alignment(horizontal="center")
+            edge(c, w)
+        edge(ws.cell(row=r, column=tot), left=True)
+
     r += 1
-    ws.cell(row=r, column=1, value="Total").font = bold
-    sum_cols = [5, 7] + ([9] if show_cost else []) + list(range(first_week_col, first_week_col + weeks))
-    for col in sum_cols:
-        letter = get_column_letter(col)
-        c = ws.cell(row=r, column=col, value=f"=SUM({letter}{first}:{letter}{last})" if fe["rows"] else 0)
-        c.font = bold
-        c.number_format = "0.00"
-    ws.freeze_panes = ws.cell(row=4, column=4)
-    for col, width in (("A", 28), ("B", 26), ("C", 24)):
-        ws.column_dimensions[col].width = width
+    by_week(r, "Revenue by week", "bill_rate")
+    t = fe["totals"]
+    r += 1
+    foot(r, f"Revenue with {_pct(t['contingency_pct'])} contingency")
+    c = ws.cell(row=r, column=col_of["revenue"], value=float(t["revenue_with_contingency"]))
+    c.number_format = '"$"#,##0.00'
+    if show_cost:
+        r += 1
+        by_week(r, "Cost by week", "cost_rate")
+    ws.cell(row=r + 2, column=1, value=("Revenue and cost by week are in thousands: each week's hours times the row's bill rate and cost rate."
+                                        if show_cost else "Revenue by week is in thousands: each week's hours times the row's bill rate.")).font = muted
+
+    ws.freeze_panes = ws.cell(row=first, column=W0)
+    ws.column_dimensions["A"].width = 30
+    ws.column_dimensions["B"].width = 26
+    ws.column_dimensions["C"].width = 5
+    for w in range(1, weeks + 1):
+        ws.column_dimensions[get_column_letter(W0 + w - 1)].width = WEEK_WIDTH
+    # a group whose longest word does not fit across its weeks (a one-week "Training & Prep") widens
+    # its own columns just enough, so a header wraps between words and never inside one
+    for _key, label, a, b in week_groups(fe):
+        need, n = group_header_width(label), b - a + 1
+        if need > WEEK_WIDTH * n:
+            for w in range(a, b + 1):
+                ws.column_dimensions[get_column_letter(W0 + w - 1)].width = round(need / n, 1)
+    ws.column_dimensions[get_column_letter(tot)].width = 11
+    for col in col_of.values():
+        ws.column_dimensions[get_column_letter(col)].width = 12
+    ws.row_dimensions[h1].height = 46
+    ws.sheet_view.zoomScale = 90
 
 
 def _lines_sheet(ws, fe, lines, show_cost, head_font, head_fill, border, bold):
