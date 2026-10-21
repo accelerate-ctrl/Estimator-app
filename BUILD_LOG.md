@@ -6498,6 +6498,37 @@ To deploy, from a machine with Development access: `infra/scripts/release.sh <de
 development`, then `gcloud run jobs execute estimator-recalculate-open … --args=…,--dry-run`, then
 without `--args`, then paste the job's output here (RUNBOOK §2a).
 
+## v2 connector — tested for full estimates; a custom-line tool and Try with one setting (2026-10-21, PLAN.md §49)
+
+**Date:** 2026-10-21 · **Actor:** accelerate@zennify.com via Claude Code
+
+**The connector attached to Claude today cannot produce a full estimate**, and the reason is
+the environment, not the connector: it is served by Development, which runs v1.37.0 (`whoami`:
+`version 1.37.0`, `environment development`). Its instructions still say "Version 1 resolves HOURS
+ONLY", `set_revision_settings` still requires `overall_size`, `try_revision_settings` and
+`clear_revision_lines` are absent, and a stored revision read through it carries
+`rule_version v1-hours-only` and no full estimate. It will serve the version 2 tools as soon as
+Development runs version 2 (PR #29, then `release.sh` and the backfill).
+
+**The version 2 connector, tested end to end** (`qa/mcp/full_estimate_walk.py`, against a local
+server's `/mcp` over JSON-RPC, tokens minted by the application's own token code): the LT-01 deal
+built through the connector equals the golden G-LT01 to the cent — derived values, the 8 phases,
+the 13 staffing rows, every total — and equals the REST API's own payload; the estimator's result
+carries no cost; refusals hold. **28 of 28** after two changes the walk led to:
+
+- **`add_custom_line`** (new tool → `POST /revisions/{id}/lines/custom`): the connector could add
+  library items only, so scope the library does not have — which the workspace's "+ Custom" adds,
+  and from which the LT-01 workbook deal is built — could not be estimated through it.
+- **Try changes with a subset of the settings** (`TrySettings` fields optional; any left out are
+  the revision's own; the tool requires only `revision_id`): a connector asked "what if the risk
+  were High?" had to restate the three settings it did not mean to change, under names that differ
+  from `set_revision_settings`'. The screen still sends all four; TRD-V2-API-003's body is unchanged
+  for it. `docs/openapi.json` regenerated.
+
+Tests: `test_v2_api_try_clear.py` (a subset equals the full body; `{}` equals the current
+settings; nothing written; a bad value 422), `test_mcp_catalogue_walk.py` (the custom line is
+estimated, staffed and priced; Try with one setting). `docs/MCP_CONNECTOR.md` updated.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

@@ -820,11 +820,13 @@ def update_settings(revision_id: UUID, body: SettingsUpdate,
 
 
 class TrySettings(BaseModel):
-    """The four deal settings Try changes may vary (decision ADM: Try changes changes deal settings only)."""
-    complexity: str = Field(pattern="^(Low|Medium|High)$")
-    risk: str = Field(pattern="^(Low|Medium|High)$")
-    new_logo: bool
-    location: str = Field(pattern="^(Onshore|Nearshore|Offshore)$")
+    """The four deal settings Try changes may vary (decision ADM: Try changes changes deal settings only).
+    A setting left out is the revision's own, so a caller can vary one setting without restating the
+    other three (the screen always sends all four)."""
+    complexity: str | None = Field(None, pattern="^(Low|Medium|High)$")
+    risk: str | None = Field(None, pattern="^(Low|Medium|High)$")
+    new_logo: bool | None = None
+    location: str | None = Field(None, pattern="^(Onshore|Nearshore|Offshore)$")
 
 
 @router.post("/revisions/{revision_id}/try")
@@ -838,11 +840,14 @@ def try_settings(revision_id: UUID, body: TrySettings, db=Depends(get_db), user:
     lines = calculation.engine_lines(db, revision_id, column="current")
     if not lines:
         raise HTTPException(status_code=409, detail={"code": "NO_LINES", "rule": "This revision has no lines; add scope before trying settings."})
-    tried_deal = {"complexity": body.complexity, "risk": body.risk, "newLogo": body.new_logo, "location": body.location}
+    s = {"complexity": body.complexity if body.complexity is not None else rev["overall_complexity"],
+         "risk": body.risk if body.risk is not None else rev["risk_level"],
+         "new_logo": body.new_logo if body.new_logo is not None else rev["new_logo"],
+         "location": body.location if body.location is not None else rev["delivery_location"]}
+    tried_deal = {"complexity": s["complexity"], "risk": s["risk"], "newLogo": s["new_logo"], "location": s["location"]}
     result, rules, card = calculation.dry_run(db, rev, lines=lines, deal=tried_deal)
     tried = full_estimate.from_engine(result, rule_version=rules["rule_version"], rate_card_version=card["rate_card_version"],
-                                      settings={"complexity": body.complexity, "risk": body.risk, "new_logo": body.new_logo,
-                                                "location": body.location}, params=rules["params"])
+                                      settings=s, params=rules["params"])
     current = _revision_payload(db, rev, user)["full_estimate"]
     tried = full_estimate.visible_to(tried, user)
     return {"revision_id": revision_id, "current": current, "tried": tried, "delta": full_estimate.delta(current, tried)}
