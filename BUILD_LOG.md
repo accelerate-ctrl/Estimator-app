@@ -6591,6 +6591,21 @@ changed here: every sheet of the workbook writes user-typed text (a custom line'
 given, so a value beginning with "=" opens as a formula — a pre-existing, workbook-wide matter.
 `make db-gate` PASSED; export, sprint and v2 API tests 44 passed; e2e AC-048, AC-054, AC-068, AC-069 pass.
 
+## CI on PR #31: a test that sent two session cookies (2026-10-21)
+
+**Date:** 2026-10-21 · **Actor:** accelerate@zennify.com via Claude Code
+
+The PR's first CI run failed one test of 1,226: `test_auth_oauth.py::test_only_a_session_this_deployment_signed_is_a_session`
+(`/api/me` 200, expected 401). Not this change: CI installs the backend's unpinned dependencies fresh, and
+`httpx2` 2.16.0 (the client under Starlette's TestClient), released since `main` last passed, changed which
+of two same-named cookies reaches the application. The test planted the forged cookie with `cookies.set()`
+*beside* the genuine one the sign-in had set, so the request carried both; the server read the forged one
+before and the genuine one now. The application never accepted a forged session — the test was not sending
+only the cookie it meant to test. Fixed in the test: the cookie jar is cleared before the forged and the
+tampered cookie are set. Reproduced and verified in a fresh Python 3.12 environment with CI's versions
+(fastapi 0.156.8, httpx2 2.16.0): 5 of 5 failures before, 21 of 21 after; the full backend suite 1,226 passed
+there on a fresh database, and 21 of 21 on the local versions.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

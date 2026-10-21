@@ -194,10 +194,15 @@ def test_only_a_session_this_deployment_signed_is_a_session(oauth, monkeypatch):
     monkeypatch.setenv("ESTIMATOR_SESSION_SECRET", "a-different-key")
     forged = session.issue("someone@zennify.com")
     monkeypatch.setenv("ESTIMATOR_SESSION_SECRET", OAUTH_ENV["ESTIMATOR_SESSION_SECRET"])
+    # the good cookie goes first: set() beside it would send both, and which of two same-named
+    # cookies a server reads is the HTTP client's ordering, not what is under test (httpx2 2.16
+    # changed it, and the genuine cookie then signed the request in)
+    oauth.cookies.clear()
     oauth.cookies.set(session.COOKIE_NAME, forged)
     assert oauth.get("/api/me").status_code == 401
 
     # and neither is a tampered one
+    oauth.cookies.clear()
     oauth.cookies.set(session.COOKIE_NAME, good[:-1] + ("a" if good[-1] != "a" else "b"))
     assert oauth.get("/api/me").status_code == 401
 
