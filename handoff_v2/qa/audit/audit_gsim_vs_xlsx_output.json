@@ -1,0 +1,37 @@
+{
+ "db": "estimator",
+ "xlsx_sha256": "92c906b66024d4bd764ba9d1b6b05de5d9b36e909b56ad246d362529744bf55b",
+ "xlsx_rows": 387,
+ "db_rows": 387,
+ "snapshots": [
+  [
+   "Global_Scope_Items_Master_Normalised_1.xlsx",
+   "92c906b66024",
+   387,
+   "APPLIED"
+  ]
+ ],
+ "cell_mismatches": [],
+ "db_only": [],
+ "xlsx_only": [],
+ "blanks_db (EF, Assumptions, Guidance, Questions)": [
+  13,
+  188,
+  109,
+  239
+ ],
+ "blanks_xlsx": [
+  13,
+  188,
+  109,
+  239
+ ],
+ "expected_blanks": [
+  13,
+  188,
+  109,
+  239
+ ],
+ "uniqueness (platform, group, template)": true,
+ "verdict": "GSIM EQUALS THE WORKBOOK"
+}

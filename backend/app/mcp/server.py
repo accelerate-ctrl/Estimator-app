@@ -52,8 +52,9 @@ Three things worth knowing before you use these tools.
    what it delivers, offering is what it is sold as. search_scope_items takes ONE rail at a time.
 2. Linkage is reviewed, not computed. Only APPROVED bridges feed the capability and offering rails;
    anything proposed is a candidate awaiting a person. list_platform_links shows you which is which.
-3. Version 1 resolves HOURS ONLY. There is no rate card, no timeline and no revenue, cost or margin
-   in this system. Do not infer money from it.
+3. Version 2 calculates the full estimate (timeline, staffing, revenue, contingency, cost and margin)
+   from the published rule set and rate card. Cost and margin before contingency are returned only
+   to Administrators and Margin Viewers. Size is derived; do not set it.
 
 You are acting as the person who authorised this connector. Their roles decide what succeeds, and
 anything you change is recorded in the audit log under their address. Decisions that approve linkage
@@ -175,7 +176,7 @@ def _initialize(params: dict, base: str) -> dict:
         "capabilities": {"tools": {"listChanged": False}},
         "serverInfo": {"name": SERVER_NAME, "title": "Zennify Estimator", "version": "1",
                        "description": "The governed Scope Item catalogue, its capability and offering "
-                                      "linkage, and the estimates built from it. Hours only.",
+                                      "linkage, and the estimates built from it: full estimates with timeline, staffing, revenue and margin.",
                        "websiteUrl": base, "icons": _icons(base)},
         "instructions": INSTRUCTIONS,
     }

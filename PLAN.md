@@ -5076,3 +5076,111 @@ Consultant") were held to one line, so a long pair pushed the stepper and **Add*
 card's right edge, under the estimate lines panel. At 1280 pixels wide the taller lines of
 48.1 now reach that spot and covered **Add** (the acceptance suite's AC-046 caught it). The
 pair now wraps to a second line inside the card; Qty, Add and Details & mapping never shrink.
+
+## 49. Version 2: the full estimate (2026-10-20, built, v2.0.0)
+
+**Why.** The product owner's decisions D-AUTH, D21, B3, D22 (amended), D22b, D12, D15, D24, RC, MS,
+ADM, D23 and UI (handoff_v2/docs/08 §3). Version 2 turns the hours version 1 resolves into a full
+estimate (timeline, staffing plan by role and week, revenue, contingency, cost and margin) with the
+rules of `Estimating_Rule_Model.xlsx`, governs those rules and the rate card in the Admin Console,
+and adds live analytics over every estimate. It is an upgrade: every v1 screen, table, role, job,
+rule and test stays unless the handoff names a replacement (doc 13 §11).
+
+**Status.** Built and approved (Phases 0–8, Gates 1–5; Gate 5 approved by the product owner 2026-10-21; `handoff_v2/QA_REPORT.md`; BUILD_LOG.md, one entry per phase). The plan of record is `handoff_v2/BUILD_PLAN.md` (upgrade map, phases 0–8,
+approval list, test plan, edge-case catalogue, risks and open questions); the source analysis is
+`handoff_v2/ANALYSIS.md`; the prototype walk-through is `handoff_v2/qa/prototype/NOTES.md`. Nothing
+is built until this section, the approval list below and the CLAUDE.md amendment are approved.
+
+### 49.1 Inputs verified (2026-10-20)
+
+Both sources verify against `handoff_v2/sources/SHA256SUMS.txt`. The workbook's `Parameters!A5:D44`
+holds P1–P40 as doc 11 says; every doc 11 step was checked against the formula in the cell it cites
+(`ANALYSIS.md` §3: 51 agree, one row-order difference where the golden file governs, six divergences
+that are the documented decisions). The rate card has 34 roles, all USD, equal to
+`v2_seed_expected.json`. An independent cell-by-cell transcription of the workbook
+(`handoff_v2/qa/edge_cases/workbook_rules.py`) reproduces all 23 golden vectors. On the untouched
+repository `make db-gate` passed and the backend suite ran 998 passed.
+
+### 49.2 Schema change register (continues S58)
+
+| ID | Object | Change |
+|---|---|---|
+| S59 | `estimate.calculation_rule_version` | adds `params jsonb, state, based_on, source_file, source_sha256, created_by, published_by, published_at, change_note, publish_summary`; 4 CHECKs (`calculation_rule_version_state_check`, `rule_version_active_is_published`, `rule_version_params_present`, `rule_version_published_stamped`); partial unique indexes `calculation_rule_version_one_active`, `_one_draft`; trigger `trg_rule_version_published` raising `rule_version_is_published` |
+| S60 | `estimate.rate_card_version`, `estimate.rate_card_rate` | **no column**; CHECKs `rate_card_active_is_published`, `rate_card_effective_order`; indexes `rate_card_version_one_active`, `_one_draft` (`effective_from IS NULL`); triggers `trg_rate_card_version_published`, `trg_rate_card_rate_published` raising `rate_card_is_published` |
+| S61 | `estimate.calculation_run` | adds `triggered_by text NOT NULL DEFAULT 'USER'` CHECK IN (USER, RULE_PUBLISH, RATE_CARD_PUBLISH); index `(revision_id, run_at DESC)` |
+| S62 | `estimate.calculation_result` | adds `build_hours, derived_size, role_tier, builders, build_weeks, contingency_pct, contingency, revenue_with_contingency, margin_before_contingency, calc_complexity, calc_risk_level, calc_new_logo, calc_delivery_location`; CHECKs `calculation_result_derived_size_check`, `_role_tier_check`, `calculation_result_full_or_hours_only` (every v2 column NULL, or every one NOT NULL with margins nullable and amounts ≥ 0) |
+| S63 | `estimate.staffing_row` (new) | one row per staffing-plan row of a run: `(run_id, row_key)` PK, `UNIQUE (run_id, seq)`, `role_key` CHECK, `headcount ≥ 1`, `hours > 0`, rates and amounts ≥ 0, `driver_line_ids uuid[]`; ON DELETE CASCADE from the run |
+| S64 | `estimate.role_allocation` | adds `row_key`; PK becomes `(run_id, row_key, week_no)` (the table is empty everywhere; the migration aborts otherwise); FK `(run_id, row_key)` → `staffing_row` ON DELETE CASCADE; `CHECK (hours > 0)` |
+| S65 | `estimate.line_allocation` (new) | one self-describing row per line per run (identity, snapshot fields, normalised platform, resolution at calculation, category, route, traced `staffed_hours, revenue, cost`), no FK to `estimate_line`; `trg_line_allocation_guard` (BEFORE INSERT: the line is line `line_no` of the run's revision, else `line_allocation_line_of_run`; the revision is editable, via 0022's `assert_revision_editable`, else `revision_is_frozen`) |
+| S65b | run outputs immutable | `trg_run_output_immutable` (BEFORE UPDATE, raising `run_output_is_immutable`) on `staffing_row`, `role_allocation`, `line_allocation`, `phase_allocation`, `calculation_result` — a superset of doc 10 (which names the first three): version 1 never updates the other two either |
+| S66 | `estimate.phase_allocation` | adds `phase_key, start_week, end_week`; CHECKs `phase_allocation_key_check`, `phase_allocation_weeks_check` (NULL range at 0 weeks, else `end = start + weeks − 1`) |
+| S67 | schema `analytics` (new) | views only: `v_estimate_basis`, `v_line_fact`, `v_staffing_fact`; grants to the four roles (guarded in the migration, carried in `roles.sql`) |
+
+Migration: `db/migrations/0025_full_estimate.sql`, authored in the repository against the live
+schema (draft: `handoff_v2/approvals/M-1_0025_full_estimate.sql`; the ten differences from the
+handoff's reference SQL and why: `handoff_v2/approvals/M-1_vs_reference.md`). Dry-run on a scratch
+copy of the seeded v1 database: applied twice without error; the draft proofs give 8 checks true and
+13 of 13 rejections; the proposed grants pass every probe. `schema.sql` is not edited. The insight
+schema and the `estimate_event` vocabulary are untouched.
+
+### 49.3 Proposals to files of record (each with its diff in `handoff_v2/approvals/`)
+
+- **V-A1** `handoff/database/validation.sql` line 20: `'… 8 app roles; rate card PSA-2026-10-16 (34 rates, active); rule versions v0+v1+v2.0.0, only v2.0.0 active'`, asserting `count(rate_card_rate)=34`, one active card `PSA-2026-10-16`, `count(calculation_rule_version)=3`, one active rule set `v2.0.0`.
+- **V-D1** `validation.sql` section D, appended as D2: analytics holds views only; `role_allocation` PK = `(run_id,row_key,week_no)`; the v2 output tables empty at seed; `v2.0.0.params` has every top-level key of doc 10 §4.1; v2.0.0 PUBLISHED, stamped and sourced from the checksummed workbook; every staffed role (via `pricedAs`) and lane role has a rate on `PSA-2026-10-16`; `platforms.canonical` covers `gsim.platform`; the two v1 rule rows untouched.
+- **V-C1** `db/check_validation.py`: `--v2` mode with `EXPECTED_V2_REJECTIONS = 13` for `make v2-schema-tests`; `EXPECTED_REJECTIONS` (4) and `EXPECTED_METRICS` unchanged.
+- **R-1** `db/bootstrap/roles.sql`: the guarded `analytics` grant block.
+- **R-2** `db/bootstrap/verify_grants.sql`: G-V1 (app role cannot write the analytics read model), G-V2 (sync role cannot write `estimate.staffing_row`).
+- **M-1** the migration above.
+- **CLAUDE.md** amendment (doc 00 §4): the "Version 1 resolves hours only" rule replaced by the five v2 rules.
+
+**Seed:** `seed/load_estimating_rules.py` from `handoff/sources/estimating/` (the two files copied,
+two lines appended to `SHA256SUMS.txt`); `v2.0.0` PUBLISHED and active, `v1-hours-only` inactive;
+`PSA-2026-10-16` with 34 rates, published and active; idempotent; its output must equal
+`handoff_v2/tests/v2_seed_expected.json`. **Tests:** handoff_v2/docs/13, plus the edge-case
+catalogue, the property tests and the LibreOffice parity harness of `BUILD_PLAN.md` §4.
+**v1 tests replaced:** exactly the list in docs/13 §11 as amended by refinement 1 (2026-10-20):
+`test_vertical_slice.py:36` and `test_estimates.py:13` now expect `"v2.0.0"`;
+`test_console_release.py:102` and `test_estimate_visibility.py:300` stay unchanged because the
+size refusal is raised inside `update_settings` after `_revision_for(write=True)` (403 → 409 → 422);
+`test_import_export.py:225` expects the derived size `Small` (B3; confirmed 2026-10-20 during Phase 3). `test_import_export.py:172` and `:231–232` expect the five export sheets of TRD-V2-EXP-002 and the filled Phases sheet (owner, 2026-10-20, during Phase 4: "All old tests must be updated").
+
+Phase 5 readings (2026-10-20): a cleared revision (a run, no lines) is left out of a publication's
+recalculation and counted as `skipped_empty`, since `NO_LINES` would refuse it (doc 10 §6 step 2 read with
+§11), and for the same reason it is not counted among "estimates on older rules" (which is therefore 0
+after every publish, TRD-V2-ADM-006; found by the whole e2e suite in Phase 6);
+
+Phase 7 readings (2026-10-20): the statistical rules of Gate 4 are stricter than doc 12 §5.7 and win
+(D-2.0.1); a table of an analytics response downloads as CSV through `format=csv&table=<key>` on the same
+route, so the file is the response (ANA-009); the chart colours are four new `styles.css` tokens
+(`--viz-1..4`) from the teal, gold and blue families, because the method's validator fails the teal tokens
+alone on chroma and on the normal-vision floor; the version 1 job's "latest" row is per item and window. `POST /admin/estimating/rules/draft` (create only) and `POST /admin/estimating/rate-cards/draft/upload`
+(multipart) stand beside doc 09's `PUT …/draft`; the rate card's publication record is its
+`PUBLISH_RATE_CARD` audit row, S60 adding no column for it.
+
+Phase 8 readings (2026-10-20): the backfill is a command, not a scheduled job (TRD-V2-OPS-001; the sync
+role cannot write `estimate`, grant check G6), run once per environment after the first version 2
+deployment and recorded in BUILD_LOG for that environment; TRD-V2-OPS-003 is met by `VERSION` 2.0.0, the
+Phase 8 BUILD_LOG entry and this heading; the budgets of doc 13 §12 are measured by `make perf` on the
+gate's scratch database, the fixture built through the API; the rollback drill
+(NFR-005) is the v1.37.0 suite on a version 2 database, whose only failures are the three §11
+`rule_version` assertions, because version 1 code stamps the active rule set's name (`v2.0.0`) on an
+hours-only run; the code review's four MAJOR findings (C-1 money quantised per row, A-1 lock order,
+A-2 validation against the active card, A-3 deviations) are fixed in Phase 8, the minors fixed or
+accepted as `QA_REPORT.md` §8 lists, F-1 (per-platform and per-bucket totals in the payload) deferred. NFR-003 was measured over budget by the harness (4 s, then 37 s once the
+plan cache went generic) and met after the analytics were rewritten to sum in PostgreSQL (one
+GROUPING SETS scan per view; the basis EXISTS on `line_allocation`), every figure and shape unchanged. The isolation gate's
+allow-list names 0025's objects outside schema `offering`, as it names 0022–0024's; the analytics test
+fixture declares the `approved` precondition; the offering gates run on the fresh database before the
+browser suite.
+
+### 49.4 Refinement 1 (product owner, 2026-10-20) — the open questions resolved
+
+1. `overall_size` stays in `SettingsUpdate`; `update_settings` raises 422 `SIZE_IS_DERIVED` after `_revision_for(write=True)`, so the refusal order is 403 → 409 → 422 and the two non-owner probes stay unchanged.
+2. Phase 0 = migration, R-1, R-2, the schema proofs; `validation.sql` unchanged. Phase 1 = the seed loader with V-A1, V-D1 and V-C1, one change.
+3. No routed scope: Principal and Technical Director rows are still produced; their drivers are the first non-empty set of build lines → routed lines → all lines, split 1/n when the drivers total 0 h; non-blocking check `NO_ROUTED_SCOPE`; every stored row has ≥ 1 driver (ENG-007).
+4. The Change Management row type is `Scoped hours, spread evenly` (Calc O87); the six rows of the golden file relabelled, no number changed (ENG-009).
+5. Roles are matched by `lower(collapse_spaces(trim(role)))` against P36–P39 and the Solution Architect scope labels, no aliases, `snap_role` and `gsim.role` never rewritten (ENG-008).
+6. Analytics: seven routes behind six tabs.
+7. Publish timeout: no infrastructure change (the Cloud Run service timeout is unset, default 300 s); NFR-002 kept, a batch design proposed only if it fails.
+
+Checked against the sources before accepting: Calc O87 reads "S2: scoped CM hours spread evenly across all weeks"; `estimates.py:767` calls `_revision_for(write=True)` first in `update_settings`; `infra/modules/estimator/main.tf` sets no service timeout (only the probe's `timeout_seconds = 3` and the jobs' 1800 s); Excel's `SUMIFS` (Calc E37) matches case-insensitively but does not trim — the API trims custom roles at the door (`estimates.py` `_trimmed`), so no workbook-representable input differs.

@@ -1112,6 +1112,11 @@ resource "google_cloud_run_v2_job" "db_gate" {
           # §45, migration 0024): governed rows from a checksummed source, ON
           # CONFLICT DO NOTHING, so a steward's later review is never overwritten.
           python seed/load_matrix_amendments.py
+          # The version 2 rule set and rate card (PLAN.md §49, migration 0025): v2.0.0
+          # from the Estimating Rule Model workbook and PSA-2026-10-16 from the rate card
+          # export, both checksummed; idempotent, and it aborts on a changed source rather
+          # than rewriting a published version.
+          python seed/load_estimating_rules.py
           # Every editable estimate revision's library lines follow the mapping
           # of record the loader just asserted (PLAN.md §42): a decision
           # approved in bulk or replaced by the loader reaches the lines here,
@@ -1158,6 +1163,10 @@ resource "google_cloud_run_v2_job" "db_gate" {
             PGOPTIONS="-c estimator.dataset_pepper=validation-gate-key" \
               psql -v ON_ERROR_STOP=1 -f handoff/database/validation.sql 2>&1 | tee /tmp/validation.txt
             python db/check_validation.py /tmp/validation.txt
+            # the version 2 schema proofs (migration 0025, PLAN.md §49): one rolled-back
+            # transaction, 8 checks true and 13 rejections raised, asserted the same way
+            psql -v ON_ERROR_STOP=1 -f db/tests/v2_schema_tests.sql 2>&1 | tee /tmp/v2_schema_tests.txt
+            python db/check_validation.py --v2 /tmp/v2_schema_tests.txt
           else
             echo "this database has been used (approvals, or Scope Items published or deleted); the fresh-database gate does not apply"
           fi

@@ -142,7 +142,8 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     est = call("create_estimate", estimate_name="Catalogue walk", client_name="QA")
     estimate_id, revision_id = est["estimate_id"], est["revisions"][0]["revision_id"]
     call("get_estimate", estimate_id=estimate_id)
-    call("set_revision_settings", revision_id=revision_id, overall_complexity="Medium", overall_size="Medium",
+    # version 2 (handoff_v2/docs/13 §11): the size is derived by the calculation and is not a setting
+    call("set_revision_settings", revision_id=revision_id, overall_complexity="Medium",
          risk_level="Low", new_logo=False, delivery_location="Onshore")
     settings = call("get_revision", revision_id=revision_id)
     assert settings["overall_complexity"] == "Medium" and settings["delivery_location"] == "Onshore"
@@ -161,6 +162,10 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     call("calculate_revision", revision_id=revision_id)
     rev = call("get_revision", revision_id=revision_id)
     assert any(l["line_id"] == line_id for l in rev["lines"])
+    assert rev["full_estimate"] is not None and rev["full_estimate"]["rule_version"] == "v2.0.0"
+    # Try changes (API-016): the same lines under other deal settings, nothing written
+    tried = call("try_revision_settings", revision_id=revision_id, complexity="High", risk="High", new_logo=True, location="Offshore")
+    assert tried["tried"]["settings"]["risk"] == "High" and "delta" in tried
     # the override rule, exercised the way a person would: hours AND a reason
     call("update_line", line_id=line_id, adjusted_hours=12.5, adjustment_reason="QA walk override")
     overridden = call("get_revision", revision_id=revision_id)["lines"][0]
@@ -169,6 +174,9 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     call("update_line", line_id=line_id, clear_override=True)
     assert call("get_revision", revision_id=revision_id)["lines"][0]["adjusted_hours"] is None
     call("remove_line", line_id=line_id)
+    # Clear all (API-016): a line added, then every line removed at once with the confirmation
+    call("add_line", revision_id=revision_id, si_id=si, selected_complexity=2, quantity=1)
+    assert call("clear_revision_lines", revision_id=revision_id, confirm=True)["removed"] == 1
     call("create_revision", estimate_id=estimate_id)
 
     # ---- the review decisions, in the order the triggers require ----

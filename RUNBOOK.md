@@ -85,6 +85,50 @@ Terraform ignores the activation policy on purpose, so an apply never restarts
 a stopped instance. Staging and Production run around the clock; the schedule
 is `sql_office_hours.enabled` in `infra/development/main.tf`.
 
+## 2a. Version 2: the rule set, the rate card, the backfill, the rollback (PLAN.md §49)
+
+Version 2 is an upgrade of the same service on the same database: one additive migration
+(`db/migrations/0025_full_estimate.sql`), a seed step that loads the rule set and the rate card
+from the checksummed sources, and the version 1 objects untouched. The order the gate job runs on
+every deployment (TRD-V2-OPS-001): **migrate → roles → seed (`load_backend.py`, then
+`load_estimating_rules.py`) → validation.sql → grants → `v2-schema-tests`**, then the service
+deploys. The seed is idempotent on the sources' SHA-256: a database that already holds `v2.0.0`
+with the same checksum is left alone; a different checksum aborts the gate (a changed source is a
+new version, published in the Admin Console, never a rewrite).
+
+**The backfill, once per environment, after the first version 2 deployment.** Every open revision
+that had a version 1 (hours-only) run gets a full estimate through the same code a publication
+uses, in one transaction, as the application role, with `triggered_by = RULE_PUBLISH` and one
+`RECALCULATE_ON_PUBLISH` audit row per revision carrying `reason: BACKFILL`:
+
+```sh
+cd backend && DATABASE_URL=... python -m app.jobs.recalculate_open --reason BACKFILL --dry-run   # report, roll back
+cd backend && DATABASE_URL=... python -m app.jobs.recalculate_open --reason BACKFILL             # write
+```
+
+It prints the count recalculated, the frozen and the cleared revisions it skipped, the seconds it
+took, and the OPS check of document 13 §13 (`estimates_with_a_full_run` against
+`estimates_expected`, `complete: true`). Paste the output into BUILD_LOG.md for the environment.
+Frozen revisions (submitted, approved, superseded, rejected) keep the version they were calculated
+on and are never recalculated (BR-V2-22). `--reason REPAIR --only-outdated` recalculates only the
+open revisions not on the active versions, which a publication would do anyway; it exists for an
+interrupted publication. The command is not a scheduled job and writes no `govern.job_run` row.
+
+**Rules and rate card changes** happen only in the Admin Console › Estimating (a draft, the
+impact preview, a change note, publish). Publishing recalculates every open revision in the same
+transaction; the Cloud Run request timeout is the service default (300 s), and the budget is 60 s
+for 500 open revisions (NFR-002, measured by `make perf`). If an environment ever carries more
+open revisions than that budget allows, publish from a quiet hour and read the publish summary.
+
+**Rollback (NFR-005, TRD-V2-OPS-004).** Redeploy the previous image tag, as for any release. The
+version 2 migration is additive: the version 1.37.0 code runs on a version 2 database and ignores
+the version 2 columns, tables, views and the seeded rule set. A v1.37.0 calculation stamps its hours-only run
+with the name of the active rule set (`v2.0.0`), leaves every version 2 column NULL, and reads
+back as an hours-only run when version 2 is redeployed (its full estimate arrives with the next
+calculation or the backfill). The drill is recorded in handoff_v2/QA_REPORT.md: the v1.37.0
+backend test suite run against the version 2 database. What is lost on a rollback is only what version 2 added: the full-estimate
+columns of runs made under v2 stay in the database and are shown again when v2 is redeployed.
+
 ## 3. Reference synchronisation (catalogue releases)
 
 - Weekly by Cloud Scheduler, or on demand from the Reference Synchronisation

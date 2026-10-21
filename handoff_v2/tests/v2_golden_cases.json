@@ -1,0 +1,965 @@
+[
+ {
+  "id": "G-T01",
+  "name": "Data 360 for Marketing - Basic export (all Consultant, Data Cloud)",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": true,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 140
+   }
+  ],
+  "source": "reference file estimating-golden-tests.json T01"
+ },
+ {
+  "id": "G-T02",
+  "name": "FSC 320 Developer + 160 Consultant, Medium complexity (workbook example)",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "FSC",
+    "role": "Developer",
+    "hours": 320
+   },
+   {
+    "platform": "FSC",
+    "role": "Consultant",
+    "hours": 160
+   }
+  ],
+  "source": "reference file estimating-golden-tests.json T02"
+ },
+ {
+  "id": "G-T03",
+  "name": "Ladder edge: 320 h, one builder at max 4 sprints",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "FSC",
+    "role": "Developer",
+    "hours": 320
+   }
+  ],
+  "source": "reference file estimating-golden-tests.json T03"
+ },
+ {
+  "id": "G-T04",
+  "name": "Ladder edge: 321 h, second builder, 3-sprint minimum",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "FSC",
+    "role": "Developer",
+    "hours": 321
+   }
+  ],
+  "source": "reference file estimating-golden-tests.json T04"
+ },
+ {
+  "id": "G-T05",
+  "name": "Ladder edge: 961 h, third builder, 6-sprint minimum",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "FSC",
+    "role": "Developer",
+    "hours": 961
+   }
+  ],
+  "source": "reference file estimating-golden-tests.json T05"
+ },
+ {
+  "id": "G-T06",
+  "name": "Large lane 2,000 h, three builders, duration grows",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "FSC",
+    "role": "Developer",
+    "hours": 2000
+   }
+  ],
+  "source": "reference file estimating-golden-tests.json T06"
+ },
+ {
+  "id": "G-T07",
+  "name": "Small second platform under SA minimum, tiny lane staffed only for weeks needed",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "FSC",
+    "role": "Developer",
+    "hours": 320
+   },
+   {
+    "platform": "Data Cloud",
+    "role": "Developer",
+    "hours": 10
+   }
+  ],
+  "source": "reference file estimating-golden-tests.json T07"
+ },
+ {
+  "id": "G-T08",
+  "name": "High complexity, new logo, offshore, MuleSoft, Change Mgmt, Data Architect, High risk, rates",
+  "deal": {
+   "complexity": "High",
+   "risk": "High",
+   "newLogo": true,
+   "location": "Offshore"
+  },
+  "lines": [
+   {
+    "platform": "FSC",
+    "role": "Developer",
+    "hours": 720
+   },
+   {
+    "platform": "FSC",
+    "role": "Consultant",
+    "hours": 150
+   },
+   {
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 200
+   },
+   {
+    "platform": "FSC",
+    "role": "Change Management Consultant",
+    "hours": 60
+   },
+   {
+    "platform": "FSC",
+    "role": "Data Architect",
+    "hours": 50
+   }
+  ],
+  "source": "reference file estimating-golden-tests.json T08"
+ },
+ {
+  "id": "G-T09",
+  "name": "Unrecognised role and shortfall warning (nearest rounding)",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "platform": "FSC",
+    "role": "Developer",
+    "hours": 1000
+   },
+   {
+    "platform": "FSC",
+    "role": "Consultant",
+    "hours": 150
+   },
+   {
+    "platform": "FSC",
+    "role": "QA Engineer",
+    "hours": 40
+   }
+  ],
+  "source": "reference file estimating-golden-tests.json T09"
+ },
+ {
+  "id": "G-T10",
+  "name": "Nearshore, Medium size by override",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Nearshore"
+  },
+  "lines": [
+   {
+    "platform": "FSC",
+    "role": "Developer",
+    "hours": 200
+   },
+   {
+    "platform": "FSC",
+    "role": "Consultant",
+    "hours": 100
+   }
+  ],
+  "source": "reference file estimating-golden-tests.json T10 (sizeOverride Medium ignored: size is derived, B3)"
+ },
+ {
+  "id": "G-LT01",
+  "name": "Workbook test deal LT-01 (FSC, MuleSoft, CM, Data Migration, MC Solution Architect)",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "si": "SI-FSC-053",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "si": "SI-FSC-054",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 32
+   },
+   {
+    "si": "SI-FSC-001",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "si": "SI-FSC-128",
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 48
+   },
+   {
+    "si": "SI-FSC-032",
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 90
+   },
+   {
+    "si": "SI-MS-027",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "si": "SI-MS-019",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "si": "SI-CHM-006",
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 28
+   },
+   {
+    "si": "SI-DMG-001",
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 80
+   },
+   {
+    "si": "SI-MC-042",
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 16
+   }
+  ],
+  "source": "LT-01"
+ },
+ {
+  "id": "G-LT01-OFF",
+  "name": "LT-01 offshore",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Offshore"
+  },
+  "lines": [
+   {
+    "si": "SI-FSC-053",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "si": "SI-FSC-054",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 32
+   },
+   {
+    "si": "SI-FSC-001",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "si": "SI-FSC-128",
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 48
+   },
+   {
+    "si": "SI-FSC-032",
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 90
+   },
+   {
+    "si": "SI-MS-027",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "si": "SI-MS-019",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "si": "SI-CHM-006",
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 28
+   },
+   {
+    "si": "SI-DMG-001",
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 80
+   },
+   {
+    "si": "SI-MC-042",
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 16
+   }
+  ],
+  "source": "LT-01c"
+ },
+ {
+  "id": "G-LT01-NEAR",
+  "name": "LT-01 nearshore, low risk",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Nearshore"
+  },
+  "lines": [
+   {
+    "si": "SI-FSC-053",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "si": "SI-FSC-054",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 32
+   },
+   {
+    "si": "SI-FSC-001",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "si": "SI-FSC-128",
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 48
+   },
+   {
+    "si": "SI-FSC-032",
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 90
+   },
+   {
+    "si": "SI-MS-027",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "si": "SI-MS-019",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "si": "SI-CHM-006",
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 28
+   },
+   {
+    "si": "SI-DMG-001",
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 80
+   },
+   {
+    "si": "SI-MC-042",
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 16
+   }
+  ],
+  "source": "new"
+ },
+ {
+  "id": "G-LT01-HIGH",
+  "name": "LT-01 high complexity, new logo, high risk",
+  "deal": {
+   "complexity": "High",
+   "risk": "High",
+   "newLogo": true,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "si": "SI-FSC-053",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "si": "SI-FSC-054",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 32
+   },
+   {
+    "si": "SI-FSC-001",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "si": "SI-FSC-128",
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 48
+   },
+   {
+    "si": "SI-FSC-032",
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 90
+   },
+   {
+    "si": "SI-MS-027",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "si": "SI-MS-019",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "si": "SI-CHM-006",
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 28
+   },
+   {
+    "si": "SI-DMG-001",
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 80
+   },
+   {
+    "si": "SI-MC-042",
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 16
+   }
+  ],
+  "source": "LT-01e"
+ },
+ {
+  "id": "G-MS01",
+  "name": "MuleSoft integration deal, library items only",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "si": "SI-MS-010",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 256
+   },
+   {
+    "si": "SI-MS-009",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 120
+   },
+   {
+    "si": "SI-MS-008",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "si": "SI-MS-002",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 162
+   },
+   {
+    "si": "SI-MS-033",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 360
+   },
+   {
+    "si": "SI-MS-032",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 150
+   },
+   {
+    "si": "SI-MS-017",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "si": "SI-MS-029",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "si": "SI-MS-022",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "si": "SI-MS-003",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "si": "SI-MS-028",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "si": "SI-MS-005",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 24
+   }
+  ],
+  "source": "new"
+ },
+ {
+  "id": "G-MS02",
+  "name": "G-MS01 with the platform written \"Mulesoft\" (worksheet import)",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "si": "SI-MS-010",
+    "platform": "Mulesoft",
+    "role": "Developer",
+    "hours": 256
+   },
+   {
+    "si": "SI-MS-009",
+    "platform": "Mulesoft",
+    "role": "Developer",
+    "hours": 120
+   },
+   {
+    "si": "SI-MS-008",
+    "platform": "Mulesoft",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "si": "SI-MS-002",
+    "platform": "Mulesoft",
+    "role": "Developer",
+    "hours": 162
+   },
+   {
+    "si": "SI-MS-033",
+    "platform": "Mulesoft",
+    "role": "Developer",
+    "hours": 360
+   },
+   {
+    "si": "SI-MS-032",
+    "platform": "Mulesoft",
+    "role": "Developer",
+    "hours": 150
+   },
+   {
+    "si": "SI-MS-017",
+    "platform": "Mulesoft",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "si": "SI-MS-029",
+    "platform": "Mulesoft",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "si": "SI-MS-022",
+    "platform": "Mulesoft",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "si": "SI-MS-003",
+    "platform": "Mulesoft",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "si": "SI-MS-028",
+    "platform": "Mulesoft",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "si": "SI-MS-005",
+    "platform": "Mulesoft",
+    "role": "Developer",
+    "hours": 24
+   }
+  ],
+  "source": "normalisation; Excel SUMIFS is case-insensitive"
+ },
+ {
+  "id": "G-MS03",
+  "name": "LT-01 with MuleSoft written \"MuleSoft Anypoint Platform\"",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "si": "SI-FSC-053",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 24
+   },
+   {
+    "si": "SI-FSC-054",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 32
+   },
+   {
+    "si": "SI-FSC-001",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "si": "SI-FSC-128",
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 48
+   },
+   {
+    "si": "SI-FSC-032",
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 90
+   },
+   {
+    "si": "SI-MS-027",
+    "platform": "MuleSoft Anypoint Platform",
+    "role": "Developer",
+    "hours": 16
+   },
+   {
+    "si": "SI-MS-019",
+    "platform": "MuleSoft Anypoint Platform",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "si": "SI-CHM-006",
+    "platform": "Change Management",
+    "role": "Change Management Consultant",
+    "hours": 28
+   },
+   {
+    "si": "SI-DMG-001",
+    "platform": "Data Migration",
+    "role": "Data Architect",
+    "hours": 80
+   },
+   {
+    "si": "SI-MC-042",
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 16
+   }
+  ],
+  "source": "normalisation alias (workbook cannot match this spelling; expected = G-LT01)",
+  "parity": "as G-LT01"
+ },
+ {
+  "id": "G-MS04",
+  "name": "Small MuleSoft add-on: 5 h/wk Data Architect minimum",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "si": "SI-FSC-001",
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 16
+   },
+   {
+    "si": "SI-FSC-032",
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "si": "SI-MS-027",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 16
+   }
+  ],
+  "source": "new"
+ },
+ {
+  "id": "G-MS05",
+  "name": "MuleSoft Consultant hours (imported row with role Consultant)",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "si": "SI-MS-010",
+    "platform": "MuleSoft",
+    "role": "Developer",
+    "hours": 128
+   },
+   {
+    "si": null,
+    "platform": "MuleSoft",
+    "role": "Consultant",
+    "hours": 60
+   }
+  ],
+  "source": "new"
+ },
+ {
+  "id": "G-D12a",
+  "name": "D12: scoped Solution Architect larger than the share of build",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "si": null,
+    "platform": "Marketing Cloud",
+    "role": "Consultant",
+    "hours": 208
+   },
+   {
+    "si": null,
+    "platform": "Marketing Cloud",
+    "role": "Developer",
+    "hours": 384
+   },
+   {
+    "si": null,
+    "platform": "Marketing Cloud",
+    "role": "Solution Architect",
+    "hours": 396
+   }
+  ],
+  "source": "decision D12 (no workbook equivalent)",
+  "parity": "D12 off"
+ },
+ {
+  "id": "G-D12b",
+  "name": "D12: Architect scoped with no build lane on its platform",
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "si": null,
+    "platform": "Agentforce",
+    "role": "Developer",
+    "hours": 169
+   },
+   {
+    "si": null,
+    "platform": "Data Cloud",
+    "role": "Architect",
+    "hours": 60
+   }
+  ],
+  "source": "decision D12",
+  "parity": "D12 off"
+ },
+ {
+  "id": "G-UNK",
+  "name": "Unknown platform and unmapped role",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "si": null,
+    "platform": "Financial Services Cloud",
+    "role": "Developer",
+    "hours": 200
+   },
+   {
+    "si": null,
+    "platform": "nCino",
+    "role": "Developer",
+    "hours": 40
+   },
+   {
+    "si": null,
+    "platform": "Financial Services Cloud",
+    "role": "QA Analyst",
+    "hours": 30
+   }
+  ],
+  "source": "new: UNKNOWN_PLATFORM and UNMAPPED_ROLE checks",
+  "parity": "no"
+ },
+ {
+  "id": "G-7P",
+  "name": "Seven build platforms (the workbook stops at six)",
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   {
+    "si": null,
+    "platform": "Agentforce",
+    "role": "Consultant",
+    "hours": 100
+   },
+   {
+    "si": null,
+    "platform": "Data Cloud",
+    "role": "Consultant",
+    "hours": 100
+   },
+   {
+    "si": null,
+    "platform": "Experience Cloud",
+    "role": "Consultant",
+    "hours": 100
+   },
+   {
+    "si": null,
+    "platform": "Financial Services Cloud",
+    "role": "Consultant",
+    "hours": 100
+   },
+   {
+    "si": null,
+    "platform": "Marketing Cloud",
+    "role": "Consultant",
+    "hours": 100
+   },
+   {
+    "si": null,
+    "platform": "Marketing Cloud Next",
+    "role": "Consultant",
+    "hours": 100
+   },
+   {
+    "si": null,
+    "platform": "Salesforce Personalization",
+    "role": "Consultant",
+    "hours": 100
+   }
+  ],
+  "source": "app has no platform limit",
+  "parity": "no"
+ }
+]

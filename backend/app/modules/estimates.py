@@ -18,8 +18,23 @@ from ..identity import User, current_user
 from ..offering_link import resolver
 from ..offering_link.labels import resolution_label
 from ..snapshot import SETTINGS_FIELDS, input_hash, input_snapshot, line_rows
+from . import full_estimate
 
 router = APIRouter(tags=["estimates"])
+
+# A line's Productised Offering bucket, as the Results screen prints it (PLAN.md §43) and as a
+# calculation run stores it (estimate.line_allocation.category, handoff_v2/docs/10 §4.7): ONE
+# fragment, on the alias `r` = offering.estimate_line_resolution, so the two can never drift.
+OFFERING_BUCKET_SQL = """CASE WHEN r.offering_id IS NOT NULL AND r.method IN ('OF_RECORD','OVERRIDE','HEADER_MATCH','OFF_HEADER_CAPABILITY','HEADER_ENABLING') THEN r.offering_id
+                      WHEN r.method = 'ENABLING' THEN 'ENABLING'
+                      WHEN r.method = 'DELIVERY_SERVICE' THEN 'DELIVERY_SERVICES'
+                      WHEN r.method = 'NOT_PRODUCTISED' THEN 'NOT_PRODUCTISED'
+                      ELSE 'NOT_RESOLVED' END"""
+OFFERING_BUCKET_LABEL_SQL = """CASE WHEN r.offering_id IS NOT NULL AND r.method IN ('OF_RECORD','OVERRIDE','HEADER_MATCH','OFF_HEADER_CAPABILITY','HEADER_ENABLING') THEN r.offering_name
+                      WHEN r.method = 'ENABLING' THEN 'Enabling (platform set-up)'
+                      WHEN r.method = 'DELIVERY_SERVICE' THEN 'Delivery services'
+                      WHEN r.method = 'NOT_PRODUCTISED' THEN 'Offering gap (IP signal)'
+                      ELSE 'Not resolved to an offering' END"""
 
 # Building estimates is what the application is for, so it is what signing in
 # buys. The Identity-Aware Proxy has already established a @zennify.com account
@@ -235,7 +250,7 @@ def _resolve(db, line, override_capability_id=None, override_reason=None):
         raise HTTPException(status_code=422, detail={"code": "OVERRIDE_NEEDS_REASON", "rule": str(exc)}) from exc
 
 
-def _revision_payload(db, rev):
+def _revision_payload(db, rev, viewer: User | None = None):
     # current_hours is what the line says NOW, resolved by the same database
     # function the calculation uses; resolved_hours is what the last run wrote.
     # They differ the moment a tier, quantity or override changes after a run,
@@ -339,8 +354,8 @@ def _revision_payload(db, rev):
     current_hash = input_hash(input_snapshot(rev, lines))
     run = db.execute(
         """
-        SELECT r.run_id, r.rule_version, r.input_hash, r.status, r.warnings, r.run_at,
-               c.scope_hours, c.hours_by_role, c.hours_by_platform,
+        SELECT r.run_id, r.rule_version, r.rate_card_version, r.triggered_by, r.input_hash, r.status, r.warnings, r.run_at,
+               c.scope_hours, c.hours_by_role, c.hours_by_platform, c.total_weeks,
                (r.input_hash = %(hash)s) AS describes_current_lines
           FROM estimate.calculation_run r
           LEFT JOIN estimate.calculation_result c ON c.run_id = r.run_id
@@ -351,6 +366,17 @@ def _revision_payload(db, rev):
         {"rev": rev["revision_id"], "hash": current_hash},
     ).fetchone()
     stale = bool(run) and not run["describes_current_lines"]
+    # version 2 (handoff_v2/docs/09 §5.2): the full estimate of the run shown, or null for a revision
+    # with no run or whose run is a version-1 hours-only run (TRD-V2-API-001); and whether the
+    # revision's versions are still the active ones
+    fe = full_estimate.visible_to(full_estimate.from_run(db, run, stale=stale), viewer) if run and run["total_weeks"] is not None else None
+    active = db.execute(
+        "SELECT (SELECT rule_version FROM estimate.calculation_rule_version WHERE is_active) AS rules, "
+        "(SELECT params -> 'contingencyPct' FROM estimate.calculation_rule_version WHERE is_active) AS contingency_pct, "
+        "(SELECT rate_card_version FROM estimate.rate_card_version WHERE is_active) AS card").fetchone()
+    # only a calculated revision can be on older rules: a never-calculated one has no version yet (code review S-1)
+    rules_outdated = run is not None and rev["rule_version"] != active["rules"]
+    rate_card_outdated = run is not None and rev["rate_card_version"] is not None and rev["rate_card_version"] != active["card"]
     # Hours by resolved offering: the lines' own resolved_hours (what the last
     # run wrote) grouped by the frozen resolution, plus the three rows that
     # make the table sum to the scope total — enabling, not productised, not
@@ -360,6 +386,10 @@ def _revision_payload(db, rev):
                  resolver.hours_by_offering_from_lines(lines) if from_record else _hours_by_offering(db, rev["revision_id"]))
     # no deal header since v1.33.0 (PLAN.md §43): the offering filter finds items, it declares nothing
     return {**rev, "lines": lines, "latest_run": run, "calculation_stale": stale,
+            "full_estimate": fe, "rules_outdated": rules_outdated, "rate_card_outdated": rate_card_outdated,
+            "active_rule_version": active["rules"], "active_rate_card_version": active["card"],
+            # document 12 §2: the settings modal's risk pills carry the contingency each sets, read from the active rules
+            "rules_in_force": {"rule_version": active["rules"], "rate_card_version": active["card"], "contingency_pct": active["contingency_pct"] or {}},
             "hours_by_offering": offerings,
             "lines_refreshed_from_library": sum(1 for line in lines if line.get("library_refresh"))}
 
@@ -371,18 +401,10 @@ def _hours_by_offering(db, revision_id) -> list[dict]:
     gap signal), not resolved (custom lines, or an item awaiting its decision).
     Hours only; version 1 resolves hours."""
     return db.execute(
-        """
+        f"""
         WITH bucketed AS (
-          SELECT CASE WHEN r.offering_id IS NOT NULL AND r.method IN ('OF_RECORD','OVERRIDE','HEADER_MATCH','OFF_HEADER_CAPABILITY','HEADER_ENABLING') THEN r.offering_id
-                      WHEN r.method = 'ENABLING' THEN 'ENABLING'
-                      WHEN r.method = 'DELIVERY_SERVICE' THEN 'DELIVERY_SERVICES'
-                      WHEN r.method = 'NOT_PRODUCTISED' THEN 'NOT_PRODUCTISED'
-                      ELSE 'NOT_RESOLVED' END AS bucket,
-                 CASE WHEN r.offering_id IS NOT NULL AND r.method IN ('OF_RECORD','OVERRIDE','HEADER_MATCH','OFF_HEADER_CAPABILITY','HEADER_ENABLING') THEN r.offering_name
-                      WHEN r.method = 'ENABLING' THEN 'Enabling (platform set-up)'
-                      WHEN r.method = 'DELIVERY_SERVICE' THEN 'Delivery services'
-                      WHEN r.method = 'NOT_PRODUCTISED' THEN 'Offering gap (IP signal)'
-                      ELSE 'Not resolved to an offering' END AS label,
+          SELECT {OFFERING_BUCKET_SQL} AS bucket,
+                 {OFFERING_BUCKET_LABEL_SQL} AS label,
                  -- what the line says NOW, as the revision screen and the hash-matched export print it;
                  -- l.resolved_hours is what the LAST calculate wrote and lags an edit (PLAN.md §41 E3)
                  estimate.line_resolved_hours(l) AS resolved_hours
@@ -396,7 +418,7 @@ def _hours_by_offering(db, revision_id) -> list[dict]:
          ORDER BY CASE bucket WHEN 'ENABLING' THEN 1 WHEN 'DELIVERY_SERVICES' THEN 2
                               WHEN 'NOT_PRODUCTISED' THEN 3 WHEN 'NOT_RESOLVED' THEN 4 ELSE 0 END,
                   hours DESC, label
-        """,
+        """,  # noqa: S608 — fixed fragments
         (revision_id,),
     ).fetchall()
 
@@ -455,12 +477,19 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
                e.created_at, e.updated_at,
                r.revision_id AS latest_revision_id, r.revision_no AS latest_revision_no,
                r.status AS latest_revision_status,
-               r.rule_version, r.capability_release_id, r.overall_complexity, r.overall_size,
+               r.rule_version, r.rate_card_version, r.capability_release_id, r.overall_complexity, r.overall_size,
                r.risk_level, r.new_logo, r.delivery_location,
                (SELECT c.scope_hours FROM estimate.calculation_run cr
                  JOIN estimate.calculation_result c ON c.run_id = cr.run_id
                 WHERE cr.revision_id = r.revision_id ORDER BY cr.run_at DESC LIMIT 1) AS scope_hours,
-               EXISTS (SELECT 1 FROM estimate.calculation_run cr WHERE cr.revision_id = r.revision_id) AS has_run
+               (SELECT c.revenue_with_contingency FROM estimate.calculation_run cr
+                 JOIN estimate.calculation_result c ON c.run_id = cr.run_id
+                WHERE cr.revision_id = r.revision_id ORDER BY cr.run_at DESC LIMIT 1) AS revenue_with_contingency,
+               EXISTS (SELECT 1 FROM estimate.calculation_run cr WHERE cr.revision_id = r.revision_id) AS has_run,
+               -- document 12 §4: the latest revision calculated on rules or a card no longer active
+               (EXISTS (SELECT 1 FROM estimate.calculation_run cr WHERE cr.revision_id = r.revision_id)
+                AND (r.rule_version IS DISTINCT FROM (SELECT rule_version FROM estimate.calculation_rule_version WHERE is_active)
+                     OR r.rate_card_version IS DISTINCT FROM (SELECT rate_card_version FROM estimate.rate_card_version WHERE is_active))) AS rules_outdated
           FROM estimate.estimate e
           JOIN LATERAL (SELECT * FROM estimate.estimate_revision x
                          WHERE x.estimate_id = e.estimate_id ORDER BY x.revision_no DESC LIMIT 1) r ON true
@@ -498,7 +527,7 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
                 (row["latest_revision_id"], current),
             ).fetchone() is None
         row["calculation_stale"] = stale
-        for k in ("rule_version", "capability_release_id", "overall_complexity", "overall_size",
+        for k in ("rule_version", "rate_card_version", "capability_release_id", "overall_complexity", "overall_size",
                   "risk_level", "new_logo", "delivery_location", "has_run"):
             row.pop(k, None)
     return {"estimates": rows}
@@ -758,15 +787,23 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
 @router.get("/revisions/{revision_id}")
 def get_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
     rev, _ = _revision_for(db, user, revision_id)
-    return _revision_payload(db, rev)
+    return _revision_payload(db, rev, user)
 
 
 @router.put("/revisions/{revision_id}/settings")
 def update_settings(revision_id: UUID, body: SettingsUpdate,
                     db=Depends(get_db), user: User = Depends(current_user)):
     rev, _ = _revision_for(db, user, revision_id, write=True)
-    before = {k: rev[k] for k in SETTINGS_FIELDS}
     sent = body.model_dump(exclude_none=True)
+    # SIZE IS DERIVED (decision B3, TRD-V2-ARC-004): `calculate` writes overall_size from the
+    # build hours. The field stays on the model so an invalid value is still refused as VALIDATION
+    # naming the field; a valid one is refused here, after the owner and status checks, so the
+    # refusal order is 403 → 409 → 422 (PLAN.md §49.4, refinement 1).
+    if "overall_size" in sent:
+        raise HTTPException(status_code=422, detail={
+            "code": "SIZE_IS_DERIVED",
+            "rule": "Overall size is derived from the build hours when the estimate is calculated; it is not a setting."})
+    before = {k: rev[k] for k in SETTINGS_FIELDS}
     after = {**before, **sent}
     changed = {k: v for k, v in sent.items() if before[k] != v}
     if changed:
@@ -780,6 +817,62 @@ def update_settings(revision_id: UUID, body: SettingsUpdate,
                      before={k: before[k] for k in changed}, after=changed)
         record_audit(db, user.user_id, "UPDATE_SETTINGS", "estimate.estimate_revision", revision_id, changed)
     return {"revision_id": revision_id, **after}
+
+
+class TrySettings(BaseModel):
+    """The four deal settings Try changes may vary (decision ADM: Try changes changes deal settings only)."""
+    complexity: str = Field(pattern="^(Low|Medium|High)$")
+    risk: str = Field(pattern="^(Low|Medium|High)$")
+    new_logo: bool
+    location: str = Field(pattern="^(Onshore|Nearshore|Offshore)$")
+
+
+@router.post("/revisions/{revision_id}/try")
+def try_settings(revision_id: UUID, body: TrySettings, db=Depends(get_db), user: User = Depends(current_user)):
+    """Try changes (TRD-V2-API-003): the engine on the revision's lines as they stand, with these deal
+    settings, beside the calculated estimate. Nothing is written and nothing is recorded; applying
+    it is the ordinary PUT settings followed by calculate. Owner only; a frozen revision may be
+    tried too, since this reads."""
+    from . import calculation
+    rev, _ = _revision_for(db, user, revision_id)
+    lines = calculation.engine_lines(db, revision_id, column="current")
+    if not lines:
+        raise HTTPException(status_code=409, detail={"code": "NO_LINES", "rule": "This revision has no lines; add scope before trying settings."})
+    tried_deal = {"complexity": body.complexity, "risk": body.risk, "newLogo": body.new_logo, "location": body.location}
+    result, rules, card = calculation.dry_run(db, rev, lines=lines, deal=tried_deal)
+    tried = full_estimate.from_engine(result, rule_version=rules["rule_version"], rate_card_version=card["rate_card_version"],
+                                      settings={"complexity": body.complexity, "risk": body.risk, "new_logo": body.new_logo,
+                                                "location": body.location}, params=rules["params"])
+    current = _revision_payload(db, rev, user)["full_estimate"]
+    tried = full_estimate.visible_to(tried, user)
+    return {"revision_id": revision_id, "current": current, "tried": tried, "delta": full_estimate.delta(current, tried)}
+
+
+class ClearLines(BaseModel):
+    confirm: bool = False
+
+
+@router.post("/revisions/{revision_id}/lines/clear")
+def clear_lines(revision_id: UUID, body: ClearLines, db=Depends(get_db), user: User = Depends(current_user)):
+    """Clear all (TRD-V2-API-004, decision UI): every line of an editable revision goes at once, after
+    the confirmation the screen asks for. The attribution and the resolution rows follow each line
+    by ON DELETE CASCADE, as in remove_line; stored runs are untouched, so the revision reads as
+    stale. One LINE_REMOVED event per line, one CLEAR_LINES audit row."""
+    rev, _ = _revision_for(db, user, revision_id, write=True)
+    if not body.confirm:
+        raise HTTPException(status_code=422, detail={"code": "CONFIRM_REQUIRED", "rule": "Removing every line must be confirmed."})
+    lines = db.execute(
+        "SELECT line_id, line_no, si_id, snap_template_name FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no",
+        (revision_id,)).fetchall()
+    if not lines:
+        raise HTTPException(status_code=409, detail={"code": "NOTHING_TO_CLEAR", "rule": "This revision has no lines to remove."})
+    db.execute("DELETE FROM estimate.estimate_line WHERE revision_id = %s", (revision_id,))
+    for line in lines:
+        record_event(db, user.user_id, "LINE_REMOVED", rev["estimate_id"], revision_id, line["line_id"], line["si_id"],
+                     before={"line_no": line["line_no"], "template_name": line["snap_template_name"]})
+    record_audit(db, user.user_id, "CLEAR_LINES", "estimate.estimate_revision", revision_id,
+                 {"revision_id": str(revision_id), "lines": len(lines)})
+    return {"revision_id": revision_id, "removed": len(lines)}
 
 
 # ---------------- lines ----------------

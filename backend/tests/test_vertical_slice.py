@@ -33,7 +33,7 @@ def test_vertical_slice_end_to_end(client, conn, writer, steward, approved):
 
     # 3. calculated with v1-hours-only; run recorded with input hash; hours by role and platform
     run1 = client.post(f"/api/revisions/{rev1}/calculate", headers=steward).json()
-    assert run1["rule_version"] == "v1-hours-only"
+    assert run1["rule_version"] == "v2.0.0"      # the active rule set (version 2, PLAN.md §49; handoff_v2/docs/13 §11)
     assert len(run1["input_hash"]) == 64
     assert run1["scope_hours"] == 48
     assert run1["hours_by_role"] == {"Consultant": 48}

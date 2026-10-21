@@ -247,8 +247,10 @@ CATALOGUE: tuple[Tool, ...] = (
          {"estimate_name": {"type": "string", "minLength": 1},
           "client_name": _STR, "estimate_id": _IDEMPOTENCY}, ("estimate_name",), writes=True),
     Tool("get_revision",
-         "One revision in full: its settings, its lines with their 13-field snapshots, and the resolved "
-         "hours from the last calculation run. A superseded revision is readable and never editable.",
+         "One revision in full: its settings, its lines with their 13-field snapshots, and the last "
+         "calculation run with its full estimate (timeline, staffing plan by week, revenue, contingency; cost "
+         "and margin before contingency only for Administrators and Margin Viewers). A superseded revision "
+         "is readable and never editable.",
          "GET", "/api/revisions/{revision_id}", {"revision_id": _STR}, ("revision_id",)),
     Tool("create_revision",
          "Open a new revision of an estimate, copying the current one. The previous revision becomes "
@@ -256,16 +258,34 @@ CATALOGUE: tuple[Tool, ...] = (
          "POST", "/api/estimates/{estimate_id}/revisions", {"estimate_id": _STR}, ("estimate_id",),
          writes=True, destructive=True),
     Tool("set_revision_settings",
-         "Set the five deal settings that drive the complexity factors. All five are required together.",
+         "Set the four deal settings the rules use: complexity, risk (which sets the contingency), new logo "
+         "and delivery location. All four are required together. Overall size is derived from the build hours "
+         "when the estimate is calculated and cannot be set.",
          "PUT", "/api/revisions/{revision_id}/settings",
          {"revision_id": _STR,
           "overall_complexity": {"type": "string", "enum": ["Low", "Medium", "High"]},
-          "overall_size": {"type": "string", "enum": ["Small", "Medium", "Large"]},
           "risk_level": {"type": "string", "enum": ["Low", "Medium", "High"]},
           "new_logo": {"type": "boolean"},
           "delivery_location": {"type": "string", "enum": ["Onshore", "Nearshore", "Offshore"]}},
-         ("revision_id", "overall_complexity", "overall_size", "risk_level", "new_logo", "delivery_location"),
+         ("revision_id", "overall_complexity", "risk_level", "new_logo", "delivery_location"),
          writes=True),
+    Tool("try_revision_settings",
+         "Try changes: the full estimate the revision's lines would give with other deal settings, beside the "
+         "calculated one, with the difference per staffed row and on the totals. Nothing is written or recorded; "
+         "apply it with set_revision_settings and calculate_revision.",
+         "POST", "/api/revisions/{revision_id}/try",
+         {"revision_id": _STR,
+          "complexity": {"type": "string", "enum": ["Low", "Medium", "High"]},
+          "risk": {"type": "string", "enum": ["Low", "Medium", "High"]},
+          "new_logo": {"type": "boolean"},
+          "location": {"type": "string", "enum": ["Onshore", "Nearshore", "Offshore"]}},
+         ("revision_id", "complexity", "risk", "new_logo", "location")),
+    Tool("clear_revision_lines",
+         "Remove every line from an editable revision at once. Requires confirm=true. Stored calculation runs "
+         "are kept and the revision reads as stale until it is calculated again.",
+         "POST", "/api/revisions/{revision_id}/lines/clear",
+         {"revision_id": _STR, "confirm": {"type": "boolean", "description": "Must be true: this cannot be undone."}},
+         ("revision_id", "confirm"), writes=True, destructive=True),
     Tool("add_line",
          "Add a Scope Item to a revision. The line stores its own 13-field snapshot and frozen "
          "attribution at this moment; it is never re-read from the master afterwards. "
@@ -299,8 +319,10 @@ CATALOGUE: tuple[Tool, ...] = (
          "Check a revision without changing it: what would stop it calculating, and why.",
          "POST", "/api/revisions/{revision_id}/validate", {"revision_id": _STR}, ("revision_id",)),
     Tool("calculate_revision",
-         "Run the hours calculation over a revision and store the result. Version 1 resolves HOURS ONLY "
-         "— there is no rate card, no timeline, and no revenue, cost or margin anywhere in this system.",
+         "Calculate the full estimate of a revision and store it: resolved hours by role and platform, the "
+         "eight-phase timeline, the staffing plan by role and week, revenue, contingency by risk, and (for "
+         "Administrators and Margin Viewers) cost and margin — on the active rule set and rate card, whose "
+         "versions the run records. Size is derived from the build hours. Checks never block.",
          "POST", "/api/revisions/{revision_id}/calculate", {"revision_id": _STR}, ("revision_id",), writes=True),
 
     # ----------------------------------------------------------------- review

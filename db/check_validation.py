@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 
 EXPECTED_REJECTIONS = 4  # PASS(1)..PASS(4) notices from section B
+# the v2 schema proofs (db/tests/v2_schema_tests.sql, PLAN.md §49): V2PASS(1)..V2PASS(13)
+EXPECTED_V2_REJECTIONS = 13
 
 # metric label (verbatim from validation.sql) -> exact expected value
 #
@@ -65,11 +67,42 @@ EXPECTED_METRICS = {
 }
 
 
+def check_v2(text: str) -> list[str]:
+    """The v2 schema proofs: no SQL error, no check row false or NULL, exactly 13 V2PASS notices
+    (document 13 SCH-001/002). The convergence metrics and the publication test belong to
+    validation.sql and are not expected here."""
+    problems = []
+    errors = [line.strip() for line in text.splitlines() if "ERROR:" in line]
+    if errors:
+        problems.append("psql reported errors:\n    " + "\n    ".join(errors))
+    false_rows = [line.strip() for line in text.splitlines() if re.search(r"\|\s*f\s*$", line) and "|" in line]
+    if false_rows:
+        problems.append("check rows reported false:\n    " + "\n    ".join(false_rows))
+    unknown_rows = [line.strip() for line in text.splitlines()
+                    if re.search(r"\S\s*\|\s*$", line) and not line.lstrip().startswith("-")]
+    if unknown_rows:
+        problems.append("check rows answered NULL:\n    " + "\n    ".join(unknown_rows))
+    fired = {int(m.group(1)) for m in re.finditer(r"V2PASS\((\d+)\)", text)}
+    if fired != set(range(1, EXPECTED_V2_REJECTIONS + 1)):
+        problems.append(f"expected V2PASS(1..{EXPECTED_V2_REJECTIONS}), saw {sorted(fired)}")
+    return problems
+
+
 def main() -> int:
-    if len(sys.argv) != 2:
-        print("usage: check_validation.py <captured psql output>", file=sys.stderr)
+    args = [a for a in sys.argv[1:] if a != "--v2"]
+    if len(args) != 1:
+        print("usage: check_validation.py [--v2] <captured psql output>", file=sys.stderr)
         return 2
-    text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+    text = Path(args[0]).read_text(encoding="utf-8", errors="replace")
+    if "--v2" in sys.argv[1:]:
+        problems = check_v2(text)
+        if problems:
+            print("v2 schema tests FAILED the gate:", file=sys.stderr)
+            for p in problems:
+                print(f"  - {p}", file=sys.stderr)
+            return 1
+        print(f"v2 schema tests passed: all checks true, {EXPECTED_V2_REJECTIONS} rejections fired")
+        return 0
     problems = []
 
     # 0. no SQL errors anywhere (belt and braces beside pipefail + ON_ERROR_STOP)

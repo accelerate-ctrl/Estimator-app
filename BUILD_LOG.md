@@ -6108,6 +6108,360 @@ Two runs on the way: one acceptance run failed AC-034 (the Overview breakdown no
 
 CI on PR #27 then failed the offering gates, which had not been run locally: `qa/offering_map/line_sync_audit.py` read the workbook's Offering Capability column to check that every productised row had one, and stopped on `'Offering Capability' is not in list`. The audit now checks that the column is absent and that every productised row has its Productised Offering. Measure B already checks the line's capability against the mapping of record, and that check is unchanged. `resolution_capability_label` in `backend/app/offering_link/labels.py` served only that column and is removed.
 
+## v2 Phase 0 — the schema seam filled: migration 0025, the schema proofs, the grants (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+**Approval:** PLAN.md §49, the approval list (M-1, R-1, R-2 in this phase) and the CLAUDE.md amendment, approved by the product owner on 2026-10-20 ("Approved") after refinement 1.
+**Environment:** PostgreSQL 16.15 (Ubuntu 24.04) · Python 3.13 · psycopg 3.3.6 · Hypothesis 6.170 · Node 22 · Playwright 1.49 · LibreOffice 24
+
+### What was built
+
+- `db/migrations/0025_full_estimate.sql` — S59–S67 exactly as approved (`handoff_v2/approvals/M-1_0025_full_estimate.sql`): rule-set parameters and lifecycle, rate-card immutability without a new column, `calculation_run.triggered_by`, the full-estimate columns of `calculation_result` with the hours-only-or-complete shape, `estimate.staffing_row`, `role_allocation` re-keyed by `(run_id, row_key, week_no)` on the empty table, `estimate.line_allocation` with its guard, run outputs immutable, phase keys and ranges, schema `analytics` (three views) and the guarded grants. The ten differences from the handoff's reference SQL are in `handoff_v2/approvals/M-1_vs_reference.md`. `schema.sql` untouched; `migrate.py` still asserts 0001 is byte-identical to it.
+- `db/tests/v2_schema_tests.sql` + `make v2-schema-tests` (wired into `make db-gate`) — 8 checks and 13 rejections, inside one rolled-back transaction; it publishes its own test versions beside the seeded ones and pins the 14 `insight.estimate_event` types literally.
+- `db/bootstrap/roles.sql` (R-1: the `analytics` grant block) and `verify_grants.sql` (R-2: G-V1, G-V2).
+- `backend/app/errors.py` — seven constraint mappings: `rule_version_is_published`, `rate_card_is_published`, the two `_one_draft` indexes, `run_output_is_immutable`, `line_allocation_line_of_run` and `revision_is_frozen` (0022's guard, which surfaced as a bare 500 before).
+- `CLAUDE.md` — the doc 00 §4 amendment, as approved.
+
+### Gate result
+
+| Gate | Result |
+|---|---|
+| `make db-gate` on a fresh database (migrations 0001–0025, roles, seed, `validation.sql` **unchanged**, grants, `v2-schema-tests`) | **PHASE 0 GATE: PASSED**; `applied 0025_full_estimate.sql`; G-V1 and G-V2 PASS; v2 schema tests: all checks true, 13 rejections fired |
+| `backend/tests` on that database | **998 passed, 0 failed** (10 m 03 s) — the v1 suite unchanged |
+
+No deviation. The cluster stopped once between runs (a stale pid after the container's PostgreSQL service was started by hand at the beginning of the session); it was restarted and the gate re-run from a fresh database.
+
+## v2 Phase 1 — the rule set and the rate card seeded from the checksummed sources; V-A1, V-D1, V-C1 (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+- `handoff/sources/estimating/Estimating_Rule_Model.xlsx`, `Rate_Card-2026-10-16.xlsx` and two lines in `handoff/sources/SHA256SUMS.txt` (`verify_sources.py`: all 131 checksums verified).
+- `seed/load_estimating_rules.py` — reads `Parameters!A5:D44` (P1–P40, each ID asserted at its row), the ladder `A48:C50`, the location map `A55:C57`, `Calc!E87` and the tier-1 literal of `Calc!I90`; the staffing block per decisions RC and MS; the platforms from `gsim.platform` plus the MuleSoft spellings; the 34 rates with USD asserted. `v2.0.0` PUBLISHED and active, `v1-hours-only` inactive; `PSA-2026-10-16` loaded as a draft then published. Idempotent on `source_sha256`; a changed source aborts. Wired into `make seed` and the Terraform `db_gate` job (which also runs the v2 schema proofs); `cloudbuild.yaml` only executes that job and is unchanged.
+- V-A1 and V-D1 in `handoff/database/validation.sql` and V-C1 in `db/check_validation.py` (`--v2`), byte for byte as approved; `make v2-schema-tests` now asserts through the checker.
+- `backend/tests/test_seed_estimating.py` — SEED-001..004.
+- The two approved v1 replacements that follow from the active rule set changing: `test_vertical_slice.py:36` and `test_estimates.py:13` now expect `v2.0.0` (handoff_v2/docs/13 §11 as amended by refinement 1).
+
+### Gate result
+
+| Gate | Result |
+|---|---|
+| `make db-gate` on a fresh database (the seed now loads v2.0.0 and the card; validation with V-A1 and V-D1) | **PHASE 0 GATE: PASSED**; `rule set v2.0.0: loaded`, `rate card PSA-2026-10-16: loaded (34 roles, USD)`; validation line 20 true; the eight D2 rows true; v2 schema tests 13 rejections |
+| `test_seed_estimating.py` | **4 passed** (SEED-001..004) |
+| `backend/tests` on that database | **1151 passed, 1 failed** (10 m 22 s): the one failure was `test_calculation.py::test_hours_by_role_and_platform` asserting `v1-hours-only`, the first entry of the approved §11 replacement list, applied in Phase 3 with the other three; the count includes the Phase 2 engine tests already in the tree |
+
+## v2 Phase 2 and Gate 3 — the engine, proven (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`backend/app/engine/` (`normalise`, `route`, `timeline`, `staffing`, `trace`, `core`): the pure Decimal
+engine of handoff_v2/docs/11, one workbook cell on every step, every number from `params`; the
+package contains no numeric literal but 0 and 1 (`test_engine_no_constants.py` walks its AST; the
+tier numbers are positions in the vocabulary, "half" is a shift). Tests: `test_engine_golden.py`
+(ENG-001..009), `test_engine_edge_cases.py` (the 47-case catalogue of `handoff_v2/qa/edge_cases/`,
+whose expectations come from an independent cell-by-cell transcription of the workbook),
+`test_engine_params.py` (every parameter moves only its dependants), `test_engine_properties.py`
+(Hypothesis, 10 invariants × 500 examples). The LibreOffice parity harness
+`handoff_v2/qa/parity/parity.py` writes each case into a copy of the real workbook, recalculates it
+headlessly and compares rows, weeks and totals; the independent review lives in `handoff_v2/qa/review/`.
+
+### Gate 3 result
+
+| Proof | Result |
+|---|---|
+| ENG-001 golden vectors | **23 of 23**: every row in order, every weekly vector, every total to the cent, every check code, every line trace |
+| ENG-002..009 | pass (ENG-007: 10 weeks, Principal 50 h, lines 33.333333 / 16.666667, NO_ROUTED_SCOPE + UNMAPPED_ROLE, sums exact) |
+| Edge-case catalogue | **47 of 47** |
+| Workbook parity (`handoff_v2/qa/parity/PARITY.md`) | **63 match, 0 unexplained**; 4 explained (G-MS03 alias, EC-12c/EC-14/EC-23 whitespace or alias normalisation, the documented MS decision); 4 engine-only (G-7P, EC-05b, EC-21: more than 6 platforms or 52 weeks; G-UNK beyond the workbook). G-D12a/b match with D12 off |
+| Invariants (Hypothesis, ≥ 500 each) | **10 of 10**: exact D15 sums; Σ resolved = scope; routed + excluded = scope; contiguous phases with Build between Sprint 0 and UAT; banded or full-time weekly values; lane capacity or LANE_SHORTFALL; price = round(revenue × (1 + pct), 2) and margin ≤ 1 or NULL only at price 0; determinism and line-order independence; monotonicity of weeks in lane hours **per builder count** and of price in risk |
+| Parameter sensitivity | **42 of 42** (P1–P40, Calc E87, Calc I90, the location map, the labels) |
+| Independent review | the reviewer's engine, written from doc 11 and the workbook alone, agrees with the project engine on every number of the 23 golden and 1,000 random cases; its two check-code findings adopted (below); after them **0 disagreements on 1,023 cases** |
+
+Findings and decisions:
+- The Gate 3 claim "adding hours to a lane never reduces total weeks" does not hold across a rung of the builder ladder: the workbook shortens the build when a builder is added (Calc B17/B24; golden G-T03 320 h → 19 weeks, G-T04 321 h → 16 weeks). The property is stated and tested per builder count.
+- Review D1: a scoped Solution Architect whose hours exceed the band maximum now raises RATIO_CAPPED (doc 11 §7.3 amended); D2: an empty line set raises NO_ROUTED_SCOPE (§7.5); the Calc I79 guard `platHours > 0` added to the Solution Architect eligibility. None changes a number in any golden, catalogue or random case.
+- The per-line figures of `v2_golden_expected.json` are display roundings of the exact shares (up to 1e-6 h and under a cent from the engine's 6 dp residual rule); document 13 compares lines at 1e-4 and 0.01 and the sums exactly (doc 11 §10 amended to say so).
+- `Matrix!BF48/BF49` are unrounded in Excel; with whole-dollar rates and banded hours the quantised price equals the workbook's on every case (ANALYSIS.md §3).
+
+## v2 Phase 3 — the calculation is the full estimate: the payload, the settings refusal, the hash (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`backend/app/modules/calculation.py` rewritten around the engine in the write order of handoff_v2/docs/10
+§5: the active rule set and rate card are resolved, the revision's versions and derived size are
+stamped before the input hash is taken (so the hash describes the inputs the run used), then one
+run, one result, the phases, the staffing rows, the weekly grid and the line allocations are
+inserted, the CALCULATED event carries `triggered_by`, and a reconciliation query compares the
+stored sums with the result before the request returns (500 `CALCULATION_UNRECONCILED` otherwise;
+the transaction rolls back). `backend/app/modules/full_estimate.py` builds the §5.2 payload from a
+stored run or from an engine result (Try changes and the publish preview reuse it), and
+`visible_to` omits cost, cost rates and the margin before contingency server-side for anyone who is
+neither ADMIN nor MARGIN_VIEWER. `backend/app/snapshot.py` adds `rate_card_version` to the hash only
+once a revision carries one, so every version 1 hash is unchanged (TRD-V2-CAL-006).
+`update_settings` refuses `overall_size` with 422 `SIZE_IS_DERIVED` after the owner and status checks
+(403 → 409 → 422, refinement 1). `errors.py` maps the seven new database refusals.
+
+### Gate result
+
+| Proof | Result |
+|---|---|
+| `make db-gate` | green (validation.sql, grants, v2 schema proofs) |
+| `test_v2_api.py` API-001..008, 011..014 | **12 passed** |
+| `backend/tests` full suite | **1165 passed, 3 failed** (10 m 45 s) before the fixes below; the three were (a) `test_stage_f.py::test_the_estimate_list_says_when_a_total_is_out_of_date`, a Phase 3 defect: the estimate list's hash was built from a row that did not carry `rate_card_version`, so every freshly calculated estimate read as stale on My estimates — fixed by selecting the column (`estimates.py`), 15 of 15 stage F tests pass; (b) `test_mcp_catalogue_walk.py:145`, an approved §11 replacement applied in Phase 4 with the connector; (c) `test_import_export.py:172`, the export's sheet list, which TRD-V2-EXP-002 changes and which is **not** in doc 13 §11 — raised to the owner at the Phase 4 close |
+| §11 replacements applied | `test_calculation.py` (v2.0.0; the 4 settings), `test_console_release.py` (SIZE_IS_DERIVED), `test_vertical_slice.py:36`, `test_estimates.py:13`, `test_import_export.py:225` ("Small", confirmed 2026-10-20) |
+
+## v2 Phase 4 — Try changes, Clear all, the export's five sheets, the connector (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`POST /revisions/{id}/try` (TRD-V2-API-003): the engine on the revision's lines as they stand, under
+the four deal settings given, beside the calculated estimate, with the difference per staffed row
+and on the totals and derived values (`full_estimate.delta`); it writes no row and records no event,
+reads a frozen revision, and refuses an empty revision 409 `NO_LINES`. `POST /revisions/{id}/lines/clear`
+(TRD-V2-API-004): every line of an editable revision at once, 422 `CONFIRM_REQUIRED` without
+`confirm: true`, 409 `NOTHING_TO_CLEAR` when empty, 409 `REVISION_IMMUTABLE` on a superseded
+revision, one `LINE_REMOVED` event per line and one `CLEAR_LINES` audit row; stored runs are kept
+and still reconcile. The export (TRD-V2-EXP-001..003) adds the full estimate's totals, the rule set
+and the rate card to Summary, fills the reserved Phases sheet, and adds Staffing (one row per
+staffing row, one column per week, `=SUM` totals) and Lines traced; cost rates, cost and the
+margin before contingency appear only for ADMIN and MARGIN_VIEWER, by column, and without a
+matching run the three sheets say "Calculate to include the full estimate". The connector
+(TRD-V2-MCP-001): the instructions describe the full estimate and the visibility rule,
+`set_revision_settings` takes the four settings, `try_revision_settings` (read) and
+`clear_revision_lines` (write, destructive) map to the new routes; `docs/MCP_CONNECTOR.md` amended.
+
+### Gate result
+
+| Proof | Result |
+|---|---|
+| `test_v2_api_try_clear.py` API-009, API-010 (two each), API-015 (two), API-016, EXP-003 | **8 passed** |
+| `test_v2_visibility.py` VIS-001..004 (analytics joins in Phase 7) | **4 passed** |
+| `test_mcp.py:214`, `test_mcp_catalogue_walk.py:145` (approved §11 replacements; the walk now calls the two new tools) | pass |
+| `test_import_export.py`, `test_mcp.py`, `test_mcp_catalogue_walk.py` | 51 passed, 1 failed at first: `test_export_requires_a_run_then_produces_the_workbook` lines 172 and 231–232 asserted the three v1 sheets and an empty reserved Phases sheet, which TRD-V2-EXP-002 contradicts and doc 13 §11 did not list; raised to the owner, whose instruction was "All old tests must be updated" — the two assertions now expect the five sheets and the eight phases summing to the run's total weeks (§11 and PLAN §49.4 record it); **18 of 18 pass** |
+| `make db-gate` | green on a fresh database (validation.sql, grants, 13 v2 rejections) |
+
+## v2 Phase 5 — Admin Console › Estimating: drafts, impact, publication, the rate card, history (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`backend/app/rule_params.py`: the rule set as a validated document — the Pydantic `RuleParams`
+shape (every key required, no extra key), the publish validation of document 10 §4.1 as a list of
+failures (`RULES_INVALID`: ranges, the step, min ≤ max, the ladder's order and its one open rung,
+the three locations, every staffed and lane role priced through `pricedAs`, the canonical platforms
+and the aliases, the labels as library roles), the placeholder warnings (`RULES_WARNING`, never
+blocking), the workbook index (P1–P40, Calc E87, Calc I90; the same map the seed reads by, pinned by
+test) and the minor-version rule. It lives outside `app.engine` so the engine keeps its no-literal
+rule. `backend/app/modules/estimating_admin.py` (TRD-V2-ADM-001..006): every route under
+`require_roles(ADMIN)`; one rule-set draft at a time, created from the active set (`based_on`) and
+validated on every save (`SAVE_RULES_DRAFT`); a rate-card draft from the PSA export
+(`RATE_CARD_CURRENCY`, `RATE_CARD_INVALID`) or as a copy of the active card with edits; publishing
+as the one transaction of document 10 §6 — the draft locked and validated, the open revisions
+locked `FOR UPDATE` in `revision_id` order, their impact computed by the engine beside their latest
+run, `publish_summary` written while the row is still DRAFT, the version activated and the previous
+one deactivated, every open revision recalculated through `perform_calculation` with
+`triggered_by = RULE_PUBLISH | RATE_CARD_PUBLISH` and `run_by` the Administrator, one
+`RECALCULATE_ON_PUBLISH` audit row each and one `PUBLISH_RULES | PUBLISH_RATE_CARD` row; the impact
+preview is that same function run to its end inside a savepoint that is rolled back, so a preview
+cannot differ from the publication. History lists every version with publisher, time, note, the
+diff from the version before and the count recalculated; "estimates on older rules" is 0 after every
+publish. Console: `EstimatingRules.tsx`, `EstimatingRateCard.tsx`, `EstimatingHistory.tsx` under a
+new **Estimating** section (document 12 §6 test ids), `styles.css` tokens only.
+
+Two readings recorded (not deviations; PLAN §49.4):
+- Document 10 §6 step 2 selects open revisions "with at least one run"; a revision whose lines were
+  all cleared keeps its run and cannot be calculated (`NO_LINES`, §11), so it is left out and counted
+  as `skipped_empty` in the summary and the impact.
+- Document 09 §5.1 gives `PUT …/draft` as "create or replace"; it does both, and `POST …/draft`
+  (create only, 409 `DRAFT_EXISTS` — GOV-005) and `POST …/rate-cards/draft/upload` (the .xlsx) stand
+  beside it, because an upload is multipart and a copy is JSON. The rate card has no summary column
+  (S60 adds none), so its publisher, note, diff and count are the `PUBLISH_RATE_CARD` audit row, which
+  History reads.
+
+### Gate result
+
+| Proof | Result |
+|---|---|
+| `test_v2_publish.py` GOV-001..008 (+ the one-transaction rollback, the index pin) | **11 passed** |
+| e2e AC-063..067 | **5 passed** (the console's publications are permanent on the dev database, so the tests read the values they move from the screen) |
+| related backend suites (admin, console, v2, mcp, calculation, estimates, stage F, seed, import/export) | **637 passed** on the fresh gate database (a first run on the dev database the e2e publications had moved showed 19 state-dependent failures: v2.2.0 active, the Developer rate 240; none on the fresh database) |
+| `make db-gate` | green on a fresh database |
+| Known until Phase 6 | the build screen's settings modal still posts `overall_size`, which Phase 3 refuses (`SIZE_IS_DERIVED`); the e2e flows that calculate through the modal (AC-006/007/025/031 and their dependants) are amended with the modal in Phase 6, as doc 13 §11 lists |
+
+## v2 Phase 6 — Results, the Workspace, the settings modal, My estimates (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`Results.tsx` rewritten to document 12 §3 in the version 1 order with every reserved place
+filled from `full_estimate`: the workbar without a revision number and with Try changes; the
+headline ("390 scope hours become a 14-week, 1,190-hour delivery: $302,452.50 with 5 %
+contingency") with size, role tier and builders each explained on hover; the stale notice, the
+"Newer rules published" notice and the checks panel with its lines linked; the stat cards (cost
+and margin before contingency only when the server sent them); the v1 hours tables with a
+staffed-hours-and-revenue toggle; the phase strip to scale across the total weeks; the role
+summary with active weeks and totals; the week-by-week grid with phase bands, the Build columns
+shaded, a sticky first column and horizontal scrolling inside its panel; the lines traced with
+their route in words; the provenance naming the rule set, the rate card and the publication that
+recalculated the run. Try changes is a side panel: the four settings as pills, every change a
+POST /try, current → tried on the totals and per role with up and down markers, Apply saving and
+recalculating, Discard closing. `Workspace.tsx`: the revision label is gone from the header (the
+status badge stays), Clear all with its inline confirmation ("Remove all 14 lines from this
+estimate? This cannot be undone.", Remove all / Keep) and the "N lines removed" notice, and the
+settings modal with the size read-only under "SET BY THE RULES" with its rule line, the risk
+pills carrying the contingency each sets, the footer "Rules v2.0.0 and rate card PSA-2026-10-16
+are in force." and no "reference only". `MyEstimates.tsx`: "390 h · $302,452.50" and a "rules
+updated" marker. Backend additions behind them: `full_estimate.route_label` (shared with the
+export), `explanations` (document 12 §1 principle 2, one line per derived value naming its
+parameter), `rules_in_force` on the revision payload, and `revenue_with_contingency` and
+`rules_outdated` on the estimate list. `styles.css` tokens only; the dataviz method's single
+sequential hue for the grid heat.
+
+### Gate result
+
+| Proof | Result |
+|---|---|
+| `test_v2_api.py` (+ the two payload tests), `test_v2_api_try_clear.py`, `test_v2_visibility.py`, `test_import_export.py`, `test_estimates.py`, `test_stage_f.py` | **80 passed** |
+| e2e AC-048..055, AC-068, AC-069 | **10 passed** (AC-069 found the role summary and the lines tables wider than a 390 px viewport and the workbar not wrapping; the panels now scroll inside themselves and the workbar wraps below 700 px) |
+| e2e amendments of doc 13 §11 (AC-006 setup, AC-006/007/025, AC-031) | applied as listed |
+| the whole e2e suite AC-001..069 on a fresh gate database | **65 passed** (3.9 min). Two findings on the way: a cleared revision (a run, no lines) kept "estimates on older rules" at 1 after a publish, so the count now excludes what a publish skips (`_older_versions`, pinned in `test_v2_publish.py`); and the console publications of AC-064/AC-066 changed the rules and the card every later test priced on, so each now ends by publishing the seeded values again (never an edit of a published version). The suite is not repeatable on one database (AC-010 syncs the catalogue to v7.2, AC-033 publishes an item): a full run follows `make db-gate`, as doc 13 §1 says |
+
+## v2 Phase 7 and Gate 4 — Analytics: the collective store, live, exact, and private (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`backend/app/modules/analytics.py` (TRD-V2-INT-001..010): seven routes under `/api/analytics/<view>`
+behind the six tabs of document 12 §5, every figure computed at request time from the three views
+of schema `analytics` and version 1's insight tables, the same filters on every route (period by
+created month, offering or category, platform, location, complexity, measure), `measure=cost`
+refused with 403 `MEASURE_NOT_PERMITTED` for anyone who is not ADMIN or MARGIN_VIEWER, and a
+`basis` on every response (estimates, runs, owners count, versions, as-of). Drift, lift and the
+recurring custom items are the version 1 job outputs read as written (the latest row per item
+and window, per pair; the scout's clusters), never recomputed. The insights of document 12 §5.7
+are rule-based statements with their numbers, the rule and the threshold applied, under the
+Gate 4 statistical rules (D-2.0.1): Σ/Σ rates with their n, median and interquartile range,
+suppression below n = 3, trend halves of at least 3 estimates with the change in points,
+outliers beyond 1.5 × IQR counted and never named. `?format=csv&table=<key>` returns any table of
+the same response as text/csv. The screen: `frontend/src/screens/Analytics.tsx` under
+`/analytics` (a top-bar destination for every account) with one filter row, the measure switch
+(scope hours by default, cost for Margin Viewers), six tabs, Copy and Download CSV on every
+figure, a table twin for every chart, a bar that filters the other tabs, Propose to library for
+an Administrator on a scouted cluster, and the drift link to Pattern changes. The chart kit
+`frontend/src/components/viz.tsx` follows the dataviz method: four categorical slots
+(`--viz-1..4`, validated on the light surface and the console's dark surface by the method's
+six checks — the teal-family tokens alone cannot pass the chroma and normal-vision floors, so the
+slots are new `styles.css` tokens drawn from the teal, gold and blue families), one sequential hue,
+"Other" for a fifth series, thin marks, hairline grids, legends for two or more series, hover
+tooltips that never gate a value, text in text tokens only.
+
+### Gate 4 result
+
+| Proof | Result |
+|---|---|
+| ANA-001 basis | the fixture's 11 non-archived estimates join the basis through their highest revision with a full run, the archived one does not; counts equal independent SQL over `estimate.*` |
+| ANA-002 exactness | **every figure of every view equals independent SQL** for 4 measures × 8 filter combinations (period × location × complexity): KPIs, by category, ranked offerings, the monthly mix and trend series (top four and Other), the outside buckets, enabling by platform, the duration histogram, by role (hours, revenue, cost, margin), by location and size (sums, Σ/Σ rates, suppression), the tier mix |
+| ANA-003 buckets | `line_allocation.category` equals the Results screen's `_hours_by_offering` buckets for every basis revision |
+| ANA-004 v1 outputs | drift rows equal `insight.scope_item_usage_stats` (flag, rate, ratio, latest per item and window) with the open OVERRIDE_TREND change; pairs equal `insight.scope_item_cooccurrence`; clusters equal `govern.scout_cluster` (the consent-banner cluster: 3 occurrences, 3 estimates, 2 owners, 36 h in the basis) |
+| ANA-005 privacy | a recursive key-and-value scan of every view for both viewers finds no estimate name, client name, owner, email or user id |
+| ANA-006 measure gate | 403 for an estimator; Σ cost for a Margin Viewer; no cost or margin key for an estimator |
+| ANA-007 live | a recalculation with another location moves the delivery-by-location counts on the next request |
+| ANA-008 insights | each fires only when its rule holds (most delivered, outside share, recurring, drift) and is silent when it does not (growth with one month, the share insights with fewer than 3 estimates); the numbers are the views' numbers; every insight states its rule and threshold |
+| ANA-009 CSV | the CSV of 20 tables equals the response's rows (dates in ISO form) |
+| Gate 4 statistics | Σ/Σ (not the mean of ratios), median and IQR by the halves' medians, outliers counted with no identifier, suppression below 3 everywhere with the thresholds stated, a trend only with 3 per half and in points |
+| `test_v2_analytics.py` | **15 passed** |
+| e2e AC-056..062 (`e2e/tests/analytics.spec.ts`, the v1 jobs run as the scheduler runs them) | **7 passed** |
+| `make db-gate` | green on a fresh database |
+
+Found on the way: the nightly job stamps each statistics row with its own `clock_timestamp()`,
+so "the latest computation" is per item and window (and per pair), not one timestamp per run;
+the analytics read it that way.
+
+## v2 Phase 8 and Gate 5 — budgets, the backfill, the runbook, the release; the full QA (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`backend/app/jobs/recalculate_open.py` (BR-V2-43, TRD-V2-OPS-001): the one-off backfill,
+`python -m app.jobs.recalculate_open --reason BACKFILL [--only-outdated] [--dry-run]`, which gives
+every open revision that had a version 1 run a full estimate through the publication's own code
+(`estimating_admin.open_revisions` locked in `revision_id` order, `recalculate` with
+`triggered_by = RULE_PUBLISH`, one `RECALCULATE_ON_PUBLISH` audit row each carrying the reason),
+in one transaction as the application role with the audit channel `job`, and prints the OPS check
+of doc 13 §13 (`estimates_with_a_full_run` against `estimates_expected`). Not a scheduled job, no
+`govern.job_run` row. `test_v2_backfill.py` proves the check, the frozen revision left alone, the
+cleared one skipped, and the REPAIR/only-outdated no-op. `db/measure_budgets.py` gained
+`measure_v2` (NFR-001..004 of doc 13 §12, built through the API on the scratch database the way
+the version 1 budgets are; `ESTIMATOR_BUDGETS_SMALL=1` scales the fixture down for a developer
+run without counting its verdicts). `RUNBOOK.md` §2a: the gate order with the rules seed, the
+backfill commands and what to paste where, the publish budget, the rollback. `VERSION` 2.0.0;
+`docs/openapi.json` regenerated (147 paths); `README.md` and `docs/MCP_CONNECTOR.md` say what
+version 2 is. The rollback drill (NFR-005): a worktree of v1.37.0 (`f6511bc`) ran its own suite
+against the version 2 database. An independent code review of the whole upgrade
+(`handoff_v2/qa/review/REVIEW_CODE.md`: BLOCKING 0, MAJOR 4, MINOR 14) and the fixes it led to:
+row money quantised to the cent in the engine before the totals and the trace, with the weekly-hour
+parameters limited to two decimals (C-1); the active rule row and card row locked `FOR UPDATE`, in
+that order, before the open revisions (A-1); rule validation against the active card only (A-2);
+the deviations D-2.0.2..5 (A-3); `NO_ACTIVE_RULES` / `NO_ACTIVE_RATE_CARD` in `validate` (C-2);
+`rules_outdated` and `rate_card_outdated` only with a run (S-1); the Lines traced sheet written
+exact with a `0.00` format (S-2); the backfill's audit channel and `skipped_counts` public (J-1);
+the connector's server description (F-2); dead code (F-3, A-5). The browser QA walk of LT-01
+(`e2e/tests/qa_lt01.spec.ts`) with its screenshots, export and payload in `handoff_v2/qa/run/`.
+`handoff_v2/QA_REPORT.md` is the Gate 5 report; PLAN.md §49 is marked built.
+
+Gate 5's own finding: the budget harness measured the analytics views at 4 s (overview) and
+37–40 s (every later view, once PostgreSQL's plan cache had switched the parametrised filters to
+a generic plan) on the 2,000-estimate fixture, against NFR-003's 0.8 s. `analytics.py` was
+rewritten to sum in the database (the basis EXISTS probes `line_allocation` by run; every figure
+over lines is one `GROUP BY GROUPING SETS` scan; cluster members, tier mix, adjustment reasons,
+library coverage and staffing by role each one aggregate query), with every response shape and
+every figure unchanged (`test_v2_analytics.py` unchanged, 15 passed): 0.12–0.49 s a view over
+12 requests each. The harness was then re-run end to end (QA_REPORT §5).
+
+Also found by Gate 5 and fixed: the Results phase strip stood a viewport tall (its Build phase's
+class `build` met the workspace's `.build { min-height: 100vh }`); the stacked-bar chart cut two
+characters off every platform label and stretched non-uniformly, and a one-month series scaled
+its text up with the panel (`viz.tsx`: a label formatter for months, short labels with the full
+name in the readout, a fixed aspect and a height cap); two of the browser walk's screenshots were
+full-page captures of a viewport overlay. `test_v2_analytics.py`'s fixture now declares the
+`approved` precondition (on a fresh database every offering decision is PROPOSED, so a library
+line resolves NEW_ROW and no line carries an offering; Phase 7's run had passed on a database the
+browser suite had approved). `qa/offering_map/isolation_gate.py` names migration 0025's objects
+outside schema `offering` in its allow-list, as it names 0022–0024's (schema `offering` itself:
+0 changed, 0 added, 0 removed); `make offering-gates` is run on the fresh database before the
+browser suite, whose catalogue sync (AC-010) leaves ten lines behind the master.
+
+### Gate 5 result
+
+| Proof | Result |
+|---|---|
+| `make db-gate` on a fresh database | **PASSED** (migrations 0001–0025, roles, seed with `v2.0.0` and `PSA-2026-10-16`, `validation.sql` with V-A1/V-D1, grants G-V1/G-V2, the 13 v2 rejections) |
+| `make offering-gates` on that database | **pass** (contract, relationship `all_pass`, `ISOLATION CONFIRMED`, traceability, alignment, the stable link, `SYNC CONFIRMED`) |
+| `backend/tests` on that database | **1218 passed, 0 failed** (9 m 58 s) |
+| e2e on that database: `acceptance.spec.ts` AC-001..069, `analytics.spec.ts` AC-056..062, `qa_lt01.spec.ts` | **73 passed** (4.3 min) |
+| `make perf` (doc 13 §12) | NFR-001 0.15 s / 1.5 s · NFR-004 0.16 s / 0.7 s · NFR-002 52.5 s for 2,501 open revisions (10.5 s per 500) / 60 s per 500 · NFR-003 0.13–0.52 s a view at 2,501 estimates and 87,550 line facts / 0.8 s — all inside budget after the analytics rewrite (QA_REPORT §5) |
+| NFR-005 rollback drill | v1.37.0's suite on the v2 database: 995 passed, 3 failed = the three §11 `rule_version` assertions; no error |
+| `make openapi-check` | pass (147 paths, version 2.0.0) |
+| Code review | BLOCKING 0 · MAJOR 4 fixed · MINOR 14: 8 fixed, 5 accepted with reasons, F-1 deferred (QA_REPORT §8) |
+| Browser QA | 18 screenshots, the export and the estimator's payload in `handoff_v2/qa/run/`; three layout defects found and fixed (above) |
+
+Deviations: D-2.0.2..5 (recorded in Phase 8 from the review's A-3; each standing). No change to
+`schema.sql`, `validation.sql`, the grants, the roles or the event vocabulary beyond PLAN §49.
+
+**Gate 5 approved** by the product owner (accelerate@zennify.com), 2026-10-21: version 2.0.0 is
+complete on this branch (commits 13948ec and 4b12397).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

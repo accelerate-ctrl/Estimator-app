@@ -88,7 +88,13 @@ catalogue, so a model had to guess a Role name and a legal set and be told 422.
 
 **Estimating** — `list_estimates`, `get_estimate`, `create_estimate`,
 `get_revision`, `create_revision`, `set_revision_settings`, `add_line`,
-`update_line`, `remove_line`, `validate_revision`, `calculate_revision`.
+`update_line`, `remove_line`, `validate_revision`, `calculate_revision`, and
+since version 2 `try_revision_settings` (the full estimate under other deal
+settings, beside the calculated one; nothing written) and `clear_revision_lines`
+(every line of an editable revision at once, with `confirm: true`).
+`set_revision_settings` takes the four settings the rules use — complexity,
+risk, new logo, delivery location; the size is derived by the calculation and
+cannot be set.
 Every one of them acts on the caller's own estimates only: since v1.23.0 the
 connector has no way to list or open anyone else's, whatever the caller's
 roles (PLAN.md §28). Everyone's estimates are read by the workspace owner in
@@ -170,9 +176,12 @@ console calls. Every audit row written through the connector carries
 `channel: connector`, so the Audit screen can be filtered to what came through
 Claude.
 
-Version 1 resolves **hours only**. There is no rate card, no timeline and no
-revenue, cost or margin anywhere in this system, and the server says so in its
-own instructions so a model does not invent them.
+Since version 2 the calculation is the **full estimate**: timeline, staffing,
+revenue, contingency, cost and margin from the published rule set and rate card
+(`handoff_v2/docs/09`). `get_revision` and `calculate_revision` return it under
+`full_estimate`; cost, cost rates and the margin before contingency are omitted
+server-side for a caller who is neither an Administrator nor a Margin Viewer,
+and the server's own instructions say so, so a model does not invent them.
 
 ## Operating it
 

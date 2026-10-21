@@ -24,6 +24,7 @@ from .db import create_pool
 from .errors import translate_db_error
 from .modules import (
     admin,
+    analytics,
     auth,
     audit_log,
     calculation,
@@ -31,6 +32,7 @@ from .modules import (
     capabilities,
     console,
     data_quality,
+    estimating_admin,
     estimates,
     exports,
     imports,
@@ -183,7 +185,7 @@ def create_app() -> FastAPI:
     for module in (me, reference, scope_items, capabilities, offerings, data_quality,
                    estimates, calculation, imports, exports, candidates,
                    mapping_review, offering_review, offering_governance, platforms, scout, sync, audit_log, admin, pattern_changes,
-                   scope_item_import, scope_item_admin, console):
+                   scope_item_import, scope_item_admin, console, estimating_admin, analytics):
         app.include_router(module.router, prefix="/api")
 
     # The connector. Not under /api: the OAuth discovery documents have fixed

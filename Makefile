@@ -17,7 +17,7 @@ PGDATABASE ?= estimator
 PG_ENV      = DATABASE_URL= PGHOST=$(PGHOST) PGPORT=$(PGPORT) PGUSER=$(PGUSER) PGPASSWORD=$(PGPASSWORD)
 PSQL        = $(PG_ENV) psql -q -v ON_ERROR_STOP=1 -h $(PGHOST) -p $(PGPORT) -U $(PGUSER)
 
-.PHONY: verify-sources extract-proto db-fresh migrate bootstrap seed validate verify-grants db-gate openapi openapi-check offering-gates
+.PHONY: verify-sources extract-proto db-fresh migrate bootstrap seed validate verify-grants db-gate v2-schema-tests openapi openapi-check offering-gates
 
 verify-sources:
 	python3 seed/verify_sources.py
@@ -45,6 +45,10 @@ seed: verify-sources extract-proto
 	@# 0024): governed rows in mapping.offering_matrix_amendment from a checksummed source,
 	@# ON CONFLICT DO NOTHING, so a steward's later review is never overwritten
 	$(PG_ENV) PGDATABASE=$(PGDATABASE) python3 seed/load_matrix_amendments.py
+	@# the version 2 rule set and rate card (PLAN.md §49, migration 0025): v2.0.0 from the
+	@# Estimating Rule Model workbook and PSA-2026-10-16 from the rate card export, both
+	@# checksummed in handoff/sources/SHA256SUMS.txt; idempotent, aborts on a changed source
+	$(PG_ENV) PGDATABASE=$(PGDATABASE) python3 seed/load_estimating_rules.py
 	@# editable revisions follow the mapping of record the loader asserted (PLAN.md §42).
 	@# The step needs the backend (psycopg 3), which CI's Phase 0 gate installs only
 	@# later; a fresh database holds no estimates, so there the step has nothing to do.
@@ -94,6 +98,15 @@ perf:
 verify-grants:
 	$(PSQL) -d $(PGDATABASE) -f db/bootstrap/verify_grants.sql
 
+# The version 2 schema proofs (migration 0025, PLAN.md §49; handoff_v2/docs/13 §5): run on the
+# gate's database inside one rolled-back transaction. SCH-001: every check row true;
+# SCH-002: V2PASS(1..13), asserted by db/check_validation.py --v2 (proposal V-C1).
+v2-schema-tests:
+	mkdir -p build
+	$(PG_ENV) psql -v ON_ERROR_STOP=1 -h $(PGHOST) -p $(PGPORT) -U $(PGUSER) -d $(PGDATABASE) \
+	  -f db/tests/v2_schema_tests.sql 2>&1 | tee build/v2_schema_tests_output.txt
+	python3 db/check_validation.py --v2 build/v2_schema_tests_output.txt
+
 db-gate:
 	$(MAKE) db-fresh
 	$(MAKE) migrate
@@ -101,6 +114,7 @@ db-gate:
 	$(MAKE) seed
 	$(MAKE) validate
 	$(MAKE) verify-grants
+	$(MAKE) v2-schema-tests
 	@echo "PHASE 0 GATE: PASSED on a fresh database"
 
 # The API specification is generated, never edited: `make openapi` writes it,

@@ -130,7 +130,128 @@ def main() -> int:
                       f"{max(warm):>7.3f}s {budget:>7.1f}s  {verdict}")
     print("-" * 82)
     print(f"{len(CALLS) - len(over)} of {len(CALLS)} interactions inside budget (TRD-PRF-001)")
+    over += measure_v2(app)
     return 1 if over else 0
+
+
+# ---------------------------------------------------------------------------------------------
+# Version 2 budgets (handoff_v2/docs/13 §12): calculate, Try changes, publish, analytics.
+#
+# Built the way the application builds them — through the API and the engine, never by writing
+# synthetic facts — on the scratch database this script already assumes. The fixture sizes are
+# the budgets' own: a 300-line revision that spreads over 60+ weeks, 500 open revisions with a run
+# for the publish, and 2,000 estimates with 100,000 line facts for the analytics views. The
+# analytics fixture takes a few minutes to calculate; ESTIMATOR_BUDGETS_SMALL=1 scales it down
+# for a quick local run (the verdicts then say so and do not count).
+# ---------------------------------------------------------------------------------------------
+
+V2_ACTOR = {"X-Dev-User": "budget@zennify.com"}
+V2 = [
+    ("NFR-001", "calculate, 300 lines over 60+ weeks", 1.5),
+    ("NFR-004", "Try changes on that revision", 0.7),
+    ("NFR-002", "publish recalculating 500 open revisions", 60.0),
+]
+ANALYTICS_VIEWS = ("overview", "offerings", "outside-offerings", "custom-scope", "estimating-behaviour", "delivery", "insights")
+
+
+def _p95(values):
+    values = sorted(values)
+    return values[max(0, int(round(0.95 * len(values))) - 1)]
+
+
+def measure_v2(app) -> list:
+    import json as _json
+    small = bool(os.environ.get("ESTIMATOR_BUDGETS_SMALL"))
+    scale = 0.05 if small else 1.0
+    con = psycopg.connect(config.conninfo(), row_factory=dict_row)
+    con.autocommit = True
+    items = con.execute("SELECT si_id FROM gsim.scope_item ORDER BY si_id").fetchall()
+    ids = [r["si_id"] for r in items]
+    over = []
+    print()
+    print(f"{'version 2 (doc 13 §12)':<44} {'p95':>8} {'budget':>8}  verdict" + ("   [SMALL fixture: verdicts not counted]" if small else ""))
+    print("-" * 82)
+    with TestClient(app) as client:
+        def estimate(name, n_lines, location="Onshore", quantity=1):
+            est = client.post("/api/estimates", headers=V2_ACTOR, json={"estimate_name": name, "client_name": "budget"}).json()
+            rev = est["revisions"][0]["revision_id"]
+            for i in range(n_lines):
+                r = client.post(f"/api/revisions/{rev}/lines", headers=V2_ACTOR, json={"si_id": ids[i % len(ids)], "quantity": quantity})
+                assert r.status_code == 201, r.text
+            r = client.put(f"/api/revisions/{rev}/settings", headers=V2_ACTOR,
+                           json={"overall_complexity": "Medium", "risk_level": "Medium", "new_logo": False, "delivery_location": location})
+            assert r.status_code == 200, r.text
+            return est["estimate_id"], rev
+
+        # NFR-001 / NFR-004: a 300-line revision (quantity 3 so the lanes run past 60 weeks)
+        _, big = estimate("budget 300 lines", 300, quantity=3)
+        times = []
+        for _ in range(5):
+            started = time.perf_counter()
+            r = client.post(f"/api/revisions/{big}/calculate", headers=V2_ACTOR)
+            times.append(time.perf_counter() - started)
+            assert r.status_code == 200, r.text
+        weeks = r.json()["full_estimate"]["derived"]["total_weeks"]
+        results = {"NFR-001": (_p95(times), f"{weeks} weeks, {len(r.json()['full_estimate']['rows'])} rows")}
+        times = []
+        for _ in range(5):
+            started = time.perf_counter()
+            r = client.post(f"/api/revisions/{big}/try", headers=V2_ACTOR, json={"complexity": "High", "risk": "High", "new_logo": True, "location": "Offshore"})
+            times.append(time.perf_counter() - started)
+            assert r.status_code == 200, r.text
+        results["NFR-004"] = (_p95(times), "")
+
+        # NFR-002: 500 open revisions with a run, then a publish of a changed draft
+        n_open = int(500 * scale) or 25
+        for i in range(n_open):
+            _, rev = estimate(f"budget open {i}", 12, location=("Onshore", "Nearshore", "Offshore")[i % 3])
+            assert client.post(f"/api/revisions/{rev}/calculate", headers=V2_ACTOR).status_code == 200
+        draft = client.post("/api/admin/estimating/rules/draft", headers=V2_ACTOR)
+        assert draft.status_code == 201, draft.text
+        params = draft.json()["draft"]["params"]
+        params["ratioRoles"]["projectManagerPct"] = 0.3
+        assert client.put("/api/admin/estimating/rules/draft", headers=V2_ACTOR, json={"params": params}).status_code == 200
+        started = time.perf_counter()
+        r = client.post("/api/admin/estimating/rules/draft/publish", headers=V2_ACTOR, json={"change_note": "budget: P8 0.30"})
+        elapsed = time.perf_counter() - started
+        assert r.status_code == 200, r.text
+        recalculated = r.json()["recalculated"]
+        results["NFR-002"] = (elapsed * (500 / recalculated if small and recalculated else 1), f"{recalculated} recalculated in {elapsed:.1f}s" + (" (scaled to 500)" if small else ""))
+
+        for key, label, budget in V2:
+            p95, note = results[key]
+            verdict = "ok" if p95 < budget else "OVER BUDGET"
+            if verdict != "ok" and not small:
+                over.append(key)
+            print(f"{key + ' ' + label:<44} {p95:>7.3f}s {budget:>7.1f}s  {verdict}  {note}")
+
+        # NFR-003: the analytics views at 2,000 estimates and 100,000 line facts (50 lines each)
+        n_est = int(2000 * scale) or 40
+        have = con.execute("SELECT count(*) AS n FROM analytics.v_estimate_basis").fetchone()["n"]
+        per = 50
+        print(f"{'building the analytics fixture':<44} {n_est} estimates × {per} lines (have {have})")
+        for i in range(max(0, n_est - have)):
+            _, rev = estimate(f"budget analytics {i}", per, location=("Onshore", "Nearshore", "Offshore")[i % 3])
+            assert client.post(f"/api/revisions/{rev}/calculate", headers=V2_ACTOR).status_code == 200
+        facts = con.execute("SELECT count(*) AS n FROM analytics.v_line_fact").fetchone()["n"]
+        basis = con.execute("SELECT count(*) AS n FROM analytics.v_estimate_basis").fetchone()["n"]
+        con.execute("ANALYZE")
+        for view in ANALYTICS_VIEWS:
+            times = []
+            for _ in range(6):
+                started = time.perf_counter()
+                r = client.get(f"/api/analytics/{view}?measure=revenue", headers=V2_ACTOR)
+                times.append(time.perf_counter() - started)
+                assert r.status_code == 200, (view, r.text[:200])
+            p95 = _p95(times[1:])
+            verdict = "ok" if p95 < 0.8 else "OVER BUDGET"
+            if verdict != "ok" and not small:
+                over.append(f"NFR-003 {view}")
+            print(f"{'NFR-003 analytics ' + view:<44} {p95:>7.3f}s {0.8:>7.1f}s  {verdict}  {basis} estimates, {facts} line facts")
+    con.close()
+    print("-" * 82)
+    print(_json.dumps({"v2_over_budget": over, "analytics_basis": basis, "line_facts": facts}, indent=1))
+    return over
 
 
 if __name__ == "__main__":

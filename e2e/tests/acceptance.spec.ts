@@ -2,6 +2,7 @@
  * the seeded database, with bridges approved in a test fixture (PRD-AC gate).
  * Serial: the fixture state builds forward — proposed-state criteria first,
  * then approval, then the synchronisation criterion last (it applies v7.2). */
+import fs from "fs";
 import path from "path";
 import { execFileSync } from "child_process";
 import { APIRequestContext, Page, expect, test } from "@playwright/test";
@@ -328,7 +329,7 @@ test("AC-006 setup: an estimate calculates 48 hours from the snapshot", async ({
   await page.getByTestId("new-estimate-name").fill("AC estimate");
   await page.getByTestId("new-estimate-client").fill("Acceptance client");
   await page.getByTestId("new-estimate").click();
-  await expect(page.getByTestId("revision-heading")).toContainText("Revision 1");
+  await expect(page.getByTestId("estimate-name")).toBeVisible();   // v2: the build screen carries the name, not a revision label (doc 13 §11)
   // the workspace opens with nothing behind it: no estimate, no revision, no
   // address to come back to — that arrives with the first Save
   await expect(page).toHaveURL(/\/estimates\/new/);
@@ -348,8 +349,11 @@ test("AC-006 setup: an estimate calculates 48 hours from the snapshot", async ({
   await page.getByTestId("calculate").click();
   await page.getByTestId("settings-proceed").click(); // the five deal settings, then the estimate
   await expect(page.getByTestId("scope-hours")).toHaveText("48"); // Level 2 Hours 16 x 3
-  await expect(page.getByTestId("run-provenance")).toContainText("v1-hours-only");
-  await expect(page.getByTestId("v2-panel")).toContainText("version 2"); // financial panel disabled, honest
+  // version 2 (handoff_v2/docs/13 §11): the run cites the active rule set and the full estimate's phases carry weeks
+  await expect(page.getByTestId("run-provenance")).toContainText(/rule v2\.\d+\.0/);
+  await expect(page.getByTestId("phase-strip")).toBeVisible();
+  await expect(page.getByTestId("phase-weeks-build")).toContainText(/\d+ wks?/);
+  await expect(page.getByTestId("fe-stat-total_weeks")).toHaveText(/^\d+$/);
   await context.close();
 });
 
@@ -401,7 +405,7 @@ async function ownEstimate(page: Page, name: string) {
   await enter(page);
   await page.getByTestId("new-estimate-name").fill(name);
   await page.getByTestId("new-estimate").click();
-  await expect(page.getByTestId("revision-heading")).toContainText("Revision 1");
+  await expect(page.getByTestId("estimate-name")).toBeVisible();   // v2: the build screen carries the name, not a revision label (doc 13 §11)
 }
 
 test("AC-008: an approved candidate under a bridged Group publishes as the next identifier with full linkage", async ({ page }) => {
@@ -679,7 +683,7 @@ test("AC-025: New estimate opens a workspace and writes nothing until Save", asy
   await page.getByTestId("new-estimate").click();
   await expect(page).toHaveURL(/\/estimates\/new/);
   await expect(page.getByTestId("estimate-name")).toHaveValue("Built before saved");
-  await expect(page.getByTestId("revision-heading")).toContainText("Revision 1");
+  await expect(page.getByTestId("estimate-name")).toBeVisible();   // v2: the build screen carries the name, not a revision label (doc 13 §11)
 
   // 3. build in it, and it is still nowhere but on this screen
   await page.getByTestId("catalogue-search").fill("Identity Resolution Ruleset - Accounts");
@@ -1396,7 +1400,10 @@ test("AC-031: Proceed to full estimate works from a never-saved draft", async ({
   await expect(page.getByTestId("working-total")).toContainText("32");
 
   await page.getByTestId("calculate").click();                 // "Save & proceed"
-  await page.getByTestId("set-overall_size-Large").click();     // one setting chosen, four left to their defaults
+  // version 2 (doc 13 §11): the size is set by the rules and cannot be chosen; the risk level is
+  await expect(page.getByTestId("settings-size-readonly")).toContainText("SET BY THE RULES");
+  await expect(page.getByTestId("set-overall_size-Large")).toHaveCount(0);
+  await page.getByTestId("set-risk_level-High").click();        // one setting chosen, three left to their defaults
   await page.getByTestId("settings-proceed").click();
   await expect(page).toHaveURL(/\/results\//);
   await expect(page.getByTestId("scope-hours")).toHaveText("32");
@@ -1407,7 +1414,8 @@ test("AC-031: Proceed to full estimate works from a never-saved draft", async ({
   await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
   await expect(page.getByTestId("scope-total")).toContainText("32");
   await page.getByTestId("proceed-top").click();
-  await expect(page.getByTestId("set-overall_size-Large")).toHaveClass(/active/);
+  await expect(page.getByTestId("set-risk_level-High")).toHaveClass(/active/);
+  await expect(page.getByTestId("settings-size-readonly")).toContainText("Small");   // 32 build hours, derived by the calculation
   await context.close();
 });
 
@@ -2272,4 +2280,615 @@ test("AC-047: an estimate line opens the Scope Item's details or the deal adjust
   await line.locator(".line-head").click();
   await expect(page.getByTestId("record-d1")).toBeVisible();
   await context.close();
+});
+
+// ---------------------------------------------------------------------------------
+// Version 2 — Admin Console › Estimating (handoff_v2/docs/13 §10: AC-063..067)
+// ---------------------------------------------------------------------------------
+
+const API = "http://localhost:8123";
+// the values the two publications move, read from the screen so the tests hold on a database that
+// already carries earlier publications (a publish is permanent; db-gate rebuilds the database)
+const published = { pmBefore: "", pmAfter: "", devBefore: 0, devAfter: 0 };
+
+/** An estimate with one calculated revision, built through the API as the e2e estimator: the
+ * build screen's settings modal is amended in Phase 6, so the console tests do not depend on it. */
+async function calculatedEstimate(request: APIRequestContext, name: string, items: string[] = ["SI-DC-037"]) {
+  const headers = { ...ESTIMATOR, "Content-Type": "application/json" };
+  const est = await (await request.post(`${API}/api/estimates`, { headers, data: { estimate_name: name, client_name: "e2e" } })).json();
+  const rev = est.revisions[0].revision_id;
+  for (const si of items) expect((await request.post(`${API}/api/revisions/${rev}/lines`, { headers, data: { si_id: si, quantity: 3 } })).status()).toBe(201);
+  expect((await request.put(`${API}/api/revisions/${rev}/settings`, { headers, data: { overall_complexity: "Medium", risk_level: "Medium", new_logo: false, delivery_location: "Onshore" } })).status()).toBe(200);
+  const calc = await request.post(`${API}/api/revisions/${rev}/calculate`, { headers });
+  expect(calc.status()).toBe(200);
+  return { estimate_id: est.estimate_id, revision_id: rev, rule_version: (await calc.json()).rule_version as string,
+           rate_card_version: (await calc.json()).rate_card_version as string };
+}
+
+/** A draft left by an earlier run on this database is discarded first: the screens show the
+ * active rule set read-only only when no draft is open. */
+async function noDrafts(request: APIRequestContext) {
+  for (const path of ["rules", "rate-cards"]) {
+    const r = await request.delete(`${API}/api/admin/estimating/${path}/draft`, { headers: ADMIN });
+    expect([200, 404]).toContain(r.status());
+  }
+}
+
+test("AC-063: Rules shows every parameter with its workbook id and the placeholder badges; a non-Administrator cannot open it", async ({ page, browser, request }) => {
+  await noDrafts(request);
+  await page.goto("admin/estimating/rules");
+  await enter(page);
+  await expect(page.getByTestId("est-rules")).toBeVisible();
+  await expect(page.getByTestId("est-active-version")).toContainText(/v2\.\d+\.0/);
+  // the workbook's cells, grouped as the workbook groups them, with the seeded values
+  await expect(page.getByTestId("est-group-ratio-roles")).toContainText("P8");
+  await expect(page.getByTestId("est-group-ratio-roles")).toContainText("Calc E87");
+  await expect(page.getByTestId("est-group-fixed-roles")).toContainText("Calc I90");
+  await expect(page.getByTestId("est-param-time.hoursPerFteWeek")).toHaveText("40");
+  await expect(page.getByTestId("est-param-scopeRoleLabels.developer")).toHaveText("Developer");
+  await expect(page.locator("[data-testid^='est-param-']")).toHaveCount(42);
+  // the seven placeholders the rule owner has still to confirm (document 08 OI-1)
+  for (const id of ["P6", "P10", "P17", "P18", "P19", "P20", "P21"]) await expect(page.getByTestId(`est-placeholder-${id}`)).toHaveText("placeholder");
+  await expect(page.locator("[data-testid^='est-placeholder-']")).toHaveCount(7);
+  await expect(page.getByTestId("est-block-builderLadder")).toContainText("builders");
+  await expect(page.getByTestId("est-block-platforms")).toContainText("MuleSoft");
+  await expect(page.getByTestId("side-/admin/estimating/rules")).toBeVisible();
+
+  // an estimator holds no governed role: the console has nothing for them, and the API refuses
+  const estimator = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const ePage = await estimator.newPage();
+  await ePage.goto("admin/estimating/rules");
+  await enter(ePage);
+  await expect(ePage.getByTestId("admin-denied")).toContainText("Rules is not open to your account");
+  await expect(ePage.getByTestId("est-rules")).toHaveCount(0);
+  expect((await request.get(`${API}/api/admin/estimating/rules`, { headers: ESTIMATOR })).status()).toBe(403);
+  expect((await request.post(`${API}/api/admin/estimating/rules/draft`, { headers: ESTIMATOR })).status()).toBe(403);
+  await estimator.close();
+});
+
+test("AC-064: edit as draft, change P8, preview the impact, publish with a note: Results shows the new figures and the new version", async ({ page, request, browser }) => {
+  await noDrafts(request);
+  const name = `AC-064 affected ${Date.now()}`;                 // unique on a database that carries earlier runs
+  const mine = await calculatedEstimate(request, name);
+  const before = await (await request.get(`${API}/api/revisions/${mine.revision_id}`, { headers: ESTIMATOR })).json();
+  const activeBefore = (await (await request.get(`${API}/api/admin/estimating/rules`, { headers: ADMIN })).json()).active.rule_version;
+  expect(mine.rule_version).toBe(activeBefore);
+
+  await page.goto("admin/estimating/rules");
+  await enter(page);
+  await page.getByTestId("est-rules-edit").click();
+  await expect(page.getByTestId("notice")).toContainText("Draft created");
+  await expect(page.getByTestId("est-draft-bar")).toBeVisible();
+  const pm = page.getByTestId("est-param-ratioRoles.projectManagerPct");
+  await expect(pm).toHaveValue(/^0\.\d+$/);
+  published.pmBefore = await pm.inputValue();
+  published.pmAfter = (Math.round((Number(published.pmBefore) + 0.05) * 100) / 100).toString();
+  await pm.fill(published.pmAfter);
+  await page.getByTestId("est-rules-save").click();
+  await expect(page.getByTestId("notice")).toContainText("Draft saved");
+  await expect(page.getByTestId("est-draft-state")).toContainText("1 value(s) changed");
+  await expect(page.getByTestId("est-failures")).toHaveCount(0);
+
+  // the impact: the affected estimate, before → after, with its owner shown to the Administrator
+  await page.getByTestId("est-impact").click();
+  const impact = page.getByTestId("est-impact-table");
+  await expect(impact).toContainText(name);
+  await expect(impact).toContainText(ESTIMATOR["X-Dev-User"]);
+  await expect(impact).toContainText("→");
+  await expect(page.getByTestId("est-impact-totals")).toBeVisible();
+  const row = impact.locator("tr", { hasText: name });
+  await expect(row).toContainText(String(Number(before.full_estimate.totals.staffed_hours).toLocaleString("en-US", { maximumFractionDigits: 2 })));
+
+  await page.getByTestId("est-change-note").fill(`P8 project manager share ${published.pmBefore} → ${published.pmAfter} (acceptance)`);
+  await page.getByTestId("est-publish").click();
+  await expect(page.getByTestId("est-publish-confirm")).toContainText(/This recalculates \d+ open estimate/);
+  await page.getByTestId("est-publish-confirm-yes").click();
+  await expect(page.getByTestId("notice")).toContainText(/v2\.\d+\.0 published/);
+  await expect(page.getByTestId("est-draft-state")).toContainText("none");
+  await expect(page.getByTestId("est-older").locator(".v")).toHaveText("0");
+  const activeAfter = (await (await request.get(`${API}/api/admin/estimating/rules`, { headers: ADMIN })).json()).active.rule_version;
+  expect(activeAfter).not.toBe(activeBefore);
+  await expect(page.getByTestId("est-active-version")).toContainText(activeAfter);
+
+  // the estimator's revision was recalculated on the new rules, by the publication, with the previewed figures
+  const after = await (await request.get(`${API}/api/revisions/${mine.revision_id}`, { headers: ESTIMATOR })).json();
+  expect(after.rule_version).toBe(activeAfter);
+  expect(after.full_estimate.rule_version).toBe(activeAfter);
+  expect(after.full_estimate.triggered_by).toBe("RULE_PUBLISH");
+  expect(after.rules_outdated).toBe(false);
+  expect(Number(after.full_estimate.totals.revenue_with_contingency)).toBeGreaterThanOrEqual(Number(before.full_estimate.totals.revenue_with_contingency));
+  expect(psql(`SELECT triggered_by FROM estimate.calculation_run WHERE revision_id = '${mine.revision_id}' ORDER BY run_at DESC LIMIT 1`)).toBe("RULE_PUBLISH");
+  expect(psql(`SELECT count(*) FROM audit.audit_event WHERE action = 'PUBLISH_RULES' AND entity_id = '${activeAfter}'`)).toBe("1");
+
+  // and Results, opened by its owner, cites the new version
+  const estimator = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const ePage = await estimator.newPage();
+  await ePage.goto(`estimates/${mine.estimate_id}/results/${mine.revision_id}`);
+  await enter(ePage);
+  await expect(ePage.getByTestId("run-provenance")).toContainText(`rule ${activeAfter}`);
+  await estimator.close();
+
+  // and the rules are put back the same way — a further publication, never an edit of a published
+  // version — so the estimates the later tests calculate meet the seeded parameters
+  await page.getByTestId("est-rules-edit").click();
+  await expect(page.getByTestId("est-draft-bar")).toBeVisible();
+  await page.getByTestId("est-param-ratioRoles.projectManagerPct").fill(published.pmBefore);
+  await page.getByTestId("est-rules-save").click();
+  await expect(page.getByTestId("notice")).toContainText("Draft saved");
+  await page.getByTestId("est-change-note").fill(`P8 project manager share back to ${published.pmBefore} (acceptance restore)`);
+  await page.getByTestId("est-publish").click();
+  await page.getByTestId("est-publish-confirm-yes").click();
+  await expect(page.getByTestId("notice")).toContainText(/v2\.\d+\.0 published/);
+});
+
+test("AC-065: publishing without a change note is refused, with the rule named", async ({ page }) => {
+  await page.goto("admin/estimating/rules");
+  await enter(page);
+  await page.getByTestId("est-rules-edit").click();
+  await expect(page.getByTestId("est-draft-bar")).toBeVisible();
+  await expect(page.getByTestId("est-note-hint")).toContainText("required");
+  await page.getByTestId("est-publish").click();
+  await expect(page.getByTestId("est-publish-confirm")).toContainText("No change note yet");
+  await page.getByTestId("est-publish-confirm-yes").click();
+  await expect(page.getByTestId("error-notice")).toContainText("change note");
+  await expect(page.getByTestId("error-notice")).toContainText("CHANGE_NOTE_REQUIRED");
+  // the draft is still a draft and the active version did not move
+  await expect(page.getByTestId("est-draft-bar")).toBeVisible();
+  expect(psql("SELECT count(*) FROM estimate.calculation_rule_version WHERE state = 'DRAFT'")).toBe("1");
+  await page.getByTestId("est-rules-discard").click();
+  await expect(page.getByTestId("notice")).toContainText("discarded");
+  expect(psql("SELECT count(*) FROM estimate.calculation_rule_version WHERE state = 'DRAFT'")).toBe("0");
+});
+
+test("AC-066: the rate card shows 34 roles; the same export with one changed rate shows the one-line diff; publishing recalculates", async ({ page, request }) => {
+  await noDrafts(request);
+  const name = `AC-066 priced ${Date.now()}`;
+  // a Developer line beside the Consultant one, so the card's one changed rate reaches a staffed row
+  const developerItem = psql("SELECT si_id FROM gsim.scope_item WHERE role_name = 'Developer' ORDER BY si_id LIMIT 1");
+  const mine = await calculatedEstimate(request, name, ["SI-DC-037", developerItem]);
+  await page.goto("admin/estimating/rate-card");
+  await enter(page);
+  await expect(page.getByTestId("est-ratecard")).toBeVisible();
+  await expect(page.locator("[data-testid^='est-rate-']")).toHaveCount(34);
+  await expect(page.getByTestId("est-rate-Developer")).toContainText("★");            // a role the rules use
+  await expect(page.getByTestId("est-bill-developer")).toHaveText(/^\$\d+$/);
+  published.devBefore = Number((await page.getByTestId("est-bill-developer").innerText()).replace(/[^0-9]/g, ""));
+  published.devAfter = published.devBefore + 10;
+  await expect(page.getByTestId("est-rate-UX Strategist")).not.toContainText("★");
+
+  // the source export with Developer's bill rate moved by 10, written by the real workbook library
+  const changed = path.resolve(__dirname, "../../build/e2e-rate-card-developer-changed.xlsx");
+  execFileSync(path.resolve(__dirname, "../../.venv/bin/python"), ["-c", `
+import openpyxl, sys
+wb = openpyxl.load_workbook(sys.argv[1])
+ws = wb.worksheets[0]
+for row in ws.iter_rows(min_row=2):
+    if row[1].value == "Developer":
+        row[3].value = int(sys.argv[3])
+wb.save(sys.argv[2])
+`, path.resolve(__dirname, "../../handoff/sources/estimating/Rate_Card-2026-10-16.xlsx"), changed, String(published.devAfter)]);
+  await page.getByTestId("est-ratecard-upload").setInputFiles(changed);
+  await expect(page.getByTestId("notice")).toContainText("34 roles");
+  await expect(page.getByTestId("est-card-draft-state")).toContainText("1 difference(s)");
+  await expect(page.getByTestId("est-diff-developer")).toContainText(`$${published.devBefore} → $${published.devAfter}`);
+  await expect(page.locator("[data-testid^='est-diff-']")).toHaveCount(1);
+
+  await page.getByTestId("est-impact").click();
+  await expect(page.getByTestId("est-impact-table")).toContainText(name);
+  await page.getByTestId("est-change-note").fill(`Developer bill rate ${published.devBefore} → ${published.devAfter} (acceptance)`);
+  await page.getByTestId("est-publish").click();
+  await page.getByTestId("est-publish-confirm-yes").click();
+  await expect(page.getByTestId("notice")).toContainText(/PSA-\d{4}-\d{2}-\d{2}(-\d+)? published/);
+  await expect(page.getByTestId("est-older").locator(".v")).toHaveText("0");
+  const after = await (await request.get(`${API}/api/revisions/${mine.revision_id}`, { headers: ESTIMATOR })).json();
+  expect(after.rate_card_version).not.toBe(mine.rate_card_version);
+  expect(after.full_estimate.triggered_by).toBe("RATE_CARD_PUBLISH");
+  expect(after.rate_card_outdated).toBe(false);
+  const dev = after.full_estimate.rows.find((r: any) => r.staffing_role === "Developer");
+  expect(dev, "a Developer staffing row").toBeTruthy();
+  expect(Number(dev.bill_rate)).toBe(published.devAfter);
+  const consultant = after.full_estimate.rows.find((r: any) => r.staffing_role === "Consultant");
+  expect(Number(consultant.bill_rate)).toBe(230);                 // the other rates are the export's, unchanged
+  expect(psql(`SELECT is_active FROM estimate.rate_card_version WHERE rate_card_version = '${mine.rate_card_version}'`)).toBe("f");
+
+  // the untouched export, published again: the later tests price on the seeded rates
+  await page.getByTestId("est-ratecard-upload").setInputFiles(path.resolve(__dirname, "../../handoff/sources/estimating/Rate_Card-2026-10-16.xlsx"));
+  await expect(page.getByTestId("notice")).toContainText("34 roles");
+  await expect(page.getByTestId("est-diff-developer")).toContainText(`$${published.devAfter} → $${published.devBefore}`);
+  await page.getByTestId("est-change-note").fill("the export's rates restored (acceptance restore)");
+  await page.getByTestId("est-publish").click();
+  await page.getByTestId("est-publish-confirm-yes").click();
+  await expect(page.getByTestId("notice")).toContainText(/PSA-\d{4}-\d{2}-\d{2}(-\d+)? published/);
+});
+
+test("AC-067: History shows both publications with their notes, and no estimate is on older rules", async ({ page }) => {
+  await page.goto("admin/estimating/history");
+  await enter(page);
+  await expect(page.getByTestId("est-history")).toBeVisible();
+  await expect(page.getByTestId("est-history-rules")).toContainText(`P8 project manager share ${published.pmBefore} → ${published.pmAfter} (acceptance)`);
+  await expect(page.getByTestId("est-history-rules")).toContainText(ADMIN["X-Dev-User"]);
+  await expect(page.getByTestId("est-history-rules")).toContainText("P8 · ratioRoles.projectManagerPct");
+  await expect(page.getByTestId("est-history-rules")).toContainText(`${published.pmBefore} → ${published.pmAfter}`);
+  await expect(page.getByTestId("est-history-cards")).toContainText(`Developer bill rate ${published.devBefore} → ${published.devAfter} (acceptance)`);
+  await expect(page.getByTestId("est-history-cards")).toContainText(`$${published.devBefore} → $${published.devAfter}`);
+  await expect(page.getByTestId("est-history-cards")).toContainText("recalculated");
+  await expect(page.getByTestId("est-older").locator(".v")).toHaveText("0");
+  await expect(page.getByTestId("est-older-list")).toHaveCount(0);
+  await expect(page.getByTestId("est-runs")).toContainText("RULE_PUBLISH");
+  await expect(page.getByTestId("est-runs")).toContainText("RATE_CARD_PUBLISH");
+});
+
+
+// ---------------------------------------------------------------------------------
+// Version 2 — Results, Workspace, settings, My estimates (handoff_v2/docs/13 §10: AC-048..055, 068, 069)
+// ---------------------------------------------------------------------------------
+
+const LT01_LINES = [
+  ["Financial Services Cloud", "Consultant", 24], ["Financial Services Cloud", "Consultant", 32], ["Financial Services Cloud", "Consultant", 16],
+  ["Financial Services Cloud", "Developer", 48], ["Financial Services Cloud", "Developer", 90],
+  ["MuleSoft", "Developer", 16], ["MuleSoft", "Developer", 40],
+  ["Change Management", "Change Management Consultant", 28], ["Data Migration", "Data Architect", 80], ["Marketing Cloud", "Solution Architect", 16],
+] as const;
+
+/** The workbook test deal LT-01 (G-LT01) as custom lines, saved through the API as the e2e
+ * estimator — the hours are the deal's, not the library's — with the deal's four settings. */
+async function lt01Estimate(request: APIRequestContext, name: string, headers: Record<string, string> = ESTIMATOR) {
+  const h = { ...headers, "Content-Type": "application/json" };
+  const est = await (await request.post(`${API}/api/estimates`, { headers: h, data: { estimate_name: name, client_name: "LT-01" } })).json();
+  const rev = est.revisions[0].revision_id;
+  for (const [i, [platform, role, hours]] of LT01_LINES.entries()) {
+    const r = await request.post(`${API}/api/revisions/${rev}/lines/custom`, { headers: h, data: {
+      template_name: `LT-01 line ${i + 1}`, platform, role, level_1_hours: hours, level_2_hours: hours, level_3_hours: hours,
+      selected_complexity: 2, quantity: 1, estimating_factor: "Fixed Estimate" } });
+    expect(r.status(), await r.text()).toBe(201);
+  }
+  expect((await request.put(`${API}/api/revisions/${rev}/settings`, { headers: h, data: { overall_complexity: "Medium", risk_level: "Medium", new_logo: false, delivery_location: "Onshore" } })).status()).toBe(200);
+  return { estimate_id: est.estimate_id as string, revision_id: rev as string };
+}
+
+/** The Summary sheet of an export, read by the real workbook library. */
+function exportSummary(file: string): Record<string, string> {
+  const out = execFileSync(path.resolve(__dirname, "../../.venv/bin/python"), ["-c", `
+import openpyxl, sys, json
+wb = openpyxl.load_workbook(sys.argv[1])
+ws = wb["Summary"]
+rows = {str(r[0].value): str(r[1].value) for r in ws.iter_rows(min_row=3) if r[0].value is not None}
+rows["__sheets__"] = "|".join(wb.sheetnames)
+rows["__phases__"] = str(sum(wb["Phases"].cell(row=r, column=2).value or 0 for r in range(4, 12)))
+rows["__staffing_rows__"] = str(sum(1 for r in wb["Staffing"].iter_rows(min_row=4) if r[0].value and r[0].value != "Total"))
+print(json.dumps(rows))
+`, file]).toString();
+  return JSON.parse(out);
+}
+
+/** A worksheet (SDW) as the import reads it: the header row names Platform, Scope Item, Role,
+ * Level, Estimating Factor, Quantity and Total Hours; an item the library does not have becomes
+ * a custom line that keeps the worksheet's own platform and role spellings. */
+function worksheet(file: string, rows: Array<[string, string, string, number]>) {
+  execFileSync(path.resolve(__dirname, "../../.venv/bin/python"), ["-c", `
+import openpyxl, sys, json
+rows = json.loads(sys.argv[2])
+wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Scope"
+ws.append(["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours"])
+for platform, item, role, hours in rows:
+    ws.append([platform, item, role, "Medium", "Fixed Estimate", 1, hours])
+wb.save(sys.argv[1])
+`, file, JSON.stringify(rows)]);
+}
+
+async function proceedToResults(page: Page) {
+  await page.getByTestId("calculate").click();
+  await page.getByTestId("settings-proceed").click();
+  await expect(page).toHaveURL(/\/results\//);
+}
+
+test("AC-048: LT-01 proceeds to a 14-week, 1,190-hour, $302,452.50 full estimate with its phases, roles, grid and traced lines", async ({ browser, request }) => {
+  const mine = await lt01Estimate(request, `AC-048 LT-01 ${Date.now()}`);
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto(`estimates/${mine.estimate_id}`);
+  await enter(page);
+  await expect(page.getByTestId("line-10")).toBeVisible();
+  await proceedToResults(page);
+
+  await expect(page.getByTestId("fe-headline")).toContainText("390 scope hours become a 14-week, 1,190-hour delivery: $302,452.50 with 5 % contingency");
+  await expect(page.getByTestId("fe-size")).toContainText("Small");
+  await expect(page.getByTestId("fe-size")).toHaveAttribute("title", /Size Small: 266 build hours, below 400 \(P17\)/);
+  await expect(page.getByTestId("scope-hours")).toHaveText("390");
+  await expect(page.getByTestId("fe-stat-staffed_hours")).toHaveText("1,190");
+  await expect(page.getByTestId("fe-stat-total_weeks")).toHaveText("14");
+  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$302,452.50");
+  await expect(page.getByTestId("fe-stat-margin")).toHaveText("60.77 %");
+  // the eight phases, with their weeks, to scale
+  await expect(page.locator("[data-testid^='phase-weeks-']")).toHaveCount(8);
+  await expect(page.getByTestId("phase-weeks-build")).toContainText("4 wks");
+  await expect(page.getByTestId("phase-weeks-pre")).toContainText("1 wk");
+  await expect(page.getByTestId("phase-weeks-disc")).toContainText("2 wks");
+  const weeks = await page.locator("[data-testid^='phase-weeks-']").allInnerTexts();
+  expect(weeks.map((w) => Number(w.match(/^(\d+) wk/)![1])).reduce((a, b) => a + b, 0)).toBe(14);
+  // the role summary and the grid
+  expect(await page.locator("[data-testid^='role-row-']").count()).toBeGreaterThanOrEqual(10);
+  await expect(page.getByTestId("role-totals")).toContainText("1,190");
+  await expect(page.getByTestId("week-grid")).toBeVisible();
+  await expect(page.getByTestId("band-build")).toBeVisible();
+  expect(await page.locator("[data-testid^='week-cell-']").count()).toBeGreaterThan(100);
+  // the traced lines sum to the stat cards
+  await expect(page.getByTestId("line-totals-staffed")).toHaveText("1,190");
+  await expect(page.getByTestId("line-totals-revenue")).toHaveText("$288,050.00");
+  await expect(page.getByTestId("fe-stat-revenue")).toHaveText("$288,050.00");
+  await expect(page.getByTestId("line-route-6")).toContainText("Developer lane, MuleSoft");
+  await expect(page.getByTestId("line-route-8")).toContainText("Change management pool");
+  await expect(page.getByTestId("run-provenance")).toContainText(/rate card PSA-\d{4}-\d{2}-\d{2}/);
+  await expect(page.getByTestId("fe-checks")).toHaveCount(0);
+  await context.close();
+});
+
+test("AC-049: the Workspace header and the Results workbar show no revision number; New revision still creates revision 2", async ({ browser, request }) => {
+  const name = `AC-049 no label ${Date.now()}`;
+  const mine = await lt01Estimate(request, name);
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto(`estimates/${mine.estimate_id}`);
+  await enter(page);
+  await expect(page.getByTestId("estimate-name")).toBeVisible();
+  await expect(page.getByTestId("revision-heading")).toHaveCount(0);
+  await expect(page.locator(".esthead")).not.toContainText(/Revision \d/);
+  await proceedToResults(page);
+  await expect(page.getByTestId("results-title")).toHaveText("Full estimate");
+  await expect(page.locator(".workbar")).not.toContainText(/revision \d/i);
+  await page.getByTestId("new-revision").click();
+  await expect(page).toHaveURL(new RegExp(`/estimates/${mine.estimate_id}$`));
+  expect(psql(`SELECT max(revision_no) FROM estimate.estimate_revision WHERE estimate_id = '${mine.estimate_id}'`)).toBe("2");
+  // the revision number is read on My estimates
+  await page.goto("");
+  await expect(page.getByTestId(`estimate-${name}`)).toContainText("Revision 2");
+  await context.close();
+});
+
+test("AC-050: Clear all asks first; Keep leaves every line; Remove all empties the list, says so, and Results reads as stale", async ({ browser, request }) => {
+  const mine = await lt01Estimate(request, `AC-050 clear ${Date.now()}`);
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto(`estimates/${mine.estimate_id}`);
+  await enter(page);
+  await proceedToResults(page);
+  await page.getByTestId("back").click();
+  await expect(page.getByTestId("line-10")).toBeVisible();
+  await page.getByTestId("clear-lines").click();
+  await expect(page.getByTestId("confirm-clear-lines")).toContainText("Remove all 10 lines from this estimate? This cannot be undone.");
+  await page.getByTestId("confirm-clear-keep").click();
+  await expect(page.getByTestId("confirm-clear-lines")).toHaveCount(0);
+  await expect(page.getByTestId("line-10")).toBeVisible();
+  expect(psql(`SELECT count(*) FROM estimate.estimate_line WHERE revision_id = '${mine.revision_id}'`)).toBe("10");
+  await page.getByTestId("clear-lines").click();
+  await page.getByTestId("confirm-clear-yes").click();
+  await expect(page.getByTestId("notice")).toContainText("10 lines removed");
+  await expect(page.getByTestId("cart-empty")).toBeVisible();
+  await expect(page.locator("[data-testid^='line-']").filter({ hasText: "LT-01" })).toHaveCount(0);
+  expect(psql(`SELECT count(*) FROM estimate.estimate_line WHERE revision_id = '${mine.revision_id}'`)).toBe("0");
+  expect(psql(`SELECT count(*) FROM insight.estimate_event WHERE revision_id = '${mine.revision_id}' AND event_type = 'LINE_REMOVED'`)).toBe("10");
+  expect(psql(`SELECT count(*) FROM audit.audit_event WHERE action = 'CLEAR_LINES' AND entity_id = '${mine.revision_id}'`)).toBe("1");
+  await expect(page.getByTestId("clear-lines")).toBeDisabled();
+  // the stored run is kept, and Results says its figures are an earlier calculation's
+  await page.getByTestId("view-full-estimate").click();
+  await expect(page.getByTestId("stale-run")).toBeVisible();
+  await expect(page.getByTestId("fe-stat-total_weeks")).toHaveText("14");
+  await context.close();
+});
+
+test("AC-051: Project settings show the size as set by the rules and the risk as setting contingency; 'reference only' appears nowhere", async ({ browser, request }) => {
+  const mine = await lt01Estimate(request, `AC-051 settings ${Date.now()}`);
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto(`estimates/${mine.estimate_id}`);
+  await enter(page);
+  await page.getByTestId("proceed-top").click();
+  const modal = page.getByTestId("settings-drawer");
+  await expect(modal).toBeVisible();
+  await expect(modal.getByTestId("settings-size-readonly")).toContainText("OVERALL SIZE · SET BY THE RULES");
+  await expect(modal.getByTestId("settings-size-readonly")).toContainText("Set when you calculate");
+  await expect(modal.locator("[data-testid^='set-overall_size-']")).toHaveCount(0);
+  await expect(modal).toContainText("RISK LEVEL · SETS CONTINGENCY");
+  await expect(modal.getByTestId("set-risk_level-Low")).toContainText("0 %");
+  await expect(modal.getByTestId("set-risk_level-Medium")).toContainText("5 %");
+  await expect(modal.getByTestId("set-risk_level-High")).toContainText("10 %");
+  await expect(modal.getByTestId("settings-rules-in-force")).toContainText(/Rules v2\.\d+\.0 and rate card PSA-\d{4}-\d{2}-\d{2}(-\d+)? are in force\./);
+  await expect(page.locator("body")).not.toContainText(/reference only/i);
+  await page.getByTestId("settings-proceed").click();
+  await expect(page).toHaveURL(/\/results\//);
+  // and after the calculation the size shows with its rule
+  await page.getByTestId("back").click();
+  await page.getByTestId("proceed-top").click();
+  await expect(page.getByTestId("settings-size-readonly")).toContainText("Small");
+  await expect(page.getByTestId("settings-size-readonly")).toContainText("266 build hours, below 400 (P17)");
+  await context.close();
+});
+
+test("AC-052: Try changes shows current → tried, changes nothing until Apply, and Apply recalculates with the new settings", async ({ browser, request }) => {
+  const mine = await lt01Estimate(request, `AC-052 try ${Date.now()}`);
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto(`estimates/${mine.estimate_id}`);
+  await enter(page);
+  await proceedToResults(page);
+  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$302,452.50");
+  await page.getByTestId("try-open").click();
+  const panel = page.getByTestId("try-panel");
+  await expect(panel).toBeVisible();
+  await expect(panel.getByTestId("try-apply")).toBeDisabled();           // nothing changed yet
+  await panel.getByTestId("try-risk-High").click();
+  await expect(panel.getByTestId("try-delta-revenue_with_contingency")).toContainText("▲ +$14,402.50");   // 10 % instead of 5 % of $288,050
+  await expect(panel.getByTestId("try-delta-total_weeks")).toContainText("no change");
+  await expect(panel.getByTestId("try-deltas")).toContainText("$316,855.00");
+  await expect(panel.getByTestId("try-roles")).toBeVisible();
+  // nothing is saved: the revision keeps Medium risk and its one run
+  expect(psql(`SELECT risk_level FROM estimate.estimate_revision WHERE revision_id = '${mine.revision_id}'`)).toBe("Medium");
+  expect(psql(`SELECT count(*) FROM estimate.calculation_run WHERE revision_id = '${mine.revision_id}'`)).toBe("1");
+  await panel.getByTestId("try-discard").click();
+  await expect(page.getByTestId("try-panel")).toHaveCount(0);
+  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$302,452.50");
+  // Apply saves the settings and recalculates
+  await page.getByTestId("try-open").click();
+  await page.getByTestId("try-panel").getByTestId("try-risk-High").click();
+  await expect(page.getByTestId("try-panel").getByTestId("try-apply")).toBeEnabled();
+  await page.getByTestId("try-panel").getByTestId("try-apply").click();
+  await expect(page.getByTestId("try-panel")).toHaveCount(0);
+  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$316,855.00");
+  await expect(page.getByTestId("fe-headline")).toContainText("10 % contingency");
+  expect(psql(`SELECT risk_level FROM estimate.estimate_revision WHERE revision_id = '${mine.revision_id}'`)).toBe("High");
+  expect(psql(`SELECT count(*) FROM estimate.calculation_run WHERE revision_id = '${mine.revision_id}'`)).toBe("2");
+  await context.close();
+});
+
+test("AC-053: a check (an unmapped role) is shown on Results with its lines, and the full estimate still appears", async ({ browser, request }) => {
+  const mine = await lt01Estimate(request, `AC-053 check ${Date.now()}`);
+  const xlsx = path.resolve(__dirname, "../../build/e2e-sdw-tester.xlsx");
+  worksheet(xlsx, [["Financial Services Cloud", "Regression pack (acceptance)", "Tester", 40]]);
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto(`estimates/${mine.estimate_id}`);
+  await enter(page);
+  await page.getByTestId("import-file").setInputFiles(xlsx);
+  await expect(page.getByTestId("notice")).toContainText("Imported 1 line");
+  await expect(page.getByTestId("line-11")).toContainText("Regression pack (acceptance)");   // the line keeps the worksheet's role, Tester (not shown on the card)
+  await proceedToResults(page);
+  await expect(page.getByTestId("fe-checks")).toBeVisible();
+  await expect(page.getByTestId("fe-check-UNMAPPED_ROLE")).toContainText("Tester");
+  await expect(page.getByTestId("fe-check-UNMAPPED_ROLE")).toContainText("line 11");
+  await expect(page.getByTestId("line-route-11")).toContainText("Not used by the rules: role Tester");
+  await expect(page.getByTestId("line-staffed-11")).toHaveText("0");
+  // the full estimate is still there: the check never blocks (D24)
+  await expect(page.getByTestId("fe-stat-total_weeks")).toHaveText("14");
+  await expect(page.getByTestId("fe-stat-staffed_hours")).toHaveText("1,190");
+  await expect(page.getByTestId("scope-hours")).toHaveText("430");
+  await context.close();
+});
+
+test("AC-054: an estimator without MARGIN_VIEWER sees no cost or cost rate on Results or Try changes; a Margin Viewer does", async ({ browser, request }) => {
+  const MV = { "X-Dev-User": "e2e-margin@zennify.com" };
+  psql("INSERT INTO auth.app_user (user_id, email) VALUES ('e2e-margin@zennify.com', 'e2e-margin@zennify.com') ON CONFLICT (user_id) DO NOTHING");
+  psql("INSERT INTO auth.user_role (user_id, role_code, granted_by) VALUES ('e2e-margin@zennify.com', 'MARGIN_VIEWER', 'e2e') ON CONFLICT DO NOTHING");
+  const plain = await lt01Estimate(request, `AC-054 plain ${Date.now()}`);
+  const viewer = await lt01Estimate(request, `AC-054 viewer ${Date.now()}`, MV);
+  for (const [headers, mine, sees] of [[ESTIMATOR, plain, false], [MV, viewer, true]] as const) {
+    const context = await browser.newContext({ extraHTTPHeaders: headers });
+    const page = await context.newPage();
+    await page.goto(`estimates/${mine.estimate_id}`);
+    await enter(page);
+    await proceedToResults(page);
+    await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$302,452.50");
+    await expect(page.getByTestId("fe-stat-margin")).toHaveText("60.77 %");          // the gross margin is everyone's (BR-V2-07)
+    await expect(page.getByTestId("fe-stat-cost")).toHaveCount(sees ? 1 : 0);
+    await expect(page.getByTestId("fe-stat-margin_before_contingency")).toHaveCount(sees ? 1 : 0);
+    const roleRows = await page.locator("[data-testid^='role-row-']").count();
+    await expect(page.locator("[data-testid^='role-cost-']")).toHaveCount(sees ? roleRows : 0);
+    await expect(page.locator("[data-testid^='line-cost-']")).toHaveCount(sees ? 10 : 0);
+    if (sees) {
+      await expect(page.getByTestId("role-summary")).toContainText("Cost rate");
+      await expect(page.getByTestId("fe-stat-cost")).toHaveText("$118,660.00");
+    } else {
+      await expect(page.getByTestId("role-summary")).not.toContainText(/cost/i);
+    }
+    await page.getByTestId("try-open").click();
+    await expect(page.getByTestId("try-deltas")).toContainText("Gross margin");
+    await expect(page.getByTestId("try-delta-cost")).toHaveCount(sees ? 1 : 0);
+    // and the payload itself carries no cost key for the estimator
+    const body = await (await request.get(`${API}/api/revisions/${mine.revision_id}`, { headers })).json();
+    expect(JSON.stringify(body).includes('"cost_rate"')).toBe(sees);
+    await context.close();
+  }
+});
+
+test("AC-055: a worksheet whose platform is written 'Mulesoft' produces the MuleSoft Data Architect row, the same as the library spelling", async ({ browser, request }) => {
+  const h = { ...ESTIMATOR, "Content-Type": "application/json" };
+  const est = await (await request.post(`${API}/api/estimates`, { headers: h, data: { estimate_name: `AC-055 Mulesoft ${Date.now()}`, client_name: "MS" } })).json();
+  const rev = est.revisions[0].revision_id;
+  // G-MS02: the G-MS01 lines with the platform written "Mulesoft", through the worksheet import
+  const xlsx = path.resolve(__dirname, "../../build/e2e-sdw-mulesoft.xlsx");
+  worksheet(xlsx, [
+    ["Mulesoft", "Anypoint flow A (acceptance)", "Developer", 256], ["Mulesoft", "Anypoint flow B (acceptance)", "Developer", 120],
+    ["Mulesoft", "Anypoint flow C (acceptance)", "Developer", 40], ["Mulesoft", "Anypoint flow D (acceptance)", "Developer", 162],
+    ["Mulesoft", "Anypoint flow E (acceptance)", "Developer", 360], ["Mulesoft", "Anypoint flow F (acceptance)", "Developer", 150],
+    ["Mulesoft", "Anypoint flow G (acceptance)", "Developer", 40],
+  ]);
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto(`estimates/${est.estimate_id}`);
+  await enter(page);
+  await page.getByTestId("import-file").setInputFiles(xlsx);
+  await expect(page.getByTestId("notice")).toContainText("Imported 7 lines");
+  await expect(page.getByTestId("line-1")).toContainText("Mulesoft");                       // the worksheet's spelling is kept on the line
+  await proceedToResults(page);
+  const da = page.locator("[data-testid^='role-row-']", { hasText: "Data Architect" });
+  await expect(da).toHaveCount(1);
+  await expect(da).toContainText("MuleSoft");                                                // the rules' spelling, through the alias
+  await expect(page.getByTestId("line-route-1")).toContainText("Developer lane, MuleSoft");
+  await expect(page.getByTestId("fe-checks")).toContainText("LANE_SHORTFALL");              // G-MS02's one check
+  expect(psql(`SELECT normalized_platform FROM estimate.line_allocation la JOIN estimate.calculation_run cr ON cr.run_id = la.run_id WHERE cr.revision_id = '${rev}' AND la.line_no = 1`)).toBe("MuleSoft");
+  await context.close();
+});
+
+test("AC-068: the export of a calculated estimate carries Phases, Staffing and Lines traced, and its totals equal Results", async ({ browser, request }) => {
+  const mine = await lt01Estimate(request, `AC-068 export ${Date.now()}`);
+  const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
+  const page = await context.newPage();
+  await page.goto(`estimates/${mine.estimate_id}`);
+  await enter(page);
+  await proceedToResults(page);
+  await expect(page.getByTestId("fe-stat-staffed_hours")).toHaveText("1,190");
+  const job = await (await request.post(`${API}/api/revisions/${mine.revision_id}/export`, { headers: ESTIMATOR })).json();
+  expect(job.calculated).toBe(true);
+  const file = path.resolve(__dirname, "../../build/e2e-ac068.xlsx");
+  fs.writeFileSync(file, await (await request.get(`${API}${job.download_url}`, { headers: ESTIMATOR })).body());
+  const summary = exportSummary(file);
+  expect(summary.__sheets__).toBe("Full Estimate|Summary|Phases|Staffing|Lines traced");
+  expect(Number(summary["Staffed hours"])).toBe(1190);
+  expect(Number(summary["Revenue with contingency"])).toBe(302452.5);
+  expect(Number(summary["Total weeks"])).toBe(14);
+  expect(Number(summary.__phases__)).toBe(14);
+  expect(Number(summary.__staffing_rows__)).toBe(await page.locator("[data-testid^='role-row-']").count());
+  expect(summary["Gross margin"]).toBe("60.77 %");
+  expect(summary["Cost"]).toBeUndefined();                      // an estimator's export carries no cost
+  await context.close();
+});
+
+test("AC-069: the new screens are readable in both console themes, and the week grid scrolls inside its panel at 1280 and 390 px without page scroll", async ({ page, browser, request }) => {
+  // the console's new screens, in both themes (extends AC-037)
+  await page.goto("admin/estimating/rules");
+  const shell = page.getByTestId("admin-shell");
+  await expect(shell).toBeVisible();
+  for (const want of ["dark", "light"] as const) {
+    if ((await shell.getAttribute("data-theme")) !== want) await page.getByTestId("theme-toggle").click();
+    await expect(shell).toHaveAttribute("data-theme", want);
+    const failures: string[] = [];
+    for (const screen of ["admin/estimating/rules", "admin/estimating/rate-card", "admin/estimating/history"]) {
+      await page.goto(screen);
+      await expect(page.getByTestId("admin-shell")).toHaveAttribute("data-theme", want);
+      await page.waitForLoadState("networkidle");
+      for (const line of await page.evaluate(AUDIT_CONTRAST)) failures.push(`${screen}: ${line}`);
+    }
+    expect(Array.from(new Set(failures)), `unreadable text in the ${want} theme`).toEqual([]);
+  }
+  // Results at two widths: the grid scrolls, the page does not
+  const mine = await lt01Estimate(request, `AC-069 widths ${Date.now()}`);
+  expect((await request.post(`${API}/api/revisions/${mine.revision_id}/calculate`, { headers: ESTIMATOR })).status()).toBe(200);
+  for (const width of [1280, 390]) {
+    const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR, viewport: { width, height: 900 } });
+    const p = await context.newPage();
+    await p.goto(`estimates/${mine.estimate_id}/results/${mine.revision_id}`);
+    await enter(p);
+    await expect(p.getByTestId("week-grid")).toBeVisible();
+    const m = await p.evaluate(() => {
+      const scroll = document.querySelector(".week-scroll") as HTMLElement;
+      return { page: document.documentElement.scrollWidth, viewport: document.documentElement.clientWidth,
+               grid: scroll.scrollWidth, panel: scroll.clientWidth };
+    });
+    expect(m.page, `page scroll at ${width}px`).toBeLessThanOrEqual(m.viewport);
+    // at 1280 px a 14-week grid fits its panel; at 390 px it must scroll inside the panel, never the page
+    if (width === 390) expect(m.grid, `the grid scrolls inside its panel at ${width}px`).toBeGreaterThan(m.panel);
+    else expect(m.grid, `the grid fits or scrolls inside its panel at ${width}px`).toBeGreaterThanOrEqual(m.panel);
+    const unreadable = await p.evaluate(AUDIT_CONTRAST);
+    expect(unreadable, `unreadable text on Results at ${width}px`).toEqual([]);
+    await context.close();
+  }
 });

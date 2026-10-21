@@ -47,6 +47,8 @@ export default function Workspace({ me }: { me: Me }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [warnings, setWarnings] = useState<any[] | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -499,6 +501,29 @@ export default function Workspace({ me }: { me: Me }) {
   const workingTotal = lines.reduce((sum: number, l: any) => sum + hoursNow(l), 0);
   const runCurrent = !!run && !stale && pending === 0;
 
+  /** Clear all (TRD-V2-API-004): every saved line through POST /lines/clear, every staged
+   * addition dropped, every staged edit forgotten — the list is empty either way. On a
+   * workspace that was never saved there is nothing on the server, so only the draft goes. */
+  const clearAll = async () => {
+    const n = lines.length;
+    setClearing(true);
+    setError(null);
+    try {
+      const savedCount = revision.lines.filter((l: any) => !removes.includes(l.line_id)).length;
+      if (savedCount > 0 && revision.revision_id) {
+        await api.post(`/api/revisions/${revision.revision_id}/lines/clear`, { confirm: true });
+      }
+      setAdds([]); setEdits({}); setRemoves([]);
+      setClearOpen(false);
+      await reloadAll();
+      setNotice(`${n} ${n === 1 ? "line" : "lines"} removed`);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setClearing(false);
+    }
+  };
+
   return (
     <div className="build">
       {/* ONE estimate header (PLAN.md §47): back, the name and client editable in
@@ -518,9 +543,9 @@ export default function Workspace({ me }: { me: Me }) {
             onDirty={setHeaderEdits}
           />
         </div>
-        <span className="rev" data-testid="revision-heading">
-          Revision {revision.revision_no} <Badge status={revision.status} />
-        </span>
+        {/* version 2 (document 12 §2): no revision label on the build screen; the status stays,
+            and the revision number is read on My estimates and in the history */}
+        <span className="rev" data-testid="revision-status"><Badge status={revision.status} /></span>
         <span className="spacer" />
         {revision.lines_refreshed_from_library > 0 && (
           <span className="small refreshmark" data-testid="library-updated-count"
@@ -650,6 +675,12 @@ export default function Workspace({ me }: { me: Me }) {
               <button className="secondary compact" onClick={() => setCustomOpen(!customOpen)} data-testid="open-custom">
                 + Custom
               </button>
+              <button className="danger-outline compact" data-testid="clear-lines"
+                      disabled={!editable || lines.length === 0 || clearing}
+                      title="Remove every line from this estimate"
+                      onClick={() => setClearOpen(true)}>
+                Clear all
+              </button>
               {canUseLibrary(me) && (
                 // An Administrator proposing a reusable item to the shared
                 // library is not doing anything to this estimate: the candidate
@@ -675,8 +706,18 @@ export default function Workspace({ me }: { me: Me }) {
               />
             )}
 
+            {clearOpen && (
+              /* document 12 §2: the confirmation sits in place, names the count, and cannot be undone */
+              <div className="confirm-clear" role="alertdialog" aria-label="Remove all lines" data-testid="confirm-clear-lines">
+                <span>Remove all {lines.length} {lines.length === 1 ? "line" : "lines"} from this estimate? This cannot be undone.</span>
+                <button className="danger-outline compact" data-testid="confirm-clear-yes" disabled={clearing} onClick={clearAll}>
+                  {clearing ? "Removing…" : "Remove all"}
+                </button>
+                <button className="secondary compact" data-testid="confirm-clear-keep" disabled={clearing} onClick={() => setClearOpen(false)}>Keep</button>
+              </div>
+            )}
             {lines.length === 0 && !customOpen && (
-              <div className="cart-empty">Add items from the catalogue, import an SDW, or create a custom line.</div>
+              <div className="cart-empty" data-testid="cart-empty">Add items from the catalogue, import an SDW, or create a custom line.</div>
             )}
             <div className="cart-lines">
               {lines.map((line: any) => (
@@ -1282,10 +1323,11 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
  * They are the deal's shape, not the application's preferences — which is why
  * they belong here, in the way to the full estimate, and not behind a Settings
  * button in the bar. */
+/* version 2 (document 12 §2): four settings the rules use. The size is derived by the
+ * calculation (decision B3) and shown read-only; the risk level sets the contingency. */
 const SETTING_ROWS: Array<[string, string, string[]]> = [
   ["overall_complexity", "OVERALL COMPLEXITY", ["Low", "Medium", "High"]],
-  ["overall_size", "OVERALL SIZE", ["Small", "Medium", "Large"]],
-  ["risk_level", "RISK LEVEL (REFERENCE ONLY)", ["Low", "Medium", "High"]],
+  ["risk_level", "RISK LEVEL · SETS CONTINGENCY", ["Low", "Medium", "High"]],
   ["new_logo", "NEW LOGO CLIENT?", ["Yes", "No"]],
   ["delivery_location", "DEVELOPMENT TEAM LOCATION", ["Onshore", "Nearshore", "Offshore"]],
 ];
@@ -1294,9 +1336,11 @@ const SETTING_ROWS: Array<[string, string, string[]]> = [
  * before anyone chooses, and what the modal shows for a revision that does not
  * exist yet — it used to post nothing for those and the calculation never ran */
 const SETTING_DEFAULTS: Record<string, any> = {
-  overall_complexity: "Medium", overall_size: "Medium", risk_level: "Medium",
+  overall_complexity: "Medium", risk_level: "Medium",
   new_logo: false, delivery_location: "Onshore",
 };
+
+const pctOf = (v: any) => (v == null ? "" : `${(Number(v) * 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} %`);
 
 function SettingsModal({ revision, onClose, editable, onProceed }: any) {
   // The primary action writes lines, may create the estimate, and runs a
@@ -1322,13 +1366,14 @@ function SettingsModal({ revision, onClose, editable, onProceed }: any) {
   });
   const valueOf = (k: string) => (k === "new_logo" ? (form.new_logo ? "Yes" : "No") : form[k]);
   const set = (k: string, v: string) => setForm({ ...form, [k]: k === "new_logo" ? v === "Yes" : v });
+  const rulesInForce = revision.rules_in_force;
+  const contingency: Record<string, any> = rulesInForce?.contingency_pct ?? {};
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="settings-drawer">
         <h2>Project settings</h2>
         <p className="small muted">
-          The five settings the estimation engine asks for. Risk is captured for reference and does not affect the
-          calculation.
+          The deal settings the rules use. The size is set by the rules from the build hours when you calculate.
         </p>
         {SETTING_ROWS.map(([key, label, options]) => (
           <div className="setting-row" key={key}>
@@ -1340,16 +1385,29 @@ function SettingsModal({ revision, onClose, editable, onProceed }: any) {
                   className={valueOf(key) === o ? "active" : ""}
                   disabled={!editable}
                   data-testid={`set-${key}-${o}`}
+                  title={key === "risk_level" && contingency[o] != null ? `Contingency ${pctOf(contingency[o])}` : undefined}
                   onClick={() => set(key, o)}
                 >
-                  {o}
+                  {o}{key === "risk_level" && contingency[o] != null ? <span className="pct"> {pctOf(contingency[o])}</span> : null}
                 </button>
               ))}
             </div>
+            {key === "overall_complexity" && (
+              <div className="setting-row derived" data-testid="settings-size-readonly">
+                <div className="eyebrow quiet">OVERALL SIZE · SET BY THE RULES</div>
+                <div className="small">
+                  {revision.full_estimate?.derived?.size
+                    ? <><b>{revision.full_estimate.derived.size}</b> <span className="muted">· {revision.full_estimate.explanations?.size ?? "derived from the build hours when last calculated"}</span></>
+                    : <span className="muted">Set when you calculate: from the build hours (P17, P18).</span>}
+                </div>
+              </div>
+            )}
           </div>
         ))}
-        <p className="small muted">
-          Catalogue release {revision.capability_release_id} and rule {revision.rule_version} are in force (read-only).
+        <p className="small muted" data-testid="settings-rules-in-force">
+          {rulesInForce?.rule_version
+            ? <>Rules {rulesInForce.rule_version}{rulesInForce.rate_card_version ? ` and rate card ${rulesInForce.rate_card_version}` : ""} are in force.</>
+            : <>Catalogue release {revision.capability_release_id} is in force.</>}
         </p>
         {refusal && <ErrorNotice error={refusal} />}
         <div className="modal-foot">

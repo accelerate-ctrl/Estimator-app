@@ -36,7 +36,7 @@ def line_rows(db, revision_id):
 
 
 def input_snapshot(rev, lines) -> dict:
-    return {
+    snapshot = {
         "rule_version": rev["rule_version"],
         "capability_release_id": rev["capability_release_id"],
         "settings": {k: rev[k] for k in SETTINGS_FIELDS},
@@ -45,6 +45,12 @@ def input_snapshot(rev, lines) -> dict:
             for line in sorted(lines, key=lambda l: l["line_no"])
         ],
     }
+    # version 2 (handoff_v2/docs/10 §7): the rate card decides the money, so it is part of the
+    # input — but only once a revision carries one. Every version 1 run keeps its hash, and a v1
+    # revision does not read as stale merely because version 2 shipped (TRD-V2-CAL-006).
+    if rev.get("rate_card_version") is not None:
+        snapshot["rate_card_version"] = rev["rate_card_version"]
+    return snapshot
 
 
 def input_hash(snapshot: dict) -> str:

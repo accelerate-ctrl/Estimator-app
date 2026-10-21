@@ -211,7 +211,9 @@ def test_initialize_echoes_a_supported_protocol_and_names_the_server(client, wri
     body = rpc(client, bearer(client), "initialize", {"protocolVersion": "2025-06-18"}).json()
     assert body["result"]["protocolVersion"] == "2025-06-18"
     assert body["result"]["serverInfo"]["name"] == "zennify-estimator"
-    assert "HOURS ONLY" in body["result"]["instructions"]
+    # version 2 (handoff_v2/docs/13 §11, TRD-V2-MCP-001): the connector describes the full estimate
+    assert "HOURS ONLY" not in body["result"]["instructions"]
+    assert "full estimate" in body["result"]["instructions"] and "Size is derived" in body["result"]["instructions"]
 
 
 def test_initialize_publishes_the_brand_mark_as_the_connector_icon(client, writer):

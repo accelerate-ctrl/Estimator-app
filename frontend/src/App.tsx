@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-r
 import { ApiError, api, devUser, setDevUser } from "./api";
 import AdminShell from "./console/AdminShell";
 import Admin from "./screens/Admin";
+import Analytics from "./screens/Analytics";
 import Audit from "./screens/Audit";
 import CapabilityReview from "./screens/CapabilityReview";
 import DataQuality from "./screens/DataQuality";
@@ -21,6 +22,9 @@ import DatabaseAccess from "./screens/console/DatabaseAccess";
 import Platforms from "./screens/console/Platforms";
 import DatabaseConsole from "./screens/console/DatabaseConsole";
 import Estimates from "./screens/console/Estimates";
+import EstimatingHistory from "./screens/console/EstimatingHistory";
+import EstimatingRateCard from "./screens/console/EstimatingRateCard";
+import EstimatingRules from "./screens/console/EstimatingRules";
 import Files from "./screens/console/Files";
 import Health from "./screens/console/Health";
 import ImportScopeItems from "./screens/console/ImportScopeItems";
@@ -39,7 +43,7 @@ export type Me = { user_id: string; email: string; display_name: string | null; 
  * This list is the single source of truth: the Admin Console link in the bar,
  * the cards on /admin and the route guards all read it, so a screen can never
  * be reachable without being listed here. */
-export const SECTIONS = ["Scope library", "Linkage", "Data", "Estimates", "Access", "System"] as const;
+export const SECTIONS = ["Scope library", "Linkage", "Data", "Estimates", "Estimating", "Access", "System"] as const;
 export type Section = (typeof SECTIONS)[number];
 /** ownerOnly: the workspace owner alone (ESTIMATOR_OWNER_EMAIL), whatever roles an account holds. */
 export type Area = { to: string; label: string; blurb: string; roles: string[]; section: Section; icon: string; ownerOnly?: boolean };
@@ -82,6 +86,16 @@ export const ADMIN_AREAS: Area[] = [
   { to: "/admin/files", section: "Estimates", icon: "▣", label: "Files",
     blurb: "Every export and worksheet upload, with a fresh download link on request.",
     roles: ["ADMIN"], ownerOnly: true },
+  // ---- Estimating (version 2, handoff_v2/docs/12 §6) ----
+  { to: "/admin/estimating/rules", section: "Estimating", icon: "ƒ", label: "Rules",
+    blurb: "The rule set every calculation runs on: the workbook's parameters, versioned; edit a draft, preview the impact, publish with a note.",
+    roles: ["ADMIN"] },
+  { to: "/admin/estimating/rate-card", section: "Estimating", icon: "$", label: "Rate card",
+    blurb: "The Professional Services rate card prices and costs come from; upload a new export or edit a draft, then publish.",
+    roles: ["ADMIN"] },
+  { to: "/admin/estimating/history", section: "Estimating", icon: "⏲", label: "History",
+    blurb: "Every published rule set and rate card, with its note, its diff and the estimates it recalculated.",
+    roles: ["ADMIN"] },
   // ---- Access ----
   { to: "/admin/access", section: "Access", icon: "☺", label: "Users & roles",
     blurb: "Register accounts, grant and revoke the roles. Every change is recorded against you.",
@@ -208,6 +222,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home me={me} />} />
         <Route path="/catalogue" element={<Framed><ScopeCatalogue /></Framed>} />
+        <Route path="/analytics" element={<Framed><Analytics me={me} /></Framed>} />
         <Route path="/estimates/:estimateId" element={<Workspace me={me} />} />
         <Route path="/estimates/:estimateId/results/:revisionId" element={<Framed><Results me={me} /></Framed>} />
         {/* the console: one shell, every governed screen inside it, guarded by
@@ -224,6 +239,9 @@ export default function App() {
           <Route path="patterns" element={<PatternChanges />} />
           <Route path="sync" element={<Sync />} />
           <Route path="estimates" element={<Estimates />} />
+          <Route path="estimating/rules" element={<EstimatingRules />} />
+          <Route path="estimating/rate-card" element={<EstimatingRateCard />} />
+          <Route path="estimating/history" element={<EstimatingHistory />} />
           <Route path="files" element={<Files />} />
           <Route path="access" element={<Admin me={me} />} />
           <Route path="database/access" element={<DatabaseAccess />} />
@@ -266,6 +284,7 @@ function Topbar({ me, release }: { me: Me; release: any }) {
   const links: Array<{ to: string; label: string; match: (p: string) => boolean }> = [
     { to: "/", label: "My estimates", match: (p) => p === "/" || p.startsWith("/estimates") },
     { to: "/catalogue", label: "Scope catalogue", match: (p) => p.startsWith("/catalogue") },
+    { to: "/analytics", label: "Analytics", match: (p) => p.startsWith("/analytics") },
   ];
   if (admin) links.push({ to: "/admin", label: "Admin Console", match: (p) => p.startsWith("/admin") || ["/data-quality", "/sync", "/audit"].includes(p) });
 
@@ -327,6 +346,7 @@ function Topbar({ me, release }: { me: Me; release: any }) {
             </div>
             <Link to="/" role="menuitem" onClick={() => setMenuOpen(false)}>My estimates</Link>
             <Link to="/catalogue" role="menuitem" onClick={() => setMenuOpen(false)}>Scope catalogue</Link>
+            <Link to="/analytics" role="menuitem" onClick={() => setMenuOpen(false)}>Analytics</Link>
             {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Admin Console</Link>}
             <a
               className="out"
@@ -416,19 +436,22 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
             estimate it <em>the same way every time.</em>
           </h1>
           <p className="lede">
-            Pick Scope Items from the shared library or import a Scope Definition Worksheet. Version 1
+            Pick Scope Items from the shared library or import a Scope Definition Worksheet. The estimator
             resolves hours by role and by platform from the governed catalogue, keeps the capability and
-            offering trace on every line, and exports the full estimate to Excel.
+            offering trace on every line, turns the scope into a timeline, a staffing plan, revenue and
+            margin by the governed rule set and rate card, and exports the full estimate to Excel.
           </p>
           <div className="chips">
             <span>Shared scope library</span>
             <span>SDW import</span>
             <span>Excel export</span>
+            <span>Full estimate</span>
+            <span>Live analytics</span>
           </div>
         </div>
         <div className="foot">
-          Version 1 resolves hours only. Rates, timeline, revenue and margin arrive with version 2; the
-          columns exist and stay empty until then.
+          Every calculation is a full estimate: eight phases, a staffing plan by week, revenue with
+          contingency, cost and margin, from the rule set and rate card published in the Admin Console.
         </div>
       </div>
 

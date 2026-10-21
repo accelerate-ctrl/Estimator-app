@@ -180,6 +180,18 @@ DO $imp$ BEGIN
   END IF;
 END $imp$;
 
+-- The analytics read model (v2 migration 0025, PLAN.md §49): views only, read by
+-- every role. On a fresh cluster the roles are created here, AFTER the
+-- migrations, so 0025's conditional grants did not fire and the same grants are
+-- carried here, guarded. The v2 run-output tables (estimate.staffing_row,
+-- estimate.line_allocation) are covered by the blanket estimate grants above.
+DO $analytics$ BEGIN
+  IF to_regnamespace('analytics') IS NOT NULL THEN
+    GRANT USAGE ON SCHEMA analytics TO estimator_app, estimator_sync, estimator_readonly, estimator_superuser;
+    GRANT SELECT ON ALL TABLES IN SCHEMA analytics TO estimator_app, estimator_sync, estimator_readonly, estimator_superuser;
+  END IF;
+END $analytics$;
+
 -- The migration ledger is read by the console's health check to compare what
 -- is applied with what the image carries (PLAN.md §19.3). Created by
 -- db/migrate.py as the connection owner, so it is granted here, guarded.

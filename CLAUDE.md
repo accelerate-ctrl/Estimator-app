@@ -1,6 +1,6 @@
-# CLAUDE.md — Zennify Estimator (version 1 foundation)
+# CLAUDE.md — Zennify Estimator (version 2 on the version 1 foundation)
 
-Read this file first. It is short on purpose; the detail is in `handoff/docs/`.
+Read this file first. It is short on purpose; the detail is in `handoff/docs/` (version 1) and `handoff_v2/docs/` (version 2; its `00_V2_HANDOFF.md` §3 extends the order of authority below).
 
 ## What this repository builds
 A governed catalogue-and-estimate application on one PostgreSQL 16 database. The database is the bedrock: it holds the Global Scope Item Master (GSIM), a versioned projection of the Capability Catalogue (levels L1 to L4), the Productised Offerings, the reviewed linkage between them, and every estimate with full snapshots. The application reads views and calls functions that already exist in `handoff/database/schema.sql`. It does not reinvent rules the database already enforces.
@@ -21,7 +21,11 @@ A governed catalogue-and-estimate application on one PostgreSQL 16 database. The
 - Only APPROVED bridge rows feed the Capability and Offering filters. Everything seeded from the prototype is PROPOSED.
 - Estimate lines store the 13-field snapshot and frozen attribution; they are never re-read from the GSIM.
 - An hours override without a reason is rejected. A superseded revision is never edited.
-- Version 1 resolves hours only. No rate card, no timeline, no revenue, cost or margin. The seam exists; leave it empty.
+- Version 2 calculates the full estimate from the active rule set and rate card. The engine is `backend/app/engine/` and follows `handoff_v2/docs/11_V2_ENGINE_SPEC.md`; it must reproduce `handoff_v2/tests/v2_golden_expected.json` exactly. No rule constant is hard-coded; every number comes from `calculation_rule_version.params`.
+- Rule sets and rate cards are changed only by the Admin Console publish flow. A published version is never edited.
+- Size is derived, never set. Cost, cost rates and margin before contingency reach only ADMIN and MARGIN_VIEWER, enforced by the server.
+- Library roles and platforms are not relabelled. Platform text is normalised by the rule set's aliases before any rule runs.
+- The v2 seeds come only from `handoff/sources/estimating/` (checksummed) via `seed/load_estimating_rules.py`.
 - Do not modify DDL in `schema.sql` to make code easier. If a change is needed, propose it in `PLAN.md` with the reason and wait for approval.
 - Do not invent Scope Items, offerings, capability rows, users or sample estimates. Seeds are generated from the real files by `discovery/load_backend.py` (adapt its paths; do not change its logic).
 - Stop and ask when a source file is missing, a checksum does not match, or a validation check fails.

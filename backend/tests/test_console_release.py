@@ -13,11 +13,16 @@ def test_settings_accept_a_partial_body_and_write_only_what_was_sent(client, con
     before = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     assert before["overall_size"] == "Medium" and before["delivery_location"] == "Onshore"
 
+    # version 2 (handoff_v2/docs/13 §11): size is derived by the calculation, never set
     r = client.put(f"/api/revisions/{rev}/settings", headers=TESTER, json={"overall_size": "Large"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "SIZE_IS_DERIVED", r.text
+    assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["overall_size"] == "Medium"
+
+    r = client.put(f"/api/revisions/{rev}/settings", headers=TESTER, json={"delivery_location": "Offshore"})
     assert r.status_code == 200, r.text
     after = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
-    assert after["overall_size"] == "Large"
-    assert after["delivery_location"] == "Onshore"          # untouched, not blanked
+    assert after["delivery_location"] == "Offshore"
+    assert after["overall_complexity"] == "Medium"          # untouched, not blanked
     assert after["new_logo"] is False
 
     # the audit row names the one field that moved, and nothing else
@@ -25,7 +30,7 @@ def test_settings_accept_a_partial_body_and_write_only_what_was_sent(client, con
         "SELECT detail FROM audit.audit_event WHERE action = 'UPDATE_SETTINGS' AND entity_id = %s ORDER BY event_id DESC LIMIT 1",
         (rev,),
     ).fetchone()
-    assert {k: v for k, v in row["detail"].items() if k != "channel"} == {"overall_size": "Large"}
+    assert {k: v for k, v in row["detail"].items() if k != "channel"} == {"delivery_location": "Offshore"}
 
 
 def test_an_empty_settings_body_changes_nothing_and_records_nothing(client, conn, writer):

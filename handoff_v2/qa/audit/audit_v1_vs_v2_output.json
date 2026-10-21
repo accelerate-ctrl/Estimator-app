@@ -1,0 +1,172 @@
+{
+ "a": "estimator_v1",
+ "b": "estimator",
+ "tables_in_a": 93,
+ "tables_in_b": 95,
+ "only_in_a": [],
+ "only_in_b (added by v2)": [
+  "estimate.line_allocation",
+  "estimate.staffing_row"
+ ],
+ "same": [
+  "audit.audit_event (0)",
+  "auth.app_role (8)",
+  "auth.app_user (0)",
+  "auth.db_access_request (0)",
+  "auth.user_role (0)",
+  "capref.capability_release (1)",
+  "capref.capability_sync_issue (0)",
+  "capref.capability_sync_run (0)",
+  "capref.l1_capability (136)",
+  "capref.l2_alias (24)",
+  "capref.l2_l3_link (5358)",
+  "capref.l2_subcapability (851)",
+  "capref.l3_platform (143)",
+  "capref.l3_platform_variant (223)",
+  "capref.l4_feature (12201)",
+  "capref.release_source_file (4)",
+  "estimate.calculation_result (0)",
+  "estimate.calculation_run (0)",
+  "estimate.estimate (0)",
+  "estimate.estimate_line (0)",
+  "estimate.estimate_line_capability_attribution (0)",
+  "estimate.estimate_line_offering_attribution (0)",
+  "estimate.estimate_revision (0)",
+  "estimate.export_job (0)",
+  "estimate.import_job (0)",
+  "estimate.import_row (0)",
+  "estimate.phase_allocation (0)",
+  "estimate.role_allocation (0)",
+  "govern.candidate_group_l4_proposal (0)",
+  "govern.candidate_l4_binding (0)",
+  "govern.candidate_review (0)",
+  "govern.job_run (0)",
+  "govern.publication_event (0)",
+  "govern.scope_item_candidate (0)",
+  "govern.scope_item_deletion (0)",
+  "govern.scope_item_edit (0)",
+  "govern.scope_item_import (0)",
+  "govern.scope_item_import_row (0)",
+  "govern.scout_cluster (0)",
+  "govern.scout_cluster_line (0)",
+  "gsim.estimating_factor (149)",
+  "gsim.estimating_factor_config (149)",
+  "gsim.platform (10)",
+  "gsim.role (6)",
+  "gsim.scope_item (387)",
+  "gsim.scope_item_group (72)",
+  "gsim.si_key_counter (10)",
+  "gsim.source_snapshot (1)",
+  "insight.dataset_snapshot (0)",
+  "insight.estimate_event (0)",
+  "insight.estimate_outcome (0)",
+  "insight.model_version (0)",
+  "insight.pattern_change (0)",
+  "insight.scope_item_cooccurrence (0)",
+  "insight.scope_item_usage_stats (0)",
+  "insight.suggestion (0)",
+  "insight.suggestion_feedback (0)",
+  "mapping.group_l4_link (191)",
+  "mapping.group_review (0)",
+  "mapping.offering_matrix_amendment (66)",
+  "mapping.platform_l3_link (61)",
+  "mapping.sales_play (0)",
+  "mapping.scope_item_classification (27)",
+  "mapping.scope_item_feature_link (637)",
+  "mapping.scope_item_offering_exception (0)",
+  "mapping.scope_item_sales_play_link (0)",
+  "offering.companion_rule (10)",
+  "offering.data_product_draft_crosswalk (21)",
+  "offering.estimate_deal_offering (0)",
+  "offering.estimate_line_resolution (0)",
+  "offering.gap_cluster (6)",
+  "offering.offering (29)",
+  "offering.offering_capability (50)",
+  "offering.offering_catalogue_crosswalk (8)",
+  "offering.offering_platform_stack (51)",
+  "offering.platform_alias (13)",
+  "offering.platform_registry (21)",
+  "offering.reference_change (0)",
+  "offering.routing_rule (20)",
+  "offering.scope_item_link (483)",
+  "offering.scope_item_link_history (0)",
+  "offering.scope_item_mapping (387)",
+  "offering.service_rule (11)",
+  "offering.service_type (8)",
+  "offref.offering_alias (52)",
+  "offref.offering_l2_link (854)",
+  "offref.offering_l3_link (135)",
+  "offref.offering_sync_run (0)",
+  "offref.productised_offering (13)"
+ ],
+ "different": [
+  {
+   "table": "estimate.calculation_rule_version",
+   "rows": [
+    2,
+    3
+   ],
+   "equal": false,
+   "columns_compared": 3
+  },
+  {
+   "table": "estimate.rate_card_rate",
+   "rows": [
+    0,
+    34
+   ],
+   "equal": false,
+   "columns_compared": 4
+  },
+  {
+   "table": "estimate.rate_card_version",
+   "rows": [
+    0,
+    1
+   ],
+   "equal": false,
+   "columns_compared": 3
+  }
+ ],
+ "columns_added_by_v2": {
+  "estimate.calculation_result": [
+   "build_hours",
+   "build_weeks",
+   "builders",
+   "calc_complexity",
+   "calc_delivery_location",
+   "calc_new_logo",
+   "calc_risk_level",
+   "contingency",
+   "contingency_pct",
+   "derived_size",
+   "margin_before_contingency",
+   "revenue_with_contingency",
+   "role_tier"
+  ],
+  "estimate.calculation_rule_version": [
+   "based_on",
+   "change_note",
+   "created_by",
+   "params",
+   "publish_summary",
+   "published_at",
+   "published_by",
+   "source_file",
+   "source_sha256",
+   "state"
+  ],
+  "estimate.calculation_run": [
+   "triggered_by"
+  ],
+  "estimate.phase_allocation": [
+   "end_week",
+   "phase_key",
+   "start_week"
+  ],
+  "estimate.role_allocation": [
+   "row_key"
+  ]
+ },
+ "verdict": "VERSION 1 DATA INTACT (the v2 seed added rows to estimate.calculation_rule_version, estimate.rate_card_rate, estimate.rate_card_version)"
+}
