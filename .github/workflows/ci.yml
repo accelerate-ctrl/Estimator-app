@@ -79,9 +79,14 @@ jobs:
           PGPASSWORD: pg
           PGDATABASE: estimator
 
-      - name: Measure every interaction against its budget (TRD-PRF-001)
+      # The version 1 budgets are measured in full. The version 2 cases (handoff_v2/docs/13 §12)
+      # build their fixture through the API — 500 open revisions and 2,000 estimates of 50 lines —
+      # which is an hour of a CI runner, so here they run on the scaled fixture and report their
+      # numbers without a verdict; the full-scale run is recorded in handoff_v2/QA_REPORT.md §5.
+      - name: Measure every interaction against its budget (TRD-PRF-001; v2 cases on the scaled fixture)
         run: .venv/bin/python db/measure_budgets.py
         env:
+          ESTIMATOR_BUDGETS_SMALL: "1"
           PGHOST: localhost
           PGPORT: "5432"
           PGUSER: postgres

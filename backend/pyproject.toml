@@ -30,6 +30,8 @@ test = [
     "psycopg2-binary>=2.9",
     # qa/mcp/live_client.py drives the connector with the official SDK as the client
     "mcp>=2.2",
+    # the version 2 engine's invariants (tests/test_engine_properties.py) are property tests
+    "hypothesis>=6.100",
 ]
 
 [build-system]
