@@ -6387,6 +6387,78 @@ Found on the way: the nightly job stamps each statistics row with its own `clock
 so "the latest computation" is per item and window (and per pair), not one timestamp per run;
 the analytics read it that way.
 
+## v2 Phase 8 and Gate 5 — budgets, the backfill, the runbook, the release; the full QA (2026-10-20, PLAN.md §49)
+
+**Date:** 2026-10-20 · **Actor:** accelerate@zennify.com via Claude Code
+
+### What was built
+
+`backend/app/jobs/recalculate_open.py` (BR-V2-43, TRD-V2-OPS-001): the one-off backfill,
+`python -m app.jobs.recalculate_open --reason BACKFILL [--only-outdated] [--dry-run]`, which gives
+every open revision that had a version 1 run a full estimate through the publication's own code
+(`estimating_admin.open_revisions` locked in `revision_id` order, `recalculate` with
+`triggered_by = RULE_PUBLISH`, one `RECALCULATE_ON_PUBLISH` audit row each carrying the reason),
+in one transaction as the application role with the audit channel `job`, and prints the OPS check
+of doc 13 §13 (`estimates_with_a_full_run` against `estimates_expected`). Not a scheduled job, no
+`govern.job_run` row. `test_v2_backfill.py` proves the check, the frozen revision left alone, the
+cleared one skipped, and the REPAIR/only-outdated no-op. `db/measure_budgets.py` gained
+`measure_v2` (NFR-001..004 of doc 13 §12, built through the API on the scratch database the way
+the version 1 budgets are; `ESTIMATOR_BUDGETS_SMALL=1` scales the fixture down for a developer
+run without counting its verdicts). `RUNBOOK.md` §2a: the gate order with the rules seed, the
+backfill commands and what to paste where, the publish budget, the rollback. `VERSION` 2.0.0;
+`docs/openapi.json` regenerated (147 paths); `README.md` and `docs/MCP_CONNECTOR.md` say what
+version 2 is. The rollback drill (NFR-005): a worktree of v1.37.0 (`f6511bc`) ran its own suite
+against the version 2 database. An independent code review of the whole upgrade
+(`handoff_v2/qa/review/REVIEW_CODE.md`: BLOCKING 0, MAJOR 4, MINOR 14) and the fixes it led to:
+row money quantised to the cent in the engine before the totals and the trace, with the weekly-hour
+parameters limited to two decimals (C-1); the active rule row and card row locked `FOR UPDATE`, in
+that order, before the open revisions (A-1); rule validation against the active card only (A-2);
+the deviations D-2.0.2..5 (A-3); `NO_ACTIVE_RULES` / `NO_ACTIVE_RATE_CARD` in `validate` (C-2);
+`rules_outdated` and `rate_card_outdated` only with a run (S-1); the Lines traced sheet written
+exact with a `0.00` format (S-2); the backfill's audit channel and `skipped_counts` public (J-1);
+the connector's server description (F-2); dead code (F-3, A-5). The browser QA walk of LT-01
+(`e2e/tests/qa_lt01.spec.ts`) with its screenshots, export and payload in `handoff_v2/qa/run/`.
+`handoff_v2/QA_REPORT.md` is the Gate 5 report; PLAN.md §49 is marked built.
+
+Gate 5's own finding: the budget harness measured the analytics views at 4 s (overview) and
+37–40 s (every later view, once PostgreSQL's plan cache had switched the parametrised filters to
+a generic plan) on the 2,000-estimate fixture, against NFR-003's 0.8 s. `analytics.py` was
+rewritten to sum in the database (the basis EXISTS probes `line_allocation` by run; every figure
+over lines is one `GROUP BY GROUPING SETS` scan; cluster members, tier mix, adjustment reasons,
+library coverage and staffing by role each one aggregate query), with every response shape and
+every figure unchanged (`test_v2_analytics.py` unchanged, 15 passed): 0.12–0.49 s a view over
+12 requests each. The harness was then re-run end to end (QA_REPORT §5).
+
+Also found by Gate 5 and fixed: the Results phase strip stood a viewport tall (its Build phase's
+class `build` met the workspace's `.build { min-height: 100vh }`); the stacked-bar chart cut two
+characters off every platform label and stretched non-uniformly, and a one-month series scaled
+its text up with the panel (`viz.tsx`: a label formatter for months, short labels with the full
+name in the readout, a fixed aspect and a height cap); two of the browser walk's screenshots were
+full-page captures of a viewport overlay. `test_v2_analytics.py`'s fixture now declares the
+`approved` precondition (on a fresh database every offering decision is PROPOSED, so a library
+line resolves NEW_ROW and no line carries an offering; Phase 7's run had passed on a database the
+browser suite had approved). `qa/offering_map/isolation_gate.py` names migration 0025's objects
+outside schema `offering` in its allow-list, as it names 0022–0024's (schema `offering` itself:
+0 changed, 0 added, 0 removed); `make offering-gates` is run on the fresh database before the
+browser suite, whose catalogue sync (AC-010) leaves ten lines behind the master.
+
+### Gate 5 result
+
+| Proof | Result |
+|---|---|
+| `make db-gate` on a fresh database | **PASSED** (migrations 0001–0025, roles, seed with `v2.0.0` and `PSA-2026-10-16`, `validation.sql` with V-A1/V-D1, grants G-V1/G-V2, the 13 v2 rejections) |
+| `make offering-gates` on that database | **pass** (contract, relationship `all_pass`, `ISOLATION CONFIRMED`, traceability, alignment, the stable link, `SYNC CONFIRMED`) |
+| `backend/tests` on that database | **1218 passed, 0 failed** (9 m 58 s) |
+| e2e on that database: `acceptance.spec.ts` AC-001..069, `analytics.spec.ts` AC-056..062, `qa_lt01.spec.ts` | **73 passed** (4.3 min) |
+| `make perf` (doc 13 §12) | NFR-001 0.15 s / 1.5 s · NFR-004 0.16 s / 0.7 s · NFR-002 52.5 s for 2,501 open revisions (10.5 s per 500) / 60 s per 500 · NFR-003 0.13–0.52 s a view at 2,501 estimates and 87,550 line facts / 0.8 s — all inside budget after the analytics rewrite (QA_REPORT §5) |
+| NFR-005 rollback drill | v1.37.0's suite on the v2 database: 995 passed, 3 failed = the three §11 `rule_version` assertions; no error |
+| `make openapi-check` | pass (147 paths, version 2.0.0) |
+| Code review | BLOCKING 0 · MAJOR 4 fixed · MINOR 14: 8 fixed, 5 accepted with reasons, F-1 deferred (QA_REPORT §8) |
+| Browser QA | 18 screenshots, the export and the estimator's payload in `handoff_v2/qa/run/`; three layout defects found and fixed (above) |
+
+Deviations: D-2.0.2..5 (recorded in Phase 8 from the review's A-3; each standing). No change to
+`schema.sql`, `validation.sql`, the grants, the roles or the event vocabulary beyond PLAN §49.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

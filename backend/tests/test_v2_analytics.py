@@ -75,8 +75,10 @@ def _custom(client, rev, headers, name, platform="Data Cloud", role="Consultant"
 
 
 @pytest.fixture
-def store(client, conn, people):
-    """The 12-estimate collective store. Returns the estimate ids by name."""
+def store(client, conn, people, approved):
+    """The 12-estimate collective store. Returns the estimate ids by name. The offering decisions
+    are approved first (the conftest fixture, rolled back): on a fresh database every decision is
+    PROPOSED and a library line resolves NEW_ROW, so no line would carry an offering."""
     est = {}
     plan = [
         # name, owner, golden case, library items, settings, custom

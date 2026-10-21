@@ -172,7 +172,7 @@ function Overview({ d, unit, fmt, mv, csvUrl, pick, picked }: any) {
       </Figure>
       <Figure title="Offering mix over time" sub={`${unit} by month, the four largest categories and Other`} rows={mix.rows} csvUrl={csvUrl("overview", "mix_by_month.rows")} testid="viz-mix"
               labels={Object.fromEntries(mix.series.map((s: any) => [s.key, s.label]))}>
-        <StackedBars rows={mix.rows} x="month" series={mix.series} fmt={fmt} testid="viz-mix-bars" />
+        <StackedBars rows={mix.rows} x="month" series={mix.series} fmt={fmt} xFmt={(m) => m.slice(2)} testid="viz-mix-bars" />
       </Figure>
     </>
   );

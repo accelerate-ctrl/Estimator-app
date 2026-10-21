@@ -1435,7 +1435,7 @@ label.secondary.compact { display: inline-block; padding: 6px 15px; font-size: 1
 .results .check-line { margin-left: 4px; color: var(--deep-teal); }
 .phasestrip.scaled { min-height: 52px; }
 .phasestrip.scaled .phase { flex: 1 1 0; min-width: 0; padding: 7px 8px; border-right: 1px solid var(--line); background: var(--paper); }
-.phasestrip.scaled .phase.build { background: var(--light-teal); }
+.phasestrip.scaled .phase.build { background: var(--light-teal); min-height: 0; padding-bottom: 7px; }
 .phasestrip.scaled .phase.empty { opacity: 0.45; flex-grow: 0.25; }
 .phasestrip.scaled .wk .rng { color: var(--muted); }
 .week-panel { overflow: hidden; }
@@ -1505,7 +1505,7 @@ button.danger-outline.compact { padding: 6px 12px; font-size: 12.5px; }
 .viz-table { overflow-x: auto; }
 .viz-table table.grid td.r, .viz-table table.grid th.r { text-align: right; font-variant-numeric: tabular-nums; }
 .viz-plot { position: relative; }
-.viz-svg { width: 100%; height: auto; display: block; }
+.viz-svg { width: 100%; height: auto; max-height: 260px; display: block; }
 .viz-svg .grid { stroke: var(--line); stroke-width: 1; }
 .viz-svg .crosshair { stroke: var(--faint); stroke-width: 1; }
 .viz-svg .axis { font-size: 10px; fill: var(--muted); }

@@ -2,7 +2,8 @@
 
 Seven routes behind six tabs, every figure computed at request time from the views of schema
 `analytics` (document 10 §4.9) and version 1's insight tables, so recalculating an estimate
-changes the next load (D23). The same filters apply to every route (TRD-V2-INT-001); every
+changes the next load (D23); every figure over lines is summed by PostgreSQL, never by reading
+line rows into the process (NFR-003: 800 ms a view at 100,000 line facts). The same filters apply to every route (TRD-V2-INT-001); every
 response carries its `basis` so the screen can say what it measured; no response carries an
 estimate name, a client name, an owner or an email (BR-V2-37: aggregates only, and the count of
 distinct owners where it matters).
@@ -107,16 +108,35 @@ LINE_WHERE = """
   AND (%(category)s::text IS NULL OR f.category = %(category)s)
   AND (%(platform)s::text IS NULL OR f.normalized_platform = %(platform)s)
 """
-# an estimate is in the basis when it has at least one line fact the line filters keep
+# The line facts never enter the process: at 2,000 estimates the basis carries 100,000 of them and
+# NFR-003 gives each view 800 ms (Gate 5 measured 4 s with the rows read into Python). Every figure
+# over lines is a GROUP BY in PostgreSQL — exact numeric sums, exact distinct counts — one scan of
+# the filtered facts per view through GROUPING SETS (`facts_by`); only the basis (one row per
+# estimate, without its JSON columns) is read as rows.
+#
+# An estimate is in the basis when its run has at least one line the line filters keep. The
+# month, location and complexity of a line fact are its estimate's, so inside the EXISTS only the
+# category and platform filters remain, probed on `line_allocation(run_id, …)` (the earlier EXISTS
+# over `v_line_fact` re-derived the basis per estimate: a 6 s nested loop).
+BASIS_COLUMNS = ("b.estimate_id, b.owner_user_id, b.estimate_status, b.created_at, b.created_month, b.revision_id, b.revision_no, "
+                 "b.revision_status, b.run_id, b.run_at, b.rule_version, b.rate_card_version, b.triggered_by, b.complexity, b.risk_level, "
+                 "b.new_logo, b.delivery_location, b.scope_hours, b.build_hours, b.derived_size, b.role_tier, b.builders, b.sprints, "
+                 "b.build_weeks, b.total_weeks, b.staffed_hours, b.revenue, b.contingency_pct, b.contingency, b.revenue_with_contingency, "
+                 "b.cost, b.margin, b.margin_before_contingency")
 BASIS_SQL = f"""
-  SELECT b.* FROM analytics.v_estimate_basis b
+  SELECT {BASIS_COLUMNS} FROM analytics.v_estimate_basis b
    WHERE {ESTIMATE_WHERE}
-     AND EXISTS (SELECT 1 FROM analytics.v_line_fact f WHERE f.estimate_id = b.estimate_id AND {LINE_WHERE})
+     AND EXISTS (SELECT 1 FROM estimate.line_allocation la
+                  WHERE la.run_id = b.run_id
+                    AND (%(category)s::text IS NULL OR la.category = %(category)s)
+                    AND (%(platform)s::text IS NULL OR la.normalized_platform = %(platform)s))
 """
-LINES_SQL = f"""
+FACTS_SQL = f"""
   SELECT f.* FROM analytics.v_line_fact f
    WHERE {LINE_WHERE}
 """
+# the columns a grouping set may name, in the fixed order `grouping()` reads them
+GROUP_KEYS = ("category", "created_month", "normalized_platform", "snap_platform", "line_kind", "service_type", "gap_cluster_id")
 
 
 def _params(fl: Filters) -> dict:
@@ -128,8 +148,24 @@ def basis_rows(db, fl: Filters) -> list[dict]:
     return db.execute(BASIS_SQL, _params(fl)).fetchall()
 
 
-def line_rows(db, fl: Filters) -> list[dict]:
-    return db.execute(LINES_SQL, _params(fl)).fetchall()
+def facts_by(db, fl: Filters, *sets: tuple) -> dict:
+    """The filtered line facts summed for each grouping set in one scan: Σ of the four measures,
+    the line count and the count of distinct estimates, with the set's keys (and the category's
+    label). Returns {set: rows}. A key that is NULL in the data stays NULL; `grouping()` tells a
+    NULL key from a key the set does not carry."""
+    keys = [k for k in GROUP_KEYS if any(k in s for s in sets)]
+    assert all(set(s) <= set(keys) for s in sets) and len({tuple(sorted(s)) for s in sets}) == len(sets)
+    rows = db.execute(f"""
+      SELECT {', '.join(keys)}, grouping({', '.join(keys)}) AS gset, max(category_label) AS category_label,
+             sum(scope_hours) AS scope_hours, sum(staffed_hours) AS staffed_hours, sum(revenue) AS revenue, sum(cost) AS cost,
+             count(*) AS lines, count(DISTINCT estimate_id) AS estimates
+        FROM ({FACTS_SQL}) f
+       GROUP BY GROUPING SETS ({', '.join('(' + ', '.join(s) + ')' for s in sets)})""", _params(fl)).fetchall()
+    masks = {sum(1 << (len(keys) - 1 - i) for i, k in enumerate(keys) if k not in s): s for s in sets}
+    out = {s: [] for s in sets}
+    for r in rows:
+        out[masks[r["gset"]]].append(r)
+    return out
 
 
 def basis_of(db, fl: Filters, rows: list[dict] | None = None) -> dict:
@@ -201,19 +237,12 @@ def measure_of(row: dict, measure: str) -> Decimal:
     return dec(row[measure])
 
 
-def _group(rows, key, measure):
-    out: dict = {}
-    for r in rows:
-        k = key(r)
-        g = out.setdefault(k, {"value": D0, "lines": 0, "estimates": set()})
-        g["value"] += measure_of(r, measure)
-        g["lines"] += 1
-        g["estimates"].add(r["estimate_id"])
-    return out
+def _ym(r: dict) -> str:
+    return r["created_month"].isoformat()[:7]
 
 
-def _months_between(rows) -> list[str]:
-    return sorted({r["created_month"].isoformat()[:7] for r in rows})
+def _months(groups: dict) -> list[str]:
+    return sorted({_ym(r) for r in groups[("created_month",)]})
 
 
 def _halves(months: list[str]) -> tuple[set, set]:
@@ -229,47 +258,54 @@ def category_kind(c: str) -> str:
     return c if c in BUCKETS else "OFFERING"
 
 
-def top_series(groups: dict, measure_total: Decimal, limit: int = TOP_SERIES) -> list:
+def _labels(groups: dict) -> dict:
+    return {r["category"]: category_label(r) for r in groups[("category",)]}
+
+
+def top_series(values: dict, limit: int = TOP_SERIES) -> list:
     """The categorical slots in fixed order by entity: the top `limit` by measure over the whole
     period, the rest folded into Other. The order is fixed by the unfiltered ranking so a series
     keeps its slot (and its colour) when the months are filtered (dataviz: colour follows the entity)."""
-    ranked = sorted(groups.items(), key=lambda kv: (-kv[1]["value"], kv[0]))
+    ranked = sorted(values.items(), key=lambda kv: (-kv[1], kv[0]))
     return [k for k, _ in ranked[:limit]]
 
 
 # ---------------- the views ----------------
 
-def _by_category(lines: list[dict], measure: str) -> tuple[list[dict], Decimal]:
-    groups = _group(lines, lambda r: r["category"], measure)
-    labels = {r["category"]: category_label(r) for r in lines}
-    total = sum((g["value"] for g in groups.values()), D0)
-    rows = [{"category": c, "label": labels[c], "kind": category_kind(c), "value": g["value"], "lines": g["lines"],
-             "estimates": len(g["estimates"]), "share": share(g["value"], total)}
-            for c, g in groups.items()]
-    rows.sort(key=lambda r: (0 if r["kind"] == "OFFERING" else 1, -r["value"], r["label"]))
-    return rows, total
+def _by_category(groups: dict, measure: str) -> tuple[list[dict], Decimal]:
+    rows = groups[("category",)]
+    total = sum((measure_of(r, measure) for r in rows), D0)
+    out = [{"category": r["category"], "label": category_label(r), "kind": category_kind(r["category"]), "value": measure_of(r, measure),
+            "lines": r["lines"], "estimates": r["estimates"], "share": share(measure_of(r, measure), total)} for r in rows]
+    out.sort(key=lambda r: (0 if r["kind"] == "OFFERING" else 1, -r["value"], r["label"]))
+    return out, total
 
 
-def _mix_by_month(lines: list[dict], measure: str, only_offerings: bool) -> dict:
-    pool = [r for r in lines if (category_kind(r["category"]) == "OFFERING")] if only_offerings else lines
-    groups = _group(pool, lambda r: r["category"], measure)
-    labels = {r["category"]: category_label(r) for r in pool}
-    keep = top_series(groups, sum((g["value"] for g in groups.values()), D0))
-    months = _months_between(lines)
+def _mix_by_month(groups: dict, measure: str, only_offerings: bool) -> dict:
+    """Needs the sets (category,), (category, created_month) and (created_month,)."""
+    def kept(c):
+        return category_kind(c) == "OFFERING" if only_offerings else True
+    values = {r["category"]: measure_of(r, measure) for r in groups[("category",)] if kept(r["category"])}
+    labels = _labels(groups)
+    keep = top_series(values)
+    months = _months(groups)
     by_month: dict = {m: {} for m in months}
-    for r in pool:
-        m = r["created_month"].isoformat()[:7]
-        key = r["category"] if r["category"] in keep else "OTHER"
-        by_month[m][key] = by_month[m].get(key, D0) + measure_of(r, measure)
+    for r in groups[("category", "created_month")]:
+        if kept(r["category"]):
+            key = r["category"] if r["category"] in keep else "OTHER"
+            by_month[_ym(r)][key] = by_month[_ym(r)].get(key, D0) + measure_of(r, measure)
     series = [{"key": k, "label": labels[k]} for k in keep] + ([{"key": "OTHER", "label": "Other"}] if any("OTHER" in v for v in by_month.values()) else [])
     return {"months": months, "series": series,
             "rows": [{"month": m, **{s["key"]: by_month[m].get(s["key"], D0) for s in series}} for m in months]}
 
 
+MIX_SETS = (("category",), ("category", "created_month"), ("created_month",))
+
+
 def overview(db, fl: Filters) -> dict:
     basis = basis_rows(db, fl)
-    lines = line_rows(db, fl)
-    by_category, total = _by_category(lines, fl.measure)
+    groups = facts_by(db, fl, *MIX_SETS)
+    by_category, total = _by_category(groups, fl.measure)
     inside = sum((r["value"] for r in by_category if r["kind"] == "OFFERING"), D0)
     weeks = quartiles([r["total_weeks"] for r in basis])
     return {
@@ -282,31 +318,36 @@ def overview(db, fl: Filters) -> dict:
                  "measure_total": total, "inside_offerings": inside, "outside_offerings": total - inside,
                  "inside_share": share(inside, total), "outside_share": share(total - inside, total)},
         "by_category": by_category,
-        "mix_by_month": _mix_by_month(lines, fl.measure, only_offerings=False),
+        "mix_by_month": _mix_by_month(groups, fl.measure, only_offerings=False),
     }
 
 
-def _growth(lines: list[dict], measure: str) -> dict | None:
+def _growth(groups: dict, measure: str) -> dict | None:
     """TRD-V2-INT-003: the offering with the largest change in share between the first and the
     second half of the filtered months, each half with at least MIN_N_PER_HALF estimates; the
-    change in points. None when the halves are too small."""
-    months = _months_between(lines)
+    change in points. None when the halves are too small. An estimate has one created month, so
+    the estimates of a half are the sum of its months' distinct counts."""
+    months = _months(groups)
     if len(months) < 2:
         return None
     first, second = _halves(months)
-    def half(rows):
-        off = [r for r in rows if category_kind(r["category"]) == "OFFERING"]
+    def half(ms):
+        rows = [r for r in groups[("category", "created_month")] if _ym(r) in ms]
+        off: dict = {}
+        for r in rows:
+            if category_kind(r["category"]) == "OFFERING":
+                off[r["category"]] = off.get(r["category"], D0) + measure_of(r, measure)
         total = sum((measure_of(r, measure) for r in rows), D0)
-        return _group(off, lambda r: r["category"], measure), total, len({r["estimate_id"] for r in rows})
-    g1, t1, n1 = half([r for r in lines if r["created_month"].isoformat()[:7] in first])
-    g2, t2, n2 = half([r for r in lines if r["created_month"].isoformat()[:7] in second])
+        return off, total, sum(r["estimates"] for r in groups[("created_month",)] if _ym(r) in ms)
+    g1, t1, n1 = half(first)
+    g2, t2, n2 = half(second)
     if n1 < MIN_N_PER_HALF or n2 < MIN_N_PER_HALF or t1 == 0 or t2 == 0:
         return {"suppressed": True, "estimates_first": n1, "estimates_second": n2, "threshold": MIN_N_PER_HALF}
-    labels = {r["category"]: category_label(r) for r in lines}
+    labels = _labels(groups)
     best = None
     for c in set(g1) | set(g2):
-        s1 = share(g1[c]["value"], t1) if c in g1 else D0
-        s2 = share(g2[c]["value"], t2) if c in g2 else D0
+        s1 = share(g1[c], t1) if c in g1 else D0
+        s2 = share(g2[c], t2) if c in g2 else D0
         change = q2((s2 - s1) * 100)
         row = {"offering_id": c, "label": labels[c], "first_share": s1, "second_share": s2, "change_points": change,
                "estimates_first": n1, "estimates_second": n2, "months_first": sorted(first), "months_second": sorted(second)}
@@ -317,46 +358,62 @@ def _growth(lines: list[dict], measure: str) -> dict | None:
 
 def offerings(db, fl: Filters) -> dict:
     basis = basis_rows(db, fl)
-    lines = line_rows(db, fl)
-    by_category, total = _by_category(lines, fl.measure)
+    groups = facts_by(db, fl, *MIX_SETS, ("category", "normalized_platform"))
+    by_category, total = _by_category(groups, fl.measure)
     ranked = [r for r in by_category if r["kind"] == "OFFERING"]
     estimated = {r["category"] for r in ranked}
     not_estimated = db.execute(
         "SELECT offering_id, offering_name AS label FROM offering.offering WHERE offering_level = 'OFFERING' AND status = 'PRODUCTISED' "
         "ORDER BY offering_name").fetchall() if _has_column(db, "offering", "offering", "status") else db.execute(
         "SELECT offering_id, offering_name AS label FROM offering.offering WHERE offering_level = 'OFFERING' ORDER BY offering_name").fetchall()
-    by_platform = _group([r for r in lines if category_kind(r["category"]) == "OFFERING"], lambda r: (r["category"], r["normalized_platform"]), fl.measure)
-    labels = {r["category"]: category_label(r) for r in lines}
+    labels = _labels(groups)
+    by_platform = [r for r in groups[("category", "normalized_platform")] if category_kind(r["category"]) == "OFFERING"]
+    by_platform.sort(key=lambda r: (r["category"], -measure_of(r, fl.measure), r["normalized_platform"] or ""))
     return {
         "basis": basis_of(db, fl, basis),
         "ranked": [{"offering_id": r["category"], **{k: r[k] for k in ("label", "value", "lines", "estimates", "share")}} for r in ranked],
-        "trend": _mix_by_month(lines, fl.measure, only_offerings=True),
-        "by_platform": [{"offering_id": c, "label": labels[c], "platform": p, "value": g["value"], "estimates": len(g["estimates"])}
-                        for (c, p), g in sorted(by_platform.items(), key=lambda kv: (kv[0][0], -kv[1]["value"]))],
+        "trend": _mix_by_month(groups, fl.measure, only_offerings=True),
+        "by_platform": [{"offering_id": r["category"], "label": labels[r["category"]], "platform": r["normalized_platform"],
+                         "value": measure_of(r, fl.measure), "estimates": r["estimates"]} for r in by_platform],
         "not_estimated": [o for o in not_estimated if o["offering_id"] not in estimated],
-        "growth": _growth(lines, fl.measure),
+        "growth": _growth(groups, fl.measure),
     }
 
 
+_COLUMNS: dict = {}
+
+
 def _has_column(db, schema, table, column) -> bool:
-    return db.execute("SELECT 1 FROM information_schema.columns WHERE table_schema = %s AND table_name = %s AND column_name = %s",
-                      (schema, table, column)).fetchone() is not None
+    """The catalogue does not change while the service runs (migrations precede a deployment)."""
+    key = (schema, table, column)
+    if key not in _COLUMNS:
+        _COLUMNS[key] = db.execute("SELECT 1 FROM information_schema.columns WHERE table_schema = %s AND table_name = %s AND column_name = %s",
+                                   key).fetchone() is not None
+    return _COLUMNS[key]
+
+
+def _ranked(rows: list[dict], key, measure: str, label=None) -> list[dict]:
+    """Group rows of one set by `key`, largest measure first."""
+    out = [{"key": key(r), "value": measure_of(r, measure), "lines": r["lines"], "estimates": r["estimates"]} for r in rows]
+    out.sort(key=lambda g: (-g["value"], str(g["key"])))
+    return out
 
 
 def outside_offerings(db, fl: Filters) -> dict:
     basis = basis_rows(db, fl)
-    lines = line_rows(db, fl)
-    by_category, total = _by_category(lines, fl.measure)
+    groups = facts_by(db, fl, ("category",), ("category", "line_kind"), ("category", "normalized_platform"),
+                      ("category", "service_type"), ("category", "gap_cluster_id"))
+    by_category, total = _by_category(groups, fl.measure)
     inside = sum((r["value"] for r in by_category if r["kind"] == "OFFERING"), D0)
     bucket = {b: next((r for r in by_category if r["category"] == b), None) for b in BUCKETS}
-    nr = [r for r in lines if r["category"] == "NOT_RESOLVED"]
+    def block(rows):
+        return {"value": sum((measure_of(r, fl.measure) for r in rows), D0), "lines": sum(r["lines"] for r in rows), "estimates": sum(r["estimates"] for r in rows)}
+    nr = [r for r in groups[("category", "line_kind")] if r["category"] == "NOT_RESOLVED"]      # line_kind is GSIM or CUSTOM: one row each
     nr_custom = [r for r in nr if r["line_kind"] == "CUSTOM"]
     nr_library = [r for r in nr if r["line_kind"] != "CUSTOM"]
-    def block(rows):
-        return {"value": sum((measure_of(r, fl.measure) for r in rows), D0), "lines": len(rows), "estimates": len({r["estimate_id"] for r in rows})}
-    enabling = _group([r for r in lines if r["category"] == "ENABLING"], lambda r: r["normalized_platform"], fl.measure)
-    services = _group([r for r in lines if r["category"] == "DELIVERY_SERVICES"], lambda r: r["service_type"] or "UNSPECIFIED", fl.measure)
-    gaps = _group([r for r in lines if r["category"] == "NOT_PRODUCTISED"], lambda r: r["gap_cluster_id"] or "UNCLUSTERED", fl.measure)
+    enabling = _ranked([r for r in groups[("category", "normalized_platform")] if r["category"] == "ENABLING"], lambda r: r["normalized_platform"], fl.measure)
+    services = _ranked([r for r in groups[("category", "service_type")] if r["category"] == "DELIVERY_SERVICES"], lambda r: r["service_type"] or "UNSPECIFIED", fl.measure)
+    gaps = _ranked([r for r in groups[("category", "gap_cluster_id")] if r["category"] == "NOT_PRODUCTISED"], lambda r: r["gap_cluster_id"] or "UNCLUSTERED", fl.measure)
     gap_labels = {g["gap_cluster_id"]: g["label"] for g in db.execute("SELECT gap_cluster_id, label FROM offering.gap_cluster").fetchall()} \
         if _has_column(db, "offering", "gap_cluster", "label") else {}
     return {
@@ -364,12 +421,9 @@ def outside_offerings(db, fl: Filters) -> dict:
         "summary": {"total": total, "inside": inside, "inside_share": share(inside, total), "outside": total - inside, "outside_share": share(total - inside, total),
                     **{b.lower(): (bucket[b]["value"] if bucket[b] else D0) for b in BUCKETS},
                     "not_resolved_custom": block(nr_custom)["value"], "not_resolved_library": block(nr_library)["value"]},
-        "enabling_by_platform": [{"platform": p, "value": g["value"], "lines": g["lines"], "estimates": len(g["estimates"])}
-                                 for p, g in sorted(enabling.items(), key=lambda kv: -kv[1]["value"])],
-        "delivery_by_type": [{"service_type": t, "value": g["value"], "lines": g["lines"], "estimates": len(g["estimates"])}
-                             for t, g in sorted(services.items(), key=lambda kv: -kv[1]["value"])],
-        "gaps_by_cluster": [{"gap_cluster_id": c, "label": gap_labels.get(c, c), "value": g["value"], "lines": g["lines"], "estimates": len(g["estimates"])}
-                            for c, g in sorted(gaps.items(), key=lambda kv: -kv[1]["value"])],
+        "enabling_by_platform": [{"platform": g["key"], "value": g["value"], "lines": g["lines"], "estimates": g["estimates"]} for g in enabling],
+        "delivery_by_type": [{"service_type": g["key"], "value": g["value"], "lines": g["lines"], "estimates": g["estimates"]} for g in services],
+        "gaps_by_cluster": [{"gap_cluster_id": g["key"], "label": gap_labels.get(g["key"], g["key"]), "value": g["value"], "lines": g["lines"], "estimates": g["estimates"]} for g in gaps],
         "custom_scope": {"custom": block(nr_custom), "library": block(nr_library)},
     }
 
@@ -378,7 +432,6 @@ def custom_scope(db, fl: Filters) -> dict:
     """TRD-V2-INT-004: the scout's clusters as written by the v1 job, with their members' measure
     from the basis lines (custom lines only); v2 does not cluster by itself."""
     basis = basis_rows(db, fl)
-    lines = {r["line_id"]: r for r in line_rows(db, fl) if r["line_kind"] == "CUSTOM"}
     clusters = db.execute(
         """SELECT c.cluster_id, c.platform_name, c.group_name_norm, c.template_name_norm, c.status, c.estimates_count, c.owners_count, c.lines_count,
                   c.matched_si_id, si.template_name AS matched_template_name, c.candidate_id, cand.status AS candidate_status, cand.published_si_id,
@@ -391,16 +444,19 @@ def custom_scope(db, fl: Filters) -> dict:
              LEFT JOIN govern.scope_item_candidate cand ON cand.candidate_id = c.candidate_id
              LEFT JOIN gsim.scope_item si ON si.si_id = c.matched_si_id
             ORDER BY c.estimates_count DESC, c.lines_count DESC, c.template_name_norm""").fetchall()
-    members = db.execute("SELECT cluster_id, line_id FROM govern.scout_cluster_line").fetchall()
-    by_cluster: dict = {}
-    for m in members:
-        by_cluster.setdefault(m["cluster_id"], []).append(m["line_id"])
+    # each cluster's members among the basis's custom lines (a line is in one basis run)
+    in_basis = {r["cluster_id"]: r for r in db.execute(
+        f"""SELECT m.cluster_id, count(*) AS lines, count(DISTINCT f.estimate_id) AS estimates,
+                   sum(f.scope_hours) AS scope_hours, sum(f.staffed_hours) AS staffed_hours, sum(f.revenue) AS revenue, sum(f.cost) AS cost
+              FROM govern.scout_cluster_line m
+              JOIN ({FACTS_SQL}) f ON f.line_id = m.line_id AND f.line_kind = 'CUSTOM'
+             GROUP BY m.cluster_id""", _params(fl)).fetchall()}
     out = []
     for c in clusters:
-        rows = [lines[i] for i in by_cluster.get(c["cluster_id"], []) if i in lines]
+        b = in_basis.get(c["cluster_id"])
         out.append({**{k: c[k] for k in c.keys()}, "cluster_id": str(c["cluster_id"]), "candidate_id": str(c["candidate_id"]) if c["candidate_id"] else None,
-                    "occurrences": c["lines_count"], "in_basis": {"lines": len(rows), "estimates": len({r["estimate_id"] for r in rows}),
-                                                                    "value": sum((measure_of(r, fl.measure) for r in rows), D0)},
+                    "occurrences": c["lines_count"],
+                    "in_basis": {"lines": b["lines"] if b else 0, "estimates": b["estimates"] if b else 0, "value": measure_of(b, fl.measure) if b else D0},
                     "recurring": c["lines_count"] >= RECURRING_MIN_OCCURRENCES and c["estimates_count"] >= RECURRING_MIN_ESTIMATES})
     return {"basis": basis_of(db, fl, basis), "clusters": out,
             "thresholds": {"occurrences": RECURRING_MIN_OCCURRENCES, "estimates": RECURRING_MIN_ESTIMATES}}
@@ -408,26 +464,25 @@ def custom_scope(db, fl: Filters) -> dict:
 
 def estimating_behaviour(db, fl: Filters) -> dict:
     basis = basis_rows(db, fl)
-    lines = line_rows(db, fl)
-    tiers: dict = {}
-    for r in lines:
-        t = tiers.setdefault(r["normalized_platform"], {"lines": 0, "tier_1": 0, "tier_2": 0, "tier_3": 0, "adjusted": 0, "estimates": set()})
-        t["lines"] += 1
-        t[f"tier_{r['selected_complexity']}"] += 1
-        t["adjusted"] += 1 if r["is_adjusted"] else 0
-        t["estimates"].add(r["estimate_id"])
-    tier_mix = [{"platform": p, "lines": t["lines"], "estimates": len(t["estimates"]),
+    tiers = db.execute(
+        f"""SELECT f.normalized_platform AS platform, count(*) AS lines, count(DISTINCT f.estimate_id) AS estimates,
+                   count(*) FILTER (WHERE f.selected_complexity = 1) AS tier_1, count(*) FILTER (WHERE f.selected_complexity = 2) AS tier_2,
+                   count(*) FILTER (WHERE f.selected_complexity = 3) AS tier_3, count(*) FILTER (WHERE f.is_adjusted) AS adjusted
+              FROM ({FACTS_SQL}) f
+             GROUP BY 1 ORDER BY lines DESC, 1""", _params(fl)).fetchall()
+    tier_mix = [{"platform": t["platform"], "lines": t["lines"], "estimates": t["estimates"],
                  "tier_1": t["tier_1"], "tier_2": t["tier_2"], "tier_3": t["tier_3"],
-                 "tier_1_share": suppress(len(t["estimates"]), share(t["tier_1"], t["lines"])),
-                 "tier_2_share": suppress(len(t["estimates"]), share(t["tier_2"], t["lines"])),
-                 "tier_3_share": suppress(len(t["estimates"]), share(t["tier_3"], t["lines"])),
-                 "adjusted": t["adjusted"], "adjusted_share": suppress(len(t["estimates"]), share(t["adjusted"], t["lines"])),
-                 "suppressed": len(t["estimates"]) < MIN_N}
-                for p, t in sorted(tiers.items(), key=lambda kv: -kv[1]["lines"])]
-    adjusted_ids = [r["line_id"] for r in lines if r["is_adjusted"]]
+                 "tier_1_share": suppress(t["estimates"], share(t["tier_1"], t["lines"])),
+                 "tier_2_share": suppress(t["estimates"], share(t["tier_2"], t["lines"])),
+                 "tier_3_share": suppress(t["estimates"], share(t["tier_3"], t["lines"])),
+                 "adjusted": t["adjusted"], "adjusted_share": suppress(t["estimates"], share(t["adjusted"], t["lines"])),
+                 "suppressed": t["estimates"] < MIN_N}
+                for t in tiers]
     reasons = db.execute(
-        "SELECT btrim(adjustment_reason) AS reason, count(*) AS n FROM estimate.estimate_line WHERE line_id = ANY(%s) AND adjustment_reason IS NOT NULL "
-        "GROUP BY 1 ORDER BY n DESC, 1", (adjusted_ids,)).fetchall() if adjusted_ids else []
+        f"""SELECT btrim(l.adjustment_reason) AS reason, count(*) AS n
+              FROM estimate.estimate_line l
+             WHERE l.adjustment_reason IS NOT NULL AND l.line_id IN (SELECT f.line_id FROM ({FACTS_SQL}) f WHERE f.is_adjusted)
+             GROUP BY 1 ORDER BY n DESC, 1""", _params(fl)).fetchall()
     # hours drift and scoped together: the v1 job's outputs, read as written (TRD-V2-INT-005/006)
     drift = db.execute(
         """SELECT s.si_id, i.template_name, i.platform_name, s.window_days, s.estimates_using, s.distinct_owners, s.override_rate, s.override_ratio_p50,
@@ -449,17 +504,15 @@ def estimating_behaviour(db, fl: Filters) -> dict:
             ORDER BY c.lift DESC NULLS LAST, c.revisions_together DESC, c.si_id_a, c.si_id_b LIMIT 50""").fetchall()
     published = db.execute("SELECT platform_name, count(*) AS n FROM gsim.scope_item WHERE lifecycle_status = 'PUBLISHED' GROUP BY 1").fetchall() \
         if _has_column(db, "gsim", "scope_item", "lifecycle_status") else db.execute("SELECT platform_name, count(*) AS n FROM gsim.scope_item GROUP BY 1").fetchall()
-    used_by_platform: dict = {}
-    used_ids = set()
-    for r in lines:
-        if r["si_id"]:
-            used_by_platform.setdefault(r["snap_platform"], set()).add(r["si_id"])
-            used_ids.add(r["si_id"])
+    used = db.execute(f"SELECT f.snap_platform, array_agg(DISTINCT f.si_id) AS si_ids FROM ({FACTS_SQL}) f WHERE f.si_id IS NOT NULL GROUP BY 1",
+                      _params(fl)).fetchall()
+    used_by_platform = {u["snap_platform"]: set(u["si_ids"]) for u in used}
+    used_ids = set().union(*used_by_platform.values()) if used_by_platform else set()
     coverage = [{"platform": p["platform_name"], "published": p["n"], "used": len(used_by_platform.get(p["platform_name"], set())),
                  "coverage": share(len(used_by_platform.get(p["platform_name"], set())), p["n"])} for p in sorted(published, key=lambda x: x["platform_name"])]
     never = db.execute("SELECT si_id, template_name, platform_name FROM gsim.scope_item WHERE NOT (si_id = ANY(%s)) "
                        + ("AND lifecycle_status = 'PUBLISHED' " if _has_column(db, "gsim", "scope_item", "lifecycle_status") else "")
-                       + "ORDER BY platform_name, si_id", (list(used_ids),)).fetchall()
+                       + "ORDER BY platform_name, si_id", (sorted(used_ids),)).fetchall()
     return {"basis": basis_of(db, fl, basis), "tier_mix": tier_mix, "adjustment_reasons": reasons,
             "drift": [{**r, "change_id": r["change_id"]} for r in drift], "drift_rule": "v1: at least 3 overrides, max(up, down) ÷ overrides > 0.5",
             "scoped_together": together, "library_coverage": coverage, "never_scoped": never, "never_scoped_count": len(never)}
@@ -467,21 +520,19 @@ def estimating_behaviour(db, fl: Filters) -> dict:
 
 def delivery(db, fl: Filters) -> dict:
     basis = basis_rows(db, fl)
-    staffing = db.execute(
-        f"SELECT s.* FROM analytics.v_staffing_fact s WHERE s.estimate_id IN (SELECT b.estimate_id FROM ({BASIS_SQL}) b)", _params(fl)).fetchall()
+    by_role = db.execute(
+        f"""SELECT s.staffing_role, sum(s.hours) AS hours, sum(s.revenue) AS revenue, sum(s.cost) AS cost, count(DISTINCT b.estimate_id) AS estimates
+              FROM ({BASIS_SQL}) b JOIN estimate.staffing_row s ON s.run_id = b.run_id
+             GROUP BY 1 ORDER BY hours DESC, 1""", _params(fl)).fetchall()
     weeks = [r["total_weeks"] for r in basis]
     hist: dict = {}
     for w in weeks:
         hist[w] = hist.get(w, 0) + 1
-    by_role: dict = {}
-    for s in staffing:
-        g = by_role.setdefault(s["staffing_role"], {"hours": D0, "revenue": D0, "cost": D0, "estimates": set()})
-        g["hours"] += dec(s["hours"]); g["revenue"] += dec(s["revenue"]); g["cost"] += dec(s["cost"]); g["estimates"].add(s["estimate_id"])
-    def role_row(role, g):
-        row = {"staffing_role": role, "estimates": len(g["estimates"]), "staffed_hours": g["hours"], "revenue": g["revenue"]}
+    def role_row(g):
+        row = {"staffing_role": g["staffing_role"], "estimates": g["estimates"], "staffed_hours": dec(g["hours"]), "revenue": dec(g["revenue"])}
         if fl.mv:
-            row["cost"] = g["cost"]
-            row["margin"] = suppress(len(g["estimates"]), ratio(g["revenue"] - g["cost"], g["revenue"]))
+            row["cost"] = dec(g["cost"])
+            row["margin"] = suppress(g["estimates"], ratio(dec(g["revenue"]) - dec(g["cost"]), g["revenue"]))
         return row
     def dim(key):
         groups: dict = {}
@@ -508,7 +559,7 @@ def delivery(db, fl: Filters) -> dict:
         "duration": {**quartiles(weeks), "histogram": [{"weeks": w, "estimates": n} for w, n in sorted(hist.items())]},
         "scope_vs_weeks": [{"scope_hours": r["scope_hours"], "staffed_hours": r["staffed_hours"], "total_weeks": r["total_weeks"],
                             "size": r["derived_size"], "location": r["delivery_location"], "complexity": r["complexity"]} for r in basis],
-        "by_role": [role_row(role, g) for role, g in sorted(by_role.items(), key=lambda kv: -kv[1]["hours"])],
+        "by_role": [role_row(g) for g in by_role],
         "by_size": dim("derived_size"), "by_location": dim("delivery_location"),
         "revenue_per_scope_hour": {"ratio": ratio(total_rev, total_scope), "n": len(basis), "revenue": total_rev, "scope_hours": total_scope,
                                    **{k: v for k, v in quartiles(per_estimate).items() if k != "n"}, "outliers": outliers(per_estimate)},
@@ -518,10 +569,10 @@ def delivery(db, fl: Filters) -> dict:
 def insights(db, fl: Filters) -> dict:
     """Document 12 §5.7, under the Gate 4 thresholds; each insight states its numbers and the rule."""
     basis = basis_rows(db, fl)
-    lines = line_rows(db, fl)
+    groups = facts_by(db, fl, *MIX_SETS, ("category", "gap_cluster_id"))
     out = []
     n = len(basis)
-    by_category, total = _by_category(lines, fl.measure)
+    by_category, total = _by_category(groups, fl.measure)
     unit = {"scope_hours": "scope hours", "staffed_hours": "staffed hours", "revenue": "revenue", "cost": "cost"}[fl.measure]
     # most delivered offering
     ranked = [r for r in by_category if r["kind"] == "OFFERING"]
@@ -533,7 +584,7 @@ def insights(db, fl: Filters) -> dict:
                     "rule": "largest share of the measure among the offerings in the period", "threshold": f"at least {MIN_N} estimates",
                     "numbers": {"offering_id": top["category"], "value": top["value"], "estimates": top["estimates"], "share": top["share"]}})
     # fastest-growing / declining
-    g = _growth(lines, fl.measure)
+    g = _growth(groups, fl.measure)
     if g and not g.get("suppressed") and abs(g["change_points"]) >= TREND_MIN_POINTS:
         word = "fastest-growing" if g["change_points"] > 0 else "fastest-declining"
         out.append({"id": "growth", "tab": "offerings", "title": f"{g['label']} is the {word} offering",
@@ -542,14 +593,15 @@ def insights(db, fl: Filters) -> dict:
                     "rule": "change in share between the first and the second half of the period's months",
                     "threshold": f"at least {MIN_N_PER_HALF} estimates in each half and a change of at least {TREND_MIN_POINTS} points", "numbers": g})
     # largest offering gap
-    gaps = _group([r for r in lines if r["category"] == "NOT_PRODUCTISED"], lambda r: r["gap_cluster_id"] or "UNCLUSTERED", fl.measure)
+    gaps = _ranked([r for r in groups[("category", "gap_cluster_id")] if r["category"] == "NOT_PRODUCTISED"], lambda r: r["gap_cluster_id"] or "UNCLUSTERED", fl.measure)
     if gaps:
-        c, gg = max(gaps.items(), key=lambda kv: kv[1]["value"])
-        if len(gg["estimates"]) >= GAP_MIN_ESTIMATES:
+        gg = gaps[0]
+        c = gg["key"]
+        if gg["estimates"] >= GAP_MIN_ESTIMATES:
             out.append({"id": "largest_gap", "tab": "outside", "title": f"{c} is the largest offering gap",
-                        "text": f"Gap cluster {c} carries {_fmt(gg['value'], fl.measure)} {unit} in {len(gg['estimates'])} estimates: work no productised offering covers.",
+                        "text": f"Gap cluster {c} carries {_fmt(gg['value'], fl.measure)} {unit} in {gg['estimates']} estimates: work no productised offering covers.",
                         "rule": "the NOT_PRODUCTISED gap cluster with the largest measure", "threshold": f"at least {GAP_MIN_ESTIMATES} estimates (document 12 says 2; the Gate 4 floor of {MIN_N} applies)",
-                        "numbers": {"gap_cluster_id": c, "value": gg["value"], "estimates": len(gg["estimates"])}})
+                        "numbers": {"gap_cluster_id": c, "value": gg["value"], "estimates": gg["estimates"]}})
     # scope outside the offerings
     inside = sum((r["value"] for r in by_category if r["kind"] == "OFFERING"), D0)
     outside_share = share(total - inside, total)

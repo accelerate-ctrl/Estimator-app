@@ -140,8 +140,13 @@ export function BarList({ rows, label, value, fmt, max, onPick, picked, testid }
 
 /** Stacked bars by month (or by any x), up to four series in fixed slots plus Other; a legend,
  * a 2px surface gap between segments, the stack total on the cap. */
-export function StackedBars({ rows, x, series, fmt, testid }:
-                            { rows: Row[]; x: string; series: Array<{ key: string; label: string }>; fmt?: (v: any) => string; testid?: string }) {
+/** An x label that fits a 56-unit slot; the readout carries the whole name. */
+function shortLabel(v: string): string {
+  return v.length > 9 ? v.slice(0, 8) + "…" : v;
+}
+
+export function StackedBars({ rows, x, series, fmt, testid, xFmt }:
+                            { rows: Row[]; x: string; series: Array<{ key: string; label: string }>; fmt?: (v: any) => string; testid?: string; xFmt?: (v: string) => string }) {
   const f = fmt ?? fmtNum;
   const totals = rows.map((r) => series.reduce((s, k) => s + (Number(r[k.key]) || 0), 0));
   const top = Math.max(1, ...totals);
@@ -154,7 +159,7 @@ export function StackedBars({ rows, x, series, fmt, testid }:
           {series.map((s, i) => <span key={s.key} className="lg"><i style={{ background: s.key === "OTHER" ? OTHER : slotOf(i) }} />{s.label}</span>)}
         </div>
       )}
-      <svg viewBox={`0 0 ${Math.max(320, rows.length * 56 + 40)} 180`} className="viz-svg" role="img" aria-labelledby={id} preserveAspectRatio="none">
+      <svg viewBox={`0 0 ${Math.max(640, rows.length * 56 + 40)} 180`} className="viz-svg" role="img" aria-labelledby={id}>
         <title id={id}>Stacked bars by {x}</title>
         {[0.25, 0.5, 0.75, 1].map((g) => <line key={g} x1={30} x2="100%" y1={150 - g * 130} y2={150 - g * 130} className="grid" />)}
         {rows.map((r, i) => {
@@ -178,7 +183,7 @@ export function StackedBars({ rows, x, series, fmt, testid }:
                              onMouseLeave={hide} onFocus={(e) => show(e, [[s.label, f(v), color]])} onBlur={hide} />;
               })}
               <text x={cx + 12} y={Math.max(10, y - 4)} className="cap" textAnchor="middle">{compact(totals[i])}</text>
-              <text x={cx + 12} y={166} className="axis" textAnchor="middle">{String(r[x]).slice(2)}</text>
+              <text x={cx + 12} y={166} className="axis" textAnchor="middle">{(xFmt ?? shortLabel)(String(r[x]))}</text>
             </g>
           );
         })}
@@ -193,7 +198,7 @@ export function Lines({ rows, x, series, fmt, testid }:
                       { rows: Row[]; x: string; series: Array<{ key: string; label: string }>; fmt?: (v: any) => string; testid?: string }) {
   const f = fmt ?? fmtNum;
   const [hover, setHover] = useState<number | null>(null);
-  const W = Math.max(320, rows.length * 56 + 60), H = 180, L = 36, R = 16, T = 12, B = 30;
+  const W = Math.max(640, rows.length * 56 + 60), H = 180, L = 36, R = 16, T = 12, B = 30;
   const top = Math.max(1, ...rows.flatMap((r) => series.map((s) => Number(r[s.key]) || 0)));
   const px = (i: number) => (rows.length === 1 ? (W - L - R) / 2 + L : L + (i / (rows.length - 1)) * (W - L - R));
   const py = (v: number) => T + (1 - v / top) * (H - T - B);
@@ -247,7 +252,7 @@ export function Columns({ rows, x, value, fmt, testid, xLabel }:
                         { rows: Row[]; x: string; value: string; fmt?: (v: any) => string; testid?: string; xLabel?: string }) {
   const f = fmt ?? fmtNum;
   const top = Math.max(1, ...rows.map((r) => Number(r[value]) || 0));
-  const W = Math.max(320, rows.length * 40 + 50), H = 160;
+  const W = Math.max(640, rows.length * 40 + 50), H = 160;
   const { show, hide, node } = useTip();
   return (
     <div className="viz-plot" data-testid={testid}>

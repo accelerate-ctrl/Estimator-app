@@ -5077,7 +5077,7 @@ card's right edge, under the estimate lines panel. At 1280 pixels wide the talle
 48.1 now reach that spot and covered **Add** (the acceptance suite's AC-046 caught it). The
 pair now wraps to a second line inside the card; Qty, Add and Details & mapping never shrink.
 
-## 49. Version 2: the full estimate (2026-10-20, proposed, v2.0.0)
+## 49. Version 2: the full estimate (2026-10-20, built, v2.0.0)
 
 **Why.** The product owner's decisions D-AUTH, D21, B3, D22 (amended), D22b, D12, D15, D24, RC, MS,
 ADM, D23 and UI (handoff_v2/docs/08 §3). Version 2 turns the hours version 1 resolves into a full
@@ -5086,7 +5086,7 @@ rules of `Estimating_Rule_Model.xlsx`, governs those rules and the rate card in 
 and adds live analytics over every estimate. It is an upgrade: every v1 screen, table, role, job,
 rule and test stays unless the handoff names a replacement (doc 13 §11).
 
-**Status.** Proposed. The plan of record is `handoff_v2/BUILD_PLAN.md` (upgrade map, phases 0–8,
+**Status.** Built (Phases 0–8, Gates 1–5; `handoff_v2/QA_REPORT.md`; BUILD_LOG.md, one entry per phase). The plan of record is `handoff_v2/BUILD_PLAN.md` (upgrade map, phases 0–8,
 approval list, test plan, edge-case catalogue, risks and open questions); the source analysis is
 `handoff_v2/ANALYSIS.md`; the prototype walk-through is `handoff_v2/qa/prototype/NOTES.md`. Nothing
 is built until this section, the approval list below and the CLAUDE.md amendment are approved.
@@ -5156,6 +5156,22 @@ route, so the file is the response (ANA-009); the chart colours are four new `st
 alone on chroma and on the normal-vision floor; the version 1 job's "latest" row is per item and window. `POST /admin/estimating/rules/draft` (create only) and `POST /admin/estimating/rate-cards/draft/upload`
 (multipart) stand beside doc 09's `PUT …/draft`; the rate card's publication record is its
 `PUBLISH_RATE_CARD` audit row, S60 adding no column for it.
+
+Phase 8 readings (2026-10-20): the backfill is a command, not a scheduled job (TRD-V2-OPS-001; the sync
+role cannot write `estimate`, grant check G6), run once per environment after the first version 2
+deployment and recorded in BUILD_LOG for that environment; TRD-V2-OPS-003 is met by `VERSION` 2.0.0, the
+Phase 8 BUILD_LOG entry and this heading; the budgets of doc 13 §12 are measured by `make perf` on the
+gate's scratch database, the fixture built through the API; the rollback drill
+(NFR-005) is the v1.37.0 suite on a version 2 database, whose only failures are the three §11
+`rule_version` assertions, because version 1 code stamps the active rule set's name (`v2.0.0`) on an
+hours-only run; the code review's four MAJOR findings (C-1 money quantised per row, A-1 lock order,
+A-2 validation against the active card, A-3 deviations) are fixed in Phase 8, the minors fixed or
+accepted as `QA_REPORT.md` §8 lists, F-1 (per-platform and per-bucket totals in the payload) deferred. NFR-003 was measured over budget by the harness (4 s, then 37 s once the
+plan cache went generic) and met after the analytics were rewritten to sum in PostgreSQL (one
+GROUPING SETS scan per view; the basis EXISTS on `line_allocation`), every figure and shape unchanged. The isolation gate's
+allow-list names 0025's objects outside schema `offering`, as it names 0022–0024's; the analytics test
+fixture declares the `approved` precondition; the offering gates run on the fresh database before the
+browser suite.
 
 ### 49.4 Refinement 1 (product owner, 2026-10-20) — the open questions resolved
 

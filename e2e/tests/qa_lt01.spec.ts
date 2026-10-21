@@ -19,9 +19,9 @@ async function enter(page: Page) {
 }
 
 let n = 0;
-async function shot(page: Page, name: string) {
+async function shot(page: Page, name: string, fullPage = true) {
   n += 1;
-  await page.screenshot({ path: path.join(OUT, `${String(n).padStart(2, "0")}_${name}.png`), fullPage: true });
+  await page.screenshot({ path: path.join(OUT, `${String(n).padStart(2, "0")}_${name}.png`), fullPage, animations: "disabled" });
 }
 
 const LT01 = [
@@ -61,7 +61,7 @@ test("LT-01 end to end: build, settings, results, try changes, export, the conso
   // 2. project settings: size set by the rules, risk sets contingency
   await page.getByTestId("proceed-top").click();
   await expect(page.getByTestId("settings-drawer")).toBeVisible();
-  await shot(page, "settings_modal");
+  await shot(page, "settings_modal", false);   // the modal overlays the viewport, not the page
   await page.getByTestId("settings-proceed").click();
   await expect(page).toHaveURL(/\/results\//);
 
@@ -75,7 +75,7 @@ test("LT-01 end to end: build, settings, results, try changes, export, the conso
   await page.getByTestId("try-open").click();
   await page.getByTestId("try-panel").getByTestId("try-risk-High").click();
   await expect(page.getByTestId("try-panel").getByTestId("try-delta-revenue_with_contingency")).toContainText("+");
-  await shot(page, "results_try_changes");
+  await shot(page, "results_try_changes", false);   // the panel overlays the viewport
   await page.getByTestId("try-discard").click();
 
   // 5. clear all, kept

@@ -138,7 +138,8 @@ def main() -> int:
         final_0019 = snapshot(conn)
     by_0019 = {"changed": sorted(k for k in final if final_0019.get(k) != final[k] and k != ledger), "added": sorted(k for k in final_0019 if k not in final),
                "removed": sorted(k for k in final if k not in final_0019)}
-    # step 7: 0022 (the integrity guards, PLAN.md §41) and 0023 (the stable link, §43) are cross-schema BY DESIGN: it adds triggers on
+    # step 7: 0022 (the integrity guards, PLAN.md §41), 0023 (the stable link, §43), 0024 (§45) and 0025 (version 2, §49)
+    # are cross-schema BY DESIGN: 0022 adds triggers on
     # estimate.* and gsim.scope_item, dq views, and re-creates mapping.v_scope_item_feature / v_scope_item_offering
     # so the catalogue rail reads the approved narrowing and the PUBLISHED offering (0019 made the offering layer the
     # mapping of record; 0022 makes the other schemas honour it). Its objects outside offering are reported, like
@@ -164,7 +165,24 @@ def main() -> int:
                 # 0024 (PLAN.md §45): the catalogue's offering matrix amendments and the derivation that reads them
                 "mapping.offering_matrix_amendment", "mapping.offering_matrix_amendment_amendment_id_seq",
                 "mapping.offering_matrix_amendment_one_per_pair", "mapping.offering_matrix_amendment_pkey",
-                "mapping.v_offering_matrix", "mapping.v_offering_matrix_amendments_pending", "mapping.v_scope_item_offering_derived"}
+                "mapping.v_offering_matrix", "mapping.v_offering_matrix_amendments_pending", "mapping.v_scope_item_offering_derived",
+                # 0025 (PLAN.md §49, handoff_v2/docs/10 §4.9): version 2's full estimate — the rule set and rate card
+                # governance columns, constraints and indexes, the run outputs, the analytics views and the
+                # immutability triggers; nothing in schema offering
+                "estimate.calculation_result", "estimate.calculation_rule_version", "estimate.calculation_run", "estimate.phase_allocation",
+                "estimate.rate_card_version", "estimate.role_allocation", "estimate.role_allocation_pkey",
+                "estimate.calculation_rule_version_one_active", "estimate.calculation_rule_version_one_draft", "estimate.calculation_run_revision_idx",
+                "estimate.rate_card_version_one_active", "estimate.rate_card_version_one_draft",
+                "estimate.line_allocation", "estimate.line_allocation_pkey", "estimate.line_allocation_run_id_line_no_key", "estimate.line_allocation_si_idx",
+                "estimate.staffing_row", "estimate.staffing_row_pkey", "estimate.staffing_row_run_id_seq_key",
+                "analytics.v_estimate_basis", "analytics.v_line_fact", "analytics.v_staffing_fact",
+                "fn:estimate.trg_line_allocation_guard()", "fn:estimate.trg_rate_card_rate_published()", "fn:estimate.trg_rate_card_version_published()",
+                "fn:estimate.trg_rule_version_published()", "fn:estimate.trg_run_output_immutable()",
+                "trg:estimate.calculation_result.trg_run_output_immutable", "trg:estimate.calculation_rule_version.trg_rule_version_published",
+                "trg:estimate.line_allocation.trg_line_allocation_guard", "trg:estimate.line_allocation.trg_run_output_immutable",
+                "trg:estimate.phase_allocation.trg_run_output_immutable", "trg:estimate.rate_card_rate.trg_rate_card_rate_published",
+                "trg:estimate.rate_card_version.trg_rate_card_version_published", "trg:estimate.role_allocation.trg_run_output_immutable",
+                "trg:estimate.staffing_row.trg_run_output_immutable"}
     changed_0022_ok = set(by_0022["changed"]) <= OWN_0022
     added_0022_ok = set(by_0022["added"]) <= OWN_0022
     verdicts_ok = verdicts <= {"ALIGNED", "CATALOGUE_TO_ALIGN", "CATALOGUE_UNMAPPED", "GAP", "NOT_APPLICABLE", "NO_DECISION"}
