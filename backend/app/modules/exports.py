@@ -440,6 +440,17 @@ def _phases_sheet(ws, fe, head_font, head_fill, border):
         ws.column_dimensions[col].width = width
 
 
+WEEK_WIDTH = 6.5                                    # a week column, in Excel character widths
+
+
+def group_header_width(label: str) -> float:
+    """The width a group header needs so its longest word sits on one line: bold text runs about a
+    fifth wider than the character count, plus the cell's padding. A header may still wrap between
+    words, and at a hyphen ("Pre-Kick Off")."""
+    longest = max((len(w) for w in re.split(r"[\s-]+", label) if w), default=0)
+    return longest * 1.2 + 1.5
+
+
 def week_groups(fe) -> list[tuple[str, str, int, int]]:
     """The staffing plan's header groups, left to right: (phase key, label, first week, last week)
     for every phase with weeks, the Build phase as one group per sprint."""
@@ -487,7 +498,7 @@ def _staffing_sheet(ws, fe, show_cost, head_font, head_fill, border, bold):
         for r in (h1, h2):
             ws.cell(row=r, column=col).fill = header_fill
             ws.cell(row=r, column=col).border = cell_border
-    phase_of_week, starts = {}, set()
+    starts = set()
     for key, label, a, b in week_groups(fe):
         fill = PatternFill("solid", fgColor=PHASE_FILL.get(key, PLAN_HEADER))
         if b > a:
@@ -496,7 +507,6 @@ def _staffing_sheet(ws, fe, show_cost, head_font, head_fill, border, bold):
         c.font, c.alignment = ink, center
         starts.add(a)
         for w in range(a, b + 1):
-            phase_of_week[w] = fill
             ws.cell(row=h1, column=W0 + w - 1).fill = fill
             n = ws.cell(row=h2, column=W0 + w - 1, value=w)
             n.fill, n.font, n.alignment = fill, Font(color=PLAN_INK), Alignment(horizontal="center")
@@ -593,7 +603,14 @@ def _staffing_sheet(ws, fe, show_cost, head_font, head_fill, border, bold):
     ws.column_dimensions["B"].width = 26
     ws.column_dimensions["C"].width = 5
     for w in range(1, weeks + 1):
-        ws.column_dimensions[get_column_letter(W0 + w - 1)].width = 6.5
+        ws.column_dimensions[get_column_letter(W0 + w - 1)].width = WEEK_WIDTH
+    # a group whose longest word does not fit across its weeks (a one-week "Training & Prep") widens
+    # its own columns just enough, so a header wraps between words and never inside one
+    for _key, label, a, b in week_groups(fe):
+        need, n = group_header_width(label), b - a + 1
+        if need > WEEK_WIDTH * n:
+            for w in range(a, b + 1):
+                ws.column_dimensions[get_column_letter(W0 + w - 1)].width = round(need / n, 1)
     ws.column_dimensions[get_column_letter(tot)].width = 11
     for col in col_of.values():
         ws.column_dimensions[get_column_letter(col)].width = 12

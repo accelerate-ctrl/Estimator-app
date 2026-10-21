@@ -5235,7 +5235,9 @@ Total, Bill rate, Revenue and — ADMIN and MARGIN_VIEWER — Cost rate, Cost sp
 rows; then "Total hours" (`=SUM()` per week, Total, Revenue, Cost), "Revenue by week"
 (`=SUMPRODUCT(week, bill rate)`, in thousands), "Revenue with X % contingency", and "Cost by week" for
 those who may see cost. The "Type" column is dropped from the sheet (the artifact has none). Frozen at
-D5.
+D5. A group header whose longest word does not fit across its weeks (a one-week "Training & Prep")
+widens its own week columns just enough (`group_header_width`), so a header wraps between words, never
+inside one (product owner, 2026-10-21).
 
 **Tests.** `test_v2_sprints.py` (the sprint cut follows P2); `test_v2_api_try_clear.py` API-015 (the
 sheet's layout, groups, fills, formulas, and no cost for an estimator); e2e AC-048 (the sprint headers,

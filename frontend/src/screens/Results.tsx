@@ -366,7 +366,7 @@ function StaffingPlan({ fe, mv }: { fe: any; mv: boolean }) {
   const perWeek = (rate?: string) => weeks.map((w) => fe.rows.reduce((s: number, r: any) => s + Number(r.weekly_hours[w - 1] ?? 0) * (rate ? Number(r[rate] ?? 0) : 1), 0));
   const hoursByWeek = perWeek();
   const thousands = (v: number) => (v ? `${num(v / 1000, 1)}k` : "");
-  const money_cols = showMoney ? (mv ? 4 : 2) : 0;
+  const moneyCols = showMoney ? (mv ? 4 : 2) : 0;
 
   // the role column's width places the sticky Platform column; the trailing figures stick to the right
   useLayoutEffect(() => {
@@ -374,7 +374,7 @@ function StaffingPlan({ fe, mv }: { fe: any; mv: boolean }) {
     if (!el) return;
     const role = el.querySelector("td.role") as HTMLElement | null;
     if (role) el.style.setProperty("--c1w", `${role.getBoundingClientRect().width}px`);
-    const n = 1 + money_cols;
+    const n = 1 + moneyCols;
     el.querySelectorAll("tr:not(.wk)").forEach((tr) => {
       const cells = Array.from(tr.children).slice(-n) as HTMLElement[];
       let right = 0;

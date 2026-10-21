@@ -6583,6 +6583,14 @@ API-015 rewritten to the new sheet); browser 72 of 72 (`acceptance.spec.ts`, `an
 fresh database against the built frontend, and the LT-01 walk (`qa_lt01.spec.ts`), whose Results
 screenshots and LT-01 export in `handoff_v2/qa/run/` are refreshed.
 
+Follow-up (product owner, same day, after reviewing the screenshots): the one-week "Training & Prep"
+header wrapped inside the word in the workbook; a group whose longest word does not fit across its
+weeks now widens its own columns (Training & Prep 11.1, Sprint 0 8.7, the rest 6.5). Review of the
+change: an unused variable and a name that shadowed a helper removed; no behaviour change. Noted, not
+changed here: every sheet of the workbook writes user-typed text (a custom line's platform or name) as
+given, so a value beginning with "=" opens as a formula — a pre-existing, workbook-wide matter.
+`make db-gate` PASSED; export, sprint and v2 API tests 44 passed; e2e AC-048, AC-054, AC-068, AC-069 pass.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

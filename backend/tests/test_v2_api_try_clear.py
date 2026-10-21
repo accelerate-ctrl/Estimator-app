@@ -186,6 +186,11 @@ def test_api_015_the_export_carries_the_full_estimate_on_five_sheets(client, con
         [p["start_week"] for p in fe["phases"] if p["weeks"] and p["key"] != "build"]
     assert "Build" not in groups
     assert staffing.cell(row=4, column=3 + bp["start_week"]).fill.fgColor.rgb.endswith("D9EAD3")
+    # a one-week phase's header fits its longest word: its column is widened, the others stay narrow
+    train = next(p for p in fe["phases"] if p["key"] == "train")
+    assert train["weeks"] == 1
+    width = staffing.column_dimensions[get_column_letter(3 + train["start_week"])].width
+    assert width >= len("Training") * 1.2 + 1.5 > staffing.column_dimensions[get_column_letter(3 + bp["start_week"])].width == 6.5
     tot = 4 + weeks
     last = 4 + len(fe["rows"])
     for i, row in enumerate(fe["rows"], start=5):
