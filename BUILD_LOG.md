@@ -6529,6 +6529,34 @@ Tests: `test_v2_api_try_clear.py` (a subset equals the full body; `{}` equals th
 settings; nothing written; a bad value 422), `test_mcp_catalogue_walk.py` (the custom line is
 estimated, staffed and priced; Try with one setting). `docs/MCP_CONNECTOR.md` updated.
 
+## v2.0.0 deployed to Development; the backfill run (2026-10-21, PLAN.md §49, RUNBOOK §2a)
+
+**Date:** 2026-10-21 · **Actor:** accelerate@zennify.com (Cloud Shell), recorded via Claude Code
+
+`infra/scripts/release.sh drive-indexer-493611 development` from `main` at b73728b (PRs #28, #29, #30):
+
+| Step | Result |
+|---|---|
+| Image | Cloud Build `991b837b-37cb-4cac-9e4d-506ef3d4279c`: SUCCESS in 2 m 38 s; `estimator:v2.0.0-b73728b`, digest `sha256:f2838b7282cc4500dc4e83dc485160755114f4f0a14184884f30ce471c811917` |
+| Gate job brought forward | targeted apply: 0 added, 1 changed (image `v1.37.0-f6511bc` → `v2.0.0-b73728b`; the script gains `load_estimating_rules.py` and the v2 schema proofs) |
+| Gate job run | execution `estimator-db-gate-dhzcq`: completed (migrations through 0025, roles, the v2 rule set and rate card; the database has been used, so the fresh-database proofs do not apply) |
+| Full apply | 1 added (`estimator-recalculate-open`), 5 changed (the four jobs and the service, image only), 0 destroyed; `deployed_image` = `v2.0.0-b73728b` |
+| Backfill, dry run | execution `estimator-recalculate-open-vzhh9`: `rule_version v2.0.0`, `rate_card_version PSA-2026-10-16`, recalculated 15, skipped_frozen 0, skipped_empty 0, 1.069 s, estimates_with_a_full_run 15 of 15 expected, `complete: true`, `dry_run: true` |
+| Backfill, write | execution `estimator-recalculate-open-ztskc`: the same 15 revisions, skipped 0 and 0, 0.993 s, 15 of 15, `complete: true` |
+
+Checked afterwards through the Claude connector (Development): `whoami` reports `version 2.0.0`; revision
+`d224b632…` (3 Agentforce Developer lines, 46 h; Low complexity, High risk, new logo, Nearshore), hours
+only before, now carries its full estimate from the backfill run (`triggered_by RULE_PUBLISH`, `v2.0.0`,
+`PSA-2026-10-16`, not outdated): Small, 12 weeks, 4 staffing rows, 320 staffed hours, $66,200 revenue,
+10 % contingency, **$72,820.00**, cost $24,580 — every derived value, row, line trace and total equal to
+the independent workbook transcription (`handoff_v2/qa/edge_cases/workbook_rules.py`) run on the same
+lines and deal.
+
+Still to do outside the repository: Claude's copy of the connector holds the tool list and instructions
+it read before the deployment (no `try_revision_settings`, `add_custom_line`, `clear_revision_lines`;
+"Version 1 resolves HOURS ONLY"). The server serves the version 2 list; reconnecting the connector in
+Claude refreshes it.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
