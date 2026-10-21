@@ -1,0 +1,9 @@
+runs by version/trigger|v1-hours-only|-|USER|dev.estimator1@zennify.com|3
+runs by version/trigger|v1-hours-only|-|USER|dev.estimator2@zennify.com|2
+runs by version/trigger|v1-hours-only|-|USER|dev.estimator3@zennify.com|2
+runs by version/trigger|v2.0.0|PSA-2026-10-16|RULE_PUBLISH|job:recalculate-open|4
+runs by version/trigger|v2.0.0|PSA-2026-10-16|USER|dev.estimator1@zennify.com|2
+runs by version/trigger|v2.0.0|PSA-2026-10-16|USER|dev.estimator2@zennify.com|1
+runs by version/trigger|v2.0.0|PSA-2026-10-16|USER|dev.estimator3@zennify.com|1
+superseded run|e959daf6-8524-4512-a954-8298b033e2a4|v1-hours-only|66b4b074c9e65a9ae4e66cb57b5ee490
+audit|job:recalculate-open|BACKFILL|RULE_PUBLISH|job|4

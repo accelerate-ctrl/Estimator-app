@@ -102,9 +102,28 @@ uses, in one transaction, as the application role, with `triggered_by = RULE_PUB
 `RECALCULATE_ON_PUBLISH` audit row per revision carrying `reason: BACKFILL`:
 
 ```sh
-cd backend && DATABASE_URL=... python -m app.jobs.recalculate_open --reason BACKFILL --dry-run   # report, roll back
-cd backend && DATABASE_URL=... python -m app.jobs.recalculate_open --reason BACKFILL             # write
+# in an environment: the on-demand Cloud Run job estimator-recalculate-open (Terraform), inside the VPC
+gcloud run jobs execute estimator-recalculate-open --project PROJECT_ID --region us-central1 --wait \
+    --args=python,-m,app.jobs.recalculate_open,--reason,BACKFILL,--dry-run      # report, roll back
+gcloud run jobs execute estimator-recalculate-open --project PROJECT_ID --region us-central1 --wait   # write
+gcloud logging read 'resource.labels.job_name="estimator-recalculate-open"' --project PROJECT_ID \
+    --limit 50 --format='value(textPayload)'                                    # the output to paste
+
+# locally, against a database you can reach directly
+cd backend && DATABASE_URL=... python -m app.jobs.recalculate_open --reason BACKFILL --dry-run
 ```
+
+**Why its own job, and not the gate job.** The command recalculates as `estimator_app`
+(`SET ROLE estimator_app`), and on Cloud SQL only the API's database user may switch into that
+role. The gate job's `postgres` user created the role in roles.sql, and on PostgreSQL 16 a role's
+non-superuser creator holds ADMIN on it but not SET, so the gate job is refused with `permission
+denied to set role "estimator_app"`; the scheduled jobs' user holds `estimator_sync`, which cannot
+write schema estimate. `estimator-recalculate-open` therefore runs as the API's service account,
+in the VPC, with the image of the release (Terraform and Cloud Build bring its image forward
+with the others; Terraform creates it, so apply once with this release — `release.sh` does — before
+a tagged Cloud Build release, whose update step expects it). It has no schedule. Running it needs `run.jobs.run` on the job, which the
+person who releases already holds. Rehearsed on a populated version 1.37.0 database built the way
+Cloud SQL holds it: `handoff_v2/qa/deploy_rehearsal/`.
 
 It prints the count recalculated, the frozen and the cleared revisions it skipped, the seconds it
 took, and the OPS check of document 13 §13 (`estimates_with_a_full_run` against

@@ -1214,6 +1214,70 @@ resource "google_cloud_run_v2_job" "db_gate" {
   }
 }
 
+# The version 2 backfill (handoff_v2/docs/10 §6, BR-V2-43, TRD-V2-OPS-001/002): an
+# on-demand job, run once per environment after the first version 2 deployment and
+# never scheduled (no Cloud Scheduler entry, not in var.job_schedules):
+#
+#   gcloud run jobs execute estimator-recalculate-open --region REGION --wait \
+#       --args=python,-m,app.jobs.recalculate_open,--reason,BACKFILL,--dry-run   # report, roll back
+#   gcloud run jobs execute estimator-recalculate-open --region REGION --wait   # write
+#
+# It runs AS THE API'S IDENTITY because the command recalculates as estimator_app
+# (`SET ROLE estimator_app`), which only the API's database user holds with the SET
+# option. The gate job cannot do it: its postgres user created estimator_app in
+# roles.sql and, on PostgreSQL 16, a role's non-superuser creator holds ADMIN on it
+# but not SET; the scheduled jobs' user holds estimator_sync, which cannot write
+# schema estimate (grant check G6). No grant changes for this job.
+resource "google_cloud_run_v2_job" "recalculate_open" {
+  project             = var.project_id
+  location            = var.region
+  name                = "estimator-recalculate-open"
+  deletion_protection = false
+
+  template {
+    template {
+      service_account = google_service_account.api.email
+      # one transaction over every open revision; 500 measured at ~10 s (QA_REPORT §5)
+      timeout     = "1800s"
+      max_retries = 0
+      vpc_access {
+        network_interfaces {
+          network    = google_compute_network.vpc.name
+          subnetwork = google_compute_network.vpc.name
+        }
+        egress = "PRIVATE_RANGES_ONLY"
+      }
+      containers {
+        image = var.image
+        resources {
+          limits = {
+            cpu    = "1"
+            memory = "1Gi"
+          }
+        }
+        # args, not command: the image entrypoint starts the Cloud SQL Auth Proxy first
+        args = ["python", "-m", "app.jobs.recalculate_open", "--reason", "BACKFILL"]
+        env {
+          name  = "ESTIMATOR_ENV"
+          value = var.environment
+        }
+        env {
+          name  = "DATABASE_URL"
+          value = "host=/cloudsql/${google_sql_database_instance.estimator.connection_name} dbname=estimator user=${google_sql_user.api.name} sslmode=disable"
+        }
+        env {
+          name  = "CLOUDSQL_INSTANCE"
+          value = google_sql_database_instance.estimator.connection_name
+        }
+        env {
+          name  = "CLOUDSQL_AUTO_IAM"
+          value = "1"
+        }
+      }
+    }
+  }
+}
+
 resource "google_cloud_scheduler_job" "schedules" {
   # An empty schedule leaves a job unscheduled but still runnable on demand:
   # the dataset snapshot is Production-only by the application's own guard, so

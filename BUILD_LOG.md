@@ -6462,6 +6462,42 @@ Deviations: D-2.0.2..5 (recorded in Phase 8 from the review's A-3; each standing
 **Gate 5 approved** by the product owner (accelerate@zennify.com), 2026-10-21: version 2.0.0 is
 complete on this branch (commits 13948ec and 4b12397).
 
+## v2 deploy rehearsal — the backfill gets its own job; Development not yet deployed (2026-10-21, PLAN.md §49)
+
+**Date:** 2026-10-21 · **Actor:** accelerate@zennify.com via Claude Code
+
+Asked to deploy version 2 to Development and run the backfill. **Not deployed:** the session
+had no Google Cloud credential (its token is refused by Google) and no Terraform, and a
+deployment is `infra/scripts/release.sh <project> development` from an operator's machine. What
+was done instead, so the deployment is a known quantity when it is run:
+
+- **The backfill could not have run in an environment as documented.** RUNBOOK §2a gave a
+  `DATABASE_URL=… python -m app.jobs.recalculate_open` command, which needs a direct connection
+  that a private-IP Cloud SQL instance does not offer, and doc 09 TRD-V2-OPS-002 points at the
+  gate job, whose `postgres` user cannot `SET ROLE estimator_app` on PostgreSQL 16 (it created the
+  role, which gives it ADMIN but not SET — proved on a local cluster, see the rehearsal). Added
+  `google_cloud_run_v2_job.recalculate_open` (`estimator-recalculate-open`): on demand, never
+  scheduled, in the VPC, as the API's service account whose database user holds `estimator_app`,
+  running `python -m app.jobs.recalculate_open --reason BACKFILL` (overridable with `--args` for
+  `--dry-run`). Cloud Build's update-jobs step brings its image forward with the others. No grant,
+  role, schema or application change. `terraform validate` passes on the module (providers
+  google/google-beta 6.12.0, random 3.6.3).
+- **Rehearsal** (`handoff_v2/qa/deploy_rehearsal/`): a Cloud-SQL-shaped PostgreSQL 16 cluster, a
+  v1.37.0 database built by v1.37.0's own code as the non-superuser admin and populated through
+  the v1.37.0 API (seven estimates: hours-only runs, an override, a superseded revision, an
+  archived estimate, a cleared revision, one uncalculated), then the release's gate script
+  extracted verbatim from Terraform: 0025 applied, `v2.0.0` and `PSA-2026-10-16` loaded, no
+  re-seed, 0 line-sync violations; a second run is a no-op. The backfill as the API identity:
+  4 recalculated, 2 frozen and 1 cleared skipped, `complete: true`, dry run identical, a second
+  run 0. Every backfilled estimate equals the independent workbook transcription, reads current
+  through the v2 API, and recalculates to the identical hash; the frozen run is byte-identical.
+- **Not rehearsed:** the image build (the session's network blocks the Debian mirror the image
+  installs `postgresql-client` from); the Dockerfile and entrypoint are unchanged since v1.37.0.
+
+To deploy, from a machine with Development access: `infra/scripts/release.sh <dev-project>
+development`, then `gcloud run jobs execute estimator-recalculate-open … --args=…,--dry-run`, then
+without `--args`, then paste the job's output here (RUNBOOK §2a).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

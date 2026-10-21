@@ -5173,6 +5173,13 @@ allow-list names 0025's objects outside schema `offering`, as it names 0022–00
 fixture declares the `approved` precondition; the offering gates run on the fresh database before the
 browser suite.
 
+Deployment reading (2026-10-21): the backfill runs in an environment as the on-demand Cloud Run job
+`estimator-recalculate-open`, as the API's service account (the only database user holding
+`estimator_app` with SET), not through the gate job, whose `postgres` user cannot `SET ROLE
+estimator_app` on PostgreSQL 16. It is the "one-off `gcloud run jobs execute`-style command" of
+TRD-V2-OPS-002 with the identity doc 10 §6 requires; no schedule, no grant change
+(`handoff_v2/qa/deploy_rehearsal/`).
+
 ### 49.4 Refinement 1 (product owner, 2026-10-20) — the open questions resolved
 
 1. `overall_size` stays in `SettingsUpdate`; `update_settings` raises 422 `SIZE_IS_DERIVED` after `_revision_for(write=True)`, so the refusal order is 403 → 409 → 422 and the two non-owner probes stay unchanged.

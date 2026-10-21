@@ -1,0 +1,39 @@
+{
+ "job": "recalculate-open",
+ "reason": "BACKFILL",
+ "rule_version": "v2.0.0",
+ "rate_card_version": "PSA-2026-10-16",
+ "recalculated": 4,
+ "revisions": [
+  "1b26ba85-e1aa-4c9d-a022-8a8dbae791d2",
+  "5892c37b-b9ea-4746-ab98-458fa48dda06",
+  "7f089ec0-e414-451e-8d12-a7c34c924217",
+  "b141249e-e9c9-4371-80c9-05f442e78119"
+ ],
+ "skipped_frozen": 2,
+ "skipped_empty": 1,
+ "seconds": 0.061,
+ "estimates_with_a_full_run": 4,
+ "estimates_expected": 4,
+ "complete": true,
+ "dry_run": true
+}
+{
+ "job": "recalculate-open",
+ "reason": "BACKFILL",
+ "rule_version": "v2.0.0",
+ "rate_card_version": "PSA-2026-10-16",
+ "recalculated": 4,
+ "revisions": [
+  "1b26ba85-e1aa-4c9d-a022-8a8dbae791d2",
+  "5892c37b-b9ea-4746-ab98-458fa48dda06",
+  "7f089ec0-e414-451e-8d12-a7c34c924217",
+  "b141249e-e9c9-4371-80c9-05f442e78119"
+ ],
+ "skipped_frozen": 2,
+ "skipped_empty": 1,
+ "seconds": 0.056,
+ "estimates_with_a_full_run": 4,
+ "estimates_expected": 4,
+ "complete": true
+}
