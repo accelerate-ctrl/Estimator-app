@@ -82,7 +82,7 @@ steps:
       - -c
       - |
         set -e
-        for job in estimator-catalogue-sync estimator-insight-nightly estimator-dataset-snapshot estimator-custom-scope-scout; do
+        for job in estimator-catalogue-sync estimator-insight-nightly estimator-dataset-snapshot estimator-custom-scope-scout estimator-recalculate-open; do
           gcloud run jobs update "$job" --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/estimator:$TAG_NAME --region=${_REGION}
         done
 

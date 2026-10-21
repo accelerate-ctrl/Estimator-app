@@ -1,0 +1,6 @@
+ok   Dev FSC onboarding    12 wk   520.00 h  $  129885.00  independent=True api=True owner-recalc-identical=True
+ok   Dev agentic pilot     12 wk   365.00 h  $   62550.00  independent=True api=True owner-recalc-identical=True
+ok   Dev data platform     14 wk   730.00 h  $  189530.00  independent=True api=True owner-recalc-identical=True
+ok   Dev revised deal      12 wk   460.00 h  $  115710.00  independent=True api=True owner-recalc-identical=True
+My estimates (dev.estimator1): [('Dev not calculated', False, 'None'), ('Dev revised deal', False, '115710.0'), ('Dev FSC onboarding', False, '129885.0')]
+ALL OK

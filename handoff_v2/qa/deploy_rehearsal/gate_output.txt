@@ -1,0 +1,270 @@
+migrations complete: 0 applied, 25 already in place
+DO
+DO
+DO
+DO
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+DO
+DO
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+DO
+DO
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+DO
+DO
+DO
+DO
+NOTICE:  role "estimator-api@devsim.iam" has already been granted membership in role "estimator_app" by role "cs_admin"
+GRANT ROLE
+NOTICE:  role "estimator-jobs@devsim.iam" has already been granted membership in role "estimator_sync" by role "cs_admin"
+GRANT ROLE
+apply_db_users: done
+OK  Capability_Catalogue_v7.1_Change_Log_Evidence_Pack.html
+OK  Global_Scope_Items_Master_Normalised_1.xlsx
+OK  Pillar_1_Comprehensive_Capability_Mapping_v7.1.xlsx
+OK  Pillar_2_Comprehensive_Capability_Mapping_v7.1.xlsx
+OK  Pillar_3_Comprehensive_Capability_Mapping_v7.1.xlsx
+OK  Pillar_4_Comprehensive_Capability_Mapping_v7.1.xlsx
+OK  Productized_Offerings_GTM_Positioning.docx
+OK  offering_map/MAP-2026-10-05-v2/ACCEPTANCE_CRITERIA.md
+OK  offering_map/MAP-2026-10-05-v2/Scope_Item_Offering_Map.xlsx
+OK  offering_map/MAP-2026-10-05-v2/capabilities.csv
+OK  offering_map/MAP-2026-10-05-v2/gap_clusters.csv
+OK  offering_map/MAP-2026-10-05-v2/links.csv
+OK  offering_map/MAP-2026-10-05-v2/mapping.csv
+OK  offering_map/MAP-2026-10-05-v2/new_item_cases.csv
+OK  offering_map/MAP-2026-10-05-v2/offering_platforms.csv
+OK  offering_map/MAP-2026-10-05-v2/offerings.csv
+OK  offering_map/MAP-2026-10-05-v2/routing_rules.csv
+OK  offering_map/MAP-2026-10-05-v2/scope_items.csv
+OK  offering_map/MAP-2026-10-05-v2/MANIFEST.json
+OK  offering_map/MAP-2026-10-05-v2/platform_guard.csv
+OK  offering_map/MAP-2026-10-05-v2/catalogue_crosswalk.csv
+OK  offering_map/MAP-2026-10-06-v5.2/ACCEPTANCE_CRITERIA.md
+OK  offering_map/MAP-2026-10-06-v5.2/Final_Scope_Item_Offering_Mapping_v5.2.xlsx
+OK  offering_map/MAP-2026-10-06-v5.2/MANIFEST.json
+OK  offering_map/MAP-2026-10-06-v5.2/README.md
+OK  offering_map/MAP-2026-10-06-v5.2/autolink.py
+OK  offering_map/MAP-2026-10-06-v5.2/build_final_mapping.py
+OK  offering_map/MAP-2026-10-06-v5.2/build_workbook.py
+OK  offering_map/MAP-2026-10-06-v5.2/data/capabilities.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/capabilities_not_estimable.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/companion_rules.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/final_mapping.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/gap_clusters.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/links.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/mapping.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/new_item_cases.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/offering_platform_stack.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/offering_platforms.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/offering_tech_stack.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/offerings.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/platform_alias.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/platform_registry.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/routing_rules.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/scope_items.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/service_rules.csv
+OK  offering_map/MAP-2026-10-06-v5.2/data/service_types.csv
+OK  offering_map/MAP-2026-10-06-v5.2/evidence/Mapping_QA_vs_Capability_Catalog_2026-10-06.xlsx
+OK  offering_map/MAP-2026-10-06-v5.2/evidence/offering_definition_compare.csv
+OK  offering_map/MAP-2026-10-06-v5.2/holdout_eval.json
+OK  offering_map/MAP-2026-10-06-v5.2/holdout_eval.py
+OK  offering_map/MAP-2026-10-06-v5.2/membership.py
+OK  offering_map/MAP-2026-10-06-v5.2/pytest.ini
+OK  offering_map/MAP-2026-10-06-v5.2/resolver.py
+OK  offering_map/MAP-2026-10-06-v5.2/router.py
+OK  offering_map/MAP-2026-10-06-v5.2/schema.sql
+OK  offering_map/MAP-2026-10-06-v5.2/services.py
+OK  offering_map/MAP-2026-10-06-v5.2/tests/conftest.py
+OK  offering_map/MAP-2026-10-06-v5.2/tests/test_01_reference_data.py
+OK  offering_map/MAP-2026-10-06-v5.2/tests/test_02_routing_rules.py
+OK  offering_map/MAP-2026-10-06-v5.2/tests/test_03_new_items.py
+OK  offering_map/MAP-2026-10-06-v5.2/tests/test_04_resolver.py
+OK  offering_map/MAP-2026-10-06-v5.2/tests/test_05_holdout_accuracy.py
+OK  offering_map/MAP-2026-10-06-v5.2/tests/test_06_validator_mutation.py
+OK  offering_map/MAP-2026-10-06-v5.2/tests/test_07_service_rules.py
+OK  offering_map/MAP-2026-10-06-v5.2/tests/test_08_link_platform_guard.py
+OK  offering_map/MAP-2026-10-06-v5.2/tests/test_09_many_offerings.py
+OK  offering_map/MAP-2026-10-06-v5.2/tests/test_10_future_items.py
+OK  offering_map/MAP-2026-10-06-v5.2/validate.py
+OK  offering_map/MAP-2026-10-06-v5.5/ACCEPTANCE_CRITERIA.md
+OK  offering_map/MAP-2026-10-06-v5.5/CLAUDE_CODE_FOLLOWUP_v5.5.md
+OK  offering_map/MAP-2026-10-06-v5.5/Final_Scope_Item_Offering_Mapping_v5.4.xlsx
+OK  offering_map/MAP-2026-10-06-v5.5/MANIFEST.json
+OK  offering_map/MAP-2026-10-06-v5.5/README.md
+OK  offering_map/MAP-2026-10-06-v5.5/autolink.py
+OK  offering_map/MAP-2026-10-06-v5.5/build_final_mapping.py
+OK  offering_map/MAP-2026-10-06-v5.5/build_reference_data.py
+OK  offering_map/MAP-2026-10-06-v5.5/build_workbook.py
+OK  offering_map/MAP-2026-10-06-v5.5/data/capabilities.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/companion_rules.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/data_product_draft_crosswalk.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/final_mapping.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/gap_clusters.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/links.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/mapping.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/new_item_cases.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/not_estimable.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/offering_catalogue_crosswalk.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/offering_platform_stack.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/offering_platforms.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/offering_tech_stack.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/offerings.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/platform_alias.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/platform_registry.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/routing_rules.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/scope_items.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/service_rules.csv
+OK  offering_map/MAP-2026-10-06-v5.5/data/service_types.csv
+OK  offering_map/MAP-2026-10-06-v5.5/evidence/Mapping_QA_vs_Capability_Catalog_2026-10-06.xlsx
+OK  offering_map/MAP-2026-10-06-v5.5/evidence/offering_definition_compare.csv
+OK  offering_map/MAP-2026-10-06-v5.5/history/CLAUDE_CODE_REPLY_v5.2_sent.md
+OK  offering_map/MAP-2026-10-06-v5.5/holdout_eval.json
+OK  offering_map/MAP-2026-10-06-v5.5/holdout_eval.py
+OK  offering_map/MAP-2026-10-06-v5.5/membership.py
+OK  offering_map/MAP-2026-10-06-v5.5/pytest.ini
+OK  offering_map/MAP-2026-10-06-v5.5/resolver.py
+OK  offering_map/MAP-2026-10-06-v5.5/router.py
+OK  offering_map/MAP-2026-10-06-v5.5/schema.sql
+OK  offering_map/MAP-2026-10-06-v5.5/schema_relationships.mermaid
+OK  offering_map/MAP-2026-10-06-v5.5/services.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/conftest.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_01_reference_data.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_02_routing_rules.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_03_new_items.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_04_resolver.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_05_holdout_accuracy.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_06_validator_mutation.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_07_service_rules.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_08_link_platform_guard.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_09_many_offerings.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_10_future_items.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_11_data_product_offerings.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_12_schema_load.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_13_postgres.py
+OK  offering_map/MAP-2026-10-06-v5.5/tests/test_14_repo_isolation.py
+OK  offering_map/MAP-2026-10-06-v5.5/tools/pg_verify.py
+OK  offering_map/MAP-2026-10-06-v5.5/tools/relationship_probes.py
+OK  offering_map/MAP-2026-10-06-v5.5/tools/repo_isolation_check.py
+OK  offering_map/MAP-2026-10-06-v5.5/validate.py
+OK  catalogue_amendments/matrix_amendments_2026-10-07.csv
+OK  estimating/Estimating_Rule_Model.xlsx
+OK  estimating/Rate_Card-2026-10-16.xlsx
+all 131 source checksums verified
+the Global Scope Item Master has already been loaded here; not re-seeding
+{
+ "mapping_version": "MAP-2026-10-06-v5.5",
+ "data_version": "MAP-2026-10-06-v5.4",
+ "gap_clusters_retired_now": [],
+ "tech_stack_pairs": 31,
+ "platform_guard_pairs": 18,
+ "published_items_without_decision_worklist": [],
+ "decisions_by_status": {
+  "DELIVERY_SERVICE": 35,
+  "ENABLING": 70,
+  "GAP": 25,
+  "PRODUCTISED": 257
+ },
+ "data_modernization_decisions": 45,
+ "rows_pending_ruling": 35,
+ "links_primary": 257,
+ "links_secondary_live": 226,
+ "links_total": 483,
+ "offerings": 8,
+ "data_product_offerings": 21,
+ "capabilities": 50,
+ "not_estimable": {
+  "CAPABILITY": 10,
+  "DATA_PRODUCT_OFFERING": 13
+ },
+ "delivery_service_disagreement": {
+  "offering_only": 12,
+  "capability_only": 4
+ },
+ "routing_rules_active": 20,
+ "service_rules_active": 11,
+ "companion_rules_active": 10,
+ "gap_clusters_active": 6,
+ "decisions_unchanged": 387,
+ "secondary_added": 0,
+ "secondary_restored": 0,
+ "secondary_retired": 0,
+ "rules_reproduce": {
+  "routing": "257/257",
+  "service": "35/35",
+  "service_false_positives": 0
+ },
+ "integrity_views_empty": true,
+ "reference_changes_pending_items": [],
+ "rekeyed_in_place": [],
+ "contract_items_not_in_master": [],
+ "every_new_decision_proposed": true,
+ "writes_outside_schema_offering": 0
+}
+{
+ "source": "matrix_amendments_2026-10-07.csv",
+ "rows_in_source": 66,
+ "release_id": 1,
+ "rows_before": 66,
+ "rows_after": 66,
+ "by_status": {
+  "APPROVED": 66
+ },
+ "effective_matrix_by_source": {
+  "AMENDMENT": 66,
+  "CATALOGUE": 539
+ },
+ "writes_outside_mapping_offering_matrix_amendment": 0
+}
+rule set v2.0.0: already loaded (Estimating_Rule_Model.xlsx, sha256 9f714353d92a…)
+rate card PSA-2026-10-16: already loaded (34 roles, USD)
+{
+ "job": "repair-line-resolutions",
+ "editable_revisions": 7,
+ "lines_resolved": 17,
+ "library_lines_unresolved_before": 0,
+ "library_lines_unresolved_after": 0,
+ "line_sync_violations_after": 0
+}
+                                                  ground_provenance                                                  
+---------------------------------------------------------------------------------------------------------------------
+ {"group_evidence": 0, "item_narrowing": 0, "classifications": 0, "platform_demoted": 14, "platform_rationales": 61}
+(1 row)
+
+WARNING:  permission denied to analyze "pg_authid", skipping it
+WARNING:  permission denied to analyze "pg_subscription", skipping it
+WARNING:  permission denied to analyze "pg_database", skipping it
+WARNING:  permission denied to analyze "pg_db_role_setting", skipping it
+WARNING:  permission denied to analyze "pg_tablespace", skipping it
+WARNING:  permission denied to analyze "pg_auth_members", skipping it
+WARNING:  permission denied to analyze "pg_shdepend", skipping it
+WARNING:  permission denied to analyze "pg_shdescription", skipping it
+WARNING:  permission denied to analyze "pg_replication_origin", skipping it
+WARNING:  permission denied to analyze "pg_shseclabel", skipping it
+WARNING:  permission denied to analyze "pg_parameter_acl", skipping it
+ANALYZE
+this database has been used (approvals, or Scope Items published or deleted); the fresh-database gate does not apply
+gate exit 0

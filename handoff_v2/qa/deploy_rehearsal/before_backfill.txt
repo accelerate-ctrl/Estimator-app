@@ -1,0 +1,12 @@
+runs|7|v1-hours-only
+basis|0
+rev|Dev FSC onboarding|1|CALCULATED|v1-hours-only|1|5|DRAFT
+rev|Dev agentic pilot|1|CALCULATED|v1-hours-only|1|3|DRAFT
+rev|Dev archived|1|CALCULATED|v1-hours-only|1|1|ARCHIVED
+rev|Dev cleared|1|CALCULATED|v1-hours-only|1|0|DRAFT
+rev|Dev data platform|1|CALCULATED|v1-hours-only|1|5|DRAFT
+rev|Dev not calculated|1|DRAFT|v1-hours-only|0|1|DRAFT
+rev|Dev revised deal|1|SUPERSEDED|v1-hours-only|1|2|DRAFT
+rev|Dev revised deal|2|CALCULATED|v1-hours-only|1|2|DRAFT
+superseded run|e959daf6-8524-4512-a954-8298b033e2a4|v1-hours-only|44.00|66b4b074c9e65a9ae4e66cb57b5ee490
+audit backfill rows|0
