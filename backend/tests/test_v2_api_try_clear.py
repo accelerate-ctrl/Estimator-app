@@ -5,6 +5,7 @@ import io
 from decimal import Decimal as D
 
 import openpyxl
+from openpyxl.utils import get_column_letter
 from conftest import TESTER, grant, make_estimate
 from app.mcp.tools import CATALOGUE
 from app.mcp.server import INSTRUCTIONS
@@ -171,16 +172,35 @@ def test_api_015_the_export_carries_the_full_estimate_on_five_sheets(client, con
     assert phases["A12"].value == "Total weeks" and phases["B12"].value == "=SUM(B4:B11)"
     staffing = wb["Staffing"]
     weeks = fe["derived"]["total_weeks"]
+    # the staffing plan's layout (PLAN.md §50): Role, Platform, HC, a column a week, Total, then the money
     header = [c.value for c in staffing[3]]
-    assert header[:9] == ["Role", "Platform", "Type", "Headcount", "Hours", "Bill rate", "Revenue", "Cost rate", "Cost"]
-    assert header[9:] == [f"W{w}" for w in range(1, weeks + 1)]
-    last = 3 + len(fe["rows"])
-    for i, row in enumerate(fe["rows"], start=4):
-        assert [staffing.cell(row=i, column=c).value for c in (1, 2, 5, 7, 8, 9)] == \
-            [row["staffing_role"], row["platform_scope"], float(row["hours"]), float(row["revenue"]), float(row["cost_rate"]), float(row["cost"])]
-        assert [staffing.cell(row=i, column=10 + w).value or 0 for w in range(weeks)] == [float(x) for x in row["weekly_hours"]]
-    assert staffing.cell(row=last + 1, column=1).value == "Total"
-    assert staffing.cell(row=last + 1, column=5).value == f"=SUM(E4:E{last})" and staffing.cell(row=last + 1, column=10).value == f"=SUM(J4:J{last})"
+    assert header[:3] == ["Role", "Platform", "HC"] and header[3 + weeks:] == ["Total", "Bill rate", "Revenue", "Cost rate", "Cost"]
+    assert [c.value for c in staffing[4]][3:3 + weeks] == list(range(1, weeks + 1))
+    # the groups over the weeks are the phases, the Build weeks one group a sprint of the rule set's P2 weeks
+    groups = {staffing.cell(row=3, column=3 + w).value: w for w in range(weeks, 0, -1) if staffing.cell(row=3, column=3 + w).value}
+    bp = next(p for p in fe["phases"] if p["key"] == "build")
+    assert fe["sprints"] and sum(sp["weeks"] for sp in fe["sprints"]) == bp["weeks"] == fe["derived"]["build_weeks"]
+    assert len(fe["sprints"]) == fe["derived"]["sprints"] and all(sp["weeks"] == 2 for sp in fe["sprints"])
+    assert [groups[sp["label"]] for sp in fe["sprints"]] == [sp["start_week"] for sp in fe["sprints"]]
+    assert [groups[p["label"]] for p in fe["phases"] if p["weeks"] and p["key"] != "build"] == \
+        [p["start_week"] for p in fe["phases"] if p["weeks"] and p["key"] != "build"]
+    assert "Build" not in groups
+    assert staffing.cell(row=4, column=3 + bp["start_week"]).fill.fgColor.rgb.endswith("D9EAD3")
+    tot = 4 + weeks
+    last = 4 + len(fe["rows"])
+    for i, row in enumerate(fe["rows"], start=5):
+        assert [staffing.cell(row=i, column=c).value for c in (1, 2, 3, tot, tot + 2, tot + 3, tot + 4)] == \
+            [row["staffing_role"], row["platform_scope"], row["headcount"], float(row["hours"]), float(row["revenue"]), float(row["cost_rate"]), float(row["cost"])]
+        assert [staffing.cell(row=i, column=4 + w).value or 0 for w in range(weeks)] == [float(x) for x in row["weekly_hours"]]
+    assert staffing.cell(row=last + 1, column=1).value == "Total hours" and staffing.cell(row=last + 1, column=1).font.italic
+    T, WK = get_column_letter(tot), get_column_letter(4)
+    assert staffing.cell(row=last + 1, column=tot).value == f"=SUM({T}5:{T}{last})" and staffing.cell(row=last + 1, column=4).value == f"=SUM(D5:D{last})"
+    R = get_column_letter(tot + 1)
+    assert staffing.cell(row=last + 2, column=1).value == "Revenue by week" and staffing.cell(row=last + 2, column=4).value == f"=SUMPRODUCT({WK}5:{WK}{last},{R}5:{R}{last})"
+    assert staffing.cell(row=last + 3, column=tot + 2).value == float(fe["totals"]["revenue_with_contingency"])
+    assert staffing.cell(row=last + 4, column=1).value == "Cost by week"
+    # the phases sheet lists the Build sprints the plan heads its weeks with
+    assert phases["A14"].value == "Build sprint" and [phases.cell(row=15 + i, column=1).value for i in range(len(fe["sprints"]))] == [sp["label"] for sp in fe["sprints"]]
     traced = wb["Lines traced"]
     assert [c.value for c in traced[3]] == ["Line", "SI_ID", "Scope Item", "Platform", "Role", "Scope hours", "Route", "Staffed hours", "Revenue", "Cost"]
     assert [traced.cell(row=r, column=1).value for r in range(4, 4 + len(fe["lines"]))] == [l["line_no"] for l in fe["lines"]]
@@ -201,7 +221,6 @@ def test_api_015_a_non_margin_viewer_gets_no_cost_in_any_cell(client, conn, writ
         if isinstance(value, str):
             low = value.lower()
             assert not any(low == w or low.startswith(w + " ") for w in COST_WORDS), (title, coord, value)
-    assert [c.value for c in wb["Staffing"][3]][:8] == ["Role", "Platform", "Type", "Headcount", "Hours", "Bill rate", "Revenue", "W1"]
     assert [c.value for c in wb["Lines traced"][3]] == ["Line", "SI_ID", "Scope Item", "Platform", "Role", "Scope hours", "Route", "Staffed hours", "Revenue"]
     summary = {r[0].value: r[1].value for r in wb["Summary"].iter_rows(min_row=3) if r[0].value}
     assert "Gross margin" in summary and "Cost" not in summary and "Margin before contingency" not in summary
@@ -210,12 +229,14 @@ def test_api_015_a_non_margin_viewer_gets_no_cost_in_any_cell(client, conn, writ
     fe = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["full_estimate"]
     assert not any(k in r for r in fe["rows"] for k in ("cost", "cost_rate"))
     staffing, weeks = wb["Staffing"], fe["derived"]["total_weeks"]
-    assert [c.value for c in staffing[3]][7:] == [f"W{w}" for w in range(1, weeks + 1)]
-    for i, row in enumerate(fe["rows"], start=4):
-        assert [staffing.cell(row=i, column=c).value for c in range(1, 8)] == \
-            [row["staffing_role"], row["platform_scope"], row["row_type"], row["headcount"], float(row["hours"]), float(row["bill_rate"]), float(row["revenue"])]
-        assert [staffing.cell(row=i, column=8 + w).value or 0 for w in range(weeks)] == [float(x) for x in row["weekly_hours"]]
-        assert staffing.cell(row=i, column=8 + weeks).value is None
+    assert [c.value for c in staffing[3]][3 + weeks:] == ["Total", "Bill rate", "Revenue"]
+    for i, row in enumerate(fe["rows"], start=5):
+        assert [staffing.cell(row=i, column=c).value for c in (1, 2, 3, 4 + weeks, 5 + weeks, 6 + weeks)] == \
+            [row["staffing_role"], row["platform_scope"], row["headcount"], float(row["hours"]), float(row["bill_rate"]), float(row["revenue"])]
+        assert [staffing.cell(row=i, column=4 + w).value or 0 for w in range(weeks)] == [float(x) for x in row["weekly_hours"]]
+        assert staffing.cell(row=i, column=7 + weeks).value is None
+    foot = [staffing.cell(row=r, column=1).value for r in range(5 + len(fe["rows"]), 9 + len(fe["rows"]))]
+    assert foot[:3] == ["Total hours", "Revenue by week", "Revenue with 5.00 % contingency"] and "Cost by week" not in foot
     traced = wb["Lines traced"]
     for i, tl in enumerate(fe["lines"], start=4):
         assert traced.cell(row=i, column=9).value == float(tl["revenue"]) and traced.cell(row=i, column=10).value is None

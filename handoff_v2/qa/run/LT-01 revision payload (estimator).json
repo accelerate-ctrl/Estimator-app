@@ -1,6 +1,6 @@
 {
- "revision_id": "3c4fb21b-3d6b-4c96-8608-4bcdd516eb09",
- "estimate_id": "1d8ad171-e9dd-44d8-ade7-807d667dd2c0",
+ "revision_id": "387ac736-bd69-4f47-b4a5-0b6744954186",
+ "estimate_id": "c1daa020-82e5-4f47-abf8-9583791f19f5",
  "revision_no": 1,
  "status": "CALCULATED",
  "overall_complexity": "Medium",
@@ -8,18 +8,18 @@
  "risk_level": "Medium",
  "new_logo": false,
  "delivery_location": "Onshore",
- "capability_release_id": 2,
- "rule_version": "v2.2.0",
- "rate_card_version": "PSA-2026-10-21-2",
+ "capability_release_id": 1,
+ "rule_version": "v2.0.0",
+ "rate_card_version": "PSA-2026-10-16",
  "created_by": "e2e-estimator@zennify.com",
- "created_at": "2026-10-21T00:09:16.317212+00:00",
+ "created_at": "2026-10-21T11:05:16.681270+00:00",
  "submitted_at": null,
  "approved_by": null,
  "approved_at": null,
  "lines": [
   {
-   "line_id": "39cc12e5-c29c-400b-b046-9b4a3d5fd1b6",
-   "revision_id": "3c4fb21b-3d6b-4c96-8608-4bcdd516eb09",
+   "line_id": "e874a327-dd81-4e19-ba36-434e6b8799f2",
+   "revision_id": "387ac736-bd69-4f47-b4a5-0b6744954186",
    "line_no": 1,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -62,7 +62,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-21T00:09:16.456710+00:00"
+    "resolved_at": "2026-10-21T11:05:16.746318+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -71,8 +71,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "d0635d3b-a7ad-49dc-833d-2a46d0701f5c",
-   "revision_id": "3c4fb21b-3d6b-4c96-8608-4bcdd516eb09",
+   "line_id": "3fc284e7-3f6b-4c9d-b374-45e62591a008",
+   "revision_id": "387ac736-bd69-4f47-b4a5-0b6744954186",
    "line_no": 2,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -115,7 +115,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-21T00:09:16.464339+00:00"
+    "resolved_at": "2026-10-21T11:05:16.767848+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -124,8 +124,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "079cc0c3-34bd-48a9-8ab7-2d33f70669db",
-   "revision_id": "3c4fb21b-3d6b-4c96-8608-4bcdd516eb09",
+   "line_id": "c8e66c42-e822-4a3b-8bff-9a5676ef48ab",
+   "revision_id": "387ac736-bd69-4f47-b4a5-0b6744954186",
    "line_no": 3,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -168,7 +168,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-21T00:09:16.473788+00:00"
+    "resolved_at": "2026-10-21T11:05:16.786210+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -177,8 +177,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "904c37ad-f5dc-4162-90ce-314673b55cf0",
-   "revision_id": "3c4fb21b-3d6b-4c96-8608-4bcdd516eb09",
+   "line_id": "2e2748a8-762a-4532-b511-926327849bcf",
+   "revision_id": "387ac736-bd69-4f47-b4a5-0b6744954186",
    "line_no": 4,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -221,7 +221,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-21T00:09:16.481243+00:00"
+    "resolved_at": "2026-10-21T11:05:16.799738+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -230,8 +230,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "c331aa52-c690-42cc-bd28-a669e8ff4c30",
-   "revision_id": "3c4fb21b-3d6b-4c96-8608-4bcdd516eb09",
+   "line_id": "73291730-0b8e-45b2-bbb5-0a892bbf0154",
+   "revision_id": "387ac736-bd69-4f47-b4a5-0b6744954186",
    "line_no": 5,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -274,7 +274,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-21T00:09:16.488827+00:00"
+    "resolved_at": "2026-10-21T11:05:16.818393+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -283,8 +283,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "98db7b82-75ad-4334-98d0-53dd6d5e2373",
-   "revision_id": "3c4fb21b-3d6b-4c96-8608-4bcdd516eb09",
+   "line_id": "c6d418f9-c67c-44e3-827c-9ce457684069",
+   "revision_id": "387ac736-bd69-4f47-b4a5-0b6744954186",
    "line_no": 6,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -327,7 +327,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-21T00:09:16.497664+00:00"
+    "resolved_at": "2026-10-21T11:05:16.833802+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -336,8 +336,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "0eafa317-7aff-41b6-8b47-5ca761d0725a",
-   "revision_id": "3c4fb21b-3d6b-4c96-8608-4bcdd516eb09",
+   "line_id": "9b0a9ae6-e086-430a-8d57-42b675f8f9f3",
+   "revision_id": "387ac736-bd69-4f47-b4a5-0b6744954186",
    "line_no": 7,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -380,7 +380,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-21T00:09:16.505386+00:00"
+    "resolved_at": "2026-10-21T11:05:16.852842+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -389,8 +389,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "483b3189-9d27-4607-abf4-efd87a41341b",
-   "revision_id": "3c4fb21b-3d6b-4c96-8608-4bcdd516eb09",
+   "line_id": "5503496a-9b52-4d42-acb7-89cc89247886",
+   "revision_id": "387ac736-bd69-4f47-b4a5-0b6744954186",
    "line_no": 8,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -433,7 +433,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-21T00:09:16.513677+00:00"
+    "resolved_at": "2026-10-21T11:05:16.870869+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -442,8 +442,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "9f391617-c5c9-4897-baca-f447d106424f",
-   "revision_id": "3c4fb21b-3d6b-4c96-8608-4bcdd516eb09",
+   "line_id": "8d838e5a-c476-464a-80a3-badc06c8fd48",
+   "revision_id": "387ac736-bd69-4f47-b4a5-0b6744954186",
    "line_no": 9,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -486,7 +486,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-21T00:09:16.521352+00:00"
+    "resolved_at": "2026-10-21T11:05:16.886881+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -495,8 +495,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "43f9c987-079d-4ce4-9cc3-1fc32cd395af",
-   "revision_id": "3c4fb21b-3d6b-4c96-8608-4bcdd516eb09",
+   "line_id": "3922aa55-a688-4a18-8564-35c774774df6",
+   "revision_id": "387ac736-bd69-4f47-b4a5-0b6744954186",
    "line_no": 10,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -539,7 +539,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-21T00:09:16.528675+00:00"
+    "resolved_at": "2026-10-21T11:05:16.902990+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -549,11 +549,11 @@
   }
  ],
  "latest_run": {
-  "run_id": "e649810e-001d-4c02-953f-369befbaeea8",
-  "rule_version": "v2.2.0",
-  "rate_card_version": "PSA-2026-10-21-2",
+  "run_id": "8e1e6e28-c078-4acd-aa54-659e09349bea",
+  "rule_version": "v2.0.0",
+  "rate_card_version": "PSA-2026-10-16",
   "triggered_by": "USER",
-  "input_hash": "10ed0951da0babb2d980228b6b2e759dc656884b0876473bb0a18e8fef173bae",
+  "input_hash": "6e935700934629620dc656c896e538e9e6e24e24e0c5873bfc634126c4e95c53",
   "status": "SUCCEEDED",
   "warnings": [
    {
@@ -617,7 +617,7 @@
     "template_name": "SI-MC-042 (LT-01 hours)"
    }
   ],
-  "run_at": "2026-10-21T00:09:17.029461+00:00",
+  "run_at": "2026-10-21T11:05:17.667555+00:00",
   "scope_hours": 390,
   "hours_by_role": {
    "Developer": 194,
@@ -638,12 +638,12 @@
  },
  "calculation_stale": false,
  "full_estimate": {
-  "run_id": "e649810e-001d-4c02-953f-369befbaeea8",
-  "rule_version": "v2.2.0",
-  "rate_card_version": "PSA-2026-10-21-2",
+  "run_id": "8e1e6e28-c078-4acd-aa54-659e09349bea",
+  "rule_version": "v2.0.0",
+  "rate_card_version": "PSA-2026-10-16",
   "stale": false,
   "triggered_by": "USER",
-  "run_at": "2026-10-21T00:09:17.029461+00:00",
+  "run_at": "2026-10-21T11:05:17.667555+00:00",
   "settings": {
    "complexity": "Medium",
    "risk": "Medium",
@@ -724,6 +724,22 @@
     "end_week": 14
    }
   ],
+  "sprints": [
+   {
+    "sprint": 1,
+    "label": "Sprint 1",
+    "start_week": 5,
+    "end_week": 6,
+    "weeks": 2
+   },
+   {
+    "sprint": 2,
+    "label": "Sprint 2",
+    "start_week": 7,
+    "end_week": 8,
+    "weeks": 2
+   }
+  ],
   "rows": [
    {
     "row_key": "pc",
@@ -738,13 +754,13 @@
     "bill_rate": 280,
     "revenue": 19600,
     "driver_line_ids": [
-     "904c37ad-f5dc-4162-90ce-314673b55cf0",
-     "c331aa52-c690-42cc-bd28-a669e8ff4c30",
-     "39cc12e5-c29c-400b-b046-9b4a3d5fd1b6",
-     "d0635d3b-a7ad-49dc-833d-2a46d0701f5c",
-     "079cc0c3-34bd-48a9-8ab7-2d33f70669db",
-     "98db7b82-75ad-4334-98d0-53dd6d5e2373",
-     "0eafa317-7aff-41b6-8b47-5ca761d0725a"
+     "2e2748a8-762a-4532-b511-926327849bcf",
+     "73291730-0b8e-45b2-bbb5-0a892bbf0154",
+     "e874a327-dd81-4e19-ba36-434e6b8799f2",
+     "3fc284e7-3f6b-4c9d-b374-45e62591a008",
+     "c8e66c42-e822-4a3b-8bff-9a5676ef48ab",
+     "c6d418f9-c67c-44e3-827c-9ce457684069",
+     "9b0a9ae6-e086-430a-8d57-42b675f8f9f3"
     ],
     "weekly_hours": [
      5,
@@ -776,13 +792,13 @@
     "bill_rate": 295,
     "revenue": 20650,
     "driver_line_ids": [
-     "904c37ad-f5dc-4162-90ce-314673b55cf0",
-     "c331aa52-c690-42cc-bd28-a669e8ff4c30",
-     "39cc12e5-c29c-400b-b046-9b4a3d5fd1b6",
-     "d0635d3b-a7ad-49dc-833d-2a46d0701f5c",
-     "079cc0c3-34bd-48a9-8ab7-2d33f70669db",
-     "98db7b82-75ad-4334-98d0-53dd6d5e2373",
-     "0eafa317-7aff-41b6-8b47-5ca761d0725a"
+     "2e2748a8-762a-4532-b511-926327849bcf",
+     "73291730-0b8e-45b2-bbb5-0a892bbf0154",
+     "e874a327-dd81-4e19-ba36-434e6b8799f2",
+     "3fc284e7-3f6b-4c9d-b374-45e62591a008",
+     "c8e66c42-e822-4a3b-8bff-9a5676ef48ab",
+     "c6d418f9-c67c-44e3-827c-9ce457684069",
+     "9b0a9ae6-e086-430a-8d57-42b675f8f9f3"
     ],
     "weekly_hours": [
      5,
@@ -814,13 +830,13 @@
     "bill_rate": 255,
     "revenue": 17850,
     "driver_line_ids": [
-     "904c37ad-f5dc-4162-90ce-314673b55cf0",
-     "c331aa52-c690-42cc-bd28-a669e8ff4c30",
-     "39cc12e5-c29c-400b-b046-9b4a3d5fd1b6",
-     "d0635d3b-a7ad-49dc-833d-2a46d0701f5c",
-     "079cc0c3-34bd-48a9-8ab7-2d33f70669db",
-     "98db7b82-75ad-4334-98d0-53dd6d5e2373",
-     "0eafa317-7aff-41b6-8b47-5ca761d0725a"
+     "2e2748a8-762a-4532-b511-926327849bcf",
+     "73291730-0b8e-45b2-bbb5-0a892bbf0154",
+     "e874a327-dd81-4e19-ba36-434e6b8799f2",
+     "3fc284e7-3f6b-4c9d-b374-45e62591a008",
+     "c8e66c42-e822-4a3b-8bff-9a5676ef48ab",
+     "c6d418f9-c67c-44e3-827c-9ce457684069",
+     "9b0a9ae6-e086-430a-8d57-42b675f8f9f3"
     ],
     "weekly_hours": [
      5,
@@ -852,13 +868,13 @@
     "bill_rate": 230,
     "revenue": 16100,
     "driver_line_ids": [
-     "904c37ad-f5dc-4162-90ce-314673b55cf0",
-     "c331aa52-c690-42cc-bd28-a669e8ff4c30",
-     "39cc12e5-c29c-400b-b046-9b4a3d5fd1b6",
-     "d0635d3b-a7ad-49dc-833d-2a46d0701f5c",
-     "079cc0c3-34bd-48a9-8ab7-2d33f70669db",
-     "98db7b82-75ad-4334-98d0-53dd6d5e2373",
-     "0eafa317-7aff-41b6-8b47-5ca761d0725a"
+     "2e2748a8-762a-4532-b511-926327849bcf",
+     "73291730-0b8e-45b2-bbb5-0a892bbf0154",
+     "e874a327-dd81-4e19-ba36-434e6b8799f2",
+     "3fc284e7-3f6b-4c9d-b374-45e62591a008",
+     "c8e66c42-e822-4a3b-8bff-9a5676ef48ab",
+     "c6d418f9-c67c-44e3-827c-9ce457684069",
+     "9b0a9ae6-e086-430a-8d57-42b675f8f9f3"
     ],
     "weekly_hours": [
      5,
@@ -890,11 +906,11 @@
     "bill_rate": 275,
     "revenue": 19250,
     "driver_line_ids": [
-     "904c37ad-f5dc-4162-90ce-314673b55cf0",
-     "c331aa52-c690-42cc-bd28-a669e8ff4c30",
-     "39cc12e5-c29c-400b-b046-9b4a3d5fd1b6",
-     "d0635d3b-a7ad-49dc-833d-2a46d0701f5c",
-     "079cc0c3-34bd-48a9-8ab7-2d33f70669db"
+     "2e2748a8-762a-4532-b511-926327849bcf",
+     "73291730-0b8e-45b2-bbb5-0a892bbf0154",
+     "e874a327-dd81-4e19-ba36-434e6b8799f2",
+     "3fc284e7-3f6b-4c9d-b374-45e62591a008",
+     "c8e66c42-e822-4a3b-8bff-9a5676ef48ab"
     ],
     "weekly_hours": [
      5,
@@ -926,7 +942,7 @@
     "bill_rate": 275,
     "revenue": 19250,
     "driver_line_ids": [
-     "43f9c987-079d-4ce4-9cc3-1fc32cd395af"
+     "3922aa55-a688-4a18-8564-35c774774df6"
     ],
     "weekly_hours": [
      5,
@@ -958,8 +974,8 @@
     "bill_rate": 230,
     "revenue": 59800,
     "driver_line_ids": [
-     "904c37ad-f5dc-4162-90ce-314673b55cf0",
-     "c331aa52-c690-42cc-bd28-a669e8ff4c30"
+     "2e2748a8-762a-4532-b511-926327849bcf",
+     "73291730-0b8e-45b2-bbb5-0a892bbf0154"
     ],
     "weekly_hours": [
      0,
@@ -991,9 +1007,9 @@
     "bill_rate": 230,
     "revenue": 32200,
     "driver_line_ids": [
-     "39cc12e5-c29c-400b-b046-9b4a3d5fd1b6",
-     "d0635d3b-a7ad-49dc-833d-2a46d0701f5c",
-     "079cc0c3-34bd-48a9-8ab7-2d33f70669db"
+     "e874a327-dd81-4e19-ba36-434e6b8799f2",
+     "3fc284e7-3f6b-4c9d-b374-45e62591a008",
+     "c8e66c42-e822-4a3b-8bff-9a5676ef48ab"
     ],
     "weekly_hours": [
      0,
@@ -1025,8 +1041,8 @@
     "bill_rate": 230,
     "revenue": 27600,
     "driver_line_ids": [
-     "98db7b82-75ad-4334-98d0-53dd6d5e2373",
-     "0eafa317-7aff-41b6-8b47-5ca761d0725a"
+     "c6d418f9-c67c-44e3-827c-9ce457684069",
+     "9b0a9ae6-e086-430a-8d57-42b675f8f9f3"
     ],
     "weekly_hours": [
      0,
@@ -1058,13 +1074,13 @@
     "bill_rate": 85,
     "revenue": 4250,
     "driver_line_ids": [
-     "904c37ad-f5dc-4162-90ce-314673b55cf0",
-     "c331aa52-c690-42cc-bd28-a669e8ff4c30",
-     "39cc12e5-c29c-400b-b046-9b4a3d5fd1b6",
-     "d0635d3b-a7ad-49dc-833d-2a46d0701f5c",
-     "079cc0c3-34bd-48a9-8ab7-2d33f70669db",
-     "98db7b82-75ad-4334-98d0-53dd6d5e2373",
-     "0eafa317-7aff-41b6-8b47-5ca761d0725a"
+     "2e2748a8-762a-4532-b511-926327849bcf",
+     "73291730-0b8e-45b2-bbb5-0a892bbf0154",
+     "e874a327-dd81-4e19-ba36-434e6b8799f2",
+     "3fc284e7-3f6b-4c9d-b374-45e62591a008",
+     "c8e66c42-e822-4a3b-8bff-9a5676ef48ab",
+     "c6d418f9-c67c-44e3-827c-9ce457684069",
+     "9b0a9ae6-e086-430a-8d57-42b675f8f9f3"
     ],
     "weekly_hours": [
      0,
@@ -1096,8 +1112,8 @@
     "bill_rate": 275,
     "revenue": 13750,
     "driver_line_ids": [
-     "98db7b82-75ad-4334-98d0-53dd6d5e2373",
-     "0eafa317-7aff-41b6-8b47-5ca761d0725a"
+     "c6d418f9-c67c-44e3-827c-9ce457684069",
+     "9b0a9ae6-e086-430a-8d57-42b675f8f9f3"
     ],
     "weekly_hours": [
      0,
@@ -1129,7 +1145,7 @@
     "bill_rate": 275,
     "revenue": 22000,
     "driver_line_ids": [
-     "9f391617-c5c9-4897-baca-f447d106424f"
+     "8d838e5a-c476-464a-80a3-badc06c8fd48"
     ],
     "weekly_hours": [
      0,
@@ -1161,7 +1177,7 @@
     "bill_rate": 225,
     "revenue": 15750,
     "driver_line_ids": [
-     "483b3189-9d27-4607-abf4-efd87a41341b"
+     "5503496a-9b52-4d42-acb7-89cc89247886"
     ],
     "weekly_hours": [
      5,
@@ -1183,7 +1199,7 @@
   ],
   "lines": [
    {
-    "line_id": "39cc12e5-c29c-400b-b046-9b4a3d5fd1b6",
+    "line_id": "e874a327-dd81-4e19-ba36-434e6b8799f2",
     "line_no": 1,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|consultant",
@@ -1199,7 +1215,7 @@
     "route_label": "Consultant lane, Financial Services Cloud"
    },
    {
-    "line_id": "d0635d3b-a7ad-49dc-833d-2a46d0701f5c",
+    "line_id": "3fc284e7-3f6b-4c9d-b374-45e62591a008",
     "line_no": 2,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|consultant",
@@ -1215,7 +1231,7 @@
     "route_label": "Consultant lane, Financial Services Cloud"
    },
    {
-    "line_id": "079cc0c3-34bd-48a9-8ab7-2d33f70669db",
+    "line_id": "c8e66c42-e822-4a3b-8bff-9a5676ef48ab",
     "line_no": 3,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|consultant",
@@ -1231,7 +1247,7 @@
     "route_label": "Consultant lane, Financial Services Cloud"
    },
    {
-    "line_id": "904c37ad-f5dc-4162-90ce-314673b55cf0",
+    "line_id": "2e2748a8-762a-4532-b511-926327849bcf",
     "line_no": 4,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|developer",
@@ -1247,7 +1263,7 @@
     "route_label": "Developer lane, Financial Services Cloud"
    },
    {
-    "line_id": "c331aa52-c690-42cc-bd28-a669e8ff4c30",
+    "line_id": "73291730-0b8e-45b2-bbb5-0a892bbf0154",
     "line_no": 5,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|developer",
@@ -1263,7 +1279,7 @@
     "route_label": "Developer lane, Financial Services Cloud"
    },
    {
-    "line_id": "98db7b82-75ad-4334-98d0-53dd6d5e2373",
+    "line_id": "c6d418f9-c67c-44e3-827c-9ce457684069",
     "line_no": 6,
     "normalized_platform": "MuleSoft",
     "route": "lane:MuleSoft|developer",
@@ -1279,7 +1295,7 @@
     "route_label": "Developer lane, MuleSoft"
    },
    {
-    "line_id": "0eafa317-7aff-41b6-8b47-5ca761d0725a",
+    "line_id": "9b0a9ae6-e086-430a-8d57-42b675f8f9f3",
     "line_no": 7,
     "normalized_platform": "MuleSoft",
     "route": "lane:MuleSoft|developer",
@@ -1295,7 +1311,7 @@
     "route_label": "Developer lane, MuleSoft"
    },
    {
-    "line_id": "483b3189-9d27-4607-abf4-efd87a41341b",
+    "line_id": "5503496a-9b52-4d42-acb7-89cc89247886",
     "line_no": 8,
     "normalized_platform": "Change Management",
     "route": "pool:cm",
@@ -1311,7 +1327,7 @@
     "route_label": "Change management pool"
    },
    {
-    "line_id": "9f391617-c5c9-4897-baca-f447d106424f",
+    "line_id": "8d838e5a-c476-464a-80a3-badc06c8fd48",
     "line_no": 9,
     "normalized_platform": "Data Migration",
     "route": "pool:da",
@@ -1327,7 +1343,7 @@
     "route_label": "Data Architect pool"
    },
    {
-    "line_id": "43f9c987-079d-4ce4-9cc3-1fc32cd395af",
+    "line_id": "3922aa55-a688-4a18-8564-35c774774df6",
     "line_no": 10,
     "normalized_platform": "Marketing Cloud",
     "route": "pool:sa|Marketing Cloud",
@@ -1365,11 +1381,11 @@
  },
  "rules_outdated": false,
  "rate_card_outdated": false,
- "active_rule_version": "v2.2.0",
- "active_rate_card_version": "PSA-2026-10-21-2",
+ "active_rule_version": "v2.0.0",
+ "active_rate_card_version": "PSA-2026-10-16",
  "rules_in_force": {
-  "rule_version": "v2.2.0",
-  "rate_card_version": "PSA-2026-10-21-2",
+  "rule_version": "v2.0.0",
+  "rate_card_version": "PSA-2026-10-16",
   "contingency_pct": {
    "Low": 0,
    "High": 0.1,

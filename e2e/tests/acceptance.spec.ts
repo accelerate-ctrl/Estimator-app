@@ -2555,7 +2555,8 @@ ws = wb["Summary"]
 rows = {str(r[0].value): str(r[1].value) for r in ws.iter_rows(min_row=3) if r[0].value is not None}
 rows["__sheets__"] = "|".join(wb.sheetnames)
 rows["__phases__"] = str(sum(wb["Phases"].cell(row=r, column=2).value or 0 for r in range(4, 12)))
-rows["__staffing_rows__"] = str(sum(1 for r in wb["Staffing"].iter_rows(min_row=4) if r[0].value and r[0].value != "Total"))
+staffing = [r[0].value for r in wb["Staffing"].iter_rows(min_row=5)]
+rows["__staffing_rows__"] = str(staffing.index("Total hours"))
 print(json.dumps(rows))
 `, file]).toString();
   return JSON.parse(out);
@@ -2599,18 +2600,30 @@ test("AC-048: LT-01 proceeds to a 14-week, 1,190-hour, $302,452.50 full estimate
   await expect(page.getByTestId("fe-stat-total_weeks")).toHaveText("14");
   await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$302,452.50");
   await expect(page.getByTestId("fe-stat-margin")).toHaveText("60.77 %");
-  // the eight phases, with their weeks, to scale
+  // the eight phases, with their weeks, to scale; the Build phase named by its sprints
   await expect(page.locator("[data-testid^='phase-weeks-']")).toHaveCount(8);
-  await expect(page.getByTestId("phase-weeks-build")).toContainText("4 wks");
-  await expect(page.getByTestId("phase-weeks-pre")).toContainText("1 wk");
-  await expect(page.getByTestId("phase-weeks-disc")).toContainText("2 wks");
+  await expect(page.getByTestId("phase-weeks-build")).toHaveText("4 wk");
+  await expect(page.getByTestId("phase-build")).toContainText("Sprints 1–2");
+  await expect(page.getByTestId("phase-weeks-pre")).toHaveText("1 wk");
+  await expect(page.getByTestId("phase-weeks-disc")).toHaveText("2 wk");
   const weeks = await page.locator("[data-testid^='phase-weeks-']").allInnerTexts();
   expect(weeks.map((w) => Number(w.match(/^(\d+) wk/)![1])).reduce((a, b) => a + b, 0)).toBe(14);
-  // the role summary and the grid
+  // the staffing plan: Role, Platform, HC, the weeks under the phases and the Build sprints (P2 = 2 weeks), Total
   expect(await page.locator("[data-testid^='role-row-']").count()).toBeGreaterThanOrEqual(10);
+  await expect(page.getByTestId("role-totals")).toContainText("Total hours");
   await expect(page.getByTestId("role-totals")).toContainText("1,190");
   await expect(page.getByTestId("week-grid")).toBeVisible();
-  await expect(page.getByTestId("band-build")).toBeVisible();
+  await expect(page.getByTestId("week-grid")).toContainText("Hours per week by role");
+  await expect(page.getByTestId("band-sprint-1")).toHaveText("Sprint 1");
+  await expect(page.getByTestId("band-sprint-1")).toHaveAttribute("colspan", "2");
+  await expect(page.getByTestId("band-sprint-2")).toHaveText("Sprint 2");
+  await expect(page.locator("[data-testid^='band-sprint-']")).toHaveCount(2);
+  await expect(page.getByTestId("band-build")).toHaveCount(0);
+  await expect(page.getByTestId("band-uat")).toHaveText("UAT");
+  await expect(page.getByTestId("plan-revenue-with-contingency")).toHaveText("$302,452.50");
+  await page.getByTestId("plan-money-toggle").uncheck();
+  await expect(page.locator("[data-testid^='role-revenue-']")).toHaveCount(0);
+  await page.getByTestId("plan-money-toggle").check();
   expect(await page.locator("[data-testid^='week-cell-']").count()).toBeGreaterThan(100);
   // the traced lines sum to the stat cards
   await expect(page.getByTestId("line-totals-staffed")).toHaveText("1,190");

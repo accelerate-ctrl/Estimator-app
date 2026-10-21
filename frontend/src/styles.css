@@ -96,6 +96,24 @@
   --accent-hover: #1c4a4d;    /* a filled button, hovered */
   --r-control: 8px;
   --r-card: 12px;
+  /* the staffing plan's phase palette (the Estimate Scenario Tester, product owner 2026-10-21): one
+     fill per phase on the timeline and over the plan's week columns, a grey header, a pale green for
+     a week a role works. The workbook's Staffing sheet uses the same values (exports.py PHASE_FILL). */
+  --plan-hdr: #cfcfcf;
+  --plan-ink: #1d231f;
+  --plan-muted: #5b645d;
+  --plan-line: #d6dad5;
+  --plan-line-strong: #b4bab3;
+  --plan-sunken: #f7f8f6;
+  --ph-pre: #d9d9d9;
+  --ph-disc: #fff2cc;
+  --ph-s0: #d9ead3;
+  --ph-sprint: #d9ead3;
+  --ph-uat: #fce5cd;
+  --ph-train: #cfe2f3;
+  --ph-golive: #f4cccc;
+  --ph-post: #d9d9d9;
+  --cell-on: #eef5ec;
   font-family: "DM Sans", system-ui, sans-serif;
 }
 
@@ -1433,26 +1451,58 @@ label.secondary.compact { display: inline-block; padding: 6px 15px; font-size: 1
 .results .checks .check { font-size: 12.5px; margin: 4px 0; color: var(--warn-ink); }
 .results .checks .check b { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; margin-right: 6px; }
 .results .check-line { margin-left: 4px; color: var(--deep-teal); }
-.phasestrip.scaled { min-height: 52px; }
-.phasestrip.scaled .phase { flex: 1 1 0; min-width: 0; padding: 7px 8px; border-right: 1px solid var(--line); background: var(--paper); }
-.phasestrip.scaled .phase.build { background: var(--light-teal); min-height: 0; padding-bottom: 7px; }
-.phasestrip.scaled .phase.empty { opacity: 0.45; flex-grow: 0.25; }
-.phasestrip.scaled .wk .rng { color: var(--muted); }
-.week-panel { overflow: hidden; }
+/* the timeline bar and the staffing plan (the Estimate Scenario Tester's labelling and palette) */
+.timeline { margin: 4px 0 8px; }
+.tl-bar { display: flex; height: 58px; border-radius: 7px; overflow: hidden; border: 1px solid var(--plan-line-strong); }
+.tl-seg { display: flex; flex-direction: column; justify-content: center; padding: 0 8px; border-right: 1px solid rgba(0, 0, 0, 0.12); min-width: 0; color: var(--plan-ink); }
+.tl-seg:last-child { border-right: 0; }
+.tl-seg b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-seg span { font-size: 12px; white-space: nowrap; color: var(--plan-ink); opacity: 0.85; }
+.tl-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.ph-pre { background: var(--ph-pre) !important; }
+.ph-disc { background: var(--ph-disc) !important; }
+.ph-s0 { background: var(--ph-s0) !important; }
+.ph-build { background: var(--ph-sprint) !important; }
+.ph-uat { background: var(--ph-uat) !important; }
+.ph-train { background: var(--ph-train) !important; }
+.ph-golive { background: var(--ph-golive) !important; }
+.ph-post { background: var(--ph-post) !important; }
+section.staffing-plan { margin-top: 26px; }
+section.staffing-plan h3 { font-size: 15px; margin: 0 0 10px; font-weight: 700; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--ink); }
+section.staffing-plan h3 .sub { font-weight: 400; color: var(--muted); font-size: 13px; }
+section.staffing-plan .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; color: var(--muted); cursor: pointer; }
+section.staffing-plan button.compact { padding: 3px 9px; font-size: 12.5px; }
+section.staffing-plan .note { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; }
 .week-scroll { overflow-x: auto; overflow-y: hidden; max-width: 100%; -webkit-overflow-scrolling: touch; }
-table.grid.weeks { width: max-content; min-width: 100%; }
-table.grid.weeks th, table.grid.weeks td { padding: 5px 7px; font-size: 11.5px; white-space: nowrap; }
-table.grid.weeks th.sticky, table.grid.weeks td.sticky { position: sticky; left: 0; z-index: 2; background: var(--paper); min-width: 180px; border-right: 1px solid var(--line); text-align: left; }
-table.grid.weeks th.sticky-r, table.grid.weeks td.sticky-r { position: sticky; right: 0; z-index: 2; background: var(--paper); border-left: 1px solid var(--line); }
-table.grid.weeks thead th.sticky { z-index: 3; }
-table.grid.weeks tr.bands th.band { text-align: center; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); background: var(--app-bg); }
-table.grid.weeks tr.bands th.band.build { color: var(--on-bright); background: var(--bright-teal); }
-table.grid.weeks th.build, table.grid.weeks td.build { background: var(--light-teal); }
-table.grid.weeks td.heat-1 { background: color-mix(in srgb, var(--bright-teal) 14%, var(--paper)); }
-table.grid.weeks td.heat-2 { background: color-mix(in srgb, var(--bright-teal) 30%, var(--paper)); }
-table.grid.weeks td.heat-3 { background: color-mix(in srgb, var(--bright-teal) 48%, var(--paper)); }
-table.grid.weeks td.heat-4 { background: color-mix(in srgb, var(--bright-teal) 66%, var(--paper)); color: var(--on-bright); }
-table.grid.weeks td.build.heat-1 { background: color-mix(in srgb, var(--bright-teal) 22%, var(--paper)); }
+.matrix-wrap { border: 1px solid var(--plan-line-strong); background: var(--paper); border-radius: 4px; }
+table.mx { border-collapse: separate; border-spacing: 0; font-size: 13px; width: max-content; min-width: 100%; color: var(--plan-ink); font-variant-numeric: tabular-nums; }
+.mx th, .mx td { border-right: 1px solid var(--plan-line); border-bottom: 1px solid var(--plan-line); padding: 5px 6px; white-space: nowrap; }
+.mx thead th { background: var(--plan-hdr); color: var(--plan-ink); font-weight: 700; text-align: center; vertical-align: middle; font-size: 12.5px; }
+.mx thead tr.wk th { font-weight: 500; font-size: 11.5px; }
+.mx th.grp { line-height: 1.2; white-space: normal; min-width: 38px; }
+.mx td.w, .mx th.w { width: 36px; min-width: 36px; text-align: center; }
+.mx .sticky { position: sticky; left: 0; z-index: 2; background: var(--paper); }
+.mx .sticky2 { position: sticky; left: var(--c1w, 210px); z-index: 2; background: var(--paper); }
+.mx thead .sticky, .mx thead .sticky2 { background: var(--plan-hdr); z-index: 3; }
+.mx td.role { font-weight: 700; min-width: 180px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.mx td.plat { color: var(--plan-muted); min-width: 110px; }
+.mx td.hc { text-align: center; color: var(--plan-muted); }
+.mx td.on { background: var(--cell-on); }
+.mx td.tot, .mx th.tot { text-align: right; font-weight: 700; min-width: 64px; border-left: 2px solid var(--plan-line-strong); }
+.mx td.num, .mx th.num { text-align: right; min-width: 72px; }
+.mx tfoot td { background: var(--plan-sunken); font-weight: 700; }
+.mx tfoot tr:first-child td { border-top: 2px solid var(--plan-line-strong); }
+.mx tfoot td.lbl { text-align: right; font-style: italic; }
+.mx tfoot td.k { font-size: 11px; }
+.mx .sep { border-left: 2px solid var(--plan-line-strong); }
+.mx .sr { position: sticky; z-index: 2; background: var(--paper); }
+.mx thead .sr { background: var(--plan-hdr); }
+.mx tfoot .sr { background: var(--plan-sunken); }
+.mx .sr.tot { box-shadow: -6px 0 6px -6px rgba(0, 0, 0, 0.25); }
+@media (max-width: 820px) {
+  .mx td.role { min-width: 120px; max-width: 140px; }
+  .mx .sticky2, .mx .sr { position: static !important; box-shadow: none !important; }
+}
 .drawer.try { width: 520px; }
 .drawer.try .drawer-body { display: flex; flex-direction: column; gap: 8px; }
 .try-table { margin-top: 6px; }
@@ -1467,7 +1517,6 @@ button.danger-outline.compact { padding: 6px 12px; font-size: 12.5px; }
 .est-row .badge.stale { font-size: 10px; }
 @media (max-width: 700px) {
   .drawer.try { width: 100vw; }
-  .phasestrip.scaled .nm { font-size: 9.5px; }
   .results .stat-cards .stat { min-width: 120px; flex: 1 1 40%; }
 }
 /* a wide table scrolls inside its panel on a narrow screen; the page never scrolls sideways (AC-069) */
@@ -1478,8 +1527,9 @@ button.danger-outline.compact { padding: 6px 12px; font-size: 12.5px; }
 @media (max-width: 700px) {
   .workbar { flex-wrap: wrap; row-gap: 6px; }
   .workbar .spacer { flex-basis: 100%; }
-  .phasestrip.scaled { flex-wrap: wrap; }
-  .phasestrip.scaled .phase { flex: 1 1 22%; }
+  .tl-seg { padding: 0 4px; }
+  .tl-seg b { font-size: 11px; }
+  .tl-seg span { font-size: 10.5px; }
 }
 
 /* ---- Analytics (version 2, handoff_v2/docs/12 §5 and §7) ---- */

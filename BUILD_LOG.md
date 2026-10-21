@@ -6557,6 +6557,32 @@ it read before the deployment (no `try_revision_settings`, `add_custom_line`, `c
 "Version 1 resolves HOURS ONLY"). The server serves the version 2 list; reconnecting the connector in
 Claude refreshes it.
 
+## v2 staffing plan — the Estimate Scenario Tester's labelling and palette on Results and in the workbook (2026-10-21, PLAN.md §50)
+
+**Date:** 2026-10-21 · **Actor:** accelerate@zennify.com via Claude Code
+
+The product owner's instruction, with the Estimate Scenario Tester: the role summary and the exported
+Staffing sheet did not read as the staffing plan should, and the timeline must reflect the rules.
+
+- **Payload:** `full_estimate.sprints` — the Build phase cut into sprints of the rule set's
+  `time.sprintLengthWeeks` (`sprints_of`), from the engine result and from a stored run (its own rule
+  version's params). Nothing else in the payload changes.
+- **Results:** the phase strip becomes the artifact's timeline bar (phase colours, Build named
+  "Sprints 1–N", "N wk", Week 1 … Week N). The role summary and the week grid become one "Staffing plan ·
+  Hours per week by role": Role, Platform, HC, the weeks under their phase and the Build weeks under
+  Sprint 1..N, Total, then bill rate and revenue (cost rate and cost for ADMIN and MARGIN_VIEWER) on a
+  toggle; footer "Total hours" in italics, revenue (and cost) by week in thousands, the price with
+  contingency; Copy as table. Sticky Role and Platform on the left, the figures on the right; the
+  table scrolls inside its panel.
+- **Workbook:** the Staffing sheet in the same layout and palette (merged phase and sprint headers,
+  phase fills, worked weeks shaded, `=SUM()` and `=SUMPRODUCT()` footers, no cost for an estimator);
+  the Phases sheet's phases filled in their colour and the Build sprints listed below them.
+
+**Tests:** `make db-gate` PASSED on a fresh database; backend 1,226 passed (new: `test_v2_sprints.py`;
+API-015 rewritten to the new sheet); browser 72 of 72 (`acceptance.spec.ts`, `analytics.spec.ts`) on a
+fresh database against the built frontend, and the LT-01 walk (`qa_lt01.spec.ts`), whose Results
+screenshots and LT-01 export in `handoff_v2/qa/run/` are refreshed.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
