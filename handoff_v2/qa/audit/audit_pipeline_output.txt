@@ -1,0 +1,39 @@
+ok   active rule set is v2.0.0 with the seed's parameters
+ok   active rate card is PSA-2026-10-16 with the seed's 34 rates
+ok   an hours override without a reason is refused
+ok   an override with a reason is accepted
+ok   a custom line is accepted
+ok   the four deal settings are accepted
+ok   overall_size is refused with SIZE_IS_DERIVED
+ok   every library line's 13-field snapshot equals its GSIM row (frozen copy)
+ok   resolved hours = tier hours × quantity, or the override
+ok   every library line resolves to its item's approved offering decision (OF_RECORD / ENABLING / DELIVERY_SERVICE / GAP)
+ok   every library line's frozen capability and offering attribution equals its item's approved trace (sub-capabilities; the DELIVERS offerings with the primary)
+ok   calculate succeeds
+ok   the run and the revision are stamped with the ACTIVE versions
+ok   the revision is CALCULATED with the derived size
+ok   derived (size, tier, builders, sprints, build weeks, total weeks) equal the independent engine
+ok   the 8 phases equal (key, weeks, start, end)
+ok   the 16 staffing rows equal the independent engine (role, platform, headcount, weekly vector, hours, rates, revenue, cost)
+ok   the stored totals equal the independent engine to the cent (scope, build, staffed, revenue, contingency, price, cost; margins at the columns 4 dp)
+ok   the 13 line traces equal the independent engine (route, staffed hours, revenue, cost)
+ok   checks equal
+ok   Σ line traces = Σ staffing rows = totals (hours, revenue, cost); Σ weekly cells = staffed hours; Σ phase weeks = total weeks
+ok   size follows P17/P18 from the build hours
+ok   contingency follows the risk level (P19–P21)
+ok   price = revenue × (1 + contingency)
+ok   the Nearshore location map staffs the lanes with the mapped roles priced from the card
+ok   a Change Management row and a Data Architect (migration) row are present
+ok   Change Management scoped hours spread evenly over every week (Calc O87)
+ok   the same input reproduces the same hash and figures
+ok   the owner's payload carries no cost_rate / cost / margin_before_contingency
+ok   try succeeds and writes nothing
+ok   the tried figures equal the independent engine on the tried deal (weeks, staffed hours, price)
+ok   the export has the five sheets and its Summary price equals the stored price
+ok   the export carries no cost for the owner
+ok   publish recalculated the open revision on the new rule set (RULE_PUBLISH), stamped with it
+ok   the recalculated figures equal the independent engine with P8 = 0.30
+ok   the impact preview announced exactly the published figures for this revision
+ok   the previous run (v2.0.0) is untouched and the old rule set is PUBLISHED, inactive, with its parameters intact
+
+37 of 37 checks pass
