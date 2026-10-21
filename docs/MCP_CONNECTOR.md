@@ -88,10 +88,14 @@ catalogue, so a model had to guess a Role name and a legal set and be told 422.
 
 **Estimating** — `list_estimates`, `get_estimate`, `create_estimate`,
 `get_revision`, `create_revision`, `set_revision_settings`, `add_line`,
-`update_line`, `remove_line`, `validate_revision`, `calculate_revision`, and
-since version 2 `try_revision_settings` (the full estimate under other deal
-settings, beside the calculated one; nothing written) and `clear_revision_lines`
-(every line of an editable revision at once, with `confirm: true`).
+`add_custom_line`, `update_line`, `remove_line`, `validate_revision`,
+`calculate_revision`, and since version 2 `try_revision_settings` (the full
+estimate under other deal settings, beside the calculated one; nothing written;
+send only the settings to vary, the others are the revision's own) and
+`clear_revision_lines` (every line of an editable revision at once, with
+`confirm: true`). `add_custom_line` adds scope the library does not have, with
+its own three hour levels, as the workspace's "+ Custom" does; without it a
+connector could estimate only library items.
 `set_revision_settings` takes the four settings the rules use — complexity,
 risk, new logo, delivery location; the size is derived by the calculation and
 cannot be set.
@@ -182,6 +186,18 @@ revenue, contingency, cost and margin from the published rule set and rate card
 `full_estimate`; cost, cost rates and the margin before contingency are omitted
 server-side for a caller who is neither an Administrator nor a Margin Viewer,
 and the server's own instructions say so, so a model does not invent them.
+
+**Proof.** `qa/mcp/full_estimate_walk.py` drives a running server's `/mcp` endpoint over JSON-RPC
+as a connector does: it builds the workbook's LT-01 deal with `add_custom_line`, sets the four
+settings, calculates, and checks the full estimate against the golden G-LT01 figures (derived
+values, the 8 phases, the 13 staffing rows, the totals to the cent), against the REST API's own
+payload, Try changes with one setting, the refusals (size, another person's revision, Clear all
+without `confirm`) and an Administrator's cost and margins — 28 checks.
+
+**Which version a connector reaches is the deployment's.** The connector serves whatever the
+environment runs: `whoami` returns `version`, and a server still on 1.x describes itself as
+"HOURS ONLY" and offers the version 1 tools. Nothing in the connector's own configuration selects
+the version; deploying version 2 to the environment does.
 
 ## Operating it
 

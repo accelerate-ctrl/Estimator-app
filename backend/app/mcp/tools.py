@@ -271,15 +271,16 @@ CATALOGUE: tuple[Tool, ...] = (
          writes=True),
     Tool("try_revision_settings",
          "Try changes: the full estimate the revision's lines would give with other deal settings, beside the "
-         "calculated one, with the difference per staffed row and on the totals. Nothing is written or recorded; "
-         "apply it with set_revision_settings and calculate_revision.",
+         "calculated one, with the difference per staffed row and on the totals. Send only the settings to vary; "
+         "any left out are the revision's own (note the names: complexity, risk, new_logo, location). Nothing is "
+         "written or recorded; apply it with set_revision_settings and calculate_revision.",
          "POST", "/api/revisions/{revision_id}/try",
          {"revision_id": _STR,
-          "complexity": {"type": "string", "enum": ["Low", "Medium", "High"]},
-          "risk": {"type": "string", "enum": ["Low", "Medium", "High"]},
-          "new_logo": {"type": "boolean"},
-          "location": {"type": "string", "enum": ["Onshore", "Nearshore", "Offshore"]}},
-         ("revision_id", "complexity", "risk", "new_logo", "location")),
+          "complexity": {"type": "string", "enum": ["Low", "Medium", "High"], "description": "Overall complexity to try."},
+          "risk": {"type": "string", "enum": ["Low", "Medium", "High"], "description": "Risk level to try; it sets the contingency."},
+          "new_logo": {"type": "boolean", "description": "New-logo client to try."},
+          "location": {"type": "string", "enum": ["Onshore", "Nearshore", "Offshore"], "description": "Delivery location to try."}},
+         ("revision_id",)),
     Tool("clear_revision_lines",
          "Remove every line from an editable revision at once. Requires confirm=true. Stored calculation runs "
          "are kept and the revision reads as stale until it is calculated again.",
@@ -297,6 +298,25 @@ CATALOGUE: tuple[Tool, ...] = (
           "quantity": {"type": "number", "exclusiveMinimum": 0, "default": 1},
           "deal_assumptions": _STR, "story_name": _STR, "line_id": _IDEMPOTENCY},
          ("revision_id", "si_id"), writes=True),
+    Tool("add_custom_line",
+         "Add scope the library does not have: a custom line with its own three hour levels (Low ≤ Medium "
+         "≤ High), on one of the platforms and one of the six library roles (vocabulary lists both). It "
+         "is estimated, staffed and priced like any other line, resolves to no offering, and the custom "
+         "-scope scout watches for it recurring. Prefer a library item when one fits (search_scope_items). "
+         "Pass line_id — any identifier you mint yourself — to make the call safe to retry.",
+         "POST", "/api/revisions/{revision_id}/lines/custom",
+         {"revision_id": _STR, "template_name": {"type": "string", "minLength": 1},
+          "platform": {"type": "string", "minLength": 1, "description": "A platform the library knows, e.g. Financial Services Cloud."},
+          "group": {"type": "string", "default": "Custom"},
+          "role": {"type": "string", "default": "Consultant", "description": "One of the library's six roles."},
+          "level_1_hours": {"type": "number", "minimum": 0}, "level_2_hours": {"type": "number", "minimum": 0},
+          "level_3_hours": {"type": "number", "minimum": 0},
+          "selected_complexity": {"type": "integer", "minimum": 1, "maximum": 3, "default": 2,
+                                  "description": "1, 2 or 3 — which of the three hour levels applies."},
+          "quantity": {"type": "number", "exclusiveMinimum": 0, "default": 1},
+          "description": _STR, "assumptions": _STR, "estimating_factor": _STR,
+          "scoping_guidance": _STR, "scoping_questions": _STR, "story_name": _STR, "line_id": _IDEMPOTENCY},
+         ("revision_id", "template_name", "platform", "level_1_hours", "level_2_hours", "level_3_hours"), writes=True),
     Tool("update_line",
          "Change a line. To override the resolved hours set BOTH adjusted_hours and adjustment_reason — "
          "an override without a reason is refused by the database, not by this tool. "

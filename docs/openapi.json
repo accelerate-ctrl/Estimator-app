@@ -2005,34 +2005,56 @@
         "type": "object"
       },
       "TrySettings": {
-        "description": "The four deal settings Try changes may vary (decision ADM: Try changes changes deal settings only).",
+        "description": "The four deal settings Try changes may vary (decision ADM: Try changes changes deal settings only).\nA setting left out is the revision's own, so a caller can vary one setting without restating the\nother three (the screen always sends all four).",
         "properties": {
           "complexity": {
-            "pattern": "^(Low|Medium|High)$",
-            "title": "Complexity",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^(Low|Medium|High)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complexity"
           },
           "location": {
-            "pattern": "^(Onshore|Nearshore|Offshore)$",
-            "title": "Location",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^(Onshore|Nearshore|Offshore)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
           },
           "new_logo": {
-            "title": "New Logo",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Logo"
           },
           "risk": {
-            "pattern": "^(Low|Medium|High)$",
-            "title": "Risk",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^(Low|Medium|High)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
           }
         },
-        "required": [
-          "complexity",
-          "risk",
-          "new_logo",
-          "location"
-        ],
         "title": "TrySettings",
         "type": "object"
       },

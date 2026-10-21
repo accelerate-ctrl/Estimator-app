@@ -5180,6 +5180,10 @@ estimator_app` on PostgreSQL 16. It is the "one-off `gcloud run jobs execute`-st
 TRD-V2-OPS-002 with the identity doc 10 §6 requires; no schedule, no grant change
 (`handoff_v2/qa/deploy_rehearsal/`).
 
+Connector reading (2026-10-21): `add_custom_line` joins the estimating tools (the REST custom-line
+route as a tool), and `POST /revisions/{id}/try` takes any subset of its four settings, the rest
+being the revision's own — the full body of TRD-V2-API-003 is still accepted unchanged.
+
 ### 49.4 Refinement 1 (product owner, 2026-10-20) — the open questions resolved
 
 1. `overall_size` stays in `SettingsUpdate`; `update_settings` raises 422 `SIZE_IS_DERIVED` after `_revision_for(write=True)`, so the refusal order is 403 → 409 → 422 and the two non-owner probes stay unchanged.

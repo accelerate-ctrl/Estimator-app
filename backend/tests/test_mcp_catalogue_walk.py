@@ -166,6 +166,9 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     # Try changes (API-016): the same lines under other deal settings, nothing written
     tried = call("try_revision_settings", revision_id=revision_id, complexity="High", risk="High", new_logo=True, location="Offshore")
     assert tried["tried"]["settings"]["risk"] == "High" and "delta" in tried
+    # …or only the setting to vary: the others are the revision's own
+    one = call("try_revision_settings", revision_id=revision_id, risk="High")
+    assert one["tried"]["settings"] == {**one["current"]["settings"], "risk": "High"}
     # the override rule, exercised the way a person would: hours AND a reason
     call("update_line", line_id=line_id, adjusted_hours=12.5, adjustment_reason="QA walk override")
     overridden = call("get_revision", revision_id=revision_id)["lines"][0]
@@ -177,6 +180,14 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     # Clear all (API-016): a line added, then every line removed at once with the confirmation
     call("add_line", revision_id=revision_id, si_id=si, selected_complexity=2, quantity=1)
     assert call("clear_revision_lines", revision_id=revision_id, confirm=True)["removed"] == 1
+    # a custom line (scope the library does not have) is estimated, staffed and priced like any other
+    custom = call("add_custom_line", revision_id=revision_id, template_name="Walked custom scope", platform="MuleSoft",
+                  role="Developer", level_1_hours=8, level_2_hours=16, level_3_hours=24, estimating_factor="Fixed Estimate")
+    call("set_revision_settings", revision_id=revision_id, overall_complexity="Medium", risk_level="Medium", new_logo=False, delivery_location="Onshore")
+    fe = call("calculate_revision", revision_id=revision_id)["full_estimate"]
+    traced = next(l for l in fe["lines"] if l["line_id"] == custom["line_id"])
+    assert float(traced["scope_hours"]) == 16 and float(traced["staffed_hours"]) > 0 and float(fe["totals"]["revenue_with_contingency"]) > 0
+    call("remove_line", line_id=custom["line_id"])
     call("create_revision", estimate_id=estimate_id)
 
     # ---- the review decisions, in the order the triggers require ----

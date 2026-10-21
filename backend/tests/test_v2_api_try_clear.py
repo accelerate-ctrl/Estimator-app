@@ -68,6 +68,23 @@ def test_api_009_try_changes_equals_a_calculation_and_writes_nothing(client, con
     assert D(str(body["tried"]["totals"]["contingency_pct"])) > D(str(body["current"]["totals"]["contingency_pct"]))
 
 
+def test_api_009_try_a_subset_of_settings_takes_the_rest_from_the_revision(client, conn, writer):
+    # a caller (the connector) varies one setting without restating the other three
+    est, rev = build(client, "G-T02")
+    assert client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).status_code == 200
+    before = _counts(conn)
+    one = client.post(f"/api/revisions/{rev}/try", headers=TESTER, json={"risk": "High"})
+    assert one.status_code == 200, one.text
+    full = client.post(f"/api/revisions/{rev}/try", headers=TESTER,
+                       json={"complexity": "Medium", "risk": "High", "new_logo": False, "location": "Onshore"}).json()
+    assert one.json()["tried"]["settings"] == {"complexity": "Medium", "risk": "High", "new_logo": False, "location": "Onshore"}
+    assert _shape(one.json()["tried"]) == _shape(full["tried"])
+    nothing = client.post(f"/api/revisions/{rev}/try", headers=TESTER, json={}).json()
+    assert nothing["tried"]["settings"] == nothing["current"]["settings"] and _shape(nothing["tried"]) == _shape(nothing["current"])
+    assert _counts(conn) == before, "Try changes wrote a row"
+    assert client.post(f"/api/revisions/{rev}/try", headers=TESTER, json={"risk": "Extreme"}).status_code == 422
+
+
 def test_api_009_try_needs_lines_and_the_owner_and_reads_a_frozen_revision(client, conn, writer):
     est, rev = make_estimate(client)
     r = client.post(f"/api/revisions/{rev}/try", headers=TESTER, json={"complexity": "Low", "risk": "Low", "new_logo": False, "location": "Onshore"})
