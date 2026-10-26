@@ -6606,6 +6606,45 @@ tampered cookie are set. Reproduced and verified in a fresh Python 3.12 environm
 (fastapi 0.156.8, httpx2 2.16.0): 5 of 5 failures before, 21 of 21 after; the full backend suite 1,226 passed
 there on a fresh database, and 21 of 21 on the local versions.
 
+## Results as a page, Analytics as a report (2026-10-26, PLAN.md §51)
+
+**Date:** 2026-10-26 · **Actor:** accelerate@zennify.com via Claude Code
+
+- **Results:** the Validate button and its modal are removed (the endpoint stays for the connector); the
+  sections run Overview → Timeline → Staffing plan → Hours by platform → Hours by offering → Lines, each
+  reachable from a row of links under the workbar and from its own heading; the headline leads with the
+  figures and changes with them (price, scope, the platform carrying most of it, staffed hours, weeks,
+  contingency); the recap adds the staffing multiplier.
+- **Analytics:** every route carries `readings` composed on the server from its figures; the overview gains
+  the mix by size, complexity, location and risk, the estimates by month against the median month, the
+  concentration of the offerings (leader, top three, HHI) and the typical estimate; delivery gains the
+  staffing multiplier, Pearson's r for scope against weeks, the mix by complexity and (margin viewers) the
+  margin distribution; behaviour gains the override summary; each insight carries its granular detail and
+  its evidence table, and the rules that did not fire are listed with the reason. The screen opens every
+  tab with "What the figures say", reads every figure, and draws the data's job: donuts, columns,
+  dot-ranges of median and IQR, stacked bars, the existing bars, lines, scatter and tables.
+- **Offshore and the margin:** analysed, nothing built (§51.3).
+- **Plain words** (same day, after review): every sentence, tile and caption of the Analytics area
+  rewritten in everyday terms — a typical estimate and the range most fall in, standing well apart,
+  moving closely together, over all estimates, under 3 estimates — the numbers and the API unchanged.
+
+**Tests:** `make db-gate` PASSED on a fresh database; backend 1,230 passed on a fresh database (new:
+`test_v2_analytics_report.py` — readings on every view, the dimensions and months partitioning the basis,
+the Gate 4 rules on the multiplier, the correlation and the margin distribution, the insights' evidence and
+silent rules; ANA-001..009 unchanged); browser 65 of 65 (`acceptance.spec.ts`; AC-039 no longer clicks
+Validate, AC-048 reads the new headline and the section order), 7 of 7 (`analytics.spec.ts`) and the LT-01
+walk (`qa_lt01.spec.ts`, whose Results and Analytics screenshots in `handoff_v2/qa/run/` are refreshed)
+against the built frontend. Of six runs of the acceptance file today, three stopped at
+AC-034 — the console overview's "Linkage rows awaiting a decision" tile still reading "…" after 10 s —
+and three passed in full (65 of 65). Traced with the page's requests logged: the console shell loads
+`/api/admin/overview` on every navigation (and every 60 s) in addition to the Overview page's own load,
+each call 0.8–1.0 s on the suite's state, so after the test's second `goBack()` three or four of them
+queue and the tile's 10 s budget is marginal on this 4-core machine. The console is not touched by
+this change; the marginality is pre-existing and recorded here, not papered over by a longer timeout.
+After the plain-language rewrite: `test_v2_analytics.py` and `test_v2_analytics_report.py` 19 passed on
+a fresh database; `analytics.spec.ts` 7 of 7 and the LT-01 walk on the acceptance suite's state. The offshore analysis ran the engine on the golden deals under the
+three locations (`handoff_v2/tests/v2_golden_cases.json`, G-LT01, G-T01, G-MS01).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

@@ -129,7 +129,7 @@ export function BarList({ rows, label, value, fmt, max, onPick, picked, testid }
                data-testid={testid ? `${testid}-row-${String(r[label])}` : undefined}>
             <div className="bar-label" title={String(r[label])}>{String(r[label])}</div>
             <div className="bar-track"><div className="bar-fill" style={{ width: `${w}%`, background: SEQ }} /></div>
-            <div className="bar-value">{f(v)}{r.suppressed ? <span className="muted"> · n&lt;3</span> : null}</div>
+            <div className="bar-value">{f(v)}{r.suppressed ? <span className="muted"> · under 3</span> : null}</div>
           </div>
         );
       })}
@@ -306,6 +306,94 @@ export function Scatter({ rows, x, y, xLabel, yLabel, testid }:
       {node}
     </div>
   );
+}
+
+/** A donut for a part-to-whole with few, well-separated slices (the method keeps the donut for
+ * this case only: inside/outside, a size mix); up to four slices in the fixed slots and Other,
+ * every slice labelled directly with its share, the total in the middle; never for close values. */
+export function Donut({ rows, label, value, fmt, testid, center }:
+                      { rows: Row[]; label: string; value: string; fmt?: (v: any) => string; testid?: string; center?: string }) {
+  const f = fmt ?? fmtNum;
+  const vals = rows.map((r) => Math.max(0, Number(r[value]) || 0));
+  const total = vals.reduce((a, b) => a + b, 0);
+  const { show, hide, node } = useTip();
+  const R = 54, r0 = 34, cx = 70, cy = 70;
+  let angle = -Math.PI / 2;
+  const arcs = rows.map((r, i) => {
+    const frac = total ? vals[i] / total : 0;
+    const a0 = angle, a1 = angle + frac * 2 * Math.PI;
+    angle = a1;
+    const large = a1 - a0 > Math.PI ? 1 : 0;
+    const p = (a: number, rad: number) => [cx + rad * Math.cos(a), cy + rad * Math.sin(a)];
+    const [x0, y0] = p(a0, R), [x1, y1] = p(a1, R), [x2, y2] = p(a1, r0), [x3, y3] = p(a0, r0);
+    const d = frac >= 0.9999
+      ? `M ${cx + R} ${cy} A ${R} ${R} 0 1 1 ${cx - R} ${cy} A ${R} ${R} 0 1 1 ${cx + R} ${cy} M ${cx + r0} ${cy} A ${r0} ${r0} 0 1 0 ${cx - r0} ${cy} A ${r0} ${r0} 0 1 0 ${cx + r0} ${cy}`
+      : `M ${x0} ${y0} A ${R} ${R} 0 ${large} 1 ${x1} ${y1} L ${x2} ${y2} A ${r0} ${r0} 0 ${large} 0 ${x3} ${y3} Z`;
+    return { r, i, frac, d, color: r.key === "OTHER" || String(r[label]) === "Other" ? OTHER : slotOf(i) };
+  });
+  return (
+    <div className="viz-plot donut" data-testid={testid}>
+      <svg viewBox="0 0 140 140" className="viz-svg donut-svg" role="img">
+        {arcs.map((a) => a.frac > 0 && (
+          <path key={a.i} d={a.d} fill={a.color} stroke="var(--paper)" strokeWidth={2} tabIndex={0}
+                onMouseEnter={(e) => show(e, [[String(a.r[label]), `${f(vals[a.i])} · ${fmtPct(a.frac)}`, a.color]])} onMouseLeave={hide}
+                onFocus={(e) => show(e, [[String(a.r[label]), `${f(vals[a.i])} · ${fmtPct(a.frac)}`, a.color]])} onBlur={hide} />
+        ))}
+        <text x={cx} y={cy - 2} className="cap" textAnchor="middle" style={{ fontSize: 13, fontWeight: 700 }}>{center ?? f(total)}</text>
+        <text x={cx} y={cy + 12} className="axis" textAnchor="middle">total</text>
+      </svg>
+      <ul className="donut-legend">
+        {arcs.map((a) => (
+          <li key={a.i} data-testid={testid ? `${testid}-slice-${String(a.r[label])}` : undefined}>
+            <i style={{ background: a.color }} /><span className="lbl">{String(a.r[label])}</span>
+            <b>{fmtPct(a.frac)}</b><span className="muted">{f(vals[a.i])}{a.r.estimates != null ? ` · ${a.r.estimates} est.` : ""}</span>
+          </li>
+        ))}
+      </ul>
+      {node}
+    </div>
+  );
+}
+
+/** Median with its interquartile range per group (a dot-range, one hue): the box a
+ * statistician would draw, without the pretence of a tail the suppression rule forbids. A
+ * group under n = 3 shows its n and no mark. */
+export function RangeBars({ rows, label, median, q1, q3, n, fmt, testid, unit }:
+                          { rows: Row[]; label: string; median: string; q1: string; q3: string; n: string; fmt?: (v: any) => string; testid?: string; unit?: string }) {
+  const f = fmt ?? fmtNum;
+  const top = Math.max(1, ...rows.map((r) => Number(r[q3]) || Number(r[median]) || 0));
+  const { show, hide, node } = useTip();
+  return (
+    <div className="viz-plot ranges" data-testid={testid}>
+      {rows.map((r, i) => {
+        const m = r[median] == null ? null : Number(r[median]);
+        const a = r[q1] == null ? m : Number(r[q1]);
+        const b = r[q3] == null ? m : Number(r[q3]);
+        return (
+          <div className="range-row" key={i} tabIndex={0}
+               onMouseEnter={(e) => m != null && show(e, [[`${r[label]} · typical`, f(m)], ["most fall between", `${f(a)} – ${f(b)}`], ["estimates", String(r[n])]])}
+               onMouseLeave={hide} onFocus={(e) => m != null && show(e, [[`${r[label]} · typical`, f(m)]])} onBlur={hide}
+               data-testid={testid ? `${testid}-row-${String(r[label])}` : undefined}>
+            <div className="bar-label" title={String(r[label])}>{String(r[label])}</div>
+            <div className="range-track">
+              {m != null && <>
+                <div className="range-iqr" style={{ left: `${((a ?? m) / top) * 100}%`, width: `${Math.max(0.5, (((b ?? m) - (a ?? m)) / top) * 100)}%` }} />
+                <div className="range-median" style={{ left: `${(m / top) * 100}%` }} />
+              </>}
+            </div>
+            <div className="bar-value">{m == null ? <span className="muted">under 3 ({r[n]})</span> : <>{f(m)}{unit ? ` ${unit}` : ""} <span className="muted">· {r[n]} est.</span></>}</div>
+          </div>
+        );
+      })}
+      {node}
+    </div>
+  );
+}
+
+/** A figure's reading: the statistician's sentence under the chart, saying what the figure shows. */
+export function Reading({ text, testid }: { text?: string | null; testid?: string }) {
+  if (!text) return null;
+  return <p className="viz-reading" data-testid={testid}>{text}</p>;
 }
 
 /** A KPI tile (the figure contract): label, value, an optional sub line. */
