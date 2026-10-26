@@ -190,11 +190,11 @@ function Overview({ d, unit, fmt, mv, csvUrl, pick, picked }: any) {
       <Findings readings={d.readings} />
       <div className="stat-cards" data-testid="analytics-kpis">
         <Tile label="Estimates" value={fmtNum(k.estimates)} sub={`${k.owners} ${k.owners === 1 ? "estimator" : "estimators"}`} testid="kpi-estimates" />
-        <Tile label="Scope hours" value={fmtNum(k.scope_hours)} sub={sq?.suppressed ? `median from n = 3` : `median ${fmtNum(sq?.median)} per estimate · IQR ${fmtNum(sq?.q1)}–${fmtNum(sq?.q3)}`} testid="kpi-scope_hours" />
-        <Tile label="Staffed hours" value={fmtNum(k.staffed_hours)} sub={Number(k.scope_hours) > 0 ? `${(Number(k.staffed_hours) / Number(k.scope_hours)).toFixed(2)}× the scope, pooled` : undefined} testid="kpi-staffed_hours" />
-        <Tile label="Revenue with contingency" value={fmtMoney(k.revenue_with_contingency)} sub={pq?.suppressed ? `median from n = 3` : `median ${fmtMoney(pq?.median)} per estimate`} testid="kpi-revenue_with_contingency" />
-        {mv && k.cost != null && <Tile label="Cost" value={fmtMoney(k.cost)} sub={Number(k.revenue_with_contingency) > 0 ? `${fmtPct((Number(k.revenue_with_contingency) - Number(k.cost)) / Number(k.revenue_with_contingency))} pooled margin` : undefined} testid="kpi-cost" />}
-        <Tile label="Median weeks" value={k.weeks_suppressed ? "n < 3" : fmtNum(k.median_weeks)} sub={k.weeks_suppressed ? `${k.weeks_n} estimate(s): suppressed` : `IQR ${fmtNum(k.weeks_q1)}–${fmtNum(k.weeks_q3)} · n ${k.weeks_n}`} testid="kpi-median_weeks" />
+        <Tile label="Scope hours" value={fmtNum(k.scope_hours)} sub={sq?.suppressed ? `a typical estimate needs 3 or more` : `typical estimate ${fmtNum(sq?.median)} · most between ${fmtNum(sq?.q1)} and ${fmtNum(sq?.q3)}`} testid="kpi-scope_hours" />
+        <Tile label="Staffed hours" value={fmtNum(k.staffed_hours)} sub={Number(k.scope_hours) > 0 ? `${(Number(k.staffed_hours) / Number(k.scope_hours)).toFixed(2)} staffed hours per scoped hour` : undefined} testid="kpi-staffed_hours" />
+        <Tile label="Revenue with contingency" value={fmtMoney(k.revenue_with_contingency)} sub={pq?.suppressed ? `a typical price needs 3 or more` : `typical estimate ${fmtMoney(pq?.median)}`} testid="kpi-revenue_with_contingency" />
+        {mv && k.cost != null && <Tile label="Cost" value={fmtMoney(k.cost)} sub={Number(k.revenue_with_contingency) > 0 ? `${fmtPct((Number(k.revenue_with_contingency) - Number(k.cost)) / Number(k.revenue_with_contingency))} margin overall` : undefined} testid="kpi-cost" />}
+        <Tile label="Typical weeks" value={k.weeks_suppressed ? "under 3" : fmtNum(k.median_weeks)} sub={k.weeks_suppressed ? `${k.weeks_n} estimate(s): too few to say` : `most between ${fmtNum(k.weeks_q1)} and ${fmtNum(k.weeks_q3)} · ${k.weeks_n} estimates`} testid="kpi-median_weeks" />
         <Tile label="Share inside offerings" value={fmtPct(k.inside_share)} sub={`${fmtPct(k.outside_share)} outside`} testid="kpi-inside_share" />
       </div>
 
@@ -371,7 +371,7 @@ function Behaviour({ d, csvUrl, me }: any) {
           <Tile label="Lines scoped" value={fmtNum(o.lines)} sub={`${d.tier_mix.length} ${d.tier_mix.length === 1 ? "platform" : "platforms"}`} testid="kpi-lines" />
           <Tile label="Hours overridden" value={fmtPct(o.adjusted_share)} sub={`${fmtNum(o.adjusted)} of ${fmtNum(o.lines)} lines · ${o.reasons} distinct ${o.reasons === 1 ? "reason" : "reasons"}`} testid="kpi-overridden" />
           <Tile label="Scoped at Medium" value={fmtPct(o.tier_2_share)} sub={`Low ${fmtPct(o.tier_1_share)} · High ${fmtPct(o.tier_3_share)}`} testid="kpi-tiers" />
-          <Tile label="Items drifting" value={fmtNum(d.drift.length)} sub="overridden the same way (nightly rule)" testid="kpi-drift" />
+          <Tile label="Library items off the mark" value={fmtNum(d.drift.length)} sub="hours changed the same way in most uses" testid="kpi-drift" />
         </div>
       )}
       <div className="two-up">
@@ -382,8 +382,8 @@ function Behaviour({ d, csvUrl, me }: any) {
                 columns={["platform", "lines", "estimates", "tier_1", "tier_2", "tier_3", "adjusted", "adjusted_share"]} csvUrl={csvUrl("estimating-behaviour", "tier_mix")} testid="viz-tiers">
           <StackedBars rows={tiers} x="platform" series={[{ key: "Low", label: "Low" }, { key: "Medium", label: "Medium" }, { key: "High", label: "High" }]} testid="viz-tiers-bars" />
           <table className="grid small" data-testid="viz-tiers-shares">
-            <thead><tr><th>Platform</th><th className="r">Lines</th><th className="r">Adjusted</th><th className="r">Adjusted share</th></tr></thead>
-            <tbody>{d.tier_mix.map((t: any) => <tr key={t.platform}><td>{t.platform}</td><td className="r">{t.lines}</td><td className="r">{t.adjusted}</td><td className="r">{t.suppressed ? `n < 3 (${t.estimates})` : fmtPct(t.adjusted_share)}</td></tr>)}</tbody>
+            <thead><tr><th>Platform</th><th className="r">Lines</th><th className="r">Hours changed</th><th className="r">Share changed</th></tr></thead>
+            <tbody>{d.tier_mix.map((t: any) => <tr key={t.platform}><td>{t.platform}</td><td className="r">{t.lines}</td><td className="r">{t.adjusted}</td><td className="r">{t.suppressed ? `under 3 estimates (${t.estimates})` : fmtPct(t.adjusted_share)}</td></tr>)}</tbody>
           </table>
           <Reading text={readingOf(d, "tiers")} />
         </Figure>
@@ -393,10 +393,10 @@ function Behaviour({ d, csvUrl, me }: any) {
         <BarList rows={d.adjustment_reasons} label="reason" value="n" testid="viz-reasons-bars" />
         <Reading text={readingOf(d, "reasons")} />
       </Figure>
-      <Figure title="Hours drift: items overridden the same way" sub={d.drift_rule} rows={d.drift} columns={["si_id", "template_name", "platform_name", "window_days", "estimates_using", "override_rate", "override_ratio_p50", "change_status"]}
+      <Figure title="Library items whose hours keep being changed the same way" sub={d.drift_rule} rows={d.drift} columns={["si_id", "template_name", "platform_name", "window_days", "estimates_using", "override_rate", "override_ratio_p50", "change_status"]}
               csvUrl={csvUrl("estimating-behaviour", "drift")} testid="viz-drift" empty="The nightly job has flagged no item.">
         <table className="grid" data-testid="viz-drift-table">
-          <thead><tr><th>Item</th><th>Window</th><th className="r">Estimates</th><th className="r">Override rate</th><th className="r">Median ratio</th><th>Pattern change</th></tr></thead>
+          <thead><tr><th>Item</th><th>Window</th><th className="r">Estimates</th><th className="r">Changed in</th><th className="r">Typically to (× library)</th><th>Pattern change</th></tr></thead>
           <tbody>{d.drift.map((r: any) => (
             <tr key={`${r.si_id}-${r.window_days}`} data-testid={`drift-${r.si_id}`}>
               <td><b>{r.si_id}</b> {r.template_name} <span className="small muted">{r.platform_name}</span></td>
@@ -407,10 +407,10 @@ function Behaviour({ d, csvUrl, me }: any) {
         </table>
         <Reading text={readingOf(d, "drift")} />
       </Figure>
-      <Figure title="Scoped together" sub="pairs in the same revision, lift = together × estimates ÷ (a × b), at least 3 estimates (v1)" rows={d.scoped_together}
+      <Figure title="Scoped together" sub="pairs of items that turn up in the same estimate more often than chance would give; at least 3 estimates" rows={d.scoped_together}
               columns={["si_id_a", "template_a", "si_id_b", "template_b", "revisions_together", "lift"]} csvUrl={csvUrl("estimating-behaviour", "scoped_together")} testid="viz-together"
               empty="No pair has been scoped together 3 times yet.">
-        <table className="grid small"><thead><tr><th>Pair</th><th className="r">Together</th><th className="r">Lift</th></tr></thead>
+        <table className="grid small"><thead><tr><th>Pair</th><th className="r">Together</th><th className="r">Times more than chance</th></tr></thead>
           <tbody>{d.scoped_together.map((p: any) => <tr key={`${p.si_id_a}${p.si_id_b}`}><td><b>{p.si_id_a}</b> {p.template_a} + <b>{p.si_id_b}</b> {p.template_b}</td><td className="r">{p.revisions_together}</td><td className="r">{p.lift}</td></tr>)}</tbody></table>
       </Figure>
       <div className="two-up">
@@ -445,11 +445,11 @@ function Delivery({ d, mv, csvUrl }: any) {
     <>
       <Findings readings={d.readings} />
       <div className="stat-cards">
-        <Tile label="Median weeks" value={dur.suppressed ? "n < 3" : fmtNum(dur.median)} sub={dur.suppressed ? `${dur.n} estimate(s): suppressed` : `IQR ${fmtNum(dur.q1)}–${fmtNum(dur.q3)} · min ${fmtNum(dur.min)} · max ${fmtNum(dur.max)} · n ${dur.n}`} testid="kpi-weeks" />
-        <Tile label="Revenue per scope hour" value={rps.ratio == null ? "—" : fmtMoney(rps.ratio)} sub={`Σ revenue ÷ Σ scope hours over ${rps.n} estimates${rps.suppressed ? "" : ` · median ${fmtMoney(rps.median)}, IQR ${fmtMoney(rps.q1)}–${fmtMoney(rps.q3)} · ${rps.outliers.count} beyond 1.5 × IQR`}`} testid="kpi-rps" />
-        <Tile label="Staffing multiplier" value={mult.pooled == null ? "—" : `${fmtNum(mult.pooled, 2)}×`} sub={mult.suppressed ? "staffed ÷ scoped hours, pooled" : `median ${fmtNum(mult.median, 2)}× · IQR ${fmtNum(mult.q1, 2)}–${fmtNum(mult.q3, 2)}×`} testid="kpi-multiplier" />
-        <Tile label="Scope ↔ weeks" value={corr.suppressed || corr.r == null ? "n < 3" : `r = ${fmtNum(corr.r, 2)}`} sub={corr.strength ? `${corr.strength} correlation · n ${corr.n}` : `Pearson's r needs variance and n ≥ 3`} testid="kpi-correlation" />
-        {mv && md && <Tile label="Gross margin" value={md.pooled == null ? "—" : fmtPct(md.pooled)} sub={md.suppressed ? "pooled; a median from n = 3" : `median ${fmtPct(md.median)} · IQR ${fmtPct(md.q1)}–${fmtPct(md.q3)} · ${md.outliers.count} beyond 1.5 × IQR`} testid="kpi-margin" />}
+        <Tile label="Typical weeks" value={dur.suppressed ? "under 3" : fmtNum(dur.median)} sub={dur.suppressed ? `${dur.n} estimate(s): too few to say` : `most between ${fmtNum(dur.q1)} and ${fmtNum(dur.q3)} · shortest ${fmtNum(dur.min)} · longest ${fmtNum(dur.max)} · ${dur.n} estimates`} testid="kpi-weeks" />
+        <Tile label="Revenue per scope hour" value={rps.ratio == null ? "—" : fmtMoney(rps.ratio)} sub={`all revenue ÷ all scope hours, ${rps.n} estimates${rps.suppressed ? "" : ` · a typical estimate ${fmtMoney(rps.median)}, most ${fmtMoney(rps.q1)}–${fmtMoney(rps.q3)} · ${rps.outliers.count} stand apart`}`} testid="kpi-rps" />
+        <Tile label="Staffed hours per scoped hour" value={mult.pooled == null ? "—" : `${fmtNum(mult.pooled, 2)}×`} sub={mult.suppressed ? "over all estimates" : `typically ${fmtNum(mult.median, 2)}×, most between ${fmtNum(mult.q1, 2)} and ${fmtNum(mult.q3, 2)}×`} testid="kpi-multiplier" />
+        <Tile label="Bigger scope, longer delivery?" value={corr.suppressed || corr.r == null ? "too few" : Number(corr.r) > 0 ? ({ strong: "Yes, closely", moderate: "Yes, fairly", weak: "Only loosely" } as any)[corr.strength.split(" ")[0]] : "No"} sub={corr.strength ? `how closely the two move together · ${corr.n} estimates` : `needs 3 or more estimates that differ`} testid="kpi-correlation" />
+        {mv && md && <Tile label="Gross margin" value={md.pooled == null ? "—" : fmtPct(md.pooled)} sub={md.suppressed ? "over all estimates" : `a typical estimate ${fmtPct(md.median)} · most ${fmtPct(md.q1)}–${fmtPct(md.q3)} · ${md.outliers.count} stand apart`} testid="kpi-margin" />}
       </div>
       <div className="two-up">
         <Figure title="Duration distribution" sub="estimates by total weeks" rows={dur.histogram} columns={["weeks", "estimates"]} csvUrl={csvUrl("delivery", "duration.histogram")} testid="viz-duration">
@@ -461,7 +461,7 @@ function Delivery({ d, mv, csvUrl }: any) {
           <Reading text={readingOf(d, "correlation")} />
         </Figure>
       </div>
-      <Figure title="Weeks by size, complexity and location" sub="the median with its interquartile range; a group under 3 estimates shows its n only" rows={weeksBy}
+      <Figure title="Weeks by size, complexity and location" sub="the typical delivery and the range most fall in; a group under 3 estimates shows only its count" rows={weeksBy}
               columns={["group", "estimates", "median_weeks", "weeks_q1", "weeks_q3", "revenue_per_scope_hour"]} csvUrl={undefined} csvName="weeks-by-group" testid="viz-weeks-by">
         <RangeBars rows={weeksBy} label="group" median="median_weeks" q1="weeks_q1" q3="weeks_q3" n="estimates" unit="wk" testid="viz-weeks-by-ranges" />
         <Reading text={readingOf(d, "by_size")} />
@@ -471,7 +471,7 @@ function Delivery({ d, mv, csvUrl }: any) {
           <BarList rows={roleShare} label="staffing_role" value="staffed_hours" fmt={(v) => fmtNum(v, 0)} testid="viz-role-share-bars" />
           <Reading text={readingOf(d, "roles")} />
         </Figure>
-        <Figure title="Revenue per scope hour by location" sub="Σ revenue with contingency ÷ Σ scope hours, each location" rows={d.by_location} columns={["delivery_location", "estimates", "revenue_per_scope_hour", ...(mv ? ["margin"] : [])]}
+        <Figure title="Revenue per scope hour by location" sub="all revenue with contingency ÷ all scope hours, for each location" rows={d.by_location} columns={["delivery_location", "estimates", "revenue_per_scope_hour", ...(mv ? ["margin"] : [])]}
                 csvUrl={csvUrl("delivery", "by_location")} testid="viz-rps-location">
           <BarList rows={d.by_location.map((r: any) => ({ ...r, rps: r.revenue_per_scope_hour == null ? 0 : Number(r.revenue_per_scope_hour), suppressed: r.revenue_per_scope_hour == null }))} label="delivery_location" value="rps" fmt={fmtMoney} testid="viz-rps-location-bars" />
           <Reading text={readingOf(d, "by_location")} />
@@ -482,7 +482,7 @@ function Delivery({ d, mv, csvUrl }: any) {
           <thead><tr><th>Role</th><th className="r">Estimates</th><th className="r">Staffed hours</th><th className="r">Revenue</th>{mv && <><th className="r">Cost</th><th className="r">Margin</th></>}</tr></thead>
           <tbody>{d.by_role.map((r: any) => (
             <tr key={r.staffing_role} data-testid={`role-${r.staffing_role}`}><td><b>{r.staffing_role}</b></td><td className="r">{r.estimates}</td><td className="r">{fmtNum(r.staffed_hours, 2)}</td><td className="r">{fmtMoney(r.revenue)}</td>
-              {mv && <><td className="r">{fmtMoney(r.cost)}</td><td className="r">{r.margin == null ? `n < 3 (${r.estimates})` : fmtPct(r.margin)}</td></>}</tr>))}</tbody>
+              {mv && <><td className="r">{fmtMoney(r.cost)}</td><td className="r">{r.margin == null ? `under 3 estimates (${r.estimates})` : fmtPct(r.margin)}</td></>}</tr>))}</tbody>
         </table>
         {mv && <Reading text={readingOf(d, "margin")} />}
       </Figure>
@@ -490,11 +490,11 @@ function Delivery({ d, mv, csvUrl }: any) {
         {[["by_size", "derived_size", "By size"], ["by_location", "delivery_location", "By location"], ["by_complexity", "complexity", "By complexity"]].map(([key, col, title]) => (
           <Figure key={key} title={title} rows={d[key]} columns={[col, "estimates", "scope_hours", "staffed_hours", "revenue_with_contingency", "median_weeks", "revenue_per_scope_hour", ...(mv ? ["cost", "margin"] : [])]}
                   csvUrl={csvUrl("delivery", key)} testid={`viz-${key}`}>
-            <table className="grid small"><thead><tr><th>{title.replace("By ", "")}</th><th className="r">Estimates</th><th className="r">Staffed hours</th><th className="r">Revenue w/ contingency</th><th className="r">Median weeks</th><th className="r">Revenue / scope h</th>{mv && <th className="r">Margin</th>}</tr></thead>
+            <table className="grid small"><thead><tr><th>{title.replace("By ", "")}</th><th className="r">Estimates</th><th className="r">Staffed hours</th><th className="r">Revenue w/ contingency</th><th className="r">Typical weeks</th><th className="r">Revenue / scope h</th>{mv && <th className="r">Margin</th>}</tr></thead>
               <tbody>{d[key].map((r: any) => (
                 <tr key={r[col]}><td><b>{r[col]}</b></td><td className="r">{r.estimates}</td><td className="r">{fmtNum(r.staffed_hours)}</td><td className="r">{fmtMoney(r.revenue_with_contingency)}</td>
-                  <td className="r">{r.suppressed ? "n < 3" : fmtNum(r.median_weeks)}</td><td className="r">{r.revenue_per_scope_hour == null ? "n < 3" : fmtMoney(r.revenue_per_scope_hour)}</td>
-                  {mv && <td className="r">{r.margin == null ? "n < 3" : fmtPct(r.margin)}</td>}</tr>))}</tbody></table>
+                  <td className="r">{r.suppressed ? "under 3" : fmtNum(r.median_weeks)}</td><td className="r">{r.revenue_per_scope_hour == null ? "under 3" : fmtMoney(r.revenue_per_scope_hour)}</td>
+                  {mv && <td className="r">{r.margin == null ? "under 3" : fmtPct(r.margin)}</td>}</tr>))}</tbody></table>
           </Figure>
         ))}
       </div>
@@ -505,6 +505,12 @@ function Delivery({ d, mv, csvUrl }: any) {
 // ---- 5.6 Insights report -------------------------------------------------------------------
 
 const PCT_COLUMNS = new Set(["share", "first_share", "second_share", "estimate_share", "override_rate", "coverage", "margin", "adjusted_share"]);
+const EVIDENCE_LABELS: Record<string, string> = {
+  label: "offering", median_weeks: "typical weeks", override_rate: "changed in", override_ratio_p50: "typically × library", estimates_using: "estimates using it",
+  template_name_norm: "custom item", platform_name: "platform", owners_count: "estimators", estimates_count: "estimates", occurrences: "times seen", status: "state",
+  window_days: "window (days)", open_revisions: "open estimates", gap_cluster_id: "gap", first_share: "first half", second_share: "second half", change_points: "change (points)",
+  derived_size: "size", revenue_per_scope_hour: "revenue per scoped hour", rule_version: "rule set", rate_card_version: "rate card", si_id: "item", template_name: "name",
+};
 const MONEY_COLUMNS = new Set(["revenue", "cost", "revenue_with_contingency", "revenue_per_scope_hour"]);
 
 function evidenceCell(col: string, v: any, fmt: (v: any) => string): string {
@@ -522,13 +528,13 @@ function Insights({ d, unit, fmt }: any) {
   return (
     <div className="insight-report" data-testid="analytics-insights-list">
       <section className="findings" data-testid="insights-summary">
-        <div className="eyebrow quiet">THE REPORT IN ONE LINE</div>
+        <div className="eyebrow quiet">IN ONE LINE</div>
         <p>{d.summary?.text}</p>
-        <p className="small muted">Every statement below is recomputed from the store on each load, so it moves as estimates are added or recalculated: the shares, the medians and
-          the threshold tests are those of the basis as it stands now, measured in {unit}. The thresholds: at least {th.min_estimates} estimates for a share, {th.min_per_half} per half for a trend,
-          a change of {th.trend_points} points, {Math.round(th.outside_share * 100)} % outside the offerings, {th.recurring_occurrences} occurrences in {th.recurring_estimates} estimates for a recurring item, outliers beyond {th.outlier_iqr_factor} × IQR.</p>
+        <p className="small muted">Everything here is worked out afresh from the estimates each time the page opens, measured in {unit}, so it changes as estimates are added or recalculated.
+          A finding is reported only when there is enough behind it: at least {th.min_estimates} estimates for a share, {th.min_per_half} in each half of the period for a rise or fall (and a move of at least {th.trend_points} percentage points),
+          at least {Math.round(th.outside_share * 100)} % of the work outside the offerings, a custom item seen {th.recurring_occurrences} times across {th.recurring_estimates} estimates. An estimate "stands apart" when it is well outside the range most fall in.</p>
       </section>
-      {d.insights.length === 0 && <div className="card small muted" data-testid="insights-none">No insight holds for these filters: every rule's threshold is unmet. The thresholds: at least {th.min_estimates} estimates for a share, {th.min_per_half} per half for a trend, a change of {th.trend_points} points, {Math.round(th.outside_share * 100)} % outside the offerings, {th.recurring_occurrences} occurrences in {th.recurring_estimates} estimates for a recurring item.</div>}
+      {d.insights.length === 0 && <div className="card small muted" data-testid="insights-none">Nothing to report for these filters yet: there is too little behind each check. It takes at least {th.min_estimates} estimates for a share, {th.min_per_half} in each half of the period for a rise or fall (a move of at least {th.trend_points} percentage points), {Math.round(th.outside_share * 100)} % of the work outside the offerings, or a custom item seen {th.recurring_occurrences} times across {th.recurring_estimates} estimates.</div>}
       {d.insights.map((i: any, n: number) => (
         <article className="card insight" key={i.id} data-testid={`insight-${i.id}`}>
           <div className="insight-head">
@@ -544,19 +550,19 @@ function Insights({ d, unit, fmt }: any) {
             <div className="evidence">
               <div className="eyebrow quiet">EVIDENCE</div>
               <table className="grid small" data-testid={`insight-${i.id}-evidence`}>
-                <thead><tr>{i.evidence.columns.map((c: string) => <th key={c} className={PCT_COLUMNS.has(c) || MONEY_COLUMNS.has(c) || ["value", "estimates", "lines", "change_points", "occurrences", "estimates_count", "owners_count", "window_days", "estimates_using", "override_ratio_p50", "open_revisions", "median_weeks"].includes(c) ? "r" : ""}>{c === "value" ? unit : c.replace(/_/g, " ")}</th>)}</tr></thead>
+                <thead><tr>{i.evidence.columns.map((c: string) => <th key={c} className={PCT_COLUMNS.has(c) || MONEY_COLUMNS.has(c) || ["value", "estimates", "lines", "change_points", "occurrences", "estimates_count", "owners_count", "window_days", "estimates_using", "override_ratio_p50", "open_revisions", "median_weeks"].includes(c) ? "r" : ""}>{c === "value" ? unit : EVIDENCE_LABELS[c] ?? c.replace(/_/g, " ")}</th>)}</tr></thead>
                 <tbody>{i.evidence.rows.map((r: any, k: number) => (
                   <tr key={k}>{i.evidence.columns.map((c: string) => <td key={c} className={/^-?\d/.test(evidenceCell(c, r[c], fmt)) || evidenceCell(c, r[c], fmt).startsWith("$") ? "r" : ""}>{evidenceCell(c, r[c], fmt)}</td>)}</tr>
                 ))}</tbody>
               </table>
             </div>
           )}
-          <p className="small muted">Rule: {i.rule}. Threshold: {i.threshold}.</p>
+          <p className="small muted">How it is judged: {i.rule}. It needs: {i.threshold}.</p>
         </article>
       ))}
       {d.silent?.length > 0 && (
         <section className="card silent" data-testid="insights-silent">
-          <div className="eyebrow quiet">RULES THAT DID NOT FIRE, AND WHY</div>
+          <div className="eyebrow quiet">NOT REPORTED YET, AND WHY</div>
           <ul className="plain">
             {d.silent.map((s: any) => <li key={s.id} data-testid={`silent-${s.id}`}><b>{s.title}</b> <span className="muted">— {s.why}.</span></li>)}
           </ul>

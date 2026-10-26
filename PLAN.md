@@ -5305,6 +5305,17 @@ evidence table and its rule, then the rules that did not fire and why. Test IDs 
 `viz-weeks-by`, `viz-role-share`, `viz-rps-location`, `kpi-{multiplier|correlation|margin|lines|overridden|tiers|drift}`,
 `insights-summary`, `insight-{id}-detail`, `insight-{id}-evidence`, `insights-silent`, `silent-{id}`.
 
+**Plain words** (product owner, same day: "more like a plain report, not statistical jargon"). Every
+sentence and label reads in everyday terms, the numbers unchanged: "a typical estimate" and "most
+fall between a and b" for the median and the interquartile range; "stands well apart from the rest"
+for an outlier beyond 1.5 × IQR; "the two move closely / fairly closely / only loosely together" for
+Pearson's r; "the work is spread across many offerings / sits mostly with a few / is concentrated in
+one or two" for the HHI bands; "over all estimates" for a pooled Σ/Σ rate; "under 3 estimates" for a
+suppressed statistic; "hours changed the same way in most uses" for the drift rule; "times more than
+chance" for lift; "how it is judged / it needs" for a rule and its threshold; "not reported yet, and
+why" for the silent rules. The method itself (document 09 §8, the Gate 4 rules) is unchanged and the
+API keeps its field names.
+
 "The data constantly trains on itself" is met as the brief defines liveness (D23): every figure,
 sentence and threshold test is computed from the store on each request, and every comparison is
 against the store's own distribution (the median month, the median estimate, the quartiles), so

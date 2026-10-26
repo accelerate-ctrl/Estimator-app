@@ -417,25 +417,27 @@ def overview(db, fl: Filters) -> dict:
         readings.append(_reading("store", f"The store holds {n} full {'estimate' if n == 1 else 'estimates'} by {len({r['owner_user_id'] for r in basis})} "
                                  f"{'estimator' if len({r['owner_user_id'] for r in basis}) == 1 else 'estimators'}: {_fmt(sum((dec(r['scope_hours']) for r in basis), D0), 'scope_hours')} scope hours and "
                                  f"{_fmt(sum((dec(r['revenue_with_contingency']) for r in basis), D0), 'revenue')} of revenue with contingency in all"
-                                 + (f"; the typical estimate is {_fmt(scope_q['median'], 'scope_hours')} scope hours (interquartile range {_fmt(scope_q['q1'], 'scope_hours')}–{_fmt(scope_q['q3'], 'scope_hours')}) "
-                                    f"priced at {_fmt(price_q['median'], 'revenue')} ({_fmt(price_q['q1'], 'revenue')}–{_fmt(price_q['q3'], 'revenue')})." if not scope_q["suppressed"] else
-                                    f"; with fewer than {MIN_N} estimates no typical value is stated.")))
+                                 + (f". A typical estimate is {_fmt(scope_q['median'], 'scope_hours')} scope hours — most fall between {_fmt(scope_q['q1'], 'scope_hours')} and {_fmt(scope_q['q3'], 'scope_hours')} — "
+                                    f"and is priced at about {_fmt(price_q['median'], 'revenue')} (most between {_fmt(price_q['q1'], 'revenue')} and {_fmt(price_q['q3'], 'revenue')})." if not scope_q["suppressed"] else
+                                    f". With fewer than {MIN_N} estimates there is too little to say what a typical estimate looks like.")))
         if conc["categories"]:
-            readings.append(_reading("concentration", f"{conc['top_label']} carries {_pct(conc['top_share'])} of {unit} among the offerings; the top three carry {_pct(conc['top3_share'])} "
-                                     f"of it across {conc['categories']} {'offering' if conc['categories'] == 1 else 'offerings'} estimated (HHI {conc['hhi']:,}: {conc['reading']})."))
+            spread = {"unconcentrated": "the work is spread across many offerings", "moderately concentrated": "the work sits mostly with a few offerings",
+                      "concentrated": "the work is concentrated in one or two offerings"}[conc["reading"]]
+            readings.append(_reading("concentration", f"{conc['top_label']} carries {_pct(conc['top_share'])} of {unit} among the offerings, and the top three together carry "
+                                     f"{_pct(conc['top3_share'])}, out of {conc['categories']} {'offering' if conc['categories'] == 1 else 'offerings'} estimated — {spread}."))
         inside_share = share(inside, total)
         if inside_share is not None:
             readings.append(_reading("inside", f"{_pct(inside_share)} of {unit} sits inside the productised offerings; the other {_pct(share(total - inside, total))} is enabling work, "
                                      f"delivery services, offering gaps or scope not yet resolved to an offering."))
         if not weeks["suppressed"]:
-            readings.append(_reading("weeks", f"Delivery runs a median {_fmt(weeks['median'], 'scope_hours')} weeks (interquartile range {_fmt(weeks['q1'], 'scope_hours')}–{_fmt(weeks['q3'], 'scope_hours')}, "
-                                     f"shortest {_fmt(weeks['min'], 'scope_hours')}, longest {_fmt(weeks['max'], 'scope_hours')})."))
+            readings.append(_reading("weeks", f"A typical delivery runs {_fmt(weeks['median'], 'scope_hours')} weeks; most run between {_fmt(weeks['q1'], 'scope_hours')} and {_fmt(weeks['q3'], 'scope_hours')}, "
+                                     f"the shortest {_fmt(weeks['min'], 'scope_hours')} and the longest {_fmt(weeks['max'], 'scope_hours')}."))
         readings.append(_reading("mix", f"By size the estimates run {_list_mix(by_size, 'derived_size')}; by complexity {_list_mix(by_complexity, 'complexity')}; "
                                  f"by delivery location {_list_mix(by_location, 'delivery_location')}; by risk {_list_mix(by_risk, 'risk_level')}."))
         if latest and len(by_month) >= 2:
             readings.append(_reading("latest", f"{latest['estimates']} {'estimate' if latest['estimates'] == 1 else 'estimates'} in {latest['month']}, the latest month, "
-                                     + (f"against a median month of {_fmt(month_q['median'], 'scope_hours')} ({dec(latest_vs_median) * 100:+.0f} %)." if latest_vs_median is not None else
-                                        f"over {len(by_month)} months; a median month is stated from {MIN_N} months.")))
+                                     + (f"compared with a usual month of {_fmt(month_q['median'], 'scope_hours')} — {abs(dec(latest_vs_median) * 100):.0f} % {'more' if latest_vs_median >= 0 else 'fewer'} than usual." if latest_vs_median is not None else
+                                        f"over {len(by_month)} months; what a usual month looks like can be said once there are {MIN_N} months.")))
     else:
         readings.append(_reading("store", "No full estimate matches these filters."))
     return {
@@ -535,11 +537,11 @@ def offerings(db, fl: Filters) -> dict:
     if growth is None:
         readings.append(_reading("growth", "A trend needs at least two months in the period; this period has one."))
     elif growth.get("suppressed"):
-        readings.append(_reading("growth", f"The two halves of the period hold {growth['estimates_first']} and {growth['estimates_second']} estimates; a change in share is stated only with "
-                                 f"at least {growth['threshold']} in each half."))
+        readings.append(_reading("growth", f"The two halves of the period hold {growth['estimates_first']} and {growth['estimates_second']} estimates; a rise or fall is reported once "
+                                 f"each half has at least {growth['threshold']}."))
     else:
-        readings.append(_reading("growth", f"{growth['label']} moved most between the halves of the period: {_pct(growth['first_share'])} → {_pct(growth['second_share'])} of {unit}, "
-                                 f"{growth['change_points']:+} points ({growth['estimates_first']} and {growth['estimates_second']} estimates)."))
+        readings.append(_reading("growth", f"{growth['label']} moved most between the first and second half of the period: from {_pct(growth['first_share'])} to {_pct(growth['second_share'])} of {unit}, "
+                                 f"{'up' if growth['change_points'] > 0 else 'down'} {abs(growth['change_points'])} percentage points ({growth['estimates_first']} and {growth['estimates_second']} estimates)."))
     if missing:
         readings.append(_reading("not_estimated", f"{len(missing)} {'offering was' if len(missing) == 1 else 'offerings were'} not estimated at all in the period: "
                                  + ", ".join(o["label"] for o in missing[:5]) + ("…" if len(missing) > 5 else ".")))
@@ -728,8 +730,8 @@ def estimating_behaviour(db, fl: Filters) -> dict:
         if reasons:
             readings.append(_reading("reasons", f"The most common reason given for an override is \"{reasons[0]['reason']}\" ({reasons[0]['n']} {'time' if reasons[0]['n'] == 1 else 'times'}) "
                                      f"of {len(reasons)} distinct {'reason' if len(reasons) == 1 else 'reasons'}."))
-    readings.append(_reading("drift", f"{len(drift)} library {'item is' if len(drift) == 1 else 'items are'} overridden the same way in most uses (the nightly drift rule)"
-                             + ("." if not drift else f": {drift[0]['si_id']} is overridden in {_pct(drift[0]['override_rate'])} of its uses, median ratio {_x(drift[0]['override_ratio_p50'])}.")))
+    readings.append(_reading("drift", f"{len(drift)} library {'item has' if len(drift) == 1 else 'items have'} had {'its' if len(drift) == 1 else 'their'} hours changed the same way in most of the estimates that use {'it' if len(drift) == 1 else 'them'} (flagged by the nightly check)"
+                             + ("." if not drift else f": {drift[0]['si_id']} was changed in {_pct(drift[0]['override_rate'])} of its uses, typically to {_x(drift[0]['override_ratio_p50'])} times the library figure.")))
     covered = [c for c in coverage if c["published"]]
     if covered:
         best = max(covered, key=lambda c: dec(c["coverage"]))
@@ -737,7 +739,7 @@ def estimating_behaviour(db, fl: Filters) -> dict:
         readings.append(_reading("coverage", f"{used_all} of {pub_all} published library items ({_pct(share(used_all, pub_all))}) were scoped in the period; coverage is highest on "
                                  f"{best['platform']} ({_pct(best['coverage'])}) and {len(never)} items were never scoped."))
     return {"basis": basis_of(db, fl, basis), "readings": readings, "override_summary": override_summary, "tier_mix": tier_mix, "adjustment_reasons": reasons,
-            "drift": [{**r, "change_id": r["change_id"]} for r in drift], "drift_rule": "v1: at least 3 overrides, max(up, down) ÷ overrides > 0.5",
+            "drift": [{**r, "change_id": r["change_id"]} for r in drift], "drift_rule": "flagged when an item's hours were changed at least 3 times and most of those changes went the same way",
             "scoped_together": together, "library_coverage": coverage, "never_scoped": never, "never_scoped_count": len(never)}
 
 
@@ -791,23 +793,24 @@ def delivery(db, fl: Filters) -> dict:
     readings = []
     if basis:
         if not dur["suppressed"]:
-            readings.append(_reading("duration", f"Across {dur['n']} estimates delivery takes a median {_fmt(dur['median'], 'scope_hours')} weeks (interquartile range "
-                                     f"{_fmt(dur['q1'], 'scope_hours')}–{_fmt(dur['q3'], 'scope_hours')}); the shortest is {_fmt(dur['min'], 'scope_hours')} weeks and the longest {_fmt(dur['max'], 'scope_hours')}."))
+            readings.append(_reading("duration", f"Across {dur['n']} estimates a typical delivery takes {_fmt(dur['median'], 'scope_hours')} weeks; most take between "
+                                     f"{_fmt(dur['q1'], 'scope_hours')} and {_fmt(dur['q3'], 'scope_hours')}, the shortest {_fmt(dur['min'], 'scope_hours')} and the longest {_fmt(dur['max'], 'scope_hours')}."))
         if not corr["suppressed"] and corr["r"] is not None:
-            readings.append(_reading("correlation", f"Scope hours and weeks are {corr['strength']}ly related (Pearson r = {_x(corr['r'])}, n = {corr['n']}): "
-                                     + ("more scope means a longer delivery, as the ladder of builders and sprints intends." if dec(corr["r"]) > 0 else "more scope does not lengthen delivery here.")))
+            words = {"strong": "closely", "moderate": "fairly closely", "weak": "only loosely"}[corr["strength"].split()[0]]
+            readings.append(_reading("correlation", (f"Bigger scopes take longer to deliver: across {corr['n']} estimates the two move {words} together, as the ladder of builders and sprints intends."
+                                                      if dec(corr["r"]) > 0 else f"Across {corr['n']} estimates a bigger scope does not mean a longer delivery here; the two move {words} in opposite directions.")))
         elif not corr["suppressed"]:
-            readings.append(_reading("correlation", f"Every estimate in the basis has the same scope or the same length (n = {corr['n']}), so no correlation can be stated."))
+            readings.append(_reading("correlation", f"Every one of the {corr['n']} estimates has the same scope or the same length, so nothing can be said about how the two move together."))
         if not mult_q["suppressed"]:
-            readings.append(_reading("multiplier", f"The rules staff a median {_x(mult_q['median'])}× the scoped hours (interquartile range {_x(mult_q['q1'])}–{_x(mult_q['q3'])}×); pooled, "
-                                     f"{_fmt(total_staffed, 'staffed_hours')} staffed hours for {_fmt(total_scope, 'scope_hours')} scoped ({_x(ratio(total_staffed, total_scope))}×)."))
+            readings.append(_reading("multiplier", f"For every scoped hour the rules typically staff {_x(mult_q['median'])} hours (most estimates fall between {_x(mult_q['q1'])} and {_x(mult_q['q3'])}); "
+                                     f"over all estimates that is {_fmt(total_staffed, 'staffed_hours')} staffed hours for {_fmt(total_scope, 'scope_hours')} scoped, {_x(ratio(total_staffed, total_scope))} to 1."))
         if not rps_q["suppressed"]:
             o = outliers(per_estimate)
-            readings.append(_reading("rps", f"Revenue with contingency per scope hour: pooled {_money(ratio(total_rev, total_scope))}, median {_money(rps_q['median'])} "
-                                     f"(interquartile range {_money(rps_q['q1'])}–{_money(rps_q['q3'])}); {o['count']} {'estimate lies' if o['count'] == 1 else 'estimates lie'} beyond 1.5 × IQR."))
+            readings.append(_reading("rps", f"Each scoped hour earns {_money(ratio(total_rev, total_scope))} of revenue with contingency over all estimates; a typical estimate earns {_money(rps_q['median'])} "
+                                     f"per scoped hour, most between {_money(rps_q['q1'])} and {_money(rps_q['q3'])}; {o['count']} {'estimate stands' if o['count'] == 1 else 'estimates stand'} well apart from the rest."))
         sized = [r for r in by_size if not r["suppressed"]]
         if len(sized) >= 2:
-            readings.append(_reading("by_size", "Median weeks by size: " + ", ".join(f"{r['derived_size']} {_fmt(r['median_weeks'], 'scope_hours')} (n {r['estimates']})" for r in sized) + "."))
+            readings.append(_reading("by_size", "Typical weeks by size: " + ", ".join(f"{r['derived_size']} {_fmt(r['median_weeks'], 'scope_hours')} (from {r['estimates']} estimates)" for r in sized) + "."))
         located = [r for r in by_location if r["revenue_per_scope_hour"] is not None]
         if len(located) >= 2:
             hi, lo = max(located, key=lambda r: r["revenue_per_scope_hour"]), min(located, key=lambda r: r["revenue_per_scope_hour"])
@@ -819,8 +822,8 @@ def delivery(db, fl: Filters) -> dict:
             readings.append(_reading("roles", f"{top['staffing_role']} carries the most staffed hours ({_fmt(top['hours'], 'staffed_hours')}, {_pct(share(top['hours'], total_staffed))} of all) across "
                                      f"{len(by_role)} roles."))
         if margin_dist and not margin_dist["suppressed"]:
-            readings.append(_reading("margin", f"The gross margin is {_pct(margin_dist['pooled'])} pooled; per estimate it is a median {_pct(margin_dist['median'])} "
-                                     f"(interquartile range {_pct(margin_dist['q1'])}–{_pct(margin_dist['q3'])}), with {margin_dist['outliers']['count']} beyond 1.5 × IQR."))
+            readings.append(_reading("margin", f"Across all estimates the gross margin is {_pct(margin_dist['pooled'])}; a typical estimate makes {_pct(margin_dist['median'])}, most between "
+                                     f"{_pct(margin_dist['q1'])} and {_pct(margin_dist['q3'])}, and {margin_dist['outliers']['count']} {'stands' if margin_dist['outliers']['count'] == 1 else 'stand'} well apart from the rest."))
     return {
         "basis": basis_of(db, fl, basis),
         "readings": readings,
@@ -855,19 +858,19 @@ def insights(db, fl: Filters) -> dict:
     if ranked and ranked[0]["estimates"] >= MIN_N:
         top = ranked[0]
         runner = ranked[1] if len(ranked) > 1 else None
-        detail = (f"It leads {runner['label']} ({_pct(runner['share'])}) by {q2((dec(top['share']) - dec(runner['share'])) * 100)} points"
-                  + (f", {q2(dec(top['value']) / dec(runner['value']))}× its {unit}" if dec(runner["value"]) else "") + f"; {len(ranked)} offerings were estimated in all." if runner
+        detail = (f"It leads {runner['label']} ({_pct(runner['share'])}) by {_x((dec(top['share']) - dec(runner['share'])) * 100, 1)} percentage points"
+                  + (f" — {_x(dec(top['value']) / dec(runner['value']), 1)} times its {unit}" if dec(runner["value"]) else "") + f"; {len(ranked)} offerings were estimated in all." if runner
                   else "It is the only offering estimated in the period.")
         out.append({"id": "most_delivered", "tab": "offerings", "title": f"{top['label']} is the most delivered offering",
                     "text": f"{top['label']} is the most delivered offering: {_fmt(top['value'], fl.measure)} {unit} in {top['estimates']} estimates "
                             f"({_pct(top['share'])} of {unit}).",
                     "detail": detail,
-                    "rule": "largest share of the measure among the offerings in the period", "threshold": f"at least {MIN_N} estimates",
+                    "rule": "the offering with the largest share of the measure in the period", "threshold": f"at least {MIN_N} estimates",
                     "numbers": {"offering_id": top["category"], "value": top["value"], "estimates": top["estimates"], "share": top["share"]},
                     "evidence": {"columns": ["label", "value", "estimates", "lines", "share"], "rows": [{k: r[k] for k in ("label", "value", "estimates", "lines", "share")} for r in ranked[:8]]}})
     else:
         silent.append({"id": "most_delivered", "title": "Most delivered offering",
-                       "why": "no offering was estimated in the period" if not ranked else f"the leading offering is in {ranked[0]['estimates']} estimate(s); the rule needs {MIN_N}"})
+                       "why": "no offering was estimated in the period" if not ranked else f"the leading offering is in {ranked[0]['estimates']} estimate(s); it needs at least {MIN_N}"})
     # fastest-growing / declining
     gt = _growth_rows(groups, fl.measure)
     g = _growth(groups, fl.measure)
@@ -875,17 +878,17 @@ def insights(db, fl: Filters) -> dict:
         word = "fastest-growing" if g["change_points"] > 0 else "fastest-declining"
         movers = [r for r in gt["rows"] if abs(r["change_points"]) >= TREND_MIN_POINTS]
         out.append({"id": "growth", "tab": "offerings", "title": f"{g['label']} is the {word} offering",
-                    "text": f"{g['label']}'s share of {unit} moved from {_pct(g['first_share'])} in the first half of the period to {_pct(g['second_share'])} "
-                            f"in the second: {g['change_points']:+} points ({g['estimates_first']} and {g['estimates_second']} estimates).",
+                    "text": f"{g['label']}'s share of {unit} went from {_pct(g['first_share'])} in the first half of the period to {_pct(g['second_share'])} "
+                            f"in the second: {'up' if g['change_points'] > 0 else 'down'} {abs(g['change_points'])} percentage points ({g['estimates_first']} and {g['estimates_second']} estimates).",
                     "detail": f"The halves are {g['months_first'][0]}–{g['months_first'][-1]} and {g['months_second'][0]}–{g['months_second'][-1]}; "
-                              f"{len(movers)} {'offering' if len(movers) == 1 else 'offerings'} moved by {TREND_MIN_POINTS} points or more, of {len(gt['rows'])} estimated in either half.",
-                    "rule": "change in share between the first and the second half of the period's months",
-                    "threshold": f"at least {MIN_N_PER_HALF} estimates in each half and a change of at least {TREND_MIN_POINTS} points", "numbers": g,
+                              f"{len(movers)} {'offering' if len(movers) == 1 else 'offerings'} moved by {TREND_MIN_POINTS} percentage points or more, of {len(gt['rows'])} estimated in either half.",
+                    "rule": "how an offering's share changed between the first and the second half of the period",
+                    "threshold": f"at least {MIN_N_PER_HALF} estimates in each half and a move of at least {TREND_MIN_POINTS} percentage points", "numbers": g,
                     "evidence": {"columns": ["label", "first_share", "second_share", "change_points"], "rows": gt["rows"][:10]}})
     else:
-        why = ("the period has one month; a trend needs two halves" if gt is None else
-               f"the halves hold {gt['estimates_first']} and {gt['estimates_second']} estimates; the rule needs {MIN_N_PER_HALF} in each" if gt["suppressed"] else
-               f"the largest move is {g['change_points']:+} points; the rule needs {TREND_MIN_POINTS}" if g else "no offering was estimated in either half")
+        why = ("the period has one month; a rise or fall needs two halves to compare" if gt is None else
+               f"the halves hold {gt['estimates_first']} and {gt['estimates_second']} estimates; each needs at least {MIN_N_PER_HALF}" if gt["suppressed"] else
+               f"the largest move is {abs(g['change_points'])} percentage points; it takes {TREND_MIN_POINTS} to count" if g else "no offering was estimated in either half")
         silent.append({"id": "growth", "title": "Fastest-growing or declining offering", "why": why})
     # largest offering gap
     gaps = _ranked([r for r in groups[("category", "gap_cluster_id")] if r["category"] == "NOT_PRODUCTISED"], lambda r: r["gap_cluster_id"] or "UNCLUSTERED", fl.measure)
@@ -899,13 +902,13 @@ def insights(db, fl: Filters) -> dict:
                     "text": f"Gap cluster {c} carries {_fmt(gg['value'], fl.measure)} {unit} in {gg['estimates']} estimates: work no productised offering covers.",
                     "detail": f"It is {_pct(share(gg['value'], gap_total))} of all gap work ({_fmt(gap_total, fl.measure)} {unit} across {len(gaps)} {'cluster' if len(gaps) == 1 else 'clusters'}) "
                               f"and {_pct(share(gg['value'], total))} of all {unit} in the period.",
-                    "rule": "the NOT_PRODUCTISED gap cluster with the largest measure", "threshold": f"at least {GAP_MIN_ESTIMATES} estimates (document 12 says 2; the Gate 4 floor of {MIN_N} applies)",
+                    "rule": "the gap — work no productised offering covers — with the most of the measure", "threshold": f"at least {GAP_MIN_ESTIMATES} estimates",
                     "numbers": {"gap_cluster_id": c, "value": gg["value"], "estimates": gg["estimates"]},
                     "evidence": {"columns": ["label", "gap_cluster_id", "value", "lines", "estimates"],
                                  "rows": [{"label": gap_labels.get(x["key"], x["key"]), "gap_cluster_id": x["key"], "value": x["value"], "lines": x["lines"], "estimates": x["estimates"]} for x in gaps[:8]]}})
     else:
         silent.append({"id": "largest_gap", "title": "Largest offering gap",
-                       "why": "no line in the period falls in an offering gap" if not gaps else f"the largest gap is in {gaps[0]['estimates']} estimate(s); the rule needs {GAP_MIN_ESTIMATES}"})
+                       "why": "no line in the period falls in an offering gap" if not gaps else f"the largest gap is in {gaps[0]['estimates']} estimate(s); it needs at least {GAP_MIN_ESTIMATES}"})
     # scope outside the offerings
     inside = sum((r["value"] for r in by_category if r["kind"] == "OFFERING"), D0)
     outside_share = share(total - inside, total)
@@ -915,13 +918,13 @@ def insights(db, fl: Filters) -> dict:
         out.append({"id": "outside", "tab": "outside", "title": f"{_pct(outside_share)} of {unit} falls outside the offerings",
                     "text": f"{_fmt(total - inside, fl.measure)} of {_fmt(total, fl.measure)} {unit} ({_pct(outside_share)}) is enabling work, delivery services, offering gaps or unresolved scope, across {n} estimates.",
                     "detail": (f"The largest part is {biggest['label']} at {_pct(biggest['share'])} of all {unit} ({biggest['lines']} lines in {biggest['estimates']} estimates)." if biggest else ""),
-                    "rule": "share of the measure outside the productised offerings", "threshold": f"at least {int(OUTSIDE_SHARE_MIN * 100)} % and {MIN_N} estimates",
+                    "rule": "how much of the measure falls outside the productised offerings", "threshold": f"at least {int(OUTSIDE_SHARE_MIN * 100)} % of it, across at least {MIN_N} estimates",
                     "numbers": {"outside": total - inside, "total": total, "share": outside_share, "estimates": n},
                     "evidence": {"columns": ["label", "value", "lines", "estimates", "share"], "rows": [{k: r[k] for k in ("label", "value", "lines", "estimates", "share")} for r in sorted(buckets, key=lambda r: -r["value"])]}})
     else:
         silent.append({"id": "outside", "title": "Scope outside the offerings",
-                       "why": ("nothing in the period" if outside_share is None else f"{_pct(outside_share)} is outside; the rule needs {int(OUTSIDE_SHARE_MIN * 100)} %"
-                               if n >= MIN_N else f"{n} estimate(s); the rule needs {MIN_N}")})
+                       "why": ("nothing in the period" if outside_share is None else f"{_pct(outside_share)} is outside; it takes {int(OUTSIDE_SHARE_MIN * 100)} % to count"
+                               if n >= MIN_N else f"{n} estimate(s); it needs at least {MIN_N}")})
     # recurring custom items
     rec_rows = db.execute("SELECT template_name_norm, platform_name, lines_count AS occurrences, estimates_count, owners_count, status FROM govern.scout_cluster "
                           "WHERE lines_count >= %s AND estimates_count >= %s AND status IN ('WATCHING', 'PROPOSED') ORDER BY estimates_count DESC, lines_count DESC LIMIT 10",
@@ -930,28 +933,29 @@ def insights(db, fl: Filters) -> dict:
                      "AND status IN ('WATCHING', 'PROPOSED')", (RECURRING_MIN_OCCURRENCES, RECURRING_MIN_ESTIMATES)).fetchone()
     if rec["n"] > 0:
         out.append({"id": "recurring", "tab": "custom", "title": f"{rec['n']} custom {'item recurs' if rec['n'] == 1 else 'items recur'} across estimates and {'is' if rec['n'] == 1 else 'are'} not in the library",
-                    "text": f"{rec['n']} scouted cluster(s) with at least {RECURRING_MIN_OCCURRENCES} occurrences in at least {RECURRING_MIN_ESTIMATES} estimates ({rec['lines']} lines in all) are not library items yet.",
+                    "text": f"{rec['n']} custom {'item' if rec['n'] == 1 else 'items'} typed by hand at least {RECURRING_MIN_OCCURRENCES} times across at least {RECURRING_MIN_ESTIMATES} estimates ({rec['lines']} lines in all) {'is' if rec['n'] == 1 else 'are'} not in the library yet.",
                     "detail": (f"The most repeated is \"{rec_rows[0]['template_name_norm']}\" on {rec_rows[0]['platform_name']}: {rec_rows[0]['occurrences']} occurrences in "
                                f"{rec_rows[0]['estimates_count']} estimates by {rec_rows[0]['owners_count']} {'estimator' if rec_rows[0]['owners_count'] == 1 else 'estimators'}." if rec_rows else ""),
-                    "rule": "scout clusters still open, by occurrences and estimates", "threshold": f"at least {RECURRING_MIN_OCCURRENCES} occurrences in {RECURRING_MIN_ESTIMATES} estimates",
+                    "rule": "custom items the scout has grouped and that are not yet proposed or in the library", "threshold": f"seen at least {RECURRING_MIN_OCCURRENCES} times across {RECURRING_MIN_ESTIMATES} estimates",
                     "numbers": {"clusters": rec["n"], "lines": rec["lines"]},
                     "evidence": {"columns": ["template_name_norm", "platform_name", "occurrences", "estimates_count", "owners_count", "status"], "rows": rec_rows}})
     else:
-        silent.append({"id": "recurring", "title": "Recurring custom items", "why": f"no open scout cluster has {RECURRING_MIN_OCCURRENCES} occurrences in {RECURRING_MIN_ESTIMATES} estimates"})
+        silent.append({"id": "recurring", "title": "Recurring custom items", "why": f"no custom item has been typed {RECURRING_MIN_OCCURRENCES} times across {RECURRING_MIN_ESTIMATES} estimates"})
     # library hours under pressure
     pressure = db.execute("SELECT count(*) AS n FROM insight.pattern_change WHERE change_type = 'OVERRIDE_TREND' AND status = 'OPEN'").fetchone()["n"]
     if pressure > 0:
         drift = [r for r in _drift_rows(db) if r["change_status"] == "OPEN"]
-        out.append({"id": "drift", "tab": "behaviour", "title": f"{pressure} library {'item is' if pressure == 1 else 'items are'} overridden the same way",
-                    "text": f"{pressure} open OVERRIDE_TREND pattern change(s): items whose overrides pull the same direction in most uses (the version 1 drift rule), waiting on Pattern changes.",
-                    "detail": (f"{drift[0]['si_id']} ({drift[0]['template_name']}) is overridden in {_pct(drift[0]['override_rate'])} of its {drift[0]['estimates_using']} uses, "
-                               f"median ratio {_x(drift[0]['override_ratio_p50'])} to the library hours." if drift else ""),
-                    "rule": "open OVERRIDE_TREND pattern changes written by the nightly job", "threshold": "v1: at least 3 overrides, max(up, down) ÷ overrides > 0.5",
+        out.append({"id": "drift", "tab": "behaviour", "title": f"{pressure} library {'item keeps' if pressure == 1 else 'items keep'} having {'its' if pressure == 1 else 'their'} hours changed the same way",
+                    "text": f"{pressure} library {'item' if pressure == 1 else 'items'} {'has' if pressure == 1 else 'have'} {'its' if pressure == 1 else 'their'} hours changed in the same direction in most of the estimates that use "
+                            f"{'it' if pressure == 1 else 'them'}, which suggests the library figure is off; {'it is' if pressure == 1 else 'they are'} waiting for a decision under Pattern changes.",
+                    "detail": (f"{drift[0]['si_id']} ({drift[0]['template_name']}) had its hours changed in {_pct(drift[0]['override_rate'])} of its {drift[0]['estimates_using']} uses, "
+                               f"typically to {_x(drift[0]['override_ratio_p50'])} times the library figure." if drift else ""),
+                    "rule": "items the nightly check has flagged and that still await a decision", "threshold": "hours changed at least 3 times, most of them the same way",
                     "numbers": {"open": pressure},
                     "evidence": {"columns": ["si_id", "template_name", "platform_name", "window_days", "estimates_using", "override_rate", "override_ratio_p50"],
                                  "rows": [{k: r[k] for k in ("si_id", "template_name", "platform_name", "window_days", "estimates_using", "override_rate", "override_ratio_p50")} for r in drift[:10]]}})
     else:
-        silent.append({"id": "drift", "title": "Library hours under pressure", "why": "the nightly job has no open OVERRIDE_TREND pattern change"})
+        silent.append({"id": "drift", "title": "Library hours under pressure", "why": "the nightly check has flagged no item"})
     # estimates on older rules
     older_rows = db.execute(
         """SELECT r.rule_version, r.rate_card_version, count(*) AS open_revisions
@@ -967,7 +971,7 @@ def insights(db, fl: Filters) -> dict:
         out.append({"id": "older_rules", "tab": "overview", "title": f"{older} open {'estimate is' if older == 1 else 'estimates are'} on older rules",
                     "text": f"{older} open revision(s) were calculated on a rule set or rate card that is no longer active; a publication or their owner's recalculation updates them.",
                     "detail": "By version: " + "; ".join(f"{r['open_revisions']} on {r['rule_version'] or 'no rules'} / {r['rate_card_version'] or 'no rate card'}" for r in older_rows) + ".",
-                    "rule": "open revisions whose versions are not the active ones", "threshold": "more than 0", "numbers": {"open_revisions": older},
+                    "rule": "open estimates calculated on a rule set or rate card that has since been replaced", "threshold": "any at all", "numbers": {"open_revisions": older},
                     "evidence": {"columns": ["rule_version", "rate_card_version", "open_revisions"], "rows": older_rows}})
     else:
         silent.append({"id": "older_rules", "title": "Estimates on older rules", "why": "every open calculated revision is on the active rule set and rate card"})
@@ -988,22 +992,21 @@ def insights(db, fl: Filters) -> dict:
             rev, sc, cnt = sized[r["derived_size"]]
             r["revenue_per_scope_hour"] = suppress(cnt, ratio(rev, sc))
         low_w = max(D0, dec(o["low"]))
-        out.append({"id": "revenue_per_scope_hour", "tab": "delivery", "title": f"Revenue per scope hour: median {_money(q['median'])}, {o['count']} estimate(s) beyond 1.5 × IQR",
-                    "text": f"Across {q['n']} estimates the median revenue with contingency per scope hour is {_money(q['median'])} (interquartile range {_money(q['q1'])} to {_money(q['q3'])}); "
-                            f"the pooled rate is {_money(ratio(total_rev, total_scope))} per hour; {o['count']} estimate(s) lie beyond 1.5 × IQR and are counted, not named.",
-                    "detail": f"The whiskers sit at {_money(low_w)}{' (the lower one falls below zero)' if dec(o['low']) < 0 else ''} and {_money(o['high'])} (1.5 × IQR beyond the quartiles); "
-                              f"the range runs {_money(q['min'])}–{_money(q['max'])}. "
-                              + "By size: " + ", ".join(f"{r['derived_size']} {_money(r['revenue_per_scope_hour'])} (n {r['estimates']})" if r["revenue_per_scope_hour"] is not None else f"{r['derived_size']} n < {MIN_N}" for r in by_size) + ".",
-                    "rule": "median and interquartile range across estimates; the pooled rate is Σ revenue ÷ Σ scope hours", "threshold": f"at least {MIN_N} estimates; outliers beyond 1.5 × IQR",
+        out.append({"id": "revenue_per_scope_hour", "tab": "delivery", "title": f"A typical estimate earns {_money(q['median'])} per scoped hour; {o['count']} {'stands' if o['count'] == 1 else 'stand'} well apart",
+                    "text": f"Across {q['n']} estimates a typical one earns {_money(q['median'])} of revenue with contingency per scoped hour, most between {_money(q['q1'])} and {_money(q['q3'])}; "
+                            f"over all of them together each scoped hour earns {_money(ratio(total_rev, total_scope))}; {o['count']} estimate(s) stand well apart from the rest and are counted, not named.",
+                    "detail": f"An estimate counts as standing apart below {_money(low_w)} or above {_money(o['high'])} per scoped hour; the lowest is {_money(q['min'])} and the highest {_money(q['max'])}. "
+                              + "By size: " + ", ".join(f"{r['derived_size']} {_money(r['revenue_per_scope_hour'])} (from {r['estimates']} estimates)" if r["revenue_per_scope_hour"] is not None else f"{r['derived_size']} under {MIN_N} estimates" for r in by_size) + ".",
+                    "rule": "what a typical estimate earns per scoped hour, and the range most fall in; the overall rate is all revenue divided by all scope hours", "threshold": f"at least {MIN_N} estimates; an estimate stands apart when it is well outside the range most fall in",
                     "numbers": {"n": q["n"], "median": q["median"], "q1": q["q1"], "q3": q["q3"], "pooled": ratio(total_rev, total_scope), "outliers": o["count"]},
                     "evidence": {"columns": ["derived_size", "estimates", "revenue_per_scope_hour", "median_weeks"], "rows": by_size}})
     else:
-        silent.append({"id": "revenue_per_scope_hour", "title": "Revenue per scope hour", "why": f"{q['n']} estimate(s) with scope hours; the rule needs {MIN_N}"})
+        silent.append({"id": "revenue_per_scope_hour", "title": "Revenue per scope hour", "why": f"{q['n']} estimate(s) with scope hours; it needs at least {MIN_N}"})
     rules = len(out) + len(silent)
     summary = {"estimates": n, "fired": len(out), "rules": rules,
-               "text": (f"{len(out)} of {rules} rules hold on this basis of {n} {'estimate' if n == 1 else 'estimates'}"
-                        + (f"; {len(silent)} stay silent because their threshold is unmet (listed below with the reason)." if silent else "."))
-               if n else f"No full estimate matches these filters; the {rules} rules have nothing to test."}
+               "text": (f"{len(out)} of the {rules} things this report looks for are present across {n} {'estimate' if n == 1 else 'estimates'}"
+                        + (f"; the other {len(silent)} {'has' if len(silent) == 1 else 'have'} too little behind {'it' if len(silent) == 1 else 'them'} to say anything yet (listed at the end, with why)." if silent else "."))
+               if n else f"No full estimate matches these filters, so there is nothing for the {rules} checks to look at."}
     return {"basis": basis_of(db, fl, basis), "insights": out, "silent": silent, "summary": summary,
             "thresholds": {"min_estimates": MIN_N, "min_per_half": MIN_N_PER_HALF, "trend_points": TREND_MIN_POINTS, "gap_estimates": GAP_MIN_ESTIMATES,
                            "outside_share": OUTSIDE_SHARE_MIN, "recurring_occurrences": RECURRING_MIN_OCCURRENCES, "recurring_estimates": RECURRING_MIN_ESTIMATES,

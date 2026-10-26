@@ -129,7 +129,7 @@ export function BarList({ rows, label, value, fmt, max, onPick, picked, testid }
                data-testid={testid ? `${testid}-row-${String(r[label])}` : undefined}>
             <div className="bar-label" title={String(r[label])}>{String(r[label])}</div>
             <div className="bar-track"><div className="bar-fill" style={{ width: `${w}%`, background: SEQ }} /></div>
-            <div className="bar-value">{f(v)}{r.suppressed ? <span className="muted"> · n&lt;3</span> : null}</div>
+            <div className="bar-value">{f(v)}{r.suppressed ? <span className="muted"> · under 3</span> : null}</div>
           </div>
         );
       })}
@@ -371,8 +371,8 @@ export function RangeBars({ rows, label, median, q1, q3, n, fmt, testid, unit }:
         const b = r[q3] == null ? m : Number(r[q3]);
         return (
           <div className="range-row" key={i} tabIndex={0}
-               onMouseEnter={(e) => m != null && show(e, [[`${r[label]} · median`, f(m)], ["interquartile range", `${f(a)} – ${f(b)}`], ["n", String(r[n])]])}
-               onMouseLeave={hide} onFocus={(e) => m != null && show(e, [[`${r[label]} · median`, f(m)]])} onBlur={hide}
+               onMouseEnter={(e) => m != null && show(e, [[`${r[label]} · typical`, f(m)], ["most fall between", `${f(a)} – ${f(b)}`], ["estimates", String(r[n])]])}
+               onMouseLeave={hide} onFocus={(e) => m != null && show(e, [[`${r[label]} · typical`, f(m)]])} onBlur={hide}
                data-testid={testid ? `${testid}-row-${String(r[label])}` : undefined}>
             <div className="bar-label" title={String(r[label])}>{String(r[label])}</div>
             <div className="range-track">
@@ -381,7 +381,7 @@ export function RangeBars({ rows, label, median, q1, q3, n, fmt, testid, unit }:
                 <div className="range-median" style={{ left: `${(m / top) * 100}%` }} />
               </>}
             </div>
-            <div className="bar-value">{m == null ? <span className="muted">n &lt; 3 ({r[n]})</span> : <>{f(m)}{unit ? ` ${unit}` : ""} <span className="muted">· n {r[n]}</span></>}</div>
+            <div className="bar-value">{m == null ? <span className="muted">under 3 ({r[n]})</span> : <>{f(m)}{unit ? ` ${unit}` : ""} <span className="muted">· {r[n]} est.</span></>}</div>
           </div>
         );
       })}
