@@ -6645,6 +6645,23 @@ After the plain-language rewrite: `test_v2_analytics.py` and `test_v2_analytics_
 a fresh database; `analytics.spec.ts` 7 of 7 and the LT-01 walk on the acceptance suite's state. The offshore analysis ran the engine on the golden deals under the
 three locations (`handoff_v2/tests/v2_golden_cases.json`, G-LT01, G-T01, G-MS01).
 
+## Results page and Analytics report deployed to Development (2026-10-26, PLAN.md §50–§51)
+
+**Date:** 2026-10-26 · **Actor:** accelerate@zennify.com (Cloud Shell), recorded via Claude Code
+
+Two releases with `infra/scripts/release.sh drive-indexer-493611 development` since the v2.0.0
+deployment above; `VERSION` stays 2.0.0, so the commit suffix tells the images apart. Neither changes
+the schema, the rule set or the rate card, so no backfill was run.
+
+| Release | Image | Gate job | Full apply |
+|---|---|---|---|
+| 347f69c (PR #31: the staffing plan, §50) | Cloud Build `c4419057-2f57-432a-b769-4afb72021a15`: SUCCESS; `estimator:v2.0.0-347f69c`, digest `sha256:b638b272bb4be5ad051a313755d09adfef8dac4398d9be39a611391183523684` | targeted apply 0 added, 1 changed; execution `estimator-db-gate-2lrc8` completed | 0 added, 6 changed (the service and five jobs, image only), 0 destroyed |
+| 936a9af (PR #32: Results as a page, Analytics as a report, §51) | Cloud Build `9843f93b-86da-4d6e-967f-8c956641ad53`: SUCCESS in 2 m 37 s; `estimator:v2.0.0-936a9af`, digest `sha256:63c96389224ee5ebd46c780a6adfcd5d8c633c1950c0a735c5dd817316fb03d0` | targeted apply 0 added, 1 changed; execution `estimator-db-gate-lqnx5` completed | 0 added, 6 changed (image only), 0 destroyed; `deployed_image` = `v2.0.0-936a9af` (was `v2.0.0-347f69c`) |
+
+Noted: the image build installs the backend's dependencies unpinned, and the 936a9af build took
+fastapi 0.162.0 and starlette 1.10.0 — the same exposure that let httpx2 2.16.0 break a test on
+PR #31. The test suite passed on CI against the same fresh install before the merge.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
