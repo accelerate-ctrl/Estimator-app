@@ -466,6 +466,14 @@ table.grid tr:hover td { background: var(--app-bg); }
 .results .headline { font-size: 26px; font-weight: 500; letter-spacing: -0.8px; line-height: 1.2; }
 .results .recap { font-size: 12.5px; color: var(--muted); margin: 6px 0 18px; line-height: 1.6; max-width: 1000px; }
 .results .eyebrow.section { display: block; margin: 22px 0 7px; }
+/* the sections of the full estimate: a row of links under the workbar, and every heading a link (PLAN.md §51) */
+.results .section-nav { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 2px 0 8px; }
+.results .section-nav a { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--deep-teal); text-decoration: none; padding: 3px 0; border-bottom: 2px solid transparent; }
+.results .section-nav a:hover, .results .section-nav a:focus-visible { border-bottom-color: var(--bright-teal); outline: none; }
+.results section.fe-section { scroll-margin-top: 16px; }
+.results section.fe-section > .eyebrow.section:first-child { margin-top: 10px; }
+.results a.section-link { color: inherit; text-decoration: none; cursor: pointer; }
+.results a.section-link:hover, .results a.section-link:focus-visible { color: var(--deep-teal); text-decoration: underline; text-underline-offset: 3px; outline: none; }
 .results .panel { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; }
 .results .panel table.grid td, .results .panel table.grid th { font-size: 12.5px; }
 .results code { font-size: 11.5px; }
@@ -1581,6 +1589,37 @@ button.danger-outline.compact { padding: 6px 12px; font-size: 12.5px; }
 .viz-tile .v { font-variant-numeric: normal; }
 .insight { margin-bottom: 10px; }
 .insight h3 { font-size: 15px; margin: 4px 0 6px; }
+/* the report: what the figures say above the figures, a reading under each, the insights with their evidence (PLAN.md §51) */
+.findings { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--bright-teal); border-radius: var(--r-card); padding: 12px 16px; margin: 0 0 14px; }
+.findings .eyebrow { display: block; margin-bottom: 6px; }
+.findings p { margin: 4px 0; font-size: 13.5px; line-height: 1.55; max-width: 1100px; }
+.viz-reading { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); border-top: 1px dashed var(--line); padding-top: 8px; }
+.four-up { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.four-up .viz { margin-bottom: 8px; }
+.donut { display: grid; grid-template-columns: 140px 1fr; gap: 10px; align-items: center; }
+.donut-svg { max-height: 150px; }
+.donut-svg path:focus-visible { outline: 2px solid var(--bright-teal); }
+.donut-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12px; }
+.donut-legend li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+.donut-legend li i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.donut-legend li .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.donut-legend li b { font-variant-numeric: tabular-nums; }
+.donut-legend li .muted { font-size: 11px; white-space: nowrap; }
+.ranges .range-row { display: grid; grid-template-columns: minmax(140px, 30%) 1fr 150px; gap: 10px; align-items: center; padding: 4px 0; border-radius: var(--r-control); }
+.ranges .range-row:focus-visible { background: var(--app-bg); outline: none; }
+.ranges .range-track { position: relative; height: 16px; background: transparent; }
+.ranges .range-iqr { position: absolute; top: 3px; height: 10px; background: color-mix(in srgb, var(--viz-seq) 30%, var(--paper)); border-radius: 3px; }
+.ranges .range-median { position: absolute; top: 0; width: 3px; height: 16px; margin-left: -1.5px; background: var(--viz-seq); border-radius: 2px; }
+.insight-report .insight { padding: 14px 16px; }
+.insight-head { display: flex; gap: 12px; align-items: flex-start; }
+.insight-no { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--deep-teal); color: var(--on-accent); font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-top: 4px; }
+.insight-text { font-size: 13.5px; margin: 6px 0; }
+.insight-detail { font-size: 13px; color: var(--ink-2); margin: 0 0 8px; }
+.evidence { margin: 8px 0; }
+.evidence .eyebrow { display: block; margin-bottom: 4px; }
+.evidence table.grid td.r, .evidence table.grid th.r { text-align: right; font-variant-numeric: tabular-nums; }
+.silent ul.plain li { font-size: 13px; padding: 3px 0; }
+@media (max-width: 700px) { .donut { grid-template-columns: 1fr; } .ranges .range-row { grid-template-columns: minmax(90px, 40%) 1fr 90px; } }
 ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
 ul.plain.scroll { max-height: 260px; overflow-y: auto; }
 .console[data-theme="dark"] .viz, .console[data-theme="dark"] .viz-tip { background: var(--paper); }

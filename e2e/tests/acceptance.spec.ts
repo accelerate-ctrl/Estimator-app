@@ -1850,13 +1850,8 @@ test("AC-039: a fixed estimate counted more than once resolves as quantity × ho
   await page.getByTestId("settings-proceed").click();
   await expect(page.getByTestId("scope-hours")).toHaveText("32");
   await expect(page.getByTestId("results-fixed-qty-1")).toContainText("fixed with quantity");
-
-  // the validation summary reads in words, not codes
-  await page.getByTestId("validate").click();
-  const summary = page.getByTestId("validation-summary");
-  await expect(summary.locator('[data-warning="FIXED_WITH_QUANTITY"]'))
-    .toContainText("Fixed estimate with a quantity above 1 — review");
-  await expect(summary).not.toContainText("FIXED_WITH_QUANTITY");
+  // the flag reads in words on the line itself; Results no longer has a Validate button (PLAN.md §51)
+  await expect(page.getByTestId("validate")).toHaveCount(0);
   await context.close();
 });
 
@@ -2592,7 +2587,17 @@ test("AC-048: LT-01 proceeds to a 14-week, 1,190-hour, $302,452.50 full estimate
   await expect(page.getByTestId("line-10")).toBeVisible();
   await proceedToResults(page);
 
-  await expect(page.getByTestId("fe-headline")).toContainText("390 scope hours become a 14-week, 1,190-hour delivery: $302,452.50 with 5 % contingency");
+  // the headline leads with the figures: the price, the scope, the platform carrying most of it, the weeks, the contingency
+  const headline = page.getByTestId("fe-headline");
+  await expect(headline).toContainText("$302,452.50");
+  await expect(headline).toContainText("390 scope hours across 5 platforms, Financial Services Cloud leading with 210");
+  await expect(headline).toContainText("1,190 staffed hours over 14 weeks, with 5 % contingency");
+  // the sections, in the new order: overview, timeline, staffing plan, hours by platform, by offering, lines; each heading a link
+  const order = await page.locator("[data-testid^='section-']:not([data-testid='section-nav'])").evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
+  expect(order).toEqual(["section-overview", "section-timeline", "section-staffing", "section-platforms", "section-offerings", "section-lines"]);
+  await page.getByTestId("nav-lines").click();
+  await expect(page).toHaveURL(/#lines$/);
+  await expect(page.getByTestId("section-overview")).toHaveText("OVERVIEW");
   await expect(page.getByTestId("fe-size")).toContainText("Small");
   await expect(page.getByTestId("fe-size")).toHaveAttribute("title", /Size Small: 266 build hours, below 400 \(P17\)/);
   await expect(page.getByTestId("scope-hours")).toHaveText("390");

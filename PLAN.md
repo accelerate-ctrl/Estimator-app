@@ -5242,3 +5242,86 @@ inside one (product owner, 2026-10-21).
 **Tests.** `test_v2_sprints.py` (the sprint cut follows P2); `test_v2_api_try_clear.py` API-015 (the
 sheet's layout, groups, fills, formulas, and no cost for an estimator); e2e AC-048 (the sprint headers,
 the timeline labels, the footer, the toggle), AC-054, AC-068, AC-069 unchanged in intent.
+
+## 51. Results reads as a page, Analytics reads as a report; the offshore margin explained (2026-10-26, built)
+
+**Why.** The product owner, 2026-10-26: Validate on Results "is just there with no functionality";
+the hours tables should follow the timeline and the staffing plan; the headline "sounds so
+robotic"; the Overview wants a subtitle and the sections want to be clickable; the Analytics area
+is "dull and robotic — same graph structure, same dimension across all the tabs, the information
+cannot be told at a glance and the insights are shallow": restructure it "like someone doing a
+statistical analysis report with an explanation to every figure and a full insights card with
+granular details", with other chart forms, and figures that "constantly train on themselves and
+adjust as estimates surface". The instruction is the approval; it amends document 12 §3 (rows
+1, 2 and the order of 5–8) and §5 (the content of every tab). No figure, rule or visibility rule
+changes.
+
+### 51.1 Results (document 12 §3 as amended)
+
+| # | Section | Content |
+|---|---|---|
+| 1 | Workbar | "← Edit scope", "Full estimate", line count, Try changes, Export to Excel, New revision, My estimates. **Validate is removed**: the review flags it reported are on the lines themselves (`results-fixed-qty-{n}`) and the rules' checks are in the Overview; the endpoint stays for the connector's `validate_revision` |
+| — | Section row | OVERVIEW · TIMELINE · STAFFING PLAN · HOURS BY PLATFORM · HOURS BY OFFERING · LINES — each a link to its section; every section heading is the same link (`section-{id}`, `nav-{id}`) |
+| 2 | OVERVIEW | The headline leads with the figures and changes with them (`headlineFor`): the price, the scope, the platform carrying most of it (named when the scope spans more than one platform; its share when it carries 60 % or more), the staffed hours, the weeks and the contingency — "Here is your full estimate: $302,452.50 from 390 scope hours across 5 platforms, Financial Services Cloud leading with 210 — 1,190 staffed hours over 14 weeks, with 5 % contingency built in." Before a calculation it says what is waiting. The recap adds the staffing multiplier (staffed ÷ scope). Then the notices, the checks and the stat cards (unchanged) |
+| 3 | TIMELINE | §50 |
+| 4 | STAFFING PLAN | §50 |
+| 5–6 | HOURS BY PLATFORM, HOURS BY PRODUCTISED OFFERING | unchanged, moved below the plan |
+| 7 | LINES, provenance | unchanged |
+
+### 51.2 Analytics as a statistical report (document 12 §5 as amended)
+
+The seven routes, the filters, the measure, the CSVs and the statistical rules of Gate 4 are
+unchanged; ANA-001..009 and AC-056..062 hold. Each route gains, additively:
+
+- **`readings`** — the statistician's sentences, composed on the server from the route's own figures
+  (never on the screen, which formats and never computes): what the store holds and the typical
+  estimate (median, interquartile range), how concentrated the offerings are (the leader's share,
+  the top three's, the Herfindahl–Hirschman index with its usual reading), the inside/outside
+  split, the duration, the mix by size, complexity, location and risk, the latest month against
+  the median month, the leading offering and its runner-up, where each offering is delivered, the
+  trend or why none can be stated, the override rate and the commonest reason, the drift, the
+  library coverage, the staffing multiplier, the correlation of scope with weeks (Pearson's r with
+  the usual strength bands), revenue per scope hour, the margin (margin viewers).
+- **overview**: `by_size`, `by_complexity`, `by_location`, `by_risk` (estimates, their share, the
+  measure and its share, the price, the weeks as median and IQR, suppressed below n = 3; cost and
+  margin for margin viewers), `by_month`, `month_stats` (the latest month against the median
+  month), `concentration`, `scope_per_estimate`, `price_per_estimate`.
+- **delivery**: `staffed_per_scope` (median, IQR, pooled), `correlation`, `by_complexity`,
+  `margin_distribution` (margin viewers).
+- **estimating-behaviour**: `override_summary` (Σ/Σ shares of the tiers and of the overrides).
+- **insights**: each insight carries `detail` (the granular reading) and `evidence` (the rows it
+  rests on, as a table); `silent` lists the rules that did not fire with the reason; `summary`
+  says how many of the eight rules hold on the basis.
+
+The screen: every tab opens with **What the figures say** (the readings), then the figures, each
+with its own reading under it. The forms follow the data's job (the dataviz method): donuts for a
+part-to-whole of few, well-separated slices (the mix by size, complexity, location and risk; inside
+and outside the offerings; the tier split), columns for the estimates by month, a dot-range of
+median and interquartile range for the weeks by size, complexity and location, stacked bars for
+the offering by platform, the existing ranked bars, lines, scatter and tables. The Insights tab is
+the report: the summary line, each insight numbered with its statement, its granular detail, its
+evidence table and its rule, then the rules that did not fire and why. Test IDs added:
+`analytics-readings`, `reading-{key}`, `viz-dim-{size|complexity|location|risk}`, `viz-months`,
+`viz-weeks-by`, `viz-role-share`, `viz-rps-location`, `kpi-{multiplier|correlation|margin|lines|overridden|tiers|drift}`,
+`insights-summary`, `insight-{id}-detail`, `insight-{id}-evidence`, `insights-silent`, `silent-{id}`.
+
+"The data constantly trains on itself" is met as the brief defines liveness (D23): every figure,
+sentence and threshold test is computed from the store on each request, and every comparison is
+against the store's own distribution (the median month, the median estimate, the quartiles), so
+the baselines move as estimates are added or recalculated; the nightly jobs (drift, co-occurrence,
+the scout) keep feeding the behaviour tab as before. No model is fitted and no figure is cached.
+
+### 51.3 The delivery location and the margin — analysis, nothing built
+
+The engine's location rule equals the workbook's (`Parameters!A55:C57` → Calc D37/D38): the lanes'
+resource names change with the location and are priced from the rate card; no other row depends on
+location. The workbook has no margin; (price − cost) ÷ price is a v2 addition (D22). Offshore raises
+the build rows' own margin (Offshore Developer 66.7 % against Developer 58.7 % and Consultant 65.2 %)
+but cuts their revenue by 61 %, so the blend is weighted towards the unchanged ratio roles
+(Principal 56 %, Technical Director 56 %, Change Management Consultant 24 %); the overall percentage
+therefore moves a point or two either way with the deal's build share (LT-01 60.8 → 61.5 %, T01
+63.3 → 62.9 %, MS01 61.7 → 64.2 %) while gross profit in dollars always falls. Nearshore is highest
+because Nearshore Config Specialist (72 %) takes the consultant lane. If offshore is meant to raise
+the margin, the rule set or the rate card would change — a location-mapped PM (Offshore PM exists in
+the card unused), the consultant lane's offshore resource, or the CM rate — through the Admin Console
+publish flow; none of that is decided here.

@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import type { Me } from "../App";
-import { ErrorNotice, FactorLabel, Notice, TIER_LABELS, WARNING_LABELS, isFixedWithQuantity, startDownload, useLoad } from "../components/common";
+import { ErrorNotice, FactorLabel, Notice, TIER_LABELS, isFixedWithQuantity, startDownload, useLoad } from "../components/common";
 
-/** Results: the full estimate (handoff_v2/docs/12 §3). The version 1 order is kept and every
- * reserved place is filled from `full_estimate` — the headline, the stat cards, the phase strip
- * to scale, the staffing plan (hours per week by role under the phases and the Build sprints),
- * the lines traced into it and the provenance. Nothing here computes a figure: every number is the stored run's, and
+/** Results: the full estimate (handoff_v2/docs/12 §3 as amended by PLAN.md §51). Overview (the
+ * headline led by the figures, the derived values with their rules on hover, the notices, the
+ * stat cards), then the timeline, the staffing plan (hours per week by role under the phases and
+ * the Build sprints), the hours by platform and by offering, the lines traced into the plan and
+ * the provenance; every section reachable from the row under the workbar and from its own heading. Nothing here computes a figure: every number is the stored run's, and
  * what an estimator may not see (cost, cost rates, the margin before contingency) never arrives
  * (TRD-V2-SEC-002). Try changes is a side panel that calls POST /try and saves nothing until
  * Apply. */
@@ -75,7 +76,7 @@ export default function Results({ me }: { me?: Me }) {
                 }}>
           Export to Excel
         </button>
-        <RevisionActions revisionId={revisionId!} estimateId={estimateId!} revision={revision} onError={setError} onNotice={setNotice} />
+        <RevisionActions revisionId={revisionId!} estimateId={estimateId!} onError={setError} />
         <button className="secondary" data-testid="results-home" onClick={() => nav("/")}>My estimates</button>
       </div>
 
@@ -83,59 +84,62 @@ export default function Results({ me }: { me?: Me }) {
         <ErrorNotice error={error} onDismiss={() => setError(null)} />
         <Notice text={notice} onDismiss={() => setNotice(null)} />
 
-        {/* 2. the headline: scope → delivery → price, then the derived values with their rules on hover */}
-        <div className="headline" data-testid="fe-headline">
-          {fe
-            ? <>{num(t.scope_hours)} scope hours become a {d.total_weeks}-week, {num(t.staffed_hours)}-hour delivery: {money(t.revenue_with_contingency)} with {pct(t.contingency_pct)} contingency</>
-            : run
-              ? `${run.scope_hours} hours of scope across ${platforms.length} ${platforms.length === 1 ? "platform" : "platforms"}`
-              : "Not calculated yet"}
-        </div>
-        {fe ? (
-          <p className="recap" data-testid="fe-derived">
-            <span title={ex.size} data-testid="fe-size">Size <b>{d.size}</b></span> · <span title={ex.role_tier} data-testid="fe-tier">Role tier <b>{TIER_LABELS[d.role_tier] ?? d.role_tier}</b></span> ·{" "}
-            <span title={ex.builders} data-testid="fe-builders"><b>{d.builders}</b> {d.builders === 1 ? "builder" : "builders"}, {d.sprints} {d.sprints === 1 ? "sprint" : "sprints"}</span> ·{" "}
-            <span title={ex.total_weeks}>Build <b>{d.build_weeks}</b> {d.build_weeks === 1 ? "week" : "weeks"}</span>
-            <span className="muted"> · hover a value for its rule</span>
-          </p>
-        ) : (
-          <p className="recap">
-            {run
-              ? "This run resolved hours only (version 1). Calculate again from the workspace for the full estimate."
-              : "Run Calculate in the workspace; the result records its rule set, its rate card and an input hash so the same input always reproduces it."}
-          </p>
-        )}
+        {/* the sections of the page, each reachable from this row and from its own heading */}
+        <nav className="section-nav" aria-label="Sections of the full estimate" data-testid="section-nav">
+          {SECTIONS.filter(([id]) => run || !["platforms", "offerings", "lines"].includes(id)).map(([id, label]) => (
+            <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); jumpTo(id); }} data-testid={`nav-${id}`}>{label}</a>
+          ))}
+        </nav>
 
-        {/* 3. notices: stale, newer rules, the checks */}
-        {stale && (
-          <div className="error-notice" data-testid="stale-run">
-            These figures belong to an earlier calculation — the lines have changed since. Recalculate from the
-            workspace before relying on them; an export made now carries the saved lines' working figures, marked as such.
-          </div>
-        )}
-        {fe && (revision.rules_outdated || revision.rate_card_outdated) && (
-          <div className="notice" data-testid="rules-outdated">
-            Calculated on rules {fe.rule_version}{fe.rate_card_version ? ` and rate card ${fe.rate_card_version}` : ""};{" "}
-            {revision.active_rule_version}{revision.active_rate_card_version ? ` and ${revision.active_rate_card_version}` : ""} {revision.rules_outdated && revision.rate_card_outdated ? "are" : "is"} now in force. Calculate again to update.
-          </div>
-        )}
-        {fe && fe.checks?.length > 0 && (
-          <div className="checks" data-testid="fe-checks">
-            <div className="eyebrow quiet">CHECKS · WHAT THE RULES NOTICED · NONE OF THESE BLOCKS THE ESTIMATE</div>
-            {fe.checks.map((c: any) => (
-              <div className="check" key={c.code + c.text} data-testid={`fe-check-${c.code}`}>
-                <b>{c.code}</b> {c.text}
-                {c.lines?.length > 0 && (
-                  <span className="small muted"> · {c.lines.map((id: string) => byLine[id] ? <a key={id} href={`#line-${byLine[id].line_no}`} className="check-line">line {byLine[id].line_no}</a> : null)}</span>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+        {/* 2. overview: the headline led by the figures, the derived values with their rules on hover, the notices, the stat cards */}
+        <section id="overview" className="fe-section">
+          <SectionTitle id="overview" label="OVERVIEW" />
+          <div className="headline" data-testid="fe-headline">{headlineFor(fe, run, platforms, revision.lines.length)}</div>
+          {fe ? (
+            <p className="recap" data-testid="fe-derived">
+              <span title={ex.size} data-testid="fe-size">Size <b>{d.size}</b></span> · <span title={ex.role_tier} data-testid="fe-tier">Role tier <b>{TIER_LABELS[d.role_tier] ?? d.role_tier}</b></span> ·{" "}
+              <span title={ex.builders} data-testid="fe-builders"><b>{d.builders}</b> {d.builders === 1 ? "builder" : "builders"}, {d.sprints} {d.sprints === 1 ? "sprint" : "sprints"}</span> ·{" "}
+              <span title={ex.total_weeks}>Build <b>{d.build_weeks}</b> {d.build_weeks === 1 ? "week" : "weeks"}</span>
+              {" · "}staffed at <b>{num(Number(t.staffed_hours) / Math.max(1, Number(t.scope_hours)), 2)}×</b> the scope
+              <span className="muted"> · hover a value for its rule</span>
+            </p>
+          ) : (
+            <p className="recap">
+              {run
+                ? "This run resolved hours only (version 1). Calculate again from the workspace for the full estimate."
+                : "Run Calculate in the workspace; the result records its rule set, its rate card and an input hash so the same input always reproduces it."}
+            </p>
+          )}
 
-        {run && (
-          <>
-            {/* 4. the stat cards */}
+          {/* 3. notices: stale, newer rules, the checks */}
+          {stale && (
+            <div className="error-notice" data-testid="stale-run">
+              These figures belong to an earlier calculation — the lines have changed since. Recalculate from the
+              workspace before relying on them; an export made now carries the saved lines' working figures, marked as such.
+            </div>
+          )}
+          {fe && (revision.rules_outdated || revision.rate_card_outdated) && (
+            <div className="notice" data-testid="rules-outdated">
+              Calculated on rules {fe.rule_version}{fe.rate_card_version ? ` and rate card ${fe.rate_card_version}` : ""};{" "}
+              {revision.active_rule_version}{revision.active_rate_card_version ? ` and ${revision.active_rate_card_version}` : ""} {revision.rules_outdated && revision.rate_card_outdated ? "are" : "is"} now in force. Calculate again to update.
+            </div>
+          )}
+          {fe && fe.checks?.length > 0 && (
+            <div className="checks" data-testid="fe-checks">
+              <div className="eyebrow quiet">CHECKS · WHAT THE RULES NOTICED · NONE OF THESE BLOCKS THE ESTIMATE</div>
+              {fe.checks.map((c: any) => (
+                <div className="check" key={c.code + c.text} data-testid={`fe-check-${c.code}`}>
+                  <b>{c.code}</b> {c.text}
+                  {c.lines?.length > 0 && (
+                    <span className="small muted"> · {c.lines.map((id: string) => byLine[id] ? <a key={id} href={`#line-${byLine[id].line_no}`} className="check-line">line {byLine[id].line_no}</a> : null)}</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* 4. the stat cards */}
+          {run && (
             <div className="stat-cards" data-testid="fe-stats">
               <Stat k="SCOPE HOURS" v={run.scope_hours} testid="scope-hours" />
               {fe && <>
@@ -150,77 +154,89 @@ export default function Results({ me }: { me?: Me }) {
                 {mv && <Stat k="MARGIN BEFORE CONTINGENCY" v={pct(t.margin_before_contingency)} testid="fe-stat-margin_before_contingency" />}
               </>}
             </div>
+          )}
+        </section>
 
-            {/* 5. the version 1 hours, unchanged, with the staffed and revenue columns on a toggle */}
-            <div className="eyebrow quiet section">HOURS BY PLATFORM
-              {fe && <button className="linklike toggle" data-testid="fe-money-toggle" onClick={() => setShowMoney(!showMoney)}>{showMoney ? "hide staffed hours and revenue" : "show staffed hours and revenue"}</button>}
-            </div>
-            <div className="panel">
-              <table className="grid">
-                <thead><tr><th>Platform</th><th>Hours</th>{fe && showMoney && <><th>Staffed hours</th><th>Revenue</th></>}</tr></thead>
-                <tbody>
-                  {platforms.map(([platform, hrs]) => {
-                    const traced = (fe?.lines ?? []).filter((l: any) => revision.lines.find((x: any) => x.line_id === l.line_id)?.snap_platform === platform);
-                    return (
-                      <tr key={platform}>
-                        <td>{platform}</td>
-                        <td data-testid={`platform-hours-${platform}`}>{hrs as number}</td>
-                        {fe && showMoney && <>
-                          <td>{num(traced.reduce((s: number, l: any) => s + Number(l.staffed_hours), 0), 2)}</td>
-                          <td>{money(traced.reduce((s: number, l: any) => s + Number(l.revenue), 0))}</td>
-                        </>}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+        {/* 5. the timeline: the phases to scale across the total weeks, the Build phase named by its sprints */}
+        <section id="timeline" className="fe-section">
+          <SectionTitle id="timeline" label={`TIMELINE${fe ? ` · ${d.total_weeks} WEEKS` : ""}`} />
+          {fe ? <Timeline fe={fe} /> : (
+            <div className="disabled-panel" data-testid="phase-strip-empty">The phases arrive with the full estimate: calculate from the workspace.</div>
+          )}
+        </section>
 
-            <div className="eyebrow quiet section">HOURS BY PRODUCTISED OFFERING</div>
-            <div className="panel">
-              <table className="grid">
-                <thead><tr><th>Offering</th><th>Lines</th><th>Hours</th>{fe && showMoney && <><th>Staffed hours</th><th>Revenue</th></>}</tr></thead>
-                <tbody>
-                  {(revision.hours_by_offering ?? []).map((row: any) => {
-                    const traced = (fe?.lines ?? []).filter((l: any) => revision.lines.find((x: any) => x.line_id === l.line_id)?.offering_resolution?.bucket === row.bucket
-                      || (row.line_ids ?? []).includes(l.line_id));
-                    return (
-                      <tr key={row.bucket} className={row.bucket === "NOT_PRODUCTISED" ? "warn" : ["ENABLING", "DELIVERY_SERVICES", "NOT_RESOLVED"].includes(row.bucket) ? "muted" : ""}
-                          data-testid={`offering-row-${row.bucket}`}>
-                        <td>{row.label}</td>
-                        <td>{row.lines}</td>
-                        <td data-testid={`offering-hours-${row.bucket}`}>{Number(row.hours)}</td>
-                        {fe && showMoney && <>
-                          <td>{traced.length ? num(traced.reduce((s: number, l: any) => s + Number(l.staffed_hours), 0), 2) : "—"}</td>
-                          <td>{traced.length ? money(traced.reduce((s: number, l: any) => s + Number(l.revenue), 0)) : "—"}</td>
-                        </>}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
+        {/* 6. the staffing plan: hours per week by role, under the phases and the Build sprints */}
+        <section id="staffing" className="fe-section">
+          {fe ? <StaffingPlan fe={fe} mv={mv} /> : (
+            <>
+              <SectionTitle id="staffing" label="STAFFING PLAN" />
+              <div className="disabled-panel" data-testid="role-summary">The staffing plan arrives with the full estimate.</div>
+            </>
+          )}
+        </section>
 
-        {/* 6. the timeline: the phases to scale across the total weeks, the Build phase named by its sprints */}
-        <div className="eyebrow quiet section">TIMELINE{fe ? ` · ${d.total_weeks} WEEKS` : ""}</div>
-        {fe ? <Timeline fe={fe} /> : (
-          <div className="disabled-panel" data-testid="phase-strip-empty">The phases arrive with the full estimate: calculate from the workspace.</div>
-        )}
-
-        {/* 7–8. the staffing plan: hours per week by role, under the phases and the Build sprints */}
-        {fe ? <StaffingPlan fe={fe} mv={mv} /> : (
-          <>
-            <div className="eyebrow quiet section">STAFFING PLAN</div>
-            <div className="disabled-panel" data-testid="role-summary">The staffing plan arrives with the full estimate.</div>
-          </>
-        )}
-
-        {/* 9. the lines, traced into the staffing plan */}
+        {/* 7. the version 1 hours, unchanged, with the staffed and revenue columns on a toggle */}
         {run && (
           <>
-            <div className="eyebrow quiet section">LINES IN THIS REVISION{fe ? " · TRACED INTO THE FULL ESTIMATE" : ""}</div>
+            <section id="platforms" className="fe-section">
+              <SectionTitle id="platforms" label="HOURS BY PLATFORM">
+                {fe && <button className="linklike toggle" data-testid="fe-money-toggle" onClick={() => setShowMoney(!showMoney)}>{showMoney ? "hide staffed hours and revenue" : "show staffed hours and revenue"}</button>}
+              </SectionTitle>
+              <div className="panel">
+                <table className="grid">
+                  <thead><tr><th>Platform</th><th>Hours</th>{fe && showMoney && <><th>Staffed hours</th><th>Revenue</th></>}</tr></thead>
+                  <tbody>
+                    {platforms.map(([platform, hrs]) => {
+                      const traced = (fe?.lines ?? []).filter((l: any) => revision.lines.find((x: any) => x.line_id === l.line_id)?.snap_platform === platform);
+                      return (
+                        <tr key={platform}>
+                          <td>{platform}</td>
+                          <td data-testid={`platform-hours-${platform}`}>{hrs as number}</td>
+                          {fe && showMoney && <>
+                            <td>{num(traced.reduce((s: number, l: any) => s + Number(l.staffed_hours), 0), 2)}</td>
+                            <td>{money(traced.reduce((s: number, l: any) => s + Number(l.revenue), 0))}</td>
+                          </>}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section id="offerings" className="fe-section">
+              <SectionTitle id="offerings" label="HOURS BY PRODUCTISED OFFERING" />
+              <div className="panel">
+                <table className="grid">
+                  <thead><tr><th>Offering</th><th>Lines</th><th>Hours</th>{fe && showMoney && <><th>Staffed hours</th><th>Revenue</th></>}</tr></thead>
+                  <tbody>
+                    {(revision.hours_by_offering ?? []).map((row: any) => {
+                      const traced = (fe?.lines ?? []).filter((l: any) => revision.lines.find((x: any) => x.line_id === l.line_id)?.offering_resolution?.bucket === row.bucket
+                        || (row.line_ids ?? []).includes(l.line_id));
+                      return (
+                        <tr key={row.bucket} className={row.bucket === "NOT_PRODUCTISED" ? "warn" : ["ENABLING", "DELIVERY_SERVICES", "NOT_RESOLVED"].includes(row.bucket) ? "muted" : ""}
+                            data-testid={`offering-row-${row.bucket}`}>
+                          <td>{row.label}</td>
+                          <td>{row.lines}</td>
+                          <td data-testid={`offering-hours-${row.bucket}`}>{Number(row.hours)}</td>
+                          {fe && showMoney && <>
+                            <td>{traced.length ? num(traced.reduce((s: number, l: any) => s + Number(l.staffed_hours), 0), 2) : "—"}</td>
+                            <td>{traced.length ? money(traced.reduce((s: number, l: any) => s + Number(l.revenue), 0)) : "—"}</td>
+                          </>}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        )}
+
+        {/* 8. the lines, traced into the staffing plan */}
+        {run && (
+          <section id="lines" className="fe-section">
+            <SectionTitle id="lines" label={`LINES IN THIS REVISION${fe ? " · TRACED INTO THE FULL ESTIMATE" : ""}`} />
             <div className="panel">
               <table className="grid lines" data-testid="lines-traced">
                 <thead>
@@ -274,12 +290,12 @@ export default function Results({ me }: { me?: Me }) {
               </table>
             </div>
 
-            {/* 10. provenance */}
+            {/* 9. provenance */}
             <p className="small muted" data-testid="run-provenance">
               Run {run.run_id} · rule {run.rule_version}{run.rate_card_version ? ` · rate card ${run.rate_card_version}` : ""} · input hash <code>{run.input_hash}</code> — the same input always
               reproduces this result.{fe?.triggered_by && fe.triggered_by !== "USER" ? ` Recalculated by the publication of ${fe.triggered_by === "RULE_PUBLISH" ? "rules " + fe.rule_version : "rate card " + fe.rate_card_version}.` : ""}
             </p>
-          </>
+          </section>
         )}
       </div>
 
@@ -290,6 +306,56 @@ export default function Results({ me }: { me?: Me }) {
       )}
     </div>
   );
+}
+
+const SECTIONS: Array<[string, string]> = [
+  ["overview", "Overview"], ["timeline", "Timeline"], ["staffing", "Staffing plan"],
+  ["platforms", "Hours by platform"], ["offerings", "Hours by offering"], ["lines", "Lines"],
+];
+
+function jumpTo(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  window.history.replaceState(null, "", `#${id}`);
+}
+
+/** A section's label, clickable: it scrolls its section into view and puts it in the address. */
+function SectionTitle({ id, label, children }: { id: string; label: string; children?: React.ReactNode }) {
+  return (
+    <div className="eyebrow quiet section">
+      <a href={`#${id}`} className="section-link" onClick={(e) => { e.preventDefault(); jumpTo(id); }} data-testid={`section-${id}`}>{label}</a>
+      {children}
+    </div>
+  );
+}
+
+/** The headline leads with the figures the reader came for and changes with them: the price,
+ * the scope, the platform carrying most of it, the weeks and the contingency. Before a
+ * calculation it says what is waiting. Every number is the stored run's. */
+function headlineFor(fe: any, run: any, platforms: Array<[string, any]>, lineCount: number): string {
+  const ranked = [...platforms].map(([p, h]) => [p, Number(h)] as [string, number]).sort((a, b) => b[1] - a[1]);
+  const n = ranked.length;
+  const lead = ranked[0];
+  if (!run) return lineCount ? `${lineCount} ${lineCount === 1 ? "line" : "lines"} scoped and waiting for Calculate.` : "Nothing scoped yet: add lines in the workspace, then Calculate.";
+  const scopeHours = Number(run.scope_hours);
+  const scope = `${num(scopeHours)} scope hours`;
+  if (!fe) {
+    return n > 1
+      ? `${scope} across ${n} platforms, ${lead[0]} leading with ${num(lead[1])} — hours only so far; calculate again from the workspace for the full estimate.`
+      : `${scope}${n === 1 ? ` on ${lead[0]}` : ""} — hours only so far; calculate again from the workspace for the full estimate.`;
+  }
+  const t = fe.totals, d = fe.derived;
+  const price = money(t.revenue_with_contingency);
+  const weeks = `${d.total_weeks} ${d.total_weeks === 1 ? "week" : "weeks"}`;
+  const staffed = `${num(t.staffed_hours)} staffed hours`;
+  const cont = `${pct(t.contingency_pct)} contingency`;
+  if (n <= 1) {
+    return `Your full estimate comes to ${price}: ${scope}${n === 1 ? ` on ${lead[0]}` : ""}, staffed as ${num(t.staffed_hours)} hours over ${weeks}, with ${cont} built in.`;
+  }
+  const leadShare = scopeHours > 0 ? lead[1] / scopeHours : 0;
+  if (leadShare >= 0.6) {
+    return `Here is your full estimate, with ${lead[0]} carrying ${Math.round(leadShare * 100)} % of the scope: ${price} for ${scope} across ${n} platforms — ${staffed} over ${weeks}, with ${cont} built in.`;
+  }
+  return `Here is your full estimate: ${price} from ${scope} across ${n} platforms, ${lead[0]} leading with ${num(lead[1])} — ${staffed} over ${weeks}, with ${cont} built in.`;
 }
 
 function Stat({ k, v, testid, title }: { k: string; v: any; testid?: string; title?: string }) {
@@ -413,7 +479,7 @@ function StaffingPlan({ fe, mv }: { fe: any; mv: boolean }) {
 
   return (
     <section className="staffing-plan" data-testid="week-grid">
-      <h3>Staffing plan <span className="sub">Hours per week by role</span>
+      <h3><a href="#staffing" className="section-link" onClick={(e) => { e.preventDefault(); jumpTo("staffing"); }} data-testid="section-staffing">Staffing plan</a> <span className="sub">Hours per week by role</span>
         <label className="toggle"><input type="checkbox" checked={showMoney} onChange={(e) => setShowMoney(e.target.checked)} data-testid="plan-money-toggle" />
           {mv ? " Show rates, revenue and cost" : " Show rates and revenue"}</label>
         <button className="secondary compact" onClick={copy} data-testid="plan-copy">Copy as table</button>
@@ -605,57 +671,28 @@ function TryChanges({ revision, mv, onClose, onApplied, onError }: any) {
   );
 }
 
-/** Validate and start a new revision: the revision's own lifecycle (version 1, unchanged). */
-function RevisionActions({ revisionId, estimateId, revision, onError, onNotice }: any) {
+/** Start a new revision: the revision's own lifecycle (version 1, unchanged). The Validate
+ * button that once sat here is gone (product owner, 2026-10-26): the review flags it reported
+ * are already on the lines, and the rules' checks are in the Overview. The endpoint stays for
+ * the connector. */
+function RevisionActions({ revisionId, estimateId, onError }: any) {
   const nav = useNavigate();
-  const [warnings, setWarnings] = useState<any[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const run = async (fn: () => Promise<any>) => {
-    if (busy) return null;
-    setBusy(true);
-    onError(null);
-    try {
-      return await fn();
-    } catch (e) {
-      onError(e);
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
-    <>
-      <button className="secondary" data-testid="validate" disabled={busy} onClick={() => run(async () => {
-        const v = await api.post(`/api/revisions/${revisionId}/validate`);
-        setWarnings([...(v.warnings ?? []), ...((v.engine_checks ?? []).map((c: any) => ({ engine: true, ...c })))]);
-      })}>
-        Validate
-      </button>
-      <button className="secondary" data-testid="new-revision" disabled={busy} onClick={() => run(async () => {
+    <button className="secondary" data-testid="new-revision" disabled={busy} onClick={async () => {
+      if (busy) return;
+      setBusy(true);
+      onError(null);
+      try {
         await api.post(`/api/estimates/${estimateId}/revisions`);
         nav(`/estimates/${estimateId}`);
-      })}>
-        New revision
-      </button>
-      {warnings && (
-        <div className="modal-backdrop" onClick={() => setWarnings(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="validation-summary">
-            <h2>Validation</h2>
-            {warnings.length === 0
-              ? <p>Validation passed with no warnings.</p>
-              : warnings.map((w: any, i: number) => (
-                  w.engine
-                    ? <p key={i} className="warn" data-warning={w.code}>{w.code}: {w.text}</p>
-                    : <p key={i} className="warn" data-warning={w.warning}>
-                        Line {w.line_no} ({w.si_id ?? "custom"}): {WARNING_LABELS[w.warning] ?? w.warning}
-                      </p>
-                ))}
-            <div className="modal-foot">
-              <button className="secondary" onClick={() => setWarnings(null)}>Close</button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+      } catch (e) {
+        onError(e);
+      } finally {
+        setBusy(false);
+      }
+    }}>
+      New revision
+    </button>
   );
 }
