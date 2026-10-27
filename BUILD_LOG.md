@@ -6645,6 +6645,47 @@ After the plain-language rewrite: `test_v2_analytics.py` and `test_v2_analytics_
 a fresh database; `analytics.spec.ts` 7 of 7 and the LT-01 walk on the acceptance suite's state. The offshore analysis ran the engine on the golden deals under the
 three locations (`handoff_v2/tests/v2_golden_cases.json`, G-LT01, G-T01, G-MS01).
 
+## Results page and Analytics report deployed to Development (2026-10-26, PLAN.md §50–§51)
+
+**Date:** 2026-10-26 · **Actor:** accelerate@zennify.com (Cloud Shell), recorded via Claude Code
+
+Two releases with `infra/scripts/release.sh drive-indexer-493611 development` since the v2.0.0
+deployment above; `VERSION` stays 2.0.0, so the commit suffix tells the images apart. Neither changes
+the schema, the rule set or the rate card, so no backfill was run.
+
+| Release | Image | Gate job | Full apply |
+|---|---|---|---|
+| 347f69c (PR #31: the staffing plan, §50) | Cloud Build `c4419057-2f57-432a-b769-4afb72021a15`: SUCCESS; `estimator:v2.0.0-347f69c`, digest `sha256:b638b272bb4be5ad051a313755d09adfef8dac4398d9be39a611391183523684` | targeted apply 0 added, 1 changed; execution `estimator-db-gate-2lrc8` completed | 0 added, 6 changed (the service and five jobs, image only), 0 destroyed |
+| 936a9af (PR #32: Results as a page, Analytics as a report, §51) | Cloud Build `9843f93b-86da-4d6e-967f-8c956641ad53`: SUCCESS in 2 m 37 s; `estimator:v2.0.0-936a9af`, digest `sha256:63c96389224ee5ebd46c780a6adfcd5d8c633c1950c0a735c5dd817316fb03d0` | targeted apply 0 added, 1 changed; execution `estimator-db-gate-lqnx5` completed | 0 added, 6 changed (image only), 0 destroyed; `deployed_image` = `v2.0.0-936a9af` (was `v2.0.0-347f69c`) |
+
+Noted: the image build installs the backend's dependencies unpinned, and the 936a9af build took
+fastapi 0.162.0 and starlette 1.10.0 — the same exposure that let httpx2 2.16.0 break a test on
+PR #31. The test suite passed on CI against the same fresh install before the merge.
+
+## Results headline shortened; the Delivery & staffing tab tidied (2026-10-26, PLAN.md §51)
+
+**Date:** 2026-10-26 · **Actor:** accelerate@zennify.com via Claude Code
+
+- **Results headline:** one short line that leads with the price and the weeks, then the platform
+  carrying the scope ("$302,452.50 over 14 weeks, led by Financial Services Cloud"; "mostly …" when
+  one platform holds 60 % or more, "on …" for one platform). Staffed hours and contingency stay in the
+  stat cards; a run with hours only reads "390 scope hours across 5 platforms, not yet priced".
+- **Delivery & staffing:** the tiles share one row; each sub line is one short phrase. The duration
+  columns spread across the card with the empty weeks drawn as gaps, so the 25-week estimate reads as
+  standing apart. The scatter's axes start at zero, end on a round number and show whole-number ticks,
+  with the labels in the margins. The weeks-by-group ranges carry a drawn scale with Size, Complexity
+  and Location headings. A location or role with fewer than 3 estimates reads "under 3", not a $0 bar.
+  The three side-by-side breakdown tables, which ran off the page, are one full-width table with a
+  heading row for each breakdown.
+- **Throughout Analytics:** a figure's Table · Copy · Download CSV links no longer drop under a long
+  title; every tab's tiles share the width evenly; the Overview's quarter-width donuts sit above their
+  legends, so the names are no longer cut; "most between 14 and 14" now reads "most 14" (readings
+  and tiles).
+- The figures, the API's fields and the statistics rules are unchanged. Only the display and two
+  reading sentences changed.
+
+**Tests:** `make db-gate` PASSED on a fresh database; backend 1,230 passed; browser 73 of 73 (`acceptance.spec.ts` 65, `analytics.spec.ts` 7, the LT-01 walk, whose screenshots in `handoff_v2/qa/run/` are refreshed) on a fresh database. AC-048 now reads the whole headline; AC-052 reads the new price in it. One earlier fresh run stopped at AC-034: the console overview's tile was still "…" after 10 s, the pre-existing marginality recorded above, in a screen this change does not touch.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

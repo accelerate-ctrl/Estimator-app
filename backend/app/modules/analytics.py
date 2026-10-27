@@ -312,6 +312,12 @@ def unit_of(measure: str) -> str:
     return {"scope_hours": "scope hours", "staffed_hours": "staffed hours", "revenue": "revenue", "cost": "cost"}[measure]
 
 
+def _weeks_span(q: dict) -> str:
+    """Where most deliveries fall, in words: one figure when the middle half is a single week."""
+    a, b = _fmt(q["q1"], "scope_hours"), _fmt(q["q3"], "scope_hours")
+    return f"{a}" if a == b else f"between {a} and {b}"
+
+
 def _reading(key: str, text: str) -> dict:
     return {"key": key, "text": text}
 
@@ -430,7 +436,7 @@ def overview(db, fl: Filters) -> dict:
             readings.append(_reading("inside", f"{_pct(inside_share)} of {unit} sits inside the productised offerings; the other {_pct(share(total - inside, total))} is enabling work, "
                                      f"delivery services, offering gaps or scope not yet resolved to an offering."))
         if not weeks["suppressed"]:
-            readings.append(_reading("weeks", f"A typical delivery runs {_fmt(weeks['median'], 'scope_hours')} weeks; most run between {_fmt(weeks['q1'], 'scope_hours')} and {_fmt(weeks['q3'], 'scope_hours')}, "
+            readings.append(_reading("weeks", f"A typical delivery runs {_fmt(weeks['median'], 'scope_hours')} weeks; most run {_weeks_span(weeks)}, "
                                      f"the shortest {_fmt(weeks['min'], 'scope_hours')} and the longest {_fmt(weeks['max'], 'scope_hours')}."))
         readings.append(_reading("mix", f"By size the estimates run {_list_mix(by_size, 'derived_size')}; by complexity {_list_mix(by_complexity, 'complexity')}; "
                                  f"by delivery location {_list_mix(by_location, 'delivery_location')}; by risk {_list_mix(by_risk, 'risk_level')}."))
@@ -793,8 +799,8 @@ def delivery(db, fl: Filters) -> dict:
     readings = []
     if basis:
         if not dur["suppressed"]:
-            readings.append(_reading("duration", f"Across {dur['n']} estimates a typical delivery takes {_fmt(dur['median'], 'scope_hours')} weeks; most take between "
-                                     f"{_fmt(dur['q1'], 'scope_hours')} and {_fmt(dur['q3'], 'scope_hours')}, the shortest {_fmt(dur['min'], 'scope_hours')} and the longest {_fmt(dur['max'], 'scope_hours')}."))
+            readings.append(_reading("duration", f"Across {dur['n']} estimates a typical delivery takes {_fmt(dur['median'], 'scope_hours')} weeks; most take "
+                                     f"{_weeks_span(dur)}, the shortest {_fmt(dur['min'], 'scope_hours')} and the longest {_fmt(dur['max'], 'scope_hours')}."))
         if not corr["suppressed"] and corr["r"] is not None:
             words = {"strong": "closely", "moderate": "fairly closely", "weak": "only loosely"}[corr["strength"].split()[0]]
             readings.append(_reading("correlation", (f"Bigger scopes take longer to deliver: across {corr['n']} estimates the two move {words} together, as the ladder of builders and sprints intends."

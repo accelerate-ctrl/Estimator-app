@@ -1555,9 +1555,9 @@ button.danger-outline.compact { padding: 6px 12px; font-size: 12.5px; }
 .tab-body.refetching { opacity: 0.6; transition: opacity 120ms; }
 .two-up { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
 .viz { margin: 0 0 14px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-card); padding: 12px 14px; min-width: 0; }
-.viz-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-.viz-title { font-size: 13.5px; }
-.viz-tools { display: flex; gap: 12px; }
+.viz-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.viz-title { font-size: 13.5px; flex: 1 1 auto; min-width: 0; line-height: 1.4; }
+.viz-tools { display: flex; gap: 12px; flex: none; white-space: nowrap; }
 .viz-tools .linklike { font-size: 11.5px; font-weight: 600; }
 .viz-empty { padding: 14px 0; }
 .viz-table { overflow-x: auto; }
@@ -1594,8 +1594,19 @@ button.danger-outline.compact { padding: 6px 12px; font-size: 12.5px; }
 .findings .eyebrow { display: block; margin-bottom: 6px; }
 .findings p { margin: 4px 0; font-size: 13.5px; line-height: 1.55; max-width: 1100px; }
 .viz-reading { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); border-top: 1px dashed var(--line); padding-top: 8px; }
+/* a row of tiles that share the width evenly (the analytics tabs) */
+.stat-cards.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.stat-cards.tiles .stat { min-width: 0; }
+.stat-cards.tiles .stat .small { margin-top: 2px; line-height: 1.4; }
+/* one table for several breakdowns: a heading row per breakdown */
+table.grid tr.group-row td { background: var(--app-bg); font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); padding-top: 8px; }
 .four-up { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .four-up .viz { margin-bottom: 8px; }
+/* a donut in a quarter-width card sits above its legend, so the names are not cut */
+.four-up .donut { grid-template-columns: 1fr; justify-items: center; }
+.four-up .donut .donut-svg { max-width: 130px; }
+.four-up .donut-legend { width: 100%; }
+.four-up .viz-head { flex-wrap: wrap; row-gap: 2px; }
 .donut { display: grid; grid-template-columns: 140px 1fr; gap: 10px; align-items: center; }
 .donut-svg { max-height: 150px; }
 .donut-svg path:focus-visible { outline: 2px solid var(--bright-teal); }
@@ -1605,7 +1616,15 @@ button.danger-outline.compact { padding: 6px 12px; font-size: 12.5px; }
 .donut-legend li .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .donut-legend li b { font-variant-numeric: tabular-nums; }
 .donut-legend li .muted { font-size: 11px; white-space: nowrap; }
-.ranges .range-row { display: grid; grid-template-columns: minmax(140px, 30%) 1fr 150px; gap: 10px; align-items: center; padding: 4px 0; border-radius: var(--r-control); }
+.ranges .range-row { display: grid; grid-template-columns: minmax(120px, 22%) 1fr 130px; gap: 14px; align-items: center; padding: 4px 0; border-radius: var(--r-control); }
+.ranges .range-axis { padding: 0 0 2px; }
+.ranges .range-axis .range-track { height: 14px; }
+.ranges .range-axis .range-track span { position: absolute; transform: translateX(-50%); font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ranges .range-axis .range-track span:first-child { transform: none; }
+.ranges .range-axis .range-track span:last-child { transform: translateX(-100%); }
+.ranges .range-axis .bar-value { font-size: 10px; text-align: left; }
+.ranges .range-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.ranges .range-section { font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin: 8px 0 2px; }
 .ranges .range-row:focus-visible { background: var(--app-bg); outline: none; }
 .ranges .range-track { position: relative; height: 16px; background: transparent; }
 .ranges .range-iqr { position: absolute; top: 3px; height: 10px; background: color-mix(in srgb, var(--viz-seq) 30%, var(--paper)); border-radius: 3px; }
@@ -1619,7 +1638,7 @@ button.danger-outline.compact { padding: 6px 12px; font-size: 12.5px; }
 .evidence .eyebrow { display: block; margin-bottom: 4px; }
 .evidence table.grid td.r, .evidence table.grid th.r { text-align: right; font-variant-numeric: tabular-nums; }
 .silent ul.plain li { font-size: 13px; padding: 3px 0; }
-@media (max-width: 700px) { .donut { grid-template-columns: 1fr; } .ranges .range-row { grid-template-columns: minmax(90px, 40%) 1fr 90px; } }
+@media (max-width: 700px) { .donut { grid-template-columns: 1fr; } .ranges .range-row { grid-template-columns: minmax(80px, 30%) 1fr 96px; gap: 8px; } .viz-head { flex-wrap: wrap; } }
 ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
 ul.plain.scroll { max-height: 260px; overflow-y: auto; }
 .console[data-theme="dark"] .viz, .console[data-theme="dark"] .viz-tip { background: var(--paper); }

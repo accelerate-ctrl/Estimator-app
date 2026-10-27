@@ -331,31 +331,20 @@ function SectionTitle({ id, label, children }: { id: string; label: string; chil
 /** The headline leads with the figures the reader came for and changes with them: the price,
  * the scope, the platform carrying most of it, the weeks and the contingency. Before a
  * calculation it says what is waiting. Every number is the stored run's. */
+/** The headline: one short line that leads with the figures (PLAN.md §51) — the price and the
+ * weeks, then the platform carrying the scope; the stat cards and the recap carry the rest. */
 function headlineFor(fe: any, run: any, platforms: Array<[string, any]>, lineCount: number): string {
   const ranked = [...platforms].map(([p, h]) => [p, Number(h)] as [string, number]).sort((a, b) => b[1] - a[1]);
   const n = ranked.length;
   const lead = ranked[0];
-  if (!run) return lineCount ? `${lineCount} ${lineCount === 1 ? "line" : "lines"} scoped and waiting for Calculate.` : "Nothing scoped yet: add lines in the workspace, then Calculate.";
+  if (!run) return lineCount ? `${lineCount} ${lineCount === 1 ? "line" : "lines"} scoped, ready to calculate` : "Nothing scoped yet";
   const scopeHours = Number(run.scope_hours);
-  const scope = `${num(scopeHours)} scope hours`;
-  if (!fe) {
-    return n > 1
-      ? `${scope} across ${n} platforms, ${lead[0]} leading with ${num(lead[1])} — hours only so far; calculate again from the workspace for the full estimate.`
-      : `${scope}${n === 1 ? ` on ${lead[0]}` : ""} — hours only so far; calculate again from the workspace for the full estimate.`;
-  }
-  const t = fe.totals, d = fe.derived;
-  const price = money(t.revenue_with_contingency);
-  const weeks = `${d.total_weeks} ${d.total_weeks === 1 ? "week" : "weeks"}`;
-  const staffed = `${num(t.staffed_hours)} staffed hours`;
-  const cont = `${pct(t.contingency_pct)} contingency`;
-  if (n <= 1) {
-    return `Your full estimate comes to ${price}: ${scope}${n === 1 ? ` on ${lead[0]}` : ""}, staffed as ${num(t.staffed_hours)} hours over ${weeks}, with ${cont} built in.`;
-  }
-  const leadShare = scopeHours > 0 ? lead[1] / scopeHours : 0;
-  if (leadShare >= 0.6) {
-    return `Here is your full estimate, with ${lead[0]} carrying ${Math.round(leadShare * 100)} % of the scope: ${price} for ${scope} across ${n} platforms — ${staffed} over ${weeks}, with ${cont} built in.`;
-  }
-  return `Here is your full estimate: ${price} from ${scope} across ${n} platforms, ${lead[0]} leading with ${num(lead[1])} — ${staffed} over ${weeks}, with ${cont} built in.`;
+  if (!fe) return `${num(scopeHours)} scope hours${n > 1 ? ` across ${n} platforms` : n === 1 ? ` on ${lead[0]}` : ""}, not yet priced`;
+  const d = fe.derived;
+  const head = `${money(fe.totals.revenue_with_contingency)} over ${d.total_weeks} ${d.total_weeks === 1 ? "week" : "weeks"}`;
+  if (n === 0) return head;
+  if (n === 1) return `${head} on ${lead[0]}`;
+  return `${head}, ${scopeHours > 0 && lead[1] / scopeHours >= 0.6 ? "mostly" : "led by"} ${lead[0]}`;
 }
 
 function Stat({ k, v, testid, title }: { k: string; v: any; testid?: string; title?: string }) {
