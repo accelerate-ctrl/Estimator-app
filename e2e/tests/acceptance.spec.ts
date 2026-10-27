@@ -2587,11 +2587,8 @@ test("AC-048: LT-01 proceeds to a 14-week, 1,190-hour, $302,452.50 full estimate
   await expect(page.getByTestId("line-10")).toBeVisible();
   await proceedToResults(page);
 
-  // the headline leads with the figures: the price, the scope, the platform carrying most of it, the weeks, the contingency
-  const headline = page.getByTestId("fe-headline");
-  await expect(headline).toContainText("$302,452.50");
-  await expect(headline).toContainText("390 scope hours across 5 platforms, Financial Services Cloud leading with 210");
-  await expect(headline).toContainText("1,190 staffed hours over 14 weeks, with 5 % contingency");
+  // the headline is one short line that leads with the figures: the price, the weeks, the platform carrying most of the scope
+  await expect(page.getByTestId("fe-headline")).toHaveText("$302,452.50 over 14 weeks, led by Financial Services Cloud");
   // the sections, in the new order: overview, timeline, staffing plan, hours by platform, by offering, lines; each heading a link
   const order = await page.locator("[data-testid^='section-']:not([data-testid='section-nav'])").evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
   expect(order).toEqual(["section-overview", "section-timeline", "section-staffing", "section-platforms", "section-offerings", "section-lines"]);
@@ -2752,7 +2749,7 @@ test("AC-052: Try changes shows current → tried, changes nothing until Apply, 
   await page.getByTestId("try-panel").getByTestId("try-apply").click();
   await expect(page.getByTestId("try-panel")).toHaveCount(0);
   await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$316,855.00");
-  await expect(page.getByTestId("fe-headline")).toContainText("10 % contingency");
+  await expect(page.getByTestId("fe-headline")).toContainText("$316,855.00");
   expect(psql(`SELECT risk_level FROM estimate.estimate_revision WHERE revision_id = '${mine.revision_id}'`)).toBe("High");
   expect(psql(`SELECT count(*) FROM estimate.calculation_run WHERE revision_id = '${mine.revision_id}'`)).toBe("2");
   await context.close();

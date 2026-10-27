@@ -17,6 +17,19 @@ export type Row = Record<string, any>;
 export const fmtNum = (v: any, dp = 0) => (v == null ? "—" : Number(v).toLocaleString("en-US", { maximumFractionDigits: dp }));
 export const fmtMoney = (v: any) => (v == null ? "—" : Number(v).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }));
 export const fmtPct = (v: any) => (v == null ? "—" : `${(Number(v) * 100).toLocaleString("en-US", { maximumFractionDigits: 1 })} %`);
+/** A round axis maximum at or above v, so the ticks read cleanly. */
+export function niceMax(v: number): number {
+  if (!(v > 0)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  return ([1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((m) => m * p >= v - 1e-9) ?? 10) * p;
+}
+
+/** The ticks from zero to a round maximum: five, four, three or two steps, whichever lands on whole numbers first. */
+export function axisTicks(max: number): number[] {
+  const steps = [5, 4, 3, 2].find((k) => Number.isInteger(Math.round((max / k) * 1e6) / 1e6)) ?? 2;
+  return Array.from({ length: steps + 1 }, (_, i) => (max * i) / steps);
+}
+
 export const compact = (v: number) => (Math.abs(v) >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}M` : Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(v >= 10_000 ? 0 : 1)}K` : `${Math.round(v)}`);
 
 /** the rows as CSV, the same rows the chart shows */
@@ -128,8 +141,8 @@ export function BarList({ rows, label, value, fmt, max, onPick, picked, testid }
                onMouseLeave={hide} onFocus={(e) => show(e, [[String(r[label]), f(v)]])} onBlur={hide}
                data-testid={testid ? `${testid}-row-${String(r[label])}` : undefined}>
             <div className="bar-label" title={String(r[label])}>{String(r[label])}</div>
-            <div className="bar-track"><div className="bar-fill" style={{ width: `${w}%`, background: SEQ }} /></div>
-            <div className="bar-value">{f(v)}{r.suppressed ? <span className="muted"> · under 3</span> : null}</div>
+            <div className="bar-track">{!(r.suppressed && !v) && <div className="bar-fill" style={{ width: `${w}%`, background: SEQ }} />}</div>
+            <div className="bar-value">{r.suppressed && !v ? <span className="muted">under 3{r.estimates != null ? ` (${r.estimates})` : ""}</span> : <>{f(v)}{r.suppressed ? <span className="muted"> · under 3</span> : null}</>}</div>
           </div>
         );
       })}
@@ -252,24 +265,31 @@ export function Columns({ rows, x, value, fmt, testid, xLabel }:
                         { rows: Row[]; x: string; value: string; fmt?: (v: any) => string; testid?: string; xLabel?: string }) {
   const f = fmt ?? fmtNum;
   const top = Math.max(1, ...rows.map((r) => Number(r[value]) || 0));
-  const W = Math.max(640, rows.length * 40 + 50), H = 160;
+  // the columns share the width evenly; a long run keeps a 22-unit floor per slot
+  const W = Math.max(560, rows.length * 22 + 30), H = 170, L = 16, R = 10, base = 136, tall = 112;
+  const slot = (W - L - R) / Math.max(1, rows.length);
+  const bw = Math.min(36, slot * 0.62);
+  const every = Math.max(1, Math.ceil(28 / slot));     // label every k-th empty slot when slots are narrow
   const { show, hide, node } = useTip();
   return (
     <div className="viz-plot" data-testid={testid}>
       <svg viewBox={`0 0 ${W} ${H}`} className="viz-svg" role="img">
-        {[0.5, 1].map((g) => <line key={g} x1={30} x2={W - 10} y1={130 - g * 110} y2={130 - g * 110} className="grid" />)}
+        <line x1={L} x2={W - R} y1={base} y2={base} className="grid" />
         {rows.map((r, i) => {
           const v = Number(r[value]) || 0;
-          const h = (v / top) * 110;
+          const h = (v / top) * tall;
+          const cx = L + slot * (i + 0.5);
+          const tip: Array<[string, string]> = [[`${xLabel ?? x} ${r[x]}`, f(v)]];
           return (
             <g key={i}>
-              <rect x={40 + i * 40} y={130 - h} width={22} height={h} rx={3} fill={SEQ} tabIndex={0}
-                    onMouseEnter={(e) => show(e, [[`${xLabel ?? x} ${r[x]}`, f(v)]])} onMouseLeave={hide} onFocus={(e) => show(e, [[`${xLabel ?? x} ${r[x]}`, f(v)]])} onBlur={hide} />
-              <text x={51 + i * 40} y={126 - h} className="cap" textAnchor="middle">{f(v)}</text>
-              <text x={51 + i * 40} y={148} className="axis" textAnchor="middle">{String(r[x])}</text>
+              {v > 0 && <rect x={cx - bw / 2} y={base - h} width={bw} height={h} rx={3} fill={SEQ} tabIndex={0}
+                              onMouseEnter={(e) => show(e, tip)} onMouseLeave={hide} onFocus={(e) => show(e, tip)} onBlur={hide} />}
+              {v > 0 && <text x={cx} y={base - h - 4} className="cap" textAnchor="middle">{f(v)}</text>}
+              {(i % every === 0 || v > 0) && <text x={cx} y={base + 14} className="axis" textAnchor="middle">{String(r[x])}</text>}
             </g>
           );
         })}
+        {xLabel && <text x={W - R} y={H - 2} className="axis" textAnchor="end">{xLabel}</text>}
       </svg>
       {node}
     </div>
@@ -279,22 +299,23 @@ export function Columns({ rows, x, value, fmt, testid, xLabel }:
 /** A scatter, one hue, ≥ 8px markers with a 2px surface ring and a 24px hit area; no names. */
 export function Scatter({ rows, x, y, xLabel, yLabel, testid }:
                         { rows: Row[]; x: string; y: string; xLabel: string; yLabel: string; testid?: string }) {
-  const W = 420, H = 200, L = 40, R = 14, T = 12, B = 32;
+  const W = 460, H = 230, L = 42, R = 16, T = 22, B = 36;
   const xs = rows.map((r) => Number(r[x]) || 0), ys = rows.map((r) => Number(r[y]) || 0);
-  const mx = Math.max(1, ...xs), my = Math.max(1, ...ys);
+  // round axes from zero with headroom, so no point sits on the frame and every tick reads cleanly
+  const mx = niceMax(Math.max(1, ...xs) * 1.05), my = niceMax(Math.max(1, ...ys) * 1.05);
   const px = (v: number) => L + (v / mx) * (W - L - R);
   const py = (v: number) => T + (1 - v / my) * (H - T - B);
   const { show, hide, node } = useTip();
   return (
     <div className="viz-plot" data-testid={testid}>
       <svg viewBox={`0 0 ${W} ${H}`} className="viz-svg" role="img">
-        {[0.5, 1].map((g) => <g key={g}>
-          <line x1={L} x2={W - R} y1={py(my * g)} y2={py(my * g)} className="grid" />
-          <text x={L - 4} y={py(my * g) + 3} className="axis" textAnchor="end">{compact(my * g)}</text>
-          <text x={px(mx * g)} y={H - 14} className="axis" textAnchor="middle">{compact(mx * g)}</text>
+        {axisTicks(my).map((t) => <g key={`y${t}`}>
+          <line x1={L} x2={W - R} y1={py(t)} y2={py(t)} className="grid" />
+          <text x={L - 6} y={py(t) + 3} className="axis" textAnchor="end">{compact(t)}</text>
         </g>)}
-        <text x={W - R} y={H - 2} className="axis" textAnchor="end">{xLabel}</text>
-        <text x={L + 2} y={T - 2} className="axis">{yLabel}</text>
+        {axisTicks(mx).map((t) => <text key={`x${t}`} x={px(t)} y={H - B + 14} className="axis" textAnchor={t === 0 ? "start" : t === mx ? "end" : "middle"}>{compact(t)}</text>)}
+        <text x={(L + W - R) / 2} y={H - 4} className="axis" textAnchor="middle">{xLabel}</text>
+        <text x={L - 6} y={10} className="axis" textAnchor="end">{yLabel}</text>
         {rows.map((r, i) => (
           <g key={i} tabIndex={0} onMouseEnter={(e) => show(e, [[yLabel, String(r[y])], [xLabel, fmtNum(r[x])], ...(r.size ? [["size · location", `${r.size} · ${r.location}`] as [string, string]] : [])])}
              onMouseLeave={hide} onFocus={(e) => show(e, [[yLabel, String(r[y])], [xLabel, fmtNum(r[x])]])} onBlur={hide}>
@@ -357,31 +378,44 @@ export function Donut({ rows, label, value, fmt, testid, center }:
 
 /** Median with its interquartile range per group (a dot-range, one hue): the box a
  * statistician would draw, without the pretence of a tail the suppression rule forbids. A
- * group under n = 3 shows its n and no mark. */
-export function RangeBars({ rows, label, median, q1, q3, n, fmt, testid, unit }:
-                          { rows: Row[]; label: string; median: string; q1: string; q3: string; n: string; fmt?: (v: any) => string; testid?: string; unit?: string }) {
+ * group under n = 3 shows its n and no mark. The scale runs from zero to a round maximum with
+ * its ticks drawn; rows that carry `section` are set under that heading. */
+export function RangeBars({ rows, label, median, q1, q3, n, fmt, testid, unit, section }:
+                          { rows: Row[]; label: string; median: string; q1: string; q3: string; n: string; fmt?: (v: any) => string; testid?: string; unit?: string; section?: string }) {
   const f = fmt ?? fmtNum;
-  const top = Math.max(1, ...rows.map((r) => Number(r[q3]) || Number(r[median]) || 0));
+  const top = niceMax(Math.max(1, ...rows.map((r) => Number(r[q3]) || Number(r[median]) || 0)) * 1.05);
+  const ticks = axisTicks(top);
+  const pos = (v: number) => `${(v / top) * 100}%`;
   const { show, hide, node } = useTip();
   return (
     <div className="viz-plot ranges" data-testid={testid}>
+      <div className="range-row range-axis" aria-hidden>
+        <div />
+        <div className="range-track">{ticks.map((t) => <span key={t} style={{ left: pos(t) }}>{f(t)}</span>)}</div>
+        <div className="bar-value muted">{unit}</div>
+      </div>
       {rows.map((r, i) => {
         const m = r[median] == null ? null : Number(r[median]);
         const a = r[q1] == null ? m : Number(r[q1]);
         const b = r[q3] == null ? m : Number(r[q3]);
+        const head = section && (i === 0 || r[section] !== rows[i - 1][section]) ? String(r[section]) : null;
         return (
-          <div className="range-row" key={i} tabIndex={0}
-               onMouseEnter={(e) => m != null && show(e, [[`${r[label]} · typical`, f(m)], ["most fall between", `${f(a)} – ${f(b)}`], ["estimates", String(r[n])]])}
-               onMouseLeave={hide} onFocus={(e) => m != null && show(e, [[`${r[label]} · typical`, f(m)]])} onBlur={hide}
-               data-testid={testid ? `${testid}-row-${String(r[label])}` : undefined}>
-            <div className="bar-label" title={String(r[label])}>{String(r[label])}</div>
-            <div className="range-track">
-              {m != null && <>
-                <div className="range-iqr" style={{ left: `${((a ?? m) / top) * 100}%`, width: `${Math.max(0.5, (((b ?? m) - (a ?? m)) / top) * 100)}%` }} />
-                <div className="range-median" style={{ left: `${(m / top) * 100}%` }} />
-              </>}
+          <div key={i}>
+            {head && <div className="range-section">{head}</div>}
+            <div className="range-row" tabIndex={0}
+                 onMouseEnter={(e) => m != null && show(e, [[`${r[label]} · typical`, f(m)], ["most fall between", `${f(a)} – ${f(b)}`], ["estimates", String(r[n])]])}
+                 onMouseLeave={hide} onFocus={(e) => m != null && show(e, [[`${r[label]} · typical`, f(m)]])} onBlur={hide}
+                 data-testid={testid ? `${testid}-row-${String(r[label])}` : undefined}>
+              <div className="bar-label" title={String(r[label])}>{String(r[label])}</div>
+              <div className="range-track">
+                {ticks.map((t) => <i key={t} className="range-tick" style={{ left: pos(t) }} />)}
+                {m != null && <>
+                  <div className="range-iqr" style={{ left: pos(a ?? m), width: `max(6px, ${(((b ?? m) - (a ?? m)) / top) * 100}%)` }} />
+                  <div className="range-median" style={{ left: pos(m) }} />
+                </>}
+              </div>
+              <div className="bar-value">{m == null ? <span className="muted">under 3 ({r[n]})</span> : <>{f(m)}{unit ? ` ${unit}` : ""} <span className="muted">· {r[n]} est.</span></>}</div>
             </div>
-            <div className="bar-value">{m == null ? <span className="muted">under 3 ({r[n]})</span> : <>{f(m)}{unit ? ` ${unit}` : ""} <span className="muted">· {r[n]} est.</span></>}</div>
           </div>
         );
       })}
