@@ -6686,6 +6686,20 @@ PR #31. The test suite passed on CI against the same fresh install before the me
 
 **Tests:** `make db-gate` PASSED on a fresh database; backend 1,230 passed; browser 73 of 73 (`acceptance.spec.ts` 65, `analytics.spec.ts` 7, the LT-01 walk, whose screenshots in `handoff_v2/qa/run/` are refreshed) on a fresh database. AC-048 now reads the whole headline; AC-052 reads the new price in it. One earlier fresh run stopped at AC-034: the console overview's tile was still "…" after 10 s, the pre-existing marginality recorded above, in a screen this change does not touch.
 
+## The estimating model refined: plan added, nothing built (2026-11-16, PLAN.md §52)
+
+A review of the rules chat, the Estimate Scenario Tester, `Estimating_Rule_Model.xlsx`, the
+five-file rules package and this repository, at the product owner's request. The engine was run on
+the seeded rule set and rate card; the workbook was recalculated in LibreOffice on 42 scenarios;
+the tester was driven in a browser; the package's reference engine and the app engine were compared
+on 6,000 random scenarios (identical on clean inputs). The findings and the owner's decisions of
+the day are PLAN.md §52.
+
+No code, DDL, seed, source file or test changed. `PLAN.md` gained §52 and this entry was added.
+The suites and `database/validation.sql` were not run: nothing they cover was touched.
+
+Awaiting the owner: migration `0026` and the new workbook (§52.11), and the six points of §52.14.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

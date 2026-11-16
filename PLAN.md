@@ -5336,3 +5336,315 @@ because Nearshore Config Specialist (72 %) takes the consultant lane. If offshor
 the margin, the rule set or the rate card would change — a location-mapped PM (Offshore PM exists in
 the card unused), the consultant lane's offshore resource, or the CM rate — through the Admin Console
 publish flow; none of that is decided here.
+
+## 52. The estimating model refined: shared roles on the weekly build load, gates before a full estimate, a described estimate, an export that recalculates (2026-11-16, proposed)
+
+**Why.** The product owner, 2026-11-16, after a review of the rules chat, the Estimate Scenario
+Tester, `Estimating_Rule_Model.xlsx`, the five-file rules package and this repository: the shared
+roles "build on the wrong rule"; a scope with no build hours "should not get a 10 week project" and
+"empty scope should not be billed"; custom scope items must not reach the full estimate without
+hours and a role; the full estimate is shown without contingency until a box is ticked; the last
+table on Results gives way to a description of how the estimate was produced and to checks like
+the tester's; the export must hold formulas; Preview and Calculate must use the same hours; the
+Codex findings are fixed. This section is the plan. Nothing in it is built.
+
+### 52.1 What was established first
+
+- The engine reproduces the workbook. On 3,000 random scenarios with clean inputs the app engine
+  and the package's reference engine give identical grids and prices; the package's cases T01–T09
+  are already G-T01..G-T09 here. The workbook, recalculated in LibreOffice (not Excel) on 42
+  scenarios, and the tester, driven in a browser, agree with the engine on every rule below.
+- No prototype logic runs. One engine (`backend/app/engine`), three callers (Calculate, Try
+  changes, the publish preview). The prototype appears only in worksheet-import matching, in the
+  seeding of PROPOSED links, and in an inactive rule-set row.
+- The seven placeholder parameters (P6, P10, P17, P18, P19–P21) were invented in the rules chat as
+  stand-ins (its pages 5, 11 and 17). They are the workbook's values and they stand.
+
+### 52.2 Order of authority for this section
+
+The workbook stays the rule authority (D-AUTH). A behaviour in the workbook stands; a rule that is
+not in the workbook is not built. Two changes go against the workbook as it is today and are made
+**in the workbook first**: 52.3 (approved) and the no-build guard of 52.4 G4 (approved). Every
+other item is application work that leaves the rules alone.
+
+Workbook behaviours reviewed and kept as they are: the builder ladder (1 builder to 4 sprints, 2
+from 3 to 6, 3 from 6); full-time people first and one "(additional)" part-timer for the weeks
+needed; the part-timer's post-build hours when it is staffed in the final sprint, gap week
+included; the post-build share banded (P3–P5); Change Management spread evenly and capped at P5;
+the Data Architect assessment at P16 a week from Discovery week 1 (the workbook marks it "rule
+under review"); no Solution Architect for MuleSoft; nearest rounding and the lane shortfall it can
+leave. The rules add people only on build lanes; every other role is one person capped at P5.
+
+### 52.3 The shared roles: 25 % of the weekly build load (approved 2026-11-16)
+
+**Today** (Calc rows 77–86): weekly = Band(pct × base hours ÷ span weeks).
+**From this section:** weekly = Band(pct × weekly build load), flat across the same span.
+
+- *Weekly build load* = the hours staffed on build rows in the first Build week, when every builder
+  is on: Σ over lanes of (F37 × G37 + I37), Calc rows 37–48.
+
+| Role | Base | Span (unchanged) | Condition (unchanged) |
+|---|---|---|---|
+| Project Manager (row 78) | weekly build load, all lanes | week 1 → end | build hours > 0 |
+| Business Analyst Consultant (row 77) | weekly build load, all lanes | week 1 → end | build hours > 0 |
+| Solution Architect (rows 79–84) | that platform's weekly build load | week 1 → end | platform ≠ P40 and platform build hours ≥ P10 |
+| Offshore QA (row 85) | weekly build load, all lanes | Build start → end | role tier ≥ Medium |
+| Data Architect, MuleSoft (row 86) | the MuleSoft Developer lane's weekly load | Build start → end | that lane exists |
+
+P7–P9, P11 and P12 keep their values and their meaning as percentages; P10 stays the platform
+minimum. Change Management (row 87), the Data
+Architect assessment (row 88) and the fixed roles (rows 89–90) do not change. Decision D12 (a
+platform's Solution Architect row = the larger of its share and its scoped hours) stays, with the
+share computed on the new base.
+
+Worked example, the workbook's own pre-loaded one (one platform, Developer 320 h, Consultant
+160 h, Medium, Low risk, Onshore): weekly build load 40 + 20 = 60; 25 % = 15. Each shared role
+moves from 5 to 15 h a week; staffed hours 1,315 → 1,960; revenue 298,275 → 449,050.
+
+Accepted consequences, put to the owner before approval: staffed hours rise to about 3.5–7.8 times
+build hours across lane sizes; and between 1 and 3,000 lane hours the price falls for one more
+hour at 12 points instead of 8, because an added sprint lowers each builder's weekly rate and the
+shared roles now follow it.
+
+**How it is carried, with nothing existing edited.**
+- The workbook of record stays as it is, with its checksum. The changed workbook is a **new
+  file**, `handoff/sources/estimating/Estimating_Rule_Model_v2.xlsx` (Calc I77:I86 on a named
+  `Build_Load`, and the guard of 52.4 G4), with its own line in both `SHA256SUMS.txt` files.
+- A rule set says which formula it is by `schema`: **1** = hours over the span (today), **2** =
+  the weekly build load. The engine keeps both. `handoff_v2/tests/v2_golden_expected.json` is not
+  touched and the engine still reproduces it exactly on a `schema: 1` rule set; a second golden
+  file, generated from the new workbook, pins `schema: 2`.
+- The `schema: 2` rule set is loaded from the new workbook as a draft by
+  `seed/load_estimating_rules.py` and **published through the Admin Console** like any other, with
+  its impact preview and its recalculation of open revisions. No published version is edited, and
+  every stored run keeps naming the rule set it was made with.
+- Document 11 §7.2 and §7.3 gain the `schema: 2` wording; CLAUDE.md's engine rule gains the second
+  golden file (the owner's file, changed only with this section's approval).
+
+### 52.4 Gates before a full estimate exists (approved 2026-11-16)
+
+If a gate fails, Calculate, Try changes and validate return no timeline, no staffing plan and no
+price, and name the lines to fix.
+
+| Gate | Rule | Where it comes from |
+|---|---|---|
+| G1 | Every line has a role and resolved hours above zero. A custom line also has a platform and a name that is not a placeholder ("NEW", "Unnamed item") | the owner |
+| G2 | Every line's role is one the rule set recognises: P36–P39 and `staffing.solutionArchitectScopeLabels` | workbook: "Unmapped hours (must be 0)" |
+| G3 | Every build line's platform is in `platforms.canonical` after normalisation; a blank platform is unmapped | workbook: "Unmapped hours (must be 0)" |
+| G4 | The estimate has build hours (a Developer or Consultant lane) | the owner |
+| G5 | Complexity, risk, new logo and location were chosen for this estimate | the owner |
+
+- **G4 against the files.** The workbook, the tester and the package all return a 10-week project
+  with 50 Principal hours for a scope with no build hours: Build is guarded by `H_Max = 0`, the
+  other phases and Calc I89 are not. The new workbook guards B21:B28 and I89:I90 the same way.
+  The files hold no rule for a scope of Change Management or Data Architect hours only, so none is
+  built: such a scope stops at G4.
+- **Solution Architect and Architect on scope lines** (confirmed 2026-11-16: "treat them as it
+  does today"). The master carries 21 Marketing Cloud items with the role Solution Architect and
+  2 Agentforce items with the role Architect. They keep D12 and pass G2. No rule is added to the
+  workbook for them.
+- **This amends decision D24** ("checks never block") for these five conditions only. Every
+  other check still reports and never blocks.
+- **Where the gates live.** In the calculation module, before the engine is called, not in the
+  engine. The engine's contract and its golden cases (G-UNK, G-7P and ENG-007 among them) are
+  unchanged; what changes is that the application no longer asks the engine to price a scope that
+  fails a gate. A blank platform is reported as `BLANK_PLATFORM`.
+- **G5 is met** once the revision's owner has calculated it with the four settings chosen. A
+  revision that was never calculated has not met it.
+- **Publishing and backfill.** A revision that fails a gate is skipped by the publish
+  recalculation and by the backfill, counted and listed in the publish summary; its last stored
+  run stays readable and is marked as needing its scope completed.
+
+### 52.5 The adjusting factors and what is no longer pre-filled
+
+Each factor keeps exactly the workbook's effect: complexity feeds the role tier and, at High, adds
+P28 UAT weeks; size is derived from build hours and feeds the role tier; the role tier sets the
+fixed roles and switches Offshore QA on; risk sets the contingency percentage; new logo adds a
+pre-kickoff week only with High complexity; location chooses the rate-card role of each build lane
+and nothing else.
+
+- The four deal settings are **chosen when the full estimate is produced**. The first Calculate of
+  a revision carries all four; the screen shows them with nothing selected until then. The columns
+  keep their database defaults (no DDL); the application never relies on them. Try changes is
+  offered once the revision has a run.
+- Size is shown only once a calculation has derived it.
+- A custom line's role is a dropdown of the library roles with nothing pre-selected. Its hours are
+  its own: no reason is asked. `line_override_needs_reason` keeps applying to an adjusted library
+  line, which is the only place an hours override exists.
+- The worksheet import no longer fills a blank role with "Consultant", a blank Level with Medium,
+  a blank quantity with 1 or unreadable hours with 0. The row is kept and marked incomplete (G1).
+- A library line added from the catalogue keeps Medium and quantity 1; it is adjusted when
+  selected (the owner, 2026-11-16).
+- Location: the Offshore map sends both lanes to "Offshore Developer", as the workbook confirms,
+  so two rows carry one label; the row label gains the lane kind. One name, "Development team
+  location", on the screen, in the export and in the connector.
+
+### 52.6 Text matching (case and spacing)
+
+The rule stays the one document 11 §3 states: a role or a platform is matched on
+`lower(collapse_spaces(trim(text)))`, as Excel's `SUMIFS` matches case; platforms also through the
+rule set's aliases. The package's §2.1 ("case-sensitive") and the tester's exact match are not
+followed. Four places do not yet apply the rule and are fixed:
+
+| # | Found | Fix |
+|---|---|---|
+| 1 | `platformLabels.mulesoft` is compared exactly. Saved as "Mulesoft" or with a trailing space it passes validation, and MuleSoft silently gains a Solution Architect and loses its Data Architect | compare through the same key; validation requires the label to resolve to a canonical platform |
+| 2 | Two scope role labels, or two canonical platforms, that differ only in case pass validation | validation compares on the key; an alias may not collide with another platform's key |
+| 3 | The import writes the worksheet's role text onto the line as typed, so "developer" and "Developer" total separately in hours by role | the import resolves the text to the library role on the key and stores the library's spelling; no match leaves the row incomplete (G1) |
+| 4 | The exported workbook will use `SUMIFS`, which ignores case but not stray spaces | the Scope sheet carries the normalised platform and role the engine used |
+
+Rate-card role names stay exact; publish validation already refuses a staffed role with no rate.
+
+### 52.7 Contingency: produced without it until ticked
+
+Risk and contingency stay tied and the risk control stays as it is today (Low, Medium, High with
+P19–P21 beside them). The engine and the stored run do not change: both the revenue and the
+revenue with contingency, and both margins, are already computed and stored.
+
+- Results opens on the full estimate **without** contingency: the headline, the stat cards and the
+  staffing plan's footer.
+- A checkbox "Include contingency". Ticked, the page reads as it does today: the contingency
+  amount at the risk level's percentage, the revenue with contingency, the gross margin.
+- Margins: the gross margin (with contingency) for every estimator, as today; the margin before
+  contingency for ADMIN and MARGIN_VIEWER only, as today (CLAUDE.md, TRD-V2-SEC-002). Unticked, an
+  estimator who is neither sees no margin figure. Widening that is point 1 of 52.14.
+- Try changes follows the box.
+- The staffing table loses its "Revenue by week" and "Cost by week" rows, on Results and in the
+  copy to the clipboard.
+
+### 52.8 Results: the description and the checks in place of the lines-traced table
+
+The "Lines traced into the full estimate" table leaves Results. The trace is still computed,
+stored and reconciled, and the export keeps its "Lines traced" sheet. In its place, in this order:
+
+**1. How this estimate was produced.** One entry for each derived value (build hours, size, role
+tier, builders, sprints, each phase, total weeks, contingency) and one for each staffing row,
+saying in sentences what was produced and why. The staffing plan carries the numbers; the entries
+carry the reasons. For the worked example: "One developer works full time through the build
+because the development scope fills one person for the whole build; after the last sprint they
+stay at half time until the project ends." Adjusted library lines are described the same way:
+what was changed, in which direction, the reason as entered, and what the adjustments did to the
+estimate as a whole (the engine run on the same lines without them).
+
+How it is kept from stating anything the calculation did not produce:
+- the engine writes a **fact record** with the run: for every derived value and every row, the
+  rule that applied, the branch taken, the parameters read and the lines involved;
+- the text is built from the fact record only, by fixed templates, so one run always reads the
+  same; each entry links to the rows or lines it describes;
+- a language model may later reword the templates, given the fact record and nothing else, with
+  every number, role, platform and phase checked against the record and a failing sentence
+  replaced by its template. That is a new dependency and is point 3 of 52.14; it is not built here.
+
+The Analytics area is unchanged.
+
+**2. Checks**, each always listed as OK or Check with one sentence, as the tester lists them,
+beside the build-lane table (scoped, full-time, additional, post-build, allocated, variance):
+every lane's scoped hours are covered (`LANE_SHORTFALL`); the Data Architect assessment fits
+(`SCOPED_TRUNCATED`); no role exceeds the weekly maximum (`RATIO_CAPPED`); every adjusted library
+line has a reason; no fixed-estimate line has a quantity above 1; every staffed role has a bill
+rate; MuleSoft Consultant hours drive no Data Architect (`MULESOFT_CONSULTANT`); the derived size;
+line totals equal the estimate totals; calculated on the active rule set and rate card.
+
+### 52.9 The export recalculates
+
+Sheets: Scope, Parameters, Rates, Calc, Staffing, Summary, Description, Lines traced.
+
+- **Staffing.** Each week cell is a formula on its row's segments in Calc (the workbook's
+  Matrix!D6). Row total = the sum across its weeks; row revenue = total × rate; "Total hours" =
+  the sum down each column. A week cell typed over by a reader moves its row total and revenue,
+  its week total, and the Summary. No revenue-by-week or cost-by-week rows.
+- **Scope.** Library hours by formula from the tier; resolved hours = adjusted hours if present,
+  else library hours × quantity; the normalised platform and role (52.6).
+- **Parameters, Rates.** The run's rule set and rate card. **Calc.** The new workbook's
+  formulas. **Summary.** Formulas throughout, with an "Include contingency" cell.
+- **Guards.** Hours accept numbers of zero or more; roles and platforms come from lists; the gate
+  results show on Summary. Spare lane rows and week columns past the current end, and the limit
+  stated on the sheet.
+- Cost rates and cost formulas are written only for ADMIN and MARGIN_VIEWER.
+
+### 52.10 Defects fixed with this section
+
+| # | Defect | Fix |
+|---|---|---|
+| 1 | Try changes, validate and the publish preview run on unrounded hours; Calculate rounds each line to 2 dp first. 97.56 h × 4.10 previews Small and calculates Medium | one figure everywhere: the line's resolved hours rounded as the line stores them, `numeric(10,2)`. A worksheet row's Total Hours is that figure, so the workbook's sum is unchanged |
+| 2 | `rule_params.validate` accepts values the package's §16.2 refuses. Zero for P1, P2 or P16 raises a division error in the engine | each rule added, one test each: P1 > 0; P2 a whole number ≥ 1; P4 > 0; P5 ≤ P1; P16 > 0; phase weeks and thresholds whole numbers; P29 ≤ P31; ladder builders consecutive, a rung's maximum ≥ 1, the last rung open; labels distinct and non-empty |
+| 3 | A fractional week setting is truncated by the timeline | refused at validation (row 2); the truncation removed |
+| 4 | The build lanes are computed and discarded | stored with the run and shown (52.8) |
+| 5 | The export holds values | 52.9 |
+| 6 | The gates are reported as checks while the estimate still calculates | 52.4 |
+| 7 | The import fills blanks | 52.5 |
+| 8 | The MuleSoft label and the label-uniqueness checks | 52.6 |
+
+### 52.11 Schema and data
+
+One additive migration, `0026`: `estimate.calculation_result.lanes jsonb` and
+`estimate.calculation_result.fact_record jsonb`, both nullable. No existing column, constraint,
+view or function changes; `schema.sql` is not edited to make code easier. `rule_params` accepts
+`schema` 1 or 2. Open revisions are recalculated when the `schema: 2` rule set is published
+(52.3), one audit row each, revisions failing a gate skipped and listed. **This migration needs
+the owner's approval** (CLAUDE.md: a DDL change is proposed here and waits).
+
+### 52.12 Tests and acceptance
+
+Principles: (1) synthetic inputs only: no client name, estimate name or data taken from a real or
+sample estimate; (2) an expected value never comes from the code under test: the recalculated
+workbook where the workbook can express the case, otherwise worked by hand from the rule's wording
+and written before the code; (3) each boundary just below, at and just above; (4) every gate,
+validation rule and refusal is tested for refusing and for letting the nearest valid input
+through; (5) properties on seeded random scopes where a rule holds for all inputs; (6) the
+existing fixtures are audited and any taken from a real deal or export (the origin of `G-LT01*`
+is to be established) is replaced by a synthetic equivalent.
+
+| Area | Accepted when |
+|---|---|
+| Shared roles | on a `schema: 2` rule set, for random scopes each shared role's weekly hours = Band(pct × its base), flat across its span; the second golden file comes from the new workbook (recalculated, and confirmed in Excel by the rule owner) and the engine reproduces it exactly; on `schema: 1` the existing golden file still passes untouched |
+| Boundaries | size at P17 and P18; ladder at 320/321 and 960/961 h; Solution Architect at P10; Band at a .5 tie |
+| Gates | each gate alone: a minimal failing scope returns no timeline, staffing or price and names its lines; the one correction lets it through |
+| One hours figure | for random fractional quantities Calculate, Try changes, validate and the publish preview return identical totals |
+| Validation | every rule of 52.10 row 2 refuses its invalid value; no rule set that passes can raise in the engine on any random scope |
+| Matching | case and spacing variants of every role and platform, and of the MuleSoft label, give identical output |
+| Factors | location never changes hours or weeks; risk changes only contingency; size cannot be set; no factor has a value before it is chosen |
+| Contingency | unticked: the figures shown are the stored revenue; ticked: the stored contingency and revenue with contingency; visibility of the margin before contingency unchanged |
+| Custom lines, import | a custom line is incomplete without a chosen role and hours above zero and asks for no reason; an import row with a blank role, Level, quantity or hours is marked incomplete and nothing is filled |
+| Description | every number, role, platform and phase in the text is in the run's fact record; a text with one injected fact is rejected; one run, one text |
+| Reconciliation | row total = Σ weeks; estimate = Σ rows; line trace = estimate, as today |
+| Export | each golden case recalculated in a spreadsheet engine equals the engine; a week cell typed over moves its row, its column and Summary; an edited quantity, rate and parameter match the engine on the edited inputs |
+
+`database/validation.sql` passes end to end on a fresh database; the suites of every touched
+module pass; the change is recorded in `BUILD_LOG.md`.
+
+### 52.13 Order of work and documents amended
+
+1. The new workbook, its checksums, document 11 (§3, §7.2, §7.3), document 09 (the gates),
+   document 08 (D24 as amended, the decisions of this section), documents 10, 12 and 13; the
+   second golden file from the new workbook.
+2. The engine: the `schema: 2` base beside `schema: 1`, the matching fixes, the fact record, the
+   lanes; validation.
+3. The gates, the one hours figure, the settings chosen at Calculate, the import and custom lines.
+4. Results: the contingency checkbox, the description, the checks and the lane table.
+5. The export.
+6. Migration `0026`; the `schema: 2` rule set published through the Admin Console; `BUILD_LOG.md`.
+
+The Estimate Scenario Tester and the five-file package stay as references; from this section they
+no longer match the application on the shared roles, the gates or text matching.
+
+### 52.14 Points for the owner
+
+1. **Margin with the box unticked.** The margin before contingency is restricted to ADMIN and
+   MARGIN_VIEWER. As planned, other estimators see no margin until they tick the box. Showing them
+   the margin without contingency would change that rule.
+2. **My Estimates.** The list prints the revenue with contingency today. Planned: unchanged. Say
+   if it should show the full estimate without contingency.
+3. **A language model for the wording** of 52.8 is not built here; the template text is.
+4. **Migration `0026`** (52.11) needs approval before it is written. So does the new workbook:
+   the rule owner confirms its recalculation in Excel before the `schema: 2` rule set is published.
+5. **`G-LT01*`**: if LT-01 is a real deal, those four golden cases are replaced under 52.12 (6).
+6. **Existing estimates that fail a gate** keep their last run and cannot be recalculated until
+   their scope is completed; the sample estimates with unnamed, zero-hour custom lines are in that
+   position.
+
+### 52.15 Status
+
+52.3 and 52.4 approved by the product owner on 2026-11-16. 52.5–52.10 are the owner's instructions
+of the same day. 52.11 (the migration and the new workbook) and the six points of 52.14 await the
+owner. Nothing is built.
