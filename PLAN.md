@@ -5733,8 +5733,15 @@ is built.
 The feedback: an estimate must still be adjustable after the rules have produced it, and a change
 to the staffing plan must carry across hours, cost, revenue and margins.
 
-- **What can be adjusted.** The weekly hours of any staffed row: one week, a run of weeks, or
-  every week of the row. On an editable revision, by its owner. No reason is asked for.
+- **What can be adjusted.** The weekly hours of any staffed row, on an editable revision, by its
+  owner. No reason is asked for.
+- **A whole row in one entry** (the owner, 2026-11-17: most roles carry the same hours across
+  their weeks). Choosing a role offers "set to N hours a week for": the whole row, a phase, a run
+  of weeks, or one week. "Back to the rules" restores the row. A single cell can still be typed
+  into directly.
+- **The page recalculates as the figure changes**: the row total and its revenue, each week's
+  total, staffed hours, revenue, cost and margins. The screen shows figures only, never a formula.
+  The export does the same through Excel formulas (52.9).
 - **What it changes.** The row's hours, revenue and cost; the week's total; the estimate's
   staffed hours, revenue, cost, contingency and both margins. Everything is recomputed from the
   adjusted grid with the run's own rates: hours × bill rate, hours × cost rate, the contingency
