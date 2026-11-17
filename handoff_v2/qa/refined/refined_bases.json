@@ -1,0 +1,1984 @@
+{
+ "G-T01": {
+  "weeklyBuildLoad": 35,
+  "lanes": [
+   {
+    "platform": "Data Cloud",
+    "kind": "consultant",
+    "hours": 140,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 35,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 20,
+    "allocated": 140,
+    "variance": 0,
+    "weeklyLoad": 35,
+    "lines": [
+     "L1"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 35,
+    "pct": 0.25,
+    "raw": 8.75,
+    "weekly": 10
+   },
+   "ba": {
+    "base": 35,
+    "pct": 0.25,
+    "raw": 8.75,
+    "weekly": 10
+   },
+   "sa|Data Cloud": {
+    "base": 35,
+    "pct": 0.25,
+    "raw": 8.75,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "pm",
+   "ba",
+   "sa|Data Cloud",
+   "lane:Data Cloud|consultant|pt"
+  ]
+ },
+ "G-T02": {
+  "weeklyBuildLoad": 60,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 320,
+    "resource": "Developer",
+    "fullTime": 1,
+    "fullTimeRate": 40,
+    "partTimeRate": 0,
+    "partTimeWeeks": 0,
+    "ftTail": 20,
+    "ptTail": 0,
+    "allocated": 320,
+    "variance": 0,
+    "weeklyLoad": 40,
+    "lines": [
+     "L1"
+    ]
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "consultant",
+    "hours": 160,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 20,
+    "partTimeWeeks": 8,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 160,
+    "variance": 0,
+    "weeklyLoad": 20,
+    "lines": [
+     "L2"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 60,
+    "pct": 0.25,
+    "raw": 15,
+    "weekly": 20
+   },
+   "ba": {
+    "base": 60,
+    "pct": 0.25,
+    "raw": 15,
+    "weekly": 20
+   },
+   "sa|Financial Services Cloud": {
+    "base": 60,
+    "pct": 0.25,
+    "raw": 15,
+    "weekly": 20
+   },
+   "qa": {
+    "base": 60,
+    "pct": 0.25,
+    "raw": 15,
+    "weekly": 20
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "lane:Financial Services Cloud|developer|ft",
+   "lane:Financial Services Cloud|consultant|pt",
+   "qa"
+  ]
+ },
+ "G-T03": {
+  "weeklyBuildLoad": 40,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 320,
+    "resource": "Developer",
+    "fullTime": 1,
+    "fullTimeRate": 40,
+    "partTimeRate": 0,
+    "partTimeWeeks": 0,
+    "ftTail": 20,
+    "ptTail": 0,
+    "allocated": 320,
+    "variance": 0,
+    "weeklyLoad": 40,
+    "lines": [
+     "L1"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 40,
+    "pct": 0.25,
+    "raw": 10,
+    "weekly": 10
+   },
+   "ba": {
+    "base": 40,
+    "pct": 0.25,
+    "raw": 10,
+    "weekly": 10
+   },
+   "sa|Financial Services Cloud": {
+    "base": 40,
+    "pct": 0.25,
+    "raw": 10,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "lane:Financial Services Cloud|developer|ft"
+  ]
+ },
+ "G-T04": {
+  "weeklyBuildLoad": 55,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 321,
+    "resource": "Developer",
+    "fullTime": 1,
+    "fullTimeRate": 40,
+    "partTimeRate": 15,
+    "partTimeWeeks": 5,
+    "ftTail": 20,
+    "ptTail": 10,
+    "allocated": 315,
+    "variance": -6,
+    "weeklyLoad": 55,
+    "lines": [
+     "L1"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 55,
+    "pct": 0.25,
+    "raw": 13.75,
+    "weekly": 10
+   },
+   "ba": {
+    "base": 55,
+    "pct": 0.25,
+    "raw": 13.75,
+    "weekly": 10
+   },
+   "sa|Financial Services Cloud": {
+    "base": 55,
+    "pct": 0.25,
+    "raw": 13.75,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "lane:Financial Services Cloud|developer|ft",
+   "lane:Financial Services Cloud|developer|pt"
+  ]
+ },
+ "G-T05": {
+  "weeklyBuildLoad": 85,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 961,
+    "resource": "Developer",
+    "fullTime": 2,
+    "fullTimeRate": 40,
+    "partTimeRate": 5,
+    "partTimeWeeks": 1,
+    "ftTail": 20,
+    "ptTail": 0,
+    "allocated": 965,
+    "variance": 4,
+    "weeklyLoad": 85,
+    "lines": [
+     "L1"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 85,
+    "pct": 0.25,
+    "raw": 21.25,
+    "weekly": 20
+   },
+   "ba": {
+    "base": 85,
+    "pct": 0.25,
+    "raw": 21.25,
+    "weekly": 20
+   },
+   "sa|Financial Services Cloud": {
+    "base": 85,
+    "pct": 0.25,
+    "raw": 21.25,
+    "weekly": 20
+   },
+   "qa": {
+    "base": 85,
+    "pct": 0.25,
+    "raw": 21.25,
+    "weekly": 20
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "lane:Financial Services Cloud|developer|ft",
+   "lane:Financial Services Cloud|developer|pt",
+   "qa"
+  ]
+ },
+ "G-T06": {
+  "weeklyBuildLoad": 110,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 2000,
+    "resource": "Developer",
+    "fullTime": 2,
+    "fullTimeRate": 40,
+    "partTimeRate": 30,
+    "partTimeWeeks": 18,
+    "ftTail": 20,
+    "ptTail": 15,
+    "allocated": 1980,
+    "variance": -20,
+    "weeklyLoad": 110,
+    "lines": [
+     "L1"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 110,
+    "pct": 0.25,
+    "raw": 27.5,
+    "weekly": 20
+   },
+   "ba": {
+    "base": 110,
+    "pct": 0.25,
+    "raw": 27.5,
+    "weekly": 20
+   },
+   "sa|Financial Services Cloud": {
+    "base": 110,
+    "pct": 0.25,
+    "raw": 27.5,
+    "weekly": 20
+   },
+   "qa": {
+    "base": 110,
+    "pct": 0.25,
+    "raw": 27.5,
+    "weekly": 20
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "lane:Financial Services Cloud|developer|ft",
+   "lane:Financial Services Cloud|developer|pt",
+   "qa"
+  ]
+ },
+ "G-T07": {
+  "weeklyBuildLoad": 45,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 320,
+    "resource": "Developer",
+    "fullTime": 1,
+    "fullTimeRate": 40,
+    "partTimeRate": 0,
+    "partTimeWeeks": 0,
+    "ftTail": 20,
+    "ptTail": 0,
+    "allocated": 320,
+    "variance": 0,
+    "weeklyLoad": 40,
+    "lines": [
+     "L1"
+    ]
+   },
+   {
+    "platform": "Data Cloud",
+    "kind": "developer",
+    "hours": 10,
+    "resource": "Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 5,
+    "partTimeWeeks": 2,
+    "ftTail": 0,
+    "ptTail": 0,
+    "allocated": 10,
+    "variance": 0,
+    "weeklyLoad": 5,
+    "lines": [
+     "L2"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 45,
+    "pct": 0.25,
+    "raw": 11.25,
+    "weekly": 10
+   },
+   "ba": {
+    "base": 45,
+    "pct": 0.25,
+    "raw": 11.25,
+    "weekly": 10
+   },
+   "sa|Financial Services Cloud": {
+    "base": 40,
+    "pct": 0.25,
+    "raw": 10,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "lane:Financial Services Cloud|developer|ft",
+   "lane:Data Cloud|developer|pt"
+  ]
+ },
+ "G-T08": {
+  "weeklyBuildLoad": 105,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 720,
+    "resource": "Offshore Developer",
+    "fullTime": 1,
+    "fullTimeRate": 40,
+    "partTimeRate": 30,
+    "partTimeWeeks": 10,
+    "ftTail": 20,
+    "ptTail": 15,
+    "allocated": 700,
+    "variance": -20,
+    "weeklyLoad": 70,
+    "lines": [
+     "L1"
+    ]
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "consultant",
+    "hours": 150,
+    "resource": "Offshore Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 15,
+    "partTimeWeeks": 10,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 150,
+    "variance": 0,
+    "weeklyLoad": 15,
+    "lines": [
+     "L2"
+    ]
+   },
+   {
+    "platform": "MuleSoft",
+    "kind": "developer",
+    "hours": 200,
+    "resource": "Offshore Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 20,
+    "partTimeWeeks": 10,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 200,
+    "variance": 0,
+    "weeklyLoad": 20,
+    "lines": [
+     "L3"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 105,
+    "pct": 0.25,
+    "raw": 26.25,
+    "weekly": 20
+   },
+   "ba": {
+    "base": 105,
+    "pct": 0.25,
+    "raw": 26.25,
+    "weekly": 20
+   },
+   "sa|Financial Services Cloud": {
+    "base": 85,
+    "pct": 0.25,
+    "raw": 21.25,
+    "weekly": 20
+   },
+   "qa": {
+    "base": 105,
+    "pct": 0.25,
+    "raw": 26.25,
+    "weekly": 20
+   },
+   "damule": {
+    "base": 20,
+    "pct": 0.25,
+    "raw": 5,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "lane:Financial Services Cloud|developer|ft",
+   "lane:Financial Services Cloud|developer|pt",
+   "lane:Financial Services Cloud|consultant|pt",
+   "lane:MuleSoft|developer|pt",
+   "qa",
+   "damule",
+   "daa",
+   "cm"
+  ]
+ },
+ "G-T09": {
+  "weeklyBuildLoad": 100,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 1000,
+    "resource": "Developer",
+    "fullTime": 2,
+    "fullTimeRate": 40,
+    "partTimeRate": 5,
+    "partTimeWeeks": 8,
+    "ftTail": 20,
+    "ptTail": 0,
+    "allocated": 1000,
+    "variance": 0,
+    "weeklyLoad": 85,
+    "lines": [
+     "L1"
+    ]
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "consultant",
+    "hours": 150,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 15,
+    "partTimeWeeks": 10,
+    "ftTail": 0,
+    "ptTail": 0,
+    "allocated": 150,
+    "variance": 0,
+    "weeklyLoad": 15,
+    "lines": [
+     "L2"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   },
+   "ba": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   },
+   "sa|Financial Services Cloud": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   },
+   "qa": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "lane:Financial Services Cloud|developer|ft",
+   "lane:Financial Services Cloud|developer|pt",
+   "lane:Financial Services Cloud|consultant|pt",
+   "qa"
+  ]
+ },
+ "G-T10": {
+  "weeklyBuildLoad": 50,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 200,
+    "resource": "Nearshore Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 35,
+    "partTimeWeeks": 6,
+    "ftTail": 0,
+    "ptTail": 20,
+    "allocated": 210,
+    "variance": 10,
+    "weeklyLoad": 35,
+    "lines": [
+     "L1"
+    ]
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "consultant",
+    "hours": 100,
+    "resource": "Nearshore Config Specialist",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 15,
+    "partTimeWeeks": 6,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 90,
+    "variance": -10,
+    "weeklyLoad": 15,
+    "lines": [
+     "L2"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 50,
+    "pct": 0.25,
+    "raw": 12.5,
+    "weekly": 10
+   },
+   "ba": {
+    "base": 50,
+    "pct": 0.25,
+    "raw": 12.5,
+    "weekly": 10
+   },
+   "sa|Financial Services Cloud": {
+    "base": 50,
+    "pct": 0.25,
+    "raw": 12.5,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "lane:Financial Services Cloud|developer|pt",
+   "lane:Financial Services Cloud|consultant|pt"
+  ]
+ },
+ "G-LT01": {
+  "weeklyBuildLoad": 70,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 138,
+    "resource": "Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 35,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 20,
+    "allocated": 140,
+    "variance": 2,
+    "weeklyLoad": 35,
+    "lines": [
+     "L4",
+     "L5"
+    ]
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "consultant",
+    "hours": 72,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 20,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 80,
+    "variance": 8,
+    "weeklyLoad": 20,
+    "lines": [
+     "L1",
+     "L2",
+     "L3"
+    ]
+   },
+   {
+    "platform": "MuleSoft",
+    "kind": "developer",
+    "hours": 56,
+    "resource": "Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 15,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 60,
+    "variance": 4,
+    "weeklyLoad": 15,
+    "lines": [
+     "L6",
+     "L7"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "ba": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "sa|Financial Services Cloud": {
+    "base": 55,
+    "pct": 0.25,
+    "raw": 13.75,
+    "weekly": 10
+   },
+   "sa|Marketing Cloud": {
+    "scoped": 16,
+    "scopedWeekly": 5,
+    "shareWeekly": 0,
+    "weekly": 5
+   },
+   "qa": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "damule": {
+    "base": 15,
+    "pct": 0.25,
+    "raw": 3.75,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "sa|Marketing Cloud",
+   "lane:Financial Services Cloud|developer|pt",
+   "lane:Financial Services Cloud|consultant|pt",
+   "lane:MuleSoft|developer|pt",
+   "qa",
+   "damule",
+   "daa",
+   "cm"
+  ]
+ },
+ "G-LT01-OFF": {
+  "weeklyBuildLoad": 70,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 138,
+    "resource": "Offshore Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 35,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 20,
+    "allocated": 140,
+    "variance": 2,
+    "weeklyLoad": 35,
+    "lines": [
+     "L4",
+     "L5"
+    ]
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "consultant",
+    "hours": 72,
+    "resource": "Offshore Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 20,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 80,
+    "variance": 8,
+    "weeklyLoad": 20,
+    "lines": [
+     "L1",
+     "L2",
+     "L3"
+    ]
+   },
+   {
+    "platform": "MuleSoft",
+    "kind": "developer",
+    "hours": 56,
+    "resource": "Offshore Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 15,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 60,
+    "variance": 4,
+    "weeklyLoad": 15,
+    "lines": [
+     "L6",
+     "L7"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "ba": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "sa|Financial Services Cloud": {
+    "base": 55,
+    "pct": 0.25,
+    "raw": 13.75,
+    "weekly": 10
+   },
+   "sa|Marketing Cloud": {
+    "scoped": 16,
+    "scopedWeekly": 5,
+    "shareWeekly": 0,
+    "weekly": 5
+   },
+   "qa": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "damule": {
+    "base": 15,
+    "pct": 0.25,
+    "raw": 3.75,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "sa|Marketing Cloud",
+   "lane:Financial Services Cloud|developer|pt",
+   "lane:Financial Services Cloud|consultant|pt",
+   "lane:MuleSoft|developer|pt",
+   "qa",
+   "damule",
+   "daa",
+   "cm"
+  ]
+ },
+ "G-LT01-NEAR": {
+  "weeklyBuildLoad": 70,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 138,
+    "resource": "Nearshore Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 35,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 20,
+    "allocated": 140,
+    "variance": 2,
+    "weeklyLoad": 35,
+    "lines": [
+     "L4",
+     "L5"
+    ]
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "consultant",
+    "hours": 72,
+    "resource": "Nearshore Config Specialist",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 20,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 80,
+    "variance": 8,
+    "weeklyLoad": 20,
+    "lines": [
+     "L1",
+     "L2",
+     "L3"
+    ]
+   },
+   {
+    "platform": "MuleSoft",
+    "kind": "developer",
+    "hours": 56,
+    "resource": "Nearshore Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 15,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 60,
+    "variance": 4,
+    "weeklyLoad": 15,
+    "lines": [
+     "L6",
+     "L7"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "ba": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "sa|Financial Services Cloud": {
+    "base": 55,
+    "pct": 0.25,
+    "raw": 13.75,
+    "weekly": 10
+   },
+   "sa|Marketing Cloud": {
+    "scoped": 16,
+    "scopedWeekly": 5,
+    "shareWeekly": 0,
+    "weekly": 5
+   },
+   "qa": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "damule": {
+    "base": 15,
+    "pct": 0.25,
+    "raw": 3.75,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "sa|Marketing Cloud",
+   "lane:Financial Services Cloud|developer|pt",
+   "lane:Financial Services Cloud|consultant|pt",
+   "lane:MuleSoft|developer|pt",
+   "qa",
+   "damule",
+   "daa",
+   "cm"
+  ]
+ },
+ "G-LT01-HIGH": {
+  "weeklyBuildLoad": 70,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 138,
+    "resource": "Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 35,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 20,
+    "allocated": 140,
+    "variance": 2,
+    "weeklyLoad": 35,
+    "lines": [
+     "L4",
+     "L5"
+    ]
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "consultant",
+    "hours": 72,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 20,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 80,
+    "variance": 8,
+    "weeklyLoad": 20,
+    "lines": [
+     "L1",
+     "L2",
+     "L3"
+    ]
+   },
+   {
+    "platform": "MuleSoft",
+    "kind": "developer",
+    "hours": 56,
+    "resource": "Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 15,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 60,
+    "variance": 4,
+    "weeklyLoad": 15,
+    "lines": [
+     "L6",
+     "L7"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "ba": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "sa|Financial Services Cloud": {
+    "base": 55,
+    "pct": 0.25,
+    "raw": 13.75,
+    "weekly": 10
+   },
+   "sa|Marketing Cloud": {
+    "scoped": 16,
+    "scopedWeekly": 5,
+    "shareWeekly": 0,
+    "weekly": 5
+   },
+   "qa": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "damule": {
+    "base": 15,
+    "pct": 0.25,
+    "raw": 3.75,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "sa|Marketing Cloud",
+   "lane:Financial Services Cloud|developer|pt",
+   "lane:Financial Services Cloud|consultant|pt",
+   "lane:MuleSoft|developer|pt",
+   "qa",
+   "damule",
+   "daa",
+   "cm"
+  ]
+ },
+ "G-MS01": {
+  "weeklyBuildLoad": 100,
+  "lanes": [
+   {
+    "platform": "MuleSoft",
+    "kind": "developer",
+    "hours": 1216,
+    "resource": "Developer",
+    "fullTime": 2,
+    "fullTimeRate": 40,
+    "partTimeRate": 20,
+    "partTimeWeeks": 12,
+    "ftTail": 20,
+    "ptTail": 10,
+    "allocated": 1200,
+    "variance": -16,
+    "weeklyLoad": 100,
+    "lines": [
+     "L1",
+     "L2",
+     "L3",
+     "L4",
+     "L5",
+     "L6",
+     "L7",
+     "L8",
+     "L9",
+     "L10",
+     "L11",
+     "L12"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   },
+   "ba": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   },
+   "qa": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   },
+   "damule": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "lane:MuleSoft|developer|ft",
+   "lane:MuleSoft|developer|pt",
+   "qa",
+   "damule"
+  ]
+ },
+ "G-MS02": {
+  "weeklyBuildLoad": 100,
+  "lanes": [
+   {
+    "platform": "MuleSoft",
+    "kind": "developer",
+    "hours": 1216,
+    "resource": "Developer",
+    "fullTime": 2,
+    "fullTimeRate": 40,
+    "partTimeRate": 20,
+    "partTimeWeeks": 12,
+    "ftTail": 20,
+    "ptTail": 10,
+    "allocated": 1200,
+    "variance": -16,
+    "weeklyLoad": 100,
+    "lines": [
+     "L1",
+     "L2",
+     "L3",
+     "L4",
+     "L5",
+     "L6",
+     "L7",
+     "L8",
+     "L9",
+     "L10",
+     "L11",
+     "L12"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   },
+   "ba": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   },
+   "qa": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   },
+   "damule": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "lane:MuleSoft|developer|ft",
+   "lane:MuleSoft|developer|pt",
+   "qa",
+   "damule"
+  ]
+ },
+ "G-MS03": {
+  "weeklyBuildLoad": 70,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 138,
+    "resource": "Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 35,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 20,
+    "allocated": 140,
+    "variance": 2,
+    "weeklyLoad": 35,
+    "lines": [
+     "L4",
+     "L5"
+    ]
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "consultant",
+    "hours": 72,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 20,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 80,
+    "variance": 8,
+    "weeklyLoad": 20,
+    "lines": [
+     "L1",
+     "L2",
+     "L3"
+    ]
+   },
+   {
+    "platform": "MuleSoft",
+    "kind": "developer",
+    "hours": 56,
+    "resource": "Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 15,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 60,
+    "variance": 4,
+    "weeklyLoad": 15,
+    "lines": [
+     "L6",
+     "L7"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "ba": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "sa|Financial Services Cloud": {
+    "base": 55,
+    "pct": 0.25,
+    "raw": 13.75,
+    "weekly": 10
+   },
+   "sa|Marketing Cloud": {
+    "scoped": 16,
+    "scopedWeekly": 5,
+    "shareWeekly": 0,
+    "weekly": 5
+   },
+   "qa": {
+    "base": 70,
+    "pct": 0.25,
+    "raw": 17.5,
+    "weekly": 20
+   },
+   "damule": {
+    "base": 15,
+    "pct": 0.25,
+    "raw": 3.75,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "sa|Marketing Cloud",
+   "lane:Financial Services Cloud|developer|pt",
+   "lane:Financial Services Cloud|consultant|pt",
+   "lane:MuleSoft|developer|pt",
+   "qa",
+   "damule",
+   "daa",
+   "cm"
+  ]
+ },
+ "G-MS04": {
+  "weeklyBuildLoad": 40,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 40,
+    "resource": "Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 20,
+    "partTimeWeeks": 2,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 40,
+    "variance": 0,
+    "weeklyLoad": 20,
+    "lines": [
+     "L2"
+    ]
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "consultant",
+    "hours": 16,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 10,
+    "partTimeWeeks": 2,
+    "ftTail": 0,
+    "ptTail": 5,
+    "allocated": 20,
+    "variance": 4,
+    "weeklyLoad": 10,
+    "lines": [
+     "L1"
+    ]
+   },
+   {
+    "platform": "MuleSoft",
+    "kind": "developer",
+    "hours": 16,
+    "resource": "Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 10,
+    "partTimeWeeks": 2,
+    "ftTail": 0,
+    "ptTail": 5,
+    "allocated": 20,
+    "variance": 4,
+    "weeklyLoad": 10,
+    "lines": [
+     "L3"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 40,
+    "pct": 0.25,
+    "raw": 10,
+    "weekly": 10
+   },
+   "ba": {
+    "base": 40,
+    "pct": 0.25,
+    "raw": 10,
+    "weekly": 10
+   },
+   "damule": {
+    "base": 10,
+    "pct": 0.25,
+    "raw": 2.5,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "pm",
+   "ba",
+   "lane:Financial Services Cloud|developer|pt",
+   "lane:Financial Services Cloud|consultant|pt",
+   "lane:MuleSoft|developer|pt",
+   "damule"
+  ]
+ },
+ "G-MS05": {
+  "weeklyBuildLoad": 45,
+  "lanes": [
+   {
+    "platform": "MuleSoft",
+    "kind": "developer",
+    "hours": 128,
+    "resource": "Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 30,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 15,
+    "allocated": 120,
+    "variance": -8,
+    "weeklyLoad": 30,
+    "lines": [
+     "L1"
+    ]
+   },
+   {
+    "platform": "MuleSoft",
+    "kind": "consultant",
+    "hours": 60,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 15,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 10,
+    "allocated": 60,
+    "variance": 0,
+    "weeklyLoad": 15,
+    "lines": [
+     "L2"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 45,
+    "pct": 0.25,
+    "raw": 11.25,
+    "weekly": 10
+   },
+   "ba": {
+    "base": 45,
+    "pct": 0.25,
+    "raw": 11.25,
+    "weekly": 10
+   },
+   "qa": {
+    "base": 45,
+    "pct": 0.25,
+    "raw": 11.25,
+    "weekly": 10
+   },
+   "damule": {
+    "base": 30,
+    "pct": 0.25,
+    "raw": 7.5,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "lane:MuleSoft|developer|pt",
+   "lane:MuleSoft|consultant|pt",
+   "qa",
+   "damule"
+  ]
+ },
+ "G-D12a": {
+  "weeklyBuildLoad": 100,
+  "lanes": [
+   {
+    "platform": "Marketing Cloud",
+    "kind": "developer",
+    "hours": 384,
+    "resource": "Developer",
+    "fullTime": 1,
+    "fullTimeRate": 40,
+    "partTimeRate": 25,
+    "partTimeWeeks": 6,
+    "ftTail": 20,
+    "ptTail": 15,
+    "allocated": 390,
+    "variance": 6,
+    "weeklyLoad": 65,
+    "lines": [
+     "L2"
+    ]
+   },
+   {
+    "platform": "Marketing Cloud",
+    "kind": "consultant",
+    "hours": 208,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 35,
+    "partTimeWeeks": 6,
+    "ftTail": 0,
+    "ptTail": 20,
+    "allocated": 210,
+    "variance": 2,
+    "weeklyLoad": 35,
+    "lines": [
+     "L1"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   },
+   "ba": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   },
+   "sa|Marketing Cloud": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 25,
+    "scoped": 396,
+    "scopedWeekly": 25,
+    "shareWeekly": 20
+   },
+   "qa": {
+    "base": 100,
+    "pct": 0.25,
+    "raw": 25,
+    "weekly": 20
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "sa|Marketing Cloud",
+   "lane:Marketing Cloud|developer|ft",
+   "lane:Marketing Cloud|developer|pt",
+   "lane:Marketing Cloud|consultant|pt",
+   "qa"
+  ]
+ },
+ "G-D12b": {
+  "weeklyBuildLoad": 30,
+  "lanes": [
+   {
+    "platform": "Agentforce",
+    "kind": "developer",
+    "hours": 169,
+    "resource": "Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 30,
+    "partTimeWeeks": 6,
+    "ftTail": 0,
+    "ptTail": 15,
+    "allocated": 180,
+    "variance": 11,
+    "weeklyLoad": 30,
+    "lines": [
+     "L1"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 30,
+    "pct": 0.25,
+    "raw": 7.5,
+    "weekly": 10
+   },
+   "ba": {
+    "base": 30,
+    "pct": 0.25,
+    "raw": 7.5,
+    "weekly": 10
+   },
+   "sa|Agentforce": {
+    "base": 30,
+    "pct": 0.25,
+    "raw": 7.5,
+    "weekly": 10
+   },
+   "sa|Data Cloud": {
+    "scoped": 60,
+    "scopedWeekly": 5,
+    "shareWeekly": 0,
+    "weekly": 5
+   },
+   "qa": {
+    "base": 30,
+    "pct": 0.25,
+    "raw": 7.5,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "sa|Agentforce",
+   "sa|Data Cloud",
+   "lane:Agentforce|developer|pt",
+   "qa"
+  ]
+ },
+ "G-UNK": {
+  "weeklyBuildLoad": 40,
+  "lanes": [
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "developer",
+    "hours": 200,
+    "resource": "Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 35,
+    "partTimeWeeks": 6,
+    "ftTail": 0,
+    "ptTail": 20,
+    "allocated": 210,
+    "variance": 10,
+    "weeklyLoad": 35,
+    "lines": [
+     "L1"
+    ]
+   },
+   {
+    "platform": "nCino",
+    "kind": "developer",
+    "hours": 40,
+    "resource": "Developer",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 5,
+    "partTimeWeeks": 6,
+    "ftTail": 0,
+    "ptTail": 5,
+    "allocated": 30,
+    "variance": -10,
+    "weeklyLoad": 5,
+    "lines": [
+     "L2"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 40,
+    "pct": 0.25,
+    "raw": 10,
+    "weekly": 10
+   },
+   "ba": {
+    "base": 40,
+    "pct": 0.25,
+    "raw": 10,
+    "weekly": 10
+   },
+   "sa|Financial Services Cloud": {
+    "base": 35,
+    "pct": 0.25,
+    "raw": 8.75,
+    "weekly": 10
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "pm",
+   "ba",
+   "sa|Financial Services Cloud",
+   "lane:Financial Services Cloud|developer|pt",
+   "lane:nCino|developer|pt"
+  ]
+ },
+ "G-7P": {
+  "weeklyBuildLoad": 175,
+  "lanes": [
+   {
+    "platform": "Agentforce",
+    "kind": "consultant",
+    "hours": 100,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 25,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 15,
+    "allocated": 100,
+    "variance": 0,
+    "weeklyLoad": 25,
+    "lines": [
+     "L1"
+    ]
+   },
+   {
+    "platform": "Data Cloud",
+    "kind": "consultant",
+    "hours": 100,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 25,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 15,
+    "allocated": 100,
+    "variance": 0,
+    "weeklyLoad": 25,
+    "lines": [
+     "L2"
+    ]
+   },
+   {
+    "platform": "Experience Cloud",
+    "kind": "consultant",
+    "hours": 100,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 25,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 15,
+    "allocated": 100,
+    "variance": 0,
+    "weeklyLoad": 25,
+    "lines": [
+     "L3"
+    ]
+   },
+   {
+    "platform": "Financial Services Cloud",
+    "kind": "consultant",
+    "hours": 100,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 25,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 15,
+    "allocated": 100,
+    "variance": 0,
+    "weeklyLoad": 25,
+    "lines": [
+     "L4"
+    ]
+   },
+   {
+    "platform": "Marketing Cloud",
+    "kind": "consultant",
+    "hours": 100,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 25,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 15,
+    "allocated": 100,
+    "variance": 0,
+    "weeklyLoad": 25,
+    "lines": [
+     "L5"
+    ]
+   },
+   {
+    "platform": "Marketing Cloud Next",
+    "kind": "consultant",
+    "hours": 100,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 25,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 15,
+    "allocated": 100,
+    "variance": 0,
+    "weeklyLoad": 25,
+    "lines": [
+     "L6"
+    ]
+   },
+   {
+    "platform": "Salesforce Personalization",
+    "kind": "consultant",
+    "hours": 100,
+    "resource": "Consultant",
+    "fullTime": 0,
+    "fullTimeRate": 0,
+    "partTimeRate": 25,
+    "partTimeWeeks": 4,
+    "ftTail": 0,
+    "ptTail": 15,
+    "allocated": 100,
+    "variance": 0,
+    "weeklyLoad": 25,
+    "lines": [
+     "L7"
+    ]
+   }
+  ],
+  "shared": {
+   "pm": {
+    "base": 175,
+    "pct": 0.25,
+    "raw": 43.75,
+    "weekly": 40
+   },
+   "ba": {
+    "base": 175,
+    "pct": 0.25,
+    "raw": 43.75,
+    "weekly": 40
+   },
+   "sa|Agentforce": {
+    "base": 25,
+    "pct": 0.25,
+    "raw": 6.25,
+    "weekly": 10
+   },
+   "sa|Data Cloud": {
+    "base": 25,
+    "pct": 0.25,
+    "raw": 6.25,
+    "weekly": 10
+   },
+   "sa|Experience Cloud": {
+    "base": 25,
+    "pct": 0.25,
+    "raw": 6.25,
+    "weekly": 10
+   },
+   "sa|Financial Services Cloud": {
+    "base": 25,
+    "pct": 0.25,
+    "raw": 6.25,
+    "weekly": 10
+   },
+   "sa|Marketing Cloud": {
+    "base": 25,
+    "pct": 0.25,
+    "raw": 6.25,
+    "weekly": 10
+   },
+   "sa|Marketing Cloud Next": {
+    "base": 25,
+    "pct": 0.25,
+    "raw": 6.25,
+    "weekly": 10
+   },
+   "sa|Salesforce Personalization": {
+    "base": 25,
+    "pct": 0.25,
+    "raw": 6.25,
+    "weekly": 10
+   },
+   "qa": {
+    "base": 175,
+    "pct": 0.25,
+    "raw": 43.75,
+    "weekly": 40
+   }
+  },
+  "rowKeys": [
+   "pc",
+   "td",
+   "pm",
+   "ba",
+   "sa|Agentforce",
+   "sa|Data Cloud",
+   "sa|Experience Cloud",
+   "sa|Financial Services Cloud",
+   "sa|Marketing Cloud",
+   "sa|Marketing Cloud Next",
+   "sa|Salesforce Personalization",
+   "lane:Agentforce|consultant|pt",
+   "lane:Data Cloud|consultant|pt",
+   "lane:Experience Cloud|consultant|pt",
+   "lane:Financial Services Cloud|consultant|pt",
+   "lane:Marketing Cloud|consultant|pt",
+   "lane:Marketing Cloud Next|consultant|pt",
+   "lane:Salesforce Personalization|consultant|pt",
+   "qa"
+  ]
+ }
+}
