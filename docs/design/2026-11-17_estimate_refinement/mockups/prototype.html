@@ -81,6 +81,35 @@ details.entry[open] .more::after { content:" ▴"; } details.entry:not([open]) .
 .input { border:1px solid var(--line); border-radius:7px; padding:7px 10px; background:#fff; min-height:36px; }
 .input.miss { border-color:var(--gold); background:#fff9f1; color:var(--deep-gold); }
 .ghost { color:var(--faint); border-style:dashed; }
+.view { display:flex; flex-direction:column; gap:18px; }
+.tabs { display:flex; gap:6px; flex-wrap:wrap; border-bottom:1px solid var(--line); padding-bottom:10px; }
+.tabs a { text-decoration:none; color:var(--ink2); font-weight:600; font-size:13.5px; padding:7px 13px; border-radius:8px; border:1px solid transparent; }
+.tabs a:hover { border-color:var(--line); background:var(--paper); }
+.tabs a[aria-current="page"] { background:var(--deep); color:#fff; }
+.tabs a:focus-visible { outline:3px solid var(--bright); outline-offset:1px; }
+.btn[disabled] { background:var(--faint); border-color:var(--faint); cursor:not-allowed; filter:none; }
+#lines td { padding:6px 8px; text-align:left; vertical-align:middle; } #lines td.num { text-align:right; }
+#lines input, #lines select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:7px; background:#fff; color:var(--ink); width:100%; min-width:90px; }
+#lines input.hrs { width:78px; min-width:78px; text-align:right; }
+#lines .miss { border-color:var(--gold); background:#fff9f1; }
+#lines tr.inc td { background:#fffaf3; }
+#list td { padding:8px 10px; }
+.stopbar { background:var(--danger-bg); border:1px solid #e3c0be; color:var(--danger); border-radius:10px; padding:12px 16px; font-weight:600; }
+.gobar { background:var(--ok-bg); border:1px solid #bfe0c9; color:var(--ok); border-radius:10px; padding:12px 16px; font-weight:600; }
+.xl { background:#fff; border:1px solid #c8c8c8; border-radius:8px; overflow:hidden; font-family:Calibri,"Segoe UI",Arial,sans-serif; color:#1f1f1f; min-width:0; }
+.xl-title { background:#1d6f42; color:#fff; padding:7px 14px; font-size:12.5px; }
+.xl-fx { display:flex; gap:10px; align-items:center; padding:8px 12px; border-bottom:1px solid #d0d0d0; flex-wrap:wrap; }
+.xl-ref { border:1px solid #c8c8c8; padding:3px 12px; min-width:64px; text-align:center; } .xl-f { color:#777; font-style:italic; }
+.xl-fx code { font-family:Consolas,"SF Mono",monospace; font-size:13px; overflow-wrap:anywhere; min-width:0; flex:1; }
+.xl-sheet { border:0; border-radius:0; }
+.xl table { font-size:12px; } .xl th { background:#f0f0f0; color:#555; font-weight:400; } .xl td { padding:5px 7px; white-space:nowrap; cursor:cell; border-color:#dcdcdc; }
+.xl td.r { text-align:right; } .xl td.b { font-weight:700; } .xl td.adjx { background:#ffe9d1; }
+.xl td.cur { outline:2px solid #1a7f37; outline-offset:-2px; }
+.xl-tabs { display:flex; gap:2px; flex-wrap:wrap; padding:0 10px; background:#e9e9e9; border-top:1px solid #d0d0d0; }
+.xl-tabs button { all:unset; cursor:pointer; padding:6px 12px; font-size:12px; color:#333; }
+.xl-tabs button[aria-pressed="true"] { background:#fff; border-bottom:3px solid #1d6f42; font-weight:700; color:#1d6f42; }
+.xl-tabs button[disabled] { color:#999; cursor:default; }
+.xl-tabs button:focus-visible { outline:2px solid #1a7f37; }
 @media (max-width:640px){ details.entry summary { grid-template-columns:1fr; gap:4px; } .work { grid-template-columns:1fr; } h1 { font-size:21px; } }
 @media (prefers-reduced-motion:no-preference){ .card .v { transition:color .25s; } }
 </style>
@@ -88,6 +117,11 @@ details.entry[open] .more::after { content:" ▴"; } details.entry:not([open]) .
 <div class="wrap">
   <div class="sample">Prototype on made-up figures: one platform, Developer 320 hours and Consultant 320 hours, Medium complexity. Change a figure and everything recalculates. It is not the built application.</div>
 
+  <nav class="tabs" id="tabs" aria-label="Screens">
+    <a href="#lines" data-v="lines">1 · Scope lines</a><a href="#factors" data-v="factors">2 · Adjusting factors</a><a href="#estimate" data-v="estimate">3 · Full estimate</a><a href="#list" data-v="list">My Estimates</a><a href="#export" data-v="export">Excel export</a>
+  </nav>
+
+  <div class="view" id="v-estimate">
   <header class="spread">
     <div><div class="eyebrow" id="eyebrow">Full estimate</div><h1 id="headline"></h1>
       <div class="sub">Size <b>Medium</b> · Role tier <b>Medium</b> · <b>1</b> builder, 4 sprints · Financial Services Cloud</div></div>
@@ -126,28 +160,47 @@ details.entry[open] .more::after { content:" ▴"; } details.entry:not([open]) .
     <section class="panel"><h2>Checks</h2><ul class="checks" id="checks"></ul></section>
   </div>
 
-  <section class="panel"><h2>Other proposed screens</h2><div class="sub">Not interactive here. They show the states around the full estimate.</div>
-    <div class="two">
-      <div><h3>Scope to complete</h3><p class="sub">No timeline, staffing or price until these are fixed.</p><ul class="checks">
-        <li><span class="badge stop">Fix</span><span><b>4 custom lines have no hours.</b> Lines 18, 21, 22, 24.</span></li>
-        <li><span class="badge stop">Fix</span><span><b>2 custom lines have no role chosen.</b> Lines 30, 35.</span></li>
-        <li><span class="badge stop">Fix</span><span><b>3 custom lines have no name.</b> Lines 3, 6, 10 are still called "NEW".</span></li>
-        <li><span class="badge ok">OK</span><span>The scope has build hours.</span></li></ul></div>
-      <div><h3>Before the full estimate</h3><p class="sub">The adjusting factors are chosen here, nothing pre-selected. Size is derived.</p>
-        <div class="field"><span class="eyebrow">Overall complexity</span><span class="row"><span class="pill ghost">Low</span><span class="pill ghost">Medium</span><span class="pill ghost">High</span></span></div>
-        <div class="field" style="margin-top:8px"><span class="eyebrow">New logo client</span><span class="row"><span class="pill ghost">Yes</span><span class="pill ghost">No</span></span></div>
-        <div class="field" style="margin-top:8px"><span class="eyebrow">Location</span><span class="row"><span class="pill ghost">Onshore</span><span class="pill ghost">Nearshore</span><span class="pill ghost">Offshore</span></span></div></div>
-      <div><h3>Custom scope item <span class="badge chk">Incomplete</span></h3>
-        <div class="field" style="margin-top:8px"><span class="eyebrow">Name</span><span class="input">Branch referral intake form</span></div>
-        <div class="field" style="margin-top:8px"><span class="eyebrow">Role</span><span class="input miss">Select a role ▾</span></div>
-        <div class="field" style="margin-top:8px"><span class="eyebrow">Hours</span><span class="input miss">Enter hours</span></div>
-        <p class="sub">No reason is asked for a custom line's hours.</p></div>
-      <div><h3>Library line · adjust hours</h3>
-        <div class="field" style="margin-top:8px"><span class="eyebrow">Library hours</span><span>8 hours <span class="sub">(Medium × 1)</span></span></div>
-        <div class="field" style="margin-top:8px"><span class="eyebrow">Adjusted hours</span><span class="input">4</span></div>
-        <div class="field" style="margin-top:8px"><span class="eyebrow">Reason, optional</span><span class="input" style="color:var(--faint)">Why the hours differ</span></div></div>
-    </div>
-  </section>
+  </div><!-- /v-estimate -->
+
+  <div class="view" id="v-lines" hidden>
+    <header><div class="eyebrow">Step 1 · Workspace</div><h1>Scope lines</h1>
+      <div class="sub">Every line needs a role and hours before a full estimate can be produced. Try completing the highlighted lines. These six lines are their own small sample; the Full estimate screen uses a larger one.</div></header>
+    <div id="gate"></div>
+    <section class="panel"><div class="scroll"><table id="lines"></table></div>
+      <div class="sub">Library lines: change the hours to adjust them; the reason is optional. Custom lines: the role is chosen from the list, the hours are the line's own, and no reason is asked for.</div></section>
+  </div>
+
+  <div class="view" id="v-factors" hidden>
+    <header><div class="eyebrow">Step 2 · Before the full estimate</div><h1>Adjusting factors</h1>
+      <div class="sub">Chosen here, when the full estimate is produced. Nothing is pre-selected.</div></header>
+    <section class="panel">
+      <div class="field"><span class="eyebrow">Overall complexity</span><span class="row" id="f-complexity"></span></div>
+      <div class="field"><span class="eyebrow">New logo client</span><span class="row" id="f-newlogo"></span></div>
+      <div class="field"><span class="eyebrow">Development team location</span><span class="row" id="f-location"></span></div>
+      <div class="field"><span class="eyebrow">Risk level · sets contingency</span><span class="row" id="f-risk"></span></div>
+      <div class="field"><span class="eyebrow">Size</span><span class="sub">Derived from the scoped build hours when the estimate is calculated. It is never chosen.</span></div>
+      <div class="sub" id="f-effect"></div>
+      <div class="row"><button class="btn" type="button" id="f-go" disabled>Calculate full estimate</button><span class="sub" id="f-note"></span></div>
+    </section>
+  </div>
+
+  <div class="view" id="v-list" hidden>
+    <header><div class="eyebrow">My Estimates</div><h1>Each estimate as it was saved</h1>
+      <div class="sub">The first row follows what you do on the Full estimate screen: tick contingency or adjust the staffing plan, then come back.</div></header>
+    <section class="panel"><div class="scroll"><table id="list"></table></div></section>
+  </div>
+
+  <div class="view" id="v-export" hidden>
+    <header><div class="eyebrow">Excel export · not a screen of the application</div><h1>The exported workbook, opened in Excel</h1>
+      <div class="sub">The sheets show numbers. Click any cell to see what is behind it in the formula bar.</div></header>
+    <section class="xl">
+      <div class="xl-title">Example estimate A.xlsx — Excel</div>
+      <div class="xl-fx"><span class="xl-ref" id="xl-ref">W5</span><span class="xl-f">fx</span><code id="xl-formula"></code></div>
+      <div class="scroll xl-sheet"><table id="xl-table"></table></div>
+      <div class="xl-tabs" id="xl-tabs"></div>
+    </section>
+    <div class="sub">Change a week on the Staffing sheet in Excel and its row total, its revenue, the week's total and the Summary sheet recalculate. A cell adjusted in the application arrives as the adjusted number, shaded.</div>
+  </div>
 </div>
 
 <script>
@@ -265,5 +318,86 @@ function controls(){ pills($("risk"),Object.keys(RISK),state.risk,o=>`${o} ${(RI
   pills($("loc"),Object.keys(LOC),state.loc,o=>o,o=>{state.loc=o; controls(); renderGrid(); renderEditor(); refresh();}); }
 $("cont").addEventListener("change",e=>{state.cont=e.target.checked; refresh();});
 $("clearAll").onclick=()=>{state.adj={}; renderGrid(); refresh();};
-controls(); renderGrid(); refresh();
+
+/* ---------- step 1: scope lines ---------- */
+const ROLES=["Developer","Consultant","Change Management Consultant","Data Architect","Solution Architect","Architect"];
+const LINES=[
+ {n:1,kind:"Library",name:"Household and relationship model",plat:"Financial Services Cloud",role:"Developer",lib:80,hrs:80,reason:""},
+ {n:2,kind:"Library",name:"Referral routing",plat:"Financial Services Cloud",role:"Developer",lib:120,hrs:120,reason:""},
+ {n:3,kind:"Library",name:"Page layouts and record types",plat:"Financial Services Cloud",role:"Consultant",lib:40,hrs:32,reason:""},
+ {n:4,kind:"Custom",name:"Branch referral intake form",plat:"Financial Services Cloud",role:"",hrs:""},
+ {n:5,kind:"Custom",name:"NEW",plat:"Financial Services Cloud",role:"Consultant",hrs:""},
+ {n:6,kind:"Custom",name:"Statement archive lookup",plat:"Financial Services Cloud",role:"Consultant",hrs:24}];
+const placeholder=s=>!s.trim()||["new","unnamed item"].includes(s.trim().toLowerCase());
+const missing=l=>l.kind!=="Custom"?[]:[placeholder(l.name)&&"a name",!l.role&&"a role",!(+l.hrs>0)&&"hours"].filter(Boolean);
+function renderLines(){ let h=`<thead><tr><th>Line</th><th class="l">Scope item</th><th class="l">Kind</th><th class="l">Role</th><th>Library hours</th><th>Hours</th><th class="l">Reason (optional)</th><th class="l">Status</th></tr></thead><tbody>`;
+  LINES.forEach((l,i)=>{ const m=missing(l), adj=l.kind==="Library"&&+l.hrs!==l.lib;
+    h+=`<tr class="${m.length?"inc":""}"><td class="num">${l.n}</td><td>${l.kind==="Custom"?`<input id="ln-name-${i}" data-i="${i}" data-f="name" class="${placeholder(l.name)?"miss":""}" value="${l.name}" aria-label="Name, line ${l.n}">`:l.name}</td><td>${l.kind}</td>
+     <td>${l.kind==="Custom"?`<select id="ln-role-${i}" data-i="${i}" data-f="role" class="${l.role?"":"miss"}" aria-label="Role, line ${l.n}"><option value="">Select a role</option>${ROLES.map(r=>`<option${r===l.role?" selected":""}>${r}</option>`).join("")}</select>`:l.role}</td>
+     <td class="num">${l.kind==="Library"?l.lib:"–"}</td><td class="num"><input id="ln-hrs-${i}" class="hrs ${l.kind==="Custom"&&!(+l.hrs>0)?"miss":""}" type="number" min="0" step="1" data-i="${i}" data-f="hrs" value="${l.hrs}" aria-label="Hours, line ${l.n}"></td>
+     <td>${l.kind==="Library"?`<input id="ln-reason-${i}" data-i="${i}" data-f="reason" value="${l.reason}" placeholder="${adj?"Why the hours differ":"–"}" ${adj?"":"disabled"} aria-label="Reason, line ${l.n}">`:`<span class="sub">not asked for</span>`}</td>
+     <td>${m.length?`<span class="badge chk">Needs ${m.join(", ")}</span>`:adj?`<span class="badge chk">Adjusted${l.reason.trim()?"":" · no reason"}</span>`:`<span class="badge ok">Complete</span>`}</td></tr>`; });
+  $("lines").innerHTML=h+"</tbody>";
+  $("lines").querySelectorAll("input,select").forEach(el=>el.addEventListener("change",e=>{ const l=LINES[+e.target.dataset.i]; l[e.target.dataset.f]=e.target.value; renderLines(); }));
+  const inc=LINES.filter(l=>missing(l).length), build=LINES.filter(l=>["Developer","Consultant"].includes(l.role)&&+l.hrs>0).reduce((a,l)=>a+ +l.hrs,0);
+  $("gate").innerHTML=inc.length?`<div class="stopbar">No full estimate yet. ${inc.length} line${inc.length>1?"s":""} to complete: ${inc.map(l=>`line ${l.n} needs ${missing(l).join(" and ")}`).join("; ")}.</div>`
+   :`<div class="gobar spread"><span>The scope is complete: every line has a role and hours, and there are ${num(build)} build hours.</span><a class="btn" href="#factors" style="text-decoration:none">Choose the adjusting factors</a></div>`; }
+
+/* ---------- step 2: adjusting factors ---------- */
+const F={complexity:null,newlogo:null,location:null,risk:null};
+const FOPT={complexity:["Low","Medium","High"],newlogo:["Yes","No"],location:["Onshore","Nearshore","Offshore"],risk:["Low","Medium","High"]};
+const FEFF={complexity:{Low:"Low complexity: role tier follows size alone.",Medium:"Medium complexity: role tier is at least Medium, so a Technical Director and QA are staffed.",High:"High complexity: role tier is High, and UAT gains a week."},
+ newlogo:{Yes:"New logo: one extra pre-kickoff week, only if complexity is High.",No:"Not a new logo: pre-kickoff stays at one week."},
+ location:{Onshore:LOC.Onshore.note,Nearshore:LOC.Nearshore.note,Offshore:LOC.Offshore.note},
+ risk:{Low:"Low risk: contingency would be 0 %.",Medium:"Medium risk: contingency would be 5 %, added only when the box is ticked.",High:"High risk: contingency would be 10 %, added only when the box is ticked."}};
+function renderFactors(){ Object.keys(F).forEach(k=>pills($("f-"+k),FOPT[k],F[k],o=>k==="risk"?`${o} ${(RISK[o]*100).toFixed(0)} %`:o,o=>{F[k]=o; renderFactors();}));
+  const left=Object.keys(F).filter(k=>!F[k]).length; $("f-go").disabled=left>0;
+  $("f-note").textContent=left?`${left} still to choose.`:"All four chosen.";
+  $("f-effect").innerHTML=Object.keys(F).filter(k=>F[k]).map(k=>FEFF[k][F[k]]).join("<br>"); }
+$("f-go").onclick=()=>{ state.loc=F.location; state.risk=F.risk; controls(); renderGrid(); refresh(); location.hash="estimate"; };
+
+/* ---------- my estimates ---------- */
+function renderList(){ const T=totals(true), p=state.cont?RISK[state.risk]:0, adj=Object.keys(state.adj).length>0, inc=LINES.filter(l=>missing(l).length).length;
+  const row=(n,st,h,w,v,c,b)=>`<tr><td class="l"><b>${n}</b></td><td class="l">${st}</td><td class="num">${h}</td><td>${w}</td><td class="num"><b>${v}</b></td><td>${c}</td><td class="l">${b}</td></tr>`;
+  $("list").innerHTML=`<thead><tr><th class="l">Estimate</th><th class="l">Status</th><th>Scope hours</th><th>Weeks</th><th>Saved estimate</th><th>Contingency</th><th class="l">State</th></tr></thead><tbody>`+
+   row("Example estimate A","Calculated","640","19",money(T.rev*(1+p),p>0),state.cont?`included · ${(RISK[state.risk]*100).toFixed(0)} %`:"not included",adj?`<span class="badge chk">Staffing adjusted</span>`:`<span class="badge ok">As the rules produced it</span>`)+
+   row("Example estimate B","Calculated","480","19","$471,502.50","included · 5 %",`<span class="badge ok">As the rules produced it</span>`)+
+   row("Example estimate C","Draft",num(LINES.reduce((a,l)=>a+(+l.hrs||0),0)),"–","–","–",inc?`<span class="badge stop">${inc} line${inc>1?"s":""} to complete</span>`:`<span class="badge chk">Factors to choose</span>`)+`</tbody>`; }
+
+/* ---------- excel export ---------- */
+let xlSheet="Staffing";
+const colL=i=>{let s="";i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;};
+function renderXl(){ const R=rows(), tb=$("xl-table"); let h="", first=null; const cell=(v,f,c="")=>`<td class="${c}" data-f="${String(f).replace(/"/g,"&quot;")}" tabindex="0">${v}</td>`;
+  if(xlSheet==="Staffing"){ h=`<thead><tr><th></th><th>A</th><th>B</th><th>C</th>${Array.from({length:W},(_,i)=>`<th>${colL(3+i)}</th>`).join("")}<th>W</th><th>X</th><th>Y</th></tr></thead><tbody>
+    <tr><th>2</th>${cell("Role","Role","b")}${cell("Platform","Platform","b")}${cell("HC","HC","b")}${Array.from({length:W},(_,i)=>cell(i+1,i+1,"r b")).join("")}${cell("Total","Total","b")}${cell("Bill rate","Bill rate","b")}${cell("Revenue","Revenue","b")}</tr>`;
+    const col=Array(W).fill(0); let TH=0,TR=0;
+    R.forEach((r,i)=>{ const n=3+i; let t=0; h+=`<tr><th>${n}</th>${cell(r.role,r.role,"b")}${cell(r.plat,r.plat)}${cell(r.hc,`=Calc!C${50+n}`,"r")}`;
+      for(let w=1;w<=W;w++){ const v=val(r,w), a=state.adj[r.k+":"+w]!==undefined, L=colL(2+w); t+=v; col[w-1]+=v;
+        h+=cell(v||"",a?`${v}   (typed in the application; the rules gave ${r.wk[w-1]})`:`=IF(AND(${L}$2>=Calc!$G${50+n},${L}$2<=Calc!$H${50+n}),Calc!$I${50+n},0)+IF(AND(${L}$2>=Calc!$J${50+n},${L}$2<=Calc!$K${50+n}),Calc!$L${50+n},0)`,"r"+(a?" adjx":"")); }
+      TH+=t; TR+=t*r.bill; h+=cell(num(t),`=SUM(D${n}:V${n})`,"r b")+cell(money(r.bill),`=IFERROR(INDEX(Rates!B:B,MATCH(A${n},Rates!A:A,0)),0)`,"r")+cell(money(t*r.bill),`=W${n}*X${n}`,"r")+`</tr>`; });
+    h+=`<tr><th>11</th>${cell("Total hours","Total hours","b")}${cell("","")}${cell("","")}${col.map((v,i)=>cell(v,`=SUM(${colL(3+i)}3:${colL(3+i)}10)`,"r b")).join("")}${cell(num(TH),"=SUM(W3:W10)","r b")}${cell("","")}${cell(money(TR),"=SUM(Y3:Y10)","r b")}</tr></tbody>`; first="=SUM(D5:V5)"; }
+  else if(xlSheet==="Phases"){ h=`<thead><tr><th></th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead><tbody><tr><th>1</th>${cell("Phase","Phase","b")}${cell("Weeks","Weeks","b")}${cell("Start week","Start week","b")}${cell("End week","End week","b")}</tr>`;
+    const P=[["Pre-Kick Off",1],["Discovery & Refinement",2],["Sprint 0",1],["Build",8],["UAT",2],["Training & Prep",2],["Go Live",1],["Post Go-Live",2]]; let s=1;
+    P.forEach(([l,w],i)=>{ const n=2+i; h+=`<tr><th>${n}</th>${cell(l,l)}${cell(w,`=Calc!B${21+i}`,"r")}${cell(s,i?`=D${n-1}+1`:"1","r")}${cell(s+w-1,`=C${n}+B${n}-1`,"r")}</tr>`; s+=w; });
+    h+=`<tr><th>10</th>${cell("Total weeks","Total weeks","b")}${cell(19,"=SUM(B2:B9)","r b")}${cell("","")}${cell(19,"=D9","r b")}</tr></tbody>`; first="=SUM(B2:B9)"; }
+  else { const T=totals(true), p=state.cont?RISK[state.risk]:0; h=`<thead><tr><th></th><th>A</th><th>B</th></tr></thead><tbody>`;
+    [["Scope hours","640","=SUM(Scope!M:M)"],["Build hours","640","=Calc!B7"],["Total weeks","19","=Phases!D10"],["Staffed hours",num(T.h),"=Staffing!W11"],["Revenue",money(T.rev),"=Staffing!Y11"],
+     ["Include contingency",state.cont?"Yes":"No",state.cont?"Yes   (a cell you can change to No)":"No   (a cell you can change to Yes)"],["Risk level",state.risk,state.risk],
+     ["Contingency %",(p*100).toFixed(0)+" %",'=IF(B6="Yes",INDEX(Parameters!D23:D25,MATCH(B7,{"Low","Medium","High"},0)),0)'],["Contingency",money(T.rev*p,true),"=B5*B8"],["Revenue with contingency",money(T.rev*(1+p),true),"=B5+B9"],
+     ["Cost (margin viewers only)",money(T.cost),"=SUMPRODUCT(Staffing!W3:W10,Rates!C2:C9)"],["Margin",pct((T.rev*(1+p)-T.cost)/(T.rev*(1+p))),"=(B10-B11)/B10"]]
+     .forEach(([k,v,f],i)=>h+=`<tr><th>${i+1}</th>${cell(k,k,"b")}${cell(v,f,"r")}</tr>`); h+="</tbody>"; first="=Staffing!W11"; }
+  tb.innerHTML=h;
+  const pick=td=>{ tb.querySelectorAll("td.cur").forEach(x=>x.classList.remove("cur")); td.classList.add("cur"); const tr=td.parentElement; $("xl-ref").textContent=colL(td.cellIndex-1)+tr.firstElementChild.textContent; $("xl-formula").textContent=td.dataset.f; };
+  tb.querySelectorAll("td").forEach(td=>{ td.onclick=()=>pick(td); td.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); pick(td);} }; });
+  const start=[...tb.querySelectorAll("td")].find(td=>td.dataset.f===first); if(start) pick(start);
+  $("xl-tabs").innerHTML=["Scope","Parameters","Rates","Calc","Phases","Staffing","Summary","Description","Lines traced"].map(s=>{const live=["Phases","Staffing","Summary"].includes(s); return `<button type="button" ${live?"":"disabled"} aria-pressed="${s===xlSheet}" data-s="${s}">${s}</button>`;}).join("");
+  $("xl-tabs").querySelectorAll("button:not([disabled])").forEach(b=>b.onclick=()=>{xlSheet=b.dataset.s; renderXl();}); }
+
+/* ---------- views ---------- */
+const VIEWS=["lines","factors","estimate","list","export"];
+function show(){ const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):"estimate";
+  VIEWS.forEach(x=>$("v-"+x).hidden=x!==v); document.querySelectorAll("#tabs a").forEach(a=>a.dataset.v===v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
+  if(v==="lines") renderLines(); if(v==="factors") renderFactors(); if(v==="list") renderList(); if(v==="export") renderXl(); }
+window.addEventListener("hashchange",show);
+controls(); renderGrid(); refresh(); show();
 </script>

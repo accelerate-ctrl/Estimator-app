@@ -29,5 +29,9 @@ To render again: open `mockups/refinement.html` in a browser, or screenshot each
 figures: the contingency tick and risk level, the location, a staffing plan whose whole rows,
 phases, runs of weeks or single cells can be changed, totals that recalculate as a figure changes,
 and the description with the working behind each entry. `11-`, `12-` and `13-prototype-*.png` are
-captures of it. It contains no engine: the rules' figures for the sample are fixed and only the
+captures of it. Its other screens are also live: Scope lines (complete a custom line, adjust a
+library line with an optional reason, and watch the gate lift), Adjusting factors (nothing chosen
+until picked), My Estimates (the first row follows the saved state) and the Excel export (click a
+cell to see the formula behind it, on Staffing, Phases and Summary); `14-` to `18-prototype-*.png`.
+It contains no engine: the rules' figures for the sample are fixed and only the
 adjustments, the contingency and the location's rates are computed on the page.
