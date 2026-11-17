@@ -236,6 +236,38 @@ def test_gov_004_invalid_drafts_are_refused_with_the_failure_list(client, conn, 
     assert any(x["path"] == "ratioRoles.changeManagementPct" for x in f)
 
 
+def test_gov_004b_a_value_that_is_not_a_finite_number_is_answered_422_never_500(client, conn, writer, admin):
+    """QA review R2, R3: a JSON true, a numeric string, NaN and Infinity in a numeric parameter are refused
+    as RULES_INVALID with the path of the value; the draft stays as it was."""
+    client.post("/api/admin/estimating/rules/draft", headers=ADMIN)
+    base = client.get("/api/admin/estimating/rules", headers=ADMIN).json()["draft"]["params"]
+
+    def attempt(mutate):
+        params = copy.deepcopy(base)
+        mutate(params)
+        # sent as raw text: NaN and Infinity are not JSON, but a hand-written body can carry them
+        return client.put("/api/admin/estimating/rules/draft", headers={**ADMIN, "Content-Type": "application/json"},
+                          content=json.dumps({"params": params}))
+
+    cases = [("time.sprintLengthWeeks", lambda p: p["time"].__setitem__("sprintLengthWeeks", True)),
+             ("phases.goLiveWeeks", lambda p: p["phases"].__setitem__("goLiveWeeks", True)),
+             ("ratioRoles.projectManagerPct", lambda p: p["ratioRoles"].__setitem__("projectManagerPct", True)),
+             ("builderLadder.0.maxSprints", lambda p: p["builderLadder"][0].__setitem__("maxSprints", True)),
+             ("time.hoursPerFteWeek", lambda p: p["time"].__setitem__("hoursPerFteWeek", "40")),
+             ("rounding.step", lambda p: p["rounding"].__setitem__("step", "5")),
+             ("builderLadder.0.builders", lambda p: p["builderLadder"][0].__setitem__("builders", "1")),
+             ("ratioRoles.bands.0", lambda p: p["ratioRoles"]["bands"].__setitem__(0, "10")),
+             ("time.sprintLengthWeeks", lambda p: p["time"].__setitem__("sprintLengthWeeks", float("nan"))),
+             ("phases.goLiveWeeks", lambda p: p["phases"].__setitem__("goLiveWeeks", float("inf"))),
+             ("time.hoursPerFteWeek", lambda p: p["time"].__setitem__("hoursPerFteWeek", float("inf"))),
+             ("ratioRoles.bands.2", lambda p: p["ratioRoles"]["bands"].__setitem__(2, float("inf"))),
+             ("ratioRoles.projectManagerPct", lambda p: p["ratioRoles"].__setitem__("projectManagerPct", float("nan")))]
+    for path, mutate in cases:
+        f = _failures(attempt(mutate))
+        assert any(x["path"] == path for x in f), (path, f)
+    assert client.get("/api/admin/estimating/rules", headers=ADMIN).json()["draft"]["params"] == base
+
+
 def test_gov_005_one_draft_at_a_time_and_discarding_leaves_no_row(client, conn, writer, admin):
     r = client.post("/api/admin/estimating/rules/draft", headers=ADMIN)
     assert r.status_code == 201 and r.json()["draft"]["based_on"] == "v2.0.0" and r.json()["draft"]["params"] == SEED["params"]

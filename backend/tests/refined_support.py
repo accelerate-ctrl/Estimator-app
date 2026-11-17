@@ -95,7 +95,7 @@ def lane_load(lane, params):
 def result_diffs(result, expected) -> list[str]:
     """Every difference between an EngineResult and an expected case (the structure of
     handoff_v2/tests/v2_golden_expected.json), as text. Rows, weekly vectors, hours, rates, revenue,
-    cost, totals and check codes exactly; margins to 1e-6; line figures to 1e-4 h and 0.01."""
+    cost, totals and check codes exactly; margins to 1e-6; line figures exactly, at 6 decimals."""
     out, e = [], expected
     der = {"size": result.derived["size"], "roleTier": result.derived["role_tier"], "builders": result.derived["builders"],
            "sprints": result.derived["sprints"], "buildWeeks": result.derived["build_weeks"],
@@ -145,11 +145,12 @@ def result_diffs(result, expected) -> list[str]:
             out.append(f"line {x['id']} route: {g['route']} != {x['route']}")
         if g["normalized_platform"] != x["platform"]:
             out.append(f"line {x['id']} platform: {g['normalized_platform']} != {x['platform']}")
-        if abs(d(g["staffed_hours"]) - d(x["staffedHours"])) > D("0.0001"):
+        # (tightened after the QA review, R9) exact at the 6 decimals of document 11 §10
+        if d(g["staffed_hours"]) != d(x["staffedHours"]):
             out.append(f"line {x['id']} staffed: {g['staffed_hours']} != {x['staffedHours']}")
-        if abs(d(g["revenue"]) - d(x["revenue"])) > D("0.01"):
+        if d(g["revenue"]) != d(x["revenue"]):
             out.append(f"line {x['id']} revenue: {g['revenue']} != {x['revenue']}")
-        if abs(d(g["cost"]) - d(x["cost"])) > D("0.01"):
+        if d(g["cost"]) != d(x["cost"]):
             out.append(f"line {x['id']} cost: {g['cost']} != {x['cost']}")
     return out
 

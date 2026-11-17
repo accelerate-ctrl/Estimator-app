@@ -138,6 +138,7 @@ The trigger `trg_rule_version_published` (BEFORE UPDATE OR DELETE) works as foll
 - `scopeRoleLabels` values and `solutionArchitectScopeLabels` are rows of `gsim.role`.
 
 Rules added on 2026-11-17 (PLAN §52/§53; §52.10 row 2, §52.6 rows 1–2, §53.4 P2), each with one test:
+- every numeric value of the rule set is a strict, finite number: a JSON `true` or `false`, a numeric string, `NaN` and `Infinity` are refused on their own path by the shape itself, the ladder's values are whole numbers, and `validate` never raises (the API answers 422 `RULES_INVALID`, never 500);
 - `ratioRoles.bands` holds one or more numbers (never text), strictly ascending, each greater than 0, to 2 decimal places, and its highest value is not above P5: a shared role is one person, and one person is capped at P5;
 - P1 > 0; P2 is a whole number ≥ 1; P4 > 0; P5 ≤ P1; P16 > 0 (zero for P1, P2 or P16 raised a division error in the engine);
 - every value under `phases` (the eleven week counts and the three sprint thresholds P25, P29, P31) is a whole number (a fractional week setting is refused here; the timeline no longer truncates it). A phase of 0 weeks is valid, and so is a rule set whose phases are all 0;
@@ -381,7 +382,7 @@ Proposed `verify_grants.sql` probes:
   - INSERT `PSA-2026-10-16` as a draft, then 34 rows `(staffing_role, bill_rate, cost_rate)` from columns B, D and F; assert column C and E = `USD` and that there are 34 distinct roles.
   - Then publish it: `effective_from = DATE '2026-10-16'`, `is_active = true`.
   - Idempotent in the same way.
-- **Shared-role bands** (added 2026-11-17, PLAN §52/§53): `handoff/sources/estimating/shared_role_bands.json`, a small checksummed file beside the workbook, citing the owner's decision (approved as the source of the three values, PLAN §53.9 point 3). It is listed in `handoff/sources/SHA256SUMS.txt` and read by `seed/load_estimating_rules.py` into `ratioRoles.bands`, so that no seed is hand-typed in code. **Idempotence is unchanged**: `source_sha256` stays the workbook's checksum. A fresh database is seeded with `v2.0.0` carrying the bands, and the row's change note records the bands file and its checksum; a database that already holds `v2.0.0` is left exactly as it is and receives the bands as a new version published through the Admin Console.
+- **Shared-role bands** (added 2026-11-17, PLAN §52/§53): `handoff/sources/estimating/shared_role_bands.json`, a small checksummed file beside the workbook, citing the owner's decision (approved as the source of the three values, PLAN §53.9 point 3). It is listed in `handoff/sources/SHA256SUMS.txt` and read by `seed/load_estimating_rules.py` into `ratioRoles.bands`, so that no seed is hand-typed in code. **Idempotence is unchanged**: `source_sha256` stays the workbook's checksum. A fresh database is seeded with `v2.0.0` carrying the bands, and the row's change note records the bands file and its checksum; a database that already holds `v2.0.0` is left exactly as it is and receives the bands as a new version published through the Admin Console. The loader is not silent about it: after loading it compares the **active** rule set's `ratioRoles.bands` with the file and, when the active set has none or holds other values, prints a `WARNING` naming both and the remedy (publish in the Admin Console). It rewrites nothing and exits 0.
 - Runs after `load_backend.py` in `make seed` and in the Terraform `db_gate`.
 
 ## 10. Proof
@@ -432,6 +433,7 @@ API-level refusals new in version 2:
 - `SIZE_IS_DERIVED` (422): `overall_size` sent to `PUT /revisions/{id}/settings`, raised after the owner and status checks (403 → 409 → 422).
 - `NO_ACTIVE_RULES` and `NO_ACTIVE_RATE_CARD` (409).
 - `NO_LINES` (409, calculate).
+- `RULES_NEED_PUBLISHING` (409; added 2026-11-17): the active rule set predates the shared-role rounding (it has no `ratioRoles.bands`), so no estimate can be calculated on it until an Administrator publishes a new version. Raised in the calculation module (`calculation.require_active_versions`), never in the engine, for Calculate, Try changes, a rate-card publish and its preview, and the recalculation job; `validate` answers 200 and reports it as an engine check with that code, as it does for a missing rule set.
 - `RULES_INVALID` and `RATE_CARD_INVALID` (422, with a `failures` list).
 - `CHANGE_NOTE_REQUIRED` (422).
 - `RATE_CARD_CURRENCY` (422).

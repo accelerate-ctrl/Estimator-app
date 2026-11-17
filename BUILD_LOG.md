@@ -6851,6 +6851,48 @@ Commands and results:
   `handoff_v2/qa/parity/parity.py` compares every row with the workbook and will report the
   shared rows; `handoff_v2/qa/refined/workbook_proof.py` is the comparison that leaves them out.
 
+## Refined estimating model: fixes from the QA review of P2 and P3 (2026-11-17, `handoff_v2/qa/refined/REVIEW_P2_P3.md`)
+
+The review found no defect in the rule. EC-21 is closed: QA regenerated the two expected files by
+document 11 §10 and the engine equals them exactly, so the P3 entry's open point no longer stands.
+Fixed here, on the coordinator's instruction:
+
+- **R1, a rule set published before the bands.** `calculation.require_active_versions` refuses
+  with 409 `RULES_NEED_PUBLISHING`, naming the version and the remedy, where the engine raised
+  `KeyError`. Every path to the engine passes through it: Calculate, Try changes, a rate-card
+  publish and its preview, the recalculation job. `validate` answers 200 and reports it as an
+  engine check with that code, as it already does for a missing rule set. Nothing is written.
+- **R2, R3, strict finite numbers.** Every numeric field of `RuleParams` is strict and finite
+  (`Num`, `Whole`); text fields are strict text. A JSON true, a numeric string, NaN and Infinity
+  are refused on their own path by the shape, so `validate` never raises and the API answers 422.
+- **R4, the loader speaks.** After loading, `seed/load_estimating_rules.py` compares the active
+  rule set's `ratioRoles.bands` with `shared_role_bands.json` and prints a `WARNING` naming both
+  and the Admin Console publish when the active set has none or differs. It rewrites nothing.
+- **R6.** A Solution Architect fact entry carries share figures, and reads the percentage and the
+  bands, only when a share was computed; `scoped_only` carries none. **R7.** The `Row.drivers`
+  comment states the real order. **R8.** Unused imports removed from `staffing.py`. **R9.** The
+  engine tests compare each line's staffed hours, revenue and cost exactly (`engine_cases.py`,
+  `refined_support.py`), no tolerance.
+- Not changed: R5 (no bound on project length; with the owner). `db/measure_budgets.py` keeps its
+  P8 0.30 draft: it times a publish, which recalculates every open revision whatever the draft
+  moves. R10 (`parity.py`) is QA's file.
+- **Documents.** Document 09 (TRD-V2-CAL-002), document 10 (§4.1 strict numbers, §9 the loader's
+  warning, §11 `RULES_NEED_PUBLISHING`), document 11 (§10 and §11), document 13 (ENG-001 exact).
+
+Tests: `test_rules_need_publishing.py` (new, 7, through HTTP), `test_rule_params_refined.py`
+(+184: every kind of non-number on twenty fields and on every numeric leaf), `test_v2_publish.py`
+(GOV-004b, the same through HTTP), `test_seed_estimating.py` (SEED-006, 6),
+`test_refined_engine.py` (+1, R6). The R1 and R2/R3 unit tests were written and seen failing
+before the code (80 failed); SEED-006 and GOV-004b were written with their fix.
+
+Commands and results:
+- `make db-gate` (database `estimator`): `PHASE 0 GATE: PASSED on a fresh database`; the loader
+  printed no warning.
+- `cd backend && pytest -q`: **1806 passed, 1 skipped**; GOV-004b was added after that run and
+  passes with its file (`pytest tests/test_v2_publish.py`: 13 passed), so the suite stands at 1807.
+- P4 (migration 0026) stays held on the local branch `p4-migration-0026-held`: with it,
+  `handoff/database/validation.sql` section B check 4 fails the gate. Awaiting the owner.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

@@ -28,7 +28,12 @@ Admin Console, never a rewrite). source_sha256 stays the workbook's checksum, so
 rule is unchanged: a fresh database is seeded with 'v2.0.0' carrying the bands, and a database
 that already holds 'v2.0.0' is left exactly as it is (a published version is never edited) and
 receives the bands as a new version published through the Admin Console (PLAN.md §52.3). The
-bands file and its checksum are recorded in the seeded row's change note. The card is the same: present with the same 34 rates means
+bands file and its checksum are recorded in the seeded row's change note.
+
+Never silent about it: after loading, the ACTIVE rule set's `ratioRoles.bands` is compared with
+the file. When the active set has none, or holds other values than the file, the loader prints a
+WARNING naming both and the remedy (publish a new rule-set version in the Admin Console). It
+rewrites nothing and still exits 0: a published version is never edited. The card is the same: present with the same 34 rates means
 done; present with different rates aborts. The staffing block (staffed role names, the
 priced-as map and the Solution Architect scope labels) is decisions RC and MS of
 handoff_v2/docs/08 §3, carried here as the record of those decisions; the platform aliases
@@ -125,6 +130,31 @@ def read_shared_role_bands() -> list:
     if not isinstance(bands, list) or not bands or any(isinstance(b, bool) or not isinstance(b, (int, float)) for b in bands):
         raise SystemExit(f"ABORT: {SHARED_ROLE_BANDS.name} 'bands' is {bands!r}, expected a list of numbers")
     return [number(b) for b in bands]
+
+
+def active_bands(conn):
+    """(rule_version, ratioRoles.bands or None) of the active rule set, or None when none is active."""
+    cur = conn.cursor()
+    cur.execute("SELECT rule_version, params -> 'ratioRoles' -> 'bands' FROM estimate.calculation_rule_version WHERE is_active")
+    row = cur.fetchone()
+    return None if row is None else (row[0], row[1])
+
+
+def bands_warning(active, file_bands: list) -> str | None:
+    """What to tell the operator when the active rule set does not carry the bands of the file, or
+    None when it does. Nothing is rewritten: the remedy is a publish through the Admin Console."""
+    remedy = ("Nothing was rewritten (a published rule set is never edited). An Administrator must publish a new "
+              "rule-set version that carries them: Admin Console, Estimating, Rules, Edit as draft, then Publish.")
+    if active is None:
+        return None
+    version, stored = active
+    if not isinstance(stored, list) or not stored:
+        return (f"WARNING: the active rule set {version} has no ratioRoles.bands, and {SHARED_ROLE_BANDS.name} holds {file_bands}. "
+                f"No estimate can be calculated until they are published. {remedy}")
+    if [float(b) for b in stored] != [float(b) for b in file_bands]:
+        return (f"WARNING: the active rule set {version} holds ratioRoles.bands {stored}, and {SHARED_ROLE_BANDS.name} holds {file_bands}. "
+                f"The database keeps {stored}. {remedy}")
+    return None
 
 
 def read_rule_params(conn) -> dict:
@@ -295,6 +325,7 @@ def main() -> int:
             return 1
         rules = load_rule_set(conn, params, wb_digest, bands_digest)
         card = load_rate_card(conn, rates, rc_digest)
+        warning = bands_warning(active_bands(conn), params["ratioRoles"]["bands"])
         conn.commit()
     except SystemExit as e:
         conn.rollback()
@@ -305,6 +336,8 @@ def main() -> int:
     print(f"rule set {RULE_VERSION}: {rules} ({WORKBOOK.name}, sha256 {wb_digest[:12]}…; "
           f"{SHARED_ROLE_BANDS.name}, sha256 {bands_digest[:12]}…)")
     print(f"rate card {RATE_CARD_VERSION}: {card} ({len(rates)} roles, USD)")
+    if warning:
+        print(warning)
     return 0
 
 

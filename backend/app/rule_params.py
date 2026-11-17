@@ -86,123 +86,132 @@ HOUR_PATHS = ("time.hoursPerFteWeek", "rounding.step", "rounding.min", "rounding
               "fixedRoles.highHrsPerWeek", "scopedRoles.dataArchitectAssessmentHrsPerWeek", "size.smallBelowHours", "size.mediumUpToHours")
 
 
+# Every numeric value of a rule set is a strict, finite number: a JSON true, the text "40", NaN and
+# Infinity are refused by the shape itself, on their own path, before any rule is evaluated — so
+# `validate` never raises on them and the engine never sees them (QA review R2, R3; PLAN.md §52.12).
+# An int is a number wherever a number is expected; the ladder's values are whole numbers.
+Num = Annotated[float, Field(strict=True, allow_inf_nan=False)]
+Whole = Annotated[int, Field(strict=True)]
+Text = Annotated[str, Field(strict=True)]
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
 class Time(_Strict):
-    hoursPerFteWeek: float
-    sprintLengthWeeks: float
+    hoursPerFteWeek: Num
+    sprintLengthWeeks: Num
 
 
 class Rounding(_Strict):
-    step: float
-    min: float
-    max: float
+    step: Num
+    min: Num
+    max: Num
 
 
 class BuildRoles(_Strict):
-    postBuildPct: float
+    postBuildPct: Num
 
 
 class RatioRoles(_Strict):
-    businessAnalystPct: float
-    projectManagerPct: float
-    solutionArchitectPct: float
-    solutionArchitectMinPlatformHours: float
-    offshoreQaPct: float
-    dataArchitectMulesoftPct: float
-    changeManagementPct: float
+    businessAnalystPct: Num
+    projectManagerPct: Num
+    solutionArchitectPct: Num
+    solutionArchitectMinPlatformHours: Num
+    offshoreQaPct: Num
+    dataArchitectMulesoftPct: Num
+    changeManagementPct: Num
     # the weekly hours the shared roles are rounded to (PLAN.md §52.3); numbers only, never text
-    bands: list[Annotated[float, Field(strict=True)]]
+    bands: list[Num]
 
 
 class FixedRoles(_Strict):
-    principalLowHrsPerWeek: float
-    technicalDirectorLowHrsPerWeek: float
-    mediumHrsPerWeek: float
-    highHrsPerWeek: float
+    principalLowHrsPerWeek: Num
+    technicalDirectorLowHrsPerWeek: Num
+    mediumHrsPerWeek: Num
+    highHrsPerWeek: Num
 
 
 class ScopedRoles(_Strict):
-    dataArchitectAssessmentHrsPerWeek: float
+    dataArchitectAssessmentHrsPerWeek: Num
 
 
 class Size(_Strict):
-    smallBelowHours: float
-    mediumUpToHours: float
+    smallBelowHours: Num
+    mediumUpToHours: Num
 
 
 class ContingencyPct(_Strict):
-    Low: float
-    Medium: float
-    High: float
+    Low: Num
+    Medium: Num
+    High: Num
 
 
 class Phases(_Strict):
-    preKickoffWeeks: float
-    preKickoffWeeksNewLogoHigh: float
-    discoveryMinWeeks: float
-    sprint0Threshold: float
-    sprint0Weeks: float
-    sprint0WeeksLarge: float
-    uatExtraWeeksHigh: float
-    trainingSmallMaxSprints: float
-    trainingSmallWeeks: float
-    trainingLargeMinSprints: float
-    trainingLargeWeeks: float
-    trainingMidWeeks: float
-    goLiveWeeks: float
-    postGoLiveWeeks: float
+    preKickoffWeeks: Num
+    preKickoffWeeksNewLogoHigh: Num
+    discoveryMinWeeks: Num
+    sprint0Threshold: Num
+    sprint0Weeks: Num
+    sprint0WeeksLarge: Num
+    uatExtraWeeksHigh: Num
+    trainingSmallMaxSprints: Num
+    trainingSmallWeeks: Num
+    trainingLargeMinSprints: Num
+    trainingLargeWeeks: Num
+    trainingMidWeeks: Num
+    goLiveWeeks: Num
+    postGoLiveWeeks: Num
 
 
 class ScopeRoleLabels(_Strict):
-    developer: str
-    consultant: str
-    changeManagement: str
-    dataArchitect: str
+    developer: Text
+    consultant: Text
+    changeManagement: Text
+    dataArchitect: Text
 
 
 class PlatformLabels(_Strict):
-    mulesoft: str
+    mulesoft: Text
 
 
 class Rung(_Strict):
-    builders: int
-    minSprints: int
-    maxSprints: int | None
+    builders: Whole
+    minSprints: Whole
+    maxSprints: Whole | None
 
 
 class Lanes(_Strict):
-    developerLane: str
-    consultantLane: str
+    developerLane: Text
+    consultantLane: Text
 
 
 class RoleNames(_Strict):
-    principal: str
-    technicalDirector: str
-    projectManager: str
-    businessAnalyst: str
-    solutionArchitect: str
-    offshoreQa: str
-    dataArchitect: str
-    changeManagement: str
+    principal: Text
+    technicalDirector: Text
+    projectManager: Text
+    businessAnalyst: Text
+    solutionArchitect: Text
+    offshoreQa: Text
+    dataArchitect: Text
+    changeManagement: Text
 
 
 class Staffing(_Strict):
     roleNames: RoleNames
-    pricedAs: dict[str, str]
-    solutionArchitectScopeLabels: list[str]
+    pricedAs: dict[str, Text]
+    solutionArchitectScopeLabels: list[Text]
 
 
 class Platforms(_Strict):
-    canonical: list[str]
-    aliases: dict[str, str]
+    canonical: list[Text]
+    aliases: dict[str, Text]
 
 
 class RuleParams(_Strict):
     # "schema" shadows a BaseModel attribute, so the document key is carried by an alias
-    schema_: int = Field(alias="schema")
+    schema_: Whole = Field(alias="schema")
     time: Time
     rounding: Rounding
     buildRoles: BuildRoles

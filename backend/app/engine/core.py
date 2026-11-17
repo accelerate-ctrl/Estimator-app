@@ -179,7 +179,9 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
     sa_pct = Decimal(str(rr["solutionArchitectPct"]))
     sa_min = Decimal(str(rr["solutionArchitectMinPlatformHours"]))
     sa_name = names["solutionArchitect"]
-    sa_paths = ("ratioRoles.solutionArchitectPct", "ratioRoles.solutionArchitectMinPlatformHours", P40, "staffing.roleNames.solutionArchitect")
+    # eligibility reads P10 and P40; the percentage and the bands are read only when a share is computed
+    sa_paths = ("ratioRoles.solutionArchitectMinPlatformHours", P40, "staffing.roleNames.solutionArchitect")
+    sa_share_paths = ("ratioRoles.solutionArchitectPct", BANDS)
     candidates = [lane.platform for lane in lanes]
     for ln in routed:
         if ln.route.startswith("pool:sa|") and ln.normalized_platform not in candidates:
@@ -199,12 +201,13 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
         scoped = sum((ln.hours for ln in scoped_lines), ZERO)
         drivers = [ln for st in plat_lanes for ln in st.lane.lines] + scoped_lines
         w_share = shared_weekly(sa_name, platform, plat_load, sa_pct, 1, total_weeks, drivers, bands, checks) if eligible else ZERO
-        inputs = {"platform_build_hours": plat_hours, "weekly_build_load": plat_load, "pct": sa_pct, "share": sa_pct * plat_load,
-                  "share_weekly": w_share, "scoped_hours": scoped}
+        inputs = {"platform_build_hours": plat_hours, "scoped_hours": scoped}
+        if eligible:                                                                               # a platform with no share carries no share figure
+            inputs.update({"weekly_build_load": plat_load, "pct": sa_pct, "share": sa_pct * plat_load, "share_weekly": w_share})
         if scoped == 0:
             if w_share > 0:
                 add(Row(f"sa|{platform}", "solutionArchitect", sa_name, platform, TYPE_SHARE, 1, [(1, total_weeks, w_share)], drivers),
-                    RULE_SA, "share_held_at_the_highest_band" if sa_pct * plat_load > bands[-1] else "share", (*sa_paths, BANDS), inputs)
+                    RULE_SA, "share_held_at_the_highest_band" if sa_pct * plat_load > bands[-1] else "share", (*sa_paths, *sa_share_paths), inputs)
         else:                                                                                      # D12: the larger of the share and the scoped hours
             raw_scoped = scoped / Decimal(total_weeks)
             if raw_scoped > Decimal(str(params["rounding"]["max"])):                               # the scoped hours cannot fit the band (review finding D1)
@@ -215,7 +218,7 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
             branch = ("scoped_only" if not eligible else "scoped_over_share") if scoped_wins else "share_over_scoped"
             add(Row(f"sa|{platform}", "solutionArchitect", sa_name, platform, TYPE_SCOPED if scoped_wins else TYPE_SHARE, 1,
                     [(1, total_weeks, max(w_share, w_scoped))], drivers),
-                RULE_SA, branch, (*sa_paths, *ROUNDING, "staffing.solutionArchitectScopeLabels", *((BANDS,) if eligible else ())),
+                RULE_SA, branch, (*sa_paths, *ROUNDING, "staffing.solutionArchitectScopeLabels", *(sa_share_paths if eligible else ())),
                 {**inputs, "total_weeks": total_weeks, "scoped_weekly": w_scoped})
     if role_tier >= tier(COMPLEXITIES[1]):                                                          # row 85: Offshore QA, tier ≥ Medium
         shared("qa", "offshoreQa", "offshoreQa", PLATFORM_ALL, weekly_build_load, "offshoreQaPct", b_start, total_weeks, build_lines,

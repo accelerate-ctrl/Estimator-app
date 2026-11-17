@@ -74,12 +74,32 @@ def rates_of(db, rate_card_version: str) -> dict:
                                 (rate_card_version,)).fetchall()}
 
 
+RULES_NEED_PUBLISHING = "RULES_NEED_PUBLISHING"
+
+
+def rules_need_publishing(rules: dict) -> str | None:
+    """Why this rule set cannot be calculated on, or None when it can. A rule set published before
+    the shared-role rounding has no `ratioRoles.bands` (PLAN.md §52.3): a published version is never
+    edited, so it stays that way until an Administrator publishes a new one, and the engine cannot
+    run on it. Every path to the engine passes through `require_active_versions`, so this is the
+    one place the refusal is made — in the calculation module, never in the engine."""
+    bands = ((rules.get("params") or {}).get("ratioRoles") or {}).get("bands")
+    if isinstance(bands, list) and bands:
+        return None
+    return (f"The active rule set {rules['rule_version']} predates the shared-role rounding (it has no ratioRoles.bands), so no "
+            "estimate can be calculated on it. An Administrator must publish a new rule-set version that carries them, "
+            "in the Admin Console under Estimating, Rules.")
+
+
 def require_active_versions(db, rules: dict | None = None, card: dict | None = None) -> tuple[dict, dict]:
     """The rule set and the rate card a calculation runs on: the active ones, unless a publishing
     transaction passes the draft it is about to publish (document 10 §6)."""
     rules = rules or active_rules(db)
     if rules is None:
         raise HTTPException(status_code=409, detail={"code": "NO_ACTIVE_RULES", "rule": "No rule set is active; publish one in the Admin Console."})
+    problem = rules_need_publishing(rules)
+    if problem:
+        raise HTTPException(status_code=409, detail={"code": RULES_NEED_PUBLISHING, "rule": problem})
     if card is None:
         active = active_rate_card(db)
         if active is None:
@@ -295,6 +315,8 @@ def validate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depend
             engine_checks.append({"source": "engine", "code": "NO_ACTIVE_RULES", "text": "No rule set is active; the engine checks could not run.", "lines": []})
         elif active_rate_card(db) is None:
             engine_checks.append({"source": "engine", "code": "NO_ACTIVE_RATE_CARD", "text": "No rate card is active; the engine checks could not run.", "lines": []})
+        elif rules_need_publishing(active_rules(db)):
+            engine_checks.append({"source": "engine", "code": RULES_NEED_PUBLISHING, "text": rules_need_publishing(active_rules(db)), "lines": []})
         else:
             result, _, _ = dry_run(db, rev)
             engine_checks = [{"source": "engine", "code": c.code, "text": c.text, "lines": [str(i) for i in c.lines]} for c in result.checks]

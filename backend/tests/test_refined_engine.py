@@ -642,3 +642,24 @@ def test_a_fact_entry_has_the_six_fields_and_plain_json_numbers():
 def test_a_share_above_the_highest_band_is_named_in_the_fact_record():
     capped = _entries(run_case(GOLDEN_CASES["G-7P"]).fact_record, "rows")["pm"]
     assert capped["branch"] == "share_held_at_the_highest_band" and capped["inputs"]["share"] == 43.75 and capped["inputs"]["weekly_hours"] == 40
+
+
+def test_a_solution_architect_row_with_no_share_carries_no_share_figure():
+    """QA review R6: on the branch `scoped_only` (the platform has no eligible share: MuleSoft, or under
+    P10, or no lane) the entry names neither a share nor the parameters a share would read."""
+    lines = [{"id": "L1", "line_no": 1, "platform": "MuleSoft", "role": "Developer", "hours": 200},
+             {"id": "L2", "line_no": 2, "platform": "MuleSoft", "role": "Solution Architect", "hours": 60},
+             {"id": "L3", "line_no": 3, "platform": "Data Cloud", "role": "Architect", "hours": 30},
+             {"id": "L4", "line_no": 4, "platform": "Marketing Cloud", "role": "Developer", "hours": 200},
+             {"id": "L5", "line_no": 5, "platform": "Marketing Cloud", "role": "Architect", "hours": 30}]
+    rows = _entries(run(lines, DEAL, PARAMS, RATES).fact_record, "rows")
+    for key in ("sa|MuleSoft", "sa|Data Cloud"):
+        entry = rows[key]
+        assert entry["branch"] == "scoped_only", key
+        assert not {"share", "share_weekly", "weekly_build_load", "pct"} & set(entry["inputs"]), key
+        assert "ratioRoles.bands" not in entry["params"] and "ratioRoles.solutionArchitectPct" not in entry["params"], key
+        assert {"scoped_hours", "scoped_weekly", "platform_build_hours"} <= set(entry["inputs"]) and "rounding.step" in entry["params"]
+    eligible = rows["sa|Marketing Cloud"]                               # a share was computed here: both sides are in the facts
+    assert eligible["branch"] in ("share_over_scoped", "scoped_over_share")
+    assert {"share", "share_weekly", "weekly_build_load", "pct", "scoped_weekly"} <= set(eligible["inputs"])
+    assert "ratioRoles.bands" in eligible["params"] and "ratioRoles.solutionArchitectPct" in eligible["params"]

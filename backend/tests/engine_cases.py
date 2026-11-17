@@ -81,11 +81,13 @@ def diffs(result, expected) -> list[str]:
     for g, x in zip(result.lines, e["lines"]):
         if g["route"] != x["route"]:
             out.append(f"line {x['id']} route: {g['route']} != {x['route']}")
-        if abs(d(g["staffed_hours"]) - d(x["staffedHours"])) > D("0.0001"):
+        # exact, at the 6 decimals document 11 §10 produces: the expected files hold each line's figures by
+        # that rule (quantised shares, the residual to the driver with the most hours), so no tolerance is needed
+        if d(g["staffed_hours"]) != d(x["staffedHours"]):
             out.append(f"line {x['id']} staffed: {g['staffed_hours']} != {x['staffedHours']}")
-        if abs(d(g["revenue"]) - d(x["revenue"])) > D("0.01"):
+        if d(g["revenue"]) != d(x["revenue"]):
             out.append(f"line {x['id']} revenue: {g['revenue']} != {x['revenue']}")
-        if "cost" in x and abs(d(g["cost"]) - d(x["cost"])) > D("0.01"):
+        if "cost" in x and d(g["cost"]) != d(x["cost"]):
             out.append(f"line {x['id']} cost: {g['cost']} != {x['cost']}")
     return out
 

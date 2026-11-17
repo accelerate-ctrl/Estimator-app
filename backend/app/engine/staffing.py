@@ -5,8 +5,8 @@ a week's hours are the sum of the segments covering it (Matrix!D6 formula).
 from dataclasses import dataclass, field
 from decimal import Decimal, ROUND_HALF_UP
 
-from .route import KIND_DEVELOPER, KIND_CONSULTANT, POOL_CM, POOL_DA
-from .timeline import ZERO, band, round_half_up, ceil, floor, tier, whole, COMPLEXITIES
+from .route import KIND_DEVELOPER
+from .timeline import ZERO, band, round_half_up, floor, whole
 
 ROLE_ORDER = ("principal", "technicalDirector", "projectManager", "businessAnalyst", "solutionArchitect",
               "build", "offshoreQa", "dataArchitectMulesoft", "dataArchitectAssessment", "changeManagement")
@@ -30,7 +30,7 @@ class Row:
     row_type: str
     headcount: int
     segments: list                      # [(from_week, to_week, hours_per_week)]
-    drivers: list                       # RoutedLine, in line order (D15)
+    drivers: list                       # RoutedLine (D15): a lane's lines in line order; lanes in lane order, then the pool lines
     seq: int = 0
     weekly: list = field(default_factory=list)
     hours: Decimal = ZERO

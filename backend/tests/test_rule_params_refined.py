@@ -191,6 +191,58 @@ def test_the_mulesoft_label_is_non_empty_and_resolves_to_a_canonical_platform():
         assert refused(changed(platformLabels__mulesoft=alias), "platformLabels.mulesoft", "alias"), alias
 
 
+# ---- every numeric value is a strict, finite number (QA review R2, R3) -------------------------------
+# A JSON true, a numeric string, NaN and Infinity are not numbers of a rule set. Each is refused as a
+# failure on its own path, and `validate` never raises (the API answers 422 RULES_INVALID, never 500).
+NUMERIC_PATHS = ["time__hoursPerFteWeek", "time__sprintLengthWeeks", "rounding__step", "rounding__min", "rounding__max",
+                 "buildRoles__postBuildPct", "ratioRoles__projectManagerPct", "ratioRoles__solutionArchitectMinPlatformHours",
+                 "ratioRoles__changeManagementPct", "fixedRoles__mediumHrsPerWeek", "scopedRoles__dataArchitectAssessmentHrsPerWeek",
+                 "size__smallBelowHours", "contingencyPct__Medium", "phases__goLiveWeeks", "phases__sprint0Threshold",
+                 "builderLadder__0__builders", "builderLadder__0__minSprints", "builderLadder__0__maxSprints", "ratioRoles__bands__1",
+                 "schema"]
+BAD_NUMBERS = {"a JSON true": True, "a JSON false": False, "a numeric string": "40", "an empty string": "",
+               "NaN": float("nan"), "Infinity": float("inf"), "minus Infinity": float("-inf"), "a list": [1], "an object": {"value": 1}}
+
+
+@pytest.mark.parametrize("path", NUMERIC_PATHS)
+@pytest.mark.parametrize("kind", sorted(BAD_NUMBERS))
+def test_a_value_that_is_not_a_finite_number_is_refused_on_its_path_and_validate_does_not_raise(path, kind):
+    failures = validate(changed(**{path: BAD_NUMBERS[kind]}))            # must not raise
+    dotted = path.replace("__", ".")
+    assert any(f["path"] == dotted for f in failures), (dotted, kind, failures)
+
+
+def test_null_is_a_number_only_for_the_last_rungs_maximum():
+    for path in NUMERIC_PATHS:
+        failures = validate(changed(**{path: None}))                     # must not raise
+        if path == "builderLadder__0__maxSprints":
+            assert any("only the last rung" in f["text"] for f in failures)
+        else:
+            assert any(f["path"] == path.replace("__", ".") for f in failures), path
+
+
+def test_every_numeric_leaf_of_the_rule_set_refuses_every_kind_of_non_number():
+    """The property of PLAN §52.12 extended to these values: a rule set carrying one of them is never
+    accepted, so the engine never runs on it. Every numeric leaf of the seeded rule set, every kind."""
+    leaves = [path for path, value in rule_params.flatten(PARAMS).items() if isinstance(value, (int, float)) and not isinstance(value, bool)]
+    assert len(leaves) >= 45 and "ratioRoles.bands.0" in leaves and "builderLadder.0.maxSprints" in leaves
+    for leaf in leaves:
+        for kind, bad in BAD_NUMBERS.items():
+            assert validate(changed(**{leaf.replace(".", "__"): bad})), (leaf, kind)
+
+
+def test_whole_numbers_written_as_floats_and_ints_written_for_hours_are_still_numbers():
+    assert validate(changed(time__hoursPerFteWeek=40.0, time__sprintLengthWeeks=2.0, phases__goLiveWeeks=1.0, ratioRoles__bands=[10.0, 20, 40])) == []
+    assert validate(changed(buildRoles__postBuildPct=1, contingencyPct__Low=0)) == []      # an int where a share is expected
+
+
+def test_a_text_value_must_be_text():
+    for path in ("scopeRoleLabels__developer", "platformLabels__mulesoft", "locationMap__Onshore__developerLane", "staffing__roleNames__principal"):
+        for bad in (1, True, None, ["Developer"]):
+            failures = validate(changed(**{path: bad}))                  # must not raise
+            assert any(f["path"] == path.replace("__", ".") for f in failures), (path, bad)
+
+
 # ---- the console's index -----------------------------------------------------------------------
 def test_the_console_can_show_and_edit_the_bands():
     blocks = {path: (label, source) for path, label, source in rule_params.BLOCKS}
