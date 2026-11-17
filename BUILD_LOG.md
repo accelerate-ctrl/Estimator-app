@@ -6719,7 +6719,9 @@ is PLAN.md §53. Before writing it the shared-role rule was measured again with 
 rounding on the seeded rule set (a single lane, 1 to 3,000 hours): the price falls for one more
 hour at 13 points, by up to 718,300 (§53.2).
 
-Remaining with the owner: the four points of §53.9; confirmation of the export in Excel.
+The owner answered the four points (§53.9): 10 / 20 / 40 kept; every estimate export carries its
+formulas, `XlsxWriter` approved; the bands source file approved; the three CLAUDE.md lines
+approved. The plan is approved; the build has not started.
 
 ## Appendix — Full validation.sql output (Phase 0)
 

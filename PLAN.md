@@ -5787,7 +5787,7 @@ Decided by the owner, 2026-11-17:
 4. **No limit** on an adjusted week beyond zero or more; a value above the weekly maximum is
    reported by a check, not refused.
 
-## 53. Build plan for the refined estimating model (2026-11-17, proposed)
+## 53. Build plan for the refined estimating model (2026-11-17, approved, not started)
 
 **Why.** §52 says what changes; the owner approved its screens and asked for the comprehensive
 build plan. This section is the order of work, the files, the tests written before the code, and
@@ -5932,8 +5932,9 @@ named. No model is called.
 - Sheets Scope, Parameters, Rates, Calc, Phases, Staffing, Summary, Description, Lines traced, as
   §52.9, with the shared roles on the application's base in Calc.
 - Every formula is written **with its calculated value**, so the workbook also reads correctly in
-  a viewer that does not calculate. `openpyxl` cannot do that; `XlsxWriter` can. That is one new
-  dependency (§53.9, point 2).
+  a viewer that does not calculate. `openpyxl` cannot do that; `XlsxWriter` can (approved, §53.9).
+- **Every estimate export is this workbook**: there is no export left that holds plain numbers
+  where a formula belongs, including the export of an estimate that has not been calculated.
 - `handoff_v2/qa/export/recalc.py` (new): recalculates an export in LibreOffice and compares
   Staffing, Phases and Summary with the engine. The owner confirms one export in Excel.
 
@@ -5954,7 +5955,7 @@ and Production on the owner's word.
 | P7 | `test_mcp_contract.py`, `make openapi-check` | the contract as documented |
 | P8 | `test_description.py` (new) | every number, role, platform and phase in the text is in the fact record; every value and row has an entry; one run, one text |
 | P9 | `e2e/tests/acceptance.spec.ts`, `refinement.spec.ts` (new) | the approved screens' behaviour, on a synthetic estimate |
-| P10 | `test_import_export.py`, `handoff_v2/qa/export/recalc.py` | formulas present with values; recalculated export equals the engine; a typed-over week moves its row, column and Summary |
+| P10 | `test_import_export.py`, `handoff_v2/qa/export/recalc.py` | formulas present with values in every export state (calculated, adjusted, not yet calculated); no total, revenue, cost or margin cell holds a typed number; recalculated export equals the engine; a typed-over week moves its row, column and Summary |
 | P11 | `test_v2_backfill.py`, `test_v2_publish.py` | every open revision recalculated or listed; frozen revisions untouched |
 
 ### 53.6 Definition of done, for each package and for the whole
@@ -5975,16 +5976,22 @@ A language model; any change to the rule workbook; adding or removing a staffed 
 second person on a shared role; changes to Analytics beyond the figures it already reads; the
 Data Architect assessment rule; the size thresholds and the contingency values.
 
-### 53.9 Points for the owner before the build starts
+### 53.9 The owner's answers (2026-11-17)
 
-1. **The 10 / 20 / 40 rounding makes one hour of scope able to move a large estimate by several
-   hundred thousand dollars** (§53.2), because nothing sits between 20 and 40. Adding 30 to the
-   values (10, 20, 30, 40) is a change of one parameter and removes the largest falls. Built as
-   approved unless the owner says otherwise.
-2. **`XlsxWriter`** as a new dependency for the export (P10), so formulas carry their values.
-3. **`shared_role_bands.json`** as a new checksummed source file (P2).
-4. **The three CLAUDE.md lines** of P1.
+1. **The rounding stays 10, 20 and 40**, with the consequences of §53.2 known.
+2. **Every exported estimate carries its formulas.** Today an exported file holds plain numbers,
+   so anyone who edits it must recalculate by hand. From this build every estimate export is the
+   formula workbook of §52.9, whatever the state of the estimate: calculated, calculated with hand
+   adjustments, or saved but not yet calculated (its Scope sheet and totals in formulas, the other
+   sheets saying what must be completed). `XlsxWriter` is approved for it. Files exported before
+   the build stay as they were stored; exporting again gives the formula workbook.
+3. **`shared_role_bands.json`** approved as the checksummed source of the three values.
+4. **CLAUDE.md** is amended in P1: the margin is shown without contingency and changes with it
+   when the box is ticked, for every estimator, while cost and cost rates stay with ADMIN and
+   MARGIN_VIEWER; a reason for adjusted hours is optional; the staffing plan may be adjusted by
+   hand after the engine has produced it.
 
 ### 53.10 Status
 
-Proposed 2026-11-17. Awaiting the owner on §53.9. Nothing is built.
+Approved by the product owner on 2026-11-17, points 1–4 of §53.9 included. The build has not
+started; it starts on the owner's word, with P0.
