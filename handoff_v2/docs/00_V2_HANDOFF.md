@@ -38,7 +38,7 @@ The following replaces the rule "Version 1 resolves hours only. No rate card, no
 
 > - Version 2 calculates the full estimate from the active rule set and rate card. The engine is `backend/app/engine/` and follows `handoff_v2/docs/11_V2_ENGINE_SPEC.md`; it must reproduce `handoff_v2/tests/v2_golden_expected.json` exactly. No rule constant is hard-coded; every number comes from `calculation_rule_version.params`.
 > - Rule sets and rate cards are changed only by the Admin Console publish flow. A published version is never edited.
-> - Size is derived, never set. Cost, cost rates and margin before contingency reach only ADMIN and MARGIN_VIEWER, enforced by the server.
+> - Size is derived, never set. Cost and cost rates reach only ADMIN and MARGIN_VIEWER, enforced by the server. The margin is shown without contingency, and with it when "Include contingency" is ticked, for every estimator. (Amended 2026-11-17, PLAN §52/§53: the line first kept the margin before contingency to ADMIN and MARGIN_VIEWER. CLAUDE.md as it stands is the text of record; it also carries the optional reason for an hours override, the hand-adjustable staffing plan and the shared roles of PLAN §52.3.)
 > - Library roles and platforms are not relabelled. Platform text is normalised by the rule set's aliases before any rule runs.
 > - The v2 seeds come only from `handoff/sources/estimating/` (checksummed) via `seed/load_estimating_rules.py`.
 

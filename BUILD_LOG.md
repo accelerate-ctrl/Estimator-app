@@ -6723,6 +6723,26 @@ The owner answered the four points (§53.9): 10 / 20 / 40 kept; every estimate e
 formulas, `XlsxWriter` approved; the bands source file approved; the three CLAUDE.md lines
 approved. The plan is approved; the build has not started.
 
+## Refined estimating model, P1: the documents and the rules of record (2026-11-17, PLAN.md §53.4 P1)
+
+Documents only; no code, DDL, seed, source file or test changed, so no suite was run for this
+package. Commit `4ebada3`, with a follow-up for two files that still carried the earlier text.
+
+- `handoff_v2/docs/11_V2_ENGINE_SPEC.md`: §3 (the MuleSoft label through the key), §7.2 and §7.3
+  (the shared roles on the weekly build load, rounded to the nearest of `ratioRoles.bands`; both
+  named as departures from Calc rows 77–86; the hours-over-the-span wording removed), §11 (the
+  lanes and the fact record in the output).
+- `08_V2_BRD.md`: D24 amended, D25–D33 added, the requirements they contradicted brought into
+  line. `09_V2_ARCHITECTURE_TRD.md`: the gates, staffing adjustments, the description, the margin
+  rule, the export in formulas. `10_V2_BACKEND_SCHEMA.md`: migration `0026`, `ratioRoles.bands`.
+  `12_V2_UIUX_BRIEF.md`: the approved screens (§9). `13_V2_ACCEPTANCE_TESTS.md`: §14 (REF-001..014,
+  REF-P2..P11, AC-070..076) and the superseded marks.
+- `CLAUDE.md`: the three lines approved in PLAN §53.9 point 4, and the shared roles on the engine
+  line. `docs/qa/DEVIATIONS.md`: D-2.1.1..5, each approved and not yet built.
+- Follow-up: `handoff_v2/docs/00_V2_HANDOFF.md` §4 quoted the earlier CLAUDE.md line on the margin
+  and now carries the amended one; `docs/design/2026-11-17_estimate_refinement/README.md` said
+  "proposed" and now says approved.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

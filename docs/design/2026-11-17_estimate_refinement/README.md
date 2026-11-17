@@ -1,7 +1,8 @@
-# Estimate refinement: proposed screens (2026-11-17)
+# Estimate refinement: the approved screens (2026-11-17)
 
-Status: **proposed, awaiting the product owner.** Nothing is built. PLAN.md §52 is the plan these
-screens illustrate; the owner asked to see them before any build.
+Status: **approved by the product owner on 2026-11-17** (PLAN.md §52.15), with the interactive
+prototype below. PLAN.md §52 is the plan these screens illustrate and §53 is the build plan;
+`handoff_v2/docs/12_V2_UIUX_BRIEF.md` §9 states the screens. They are built in package P9.
 
 The screens are mockups rendered from `mockups/refinement.html`, not the application. Every figure
 is synthetic: one platform, Developer 320 hours and Consultant 320 hours, Medium complexity,
