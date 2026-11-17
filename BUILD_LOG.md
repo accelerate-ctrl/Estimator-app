@@ -6708,8 +6708,13 @@ Further amended the same day: the rule workbook is not changed (the shared-role 
 are departures made in the application); the export's Staffing, Summary and Phases sheets are in
 formulas; the staffing plan becomes adjustable in the application (§52.16).
 
-Remaining with the owner: the `staffing_adjustment` table of migration `0026`; the four points of
-§52.16; confirmation of the export in Excel.
+The owner then approved the `staffing_adjustment` table and the behaviour of §52.16, made the
+reason for adjusted library hours optional (the check `line_override_needs_reason` is dropped in
+`0026`; CLAUDE.md's rule is amended with the build), and asked to see the screens before anything
+is built. Ten proposed screens were rendered from a mockup on synthetic figures:
+`docs/design/2026-11-17_estimate_refinement/` (README.md, `mockups/refinement.html`, ten PNG).
+
+Remaining with the owner: the screens; confirmation of the export in Excel.
 
 ## Appendix — Full validation.sql output (Phase 0)
 

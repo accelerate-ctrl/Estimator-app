@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Estimate refinement mockups</title>
+<style>
+@font-face { font-family: "DM Sans"; font-weight: 300 900; src: url("../../../../frontend/public/brand/dm-sans-latin.woff2") format("woff2"); }
+:root {
+  --app-bg:#f5faf9; --paper:#fff; --ink:#1c4a4d; --deep-teal:#185f60; --bright-teal:#27bbaf; --brand-teal:#139f94;
+  --ink-2:#2f6366; --muted:#4e7173; --faint:#9fb6b7; --light-teal:#e8f7f6; --line:#d6e4e4; --gold:#fe9732;
+  --deep-gold:#c76b12; --notice-bg:#ffe9d1; --notice-line:#ffcb99; --danger:#b03a3a; --danger-bg:#faeceb; --danger-line:#e3c0be;
+  --ph-pre:#d9d9d9; --ph-disc:#fff2cc; --ph-s0:#d9ead3; --ph-build:#d9ead3; --ph-uat:#fce5cd; --ph-train:#cfe2f3; --ph-golive:#f4cccc; --ph-post:#d9d9d9;
+}
+* { box-sizing: border-box; }
+body { margin:0; background:#dfe9e8; font-family:"DM Sans",system-ui,sans-serif; color:var(--ink); font-size:14px; line-height:1.45; }
+.screen { width:1280px; margin:28px auto; background:var(--app-bg); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.tag { background:var(--deep-teal); color:#fff; padding:8px 20px; font-size:12px; letter-spacing:.06em; text-transform:uppercase; display:flex; justify-content:space-between; }
+.tag b { font-weight:600; } .tag span { opacity:.8; text-transform:none; letter-spacing:0; }
+.body { padding:22px 26px 26px; }
+h1 { font-size:22px; margin:0 0 2px; } h2 { font-size:16px; margin:0 0 10px; color:var(--deep-teal); }
+.sub { color:var(--muted); font-size:13px; }
+.eyebrow { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+.panel { background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-top:16px; }
+.cards { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-top:14px; }
+.cards.six { grid-template-columns:repeat(6,1fr); }
+.card { background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+.card .v { font-size:22px; font-weight:700; margin-top:4px; } .card .n { font-size:12px; color:var(--muted); margin-top:2px; }
+.card.on { border-color:var(--bright-teal); background:var(--light-teal); }
+.row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.check { display:inline-flex; align-items:center; gap:9px; padding:9px 14px; border:1px solid var(--line); border-radius:8px; background:var(--paper); font-weight:600; }
+.box { width:18px; height:18px; border:2px solid var(--deep-teal); border-radius:4px; display:inline-grid; place-items:center; color:#fff; font-size:13px; }
+.box.on { background:var(--deep-teal); }
+.pill { display:inline-block; padding:5px 12px; border:1px solid var(--line); border-radius:999px; background:var(--paper); font-weight:600; font-size:13px; }
+.pill.on { background:var(--deep-teal); border-color:var(--deep-teal); color:#fff; }
+.pill.ghost { color:var(--faint); border-style:dashed; }
+table { border-collapse:collapse; width:100%; font-size:12.5px; }
+th,td { border:1px solid var(--line); padding:5px 6px; text-align:center; }
+th { background:#eef3f2; font-weight:600; } td.l, th.l { text-align:left; white-space:nowrap; }
+td.role { font-weight:700; } td.plat { color:var(--muted); } td.num { text-align:right; font-variant-numeric:tabular-nums; }
+td.on { background:#eef5ec; } td.tot { font-weight:700; background:#f7f8f6; }
+tr.foot td { background:#f7f8f6; font-weight:700; }
+td.adj { background:var(--notice-bg); border:2px solid var(--gold); font-weight:700; position:relative; }
+td.adj small { display:block; font-weight:400; color:var(--deep-gold); font-size:10px; text-decoration:line-through; }
+td.edit { outline:2px solid var(--bright-teal); outline-offset:-2px; background:#fff; }
+.pre{background:var(--ph-pre)} .disc{background:var(--ph-disc)} .s0{background:var(--ph-s0)} .build{background:var(--ph-build)}
+.uat{background:var(--ph-uat)} .train{background:var(--ph-train)} .golive{background:var(--ph-golive)} .post{background:var(--ph-post)}
+.note { color:var(--muted); font-size:12.5px; margin-top:8px; }
+.banner { background:var(--notice-bg); border:1px solid var(--notice-line); border-radius:8px; padding:10px 14px; display:flex; justify-content:space-between; align-items:center; margin-top:14px; }
+.stop { background:var(--danger-bg); border:1px solid var(--danger-line); color:var(--danger); border-radius:8px; padding:12px 16px; margin-top:14px; font-weight:600; }
+.btn { display:inline-block; padding:8px 14px; border-radius:8px; background:var(--deep-teal); color:#fff; font-weight:600; font-size:13px; }
+.btn.light { background:var(--paper); color:var(--deep-teal); border:1px solid var(--line); } .btn.off { background:var(--faint); }
+.entry { display:grid; grid-template-columns:190px 1fr; gap:14px; padding:10px 0; border-top:1px solid var(--line); }
+.entry:first-of-type { border-top:0; } .entry .k { font-weight:700; } .entry .k small { display:block; color:var(--muted); font-weight:400; }
+.badge { display:inline-block; min-width:54px; text-align:center; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:700; }
+.ok { background:#dff1e4; color:#1f6b3a; } .chk { background:var(--notice-bg); color:var(--deep-gold); } .stopb { background:var(--danger-bg); color:var(--danger); }
+ul.checks { list-style:none; margin:0; padding:0; } ul.checks li { display:flex; gap:10px; padding:7px 0; border-top:1px solid var(--line); } ul.checks li:first-child { border-top:0; }
+.two { display:grid; grid-template-columns:1.25fr 1fr; gap:16px; }
+.field { display:grid; grid-template-columns:170px 1fr; gap:10px; align-items:center; padding:7px 0; }
+.input { border:1px solid var(--line); border-radius:7px; padding:7px 10px; background:#fff; min-height:34px; }
+.input.miss { border-color:var(--gold); background:#fff9f1; color:var(--deep-gold); }
+.xl { font-family:Calibri,Arial,sans-serif; font-size:12px; color:#222; }
+.xl table th { background:#f0f0f0; color:#555; font-weight:400; } .xl td { white-space:nowrap; }
+.fx { border:1px solid #c8c8c8; background:#fff; padding:6px 10px; font-family:Consolas,monospace; font-size:12.5px; margin-bottom:8px; }
+.fx b { color:#777; font-weight:400; margin-right:10px; }
+.sel { outline:2px solid #1a7f37; outline-offset:-2px; }
+</style>
+</head>
+<body>
+<script>
+// one synthetic estimate: one platform, Developer 320 h + Consultant 160 h, Medium complexity
+const PH=[["pre","Pre-Kick Off",1],["disc","Discovery & Refinement",2],["s0","Sprint 0",1],["build","Sprint 1",2],["build","Sprint 2",2],["build","Sprint 3",2],["build","Sprint 4",2],["uat","UAT",2],["train","Training & Prep",2],["golive","Go Live",1],["post","Post Go-Live",2]];
+const W=19, cls=[]; PH.forEach(([c,,n])=>{for(let i=0;i<n;i++)cls.push(c)});
+const seg=(a,b,h)=>Array.from({length:W},(_,i)=>(i+1>=a&&i+1<=b)?h:0);
+const add=(x,y)=>x.map((v,i)=>v+y[i]);
+const ROWS=[
+ ["Principal Consultant","All",1,seg(1,19,5),280],["Technical Director","All",1,seg(1,19,5),295],
+ ["Project Manager","All",1,seg(1,19,15),255],["Business Analyst Consultant","All",1,seg(1,19,15),230],
+ ["Solution Architect","Financial Services Cloud",1,seg(1,19,15),275],
+ ["Developer","Financial Services Cloud",1,add(seg(5,12,40),seg(13,19,20)),230],
+ ["Consultant","Financial Services Cloud",1,add(seg(5,12,20),seg(13,19,10)),230],
+ ["Offshore QA Engineer","All",1,seg(5,19,15),85]];
+const money=n=>"$"+n.toLocaleString("en-US");
+function plan(opts={}){
+  const adj=opts.adj||{}; let h=`<table><thead><tr><th class="l" rowspan="2">Role</th><th class="l" rowspan="2">Platform</th><th rowspan="2">HC</th>`;
+  PH.forEach(([c,l,n])=>h+=`<th class="${c}" colspan="${n}">${l}</th>`);
+  h+=`<th rowspan="2">Total</th><th rowspan="2">Bill rate</th><th rowspan="2">Revenue</th></tr><tr>`;
+  for(let w=1;w<=W;w++)h+=`<th class="${cls[w-1]}">${w}</th>`; h+=`</tr></thead><tbody>`;
+  const col=Array(W).fill(0); let th=0,tr=0;
+  ROWS.forEach(([role,plat,hc,wk,rate],ri)=>{
+    let tot=0; h+=`<tr><td class="l role">${role}</td><td class="l plat">${plat}</td><td>${hc}</td>`;
+    wk.forEach((v,i)=>{ const a=adj[ri+":"+(i+1)]; const val=a!==undefined?a:v; tot+=val; col[i]+=val;
+      const c=a!==undefined?"adj":(opts.edit===ri+":"+(i+1)?"edit":(val?"on":""));
+      h+=`<td class="${c}">${val||""}${a!==undefined?`<small>${v}</small>`:""}</td>`; });
+    th+=tot; tr+=tot*rate; h+=`<td class="tot num">${tot.toLocaleString()}</td><td class="num">${money(rate)}</td><td class="num">${money(tot*rate)}</td></tr>`; });
+  h+=`<tr class="foot"><td class="l" colspan="3" style="text-align:right;font-style:italic">Total hours</td>`; col.forEach(v=>h+=`<td>${v}</td>`);
+  h+=`<td class="num">${th.toLocaleString()}</td><td></td><td class="num">${money(tr)}</td></tr></tbody></table>`; return h; }
+</script>
+
+<!-- 1 -->
+<div class="screen" id="s1"><div class="tag"><b>1 · Results · full estimate, contingency not included</b><span>proposed</span></div><div class="body">
+  <div class="eyebrow">Full estimate</div><h1>$449,050 over 19 weeks</h1>
+  <div class="sub">Size <b>Medium</b> · Role tier <b>Medium</b> · <b>1</b> builder, 4 sprints · Financial Services Cloud</div>
+  <div class="row" style="margin-top:14px"><span class="check"><span class="box"></span>Include contingency</span><span class="sub">Risk level Medium · 5 % would add $22,452.50</span></div>
+  <div class="cards"><div class="card"><div class="eyebrow">Staffed hours</div><div class="v">1,960</div><div class="n">480 build hours scoped</div></div>
+    <div class="card"><div class="eyebrow">Timeline</div><div class="v">19 weeks</div><div class="n">Build 8 weeks</div></div>
+    <div class="card"><div class="eyebrow">Revenue</div><div class="v">$449,050</div><div class="n">without contingency</div></div>
+    <div class="card"><div class="eyebrow">Margin</div><div class="v">61.9 %</div><div class="n">without contingency</div></div></div>
+  <div class="panel"><h2>Staffing plan <span class="sub" style="font-weight:400">· hours per week by role · click a cell to adjust</span></h2><div id="p1"></div>
+  <div class="note">The "Revenue by week" and "Cost by week" rows are gone. Totals run across each row and down each week.</div></div>
+</div></div>
+
+<!-- 2 -->
+<div class="screen" id="s2"><div class="tag"><b>2 · Results · contingency ticked</b><span>the page as it reads today</span></div><div class="body">
+  <div class="eyebrow">Full estimate with contingency</div><h1>$471,502.50 over 19 weeks</h1>
+  <div class="sub">Size <b>Medium</b> · Role tier <b>Medium</b> · <b>1</b> builder, 4 sprints · Financial Services Cloud</div>
+  <div class="row" style="margin-top:14px"><span class="check"><span class="box on">✓</span>Include contingency</span>
+    <span class="eyebrow">Risk level · sets contingency</span><span class="pill">Low 0 %</span><span class="pill on">Medium 5 %</span><span class="pill">High 10 %</span></div>
+  <div class="cards six"><div class="card"><div class="eyebrow">Staffed hours</div><div class="v">1,960</div></div>
+    <div class="card"><div class="eyebrow">Timeline</div><div class="v">19 weeks</div></div>
+    <div class="card"><div class="eyebrow">Revenue</div><div class="v">$449,050</div></div>
+    <div class="card on"><div class="eyebrow">Contingency · 5 %</div><div class="v">$22,452.50</div></div>
+    <div class="card on"><div class="eyebrow">Revenue with contingency</div><div class="v">$471,502.50</div></div>
+    <div class="card on"><div class="eyebrow">Margin</div><div class="v">63.7 %</div><div class="n">with contingency</div></div></div>
+  <div class="note">The tick is saved with the estimate. My Estimates, the export and the connector show the estimate as saved.</div>
+</div></div>
+
+<!-- 3 -->
+<div class="screen" id="s3"><div class="tag"><b>3 · Staffing plan adjusted by hand</b><span>proposed</span></div><div class="body">
+  <div class="banner"><div><b>1 role adjusted.</b> Project Manager, weeks 1–4: 15 → 10 hours a week. Against the rules: −20 hours · −$5,100 revenue.</div><div class="row"><span class="btn light">Clear this row</span><span class="btn light">Clear all adjustments</span></div></div>
+  <div class="cards"><div class="card"><div class="eyebrow">Staffed hours</div><div class="v">1,940</div><div class="n">rules: 1,960</div></div>
+    <div class="card"><div class="eyebrow">Revenue</div><div class="v">$443,950</div><div class="n">rules: $449,050</div></div>
+    <div class="card"><div class="eyebrow">Cost</div><div class="v">$169,460</div><div class="n">rules: $171,260 · margin viewers only</div></div>
+    <div class="card"><div class="eyebrow">Margin</div><div class="v">61.8 %</div><div class="n">rules: 61.9 %</div></div></div>
+  <div class="panel"><h2>Staffing plan</h2><div id="p3"></div>
+  <div class="note">An adjusted cell shows the new hours and, struck through, what the rules gave. Row totals, week totals, revenue, cost and margins follow. No reason is asked for.</div></div>
+</div></div>
+
+<!-- 4 -->
+<div class="screen" id="s4"><div class="tag"><b>4 · How this estimate was produced</b><span>replaces the lines-traced table on Results</span></div><div class="body">
+  <div class="panel" style="margin-top:0"><h2>Timeline</h2>
+   <div class="entry"><div class="k">Size<small>Medium</small></div><div>The scoped build work, development and configuration together, falls in the middle band, so the project is Medium. Change Management and Data Architect hours do not count towards size.</div></div>
+   <div class="entry"><div class="k">Builders and sprints<small>1 builder, 4 sprints</small></div><div>The largest piece of work is the development on Financial Services Cloud. One developer can finish it within four sprints, so no second builder is added and the build runs four sprints.</div></div>
+   <div class="entry"><div class="k">Discovery and UAT<small>2 weeks each</small></div><div>Both are at their minimum because the build is short. UAT is not extended because complexity is not High.</div></div>
+   <div class="entry"><div class="k">Training<small>2 weeks</small></div><div>The build is longer than three sprints, which moves training from one week to two.</div></div>
+  </div>
+  <div class="panel"><h2>Roles</h2>
+   <div class="entry"><div class="k">Developer<small>Financial Services Cloud</small></div><div>One developer works full time through the build, because the development scope fills one person for the whole build. After the last sprint they stay at half time until the project ends.</div></div>
+   <div class="entry"><div class="k">Consultant<small>Financial Services Cloud</small></div><div>The configuration scope is about half of one person's time across the build, so one consultant is staffed part time, then at half that level after build.</div></div>
+   <div class="entry"><div class="k">Project Manager, Business Analyst, Solution Architect</div><div>Each is set at a quarter of what the build team works in a week, and holds that level for the whole project.</div></div>
+   <div class="entry"><div class="k">Offshore QA Engineer</div><div>Included because the project is Medium. It starts with the first sprint and runs to the end.</div></div>
+   <div class="entry"><div class="k">Principal Consultant, Technical Director</div><div>Both are at the Medium weekly level for the whole project. On a Small, Low-complexity project there would be a Principal only.</div></div>
+   <div class="entry"><div class="k">Development team location<small>Onshore</small></div><div>The build lanes are staffed by the onshore Developer and Consultant roles. Location changes who fills those lanes and their rate, not the hours or the timeline.</div></div>
+  </div>
+</div></div>
+
+<!-- 5 -->
+<div class="screen" id="s5"><div class="tag"><b>5 · Checks and build lanes</b><span>below the description on Results</span></div><div class="body"><div class="two">
+  <div class="panel" style="margin-top:0"><h2>Build lanes <span class="sub" style="font-weight:400">· how each platform and role was staffed</span></h2>
+   <table><thead><tr><th class="l">Platform</th><th class="l">Role</th><th>Scoped</th><th>Full-time</th><th>Additional</th><th>Post-build</th><th>Allocated</th><th>Variance</th></tr></thead><tbody>
+   <tr><td class="l">Financial Services Cloud</td><td class="l">Developer</td><td>320</td><td>1 × 40 h for 8 wk</td><td>–</td><td>20 h/wk</td><td>320</td><td>0</td></tr>
+   <tr><td class="l">Financial Services Cloud</td><td class="l">Consultant</td><td>160</td><td>–</td><td>20 h for 8 wk</td><td>10 h/wk</td><td>160</td><td>0</td></tr></tbody></table></div>
+  <div class="panel" style="margin-top:0"><h2>Checks</h2><ul class="checks">
+   <li><span class="badge ok">OK</span><span>Every lane's scoped hours are covered.</span></li>
+   <li><span class="badge ok">OK</span><span>No Data Architect assessment hours in scope.</span></li>
+   <li><span class="badge ok">OK</span><span>No role exceeds the weekly maximum.</span></li>
+   <li><span class="badge chk">Check</span><span>3 library lines have adjusted hours with no reason given (a reason is optional).</span></li>
+   <li><span class="badge ok">OK</span><span>No fixed-estimate line has a quantity above 1.</span></li>
+   <li><span class="badge ok">OK</span><span>Every staffed role has a bill rate.</span></li>
+   <li><span class="badge chk">Check</span><span>The staffing plan has hand adjustments: 1 role, 4 weeks.</span></li>
+   <li><span class="badge ok">OK</span><span>Size is Medium, derived from 480 build hours.</span></li>
+   <li><span class="badge ok">OK</span><span>Line totals equal the estimate totals.</span></li>
+   <li><span class="badge ok">OK</span><span>Calculated on the active rule set and rate card.</span></li></ul></div>
+</div></div></div>
+
+<!-- 6 -->
+<div class="screen" id="s6"><div class="tag"><b>6 · No full estimate yet: the scope must be completed</b><span>the gates</span></div><div class="body">
+  <div class="eyebrow">Full estimate</div><h1>Not produced yet</h1>
+  <div class="stop">This estimate has no timeline, staffing plan or price until the points below are completed.</div>
+  <div class="panel"><ul class="checks">
+   <li><span class="badge stopb">Fix</span><span><b>4 custom lines have no hours.</b> Lines 18, 21, 22, 24. <u>Open in workspace</u></span></li>
+   <li><span class="badge stopb">Fix</span><span><b>2 custom lines have no role chosen.</b> Lines 30, 35. <u>Open in workspace</u></span></li>
+   <li><span class="badge stopb">Fix</span><span><b>3 custom lines have no name.</b> Lines 3, 6, 10 are still called "NEW". <u>Open in workspace</u></span></li>
+   <li><span class="badge ok">OK</span><span>Every role is one the rules recognise.</span></li>
+   <li><span class="badge ok">OK</span><span>Every platform is in the rule set.</span></li>
+   <li><span class="badge ok">OK</span><span>The scope has build hours (Developer or Consultant).</span></li>
+   <li><span class="badge stopb">Fix</span><span><b>Complexity, new logo and location have not been chosen.</b></span></li></ul></div>
+</div></div>
+
+<!-- 7 -->
+<div class="screen" id="s7"><div class="tag"><b>7 · Producing the full estimate: the adjusting factors are chosen here</b><span>nothing pre-selected</span></div><div class="body">
+  <div class="panel" style="margin-top:0"><h2>Before the full estimate</h2>
+   <div class="field"><div class="eyebrow">Overall complexity</div><div class="row"><span class="pill ghost">Low</span><span class="pill ghost">Medium</span><span class="pill ghost">High</span></div></div>
+   <div class="field"><div class="eyebrow">New logo client</div><div class="row"><span class="pill ghost">Yes</span><span class="pill ghost">No</span></div></div>
+   <div class="field"><div class="eyebrow">Development team location</div><div class="row"><span class="pill ghost">Onshore</span><span class="pill ghost">Nearshore</span><span class="pill ghost">Offshore</span></div></div>
+   <div class="field"><div class="eyebrow">Risk level · sets contingency</div><div class="row"><span class="pill ghost">Low 0 %</span><span class="pill ghost">Medium 5 %</span><span class="pill ghost">High 10 %</span></div></div>
+   <div class="field"><div class="eyebrow">Size</div><div class="sub">Derived from the scoped build hours when the estimate is calculated. It is never chosen.</div></div>
+   <div class="row" style="margin-top:12px"><span class="btn off">Calculate full estimate</span><span class="sub">Choose all four to continue.</span></div></div>
+</div></div>
+
+<!-- 8 -->
+<div class="screen" id="s8"><div class="tag"><b>8 · Workspace: a custom line, and a library line's hours</b><span>proposed</span></div><div class="body"><div class="two">
+  <div class="panel" style="margin-top:0"><h2>Custom scope item <span class="badge chk" style="margin-left:8px">Incomplete</span></h2>
+   <div class="field"><div class="eyebrow">Name</div><div class="input">Branch referral intake form</div></div>
+   <div class="field"><div class="eyebrow">Platform</div><div class="input">Financial Services Cloud</div></div>
+   <div class="field"><div class="eyebrow">Role</div><div class="input miss">Select a role ▾</div></div>
+   <div class="field"><div class="eyebrow">Hours</div><div class="input miss">Enter hours</div></div>
+   <div class="note">Role is a dropdown of the library roles with nothing pre-selected. Hours are the line's own hours; no reason is asked for. The line stays out of the full estimate until both are filled.</div></div>
+  <div class="panel" style="margin-top:0"><h2>Library line · adjust hours</h2>
+   <div class="field"><div class="eyebrow">Library hours</div><div>8 hours <span class="sub">(Medium × 1)</span></div></div>
+   <div class="field"><div class="eyebrow">Adjusted hours</div><div class="input">4</div></div>
+   <div class="field"><div class="eyebrow">Reason <span style="text-transform:none;letter-spacing:0;font-weight:400">(optional)</span></div><div class="input" style="color:var(--faint)">Why the hours differ</div></div>
+   <div class="row" style="margin-top:8px"><span class="btn">Save</span><span class="sub">Saved without a reason today is refused; proposed: accepted.</span></div></div>
+</div></div></div>
+
+<!-- 9 -->
+<div class="screen" id="s9"><div class="tag"><b>9 · My Estimates: each estimate as it was saved</b><span>proposed</span></div><div class="body">
+  <div class="panel" style="margin-top:0"><table><thead><tr><th class="l">Estimate</th><th class="l">Status</th><th>Scope hours</th><th>Weeks</th><th>Full estimate</th><th>Contingency</th><th class="l">State</th></tr></thead><tbody>
+   <tr><td class="l role">Example estimate A</td><td class="l">Calculated</td><td class="num">480</td><td>19</td><td class="num"><b>$449,050</b></td><td>not included</td><td class="l"><span class="badge ok">Current</span></td></tr>
+   <tr><td class="l role">Example estimate B</td><td class="l">Calculated</td><td class="num">480</td><td>19</td><td class="num"><b>$471,502.50</b></td><td>included · 5 %</td><td class="l"><span class="badge ok">Current</span></td></tr>
+   <tr><td class="l role">Example estimate C</td><td class="l">Calculated</td><td class="num">480</td><td>19</td><td class="num"><b>$443,950</b></td><td>not included</td><td class="l"><span class="badge chk">Staffing adjusted</span></td></tr>
+   <tr><td class="l role">Example estimate D</td><td class="l">Draft</td><td class="num">312</td><td>–</td><td class="num">–</td><td>–</td><td class="l"><span class="badge stopb">Scope to complete</span></td></tr></tbody></table></div>
+</div></div>
+
+<!-- 10 -->
+<div class="screen" id="s10"><div class="tag"><b>10 · Export: the Staffing sheet in formulas</b><span>proposed</span></div><div class="body xl">
+  <div class="fx"><b>Z9</b>=SUM(D9:V9)&nbsp;&nbsp;&nbsp;&nbsp;<b>AB9</b>=Z9*AA9&nbsp;&nbsp;&nbsp;&nbsp;<b>D15</b>=SUM(D7:D14)&nbsp;&nbsp;&nbsp;&nbsp;<b>D9</b>=IF(AND(D$6>=Calc!$G9,D$6<=Calc!$H9),Calc!$I9,0)+IF(AND(D$6>=Calc!$J9,D$6<=Calc!$K9),Calc!$L9,0)</div>
+  <div id="p10"></div>
+  <div class="note" style="font-family:'DM Sans'">Every week cell is a formula. Typing over one moves its row total and revenue, its week total and the Summary sheet. A cell adjusted in the application is exported as the adjusted number, shaded, with the rules' figure in a note. Phases and Summary are formulas on the same sheets.</div>
+</div></div>
+
+<script>
+document.getElementById("p1").innerHTML=plan({edit:"2:6"});
+document.getElementById("p3").innerHTML=plan({adj:{"2:1":10,"2:2":10,"2:3":10,"2:4":10}});
+document.getElementById("p10").innerHTML=plan({adj:{"2:1":10,"2:2":10,"2:3":10,"2:4":10}});
+</script>
+</body></html>

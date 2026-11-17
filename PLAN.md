@@ -5472,8 +5472,11 @@ and nothing else.
   offered once the revision has a run.
 - Size is shown only once a calculation has derived it.
 - A custom line's role is a dropdown of the library roles with nothing pre-selected. Its hours are
-  its own: no reason is asked. `line_override_needs_reason` keeps applying to an adjusted library
-  line, which is the only place an hours override exists.
+  its own: no reason is asked.
+- **A reason for adjusted library hours becomes optional** (the owner, 2026-11-17). The screen
+  offers the field and accepts the adjustment without it. This amends the CLAUDE.md rule "an hours
+  override without a reason is rejected" and removes the check `line_override_needs_reason`
+  (52.11). The checks report how many adjusted lines carry no reason.
 - The worksheet import no longer fills a blank role with "Consultant", a blank Level with Medium,
   a blank quantity with 1 or unreadable hours with 0. The row is kept and marked incomplete (G1).
 - A library line added from the catalogue keeps Medium and quantity 1; it is adjusted when
@@ -5551,8 +5554,8 @@ The Analytics area is unchanged.
 **2. Checks**, each always listed as OK or Check with one sentence, as the tester lists them,
 beside the build-lane table (scoped, full-time, additional, post-build, allocated, variance):
 every lane's scoped hours are covered (`LANE_SHORTFALL`); the Data Architect assessment fits
-(`SCOPED_TRUNCATED`); no role exceeds the weekly maximum (`RATIO_CAPPED`); every adjusted library
-line has a reason; no fixed-estimate line has a quantity above 1; every staffed role has a bill
+(`SCOPED_TRUNCATED`); no role exceeds the weekly maximum (`RATIO_CAPPED`); adjusted library lines
+with no reason given, as a count; no fixed-estimate line has a quantity above 1; every staffed role has a bill
 rate; MuleSoft Consultant hours drive no Data Architect (`MULESOFT_CONSULTANT`); the derived size;
 line totals equal the estimate totals; calculated on the active rule set and rate card.
 
@@ -5600,19 +5603,30 @@ Staffing, Summary, Description, Lines traced.
 
 ### 52.11 Schema and data
 
-**One additive migration, `0026`.** The first two columns were approved by the owner on
-2026-11-17; the third follows from the saved tick; **the table follows from 52.16 and is new to
-the owner.**
+**One migration, `0026`**, approved by the owner (2026-11-17), the table included.
 
 | Object | Why |
 |---|---|
 | `estimate.calculation_result.lanes jsonb` | the build lanes of the run (52.8) |
 | `estimate.calculation_result.fact_record jsonb` | the facts the description is built from (52.8) |
 | `estimate.estimate_revision.include_contingency boolean NOT NULL DEFAULT false` | the saved tick (52.7) |
-| `estimate.staffing_adjustment` (revision, row key, week, hours, note, who, when; one row per adjusted cell) | the estimator's adjustments to the staffing plan (52.16) |
+| `estimate.staffing_adjustment` (revision, row key, week, hours, who, when; one row per adjusted cell) | the estimator's adjustments to the staffing plan (52.16) |
+| drop the check `line_override_needs_reason` on `estimate.estimate_line` | a reason for adjusted library hours is optional (52.5) |
 
-No existing column, constraint, view or function changes; `schema.sql` is not edited to make code
-easier.
+**Interconnected, as the owner requires.** Nothing new stands alone:
+- `staffing_adjustment.revision_id` references `estimate.estimate_revision` and is removed with
+  it; (revision, row key, week) is unique; hours are zero or more; the frozen-revision guard of
+  migration 0022 covers the table, so a frozen revision's adjustments cannot change.
+- A run records the adjustments it applied: the adjusted cells are part of its input hash and of
+  its fact record, so a stored run can always be traced to the adjustments that shaped it.
+- `staffing_row` and `role_allocation` of a run hold the adjusted figures; the rule's figures for
+  the same rows are in the fact record of that run. Their sums reconcile with
+  `calculation_result` and `line_allocation` exactly, as the reconciliation already demands.
+- The lanes and the fact record live on the run's own result row, so they cannot outlive it or
+  belong to another run.
+
+Apart from the dropped check, no existing column, constraint, view or function changes;
+`schema.sql` is not edited to make code easier.
 
 **Existing estimates.** When the release is deployed every open revision is recalculated through
 the existing recalculation path, one audit row each.
@@ -5657,7 +5671,7 @@ is to be established) is replaced by a synthetic equivalent.
 | Matching | case and spacing variants of every role and platform, and of the MuleSoft label, give identical output |
 | Factors | location never changes hours or weeks; risk changes only contingency; size cannot be set; no factor has a value before it is chosen |
 | Contingency | unticked: the figures and the margin shown are the stored ones without contingency; ticked: the stored ones with it; the same for every role; the tick survives a reload; My Estimates, the export and the connector show the estimate as saved; cost and cost rates still reach only ADMIN and MARGIN_VIEWER |
-| Custom lines, import | a custom line is incomplete without a chosen role and hours above zero and asks for no reason; an import row with a blank role, Level, quantity or hours is marked incomplete and nothing is filled |
+| Custom lines, import, reasons | a custom line is incomplete without a chosen role and hours above zero and asks for no reason; an import row with a blank role, Level, quantity or hours is marked incomplete and nothing is filled; a library line's hours are adjusted with and without a reason, both accepted, and the check counts those without |
 | Description | every number, role, platform and phase in the text is in the run's fact record; every derived value and every staffing row has an entry; no entry names a rule or a branch that did not apply; one run always gives the same text; the application makes no call to any model or outside service to produce it |
 | Existing estimates | after the publish, every open revision that passes the gates has a run on the new rule set; one that fails shows no price anywhere and lists what to complete; a frozen revision is unchanged |
 | Reconciliation | row total = Σ weeks; estimate = Σ rows; line trace = estimate, as today |
@@ -5697,17 +5711,22 @@ repository's own QA gave to a made-up test deal: ten lines on library scope item
 client. It reaches no estimate. The golden cases built on it (G-LT01, G-LT01-OFF, G-LT01-NEAR,
 G-LT01-HIGH, G-MS03) are synthetic, so they stay under 52.12 and are regenerated with the rest.
 
+Also decided on 2026-11-17: the `staffing_adjustment` table; no reason on a staffing adjustment;
+a reason for adjusted library hours optional; adjustments kept across a recalculation where their
+row and week still exist; only rows the rules produced can be adjusted; no upper limit on an
+adjusted week.
+
 Remaining with the owner:
-1. **The `staffing_adjustment` table** of 52.11 needs approval before migration `0026` is written.
-2. **The four points of 52.16** on how adjustments behave.
-3. **The export** is confirmed by the owner in Excel; here it can be recalculated in LibreOffice
+1. **The screens.** The proposed screens are in `docs/design/2026-11-17_estimate_refinement/`;
+   the owner asked to see them before anything is built.
+2. **The export** is confirmed by the owner in Excel; here it can be recalculated in LibreOffice
    only.
 
 ### 52.15 Status
 
-52.3, 52.4 and the first two columns of migration `0026` approved by the product owner
-(2026-11-16, 2026-11-17). 52.5–52.11 and 52.16 are the owner's instructions of those two days.
-The `staffing_adjustment` table and the points of 52.16 await the owner. Nothing is built.
+52.3, 52.4, 52.16 and migration `0026` approved by the product owner (2026-11-16, 2026-11-17).
+52.5–52.11 are the owner's instructions of those two days. The screens await the owner. Nothing
+is built.
 
 ### 52.16 The staffing plan adjusted in the application (the owner, 2026-11-17)
 
@@ -5715,7 +5734,7 @@ The feedback: an estimate must still be adjustable after the rules have produced
 to the staffing plan must carry across hours, cost, revenue and margins.
 
 - **What can be adjusted.** The weekly hours of any staffed row: one week, a run of weeks, or
-  every week of the row. On an editable revision, by its owner.
+  every week of the row. On an editable revision, by its owner. No reason is asked for.
 - **What it changes.** The row's hours, revenue and cost; the week's total; the estimate's
   staffed hours, revenue, cost, contingency and both margins. Everything is recomputed from the
   adjusted grid with the run's own rates: hours × bill rate, hours × cost rate, the contingency
@@ -5736,13 +5755,12 @@ to the staffing plan must carry across hours, cost, revenue and margins.
 - **Export.** Adjusted cells are written as numbers, shaded, with the rule's figure in a note; all
   totals stay formulas (52.9).
 
-Points for the owner:
-1. **A note on an adjustment** is optional as planned. Say if it should be required, as a reason
-   is for a library line's hours.
-2. **When the estimate is recalculated** (scope edited, a rule set or rate card published): an
+Decided by the owner, 2026-11-17:
+1. **No reason or note** is asked for on a staffing adjustment.
+2. **When the estimate is recalculated** (scope edited, a rule set or rate card published) an
    adjustment is kept where its row and week still exist, and dropped and listed where they do
-   not. The alternative is to clear all adjustments on any recalculation.
-3. **Adding a role the rules did not staff, or removing a row**, is not included; only the hours
-   of rows the rules produced. A row set to zero in every week drops out of the totals.
-4. **No limit** is placed on an adjusted week beyond zero or more; a value above the weekly
-   maximum is reported by a check, not refused.
+   not.
+3. **Only rows the rules produced** can be adjusted; a role cannot be added or a row removed. A
+   row set to zero in every week drops out of the totals.
+4. **No limit** on an adjusted week beyond zero or more; a value above the weekly maximum is
+   reported by a check, not refused.
