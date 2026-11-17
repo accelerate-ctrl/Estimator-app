@@ -6704,7 +6704,12 @@ migration `0026` approved; existing estimates are recalculated and the earlier f
 description is written by the application itself, with no language model (the owner's final word
 that day). Still nothing built.
 
-Remaining with the owner: confirmation of the changed workbook and of the export in Excel.
+Further amended the same day: the rule workbook is not changed (the shared-role base and the gates
+are departures made in the application); the export's Staffing, Summary and Phases sheets are in
+formulas; the staffing plan becomes adjustable in the application (§52.16).
+
+Remaining with the owner: the `staffing_adjustment` table of migration `0026`; the four points of
+§52.16; confirmation of the export in Excel.
 
 ## Appendix — Full validation.sql output (Phase 0)
 

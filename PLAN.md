@@ -5362,10 +5362,13 @@ Codex findings are fixed. This section is the plan. Nothing in it is built.
 
 ### 52.2 Order of authority for this section
 
-The workbook stays the rule authority (D-AUTH). A behaviour in the workbook stands; a rule that is
-not in the workbook is not built. Two changes go against the workbook as it is today and are made
-**in the workbook first**: 52.3 (approved) and the no-build guard of 52.4 G4 (approved). Every
-other item is application work that leaves the rules alone.
+The workbook stays the rule authority (D-AUTH) and **the workbook file is not changed** (the
+owner, 2026-11-17: "there is no rule change in excel"). A behaviour in the workbook stands; a rule
+that is not in the workbook is not built. The application departs from the workbook in two places
+only, both approved, both made in the application and recorded as departures in document 11:
+the base of the shared roles (52.3) and the gates, which decide whether an estimate is produced at
+all (52.4). A hand adjustment of the staffing plan (52.16) is the estimator's own change on top of
+what the rules produced; it is not a rule.
 
 Workbook behaviours reviewed and kept as they are: the builder ladder (1 builder to 4 sprints, 2
 from 3 to 6, 3 from 6); full-time people first and one "(additional)" part-timer for the weeks
@@ -5407,19 +5410,19 @@ hour at 12 points instead of 8, because an added sprint lowers each builder's we
 shared roles now follow it.
 
 **How it is carried** (the owner, 2026-11-17: existing estimates are recalculated and the old
-configuration is removed).
+configuration is removed; the workbook is not changed).
 - **One formula.** The engine computes the shared roles on the weekly build load only. The
-  hours-over-the-span base is removed from the engine, from document 11 and from the tests.
-- **One workbook.** `handoff/sources/estimating/Estimating_Rule_Model.xlsx` is replaced by the
-  changed workbook (Calc I77:I86 on a named `Build_Load`, and the guard of 52.4 G4), with its new
-  checksum in both `SHA256SUMS.txt` files and wherever the old checksum is cited. The rule owner
-  confirms its recalculation in Excel before it is committed.
-- **One golden file.** `handoff_v2/tests/v2_golden_expected.json` is regenerated from the changed
-  workbook; the engine reproduces it exactly, as CLAUDE.md requires.
-- **One active rule set.** The rule set read from the changed workbook is published through the
-  Admin Console, with its impact preview. The previous version stays in the table as an inactive
-  history row: a published version is never edited or deleted (the database refuses both).
-- **Every existing estimate is recalculated** at that publish (52.11).
+  hours-over-the-span base is removed from the engine and from the tests.
+- **The workbook is untouched**, file and checksum. Document 11 §7.2 and §7.3 state the
+  application's base beside the workbook's rows 77–86 and name this as the one rule that departs
+  from them.
+- **One golden file.** `handoff_v2/tests/v2_golden_expected.json` is regenerated. Every figure the
+  workbook still governs (the timeline, the build lanes, Change Management, the Data Architect
+  assessment, the fixed roles) is taken from the workbook as before. The shared-role rows, and the
+  totals that contain them, cannot come from the workbook; they are worked from the wording of
+  this section by a calculation that shares no code with the engine (52.12).
+- **No rule set changes.** The parameters are the same, so the active rule set stays as it is.
+- **Every existing estimate is recalculated** when the release is deployed (52.11).
 
 ### 52.4 Gates before a full estimate exists (approved 2026-11-16)
 
@@ -5436,8 +5439,8 @@ price, and name the lines to fix.
 
 - **G4 against the files.** The workbook, the tester and the package all return a 10-week project
   with 50 Principal hours for a scope with no build hours: Build is guarded by `H_Max = 0`, the
-  other phases and Calc I89 are not. The changed workbook guards B21:B28 and I89:I90 the same way.
-  The files hold no rule for a scope of Change Management or Data Architect hours only, so none is
+  other phases and Calc I89 are not. The workbook is left as it is; the gate is the application's,
+  and with it the application never asks for that result. The files hold no rule for a scope of Change Management or Data Architect hours only, so none is
   built: such a scope stops at G4.
 - **Solution Architect and Architect on scope lines** (confirmed 2026-11-16: "treat them as it
   does today"). The master carries 21 Marketing Cloud items with the role Solution Architect and
@@ -5553,18 +5556,30 @@ line has a reason; no fixed-estimate line has a quantity above 1; every staffed 
 rate; MuleSoft Consultant hours drive no Data Architect (`MULESOFT_CONSULTANT`); the derived size;
 line totals equal the estimate totals; calculated on the active rule set and rate card.
 
-### 52.9 The export recalculates
+### 52.9 The export of the full estimate: Staffing, Summary and Phases in formulas
 
-Sheets: Scope, Parameters, Rates, Calc, Staffing, Summary, Description, Lines traced.
+The owner confirms the exported workbook in Excel. Sheets: Scope, Parameters, Rates, Calc, Phases,
+Staffing, Summary, Description, Lines traced.
 
-- **Staffing.** Each week cell is a formula on its row's segments in Calc (the workbook's
-  Matrix!D6). Row total = the sum across its weeks; row revenue = total × rate; "Total hours" =
-  the sum down each column. A week cell typed over by a reader moves its row total and revenue,
-  its week total, and the Summary. No revenue-by-week or cost-by-week rows.
+- **Staffing** (the sheet that matters most).
+  - Each week cell is a formula on its row's segments in Calc (as the rule workbook's Matrix!D6).
+  - Across: row total = the sum of its weeks; row revenue = row total × bill rate; row cost = row
+    total × cost rate (cost only where the reader may see it).
+  - Down: "Total hours" under each week and under the total column; total revenue and total cost.
+  - A week cell typed over by a reader moves its row total, its row revenue and cost, its week
+    total, and through them the Summary. A cell adjusted in the application (52.16) is written as
+    the adjusted number, shaded, with the rule's figure in a note.
+  - No revenue-by-week or cost-by-week rows.
+- **Phases.** Each phase's weeks by formula from Calc; start week = the previous end + 1; end week
+  = start + weeks − 1; total weeks = the last end. The Build sprints follow the same way.
+- **Summary.** Every figure a formula on the other sheets: scope and build hours, staffed hours,
+  total weeks, revenue, the "Include contingency" cell with the contingency amount and the revenue
+  with contingency, cost and both margins where the reader may see them, hours by role, by
+  platform and by offering.
 - **Scope.** Library hours by formula from the tier; resolved hours = adjusted hours if present,
   else library hours × quantity; the normalised platform and role (52.6).
-- **Parameters, Rates.** The run's rule set and rate card. **Calc.** The changed workbook's
-  formulas. **Summary.** Formulas throughout, with an "Include contingency" cell.
+- **Parameters, Rates.** The run's rule set and rate card. **Calc.** The rule workbook's formulas,
+  with the shared roles on the application's base (52.3).
 - **Guards.** Hours accept numbers of zero or more; roles and platforms come from lists; the gate
   results show on Summary. Spare lane rows and week columns past the current end, and the limit
   stated on the sheet.
@@ -5585,20 +5600,22 @@ Sheets: Scope, Parameters, Rates, Calc, Staffing, Summary, Description, Lines tr
 
 ### 52.11 Schema and data
 
-**One additive migration, `0026`** (approved by the owner, 2026-11-17, for the first two columns;
-the third follows from the owner's decision of the same day on the saved tick):
+**One additive migration, `0026`.** The first two columns were approved by the owner on
+2026-11-17; the third follows from the saved tick; **the table follows from 52.16 and is new to
+the owner.**
 
-| Column | Why |
+| Object | Why |
 |---|---|
 | `estimate.calculation_result.lanes jsonb` | the build lanes of the run (52.8) |
 | `estimate.calculation_result.fact_record jsonb` | the facts the description is built from (52.8) |
 | `estimate.estimate_revision.include_contingency boolean NOT NULL DEFAULT false` | the saved tick (52.7) |
+| `estimate.staffing_adjustment` (revision, row key, week, hours, note, who, when; one row per adjusted cell) | the estimator's adjustments to the staffing plan (52.16) |
 
 No existing column, constraint, view or function changes; `schema.sql` is not edited to make code
 easier.
 
-**Existing estimates.** At the publish of the new rule set every open revision is recalculated,
-one audit row each.
+**Existing estimates.** When the release is deployed every open revision is recalculated through
+the existing recalculation path, one audit row each.
 - A revision that passes the gates gets a new run; its screens, My Estimates and its export show
   that run only.
 - A revision that fails a gate cannot be priced. Its earlier full estimate is withdrawn from
@@ -5612,11 +5629,11 @@ table on Results; `UNMAPPED_ROLE`, `UNKNOWN_PLATFORM` and `NO_ROUTED_SCOPE` as a
 (they are gate results; the engine still names them); the references to the Estimate Scenario
 Tester and the five-file package as models of the shared roles, in the documents.
 
-**What is kept, because a rule or the database requires it.** Stored runs and their rows are
-never updated or deleted (the run-output trigger of migration 0025; the audit trail); they stay
-as history and are not displayed for an open revision. A published rule set or rate card is never
-edited or deleted. A frozen revision (submitted, approved or superseded) is never recalculated or
-edited; it keeps its figures and names the rule set they were made on.
+**What is kept, because a rule or the database requires it.** The rule workbook. Stored runs and
+their rows are never updated or deleted (the run-output trigger of migration 0025; the audit
+trail); they stay as history and are not displayed for an open revision. A published rule set or
+rate card is never edited or deleted. A frozen revision (submitted, approved or superseded) is
+never recalculated or edited; it keeps its figures.
 
 ### 52.12 Tests and acceptance
 
@@ -5631,7 +5648,8 @@ is to be established) is replaced by a synthetic equivalent.
 
 | Area | Accepted when |
 |---|---|
-| Shared roles | for random scopes each shared role's weekly hours = Band(pct × its base), flat across its span; the golden file is regenerated from the changed workbook (recalculated, and confirmed in Excel by the rule owner) and the engine reproduces it exactly |
+| Shared roles | for random scopes each shared role's weekly hours = Band(pct × its base), flat across its span; in the golden file every figure the workbook governs equals the recalculated workbook, and the shared-role rows equal a calculation written from 52.3 that shares no code with the engine; the engine reproduces the file exactly |
+| Staffing adjustments | an adjusted cell changes exactly its row's hours, revenue and cost, its week's total, and the estimate's hours, revenue, cost, contingency and both margins, each equal to the sum worked by hand; the rule's figure stays readable; clearing the adjustment restores the rule's figures to the cent; line totals still equal the estimate totals; a frozen revision refuses an adjustment; cost and cost rates keep their visibility |
 | Boundaries | size at P17 and P18; ladder at 320/321 and 960/961 h; Solution Architect at P10; Band at a .5 tie |
 | Gates | each gate alone: a minimal failing scope returns no timeline, staffing or price and names its lines; the one correction lets it through |
 | One hours figure | for random fractional quantities Calculate, Try changes, validate and the publish preview return identical totals |
@@ -5643,26 +5661,24 @@ is to be established) is replaced by a synthetic equivalent.
 | Description | every number, role, platform and phase in the text is in the run's fact record; every derived value and every staffing row has an entry; no entry names a rule or a branch that did not apply; one run always gives the same text; the application makes no call to any model or outside service to produce it |
 | Existing estimates | after the publish, every open revision that passes the gates has a run on the new rule set; one that fails shows no price anywhere and lists what to complete; a frozen revision is unchanged |
 | Reconciliation | row total = Σ weeks; estimate = Σ rows; line trace = estimate, as today |
-| Export | each golden case recalculated in a spreadsheet engine equals the engine; a week cell typed over moves its row, its column and Summary; an edited quantity, rate and parameter match the engine on the edited inputs |
+| Export | each golden case recalculated in a spreadsheet engine equals the engine on Staffing, Phases and Summary; a week cell typed over moves its row total, revenue and cost, its week total and Summary; an edited quantity, rate and parameter match the engine on the edited inputs; an estimate with adjustments exports the adjusted figures and the same totals as the screen |
 
 `database/validation.sql` passes end to end on a fresh database; the suites of every touched
 module pass; the change is recorded in `BUILD_LOG.md`.
 
 ### 52.13 Order of work and documents amended
 
-1. The changed workbook, confirmed by the rule owner, and its checksums; document 11 (§3, §7.2,
-   §7.3), document 09 (the gates, the margin rule), document 08 (D24 as amended, the decisions of
-   this section), documents 10, 12 and 13; CLAUDE.md (the margin line); the golden file
-   regenerated from the workbook.
+1. Document 11 (§3, §7.2, §7.3, the departures of 52.2), document 09 (the gates, the margin rule,
+   staffing adjustments), document 08 (D24 as amended, the decisions of this section), documents
+   10, 12 and 13; CLAUDE.md (the margin line); the golden file regenerated (52.3).
 2. The engine: the weekly-build-load base, the matching fixes, the fact record, the lanes;
    validation.
 3. The gates, the one hours figure, the settings chosen at Calculate, the import and custom lines.
-4. Migration `0026`; the saved tick; the description, written by the application from the fact
-   record.
-5. Results: the contingency checkbox, the description, the checks and the lane table; My Estimates.
+4. Migration `0026`; the saved tick; staffing adjustments; the description.
+5. Results: the contingency checkbox, the adjustable staffing plan, the description, the checks
+   and the lane table; My Estimates.
 6. The export, confirmed by the owner in Excel.
-7. The new rule set published through the Admin Console, every open revision recalculated;
-   `BUILD_LOG.md`.
+7. Deployment: every open revision recalculated; `BUILD_LOG.md`.
 
 The Estimate Scenario Tester and the five-file package are no longer models of the application on
 the shared roles, the gates or text matching.
@@ -5670,21 +5686,63 @@ the shared roles, the gates or text matching.
 ### 52.14 Decisions of 2026-11-17 and what remains with the owner
 
 Decided: the checkbox is the same for every estimator (52.7); My Estimates shows the estimate as
-saved (52.7); migration `0026` (52.11); the export carries its formulas and the owner confirms it
-in Excel (52.9); existing estimates are recalculated and the old configuration removed (52.3,
-52.11); no language model: the application writes the description itself (52.8).
+saved (52.7); migration `0026`, first two columns (52.11); the rule workbook is not changed
+(52.2); the export's Staffing, Summary and Phases sheets are in formulas and the owner confirms
+the export in Excel (52.9); existing estimates are recalculated and the old configuration removed
+(52.3, 52.11); no language model: the application writes the description itself (52.8); the
+staffing plan can be adjusted in the application (52.16).
 
 **"LT-01".** It is not an adjusting factor and it is not in the workbook. It is the name this
 repository's own QA gave to a made-up test deal: ten lines on library scope items, 390 hours, no
 client. It reaches no estimate. The golden cases built on it (G-LT01, G-LT01-OFF, G-LT01-NEAR,
-G-LT01-HIGH, G-MS03) are synthetic, so they stay under 52.12; their expected values are
-regenerated from the changed workbook like every other case, so they show exactly what the
-workbook gives for those lines.
+G-LT01-HIGH, G-MS03) are synthetic, so they stay under 52.12 and are regenerated with the rest.
 
-Remaining: the changed workbook and the export are each confirmed by the owner in Excel; here
-they can be recalculated in LibreOffice only.
+Remaining with the owner:
+1. **The `staffing_adjustment` table** of 52.11 needs approval before migration `0026` is written.
+2. **The four points of 52.16** on how adjustments behave.
+3. **The export** is confirmed by the owner in Excel; here it can be recalculated in LibreOffice
+   only.
 
 ### 52.15 Status
 
-52.3, 52.4 and migration `0026` approved by the product owner (2026-11-16, 2026-11-17). 52.5–52.11
-are the owner's instructions of those two days. Nothing is built.
+52.3, 52.4 and the first two columns of migration `0026` approved by the product owner
+(2026-11-16, 2026-11-17). 52.5–52.11 and 52.16 are the owner's instructions of those two days.
+The `staffing_adjustment` table and the points of 52.16 await the owner. Nothing is built.
+
+### 52.16 The staffing plan adjusted in the application (the owner, 2026-11-17)
+
+The feedback: an estimate must still be adjustable after the rules have produced it, and a change
+to the staffing plan must carry across hours, cost, revenue and margins.
+
+- **What can be adjusted.** The weekly hours of any staffed row: one week, a run of weeks, or
+  every week of the row. On an editable revision, by its owner.
+- **What it changes.** The row's hours, revenue and cost; the week's total; the estimate's
+  staffed hours, revenue, cost, contingency and both margins. Everything is recomputed from the
+  adjusted grid with the run's own rates: hours × bill rate, hours × cost rate, the contingency
+  percentage on revenue.
+- **The rules' figures stay visible.** An adjusted cell is marked and shows what the rules gave;
+  the row and the estimate show the difference. One action clears a cell, a row or all
+  adjustments and returns the rule's figures exactly.
+- **The engine is not touched.** It still produces the plan from the rules. Adjustments are
+  applied after it, in the calculation module, and the result is stored as a new run, so run
+  output stays immutable and both the rule's and the adjusted figures are kept. The adjustments
+  enter the input hash.
+- **The line trace still adds up.** An adjusted row's difference is shared among the lines that
+  drive the row in the same proportion as the row itself, so line totals equal estimate totals.
+- **Description and checks.** The description names each adjusted row and what the adjustment did
+  to the estimate. Checks gain "the staffing plan has hand adjustments" and report a role taken
+  above the weekly maximum.
+- **Visibility.** Cost, cost rates and margins follow 52.7; nothing new is shown to anyone.
+- **Export.** Adjusted cells are written as numbers, shaded, with the rule's figure in a note; all
+  totals stay formulas (52.9).
+
+Points for the owner:
+1. **A note on an adjustment** is optional as planned. Say if it should be required, as a reason
+   is for a library line's hours.
+2. **When the estimate is recalculated** (scope edited, a rule set or rate card published): an
+   adjustment is kept where its row and week still exist, and dropped and listed where they do
+   not. The alternative is to clear all adjustments on any recalculation.
+3. **Adding a role the rules did not staff, or removing a row**, is not included; only the hours
+   of rows the rules produced. A row set to zero in every week drops out of the totals.
+4. **No limit** is placed on an adjusted week beyond zero or more; a value above the weekly
+   maximum is reported by a check, not refused.
