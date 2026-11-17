@@ -5395,19 +5395,30 @@ leave. The rules add people only on build lanes; every other role is one person 
 | Data Architect, MuleSoft (row 86) | the MuleSoft Developer lane's weekly load | Build start → end | that lane exists |
 
 P7–P9, P11 and P12 keep their values and their meaning as percentages; P10 stays the platform
-minimum. Change Management (row 87), the Data
+minimum.
+
+**Rounding of the shared roles: the nearest of 10, 20 or 40 hours** (the owner, 2026-11-17:
+"similar to the old rules"). For these five rows only, Band is replaced by the nearest of the
+three values, a tie going up, as Sam put it in the rules chat ("14 rounds down to 10, 15 or 16
+and above goes to 20"): up to 14.99 gives 10, from 15 to 29.99 gives 20, 30 and above gives 40.
+Every other row keeps the workbook's Band (P3–P5). The three values are a new rule-set parameter,
+`ratioRoles.bands`, published through the Admin Console; no number is written into the engine.
+This is the second point at which the shared roles depart from the workbook, and it is recorded
+with the first. One consequence to know: a shared role is never below 10 hours a week, where the
+workbook's minimum is 5, so the smallest estimates carry more of them. Change Management (row 87), the Data
 Architect assessment (row 88) and the fixed roles (rows 89–90) do not change. Decision D12 (a
 platform's Solution Architect row = the larger of its share and its scoped hours) stays, with the
 share computed on the new base.
 
 Worked example, the workbook's own pre-loaded one (one platform, Developer 320 h, Consultant
-160 h, Medium, Low risk, Onshore): weekly build load 40 + 20 = 60; 25 % = 15. Each shared role
-moves from 5 to 15 h a week; staffed hours 1,315 → 1,960; revenue 298,275 → 449,050.
+160 h, Medium, Low risk, Onshore): weekly build load 40 + 20 = 60; 25 % = 15, which rounds up to
+20. Each shared role moves from 5 to 20 h a week.
 
-Accepted consequences, put to the owner before approval: staffed hours rise to about 3.5–7.8 times
-build hours across lane sizes; and between 1 and 3,000 lane hours the price falls for one more
-hour at 12 points instead of 8, because an added sprint lowers each builder's weekly rate and the
-shared roles now follow it.
+Accepted consequences, put to the owner before approval: staffed hours rise against build hours,
+most on small estimates; and the price can fall for one more hour of scope at more points than
+today, because an added sprint lowers each builder's weekly rate and the shared roles now follow
+it. The figures quoted to the owner (3.5–7.8 times; 12 points against 8) were measured with the
+workbook's rounding and are measured again with the 10 / 20 / 40 rounding before the build.
 
 **How it is carried** (the owner, 2026-11-17: existing estimates are recalculated and the old
 configuration is removed; the workbook is not changed).
@@ -5421,7 +5432,8 @@ configuration is removed; the workbook is not changed).
   assessment, the fixed roles) is taken from the workbook as before. The shared-role rows, and the
   totals that contain them, cannot come from the workbook; they are worked from the wording of
   this section by a calculation that shares no code with the engine (52.12).
-- **No rule set changes.** The parameters are the same, so the active rule set stays as it is.
+- **One new parameter.** `ratioRoles.bands` (10, 20, 40) is added to the rule set and published
+  through the Admin Console as a new version; every other parameter keeps its value.
 - **Every existing estimate is recalculated** when the release is deployed (52.11).
 
 ### 52.4 Gates before a full estimate exists (approved 2026-11-16)
@@ -5717,8 +5729,10 @@ row and week still exist; only rows the rules produced can be adjusted; no upper
 adjusted week.
 
 Remaining with the owner:
-1. **The screens.** The proposed screens are in `docs/design/2026-11-17_estimate_refinement/`;
-   the owner asked to see them before anything is built.
+1. **The screens.** The proposed screens and an interactive prototype
+   (`mockups/prototype.html`) are in `docs/design/2026-11-17_estimate_refinement/`; the owner
+   found the screens good and asked for more interactivity and a fuller description, which the
+   prototype shows.
 2. **The export** is confirmed by the owner in Excel; here it can be recalculated in LibreOffice
    only.
 

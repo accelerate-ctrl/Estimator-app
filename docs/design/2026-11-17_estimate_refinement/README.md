@@ -22,3 +22,12 @@ or real estimate is used.
 | 10 | `10-export-staffing-sheet.png` | The exported workbook opened in Excel: figures on the sheet, an Excel formula behind every total. Not a screen of the application | §52.9 |
 
 To render again: open `mockups/refinement.html` in a browser, or screenshot each `.screen` element.
+
+## Interactive prototype
+
+`mockups/prototype.html` is a working sample of the full estimate page on the same made-up
+figures: the contingency tick and risk level, the location, a staffing plan whose whole rows,
+phases, runs of weeks or single cells can be changed, totals that recalculate as a figure changes,
+and the description with the working behind each entry. `11-`, `12-` and `13-prototype-*.png` are
+captures of it. It contains no engine: the rules' figures for the sample are fixed and only the
+adjustments, the contingency and the location's rates are computed on the page.

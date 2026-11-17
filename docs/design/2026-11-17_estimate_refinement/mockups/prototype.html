@@ -1,0 +1,269 @@
+<title>Full Estimate Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap">
+<style>
+/* layout: one working page — the estimate header and its controls, the live staffing grid, then the
+   description and the checks; secondary sample screens at the end. Single light look: it mirrors the
+   estimator application's own palette, so every colour is set explicitly. */
+:root {
+  --bg:#f5faf9; --paper:#ffffff; --ink:#1c4a4d; --deep:#185f60; --bright:#27bbaf; --ink2:#2f6366; --muted:#4e7173;
+  --faint:#9fb6b7; --tint:#e8f7f6; --line:#d6e4e4; --gold:#fe9732; --deep-gold:#a85a0c; --notice:#ffe9d1; --notice-line:#ffcb99;
+  --danger:#b03a3a; --danger-bg:#faeceb; --ok-bg:#dff1e4; --ok:#1f6b3a; --head:#eef3f2; --foot:#f3f6f5;
+  --ph-pre:#d9d9d9; --ph-disc:#fff2cc; --ph-build:#d9ead3; --ph-uat:#fce5cd; --ph-train:#cfe2f3; --ph-golive:#f4cccc;
+  --font:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme: light;
+}
+body { background:var(--bg); color:var(--ink); font-family:var(--font); font-size:14px; line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px)); padding-block:20px 48px; }
+.wrap { max-width:1280px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }
+h1 { font-size:26px; margin:0; line-height:1.2; text-wrap:balance; } h2 { font-size:17px; margin:0; color:var(--deep); } h3 { font-size:14px; margin:0; }
+.eyebrow { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+.sub { color:var(--muted); font-size:13px; }
+.sample { background:var(--tint); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:13px; color:var(--ink2); }
+.panel { background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:18px; display:flex; flex-direction:column; gap:12px; min-width:0; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.spread { display:flex; gap:12px; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; }
+.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+.card { background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:12px 14px; min-width:0; }
+.card .v { font-size:23px; font-weight:700; font-variant-numeric:tabular-nums; margin-top:2px; }
+.card .n { font-size:12px; color:var(--muted); min-height:18px; }
+.card.cont { background:var(--tint); border-color:var(--bright); }
+.card .delta { color:var(--deep-gold); font-weight:600; }
+[hidden] { display:none !important; }
+button { font:inherit; cursor:pointer; }
+.pill { padding:6px 13px; border:1px solid var(--line); border-radius:999px; background:var(--paper); color:var(--ink); font-weight:600; font-size:13px; }
+.pill[aria-pressed="true"] { background:var(--deep); border-color:var(--deep); color:#fff; }
+.pill:hover { border-color:var(--bright); }
+.btn { padding:8px 14px; border-radius:8px; border:1px solid var(--deep); background:var(--deep); color:#fff; font-weight:600; font-size:13px; }
+.btn.light { background:var(--paper); color:var(--deep); border-color:var(--line); }
+.btn:hover { filter:brightness(1.08); } .btn.light:hover { border-color:var(--bright); filter:none; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline:3px solid var(--bright); outline-offset:1px; }
+label.check { display:inline-flex; gap:9px; align-items:center; font-weight:600; padding:8px 13px; border:1px solid var(--line); border-radius:8px; background:var(--paper); cursor:pointer; }
+label.check input { width:18px; height:18px; accent-color:var(--deep); }
+.scroll { overflow-x:auto; border:1px solid var(--line); border-radius:10px; }
+table { border-collapse:collapse; width:100%; font-size:12.5px; font-variant-numeric:tabular-nums; }
+th,td { border:1px solid var(--line); padding:0; text-align:center; }
+th { background:var(--head); font-weight:600; padding:5px 6px; }
+td.l,th.l { text-align:left; padding:5px 8px; white-space:nowrap; }
+td.num { text-align:right; padding:5px 8px; white-space:nowrap; } td.tot { font-weight:700; background:var(--foot); }
+tr.foot td { background:var(--foot); font-weight:700; padding:6px 6px; }
+tr.sel td.l { background:var(--tint); }
+.rolebtn { all:unset; cursor:pointer; font-weight:700; color:var(--ink); border-bottom:1px dashed var(--faint); }
+.rolebtn:hover { color:var(--deep); border-bottom-color:var(--bright); }
+td.wk { position:relative; min-width:38px; }
+td.wk input { width:100%; min-width:36px; height:34px; border:0; background:transparent; text-align:center; font:inherit; color:var(--ink); -moz-appearance:textfield; }
+td.wk input::-webkit-outer-spin-button, td.wk input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+td.wk.on { background:#eef5ec; } td.wk:hover { background:var(--tint); }
+td.wk.adj { background:var(--notice); box-shadow:inset 0 0 0 2px var(--gold); }
+td.wk.adj input { font-weight:700; height:24px; }
+td.wk small { display:none; font-size:10px; color:var(--deep-gold); text-decoration:line-through; line-height:1; padding-bottom:3px; }
+td.wk.adj small { display:block; }
+td.wk.over { box-shadow:inset 0 0 0 2px var(--danger); }
+.pre{background:var(--ph-pre)} .disc{background:var(--ph-disc)} .s0,.build{background:var(--ph-build)} .uat{background:var(--ph-uat)} .train{background:var(--ph-train)} .golive{background:var(--ph-golive)} .post{background:var(--ph-pre)}
+.editor { border:2px solid var(--bright); border-radius:12px; padding:14px 16px; background:var(--paper); display:flex; flex-direction:column; gap:10px; }
+.editor input[type=number], .editor select { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:7px; background:#fff; color:var(--ink); }
+.editor input[type=number] { width:74px; text-align:center; font-weight:700; }
+.banner { background:var(--notice); border:1px solid var(--notice-line); border-radius:10px; padding:10px 14px; }
+.badge { display:inline-block; min-width:56px; text-align:center; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:700; flex:none; }
+.ok { background:var(--ok-bg); color:var(--ok); } .chk { background:var(--notice); color:var(--deep-gold); } .stop { background:var(--danger-bg); color:var(--danger); }
+ul.checks { list-style:none; margin:0; padding:0; } ul.checks li { display:flex; gap:10px; padding:8px 0; border-top:1px solid var(--line); } ul.checks li:first-child { border-top:0; }
+.two { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px; }
+details.entry { border-top:1px solid var(--line); padding:12px 0; } details.entry:first-of-type { border-top:0; }
+details.entry summary { cursor:pointer; list-style:none; display:grid; grid-template-columns:minmax(150px,230px) 1fr auto; gap:14px; align-items:start; }
+details.entry summary::-webkit-details-marker { display:none; }
+details.entry .k { font-weight:700; } details.entry .k span { display:block; font-weight:500; color:var(--muted); font-size:12.5px; }
+details.entry .more { color:var(--deep); font-weight:600; font-size:12.5px; white-space:nowrap; }
+details.entry[open] .more::after { content:" ▴"; } details.entry:not([open]) .more::after { content:" ▾"; }
+.work { margin:10px 0 0; display:grid; grid-template-columns:minmax(150px,230px) 1fr; gap:6px 14px; background:var(--bg); border-radius:8px; padding:12px 14px; font-size:13px; }
+.work dt { color:var(--muted); font-weight:600; } .work dd { margin:0; max-width:70ch; }
+.adjnote { background:var(--notice); border-radius:6px; padding:2px 8px; font-weight:600; color:var(--deep-gold); }
+.field { display:grid; grid-template-columns:minmax(120px,170px) 1fr; gap:10px; align-items:center; }
+.input { border:1px solid var(--line); border-radius:7px; padding:7px 10px; background:#fff; min-height:36px; }
+.input.miss { border-color:var(--gold); background:#fff9f1; color:var(--deep-gold); }
+.ghost { color:var(--faint); border-style:dashed; }
+@media (max-width:640px){ details.entry summary { grid-template-columns:1fr; gap:4px; } .work { grid-template-columns:1fr; } h1 { font-size:21px; } }
+@media (prefers-reduced-motion:no-preference){ .card .v { transition:color .25s; } }
+</style>
+
+<div class="wrap">
+  <div class="sample">Prototype on made-up figures: one platform, Developer 320 hours and Consultant 320 hours, Medium complexity. Change a figure and everything recalculates. It is not the built application.</div>
+
+  <header class="spread">
+    <div><div class="eyebrow" id="eyebrow">Full estimate</div><h1 id="headline"></h1>
+      <div class="sub">Size <b>Medium</b> · Role tier <b>Medium</b> · <b>1</b> builder, 4 sprints · Financial Services Cloud</div></div>
+    <div class="row"><button class="btn light" id="clearAll" hidden>Clear all adjustments</button></div>
+  </header>
+
+  <section class="panel" aria-label="Settings">
+    <div class="row"><label class="check" for="cont"><input type="checkbox" id="cont"> Include contingency</label>
+      <span class="eyebrow">Risk level · sets contingency</span>
+      <span class="row" id="risk"></span><span class="sub" id="contNote"></span></div>
+    <div class="row"><span class="eyebrow">Development team location</span><span class="row" id="loc"></span><span class="sub" id="locNote"></span></div>
+  </section>
+
+  <section class="cards" id="cards" aria-live="polite"></section>
+
+  <section class="panel">
+    <div class="spread"><div><h2>Staffing plan</h2><div class="sub">Hours per week by role. Click a role to set its whole row, a phase or a run of weeks. Type in any cell to change one week.</div></div></div>
+    <div class="banner" id="banner" hidden></div>
+    <div class="editor" id="editor" hidden></div>
+    <div class="scroll"><table id="grid"></table></div>
+  </section>
+
+  <section class="panel">
+    <div><h2>How this estimate was produced</h2><div class="sub">What the rules produced and why. Open an entry for the inputs, the rule and what would change the result.</div></div>
+    <h3 class="eyebrow">Scope and size</h3><div id="d-scope"></div>
+    <h3 class="eyebrow">Timeline</h3><div id="d-time"></div>
+    <h3 class="eyebrow">Roles</h3><div id="d-roles"></div>
+    <h3 class="eyebrow">Price</h3><div id="d-price"></div>
+  </section>
+
+  <div class="two">
+    <section class="panel"><h2>Build lanes</h2><div class="sub">How each platform and role was staffed during the build.</div>
+      <div class="scroll"><table><thead><tr><th class="l">Platform</th><th class="l">Role</th><th>Scoped</th><th>Full-time</th><th>Additional</th><th>After build</th><th>Staffed</th><th>Variance</th></tr></thead>
+      <tbody><tr><td class="l">Financial Services Cloud</td><td class="l" id="laneDev">Developer</td><td class="num">320</td><td class="num">1 × 40 h, 8 wk</td><td class="num">–</td><td class="num">20 h/wk</td><td class="num">320</td><td class="num">0</td></tr>
+      <tr><td class="l">Financial Services Cloud</td><td class="l" id="laneCons">Consultant</td><td class="num">320</td><td class="num">1 × 40 h, 8 wk</td><td class="num">–</td><td class="num">20 h/wk</td><td class="num">320</td><td class="num">0</td></tr></tbody></table></div></section>
+    <section class="panel"><h2>Checks</h2><ul class="checks" id="checks"></ul></section>
+  </div>
+
+  <section class="panel"><h2>Other proposed screens</h2><div class="sub">Not interactive here. They show the states around the full estimate.</div>
+    <div class="two">
+      <div><h3>Scope to complete</h3><p class="sub">No timeline, staffing or price until these are fixed.</p><ul class="checks">
+        <li><span class="badge stop">Fix</span><span><b>4 custom lines have no hours.</b> Lines 18, 21, 22, 24.</span></li>
+        <li><span class="badge stop">Fix</span><span><b>2 custom lines have no role chosen.</b> Lines 30, 35.</span></li>
+        <li><span class="badge stop">Fix</span><span><b>3 custom lines have no name.</b> Lines 3, 6, 10 are still called "NEW".</span></li>
+        <li><span class="badge ok">OK</span><span>The scope has build hours.</span></li></ul></div>
+      <div><h3>Before the full estimate</h3><p class="sub">The adjusting factors are chosen here, nothing pre-selected. Size is derived.</p>
+        <div class="field"><span class="eyebrow">Overall complexity</span><span class="row"><span class="pill ghost">Low</span><span class="pill ghost">Medium</span><span class="pill ghost">High</span></span></div>
+        <div class="field" style="margin-top:8px"><span class="eyebrow">New logo client</span><span class="row"><span class="pill ghost">Yes</span><span class="pill ghost">No</span></span></div>
+        <div class="field" style="margin-top:8px"><span class="eyebrow">Location</span><span class="row"><span class="pill ghost">Onshore</span><span class="pill ghost">Nearshore</span><span class="pill ghost">Offshore</span></span></div></div>
+      <div><h3>Custom scope item <span class="badge chk">Incomplete</span></h3>
+        <div class="field" style="margin-top:8px"><span class="eyebrow">Name</span><span class="input">Branch referral intake form</span></div>
+        <div class="field" style="margin-top:8px"><span class="eyebrow">Role</span><span class="input miss">Select a role ▾</span></div>
+        <div class="field" style="margin-top:8px"><span class="eyebrow">Hours</span><span class="input miss">Enter hours</span></div>
+        <p class="sub">No reason is asked for a custom line's hours.</p></div>
+      <div><h3>Library line · adjust hours</h3>
+        <div class="field" style="margin-top:8px"><span class="eyebrow">Library hours</span><span>8 hours <span class="sub">(Medium × 1)</span></span></div>
+        <div class="field" style="margin-top:8px"><span class="eyebrow">Adjusted hours</span><span class="input">4</span></div>
+        <div class="field" style="margin-top:8px"><span class="eyebrow">Reason, optional</span><span class="input" style="color:var(--faint)">Why the hours differ</span></div></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const PH=[["pre","Pre-Kick Off",1],["disc","Discovery & Refinement",2],["s0","Sprint 0",1],["build","Sprint 1",2],["build","Sprint 2",2],["build","Sprint 3",2],["build","Sprint 4",2],["uat","UAT",2],["train","Training & Prep",2],["golive","Go Live",1],["post","Post Go-Live",2]];
+const W=19, cls=[], starts=[]; let wk0=1; PH.forEach(([c,,n])=>{starts.push(wk0); for(let i=0;i<n;i++)cls.push(c); wk0+=n;});
+const seg=(a,b,h)=>Array.from({length:W},(_,i)=>(i+1>=a&&i+1<=b)?h:0), add=(x,y)=>x.map((v,i)=>v+y[i]);
+const LOC={Onshore:{dev:["Developer",230,95],cfg:["Consultant",230,80],note:"Build lanes use the onshore Developer and Consultant roles."},
+  Nearshore:{dev:["Nearshore Developer",145,50],cfg:["Nearshore Config Specialist",145,40],note:"Build lanes use Nearshore Developer and Nearshore Config Specialist. Hours and timeline do not change."},
+  Offshore:{dev:["Offshore Developer, development",90,30],cfg:["Offshore Developer, configuration",90,30],note:"Both build lanes use Offshore Developer. Hours and timeline do not change."}};
+const RISK={Low:0,Medium:0.05,High:0.10};
+const state={loc:"Onshore",risk:"Medium",cont:false,adj:{},sel:null};
+function rows(){ const L=LOC[state.loc]; return [
+ {k:"pc",role:"Principal Consultant",plat:"All",hc:1,wk:seg(1,19,5),bill:280,cost:123},
+ {k:"td",role:"Technical Director",plat:"All",hc:1,wk:seg(1,19,5),bill:295,cost:130},
+ {k:"pm",role:"Project Manager",plat:"All",hc:1,wk:seg(1,19,20),bill:255,cost:90},
+ {k:"ba",role:"Business Analyst Consultant",plat:"All",hc:1,wk:seg(1,19,20),bill:230,cost:80},
+ {k:"sa",role:"Solution Architect",plat:"Financial Services Cloud",hc:1,wk:seg(1,19,20),bill:275,cost:105},
+ {k:"dev",role:L.dev[0],plat:"Financial Services Cloud",hc:1,wk:add(seg(5,12,40),seg(13,19,20)),bill:L.dev[1],cost:L.dev[2]},
+ {k:"cfg",role:L.cfg[0],plat:"Financial Services Cloud",hc:1,wk:add(seg(5,12,40),seg(13,19,20)),bill:L.cfg[1],cost:L.cfg[2]},
+ {k:"qa",role:"Offshore QA Engineer",plat:"All",hc:1,wk:seg(5,19,20),bill:85,cost:30}]; }
+const money=(n,d)=>"$"+n.toLocaleString("en-US",{minimumFractionDigits:d?2:0,maximumFractionDigits:d?2:0});
+const pct=x=>(x*100).toFixed(1)+" %", num=n=>n.toLocaleString("en-US");
+const val=(r,w)=>{const a=state.adj[r.k+":"+w]; return a===undefined?r.wk[w-1]:a;};
+function totals(useAdj){ let h=0,rev=0,cost=0; rows().forEach(r=>{ let t=0; for(let w=1;w<=W;w++)t+=useAdj?val(r,w):r.wk[w-1]; h+=t; rev+=t*r.bill; cost+=t*r.cost;}); return {h,rev,cost}; }
+const $=id=>document.getElementById(id);
+
+function pills(el,opts,cur,label,fn){ el.innerHTML=""; opts.forEach(o=>{const b=document.createElement("button"); b.className="pill"; b.type="button"; b.textContent=label(o); b.setAttribute("aria-pressed",String(o===cur)); b.onclick=()=>fn(o); el.appendChild(b);}); }
+
+function renderGrid(){
+  const R=rows(); let h=`<thead><tr><th class="l" rowspan="2">Role</th><th class="l" rowspan="2">Platform</th><th rowspan="2">HC</th>`;
+  PH.forEach(([c,l,n])=>h+=`<th class="${c}" colspan="${n}">${l}</th>`); h+=`<th rowspan="2">Total</th><th rowspan="2">Bill rate</th><th rowspan="2">Revenue</th></tr><tr>`;
+  for(let w=1;w<=W;w++)h+=`<th class="${cls[w-1]}">${w}</th>`; h+=`</tr></thead><tbody>`;
+  R.forEach(r=>{ h+=`<tr data-k="${r.k}" class="${state.sel===r.k?"sel":""}"><td class="l"><button class="rolebtn" type="button" data-role="${r.k}" title="Set this role's hours">${r.role}</button></td><td class="l sub">${r.plat}</td><td>${r.hc}</td>`;
+    for(let w=1;w<=W;w++){ const v=val(r,w), a=state.adj[r.k+":"+w]!==undefined;
+      h+=`<td class="wk ${a?"adj":(v?"on":"")} ${v>40*r.hc?"over":""}"><input id="c-${r.k}-${w}" type="number" min="0" step="5" inputmode="numeric" value="${v||""}" aria-label="${r.role}, week ${w}" data-k="${r.k}" data-w="${w}"><small>${r.wk[w-1]}</small></td>`; }
+    h+=`<td class="num tot" id="t-${r.k}"></td><td class="num">${money(r.bill)}</td><td class="num" id="r-${r.k}"></td></tr>`; });
+  h+=`<tr class="foot"><td class="l" colspan="3" style="text-align:right;font-style:italic">Total hours</td>`; for(let w=1;w<=W;w++)h+=`<td id="w-${w}"></td>`;
+  h+=`<td class="num" id="t-all"></td><td></td><td class="num" id="r-all"></td></tr></tbody>`; $("grid").innerHTML=h;
+  $("grid").querySelectorAll("input").forEach(i=>i.addEventListener("input",onCell));
+  $("grid").querySelectorAll("[data-role]").forEach(b=>b.onclick=()=>{state.sel=state.sel===b.dataset.role?null:b.dataset.role; renderGrid(); renderEditor(); refresh();});
+}
+function onCell(e){ const i=e.target, r=rows().find(x=>x.k===i.dataset.k), w=+i.dataset.w, raw=i.value.trim(), v=raw===""?0:Math.max(0,+raw||0), key=r.k+":"+w;
+  if(v===r.wk[w-1]) delete state.adj[key]; else state.adj[key]=v;
+  const td=i.parentElement; td.className="wk "+(state.adj[key]!==undefined?"adj":(v?"on":""))+(v>40*r.hc?" over":""); refresh(); }
+function setRange(k,a,b,v){ const r=rows().find(x=>x.k===k); for(let w=a;w<=b;w++){ const key=k+":"+w; if(v===null||v===r.wk[w-1]) delete state.adj[key]; else state.adj[key]=v; } renderGrid(); refresh(); }
+
+function renderEditor(){ const el=$("editor"); if(!state.sel){ el.hidden=true; return; } const r=rows().find(x=>x.k===state.sel); el.hidden=false;
+  const lv=[...new Set(r.wk.filter(v=>v>0))];
+  el.innerHTML=`<div class="spread"><div><b>${r.role}</b> <span class="sub">· the rules gave ${lv.join(" then ")} hours a week</span></div><button class="btn light" type="button" id="edClose">Close</button></div>
+   <div class="row"><label class="eyebrow" for="edVal">Set to</label><input type="number" id="edVal" min="0" step="5" value="${lv[0]||0}"><span class="sub">hours a week for</span>
+   <select id="edScope" aria-label="Which weeks"><option value="row">the whole row</option>${PH.map(([c,l,n],i)=>`<option value="p${i}">${l}</option>`).join("")}<option value="build">every build week</option><option value="after">every week after build</option><option value="range">weeks … to …</option></select>
+   <span id="edRange" hidden class="row"><input type="number" id="edFrom" min="1" max="19" value="1" aria-label="From week"><span class="sub">to</span><input type="number" id="edTo" min="1" max="19" value="19" aria-label="To week"></span>
+   <button class="btn" type="button" id="edApply">Apply</button><button class="btn light" type="button" id="edReset">Back to the rules</button></div>
+   <div class="sub">One entry changes every chosen week. No reason is asked for.</div>`;
+  $("edScope").onchange=e=>$("edRange").hidden=e.target.value!=="range";
+  $("edClose").onclick=()=>{state.sel=null; renderGrid(); renderEditor(); refresh();};
+  $("edReset").onclick=()=>setRange(r.k,1,W,null);
+  $("edApply").onclick=()=>{ const v=Math.max(0,+$("edVal").value||0), s=$("edScope").value; let a=1,b=W;
+    if(s[0]==="p"&&s!=="row"){ const i=+s.slice(1); a=starts[i]; b=a+PH[i][2]-1; } else if(s==="build"){a=5;b=12;} else if(s==="after"){a=13;b=19;}
+    else if(s==="range"){ a=Math.min(W,Math.max(1,+$("edFrom").value||1)); b=Math.min(W,Math.max(a,+$("edTo").value||a)); }
+    setRange(r.k,a,b,v); }; }
+
+function entry(k,sub,text,work,open){ return `<details class="entry"${open?" open":""}><summary><div class="k">${k}<span>${sub}</span></div><div>${text}</div><div class="more">The working</div></summary><dl class="work">${work.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl></details>`; }
+function renderDescription(T,Tr){
+  $("d-scope").innerHTML=
+   entry("Build hours","640 hours","The estimate is sized on the build work only: development and configuration. Change Management and Data Architect hours are staffed from their own scoped hours and never drive the timeline.",[["Inputs","Developer 320 hours and Consultant 320 hours on Financial Services Cloud."],["Rule","Build hours are the Developer and Consultant lines, summed by platform and role."],["What would change it","Adding or removing development or configuration scope."]])+
+   entry("Size and role tier","Medium · Medium","The project is Medium because its build hours fall in the middle band. The role tier takes the higher of size and complexity, and both are Medium here.",[["Rule","Small below 400 build hours, Medium up to 1,200, Large above. Role tier is the higher of the complexity and the size."],["What it drives","The weekly hours of the Principal Consultant and Technical Director, and whether QA is staffed."],["What would change it","Under 400 build hours with Low complexity the project would be Small: no Technical Director and no QA."]]);
+  $("d-time").innerHTML=
+   entry("Builders and sprints","1 builder, 4 sprints, 8 weeks","The longest piece of work sets the build. Development and configuration are the same size here, and one person can finish either within four sprints, so no second builder is added.",[["Inputs","Largest lane 320 hours. One builder delivers 80 hours a sprint."],["Rule","One builder covers up to 4 sprints. Above that a second builder is added, with at least 3 sprints. A third only above 6 sprints with two."],["Arithmetic","320 ÷ 80 = 4 sprints of 2 weeks."],["What would change it","One more hour in the largest lane brings in a second builder and shortens the build to three sprints."]])+
+   entry("Pre-kickoff, Discovery, Sprint 0","1, 2 and 1 weeks","Each is at its standard length. Discovery is at its two-week minimum because the build is short.",[["Rule","Discovery is the larger of 2 weeks and half the sprint count. Sprint 0 is 1 week up to 6 sprints. Pre-kickoff is 2 weeks only for a new logo with High complexity."],["What would change it","More than 5 sprints lengthens Discovery; more than 6 lengthens Sprint 0."]])+
+   entry("UAT and Training","2 and 2 weeks","UAT matches Discovery and is not extended because complexity is not High. Training is two weeks because the build is longer than three sprints.",[["Rule","UAT equals Discovery, plus a week at High complexity. Training is 1 week up to 3 sprints, 3 weeks above 8, otherwise 2."],["What would change it","High complexity adds a UAT week. Three sprints or fewer would cut training to one week."]])+
+   entry("Total length","19 weeks","The eight phases run one after another with no overlap, so the project length is their sum. Go-live is one week and post go-live support is two.",[["Arithmetic","1 + 2 + 1 + 8 + 2 + 2 + 1 + 2 = 19 weeks."]]);
+  const R=rows(), adjNote=k=>{ const r=R.find(x=>x.k===k); const ws=[]; for(let w=1;w<=W;w++) if(state.adj[k+":"+w]!==undefined) ws.push(w); if(!ws.length) return ""; let t=0,t0=0; for(let w=1;w<=W;w++){t+=val(r,w); t0+=r.wk[w-1];} return ` <span class="adjnote">Adjusted by hand in ${ws.length===W?"every week":ws.length+" week"+(ws.length>1?"s":"")}: ${num(t0)} → ${num(t)} hours.</span>`; };
+  $("d-roles").innerHTML=
+   entry(R[5].role+" and "+R[6].role,"Build lanes","One person works full time on development and one on configuration through the build, because each scope fills one person for all eight weeks. After the last sprint both stay at half time through UAT, training, go-live and post go-live."+adjNote("dev")+adjNote("cfg"),[["Rule","Full-time people first; any remainder goes to one extra part-time person for only the weeks needed. After build, people staffed in the final sprint drop to the post-build share."],["Arithmetic","320 hours ÷ 8 build weeks = 40 hours a week each. After build: 50 % of 40 = 20."],["Location",LOC[state.loc].note],["What would change it","A smaller lane becomes one part-time person. A larger one adds an additional person beside the full-timer."]])+
+   entry("Project Manager, Business Analyst, Solution Architect","Shared roles","Each is set at a quarter of what the build team works in a week, and holds that level from the first week to the last."+adjNote("pm")+adjNote("ba")+adjNote("sa"),[["Inputs","The build team works 40 + 40 = 80 hours in a build week."],["Rule","25 % of the weekly build load, rounded to the nearest of 10, 20 or 40 hours. One Solution Architect per platform with at least 80 build hours; none for MuleSoft."],["Arithmetic","25 % of 80 = 20 hours a week, for 19 weeks."],["What would change it","A larger or smaller build team in a week. The length of the project does not change the weekly level."]])+
+   entry("Offshore QA Engineer","From the first sprint","QA is included because the project is Medium. It starts with the first sprint and runs to the end of the project at the same quarter of the weekly build load."+adjNote("qa"),[["Rule","Staffed at role tier Medium or above, from the first build week to the last week."],["Arithmetic","25 % of 80 = 20 hours a week, for 15 weeks."],["What would change it","A Small, Low-complexity project has no QA."]])+
+   entry("Principal Consultant, Technical Director","Fixed weekly roles","Both are at the Medium weekly level for the whole project. They do not scale with hours, so a longer project carries more of them."+adjNote("pc")+adjNote("td"),[["Rule","A fixed number of hours a week by role tier: Low gives a Principal only; Medium and High give both."],["Arithmetic","5 hours a week each, for 19 weeks."],["What would change it","High complexity or a Large project doubles both."]]);
+  const p=RISK[state.risk];
+  $("d-price").innerHTML=
+   entry("Revenue",money(T.rev),"Each role's hours are priced at its bill rate on the rate card, and the full estimate is their sum."+(T.h!==Tr.h?` <span class="adjnote">Hand adjustments moved it from ${money(Tr.rev)}.</span>`:""),[["Rule","Hours × bill rate for every row; the estimate is the sum of the rows."],["Location",LOC[state.loc].note]])+
+   entry("Contingency",state.cont?pct(p).replace(".0","")+" · "+money(T.rev*p,true):"Not included","Contingency is set by the risk level and is added only when the box is ticked."+(state.cont?` At ${state.risk} risk it adds ${money(T.rev*p,true)}.`:` At ${state.risk} risk it would add ${money(T.rev*p,true)}.`),[["Rule","Low 0 %, Medium 5 %, High 10 % of revenue."],["What would change it","The risk level, and whether the box is ticked."]]);
+}
+function renderChecks(){ const R=rows(); const roles=R.filter(r=>{for(let w=1;w<=W;w++) if(state.adj[r.k+":"+w]!==undefined) return true; return false;});
+  const over=R.filter(r=>{for(let w=1;w<=W;w++) if(val(r,w)>40*r.hc) return true; return false;});
+  const li=(ok,t)=>`<li><span class="badge ${ok?"ok":"chk"}">${ok?"OK":"Check"}</span><span>${t}</span></li>`;
+  $("checks").innerHTML=li(true,"Every lane's scoped hours are covered.")+li(true,"No Data Architect assessment hours in scope.")+
+   li(!over.length,over.length?`${over.map(r=>r.role).join(", ")} is above 40 hours a week for one person.`:"No role exceeds the weekly maximum.")+
+   li(!roles.length,roles.length?`The staffing plan has hand adjustments: ${roles.map(r=>r.role).join(", ")}.`:"The staffing plan is as the rules produced it.")+
+   li(true,"Every staffed role has a bill rate.")+li(true,"Size is Medium, derived from 640 build hours.")+li(true,"Line totals equal the estimate totals.")+li(true,"Calculated on the active rule set and rate card."); }
+
+function refresh(){
+  const R=rows(), col=Array(W).fill(0); let H=0,REV=0;
+  R.forEach(r=>{ let t=0; for(let w=1;w<=W;w++){ const v=val(r,w); t+=v; col[w-1]+=v; } H+=t; REV+=t*r.bill; $("t-"+r.k).textContent=num(t); $("r-"+r.k).textContent=money(t*r.bill); });
+  col.forEach((v,i)=>$("w-"+(i+1)).textContent=v); $("t-all").textContent=num(H); $("r-all").textContent=money(REV);
+  const T=totals(true), Tr=totals(false), p=state.cont?RISK[state.risk]:0, price=T.rev*(1+p), priceR=Tr.rev*(1+p), adj=Object.keys(state.adj).length>0;
+  $("eyebrow").textContent=state.cont?"Full estimate with contingency":"Full estimate";
+  $("headline").textContent=`${money(price,state.cont&&p>0)} over 19 weeks`;
+  const d=(a,b,f)=>adj&&a!==b?`<span class="delta">rules: ${f(b)}</span>`:"";
+  let c=`<div class="card"><div class="eyebrow">Staffed hours</div><div class="v">${num(T.h)}</div><div class="n">${d(T.h,Tr.h,num)||"640 build hours scoped"}</div></div>
+   <div class="card"><div class="eyebrow">Revenue</div><div class="v">${money(T.rev)}</div><div class="n">${d(T.rev,Tr.rev,money)||"without contingency"}</div></div>`;
+  if(state.cont) c+=`<div class="card cont"><div class="eyebrow">Contingency · ${(p*100).toFixed(0)} %</div><div class="v">${money(T.rev*p,true)}</div><div class="n">${state.risk} risk</div></div>
+   <div class="card cont"><div class="eyebrow">Revenue with contingency</div><div class="v">${money(price,true)}</div><div class="n">${d(price,priceR,x=>money(x,true))}</div></div>`;
+  c+=`<div class="card"><div class="eyebrow">Cost</div><div class="v">${money(T.cost)}</div><div class="n">${d(T.cost,Tr.cost,money)||"margin viewers only"}</div></div>
+   <div class="card ${state.cont?"cont":""}"><div class="eyebrow">Margin</div><div class="v">${pct((price-T.cost)/price)}</div><div class="n">${d((price-T.cost)/price,(priceR-Tr.cost)/priceR,pct)||(state.cont?"with contingency":"without contingency")}</div></div>`;
+  $("cards").innerHTML=c;
+  $("contNote").textContent=state.cont?"":`Ticking adds ${money(T.rev*RISK[state.risk],true)}.`;
+  $("locNote").textContent=LOC[state.loc].note; $("laneDev").textContent=R[5].role; $("laneCons").textContent=R[6].role;
+  const b=$("banner"); b.hidden=!adj; $("clearAll").hidden=!adj;
+  if(adj){ const roles=R.filter(r=>{for(let w=1;w<=W;w++) if(state.adj[r.k+":"+w]!==undefined) return true;}); const dh=T.h-Tr.h, dr=T.rev-Tr.rev;
+    b.innerHTML=`<b>${roles.length} role${roles.length>1?"s":""} adjusted:</b> ${roles.map(r=>r.role).join(", ")}. Against the rules: ${dh>0?"+":"−"}${num(Math.abs(dh))} hours · ${dr>=0?"+":"−"}${money(Math.abs(dr))} revenue.`; }
+  renderDescription(T,Tr); renderChecks();
+}
+function controls(){ pills($("risk"),Object.keys(RISK),state.risk,o=>`${o} ${(RISK[o]*100).toFixed(0)} %`,o=>{state.risk=o; controls(); refresh();});
+  pills($("loc"),Object.keys(LOC),state.loc,o=>o,o=>{state.loc=o; controls(); renderGrid(); renderEditor(); refresh();}); }
+$("cont").addEventListener("change",e=>{state.cont=e.target.checked; refresh();});
+$("clearAll").onclick=()=>{state.adj={}; renderGrid(); refresh();};
+controls(); renderGrid(); refresh();
+</script>
