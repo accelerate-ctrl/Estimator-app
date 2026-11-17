@@ -19,7 +19,16 @@ Checks
                 computed) is reproduced.
   4  BANDS      the nearest-band function on its boundaries.
   5  PLAN 53.2  the figures the plan quotes for 10 / 20 / 40 are reproduced.
-  6  FILE       (--check only) the committed v2_golden_expected.refined.json equals a fresh run.
+  6  FILE       (--check only) the written v2_golden_expected.refined.json equals a fresh run.
+  7  FIRST WEEK the two wordings of the base in PLAN 52.3 agree: "the hours staffed on build rows in
+                the first Build week" (read from the build rows' weekly vectors) equals
+                "the sum over lanes of F37 x G37 + I37", in every golden and hand-worked case.
+  8  EDGE       the 47 edge cases of handoff_v2/qa/edge_cases (which backend/tests/
+                test_engine_edge_cases.py and test_engine_params.py read): today's rule through this
+                calculation reproduces the current expected.json (rows with their keys, weekly vectors,
+                hours, money, derived values, totals, check codes), and their non-shared rows do not
+                move in the refined output. The refined expectations are written to
+                edge_expected.refined.json (the golden structure, plus "row_key" on every row).
 
 The workbook proof (LibreOffice) is a separate script, workbook_proof.py, because it is slow.
 """
@@ -43,6 +52,9 @@ RATES = SEED["rates"]
 OUT = HERE / "v2_golden_expected.refined.json"
 BASES = HERE / "refined_bases.json"
 HAND_FILE = HERE / "hand_worked_cases.json"
+EDGE_CASES = json.loads((V2 / "qa" / "edge_cases" / "cases.json").read_text())
+EDGE_CURRENT = json.loads((V2 / "qa" / "edge_cases" / "expected.json").read_text())
+EDGE_OUT = HERE / "edge_expected.refined.json"
 D = Decimal
 
 
@@ -377,6 +389,72 @@ def check_unchanged(refined, problems):
     return rows
 
 
+def check_first_week(problems):
+    n = 0
+    for case in CASES + HAND + EDGE_CASES:
+        res = run_case(case)
+        if not res["lanes"]:
+            continue
+        first = sum((r["weeklyHours"][res["buildStart"] - 1] for r in res["rows"] if r["key"].startswith("lane:")), D(0))
+        if first != res["weeklyBuildLoad"]:
+            problems.append(f"FIRST WEEK {case['id']}: build rows in week {res['buildStart']} = {first} != sum of F x G + I = {res['weeklyBuildLoad']}")
+        n += 1
+    return n
+
+
+def with_row_keys(res):
+    exp = to_expected(res)
+    for row, r in zip(exp["rows"], res["rows"]):
+        row["row_key"] = r["key"]
+    return exp
+
+
+def check_edge(problems):
+    """Check 8. The edge file's rows carry more keys (row_key, role_key, seq) and its checks are
+    objects; the comparison is on every field both sides hold, margins to 1e-6."""
+    def common(got, want, path, out):
+        for k, v in got.items():
+            if k not in want or k in ("checks", "reconciled", "lines"):
+                continue
+            w = want[k]
+            if k in ("grossMargin", "marginBeforeContingency"):
+                if (v is None) != (w is None) or (v is not None and abs(D(str(v)) - D(str(w))) > D("0.000001")):
+                    out.append(f"{path}.{k}: {v} != {w}")
+            elif isinstance(v, dict):
+                common(v, w, f"{path}.{k}", out)
+            elif isinstance(v, list) and v and isinstance(v[0], dict):
+                if len(v) != len(w):
+                    out.append(f"{path}.{k}: {len(v)} items != {len(w)}")
+                for i, (a, b) in enumerate(zip(v, w)):
+                    common(a, b, f"{path}.{k}[{i}]", out)
+            else:
+                cmp_json(v, w, f"{path}.{k}", out)
+    legacy_ok, rows, refined = 0, 0, {}
+    for case in EDGE_CASES:
+        cid, want = case["id"], EDGE_CURRENT[case["id"]]
+        out = []
+        got = with_row_keys(run_case(case, model="workbook"))
+        common(got, want, cid, out)
+        if sorted(got["checks"]) != sorted(c["code"] if isinstance(c, dict) else c for c in want["checks"]):
+            out.append(f"{cid}.checks: {sorted(got['checks'])} != {[c['code'] if isinstance(c, dict) else c for c in want['checks']]}")
+        for g, w in zip(got["lines"], want["lines"]):
+            if g["route"] != w["route"] or abs(D(str(g["staffedHours"])) - D(str(w["staffedHours"]))) > D("0.0001") \
+                    or abs(D(str(g["revenue"])) - D(str(w["revenue"]))) > D("0.01"):
+                out.append(f"{cid}.line {g['id']}: {g} != {w}")
+        problems.extend("EDGE legacy " + o for o in out)
+        legacy_ok += not out
+        new = with_row_keys(run_case(case))
+        refined[cid] = new
+        out = []
+        cmp_json(new["derived"], {k: want["derived"][k] for k in new["derived"]}, f"{cid}.derived", out)
+        cmp_json(new["phases"], want["phases"], f"{cid}.phases", out)
+        keep = ("role", "platform", "type", "hc", "weeklyHours", "hours", "billRate", "revenue", "costRate", "cost", "row_key")
+        cmp_json(non_shared(new["rows"]), [{k: r[k] for k in keep} for r in non_shared(want["rows"])], f"{cid}.rows(non-shared)", out)
+        problems.extend("EDGE unchanged " + o for o in out)
+        rows += len(non_shared(new["rows"]))
+    return legacy_ok, rows, refined
+
+
 def build():
     refined, bases = {}, {}
     for case in CASES:
@@ -412,17 +490,22 @@ def main():
     hand_ok = len(problems) == before
     check_bands(problems)
     check_plan_53_2(problems)
+    first_week = check_first_week(problems)
+    edge_legacy, edge_rows, edge_refined = check_edge(problems)
     if args.check:
         if not OUT.exists():
             problems.append(f"FILE {OUT.name} does not exist")
         else:
             out = []
             cmp_json(json.loads(OUT.read_text()), refined, "file", out)
+            if EDGE_OUT.exists():
+                cmp_json(json.loads(EDGE_OUT.read_text()), edge_refined, "edge file", out)
             problems.extend("FILE " + o for o in out)
     elif not problems:
         OUT.write_text(json.dumps(refined, indent=1) + "\n")
         BASES.write_text(json.dumps(bases, indent=1) + "\n")
         HAND_FILE.write_text(json.dumps(hand_export(), indent=1) + "\n")
+        EDGE_OUT.write_text(json.dumps(edge_refined, indent=1) + "\n")
     changed = [cid for cid in refined if refined[cid]["totals"] != CURRENT[cid]["totals"]]
     capped = [cid for cid in refined if "RATIO_CAPPED" in refined[cid]["checks"]]
     print(f"cases: {len(refined)}")
@@ -431,6 +514,9 @@ def main():
     print(f"3 HAND      hand-worked cases: {len(HAND)}; reproduced: {'yes' if hand_ok else 'NO'}")
     print(f"4 BANDS     boundary table: {len(BAND_TABLE)} points")
     print(f"5 PLAN 53.2 figures: {len(PLAN_53_2) + 1}")
+    print(f"7 FIRST WEEK build rows in the first Build week = sum of F x G + I: {first_week} cases with build lanes")
+    print(f"8 EDGE      today's rule reproduces the current edge expected.json: {edge_legacy} of {len(EDGE_CASES)} cases; "
+          f"non-shared rows unchanged in the refined output: {edge_rows} rows")
     print(f"cases whose totals move against the current file: {len(changed)} of {len(refined)}")
     print(f"cases carrying RATIO_CAPPED (decision A1): {capped}")
     for p in problems:

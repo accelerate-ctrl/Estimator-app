@@ -32,7 +32,10 @@ With --cases hand the same four comparisons are made for the hand-worked cases o
 With --self-test one expected weekly figure of a non-shared row and one lane figure are altered in
 memory, and the script must then report differences (a comparison that cannot fail proves nothing).
 
-Usage: workbook_proof.py [--cases golden|hand] [--only ID,...] [--keep] [--scratch DIR] [--self-test]
+With --cases edge the same is done for the edge cases the workbook can hold as written
+(edge_expected.refined.json).
+
+Usage: workbook_proof.py [--cases golden|hand|edge] [--only ID,...] [--keep] [--scratch DIR] [--self-test]
 """
 import argparse
 import copy
@@ -242,7 +245,7 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--scratch", default=DEFAULT_SCRATCH)
-    ap.add_argument("--cases", default="golden", choices=["golden", "hand"])
+    ap.add_argument("--cases", default="golden", choices=["golden", "hand", "edge"])
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--report", default="")
     args = ap.parse_args()
@@ -253,12 +256,24 @@ def main():
         for c in CASES:
             REFINED[c["id"]] = c["expected"]
             BASES[c["id"]] = mk.bases_of(mk.run_case(c))
+    if args.cases == "edge":
+        # the edge catalogue says itself which cases the workbook can hold as written ("yes", "D12 off");
+        # the others (aliases, doubled spaces, unknown platforms, more than 6 platforms or 52 weeks, rate
+        # variants) are left to check 8 of make_expected.py, which compares them with the current expected.json
+        import make_expected as mk
+        every = json.loads((V2 / "qa" / "edge_cases" / "cases.json").read_text())
+        CASES = [c for c in every if c.get("workbook_parity", "yes").startswith("yes") or c.get("workbook_parity") == "D12 off"]
+        print(f"edge cases the workbook holds as written: {len(CASES)} of {len(every)}")
+        edge = json.loads((HERE / "edge_expected.refined.json").read_text())
+        for c in CASES:
+            REFINED[c["id"]] = edge[c["id"]]
+            BASES[c["id"]] = mk.bases_of(mk.run_case(c))
     if args.self_test:
         first = CASES[0]["id"]
         row = next(r for r in REFINED[first]["rows"] if not is_shared(r["role"], r["platform"]))
         row["weeklyHours"][-1] += 5
         BASES[first]["lanes"][0]["partTimeRate"] += 5
-    args.report = args.report or str(HERE / ("WORKBOOK_PROOF.md" if args.cases == "golden" else "WORKBOOK_PROOF_HAND.md"))
+    args.report = args.report or str(HERE / {"golden": "WORKBOOK_PROOF.md", "hand": "WORKBOOK_PROOF_HAND.md", "edge": "WORKBOOK_PROOF_EDGE.md"}[args.cases])
     scratch = Path(args.scratch)
     work = scratch / "workbook_proof"
     shutil.rmtree(work, ignore_errors=True)

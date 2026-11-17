@@ -6,10 +6,10 @@ Source of every rule used here: PLAN.md §52.3 (the shared roles) and `handoff_v
 in `make_expected.py`, and only then compared with `independent_shared_roles.py`
 (`make_expected.py --check`, check 3). Inputs are synthetic.
 
-Honest note on the process: the staffing rows, hours, revenue and contingency below agreed with the
-script on the first comparison. Seven **cost** totals I had first typed without working them were
-wrong; they were then worked by hand (the sums shown below) before the script was run, and those
-are the figures here.
+Honest note on the process: the staffing rows, hours and contingency below agreed with the script
+on the first comparison. Seven **cost** totals (H2, H4 to H9) and one revenue total (H9) had first
+been typed without being worked; they were then worked by hand (the sums shown below) before the
+script was run, and those are the figures here. No figure was changed to match the script.
 
 ## 0. The values used
 
