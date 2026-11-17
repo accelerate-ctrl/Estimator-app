@@ -5536,24 +5536,12 @@ How it is kept from stating anything the calculation did not produce:
   rule that applied, the branch taken, the parameters read and the lines involved;
 - the text is built from the fact record only, by fixed templates, so one run always reads the
   same; each entry links to the rows or lines it describes;
-- **a language model words the description** (the owner, 2026-11-17). Rules of its use:
-  - *What it is given.* The fact record and the template text of the run, nothing else. Not the
-    client or estimate name, not the owner, not cost, cost rates or margins, not an estimator's
-    free-text reason: a reason is placed into the finished text by the application, verbatim.
-  - *What it returns.* One piece of text per fact-record entry, in a fixed structure.
-  - *How it is checked.* Every number, role, platform, phase and rule the text mentions must be in
-    that entry's facts, and every fact marked essential must be present. An entry that fails is
-    shown as its template text. A refusal, a timeout or an error does the same for the whole run.
-  - *When.* Once per run, after the calculation has committed, so Calculate is never slowed or
-    failed by it. The template text is shown until the worded text is ready.
-  - *What is kept.* The text, the model named and the check's result are stored with the run
-    (52.11). A stored run's description is never regenerated.
-  - *How it is called.* The Anthropic Python SDK, one Messages request with a structured output;
-    the model id is configuration, `claude-opus-5-5` unless the owner names another; the key is a
-    secret of the environment; the model's host joins the environment's allowed hosts. The
-    platform it is reached through (the Claude API or Google Cloud) is chosen at deployment.
-  - *With no key configured* the application runs on the template text alone, as it does in the
-    tests.
+- **no language model is used** (the owner, 2026-11-17, after first asking for one). The
+  description is written by the application itself, from the fact record, inside the service that
+  already runs on Google Cloud. Nothing is sent to a model, no key is needed, and no estimate data
+  leaves the application. The sentences are written to read as prose: several phrasings per rule
+  and per branch, chosen by the facts of the run and never at random, so one run always reads the
+  same.
 
 The Analytics area is unchanged.
 
@@ -5598,13 +5586,12 @@ Sheets: Scope, Parameters, Rates, Calc, Staffing, Summary, Description, Lines tr
 ### 52.11 Schema and data
 
 **One additive migration, `0026`** (approved by the owner, 2026-11-17, for the first two columns;
-the other two follow from the owner's decisions of the same day):
+the third follows from the owner's decision of the same day on the saved tick):
 
 | Column | Why |
 |---|---|
 | `estimate.calculation_result.lanes jsonb` | the build lanes of the run (52.8) |
 | `estimate.calculation_result.fact_record jsonb` | the facts the description is built from (52.8) |
-| `estimate.calculation_result.description jsonb` | the worded description, the model named, the check's result (52.8) |
 | `estimate.estimate_revision.include_contingency boolean NOT NULL DEFAULT false` | the saved tick (52.7) |
 
 No existing column, constraint, view or function changes; `schema.sql` is not edited to make code
@@ -5653,7 +5640,7 @@ is to be established) is replaced by a synthetic equivalent.
 | Factors | location never changes hours or weeks; risk changes only contingency; size cannot be set; no factor has a value before it is chosen |
 | Contingency | unticked: the figures and the margin shown are the stored ones without contingency; ticked: the stored ones with it; the same for every role; the tick survives a reload; My Estimates, the export and the connector show the estimate as saved; cost and cost rates still reach only ADMIN and MARGIN_VIEWER |
 | Custom lines, import | a custom line is incomplete without a chosen role and hours above zero and asks for no reason; an import row with a blank role, Level, quantity or hours is marked incomplete and nothing is filled |
-| Description | every number, role, platform and phase in the text is in the run's fact record; with a stub model: a text with one injected fact is rejected for that entry and its template shown; a refusal, a timeout and an error each leave the template text; the request carries no client name, estimate name, owner, reason, cost or margin; a stored run's text never changes; with no key the page reads on templates |
+| Description | every number, role, platform and phase in the text is in the run's fact record; every derived value and every staffing row has an entry; no entry names a rule or a branch that did not apply; one run always gives the same text; the application makes no call to any model or outside service to produce it |
 | Existing estimates | after the publish, every open revision that passes the gates has a run on the new rule set; one that fails shows no price anywhere and lists what to complete; a frozen revision is unchanged |
 | Reconciliation | row total = Σ weeks; estimate = Σ rows; line trace = estimate, as today |
 | Export | each golden case recalculated in a spreadsheet engine equals the engine; a week cell typed over moves its row, its column and Summary; an edited quantity, rate and parameter match the engine on the edited inputs |
@@ -5670,7 +5657,8 @@ module pass; the change is recorded in `BUILD_LOG.md`.
 2. The engine: the weekly-build-load base, the matching fixes, the fact record, the lanes;
    validation.
 3. The gates, the one hours figure, the settings chosen at Calculate, the import and custom lines.
-4. Migration `0026`; the saved tick; the description, templates first, then the language model.
+4. Migration `0026`; the saved tick; the description, written by the application from the fact
+   record.
 5. Results: the contingency checkbox, the description, the checks and the lane table; My Estimates.
 6. The export, confirmed by the owner in Excel.
 7. The new rule set published through the Admin Console, every open revision recalculated;
@@ -5684,19 +5672,17 @@ the shared roles, the gates or text matching.
 Decided: the checkbox is the same for every estimator (52.7); My Estimates shows the estimate as
 saved (52.7); migration `0026` (52.11); the export carries its formulas and the owner confirms it
 in Excel (52.9); existing estimates are recalculated and the old configuration removed (52.3,
-52.11); the language model is built (52.8).
+52.11); no language model: the application writes the description itself (52.8).
 
-Remaining:
-1. **The golden cases built on "LT-01"**: G-LT01, G-LT01-OFF, G-LT01-NEAR, G-LT01-HIGH and G-MS03
-   (the same ten lines with MuleSoft written "MuleSoft Anypoint Platform"), with
-   `e2e/tests/qa_lt01.spec.ts` and the tests that reuse those lines. They carry library scope
-   items and hours and no client name. If LT-01 is a real deal they are replaced by synthetic
-   cases under 52.12 (6); the owner says which.
-2. **The changed workbook and the export** are each confirmed by the owner in Excel; here they
-   can be recalculated in LibreOffice only.
-3. **The language model's platform and key** are supplied by the owner at deployment. The fact
-   record leaves the application to reach the model; it carries rule facts, hours, platforms and
-   roles, and none of the items 52.8 excludes.
+**"LT-01".** It is not an adjusting factor and it is not in the workbook. It is the name this
+repository's own QA gave to a made-up test deal: ten lines on library scope items, 390 hours, no
+client. It reaches no estimate. The golden cases built on it (G-LT01, G-LT01-OFF, G-LT01-NEAR,
+G-LT01-HIGH, G-MS03) are synthetic, so they stay under 52.12; their expected values are
+regenerated from the changed workbook like every other case, so they show exactly what the
+workbook gives for those lines.
+
+Remaining: the changed workbook and the export are each confirmed by the owner in Excel; here
+they can be recalculated in LibreOffice only.
 
 ### 52.15 Status
 
