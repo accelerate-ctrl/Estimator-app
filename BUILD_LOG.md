@@ -6698,7 +6698,13 @@ the day are PLAN.md §52.
 No code, DDL, seed, source file or test changed. `PLAN.md` gained §52 and this entry was added.
 The suites and `database/validation.sql` were not run: nothing they cover was touched.
 
-Awaiting the owner: migration `0026` and the new workbook (§52.11), and the six points of §52.14.
+Amended 2026-11-17 with the owner's decisions of that day (§52.14): the contingency tick is the
+same for every estimator and is saved with the estimate; My Estimates shows the estimate as saved;
+migration `0026` approved; existing estimates are recalculated and the earlier formula removed; the
+description is worded by a language model. Still nothing built.
+
+Remaining with the owner: whether the LT-01 golden cases come from a real deal; confirmation of
+the changed workbook and of the export in Excel; the language model's platform and key.
 
 ## Appendix — Full validation.sql output (Phase 0)
 
