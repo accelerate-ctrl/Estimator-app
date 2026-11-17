@@ -1,10 +1,10 @@
 # Estimator Version 2: Backend Schema
 
-Document 10 of the handoff set. It defines every database change version 2 makes, why each one is needed, and how the application writes and reads it. **The repository's database is the source of truth.** The build writes the v2 migration in `db/migrations/` (next free number) and the schema proofs in `db/tests/`, against the schema of a fresh `make db-gate` database. `reference/sql/*.reference.sql` is the design reference this document was proven with (§10). It is used to cross-check and is never applied. Where this document disagrees with the repository, the repository wins and the difference goes to the plan. The schema of record in the repository, `handoff/database/schema.sql`, is **not edited**. Version 2 adds migration 0025 under `db/migrations/`, and the approval goes through PLAN.md §49 (§12), as CLAUDE.md requires.
+Document 10 of the handoff set. It defines every database change version 2 makes, why each one is needed, and how the application writes and reads it. **The repository's database is the source of truth.** The build writes the v2 migration in `db/migrations/` (next free number) and the schema proofs in `db/tests/`, against the schema of a fresh `make db-gate` database. `reference/sql/*.reference.sql` is the design reference this document was proven with (§10). It is used to cross-check and is never applied. Where this document disagrees with the repository, the repository wins and the difference goes to the plan. The schema of record in the repository, `handoff/database/schema.sql`, is **not edited**. Version 2 adds migration 0025 under `db/migrations/`, and the approval goes through PLAN.md §49 (§12), as CLAUDE.md requires. The refined estimating model adds **one further migration, `0026`** (§4.10), approved by the product owner on 2026-11-17 through PLAN.md §52.11 (amended 2026-11-17, PLAN §52/§53).
 
 ## 1. Principles
 
-1. **Additive only.** Nothing that version 1 created is dropped, renamed or loosened. The one structural change is the primary key of `estimate.role_allocation`. That table is empty in every environment, and the migration aborts if it is not (§4.6).
+1. **Additive only.** Nothing that version 1 created is dropped, renamed or loosened. The one structural change is the primary key of `estimate.role_allocation`. That table is empty in every environment, and the migration aborts if it is not (§4.6). **One approved exception** (amended 2026-11-17, PLAN §52/§53): migration `0026` drops the version 1 check `line_override_needs_reason` on `estimate.estimate_line`, because a reason for adjusted library hours is now optional (§4.10). Apart from that dropped check, no existing column, constraint, view or function changes.
 2. **The seam is filled, not rebuilt.** Version 1 reserved `calculation_rule_version`, `rate_card_version`, `rate_card_rate`, the NULL v2 columns of `calculation_result`, `role_allocation`, `phase_allocation`, `estimate_revision.rate_card_version` and the `MARGIN_VIEWER` role. Version 2 uses each of them for the purpose it was reserved for.
 3. **The rate card tables are unchanged.** The two rate card tables gain no column, per the product owner's instruction "leave the rate card database as is". Draft and published state is read from `effective_from` (NULL means draft). Immutability is added by triggers, and no column is added.
 4. **A calculation run is a self-describing record.** Its outputs (totals, phases, staffing rows, the weekly grid and the per-line allocation) are written once and never updated. They stay correct even after the revision's lines change, because a CALCULATED revision is still editable in version 1 (`EDITABLE_REVISION_STATUSES = ("DRAFT","CALCULATED")`).
@@ -41,6 +41,10 @@ Document 10 of the handoff set. It defines every database change version 2 makes
 | S65 | `estimate.line_allocation` (new) | One self-describing row per line per run, with a guard trigger and an immutability trigger | D15 traceability; the source for analytics |
 | S66 | `estimate.phase_allocation` | Adds `phase_key, start_week, end_week` and 2 CHECKs | The timeline needs week ranges |
 | S67 | schema `analytics` (new) | Views `v_estimate_basis`, `v_line_fact`, `v_staffing_fact`; grants | Live analytics (D23) without touching `insight` |
+| S68 (added 2026-11-17, PLAN §52/§53) | `estimate.calculation_result` | Adds `lanes jsonb` and `fact_record jsonb` (migration 0026) | The build lanes of the run and the facts the description is built from (PLAN §52.8) |
+| S69 (added 2026-11-17, PLAN §52/§53) | `estimate.estimate_revision` | Adds `include_contingency boolean NOT NULL DEFAULT false` (migration 0026) | The saved "Include contingency" tick (PLAN §52.7) |
+| S70 (added 2026-11-17, PLAN §52/§53) | `estimate.staffing_adjustment` (new) | One row per adjusted cell of the staffing plan (migration 0026) | The estimator's adjustments to the staffing plan (PLAN §52.16) |
+| S71 (added 2026-11-17, PLAN §52/§53) | `estimate.estimate_line` | **Drops** the check `line_override_needs_reason` (migration 0026) | A reason for adjusted library hours is optional (PLAN §52.5) |
 
 ## 4. Objects in detail
 
@@ -75,7 +79,8 @@ The trigger `trg_rule_version_published` (BEFORE UPDATE OR DELETE) works as foll
   "ratioRoles":  { "businessAnalystPct": 0.25, "projectManagerPct": 0.25,                     // P7, P8
                    "solutionArchitectPct": 0.25, "solutionArchitectMinPlatformHours": 80,      // P9, P10 (placeholder)
                    "offshoreQaPct": 0.25, "dataArchitectMulesoftPct": 0.25,                  // P11, P12
-                   "changeManagementPct": 1.0 },                                             // Calc E87
+                   "changeManagementPct": 1.0,                                               // Calc E87
+                   "bands": [10, 20, 40] },                                                  // shared-role rounding (not in the workbook; PLAN §52.3)
   "fixedRoles":  { "principalLowHrsPerWeek": 5, "technicalDirectorLowHrsPerWeek": 0,         // P13, Calc I90 (TD at tier 1)
                    "mediumHrsPerWeek": 5, "highHrsPerWeek": 10 },                            // P14, P15
   "scopedRoles": { "dataArchitectAssessmentHrsPerWeek": 20 },                                // P16
@@ -119,6 +124,8 @@ The trigger `trg_rule_version_published` (BEFORE UPDATE OR DELETE) works as foll
 }
 ```
 
+**`ratioRoles.bands`** (added 2026-11-17, PLAN §52/§53). Three ascending positive numbers, published as 10, 20 and 40. The shared roles (document 11 §7.2, §7.3) are rounded to the nearest of them, a tie going up; every other row keeps `rounding` (P3–P5). The parameter is not in the workbook, which is not changed: it is one of the two points at which the shared roles depart from Calc rows 77–86. Its seed source is `handoff/sources/estimating/shared_role_bands.json` (§9). On a deployed database it arrives as a new rule-set version published through the Admin Console; every other parameter keeps its value. No number is written into the engine.
+
 **Publish validation.** The API refuses publication with `RULES_INVALID` and a list of the failures. A rule set is valid only when all of the following hold:
 - every number is ≥ 0;
 - every percentage is between 0 and 1, except `changeManagementPct`, which may be up to 2;
@@ -129,6 +136,18 @@ The trigger `trg_rule_version_published` (BEFORE UPDATE OR DELETE) works as foll
 - every `roleNames` value, after the `pricedAs` mapping, and every `locationMap` value exists in the active (or co-published) rate card;
 - `platforms.canonical` contains every `gsim.platform.platform_name`, and every alias key is lower-case with single spaces and maps to a canonical name;
 - `scopeRoleLabels` values and `solutionArchitectScopeLabels` are rows of `gsim.role`.
+
+Rules added on 2026-11-17 (PLAN §52/§53; §52.10 row 2, §52.6 rows 1–2, §53.4 P2), each with one test:
+- `ratioRoles.bands` is three ascending positive numbers;
+- P1 > 0; P2 is a whole number ≥ 1; P4 > 0; P5 ≤ P1; P16 > 0 (zero for P1, P2 or P16 raised a division error in the engine);
+- the phase weeks and thresholds are whole numbers (a fractional week setting is refused here; the timeline no longer truncates it);
+- P29 ≤ P31;
+- the ladder's builders are consecutive, a rung's maximum is ≥ 1, and the last rung is open;
+- labels are distinct and non-empty;
+- `platformLabels.mulesoft` resolves to a canonical platform through the key of document 11 §3;
+- scope role labels, and canonical platforms, are compared on that key, so two that differ only in case or spacing are refused; an alias may not collide with another platform's key.
+
+Rate-card role names stay exact; publish validation already refuses a staffed role with no rate. No rule set that passes validation can raise in the engine on any scope.
 
 A warning (`RULES_WARNING`), which does not block publication, is raised when a placeholder parameter (P6, P10, P17–P21) differs from the seeded value without a change note mentioning it.
 
@@ -252,18 +271,53 @@ The schema holds views only (no tables, no functions), and the schema proofs che
 
 The API computes every analytics figure from these three views, together with v1's `insight.scope_item_usage_stats`, `insight.scope_item_cooccurrence`, `insight.pattern_change` and `govern.scout_cluster`. The owner pseudonymisation rule of `insight.v_training_line` applies to any exported row: the API never returns `owner_user_id`, only aggregates or a count of distinct owners.
 
+### 4.10 Migration `0026`: the refined estimate (S68–S71) (added 2026-11-17, PLAN §52/§53)
+
+`db/migrations/0026_refined_estimate.sql`, exactly as PLAN §52.11. It was approved by the product owner on 2026-11-17, the table included. `schema.sql` is not edited.
+
+| Object | Definition | Why |
+|---|---|---|
+| `estimate.calculation_result.lanes` | `jsonb` | the build lanes of the run (document 11 §11; PLAN §52.8) |
+| `estimate.calculation_result.fact_record` | `jsonb` | the facts the description is built from (document 11 §11; PLAN §52.8) |
+| `estimate.estimate_revision.include_contingency` | `boolean NOT NULL DEFAULT false` | the saved tick (PLAN §52.7) |
+| `estimate.staffing_adjustment` | new table, below | the estimator's adjustments to the staffing plan (PLAN §52.16) |
+| `line_override_needs_reason` on `estimate.estimate_line` | **dropped** | a reason for adjusted library hours is optional (PLAN §52.5) |
+
+**`estimate.staffing_adjustment`**: one row per adjusted cell.
+
+| Column | Rule |
+|---|---|
+| revision_id | FK → `estimate.estimate_revision` **ON DELETE CASCADE**: an adjustment is removed with its revision |
+| row_key | The staffing row adjusted, by the engine's stable key (§4.5; document 11 §8) |
+| week_no | The week adjusted |
+| hours | The adjusted hours of that cell; `CHECK (hours >= 0)`. There is no upper limit: a value above the weekly maximum is reported by a check, not refused |
+| adjusted_by | Who made the adjustment |
+| adjusted_at | When |
+
+- `UNIQUE (revision_id, row_key, week_no)`: one adjustment per cell.
+- **Frozen revisions.** The table is covered by the frozen-revision trigger of migration 0022, so a frozen revision's adjustments cannot change: an INSERT, UPDATE or DELETE on a revision that is not DRAFT or CALCULATED raises `revision_is_frozen` (409 `REVISION_IMMUTABLE`, §11).
+- No reason column: no reason or note is asked for on a staffing adjustment.
+- **Grants**: for the application role as for the neighbouring tables (§8).
+
+**Interconnected, as the owner requires.** Nothing new stands alone:
+- A run records the adjustments it applied: the adjusted cells are part of its input hash (§7) and of its fact record, so a stored run can always be traced to the adjustments that shaped it.
+- `staffing_row` and `role_allocation` of a run hold the adjusted figures; the rule's figures for the same rows are in the fact record of that run. Their sums reconcile with `calculation_result` and `line_allocation` exactly, as the reconciliation of §5 step 10 already demands.
+- The lanes and the fact record live on the run's own result row, so they cannot outlive it or belong to another run. They are written once with the run (`trg_run_output_immutable`).
+
+**What stays as it is.** `calculation_result_full_or_hours_only` is not changed, so `lanes` and `fact_record` are outside it and are NULL on every run stored before migration 0026. The `estimate_revision` deal-setting columns keep their database defaults (no DDL); the application never relies on them (document 09 TRD-V2-CAL-009). Stored runs and their rows are never updated or deleted; they stay as history. `make db-gate` proves the migration on a fresh database, and `backend/tests/test_migration_0026.py` proves the columns, the keys, the trigger on a frozen revision and the dropped check (document 13 §14).
+
 ## 5. What `calculate` writes (one transaction)
 
 This ordering is required. Steps 1–4 are what makes the stored hash describe what was calculated.
 
 1. Lock the revision (`_revision_for(write=True)`, as in v1). Refuse when the revision is not DRAFT or CALCULATED (409 `REVISION_IMMUTABLE`) or has no lines (409 `NO_LINES`).
 2. Set `resolved_hours` on every line (v1 statement, unchanged).
-3. Read the active rule set and the active rate card. If either is missing: 409 `NO_ACTIVE_RULES` or `NO_ACTIVE_RATE_CARD`, and nothing is written. Run the engine (document 11) on the lines and the revision's 4 deal settings.
+3. Read the active rule set and the active rate card. If either is missing: 409 `NO_ACTIVE_RULES` or `NO_ACTIVE_RATE_CARD`, and nothing is written. **Evaluate the gates** (document 09 §4.1) (amended 2026-11-17, PLAN §52/§53): if one fails, return the gate results and no full estimate; the engine is not called. Otherwise run the engine (document 11) on the lines and the revision's 4 deal settings, then **apply the revision's `staffing_adjustment` rows** to the engine's grid and price the adjusted grid with the run's own rates (document 09 §4.2). An adjustment whose row and week no longer exist is dropped and listed.
 4. `UPDATE estimate_revision SET rule_version = <active>, rate_card_version = <active>, overall_size = <derived_size>`.
 5. Compute the input hash (§7) on the revision **as updated in step 4** and the lines **as updated in step 2**.
 6. INSERT `calculation_run` (`status 'SUCCEEDED'`, `rate_card_version`, `triggered_by`, `warnings` = v1 line warnings + engine checks).
-7. INSERT `calculation_result`, with the v1 aggregates computed exactly as in v1 plus every v2 column.
-8. INSERT 8 `phase_allocation` rows, then the `staffing_row` rows, then the `role_allocation` rows (one per row-week with hours > 0), then one `line_allocation` row per line.
+7. INSERT `calculation_result`, with the v1 aggregates computed exactly as in v1 plus every v2 column, and `lanes` and `fact_record` (§4.10) (amended 2026-11-17, PLAN §52/§53).
+8. INSERT 8 `phase_allocation` rows, then the `staffing_row` rows, then the `role_allocation` rows (one per row-week with hours > 0), then one `line_allocation` row per line. With adjustments, these rows hold the adjusted figures, and an adjusted row's difference is shared among its driving lines in the row's own proportions (document 09 TRD-V2-ADJ-005) (amended 2026-11-17, PLAN §52/§53).
 9. DRAFT → CALCULATED, then `record_event('CALCULATED', after={run_id, input_hash, scope_hours, staffed_hours, revenue_with_contingency, total_weeks, rule_version, rate_card_version, trigger})`, then `record_audit('CALCULATE', …)`.
 10. Before commit, check in the database that the sums in §4.7 hold. If one does not, raise, so that nothing is committed (500 `CALCULATION_UNRECONCILED`). A unit test proves this can never fire on the golden vectors.
 
@@ -282,11 +336,15 @@ Publishing a rule-set draft or a rate-card draft does the following:
 
 Frozen revisions (SUBMITTED, APPROVED, SUPERSEDED, REJECTED) keep the versions they were calculated on (BR-V2-22). The 0022 triggers would refuse any write to them anyway.
 
+**Gates and adjustments at a publish** (amended 2026-11-17, PLAN §52/§53). Step 5 evaluates the gates for each open revision. One that fails a gate cannot be priced: it is counted and listed in `publish_summary`, and its earlier full estimate is withdrawn (document 09 TRD-V2-GATE-007); its stored runs stay as history. A staffing adjustment is kept where its row and week still exist, and dropped and listed where they do not. The same recalculation path runs once per environment when release 2.1.0 is deployed, one audit row per revision (document 09 TRD-V2-OPS-005).
+
 **Backfill** (BR-V2-43) is not a job. When the seed (§9) activates `v2.0.0` on a database that already holds estimates, the first deployment runs `python -m app.jobs.recalculate_open --reason BACKFILL`. This one-off console command calls the §6 step 2–5 code path as `estimator_app`, with `triggered_by = 'RULE_PUBLISH'` and audit `RECALCULATE_ON_PUBLISH {reason:'BACKFILL'}`. It is not added to `govern.job_run`'s CHECK or to `_register.JOBS`, because it runs once per environment and as the app role (`estimator_sync` cannot write `estimate`, grant check G6).
 
 ## 7. The input hash
 
 `snapshot.input_snapshot` keeps its v1 fields. For v2 it adds `"rate_card_version"` **only when it is not NULL**. Every v1 run therefore keeps its hash, and a v1 revision does not read as stale merely because version 2 shipped. `overall_size` stays in `SETTINGS_FIELDS`; it is now written by step 4 of §5 before hashing, so a fresh run is never stale on arrival. Changing the rules or the card changes `rule_version` or `rate_card_version` in the snapshot, so a revision calculated on older versions reads as stale. Publishing recalculates every open one (§6).
+
+**Additions of 2026-11-17** (PLAN §52/§53). The revision's staffing adjustments (the adjusted cells of `estimate.staffing_adjustment`) enter the input hash, so setting or clearing an adjustment makes the latest run stale until the adjusted result is stored as a new run. `include_contingency` does **not** enter the hash: it changes what is shown, not what is calculated.
 
 ## 8. Grants
 
@@ -321,6 +379,7 @@ Proposed `verify_grants.sql` probes:
   - INSERT `PSA-2026-10-16` as a draft, then 34 rows `(staffing_role, bill_rate, cost_rate)` from columns B, D and F; assert column C and E = `USD` and that there are 34 distinct roles.
   - Then publish it: `effective_from = DATE '2026-10-16'`, `is_active = true`.
   - Idempotent in the same way.
+- **Shared-role bands** (added 2026-11-17, PLAN §52/§53): `handoff/sources/estimating/shared_role_bands.json`, a small checksummed file beside the workbook, citing the owner's decision (approved as the source of the three values, PLAN §53.9 point 3). It is added to `handoff/sources/SHA256SUMS.txt` and read by `seed/load_estimating_rules.py` into `ratioRoles.bands`, so that no seed is hand-typed in code. The file is created in package P2.
 - Runs after `load_backend.py` in `make seed` and in the Terraform `db_gate`.
 
 ## 10. Proof
@@ -364,6 +423,8 @@ These runs used PostgreSQL 16 on a fresh database. The full repository pipeline 
 | run_output_is_immutable | 409 | RUN_IMMUTABLE | A calculation is never edited; calculate again. |
 | line_allocation_line_of_run | 500 | CALCULATION_UNRECONCILED | (internal: the calculation wrote a line that is not in the revision) |
 | revision_is_frozen | 409 | REVISION_IMMUTABLE | A frozen revision is never edited; create a new revision instead. (Closes the v1 gap where it surfaced as 500.) |
+
+Removed on 2026-11-17 (PLAN §52/§53): the mapping of `line_override_needs_reason` no longer has a constraint behind it, because migration 0026 drops the check (§4.10). An hours adjustment without a reason is accepted.
 
 API-level refusals new in version 2:
 - `SIZE_IS_DERIVED` (422): `overall_size` sent to `PUT /revisions/{id}/settings`, raised after the owner and status checks (403 → 409 → 422).

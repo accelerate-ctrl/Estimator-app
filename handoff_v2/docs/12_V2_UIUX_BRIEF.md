@@ -2,10 +2,12 @@
 
 Document 12 of the handoff set. It covers the screens version 2 adds or changes. The behavioural reference is the version 2 prototype (`reference/estimator-v2-prototype.html`), which was rebuilt on the version 1 interface. **The prototype is a reference for layout and behaviour only.** Its numbers, engine and sample estimates are not sources: the engine is document 11 and the data is the database. Everything not named here stays exactly as in version 1, including the light workspace, the dark-by-default console, DM Sans, and the `styles.css` tokens.
 
+**The approved screens of the refined estimating model** (added 2026-11-17, PLAN §52/§53) are in `docs/design/2026-11-17_estimate_refinement/`: ten mockups (`01-` to `10-*.png`, rendered from `mockups/refinement.html`) and an interactive prototype (`mockups/prototype.html`, captures `11-` to `18-prototype-*.png`). The product owner approved them on 2026-11-17. The prototype is the reference for behaviour on Results, Scope lines, Adjusting factors, My Estimates and the export. As with the earlier prototype, its figures are synthetic and it contains no engine: it is never a source of numbers. §9 states these screens; where §2–§4 are marked amended, §9 governs.
+
 ## 1. Principles
 
 1. **Hours and money in balance.** Every money figure on a screen sits next to the hours it comes from. Analytics default to scope hours, and the measure switch (Scope hours · Staffed hours · Revenue · Cost) is always visible.
-2. **Show the rule.** Every derived value can be explained in one line that names its parameter, for example "Size Medium: 480 build hours, between 400 (P17) and 1,200 (P18)". Checks state what happened and its effect, in plain words, and never block.
+2. **Show the rule.** Every derived value can be explained in one line that names its parameter, for example "Size Medium: 480 build hours, between 400 (P17) and 1,200 (P18)". Checks state what happened and its effect, in plain words, and never block; only the five gates stand between a scope and its full estimate, and they name the lines to fix (§9.1) (amended 2026-11-17, PLAN §52/§53).
 3. **Nothing appears that the user cannot see the source of.** Every figure traces to lines (D15) or to stored runs.
 4. **Version 1 layout first.** v2 fills the reserved places on Results rather than inventing a new page.
 5. **British English, DMY dates**, no abbreviations in labels except h (hours) and wk (week), and no em-dash clutter.
@@ -16,7 +18,7 @@ Document 12 of the handoff set. It covers the screens version 2 adds or changes.
 - **Clear all.** A secondary, destructive-styled button (`clear-lines`) sits at the top of the line list, enabled when there is at least one line and the revision is editable.
   - Clicking it opens an inline confirmation in place (`confirm-clear-lines`): "Remove all 14 lines from this estimate? This cannot be undone." with **Remove all** (danger) and **Keep**.
   - After removing, the empty-state message shows, and a toast reads "14 lines removed".
-- **Project settings** modal (`settings-drawer`):
+- **Project settings** modal (`settings-drawer`) (amended 2026-11-17, PLAN §52/§53). The four deal settings are no longer pre-set here: they are chosen at the adjusting-factors step with nothing pre-selected (§9.2). What follows describes the controls and their labels, which that step keeps:
   - OVERALL COMPLEXITY: unchanged.
   - **OVERALL SIZE · SET BY THE RULES**: read-only. It shows the last derived size with its rule line, or "Set when you calculate".
   - **RISK LEVEL · SETS CONTINGENCY**: pills Low 0 %, Medium 5 %, High 10 %, with the percentages read from the active rule set.
@@ -26,19 +28,19 @@ Document 12 of the handoff set. It covers the screens version 2 adds or changes.
 
 ## 3. Results (full estimate)
 
-The v1 order is kept and the reserved places are filled.
+The v1 order is kept and the reserved places are filled. **Amended 2026-11-17 (PLAN §52/§53):** rows 2, 3, 4, 8 and 9 of this table are changed by §9.3. In short: the headline and the stat cards show the estimate without contingency until "Include contingency" is ticked; the week-by-week grid becomes the adjustable staffing plan and loses its "Revenue by week" and "Cost by week" rows; row 9, the lines-traced table, is **removed** from Results and replaced by the description, the build-lane table and the checks.
 
 | # | Section | Content |
 |---|---|---|
 | 1 | Workbar | "← Edit scope", "Full estimate" (no revision number), line count, Try changes, Export to Excel, New revision, My estimates |
 | 2 | Headline | "390 scope hours become a 14-week, 1,190-hour delivery: $302,452.50 with 5 % contingency". A second line gives size, role tier and builders, each with its rule on hover |
 | 3 | Notices | The stale-run notice (v1). **Newer rules published**: "Calculated on rules v2.0.0; v2.1.0 is now in force. Calculate again to update." Checks panel: one line per check, with the lines it concerns linked |
-| 4 | Stat cards | Scope hours · Build hours · Staffed hours · Weeks · Revenue · Contingency · Revenue with contingency · Gross margin. Cost and Margin before contingency for MV only |
+| 4 | Stat cards (amended 2026-11-17, PLAN §52/§53) | Unticked: Staffed hours · Timeline · Revenue (without contingency) · Margin (without contingency). Ticked: Staffed hours · Timeline · Revenue · Contingency · Revenue with contingency · Margin (with contingency). The margin is shown to every estimator and follows the tick. Cost for MV only |
 | 5 | v1 hours | HOURS BY PLATFORM and HOURS BY PRODUCTISED OFFERING (v1, unchanged); a toggle adds staffed hours and revenue columns |
 | 6 | **PHASES** | The phase strip (v1 placeholder) filled with weeks and week ranges, drawn to scale across total weeks |
 | 7 | **ROLE SUMMARY** | Role · Platform · Type · HC · Hours · Active weeks · Bill rate · Revenue (· Cost rate · Cost · Margin for MV), with totals |
 | 8 | **WEEK-BY-WEEK ALLOCATION** | One row per staffing row, one column per week, cells in hours. Phase bands sit above the columns and the Build columns are shaded. Each row's hours appear at the end. The grid scrolls horizontally inside its panel (sticky first column) and never scrolls the page |
-| 9 | **LINES IN THIS REVISION · TRACED INTO THE FULL ESTIMATE** | The v1 columns plus Staffed hours · Revenue (· Cost for MV) and the route ("Developer lane, MuleSoft", "Change management pool", "Not used by the rules: role Tester"). Totals equal section 4 |
+| 9 | ~~LINES IN THIS REVISION · TRACED INTO THE FULL ESTIMATE~~ **Removed from Results** (amended 2026-11-17, PLAN §52/§53). The trace is still computed, stored and reconciled, and the export keeps its "Lines traced" sheet. Replaced by §9.3 points 4–6. Earlier content: | The v1 columns plus Staffed hours · Revenue (· Cost for MV) and the route ("Developer lane, MuleSoft", "Change management pool", "Not used by the rules: role Tester"). Totals equal section 4 |
 | 10 | Provenance | "Run … · rules v2.0.0 · rate card PSA-2026-10-16 · input hash … — the same input always reproduces this result." |
 
 **Try changes** is a side panel opened from the workbar.
@@ -48,7 +50,7 @@ The v1 order is kept and the reserved places are filled.
 
 ## 4. My estimates
 
-This screen is unchanged, except that the row's figure becomes "390 h · $302,452.50" (hours first). There is a "rules updated" marker when the latest revision is on older rules than the active ones; after a publish this is only possible for frozen revisions.
+**Amended 2026-11-17 (PLAN §52/§53): see §9.4.** Each estimate is shown as it was saved. Earlier text: this screen is unchanged, except that the row's figure becomes "390 h · $302,452.50" (hours first). There is a "rules updated" marker when the latest revision is on older rules than the active ones; after a publish this is only possible for frozen revisions.
 
 ## 5. Analytics (new top-level area, `/analytics`)
 
@@ -119,7 +121,61 @@ The colours come from the `styles.css` tokens only: teal family for the categori
 | `phase-{key}`, `phase-weeks-{key}` | Phase strip |
 | `role-row-{row_key}`, `role-hours-{row_key}`, `role-revenue-{row_key}`, `role-cost-{row_key}` | Role summary |
 | `week-grid`, `week-cell-{row_key}-{week}` | Week-by-week |
-| `line-staffed-{line_no}`, `line-revenue-{line_no}`, `line-cost-{line_no}` | Traced lines |
+| `line-staffed-{line_no}`, `line-revenue-{line_no}`, `line-cost-{line_no}` | Traced lines (removed from Results 2026-11-17, §9.3) |
 | `try-open`, `try-{setting}-{option}`, `try-delta-{key}`, `try-apply`, `try-discard` | Try changes |
 | `analytics-tab-{tab}`, `analytics-measure-{measure}`, `analytics-filter-{filter}`, `analytics-basis`, `insight-{id}` | Analytics |
 | `est-rules`, `est-rules-edit`, `est-param-{path}`, `est-impact`, `est-publish`, `est-change-note`, `est-ratecard`, `est-rate-{role}`, `est-history` | Admin Estimating |
+
+Test ids for the screens of §9 are named with the screens in package P9 (`e2e/tests/refinement.spec.ts`).
+
+## 9. The refined estimate screens (added 2026-11-17, PLAN §52/§53)
+
+Source: PLAN §52.4, §52.5, §52.7, §52.8, §52.16 and §53.4 P9; the approved mockups and prototype in `docs/design/2026-11-17_estimate_refinement/`. The mockup named beside each screen shows its layout. Every figure in the mockups is synthetic.
+
+### 9.1 Scope lines (Workspace): mockups `06`, `08`, prototype capture `14`
+
+- **Incomplete lines come first**, with the missing fields marked on each.
+- **A custom line** has a name, a platform, a role and hours. The role is a dropdown of the library roles with **nothing pre-selected** ("Select a role"). Its hours are its own and no reason is asked. Until it has a chosen role and hours above zero, a platform and a name that is not a placeholder ("NEW", "Unnamed item"), it is marked **Incomplete**.
+- **A library line's hours** can be adjusted. The line shows its library hours (for example "8 hours (Medium × 1)"), the adjusted hours and a field **"Reason (optional)"**. The adjustment is accepted with or without a reason.
+- **A library line added from the catalogue** keeps Medium and quantity 1 and is adjusted when selected.
+- **A worksheet import** fills no blank role, Level, quantity or hours. Such a row is kept and marked incomplete. The role text is resolved to the library role and stored in the library's spelling; a role with no match leaves the row incomplete.
+- **The gate message.** While a gate fails, the screen says that the estimate has no timeline, staffing plan or price until the listed points are completed, and lists each gate as **OK** or **Fix** with one sentence and its lines, each with "Open in workspace" (mockup `06`): lines with no hours, no role or no name (G1); a role the rules do not recognise (G2); a platform not in the rule set (G3); no build hours, Developer or Consultant (G4); complexity, risk, new logo and location not yet chosen (G5). Completing the lines lifts the gate.
+
+### 9.2 Adjusting factors (the full-estimate step): mockup `07`, prototype capture `15`
+
+- Shown when the estimator proceeds to the full estimate, under "Before the full estimate".
+- Four choices, **nothing pre-selected**: Overall complexity (Low, Medium, High); New logo client (Yes, No); Development team location (Onshore, Nearshore, Offshore); Risk level · sets contingency (Low, Medium, High, each with its percentage read from the active rule set).
+- **Size** is not a choice: "Derived from the scoped build hours when the estimate is calculated. It is never chosen." It is shown only once a calculation has derived it.
+- **Calculate full estimate** is available only when all four are chosen ("Choose all four to continue."). The first Calculate of a revision carries all four.
+- "Development team location" is the one name for the location, on the screen, in the export and in the connector.
+- **Try changes** is offered once the revision has a run.
+
+### 9.3 Results: mockups `01` to `06`, prototype captures `11` to `13`
+
+In this order:
+
+1. **Headline and "Include contingency".** A checkbox, the same for every estimator, unticked until the estimator ticks it. **Unticked** (mockup `01`): the headline, the stat cards, the staffing plan's footer and the margin are without contingency; beside the box the page says what the risk level's percentage would add. **Ticked** (mockup `02`): the page shows the contingency amount at the risk level's percentage, the revenue with contingency and the margin with it. The tick is saved with the estimate and survives a reload. Try changes follows it. Cost and cost rates are shown to ADMIN and MARGIN_VIEWER only, ticked or not.
+2. **When a gate fails** (mockup `06`): "Full estimate: Not produced yet", with the gate list of §9.1 in place of everything below.
+3. **The staffing plan, adjustable** (mockups `01`, `03`; prototype capture `12`). Hours per week by role, with a total across each row and down each week.
+   - **By row, phase, run of weeks or cell.** Choosing a role offers "Set to N hours a week for": the whole row, a phase, a run of weeks ("Weeks … to …") or one week, with **Apply** and **Back to the rules**. A single cell can also be typed into directly. No reason is asked.
+   - **Live totals.** The page recalculates as the figure changes: the row total and its revenue, each week's total, staffed hours, revenue, cost and margins. The screen shows figures only, never a formula. The adjustment is saved on confirmation.
+   - **The rules' figures stay visible.** An adjusted cell is marked and shows, struck through, what the rules gave; the row and the estimate show the difference against the rules (for example "rules: 2,550" under the adjusted staffed hours). One action clears a cell, a row ("Back to the rules") or all adjustments ("Clear all adjustments") and returns the rule's figures exactly.
+   - **Limits.** Only rows the rules produced can be adjusted: a role cannot be added and a row cannot be removed. Hours are zero or more with no upper limit; a value above the weekly maximum is reported by a check. Only the owner of an editable revision can adjust.
+   - The **"Revenue by week" and "Cost by week" rows are removed**, on Results and in the copy to the clipboard.
+   - Where two build rows carry one role label (the Offshore map sends both lanes to "Offshore Developer"), the row label gains the lane kind.
+4. **How this estimate was produced** (mockup `04`; prototype capture `13`), in place of the lines-traced table. One entry for each derived value (build hours, size, role tier, builders, sprints, each phase, total weeks, contingency) and one for each staffing row, in sentences that say what was produced and why, each with the working behind it and a link to the rows or lines it describes. The staffing plan carries the numbers; the entries carry the reasons. Adjusted library lines and adjusted staffing rows are described: what was changed, in which direction, the reason as entered, and what the adjustments did to the estimate as a whole. The text is written by the application from the run's fact record; one run always reads the same.
+5. **The build-lane table** (mockup `05`): Platform · Role · Scoped · Full-time · Additional · Post-build · Allocated · Variance, one row per lane.
+6. **Checks** (mockup `05`), beside the lane table. Each is always listed as **OK** or **Check** with one sentence: every lane's scoped hours are covered (`LANE_SHORTFALL`); the Data Architect assessment fits (`SCOPED_TRUNCATED`); no role exceeds the weekly maximum (`RATIO_CAPPED`), a role taken above it by hand included; adjusted library lines with no reason given, as a count; no fixed-estimate line has a quantity above 1; every staffed role has a bill rate; MuleSoft Consultant hours drive no Data Architect (`MULESOFT_CONSULTANT`); the derived size; line totals equal the estimate totals; calculated on the active rule set and rate card; the staffing plan has hand adjustments.
+
+The v1 hours sections, the phase strip, the role summary, the notices and the provenance line of §3 stay. The Analytics area (§5) is unchanged.
+
+### 9.4 My Estimates: mockup `09`, prototype capture `16`
+
+- Columns: Estimate · Status · Scope hours · Weeks · Full estimate · Contingency · State.
+- **Each estimate is shown as it was saved**: the full estimate with contingency when it was saved ticked ("included · 5 %"), without when it was not ("not included").
+- **State**: Current; **Staffing adjusted** when the plan carries hand adjustments; **Scope to complete** when a gate fails, in which case no weeks, no price and no contingency are shown.
+
+### 9.5 The export, as the reader sees it: mockup `10`, prototype captures `17`, `18`
+
+Not a screen of the application. The exported workbook has the sheets Scope, Parameters, Rates, Calc, Phases, Staffing, Summary, Description and Lines traced. The reader sees numbers; behind every total is an Excel formula. Changing a week in Excel moves the row total, its revenue, the week's total and the Summary, as in the application. The requirements are document 09 §9.
+

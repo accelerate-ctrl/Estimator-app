@@ -20,10 +20,11 @@ A governed catalogue-and-estimate application on one PostgreSQL 16 database. The
 - Platform is the catalogue L3 level, Scope Item Group is the L4 level, Scope Item Template is the leaf. `(Platform, Group, Template)` is unique; `SI_ID` is the immutable reference key.
 - Only APPROVED bridge rows feed the Capability and Offering filters. Everything seeded from the prototype is PROPOSED.
 - Estimate lines store the 13-field snapshot and frozen attribution; they are never re-read from the GSIM.
-- An hours override without a reason is rejected. A superseded revision is never edited.
-- Version 2 calculates the full estimate from the active rule set and rate card. The engine is `backend/app/engine/` and follows `handoff_v2/docs/11_V2_ENGINE_SPEC.md`; it must reproduce `handoff_v2/tests/v2_golden_expected.json` exactly. No rule constant is hard-coded; every number comes from `calculation_rule_version.params`.
+- A reason for an hours override is optional: the override is accepted with or without one. A superseded revision is never edited.
+- Version 2 calculates the full estimate from the active rule set and rate card. The engine is `backend/app/engine/` and follows `handoff_v2/docs/11_V2_ENGINE_SPEC.md`; it must reproduce `handoff_v2/tests/v2_golden_expected.json` exactly. No rule constant is hard-coded; every number comes from `calculation_rule_version.params`. The shared roles follow PLAN §52.3 (the weekly build load, rounded to `ratioRoles.bands`) as the approved departure from the workbook.
 - Rule sets and rate cards are changed only by the Admin Console publish flow. A published version is never edited.
-- Size is derived, never set. Cost, cost rates and margin before contingency reach only ADMIN and MARGIN_VIEWER, enforced by the server.
+- Size is derived, never set. Cost and cost rates reach only ADMIN and MARGIN_VIEWER, enforced by the server. The margin is shown without contingency, and with it when "Include contingency" is ticked, for every estimator.
+- The staffing plan may be adjusted by hand after the engine has produced it. The engine itself is never changed by an adjustment.
 - Library roles and platforms are not relabelled. Platform text is normalised by the rule set's aliases before any rule runs.
 - The v2 seeds come only from `handoff/sources/estimating/` (checksummed) via `seed/load_estimating_rules.py`.
 - Do not modify DDL in `schema.sql` to make code easier. If a change is needed, propose it in `PLAN.md` with the reason and wait for approval.
