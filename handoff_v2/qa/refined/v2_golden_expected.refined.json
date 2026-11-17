@@ -576,7 +576,7 @@
     "role": "Developer",
     "hours": 320,
     "route": "lane:Financial Services Cloud|developer",
-    "staffedHours": 1546.666667,
+    "staffedHours": 1546.666665,
     "revenue": 351750,
     "cost": 135390
    },
@@ -586,7 +586,7 @@
     "role": "Consultant",
     "hours": 160,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 773.333333,
+    "staffedHours": 773.333335,
     "revenue": 175875,
     "cost": 64245
    }
@@ -2289,9 +2289,9 @@
     "role": "Developer",
     "hours": 320,
     "route": "lane:Financial Services Cloud|developer",
-    "staffedHours": 1110.606061,
-    "revenue": 273201.52,
-    "cost": 106302.12
+    "staffedHours": 1110.60606,
+    "revenue": 273201.515152,
+    "cost": 106302.121212
    },
    {
     "id": "L2",
@@ -2299,9 +2299,9 @@
     "role": "Developer",
     "hours": 10,
     "route": "lane:Data Cloud|developer",
-    "staffedHours": 24.393939,
-    "revenue": 5898.48,
-    "cost": 2282.88
+    "staffedHours": 24.39394,
+    "revenue": 5898.484848,
+    "cost": 2282.878788
    }
   ],
   "checks": [],
@@ -2865,8 +2865,8 @@
     "hours": 720,
     "route": "lane:Financial Services Cloud|developer",
     "staffedHours": 2531.530777,
-    "revenue": 452594.33,
-    "cost": 168416.15
+    "revenue": 452594.328068,
+    "cost": 168416.15211
    },
    {
     "id": "L2",
@@ -2874,9 +2874,9 @@
     "role": "Consultant",
     "hours": 150,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 553.235578,
-    "revenue": 96615.49,
-    "cost": 35861.7
+    "staffedHours": 553.235579,
+    "revenue": 96615.485015,
+    "cost": 35861.698357
    },
    {
     "id": "L3",
@@ -2884,9 +2884,9 @@
     "role": "Developer",
     "hours": 200,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 785.233645,
-    "revenue": 146840.19,
-    "cost": 54812.15
+    "staffedHours": 785.233644,
+    "revenue": 146840.186917,
+    "cost": 54812.149533
    },
    {
     "id": "L4",
@@ -3345,9 +3345,9 @@
     "role": "Developer",
     "hours": 1000,
     "route": "lane:Financial Services Cloud|developer",
-    "staffedHours": 3189.565217,
-    "revenue": 726100,
-    "cost": 282900
+    "staffedHours": 3189.565218,
+    "revenue": 726099.999999,
+    "cost": 282900.000001
    },
    {
     "id": "L2",
@@ -3355,9 +3355,9 @@
     "role": "Consultant",
     "hours": 150,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 430.434783,
-    "revenue": 97875,
-    "cost": 35625
+    "staffedHours": 430.434782,
+    "revenue": 97875.000001,
+    "cost": 35624.999999
    },
    {
     "id": "L3",
@@ -3638,9 +3638,9 @@
     "role": "Developer",
     "hours": 200,
     "route": "lane:Financial Services Cloud|developer",
-    "staffedHours": 703.333333,
-    "revenue": 143850,
-    "cost": 52393.33
+    "staffedHours": 703.333334,
+    "revenue": 143849.999999,
+    "cost": 52393.333333
    },
    {
     "id": "L2",
@@ -3648,9 +3648,9 @@
     "role": "Consultant",
     "hours": 100,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 336.666667,
-    "revenue": 69750,
-    "cost": 23946.67
+    "staffedHours": 336.666666,
+    "revenue": 69750.000001,
+    "cost": 23946.666667
    }
   ],
   "checks": [
@@ -4099,8 +4099,8 @@
     "hours": 24,
     "route": "lane:Financial Services Cloud|consultant",
     "staffedHours": 143.869674,
-    "revenue": 32551.38,
-    "cost": 11847.32
+    "revenue": 32551.378446,
+    "cost": 11847.318296
    },
    {
     "id": "L2",
@@ -4108,9 +4108,9 @@
     "role": "Consultant",
     "hours": 32,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 191.826232,
-    "revenue": 43401.84,
-    "cost": 15796.42
+    "staffedHours": 191.826233,
+    "revenue": 43401.837928,
+    "cost": 15796.424394
    },
    {
     "id": "L3",
@@ -4118,9 +4118,9 @@
     "role": "Consultant",
     "hours": 16,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 95.913116,
-    "revenue": 21700.92,
-    "cost": 7898.21
+    "staffedHours": 95.913115,
+    "revenue": 21700.918964,
+    "cost": 7898.212198
    },
    {
     "id": "L4",
@@ -4128,9 +4128,9 @@
     "role": "Developer",
     "hours": 48,
     "route": "lane:Financial Services Cloud|developer",
-    "staffedHours": 284.840798,
-    "revenue": 64436.09,
-    "cost": 24819.27
+    "staffedHours": 284.840799,
+    "revenue": 64436.090225,
+    "cost": 24819.274273
    },
    {
     "id": "L5",
@@ -4139,8 +4139,8 @@
     "hours": 90,
     "route": "lane:Financial Services Cloud|developer",
     "staffedHours": 534.076496,
-    "revenue": 120817.67,
-    "cost": 46536.14
+    "revenue": 120817.669175,
+    "cost": 46536.139259
    },
    {
     "id": "L6",
@@ -4148,9 +4148,9 @@
     "role": "Developer",
     "hours": 16,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 116.992481,
-    "revenue": 27354.89,
-    "cost": 10546.47
+    "staffedHours": 116.99248,
+    "revenue": 27354.887218,
+    "cost": 10546.466166
    },
    {
     "id": "L7",
@@ -4159,8 +4159,8 @@
     "hours": 40,
     "route": "lane:MuleSoft|developer",
     "staffedHours": 292.481203,
-    "revenue": 68387.22,
-    "cost": 26366.17
+    "revenue": 68387.218044,
+    "cost": 26366.165414
    },
    {
     "id": "L8",
@@ -4637,8 +4637,8 @@
     "hours": 24,
     "route": "lane:Financial Services Cloud|consultant",
     "staffedHours": 143.869674,
-    "revenue": 26018.05,
-    "cost": 9513.98
+    "revenue": 26018.045113,
+    "cost": 9513.984963
    },
    {
     "id": "L2",
@@ -4646,9 +4646,9 @@
     "role": "Consultant",
     "hours": 32,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 191.826232,
-    "revenue": 34690.73,
-    "cost": 12685.31
+    "staffedHours": 191.826233,
+    "revenue": 34690.726817,
+    "cost": 12685.313283
    },
    {
     "id": "L3",
@@ -4656,9 +4656,9 @@
     "role": "Consultant",
     "hours": 16,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 95.913116,
-    "revenue": 17345.36,
-    "cost": 6342.66
+    "staffedHours": 95.913115,
+    "revenue": 17345.363408,
+    "cost": 6342.656642
    },
    {
     "id": "L4",
@@ -4666,9 +4666,9 @@
     "role": "Developer",
     "hours": 48,
     "route": "lane:Financial Services Cloud|developer",
-    "staffedHours": 284.840798,
-    "revenue": 51775.22,
-    "cost": 18941.01
+    "staffedHours": 284.840799,
+    "revenue": 51775.22066,
+    "cost": 18941.013403
    },
    {
     "id": "L5",
@@ -4677,8 +4677,8 @@
     "hours": 90,
     "route": "lane:Financial Services Cloud|developer",
     "staffedHours": 534.076496,
-    "revenue": 97078.54,
-    "cost": 35514.4
+    "revenue": 97078.53874,
+    "cost": 35514.400129
    },
    {
     "id": "L6",
@@ -4686,9 +4686,9 @@
     "role": "Developer",
     "hours": 16,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 116.992481,
-    "revenue": 22554.89,
-    "cost": 8317.89
+    "staffedHours": 116.99248,
+    "revenue": 22554.887218,
+    "cost": 8317.894738
    },
    {
     "id": "L7",
@@ -4697,8 +4697,8 @@
     "hours": 40,
     "route": "lane:MuleSoft|developer",
     "staffedHours": 292.481203,
-    "revenue": 56387.22,
-    "cost": 20794.74
+    "revenue": 56387.218044,
+    "cost": 20794.736842
    },
    {
     "id": "L8",
@@ -5175,8 +5175,8 @@
     "hours": 24,
     "route": "lane:Financial Services Cloud|consultant",
     "staffedHours": 143.869674,
-    "revenue": 28584.71,
-    "cost": 9980.65
+    "revenue": 28584.71178,
+    "cost": 9980.65163
    },
    {
     "id": "L2",
@@ -5184,9 +5184,9 @@
     "role": "Consultant",
     "hours": 32,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 191.826232,
-    "revenue": 38112.95,
-    "cost": 13307.54
+    "staffedHours": 191.826233,
+    "revenue": 38112.949039,
+    "cost": 13307.535505
    },
    {
     "id": "L3",
@@ -5194,9 +5194,9 @@
     "role": "Consultant",
     "hours": 16,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 95.913116,
-    "revenue": 19056.47,
-    "cost": 6653.77
+    "staffedHours": 95.913115,
+    "revenue": 19056.474519,
+    "cost": 6653.767753
    },
    {
     "id": "L4",
@@ -5204,9 +5204,9 @@
     "role": "Developer",
     "hours": 48,
     "route": "lane:Financial Services Cloud|developer",
-    "staffedHours": 284.840798,
-    "revenue": 56749.13,
-    "cost": 20749.71
+    "staffedHours": 284.840799,
+    "revenue": 56749.133703,
+    "cost": 20749.709055
    },
    {
     "id": "L5",
@@ -5215,8 +5215,8 @@
     "hours": 90,
     "route": "lane:Financial Services Cloud|developer",
     "staffedHours": 534.076496,
-    "revenue": 106404.63,
-    "cost": 38905.7
+    "revenue": 106404.625697,
+    "cost": 38905.704477
    },
    {
     "id": "L6",
@@ -5224,9 +5224,9 @@
     "role": "Developer",
     "hours": 16,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 116.992481,
-    "revenue": 24440.6,
-    "cost": 9003.61
+    "staffedHours": 116.99248,
+    "revenue": 24440.601503,
+    "cost": 9003.609023
    },
    {
     "id": "L7",
@@ -5235,8 +5235,8 @@
     "hours": 40,
     "route": "lane:MuleSoft|developer",
     "staffedHours": 292.481203,
-    "revenue": 61101.5,
-    "cost": 22509.02
+    "revenue": 61101.503759,
+    "cost": 22509.022557
    },
    {
     "id": "L8",
@@ -5738,9 +5738,9 @@
     "role": "Consultant",
     "hours": 24,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 174.75188,
-    "revenue": 40519.55,
-    "cost": 15076.09
+    "staffedHours": 174.751878,
+    "revenue": 40519.548873,
+    "cost": 15076.090226
    },
    {
     "id": "L2",
@@ -5749,8 +5749,8 @@
     "hours": 32,
     "route": "lane:Financial Services Cloud|consultant",
     "staffedHours": 233.002506,
-    "revenue": 54026.07,
-    "cost": 20101.45
+    "revenue": 54026.065162,
+    "cost": 20101.453633
    },
    {
     "id": "L3",
@@ -5758,9 +5758,9 @@
     "role": "Consultant",
     "hours": 16,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 116.501253,
-    "revenue": 27013.03,
-    "cost": 10050.73
+    "staffedHours": 116.501252,
+    "revenue": 27013.032581,
+    "cost": 10050.726817
    },
    {
     "id": "L4",
@@ -5768,9 +5768,9 @@
     "role": "Developer",
     "hours": 48,
     "route": "lane:Financial Services Cloud|developer",
-    "staffedHours": 346.895064,
-    "revenue": 80439.1,
-    "cost": 31404.35
+    "staffedHours": 346.895063,
+    "revenue": 80439.097744,
+    "cost": 31404.354364
    },
    {
     "id": "L5",
@@ -5778,9 +5778,9 @@
     "role": "Developer",
     "hours": 90,
     "route": "lane:Financial Services Cloud|developer",
-    "staffedHours": 650.428245,
-    "revenue": 150823.31,
-    "cost": 58883.16
+    "staffedHours": 650.428249,
+    "revenue": 150823.308272,
+    "cost": 58883.164434
    },
    {
     "id": "L6",
@@ -5788,9 +5788,9 @@
     "role": "Developer",
     "hours": 16,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 139.548872,
-    "revenue": 33179.7,
-    "cost": 12932.63
+    "staffedHours": 139.548871,
+    "revenue": 33179.699248,
+    "cost": 12932.631579
    },
    {
     "id": "L7",
@@ -5798,9 +5798,9 @@
     "role": "Developer",
     "hours": 40,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 348.87218,
-    "revenue": 82949.25,
-    "cost": 32331.58
+    "staffedHours": 348.872181,
+    "revenue": 82949.24812,
+    "cost": 32331.578947
    },
    {
     "id": "L8",
@@ -6229,9 +6229,9 @@
     "role": "Developer",
     "hours": 256,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 821.052632,
-    "revenue": 189105.26,
-    "cost": 74578.95
+    "staffedHours": 821.052631,
+    "revenue": 189105.263157,
+    "cost": 74578.947369
    },
    {
     "id": "L2",
@@ -6239,9 +6239,9 @@
     "role": "Developer",
     "hours": 120,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 384.868421,
-    "revenue": 88643.09,
-    "cost": 34958.88
+    "staffedHours": 384.86842,
+    "revenue": 88643.092106,
+    "cost": 34958.881579
    },
    {
     "id": "L3",
@@ -6249,9 +6249,9 @@
     "role": "Developer",
     "hours": 40,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 128.289474,
-    "revenue": 29547.7,
-    "cost": 11652.96
+    "staffedHours": 128.289473,
+    "revenue": 29547.697369,
+    "cost": 11652.960526
    },
    {
     "id": "L4",
@@ -6259,9 +6259,9 @@
     "role": "Developer",
     "hours": 162,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 519.572368,
-    "revenue": 119668.17,
-    "cost": 47194.49
+    "staffedHours": 519.572369,
+    "revenue": 119668.174343,
+    "cost": 47194.490131
    },
    {
     "id": "L5",
@@ -6269,9 +6269,9 @@
     "role": "Developer",
     "hours": 360,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 1154.605263,
-    "revenue": 265929.28,
-    "cost": 104876.64
+    "staffedHours": 1154.605266,
+    "revenue": 265929.276308,
+    "cost": 104876.64474
    },
    {
     "id": "L6",
@@ -6279,9 +6279,9 @@
     "role": "Developer",
     "hours": 150,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 481.085526,
-    "revenue": 110803.87,
-    "cost": 43698.6
+    "staffedHours": 481.085527,
+    "revenue": 110803.865131,
+    "cost": 43698.601974
    },
    {
     "id": "L7",
@@ -6289,9 +6289,9 @@
     "role": "Developer",
     "hours": 40,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 128.289474,
-    "revenue": 29547.7,
-    "cost": 11652.96
+    "staffedHours": 128.289473,
+    "revenue": 29547.697369,
+    "cost": 11652.960526
    },
    {
     "id": "L8",
@@ -6300,8 +6300,8 @@
     "hours": 16,
     "route": "lane:MuleSoft|developer",
     "staffedHours": 51.315789,
-    "revenue": 11819.08,
-    "cost": 4661.18
+    "revenue": 11819.078949,
+    "cost": 4661.18421
    },
    {
     "id": "L9",
@@ -6310,8 +6310,8 @@
     "hours": 16,
     "route": "lane:MuleSoft|developer",
     "staffedHours": 51.315789,
-    "revenue": 11819.08,
-    "cost": 4661.18
+    "revenue": 11819.078949,
+    "cost": 4661.18421
    },
    {
     "id": "L10",
@@ -6320,8 +6320,8 @@
     "hours": 16,
     "route": "lane:MuleSoft|developer",
     "staffedHours": 51.315789,
-    "revenue": 11819.08,
-    "cost": 4661.18
+    "revenue": 11819.078949,
+    "cost": 4661.18421
    },
    {
     "id": "L11",
@@ -6330,8 +6330,8 @@
     "hours": 16,
     "route": "lane:MuleSoft|developer",
     "staffedHours": 51.315789,
-    "revenue": 11819.08,
-    "cost": 4661.18
+    "revenue": 11819.078949,
+    "cost": 4661.18421
    },
    {
     "id": "L12",
@@ -6339,9 +6339,9 @@
     "role": "Developer",
     "hours": 24,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 76.973684,
-    "revenue": 17728.62,
-    "cost": 6991.78
+    "staffedHours": 76.973685,
+    "revenue": 17728.618421,
+    "cost": 6991.776315
    }
   ],
   "checks": [
@@ -6742,9 +6742,9 @@
     "role": "Developer",
     "hours": 256,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 821.052632,
-    "revenue": 189105.26,
-    "cost": 74578.95
+    "staffedHours": 821.052631,
+    "revenue": 189105.263157,
+    "cost": 74578.947369
    },
    {
     "id": "L2",
@@ -6752,9 +6752,9 @@
     "role": "Developer",
     "hours": 120,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 384.868421,
-    "revenue": 88643.09,
-    "cost": 34958.88
+    "staffedHours": 384.86842,
+    "revenue": 88643.092106,
+    "cost": 34958.881579
    },
    {
     "id": "L3",
@@ -6762,9 +6762,9 @@
     "role": "Developer",
     "hours": 40,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 128.289474,
-    "revenue": 29547.7,
-    "cost": 11652.96
+    "staffedHours": 128.289473,
+    "revenue": 29547.697369,
+    "cost": 11652.960526
    },
    {
     "id": "L4",
@@ -6772,9 +6772,9 @@
     "role": "Developer",
     "hours": 162,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 519.572368,
-    "revenue": 119668.17,
-    "cost": 47194.49
+    "staffedHours": 519.572369,
+    "revenue": 119668.174343,
+    "cost": 47194.490131
    },
    {
     "id": "L5",
@@ -6782,9 +6782,9 @@
     "role": "Developer",
     "hours": 360,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 1154.605263,
-    "revenue": 265929.28,
-    "cost": 104876.64
+    "staffedHours": 1154.605266,
+    "revenue": 265929.276308,
+    "cost": 104876.64474
    },
    {
     "id": "L6",
@@ -6792,9 +6792,9 @@
     "role": "Developer",
     "hours": 150,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 481.085526,
-    "revenue": 110803.87,
-    "cost": 43698.6
+    "staffedHours": 481.085527,
+    "revenue": 110803.865131,
+    "cost": 43698.601974
    },
    {
     "id": "L7",
@@ -6802,9 +6802,9 @@
     "role": "Developer",
     "hours": 40,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 128.289474,
-    "revenue": 29547.7,
-    "cost": 11652.96
+    "staffedHours": 128.289473,
+    "revenue": 29547.697369,
+    "cost": 11652.960526
    },
    {
     "id": "L8",
@@ -6813,8 +6813,8 @@
     "hours": 16,
     "route": "lane:MuleSoft|developer",
     "staffedHours": 51.315789,
-    "revenue": 11819.08,
-    "cost": 4661.18
+    "revenue": 11819.078949,
+    "cost": 4661.18421
    },
    {
     "id": "L9",
@@ -6823,8 +6823,8 @@
     "hours": 16,
     "route": "lane:MuleSoft|developer",
     "staffedHours": 51.315789,
-    "revenue": 11819.08,
-    "cost": 4661.18
+    "revenue": 11819.078949,
+    "cost": 4661.18421
    },
    {
     "id": "L10",
@@ -6833,8 +6833,8 @@
     "hours": 16,
     "route": "lane:MuleSoft|developer",
     "staffedHours": 51.315789,
-    "revenue": 11819.08,
-    "cost": 4661.18
+    "revenue": 11819.078949,
+    "cost": 4661.18421
    },
    {
     "id": "L11",
@@ -6843,8 +6843,8 @@
     "hours": 16,
     "route": "lane:MuleSoft|developer",
     "staffedHours": 51.315789,
-    "revenue": 11819.08,
-    "cost": 4661.18
+    "revenue": 11819.078949,
+    "cost": 4661.18421
    },
    {
     "id": "L12",
@@ -6852,9 +6852,9 @@
     "role": "Developer",
     "hours": 24,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 76.973684,
-    "revenue": 17728.62,
-    "cost": 6991.78
+    "staffedHours": 76.973685,
+    "revenue": 17728.618421,
+    "cost": 6991.776315
    }
   ],
   "checks": [
@@ -7303,8 +7303,8 @@
     "hours": 24,
     "route": "lane:Financial Services Cloud|consultant",
     "staffedHours": 143.869674,
-    "revenue": 32551.38,
-    "cost": 11847.32
+    "revenue": 32551.378446,
+    "cost": 11847.318296
    },
    {
     "id": "L2",
@@ -7312,9 +7312,9 @@
     "role": "Consultant",
     "hours": 32,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 191.826232,
-    "revenue": 43401.84,
-    "cost": 15796.42
+    "staffedHours": 191.826233,
+    "revenue": 43401.837928,
+    "cost": 15796.424394
    },
    {
     "id": "L3",
@@ -7322,9 +7322,9 @@
     "role": "Consultant",
     "hours": 16,
     "route": "lane:Financial Services Cloud|consultant",
-    "staffedHours": 95.913116,
-    "revenue": 21700.92,
-    "cost": 7898.21
+    "staffedHours": 95.913115,
+    "revenue": 21700.918964,
+    "cost": 7898.212198
    },
    {
     "id": "L4",
@@ -7332,9 +7332,9 @@
     "role": "Developer",
     "hours": 48,
     "route": "lane:Financial Services Cloud|developer",
-    "staffedHours": 284.840798,
-    "revenue": 64436.09,
-    "cost": 24819.27
+    "staffedHours": 284.840799,
+    "revenue": 64436.090225,
+    "cost": 24819.274273
    },
    {
     "id": "L5",
@@ -7343,8 +7343,8 @@
     "hours": 90,
     "route": "lane:Financial Services Cloud|developer",
     "staffedHours": 534.076496,
-    "revenue": 120817.67,
-    "cost": 46536.14
+    "revenue": 120817.669175,
+    "cost": 46536.139259
    },
    {
     "id": "L6",
@@ -7352,9 +7352,9 @@
     "role": "Developer",
     "hours": 16,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 116.992481,
-    "revenue": 27354.89,
-    "cost": 10546.47
+    "staffedHours": 116.99248,
+    "revenue": 27354.887218,
+    "cost": 10546.466166
    },
    {
     "id": "L7",
@@ -7363,8 +7363,8 @@
     "hours": 40,
     "route": "lane:MuleSoft|developer",
     "staffedHours": 292.481203,
-    "revenue": 68387.22,
-    "cost": 26366.17
+    "revenue": 68387.218044,
+    "cost": 26366.165414
    },
    {
     "id": "L8",
@@ -7665,8 +7665,8 @@
     "hours": 16,
     "route": "lane:Financial Services Cloud|consultant",
     "staffedHours": 116.666667,
-    "revenue": 28166.67,
-    "cost": 10173.33
+    "revenue": 28166.666666,
+    "cost": 10173.333333
    },
    {
     "id": "L2",
@@ -7674,9 +7674,9 @@
     "role": "Developer",
     "hours": 40,
     "route": "lane:Financial Services Cloud|developer",
-    "staffedHours": 266.666667,
-    "revenue": 64666.67,
-    "cost": 24933.33
+    "staffedHours": 266.666666,
+    "revenue": 64666.666668,
+    "cost": 24933.333334
    },
    {
     "id": "L3",
@@ -7685,8 +7685,8 @@
     "hours": 16,
     "route": "lane:MuleSoft|developer",
     "staffedHours": 196.666667,
-    "revenue": 50166.67,
-    "cost": 19323.33
+    "revenue": 50166.666666,
+    "cost": 19323.333333
    }
   ],
   "checks": [],
@@ -7997,9 +7997,9 @@
     "role": "Developer",
     "hours": 128,
     "route": "lane:MuleSoft|developer",
-    "staffedHours": 664.042553,
-    "revenue": 155221.28,
-    "cost": 60754.68
+    "staffedHours": 664.042552,
+    "revenue": 155221.276596,
+    "cost": 60754.680851
    },
    {
     "id": "L2",
@@ -8007,9 +8007,9 @@
     "role": "Consultant",
     "hours": 60,
     "route": "lane:MuleSoft|consultant",
-    "staffedHours": 285.957447,
-    "revenue": 64828.72,
-    "cost": 23805.32
+    "staffedHours": 285.957448,
+    "revenue": 64828.723404,
+    "cost": 23805.319149
    }
   ],
   "checks": [
@@ -8368,9 +8368,9 @@
     "role": "Consultant",
     "hours": 208,
     "route": "lane:Marketing Cloud|consultant",
-    "staffedHours": 779.615932,
-    "revenue": 176917.35,
-    "cost": 63996.7
+    "staffedHours": 779.61593,
+    "revenue": 176917.354196,
+    "cost": 63996.699858
    },
    {
     "id": "L2",
@@ -8378,9 +8378,9 @@
     "role": "Developer",
     "hours": 384,
     "route": "lane:Marketing Cloud|developer",
-    "staffedHours": 1430.060182,
-    "revenue": 324493.58,
-    "cost": 126409.29
+    "staffedHours": 1430.060183,
+    "revenue": 324493.576978,
+    "cost": 126409.292045
    },
    {
     "id": "L3",
@@ -8389,8 +8389,8 @@
     "hours": 396,
     "route": "pool:sa|Marketing Cloud",
     "staffedHours": 160.323887,
-    "revenue": 44089.07,
-    "cost": 16834.01
+    "revenue": 44089.068826,
+    "cost": 16834.008097
    }
   ],
   "checks": [],
@@ -8999,8 +8999,8 @@
     "hours": 200,
     "route": "lane:Financial Services Cloud|developer",
     "staffedHours": 823.333333,
-    "revenue": 203233.33,
-    "cost": 79016.67
+    "revenue": 203233.333334,
+    "cost": 79016.666667
    },
    {
     "id": "L2",
@@ -9009,8 +9009,8 @@
     "hours": 40,
     "route": "lane:nCino|developer",
     "staffedHours": 126.666667,
-    "revenue": 30466.67,
-    "cost": 11873.33
+    "revenue": 30466.666666,
+    "cost": 11873.333333
    },
    {
     "id": "L3",
@@ -9632,9 +9632,9 @@
     "role": "Consultant",
     "hours": 100,
     "route": "lane:Agentforce|consultant",
-    "staffedHours": 567.142857,
-    "revenue": 131607.14,
-    "cost": 47744.29
+    "staffedHours": 567.142858,
+    "revenue": 131607.142858,
+    "cost": 47744.285716
    },
    {
     "id": "L2",
@@ -9643,8 +9643,8 @@
     "hours": 100,
     "route": "lane:Data Cloud|consultant",
     "staffedHours": 567.142857,
-    "revenue": 131607.14,
-    "cost": 47744.29
+    "revenue": 131607.142857,
+    "cost": 47744.285714
    },
    {
     "id": "L3",
@@ -9653,8 +9653,8 @@
     "hours": 100,
     "route": "lane:Experience Cloud|consultant",
     "staffedHours": 567.142857,
-    "revenue": 131607.14,
-    "cost": 47744.29
+    "revenue": 131607.142857,
+    "cost": 47744.285714
    },
    {
     "id": "L4",
@@ -9663,8 +9663,8 @@
     "hours": 100,
     "route": "lane:Financial Services Cloud|consultant",
     "staffedHours": 567.142857,
-    "revenue": 131607.14,
-    "cost": 47744.29
+    "revenue": 131607.142857,
+    "cost": 47744.285714
    },
    {
     "id": "L5",
@@ -9673,8 +9673,8 @@
     "hours": 100,
     "route": "lane:Marketing Cloud|consultant",
     "staffedHours": 567.142857,
-    "revenue": 131607.14,
-    "cost": 47744.29
+    "revenue": 131607.142857,
+    "cost": 47744.285714
    },
    {
     "id": "L6",
@@ -9683,8 +9683,8 @@
     "hours": 100,
     "route": "lane:Marketing Cloud Next|consultant",
     "staffedHours": 567.142857,
-    "revenue": 131607.14,
-    "cost": 47744.29
+    "revenue": 131607.142857,
+    "cost": 47744.285714
    },
    {
     "id": "L7",
@@ -9693,8 +9693,8 @@
     "hours": 100,
     "route": "lane:Salesforce Personalization|consultant",
     "staffedHours": 567.142857,
-    "revenue": 131607.14,
-    "cost": 47744.29
+    "revenue": 131607.142857,
+    "cost": 47744.285714
    }
   ],
   "checks": [

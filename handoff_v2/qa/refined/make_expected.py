@@ -46,14 +46,30 @@ import independent_shared_roles as ind  # noqa: E402
 V2 = HERE.parents[1]
 SEED = json.loads((V2 / "tests" / "v2_seed_expected.json").read_text())
 CASES = json.loads((V2 / "tests" / "v2_golden_cases.json").read_text())
-CURRENT = json.loads((V2 / "tests" / "v2_golden_expected.json").read_text())
+BASELINE = "3002397"                       # the last commit whose expected files hold TODAY's rule (before P3 regenerated them)
+
+
+def at_baseline(path):
+    import subprocess
+    return json.loads(subprocess.check_output(["git", "-C", str(V2.parent), "show", f"{BASELINE}:{path}"]))
+
+
+CURRENT = at_baseline("handoff_v2/tests/v2_golden_expected.json")
+RECORD_GOLDEN = V2 / "tests" / "v2_golden_expected.json"
+RECORD_EDGE = V2 / "qa" / "edge_cases" / "expected.json"
+ROLE_KEYS = {"pc": "principal", "td": "technicalDirector", "pm": "projectManager", "ba": "businessAnalyst", "qa": "offshoreQa",
+             "damule": "dataArchitectMulesoft", "daa": "dataArchitectAssessment", "cm": "changeManagement"}   # document 11 section 8
+
+
+def role_key_of(row_key):
+    return "solutionArchitect" if row_key.startswith("sa|") else "build" if row_key.startswith("lane:") else ROLE_KEYS[row_key]
 BANDS = [10, 20, 40]                       # PLAN 52.3: ratioRoles.bands, the owner's decision of 2026-11-17
 RATES = SEED["rates"]
 OUT = HERE / "v2_golden_expected.refined.json"
 BASES = HERE / "refined_bases.json"
 HAND_FILE = HERE / "hand_worked_cases.json"
 EDGE_CASES = json.loads((V2 / "qa" / "edge_cases" / "cases.json").read_text())
-EDGE_CURRENT = json.loads((V2 / "qa" / "edge_cases" / "expected.json").read_text())
+EDGE_CURRENT = at_baseline("handoff_v2/qa/edge_cases/expected.json")
 EDGE_OUT = HERE / "edge_expected.refined.json"
 D = Decimal
 
@@ -90,7 +106,7 @@ def to_expected(res):
               "revenueWithContingency": num(t["revenueWithContingency"]), "cost": num(t["cost"]),
               "grossMargin": num(t["grossMargin"], 6), "marginBeforeContingency": num(t["marginBeforeContingency"], 6)}
     lines = [{"id": l["id"], "platform": l["platform"], "role": l["role"], "hours": num(l["hours"]), "route": l["route"],
-              "staffedHours": num(l["staffedHours"], 6), "revenue": num(l["revenue"], 2), "cost": num(l["cost"], 2)} for l in res["lines"]]
+              "staffedHours": num(l["staffedHours"]), "revenue": num(l["revenue"]), "cost": num(l["cost"])} for l in res["lines"]]   # document 11 section 10: 6 dp by construction
     d = res["derived"]
     return {"derived": {"size": d["size"], "roleTier": d["roleTier"], "builders": d["builders"], "sprints": d["sprints"],
                         "buildWeeks": d["buildWeeks"], "totalWeeks": d["totalWeeks"], "largestLaneHours": num(d["largestLaneHours"])},
@@ -353,7 +369,16 @@ def check_legacy(problems):
         out = []
         got_cmp, want_cmp = dict(got), dict(want)
         got_cmp["checks"], want_cmp["checks"] = sorted(got["checks"]), sorted(want["checks"])
+        # the baseline golden file holds each line's exact share rounded for display; this calculation now follows
+        # document 11 section 10 (6 dp per row, residual to the largest driver), so lines are compared at the
+        # tolerances of document 13 (ENG-001): 1e-4 hours, 0.01 money
+        gl, wl = got_cmp.pop("lines"), want_cmp.pop("lines")
         cmp_json(got_cmp, want_cmp, case["id"], out)
+        for g, w in zip(gl, wl):
+            if (g["id"], g["platform"], g["role"], g["route"]) != (w["id"], w["platform"], w["role"], w["route"]) \
+                    or abs(D(str(g["staffedHours"])) - D(str(w["staffedHours"]))) > D("0.0001") \
+                    or abs(D(str(g["revenue"])) - D(str(w["revenue"]))) > D("0.01") or abs(D(str(g["cost"])) - D(str(w["cost"]))) > D("0.01"):
+                out.append(f"{case['id']}.line {g['id']}: {g} != {w}")
         problems.extend("LEGACY " + o for o in out)
         n += not out
     return n
@@ -403,9 +428,18 @@ def check_first_week(problems):
 
 
 def with_row_keys(res):
+    """The edge file's structure: the golden structure plus, on every row, row_key, role_key and seq; on the
+    totals, cmHours, daHours and excludedHours; on every line, the platform as written and normalized_platform;
+    checks as objects with their code and line ids. All of it from this calculation. The free-text "text" the
+    earlier edge file carried on a check is NOT reproduced: it was prose written by workbook_rules.py."""
     exp = to_expected(res)
-    for row, r in zip(exp["rows"], res["rows"]):
-        row["row_key"] = r["key"]
+    for seq, (row, r) in enumerate(zip(exp["rows"], res["rows"]), 1):
+        exp["rows"][seq - 1] = {"row_key": r["key"], "role_key": role_key_of(r["key"]), **row, "seq": seq}
+    for k in ("cmHours", "daHours", "excludedHours"):
+        exp["totals"][k] = num(res["totals"][k])
+    exp["lines"] = [{"id": l["id"], "platform": src["rawPlatform"], "normalized_platform": src["platform"],
+                     **{k: v for k, v in l.items() if k not in ("id", "platform")}} for l, src in zip(exp["lines"], res["lines"])]
+    exp["checks"] = [{"code": c, "lines": list(res["checkLines"][c])} for c in res["checks"]]
     return exp
 
 
@@ -435,12 +469,9 @@ def check_edge(problems):
         out = []
         got = with_row_keys(run_case(case, model="workbook"))
         common(got, want, cid, out)
-        if sorted(got["checks"]) != sorted(c["code"] if isinstance(c, dict) else c for c in want["checks"]):
-            out.append(f"{cid}.checks: {sorted(got['checks'])} != {[c['code'] if isinstance(c, dict) else c for c in want['checks']]}")
-        for g, w in zip(got["lines"], want["lines"]):
-            if g["route"] != w["route"] or abs(D(str(g["staffedHours"])) - D(str(w["staffedHours"]))) > D("0.0001") \
-                    or abs(D(str(g["revenue"])) - D(str(w["revenue"]))) > D("0.01"):
-                out.append(f"{cid}.line {g['id']}: {g} != {w}")
+        if sorted((c["code"], sorted(c["lines"])) for c in got["checks"]) != sorted((c["code"], sorted(c["lines"])) for c in want["checks"]):
+            out.append(f"{cid}.checks (codes and line ids): {[(c['code'], len(c['lines'])) for c in got['checks']]} != {[(c['code'], len(c['lines'])) for c in want['checks']]}")
+        cmp_json(got["lines"], want["lines"], f"{cid}.lines", out)          # EXACT, 6 dp: both sides follow document 11 section 10
         problems.extend("EDGE legacy " + o for o in out)
         legacy_ok += not out
         new = with_row_keys(run_case(case))
@@ -449,7 +480,7 @@ def check_edge(problems):
         cmp_json(new["derived"], {k: want["derived"][k] for k in new["derived"]}, f"{cid}.derived", out)
         cmp_json(new["phases"], want["phases"], f"{cid}.phases", out)
         keep = ("role", "platform", "type", "hc", "weeklyHours", "hours", "billRate", "revenue", "costRate", "cost", "row_key")
-        cmp_json(non_shared(new["rows"]), [{k: r[k] for k in keep} for r in non_shared(want["rows"])], f"{cid}.rows(non-shared)", out)
+        cmp_json([{k: r[k] for k in keep} for r in non_shared(new["rows"])], [{k: r[k] for k in keep} for r in non_shared(want["rows"])], f"{cid}.rows(non-shared)", out)
         problems.extend("EDGE unchanged " + o for o in out)
         rows += len(non_shared(new["rows"]))
     return legacy_ok, rows, refined
@@ -480,6 +511,8 @@ def hand_export():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="run the checks only; write nothing")
+    ap.add_argument("--write-record", action="store_true",
+                    help="also write the two files of record: handoff_v2/tests/v2_golden_expected.json and handoff_v2/qa/edge_cases/expected.json")
     args = ap.parse_args()
     problems = []
     refined, bases = build()
@@ -506,6 +539,9 @@ def main():
         BASES.write_text(json.dumps(bases, indent=1) + "\n")
         HAND_FILE.write_text(json.dumps(hand_export(), indent=1) + "\n")
         EDGE_OUT.write_text(json.dumps(edge_refined, indent=1) + "\n")
+        if args.write_record:
+            RECORD_GOLDEN.write_text(json.dumps(refined, indent=1) + "\n")
+            RECORD_EDGE.write_text(json.dumps(edge_refined, indent=1) + "\n")
     changed = [cid for cid in refined if refined[cid]["totals"] != CURRENT[cid]["totals"]]
     capped = [cid for cid in refined if "RATIO_CAPPED" in refined[cid]["checks"]]
     print(f"cases: {len(refined)}")

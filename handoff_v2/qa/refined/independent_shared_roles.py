@@ -195,7 +195,7 @@ def run(lines, deal, params, rates, model="refined", shared_cap_check=True):
             route = f"pool:sa|{plat}"
         else:
             route = "excluded"
-        LS.append({"id": ln["id"], "line_no": ln["line_no"], "platform": plat, "role": ln["role"], "hours": h, "route": route})
+        LS.append({"id": ln["id"], "line_no": ln["line_no"], "platform": plat, "raw": ln["platform"], "role": ln["role"], "hours": h, "route": route})
 
     unknown = [l for l in LS if l["hours"] > 0 and l["platform"] not in canonical]
     if unknown:
@@ -447,27 +447,41 @@ def run(lines, deal, params, rates, model="refined", shared_cap_check=True):
         "marginBeforeContingency": (revenue - cost) / revenue if revenue > 0 else None,
     }
 
-    # ---- H: traceability (section 10). The exact shares are kept; the per-row 6 dp rule of the
-    #         document moves a line by at most 1e-6 and is the engine's own storage rule. -----------
-    #         Shares are summed as exact fractions, so "the lines add up to the estimate" is tested
-    #         exactly and not to a rounding tolerance.
-    alloc = {l["id"]: {"staffedHours": Fraction(0), "revenue": Fraction(0), "cost": Fraction(0)} for l in LS}
+    # ---- H: traceability, document 11 section 10 as written -------------------------------------
+    #   For each row: its driver lines with hours > 0; base = the sum of their hours. Each driver
+    #   receives row amount x line hours / base (hours, revenue and cost alike). If the drivers carry
+    #   0 hours in total, each of the n drivers receives 1/n. Each share is quantised to 6 decimals,
+    #   half up, and the residual (row amount - sum of the quantised shares) goes to the driver with
+    #   the most hours (ties: the lowest line_no). Each line sums what it receives from all rows.
+    alloc = {l["id"]: {"staffedHours": ZERO, "revenue": ZERO, "cost": ZERO} for l in LS}
     for r in out_rows:
         ds = [l for l in r["drivers"] if l["hours"] > 0]
         base = sum((l["hours"] for l in ds), ZERO)
         if base == 0:
             ds = list(r["drivers"])
-        for l in ds:
-            share = Fraction(l["hours"]) / Fraction(base) if base > 0 else Fraction(1, len(ds))
-            alloc[l["id"]]["staffedHours"] += Fraction(r["hours"]) * share
-            alloc[l["id"]]["revenue"] += Fraction(r["revenue"]) * share
-            alloc[l["id"]]["cost"] += Fraction(r["cost"]) * share
-    reconciled = (sum(a["staffedHours"] for a in alloc.values()) == Fraction(staffed)
-                  and sum(a["revenue"] for a in alloc.values()) == sum((Fraction(r["revenue"]) for r in out_rows), Fraction(0))
-                  and sum(a["cost"] for a in alloc.values()) == sum((Fraction(r["cost"]) for r in out_rows), Fraction(0)))
+        if not ds:
+            continue
+        most = ds[0]
+        for l in ds[1:]:
+            if l["hours"] > most["hours"] or (l["hours"] == most["hours"] and l["line_no"] < most["line_no"]):
+                most = l
+        for field, amount in (("staffedHours", r["hours"]), ("revenue", r["revenue"]), ("cost", r["cost"])):
+            given = ZERO
+            for l in ds:
+                exact = Fraction(amount) * (Fraction(l["hours"]) / Fraction(base) if base > 0 else Fraction(1, len(ds)))
+                share = (Decimal(exact.numerator) / Decimal(exact.denominator)).quantize(Q6, rounding=ROUND_HALF_UP)
+                alloc[l["id"]][field] += share
+                given += share
+            alloc[most["id"]][field] += amount - given
+    reconciled = (sum((a["staffedHours"] for a in alloc.values()), ZERO) == staffed
+                  and sum((a["revenue"] for a in alloc.values()), ZERO) == sum((r["revenue"] for r in out_rows), ZERO)
+                  and sum((a["cost"] for a in alloc.values()), ZERO) == sum((r["cost"] for r in out_rows), ZERO))
 
-    def dec(fr):
-        return Decimal(fr.numerator) / Decimal(fr.denominator)
+    def dec(x):
+        return x
+
+    totals["cmHours"], totals["daHours"] = cm_hours, da_hours
+    totals["excludedHours"] = sum((l["hours"] for l in excluded), ZERO)
 
     return {
         "derived": {"size": size, "roleTier": role_tier, "builders": builders, "sprints": sprints,
@@ -476,7 +490,7 @@ def run(lines, deal, params, rates, model="refined", shared_cap_check=True):
         "rows": [{k: v for k, v in r.items() if k != "drivers"} for r in out_rows],
         "rowDrivers": {r["key"]: [l["id"] for l in r["drivers"]] for r in out_rows},
         "totals": totals,
-        "lines": [{"id": l["id"], "platform": l["platform"], "role": l["role"], "hours": l["hours"], "route": l["route"],
+        "lines": [{"id": l["id"], "platform": l["platform"], "rawPlatform": l["raw"], "role": l["role"], "hours": l["hours"], "route": l["route"],
                    **{k: dec(v) for k, v in alloc[l["id"]].items()}} for l in LS],
         "reconciled": reconciled,
         "checks": list(checks),

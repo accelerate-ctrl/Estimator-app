@@ -147,7 +147,7 @@ In the calculation (`independent_shared_roles.py`):
 - A6 the MuleSoft label is resolved through the aliases and compared on the key.
 - A7 D12's scoped side keeps the workbook Band and its own `RATIO_CAPPED` (§1.4), and a scoped row exists without a lane.
 - A8 spans: Project Manager, Business Analyst, Solution Architect from week 1; Offshore QA and the MuleSoft Data Architect from the first Build week; all to the last week.
-- A9 the per-line figures of the expected file are the exact shares rounded for display (6 dp hours, cents), as the current file has them; the engine's own 6 dp rule (document 11 §10) stays within the tolerances of ENG-001.
+- A9 (WITHDRAWN 2026-11-17, see REVIEW_P2_P3.md §1) ~~the per-line figures of the expected file are the exact shares rounded for display~~. The calculation now follows document 11 §10: each share quantised to 6 decimals, each row's residual to the driver with the most hours (ties: lowest line_no). The expected files were regenerated; only line figures moved.
 - A10 when the total is 0 weeks, no Solution Architect row is produced (nothing to divide by).
 
 In the draft tests: V1–V7 at the top of `test_drafts/test_refined_validation.py` and E1–E7 at the

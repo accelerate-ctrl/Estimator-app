@@ -3237,9 +3237,9 @@
      "role": "Developer",
      "hours": 200,
      "route": "lane:Financial Services Cloud|developer",
-     "staffedHours": 898.888889,
-     "revenue": 175672.22,
-     "cost": 64073.33
+     "staffedHours": 898.888888,
+     "revenue": 175672.222222,
+     "cost": 64073.333333
     },
     {
      "id": "L2",
@@ -3248,8 +3248,8 @@
      "hours": 100,
      "route": "lane:Financial Services Cloud|consultant",
      "staffedHours": 434.444444,
-     "revenue": 85661.11,
-     "cost": 29786.67
+     "revenue": 85661.111111,
+     "cost": 29786.666667
     },
     {
      "id": "L3",
@@ -3257,8 +3257,8 @@
      "role": "Consultant",
      "hours": 60,
      "route": "lane:Experience Cloud|consultant",
-     "staffedHours": 228.666667,
-     "revenue": 42596.67,
+     "staffedHours": 228.666668,
+     "revenue": 42596.666667,
      "cost": 14512
     },
     {
@@ -3792,8 +3792,8 @@
      "hours": 200,
      "route": "lane:Marketing Cloud|consultant",
      "staffedHours": 756.666667,
-     "revenue": 186566.67,
-     "cost": 67893.33
+     "revenue": 186566.666666,
+     "cost": 67893.333333
     },
     {
      "id": "L2",
@@ -3802,8 +3802,8 @@
      "hours": 100,
      "route": "lane:Data Cloud|developer",
      "staffedHours": 443.333333,
-     "revenue": 111833.33,
-     "cost": 43396.67
+     "revenue": 111833.333334,
+     "cost": 43396.666667
     }
    ],
    "checks": [
@@ -5030,8 +5030,8 @@
      "hours": 960,
      "route": "lane:Marketing Cloud|developer",
      "staffedHours": 3289.550562,
-     "revenue": 741651.4,
-     "cost": 287977.81
+     "revenue": 741651.404494,
+     "cost": 287977.808989
     },
     {
      "id": "L2",
@@ -5040,8 +5040,8 @@
      "hours": 375,
      "route": "pool:sa|Marketing Cloud",
      "staffedHours": 140.449438,
-     "revenue": 38623.6,
-     "cost": 14747.19
+     "revenue": 38623.595506,
+     "cost": 14747.191011
     },
     {
      "id": "L3",
@@ -5467,8 +5467,8 @@
      "hours": 80,
      "route": "lane:Agentforce|developer",
      "staffedHours": 591.698113,
-     "revenue": 146018.87,
-     "cost": 55841.51
+     "revenue": 146018.867925,
+     "cost": 55841.509433
     },
     {
      "id": "L2",
@@ -5477,8 +5477,8 @@
      "hours": 79,
      "route": "lane:Experience Cloud|developer",
      "staffedHours": 468.301887,
-     "revenue": 112181.13,
-     "cost": 42938.49
+     "revenue": 112181.132075,
+     "cost": 42938.490567
     }
    ],
    "checks": [],
