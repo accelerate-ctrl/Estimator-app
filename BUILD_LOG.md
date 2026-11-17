@@ -6714,7 +6714,12 @@ reason for adjusted library hours optional (the check `line_override_needs_reaso
 is built. Ten proposed screens were rendered from a mockup on synthetic figures:
 `docs/design/2026-11-17_estimate_refinement/` (README.md, `mockups/refinement.html`, ten PNG).
 
-Remaining with the owner: the screens; confirmation of the export in Excel.
+The owner approved the screens and the interactive prototype and asked for the build plan, which
+is PLAN.md §53. Before writing it the shared-role rule was measured again with the 10 / 20 / 40
+rounding on the seeded rule set (a single lane, 1 to 3,000 hours): the price falls for one more
+hour at 13 points, by up to 718,300 (§53.2).
+
+Remaining with the owner: the four points of §53.9; confirmation of the export in Excel.
 
 ## Appendix — Full validation.sql output (Phase 0)
 
