@@ -6789,6 +6789,68 @@ Commands and results:
 - The frontend was not type-checked: `frontend/node_modules` is not installed in this
   environment. The change is two reads through the screen's existing `get` helper.
 
+## Refined estimating model, P3: the engine on the weekly build load (2026-11-17, PLAN.md §53.4 P3)
+
+The engine computes the five shared roles on the weekly build load, rounded to the nearest of
+`ratioRoles.bands`, and its output carries the lanes and a fact record. **One expected value is
+not reproduced and is left failing for the coordinator's ruling: edge case EC-21, line L123**
+(below). Everything else passes.
+
+- **Engine** (`backend/app/engine/`). `staffing.py`: `LaneStaffing.weekly_load` (Calc F37 × G37 +
+  I37), `nearest_band` (a tie going up), `shared_weekly`; the former `ratio_row`
+  is now `spread_row` and serves Change Management only, which keeps the workbook's formula and
+  Band. `core.py`: Project Manager, Business Analyst, Offshore QA on the load of all lanes; the
+  Solution Architect on its platform's lanes; the MuleSoft Data Architect on the MuleSoft
+  Developer lane; spans and conditions unchanged; D12 the larger of the share (bands) and the
+  scoped hours (Band). The hours-over-the-span base is removed, with no flag and no dead branch.
+  `RATIO_CAPPED` for a shared role when pct × load is above the highest band. The MuleSoft label
+  is compared on the key (`normalise.same_text`). A project of 0 weeks staffs no scoped Solution
+  Architect (it used to divide by zero). `timeline.py`: `whole()` replaces the truncating `int()`
+  on every week and sprint setting. `facts.py` (new): the fact record, `{"derived": [...],
+  "rows": [...]}`, each entry `{key, rule, branch, params, inputs, lines}`. The lane summaries
+  gain `full_time_rate` and `weekly_load`. No rule number is in the package
+  (`test_engine_no_constants.py` unchanged and passing).
+- **Expected values, none from this engine.** `handoff_v2/tests/v2_golden_expected.json` is
+  `handoff_v2/qa/refined/v2_golden_expected.refined.json`, copied unchanged (same structure);
+  `handoff_v2/qa/edge_cases/expected.json` is `edge_expected.refined.json`, copied unchanged. The
+  edge file's structure differs from the earlier one in fields no test reads: rows have no `seq`
+  or `role_key`, totals no `cmHours`, `daHours` or `excludedHours`, lines no
+  `normalized_platform`; each case gains `reconciled`.
+- **Tests.** Adopted from the QA drafts, with only the adjustments the rulings required (listed
+  in the commit): `test_refined_engine.py`, `test_refined_validation.py`, `refined_support.py`.
+  Seen failing before the code: 112 of 186 engine tests, and 62 of the existing golden, edge and
+  parameter tests once the expected files were replaced. Existing tests changed because the rule
+  changed: `test_engine_params.py` (P3, P4, P5 and P8 rows of the dependency table, each with its
+  arithmetic; two rows added for the bands); `test_v2_api.py` and `test_v2_visibility.py` (the
+  LT-01 figures, from the independent file: 1,880 staffed hours, 457,432.50, cost 171,460,
+  margins 0.6252 and 0.6064). `test_engine_golden.py`, `test_engine_edge_cases.py`,
+  `test_engine_properties.py`, `test_engine_no_constants.py` and `engine_cases.py` are unchanged.
+- **Documents.** Document 11: §2 (row money is kept to the cent), §3 (the label is itself a
+  canonical platform), §6 (whole numbers, no truncation), §7.2 (`RATIO_CAPPED` above the highest
+  band; a share of 0 is not staffed), §7.3 (0 weeks; D12's two roundings), §11 (the lanes' keys,
+  the fact record's format and branches). Document 13: the golden table restated from the file,
+  ENG-004's first clause, how the file was established. `docs/qa/DEVIATIONS.md` D-2.1.1, D-2.1.2.
+
+**Open, for the coordinator: EC-21, line L123.** The engine gives 192.722029 staffed hours, the
+expected file 192.721894; the test allows 0.0001 and the difference is 0.000135. Every row, every
+total and the 299 other lines of the case agree. The cause is not the shared roles: the expected
+file holds each line's exact share rounded for display, while document 11 §10 has the engine
+quantise each share to 6 decimals and give the residual to the driver with the most hours, which
+in this 300-line case is L123. Over 35 rows the residuals add up to 0.000135 on that one line. The
+earlier edge file agreed with the engine on this line. The expected file was not edited and the tolerance was
+not widened.
+
+Commands and results:
+- `make db-gate`: `PHASE 0 GATE: PASSED on a fresh database`.
+- `cd backend && pytest -q`: **1607 passed, 1 failed, 1 skipped.** The failure is
+  `test_engine_edge_cases.py::test_edge_case[EC-21]`, as above. The skip is the QA draft's own:
+  bands above the weekly maximum are refused by validation, so the engine never runs on them.
+- Not run: the e2e suite (no `node_modules` here). `e2e/tests/acceptance.spec.ts` (AC-048 and
+  the tests that reuse LT-01) and `qa_lt01.spec.ts` still assert 1,190 hours and $302,452.50 and
+  will fail until they are restated (LT-01 is now 1,880 hours and $457,432.50).
+  `handoff_v2/qa/parity/parity.py` compares every row with the workbook and will report the
+  shared rows; `handoff_v2/qa/refined/workbook_proof.py` is the comparison that leaves them out.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

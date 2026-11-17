@@ -31,6 +31,16 @@ def floor(x: Decimal) -> int:
     return int(x)
 
 
+def whole(x) -> int:
+    """A week or sprint setting as the whole number it is. The publish validation refuses a
+    fractional one (PLAN.md §52.10 rows 2 and 3); the engine no longer truncates it, so a
+    fractional value that reaches it is an error and never a silently shorter phase."""
+    value = Decimal(str(x))
+    if value != value.to_integral_value():
+        raise ValueError(f"{x} is not a whole number of weeks or sprints; the publish validation refuses it")
+    return int(value)
+
+
 def band(x: Decimal, params: dict) -> Decimal:
     """MIN(BandMax, MAX(BandMin, ROUND(x / BandStep, 0) × BandStep)) with P3, P4, P5."""
     step = Decimal(str(params["rounding"]["step"]))
@@ -104,28 +114,40 @@ def builders_and_sprints(largest: Decimal, params: dict) -> tuple[int, int]:
         if r["maxSprints"] is None or largest <= Decimal(str(r["builders"])) * cap * Decimal(str(r["maxSprints"])):
             rung = r
             break
-    builders = int(rung["builders"])
-    sprints = max(int(rung["minSprints"]), ceil(largest / (Decimal(builders) * cap)))
+    builders = whole(rung["builders"])
+    sprints = max(whole(rung["minSprints"]), ceil(largest / (Decimal(builders) * cap)))
     return builders, sprints
+
+
+def ladder_rung(largest: Decimal, params: dict) -> int:
+    """The position (from 1) of the rung `builders_and_sprints` chose, or 0 when there is no lane."""
+    if largest == 0:
+        return 0
+    cap = Decimal(str(params["time"]["hoursPerFteWeek"])) * Decimal(str(params["time"]["sprintLengthWeeks"]))
+    rungs = params["builderLadder"]
+    for position, r in enumerate(rungs, 1):
+        if r["maxSprints"] is None or largest <= Decimal(str(r["builders"])) * cap * Decimal(str(r["maxSprints"])):
+            return position
+    return len(rungs)
 
 
 def phases_of(sprints: int, deal: dict, params: dict) -> list[Phase]:
     """Calc B21:D28 — eight contiguous phases from week 1."""
     ph = params["phases"]
     high = deal["complexity"] == COMPLEXITIES[-1]
-    build_weeks = sprints * int(params["time"]["sprintLengthWeeks"])                               # B24
-    pre = int(ph["preKickoffWeeksNewLogoHigh"]) if (deal["newLogo"] and high) else int(ph["preKickoffWeeks"])  # B21
-    disc = max(int(ph["discoveryMinWeeks"]), sprints >> 1)                                           # B22: floor(sprints / 2)
-    s0 = int(ph["sprint0Weeks"]) if sprints <= int(ph["sprint0Threshold"]) else int(ph["sprint0WeeksLarge"])   # B23
-    uat = disc + (int(ph["uatExtraWeeksHigh"]) if high else 0)                                      # B25
-    if sprints <= int(ph["trainingSmallMaxSprints"]):                                                # B26
-        train = int(ph["trainingSmallWeeks"])
-    elif sprints > int(ph["trainingLargeMinSprints"]):
-        train = int(ph["trainingLargeWeeks"])
+    build_weeks = sprints * whole(params["time"]["sprintLengthWeeks"])                             # B24
+    pre = whole(ph["preKickoffWeeksNewLogoHigh"]) if (deal["newLogo"] and high) else whole(ph["preKickoffWeeks"])  # B21
+    disc = max(whole(ph["discoveryMinWeeks"]), sprints >> 1)                                         # B22: floor(sprints / 2)
+    s0 = whole(ph["sprint0Weeks"]) if sprints <= whole(ph["sprint0Threshold"]) else whole(ph["sprint0WeeksLarge"])   # B23
+    uat = disc + (whole(ph["uatExtraWeeksHigh"]) if high else 0)                                    # B25
+    if sprints <= whole(ph["trainingSmallMaxSprints"]):                                              # B26
+        train = whole(ph["trainingSmallWeeks"])
+    elif sprints > whole(ph["trainingLargeMinSprints"]):
+        train = whole(ph["trainingLargeWeeks"])
     else:
-        train = int(ph["trainingMidWeeks"])
+        train = whole(ph["trainingMidWeeks"])
     weeks = {"pre": pre, "disc": disc, "s0": s0, "build": build_weeks, "uat": uat, "train": train,
-             "golive": int(ph["goLiveWeeks"]), "post": int(ph["postGoLiveWeeks"])}
+             "golive": whole(ph["goLiveWeeks"]), "post": whole(ph["postGoLiveWeeks"])}
     phases, start = [], 1
     for seq, k in enumerate(PHASE_KEYS, 1):
         w = weeks[k]

@@ -55,8 +55,10 @@ def test_api_001_lt01_calculates_to_the_golden_vector(client, writer, margin_vie
         [(x["role"], x["platform"], x["type"], x["hc"], [D(str(w)) for w in x["weeklyHours"]], D(str(x["hours"])), D(str(x["revenue"])),
           D(str(x["cost"]))) for x in exp["rows"]]
     t = fe["totals"]
-    assert D(str(t["staffed_hours"])) == 1190 and D(str(t["revenue_with_contingency"])) == D("302452.50")
-    assert D(str(t["cost"])) == 118660 and D(str(t["margin"])) == D("0.6077") and D(str(t["margin_before_contingency"])) == D("0.5881")
+    # G-LT01 on the refined shared roles (PLAN §52.3), from the independent expected file: 1,880 staffed hours,
+    # revenue 435,650, 5 % contingency 21,782.50, price 457,432.50, cost 171,460; margins 0.625169 and 0.606427
+    assert D(str(t["staffed_hours"])) == 1880 and D(str(t["revenue_with_contingency"])) == D("457432.50")
+    assert D(str(t["cost"])) == 171460 and D(str(t["margin"])) == D("0.6252") and D(str(t["margin_before_contingency"])) == D("0.6064")
     assert [c["code"] for c in fe["checks"]] == []
     payload = client.get(f"/api/revisions/{rev}", headers=MARGIN_VIEWER).json()
     assert payload["status"] == "CALCULATED" and payload["overall_size"] == "Small"
@@ -296,7 +298,7 @@ def test_my_estimates_carries_the_price_and_the_rules_updated_marker(client, con
     assert row["scope_hours"] is None and row["revenue_with_contingency"] is None and row["rules_outdated"] is False
     client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
     row = next(e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"] if e["estimate_id"] == est)
-    assert D(str(row["scope_hours"])) == 390 and D(str(row["revenue_with_contingency"])) == D("302452.50")
+    assert D(str(row["scope_hours"])) == 390 and D(str(row["revenue_with_contingency"])) == D("457432.50")
     assert row["rules_outdated"] is False and row["calculation_stale"] is False
     assert "cost" not in row
     # the active rule set moves on (a published successor): the row says so until the revision is calculated again

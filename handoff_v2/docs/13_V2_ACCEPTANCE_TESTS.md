@@ -37,37 +37,39 @@ Document 13 of the handoff set. Version 2 is **complete** only when every test i
 - for each line: the route, staffed hours (to 1e-4) and revenue (to 0.01);
 - the exact D15 sums of document 11 §10 hold.
 
-**Superseded 2026-11-17 (PLAN §52/§53)** **for the columns Staffed h, Revenue with contingency and Cost, and for the Checks column where a shared role is concerned.** The shared roles now follow the weekly build load and the 10 / 20 / 40 rounding (document 11 §7.2, §7.3), so every shared-role row and every total that contains one changes. `v2_golden_expected.json` is regenerated in package P3 and those three columns are restated from it then; until then the figures below are the earlier ones and are not expected values. The Weeks and Scope h columns stand: the timeline is still the workbook's. One restated figure is known from PLAN §53.2: **G-T02 goes from 1,315 to 2,320 staffed hours and from 298,275 to 527,625 revenue.** "Workbook parity: MATCH" now means that every figure the workbook still governs (the timeline, the build lanes, Change Management, the Data Architect assessment, the fixed roles) equals the recalculated workbook; the shared-role rows equal REF-001's independent calculation instead. G-MS04's label "5 h/wk Data Architect minimum" is superseded: a shared role is never below 10 hours a week.
+**Restated 2026-11-17 (PLAN §52/§53, package P3).** The shared roles follow the weekly build load and the 10 / 20 / 40 rounding (document 11 §7.2, §7.3), so every shared-role row and every total that contains one changed. The columns Staffed h, Revenue with contingency, Cost and Checks below are those of the regenerated `v2_golden_expected.json`; the Weeks and Scope h columns did not change, because the timeline is still the workbook's. The one change of checks is G-7P, which gains `RATIO_CAPPED` (25 % of a weekly build load of 175 is 43.75, above the highest band). G-T02 is the worked example of PLAN §52.3: from 1,315 to 2,320 staffed hours and from 298,275 to 527,625 revenue (PLAN §53.2). "Workbook parity: MATCH" now means that every figure the workbook still governs (the timeline, the build lanes, Change Management, the Data Architect assessment, the fixed roles) equals the recalculated workbook; the shared-role rows equal REF-001's independent calculation instead. G-MS04's label "5 h/wk Data Architect minimum" is superseded: its Data Architect is now 10 hours a week, the lowest band.
 
 | Case | What it pins | Workbook parity | Weeks | Scope h | Staffed h | Revenue with contingency | Cost | Checks |
 |---|---|---|---|---|---|---|---|---|
-| G-T01 | Single Consultant lane | MATCH | 14 | 140 | 540 | 132,600.00 | 48,660.00 | — |
-| G-T02 | FSC Dev 320 + Cons 160, Medium | MATCH | 19 | 480 | 1,315 | 298,275.00 | 116,760.00 | — |
-| G-T03 | Ladder edge 320 h (1 builder, 4 sprints) | MATCH | 19 | 320 | 840 | 204,600.00 | 81,510.00 | — |
-| G-T04 | Ladder edge 321 h (2 builders, 3-sprint minimum) | MATCH | 16 | 321 | 815 | 197,050.00 | 78,865.00 | LANE_SHORTFALL |
-| G-T05 | Ladder edge 961 h (3 builders, 6-sprint minimum) | MATCH | 25 | 961 | 2,485 | 574,425.00 | 228,450.00 | — |
-| G-T06 | 2,000 h lane, duration grows | MATCH | 35 | 2,000 | 5,365 | 1,229,750.00 | 490,075.00 | LANE_SHORTFALL |
-| G-T07 | Second platform under the SA minimum | MATCH | 19 | 330 | 850 | 206,900.00 | 82,460.00 | — |
-| G-T08 | High, new logo, offshore, MuleSoft, CM, DA (two Offshore Developer rows on one platform) | MATCH | 23 | 1,180 | 3,175 | 584,347.50 | 209,540.00 | LANE_SHORTFALL |
-| G-T09 | Unrecognised role | MATCH | 25 | 1,190 | 2,770 | 625,475.00 | 246,775.00 | UNMAPPED_ROLE |
-| G-T10 | Nearshore; size derived (no override, B3) | MATCH | 16 | 300 | 800 | 152,800.00 | 54,340.00 | LANE_SHORTFALL |
-| G-LT01 | Workbook test deal LT-01 | MATCH | 14 | 390 | 1,190 | 302,452.50 | 118,660.00 | — |
-| G-LT01-OFF | LT-01 offshore | MATCH | 14 | 390 | 1,190 | 226,012.50 | 86,960.00 | — |
-| G-LT01-NEAR | LT-01 nearshore, low risk | MATCH | 14 | 390 | 1,190 | 243,850.00 | 95,960.00 | — |
-| G-LT01-HIGH | LT-01 high, new logo, high risk | MATCH | 16 | 390 | 1,470 | 399,740.00 | 151,255.00 | — |
-| G-MS01 | MuleSoft deal, library items only | MATCH | 25 | 1,216 | 3,200 | 778,050.00 | 298,250.00 | LANE_SHORTFALL |
-| G-MS02 | G-MS01 written "Mulesoft" (import) | MATCH | 25 | 1,216 | 3,200 | 778,050.00 | 298,250.00 | LANE_SHORTFALL |
-| G-MS03 | LT-01 written "MuleSoft Anypoint Platform" | equals G-LT01 | 14 | 390 | 1,190 | 302,452.50 | 118,660.00 | — |
-| G-MS04 | Small MuleSoft add-on: 5 h/wk Data Architect minimum | MATCH | 12 | 72 | 420 | 102,900.00 | 40,030.00 | — |
-| G-MS05 | MuleSoft Consultant hours | MATCH | 14 | 188 | 710 | 176,505.00 | 65,910.00 | LANE_SHORTFALL, MULESOFT_CONSULTANT |
-| G-D12a | Scoped SA above the share of build | MATCH with D12 off | 16 | 988 | 1,930 | 480,585.00 | 176,440.00 | — |
-| G-D12b | Architect scoped, no lane on its platform | MATCH with D12 off | 16 | 229 | 810 | 205,800.00 | 78,090.00 | — |
-| G-UNK | Unknown platform and unmapped role | beyond the workbook | 16 | 270 | 710 | 172,900.00 | 68,890.00 | UNKNOWN_PLATFORM, UNMAPPED_ROLE, LANE_SHORTFALL |
-| G-7P | Seven build platforms (workbook stops at six) | beyond the workbook | 14 | 700 | 2,580 | 599,750.00 | 217,260.00 | — |
+| G-T01 | Single Consultant lane | MATCH | 14 | 140 | 750 | 185,800.00 | 67,910.00 | — |
+| G-T02 | FSC Dev 320 + Cons 160, Medium | MATCH | 19 | 480 | 2,320 | 527,625.00 | 199,635.00 | — |
+| G-T03 | Ladder edge 320 h (1 builder, 4 sprints) | MATCH | 19 | 320 | 1,125 | 276,800.00 | 107,635.00 | — |
+| G-T04 | Ladder edge 321 h (2 builders, 3-sprint minimum) | MATCH | 16 | 321 | 1,055 | 257,850.00 | 100,865.00 | LANE_SHORTFALL |
+| G-T05 | Ladder edge 961 h (3 builders, 6-sprint minimum) | MATCH | 25 | 961 | 3,435 | 781,425.00 | 303,200.00 | — |
+| G-T06 | 2,000 h lane, duration grows | MATCH | 35 | 2,000 | 5,890 | 1,362,750.00 | 538,200.00 | LANE_SHORTFALL |
+| G-T07 | Second platform under the SA minimum | MATCH | 19 | 330 | 1,135 | 279,100.00 | 108,585.00 | — |
+| G-T08 | High, new logo, offshore, MuleSoft, CM, DA (two Offshore Developer rows on one platform) | MATCH | 23 | 1,180 | 4,045 | 812,267.50 | 284,940.00 | LANE_SHORTFALL |
+| G-T09 | Unrecognised role | MATCH | 25 | 1,190 | 3,620 | 823,975.00 | 318,525.00 | UNMAPPED_ROLE |
+| G-T10 | Nearshore; size derived (no override, B3) | MATCH | 16 | 300 | 1,040 | 213,600.00 | 76,340.00 | LANE_SHORTFALL |
+| G-LT01 | Workbook test deal LT-01 | MATCH | 14 | 390 | 1,880 | 457,432.50 | 171,460.00 | — |
+| G-LT01-OFF | LT-01 offshore | MATCH | 14 | 390 | 1,880 | 380,992.50 | 139,760.00 | — |
+| G-LT01-NEAR | LT-01 nearshore, low risk | MATCH | 14 | 390 | 1,880 | 391,450.00 | 148,760.00 | — |
+| G-LT01-HIGH | LT-01 high, new logo, high risk | MATCH | 16 | 390 | 2,250 | 584,045.00 | 211,180.00 | — |
+| G-MS01 | MuleSoft deal, library items only | MATCH | 25 | 1,216 | 3,900 | 943,162.50 | 354,250.00 | LANE_SHORTFALL |
+| G-MS02 | G-MS01 written "Mulesoft" (import) | MATCH | 25 | 1,216 | 3,900 | 943,162.50 | 354,250.00 | LANE_SHORTFALL |
+| G-MS03 | LT-01 written "MuleSoft Anypoint Platform" | equals G-LT01 | 14 | 390 | 1,880 | 457,432.50 | 171,460.00 | — |
+| G-MS04 | Small MuleSoft add-on: 5 h/wk Data Architect minimum | MATCH | 12 | 72 | 580 | 143,000.00 | 54,430.00 | — |
+| G-MS05 | MuleSoft Consultant hours | MATCH | 14 | 188 | 950 | 231,052.50 | 84,560.00 | LANE_SHORTFALL, MULESOFT_CONSULTANT |
+| G-D12a | Scoped SA above the share of build | MATCH with D12 off | 16 | 988 | 2,370 | 572,775.00 | 207,240.00 | — |
+| G-D12b | Architect scoped, no lane on its platform | MATCH with D12 off | 16 | 229 | 1,110 | 274,995.00 | 101,890.00 | — |
+| G-UNK | Unknown platform and unmapped role | beyond the workbook | 16 | 270 | 950 | 233,700.00 | 90,890.00 | UNKNOWN_PLATFORM, UNMAPPED_ROLE, LANE_SHORTFALL |
+| G-7P | Seven build platforms (workbook stops at six) | beyond the workbook | 14 | 700 | 3,970 | 921,250.00 | 334,210.00 | RATIO_CAPPED |
 
 **Refinement 1 (2026-10-20):** the six Change Management rows of `v2_golden_expected.json` carry `"type": "Scoped hours, spread evenly"`; no number changed.
 
-**How this was established** (Superseded 2026-11-17 (PLAN §52/§53) for the shared-role rows and the totals that contain them; REF-001 states how the regenerated file is established):
+**How the regenerated file was established (2026-11-17, package P3).** It is `handoff_v2/qa/refined/v2_golden_expected.refined.json`, copied unchanged. No engine code produced it: `handoff_v2/qa/refined/independent_shared_roles.py` (decimal, fractions and re only) computes it from the wording of PLAN §52.3, and `make_expected.py` checks that the same calculation on the earlier rule reproduces the earlier file in every field. Every non-shared row was compared with the workbook recalculated in LibreOffice (`WORKBOOK_PROOF.md`: 22 cases equal, G-7P not representable, 0 differences). Nine hand-worked cases (`hand_worked.md`, H1–H9) pin the bands' ties and D12. The 47 edge cases of `handoff_v2/qa/edge_cases/expected.json` were regenerated the same way (`edge_expected.refined.json`). `backend/tests/test_refined_engine.py` asserts that the file of record is still the independent file.
+
+**How the earlier file was established** (superseded for the shared-role rows and the totals that contain them):
 - The 21 workbook-representable cases were written into the real workbook, recalculated (LibreOffice) and compared row by row: **21 of 21 match**. G-D12a and G-D12b match with D12 off; their expected file holds the D12-on result.
 - An independent Decimal implementation written from document 11 alone, fed with parameters built from the workbook by the seed rule in document 10 §9, reproduces **all 23** expected files exactly, including the D15 sums.
 
@@ -75,7 +77,7 @@ Document 13 of the handoff set. Version 2 is **complete** only when every test i
 |---|---|
 | ENG-002 | Determinism: run each case twice and get identical output, including row and line order. |
 | ENG-003 | Normalisation: for each of `"mulesoft"`, `" MuleSoft "`, `"Mule Soft"`, `"ANYPOINT"`, `"MuleSoft Anypoint Platform"`, `"PLT-MS"` and `"MS"`, `canon()` gives `MuleSoft`. `"Financial services cloud"` gives `Financial Services Cloud`. `"Salesforce Service Cloud"` stays as written and raises UNKNOWN_PLATFORM. |
-| ENG-004 | **Superseded 2026-11-17 (PLAN §52/§53)** **in its first clause only**: on G-T02 the weekly build load is 60, and 0.25 × 60 = 15 and 0.30 × 60 = 18 both round to 20, so P8 0.25 → 0.30 no longer moves the PM row; package P3 restates the clause with a P8 value that crosses a band, and REF-001 covers the rule. The rest stands. Parameters drive the engine. Taking G-T02 and changing exactly one value at a time gives the following: P8 PM 0.25 → 0.30 changes only the PM row (Band); P19–P21 change only contingency and the totals; `locationMap.Offshore.consultantLane` changes only the resource of Consultant lanes; P40 renamed to "Mule" removes MuleSoft special treatment for lines labelled MuleSoft. No hard-coded constant remains (a code search for 0.25, 40, 80, 400 and 1200 in `backend/app/engine` finds none). |
+| ENG-004 | **Restated 2026-11-17 (PLAN §52/§53, package P3) in its first clause**: on G-T02 the weekly build load is 60; P8 0.25 gives 15, which rounds up to 20, and 0.30 gives 18, still 20, so 0.25 → 0.30 moves nothing. The clause is now **P8 PM 0.25 → 0.50 changes only the PM row** (30, a tie, rounds up to 40). Likewise P3 and P4 no longer reach the shared roles; `test_engine_params.py` shows each on a case where Band still decides a figure, and adds two rows for `ratioRoles.bands`. The rest stands. Parameters drive the engine. Taking G-T02 and changing exactly one value at a time gives the following: ~~P8 PM 0.25 → 0.30 changes only the PM row (Band);~~ P19–P21 change only contingency and the totals; `locationMap.Offshore.consultantLane` changes only the resource of Consultant lanes; P40 renamed to "Mule" removes MuleSoft special treatment for lines labelled MuleSoft. No hard-coded constant remains (a code search for 0.25, 40, 80, 400 and 1200 in `backend/app/engine` finds none). |
 | ENG-005 | Empty roles: a line with hours 0 has route `none` and appears in line_allocation with zeros. |
 | ENG-006 | Margin edge: with all rates 0, revenue with contingency is 0, margin and margin before contingency are NULL, and MISSING_RATE is not raised (the rates exist, at 0). |
 | ENG-007 | **Superseded 2026-11-17 (PLAN §52/§53)** **at application level**: this stays an engine test and the engine's result is unchanged, but the application never asks for it, because such a scope fails gates G2 and G4 (REF-004). No routed scope: FSC lines Tester 40 h + QA 20 h, deal Low/Low/Onshore → 10 weeks, Principal Consultant 50 h as the only row, the lines receive 33.333333 and 16.666667 staffed hours, checks NO_ROUTED_SCOPE + UNMAPPED_ROLE, the D15 sums exact. |
@@ -296,7 +298,7 @@ Source: PLAN §52.12 (acceptance) and §53.5 (tests written before the code). No
 | ID | Package | Test file | What it proves |
 |---|---|---|---|
 | REF-P2 | P2 rule set and validation | `backend/tests/test_v2_publish.py`, `test_rule_params_refined.py`, `test_refined_validation.py` (adopted from the QA draft), `test_seed_estimating.py` (SEED-005) | each validation refuses its invalid value; no accepted rule set can raise in the engine on a random scope; bands ascending and positive (REF-006, REF-007) |
-| REF-P3 | P3 engine | `test_engine_golden.py`, `test_engine_properties.py`, `test_engine_edge_cases.py`, `test_engine_no_constants.py` | the regenerated golden file exactly; shared role = nearest band of pct × its base, flat; ties up at 15 and 30; case and spacing variants identical; no rule number in the package (REF-001, REF-003, REF-007) |
+| REF-P3 | P3 engine | `test_refined_engine.py` (adopted from the QA draft), `test_engine_golden.py`, `test_engine_properties.py`, `test_engine_edge_cases.py`, `test_engine_params.py`, `test_engine_no_constants.py` | the regenerated golden file exactly; shared role = nearest band of pct × its base, flat; ties up at 15 and 30; case and spacing variants identical; no rule number in the package (REF-001, REF-003, REF-007) |
 | REF-P4 | P4 migration 0026 | `test_migration_0026.py` (new), `make db-gate` | columns, keys, the trigger on a frozen revision, the dropped check |
 | REF-P5 | P5 calculation | `test_calculation.py`, `test_v2_api.py`, `test_v2_api_try_clear.py`, `test_v2_visibility.py`, `test_staffing_adjustments.py` (new), `test_gates.py` (new) | each gate alone; one hours figure on fractional quantities; adjustments carried to hours, revenue, cost, contingency and margins to the cent; cleared adjustments restore the rule's figures; reconciliation; who sees what (REF-002, REF-004, REF-005, REF-009, REF-013) |
 | REF-P6 | P6 lines and import | `test_import_export.py`, `test_estimates.py` | no blank filled; role resolved on the key; a reason optional (REF-010) |

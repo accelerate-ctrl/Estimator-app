@@ -40,7 +40,7 @@ def test_vis_001_an_estimator_sees_no_cost_anywhere_but_keeps_the_gross_margin(c
     for name, body in (("calculate", calc), ("get", payload), ("try", tried), ("connector", connector)):
         assert not (keys_of(body) & COST_KEYS), (name, keys_of(body) & COST_KEYS)
     fe = payload["full_estimate"]
-    assert fe["totals"]["margin"] is not None and D(str(fe["totals"]["margin"])) == D("0.6077")
+    assert fe["totals"]["margin"] is not None and D(str(fe["totals"]["margin"])) == D("0.6252")
     assert all("bill_rate" in r and "revenue" in r for r in fe["rows"])
     assert tried["tried"]["totals"]["margin"] is not None and "margin" in tried["delta"]["totals"]
 
@@ -59,7 +59,7 @@ def test_vis_002_a_margin_viewer_and_an_administrator_see_every_cost_field_equal
             assert D(str(r["cost_rate"])) == rows[r["row_key"]]["cost_rate"] and D(str(r["cost"])) == rows[r["row_key"]]["cost"]
         lines = {l["line_id"]: l["cost"] for l in conn.execute("SELECT line_id::text AS line_id, cost FROM estimate.line_allocation WHERE run_id = %s", (run_id,)).fetchall()}
         assert all(D(str(l["cost"])) == lines[l["line_id"]] for l in fe["lines"])
-        assert D(str(fe["totals"]["cost"])) == 118660
+        assert D(str(fe["totals"]["cost"])) == 171460
         connector = _mcp_get_revision(client, who["X-Dev-User"], rev)
         assert D(str(connector["full_estimate"]["totals"]["cost"])) == stored["cost"]
 

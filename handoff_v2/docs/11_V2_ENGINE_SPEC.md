@@ -37,7 +37,7 @@ run(lines, deal, params, rates) -> result
 | `Band(x)` | `min(max_, max(min_, roundHalfUp(x / step) × step))` with `rounding.{step,min,max}` | `MIN(BandMax,MAX(BandMin,ROUND(x/BandStep,0)*BandStep))` |
 | `nearestBand(x)` (amended 2026-11-17, PLAN §52/§53) | The value of `ratioRoles.bands` nearest to x, a tie going up. With the published bands (10, 20, 40): x < 15 gives 10; 15 ≤ x < 30 gives 20; x ≥ 30 gives 40. Used by the shared roles only (§7.2, §7.3) | None: a named departure from Calc rows 77–86, which use Band (PLAN §52.3) |
 | `ceil`, `floor` | Mathematical | `ROUNDUP(x,0)`, `ROUNDDOWN(x,0)` / `INT` |
-| Money | Revenue and cost per row = hours × rate, exact. Contingency, revenue with contingency, and the totals are quantised to 0.01, half up | Matrix `Grand_Cost`, `Grand_Cost_Cont` |
+| Money | Revenue and cost per row = hours × rate, quantised to 0.01, half up, the way the result stores them (`numeric(14,2)`); the totals and the line trace are built from those stored figures, so Σ rows = total exactly. Contingency, revenue with contingency and the cost total are quantised to 0.01, half up (corrected 2026-11-17: this row said "exact"; the engine has kept cents per row since code review C-1) | Matrix `Grand_Cost`, `Grand_Cost_Cont` |
 | Tier | Low or Small = 1, Medium = 2, High or Large = 3 | Calc B13, B14 |
 
 Use `Decimal`. The JavaScript reference used an epsilon of 1e-9 on binary floats; `Decimal` needs none.
@@ -55,7 +55,7 @@ canon(p) = params.platforms.aliases[key(p)]
 
 - Every line gets `normalized_platform = canon(snap_platform)`, and **every later step uses only the normalised platform**.
 - The role is matched the way Excel's `SUMIFS` matches it (refinement 1): `key(snap_role) = lower(collapse_spaces(trim(snap_role)))` is compared with `key()` of P36–P39 and of `staffing.solutionArchitectScopeLabels`. No aliases; `snap_role` and `gsim.role` are never rewritten (decision MS: library roles are not changed). `" developer "`, `"DEVELOPER"` and `"Developer"` give identical output; `"Dev"` is `UNMAPPED_ROLE` (ENG-008).
-- **The MuleSoft label is compared through the same key** (amended 2026-11-17, PLAN §52/§53; PLAN §52.6 row 1). A platform is MuleSoft when `key(normalized_platform) == key(params.platformLabels.mulesoft)`. The label is never compared exactly: saved as "Mulesoft" or with a trailing space it gives the same output as "MuleSoft". Publish validation requires the label to resolve to a canonical platform (document 10 §4.1). Every use of P40 in §7.2 and §7.3 is this comparison.
+- **The MuleSoft label is compared through the same key** (amended 2026-11-17, PLAN §52/§53; PLAN §52.6 row 1). A platform is MuleSoft when `key(normalized_platform) == key(params.platformLabels.mulesoft)`. The label is never compared exactly: saved as "Mulesoft" or with a trailing space it gives the same output as "MuleSoft". The label is not resolved through the aliases: publish validation requires it to be itself a canonical platform on the key and refuses an alias (document 10 §4.1), so a label validation accepts is always MuleSoft to the engine. Every use of P40 in §7.2 and §7.3 is this comparison. The MuleSoft Data Architect row carries the canonical platform name, whatever the spelling of the label.
 - **Check `UNKNOWN_PLATFORM`** is raised when a line with hours > 0 has a normalised platform that is not in `canonical`. It lists the platforms and the line ids, and those lines still form their own lanes. In the workbook such hours would be "unmapped" (Calc B11) because the platform cannot be listed on Inputs B11:B16. That is the one place the engine is more generous than the workbook, and the check makes it visible.
 
 **Why this is the MuleSoft fix.** The workbook special-cases MuleSoft by name (P40 `Lbl_Mule`):
@@ -100,7 +100,7 @@ else:
 buildWeeks = sprints × P2                                                           # Calc B24
 ```
 
-Phases are contiguous from week 1. A phase with 0 weeks starts and ends nowhere and is stored with NULL weeks (document 10 §4.8).
+Phases are contiguous from week 1. A phase with 0 weeks starts and ends nowhere and is stored with NULL weeks (document 10 §4.8). Every week and sprint setting is a whole number; publish validation refuses a fractional one and the engine never truncates one (amended 2026-11-17, PLAN §52/§53; PLAN §52.10 rows 2 and 3). A rule set whose phases are all 0 weeks is valid: the project then has 0 weeks and no row is staffed.
 
 | seq | key | label | weeks | Workbook |
 |---|---|---|---|---|
@@ -159,7 +159,7 @@ weeklyBuildLoad  = Σ laneLoad over the lanes of the row's base     # the hours 
 weekly           = nearestBand(pct × weeklyBuildLoad)             # the same hours in every week of the span
 ```
 
-A shared row exists only when its condition holds and its base > 0, its span > 0 and pct > 0. **Check `RATIO_CAPPED`** is raised when `pct × weeklyBuildLoad > P5`: the role would exceed the weekly maximum and is held at the largest band.
+A shared row exists only when its condition holds and its base > 0, its span > 0 and pct > 0: a role whose percentage or whose weekly build load is 0 is not staffed, and `nearestBand` is applied only to a value above 0. **Check `RATIO_CAPPED`** is raised when `pct × weeklyBuildLoad` is above the **highest band**: the share asks for more than the one person the rule staffs, and the role is held at that band. The threshold is the highest band, not P5 (publish validation keeps the highest band at or below P5, document 10 §4.1).
 
 | Row (key) | role (staffing.roleNames) | base (lanes of the weekly build load) | pct | span (unchanged) | condition (unchanged) | Workbook row departed from |
 |---|---|---|---|---|---|---|
@@ -192,6 +192,7 @@ platHours = Σ lane.hours on p
 platLoad  = Σ laneLoad over the lanes of p                                # §7.2: that platform's weekly build load
 eligible  = p is not MuleSoft (P40, §3) and platHours > 0 and platHours ≥ P10   # Calc D79: no SA for MuleSoft; P10 minimum; 0 build hours give no share
 scoped    = Σ hours of pool:sa|p lines                                   # D12
+if totalWeeks = 0: no row                                                 # a span of no weeks staffs no one, as in §7.2
 if scoped = 0:
     if eligible: shared row  nearestBand(P9 × platLoad) for weeks 1..totalWeeks, type 'Share of build hours'
 else:                                                                     # D12
@@ -200,7 +201,7 @@ else:                                                                     # D12
     one row, weekly max(wR, wS), weeks 1..totalWeeks, type 'Scoped hours' if wS ≥ wR else 'Share of build hours'
 ```
 
-Decision D12 stays as it was: a platform's Solution Architect row is the larger of its share and its scoped hours. Only the share changes, as above.
+Decision D12 stays as it was: a platform's Solution Architect row is the larger of its share and its scoped hours. Only the share changes, as above. The two sides are rounded by different rules on purpose: the share to the bands, the scoped hours to the workbook's Band. A Solution Architect row can therefore be 5 hours a week for a small scoped amount, below the lowest band; that is D12 as decided, not a defect. The share raises `RATIO_CAPPED` as in §7.2 (above the highest band); the scoped part raises it above P5.
 
 Drivers: the lane lines of p plus the `pool:sa|p` lines. **Workbook parity**: the share departs from Calc rows 79–84 by the two points of §7.2, so the Solution Architect rows are no longer compared with the workbook. Their expected values in `v2_golden_expected.json` are worked from PLAN §52.3 by a calculation that shares no code with the engine (document 13 §14).
 
@@ -297,18 +298,50 @@ These equalities are exact, and §5 step 10 of document 10 asserts them.
 | lanes (amended 2026-11-17, PLAN §52/§53) | `calculation_result.lanes` (migration 0026, document 10 §4.10) |
 | fact_record (amended 2026-11-17, PLAN §52/§53) | `calculation_result.fact_record` (migration 0026, document 10 §4.10) |
 
-**Lanes** (amended 2026-11-17, PLAN §52/§53). The build lanes of §7.1 were computed and discarded; they are now part of the output, in lane order. Each lane carries its platform and kind, its scoped hours (`lane.hours`), and the §7.1 values: `ft`, `ftRate`, `pRate`, `pWeeks`, `ftTail`, `pTail`, `allocated` and `variance`. They feed the build-lane table on Results (scoped, full-time, additional, post-build, allocated, variance; document 12 §3).
+**Lanes** (amended 2026-11-17, PLAN §52/§53). The build lanes of §7.1 were computed and discarded; they are now part of the output, in lane order. Each lane is `{platform, kind, hours, resource, full_time, full_time_rate, part_time_rate, part_time_weeks, ft_tail, pt_tail, allocated, variance, weekly_load, lines}`: its scoped hours, the §7.1 values (ft, ftRate, pRate, pWeeks, ftTail, pTail, allocated, variance), its weekly build load (§7.2) and the ids of its lines. They feed the build-lane table on Results (scoped, full-time, additional, post-build, allocated, variance; document 12 §9.3).
 
-**Fact record** (amended 2026-11-17, PLAN §52/§53; PLAN §52.8). The engine writes a fact record with the run. It holds one entry for each derived value (build hours, size, role tier, builders, sprints, each phase, total weeks, contingency) and one entry for each staffing row. Each entry carries:
+**Fact record** (amended 2026-11-17, PLAN §52/§53; PLAN §52.8). The engine writes a fact record with the run (`backend/app/engine/facts.py`):
+
+```
+fact_record = {"derived": [entry, …], "rows": [entry, …]}
+entry       = {"key", "rule", "branch", "params", "inputs", "lines"}
+```
 
 | Field | Content |
 |---|---|
-| rule id | the rule that applied, by the section of this document that states it |
-| branch taken | which branch of that rule applied (for example the ladder rung chosen, the Sprint 0 threshold side, `Scoped hours` or `Share of build hours` in §7.3) |
-| parameters read | each parameter of `params` the rule read, with the value read |
-| driving line ids | the ids of the lines involved: the lines summed into a derived value, or the row's drivers (§7.3, §7.5, §10) |
+| key | For a derived value its name: `build_hours`, `size`, `role_tier`, `builders`, `sprints`, `phase:<key>` for each of the eight phases (`phase:pre` … `phase:post`), `total_weeks`, `contingency`. For a row, its `row_key` (§8) |
+| rule | The rule that applied, by the section of this document that states it (for example `document 11 §7.2: shared role on the weekly build load`) |
+| branch | Which branch of that rule applied, as a fixed word (table below) |
+| params | `{dotted parameter path: the value read from the rule set}`: every parameter the rule read, with the value exactly as `params` holds it (for example `"ratioRoles.bands": [10, 20, 40]`) |
+| inputs | `{name: number}`: the figures the rule worked from and what it gave (for a shared row `weekly_build_load`, `pct`, `share`, `weekly_hours`, `from_week`, `to_week`; every row also `hours` and `headcount`) |
+| lines | The ids of the lines involved: the lines summed into a derived value, or the row's drivers (§7.3, §7.5, §10), in the same order |
 
-The fact record is produced by the same pure function, so one input always gives the same record. The description on Results is built from the fact record only, by fixed templates in the application; no language model is used (document 09 §4.3). The engine writes no sentences.
+"derived" holds one entry for each derived value, in the order build_hours, size, role_tier, builders, sprints, the eight phases, total_weeks, contingency. "rows" holds one entry for each row of the result, in the result's order, and none for a row that was not staffed. The record is plain JSON (numbers are int or float), so it is stored as `jsonb` without conversion. It is produced by the same pure function, so one input always gives the same record.
+
+| Entry | Branches |
+|---|---|
+| build_hours | `lanes`, `none` |
+| size | `small`, `medium`, `large` |
+| role_tier | `complexity`, `size`, `equal` (which of the two tiers decided) |
+| builders | `rung:<n>` (the ladder rung chosen, counted from 1), `none` |
+| sprints | `hours` (the largest lane decides), `rung_minimum` (the rung's minimum decides), `none` |
+| phase:pre | `standard`, `new_logo_high` |
+| phase:disc | `minimum`, `half_the_sprints` |
+| phase:s0 | `standard`, `large` |
+| phase:build | `sprints`, `none` |
+| phase:uat | `discovery`, `discovery_plus_high` |
+| phase:train | `small`, `mid`, `large` |
+| phase:golive, phase:post | `fixed` |
+| total_weeks | `sum_of_the_phases` |
+| contingency | `risk:<Low, Medium or High>` |
+| build rows (§7.1) | `full_time`, `part_time_additional`, `part_time_only`, each with `+post_build` when the row has post-build hours |
+| shared rows (§7.2) | `share`, `share_held_at_the_highest_band` |
+| Solution Architect (§7.3) | `share`, `share_held_at_the_highest_band`, and for D12 `scoped_over_share`, `scoped_only` (the platform has no eligible share), `share_over_scoped` |
+| Change Management | `spread`, `capped` |
+| Data Architect assessment (§7.4) | `fits`, `truncated` |
+| fixed roles (§7.5) | `low`, `medium`, `high` |
+
+The description on Results is built from the fact record only, by fixed templates in the application; no language model is used (document 09 §4.3). The engine writes no sentences.
 
 ## 12. What is deliberately not in the engine
 

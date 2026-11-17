@@ -40,12 +40,15 @@ def _moved(case_id, path, value, rates=RATES):
 CASES = [
     ("G-T02", ("time", "hoursPerFteWeek"), 30, "*", {"builders", "sprints", "build_weeks", "total_weeks"}, "*"),           # P1
     ("G-T02", ("time", "sprintLengthWeeks"), 3, "*", {"sprints", "build_weeks"}, "*"),                                     # P2 (sprints 4 → 3 of 3 weeks; the total stays 19 as training drops to 1 week)
-    ("G-T02", ("rounding", "step"), 1, "*", set(), set()),                                                                  # P3
-    ("G-T02", ("rounding", "min"), 10, {"pm", "ba", "sa|Financial Services Cloud"}, set(), set()),                           # P4
-    ("G-T02", ("rounding", "max"), 15, {"lane:Financial Services Cloud|developer|ft", "lane:Financial Services Cloud|consultant|pt"}, set(), set()),   # P5 (the 20 h/wk partial and the 20 h/wk full-time tail are capped)
+    # P3–P5 now reach the shared roles only through the build lanes (PLAN §52.3: the shared roles are rounded to
+    # ratioRoles.bands, not to Band), so each case is one where Band still decides a figure:
+    ("G-T01", ("rounding", "step"), 1, {"lane:Data Cloud|consultant|pt"}, set(), set()),                                    # P3 (140 h Consultant: 35 h/wk either way; the post-build 17.5 is 20 at step 5 and 18 at step 1; the load stays 35)
+    ("G-D12b", ("rounding", "min"), 10, {"sa|Data Cloud"}, set(), set()),                                                    # P4 (the scoped Architect row keeps Band: 60 h / 16 wk = 3.75 → 5, and 10 at a minimum of 10)
+    ("G-T02", ("rounding", "max"), 15, {"lane:Financial Services Cloud|developer|ft", "lane:Financial Services Cloud|consultant|pt",
+                                         "pm", "ba", "sa|Financial Services Cloud", "qa"}, set(), set()),                    # P5 (the 20 h/wk partial and the 20 h/wk full-time tail are capped at 15; the weekly build load falls from 60 to 55, 25 % of it from 15 to 13.75, so each shared role from 20 to 10)
     ("G-T02", ("buildRoles", "postBuildPct"), 0, {"lane:Financial Services Cloud|developer|ft", "lane:Financial Services Cloud|consultant|pt"}, set(), set()),   # P6
     ("G-T02", ("ratioRoles", "businessAnalystPct"), 0.5, {"ba"}, set(), set()),                                             # P7
-    ("G-T02", ("ratioRoles", "projectManagerPct"), 0.3, {"pm"}, set(), set()),                                              # P8 (doc 13: 0.25 → 0.30)
+    ("G-T02", ("ratioRoles", "projectManagerPct"), 0.5, {"pm"}, set(), set()),                                              # P8 (load 60: 0.25 → 15 → 20; 0.50 → 30 → 40. Document 13's 0.30 gives 18, still 20, and moves nothing)
     ("G-T02", ("ratioRoles", "solutionArchitectPct"), 0.5, {"sa|Financial Services Cloud"}, set(), set()),                  # P9
     ("G-T07", ("ratioRoles", "solutionArchitectMinPlatformHours"), 5, {"sa|Data Cloud"}, set(), set()),                      # P10 (second platform under the minimum gains an SA)
     ("G-T02", ("ratioRoles", "offshoreQaPct"), 0.5, {"qa"}, set(), set()),                                                  # P11
@@ -76,10 +79,12 @@ CASES = [
     ("G-T02", ("phases", "goLiveWeeks"), 2, "*", {"total_weeks"}, {"golive"}),                                              # P34
     ("G-T02", ("phases", "postGoLiveWeeks"), 4, "*", {"total_weeks"}, {"post"}),                                            # P35
     ("G-T02", ("locationMap", "Onshore", "consultantLane"), "Consultant X", {"lane:Financial Services Cloud|consultant|pt"}, set(), set()),   # doc 13
+    ("G-T02", ("ratioRoles", "bands"), [10, 30, 40], {"pm", "ba", "sa|Financial Services Cloud", "qa"}, set(), set()),       # the bands (load 60, 25 % = 15: nearest of 10/20/40 is 20, a tie going up; nearest of 10/30/40 is 10)
+    ("G-T02", ("ratioRoles", "bands"), [5, 15, 25], {"pm", "ba", "sa|Financial Services Cloud", "qa"}, set(), set()),        # 15 is a band: 15
 ]
 
 
-@pytest.mark.parametrize("case_id,path,value,rows,derived,phases", CASES, ids=["/".join(c[1]) for c in CASES])
+@pytest.mark.parametrize("case_id,path,value,rows,derived,phases", CASES, ids=[f"{'/'.join(c[1])}={c[2]}" if c[1][-1] == "bands" else "/".join(c[1]) for c in CASES])
 def test_a_parameter_moves_only_what_depends_on_it(case_id, path, value, rows, derived, phases):
     moved_rows, moved_derived, moved_phases, base, changed = _moved(case_id, path, value)
     assert moved_rows or moved_derived or moved_phases or base.totals != changed.totals, "the change moved nothing"
