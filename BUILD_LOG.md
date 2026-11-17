@@ -6743,6 +6743,52 @@ package. Commit `4ebada3`, with a follow-up for two files that still carried the
   and now carries the amended one; `docs/design/2026-11-17_estimate_refinement/README.md` said
   "proposed" and now says approved.
 
+## Refined estimating model, P2: the rule set and its validation (2026-11-17, PLAN.md §53.4 P2)
+
+`ratioRoles.bands` exists, comes from a checksummed source, is validated, and can be shown and
+edited in the Admin Console. The engine does not read it yet (P3).
+
+- **Source.** `handoff/sources/estimating/shared_role_bands.json` (10, 20, 40, citing the owner's
+  decision, PLAN §52.3 and §53.9 points 1 and 3), listed in `handoff/sources/SHA256SUMS.txt`
+  (132 checksums). `handoff_v2/sources/SHA256SUMS.txt` is not touched: it lists only the two
+  files that sit in that folder and no script reads it.
+- **Seed.** `seed/load_estimating_rules.py` reads the file into `ratioRoles.bands`. The
+  idempotence key is unchanged (`source_sha256` is the workbook's checksum): a fresh database is
+  seeded with `v2.0.0` carrying the bands, the row's change note recording the bands file and its
+  checksum; a database that already holds `v2.0.0` is left as it is and receives the bands as a
+  new version through the Admin Console. `handoff_v2/tests/v2_seed_expected.json` gained the
+  three values; SEED-005 added.
+- **Validation** (`backend/app/rule_params.py`), PLAN §52.10 row 2 and §52.6 rows 1–2 with the
+  coordinator's rulings of the day: bands one or more, strictly ascending, positive, 2 decimals,
+  the highest not above P5; P1 > 0; P2 a whole number ≥ 1; P4 > 0; P5 ≤ P1; P16 > 0; every value
+  under `phases` a whole number; P29 ≤ P31; ladder builders consecutive from 1, a rung's maximum
+  ≥ 1, the last rung open; the four scope role labels and the Solution Architect scope labels
+  non-empty and mutually distinct on the key; canonical platforms distinct on the key; an alias
+  may not be another platform's key; the MuleSoft label itself a canonical platform on the key
+  (an alias is refused).
+- **Console.** `BLOCKS` gains `ratioRoles.bands`; `EstimatingRules.tsx` reads a block by its dotted
+  path. "Edit as draft" on an active rule set that predates the bands creates the draft as a copy
+  and lists what it lacks; a save or a publish is still refused until it is valid
+  (`estimating_admin._save_rules_draft`). Without this a deployed database could not open the
+  draft that gives it the bands.
+- **Tests, written first and seen to fail** (46 of 51 failed before the code):
+  `backend/tests/test_rule_params_refined.py` (new, 55 tests: each rule refusing and letting the
+  nearest valid value through; no accepted rule set raises in the engine),
+  `test_seed_estimating.py` (SEED-005), `test_v2_publish.py` (the pre-bands rule set opened as a
+  draft). The QA draft `test_refined_validation.py` was run against this package: 177 pass, and
+  the 6 that fail need the engine of P3 (the MuleSoft label through the key; a project of 0
+  weeks), so the file is adopted with P3.
+- **Documents.** Document 10 §4.1 and §9, document 13 (REF-006, REF-007, SEED-005, REF-P2) and
+  `docs/qa/DEVIATIONS.md` D-2.1.2 state the rules as built.
+
+Commands and results:
+- `make db-gate`: `PHASE 0 GATE: PASSED on a fresh database` (rule set v2.0.0 loaded from the
+  workbook and `shared_role_bands.json`; v2 schema tests: all checks true, 13 rejections).
+- `cd backend && pytest -q --ignore=tests/test_refined_validation.py`: **1287 passed** (baseline
+  1230).
+- The frontend was not type-checked: `frontend/node_modules` is not installed in this
+  environment. The change is two reads through the screen's existing `get` helper.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

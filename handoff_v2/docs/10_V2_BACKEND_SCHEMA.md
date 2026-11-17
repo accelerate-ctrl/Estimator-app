@@ -124,7 +124,7 @@ The trigger `trg_rule_version_published` (BEFORE UPDATE OR DELETE) works as foll
 }
 ```
 
-**`ratioRoles.bands`** (added 2026-11-17, PLAN §52/§53). Three ascending positive numbers, published as 10, 20 and 40. The shared roles (document 11 §7.2, §7.3) are rounded to the nearest of them, a tie going up; every other row keeps `rounding` (P3–P5). The parameter is not in the workbook, which is not changed: it is one of the two points at which the shared roles depart from Calc rows 77–86. Its seed source is `handoff/sources/estimating/shared_role_bands.json` (§9). On a deployed database it arrives as a new rule-set version published through the Admin Console; every other parameter keeps its value. No number is written into the engine.
+**`ratioRoles.bands`** (added 2026-11-17, PLAN §52/§53). One or more numbers, strictly ascending, each greater than 0, kept to 2 decimal places like the other hour parameters, the highest not above P5 (`rounding.max`); published as 10, 20 and 40. The shared roles (document 11 §7.2, §7.3) are rounded to the nearest of them, a tie going up; every other row keeps `rounding` (P3–P5). The parameter is not in the workbook, which is not changed: it is one of the two points at which the shared roles depart from Calc rows 77–86. Its seed source is `handoff/sources/estimating/shared_role_bands.json` (§9). On a deployed database it arrives as a new rule-set version published through the Admin Console; every other parameter keeps its value. No number is written into the engine.
 
 **Publish validation.** The API refuses publication with `RULES_INVALID` and a list of the failures. A rule set is valid only when all of the following hold:
 - every number is ≥ 0;
@@ -138,16 +138,18 @@ The trigger `trg_rule_version_published` (BEFORE UPDATE OR DELETE) works as foll
 - `scopeRoleLabels` values and `solutionArchitectScopeLabels` are rows of `gsim.role`.
 
 Rules added on 2026-11-17 (PLAN §52/§53; §52.10 row 2, §52.6 rows 1–2, §53.4 P2), each with one test:
-- `ratioRoles.bands` is three ascending positive numbers;
+- `ratioRoles.bands` holds one or more numbers (never text), strictly ascending, each greater than 0, to 2 decimal places, and its highest value is not above P5: a shared role is one person, and one person is capped at P5;
 - P1 > 0; P2 is a whole number ≥ 1; P4 > 0; P5 ≤ P1; P16 > 0 (zero for P1, P2 or P16 raised a division error in the engine);
-- the phase weeks and thresholds are whole numbers (a fractional week setting is refused here; the timeline no longer truncates it);
+- every value under `phases` (the eleven week counts and the three sprint thresholds P25, P29, P31) is a whole number (a fractional week setting is refused here; the timeline no longer truncates it). A phase of 0 weeks is valid, and so is a rule set whose phases are all 0;
 - P29 ≤ P31;
-- the ladder's builders are consecutive, a rung's maximum is ≥ 1, and the last rung is open;
-- labels are distinct and non-empty;
-- `platformLabels.mulesoft` resolves to a canonical platform through the key of document 11 §3;
-- scope role labels, and canonical platforms, are compared on that key, so two that differ only in case or spacing are refused; an alias may not collide with another platform's key.
+- the ladder's builders are consecutive starting at 1 (1, 2, 3, …), a rung's maximum is ≥ 1 and not below its minimum, and the last rung, and only the last, is open;
+- the four `scopeRoleLabels` and every `staffing.solutionArchitectScopeLabels` entry are non-empty and mutually distinct on the key of document 11 §3;
+- `platformLabels.mulesoft` is non-empty and is itself a canonical platform on that key ("Mulesoft" and "MuleSoft " are; an alias such as "anypoint" is refused, because the engine compares the key of the canonical platform with the key of the label);
+- canonical platforms are distinct on that key, so two that differ only in case or spacing are refused; an alias may not be the key of a different platform.
 
 Rate-card role names stay exact; publish validation already refuses a staffed role with no rate. No rule set that passes validation can raise in the engine on any scope.
+
+**A rule set published before the bands.** On a database that already holds a published rule set, the active set has no `ratioRoles.bands`. "Edit as draft" still creates the draft as a copy of it and lists what it lacks (`draft.failures`); the Administrator adds the bands in the console (they are edited as a JSON list beside the ratio percentages), and neither a save nor a publish goes through until the draft is valid. This is how a deployed database receives the bands (PLAN §52.3).
 
 A warning (`RULES_WARNING`), which does not block publication, is raised when a placeholder parameter (P6, P10, P17–P21) differs from the seeded value without a change note mentioning it.
 
@@ -379,7 +381,7 @@ Proposed `verify_grants.sql` probes:
   - INSERT `PSA-2026-10-16` as a draft, then 34 rows `(staffing_role, bill_rate, cost_rate)` from columns B, D and F; assert column C and E = `USD` and that there are 34 distinct roles.
   - Then publish it: `effective_from = DATE '2026-10-16'`, `is_active = true`.
   - Idempotent in the same way.
-- **Shared-role bands** (added 2026-11-17, PLAN §52/§53): `handoff/sources/estimating/shared_role_bands.json`, a small checksummed file beside the workbook, citing the owner's decision (approved as the source of the three values, PLAN §53.9 point 3). It is added to `handoff/sources/SHA256SUMS.txt` and read by `seed/load_estimating_rules.py` into `ratioRoles.bands`, so that no seed is hand-typed in code. The file is created in package P2.
+- **Shared-role bands** (added 2026-11-17, PLAN §52/§53): `handoff/sources/estimating/shared_role_bands.json`, a small checksummed file beside the workbook, citing the owner's decision (approved as the source of the three values, PLAN §53.9 point 3). It is listed in `handoff/sources/SHA256SUMS.txt` and read by `seed/load_estimating_rules.py` into `ratioRoles.bands`, so that no seed is hand-typed in code. **Idempotence is unchanged**: `source_sha256` stays the workbook's checksum. A fresh database is seeded with `v2.0.0` carrying the bands, and the row's change note records the bands file and its checksum; a database that already holds `v2.0.0` is left exactly as it is and receives the bands as a new version published through the Admin Console.
 - Runs after `load_backend.py` in `make seed` and in the Terraform `db_gate`.
 
 ## 10. Proof

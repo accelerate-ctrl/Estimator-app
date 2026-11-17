@@ -88,3 +88,18 @@ def test_seed_004_every_staffed_and_lane_role_has_a_rate(conn):
         needed.update(lanes.values())
     assert needed <= priced, needed - priced
     assert "Business Analyst Consultant" not in priced   # priced as Consultant (decision RC), never added to the card
+
+
+def test_seed_005_the_shared_role_bands_come_from_their_checksummed_source(conn):
+    """PLAN.md §52.3, §53.4 P2, §53.9 point 3: `ratioRoles.bands` is not in the workbook; its source
+    is a checksummed file beside it, and the seeded rule set records that file and its checksum."""
+    path = SOURCES / "estimating" / "shared_role_bands.json"
+    source = json.loads(path.read_text())
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    listed = dict(reversed(line.split("  ", 1)) for line in (SOURCES / "SHA256SUMS.txt").read_text().splitlines() if line.strip())
+    assert listed["estimating/shared_role_bands.json"] == digest
+    assert source["parameter"] == "ratioRoles.bands" and "PLAN.md section 52.3" in source["decision"]["recorded_in"]
+    row = conn.execute("SELECT params, change_note, source_file FROM estimate.calculation_rule_version WHERE rule_version = 'v2.0.0'").fetchone()
+    assert row["params"]["ratioRoles"]["bands"] == source["bands"] == EXPECTED["params"]["ratioRoles"]["bands"]
+    assert "shared_role_bands.json" in row["change_note"] and digest in row["change_note"]
+    assert row["source_file"] == "Estimating_Rule_Model.xlsx"       # the idempotence key is still the workbook's checksum

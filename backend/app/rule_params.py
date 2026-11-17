@@ -8,11 +8,19 @@ placeholders the rule owner has still to confirm (document 08 OI-1).
 
 This module lives outside `app.engine` on purpose: the engine holds no numeric literal but 0
 and 1, and a validator has bounds to state.
+
+Refined estimating model (PLAN.md §52.3, §52.6 rows 1–2, §52.10 row 2; document 10 §4.1):
+`ratioRoles.bands` is the one parameter that is not in the workbook, and `validate` refuses every
+value the engine could not run on (a zero it divides by, a fractional week it would have to
+truncate) and every pair of labels or platforms that the engine's key would read as one.
 """
 import re
 from decimal import Decimal
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from .engine.normalise import key as match_key      # lower(collapse_spaces(trim(text))), document 11 §3
 
 LOCATIONS = ("Onshore", "Nearshore", "Offshore")
 RISKS = ("Low", "Medium", "High")
@@ -66,6 +74,7 @@ PARAMETER_INDEX = [
 ]
 # the blocks the console edits as structures rather than cells
 BLOCKS = [
+    ("ratioRoles.bands", "Shared-role weekly hours (the nearest of these, a tie going up)", "PLAN.md §52.3; not in the workbook"),
     ("builderLadder", "Builder ladder", "Parameters A48:C50"),
     ("locationMap", "Location staffing", "Parameters A55:C57"),
     ("staffing", "Staffed role names and priced-as", "decisions RC, MS"),
@@ -104,6 +113,8 @@ class RatioRoles(_Strict):
     offshoreQaPct: float
     dataArchitectMulesoftPct: float
     changeManagementPct: float
+    # the weekly hours the shared roles are rounded to (PLAN.md §52.3); numbers only, never text
+    bands: list[Annotated[float, Field(strict=True)]]
 
 
 class FixedRoles(_Strict):
@@ -283,12 +294,53 @@ def validate(params: dict, *, rates: dict, gsim_platforms: set[str], gsim_roles:
         fail("rounding.step", f"P3 (rounding.step) is {r['step']}; the step must be greater than 0.")
     if r["min"] > r["max"]:
         fail("rounding.min", f"P4 (rounding.min) {r['min']} is above P5 (rounding.max) {r['max']}.")
+    # ---- PLAN.md §52.10 row 2: what the engine divides by, and what must be a whole number ----
+    t = params["time"]
+    if t["hoursPerFteWeek"] <= 0:
+        fail("time.hoursPerFteWeek", f"P1 (time.hoursPerFteWeek) is {t['hoursPerFteWeek']}; it must be greater than 0.")
+    if t["sprintLengthWeeks"] < 1 or t["sprintLengthWeeks"] != int(t["sprintLengthWeeks"]):
+        fail("time.sprintLengthWeeks", f"P2 (time.sprintLengthWeeks) is {t['sprintLengthWeeks']}; it must be a whole number of 1 or more.")
+    if r["min"] <= 0:
+        fail("rounding.min", f"P4 (rounding.min) is {r['min']}; it must be greater than 0.")
+    if r["max"] > t["hoursPerFteWeek"]:
+        fail("rounding.max", f"P5 (rounding.max) {r['max']} is above P1 (time.hoursPerFteWeek) {t['hoursPerFteWeek']}.")
+    p16 = params["scopedRoles"]["dataArchitectAssessmentHrsPerWeek"]
+    if p16 <= 0:
+        fail("scopedRoles.dataArchitectAssessmentHrsPerWeek", f"P16 (scopedRoles.dataArchitectAssessmentHrsPerWeek) is {p16}; it must be greater than 0.")
+    ph = params["phases"]
+    for name, value in ph.items():
+        if value != int(value):
+            fail(f"phases.{name}", f"{_label('phases.' + name)} is {value}; weeks and sprint thresholds are whole numbers.")
+    if ph["trainingSmallMaxSprints"] > ph["trainingLargeMinSprints"]:
+        fail("phases.trainingSmallMaxSprints", f"P29 (phases.trainingSmallMaxSprints) {ph['trainingSmallMaxSprints']} is above P31 "
+             f"(phases.trainingLargeMinSprints) {ph['trainingLargeMinSprints']}.")
+    # ---- the shared-role bands (PLAN.md §52.3) ----
+    bands = params["ratioRoles"]["bands"]
+    if not bands:
+        fail("ratioRoles.bands", "ratioRoles.bands is empty; the shared roles need at least one value.")
+    if any(b <= 0 for b in bands):
+        fail("ratioRoles.bands", f"ratioRoles.bands is {bands}; every value must be greater than 0.")
+    if any(b <= a for a, b in zip(bands, bands[1:])):
+        fail("ratioRoles.bands", f"ratioRoles.bands is {bands}; the values must be ascending, each above the one before.")
+    if any(Decimal(str(b)) != Decimal(str(b)).quantize(Decimal("0.01")) for b in bands):
+        fail("ratioRoles.bands", f"ratioRoles.bands is {bands}; hours are kept to 2 decimal places.")
+    if bands and max(bands) > r["max"]:      # a shared role is one person, and one person is capped at P5 (PLAN.md §52.2)
+        fail("ratioRoles.bands", f"ratioRoles.bands is {bands}; its highest value is above P5 (rounding.max) {r['max']}.")
     ladder = params["builderLadder"]
     if not ladder:
         fail("builderLadder", "The builder ladder is empty.")
     for i, rung in enumerate(ladder):
         if rung["builders"] < 1:
             fail(f"builderLadder.{i}.builders", f"Rung {i + 1} has {rung['builders']} builders; every rung has at least 1.")
+        if i == 0 and rung["builders"] != 1:
+            fail("builderLadder.0.builders", f"Rung 1 has {rung['builders']} builders; the ladder starts at 1 builder.")
+        if i and rung["builders"] != ladder[i - 1]["builders"] + 1:
+            fail(f"builderLadder.{i}.builders", f"Rung {i + 1} has {rung['builders']} builders after {ladder[i - 1]['builders']}; "
+                 "the builders are consecutive, one more on each rung.")
+        if rung["maxSprints"] is not None and rung["maxSprints"] < 1:
+            fail(f"builderLadder.{i}.maxSprints", f"Rung {i + 1} ends at {rung['maxSprints']} sprints; a rung's maximum is at least 1.")
+        if rung["maxSprints"] is not None and i == len(ladder) - 1:
+            fail(f"builderLadder.{i}.maxSprints", f"Rung {i + 1} ends at {rung['maxSprints']} sprints; the last rung is open-ended (no maximum).")
         if i and (rung["builders"] <= ladder[i - 1]["builders"] or rung["minSprints"] < ladder[i - 1]["minSprints"]):
             fail(f"builderLadder.{i}", f"Rung {i + 1} is not above rung {i}: the ladder ascends in builders and in sprints.")
         if rung["maxSprints"] is None and i != len(ladder) - 1:
@@ -317,15 +369,49 @@ def validate(params: dict, *, rates: dict, gsim_platforms: set[str], gsim_roles:
     canonical = params["platforms"]["canonical"]
     for name in sorted(gsim_platforms - set(canonical)):
         fail("platforms.canonical", f"The library Platform {name!r} is not in the canonical platform list.")
-    for alias, target in params["platforms"]["aliases"].items():
+    # PLAN.md §52.6 row 2: the engine matches a platform on its key, so two canonical platforms that
+    # differ only in case or spacing are one platform to it
+    by_key: dict[str, str] = {}
+    for name in canonical:
+        k = match_key(name)
+        if k in by_key:
+            fail("platforms.canonical", f"The canonical platforms {by_key[k]!r} and {name!r} are the same platform once case and spacing are set aside.")
+        else:
+            by_key[k] = name
+    aliases = params["platforms"]["aliases"]
+    for alias, target in aliases.items():
         if alias != alias.lower() or alias != re.sub(r"\s+", " ", alias).strip():
             fail(f"platforms.aliases.{alias}", f"The alias {alias!r} must be lower-case with single spaces.")
         if target not in canonical:
             fail(f"platforms.aliases.{alias}", f"The alias {alias!r} maps to {target!r}, which is not a canonical platform.")
+        elif match_key(alias) in by_key and by_key[match_key(alias)] != target:
+            fail(f"platforms.aliases.{alias}", f"The alias {alias!r} maps to {target!r} but is the name of the platform {by_key[match_key(alias)]!r}.")
+    # PLAN.md §52.6 row 1: the engine compares key(canonical platform) with key(P40), so the label
+    # must itself be a canonical platform on the key. An alias is refused: it would pass here and
+    # match no platform in the engine, which is the defect this rule removes.
+    mule = params["platformLabels"]["mulesoft"]
+    if not mule.strip():
+        fail("platformLabels.mulesoft", "P40 (platformLabels.mulesoft) is empty.")
+    elif match_key(mule) not in by_key:
+        fail("platformLabels.mulesoft", f"P40 (platformLabels.mulesoft) is {mule!r}, which is not a canonical platform"
+             + (" (an alias cannot be the label; use the platform's own name)." if match_key(mule) in aliases else "."))
+    seen_roles: dict[str, str] = {}
+
+    def distinct(path, label):
+        k = match_key(label)
+        if not k:
+            fail(path, f"{_label(path)} is empty.")
+        elif k in seen_roles:
+            fail(path, f"{_label(path)} is {label!r}, the same role as {seen_roles[k]} once case and spacing are set aside.")
+        else:
+            seen_roles[k] = f"{_label(path)} {label!r}"
+
     for key, label in params["scopeRoleLabels"].items():
+        distinct(f"scopeRoleLabels.{key}", label)
         if label not in gsim_roles:
             fail(f"scopeRoleLabels.{key}", f"{_label('scopeRoleLabels.' + key)} is {label!r}, which is not a library role.")
     for i, label in enumerate(params["staffing"]["solutionArchitectScopeLabels"]):
+        distinct(f"staffing.solutionArchitectScopeLabels.{i}", label)
         if label not in gsim_roles:
             fail(f"staffing.solutionArchitectScopeLabels.{i}", f"The Solution Architect scope label {label!r} is not a library role.")
     return failures

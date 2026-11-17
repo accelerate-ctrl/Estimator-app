@@ -20,7 +20,12 @@
    "solutionArchitectMinPlatformHours": 80,
    "offshoreQaPct": 0.25,
    "dataArchitectMulesoftPct": 0.25,
-   "changeManagementPct": 1
+   "changeManagementPct": 1,
+   "bands": [
+    10,
+    20,
+    40
+   ]
   },
   "fixedRoles": {
    "principalLowHrsPerWeek": 5,

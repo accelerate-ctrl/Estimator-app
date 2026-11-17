@@ -394,6 +394,38 @@ def test_gov_008_history_shows_every_version_with_publisher_note_diff_and_count(
     assert conn.execute("SELECT rule_version FROM estimate.estimate_revision WHERE revision_id = %s", (revs["superseded"],)).fetchone()["rule_version"] == "v2.0.0"
 
 
+def test_a_rule_set_published_before_the_bands_can_be_opened_as_a_draft_and_given_them(client, conn, writer, admin):
+    """PLAN.md §52.3: a database that already holds a published rule set receives `ratioRoles.bands`
+    as a new version through the Admin Console. Its active rule set has no bands, so the copy
+    "Edit as draft" makes is not yet a valid rule set: the draft is created and shown with that
+    failure, a save without the bands is still refused, and a save with them is accepted."""
+    earlier = copy.deepcopy(SEED["params"])
+    del earlier["ratioRoles"]["bands"]
+    conn.execute("UPDATE estimate.calculation_rule_version SET is_active = false WHERE is_active")
+    conn.execute("""INSERT INTO estimate.calculation_rule_version
+                      (rule_version, description, is_active, state, params, created_by, published_by, published_at, change_note)
+                    VALUES ('v2.0.5', 'a rule set published before the bands', true, 'PUBLISHED', %s, 'test', 'test', now(), 'before the bands')""",
+                 (json.dumps(earlier),))
+    r = client.post("/api/admin/estimating/rules/draft", headers=ADMIN)
+    assert r.status_code == 201, r.text
+    draft = r.json()["draft"]
+    assert "bands" not in draft["params"]["ratioRoles"]
+    assert [f["path"] for f in draft["failures"]] == ["ratioRoles.bands"]
+    assert any(b["path"] == "ratioRoles.bands" for b in r.json()["blocks"])
+    # publishing it as it stands is refused
+    r = client.post("/api/admin/estimating/rules/draft/publish", headers=ADMIN, json={"change_note": "bands"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "RULES_INVALID", r.text
+    # a save is validated as before: without the bands it is refused, with them it is accepted
+    f = _failures(client.put("/api/admin/estimating/rules/draft", headers=ADMIN, json={"params": draft["params"]}))
+    assert [x["path"] for x in f] == ["ratioRoles.bands"]
+    with_bands = copy.deepcopy(draft["params"])
+    with_bands["ratioRoles"]["bands"] = [10, 20, 40]
+    r = client.put("/api/admin/estimating/rules/draft", headers=ADMIN, json={"params": with_bands})
+    assert r.status_code == 200, r.text
+    assert r.json()["draft"]["failures"] == []
+    assert [c["path"] for c in r.json()["draft"]["diff"]] == ["ratioRoles.bands.0", "ratioRoles.bands.1", "ratioRoles.bands.2"]
+
+
 def test_the_parameter_index_is_the_seeds_map(client):
     """The console's workbook ids are the same map the seed reads the workbook by."""
     import importlib.util

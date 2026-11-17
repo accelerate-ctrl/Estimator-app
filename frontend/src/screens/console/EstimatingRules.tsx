@@ -9,7 +9,9 @@ import { PublishBox } from "./estimating";
  * read-only, grouped as the workbook groups it, every value with its workbook id and the seven
  * placeholders badged; Edit as draft copies it, the draft is validated on every save, Preview
  * impact shows the open estimates before → after, Publish needs a change note and recalculates
- * them in one transaction. A published version is never edited (BR-V2-20, 21). */
+ * them in one transaction. A published version is never edited (BR-V2-20, 21).
+ * A block's path may be dotted: `ratioRoles.bands`, the weekly hours the shared roles are rounded to
+ * (PLAN.md §52.3), is edited as a JSON list beside the ratio percentages it belongs with. */
 
 const get = (obj: any, path: string) => path.split(".").reduce((o, k) => (o == null ? undefined : o[k]), obj);
 const setAt = (obj: any, path: string, value: any) => {
@@ -40,7 +42,7 @@ export default function EstimatingRules() {
     // a draft from the server is the editing surface; nothing is edited in place
     if (draft) {
       setEdits((prev: any) => prev ?? structuredClone(draft.params));
-      setBlocks((prev) => Object.keys(prev).length ? prev : Object.fromEntries((data?.blocks ?? []).map((b: any) => [b.path, JSON.stringify(draft.params[b.path], null, 2)])));
+      setBlocks((prev) => Object.keys(prev).length ? prev : Object.fromEntries((data?.blocks ?? []).map((b: any) => [b.path, JSON.stringify(get(draft.params, b.path) ?? null, null, 2)])));
     } else {
       setEdits(null); setBlocks({}); setBlockErrors({});
     }
@@ -142,7 +144,7 @@ export default function EstimatingRules() {
             <textarea className={`sql block ${blockErrors[b.path] ? "invalid" : ""}`} rows={Math.min(24, (blocks[b.path] ?? "").split("\n").length + 1)}
                       value={blocks[b.path] ?? ""} onChange={(e) => setBlocks({ ...blocks, [b.path]: e.target.value })} data-testid={`est-block-${b.path}`} />
           ) : (
-            <pre className="block small" data-testid={`est-block-${b.path}`}>{JSON.stringify(shown?.[b.path], null, 2)}</pre>
+            <pre className="block small" data-testid={`est-block-${b.path}`}>{JSON.stringify(get(shown, b.path) ?? null, null, 2)}</pre>
           )}
         </div>
       ))}
