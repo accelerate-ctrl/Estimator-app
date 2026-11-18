@@ -345,7 +345,8 @@ EXTREME_BUT_VALID = {
     "no post-build": {"buildRoles__postBuildPct": 0},
     "fixed roles 0": {f"fixedRoles__{k}": 0 for k in PARAMS["fixedRoles"]},
     "smallest bands": {"ratioRoles__bands": [0.01, 0.02, 0.03]},
-    "bands above the weekly maximum (V7)": {"ratioRoles__bands": [50, 100, 400]},
+    # "bands above the weekly maximum (V7)" ([50, 100, 400]) left this table on the ruling that the top band is not above P5:
+    # it is a refusal, asserted in backend/tests/test_qa_v7_rulings.py (QA review of P12)
     "one open rung": {"builderLadder": ladder((1, 0, None))},
     "one-week sprints": {"time__sprintLengthWeeks": 1},
     "smallest assessment rate": {"scopedRoles__dataArchitectAssessmentHrsPerWeek": 0.01},
@@ -354,7 +355,7 @@ EXTREME_BUT_VALID = {
     "no size bands": {"size__smallBelowHours": 0, "size__mediumUpToHours": 0},
     "no Solution Architect minimum": {"ratioRoles__solutionArchitectMinPlatformHours": 0},
 }
-CONTESTED = {"every phase 0 weeks", "every phase 0 weeks but the thresholds", "bands above the weekly maximum (V7)"}
+CONTESTED = set()   # decided (coordinator's ruling, PLAN 53.5): the phase-0 sets are valid; see backend/tests/test_qa_v7_rulings.py
 SCOPES = {
     "empty": [],
     "a scoped Architect and nothing else (D12, no lane)": [{"platform": "Data Cloud", "role": "Architect", "hours": 10}],

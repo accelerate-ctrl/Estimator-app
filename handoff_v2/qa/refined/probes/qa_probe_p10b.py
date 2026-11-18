@@ -47,6 +47,7 @@ def test_engine_against_the_files_of_record(client, conn, writer, margin_viewer)
         for case in cases:
             exp = (record or {}).get(case["id"]) if record is not None else case.get("expected")
             if not exp or "rows" not in exp or not exp["rows"]: skipped += 1; continue
+            if any("chosenRole" in l for l in case["lines"]): skipped += 1; continue      # a role chosen on a library line: qa_probe_p12.py (P12)
             j, err = run_case(client, case, MARGIN_VIEWER)
             if err: skipped += 1; print("  not through the API:", case["id"], err[:150]); continue
             n += 1; d = compare(j["full_estimate"], exp)
