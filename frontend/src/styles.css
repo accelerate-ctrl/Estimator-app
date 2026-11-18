@@ -1659,6 +1659,8 @@ ul.plain.scroll { max-height: 260px; overflow-y: auto; }
 .ln-notice { grid-column: 1 / -1; background: var(--notice-bg); border: 1px solid var(--notice-line); color: var(--warn-ink); border-radius: 8px; padding: 7px 10px; font-size: 12px; line-height: 1.45; margin-top: 6px; white-space: normal; }
 /* an incomplete line: marked, with what it needs straight under it */
 .ln.incomplete { background: var(--pale-gold); box-shadow: inset 3px 0 0 var(--gold); }
+.ln-meta .rolemark { font-size: 11px; color: var(--warn-ink); background: var(--notice-bg); border: 1px solid var(--notice-line); border-radius: 999px; padding: 1px 8px; }
+.ln-ctl select.ln-role { max-width: 170px; min-width: 0; }
 .ln-meta .flagmark.needs { background: var(--notice-bg); border: 1px solid var(--notice-line); border-radius: 999px; padding: 1px 8px; }
 .ln-complete { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 4px 14px 10px 38px; font-size: 12.5px; }
 .ln-complete input, .ln-complete select { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); color: var(--ink); min-width: 120px; }

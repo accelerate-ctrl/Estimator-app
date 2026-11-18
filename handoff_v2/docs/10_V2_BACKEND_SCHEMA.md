@@ -174,7 +174,7 @@ A warning (`RULES_WARNING`), which does not block publication, is raised when a 
 | Column | Meaning (v2) | Precision |
 |---|---|---|
 | scope_hours | Σ `estimate_line.resolved_hours` (v1 meaning, unchanged) | numeric(12,2) |
-| hours_by_role, hours_by_platform | v1 meaning, unchanged: scope hours by `snap_role`, and by `snap_platform` as written | jsonb |
+| hours_by_role, hours_by_platform | scope hours by the role in effect (`coalesce(chosen_role, snap_role)`; `snap_role` until migration 0028), and by `snap_platform` as written | jsonb |
 | build_hours | Σ lane hours, i.e. Developer and Consultant lines after normalisation | numeric(12,2) |
 | derived_size | Small / Medium / Large from build_hours (P17, P18) | text CHECK |
 | role_tier | max(complexity tier, size tier), 1–3 | smallint CHECK |
@@ -320,6 +320,19 @@ The API computes every analytics figure from these three views, together with v1
 | `line_to_confirm_members` | `CHECK (to_confirm IS NULL OR (cardinality(to_confirm) > 0 AND to_confirm <@ ARRAY['level','quantity']))` | only those two members; an empty list is not a state |
 
 No existing column, constraint, trigger, view or function changes. The frozen-revision trigger of 0022 covers the column as it covers every column of the line. Proofs: `db/tests/v2_schema_tests.sql` (the fourteenth rejection) and `backend/tests/test_migration_0027.py`.
+
+### 4.12 Migration `0028`: the role of a library line, chosen on the estimate (S73) (added 2026-11-18, PLAN §53.9 answer 12)
+
+`db/migrations/0028_line_chosen_role.sql`, approved by the product owner on 2026-11-18 ("The estimator cannot change the role in the library line but during the estimation upfront it can. Do not replace the library items at all cost."). `schema.sql` is not edited.
+
+| Object | Definition | Why |
+|---|---|---|
+| `estimate.estimate_line.chosen_role` | `text`, nullable | the role this library line counts as on this estimate; NULL is the library's role (`snap_role`) |
+| `line_chosen_role_fkey` | `FOREIGN KEY (chosen_role) REFERENCES gsim.role(role_name)` | a role of the library |
+| `line_chosen_role_on_a_library_line` | `CHECK (chosen_role IS NULL OR (line_kind = 'GSIM' AND chosen_role <> snap_role))` | only on a library line, and only when it differs (a custom line's own role is `snap_role`) |
+| `insight.estimate_event` `estimate_event_event_type_check` | widened with `LINE_ROLE_CHOSEN`, the way 0018 widened it | the change is an event of the journal |
+
+The frozen-revision trigger of 0022 covers the column. The role in effect is `coalesce(chosen_role, snap_role)`. `estimate.line_allocation.snap_role` keeps the snapshot's role, the run's copy of the line; its `route` records what the role in effect did. Proofs: `db/tests/v2_schema_tests.sql` (the fifteenth and sixteenth rejections, and the vocabulary of fifteen event types) and `backend/tests/test_line_chosen_role.py`.
 
 ## 5. What `calculate` writes (one transaction)
 

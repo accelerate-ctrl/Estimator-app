@@ -22,7 +22,7 @@ run(lines, deal, params, rates) -> result
 
 | Input | Shape |
 |---|---|
-| lines | `[{id: uuid, line_no, platform: snap_platform, role: snap_role, hours: estimate.line_resolved_hours(line)}]` in line_no order. `hours` is the v1 resolved hours (adjusted hours if set, else tier hours × quantity) |
+| lines | `[{id: uuid, line_no, platform: snap_platform, role: coalesce(chosen_role, snap_role) (the role in effect; migration 0028), hours: estimate.line_resolved_hours(line)}]` in line_no order. `hours` is the v1 resolved hours (adjusted hours if set, else tier hours × quantity) |
 | deal | `{complexity: Low/Medium/High, risk: Low/Medium/High, newLogo: bool, location: Onshore/Nearshore/Offshore}` from the revision |
 | params | `calculation_rule_version.params` of the active rule set (document 10 §4.1) |
 | rates | `{staffing_role: {bill, cost}}` from `rate_card_rate` of the active card |

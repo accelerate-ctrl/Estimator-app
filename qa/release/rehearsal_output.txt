@@ -1,4 +1,5 @@
 == release 2.0.0 (13948ec): a database built by its own gate
+Preparing worktree (detached HEAD 13948ec)
 validation gate passed: all checks true, 4 rejections fired, metrics match the facts register
 v2 schema tests passed: all checks true, 13 rejections fired
 PHASE 0 GATE: PASSED on a fresh database
@@ -8,12 +9,13 @@ runs on v2.0.0 7
 == this release over it: migrate, roles, the rule loader
 applied 0026_refined_estimate.sql (2b8a7622e732…)
 applied 0027_line_to_confirm.sql (2489387dc840…)
-migrations complete: 2 applied, 25 already in place
+applied 0028_line_chosen_role.sql (fc884211461b…)
+migrations complete: 3 applied, 25 already in place
 rule set v2.0.0: already loaded (Estimating_Rule_Model.xlsx, sha256 9f714353d92a…; shared_role_bands.json, sha256 149f8d546451…)
 rate card PSA-2026-10-16: already loaded (34 roles, USD)
 WARNING: the active rule set v2.0.0 has no ratioRoles.bands, and shared_role_bands.json holds [10, 20, 40]. No estimate can be calculated until they are published. Nothing was rewritten (a published rule set is never edited). An Administrator must publish a new rule-set version that carries them: Admin Console, Estimating, Rules, Edit as draft, then Publish.
 grant checks passed: 29
-v2 schema tests passed: all checks true, 14 rejections fired
+v2 schema tests passed: all checks true, 16 rejections fired
 == 1. after the migrations: what release 2.0.0 stored is as it was
 PASS  7 runs, 12 lines and 8 revisions are still there
 PASS  no line waits for a Level or quantity, no revision is ticked, no staffing adjustment exists
@@ -68,6 +70,9 @@ PASS  the estimate never calculated still has no run
 PASS  every run release 2.0.0 made is still stored (7), with 4 new ones
 PASS  one RECALCULATE_ON_PUBLISH audit row a recalculated revision, and one PUBLISH_RULES
 PASS  Calculate works again for an estimator
+PASS  migration 0028: a library line of an estimate made by release 2.0.0 takes the role Developer on the estimate
+PASS    and its hours enter the Marketing Cloud build lane, while the custom Solution Architect line stays excluded
+PASS    and the library is unchanged
 PASS  the export of a recalculated estimate is produced
 == 5. the recalculation command finds nothing left to do
        {"recalculated": 0, "skipped_gates": 1, "estimates_with_a_full_run": 5, "estimates_expected": 5, "complete": true}

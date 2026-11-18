@@ -17,7 +17,10 @@ EDGE_EXPECTED = json.loads((V2 / "qa" / "edge_cases" / "expected.json").read_tex
 
 
 def lines_of(case):
-    return [{"id": l.get("id", f"L{i + 1}"), "line_no": i + 1, "platform": l["platform"], "role": l["role"], "hours": l["hours"]}
+    return [{"id": l.get("id", f"L{i + 1}"), "line_no": i + 1, "platform": l["platform"],
+             # the role in effect, as the application passes it: a case's `chosenRole` for a library line, else its role
+             # (PLAN.md §53.9 answer 12; QA's hand-worked H11 to H13)
+             "role": l.get("chosenRole") or l["role"], "hours": l["hours"]}
             for i, l in enumerate(case["lines"])]
 
 

@@ -95,11 +95,11 @@ UNION ALL SELECT 'line facts reconcile to the run (staffed 140, revenue 32,200, 
 UNION ALL SELECT 'analytics schema holds views only, no functions',
        NOT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='analytics' AND table_type<>'VIEW')
        AND NOT EXISTS (SELECT 1 FROM information_schema.routines WHERE routine_schema='analytics')
-UNION ALL SELECT 'insight schema unchanged by v2 (9 tables, no routines, 14 event types)',
+UNION ALL SELECT 'insight schema: 9 tables, no routines, 15 event types (0028 added LINE_ROLE_CHOSEN; PLAN 53.9 answer 12)',
        (SELECT count(*)=9 FROM information_schema.tables WHERE table_schema='insight' AND table_type='BASE TABLE')
        AND NOT EXISTS (SELECT 1 FROM information_schema.routines WHERE routine_schema='insight')
        AND (SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='insight.estimate_event'::regclass AND conname='estimate_event_event_type_check')
-           = 'CHECK ((event_type = ANY (ARRAY[''ESTIMATE_CREATED''::text, ''REVISION_CREATED''::text, ''LINE_ADDED''::text, ''LINE_TIER_CHANGED''::text, ''LINE_QTY_CHANGED''::text, ''LINE_OVERRIDDEN''::text, ''LINE_REMOVED''::text, ''SETTINGS_CHANGED''::text, ''CALCULATED''::text, ''SUBMITTED''::text, ''APPROVED''::text, ''ARCHIVED''::text, ''OUTCOME_RECORDED''::text, ''LINE_REFRESHED_FROM_LIBRARY''::text])))';
+           = 'CHECK ((event_type = ANY (ARRAY[''ESTIMATE_CREATED''::text, ''REVISION_CREATED''::text, ''LINE_ADDED''::text, ''LINE_TIER_CHANGED''::text, ''LINE_QTY_CHANGED''::text, ''LINE_OVERRIDDEN''::text, ''LINE_REMOVED''::text, ''SETTINGS_CHANGED''::text, ''CALCULATED''::text, ''SUBMITTED''::text, ''APPROVED''::text, ''ARCHIVED''::text, ''OUTCOME_RECORDED''::text, ''LINE_REFRESHED_FROM_LIBRARY''::text, ''LINE_ROLE_CHOSEN''::text])))';
 
 -- 4. removing a line after calculating leaves the stored run whole (the revision is merely stale)
 DELETE FROM estimate.estimate_line WHERE line_id='00000000-0000-0000-0000-000000000102';
@@ -140,6 +140,11 @@ BEGIN
   -- migration 0027: what a line still has to have chosen is a list of 'level' and 'quantity' and nothing else
   BEGIN UPDATE estimate.estimate_line SET to_confirm = ARRAY['level','hours'] WHERE line_id='00000000-0000-0000-0000-000000000101';
   EXCEPTION WHEN check_violation THEN n:=n+1; RAISE NOTICE 'V2PASS(%) to_confirm holds only level and quantity', n; END;
+  -- 0028 (PLAN 53.9 answer 12): a chosen role is a library role, only on a library line, and never the snapshot's own
+  BEGIN UPDATE estimate.estimate_line SET chosen_role = 'Tester' WHERE line_id='00000000-0000-0000-0000-000000000101';
+  EXCEPTION WHEN foreign_key_violation THEN n:=n+1; RAISE NOTICE 'V2PASS(%) a chosen role is a role of the library', n; END;
+  BEGIN UPDATE estimate.estimate_line SET chosen_role = snap_role WHERE line_id='00000000-0000-0000-0000-000000000101';
+  EXCEPTION WHEN check_violation THEN n:=n+1; RAISE NOTICE 'V2PASS(%) a chosen role differs from the library''s', n; END;
   BEGIN UPDATE estimate.estimate_revision SET status='SUPERSEDED' WHERE revision_id='00000000-0000-0000-0000-0000000000a1';
         INSERT INTO estimate.line_allocation(run_id,line_id,line_no,line_kind,si_id,snap_platform,normalized_platform,snap_group,
           snap_template_name,snap_role,selected_complexity,quantity,library_hours,is_adjusted,resolved_hours,category,category_label,route,
@@ -151,7 +156,7 @@ BEGIN
   BEGIN INSERT INTO estimate.calculation_run(revision_id,rule_version,input_hash,status,run_by,triggered_by)
         VALUES ('00000000-0000-0000-0000-0000000000a1','v2.99.0-test','h','SUCCEEDED','t-est','CONNECTOR');
   EXCEPTION WHEN check_violation THEN n:=n+1; RAISE NOTICE 'V2PASS(%) triggered_by is a closed vocabulary', n; END;
-  IF n <> 14 THEN RAISE EXCEPTION 'expected 14 rejections, got %', n; END IF;
+  IF n <> 16 THEN RAISE EXCEPTION 'expected 16 rejections, got %', n; END IF;
 END $$;
 
 -- 6. deleting the run (as delete_estimate does) removes every v2 output with it

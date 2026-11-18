@@ -5,7 +5,7 @@
 #
 # 1. checks out release 2.0.0 (commit 13948ec) beside the repository and builds a database with its own gate;
 # 2. populates it through the 2.0.0 API with synthetic estimates (populate_2_0_0.py);
-# 3. applies this release over it: migrations, roles, the rule loader (which rewrites nothing and warns);
+# 3. applies this release over it: migrations 0026 to 0028, roles, the rule loader (which rewrites nothing and warns);
 # 4. walks the runbook through this release's API and checks every step (verify_2_1_0.py).
 # It drops and recreates the named database and touches no other. Nothing is deployed anywhere.
 set -euo pipefail

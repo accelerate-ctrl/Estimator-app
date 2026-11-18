@@ -343,7 +343,7 @@ def _add_scope_row(wb, n_lines: int, platform: str, counts_as: str, hours: float
     """A line typed into the first spare row of Scope, as the note under its total asks."""
     scope, head, cols = _scope_columns(wb)
     r = head + 1 + n_lines
-    values = {"Line": n_lines + 1, "Platform": platform, "Role": counts_as, "Quantity": 1, "Level": 2, "Level 1 Hours": hours, "Level 2 Hours": hours,
+    values = {"Line": n_lines + 1, "Platform": platform, "Role": counts_as, "Role used": counts_as, "Quantity": 1, "Level": 2, "Level 1 Hours": hours, "Level 2 Hours": hours,
               "Level 3 Hours": hours, "Platform (rules)": platform, "Counts as": counts_as}
     for name, value in values.items():
         scope.cell(r, cols[name]).value = value

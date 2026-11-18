@@ -233,7 +233,7 @@ def _not_counted(run) -> dict | None:
          if _dec(f.inp(*d, "architect_lines")) > 0 else ""),
     ], [
         (RULE, f"A scope line whose role is none of {_listed(roles, 'or')} is left out of every calculation. It never stops the estimate."),
-        (CHANGE, f"A line for the work whose role is {_listed(roles, 'or')}: its hours then enter the estimate under that role's rule."),
+        (CHANGE, f"The role on the line changed to {_listed(roles, 'or')}: its hours then enter the estimate under that role's rule."),
     ], covers=["scope_not_counted"])
 
 

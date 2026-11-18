@@ -12,6 +12,7 @@ from the rule set; nothing here names a role or a number of its own.
 from decimal import Decimal
 
 from ..engine.normalise import key
+from ..line_role import role_in_effect
 
 LABEL_ORDER = ("developer", "consultant", "changeManagement", "dataArchitect")        # P36–P39
 
@@ -51,7 +52,8 @@ def why_architect(architect: str, pct) -> str:
 
 
 def what_to_do(roles: list[str]) -> str:
-    return f"If the work should be estimated, it needs a line whose role is {_listed(roles, 'or')}."
+    """The remedy: the role is chosen on the estimate's line, library line or custom (PLAN.md §53.9 answer 12)."""
+    return f"If the work should be estimated, change the role on the line to {_listed(roles, 'or')}."
 
 
 def rules(params: dict | None) -> dict | None:
@@ -71,7 +73,7 @@ def check(fe: dict, lines: list[dict]) -> dict:
     left_out = [l for l in fe.get("lines") or [] if l["route"] == "excluded"]
     if not left_out:
         return {"code": "UNMAPPED_ROLE", "ok": True, "text": "The hours of every scope line are in the estimate."}
-    role_of = {str(l["line_id"]): (l.get("snap_role") or "").strip() for l in lines}
+    role_of = {str(l["line_id"]): (role_in_effect(l) or "").strip() for l in lines}       # the role each line counts as
     total = sum((Decimal(str(l["scope_hours"])) for l in left_out), Decimal(0))
     named = [f"line {l['line_no']}" + (f" ({role_of[l['line_id']]}, {_hours(l['scope_hours'])})" if role_of.get(l["line_id"])
                                        else f" ({_hours(l['scope_hours'])})") for l in sorted(left_out, key=lambda l: l["line_no"])]

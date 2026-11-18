@@ -337,7 +337,8 @@ def test_scoped_hours_a_capped_weekly_figure_leaves_unstaffed_are_reported(clien
 WHY_GENERAL = "The estimating rules count only Developer, Consultant, Change Management Consultant and Data Architect scope hours."
 WHY_ARCHITECT = "A Solution Architect is staffed from the platform's build hours (25 % of the weekly build load), not from scope lines."
 WHY = WHY_GENERAL + " " + WHY_ARCHITECT
-WHAT_TO_DO = "If the work should be estimated, it needs a line whose role is Developer, Consultant, Change Management Consultant or Data Architect."
+# CHANGED 2026-11-18 (PLAN.md §53.9 answer 12): the role is now changed on the line, library line or custom
+WHAT_TO_DO = "If the work should be estimated, change the role on the line to Developer, Consultant, Change Management Consultant or Data Architect."
 
 
 def test_a_solution_architect_scope_line_is_left_out_said_so_and_enters_the_estimate_once_its_role_is_changed(client, conn, writer):

@@ -84,6 +84,8 @@ These departures fit none of the five categories above: they are not about the m
 
 The first two are the only places where the engine departs from the rule workbook (`Estimating_Rule_Model.xlsx`, decision D-AUTH); the third is the only other place where the application departs from it. The workbook file is not changed. Decision D12 (a Solution Architect row from scoped hours, which the workbook does not have) was a further departure that was never given a row here; the owner removed it on 2026-11-18 (PLAN §53.9 answer 9: "Follow the files…"), so a scope line with the role Solution Architect or Architect is excluded as in the files and there is one departure fewer. Enforced by `backend/app/engine/route.py` (no `pool:sa` route) and `backend/tests/test_refined_engine.py::test_a_solution_architect_scope_line_is_excluded_and_the_platform_keeps_its_share`.
 
+Package P12 (PLAN §53.9 answer 12, migration 0028: the role of a library line chosen on the estimate) adds no row: it went through `PLAN.md` first, the 13-field snapshot and `gsim.scope_item` are unchanged, and library roles are not relabelled (the chosen role is the estimate's, enforced by `line_chosen_role_on_a_library_line` and `backend/tests/test_line_chosen_role.py`).
+
 **Status of every row at release 2.1.0 (2026-11-18): standing.** Each rule is built, and the object and the tests named in its row exist and pass on the release tree (BUILD_LOG, "Release 2.1.0"). The golden and edge-case expectations they are held to are QA's independent calculation (`handoff_v2/tests/v2_golden_expected.json`, `handoff_v2/qa/edge_cases/expected.json`).
 
 | Id | What differs | Rule applied | Enforced by | Status |

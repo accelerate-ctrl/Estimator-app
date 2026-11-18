@@ -139,8 +139,8 @@ def main() -> int:
     by_0019 = {"changed": sorted(k for k in final if final_0019.get(k) != final[k] and k != ledger), "added": sorted(k for k in final_0019 if k not in final),
                "removed": sorted(k for k in final if k not in final_0019)}
     # step 7: 0022 (the integrity guards, PLAN.md §41), 0023 (the stable link, §43), 0024 (§45), 0025 (version 2, §49),
-    # 0026 (the refined estimate, §52.11) and 0027 (the line's to_confirm, §53.9 answer 5)
-    # are cross-schema BY DESIGN: 0022 adds triggers on
+    # 0026 (the refined estimate, §52.11), 0027 (the line's to_confirm, §53.9 answer 5) and 0028 (the line's chosen
+    # role, §53.9 answer 12) are cross-schema BY DESIGN: 0022 adds triggers on
     # estimate.* and gsim.scope_item, dq views, and re-creates mapping.v_scope_item_feature / v_scope_item_offering
     # so the catalogue rail reads the approved narrowing and the PUBLISHED offering (0019 made the offering layer the
     # mapping of record; 0022 makes the other schemas honour it). Its objects outside offering are reported, like
@@ -193,6 +193,10 @@ def main() -> int:
                 "fn:estimate.trg_frozen_revision_adjustment()", "trg:estimate.staffing_adjustment.trg_frozen_revision",
                 # 0027 (PLAN.md §53.9 answer 5): one column and its check on estimate.estimate_line (named with 0026);
                 # it adds no object of its own
+                # 0028 (PLAN.md §53.9 answer 12): the column chosen_role on estimate.estimate_line with its foreign key and
+                # check (the table is named with 0026), and the journal's vocabulary widened with LINE_ROLE_CHOSEN: the
+                # check estimate_event_event_type_check of insight.estimate_event, as 0018 widened it; it adds no object
+                "insight.estimate_event",
                 }
     changed_0022_ok = set(by_0022["changed"]) <= OWN_0022
     added_0022_ok = set(by_0022["added"]) <= OWN_0022

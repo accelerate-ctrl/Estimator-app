@@ -109,9 +109,13 @@ def test_a_library_lines_snapshot_cannot_be_rewritten_through_the_custom_fields(
     _est, rev = make_estimate(client, name="incomplete: library snapshot")
     line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"}).json()
     assert line["missing"] == []
-    for field in ({"role": "Developer"}, {"template_name": "renamed"}, {"platform": PLATFORM}, {"level_2_hours": 1}):
+    # CHANGED 2026-11-18 (PLAN.md §53.9 answer 12, migration 0028): the role is no longer among these. A library line's role
+    # is chosen on the estimate (`chosen_role`, test_line_chosen_role.py) and its snapshot keeps the library's role
+    for field in ({"template_name": "renamed"}, {"platform": PLATFORM}, {"level_2_hours": 1}):
         r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json=field)
         assert r.status_code == 422 and r.json()["detail"]["code"] == "SNAPSHOT_IS_THE_LIBRARYS", (field, r.text)
+    r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"role": "Developer"})
+    assert r.status_code == 200 and r.json()["snap_role"] == line["snap_role"]
 
 
 # ---- a reason for adjusted hours is optional (decision D30) ------------------------------------------------

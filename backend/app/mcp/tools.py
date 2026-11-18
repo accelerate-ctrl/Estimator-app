@@ -324,14 +324,16 @@ CATALOGUE: tuple[Tool, ...] = (
          ("revision_id", "confirm"), writes=True, destructive=True),
     Tool("add_line",
          "Add a Scope Item to a revision. The line stores its own 13-field snapshot and frozen "
-         "attribution at this moment; it is never re-read from the master afterwards. "
+         "attribution at this moment; it is never re-read from the master afterwards. A role other than the "
+         "item's may be chosen for this estimate (role); only a role the rules count puts the hours in the estimate. "
          "Pass line_id — any identifier you mint yourself — to make the call safe to retry.",
          "POST", "/api/revisions/{revision_id}/lines",
          {"revision_id": _STR, "si_id": _SI,
           "selected_complexity": {"type": "integer", "minimum": 1, "maximum": 3, "default": 2,
                                   "description": "1, 2 or 3 — which of the item's three hour levels applies."},
           "quantity": {"type": "number", "exclusiveMinimum": 0, "default": 1},
-          "deal_assumptions": _STR, "story_name": _STR, "line_id": _IDEMPOTENCY},
+          "deal_assumptions": _STR, "story_name": _STR, "line_id": _IDEMPOTENCY,
+          "role": {"type": "string", "description": "The role this library line counts as on this estimate: one of the rule set's four scope roles (Developer, Consultant, Change Management Consultant, Data Architect), or the item's own library role to go back to it. Omitted, the library's role. The library item is never changed."}},
          ("revision_id", "si_id"), writes=True),
     Tool("add_custom_line",
          "Add scope the library does not have: a custom line with its own three hour levels (Low ≤ Medium "
@@ -353,18 +355,21 @@ CATALOGUE: tuple[Tool, ...] = (
           "scoping_guidance": _STR, "scoping_questions": _STR, "story_name": _STR, "line_id": _IDEMPOTENCY},
          ("revision_id", "template_name", "platform", "level_1_hours", "level_2_hours", "level_3_hours"), writes=True),
     Tool("update_line",
-         "Change a line. To override the resolved hours set BOTH adjusted_hours and adjustment_reason — "
-         "an override without a reason is refused by the database, not by this tool. "
+         "Change a line. To override the resolved hours set adjusted_hours; adjustment_reason is optional "
+         "(an override is accepted with or without one, and the checks count those without). "
          "Set clear_override to remove an existing override. Setting clear_override together with "
-         "adjusted_hours is refused rather than silently resolved: say which one you mean.",
+         "adjusted_hours is refused rather than silently resolved: say which one you mean. "
+         "role chooses the role a library line counts as on this estimate (the library item is never changed); "
+         "on a custom line it is the line's own role.",
          "PATCH", "/api/lines/{line_id}",
          {"line_id": _STR,
           "selected_complexity": {"type": "integer", "minimum": 1, "maximum": 3},
           "quantity": {"type": "number", "exclusiveMinimum": 0},
           "deal_assumptions": _STR,
           "adjusted_hours": {"type": "number", "minimum": 0},
-          "adjustment_reason": {"type": "string", "description": "Required whenever adjusted_hours is set."},
+          "adjustment_reason": {"type": "string", "description": "Optional: why the hours were adjusted."},
           "story_name": _STR,
+          "role": {"type": "string", "description": "The role this library line counts as on this estimate: one of the rule set's four scope roles (Developer, Consultant, Change Management Consultant, Data Architect), or the item's own library role to go back to it. The library item is never changed."},
           "clear_override": {"type": "boolean", "default": False}},
          ("line_id",), writes=True),
     Tool("remove_line",

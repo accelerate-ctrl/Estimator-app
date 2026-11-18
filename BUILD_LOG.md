@@ -7411,6 +7411,77 @@ Production each on the owner's word, by RUNBOOK.md §2b.
   the connector equal to the golden file, version 2.1.0); `qa/mcp/live_client.py` (the MCP SDK as a
   client, 72 wire exchanges) completed with no failing check.
 
+## P12: the role of a library line, chosen on the estimate (2026-11-18, PLAN.md §53.9 answer 12; part of release 2.1.0)
+
+The owner: "The estimator cannot change the role in the library line but during the estimation upfront it can. Do not
+replace the library items at all cost." Option (a) of those reported with answer 9; migration 0028 approved.
+
+- **Migration `0028_line_chosen_role.sql`**: `estimate.estimate_line.chosen_role` (nullable, foreign key
+  `line_chosen_role_fkey` to `gsim.role`, check `line_chosen_role_on_a_library_line`: only on a library line and never
+  equal to `snap_role`); the journal's vocabulary widened with `LINE_ROLE_CHOSEN` as 0018 widened it. The frozen-revision
+  guard of 0022 covers the column. `schema.sql` untouched; `gsim.scope_item` never written.
+- **The role in effect** is `coalesce(chosen_role, snap_role)`, stated once in `backend/app/line_role.py` and read by the
+  engine's lines, gates G1 to G3, `hours_by_role`, the input hash (with `chosen_role` only when set), UNMAPPED_ROLE, the
+  description, the export, the connector and the workspace notices. The remedy now reads "change the role on the line".
+- **Chosen upfront or later**: `POST /revisions/{id}/lines` and `PATCH /lines/{id}` take `role` for a library line; the
+  offer is the active rule set's four scope roles and the line's library role (which clears the column); anything else is
+  422 `ROLE_NOT_OFFERED` with the list. No reason; a change is a `LINE_ROLE_CHOSEN` event, a repeat writes nothing;
+  `LINE_ADDED` records the role in effect. A frozen revision answers 409; a revision copy carries the column. Line
+  payloads carry `role_used`.
+- **Screens**: a role choice beside the Level on every library line, on a draft (sent with the create) and on a saved
+  line; "<role used> · library role <name>" when another role is chosen. **Export**: Scope has "Role" (the library's) and
+  "Role used"; `Scope_Role`, "Counts as", the hours by role and the excluded-hours sentence read the role used; Lines
+  traced shows the role used. **Connector**: `add_line` and `update_line` take `role`; the stale sentence that an
+  override needs a reason is corrected.
+- **Every reader of a line's role, and whether it follows the role in effect** (item 4; the Analytics page unchanged):
+
+  | Reader | What it is | Follows the role in effect |
+  |---|---|---|
+  | `calculation.engine_lines`, Try changes, the dry run | the engine's input | yes, changed |
+  | `calculation_result.hours_by_role` (written by `calculation.py`) | hours by role on the workspace bar and the export | yes, changed |
+  | `gates.evaluate`, `gates.missing_of` | G1 to G3 | yes, changed |
+  | `not_counted.check`, `describe` | UNMAPPED_ROLE, the description | yes, changed |
+  | `export_workbook` (Scope, Summary hours by role, Lines traced) | the export | yes, changed; "Role" keeps the library's |
+  | `snapshot.input_snapshot` | the input hash | yes, `chosen_role` added when set |
+  | `estimate.line_allocation.snap_role` (0025), written by `calculation.py` | the run's copy of the line's snapshot | no, by design: it is the snapshot; its `route` records what the role in effect did |
+  | `analytics.v_line_fact` (0025) | analytics basis lines | it exposes `la.snap_role`; no analytics figure reads it (they read `route`, `category`, `staffing_role`), so the page is unaffected. To show the role used there, a replacement view would be needed: not built, reported |
+  | `insight.v_training_line` (`schema.sql`, re-created by 0014) and `jobs/dataset_snapshot.py` | the pseudonymised training dataset | no: it exports `l.snap_role`. Whether the chosen role should be in the dataset is a question for the owner; it would need a replacement of a `schema.sql` view, so it is not built |
+  | `analytics.custom_scope`, `jobs/custom_scope_scout.py`, `scout.py`, `candidates.py` | custom lines only | not applicable (a custom line has no chosen role) |
+  | `scope_item_admin` (library refresh), `console.py` (an owner's read-only view) | the snapshot as such | no, by design; the console's read-only view shows `snap_role` |
+  | `imports.py` (I3 `role_differences`) | the worksheet import | unchanged (item 5) |
+
+- **Open question for the owner (item 5)**: when a worksheet row names a library item and a different role (I3
+  `role_differences`), the import today keeps the library's role and lists the difference. Whether the worksheet's role
+  should become the line's `chosen_role` (when it is one of the four) is not decided; the import is not changed.
+- **QA's hand-worked H11 to H13** (7cdc2a2) are reproduced exactly by the engine: H11 2,435 h, $554,075, $581,778.75,
+  cost $214,010, no UNMAPPED_ROLE; H12 2,200 h, $502,800, $527,940, $186,240, LANE_SHORTFALL; H13 940 h, $219,550,
+  UNMAPPED_ROLE. Names: the event is `LINE_ROLE_CHOSEN`; an empty or unknown role ("", "Wizard", "Architect") is 422
+  `ROLE_NOT_OFFERED`; the export's "Counts as" column is computed from the role used and drives the formulas.
+- **Isolation gate**: 0028 changes `estimate.estimate_line` (named with 0026) and `insight.estimate_event`, now named;
+  the gate records a constraint as part of its table's entry, so these are the exact objects it reports.
+- **The capability rail budget on CI** (`db/measure_budgets.py`, "Capability rail (L1)" 1.175 s slowest at 0cccc13):
+  measured locally, each side's own script on its own fresh database, twice: `origin/main` (b513bf0, migrations to
+  0025) L1 median 0.119 s and 0.118 s, slowest 0.139 s and 0.132 s; this branch 0.107 s and 0.094 s, slowest 0.137 s and
+  0.098 s. EXPLAIN ANALYZE of `mapping.filter_by_capability(current release, 'P4C1.4', NULL)`: 7.8 ms on main, 5.0 to
+  5.6 ms on the branch, 10 rows each. Migrations 0026 to 0028 touch nothing it reads. The branch is not slower; the CI
+  runner is about seven times slower than this machine (median 0.769 s), so one slow sample crosses 1.0 s there. The
+  budget and the verdict rule are not changed.
+- **Tests**: `test_line_chosen_role.py` (new, written before the code: 5 of its 8 failed first); `v2_schema_tests.sql`
+  16 rejections; changed, each for the ruling: `test_incomplete_lines.py` (a library line's role is no longer refused),
+  `test_staffing_adjustment_routes.py` and `test_description.py` (the remedy's wording), e2e REF-UI-10 (the library
+  line's notice); new e2e REF-UI-11; `recalc.py` (typed rows carry the role used); `qa/release/verify_2_1_0.py` (a role
+  chosen after the publish on the upgraded database).
+- **QA's case files**: the engine harnesses (`backend/tests/refined_support.py`, `engine_cases.py`) pass a case's
+  `chosenRole` as the line's role, as the application passes the role in effect; the expected figures are not touched.
+- **Gates, every CI step in CI's order on a fresh database** (the tree of this commit): 0001 identical to `schema.sql`;
+  `make db-gate` passed (16 rejections); backend suite 2409 passed, 1 skipped (the parametrised case of
+  `test_refined_validation.py` whose rule set the validator refuses, present before this package); `make openapi-check`
+  matches; `make offering-gates` exit 0 (ISOLATION CONFIRMED, traceability and alignment pass, SYNC CONFIRMED);
+  `db/measure_budgets.py` (CI's scaled fixture) 30 of 30 inside budget, every version 2 case ok; frontend type-check
+  clean and build passes (its chunk-size notice is not new); `CI=true npx playwright test`, every spec: 84 passed.
+  Also: `recalc.py` 9 of 9; `qa/release/rehearse.sh` 53 checks, all passed (0026 to 0028 applied over a 2.0.0
+  database); `qa/mcp/full_estimate_walk.py` 28 of 28; `qa/mcp/live_client.py` complete, no failing check.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

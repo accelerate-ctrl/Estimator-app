@@ -162,7 +162,7 @@ export default function Workspace({ me }: { me: Me }) {
   const stage = (id: string, patch: any) =>
     id.startsWith("draft:")
       ? setAdds((prev) => prev.map((d) => (d.line_id === id
-          ? { ...d, ...patch, ...shownOwnFields(patch), ...(d.custom ? { custom: { ...d.custom, ...ownFields(patch) } } : {}) }
+          ? { ...d, ...patch, ...(d.custom ? { ...shownOwnFields(patch), custom: { ...d.custom, ...ownFields(patch) } } : {}) }
           : d)))
       : setEdits((prev) => ({ ...prev, [id]: { ...(prev[id] ?? {}), ...patch } }));
 
@@ -314,6 +314,8 @@ export default function Workspace({ me }: { me: Me }) {
               selected_complexity: d.selected_complexity,
               deal_assumptions: d.deal_assumptions ?? null,
               line_id: d.new_line_id,
+              // the role chosen upfront for this library line on this estimate; the library item is never changed
+              ...(d.chosen_role ? { role: d.chosen_role } : {}),
             });
         // a draft can be opened and worked on before it is ever saved: the
         // adjustment made there is part of the line, not something to be typed
@@ -347,7 +349,7 @@ export default function Workspace({ me }: { me: Me }) {
         }
       }
       for (const [id, patch] of Object.entries(edits)) {
-        await api.patch(`/api/lines/${id}`, patch);
+        await api.patch(`/api/lines/${id}`, toRequest(patch));
         doneEdits.add(id);
       }
       for (const id of removes) {
@@ -415,7 +417,7 @@ export default function Workspace({ me }: { me: Me }) {
     const body = { ...(edits[id] ?? {}), ...patch };
     if (!Object.keys(body).length) return;
     await act(async () => {
-      await api.patch(`/api/lines/${id}`, body);
+      await api.patch(`/api/lines/${id}`, toRequest(body));
       setEdits((prev) => { const { [id]: _drop, ...rest } = prev; return rest; });
       setSavedAt(new Date());
     }, "Line saved.");
@@ -498,7 +500,9 @@ export default function Workspace({ me }: { me: Me }) {
     ...revision.lines
       .filter((l: any) => !removes.includes(l.line_id))
       .map((l: any) => (edits[l.line_id]
-        ? { ...l, ...edits[l.line_id], ...shownOwnFields(edits[l.line_id]), edited: true, staged: Object.keys(edits[l.line_id]) }
+        // a custom line's own fields show under their snapshot names; a library line's snapshot is never edited (its role
+        // on this estimate is `chosen_role`, PLAN.md §53.9 answer 12)
+        ? { ...l, ...edits[l.line_id], ...(l.line_kind === "CUSTOM" ? shownOwnFields(edits[l.line_id]) : {}), edited: true, staged: Object.keys(edits[l.line_id]) }
         : l)),
     ...adds,
   ].map((l: any, i: number) => ({ ...l, line_no: l.line_no ?? `d${i + 1}` }))
@@ -776,6 +780,7 @@ export default function Workspace({ me }: { me: Me }) {
                   key={line.line_id}
                   line={line}
                   scopeRules={notCounted(line, scopeRules) ? scopeRules : null}
+                  counted={scopeRules?.counted_roles ?? []}
                   editable={editable}
                   act={act}
                   me={me}
@@ -1000,15 +1005,26 @@ export function hoursNow(line: any): number {
 const PLACEHOLDER_NAMES = ["new", "unnamed item"];
 const keyOf = (v: any) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 /* A line whose role is chosen and is not one the rules count (the rule set's four scope roles, as the server lists them). */
+/* The role a line counts as: the one chosen on the estimate for a library line, else its own (migration 0028). */
+export function roleUsed(line: any): string {
+  return line.chosen_role || line.snap_role;
+}
+
+/* A staged line change as the API takes it: the role chosen for a library line travels as `role`. */
+function toRequest(patch: any): any {
+  const { chosen_role: _shown, ...body } = patch;
+  return body;
+}
+
 export function notCounted(line: any, scopeRules: any): boolean {
-  if (!scopeRules || !keyOf(line.snap_role)) return false;
-  return !scopeRules.counted_roles.some((r: string) => keyOf(r) === keyOf(line.snap_role));
+  if (!scopeRules || !keyOf(roleUsed(line))) return false;
+  return !scopeRules.counted_roles.some((r: string) => keyOf(r) === keyOf(roleUsed(line)));
 }
 
 /* The reason: the roles the rules count; and, only where a line left out names the Solution Architect itself, where that
  * role does come from. Both sentences are the server's. */
 function whyNotCounted(lines: any[], scopeRules: any): string {
-  const architect = lines.some((l: any) => keyOf(l.snap_role) === keyOf(scopeRules.architect_role));
+  const architect = lines.some((l: any) => keyOf(roleUsed(l)) === keyOf(scopeRules.architect_role));
   return architect ? `${scopeRules.why} ${scopeRules.why_architect}` : scopeRules.why;
 }
 
@@ -1083,8 +1099,8 @@ export function fmt(n: number): string {
  * Not on the screen any more (the data stays, and the workbook prints it): the
  * frozen attribution and the per-line offering override. A line's offering is
  * the mapping of record (§43) and the reviewer's screen is where it changes. */
-function CartLine({ line, editable, act, me, roles, platforms, scopeRules, onStage, onSaveLine, onRemove, onSwap }:
-                  { line: any; editable: boolean; act: any; me: Me; roles: string[]; platforms: string[]; scopeRules?: any;
+function CartLine({ line, editable, act, me, roles, platforms, scopeRules, counted, onStage, onSaveLine, onRemove, onSwap }:
+                  { line: any; editable: boolean; act: any; me: Me; roles: string[]; platforms: string[]; scopeRules?: any; counted: string[];
                     onStage: (patch: any) => void; onSaveLine: (patch: any) => void; onRemove: () => void;
                     onSwap?: (siId: string) => Promise<void> }) {
   // which panel is open under the row: the Scope Item's record, or the deal adjustments
@@ -1189,6 +1205,12 @@ function CartLine({ line, editable, act, me, roles, platforms, scopeRules, onSta
         <div className="ln-meta">
           {line.si_id ? <span className="siid">{line.si_id}</span> : <span className="pill quiet">CUSTOM</span>}
           <span className="plat">{line.snap_platform}</span>
+          {!custom && line.chosen_role && (
+            <span className="rolemark" data-testid={`role-used-${line.line_no}`}
+                  title="The role this line counts as on this estimate; the library item keeps its own">
+              {line.chosen_role} · library role {line.snap_role}
+            </span>
+          )}
           <span className="offer">
             <span className={`dot ${dot}`} aria-hidden="true" />
             {line.draft
@@ -1218,9 +1240,7 @@ function CartLine({ line, editable, act, me, roles, platforms, scopeRules, onSta
           <div className="ln-notice" role="note" data-testid={`not-counted-${line.line_no}`}>
             <b>{now === 1 ? "This 1 hour is" : `These ${fmt(now)} hours are`} not in the estimate.</b>{" "}
             {whyNotCounted([line], scopeRules)}{" "}
-            {custom
-              ? `Change the role on this line to ${orList(scopeRules.counted_roles)} if the work should be estimated.`
-              : `The role of a library line cannot be changed here. ${scopeRules.what_to_do}`}
+            {`Change the role on this line to ${orList(scopeRules.counted_roles)} if the work should be estimated.`}
           </div>
         )}
         <div className="ln-r3">
@@ -1237,6 +1257,23 @@ function CartLine({ line, editable, act, me, roles, platforms, scopeRules, onSta
               >
                 {TIERS.map((t) => (
                   <option key={t} value={t}>{TIER_LABELS[t]} · {tiers[t]} h</option>
+                ))}
+              </select>
+            )}
+            {/* the role this library line counts as on this estimate (PLAN.md §53.9 answer 12): the rule set's scope roles, or
+                the library's own. Chosen here, never in the library; no reason is asked */}
+            {!custom && counted.length > 0 && (
+              <select
+                className="ln-role"
+                value={roleUsed(line)}
+                disabled={!editable}
+                data-testid={`role-${line.line_no}`}
+                aria-label="Role on this estimate"
+                title="The role this line counts as on this estimate. The library item keeps its own."
+                onChange={(e) => onStage({ role: e.target.value, chosen_role: e.target.value === line.snap_role ? null : e.target.value })}
+              >
+                {[...counted.filter((r) => keyOf(r) !== keyOf(line.snap_role)), line.snap_role].map((r) => (
+                  <option key={r} value={r}>{r === line.snap_role ? `Library role (${r})` : r}</option>
                 ))}
               </select>
             )}

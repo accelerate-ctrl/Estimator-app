@@ -28,7 +28,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import rule_params
+from .. import line_role, rule_params
 from ..db import get_db
 from ..engine import run as run_engine
 from ..events import record_audit, record_event
@@ -143,9 +143,10 @@ def engine_lines(db, revision_id, column: str = "resolved_hours") -> list[dict]:
     # Calculate used the stored numeric(10,2): 97.56 h × 4.10 previewed Small and calculated Medium.
     # Every path now uses the figure the line stores.
     hours = "(estimate.line_resolved_hours(l))::numeric(10,2)" if column == "current" else "l.resolved_hours"
-    return [{"id": r["line_id"], "line_no": r["line_no"], "platform": r["snap_platform"], "role": r["snap_role"], "hours": r["hours"]}
+    # the role in effect: the one chosen on the estimate for a library line, else the snapshot's (line_role, migration 0028)
+    return [{"id": r["line_id"], "line_no": r["line_no"], "platform": r["snap_platform"], "role": r["role"], "hours": r["hours"]}
             for r in db.execute(
-                f"SELECT l.line_id, l.line_no, l.snap_platform, l.snap_role, coalesce({hours}, 0) AS hours "  # noqa: S608 — fixed fragments
+                f"SELECT l.line_id, l.line_no, l.snap_platform, {line_role.SQL} AS role, coalesce({hours}, 0) AS hours "  # noqa: S608 — fixed fragments
                 "FROM estimate.estimate_line l WHERE l.revision_id = %s ORDER BY l.line_no", (revision_id,)).fetchall()]
 
 
@@ -274,9 +275,9 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
         SELECT %(run)s,
                coalesce(sum(resolved_hours), 0),
                coalesce((SELECT jsonb_object_agg(r.role, r.hours)
-                           FROM (SELECT snap_role AS role, sum(resolved_hours) AS hours
+                           FROM (SELECT coalesce(chosen_role, snap_role) AS role, sum(resolved_hours) AS hours
                                    FROM estimate.estimate_line WHERE revision_id = %(rev)s
-                                  GROUP BY snap_role) r), '{}'::jsonb),
+                                  GROUP BY coalesce(chosen_role, snap_role)) r), '{}'::jsonb),
                coalesce((SELECT jsonb_object_agg(p.platform, p.hours)
                            FROM (SELECT snap_platform AS platform, sum(resolved_hours) AS hours
                                    FROM estimate.estimate_line WHERE revision_id = %(rev)s

@@ -6056,6 +6056,32 @@ Data Architect assessment rule; the size thresholds and the contingency values.
     sentence on where a Solution Architect comes from is given only where a line left out names
     that role.
 
+**The owner, 2026-11-18 (later the same day; built as package P12, after release 2.1.0).**
+
+12. **The role of a library line is chosen on the estimate, never in the library.** The owner: "The
+    estimator cannot change the role in the library line but during the estimation upfront it can. Do
+    not replace the library items at all cost." This picks option (a) of the three reported with
+    answer 9 and **approves migration 0028**. Options (b) (replace the line with a custom one) and (c)
+    (as built) are ruled out.
+    - Migration 0028: `estimate.estimate_line.chosen_role`, nullable, a foreign key to `gsim.role`, only
+      on a library line, and only when it differs from the snapshot's role (NULL means "the library's
+      role"). The 13-field snapshot keeps the library's role untouched; `gsim.scope_item` is never
+      written. The frozen-revision guard covers the column; a revision's copy carries it. The event
+      vocabulary gains `LINE_ROLE_CHOSEN` (the same widening as 0018's).
+    - The role in effect, in every calculation, is `chosen_role` when set, else the snapshot's role:
+      the engine, the gates, the description, the checks (UNMAPPED_ROLE follows it), the export (Scope
+      shows the library role and the role used; the formulas read the role used), the connector, and
+      the notice's "what to do", which becomes "change the role on the line".
+    - "Upfront": the role may be chosen when a library line is added, and changed on the line while
+      the revision is open. The choice offers the rule set's four scope roles, read from the rule set,
+      and "Library role (<name>)" to go back. No reason is asked; the change is an event. The screen
+      shows the library role beside the role used.
+    - The Analytics page is not changed. Every database object and query that reads a line's role is
+      listed in BUILD_LOG with whether it should follow the role in effect; no object of `schema.sql`
+      is replaced.
+    - The worksheet import is not changed; whether a worksheet's own role should become `chosen_role`
+      is an open question for the owner.
+
 ### 53.10 Status
 
 Approved by the product owner on 2026-11-17, points 1–4 of §53.9 included. The build has not

@@ -495,7 +495,7 @@ def test_scope_hours_the_rules_do_not_count_are_described_with_why_and_what_to_d
         "the timeline, the staffing or the price. "
         "The rules count only Developer, Consultant, Change Management Consultant and Data Architect scope hours. "
         "A Solution Architect is staffed from the platform's build hours, at 25 % of the weekly build load, not from scope lines.")
-    assert working(entry, "What would change it") == ("A line for the work whose role is Developer, Consultant, Change Management Consultant or "
+    assert working(entry, "What would change it") == ("The role on the line changed to Developer, Consultant, Change Management Consultant or "
                                                       "Data Architect: its hours then enter the estimate under that role's rule.")
     assert not [p for e in entries_of(fe) for p in problems(e, fe)]
     # one line: the singular; no such line: no entry

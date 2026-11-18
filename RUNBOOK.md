@@ -151,7 +151,7 @@ columns of runs made under v2 stay in the database and are shown again when v2 i
 ## 2b. Release 2.1.0: the refined estimating model (PLAN.md §52, §53)
 
 Release 2.1.0 is an upgrade of the same service on the same database. Two additive migrations
-(`0026_refined_estimate.sql`, `0027_line_to_confirm.sql`), no reseeding, and **one action by an
+(`0026_refined_estimate.sql`, `0027_line_to_confirm.sql`, `0028_line_chosen_role.sql`), no reseeding, and **one action by an
 Administrator in the Admin Console**, without which no estimate can be calculated: the rule set a
 release 2.0.0 database holds (`v2.0.0`) has no weekly values for the shared roles and still lists
 the Solution Architect scope labels, and a published rule set is never edited. Per environment,
@@ -179,15 +179,17 @@ usual backup (§4). Note the number of open estimates (My Estimates as an Admini
 
 | # | Step | Who | How to verify |
 |---|---|---|---|
-| 1 | Tag the release commit (`VERSION` is `2.1.0`). Cloud Build builds the image and runs the gate job: migrate, roles, seed, grants, `v2-schema-tests`. | Releaser | Gate job log: `applied 0026_refined_estimate.sql`, `applied 0027_line_to_confirm.sql`, `migrations complete: 2 applied`; `rule set v2.0.0: already loaded`; **`WARNING: the active rule set v2.0.0 has no ratioRoles.bands …`** (expected: the loader rewrites nothing); `v2 schema tests passed: all checks true, 14 rejections fired`. |
+| 1 | Tag the release commit (`VERSION` is `2.1.0`). Cloud Build builds the image and runs the gate job: migrate, roles, seed, grants, `v2-schema-tests`. | Releaser | Gate job log: `applied 0026_refined_estimate.sql`, `applied 0027_line_to_confirm.sql`, `applied 0028_line_chosen_role.sql`, `migrations complete: 3 applied`; `rule set v2.0.0: already loaded`; **`WARNING: the active rule set v2.0.0 has no ratioRoles.bands …`** (expected: the loader rewrites nothing); `v2 schema tests passed: all checks true, 16 rejections fired`. |
 | 2 | The service deploys. | Cloud Build | `GET /api/healthz` answers `"version": "2.1.0"`. An existing open estimate opens with its lines and "No full estimate … withdrawn until the estimate is calculated again"; a frozen one opens with its figures. Pressing Calculate answers "The active rule set v2.0.0 was published before the rules now in force (it has no ratioRoles.bands and it carries staffing.solutionArchitectScopeLabels, which the rules no longer have) … An Administrator must publish a new rule-set version" (code `RULES_NEED_PUBLISHING`). Nothing is written by the refusal. |
 | 3 | **Admin Console › Estimating › Rules › Edit as draft.** The draft is a copy of `v2.0.0` without the Solution Architect scope labels (the change list shows `staffing.solutionArchitectScopeLabels` removed). | Administrator | The draft shows one failure, on `ratioRoles.bands` ("Field required"), and Publish is disabled. |
 | 4 | In the block **`ratioRoles.bands`** (the weekly hours the shared roles are rounded to) type `[10, 20, 40]`, the values of the checksummed `handoff/sources/estimating/shared_role_bands.json`, and **Save draft**. Change nothing else. | Administrator | No failure is listed. The change list shows exactly two changes: `ratioRoles.bands` added, `staffing.solutionArchitectScopeLabels` removed. |
 | 5 | **Preview impact**, read it, then **Publish** with a change note, for example: "Release 2.1.0: the shared roles follow the weekly build load, rounded to 10, 20 or 40 hours; Solution Architect scope lines are no longer staffed (PLAN §52, §53)". The publish recalculates every open revision that passes the gates, in the same transaction. | Administrator | The preview and the publish give the same counts: `recalculated` (open revisions with lines and a run), `skipped_frozen`, `skipped_empty`, and `skipped_gates` with each estimate a gate holds, its owner and the gate. The new version is `v2.1.0`; History shows it with its publish summary. Budget: 60 s for 500 open revisions (`make perf`). |
-| 6 | Check a recalculated estimate. | Administrator or its owner | Results shows rule set `v2.1.0`, the description, thirteen checks; the Project Manager, Business Analyst and Solution Architect are at 10, 20 or 40 hours a week. An estimate with a Solution Architect or Architect scope line shows the check "N hours of scope are not in the estimate …" and the notice on the line in the workspace. Calculate works again. |
+| 6 | Check a recalculated estimate. | Administrator or its owner | Results shows rule set `v2.1.0`, the description, thirteen checks; the Project Manager, Business Analyst and Solution Architect are at 10, 20 or 40 hours a week. An estimate with a Solution Architect or Architect scope line shows the check "N hours of scope are not in the estimate …" and the notice on the line in the workspace. Calculate works again. **The role of a library line** (migration 0028): on any open estimate, a library line shows a role choice beside its Level with the four scope roles and "Library role (…)" preselected; choosing Developer on a Solution Architect item shows "Developer · library role Solution Architect", removes its notice, and after Calculate its hours are build hours; going back to the library role excludes them again. The Scope catalogue still shows the item with its library role. |
 | 7 | Tell the owners of the estimates listed under `skipped_gates` (and anyone with Solution Architect scope lines) what changed. An estimate a gate holds shows no full estimate and says what to complete; its earlier run is kept. | Administrator | Opening such an estimate shows "No full estimate yet" with the reason. |
 | 8 | Confirm nothing is left on the old rule set. | Releaser | Admin Console › Estimating › Rules: "estimates on older rules" is 0, or equals the `skipped_gates` count. Or run the on-demand job as a dry run: `--reason REPAIR --only-outdated --dry-run` reports `recalculated: 0`. |
 | 9 | Paste the gate job's output, the publish summary and step 8's output into BUILD_LOG.md for the environment. | Releaser | |
+
+**Migration 0028 needs nothing from anyone.** Every existing line has `chosen_role` NULL, so it keeps the library's role and the input hash it had; an estimator chooses another role on a line only when they want to.
 
 **What is and is not changed by the publish.** Frozen revisions (submitted, approved, superseded,
 rejected) and archived estimates keep the runs they have, byte for byte. Every run made by release
@@ -212,8 +214,10 @@ active with every revision recalculated, or nothing changed and step 3 is repeat
 kept). If the version is active and a revision is still on the old one, run the job with
 `--reason REPAIR --only-outdated` (§2a).
 
-**Rollback.** Not rehearsed; stated from the code. The two migrations are additive (new nullable
-columns, one new table, one dropped check), so the 2.0.0 image runs on the migrated database.
+**Rollback.** Not rehearsed; stated from the code. The three migrations are additive (new nullable
+columns, one new table, one dropped check, one widened event vocabulary), so the 2.0.0 image runs on
+the migrated database. The 2.0.0 code does not read `chosen_role`: a line given another role on the
+estimate would count as its library role again under it.
 - *Before step 5* (nothing published): redeploy the 2.0.0 image tag. Nothing else is needed.
 - *After step 5*: the 2.0.0 code reads `staffing.solutionArchitectScopeLabels`, which `v2.1.0` does
   not have, so it cannot calculate on `v2.1.0`, and its console cannot make a valid draft from it.

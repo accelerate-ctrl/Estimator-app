@@ -181,6 +181,22 @@ with TestClient(create_app()) as c:
     r = c.post(f"/api/revisions/{worked['revision_id']}/calculate", headers={**owner("Release synthetic: worked"), **J},
                json={"complexity": "Medium", "risk": "Medium", "new_logo": False, "location": "Onshore"})
     check("Calculate works again for an estimator", r.status_code == 200, r.text[:200])
+    # migration 0028 (PLAN.md §53.9 answer 12): on the upgraded database a library line's role is chosen on the estimate
+    arch = made["Release synthetic: architect lines"]
+    p = c.get(f"/api/revisions/{arch['revision_id']}", headers=owner("Release synthetic: architect lines")).json()
+    lib = next(l for l in p["lines"] if l["line_kind"] == "GSIM")
+    library_before = conn.execute("SELECT md5(string_agg(t::text, '|' ORDER BY si_id)) AS h FROM gsim.scope_item t").fetchone()["h"]
+    r = c.patch(f"/api/lines/{lib['line_id']}", headers={**owner("Release synthetic: architect lines"), **J}, json={"role": "Developer"})
+    check("migration 0028: a library line of an estimate made by release 2.0.0 takes the role Developer on the estimate",
+          r.status_code == 200 and r.json()["chosen_role"] == "Developer" and r.json()["snap_role"] == "Solution Architect", r.text[:200])
+    r = c.post(f"/api/revisions/{arch['revision_id']}/calculate", headers={**owner("Release synthetic: architect lines"), **J},
+               json={"complexity": "Medium", "risk": "Medium", "new_logo": False, "location": "Onshore"})
+    fe = r.json()["full_estimate"] if r.status_code == 200 else {}
+    routed = {l["line_no"]: l["route"] for l in fe.get("lines", [])}
+    check("  and its hours enter the Marketing Cloud build lane, while the custom Solution Architect line stays excluded",
+          routed.get(lib["line_no"]) == "lane:Marketing Cloud|developer" and routed.get(2) == "excluded", str(routed))
+    check("  and the library is unchanged", library_before == conn.execute(
+        "SELECT md5(string_agg(t::text, '|' ORDER BY si_id)) AS h FROM gsim.scope_item t").fetchone()["h"])
     x = c.post(f"/api/revisions/{worked['revision_id']}/export", headers=owner("Release synthetic: worked"))
     check("the export of a recalculated estimate is produced", x.status_code in (200, 201), f"{x.status_code} {x.text[:120]}")
 

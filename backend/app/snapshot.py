@@ -27,7 +27,7 @@ def line_rows(db, revision_id):
     return db.execute(
         """
         SELECT line_id, line_no, line_kind, si_id, snap_platform, snap_group, snap_template_name,
-               snap_role, snap_estimating_factor, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
+               snap_role, chosen_role, snap_estimating_factor, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
                selected_complexity, quantity, adjusted_hours, adjustment_reason
           FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no
         """,
@@ -41,7 +41,9 @@ def input_snapshot(rev, lines, adjustments=None) -> dict:
         "capability_release_id": rev["capability_release_id"],
         "settings": {k: rev[k] for k in SETTINGS_FIELDS},
         "lines": [
-            {k: line[k] for k in SNAPSHOT_LINE_FIELDS}
+            # the role chosen on the estimate for a library line (migration 0028) decides the hours too, so it is
+            # part of the input, but only when there is one: a line with the library's role keeps the hash it had
+            {**{k: line[k] for k in SNAPSHOT_LINE_FIELDS}, **({"chosen_role": line["chosen_role"]} if line.get("chosen_role") else {})}
             for line in sorted(lines, key=lambda l: l["line_no"])
         ],
     }

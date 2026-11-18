@@ -456,7 +456,8 @@ test("REF-UI-10: scope hours on a role the rules do not count are said to be lef
   await expect(custom).toContainText("Change the role on this line to Developer, Consultant, Change Management Consultant or Data Architect if the work should be estimated.");
   const library = page.getByTestId("not-counted-3");
   await expect(library).toContainText("These 8 hours are not in the estimate.");
-  await expect(library).toContainText("The role of a library line cannot be changed here. If the work should be estimated, it needs a line whose role is Developer, Consultant, Change Management Consultant or Data Architect.");
+  // CHANGED 2026-11-18 (PLAN.md §53.9 answer 12): a library line's role is chosen on the estimate too (REF-UI-11)
+  await expect(library).toContainText("Change the role on this line to Developer, Consultant, Change Management Consultant or Data Architect if the work should be estimated.");
   await expect(page.getByTestId("not-counted-1")).toHaveCount(0);
   const bar = page.getByTestId("not-counted-bar");
   await expect(bar).toContainText("2 lines, 408 hours in all, are not in the estimate: line 2, line 3.");
@@ -499,4 +500,57 @@ test("REF-UI-10: scope hours on a role the rules do not count are said to be lef
   expect(after.lines[1].route).toBe("lane:Financial Services Cloud|developer");
   expect(after.lines[1].staffed_hours).toBeGreaterThan(0);
   expect(after.totals.staffed_hours).toBeGreaterThan(fe.totals.staffed_hours);
+});
+
+test("REF-UI-11: a library line's role is chosen on the estimate, upfront and later, beside the library's own; the library item is never changed", async ({ page, request }) => {
+  // PLAN.md §53.9 answer 12 (the owner, 2026-11-18): "The estimator cannot change the role in the library line but during
+  // the estimation upfront it can. Do not replace the library items at all cost." SI-MC-003, Automation Studio, is a
+  // Solution Architect item of the library (8 hours at Medium); 320 Developer hours on Marketing Cloud beside it.
+  const library = await (await request.get(`${API}/api/scope-items/SI-MC-003`, { headers: ESTIMATOR })).json();
+  expect(library.role_name).toBe("Solution Architect");
+  const g = await newEstimate(request, "Refinement synthetic G");
+  const dev = await request.post(`${API}/api/revisions/${g.rev}/lines/custom`, { headers: json, data: {
+    template_name: "Synthetic development work", platform: "Marketing Cloud", role: "Developer", level_1_hours: 320, level_2_hours: 320,
+    level_3_hours: 320, selected_complexity: 2, quantity: 1, estimating_factor: "Fixed Estimate" } });
+  expect(dev.status(), await dev.text()).toBe(201);
+  await page.goto(`estimates/${g.estimateId}`);
+  await enter(page);
+  // upfront: added from the catalogue, its role chosen before the line is ever saved
+  await page.getByTestId("catalogue-search").fill("Automation Studio");
+  await page.getByTestId("add-SI-MC-003").click();
+  const draft = page.locator('[data-testid^="role-d"]').first();
+  await expect(draft).toHaveValue("Solution Architect");
+  const offered = await draft.locator("option").allInnerTexts();
+  expect(offered).toEqual(["Developer", "Consultant", "Change Management Consultant", "Data Architect", "Library role (Solution Architect)"]);
+  await expect(page.getByTestId("not-counted-bar")).toContainText("8 hours in all");
+  await draft.selectOption("Developer");
+  await expect(page.getByTestId("not-counted-bar")).toHaveCount(0);
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toHaveClass(/unsaved/);
+  let saved = await (await request.get(`${API}/api/revisions/${g.rev}`, { headers: ESTIMATOR })).json();
+  let line = saved.lines.find((l: any) => l.si_id === "SI-MC-003");
+  expect([line.snap_role, line.chosen_role, line.role_used]).toEqual(["Solution Architect", "Developer", "Developer"]);
+  // the screen shows the library role beside the role used
+  await expect(page.getByTestId(`role-used-${line.line_no}`)).toHaveText("Developer · library role Solution Architect");
+  const calc = await request.post(`${API}/api/revisions/${g.rev}/calculate`, { headers: json, data: { complexity: "Medium", risk: "Medium", new_logo: false, location: "Onshore" } });
+  expect(calc.status(), await calc.text()).toBe(200);
+  const fe = (await calc.json()).full_estimate;
+  expect(fe.totals.build_hours).toBe(328);
+  expect(fe.lines.find((l: any) => l.line_no === line.line_no).route).toBe("lane:Marketing Cloud|developer");
+  await shot(page, "built-13-role-chosen-on-the-line");
+
+  // later: back to the library's role on the saved line; excluded again and said so
+  await page.reload();
+  await enter(page);
+  await page.getByTestId(`role-${line.line_no}`).selectOption("Solution Architect");
+  await expect(page.getByTestId(`not-counted-${line.line_no}`)).toContainText("These 8 hours are not in the estimate.");
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toHaveClass(/unsaved/);
+  saved = await (await request.get(`${API}/api/revisions/${g.rev}`, { headers: ESTIMATOR })).json();
+  line = saved.lines.find((l: any) => l.si_id === "SI-MC-003");
+  expect([line.snap_role, line.chosen_role, line.role_used]).toEqual(["Solution Architect", null, "Solution Architect"]);
+  const again = await request.post(`${API}/api/revisions/${g.rev}/calculate`, { headers: json, data: { complexity: "Medium", risk: "Medium", new_logo: false, location: "Onshore" } });
+  expect((await again.json()).full_estimate.totals.build_hours).toBe(320);
+  // the library item is as it was
+  expect((await (await request.get(`${API}/api/scope-items/SI-MC-003`, { headers: ESTIMATOR })).json()).role_name).toBe("Solution Architect");
 });

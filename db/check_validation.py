@@ -19,7 +19,7 @@ from pathlib import Path
 EXPECTED_REJECTIONS = 3  # PASS(1)..PASS(3) notices from section B
 EXPECTED_ACCEPTANCES = (4,)  # ACCEPTED(4): an hours override without a reason is saved (PLAN.md §52.11)
 # the v2 schema proofs (db/tests/v2_schema_tests.sql, PLAN.md §49): V2PASS(1)..V2PASS(13)
-EXPECTED_V2_REJECTIONS = 14
+EXPECTED_V2_REJECTIONS = 16
 
 # metric label (verbatim from validation.sql) -> exact expected value
 #

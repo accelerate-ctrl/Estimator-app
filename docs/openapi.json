@@ -1267,6 +1267,17 @@
             "default": "1",
             "title": "Quantity"
           },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
           "selected_complexity": {
             "default": 2,
             "maximum": 3.0,

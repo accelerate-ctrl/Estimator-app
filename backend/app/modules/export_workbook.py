@@ -35,6 +35,7 @@ from ..engine.timeline import COMPLEXITIES, PHASE_KEYS, PHASE_LABELS, SIZES
 from ..factor import REVIEW_FLAG_LABELS, factor_label, is_fixed_with_quantity
 from ..offering_link.labels import resolution_offering_label
 from . import full_estimate, not_counted
+from ..line_role import role_in_effect
 
 SHEETS = ("Scope", "Parameters", "Rates", "Calc", "Phases", "Staffing", "Summary", "Description", "Lines traced")
 SPARE_LINES = 10            # blank Scope rows inside the named ranges, for scope added in the workbook
@@ -53,6 +54,8 @@ SCOPE_COLUMNS = [
     ("Line", "line_no", 7, "0", False), ("SI_ID", "si_id", 12, None, False), ("Platform", "snap_platform", 22, None, False),
     ("Group", "snap_group", 24, None, False), ("Scope Item", "snap_template_name", 40, None, True),
     ("Description", "snap_description", 56, None, True), ("Role", "snap_role", 18, None, False),
+    # the role the line counts as on this estimate: the library's, or the one chosen for it (PLAN.md §53.9 answer 12)
+    ("Role used", "role_used", 18, None, False),
     ("Complexity", "complexity", 11, None, False), ("Estimating Factor", "estimating_factor", 24, None, True),
     ("Quantity", "quantity", 10, "0.00", False), ("Library Hours", "library_hours", 13, "0.00", False),
     ("Adjusted Hours", "adjusted_hours", 14, "0.00", False), ("Resolved Hours", "resolved_hours", 14, "0.00", False),
@@ -164,7 +167,8 @@ def scope_values(line: dict, params: dict | None, offering_group: str | None) ->
     return {
         "line_no": line["line_no"], "si_id": line["si_id"] or "custom", "snap_platform": line["snap_platform"],
         "snap_group": line["snap_group"], "snap_template_name": line["snap_template_name"],
-        "snap_description": line["snap_description"], "snap_role": line["snap_role"], "complexity": TIER_LABELS[tier],
+        "snap_description": line["snap_description"], "snap_role": line["snap_role"], "role_used": role_in_effect(line),
+        "complexity": TIER_LABELS[tier],
         "estimating_factor": factor_label(line["snap_estimating_factor"]), "quantity": _f(line["quantity"]),
         "library_hours": _f(levels[tier - 1]), "adjusted_hours": None if line["adjusted_hours"] is None else _f(line["adjusted_hours"]),
         "resolved_hours": _f(line.get("current_hours", line["resolved_hours"])),
@@ -177,9 +181,9 @@ def scope_values(line: dict, params: dict | None, offering_group: str | None) ->
         "level": tier, "l1": None if levels[0] is None else _f(levels[0]), "l2": None if levels[1] is None else _f(levels[1]),
         "l3": None if levels[2] is None else _f(levels[2]),
         "normalised_platform": canon(line["snap_platform"] or "", params) if params else line["snap_platform"],
-        "counts_as": counts_as(line["snap_role"], params) if params else "",
+        "counts_as": counts_as(role_in_effect(line), params) if params else "",
         "offering_group": offering_group or "",
-        "in_estimate": NOT_COUNTED if params and _f(line.get("current_hours", line["resolved_hours"])) > 0 and not counts_as(line["snap_role"], params) else "",
+        "in_estimate": NOT_COUNTED if params and _f(line.get("current_hours", line["resolved_hours"])) > 0 and not counts_as(role_in_effect(line), params) else "",
     }
 
 
@@ -302,7 +306,7 @@ def _scope_sheet(book: _Book, est, rev, lines_values: list[dict], exported: str,
                                f"quantity, the platform as the rules name it and what the role counts as). A platform and role the estimate did not have "
                                f"also needs one of the {SPARE_LANES} spare lane rows on Calc.", book.note)
     for name, k in (("Scope_Hours", "resolved_hours"), ("Scope_Platform", "normalised_platform"), ("Scope_Counts", "counts_as"),
-                    ("Scope_Role", "snap_role"), ("Scope_PlatformAsWritten", "snap_platform"), ("Scope_Offering", "offering_group"), ("Scope_Line", "line_no")):
+                    ("Scope_Role", "role_used"), ("Scope_PlatformAsWritten", "snap_platform"), ("Scope_Offering", "offering_group"), ("Scope_Line", "line_no")):
         book.name(name, "Scope", col_range(at[k], first, last))
     # guards: hours and quantities of zero or more; the level one of three; platforms and roles from lists
     for k in ("adjusted_hours", "l1", "l2", "l3"):
@@ -853,7 +857,7 @@ def _calc_sheet(book: _Book, m: _Model, lanes: list[dict], row_keys: list[str], 
     # and the percentage follow an edit there; the Solution Architect's own rule is said only when a line left out names that role
     told = not_counted.rules(m.params)
     whole = lambda x: f"{int(x)}" if float(x) == int(x) else f"{x:.15g}"  # noqa: E731  (as a formula joins a number to text)
-    architect_hours = sum(v["resolved_hours"] for v in m.scope if v["in_estimate"] and key(v["snap_role"]) == key(p["Name_SA"]))
+    architect_hours = sum(v["resolved_hours"] for v in m.scope if v["in_estimate"] and key(v["role_used"]) == key(p["Name_SA"]))
     not_in = "OK"
     if not_counted_hours > 0:
         not_in = (f"Check: {whole(not_counted_hours)} scope hours are on lines whose role the rules do not count, so they are in no figure of this estimate. "
@@ -864,7 +868,7 @@ def _calc_sheet(book: _Book, m: _Model, lanes: list[dict], row_keys: list[str], 
         f'of this estimate. "&"The estimating rules count only "&{four("and")}&" scope hours."'
         + """&IF(SUMPRODUCT((Scope_Role=Name_SA)*(Scope_Counts="")*Scope_Hours)>0," A "&Name_SA&" is staffed from the platform's build hours ("&SA_Pct*100&" % of the weekly build load), """
         + """not from scope lines.","")"""
-        f'&" If the work should be estimated, it needs a line whose role is "&{four("or")}&".","OK")')
+        f'&" If the work should be estimated, change the role on the line to "&{four("or")}&".","OK")')
     capacity = [
         ("Check_Weeks", "Week columns of Staffing",
          f'=IF(Total_Weeks>{last_week},"Check: the project is now "&Total_Weeks&" weeks long and Staffing has week columns to week {last_week}. '
@@ -1186,7 +1190,7 @@ def _summary_sheet(book: _Book, est, rev, exported: str, lines_values: list[dict
         nonlocal r
         r += 1
 
-    breakdown("Hours by role", "snap_role", "Scope_Role")
+    breakdown("Hours by role", "role_used", "Scope_Role")
     breakdown("Hours by platform", "snap_platform", "Scope_PlatformAsWritten")
     breakdown("Hours by productised offering", "offering_group", "Scope_Offering")
 
@@ -1228,7 +1232,7 @@ def _lines_sheet(book: _Book, fe: dict, lines: list[dict], show_cost: bool) -> N
     for tl in fe["lines"]:
         r += 1
         src = by_no.get(tl["line_no"], {})
-        values = [tl["line_no"], src.get("si_id") or "custom", src.get("snap_template_name"), src.get("snap_platform"), src.get("snap_role"),
+        values = [tl["line_no"], src.get("si_id") or "custom", src.get("snap_template_name"), src.get("snap_platform"), role_in_effect(src) if src else None,
                   _f(tl["scope_hours"]), full_estimate.route_label(tl["route"]), _f(tl["staffed_hours"]), _f(tl["revenue"])] + ([_f(tl["cost"])] if show_cost else []) \
             + [NOT_COUNTED if tl["route"] == "excluded" else ""]
         for i, v in enumerate(values):

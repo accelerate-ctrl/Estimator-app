@@ -21,6 +21,7 @@ from ..snapshot import SETTINGS_FIELDS, adjustment_rows, input_hash, input_snaps
 from .. import rule_params
 from ..engine.normalise import key as engine_key
 from . import full_estimate, gates, not_counted
+from ..line_role import role_in_effect
 
 router = APIRouter(tags=["estimates"])
 
@@ -58,7 +59,7 @@ LINE_COLUMNS = """
   snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
   snap_scoping_guidance, snap_scoping_questions, snap_source_row_hash,
   selected_complexity, quantity, deal_assumptions, adjusted_hours, adjustment_reason,
-  resolved_hours, story_name, to_confirm
+  resolved_hours, story_name, to_confirm, chosen_role
 """
 
 
@@ -90,6 +91,9 @@ class GsimLineCreate(BaseModel):
     deal_assumptions: str | None = None
     story_name: str | None = None
     line_id: UUID | None = None  # idempotency key
+    # the role this library line counts as on this estimate, chosen upfront (PLAN.md §53.9 answer 12): one of the rule
+    # set's four scope roles, or the library's own; omitted, the library's. The library item itself is never changed.
+    role: str | None = None
 
 
 class CustomLineCreate(BaseModel):
@@ -231,7 +235,31 @@ def _with_missing(line: dict, db=None) -> dict:
     """The line with `missing`: the fields it still lacks before gate G1 passes (PLAN.md §52.5), the
     Level or quantity nobody has chosen for an imported line among them (read when `db` is given)."""
     unconfirmed = gates.to_confirm(db, line_id=line["line_id"]).get(line["line_id"], []) if db is not None else (line.get("to_confirm") or [])
-    return {**line, "missing": gates.missing_of(line, unconfirmed)}
+    return {**line, "missing": gates.missing_of(line, unconfirmed), "role_used": role_in_effect(line)}
+
+
+def offered_roles(db, library_role: str) -> list[str]:
+    """The roles a library line may count as on an estimate (PLAN.md §53.9 answer 12): the active rule set's four scope
+    roles, in its spelling, and the library's own role for the line. Without an active rule set, the library's roles."""
+    params = db.execute("SELECT params FROM estimate.calculation_rule_version WHERE is_active").fetchone()
+    if params and params["params"] and isinstance(params["params"].get("scopeRoleLabels"), dict):
+        roles = not_counted.counted_roles(params["params"])
+    else:
+        roles = [r["role_name"] for r in db.execute("SELECT role_name FROM gsim.role ORDER BY role_name").fetchall()]
+    return list(dict.fromkeys([*roles, library_role]))
+
+
+def chosen_role_for(db, library_role: str, role: str) -> str | None:
+    """The value of `chosen_role` for a library line asked to count as `role`: None for the library's own role, the
+    offered role's spelling otherwise. Matched on the key of document 11 §3. Anything not offered is refused."""
+    offered = offered_roles(db, library_role)
+    match = next((r for r in offered if engine_key(r) == engine_key(role)), None)
+    if match is None:
+        raise HTTPException(status_code=422, detail={
+            "code": "ROLE_NOT_OFFERED", "offered": offered,
+            "rule": f"A library line counts as one of {', '.join(offered[:-1])} or its library role {library_role}; "
+                    f"'{(role or '').strip()}' is not one of them. The library item itself is never changed."})
+    return None if engine_key(match) == engine_key(library_role) else match
 
 
 def library_role(db, role: str | None) -> str:
@@ -450,6 +478,7 @@ def _revision_payload(db, rev, viewer: User | None = None):
     from_record = False
     for line in lines:
         line["missing"] = gates.missing_of(line, line.get("to_confirm") or [])
+        line["role_used"] = role_in_effect(line)
         line["capability_attribution"] = caps.get(line["line_id"], [])
         line["offering_attribution"] = offs.get(line["line_id"], [])
         res = resolver.effective_resolution(db, line, resolutions.get(line["line_id"]), rev["status"])
@@ -907,13 +936,14 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
                snap_platform, snap_group, snap_template_name, snap_description, snap_assumptions,
                snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
                snap_scoping_guidance, snap_scoping_questions, snap_source_row_hash,
-               selected_complexity, quantity, deal_assumptions, adjusted_hours, adjustment_reason, story_name, to_confirm)
+               selected_complexity, quantity, deal_assumptions, adjusted_hours, adjustment_reason, story_name, to_confirm, chosen_role)
             VALUES (%(rev)s, %(line_no)s, %(line_kind)s, %(si_id)s,
                     %(snap_platform)s, %(snap_group)s, %(snap_template_name)s, %(snap_description)s, %(snap_assumptions)s,
                     %(snap_estimating_factor)s, %(snap_role)s, %(snap_level_1_hours)s, %(snap_level_2_hours)s, %(snap_level_3_hours)s,
                     %(snap_scoping_guidance)s, %(snap_scoping_questions)s, %(snap_source_row_hash)s,
                     %(selected_complexity)s, %(quantity)s, %(deal_assumptions)s, %(adjusted_hours)s, %(adjustment_reason)s, %(story_name)s,
-                    %(to_confirm)s)                 -- a Level or quantity nobody has chosen yet is still to be chosen on the copy
+                    %(to_confirm)s,                 -- a Level or quantity nobody has chosen yet is still to be chosen on the copy
+                    %(chosen_role)s)                -- and a role chosen on the estimate is still chosen
             RETURNING line_id
             """,
             {**old, "rev": rev["revision_id"]},
@@ -1117,10 +1147,15 @@ def add_gsim_line(revision_id: UUID, body: GsimLineCreate,
     ).fetchone()
     if line is None:
         raise HTTPException(status_code=404, detail={"code": "SCOPE_ITEM_NOT_FOUND", "rule": f"No published Scope Item {body.si_id}."})
+    if body.role is not None:
+        chosen = chosen_role_for(db, line["snap_role"], body.role)
+        if chosen is not None:
+            line = db.execute("UPDATE estimate.estimate_line SET chosen_role = %s WHERE line_id = %s RETURNING *", (chosen, line["line_id"])).fetchone()
     _freeze_attribution(db, line["line_id"], body.si_id)
     _resolve(db, line)
     record_event(db, user.user_id, "LINE_ADDED", rev["estimate_id"], revision_id, line["line_id"], body.si_id,
-                 after={"si_id": body.si_id, "selected_complexity": body.selected_complexity, "quantity": str(body.quantity)})
+                 after={"si_id": body.si_id, "selected_complexity": body.selected_complexity, "quantity": str(body.quantity),
+                        "role": role_in_effect(line), "library_role": line["snap_role"]})
     record_audit(db, user.user_id, "ADD_LINE", "estimate.estimate_line", line["line_id"],
                  {"si_id": body.si_id, "revision_id": str(revision_id)})
     return _with_missing(line)
@@ -1235,15 +1270,24 @@ def update_line(line_id: UUID, body: LineUpdate,
             and (body.adjustment_reason.strip() or None) != line["adjustment_reason"]:
         updates["adjustment_reason"] = body.adjustment_reason.strip() or None      # added, changed or removed; the hours stand
 
+    # a library line's role on this estimate (PLAN.md §53.9 answer 12): chosen here, never in the library. The snapshot
+    # keeps the library's role; `chosen_role` holds another one, or nothing for the library's own. No reason is asked.
+    if line["line_kind"] != "CUSTOM" and body.role is not None:
+        chosen = chosen_role_for(db, line["snap_role"], body.role)
+        if chosen != line["chosen_role"]:
+            updates["chosen_role"] = chosen
+            events.append(("LINE_ROLE_CHOSEN", {"role": role_in_effect(line), "library_role": line["snap_role"]},
+                           {"role": chosen or line["snap_role"], "library_role": line["snap_role"]}))
     # the fields of a custom line that are its own
-    own = {"snap_template_name": body.template_name, "snap_platform": body.platform, "snap_role": body.role,
+    own = {"snap_template_name": body.template_name, "snap_platform": body.platform,
+           "snap_role": body.role if line["line_kind"] == "CUSTOM" else None,
            "snap_level_1_hours": body.level_1_hours, "snap_level_2_hours": body.level_2_hours, "snap_level_3_hours": body.level_3_hours}
     if any(v is not None for v in own.values()):
         if line["line_kind"] != "CUSTOM":
             raise HTTPException(status_code=422, detail={
                 "code": "SNAPSHOT_IS_THE_LIBRARYS",
-                "rule": "The name, platform, role and hours of a library line are the library's snapshot and are never rewritten; "
-                        "choose the level and the quantity, or adjust the hours."})
+                "rule": "The name, platform and hours of a library line are the library's snapshot and are never rewritten; "
+                        "choose the level, the quantity or the role it counts as on this estimate, or adjust the hours."})
         if body.role is not None:
             own["snap_role"] = library_role(db, body.role)
         if body.platform is not None:

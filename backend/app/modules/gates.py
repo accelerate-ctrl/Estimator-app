@@ -25,6 +25,7 @@ so a screen can list every gate:
 from decimal import Decimal
 
 from ..engine.normalise import canon, key
+from ..line_role import role_in_effect
 
 PLACEHOLDER_NAMES = ("new", "unnamed item")       # compared on the key: case and spacing do not matter
 GATE_IDS = ("G1", "G2", "G3", "G4", "G5")
@@ -76,7 +77,7 @@ def missing_of(line: dict, unconfirmed=()) -> list[str]:
         hours = line["adjusted_hours"]
     else:
         hours = Decimal(str(line[f"snap_level_{line['selected_complexity']}_hours"])) * Decimal(str(line["quantity"]))
-    return ordered(missing_fields(line["line_kind"], line["snap_role"], hours, line["snap_template_name"], line["snap_platform"]) + list(unconfirmed))
+    return ordered(missing_fields(line["line_kind"], role_in_effect(line), hours, line["snap_template_name"], line["snap_platform"]) + list(unconfirmed))
 
 
 ORDER = ("role", "hours", "level", "quantity", "name", "platform")
@@ -114,7 +115,7 @@ def evaluate(lines: list[dict], params: dict, *, settings_chosen: bool, library_
     def hours(line) -> Decimal:
         return Decimal(str(line["hours"] if line["hours"] is not None else 0))
 
-    lacks = {l["line_no"]: missing_fields(l["line_kind"], l["snap_role"], hours(l), l["snap_template_name"], l["snap_platform"])
+    lacks = {l["line_no"]: missing_fields(l["line_kind"], role_in_effect(l), hours(l), l["snap_template_name"], l["snap_platform"])
              + list(l.get("to_confirm") or []) for l in lines}
     no_level = [n for n, m in lacks.items() if "level" in m]
     no_quantity = [n for n, m in lacks.items() if "quantity" in m]
@@ -132,14 +133,15 @@ def evaluate(lines: list[dict], params: dict, *, settings_chosen: bool, library_
                    {"code": "NO_PLATFORM", "text": f"{_numbers(no_platform)}: a custom line with no platform.", "lines": no_platform},
                    {"code": "PLACEHOLDER_NAME", "text": f"{_numbers(no_name)}: a custom line with no name of its own.", "lines": no_name}])
 
-    unmapped = [l for l in lines if key(l["snap_role"]) and key(l["snap_role"]) not in recognised]
-    roles = ", ".join(sorted({l["snap_role"].strip() for l in unmapped}))
+    # every rule below reads the role in effect: the one chosen on the estimate for a library line, else the snapshot's
+    unmapped = [l for l in lines if key(role_in_effect(l)) and key(role_in_effect(l)) not in recognised]
+    roles = ", ".join(sorted({role_in_effect(l).strip() for l in unmapped}))
     # a library role the rules do not count does not fail the gate: its hours are left out and the estimator is told (not_counted.py)
     g2 = _gate("G2", "Every role is one the rules recognise.", "Some lines carry a role the rules do not recognise.", [
         {"code": "UNMAPPED_ROLE", "text": f"{_numbers(l['line_no'] for l in unmapped)}: the rules do not recognise the role {roles}.",
          "lines": [l["line_no"] for l in unmapped]}])
 
-    build = [l for l in lines if key(l["snap_role"]) in build_roles]
+    build = [l for l in lines if key(role_in_effect(l)) in build_roles]
     blank = [l["line_no"] for l in build if not key(l["snap_platform"])]
     unknown = [l for l in build if key(l["snap_platform"]) and canon(l["snap_platform"], params) not in canonical]
     platforms = ", ".join(sorted({l["snap_platform"].strip() for l in unknown}))
@@ -181,7 +183,7 @@ def gate_lines(db, revision_id) -> list[dict]:
     line's resolved hours rounded as the line stores them, numeric(10,2) (PLAN.md §52.10 row 1), and the
     Level or quantity nobody has chosen for an imported line yet."""
     rows = db.execute(
-        """SELECT l.line_id, l.line_no, l.line_kind, l.snap_platform, l.snap_template_name, l.snap_role, l.to_confirm,
+        """SELECT l.line_id, l.line_no, l.line_kind, l.snap_platform, l.snap_template_name, l.snap_role, l.chosen_role, l.to_confirm,
                   coalesce(estimate.line_resolved_hours(l), 0)::numeric(10,2) AS hours
              FROM estimate.estimate_line l WHERE l.revision_id = %s ORDER BY l.line_no""", (revision_id,)).fetchall()
     return rows

@@ -196,10 +196,18 @@ rules with `clear_staffing_adjustments`, and read with
 checks of the full estimate, each OK or not with one sentence, as Results and
 the export's Summary show them.
 
+**The role a line counts as** (release 2.1.0, PLAN.md §53.9 answer 12). `add_line` and
+`update_line` take `role`: for a library line, the role it counts as on this estimate, one of the
+rule set's four scope roles or the item's own library role to go back to it; the library item is
+never changed. Every line returned carries `snap_role` (the library's, as snapshotted),
+`chosen_role` (NULL for the library's own) and `role_used`, the one every calculation reads.
+A role outside that offer is refused with `ROLE_NOT_OFFERED` and the list. A reason for adjusted
+hours is optional.
+
 **Proof.** `qa/mcp/full_estimate_walk.py` drives a running server's `/mcp` endpoint over JSON-RPC
 as a connector does: it builds the workbook's LT-01 deal with `add_custom_line`, sets the four
 settings, calculates, and checks the full estimate against the golden G-LT01 figures (derived
-values, the 8 phases, the 13 staffing rows, the totals to the cent), against the REST API's own
+values, the 8 phases, the 12 staffing rows, the totals to the cent), against the REST API's own
 payload, Try changes with one setting, the refusals (size, another person's revision, Clear all
 without `confirm`) and an Administrator's cost and margins — 28 checks.
 
