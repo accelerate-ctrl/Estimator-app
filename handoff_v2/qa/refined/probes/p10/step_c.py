@@ -61,6 +61,9 @@ if __name__ == "__main__":
         res = evaluate(n, out[f"{n}.xlsx"])
         if hasattr(cases_c, "extra"): res += cases_c.extra(n, out[f"{n}.xlsx"], CASES[n]) or []
         bad += bool(res)
-        print(f"{'DIFF' if res else 'ok  '} {n:34} {CASES[n]['note']}")
+        fl = CASES[n].get("flags") or {}
+        silent = bool(res) and not any(k in fl for k in ("Check_Weeks", "Check_Lanes", "Check_ScopeRows"))
+        bad_silent = globals().get("bad_silent", 0) + silent; globals()["bad_silent"] = bad_silent
+        print(f"{'DIFF' if res else 'ok  '} {'SILENT ' if silent else ''}{n:34} {CASES[n]['note']} | flags: {fl}")
         for r in res[:8]: print("       ", str(r)[:420])
-    print(f"{len(CASES)} edited workbooks, {bad} with differences")
+    print(f"{len(CASES)} edited workbooks, {bad} with differences, of which not flagged by the workbook: {globals().get('bad_silent', 0)}")

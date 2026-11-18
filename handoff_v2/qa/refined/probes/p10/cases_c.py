@@ -49,3 +49,13 @@ def build(make, scope_row, setp):
         cx, rk, loc, nl = random.choice(["Low", "Medium", "High"]), random.choice(["Low", "Medium", "High"]), random.choice(["Onshore", "Offshore", "Nearshore"]), random.choice(["Yes", "No"])
         ops = [("Scope", f"L{6+j}", h) for j, h in enumerate(hs)] + [("Parameters", "B5", cx), ("Parameters", "B6", nl), ("Parameters", "B7", loc), ("Parameters", "B8", rk), ("Parameters", "B9", "Yes")]
         make(f"r{i:02d}", B, ops, lines=lambda ls, hs=hs: [l.__setitem__("hours", h) for l, h in zip(ls, hs)], deal=lambda d, cx=cx, rk=rk, loc=loc, nl=nl: d.update(complexity=cx, risk=rk, location=loc, newLogo=nl == "Yes"), note=f"random {hs} {cx}/{rk}/{loc}/{nl}")
+
+def extra(name, path, case):
+    """P10b: the workbook's own limit checks (Calc Check_*). Returned as a marker line so a difference can be read as flagged or silent."""
+    wb = openpyxl.load_workbook(path, data_only=True); dn = wb.defined_names
+    out = {}
+    for n in ("Check_Weeks", "Check_Lanes", "Check_ScopeRows", "Check_Sprints", "Check_All"):
+        if n in dn:
+            sh, cell = dn[n].attr_text.replace("'", "").replace("$", "").split("!"); out[n] = str(wb[sh][cell].value)[:60]
+    case["flags"] = {k: v for k, v in out.items() if v != "OK"}
+    return []
