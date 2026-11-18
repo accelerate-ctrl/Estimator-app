@@ -226,7 +226,7 @@ def main() -> int:
                 blank_off = [r[0] for r in off_rows if not r[1]]
                 if blank_off:
                     findings.append(f"workbook: {len(blank_off)} productised row(s) without a Productised Offering: {blank_off[:10]}")
-                summary = [(r[0].value, r[1].value) for r in wb["Summary"].iter_rows(min_row=1, max_row=80) if r[0].value]
+                summary = [(r[0].value, r[1].value) for r in wb["Summary"].iter_rows(min_row=1) if r[0].value]      # the whole sheet: it grew past 80 rows with release 2.1.0
                 tbl = dict(summary[summary.index(("Hours by productised offering", None)) + 1:]) if ("Hours by productised offering", None) in summary else {}
                 out["workbook_hours_by_offering"] = tbl
                 if tbl and abs(sum(float(v) for v in tbl.values()) - float(out["scope_hours"])) > 0.001:

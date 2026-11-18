@@ -229,7 +229,8 @@ def _not_counted(run) -> dict | None:
         f"{_count(lines, 'scope line carries', 'scope lines carry')} a role the estimating rules do not count, so "
         f"{'its' if _dec(lines) == 1 else 'their'} {_hours(hours)} are in no part of this estimate: not the build hours, the timeline, the staffing or the price.",
         f"The rules count only {_listed(roles)} scope hours.",
-        f"A {architect} is staffed from the platform's build hours, at {_pct(pct)} of the weekly build load, not from scope lines.",
+        (f"A {architect} is staffed from the platform's build hours, at {_pct(pct)} of the weekly build load, not from scope lines."
+         if _dec(f.inp(*d, "architect_lines")) > 0 else ""),
     ], [
         (RULE, f"A scope line whose role is none of {_listed(roles, 'or')} is left out of every calculation. It never stops the estimate."),
         (CHANGE, f"A line for the work whose role is {_listed(roles, 'or')}: its hours then enter the estimate under that role's rule."),

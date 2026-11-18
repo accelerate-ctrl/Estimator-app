@@ -319,7 +319,7 @@ def _scope_sheet(book: _Book, est, rev, lines_values: list[dict], exported: str,
     ws.autofilter(header, 0, max(first + len(lines_values) - 1, header), len(columns) - 1)
     ws.set_zoom(90)
     spare = f"Scope!{col_range(at['resolved_hours'], first + len(lines_values), last)}"
-    return {"total": _round(total, 2), "first": first, "last": last, "at": at, "spare_hours": spare, "not_counted": left_out}
+    return {"total": _round(total, 2), "first": first, "last": last, "at": at, "spare_hours": spare, "not_counted": left_out, "not_counted_named": bool(labels)}
 
 
 # ---------------- Parameters and Rates ----------------
@@ -849,13 +849,22 @@ def _calc_sheet(book: _Book, m: _Model, lanes: list[dict], row_keys: list[str], 
     last_week = int(total_weeks) + SPARE_WEEKS
     listed = int(sprints) + SPARE_SPRINTS
     build_on_scope = "SUMIFS(Scope_Hours,Scope_Counts,Lbl_Dev)+SUMIFS(Scope_Hours,Scope_Counts,Lbl_Cons)"
+    # scope hours on lines whose role the rules do not count: the sentence is built from the Parameters cells, so the role names
+    # and the percentage follow an edit there; the Solution Architect's own rule is said only when a line left out names that role
     told = not_counted.rules(m.params)
-    whole = lambda x: f"{int(x)}" if float(x) == int(x) else f"{x:g}"  # noqa: E731  (as Excel joins a number to text)
-    not_in = (f"Check: {whole(not_counted_hours)} scope hours are on lines whose role the rules do not count, so they are in no figure of this estimate. "
-              + (told["why"] + " " + told["what_to_do"]).replace('"', "'")) if not_counted_hours > 0 else "OK"
-    # a text literal of a formula holds at most 255 characters: one literal a sentence
-    parts = (told["why"] + " " + told["what_to_do"]).replace('"', "'").split(". ")
-    sentences = "&".join(f'"{part}"' for part in [part + ". " for part in parts[:-1]] + [parts[-1]])
+    whole = lambda x: f"{int(x)}" if float(x) == int(x) else f"{x:.15g}"  # noqa: E731  (as a formula joins a number to text)
+    architect_hours = sum(v["resolved_hours"] for v in m.scope if v["in_estimate"] and key(v["snap_role"]) == key(p["Name_SA"]))
+    not_in = "OK"
+    if not_counted_hours > 0:
+        not_in = (f"Check: {whole(not_counted_hours)} scope hours are on lines whose role the rules do not count, so they are in no figure of this estimate. "
+                  + told["why"] + (" " + told["why_architect"] if architect_hours > 0 else "") + " " + told["what_to_do"])
+    four = lambda last: f'Lbl_Dev&", "&Lbl_Cons&", "&Lbl_CM&" {last} "&Lbl_DA'  # noqa: E731
+    not_in_formula = (
+        '=IF(Scope_NotCounted>0,"Check: "&Scope_NotCounted&" scope hours are on lines whose role the rules do not count, so they are in no figure '
+        f'of this estimate. "&"The estimating rules count only "&{four("and")}&" scope hours."'
+        + """&IF(SUMPRODUCT((Scope_Role=Name_SA)*(Scope_Counts="")*Scope_Hours)>0," A "&Name_SA&" is staffed from the platform's build hours ("&SA_Pct*100&" % of the weekly build load), """
+        + """not from scope lines.","")"""
+        f'&" If the work should be estimated, it needs a line whose role is "&{four("or")}&".","OK")')
     capacity = [
         ("Check_Weeks", "Week columns of Staffing",
          f'=IF(Total_Weeks>{last_week},"Check: the project is now "&Total_Weeks&" weeks long and Staffing has week columns to week {last_week}. '
@@ -865,8 +874,7 @@ def _calc_sheet(book: _Book, m: _Model, lanes: list[dict], row_keys: list[str], 
          f'with no lane on Calc, so they are in no total. Add the lane in a spare row of Calc, or export again from the application.","OK")'),
         # not a limit of the workbook: the rule of the files, said where the totals are read (PLAN.md §53.9 answer 9)
         ("Check_NotCounted", "Scope hours not in the estimate",
-         f'=IF(Scope_NotCounted>0,"Check: "&Scope_NotCounted&" scope hours are on lines whose role the rules do not count, so they are in no figure '
-         f'of this estimate. "&{sentences},"OK")', not_in),
+         not_in_formula, not_in),
         ("Check_ScopeRows", "Spare rows of Scope",
          f'=IF(COUNTIF({scope_spare},">0")>={SPARE_LINES},"Check: every spare row of Scope is used. A row added below them is in no total. '
          f'Export again from the application.","OK")'),
@@ -1093,6 +1101,11 @@ def _summary_sheet(book: _Book, est, rev, exported: str, lines_values: list[dict
         r += 1
     total_formula = "=Total_Scope" if has_model else "=SUM(Scope_Hours)"
     row("Total hours", total_formula, scope["total"], book.num)
+    if scope.get("not_counted_named"):
+        # the total is every line's hours: the part on lines the rules do not count is said beside the figure
+        x = scope["not_counted"]
+        book.formula(ws, r - 1, 2, '=IF(Scope_NotCounted>0,Scope_NotCounted&" of them not in the estimate","")',
+                     (f"{int(x) if float(x) == int(x) else format(x, '.15g')} of them not in the estimate" if x > 0 else ""), book.flag_text)
     row("Lines", "=COUNT(Scope_Line)", len(lines_values), book.int)
     flagged = [v for v in lines_values if v["review_flag"]]
     if flagged:

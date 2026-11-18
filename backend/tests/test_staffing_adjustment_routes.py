@@ -334,8 +334,9 @@ def test_scoped_hours_a_capped_weekly_figure_leaves_unstaffed_are_reported(clien
     assert check["ok"] and check["text"] == "Every role staffed from scoped hours is staffed for all of them."
 
 
-WHY = ("The estimating rules count only Developer, Consultant, Change Management Consultant and Data Architect scope hours. "
-       "A Solution Architect is staffed from the platform's build hours (25 % of the weekly build load), not from scope lines.")
+WHY_GENERAL = "The estimating rules count only Developer, Consultant, Change Management Consultant and Data Architect scope hours."
+WHY_ARCHITECT = "A Solution Architect is staffed from the platform's build hours (25 % of the weekly build load), not from scope lines."
+WHY = WHY_GENERAL + " " + WHY_ARCHITECT
 WHAT_TO_DO = "If the work should be estimated, it needs a line whose role is Developer, Consultant, Change Management Consultant or Data Architect."
 
 
@@ -353,7 +354,8 @@ def test_a_solution_architect_scope_line_is_left_out_said_so_and_enters_the_esti
     before = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     assert all(g["ok"] for g in before["gates"] if g["id"] != "G5")                       # G2 does not fail for a library role
     assert before["scope_rules"] == {"counted_roles": ["Developer", "Consultant", "Change Management Consultant", "Data Architect"],
-                                     "why": WHY, "what_to_do": WHAT_TO_DO}
+                                     "why": WHY_GENERAL, "architect_role": "Solution Architect", "why_architect": WHY_ARCHITECT,
+                                     "what_to_do": WHAT_TO_DO}
     r = calculate(client, rev)
     assert r.status_code == 200
     fe = r.json()["full_estimate"]
@@ -373,7 +375,8 @@ def test_a_solution_architect_scope_line_is_left_out_said_so_and_enters_the_esti
     assert again["totals"]["build_hours"] == 880 and again["lines"][2]["route"] == "lane:Financial Services Cloud|developer"
     assert again["lines"][2]["staffed_hours"] > 0 and again["totals"]["staffed_hours"] > fe["totals"]["staffed_hours"]
     check = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["checks"][0]
-    assert check["ok"] is False and check["text"].startswith("60 hours of scope are not in the estimate: line 4 (Architect, 60 hours). ")
+    # QA review of P10b, F3: with only an "Architect" line left out, the Solution Architect's own rule is not what is explained
+    assert check["ok"] is False and check["text"] == "60 hours of scope are not in the estimate: line 4 (Architect, 60 hours). " + WHY_GENERAL + " " + WHAT_TO_DO
 
 
 def test_a_role_the_library_does_not_carry_still_fails_g2(client, conn, writer):

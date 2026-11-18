@@ -375,6 +375,14 @@ def capacity_and_spare_rows(work: Path) -> list[str]:
     left_out = "Scope hours not in the estimate"
     if not str(untouched.get(left_out)).startswith("Check: 140 scope hours"):
         out.append(f"with 140 hours on Architect lines, Summary says {untouched.get(left_out)!r}")
+    # the Summary's total says the part that is not in the estimate, beside the figure (QA review of P10b, F2)
+    sm = openpyxl.load_workbook(recalculated(original, work), data_only=True)["Summary"]
+    beside_total = next((sm.cell(r, 3).value for r in range(1, sm.max_row + 1) if sm.cell(r, 1).value == "Total hours"), None)
+    if beside_total != "140 of them not in the estimate":
+        out.append(f"beside Total hours the Summary says {beside_total!r}")
+    # the Solution Architect's own rule is explained because a line left out names that role (F3), in the rule set's words
+    if "A Solution Architect is staffed from the platform's build hours (25 % of the weekly build load)" not in str(untouched.get(left_out)):
+        out.append(f"the Solution Architect's rule is missing from {untouched.get(left_out)!r}")
     wb = openpyxl.load_workbook(original)
     scope, head, cols = _scope_columns(wb)
     scope.cell(head + 8, cols["Counts as"]).value = "Developer"
@@ -384,6 +392,16 @@ def capacity_and_spare_rows(work: Path) -> list[str]:
     said = summary(openpyxl.load_workbook(counted_path, data_only=True))
     if not str(said.get(left_out)).startswith("Check: 100 scope hours"):
         out.append(f"with one Architect line counted as a Developer, Summary says {said.get(left_out)!r}")
+    # the sentence is built from the Parameters cells: with the Solution Architect line counted too, only "Architect" lines could
+    # remain, and with none left the cell reads OK
+    wb = openpyxl.load_workbook(original)
+    scope, head, cols = _scope_columns(wb)
+    scope.cell(head + 7, cols["Counts as"]).value = "Consultant"
+    only_architect = work / "capacity-architect-only.xlsx"
+    wb.save(only_architect)
+    said_one = summary(openpyxl.load_workbook(recalculated(only_architect, work), data_only=True))
+    if not str(said_one.get(left_out)).startswith("Check: 40 scope hours") or "is staffed from the platform's build hours" in str(said_one.get(left_out)):
+        out.append(f"with only the Architect line left out, Summary says {said_one.get(left_out)!r}")
     as_developer = lines[:7] + [line(8, "Financial Services Cloud", "Developer", 40)]
     result, _ = engine_result(as_developer, MEDIUM, seeded_params(), SEED["rates"])
     want = full_estimate.plain(full_estimate.from_engine(result, rule_version="x", rate_card_version="x", params=seeded_params(),

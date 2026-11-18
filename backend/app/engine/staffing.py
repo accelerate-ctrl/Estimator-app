@@ -13,7 +13,6 @@ ROLE_ORDER = ("principal", "technicalDirector", "projectManager", "businessAnaly
 TYPE_FT = "Build, full-time"
 TYPE_PT = "Build, part-time"
 TYPE_SHARE = "Share of build hours"
-TYPE_SCOPED = "Scoped hours"
 TYPE_SCOPED_EVEN = "Scoped hours, spread evenly"         # Calc O87 (refinement 1 §4)
 TYPE_FIXED = "Fixed weekly"
 PLATFORM_ALL = "All"

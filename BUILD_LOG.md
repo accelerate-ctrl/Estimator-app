@@ -7335,6 +7335,72 @@ Commands and results (database `estimator`):
   `make openapi-check` passed; `recalc.py` 9 of 9; frontend type-check and build pass; e2e 82 passed.
   Screenshots `built-11-lines-not-counted.png`, `built-12-check-not-counted.png`.
 
+## Release 2.1.0: the refined estimating model, P11 (2026-11-18, PLAN.md §53.4 P11, §53.9 rulings 10 and 11)
+
+Nothing is deployed and nothing is published to any environment by this entry. Development, Staging and
+Production each on the owner's word, by RUNBOOK.md §2b.
+
+- **`VERSION` is 2.1.0** (the health check, the OpenAPI document and the connector's `whoami` state it).
+- **The upgrade of a database that release 2.0.0 built and used** (QA review of P10b, U1; no DDL):
+  - a published rule set that lacks a setting the rules need or carries one they no longer have is not
+    calculated on: 409 `RULES_NEED_PUBLISHING`, naming what it lacks or carries
+    (`rule_params.publishing_problem`; before, only a missing `ratioRoles.bands` was asked);
+  - a full estimate of an open revision produced under such a rule set, or by a release before 2.1.0 (a
+    run with no fact record), is withdrawn as `RULES_SUPERSEDED` on the revision, My Estimates and the
+    export (`estimates.basis_problem`); a frozen revision keeps its figures; nothing is written;
+  - "Edit as draft" copies the active set without the removed settings (`rule_params.RETIRED_PATHS`);
+  - the export no longer fails while the active rule set has no bands (found by the rehearsal): it
+    holds the saved lines and says why.
+- **RUNBOOK.md §2b** (new): the ordered steps, what the Administrator does in the Admin Console, how
+  each step is verified, the window between the deployment and the publish, an interrupted publish,
+  the rollback before and after the publish (the second is stated from the code, not rehearsed).
+- **Rehearsed**: `qa/release/rehearse.sh` builds a database with release 2.0.0's own gate (commit
+  13948ec), populates it through the 2.0.0 API with seven synthetic estimates, applies this release over
+  it (0026 and 0027 applied; the loader rewrites nothing and warns) and walks the runbook through the
+  application's endpoints: 50 checks, all passed (`qa/release/rehearsal_output.txt`). 4 open revisions
+  recalculated on `v2.1.0`, the one with no build hours listed under gate G4, the superseded and the
+  archived runs byte for byte the same, `v2.0.0` as published. QA's probes
+  (`handoff_v2/qa/refined/probes/p10b/upg_*.py`), run on a database built at `5ba3b38`, now show
+  `RULES_SUPERSEDED` and 409.
+- **QA review of P10b**: F1, the figures of documents 13 §3, 00 and 12 brought in line with the files
+  of record; F2, "of which not in the estimate: N hours" beneath the workspace total and "N of them
+  not in the estimate" beside the Summary's Total hours; F3, the sentence on where a Solution
+  Architect comes from only where a line left out names that role (the server's `scope_rules`, the
+  check, the description, the export); the export's `Check_NotCounted` sentence built from the
+  Parameters cells.
+- **CI** (pull request 34 was red at `99617e4`): `qa/offering_map/isolation_gate.py` names the objects
+  of migrations 0026 and 0027 outside schema `offering`, exactly, as 0023 to 0025 were named
+  (`estimate.estimate_revision`, `estimate.estimate_line`, `estimate.staffing_adjustment`, its key,
+  `fn:estimate.trg_frozen_revision_adjustment()`, `trg:estimate.staffing_adjustment.trg_frozen_revision`);
+  `qa/offering_map/line_sync_audit.py` reads the whole Summary sheet (it read 80 rows of a sheet that is
+  now longer, so its hours by offering did not sum).
+- **Removed as dead**: the row type `TYPE_SCOPED` of the engine. The sweep for the old shared-role
+  base, the old export builders, decision D12, a mandatory reason, the lines-traced table and revenue
+  or cost by week found no other reference in the application, the seed or the tests beyond dated
+  notes and the assertions that they are gone.
+- **DEVIATIONS**: D-2.1.1 to D-2.1.5 are `standing`.
+- **Tests**: `test_rules_need_publishing.py` (a rule set of the previous release loads and is refused,
+  with and without bands; the draft drops the retired setting; the publish recalculates; a stored full
+  estimate under earlier rules is withdrawn while that set is still active; a run of an earlier
+  release is withdrawn and a frozen one kept; what makes a set need publishing). Changed:
+  `test_staffing_adjustment_routes.py`, `test_description.py`, `test_refined_engine.py` (the wording
+  rule and the fact's `architect_lines`), `test_offering_resolver.py` (reads the whole Summary).
+  `recalc.py`: the total's note, the wording rule, the sentence following an edit.
+- **Not done here**: `e2e/tests/qa_lt01.spec.ts` is QA's and is left as it is (the plan has the
+  synthetic walk of `refinement.spec.ts` replace its screenshots). A role of its own for a library
+  line waits for the owner. The confirmation of the export in Excel is the owner's.
+- **Gates on the release tree** (the CI steps, in CI's order, run locally): `make db-gate` passed on a
+  fresh database (14 rejections); whole backend suite 2395 passed, 1 skipped; `make openapi-check`
+  matches; `make offering-gates` in full: contract and relationship gates pass, ISOLATION CONFIRMED,
+  traceability audit G1 to G10 pass, alignment report A1 to A4 pass, SYNC CONFIRMED;
+  `db/measure_budgets.py` (CI's scaled fixture): 30 of 30 interactions inside budget and every version
+  2 case ok; the full-scale `make perf` earlier on this package: publish of 501 open revisions 7.2 s
+  (budget 60 s), analytics 0.07 to 0.41 s at 2,000 estimates; frontend type-check and build pass;
+  `recalc.py` 9 of 9. The acceptance suite (`npx playwright test`, every spec, fresh database) was
+  started after these and its result is reported with the package, not here. `npm ci` and
+  `playwright install` were not repeated locally. The connector walk (`qa/mcp/full_estimate_walk.py`)
+  was not run before this commit.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

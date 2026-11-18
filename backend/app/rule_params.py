@@ -14,6 +14,7 @@ Refined estimating model (PLAN.md §52.3, §52.6 rows 1–2, §52.10 row 2; docu
 value the engine could not run on (a zero it divides by, a fractional week it would have to
 truncate) and every pair of labels or platforms that the engine's key would read as one.
 """
+import copy
 import re
 from decimal import Decimal
 from typing import Annotated
@@ -198,6 +199,34 @@ class RoleNames(_Strict):
     changeManagement: Text
 
 
+# Settings a rule set published by an earlier release may still carry and the rules no longer have. A published version is
+# never edited, so it keeps them; no calculation runs on such a set (`publishing_problem`), and a draft made from it does
+# not carry them on.
+RETIRED_PATHS = ("staffing.solutionArchitectScopeLabels",)       # decision D12, removed in release 2.1.0 (PLAN.md §53.9 answer 9)
+
+
+def has_path(params: dict, path: str) -> bool:
+    node = params
+    for part in path.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return False
+        node = node[part]
+    return True
+
+
+def without_retired(params: dict) -> dict:
+    """A copy of the parameters without the retired settings."""
+    out = copy.deepcopy(params)
+    for path in RETIRED_PATHS:
+        if has_path(out, path):
+            *parents, leaf = path.split(".")
+            node = out
+            for part in parents:
+                node = node[part]
+            del node[leaf]
+    return out
+
+
 class Staffing(_Strict):
     roleNames: RoleNames
     pricedAs: dict[str, Text]
@@ -242,6 +271,32 @@ def shape_failures(params) -> list[dict]:
     if params.get("schema") != 1:
         return [{"path": "schema", "text": "schema must be 1."}]
     return []
+
+
+def publishing_problem(params) -> str | None:
+    """Why a PUBLISHED rule set is not one the rules of this release can run on, or None when it is: it lacks a setting the
+    rules need (a rule added since it was published), or carries one the rules no longer have (a rule removed since). A
+    published version is never edited, so such a set stays as it is until an Administrator publishes a new one; no estimate
+    is calculated on it, and a full estimate produced under it is not shown as current (PLAN.md §52.4, §52.11; release 2.1.0).
+    Only the shape is asked: a value that a later validation would refuse does not stop a published set."""
+    if not isinstance(params, dict):
+        return "it is not a rule set"
+    missing, removed = [], []
+    try:
+        RuleParams.model_validate(params)
+    except ValidationError as e:
+        for err in e.errors():
+            path = ".".join(str(p) for p in err["loc"]).replace("schema_", "schema")
+            if err["type"] == "missing":
+                missing.append(path)
+            elif err["type"] == "extra_forbidden":
+                removed.append(path)
+    bands = (params.get("ratioRoles") or {}).get("bands") if isinstance(params.get("ratioRoles"), dict) else None
+    if not bands and "ratioRoles.bands" not in missing:                     # an empty list staffs no shared role
+        missing.append("ratioRoles.bands")
+    parts = ([f"it has no {', '.join(missing)}"] if missing else []) + \
+            ([f"it carries {', '.join(removed)}, which the rules no longer have"] if removed else [])
+    return " and ".join(parts) or None
 
 
 def flatten(params: dict, prefix: str = "") -> dict:

@@ -39,11 +39,15 @@ def _hours(x) -> str:
     return f"{_n(x)} {'hour' if Decimal(str(x)) == 1 else 'hours'}"
 
 
-def why(roles: list[str], architect: str, pct) -> str:
-    """Why the hours are left out, in the rule set's own names and percentage."""
+def why(roles: list[str]) -> str:
+    """Why the hours are left out, in the rule set's own names: the reason that holds for every such role."""
+    return f"The estimating rules count only {_listed(roles)} scope hours."
+
+
+def why_architect(architect: str, pct) -> str:
+    """What is added when a line left out carries the Solution Architect's own name: where that role does come from."""
     share = _n(Decimal(str(pct)) * 100)
-    return (f"The estimating rules count only {_listed(roles)} scope hours. A {architect} is staffed from the platform's build hours "
-            f"({share} % of the weekly build load), not from scope lines.")
+    return f"A {architect} is staffed from the platform's build hours ({share} % of the weekly build load), not from scope lines."
 
 
 def what_to_do(roles: list[str]) -> str:
@@ -51,13 +55,14 @@ def what_to_do(roles: list[str]) -> str:
 
 
 def rules(params: dict | None) -> dict | None:
-    """What a screen needs to tell the estimator as the lines change: the roles that count, why the others do not, and what to do."""
+    """What a screen needs to tell the estimator as the lines change: the roles that count, why the others do not, what is
+    added for a line that names the Solution Architect (and the name it is matched on), and what to do."""
     if not params:
         return None
     roles = counted_roles(params)
-    return {"counted_roles": roles,
-            "why": why(roles, params["staffing"]["roleNames"]["solutionArchitect"], params["ratioRoles"]["solutionArchitectPct"]),
-            "what_to_do": what_to_do(roles)}
+    architect = params["staffing"]["roleNames"]["solutionArchitect"]
+    return {"counted_roles": roles, "why": why(roles), "architect_role": architect,
+            "why_architect": why_architect(architect, params["ratioRoles"]["solutionArchitectPct"]), "what_to_do": what_to_do(roles)}
 
 
 def check(fe: dict, lines: list[dict]) -> dict:
@@ -75,5 +80,9 @@ def check(fe: dict, lines: list[dict]) -> dict:
     if fact:
         p = fact["params"]
         roles = [p[f"scopeRoleLabels.{name}"] for name in LABEL_ORDER]
-        text += " " + why(roles, p["staffing.roleNames.solutionArchitect"], p["ratioRoles.solutionArchitectPct"]) + " " + what_to_do(roles)
+        architect = p["staffing.roleNames.solutionArchitect"]
+        text += " " + why(roles)
+        if any(key(role_of.get(l["line_id"])) == key(architect) for l in left_out):          # said only where that role was left out
+            text += " " + why_architect(architect, p["ratioRoles.solutionArchitectPct"])
+        text += " " + what_to_do(roles)
     return {"code": "UNMAPPED_ROLE", "ok": False, "text": text}

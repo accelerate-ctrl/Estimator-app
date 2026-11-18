@@ -51,19 +51,21 @@ Document 13 of the handoff set. Version 2 is **complete** only when every test i
 | G-T08 | High, new logo, offshore, MuleSoft, CM, DA (two Offshore Developer rows on one platform) | MATCH | 23 | 1,180 | 4,045 | 812,267.50 | 284,940.00 | LANE_SHORTFALL |
 | G-T09 | Unrecognised role | MATCH | 25 | 1,190 | 3,620 | 823,975.00 | 318,525.00 | UNMAPPED_ROLE |
 | G-T10 | Nearshore; size derived (no override, B3) | MATCH | 16 | 300 | 1,040 | 213,600.00 | 76,340.00 | LANE_SHORTFALL |
-| G-LT01 | Workbook test deal LT-01 | MATCH | 14 | 390 | 1,880 | 457,432.50 | 171,460.00 | — |
-| G-LT01-OFF | LT-01 offshore | MATCH | 14 | 390 | 1,880 | 380,992.50 | 139,760.00 | — |
-| G-LT01-NEAR | LT-01 nearshore, low risk | MATCH | 14 | 390 | 1,880 | 391,450.00 | 148,760.00 | — |
-| G-LT01-HIGH | LT-01 high, new logo, high risk | MATCH | 16 | 390 | 2,250 | 584,045.00 | 211,180.00 | — |
+| G-LT01 | Workbook test deal LT-01 | MATCH | 14 | 390 | 1,810 | 437,220.00 | 164,110.00 | UNMAPPED_ROLE |
+| G-LT01-OFF | LT-01 offshore | MATCH | 14 | 390 | 1,810 | 360,780.00 | 132,410.00 | UNMAPPED_ROLE |
+| G-LT01-NEAR | LT-01 nearshore, low risk | MATCH | 14 | 390 | 1,810 | 372,200.00 | 141,410.00 | UNMAPPED_ROLE |
+| G-LT01-HIGH | LT-01 high, new logo, high risk | MATCH | 16 | 390 | 2,170 | 559,845.00 | 202,780.00 | UNMAPPED_ROLE |
 | G-MS01 | MuleSoft deal, library items only | MATCH | 25 | 1,216 | 3,900 | 943,162.50 | 354,250.00 | LANE_SHORTFALL |
 | G-MS02 | G-MS01 written "Mulesoft" (import) | MATCH | 25 | 1,216 | 3,900 | 943,162.50 | 354,250.00 | LANE_SHORTFALL |
-| G-MS03 | LT-01 written "MuleSoft Anypoint Platform" | equals G-LT01 | 14 | 390 | 1,880 | 457,432.50 | 171,460.00 | — |
+| G-MS03 | LT-01 written "MuleSoft Anypoint Platform" | equals G-LT01 | 14 | 390 | 1,810 | 437,220.00 | 164,110.00 | UNMAPPED_ROLE |
 | G-MS04 | Small MuleSoft add-on: 5 h/wk Data Architect minimum | MATCH | 12 | 72 | 580 | 143,000.00 | 54,430.00 | — |
 | G-MS05 | MuleSoft Consultant hours | MATCH | 14 | 188 | 950 | 231,052.50 | 84,560.00 | LANE_SHORTFALL, MULESOFT_CONSULTANT |
-| G-D12a | Scoped SA above the share of build | MATCH with D12 off | 16 | 988 | 2,370 | 572,775.00 | 207,240.00 | — |
-| G-D12b | Architect scoped, no lane on its platform | MATCH with D12 off | 16 | 229 | 1,110 | 274,995.00 | 101,890.00 | — |
+| G-D12a | Solution Architect scope hours beside a build lane: excluded, the row is the share (D12 removed 2026-11-18) | MATCH | 16 | 988 | 2,290 | 549,675.00 | 198,840.00 | UNMAPPED_ROLE |
+| G-D12b | Architect scope hours on a platform with no lane: excluded, no row (D12 removed 2026-11-18) | MATCH | 16 | 229 | 1,030 | 251,895.00 | 93,490.00 | UNMAPPED_ROLE |
 | G-UNK | Unknown platform and unmapped role | beyond the workbook | 16 | 270 | 950 | 233,700.00 | 90,890.00 | UNKNOWN_PLATFORM, UNMAPPED_ROLE, LANE_SHORTFALL |
 | G-7P | Seven build platforms (workbook stops at six) | beyond the workbook | 14 | 700 | 3,970 | 921,250.00 | 334,210.00 | RATIO_CAPPED |
+
+**Brought in line with the file of record on 2026-11-18** (`handoff_v2/tests/v2_golden_expected.json` at `e9a5ed7`, decision D12 removed, PLAN §53.9 answer 9): the rows of G-LT01, its three variants, G-MS03, G-D12a and G-D12b. The file is the authority; this table restates it.
 
 **Refinement 1 (2026-10-20):** the six Change Management rows of `v2_golden_expected.json` carry `"type": "Scoped hours, spread evenly"`; no number changed.
 
@@ -161,7 +163,7 @@ Fixture: 12 estimates by 3 owners, built from golden-case lines and library item
 
 | ID | Given / When / Then |
 |---|---|
-| AC-048 | **Superseded 2026-11-17 (PLAN §52/§53)** in its figures and its last clause: the staffed hours and the price follow the regenerated G-LT01 vector (§3 note), the estimator first chooses the four adjusting factors (AC-071), the price is shown without contingency until the box is ticked (AC-072), and the lines-traced table is no longer on Results (AC-074). Earlier text: Given a saved estimate with LT-01 scope, when the estimator proceeds to the full estimate, then Results shows 14 weeks, 1,190 staffed hours and $302,452.50, the 8 phases with their weeks, the role summary and the week grid, and the line totals equal the stat cards. |
+| AC-048 | **Superseded 2026-11-17 (PLAN §52/§53)** in its figures and its last clause: the staffed hours and the price follow the regenerated G-LT01 vector (§3: 1,810 staffed hours and $416,400 without contingency at release 2.1.0, stated in the spec as literals), the estimator first chooses the four adjusting factors (AC-071), the price is shown without contingency until the box is ticked (AC-072), and the lines-traced table is no longer on Results (AC-074). Earlier text: Given a saved estimate with LT-01 scope, when the estimator proceeds to the full estimate, then Results shows 14 weeks, 1,190 staffed hours and $302,452.50, the 8 phases with their weeks, the role summary and the week grid, and the line totals equal the stat cards. |
 | AC-049 | The Workspace header and the Results workbar show no revision number; "New revision" still creates revision 2. |
 | AC-050 | Clear all asks first; Keep leaves every line; Remove all empties the list, shows "N lines removed", and the estimate reads as stale on Results. |
 | AC-051 | **Superseded 2026-11-17 (PLAN §52/§53)** by AC-071 for where the settings are chosen: at the adjusting-factors step, nothing pre-selected. What stands: size is never selectable, risk sets contingency with its percentages, and "reference only" appears nowhere. |

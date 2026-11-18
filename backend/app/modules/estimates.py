@@ -18,6 +18,7 @@ from ..identity import User, current_user
 from ..offering_link import resolver
 from ..offering_link.labels import resolution_label
 from ..snapshot import SETTINGS_FIELDS, adjustment_rows, input_hash, input_snapshot, line_rows
+from .. import rule_params
 from ..engine.normalise import key as engine_key
 from . import full_estimate, gates, not_counted
 
@@ -158,7 +159,32 @@ class LineUpdate(BaseModel):
 
 # ---------------- access helpers ----------------
 
-def withdrawal_of(rev: dict, run: dict, gate_results: list | None, active_rules: str | None, active_card: str | None) -> dict | None:
+def basis_problem(db, run: dict | None) -> str | None:
+    """Why the full estimate of `run` was produced under rules that are no longer the rules, whatever the name of its rule
+    set, or None (release 2.1.0, PLAN.md §52.4, §52.11; QA review of P10b, U1). Two signs, both read from what is stored:
+      - the run's own rule set is one no estimate is calculated on any more (`rule_params.publishing_problem`);
+      - the run has no fact record: it was made by a release before 2.1.0, which stored none.
+    Nothing is written for it; a publish recalculates the revision."""
+    if not run or run.get("total_weeks") is None:
+        return None
+    row = db.execute(
+        """SELECT (c.fact_record IS NOT NULL) AS has_facts, v.params
+             FROM estimate.calculation_run r
+             LEFT JOIN estimate.calculation_result c ON c.run_id = r.run_id
+             LEFT JOIN estimate.calculation_rule_version v ON v.rule_version = r.rule_version
+            WHERE r.run_id = %s""", (run["run_id"],)).fetchone()
+    if row is None:
+        return None
+    problem = rule_params.publishing_problem(row["params"]) if row["params"] is not None else None
+    if problem:
+        return f"on the rule set {run['rule_version']}, which was published before the rules now in force ({problem})"
+    if not row["has_facts"]:
+        return "by an earlier release of the application, before the rules now in force"
+    return None
+
+
+def withdrawal_of(rev: dict, run: dict, gate_results: list | None, active_rules: str | None, active_card: str | None,
+                  basis: str | None = None) -> dict | None:
     """Why the full estimate of `run` is not served for this revision, or None when it is served. ONE
     RULE for the revision payload, My Estimates and the export (PLAN.md §52.4, §52.11; the
     coordinator's rulings on P5), and nothing stored is updated or deleted for it:
@@ -168,7 +194,10 @@ def withdrawal_of(rev: dict, run: dict, gate_results: list | None, active_rules:
         the gate list that says what must be completed;
       - an open revision whose run was made on a rule set or rate card that is no longer the active
         one shows none either: RULES_SUPERSEDED. A publish recalculates every open revision that
-        passes the gates, so what is left on other versions could not be priced on them.
+        passes the gates, so what is left on other versions could not be priced on them;
+      - an open revision whose run was produced under rules that are no longer the rules (`basis`, the
+        answer of `basis_problem`) shows none either, under the same code, whatever its versions are
+        called: after an upgrade the old rule set keeps its name until a new one is published.
     """
     if rev["status"] not in EDITABLE_REVISION_STATUSES:
         return None
@@ -182,6 +211,11 @@ def withdrawal_of(rev: dict, run: dict, gate_results: list | None, active_rules:
                 "text": f"The full estimate of this revision was calculated on rules {run['rule_version']} and rate card "
                         f"{run['rate_card_version']}, which are no longer in force (now {active_rules} and {active_card}). "
                         "It is withdrawn until the estimate is calculated again.",
+                "run_id": run["run_id"], "rule_version": run["rule_version"], "rate_card_version": run["rate_card_version"]}
+    if basis:
+        return {"code": "RULES_SUPERSEDED",
+                "text": f"The full estimate of this revision was calculated {basis}. It is withdrawn until the estimate is "
+                        "calculated again on a rule set published for the rules now in force.",
                 "run_id": run["run_id"], "rule_version": run["rule_version"], "rate_card_version": run["rate_card_version"]}
     return None
 
@@ -468,7 +502,7 @@ def _revision_payload(db, rev, viewer: User | None = None):
     # not be priced on them. Nothing stored is updated or deleted (run output is immutable): the run
     # stays as history and is simply not served. Decided by comparing the run's own rule version and
     # rate card with the active ones. A frozen revision keeps the figures it was calculated on.
-    withdrawn = withdrawal_of(rev, run, gate_results, active["rules"], active["card"]) if fe is not None else None
+    withdrawn = withdrawal_of(rev, run, gate_results, active["rules"], active["card"], basis_problem(db, run)) if fe is not None else None
     if withdrawn:
         fe = None
         # nothing of the withdrawn estimate is served: not its timeline, and not the size it derived
@@ -646,7 +680,7 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
             # the run the revision payload shows: the one that describes the lines and adjustments as they
             # stand, else the latest (run_at is the transaction clock, so "latest" alone can tie)
             shown = db.execute(
-                """SELECT c.scope_hours, c.revenue, c.contingency_pct, c.contingency, c.revenue_with_contingency, c.total_weeks,
+                """SELECT cr.run_id, cr.rule_version, c.scope_hours, c.revenue, c.contingency_pct, c.contingency, c.revenue_with_contingency, c.total_weeks,
                           c.allocated_hours AS staffed_hours
                      FROM estimate.calculation_run cr JOIN estimate.calculation_result c ON c.run_id = cr.run_id
                     WHERE cr.revision_id = %s ORDER BY (cr.input_hash = %s) DESC, cr.run_at DESC LIMIT 1""",
@@ -662,7 +696,8 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
         row["to_complete"] = bool(failing)
         row["gates_failing"] = failing
         # the same rule as the revision payload and the export (`withdrawal_of`): gates failing, or superseded versions
-        row["full_estimate_withdrawn"] = open_revision and bool(row["has_run"]) and (bool(row["rules_outdated"]) or bool(failing))
+        row["full_estimate_withdrawn"] = open_revision and bool(row["has_run"]) and (
+            bool(row["rules_outdated"]) or bool(failing) or basis_problem(db, shown) is not None)
         if row["full_estimate_withdrawn"]:
             row["revenue_with_contingency"] = None
         # the figure as saved: with contingency when the estimate was saved ticked, without when it was not

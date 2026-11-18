@@ -26,7 +26,8 @@ from ..snapshot import adjustment_rows, input_hash, input_snapshot, line_rows
 from ..offering_link import resolver
 from . import export_workbook, full_estimate, gates
 from .calculation import rates_of
-from .estimates import OFFERING_BUCKET_LABEL_SQL, _revision_for, withdrawal_of
+from .. import rule_params
+from .estimates import OFFERING_BUCKET_LABEL_SQL, _revision_for, basis_problem, withdrawal_of
 
 router = APIRouter(tags=["exports"])
 
@@ -132,7 +133,7 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
     gate_results = gates.of_revision(db, revision_id, active["params"]) if (active["params"] and editable) else None
     withdrawn = None
     if run is not None:
-        withdrawn = withdrawal_of(rev, run, gate_results, active["rules"], active["card"])
+        withdrawn = withdrawal_of(rev, run, gate_results, active["rules"], active["card"], basis_problem(db, run))
         if withdrawn:
             run = None
     calculated = run is not None
@@ -148,6 +149,10 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
         # no full estimate to export: the versions in force, so the sheet still shows what would apply
         fe = None
         params, rule_version, card_version = active["params"], active["rules"], active["card"]
+        # an active rule set that must first be published (an upgraded database, before the publish) is not one whose
+        # parameters the workbook can state: the sheet then holds the saved lines only
+        if params is not None and rule_params.publishing_problem(params):
+            params = None
         rates = rates_of(db, card_version) if card_version else {}
     figures_note = None
     if fe is None:

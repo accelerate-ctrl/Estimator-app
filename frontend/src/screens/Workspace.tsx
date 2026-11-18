@@ -767,7 +767,7 @@ export default function Workspace({ me }: { me: Me }) {
               <div className="noticebar" role="status" data-testid="not-counted-bar">
                 <b>{leftOut.length} {leftOut.length === 1 ? "line" : "lines"}, {fmt(leftOutHours)} {leftOutHours === 1 ? "hour" : "hours"} in all,
                   {leftOut.length === 1 ? " is" : " are"} not in the estimate:</b>{" "}
-                {leftOut.map((l: any) => `line ${String(l.line_no).replace(/^d/, "")}`).join(", ")}. {scopeRules.why} {scopeRules.what_to_do}
+                {leftOut.map((l: any) => `line ${String(l.line_no).replace(/^d/, "")}`).join(", ")}. {whyNotCounted(leftOut, scopeRules)} {scopeRules.what_to_do}
               </div>
             )}
             <div className="cart-lines">
@@ -1005,6 +1005,13 @@ export function notCounted(line: any, scopeRules: any): boolean {
   return !scopeRules.counted_roles.some((r: string) => keyOf(r) === keyOf(line.snap_role));
 }
 
+/* The reason: the roles the rules count; and, only where a line left out names the Solution Architect itself, where that
+ * role does come from. Both sentences are the server's. */
+function whyNotCounted(lines: any[], scopeRules: any): string {
+  const architect = lines.some((l: any) => keyOf(l.snap_role) === keyOf(scopeRules.architect_role));
+  return architect ? `${scopeRules.why} ${scopeRules.why_architect}` : scopeRules.why;
+}
+
 function orList(items: string[]): string {
   return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
 }
@@ -1210,7 +1217,7 @@ function CartLine({ line, editable, act, me, roles, platforms, scopeRules, onSta
         {scopeRules && (
           <div className="ln-notice" role="note" data-testid={`not-counted-${line.line_no}`}>
             <b>{now === 1 ? "This 1 hour is" : `These ${fmt(now)} hours are`} not in the estimate.</b>{" "}
-            {scopeRules.why}{" "}
+            {whyNotCounted([line], scopeRules)}{" "}
             {custom
               ? `Change the role on this line to ${orList(scopeRules.counted_roles)} if the work should be estimated.`
               : `The role of a library line cannot be changed here. ${scopeRules.what_to_do}`}

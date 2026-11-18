@@ -103,7 +103,9 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
         facts.derive("scope_not_counted", RULE_ROUTE, "role_not_counted",
                      ("scopeRoleLabels.developer", "scopeRoleLabels.consultant", "scopeRoleLabels.changeManagement", "scopeRoleLabels.dataArchitect",
                       "staffing.roleNames.solutionArchitect", "ratioRoles.solutionArchitectPct"),
-                     {"hours": sum((ln.hours for ln in excluded), ZERO), "lines": len(excluded)}, excluded)
+                     {"hours": sum((ln.hours for ln in excluded), ZERO), "lines": len(excluded),
+                      # how many of them name the Solution Architect itself: only then is that role's own rule explained
+                      "architect_lines": sum(1 for ln in excluded if same_text(ln.role, names["solutionArchitect"]))}, excluded)
 
     # ---- step C: lanes, pools, size, tier, contingency (§5) ----
     lanes = lanes_of(routed, params)                                                               # Calc rows 37–48

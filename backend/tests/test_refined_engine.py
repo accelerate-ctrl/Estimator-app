@@ -543,7 +543,7 @@ def test_the_fact_record_says_what_scope_was_left_out_and_on_which_rule_values()
     sa = _entries(record, "rows")["sa|Marketing Cloud"]
     assert sa["branch"] == "share" and not {"scoped_hours", "scoped_weekly"} & set(sa["inputs"])
     left = _entries(record, "derived")["scope_not_counted"]
-    assert left["branch"] == "role_not_counted" and left["inputs"] == {"hours": 400, "lines": 1} and left["lines"] == ["L2"]
+    assert left["branch"] == "role_not_counted" and left["inputs"] == {"hours": 400, "lines": 1, "architect_lines": 1} and left["lines"] == ["L2"]
     assert left["params"] == {"scopeRoleLabels.developer": "Developer", "scopeRoleLabels.consultant": "Consultant",
                               "scopeRoleLabels.changeManagement": "Change Management Consultant", "scopeRoleLabels.dataArchitect": "Data Architect",
                               "staffing.roleNames.solutionArchitect": "Solution Architect", "ratioRoles.solutionArchitectPct": 0.25}

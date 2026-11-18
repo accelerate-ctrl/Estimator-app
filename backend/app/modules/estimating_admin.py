@@ -456,9 +456,10 @@ def _save_rules_draft(db, user: User, body: RulesDraft, create_only: bool) -> di
     draft = _rules_draft(db, lock=True)
     if draft is not None and create_only:
         raise HTTPException(status_code=409, detail={"code": "DRAFT_EXISTS", "rule": "There is already a rule-set draft; open it or discard it."})
-    params = body.params if body.params is not None else (draft["params"] if draft else active["params"])
+    params = body.params if body.params is not None else (draft["params"] if draft else rule_params.without_retired(active["params"]))
     failures = _validate_rules(db, params)
-    # "Edit as draft" with nothing changed is a copy of the active rule set. When a rule has been
+    # "Edit as draft" with nothing changed is a copy of the active rule set, less any setting the rules no longer have
+    # (`rule_params.RETIRED_PATHS`): the published set itself is never edited, the old setting simply does not travel on. When a rule has been
     # added since that set was published (`ratioRoles.bands`, PLAN.md §52.3), the copy is not yet
     # valid: it is still created, the payload lists what it lacks (`draft.failures`), and neither
     # a save nor a publish goes through until it is completed. Parameters that were given are

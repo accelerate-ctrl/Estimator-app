@@ -28,6 +28,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .. import rule_params
 from ..db import get_db
 from ..engine import run as run_engine
 from ..events import record_audit, record_event
@@ -92,16 +93,17 @@ RULES_NEED_PUBLISHING = "RULES_NEED_PUBLISHING"
 
 
 def rules_need_publishing(rules: dict) -> str | None:
-    """Why this rule set cannot be calculated on, or None when it can. A rule set published before
-    the shared-role rounding has no `ratioRoles.bands` (PLAN.md §52.3): a published version is never
-    edited, so it stays that way until an Administrator publishes a new one, and the engine cannot
-    run on it. Every path to the engine passes through `require_active_versions`, so this is the
-    one place the refusal is made — in the calculation module, never in the engine."""
-    bands = ((rules.get("params") or {}).get("ratioRoles") or {}).get("bands")
-    if isinstance(bands, list) and bands:
+    """Why this rule set cannot be calculated on, or None when it can (`rule_params.publishing_problem`). A rule set
+    published by an earlier release may lack a setting the rules now need (`ratioRoles.bands`, PLAN.md §52.3) or carry one
+    they no longer have (`staffing.solutionArchitectScopeLabels`, §53.9 answer 9): a published version is never edited, so
+    it stays that way until an Administrator publishes a new one, and the engine does not run on it. Every path to the
+    engine passes through `require_active_versions`, so this is the one place the refusal is made, in the calculation
+    module, never in the engine."""
+    problem = rule_params.publishing_problem(rules.get("params"))
+    if problem is None:
         return None
-    return (f"The active rule set {rules['rule_version']} predates the shared-role rounding (it has no ratioRoles.bands), so no "
-            "estimate can be calculated on it. An Administrator must publish a new rule-set version that carries them, "
+    return (f"The active rule set {rules['rule_version']} was published before the rules now in force ({problem}), so no "
+            "estimate can be calculated on it. An Administrator must publish a new rule-set version, "
             "in the Admin Console under Estimating, Rules.")
 
 

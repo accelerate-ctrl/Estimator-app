@@ -501,12 +501,13 @@ def test_scope_hours_the_rules_do_not_count_are_described_with_why_and_what_to_d
     # one line: the singular; no such line: no entry
     one = entry_of(estimate_of([line(1, "FSC", "Developer", 320), line(2, "FSC", "Architect", 40)], LOW), "scope_not_counted")
     assert one["text"].startswith("1 scope line carries a role the estimating rules do not count, so its 40 hours are in no part")
+    assert "Solution Architect" not in one["text"]              # QA review of P10b, F3: said only where a line left out names that role
     assert all("scope_not_counted" not in e["covers"] for e in entries_of(estimate_of([line(1, "FSC", "Developer", 320)], LOW)))
     # the names and the percentage are the rule set's: a rule set that says 30 % and calls the role otherwise says so
     other = json.loads(json.dumps(PARAMS))
     other["ratioRoles"]["solutionArchitectPct"] = 0.3
     other["staffing"]["roleNames"]["solutionArchitect"] = "Platform Architect"
-    said = entry_of(estimate_of([line(1, "FSC", "Developer", 320), line(2, "FSC", "Architect", 40)], LOW, params=other), "scope_not_counted")["text"]
+    said = entry_of(estimate_of([line(1, "FSC", "Developer", 320), line(2, "FSC", "Platform Architect", 40)], LOW, params=other), "scope_not_counted")["text"]
     assert "A Platform Architect is staffed from the platform's build hours, at 30 % of the weekly build load" in said
 
 

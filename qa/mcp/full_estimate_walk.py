@@ -68,7 +68,7 @@ def main():
     check("calculate_revision says it returns the full estimate", "full estimate" in listed["calculate_revision"]["description"].lower(), listed["calculate_revision"]["description"])
 
     err, me = est.call("whoami")
-    check("whoami: version 2.0.0", not err and me.get("version") == "2.0.0", me)
+    check("whoami: version 2.1.0", not err and me.get("version") == "2.1.0", me)
 
     # the LT-01 deal: ten lines, built as custom lines (the workbook's hours on library item names)
     lt01 = CASES["G-LT01"]
