@@ -272,7 +272,7 @@ BRANCH_PHRASES = {
     ("phase:golive", "fixed"): "fixed", ("phase:post", "fixed"): "fixed",
     ("total_weeks", "sum_of_the_phases"): "sum",
     ("contingency", "risk:Low"): "Low risk", ("contingency", "risk:Medium"): "Medium risk", ("contingency", "risk:High"): "High risk",
-    ("lane", "full_time"): "full time", ("lane", "part_time_additional"): "additional", ("lane", "part_time_only"): "part time",
+    ("lane", "full_time"): "full time", ("lane", "part_time_additional"): "additional", ("lane", "part_time_only"): "scope fills",   # CHANGED 2026-11-18 (QA review of P13, T2): at a full week the one person is full time
     ("lane", "+post_build"): "after the last sprint",
     ("shared", "share"): "nearest", ("shared", "share_held_at_the_highest_band"): "held at the highest",
     ("sa", "share"): "nearest", ("sa", "share_held_at_the_highest_band"): "held at the highest",
@@ -649,7 +649,9 @@ def test_the_location_names_who_builds():
     fe = estimate_of(WORKED_LINES, {**WORKED_DEAL, "location": "Nearshore"})
     assert not [p for e in entries_of(fe) for p in problems(e, fe)]
     lanes = [e for e in entries_of(fe) if e["key"].startswith("lane:")]
-    assert [e["title"] for e in lanes] == ["Nearshore Developer (Financial Services Cloud)", "Nearshore Config Specialist (Financial Services Cloud)"]
+    # CHANGED 2026-11-18 (QA review of P13, T1): a lane is named by its scope role; the resource that staffs it is said in its paragraph
+    assert [e["title"] for e in lanes] == ["Developer (Financial Services Cloud)", "Consultant (Financial Services Cloud)"]
+    assert "staffed by a Nearshore Config Specialist" in lanes[1]["text"] and "staffed by a Nearshore Developer" in lanes[0]["text"]
     assert all([w for w in e["working"] if w[0] == "Location" and "Nearshore" in w[1]] for e in lanes)
 
 
@@ -863,10 +865,10 @@ def test_a_paragraph_says_what_it_starts_from_and_what_it_means():
     by = {key: e for e in entries_of(fe) for key in e["covers"]}
     assert ("Each is summed into the lane of its platform and role: Developer (Financial Services Cloud) 320 hours; "
             "Consultant (Financial Services Cloud) 160 hours.") in by["build_hours"]["text"]
-    assert ("They start from what the build team works in one build week, lane by lane: Developer (Financial Services Cloud) 40 hours; "
-            "Consultant (Financial Services Cloud) 20 hours.") in by["pm"]["text"]
-    assert ("Here that gives the Project Manager 20 hours, the Business Analyst Consultant 20 hours and the Solution Architect "
-            "(Financial Services Cloud) 20 hours a week, from week 1 to week 19.") in by["pm"]["text"]
+    assert ("They start from what the build team works in one build week, 60 hours in all, lane by lane: Developer (Financial Services Cloud) "
+            "40 hours; Consultant (Financial Services Cloud) 20 hours.") in by["pm"]["text"]
+    assert ("Here that gives the Project Manager 20 hours (25 % of 60), the Business Analyst Consultant 20 hours (25 % of 60) and the "
+            "Solution Architect (Financial Services Cloud) 20 hours (25 % of 60) a week, from week 1 to week 19.") in by["pm"]["text"]
     assert by["lane:Financial Services Cloud|developer|ft"]["text"].endswith("In Build the lane is staffed for 320 hours, all of its scope.")
     assert "Together they take weeks 1 to 4, before Build starts in week 5." in by["phase:pre"]["text"]
     # the Rule and Arithmetic rows are not repeated in the paragraph

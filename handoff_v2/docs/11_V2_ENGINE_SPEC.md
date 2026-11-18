@@ -331,7 +331,7 @@ entry       = {"key", "rule", "branch", "params", "inputs", "lines"}
 | shared rows (§7.2) | `share`, `share_held_at_the_highest_band` |
 | Solution Architect (§7.3) | `share`, `share_held_at_the_highest_band` |
 
-A Solution Architect entry carries `platform_build_hours`, `weekly_build_load`, `pct`, `share` and `share_weekly`, and reads `ratioRoles.solutionArchitectPct` and `ratioRoles.bands`. The row staffed from scoped hours (Change Management) also carries `scoped_hours_not_staffed`: the scoped hours less the hours staffed, never below 0. No entry names a figure of a rule that did not apply.
+A Solution Architect entry carries `platform_build_hours`, `weekly_build_load`, `pct`, `share` and `share_weekly`, and reads `ratioRoles.solutionArchitectPct` and `ratioRoles.bands`. For the description only (P13, QA review of P13; no result depends on them): the `builders` fact carries `smaller_team_builders`, `smaller_team_reach_hours` and `smaller_team_max_sprints` when a smaller team exists (what it finishes, so the description can say why it is not enough), and a lane row carries `part_time_gap_from_week` and `part_time_gap_to_week` when its part-time person stops before the last sprint and comes back after it; the application adds `chosen_roles` (the library lines that count as another role) to the stored record. The row staffed from scoped hours (Change Management) also carries `scoped_hours_not_staffed`: the scoped hours less the hours staffed, never below 0. No entry names a figure of a rule that did not apply.
 | Change Management | `spread`, `capped` |
 | Data Architect assessment (§7.4) | `fits`, `truncated` |
 | fixed roles (§7.5) | `low`, `medium`, `high` |

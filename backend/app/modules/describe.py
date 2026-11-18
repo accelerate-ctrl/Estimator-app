@@ -194,9 +194,16 @@ def _lane_keys(run) -> list[str]:
     return out
 
 
+def _scope_role(f: _Facts, key) -> str:
+    """The scope role of a build lane (Developer or Consultant, as the rule set names them), never the resource that
+    staffs it: an Offshore Consultant lane is staffed by an Offshore Developer and is still Consultant scope."""
+    kind = key.rsplit("|", 2)[1]
+    return f.par("derived", "build_hours", f"scopeRoleLabels.{kind}")
+
+
 def _lane_name(f: _Facts, key) -> str:
-    """A lane as a person would call it: its role and its platform, without the part-time row's marker."""
-    return f"{f.role(key)} ({str(f.platform(key)).replace(' (additional)', '')})"
+    """A lane as a person would call it: its scope role and its platform, without the part-time row's marker."""
+    return f"{_scope_role(f, key)} ({str(f.platform(key)).replace(' (additional)', '')})"
 
 
 def _entry(f: _Facts, group, key, title, value, sentences, working, covers=(), notes=()) -> dict:
@@ -221,6 +228,18 @@ def _adjusted_notes(f: _Facts, row_keys) -> list[str]:
 
 # ---------------- scope and size ----------------
 
+def _chosen_sentence(f: _Facts) -> str | None:
+    """The library lines that count as another role on this estimate (migration 0028), from the run's fact record."""
+    if not f.has("fact_record", "chosen_roles"):
+        return None
+    said = []
+    for i in range(f.get("fact_record", "chosen_roles", "#")):
+        c = ("fact_record", "chosen_roles", i)
+        said.append(f"line {_n(f.get(*c, 'line_no'))} counts as {f.get(*c, 'role_used')}, not as its library role "
+                    f"{f.get(*c, 'library_role')}")
+    return "On this estimate " + _listed(said) + "."
+
+
 def _build_hours(run) -> dict:
     f = _Facts(run)
     d = ("derived", "build_hours")
@@ -233,10 +252,13 @@ def _build_hours(run) -> dict:
                      + "; ".join(f"{_lane_name(f, k)} {_hours(f.inp('rows', k, 'scoped_hours'))}" for k in lanes) + "." if lanes else None,
                      f"They come to {_hours(hours)} in {_count(f.inp(*d, 'lanes'), 'build lane')}, "
                      f"and the largest lane has {_hours(f.inp(*d, 'largest_lane_hours'))}.",
+                     _chosen_sentence(f),
                      "That figure decides the size, and the largest lane decides how many builders the build needs and how long it runs; "
-                     "the other scope lines are staffed by their own rules."]
+                     + ("the other counted scope lines are staffed by their own rules, and the lines whose role the rules do not count by none."
+                        if f.has("fact_record", "derived", "scope_not_counted") else "the other scope lines are staffed by their own rules.")]
     else:
         sentences = [f"No line is for a {developer} or a {consultant}, so there are no build hours and nothing sets a build timeline.",
+                     _chosen_sentence(f),
                      "Without them there is no size to derive and no build team for the shared roles to follow."]
     return _entry(f, GROUP_SCOPE, "build_hours", "Build hours", _hours(hours), sentences, [
         (RULE, f"Build hours are the hours of the lines whose role is {developer} or {consultant}, summed by platform and role into build lanes."),
@@ -374,6 +396,11 @@ def _builders(run) -> dict:
             sentences.append(f"That is more than a smaller team finishes within its sprints, so the largest team of the rule set, "
                              f"{_count(builders, 'builder')}, is used.")
             change = "More or fewer hours in the largest lane change the number of sprints."
+        if f.has("fact_record", *b, "inputs", "smaller_team_reach_hours"):
+            sentences.append(f"{_hours(largest)} is above the {_n(f.inp(*b, 'smaller_team_reach_hours'))} that "
+                             f"{_count(f.inp(*b, 'smaller_team_builders'), 'builder')} "
+                             f"{'finishes' if _dec(f.inp(*b, 'smaller_team_builders')) == 1 else 'finish'} within "
+                             f"{_count(f.inp(*b, 'smaller_team_max_sprints'), 'sprint')}, so a smaller team is not enough.")
         by_hours = f.inp(*s, "sprints_by_hours")
         if how == "rung_minimum":
             sentences.append(f"The hours alone would need {_count(by_hours, 'sprint')}, but a team of {_n(builders)} is planned for at least "
@@ -530,29 +557,46 @@ def _lane(run, lane_key, row_keys) -> dict:
     first = row_keys[0]
     r = ("rows", first)
     build_label = f.phase("build", "label")
-    role = f.role(first)
-    title = f"{role} ({f.platform(first)})"
+    role, resource = _scope_role(f, first), f.role(first)
+    platform = str(f.platform(first)).replace(" (additional)", "")
+    title = f"{role} ({platform})"
     scoped, build_weeks = f.inp(*r, "scoped_hours"), f.inp(*r, "build_weeks")
     people, full_rate = f.inp(*r, "full_time"), f.inp(*r, "full_time_rate")
     part_rate, part_weeks = f.inp(*r, "part_time_rate"), f.inp(*r, "part_time_weeks")
-    sentences, tails = [f"It starts from the {_hours(scoped)} of {role} scope on {f.platform(first).replace(' (additional)', '')}, "
+    full_week = f.par(*r, "time.hoursPerFteWeek")
+    staffed_by = "" if " ".join(str(resource).split()).lower() == " ".join(str(role).split()).lower() else f", staffed by an {resource}" if str(resource)[:1] in "AEIOU" else f", staffed by a {resource}"
+    sentences, tails = [f"It starts from the {_hours(scoped)} of {role} scope on {platform}{staffed_by}, "
                         f"to be worked within the {_count(build_weeks, 'build week')}."], {}
+    gap = ""
+    for key in row_keys:
+        if f.has("fact_record", "rows", key, "inputs", "part_time_gap_from_week"):
+            a, b = f.inp("rows", key, "part_time_gap_from_week"), f.inp("rows", key, "part_time_gap_to_week")
+            span = f"in week {_n(a)}" if _dec(a) == _dec(b) else f"from week {_n(a)} to week {_n(b)}"
+            gap = f", with no hours {span}, the rest of {build_label}"
     for key in row_keys:
         branch = f.branch("rows", key)
         kind = branch.replace("+post_build", "")
         if branch.endswith("+post_build"):
             tails[kind] = f.inp("rows", key, "post_build_hours")
+        # T2, T3 (QA review of P13): a full week is full time, and one person is one
         if kind == "full_time":
-            sentences.append(f"{_count(people, 'person works', 'people work')} full time through {build_label}, at {_hours(full_rate)} a week each.")
+            sentences.append(f"{_count(people, 'person works', 'people work')} full time through {build_label}, at {_hours(full_rate)} a week"
+                             f"{' each' if _dec(people) > 1 else ''}.")
         elif kind == "part_time_additional":
-            sentences.append(f"One additional person works part time, {_hours(part_rate)} a week for {_weeks(part_weeks)}.")
+            how = "full time" if _dec(part_rate) >= _dec(full_week) else "part time"
+            sentences.append(f"One additional person works {how}, {_hours(part_rate)} a week for {_weeks(part_weeks)}{gap}.")
+        elif _dec(part_rate) >= _dec(full_week):
+            sentences.append(f"The scope fills one person, who works full time, {_hours(part_rate)} a week for {_weeks(part_weeks)}{gap}.")
         else:
-            sentences.append(f"The scope fills less than one person, so one person works part time, {_hours(part_rate)} a week for {_weeks(part_weeks)}.")
+            sentences.append(f"The scope fills less than one person, so one person works part time, {_hours(part_rate)} a week for "
+                             f"{_weeks(part_weeks)}{gap}.")
     if tails:
         span = f"from week {_n(f.inp(*r, 'post_build_from_week'))} to week {_n(f.inp(*r, 'post_build_to_week'))}"
         part = tails.get("part_time_additional", tails.get("part_time_only"))
         if "full_time" in tails and part is not None:
-            sentences.append(f"After the last sprint the full-time people stay on at {_hours(tails['full_time'])} a week together and the "
+            who = "the full-time people stay on" if _dec(people) > 1 else "the full-time person stays on"
+            together = " together" if _dec(people) > 1 else ""
+            sentences.append(f"After the last sprint {who} at {_hours(tails['full_time'])} a week{together} and the "
                              f"additional person at {_n(part)}, {span}.")
         elif "full_time" in tails:
             sentences.append(f"After the last sprint {'that person stays' if _dec(people) == 1 else 'they stay'} on at "
@@ -640,11 +684,13 @@ def _shared(run, keys) -> dict:
     inputs = f"The build team works {_hours(f.inp('rows', whole[0], 'weekly_build_load'))} in a build week." if whole else None
     lanes = _lane_keys(run)
     if lanes:
-        sentences.insert(0, "They start from what the build team works in one build week, lane by lane: "
+        total = f" {_hours(f.inp('rows', whole[0], 'weekly_build_load'))} in all," if whole else ""
+        sentences.insert(0, f"They start from what the build team works in one build week,{total} lane by lane: "
                          + "; ".join(f"{_lane_name(f, k)} {_hours(f.inp('rows', k, 'weekly_load'))}" for k in lanes) + ".")
     if architects:
         sentences.append(f"A {f.role(architects[0])} takes its share of its own platform's lanes only.")
-    sentences.append("Here that gives " + _listed([f"the {_name(f, k)} {_hours(f.inp('rows', k, 'weekly_hours'))}" for k in keys])
+    sentences.append("Here that gives " + _listed([f"the {_name(f, k)} {_hours(f.inp('rows', k, 'weekly_hours'))} "
+                                                   f"({_pct(f.inp('rows', k, 'pct'))} of {_n(f.inp('rows', k, 'weekly_build_load'))})" for k in keys])
                      + f" a week, from week {_n(f.inp('rows', keys[0], 'from_week'))} to week {_n(f.inp('rows', keys[0], 'to_week'))}.")
     return _entry(f, GROUP_ROLES, "shared", ", ".join(_unique(f.role(k) for k in keys)), "Shared roles", sentences, [
         (INPUTS, inputs),

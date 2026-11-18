@@ -239,6 +239,11 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
     by_hand = line_adjustments(db, revision_id, lines_run, deal_of(rev), rules, card, result)
     if by_hand:                         # what hours set by hand on library lines did to the estimate, for the description
         result.fact_record = {**result.fact_record, "line_adjustments": by_hand}
+    # the library lines that count as another role on this estimate (migration 0028), for the description (PLAN.md §53.9 answer 13)
+    chosen = db.execute("""SELECT line_no, chosen_role AS role_used, snap_role AS library_role FROM estimate.estimate_line
+                            WHERE revision_id = %s AND chosen_role IS NOT NULL ORDER BY line_no""", (revision_id,)).fetchall()
+    if chosen:
+        result.fact_record = {**result.fact_record, "chosen_roles": [dict(c) for c in chosen]}
     adjusted, dropped, adjustment_checks = adjustments.apply(result, adjustments.rows_of(db, revision_id), rules["params"])
     for gone in dropped:                # an adjustment whose row or week the plan no longer has is dropped and listed
         db.execute("DELETE FROM estimate.staffing_adjustment WHERE revision_id = %s AND row_key = %s AND week_no = %s",

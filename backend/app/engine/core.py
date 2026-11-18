@@ -168,7 +168,10 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
                        "full_time_hours": Decimal(st.ft) * st.ft_rate * Decimal(build_weeks), "part_time_hours": st.p_rate * Decimal(st.p_weeks),
                        "unstaffed_hours": max(-st.variance, ZERO), "overstaffed_hours": max(st.variance, ZERO),
                        "post_build_from_week": b_end + 1, "post_build_to_week": total_weeks, "post_build_weeks": total_weeks - b_end,
-                       "builders": builders}
+                       "builders": builders,
+                       # a part-time person who stops before the last sprint and comes back after it: the weeks between
+                       **({"part_time_gap_from_week": b_start + st.p_weeks, "part_time_gap_to_week": b_end}
+                          if 0 < st.p_weeks < build_weeks and st.p_tail > 0 else {})}
         for row in build_rows(st, b_start, b_end, total_weeks):
             full_time = row.row_type == TYPE_FT
             tail = (Decimal(st.ft) * st.ft_tail) if full_time else st.p_tail
@@ -313,10 +316,17 @@ def _timeline_facts(facts: Facts, deal: dict, params: dict, largest, largest_lin
     cap = Decimal(str(params["time"]["hoursPerFteWeek"])) * Decimal(str(params["time"]["sprintLengthWeeks"]))
     chosen = params["builderLadder"][rung - 1] if rung else None
     reach = Decimal(str(chosen["builders"])) * cap * Decimal(str(chosen["maxSprints"])) if chosen and chosen["maxSprints"] is not None else None
+    # the team one step smaller and the most it finishes within its sprints: why it was not enough (PLAN.md §53.9 answer 13)
+    at = rung - 1 if rung else None                                                    # the chosen rung's index in the ladder
+    smaller = params["builderLadder"][at - 1] if at else None
+    smaller_reach = (Decimal(str(smaller["builders"])) * cap * Decimal(str(smaller["maxSprints"]))
+                     if smaller and smaller["maxSprints"] is not None else None)
     facts.derive("builders", RULE_BUILDERS, f"rung:{rung}" if rung else "none", ladder,
                  {"builders": builders, "largest_lane_hours": largest,
                   # the most hours this team finishes within its sprints (none for the largest team), and what one builder does in a sprint
-                  "team_reach_hours": reach, "hours_per_builder_sprint": cap}, largest_lines)
+                  "team_reach_hours": reach, "hours_per_builder_sprint": cap,
+                  **({"smaller_team_builders": smaller["builders"], "smaller_team_reach_hours": smaller_reach,
+                      "smaller_team_max_sprints": smaller["maxSprints"]} if smaller_reach is not None else {})}, largest_lines)
     by_hours = ceil(largest / (Decimal(builders) * Decimal(str(params["time"]["hoursPerFteWeek"]))
                                * Decimal(str(params["time"]["sprintLengthWeeks"])))) if builders else 0
     facts.derive("sprints", RULE_SPRINTS, "none" if not builders else "rung_minimum" if sprints > by_hours else "hours", ladder,

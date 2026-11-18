@@ -7517,6 +7517,32 @@ ruling before anything was committed.
   9 of 9; `qa/release/rehearse.sh` 53 checks passed; `qa/mcp/full_estimate_walk.py` 28 of 28; `qa/mcp/live_client.py`
   complete, no failing check. The built screenshots, the description's among them, are those of this run.
 
+## P13, QA review (2026-11-18, `handoff_v2/qa/refined/REVIEW_P13.md`, 4e26cf0: NO-GO, four sentences false on some estimates)
+
+Corrected in `backend/app/modules/describe.py`; every number was right and stays so.
+- **T1**: a build lane is named by its scope role (Developer or Consultant, as the rule set names them), its title too,
+  and the resource that staffs it is said after it: "100 hours of Consultant scope on Financial Services Cloud, staffed
+  by an Offshore Developer". Before, an Offshore Consultant lane was called "Offshore Developer".
+- **T2**: a person at a full week is "full time", not "part time, 40 hours a week".
+- **T3**: one person is written as one ("at 40 hours a week", "the full-time person stays on").
+- **T4**: where a line is excluded the build-hours paragraph says the excluded lines are staffed by no rule.
+- **Added, each read from the fact record**: a library line's chosen role ("On this estimate line 2 counts as
+  Developer, not as its library role Solution Architect"; the calculation stores `chosen_roles`); the gap weeks of a
+  part-time person who stops before the last sprint and comes back ("with no hours in week 17, the rest of Build"); the
+  total weekly build load and each shared role's share of it ("95 hours in all", "20 hours (25 % of 95)"); and why a
+  smaller team of builders is not enough ("330 hours is above the 320 that 1 builder finishes within 4 sprints"). The
+  engine's fact record gains, for the description only, `smaller_team_*` on the builders fact and
+  `part_time_gap_from_week` / `part_time_gap_to_week` on a lane row; no result changes (golden, edge and property
+  tests unchanged).
+- **Tests**: `backend/tests/test_description_qa_p13.py` (new): QA's probe inputs D1 to D9 copied unchanged, every
+  paragraph sound, and each correction and addition asserted; D7 through the API. Changed for the corrections: in
+  `test_description.py` the branch phrase of a part-time-only lane ("scope fills"), the lane titles of a Nearshore
+  estimate (scope role), and the shared-role sentence of the worked estimate.
+- **Gates**: `make db-gate` passed on a fresh database; backend suite **2512 passed, 0 skipped**;
+  `CI=true npx playwright test`, every spec, fresh database: 84 passed. The browser run came before one last edit,
+  which replaced the literal in `rung - 2` (refused by `test_engine_no_constants.py`) with the ladder index; the
+  engine's results are the same (the golden, edge, property and no-constant tests pass on the final tree).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
