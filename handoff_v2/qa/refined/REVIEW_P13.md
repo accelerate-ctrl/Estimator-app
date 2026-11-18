@@ -87,3 +87,79 @@ lanes of a platform get the same name.
 
 The CI-order run was stopped on the coordinator's instruction (the builder ran it; GitHub CI runs it on the push).
 Real Excel.
+
+---
+
+# Re-review: the fix commit ad34c58, and the whole-build gate on it
+
+Reviewed in a detached copy of `ad34c58` (the final head), database `estimator_qa`, every step in sequence
+(`probes/whole_build.sh ad34c58`; `qa/release/rehearse.sh` on its own database `estimator_upgrade`). 2026-11-18.
+
+## Verdict: GO for the push
+
+## The fix
+
+- `p13_text_check.py` on D1–D9: **14 of 14**. T1–T4 corrected, and the four additions present. I also read each new
+  sentence against the independent calculation; all are true:
+  - D9 (Offshore): "Developer (Financial Services Cloud) 200 hours; Consultant (Financial Services Cloud) 100 hours";
+    "the 100 hours of Consultant scope on Financial Services Cloud, staffed by an Offshore Developer".
+  - D6: "The scope fills one person, who works full time, 40 hours a week for 2 weeks."
+  - D2, D7: "1 person works full time through Build, at 40 hours a week." and "the full-time person stays on at 20
+    hours a week and the additional person at 10".
+  - D4: "the other counted scope lines are staffed by their own rules, and the lines whose role the rules do not count
+    by none."
+  - O1 (D7): "On this estimate line 2 counts as Developer, not as its library role Solution Architect."
+  - O2 (D1): "15 hours a week for 11 weeks, with no hours in week 17, the rest of Build"; D4 MuleSoft Consultant
+    "with no hours in week 10".
+  - O3: "50 hours in all … 10 hours (25 % of 50)"; D6 "the Solution Architect (Agentforce) 10 hours (25 % of 40)".
+  - O4: "330 hours is above the 320 that 1 builder finishes within 4 sprints"; D8 "2,400 hours is above the 960 that 2
+    builders finish within 6 sprints".
+  - One wording point, not false: in D7 the new sentence sits between "the largest lane has 560 hours" and "That figure
+    decides the size", so "That figure" no longer follows its number. Cosmetic; not a reason to hold the push.
+- **Diff ad34c58 against 4f98d71.** Application files:
+  - `backend/app/modules/describe.py` (the text);
+  - `backend/app/engine/core.py`, which adds two optional inputs to the fact record: `part_time_gap_from_week` and
+    `part_time_gap_to_week` on a lane row, and `smaller_team_*` on the builders fact. The index of the smaller rung
+    reads `at = rung - 1`, then `ladder[at - 1]`, and is guarded for rung 1 and for no rung;
+  - `backend/app/modules/calculation.py`, which adds `chosen_roles` to the fact record from `estimate_line`.
+  - None of these writes a row, a week, an hour, a rate or a total. Every engine output figure is computed as before,
+    and the fact record is not part of the input hash. The rest is tests (`test_description.py`, new
+    `test_description_qa_p13.py`), document 11, BUILD_LOG and the LT-01 artefacts. Confirmed by the run below: every
+    figure equals the files of record.
+
+## The whole-build gate on ad34c58
+
+| # | Step | Result |
+|---|---|---|
+| 1 | 0001 identical to the schema of record | identical |
+| 2 | `make db-gate` | PHASE 0 GATE: PASSED on a fresh database |
+| Q1 | Engine against the files of record, through the API | 54 cases (golden, edge, H1–H10), 0 differences. 29 cannot be entered as custom lines as written: unknown platform or role, a gate, or a chosen role (H11–H13, covered by Q2) |
+| Q2 | P12 probe (H11, H12, H13 through a library line; refusals 422 ROLE_NOT_OFFERED, frozen 409; gsim.scope_item and snapshot unchanged) | 33 of 33 |
+| Q3 | P13 probe: nine plain estimates, payload and Description sheet | 9 of 9 with no cost or margin text |
+| Q4 | P13 text check (T1–T4, O1–O4) | 14 of 14 |
+| Q5 | 17 exports recalculated in LibreOffice against the cached values, the app and the independent calculation (Offshore included) | 17 of 17 clean, 0 differences |
+| Q6 | Plain-estimator exports (11 files) | no part with "cost", no hidden sheet |
+| Q7 | P12 exports (H11 MV and plain, H12, H13; "Counts as" edited to H12) | OK |
+| Q8 | Isolation gate names 0028's objects exactly | OK |
+| 3 | backend suite | **2,512 passed, 0 skipped** |
+| 4 | `make openapi-check` | matches |
+| 5 | `make offering-gates` | all hard gates pass; sync confirmed |
+| 6 | `db/measure_budgets.py` | 30 of 30 inside budget; v2 over budget: none |
+| 7 | `tsc --noEmit` | clean |
+| 8 | `vite build` | built |
+| 9 | `make db-fresh migrate bootstrap seed` | exit 0 |
+| 10 | `CI=true npx playwright test`, every specification | **84 passed** |
+| 11 | `handoff_v2/qa/export/recalc.py` | 9 of 9 |
+| 12 | `qa/release/rehearse.sh` | ALL CHECKS PASSED (53 PASS, 0 FAIL) |
+| U1 | Upgrade from 2.0.0: database and estimates built by release 2.0.0 (13948ec) | PASSED |
+| U2 | RUNBOOK §2b step 1 (migrate, roles, rule loader, grants, schema tests) | 0026, 0027, 0028 applied (3 applied); the WARNING; 29 grant checks; 16 rejections fired |
+| U3 | Steps 2–8 | 3 of 3 calculations and 3 of 3 tries refused (409 RULES_NEED_PUBLISHING); 0 runs written in the window; publish v2.1.0 from v2.0.0, recalculated 3, skipped 0; recalculated figures as the files of record |
+| U4 | 0028 on a 2.0.0 library line | every existing line has `chosen_role` NULL; Developer, Consultant and back give H11, H12, H13 exactly; gsim.scope_item unchanged |
+
+Differences from CI: database `estimator_qa`; no `npm ci` or browser install.
+
+On 4f98d71 the same run had reached step 5 before it was replaced by this one: backend suite 2,496 passed, 0 skipped;
+openapi-check and offering-gates passed.
+
+Not checked: real Excel; the screens by eye (only through the browser suite); Cloud Build and the deployed service;
+rollback (the runbook says it is not rehearsed).
