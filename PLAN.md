@@ -5624,6 +5624,7 @@ Staffing, Summary, Description, Lines traced.
 | `estimate.estimate_revision.include_contingency boolean NOT NULL DEFAULT false` | the saved tick (52.7) |
 | `estimate.staffing_adjustment` (revision, row key, week, hours, who, when; one row per adjusted cell) | the estimator's adjustments to the staffing plan (52.16) |
 | drop the check `line_override_needs_reason` on `estimate.estimate_line` | a reason for adjusted library hours is optional (52.5) |
+| `handoff/database/validation.sql` section B check 4, and `EXPECTED_REJECTIONS` in `db/check_validation.py` | the check asserted that an override without a reason is refused; it is reversed to assert that it is **accepted**, and the count of expected rejections goes from 4 to 3. Approved by the owner, 2026-11-18: "An hours adjustment without a reason is accepted … it is an optional thing to do for record keeping" |
 
 **Interconnected, as the owner requires.** Nothing new stands alone:
 - `staffing_adjustment.revision_id` references `estimate.estimate_revision` and is removed with
