@@ -202,15 +202,17 @@ def main() -> int:
             if n:
                 findings.append(f"offering.v_line_sync_violations holds {n} row(s) for the three revisions")
             est, rev = ests["offering"]
-            calc = client.post(f"/api/revisions/{rev}/calculate", headers=USER)
+            # the four deal settings are chosen at Calculate (PLAN.md §52.5, gate G5)
+            calc = client.post(f"/api/revisions/{rev}/calculate", headers=USER,
+                               json={"complexity": "Medium", "risk": "Medium", "new_logo": False, "location": "Onshore"})
             if calc.status_code not in (200, 201):
                 findings.append(f"calculate answered {calc.status_code} {calc.text[:200]}")
             else:
                 out["scope_hours"] = calc.json()["scope_hours"]
                 job = client.post(f"/api/revisions/{rev}/export", headers=USER).json()
                 content = client.get(job["download_url"], headers=USER).content
-                wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True)
-                full = wb["Full Estimate"]
+                wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+                full = wb["Scope"]                          # the lines' sheet of the formula workbook (PLAN.md §52.9)
                 header = [c.value for c in next(full.iter_rows(min_row=5, max_row=5))]
                 col_si, col_off = header.index("SI_ID"), header.index("Productised Offering")
                 if "Offering Capability" in header:
@@ -224,7 +226,7 @@ def main() -> int:
                 blank_off = [r[0] for r in off_rows if not r[1]]
                 if blank_off:
                     findings.append(f"workbook: {len(blank_off)} productised row(s) without a Productised Offering: {blank_off[:10]}")
-                summary = [(r[0].value, r[1].value) for r in wb["Summary"].iter_rows(min_row=1, max_row=80) if r[0].value]
+                summary = [(r[0].value, r[1].value) for r in wb["Summary"].iter_rows(min_row=1) if r[0].value]      # the whole sheet: it grew past 80 rows with release 2.1.0
                 tbl = dict(summary[summary.index(("Hours by productised offering", None)) + 1:]) if ("Hours by productised offering", None) in summary else {}
                 out["workbook_hours_by_offering"] = tbl
                 if tbl and abs(sum(float(v) for v in tbl.values()) - float(out["scope_hours"])) > 0.001:

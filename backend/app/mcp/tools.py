@@ -269,6 +269,41 @@ CATALOGUE: tuple[Tool, ...] = (
           "delivery_location": {"type": "string", "enum": ["Onshore", "Nearshore", "Offshore"]}},
          ("revision_id", "overall_complexity", "risk_level", "new_logo", "delivery_location"),
          writes=True),
+    Tool("set_include_contingency",
+         "Save whether the estimate is shown with contingency (the \"Include contingency\" tick). It changes what "
+         "is shown, never what is calculated: no run is made and none goes stale. My Estimates, the export and "
+         "get_revision show the estimate as saved.",
+         "PUT", "/api/revisions/{revision_id}/settings",
+         {"revision_id": _STR, "include_contingency": {"type": "boolean", "description": "True to show the estimate with contingency."}},
+         ("revision_id", "include_contingency"), writes=True),
+    Tool("list_staffing_adjustments",
+         "The hand adjustments to a revision's staffing plan: each adjusted cell (row_key, week_no, hours) with the "
+         "figure the rules gave, and every row that can be adjusted with the rules' hours week by week and the phases' weeks.",
+         "GET", "/api/revisions/{revision_id}/staffing-adjustments", {"revision_id": _STR}, ("revision_id",)),
+    Tool("set_staffing_adjustment",
+         "Adjust the weekly hours of one staffing row the rules produced, by hand: for the whole row (scope=row: every "
+         "week the rules staff it), a phase (scope=phase with phase = pre, disc, s0, build, uat, train, golive, post or "
+         "after_build), a run of weeks (scope=weeks with from_week and to_week) or one week (scope=week with week_no). "
+         "No reason is asked. Setting a week to the rules' own figure removes its adjustment. A row the rules did not "
+         "produce is refused (a role cannot be added). The estimate is recalculated at once and returned: hours, revenue, "
+         "contingency and margins follow the adjusted plan, and the rules' figures stay in full_estimate.adjustments.",
+         "PUT", "/api/revisions/{revision_id}/staffing-adjustments",
+         {"revision_id": _STR,
+          "row_key": {"type": "string", "description": "The row's key from get_revision or list_staffing_adjustments, e.g. pm, ba, qa, sa|<platform>."},
+          "hours": {"type": "number", "minimum": 0, "description": "Hours a week for each week of the scope."},
+          "scope": {"type": "string", "enum": ["row", "phase", "weeks", "week"]},
+          "phase": {"type": "string", "enum": ["pre", "disc", "s0", "build", "uat", "train", "golive", "post", "after_build"]},
+          "from_week": {"type": "integer", "minimum": 1}, "to_week": {"type": "integer", "minimum": 1},
+          "week_no": {"type": "integer", "minimum": 1}},
+         ("revision_id", "row_key", "hours", "scope"), writes=True),
+    Tool("clear_staffing_adjustments",
+         "Return adjusted staffing cells to the rules' figures: one week of a row (row_key and week_no), a run of weeks "
+         "(row_key, from_week, to_week), a whole row (row_key alone) or every adjustment of the revision (no row_key). "
+         "The estimate is recalculated and returned.",
+         "DELETE", "/api/revisions/{revision_id}/staffing-adjustments",
+         {"revision_id": _STR, "row_key": {"type": "string"}, "week_no": {"type": "integer", "minimum": 1},
+          "from_week": {"type": "integer", "minimum": 1}, "to_week": {"type": "integer", "minimum": 1}},
+         ("revision_id",), writes=True),
     Tool("try_revision_settings",
          "Try changes: the full estimate the revision's lines would give with other deal settings, beside the "
          "calculated one, with the difference per staffed row and on the totals. Send only the settings to vary; "
@@ -289,14 +324,16 @@ CATALOGUE: tuple[Tool, ...] = (
          ("revision_id", "confirm"), writes=True, destructive=True),
     Tool("add_line",
          "Add a Scope Item to a revision. The line stores its own 13-field snapshot and frozen "
-         "attribution at this moment; it is never re-read from the master afterwards. "
+         "attribution at this moment; it is never re-read from the master afterwards. A role other than the "
+         "item's may be chosen for this estimate (role); only a role the rules count puts the hours in the estimate. "
          "Pass line_id — any identifier you mint yourself — to make the call safe to retry.",
          "POST", "/api/revisions/{revision_id}/lines",
          {"revision_id": _STR, "si_id": _SI,
           "selected_complexity": {"type": "integer", "minimum": 1, "maximum": 3, "default": 2,
                                   "description": "1, 2 or 3 — which of the item's three hour levels applies."},
           "quantity": {"type": "number", "exclusiveMinimum": 0, "default": 1},
-          "deal_assumptions": _STR, "story_name": _STR, "line_id": _IDEMPOTENCY},
+          "deal_assumptions": _STR, "story_name": _STR, "line_id": _IDEMPOTENCY,
+          "role": {"type": "string", "description": "The role this library line counts as on this estimate: one of the rule set's four scope roles (Developer, Consultant, Change Management Consultant, Data Architect), or the item's own library role to go back to it. Omitted, the library's role. The library item is never changed."}},
          ("revision_id", "si_id"), writes=True),
     Tool("add_custom_line",
          "Add scope the library does not have: a custom line with its own three hour levels (Low ≤ Medium "
@@ -318,18 +355,21 @@ CATALOGUE: tuple[Tool, ...] = (
           "scoping_guidance": _STR, "scoping_questions": _STR, "story_name": _STR, "line_id": _IDEMPOTENCY},
          ("revision_id", "template_name", "platform", "level_1_hours", "level_2_hours", "level_3_hours"), writes=True),
     Tool("update_line",
-         "Change a line. To override the resolved hours set BOTH adjusted_hours and adjustment_reason — "
-         "an override without a reason is refused by the database, not by this tool. "
+         "Change a line. To override the resolved hours set adjusted_hours; adjustment_reason is optional "
+         "(an override is accepted with or without one, and the checks count those without). "
          "Set clear_override to remove an existing override. Setting clear_override together with "
-         "adjusted_hours is refused rather than silently resolved: say which one you mean.",
+         "adjusted_hours is refused rather than silently resolved: say which one you mean. "
+         "role chooses the role a library line counts as on this estimate (the library item is never changed); "
+         "on a custom line it is the line's own role.",
          "PATCH", "/api/lines/{line_id}",
          {"line_id": _STR,
           "selected_complexity": {"type": "integer", "minimum": 1, "maximum": 3},
           "quantity": {"type": "number", "exclusiveMinimum": 0},
           "deal_assumptions": _STR,
           "adjusted_hours": {"type": "number", "minimum": 0},
-          "adjustment_reason": {"type": "string", "description": "Required whenever adjusted_hours is set."},
+          "adjustment_reason": {"type": "string", "description": "Optional: why the hours were adjusted."},
           "story_name": _STR,
+          "role": {"type": "string", "description": "The role this library line counts as on this estimate: one of the rule set's four scope roles (Developer, Consultant, Change Management Consultant, Data Architect), or the item's own library role to go back to it. The library item is never changed."},
           "clear_override": {"type": "boolean", "default": False}},
          ("line_id",), writes=True),
     Tool("remove_line",
@@ -342,8 +382,19 @@ CATALOGUE: tuple[Tool, ...] = (
          "Calculate the full estimate of a revision and store it: resolved hours by role and platform, the "
          "eight-phase timeline, the staffing plan by role and week, revenue, contingency by risk, and (for "
          "Administrators and Margin Viewers) cost and margin — on the active rule set and rate card, whose "
-         "versions the run records. Size is derived from the build hours. Checks never block.",
-         "POST", "/api/revisions/{revision_id}/calculate", {"revision_id": _STR}, ("revision_id",), writes=True),
+         "versions the run records. Size is derived from the build hours. The four deal settings are chosen "
+         "here: the first calculation of a revision must carry complexity, risk, new_logo and location (note the "
+         "names); later ones may leave them out and use the stored ones. Five gates come first: an incomplete "
+         "line, an unrecognised role, a build line on an unknown platform, a scope with no build hours, or "
+         "settings never chosen answer ESTIMATE_GATES_FAILED with every gate and the lines to fix, and no "
+         "estimate. Every other check reports and never blocks.",
+         "POST", "/api/revisions/{revision_id}/calculate",
+         {"revision_id": _STR,
+          "complexity": {"type": "string", "enum": ["Low", "Medium", "High"], "description": "Overall complexity."},
+          "risk": {"type": "string", "enum": ["Low", "Medium", "High"], "description": "Risk level; it sets the contingency."},
+          "new_logo": {"type": "boolean", "description": "Whether the client is a new logo."},
+          "location": {"type": "string", "enum": ["Onshore", "Nearshore", "Offshore"], "description": "Development team location."}},
+         ("revision_id",), writes=True),
 
     # ----------------------------------------------------------------- review
     Tool("review_queue",

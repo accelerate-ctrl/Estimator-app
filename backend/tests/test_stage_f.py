@@ -3,7 +3,7 @@
 Each test names the finding it closes. The database is still an exact copy of
 the source throughout: nothing here writes a GSIM row.
 """
-from conftest import TESTER, make_estimate
+from conftest import TESTER, make_estimate, calculate
 
 # the fifteen delivery activities the prototype left unbound, classified inside
 # Groups that carry an approved bridge (SERVICE_ACTIVITY since migration 0007;
@@ -163,7 +163,7 @@ def test_a_custom_line_with_a_role_the_master_does_not_have_is_refused(client, w
 def test_the_estimate_list_says_when_a_total_is_out_of_date(client, writer):
     est, rev = make_estimate(client)
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 3})
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     row = next(e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"] if e["estimate_id"] == est)
     assert row["scope_hours"] == 48 and row["calculation_stale"] is False
     line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["line_id"]

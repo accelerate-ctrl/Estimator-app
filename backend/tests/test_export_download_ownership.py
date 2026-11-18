@@ -7,7 +7,7 @@ across one — a chat paste, browser history on a shared machine, a proxy log �
 could take another person's whole workbook while /api/estimates/{id} refused
 them 403 (PLAN.md §25).
 """
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 
 OTHER = {"X-Dev-User": "someone.else@zennify.com"}
 
@@ -16,7 +16,7 @@ def _exported(client, conn):
     _, rev = make_estimate(client)
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER,
                 json={"si_id": "SI-DC-037", "quantity": 1})
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     r = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
     assert r.status_code in (200, 201), r.text
     return r.json()["download_url"]

@@ -9,29 +9,43 @@ per line (decision D15). The write order below is the one document 10 §5 requir
 and the derived size are stamped on the revision BEFORE the input hash is taken, so the stored
 hash describes what was calculated and a fresh run is never stale on arrival.
 
-Checks never block (D24). The only refusals are structural: no lines, no active rule set, no
-active rate card, a frozen revision. Before commit the stored sums are re-read from the database
+Checks never block (D24), except the five gates (decision D25, PLAN.md §52.4): they are evaluated
+here, before the engine is called, and a scope that fails one gets no timeline, staffing plan or
+price (409 ESTIMATE_GATES_FAILED with every gate listed). The other refusals are structural: no
+lines, no active rule set, a rule set that predates the shared-role rounding, no active rate
+card, a frozen revision. After the engine the revision's staffing adjustments are applied
+(PLAN.md §52.16; `adjustments.apply`): the stored rows, grid, totals and line trace are the
+adjusted ones, and the rules' own figures are kept in the stored fact record. Before commit the stored sums are re-read from the database
 and must reconcile exactly (Σ line staffed hours = staffed hours, Σ line revenue = revenue,
 Σ line cost = cost, Σ line resolved hours = scope hours); if they do not, nothing is committed.
 """
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
+from typing import Literal
 
+from pydantic import BaseModel, ConfigDict, Field
+
+from .. import line_role, rule_params
 from ..db import get_db
 from ..engine import run as run_engine
 from ..events import record_audit, record_event
 from ..factor import is_fixed_with_quantity
 from ..identity import User, current_user
-from ..snapshot import input_hash, input_snapshot, line_rows
-from . import full_estimate
-from .estimates import OFFERING_BUCKET_LABEL_SQL, OFFERING_BUCKET_SQL, _revision_for
+from ..snapshot import adjustment_rows, input_hash, input_snapshot, line_rows
+from . import adjustments, full_estimate, gates
+from .estimates import OFFERING_BUCKET_LABEL_SQL, OFFERING_BUCKET_SQL, _revision_for, _revision_payload
 
 router = APIRouter(tags=["calculation"])
 
 TRIGGERS = ("USER", "RULE_PUBLISH", "RATE_CARD_PUBLISH")
+
+
+def adjusted_without_reason(lines) -> int:
+    """How many lines carry adjusted hours and no reason: a count for the checks (PLAN.md §52.8), not an error."""
+    return sum(1 for line in lines if line["adjusted_hours"] is not None and not (line["adjustment_reason"] or "").strip())
 
 
 def _warnings_for(lines) -> list[dict]:
@@ -44,8 +58,9 @@ def _warnings_for(lines) -> list[dict]:
         if line["line_kind"] == "CUSTOM":
             warnings.append({**ref, "warning": "CUSTOM_LINE"})
         if line["adjusted_hours"] is not None:
+            # a reason is optional (decision D30, PLAN.md §52.5): a line without one is reported, never refused
             warnings.append({**ref, "warning": "OVERRIDE_PRESENT",
-                             "has_reason": line["adjustment_reason"] is not None})
+                             "has_reason": bool((line["adjustment_reason"] or "").strip())})
         # A FIXED ROW COUNTED MORE THAN ONCE. It resolves as quantity × hours
         # like every other row — the rule is not bent for it — but a fixed item
         # is the whole piece of work, so a quantity above one is a decision a
@@ -74,12 +89,33 @@ def rates_of(db, rate_card_version: str) -> dict:
                                 (rate_card_version,)).fetchall()}
 
 
+RULES_NEED_PUBLISHING = "RULES_NEED_PUBLISHING"
+
+
+def rules_need_publishing(rules: dict) -> str | None:
+    """Why this rule set cannot be calculated on, or None when it can (`rule_params.publishing_problem`). A rule set
+    published by an earlier release may lack a setting the rules now need (`ratioRoles.bands`, PLAN.md §52.3) or carry one
+    they no longer have (`staffing.solutionArchitectScopeLabels`, §53.9 answer 9): a published version is never edited, so
+    it stays that way until an Administrator publishes a new one, and the engine does not run on it. Every path to the
+    engine passes through `require_active_versions`, so this is the one place the refusal is made, in the calculation
+    module, never in the engine."""
+    problem = rule_params.publishing_problem(rules.get("params"))
+    if problem is None:
+        return None
+    return (f"The active rule set {rules['rule_version']} was published before the rules now in force ({problem}), so no "
+            "estimate can be calculated on it. An Administrator must publish a new rule-set version, "
+            "in the Admin Console under Estimating, Rules.")
+
+
 def require_active_versions(db, rules: dict | None = None, card: dict | None = None) -> tuple[dict, dict]:
     """The rule set and the rate card a calculation runs on: the active ones, unless a publishing
     transaction passes the draft it is about to publish (document 10 §6)."""
     rules = rules or active_rules(db)
     if rules is None:
         raise HTTPException(status_code=409, detail={"code": "NO_ACTIVE_RULES", "rule": "No rule set is active; publish one in the Admin Console."})
+    problem = rules_need_publishing(rules)
+    if problem:
+        raise HTTPException(status_code=409, detail={"code": RULES_NEED_PUBLISHING, "rule": problem})
     if card is None:
         active = active_rate_card(db)
         if active is None:
@@ -103,28 +139,85 @@ def settings_of(rev: dict) -> dict:
 def engine_lines(db, revision_id, column: str = "resolved_hours") -> list[dict]:
     """The engine's lines: id, line_no, platform, role and hours — the stored resolved hours after
     calculate's step 2, or the line's current hours for a dry run (`column='current'`)."""
-    hours = "estimate.line_resolved_hours(l)" if column == "current" else "l.resolved_hours"
-    return [{"id": r["line_id"], "line_no": r["line_no"], "platform": r["snap_platform"], "role": r["snap_role"], "hours": r["hours"]}
+    # ONE HOURS FIGURE (PLAN.md §52.10 row 1). A dry run used the unrounded tier hours × quantity while
+    # Calculate used the stored numeric(10,2): 97.56 h × 4.10 previewed Small and calculated Medium.
+    # Every path now uses the figure the line stores.
+    hours = "(estimate.line_resolved_hours(l))::numeric(10,2)" if column == "current" else "l.resolved_hours"
+    # the role in effect: the one chosen on the estimate for a library line, else the snapshot's (line_role, migration 0028)
+    return [{"id": r["line_id"], "line_no": r["line_no"], "platform": r["snap_platform"], "role": r["role"], "hours": r["hours"]}
             for r in db.execute(
-                f"SELECT l.line_id, l.line_no, l.snap_platform, l.snap_role, coalesce({hours}, 0) AS hours "  # noqa: S608 — fixed fragments
+                f"SELECT l.line_id, l.line_no, l.snap_platform, {line_role.SQL} AS role, coalesce({hours}, 0) AS hours "  # noqa: S608 — fixed fragments
                 "FROM estimate.estimate_line l WHERE l.revision_id = %s ORDER BY l.line_no", (revision_id,)).fetchall()]
 
 
-def dry_run(db, rev: dict, lines=None, deal: dict | None = None, rules=None, card=None):
-    """The engine on the revision's current lines (nothing written): Try changes, the publish
-    impact preview and `validate`'s engine checks."""
+def dry_run(db, rev: dict, lines=None, deal: dict | None = None, rules=None, card=None, adjustment_rows=None):
+    """The engine on the revision's current lines, then the revision's staffing adjustments (nothing
+    written): Try changes, the publish impact preview and `validate`'s engine checks. The caller
+    evaluates the gates first. The result carries `adjustments`, `dropped_adjustments` and
+    `adjustment_checks` as Calculate would store them."""
     rules, card = require_active_versions(db, rules, card)
     lines = engine_lines(db, rev["revision_id"], column="current") if lines is None else lines
-    return run_engine(lines, deal or deal_of(rev), rules["params"], card["rates"]), rules, card
+    result = run_engine(lines, deal or deal_of(rev), rules["params"], card["rates"])
+    rows = adjustments.rows_of(db, rev["revision_id"]) if adjustment_rows is None else adjustment_rows
+    result.adjustments, result.dropped_adjustments, result.adjustment_checks = adjustments.apply(result, rows, rules["params"])
+    return result, rules, card
+
+
+def _whole(result) -> dict:
+    """The figures of a run that the description compares: no cost among them."""
+    return {"scope_hours": result.totals["scope_hours"], "staffed_hours": result.totals["staffed_hours"],
+            "revenue": full_estimate.q2(result.totals["revenue"]), "total_weeks": result.derived["total_weeks"]}
+
+
+def line_adjustments(db, revision_id, lines, deal, rules, card, result) -> dict | None:
+    """What hours set by hand on library lines did to the estimate (PLAN.md §52.8): each such line with
+    the library's hours, its hours now and the reason as entered, and the estimate by the rules on
+    the same lines at the library's hours (`without`) beside the estimate as it is (`with`, before
+    any staffing adjustment). None when no library line has hours set by hand. A line whose library
+    hours are blank is listed without them and no comparison is made: a blank is never filled."""
+    changed = db.execute(
+        """SELECT l.line_id, l.line_no, l.snap_template_name AS name, l.resolved_hours AS hours, nullif(btrim(l.adjustment_reason), '') AS reason,
+                  ((CASE l.selected_complexity WHEN 1 THEN l.snap_level_1_hours WHEN 2 THEN l.snap_level_2_hours ELSE l.snap_level_3_hours END)
+                   * l.quantity)::numeric(10,2) AS library_hours
+             FROM estimate.estimate_line l
+            WHERE l.revision_id = %s AND l.line_kind = 'GSIM' AND l.adjusted_hours IS NOT NULL ORDER BY l.line_no""", (revision_id,)).fetchall()
+    if not changed:
+        return None
+    out = {"lines": [{**c, "line_id": str(c["line_id"])} for c in changed]}
+    if all(c["library_hours"] is not None for c in changed):
+        library = {c["line_id"]: c["library_hours"] for c in changed}
+        without = run_engine([{**ln, "hours": library.get(ln["id"], ln["hours"])} for ln in lines], deal, rules["params"], card["rates"])
+        out["without"], out["with"] = _whole(without), _whole(result)
+    return full_estimate.plain(out)
+
+
+GATES_FAILED = "ESTIMATE_GATES_FAILED"
+
+
+def gates_failed(results: list[dict], settings_received: dict | None = None) -> HTTPException:
+    """The refusal of Calculate and Try changes when a gate fails: every gate, passed or failed. Nothing
+    is written on a refusal, the settings a Calculate carried included, so they are echoed back
+    (`settings_received`) for the screen to send again once the scope is complete."""
+    detail = {"code": GATES_FAILED,
+              "rule": "This estimate has no timeline, staffing plan or price until the points listed are completed: "
+                      + ", ".join(gates.failing(results)) + ".",
+              "gates": results}
+    if settings_received is not None:
+        detail["settings_received"] = settings_received
+    return HTTPException(status_code=409, detail=detail)
 
 
 # ---------------- the calculation ----------------
 
 def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER", rules: dict | None = None,
-                        card: dict | None = None, lines=None) -> dict:
+                        card: dict | None = None, lines=None, settings_chosen: bool | None = None,
+                        settings_received: dict | None = None) -> dict:
     """The write sequence of document 10 §5, inside the caller's transaction. `rev` is the locked
     revision row (`_revision_for(write=True)` or the publishing lock). Returns the calculate
-    response of TRD-V2-CAL-001: the v1 fields plus `rate_card_version` and `full_estimate`."""
+    response of TRD-V2-CAL-001: the v1 fields plus `rate_card_version`, `full_estimate`, the gate
+    results and the adjustments dropped. `settings_chosen` is gate G5's answer when the caller
+    knows it (the Calculate that carries the four settings); otherwise it is read from the
+    revision's runs."""
     assert triggered_by in TRIGGERS
     revision_id = rev["revision_id"]
     if lines is None:
@@ -132,21 +225,39 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
     if not lines:
         raise HTTPException(status_code=409, detail={"code": "NO_LINES", "rule": "This revision has no lines; add scope before calculating."})
     warnings = _warnings_for(lines)
+    # the active versions, then the gates: before anything is written and before the engine (PLAN.md §52.4)
+    rules, card = require_active_versions(db, rules, card)
+    gate_results = gates.of_revision(db, revision_id, rules["params"], settings_chosen=settings_chosen)
+    if not gates.all_pass(gate_results):
+        raise gates_failed(gate_results, settings_received)
 
     # 2. resolved hours (the version 1 statement, unchanged)
     db.execute("UPDATE estimate.estimate_line l SET resolved_hours = estimate.line_resolved_hours(l) WHERE l.revision_id = %s", (revision_id,))
-    # 3. the active versions, then the engine
-    rules, card = require_active_versions(db, rules, card)
-    result = run_engine(engine_lines(db, revision_id), deal_of(rev), rules["params"], card["rates"])
+    # 3. the engine, then the revision's staffing adjustments, applied after it (PLAN.md §52.16)
+    lines_run = engine_lines(db, revision_id)
+    result = run_engine(lines_run, deal_of(rev), rules["params"], card["rates"])
+    by_hand = line_adjustments(db, revision_id, lines_run, deal_of(rev), rules, card, result)
+    if by_hand:                         # what hours set by hand on library lines did to the estimate, for the description
+        result.fact_record = {**result.fact_record, "line_adjustments": by_hand}
+    # the library lines that count as another role on this estimate (migration 0028), for the description (PLAN.md §53.9 answer 13)
+    chosen = db.execute("""SELECT line_no, chosen_role AS role_used, snap_role AS library_role FROM estimate.estimate_line
+                            WHERE revision_id = %s AND chosen_role IS NOT NULL ORDER BY line_no""", (revision_id,)).fetchall()
+    if chosen:
+        result.fact_record = {**result.fact_record, "chosen_roles": [dict(c) for c in chosen]}
+    adjusted, dropped, adjustment_checks = adjustments.apply(result, adjustments.rows_of(db, revision_id), rules["params"])
+    for gone in dropped:                # an adjustment whose row or week the plan no longer has is dropped and listed
+        db.execute("DELETE FROM estimate.staffing_adjustment WHERE revision_id = %s AND row_key = %s AND week_no = %s",
+                   (revision_id, gone["row_key"], gone["week_no"]))
     # 4. stamp the versions and the derived size on the revision
     size = result.derived["size"]
     db.execute("UPDATE estimate.estimate_revision SET rule_version = %s, rate_card_version = %s, overall_size = %s WHERE revision_id = %s",
                (rules["rule_version"], card["rate_card_version"], size, revision_id))
     stamped = {**rev, "rule_version": rules["rule_version"], "rate_card_version": card["rate_card_version"], "overall_size": size}
     # 5. the input hash on the revision as stamped and the lines as resolved
-    snapshot_hash = input_hash(input_snapshot(stamped, line_rows(db, revision_id)))
-    # 6. the run: the v1 line warnings followed by the engine checks
+    snapshot_hash = input_hash(input_snapshot(stamped, line_rows(db, revision_id), adjustment_rows(db, revision_id)))
+    # 6. the run: the v1 line warnings followed by the engine checks and the two reports of an adjusted plan
     engine_checks = [{"source": "engine", "code": c.code, "text": c.text, "lines": [str(i) for i in c.lines]} for c in result.checks]
+    engine_checks += adjustment_checks
     run = db.execute(
         """
         INSERT INTO estimate.calculation_run (revision_id, rule_version, rate_card_version, input_hash, status, warnings, run_by, triggered_by)
@@ -165,20 +276,20 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
           (run_id, scope_hours, hours_by_role, hours_by_platform,
            total_weeks, sprints, phases, allocated_hours, revenue, cost, margin,
            build_hours, derived_size, role_tier, builders, build_weeks, contingency_pct, contingency, revenue_with_contingency,
-           margin_before_contingency, calc_complexity, calc_risk_level, calc_new_logo, calc_delivery_location)
+           margin_before_contingency, calc_complexity, calc_risk_level, calc_new_logo, calc_delivery_location, lanes, fact_record)
         SELECT %(run)s,
                coalesce(sum(resolved_hours), 0),
                coalesce((SELECT jsonb_object_agg(r.role, r.hours)
-                           FROM (SELECT snap_role AS role, sum(resolved_hours) AS hours
+                           FROM (SELECT coalesce(chosen_role, snap_role) AS role, sum(resolved_hours) AS hours
                                    FROM estimate.estimate_line WHERE revision_id = %(rev)s
-                                  GROUP BY snap_role) r), '{}'::jsonb),
+                                  GROUP BY coalesce(chosen_role, snap_role)) r), '{}'::jsonb),
                coalesce((SELECT jsonb_object_agg(p.platform, p.hours)
                            FROM (SELECT snap_platform AS platform, sum(resolved_hours) AS hours
                                    FROM estimate.estimate_line WHERE revision_id = %(rev)s
                                   GROUP BY snap_platform) p), '{}'::jsonb),
                %(total_weeks)s, %(sprints)s, %(phases)s, %(staffed)s, %(revenue)s, %(cost)s, %(margin)s,
                %(build_hours)s, %(size)s, %(tier)s, %(builders)s, %(build_weeks)s, %(cont_pct)s, %(contingency)s, %(price)s,
-               %(margin_bc)s, %(complexity)s, %(risk)s, %(new_logo)s, %(location)s
+               %(margin_bc)s, %(complexity)s, %(risk)s, %(new_logo)s, %(location)s, %(lanes)s, %(fact_record)s
           FROM estimate.estimate_line WHERE revision_id = %(rev)s
         RETURNING scope_hours, hours_by_role, hours_by_platform
         """,
@@ -188,7 +299,9 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
          "builders": result.derived["builders"], "build_weeks": result.derived["build_weeks"], "cont_pct": t["contingency_pct"],
          "contingency": t["contingency"], "price": t["revenue_with_contingency"], "margin_bc": full_estimate.q4(t["margin_before_contingency"]),
          "complexity": rev["overall_complexity"], "risk": rev["risk_level"], "new_logo": bool(rev["new_logo"]),
-         "location": rev["delivery_location"]},
+         "location": rev["delivery_location"],
+         # migration 0026: the build lanes and the fact record, with the rules' own figures of the adjusted rows
+         "lanes": Jsonb(full_estimate.lanes_of(result)), "fact_record": Jsonb(full_estimate.fact_record_of(result, adjusted))},
     ).fetchone()
     # 8. the phases, the staffing rows, the weekly grid, the line allocations
     cur = db.cursor()
@@ -243,12 +356,16 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
     # 10. the reconciliation, read back from what was stored (document 10 §4.7)
     reconcile(db, run_id)
     payload = full_estimate.from_engine(result, rule_version=rules["rule_version"], rate_card_version=card["rate_card_version"],
-                                        settings=settings_of(rev), run_id=run_id, checks=engine_checks, params=rules["params"])
+                                        settings=settings_of(rev), run_id=run_id, checks=engine_checks, params=rules["params"],
+                                        adjustments=adjusted, include_contingency=rev.get("include_contingency", False))
     return {
         "run_id": run_id, "run_at": run["run_at"], "rule_version": rules["rule_version"], "rate_card_version": card["rate_card_version"],
         "input_hash": snapshot_hash, "status": "SUCCEEDED", "warnings": warnings + engine_checks,
         "scope_hours": totals["scope_hours"], "hours_by_role": totals["hours_by_role"], "hours_by_platform": totals["hours_by_platform"],
         "full_estimate": payload,
+        "gates": gate_results,
+        "adjusted_without_reason": adjusted_without_reason(lines),
+        "dropped_adjustments": [{"row_key": g["row_key"], "week_no": g["week_no"], "hours": g["hours"], "reason": g["reason"]} for g in dropped],
     }
 
 
@@ -285,25 +402,274 @@ def reconcile(db, run_id) -> None:
 
 @router.post("/revisions/{revision_id}/validate")
 def validate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
+    """The gates and the checks of the revision as it stands; it never refuses and writes nothing. When
+    a gate fails there is no timeline, staffing plan or price to check, so no engine check is run
+    (PLAN.md §52.4): `blocking` names the failing gates."""
     rev, _ = _revision_for(db, user, revision_id)
     lines = line_rows(db, revision_id)
     warnings = _warnings_for(lines)
-    # the engine checks of a dry run on the lines as they stand (TRD-V2-CAL-005); nothing blocks (D24)
-    engine_checks = []
-    if lines:
-        if active_rules(db) is None:
-            engine_checks.append({"source": "engine", "code": "NO_ACTIVE_RULES", "text": "No rule set is active; the engine checks could not run.", "lines": []})
-        elif active_rate_card(db) is None:
-            engine_checks.append({"source": "engine", "code": "NO_ACTIVE_RATE_CARD", "text": "No rate card is active; the engine checks could not run.", "lines": []})
-        else:
+    engine_checks, gate_results = [], []
+    rules = active_rules(db)
+    if rules is None:
+        engine_checks.append({"source": "engine", "code": "NO_ACTIVE_RULES", "text": "No rule set is active; the engine checks could not run.", "lines": []})
+    elif active_rate_card(db) is None:
+        engine_checks.append({"source": "engine", "code": "NO_ACTIVE_RATE_CARD", "text": "No rate card is active; the engine checks could not run.", "lines": []})
+    elif rules_need_publishing(rules):
+        engine_checks.append({"source": "engine", "code": RULES_NEED_PUBLISHING, "text": rules_need_publishing(rules), "lines": []})
+    else:
+        gate_results = gates.of_revision(db, revision_id, rules["params"])
+        if gates.all_pass(gate_results):
             result, _, _ = dry_run(db, rev)
             engine_checks = [{"source": "engine", "code": c.code, "text": c.text, "lines": [str(i) for i in c.lines]} for c in result.checks]
-    return {"revision_id": revision_id, "line_count": len(lines), "warnings": warnings, "engine_checks": engine_checks, "blocking": []}
+            engine_checks += result.adjustment_checks
+    return {"revision_id": revision_id, "line_count": len(lines), "warnings": warnings, "engine_checks": engine_checks,
+            "gates": gate_results, "blocking": gates.failing(gate_results),
+            "adjusted_without_reason": adjusted_without_reason(lines)}
+
+
+class CalculateSettings(BaseModel):
+    """The four deal settings, chosen when the full estimate is produced (PLAN.md §52.5). The first
+    Calculate of a revision carries all four; a later one may carry some or none and uses the
+    stored ones. Size is never a setting: an unknown field is refused."""
+    model_config = ConfigDict(extra="forbid")
+    complexity: str | None = Field(None, pattern="^(Low|Medium|High)$")
+    risk: str | None = Field(None, pattern="^(Low|Medium|High)$")
+    new_logo: bool | None = None
+    location: str | None = Field(None, pattern="^(Onshore|Nearshore|Offshore)$")
+
+
+SETTING_COLUMNS = {"complexity": "overall_complexity", "risk": "risk_level", "new_logo": "new_logo", "location": "delivery_location"}
 
 
 @router.post("/revisions/{revision_id}/calculate")
-def calculate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
+def calculate_revision(revision_id: UUID, body: CalculateSettings = CalculateSettings(), db=Depends(get_db), user: User = Depends(current_user)):  # noqa: B008
     rev, _ = _revision_for(db, user, revision_id, write=True)     # 1. the lock, the owner, the editable status
-    response = perform_calculation(db, rev, user.user_id)
+    sent = {SETTING_COLUMNS[k]: v for k, v in body.model_dump(exclude_none=True).items()}
+    changed = {col: v for col, v in sent.items() if rev[col] != v}
+    if changed:
+        sets = ", ".join(f"{col} = %({col})s" for col in changed)  # fixed column names from SETTING_COLUMNS
+        db.execute(f"UPDATE estimate.estimate_revision SET {sets} WHERE revision_id = %(rev)s", {**changed, "rev": revision_id})  # noqa: S608
+        record_event(db, user.user_id, "SETTINGS_CHANGED", rev["estimate_id"], revision_id,
+                     before={k: rev[k] for k in changed}, after=changed)
+        record_audit(db, user.user_id, "UPDATE_SETTINGS", "estimate.estimate_revision", revision_id, changed)
+        rev = {**rev, **changed}
+    # gate G5: the four were chosen in this request, or the owner has calculated this revision before
+    chosen = len(sent) == len(SETTING_COLUMNS) or gates.settings_were_chosen(db, revision_id)
+    response = perform_calculation(db, rev, user.user_id, settings_chosen=chosen, settings_received=body.model_dump(exclude_none=True))
     response["full_estimate"] = full_estimate.visible_to(response["full_estimate"], user)
     return response
+
+
+# ---------------- staffing adjustments (PLAN.md §52.16; document 09 TRD-V2-API-008) ----------------
+#
+# The owner of an editable revision sets the weekly hours of a row the rules produced: the whole
+# row, a phase, a run of weeks or one week. No reason is asked. Each change that moves a cell
+# recalculates the revision (a new run) and answers with the revision payload, so the screen never
+# shows adjusted cells beside stale totals. Setting a week to the rules' own figure removes the
+# adjustment. The preview route gives the totals of proposed adjustments and writes nothing.
+
+PHASE_SCOPES = ("pre", "disc", "s0", "build", "uat", "train", "golive", "post", "after_build")
+MAX_HOURS = Decimal("99999999.99")          # the column is numeric(10,2)
+
+
+class AdjustmentSet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    row_key: str
+    hours: Decimal = Field(ge=0, le=MAX_HOURS)
+    scope: Literal["row", "phase", "weeks", "week"]
+    phase: str | None = None
+    from_week: int | None = None
+    to_week: int | None = None
+    week_no: int | None = None
+
+
+class ProposedCell(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    row_key: str
+    week_no: int
+    hours: Decimal = Field(ge=0, le=MAX_HOURS)
+
+
+class AdjustmentPreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    adjustments: list[ProposedCell] = Field(default_factory=list, max_length=5000)
+
+
+def rule_plan(db, rev: dict):
+    """The plan the rules produce for the revision as it stands, before any adjustment: what a cell can be
+    adjusted from. A scope that fails a gate has no plan (409 ESTIMATE_GATES_FAILED)."""
+    rules, card = require_active_versions(db)
+    gate_results = gates.of_revision(db, rev["revision_id"], rules["params"])
+    if not gates.all_pass(gate_results):
+        raise gates_failed(gate_results)
+    result, _, _ = dry_run(db, rev, rules=rules, card=card, adjustment_rows=[])
+    return result
+
+
+def _row_of(plan, row_key: str):
+    row = next((r for r in plan.rows if r.row_key == row_key), None)
+    if row is None:
+        raise HTTPException(status_code=422, detail={
+            "code": "UNKNOWN_STAFFING_ROW",
+            "rule": f"The rules did not produce a staffing row {row_key!r} for this estimate. Only a row the rules produced can be adjusted; "
+                    "a role cannot be added.",
+            "rows": [r.row_key for r in plan.rows]})
+    return row
+
+
+def _outside(text: str) -> HTTPException:
+    return HTTPException(status_code=422, detail={"code": "WEEK_OUTSIDE_PROJECT", "rule": text})
+
+
+def _weeks_of(body: AdjustmentSet, plan, row) -> list[int]:
+    total = plan.derived["total_weeks"]
+    if body.scope == "row":                     # the weeks in which the rules staff this row
+        return [w for w, h in enumerate(row.weekly, 1) if h > 0]
+    if body.scope == "phase":
+        if body.phase not in PHASE_SCOPES:
+            raise _outside(f"Name the phase: one of {', '.join(PHASE_SCOPES)}.")
+        build = next(p for p in plan.phases if p.key == "build")
+        if body.phase == "after_build":
+            weeks = list(range(build.pos_end + 1, total + 1))
+        else:
+            phase = next(p for p in plan.phases if p.key == body.phase)
+            weeks = list(range(phase.start, phase.end + 1)) if phase.weeks else []
+        if not weeks:
+            raise _outside(f"The phase {body.phase!r} has no weeks in this project.")
+        return weeks
+    if body.scope == "weeks":
+        if body.from_week is None or body.to_week is None or not 1 <= body.from_week <= body.to_week <= total:
+            raise _outside(f"A run of weeks needs from_week and to_week within the project's weeks 1 to {total}, in order.")
+        return list(range(body.from_week, body.to_week + 1))
+    if body.week_no is None or not 1 <= body.week_no <= total:
+        raise _outside(f"A week is one of the project's weeks 1 to {total}.")
+    return [body.week_no]
+
+
+def _recalculated(db, user: User, revision_id, **extra) -> dict:
+    """The revision recalculated on its adjustments as they now stand, and its payload."""
+    rev = db.execute("SELECT * FROM estimate.estimate_revision WHERE revision_id = %s", (revision_id,)).fetchone()
+    perform_calculation(db, rev, user.user_id)
+    return _payload(db, user, revision_id, **extra)
+
+
+def _payload(db, user: User, revision_id, **extra) -> dict:
+    rev = db.execute("SELECT * FROM estimate.estimate_revision WHERE revision_id = %s", (revision_id,)).fetchone()
+    return {**_revision_payload(db, rev, user), **extra}
+
+
+@router.get("/revisions/{revision_id}/staffing-adjustments")
+def list_staffing_adjustments(revision_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
+    """The revision's adjusted cells, each with the rules' own figure, and the rows that can be adjusted
+    with what the rules gave them week by week (from the full estimate the revision payload serves)."""
+    rev, _ = _revision_for(db, user, revision_id)
+    payload = _revision_payload(db, rev, user)
+    fe = payload["full_estimate"]
+    rows = []
+    if fe:
+        adjusted = (fe.get("adjustments") or {}).get("rows", {})
+        seen = set()
+        for r in fe["rows"]:
+            seen.add(r["row_key"])
+            rule = adjusted.get(r["row_key"], {}).get("rule")
+            rows.append({"row_key": r["row_key"], "staffing_role": r["staffing_role"], "platform_scope": r["platform_scope"],
+                         "headcount": r["headcount"], "weekly_hours": r["weekly_hours"],
+                         "rule_weekly_hours": rule["weekly_hours"] if rule else r["weekly_hours"], "adjusted": rule is not None})
+        for key, a in adjusted.items():             # a row adjusted to zero in every week has left the plan but can be brought back
+            if key not in seen:
+                rows.append({"row_key": key, "staffing_role": a["staffing_role"], "platform_scope": a["platform_scope"], "headcount": None,
+                             "weekly_hours": [0] * len(a["rule"]["weekly_hours"]), "rule_weekly_hours": a["rule"]["weekly_hours"], "adjusted": True})
+    return {"revision_id": revision_id, "total_weeks": fe["derived"]["total_weeks"] if fe else None,
+            "phases": fe["phases"] if fe else [], "rows": rows, "adjustments": payload["staffing_adjustments"]}
+
+
+@router.put("/revisions/{revision_id}/staffing-adjustments")
+def set_staffing_adjustments(revision_id: UUID, body: AdjustmentSet, db=Depends(get_db), user: User = Depends(current_user)):
+    rev, _ = _revision_for(db, user, revision_id, write=True)
+    plan = rule_plan(db, rev)
+    row = _row_of(plan, body.row_key)
+    weeks = _weeks_of(body, plan, row)
+    hours = body.hours.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)        # as numeric(8,2) stores it
+    saved = {a["week_no"]: a["hours"] for a in adjustments.rows_of(db, revision_id) if a["row_key"] == row.row_key}
+    changed = 0
+    for week in weeks:
+        if hours == row.weekly[week - 1]:           # the rules' own figure: no adjustment
+            if week in saved:
+                db.execute("DELETE FROM estimate.staffing_adjustment WHERE revision_id = %s AND row_key = %s AND week_no = %s",
+                           (revision_id, row.row_key, week))
+                changed += 1
+        elif saved.get(week) != hours:
+            db.execute(
+                """INSERT INTO estimate.staffing_adjustment (revision_id, row_key, week_no, hours, adjusted_by) VALUES (%s, %s, %s, %s, %s)
+                   ON CONFLICT (revision_id, row_key, week_no) DO UPDATE SET hours = EXCLUDED.hours, adjusted_by = EXCLUDED.adjusted_by, adjusted_at = now()""",
+                (revision_id, row.row_key, week, hours, user.user_id))
+            changed += 1
+    if not changed:
+        return _payload(db, user, revision_id, changed=0)
+    record_audit(db, user.user_id, "ADJUST_STAFFING", "estimate.estimate_revision", revision_id,
+                 {"row_key": row.row_key, "scope": body.scope, "phase": body.phase, "weeks": [weeks[0], weeks[-1]], "hours": str(hours), "cells": changed})
+    return _recalculated(db, user, revision_id, changed=changed)
+
+
+@router.delete("/revisions/{revision_id}/staffing-adjustments")
+def clear_staffing_adjustments(revision_id: UUID, row_key: str | None = None, week_no: int | None = None,
+                               from_week: int | None = None, to_week: int | None = None,
+                               db=Depends(get_db), user: User = Depends(current_user)):
+    """Back to the rules: one cell (row_key and week_no), a run of weeks of a row (from_week, to_week), a
+    whole row (row_key alone) or every adjustment of the revision (nothing named)."""
+    _revision_for(db, user, revision_id, write=True)
+    if row_key is None and (week_no is not None or from_week is not None or to_week is not None):
+        raise HTTPException(status_code=422, detail={"code": "ROW_REQUIRED", "rule": "Name the row whose week or weeks are to be cleared."})
+    if (from_week is None) != (to_week is None):
+        raise HTTPException(status_code=422, detail={"code": "WEEK_OUTSIDE_PROJECT", "rule": "A run of weeks needs both from_week and to_week."})
+    where, params = ["revision_id = %s"], [revision_id]
+    if row_key is not None:
+        where.append("row_key = %s")
+        params.append(row_key)
+    if week_no is not None:
+        where.append("week_no = %s")
+        params.append(week_no)
+    if from_week is not None:
+        where.append("week_no BETWEEN %s AND %s")
+        params += [from_week, to_week]
+    cleared = db.execute(f"DELETE FROM estimate.staffing_adjustment WHERE {' AND '.join(where)}", params).rowcount  # noqa: S608 — fixed fragments
+    if not cleared:
+        return _payload(db, user, revision_id, cleared=0)
+    record_audit(db, user.user_id, "CLEAR_STAFFING_ADJUSTMENTS", "estimate.estimate_revision", revision_id,
+                 {"row_key": row_key, "week_no": week_no, "from_week": from_week, "to_week": to_week, "cells": cleared})
+    return _recalculated(db, user, revision_id, cleared=cleared)
+
+
+@router.post("/revisions/{revision_id}/staffing-adjustments/preview")
+def preview_staffing_adjustments(revision_id: UUID, body: AdjustmentPreview, db=Depends(get_db), user: User = Depends(current_user)):
+    """The totals the plan would have with these adjustments, for the screen's live figures. Nothing is
+    written. The proposed cells lie over the saved ones (a proposed cell replaces the saved one for the
+    same row and week); a proposed cell at the rules' own figure means no adjustment there. The margin
+    cannot be worked out in a browser that holds no cost rate, which is why it comes from here:
+    both margins for every estimator, cost only for ADMIN and MARGIN_VIEWER."""
+    rev, _ = _revision_for(db, user, revision_id)
+    plan = rule_plan(db, rev)
+    total = plan.derived["total_weeks"]
+    cells = {(a["row_key"], a["week_no"]): a["hours"] for a in adjustments.rows_of(db, revision_id)}
+    for cell in body.adjustments:
+        row = _row_of(plan, cell.row_key)
+        if not 1 <= cell.week_no <= total:
+            raise _outside(f"A week is one of the project's weeks 1 to {total}.")
+        hours = cell.hours.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if hours == row.weekly[cell.week_no - 1]:
+            cells.pop((cell.row_key, cell.week_no), None)
+        else:
+            cells[(cell.row_key, cell.week_no)] = hours
+    proposed = [{"row_key": k, "week_no": w, "hours": h} for (k, w), h in sorted(cells.items())]
+    result, rules, card = dry_run(db, rev, adjustment_rows=proposed)
+    payload = full_estimate.visible_to(
+        full_estimate.from_engine(result, rule_version=rules["rule_version"], rate_card_version=card["rate_card_version"],
+                                  settings=settings_of(rev), params=rules["params"], adjustments=result.adjustments,
+                                  include_contingency=rev["include_contingency"]), user)
+    rule_rows = {r.row_key: r for r in plan.rows}
+    rows = [{k: r[k] for k in ("row_key", "staffing_role", "platform_scope", "hours", "revenue", "cost", "weekly_hours") if k in r}
+            | {"rule_hours": rule_rows[r["row_key"]].hours} for r in payload["rows"]]
+    week_totals = [sum((Decimal(str(r["weekly_hours"][w])) for r in payload["rows"]), Decimal(0)) for w in range(total)]
+    difference = (payload["adjustments"] or {}).get("difference") or {"staffed_hours": 0, "revenue": 0, **({"cost": 0} if full_estimate.can_view_margin(user) else {})}
+    return {"revision_id": revision_id, "totals": payload["totals"], "rows": rows, "week_totals": week_totals, "difference": difference,
+            "checks": [c for c in result.adjustment_checks], "include_contingency": bool(rev["include_contingency"]), "cells": len(proposed)}

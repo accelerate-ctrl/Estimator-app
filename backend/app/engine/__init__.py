@@ -13,6 +13,7 @@ authority, decision D-AUTH). The modules follow the document's steps:
     timeline.py    steps C and D, lanes, size, tier, builders, phases    (§5, §6)
     staffing.py    steps E, F and G, rows, weeks, rates, totals          (§7, §8, §9)
     trace.py       step H, D15 line traceability                         (§10)
+    facts.py       the fact record of the run                            (§11; PLAN.md §52.8)
     core.py        `run`, the contract of §1 and the output of §11
 """
 from .core import run, Check, EngineResult  # noqa: F401

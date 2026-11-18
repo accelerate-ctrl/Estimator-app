@@ -5,15 +5,14 @@ a week's hours are the sum of the segments covering it (Matrix!D6 formula).
 from dataclasses import dataclass, field
 from decimal import Decimal, ROUND_HALF_UP
 
-from .route import KIND_DEVELOPER, KIND_CONSULTANT, POOL_CM, POOL_DA
-from .timeline import ZERO, band, round_half_up, ceil, floor, tier, COMPLEXITIES
+from .route import KIND_DEVELOPER
+from .timeline import ZERO, band, round_half_up, floor, whole
 
 ROLE_ORDER = ("principal", "technicalDirector", "projectManager", "businessAnalyst", "solutionArchitect",
               "build", "offshoreQa", "dataArchitectMulesoft", "dataArchitectAssessment", "changeManagement")
 TYPE_FT = "Build, full-time"
 TYPE_PT = "Build, part-time"
 TYPE_SHARE = "Share of build hours"
-TYPE_SCOPED = "Scoped hours"
 TYPE_SCOPED_EVEN = "Scoped hours, spread evenly"         # Calc O87 (refinement 1 §4)
 TYPE_FIXED = "Fixed weekly"
 PLATFORM_ALL = "All"
@@ -30,7 +29,7 @@ class Row:
     row_type: str
     headcount: int
     segments: list                      # [(from_week, to_week, hours_per_week)]
-    drivers: list                       # RoutedLine, in line order (D15)
+    drivers: list                       # RoutedLine (D15): a lane's lines in line order; lanes in lane order, then the pool lines
     seq: int = 0
     weekly: list = field(default_factory=list)
     hours: Decimal = ZERO
@@ -55,6 +54,12 @@ class LaneStaffing:
     allocated: Decimal
     variance: Decimal
 
+    @property
+    def weekly_load(self) -> Decimal:
+        """The hours this lane staffs on its build rows in the first Build week, when every builder
+        is on: Calc F37 × G37 + I37 (PLAN.md §52.3, the weekly build load of one lane)."""
+        return Decimal(self.ft) * self.ft_rate + self.p_rate
+
 
 def q2(x: Decimal) -> Decimal:
     return x.quantize(CENT, rounding=ROUND_HALF_UP)
@@ -65,7 +70,7 @@ def lane_staffing(lane, build_weeks: int, deal: dict, params: dict) -> LaneStaff
     loc = params["locationMap"][deal["location"]]
     resource = loc["developerLane"] if lane.kind == KIND_DEVELOPER else loc["consultantLane"]       # D37 / D38
     hrs_per_fte = Decimal(str(params["time"]["hoursPerFteWeek"]))                                   # P1
-    sprint_len = int(params["time"]["sprintLengthWeeks"])                                           # P2
+    sprint_len = whole(params["time"]["sprintLengthWeeks"])                                         # P2
     tail_pct = Decimal(str(params["buildRoles"]["postBuildPct"]))                                   # P6
     bw = Decimal(build_weeks)
     ft = floor(lane.hours / (hrs_per_fte * bw)) if build_weeks > 0 else 0                           # F37
@@ -99,14 +104,40 @@ def build_rows(staffing: LaneStaffing, build_start: int, build_end: int, total_w
     return rows
 
 
-def ratio_row(row_key, role_key, role, platform, base: Decimal, pct: Decimal, span_from: int, span_to: int,
-              drivers, params: dict, row_type=TYPE_SHARE, checks=None):
-    """Calc rows 77–87: weekly = Band(pct × base / span) over the span, provided base > 0, span > 0
-    and pct > 0 (document 11 §7.2). RATIO_CAPPED when pct × base / span > P5."""
+def nearest_band(x: Decimal, bands: list) -> Decimal:
+    """The value of `ratioRoles.bands` nearest to x, a tie going up (PLAN.md §52.3; document 11 §2).
+    `bands` is ascending. Walking it upwards and accepting an equal distance moves a tie to the
+    higher band; below the lowest band the answer is the lowest, above the highest the highest."""
+    best = bands[0]
+    for b in bands:
+        if abs(x - b) <= abs(x - best):
+            best = b
+    return best
+
+
+def shared_weekly(role, platform, load: Decimal, pct: Decimal, span_from: int, span_to: int, drivers, bands: list, checks=None) -> Decimal:
+    """The weekly hours of a shared role (document 11 §7.2; PLAN.md §52.3): the nearest band of
+    pct × the weekly build load of its base, or 0 when it is not staffed (no load, a share of 0,
+    or a span of no weeks). RATIO_CAPPED when pct × load is above the highest band: the share asks
+    for more than the one person the rule staffs, and the role is held at that band."""
+    if load <= 0 or pct <= 0 or span_to - span_from + 1 <= 0:
+        return ZERO
+    raw = pct * load
+    if checks is not None and raw > bands[-1]:
+        checks.add("RATIO_CAPPED", f"{role} ({platform}): {raw} h/wk is above the highest weekly value {bands[-1]} and is held there",
+                   [ln.id for ln in drivers])
+    return nearest_band(raw, bands)
+
+
+def spread_row(row_key, role_key, role, platform, hours: Decimal, pct: Decimal, span_from: int, span_to: int,
+               drivers, params: dict, row_type=TYPE_SCOPED_EVEN, checks=None):
+    """Calc row 87, Change Management: weekly = Band(pct × scoped hours / span) over the span, provided
+    hours > 0, span > 0 and pct > 0 (document 11 §7.2). It is not a shared role: it keeps the
+    workbook's formula and the workbook's Band. RATIO_CAPPED when pct × hours / span > P5."""
     span = Decimal(span_to - span_from + 1)
-    if base <= 0 or span <= 0 or pct <= 0:
+    if hours <= 0 or span <= 0 or pct <= 0:
         return None
-    raw = pct * base / span
+    raw = pct * hours / span
     if checks is not None and raw > Decimal(str(params["rounding"]["max"])):
         checks.add("RATIO_CAPPED", f"{role} ({platform}): {raw} h/wk exceeds the {params['rounding']['max']} h/wk maximum and is capped",
                    [ln.id for ln in drivers])

@@ -103,6 +103,22 @@ def make_estimate(client, name="Test estimate", client_name="Test client", heade
     return body["estimate_id"], body["revisions"][0]["revision_id"]
 
 
+SETTING_FIELDS = {"complexity": "overall_complexity", "risk": "risk_level", "new_logo": "new_logo", "location": "delivery_location"}
+
+
+def calculate(client, rev, headers=TESTER, **settings):
+    """Calculate the way an estimator does since the four deal settings are chosen when the full estimate
+    is produced (PLAN.md §52.5, gate G5): the request carries all four. A test that is not about the
+    settings chooses the values the revision already holds (the ones it saved with PUT settings, or
+    the column defaults), so its expected figures are what they were; `settings` overrides any of
+    them. When the caller may not read the revision, nothing is chosen and the refusal under test
+    is Calculate's own."""
+    seen = client.get(f"/api/revisions/{rev}", headers=headers)
+    body = {k: seen.json()[col] for k, col in SETTING_FIELDS.items()} if seen.status_code == 200 else {}
+    body.update(settings)
+    return client.post(f"/api/revisions/{rev}/calculate", headers=headers, json=body)
+
+
 def grant(conn, email: str, *roles: str):
     conn.execute(
         "INSERT INTO auth.app_user (user_id, email) VALUES (%s, %s) ON CONFLICT (user_id) DO NOTHING",

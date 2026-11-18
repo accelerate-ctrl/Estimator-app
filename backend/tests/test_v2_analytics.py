@@ -19,7 +19,7 @@ from pathlib import Path
 from statistics import median
 
 import pytest
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 from app.engine import canon
 from app.jobs import custom_scope_scout as scout
 from app.jobs import insight_stats
@@ -105,7 +105,7 @@ def store(client, conn, people, approved):
         for c in customs:
             _custom(client, rev, h, c)
         _settings(client, rev, h, **settings)
-        assert client.post(f"/api/revisions/{rev}/calculate", headers=h).status_code == 200
+        assert calculate(client, rev, h).status_code == 200
         est[name] = {"estimate_id": e, "revision_id": rev, "owner": h}
     # one archived (left out of the basis), one with a second revision (the highest with a run counts)
     assert client.post(f"/api/estimates/{est['ARCHIVED']['estimate_id']}/archive", headers=OWNERS[2]).status_code in (200, 204), "archive"
@@ -113,7 +113,7 @@ def store(client, conn, people, approved):
     rev2 = client.post(f"/api/estimates/{est['TWO_REVS']['estimate_id']}/revisions", headers=h).json()["revision_id"]
     _library(client, rev2, h, "SI-FSC-001", qty=2)
     _settings(client, rev2, h, complexity="High")
-    assert client.post(f"/api/revisions/{rev2}/calculate", headers=h).status_code == 200
+    assert calculate(client, rev2, h).status_code == 200
     est["TWO_REVS"]["revision_2"] = rev2
     # the version 1 jobs, as the nightly run and the scout would run them
     conn.execute("RESET ROLE")
@@ -383,7 +383,7 @@ def test_ana_007_recalculating_one_estimate_changes_the_figures_on_the_next_requ
     # shares the transaction clock, which is what the view orders same-revision runs by in production
     rev2 = client.post(f"/api/estimates/{e['estimate_id']}/revisions", headers=e["owner"]).json()["revision_id"]
     _settings(client, rev2, e["owner"], location="Offshore")
-    assert client.post(f"/api/revisions/{rev2}/calculate", headers=e["owner"]).status_code == 200
+    assert calculate(client, rev2, e["owner"]).status_code == 200
     after = {r["delivery_location"]: r["estimates"] for r in get(client, "delivery")["by_location"]}
     assert after.get("Onshore", 0) == by_loc.get("Onshore", 0) - 1 and after.get("Offshore", 0) == by_loc.get("Offshore", 0) + 1
 

@@ -1,7 +1,7 @@
 """AC-C02..AC-C05 — editing a published Scope Item, and how far it reaches (PLAN.md §31.4, migration 0018)."""
 import pytest
 
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 
 ADMIN = {"X-Dev-User": "editor@zennify.com"}
 SI = "SI-DC-037"
@@ -101,16 +101,16 @@ def _four_revisions(client, conn):
     est_c, rev_c = make_estimate(client, name="calculated deal")
     line_c = client.post(f"/api/revisions/{rev_c}/lines", headers=TESTER, json={"si_id": SI}).json()
     client.patch(f"/api/lines/{line_c['line_id']}", headers=TESTER, json={"adjusted_hours": 99, "adjustment_reason": "deal-specific", "deal_assumptions": "kept"})
-    client.post(f"/api/revisions/{rev_c}/calculate", headers=TESTER)
+    calculate(client, rev_c, TESTER)
     revs["CALCULATED"] = rev_c
     est_s, rev_s = make_estimate(client, name="submitted deal")
     client.post(f"/api/revisions/{rev_s}/lines", headers=TESTER, json={"si_id": SI})
-    client.post(f"/api/revisions/{rev_s}/calculate", headers=TESTER)
+    calculate(client, rev_s, TESTER)
     conn.execute("UPDATE estimate.estimate_revision SET status = 'SUBMITTED', submitted_at = now() WHERE revision_id = %s", (rev_s,))
     revs["SUBMITTED"] = rev_s
     est_x, rev_x = make_estimate(client, name="superseded deal")
     client.post(f"/api/revisions/{rev_x}/lines", headers=TESTER, json={"si_id": SI})
-    client.post(f"/api/revisions/{rev_x}/calculate", headers=TESTER)
+    calculate(client, rev_x, TESTER)
     # everything above happens in one transaction, so every revision carries
     # the same created_at; in life a frozen revision is older than the one
     # being built, and the nightly's "most recent line" reads created_at. Done
@@ -213,7 +213,7 @@ def test_ac_c05_without_the_refresh_the_master_moves_alone_and_the_nightly_notic
 def test_ac_c06_a_text_only_edit_leaves_the_run_current_and_an_hours_edit_recalculates_to_the_new_figure(client, conn, admin, writer, approved):
     _, rev = make_estimate(client, name="calc deal")
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": SI, "quantity": 3, "selected_complexity": 2})
-    run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    run = calculate(client, rev, TESTER).json()
     medium = float(item(conn)["level_2_hours"])
     assert float(run["scope_hours"]) == medium * 3
     r = client.put(f"/api/admin/scope-items/{SI}/fields", headers=admin, json={"description": "Words only.", "reason": "wording"})
@@ -223,7 +223,7 @@ def test_ac_c06_a_text_only_edit_leaves_the_run_current_and_an_hours_edit_recalc
     assert r.status_code == 200, r.text
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     assert payload["calculation_stale"] is True and float(payload["lines"][0]["current_hours"]) == (medium + 4) * 3
-    run2 = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    run2 = calculate(client, rev, TESTER).json()
     assert float(run2["scope_hours"]) == (medium + 4) * 3
     assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is False
 

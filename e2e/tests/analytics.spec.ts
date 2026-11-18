@@ -60,8 +60,8 @@ async function estimate(request: APIRequestContext, headers: Record<string, stri
       level_1_hours: 12, level_2_hours: 12, level_3_hours: 12, selected_complexity: 2, quantity: 1, estimating_factor: "Fixed Estimate" } });
     expect(r.status(), await r.text()).toBe(201);
   }
-  expect((await request.put(`${API}/api/revisions/${rev}/settings`, { headers: h, data: { overall_complexity: "Medium", risk_level: "Medium", new_logo: false, delivery_location: opts.location ?? "Onshore" } })).status()).toBe(200);
-  expect((await request.post(`${API}/api/revisions/${rev}/calculate`, { headers: h })).status()).toBe(200);
+  // the four deal settings are chosen at Calculate (PLAN.md §52.5): the first calculation carries them
+  expect((await request.post(`${API}/api/revisions/${rev}/calculate`, { headers: h, data: { complexity: "Medium", risk: "Medium", new_logo: false, location: opts.location ?? "Onshore" } })).status()).toBe(200);
   return { estimate_id: est.estimate_id as string, revision_id: rev as string };
 }
 

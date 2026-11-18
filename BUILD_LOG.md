@@ -6686,6 +6686,863 @@ PR #31. The test suite passed on CI against the same fresh install before the me
 
 **Tests:** `make db-gate` PASSED on a fresh database; backend 1,230 passed; browser 73 of 73 (`acceptance.spec.ts` 65, `analytics.spec.ts` 7, the LT-01 walk, whose screenshots in `handoff_v2/qa/run/` are refreshed) on a fresh database. AC-048 now reads the whole headline; AC-052 reads the new price in it. One earlier fresh run stopped at AC-034: the console overview's tile was still "…" after 10 s, the pre-existing marginality recorded above, in a screen this change does not touch.
 
+## The estimating model refined: plan added, nothing built (2026-11-16, PLAN.md §52)
+
+A review of the rules chat, the Estimate Scenario Tester, `Estimating_Rule_Model.xlsx`, the
+five-file rules package and this repository, at the product owner's request. The engine was run on
+the seeded rule set and rate card; the workbook was recalculated in LibreOffice on 42 scenarios;
+the tester was driven in a browser; the package's reference engine and the app engine were compared
+on 6,000 random scenarios (identical on clean inputs). The findings and the owner's decisions of
+the day are PLAN.md §52.
+
+No code, DDL, seed, source file or test changed. `PLAN.md` gained §52 and this entry was added.
+The suites and `database/validation.sql` were not run: nothing they cover was touched.
+
+Amended 2026-11-17 with the owner's decisions of that day (§52.14): the contingency tick is the
+same for every estimator and is saved with the estimate; My Estimates shows the estimate as saved;
+migration `0026` approved; existing estimates are recalculated and the earlier formula removed; the
+description is written by the application itself, with no language model (the owner's final word
+that day). Still nothing built.
+
+Further amended the same day: the rule workbook is not changed (the shared-role base and the gates
+are departures made in the application); the export's Staffing, Summary and Phases sheets are in
+formulas; the staffing plan becomes adjustable in the application (§52.16).
+
+The owner then approved the `staffing_adjustment` table and the behaviour of §52.16, made the
+reason for adjusted library hours optional (the check `line_override_needs_reason` is dropped in
+`0026`; CLAUDE.md's rule is amended with the build), and asked to see the screens before anything
+is built. Ten proposed screens were rendered from a mockup on synthetic figures:
+`docs/design/2026-11-17_estimate_refinement/` (README.md, `mockups/refinement.html`, ten PNG).
+
+The owner approved the screens and the interactive prototype and asked for the build plan, which
+is PLAN.md §53. Before writing it the shared-role rule was measured again with the 10 / 20 / 40
+rounding on the seeded rule set (a single lane, 1 to 3,000 hours): the price falls for one more
+hour at 13 points, by up to 718,300 (§53.2).
+
+The owner answered the four points (§53.9): 10 / 20 / 40 kept; every estimate export carries its
+formulas, `XlsxWriter` approved; the bands source file approved; the three CLAUDE.md lines
+approved. The plan is approved; the build has not started.
+
+## Refined estimating model, P1: the documents and the rules of record (2026-11-17, PLAN.md §53.4 P1)
+
+Documents only; no code, DDL, seed, source file or test changed, so no suite was run for this
+package. Commit `4ebada3`, with a follow-up for two files that still carried the earlier text.
+
+- `handoff_v2/docs/11_V2_ENGINE_SPEC.md`: §3 (the MuleSoft label through the key), §7.2 and §7.3
+  (the shared roles on the weekly build load, rounded to the nearest of `ratioRoles.bands`; both
+  named as departures from Calc rows 77–86; the hours-over-the-span wording removed), §11 (the
+  lanes and the fact record in the output).
+- `08_V2_BRD.md`: D24 amended, D25–D33 added, the requirements they contradicted brought into
+  line. `09_V2_ARCHITECTURE_TRD.md`: the gates, staffing adjustments, the description, the margin
+  rule, the export in formulas. `10_V2_BACKEND_SCHEMA.md`: migration `0026`, `ratioRoles.bands`.
+  `12_V2_UIUX_BRIEF.md`: the approved screens (§9). `13_V2_ACCEPTANCE_TESTS.md`: §14 (REF-001..014,
+  REF-P2..P11, AC-070..076) and the superseded marks.
+- `CLAUDE.md`: the three lines approved in PLAN §53.9 point 4, and the shared roles on the engine
+  line. `docs/qa/DEVIATIONS.md`: D-2.1.1..5, each approved and not yet built.
+- Follow-up: `handoff_v2/docs/00_V2_HANDOFF.md` §4 quoted the earlier CLAUDE.md line on the margin
+  and now carries the amended one; `docs/design/2026-11-17_estimate_refinement/README.md` said
+  "proposed" and now says approved.
+
+## Refined estimating model, P2: the rule set and its validation (2026-11-17, PLAN.md §53.4 P2)
+
+`ratioRoles.bands` exists, comes from a checksummed source, is validated, and can be shown and
+edited in the Admin Console. The engine does not read it yet (P3).
+
+- **Source.** `handoff/sources/estimating/shared_role_bands.json` (10, 20, 40, citing the owner's
+  decision, PLAN §52.3 and §53.9 points 1 and 3), listed in `handoff/sources/SHA256SUMS.txt`
+  (132 checksums). `handoff_v2/sources/SHA256SUMS.txt` is not touched: it lists only the two
+  files that sit in that folder and no script reads it.
+- **Seed.** `seed/load_estimating_rules.py` reads the file into `ratioRoles.bands`. The
+  idempotence key is unchanged (`source_sha256` is the workbook's checksum): a fresh database is
+  seeded with `v2.0.0` carrying the bands, the row's change note recording the bands file and its
+  checksum; a database that already holds `v2.0.0` is left as it is and receives the bands as a
+  new version through the Admin Console. `handoff_v2/tests/v2_seed_expected.json` gained the
+  three values; SEED-005 added.
+- **Validation** (`backend/app/rule_params.py`), PLAN §52.10 row 2 and §52.6 rows 1–2 with the
+  coordinator's rulings of the day: bands one or more, strictly ascending, positive, 2 decimals,
+  the highest not above P5; P1 > 0; P2 a whole number ≥ 1; P4 > 0; P5 ≤ P1; P16 > 0; every value
+  under `phases` a whole number; P29 ≤ P31; ladder builders consecutive from 1, a rung's maximum
+  ≥ 1, the last rung open; the four scope role labels and the Solution Architect scope labels
+  non-empty and mutually distinct on the key; canonical platforms distinct on the key; an alias
+  may not be another platform's key; the MuleSoft label itself a canonical platform on the key
+  (an alias is refused).
+- **Console.** `BLOCKS` gains `ratioRoles.bands`; `EstimatingRules.tsx` reads a block by its dotted
+  path. "Edit as draft" on an active rule set that predates the bands creates the draft as a copy
+  and lists what it lacks; a save or a publish is still refused until it is valid
+  (`estimating_admin._save_rules_draft`). Without this a deployed database could not open the
+  draft that gives it the bands.
+- **Tests, written first and seen to fail** (46 of 51 failed before the code):
+  `backend/tests/test_rule_params_refined.py` (new, 55 tests: each rule refusing and letting the
+  nearest valid value through; no accepted rule set raises in the engine),
+  `test_seed_estimating.py` (SEED-005), `test_v2_publish.py` (the pre-bands rule set opened as a
+  draft). The QA draft `test_refined_validation.py` was run against this package: 177 pass, and
+  the 6 that fail need the engine of P3 (the MuleSoft label through the key; a project of 0
+  weeks), so the file is adopted with P3.
+- **Documents.** Document 10 §4.1 and §9, document 13 (REF-006, REF-007, SEED-005, REF-P2) and
+  `docs/qa/DEVIATIONS.md` D-2.1.2 state the rules as built.
+
+Commands and results:
+- `make db-gate`: `PHASE 0 GATE: PASSED on a fresh database` (rule set v2.0.0 loaded from the
+  workbook and `shared_role_bands.json`; v2 schema tests: all checks true, 13 rejections).
+- `cd backend && pytest -q --ignore=tests/test_refined_validation.py`: **1287 passed** (baseline
+  1230).
+- The frontend was not type-checked: `frontend/node_modules` is not installed in this
+  environment. The change is two reads through the screen's existing `get` helper.
+
+## Refined estimating model, P3: the engine on the weekly build load (2026-11-17, PLAN.md §53.4 P3)
+
+The engine computes the five shared roles on the weekly build load, rounded to the nearest of
+`ratioRoles.bands`, and its output carries the lanes and a fact record. **One expected value is
+not reproduced and is left failing for the coordinator's ruling: edge case EC-21, line L123**
+(below). Everything else passes.
+
+- **Engine** (`backend/app/engine/`). `staffing.py`: `LaneStaffing.weekly_load` (Calc F37 × G37 +
+  I37), `nearest_band` (a tie going up), `shared_weekly`; the former `ratio_row`
+  is now `spread_row` and serves Change Management only, which keeps the workbook's formula and
+  Band. `core.py`: Project Manager, Business Analyst, Offshore QA on the load of all lanes; the
+  Solution Architect on its platform's lanes; the MuleSoft Data Architect on the MuleSoft
+  Developer lane; spans and conditions unchanged; D12 the larger of the share (bands) and the
+  scoped hours (Band). The hours-over-the-span base is removed, with no flag and no dead branch.
+  `RATIO_CAPPED` for a shared role when pct × load is above the highest band. The MuleSoft label
+  is compared on the key (`normalise.same_text`). A project of 0 weeks staffs no scoped Solution
+  Architect (it used to divide by zero). `timeline.py`: `whole()` replaces the truncating `int()`
+  on every week and sprint setting. `facts.py` (new): the fact record, `{"derived": [...],
+  "rows": [...]}`, each entry `{key, rule, branch, params, inputs, lines}`. The lane summaries
+  gain `full_time_rate` and `weekly_load`. No rule number is in the package
+  (`test_engine_no_constants.py` unchanged and passing).
+- **Expected values, none from this engine.** `handoff_v2/tests/v2_golden_expected.json` is
+  `handoff_v2/qa/refined/v2_golden_expected.refined.json`, copied unchanged (same structure);
+  `handoff_v2/qa/edge_cases/expected.json` is `edge_expected.refined.json`, copied unchanged. The
+  edge file's structure differs from the earlier one in fields no test reads: rows have no `seq`
+  or `role_key`, totals no `cmHours`, `daHours` or `excludedHours`, lines no
+  `normalized_platform`; each case gains `reconciled`.
+- **Tests.** Adopted from the QA drafts, with only the adjustments the rulings required (listed
+  in the commit): `test_refined_engine.py`, `test_refined_validation.py`, `refined_support.py`.
+  Seen failing before the code: 112 of 186 engine tests, and 62 of the existing golden, edge and
+  parameter tests once the expected files were replaced. Existing tests changed because the rule
+  changed: `test_engine_params.py` (P3, P4, P5 and P8 rows of the dependency table, each with its
+  arithmetic; two rows added for the bands); `test_v2_api.py` and `test_v2_visibility.py` (the
+  LT-01 figures, from the independent file: 1,880 staffed hours, 457,432.50, cost 171,460,
+  margins 0.6252 and 0.6064). `test_engine_golden.py`, `test_engine_edge_cases.py`,
+  `test_engine_properties.py`, `test_engine_no_constants.py` and `engine_cases.py` are unchanged.
+- **Documents.** Document 11: §2 (row money is kept to the cent), §3 (the label is itself a
+  canonical platform), §6 (whole numbers, no truncation), §7.2 (`RATIO_CAPPED` above the highest
+  band; a share of 0 is not staffed), §7.3 (0 weeks; D12's two roundings), §11 (the lanes' keys,
+  the fact record's format and branches). Document 13: the golden table restated from the file,
+  ENG-004's first clause, how the file was established. `docs/qa/DEVIATIONS.md` D-2.1.1, D-2.1.2.
+
+**Open, for the coordinator: EC-21, line L123.** The engine gives 192.722029 staffed hours, the
+expected file 192.721894; the test allows 0.0001 and the difference is 0.000135. Every row, every
+total and the 299 other lines of the case agree. The cause is not the shared roles: the expected
+file holds each line's exact share rounded for display, while document 11 §10 has the engine
+quantise each share to 6 decimals and give the residual to the driver with the most hours, which
+in this 300-line case is L123. Over 35 rows the residuals add up to 0.000135 on that one line. The
+earlier edge file agreed with the engine on this line. The expected file was not edited and the tolerance was
+not widened.
+
+Commands and results:
+- `make db-gate`: `PHASE 0 GATE: PASSED on a fresh database`.
+- `cd backend && pytest -q`: **1607 passed, 1 failed, 1 skipped.** The failure is
+  `test_engine_edge_cases.py::test_edge_case[EC-21]`, as above. The skip is the QA draft's own:
+  bands above the weekly maximum are refused by validation, so the engine never runs on them.
+- Not run: the e2e suite (no `node_modules` here). `e2e/tests/acceptance.spec.ts` (AC-048 and
+  the tests that reuse LT-01) and `qa_lt01.spec.ts` still assert 1,190 hours and $302,452.50 and
+  will fail until they are restated (LT-01 is now 1,880 hours and $457,432.50).
+  `handoff_v2/qa/parity/parity.py` compares every row with the workbook and will report the
+  shared rows; `handoff_v2/qa/refined/workbook_proof.py` is the comparison that leaves them out.
+
+## Refined estimating model: fixes from the QA review of P2 and P3 (2026-11-17, `handoff_v2/qa/refined/REVIEW_P2_P3.md`)
+
+The review found no defect in the rule. EC-21 is closed: QA regenerated the two expected files by
+document 11 §10 and the engine equals them exactly, so the P3 entry's open point no longer stands.
+Fixed here, on the coordinator's instruction:
+
+- **R1, a rule set published before the bands.** `calculation.require_active_versions` refuses
+  with 409 `RULES_NEED_PUBLISHING`, naming the version and the remedy, where the engine raised
+  `KeyError`. Every path to the engine passes through it: Calculate, Try changes, a rate-card
+  publish and its preview, the recalculation job. `validate` answers 200 and reports it as an
+  engine check with that code, as it already does for a missing rule set. Nothing is written.
+- **R2, R3, strict finite numbers.** Every numeric field of `RuleParams` is strict and finite
+  (`Num`, `Whole`); text fields are strict text. A JSON true, a numeric string, NaN and Infinity
+  are refused on their own path by the shape, so `validate` never raises and the API answers 422.
+- **R4, the loader speaks.** After loading, `seed/load_estimating_rules.py` compares the active
+  rule set's `ratioRoles.bands` with `shared_role_bands.json` and prints a `WARNING` naming both
+  and the Admin Console publish when the active set has none or differs. It rewrites nothing.
+- **R6.** A Solution Architect fact entry carries share figures, and reads the percentage and the
+  bands, only when a share was computed; `scoped_only` carries none. **R7.** The `Row.drivers`
+  comment states the real order. **R8.** Unused imports removed from `staffing.py`. **R9.** The
+  engine tests compare each line's staffed hours, revenue and cost exactly (`engine_cases.py`,
+  `refined_support.py`), no tolerance.
+- Not changed: R5 (no bound on project length; with the owner). `db/measure_budgets.py` keeps its
+  P8 0.30 draft: it times a publish, which recalculates every open revision whatever the draft
+  moves. R10 (`parity.py`) is QA's file.
+- **Documents.** Document 09 (TRD-V2-CAL-002), document 10 (§4.1 strict numbers, §9 the loader's
+  warning, §11 `RULES_NEED_PUBLISHING`), document 11 (§10 and §11), document 13 (ENG-001 exact).
+
+Tests: `test_rules_need_publishing.py` (new, 7, through HTTP), `test_rule_params_refined.py`
+(+184: every kind of non-number on twenty fields and on every numeric leaf), `test_v2_publish.py`
+(GOV-004b, the same through HTTP), `test_seed_estimating.py` (SEED-006, 6),
+`test_refined_engine.py` (+1, R6). The R1 and R2/R3 unit tests were written and seen failing
+before the code (80 failed); SEED-006 and GOV-004b were written with their fix.
+
+Commands and results:
+- `make db-gate` (database `estimator`): `PHASE 0 GATE: PASSED on a fresh database`; the loader
+  printed no warning.
+- `cd backend && pytest -q`: **1806 passed, 1 skipped**; GOV-004b was added after that run and
+  passes with its file (`pytest tests/test_v2_publish.py`: 13 passed), so the suite stands at 1807.
+- P4 (migration 0026) stays held on the local branch `p4-migration-0026-held`: with it,
+  `handoff/database/validation.sql` section B check 4 fails the gate. Awaiting the owner.
+
+## Refined estimating model, P4: migration 0026 (2026-11-18, PLAN.md §53.4 P4, §52.11)
+
+`db/migrations/0026_refined_estimate.sql`, exactly PLAN §52.11. It was held on a local branch on
+2026-11-17 because it failed the gate: `handoff/database/validation.sql` section B check 4
+asserted that an hours override without a reason is refused, and 0026 drops that check. The
+product owner ruled on 2026-11-18 ("An hours adjustment without a reason is accepted … it is an
+optional thing to do for record keeping"; PLAN §52.11), and the migration is now on the working
+branch with the one authorised change to the validation of record.
+
+- **Migration.** `estimate.calculation_result.lanes` and `.fact_record` (jsonb, nullable; set at
+  INSERT, since 0025's `trg_run_output_immutable` refuses UPDATE only);
+  `estimate.estimate_revision.include_contingency boolean NOT NULL DEFAULT false`;
+  `estimate.staffing_adjustment` (revision_id → `estimate_revision` ON DELETE CASCADE, row_key,
+  week_no ≥ 1, hours numeric(10,2) ≥ 0, adjusted_by, adjusted_at; primary key (revision_id,
+  row_key, week_no); no reason column); its own trigger function
+  `estimate.trg_frozen_revision_adjustment()`, keyed on revision_id, with 0022's definition of a
+  frozen revision and its `estimate.allow_frozen_write` exemption (0022 is not modified); grants
+  as `estimate.estimate_line` has them; `line_override_needs_reason` dropped. Idempotent.
+  `schema.sql` is not edited; `db/migrate.py` compares only `0001_schema.sql` with it.
+- **The validation of record** (authorised, and nothing else in it): section B check 4 now saves
+  an estimate line with adjusted hours and no reason, prints `ACCEPTED(4)` and rolls the rows
+  back through a marker exception; it prints a `FAIL` notice if the database refuses the line.
+  `db/check_validation.py`: `EXPECTED_REJECTIONS` 4 → 3, `EXPECTED_ACCEPTANCES = (4,)`, the
+  section B check moved into `section_b_problems()` so it can be tested, the success line states
+  both counts.
+- **Other places that quote check 4 or the count.** Updated, because they assert the current
+  state: `handoff/docs/04_ESTIMATOR_TRD.md` TRD-TST-004; `infra/modules/estimator/main.tf` (a
+  comment); `handoff_v2/docs/10_V2_BACKEND_SCHEMA.md` §4.10 and the V-C1 row of §12. Left as
+  they are, because they are history: `handoff_v2/approvals/validation.proposed.sql` and
+  `check_validation.proposed.py` (the §49 proposals as approved then), `handoff_v2/BUILD_PLAN.md`
+  line 121, PLAN.md §49 V-C1, `handoff/docs/01_ESTIMATOR_BACKEND_SCHEMA.md` §319 (what the
+  acceptance run of August 2026 confirmed), the appendix of this log. `handoff/CLAUDE.md` (the
+  version 1 copy) still says an override without a reason is rejected; the root `CLAUDE.md` is the
+  one in force and was amended in P1. FACTS_REGISTER.json, the CI workflow and `cloudbuild.yaml`
+  name the file only.
+- **Tests, written first** (`backend/tests/test_migration_0026.py`, 20): the columns, the
+  unchanged result-shape check, the saved tick, the six columns and no more, the key, hours and
+  weeks, the cascade, editable and frozen revisions (all four frozen statuses, INSERT, UPDATE and
+  DELETE), no move between revisions, the whole-estimate delete of a frozen revision, the
+  grants, the dropped check, an adjusted line saved with and without a reason, and the gate's
+  own checker (three rejections and one acceptance; it fails when the acceptance is refused,
+  missing, or reported as a fourth rejection).
+
+Commands and results (database `estimator`):
+- `make db-gate`: `PHASE 0 GATE: PASSED on a fresh database` (26 migrations; `validation gate
+  passed: all checks true, 3 rejections fired, 1 acceptance accepted`; v2 schema tests 13
+  rejections; verify-grants passed).
+- `cd backend && pytest -q`: **1827 passed, 1 skipped.**
+- The API still asks for a reason on adjusted hours (`OVERRIDE_NEEDS_REASON`); that is P6.
+
+## Refined estimating model, P5: the calculation (2026-11-18, PLAN.md §53.4 P5)
+
+The gates, the one hours figure, the four settings at Calculate, the staffing adjustments applied
+after the engine, the lanes and the fact record stored, both margins served, and a publish that
+skips and lists what it cannot price. The engine is not touched.
+
+- **Gates** (`backend/app/modules/gates.py`, new: `evaluate` is the one place G1–G5 are stated and
+  always returns all five with the line numbers and what is wrong by kind). Calculate and Try
+  changes answer 409 `ESTIMATE_GATES_FAILED` with the list and write nothing; validate answers 200
+  with the list, `blocking` naming the failing gates, and runs no engine check when one fails;
+  409 `NO_LINES` stays for a revision with no lines. G5 is met by a run of the owner's Calculate
+  (`triggered_by = 'USER'`) or by a Calculate that carries all four settings.
+- **The four settings at Calculate.** `POST /calculate` takes `{complexity, risk, new_logo,
+  location}`; a setting sent is saved with the calculation; any other field is refused.
+- **One hours figure.** A dry run (Try changes, validate, the publish preview) now reads the
+  line's resolved hours as `numeric(10,2)`, the figure Calculate stores.
+- **Staffing adjustments** (`backend/app/modules/adjustments.py`, new). After the engine, each
+  adjusted cell of a row the rules produced takes its adjusted hours; the row's hours, revenue
+  and cost, the totals, the contingency and both margins are recomputed (the engine's own
+  `totals_of`), and the line trace is shared again by the engine's own `trace` (document 11 §10).
+  A row at zero in every week drops out. An adjustment whose row or week the plan does not have
+  is deleted and returned as `dropped_adjustments`. The stored `staffing_row` and
+  `role_allocation` hold the adjusted figures; `fact_record.adjustments` of the stored run holds
+  the rules' own. The adjusted cells are in the input hash (only when there are any, so every
+  other hash is what it was); `include_contingency` is not. Two reports with source
+  `adjustment`: `STAFFING_ADJUSTED`, `ADJUSTED_ABOVE_WEEKLY_MAXIMUM`.
+- **Stored and served.** `calculation_result.lanes` and `.fact_record` are written with the run;
+  `full_estimate.from_run` and `from_engine` return `lanes`, `fact_record`, `adjustments` and
+  `include_contingency`. Both margins reach every estimator; cost and cost rates do not, in the
+  rules' figures of an adjusted plan either.
+- **Publish, preview and the recalculation job** (`estimating_admin.split_by_gates`). A revision
+  that fails a gate is skipped, counted (`skipped_gates`) and listed (`gate_failures`) in the
+  answer and in `publish_summary`; adjustments are kept or dropped and listed. No run is made
+  for it and nothing stored is touched.
+- **Withdrawal.** The revision payload serves a full estimate for an open revision only when the
+  run shown is on the active rule set and rate card; otherwise `full_estimate` is null and
+  `full_estimate_withdrawn` says why; My Estimates shows no price for it. A frozen revision
+  keeps its figures. Nothing is updated or deleted.
+- **Connector** (needed by its own contract test, ahead of P7): `calculate_revision` declares the
+  four settings. `docs/openapi.json` regenerated (`make openapi-check` passes).
+- **Scripts.** `db/measure_budgets.py` and `qa/offering_map/line_sync_audit.py` send the four
+  settings with Calculate; neither was run here. `qa/mcp/*.py` (walks against a live connector)
+  still call `calculate_revision` without them: P7.
+
+Tests, written first (`test_gates.py` 31 and `test_staffing_adjustments.py` 14, failing at
+collection before the code; expected money worked by hand in `tests/refined_estimates.py`, hours ×
+the rate card). Existing tests changed because the approved rules changed them:
+- every test that calculates now does it through `conftest.calculate`, which sends the four
+  settings the revision already holds (97 call sites in 26 files; no expected figure changed);
+- `test_calculation.py::test_validate_reports_the_three_warning_kinds`: `blocking` is `["G5"]`;
+- `test_v2_api.py` API-007 and API-008, as document 13 marks them superseded: the G-UNK lines
+  are refused by gates G2 and G3, and once corrected the lane shortfall reports without blocking;
+- `test_v2_api_try_clear.py` API-009: Try changes is refused by G5 before the first Calculate;
+- `test_v2_visibility.py`: `margin_before_contingency` is no longer a cost key, and VIS-001
+  asserts both margins for an estimator with no role;
+- `test_rules_need_publishing.py`: the run on the swapped-out rule set is withdrawn, not served;
+- `test_mcp_catalogue_walk.py`: the connector's first Calculate carries the four settings.
+
+Commands and results (database `estimator`):
+- `make db-gate`: `PHASE 0 GATE: PASSED on a fresh database` (26 migrations).
+- `make openapi-check`: `docs/openapi.json matches the application`.
+- `cd backend && pytest -q`: **1872 passed, 1 skipped** (P4: 1827).
+- Not run: the e2e suite, `make perf`, the offering gates' line-sync audit, the connector walks.
+
+## Refined estimating model, P6: lines, the import, and the fixes from the review of P4 and P5 (2026-11-18, PLAN.md §53.4 P6)
+
+- **An incomplete line can be saved** (PLAN §52.5). A custom line has no default role; with no
+  role, no hours, no platform or a placeholder name it is saved and its payload carries
+  `missing` (`role`, `hours`, `name`, `platform`). `snap_role` is NOT NULL and no DDL was added:
+  "not chosen" is the empty string, read in one place, `gates.missing_fields`, which gate G1 and
+  the payload share. A role, when given, must be a library role and is stored in the library's
+  spelling (matched on the key). `PATCH /lines/{id}` takes a custom line's own name, platform,
+  role and hours; on a library line they are refused (`SNAPSHOT_IS_THE_LIBRARYS`).
+- **A reason for adjusted hours is optional** (D30). The API accepts the adjustment with or
+  without one; a blank reason is NULL; `errors.py` no longer maps the dropped constraint;
+  validate, Calculate and the revision payload report `adjusted_without_reason`, a count.
+- **The worksheet import fills no blank** (`imports.py`, `complexity.tier_from_cell` returns None
+  for a blank or unreadable Level). A blank role is not "Consultant", a blank Level not Medium, a
+  blank quantity not 1, unreadable hours not 0; the cells are kept as written in
+  `estimate.import_row`. An unmatched row is a custom line, its role the library's spelling or not
+  chosen, with no hours when the row gives no Level, quantity or readable hours. A matched row is
+  the library item's line with its hours adjusted to 0 and a reason naming the row and what it
+  lacks. The columns `selected_complexity` and `quantity` are NOT NULL in the schema of record,
+  so such a line holds the schema's defaults (2 and 1), which decide nothing while it has no
+  hours. A row with a platform and neither an item, a role nor hours is a heading and is skipped;
+  a row with an item and nothing else is now kept (it used to be dropped). The answer carries
+  `incomplete_count` and `incomplete_rows`.
+- **Withdrawal, one rule** (`estimates.withdrawal_of`; the coordinator's ruling and the QA review
+  of P5, B1, B2, S1). An open revision that fails a gate as it stands serves no full estimate
+  (`GATES_FAILED`, with the gate list), as does one whose run is on a superseded rule set or rate
+  card (`RULES_SUPERSEDED`). My Estimates evaluates the gates too: no price, `to_complete`,
+  `gates_failing`. The export uses the same rule: a withdrawn revision exports its saved lines
+  only and says why. A withdrawn payload serves no `latest_run.total_weeks` and no
+  `overall_size`. Nothing stored is touched; a frozen revision keeps its figures.
+- **Smaller fixes from the review.** S2: a row adjusted to zero in every week keeps its entry in
+  the stored `fact_record.rows`, marked `adjusted_to_zero`. N3: a refused Calculate echoes the
+  settings it carried (`settings_received`). N4: `ACCEPTED(4)` is matched as a whole word in
+  `db/check_validation.py`; an empty `row_key` cannot be a CHECK in migration 0026 (it is applied
+  and its checksum is in the ledger), so it is refused in the API with the routes of P7.
+- **Also.** `handoff/CLAUDE.md` (the version 1 copy): the one sentence on an override without a
+  reason, amended. Documents 09 and 11: `UNKNOWN_PLATFORM` may still appear as a check for a
+  line that is not a build line; documents 09, 13 and DEVIATIONS for the above.
+
+Tests, written first (`test_incomplete_lines.py`, 25, all failing before the code). Existing tests
+changed because the approved rules changed them:
+- `test_estimates.py`: an override without a reason is accepted (it asserted 422);
+- `test_review_regressions.py`: a changed override is accepted without a reason and still does
+  not inherit the earlier one (it asserted 422);
+- `test_import_export.py`: a blank quantity no longer means one; an unreadable Level reads as
+  none, not Medium;
+- `test_calculation.py`: the custom line of the warnings test is given a role, since none is
+  chosen by default;
+- `test_v2_api_try_clear.py` API-010: after Clear all the run is kept and its full estimate is
+  withdrawn (G4), not served stale;
+- `test_gates.py`: the withdrawn code after a publish is `GATES_FAILED`; new cases for a
+  revision that fails a gate with no publish, the settings echoed, and the export (three);
+- `test_staffing_adjustments.py`: the facts of a row adjusted to zero; `test_migration_0026.py`:
+  `NOTACCEPTED(4)` is not an acceptance.
+
+Commands and results (database `estimator`):
+- `make db-gate`: `PHASE 0 GATE: PASSED on a fresh database`.
+- `make openapi` then `make openapi-check`: `docs/openapi.json matches the application`.
+- `cd backend && pytest -q`: **1901 passed, 1 skipped** (P5: 1872).
+
+## Refined estimating model, P7: the API and the connector (2026-11-18, PLAN.md §53.4 P7)
+
+- **Staffing adjustment routes** (`calculation.py`, TRD-V2-API-008): `GET`, `PUT` and `DELETE
+  /revisions/{id}/staffing-adjustments`. A set names a row the rules produced and a scope: the
+  whole row (every week the rules staff it), a phase (`pre`, `disc`, `s0`, `build`, `uat`,
+  `train`, `golive`, `post`, or `after_build`), a run of weeks, or one week. A week set to the
+  rule's figure loses its adjustment. A set or clear that changes nothing stores no run. A row
+  the rules did not produce is 422 `UNKNOWN_STAFFING_ROW`; a week outside the project is 422
+  `WEEK_OUTSIDE_PROJECT`; a frozen revision is 409; a failing gate is 409
+  `ESTIMATE_GATES_FAILED`. Set and clear recalculate at once and return the revision payload.
+- **Preview** (`POST …/staffing-adjustments/preview`): proposed cells laid over the saved ones,
+  nothing written; returns totals (cost only to ADMIN and MARGIN_VIEWER), rows, week totals,
+  the difference against the rules and the checks. The screen takes margin and cost from it.
+- **The tick** is saved by `PUT /revisions/{id}/settings` (`include_contingency`, alone or with
+  the settings); no run is made and no hash changes.
+- **Revision payload**: `staffing_adjustments` at the top level (each cell with the rule's
+  figure), beside `gates` and `include_contingency`; lanes, fact record and the adjustment
+  summary stay inside `full_estimate`.
+- **My Estimates as saved** (review item S3): `include_contingency`, `adjusted`, `to_complete`,
+  `gates_failing`, `revenue`, `contingency`, `revenue_with_contingency`, `total_weeks`,
+  `staffed_hours` and `price` (with contingency when ticked). The run shown is the one made on
+  the revision's current inputs. A withdrawn estimate has no price.
+- **Connector**: `set_staffing_adjustment`, `clear_staffing_adjustments`,
+  `list_staffing_adjustments`, `set_include_contingency`. The server instructions now say cost
+  and cost rates are the restricted figures and the margin reaches every estimator.
+  `qa/mcp/live_client.py` and `qa/mcp/full_estimate_walk.py` follow the contract (settings at
+  Calculate, no `overall_size`, an override without a reason accepted, both margins for an
+  estimator); they need a running server and were compiled, not run.
+- **Tests**: `test_staffing_adjustment_routes.py` (new, 34), written first; `test_mcp.py` and
+  `test_mcp_catalogue_walk.py` extended. `docs/openapi.json` regenerated.
+- **Documents**: 09 (API-007, API-008, API-009, MCP-004, §5.1), 13 (REF-P7), `docs/MCP_CONNECTOR.md`.
+- **Gates**: whole backend suite 1951 passed, 1 skipped; `make db-gate` passed on a fresh database;
+  `make openapi-check` passed.
+
+## Refined estimating model, P8: the description (2026-11-18, PLAN.md §53.4 P8, §52.8)
+
+- **`backend/app/modules/describe.py`** (new): a pure function of fixed templates from the stored
+  fact record and the run's phases, rows, settings and revenue totals to the entries of "How this
+  estimate was produced", grouped Scope and size, Timeline, Roles, Price. It imports `decimal`
+  only: no model, no clock, no chance. Each entry has a title, a value, one to three sentences for
+  the branch the engine took, notes on hand adjustments, the working (Inputs, Rule, Arithmetic,
+  What would change it, Location), the derived values and rows it covers, and the facts it used,
+  each with the path it was read from.
+- **Checkable.** No number, role, platform or phase reaches a text except through the reader that
+  records it. Cost, cost rates and margins are never read; the description is the same for an
+  estimator and a Margin Viewer.
+- **Served** as `full_estimate.description` wherever the full estimate is served (the revision,
+  Calculate, the adjustment routes, Try changes, the connector). Computed on read; empty for a run
+  stored before the fact record.
+- **Hand-set line hours.** Calculate stores `fact_record.line_adjustments`: each library line whose
+  hours were set by hand (the library's hours, the hours now, the reason as entered) and the
+  estimate by the rules on the same lines at the library's hours beside the estimate as calculated
+  (scope hours, staffed hours, revenue, total weeks; no cost). A blank library figure is not filled:
+  the line is listed without it and no comparison is made.
+- **Adjusted rows** are named in their entry with the weeks adjusted and the hours before and after;
+  a row adjusted to nothing keeps its entry; Revenue says what the adjustments moved it from.
+- **Tests** (`test_description.py`, new, written first, 307): the 23 golden and 47 edge cases through
+  a checker written from the contract (every fact found at its path; every number, role, platform
+  and phase in a text among the entry's facts); coverage of every derived value and row; the same
+  input twice; every branch of the table of document 11 §11 reached (three by synthetic runs) with
+  its sentence; an injected number, role or phase refused; no cost or margin; the worked estimate
+  against hand arithmetic; the API.
+- **Documents**: 09 §4.3 (DSC-005..008), 11 §11 (the fourth key), 13 (REF-P8).
+- **Gates**: whole backend suite 2258 passed, 1 skipped; `make db-gate` passed on a fresh database;
+  `make openapi-check` passed.
+
+## Refined estimating model, P8 follow-up: the role tier by its name (2026-11-18, coordinator's ruling)
+
+- The description writes the role tier, the complexity and the size by name (Low, Medium, High;
+  Small, Medium, Large), from the engine's own vocabulary (`engine/timeline.py`); a reader is never
+  shown "tier 2". The value of "Size and role tier" reads as in the prototype ("Medium · Medium").
+- `test_description.py`: no tier number, phase key, row key or branch name in any text of the 70
+  cases; the tier named on EC-08 and G-T06. 378 tests in the file.
+
+## Refined estimating model: fixes from the QA review of P8 (2026-11-18, `handoff_v2/qa/refined/REVIEW_P6_P8.md` D1 to D5)
+
+- **D1 (blocker).** UAT was described by Discovery's minimum; the rule is Discovery's length (Calc B25).
+  The `phase:uat` fact now carries `discovery_weeks` and no longer lists `phases.discoveryMinWeeks`;
+  the sentence and the Rule line say "UAT matches Discovery". Tests at 4, 6 and 9 sprints, Medium and High.
+- **Every template re-read against the engine** (`timeline.py`, `staffing.py`, `core.py`): pre-kickoff,
+  discovery, sprint 0, build, UAT, training, go-live, post go-live, total; builders and sprints; build
+  lanes (full-time, part-time, post-build, variance); shared roles and the held share; Solution
+  Architect by share and under D12; QA; the MuleSoft Data Architect; Change Management; the
+  assessment; the fixed roles; revenue; contingency. Besides D1: three Rule lines assumed a direction
+  the rule set does not fix ("longer", "grows", "reduced share") and now say only what the rule is.
+- **D2.** Change Management, a scoped Solution Architect and the assessment are described by what is
+  staffed, with the cause of any difference and an Arithmetic line.
+- **D3.** A build lane never says "210 of the 200": it gives the weekly arithmetic, staffed against
+  scoped with the hours over or unstaffed and why, the hours a week after Build and the weeks, and
+  reconciles the timeline's builders with the people on the lane.
+- **D4.** No internal value in a sentence: tiers by name; the builder ladder in words.
+- **D5.** A role the rules could have staffed and did not has an entry saying why (no QA or Technical
+  Director at Low; no Solution Architect under the minimum or for MuleSoft; no MuleSoft Data
+  Architect on Consultant hours only). "What would change it" names this run's next threshold for the
+  size and the builders. "What it drives" on Size and role tier. Revenue has its Arithmetic.
+- **The fact record** gains `absent` and the figures these sentences need (document 11 §11), so the
+  rule that every number, role, platform and phase in a text is a recorded fact still holds.
+  `test_refined_engine.py::test_a_fact_entry_has_the_six_fields_and_plain_json_numbers` now expects the
+  third collection.
+- **Tests**: `test_description.py` 394 (truth tests that recompute each corrected claim by hand).
+
+## Refined estimating model: fixes from the QA review of P6 and P7 (2026-11-18, `REVIEW_P6_P8.md` I1 to I3, A1, A3)
+
+- **I1.** A matched worksheet row with a blank Level or quantity keeps reading as incomplete, with
+  `level` or `quantity` in `missing`, until a person sets that field on the line; `clear_override`
+  no longer completes it; G1 names it (`NO_LEVEL`, `NO_QUANTITY`); a new revision's copy still asks.
+  No DDL: the line's `LINE_ADDED` event in `insight.estimate_event` carries `to_confirm`, and a
+  later `LINE_TIER_CHANGED` or `LINE_QTY_CHANGED` event says the field was set (`gates.to_confirm`).
+  The update records that event when the field is named for such a line even at the same value.
+- **I2.** An unmatched row with a blank Level keeps the worksheet's hours and quantity; its Level is
+  not reported as blank.
+- **I3.** The import response lists `role_differences`: matched rows whose role cell is not the
+  library item's role. The library's role is used.
+- **A1.** A new revision copies `include_contingency` and the staffing adjustments.
+- **A3.** Hours on the adjustment routes are rounded half-up to two decimals.
+- **Existing tests changed**, each for the ruling beside it: `test_incomplete_lines.py` (two
+  unmatched blank-Level rows moved to the I2 test; the all-blank unmatched row no longer lists
+  `level`; a matched row's `missing` gains the field), `test_import_export.py`
+  (`test_a_blank_worksheet_quantity_no_longer_means_one`: `missing` gains `quantity`).
+- **Document 09**: GATE-009; API-008 corrected (the preview's body is `adjustments`).
+- **Gates** (with the P8 review fixes before it): whole backend suite 2354 passed, 1 skipped;
+  `make db-gate` passed on a fresh database; `make openapi-check` passed.
+
+## Refined estimating model, P9: the screens (2026-11-18, PLAN.md §53.4 P9; document 12 §9)
+
+- **Workspace** (`Workspace.tsx`): incomplete lines first, each marked with what it needs and completed
+  in place (a custom line's name, platform, role from the library's list with nothing chosen, and its
+  own hours; an imported library line's Level or quantity nobody chose); the gate message naming each
+  line; Proceed unavailable until the lines are complete; the reason for adjusted hours optional, with
+  the library's hours shown; a custom line form with no role pre-chosen; the import notice counts the
+  incomplete rows and names role differences.
+- **Adjusting factors**: the four choices with nothing pre-selected, one sentence of effect each, the
+  size as derived, Calculate available when all four are chosen and carrying them; the saved choices on
+  later calculations.
+- **Results** (`Results.tsx`): headline and cards without contingency; "Include contingency" saved
+  through `PUT settings`; the staffing plan adjustable by row editor and by cell, live totals, adjusted
+  cells marked with the rules' figure, the banner and "Clear all adjustments"; "How this estimate was
+  produced" from the payload's description; the build lanes beside the eleven checks; no figures and
+  the gate list when the scope cannot be priced. Removed: "Revenue by week", "Cost by week" (and from
+  the copy), and the lines-traced table.
+- **My Estimates**: the saved figure, the contingency state, Staffing adjusted, Scope to complete,
+  Factors to choose.
+- **Console**: `ratioRoles.bands` shown on the rule set screen (REF-UI-08).
+- **e2e**: `refinement.spec.ts` (new, 8 tests, synthetic estimate, figures worked by hand);
+  `acceptance.spec.ts` and `analytics.spec.ts` amended for the approved changes, each change marked
+  in the test with its reason; LT-01 figures read from `v2_golden_expected.json`.
+  `playwright.config.ts` finds Chromium under `chrome-linux64` as well as `chrome-linux`.
+  80 passed (acceptance, analytics, refinement). `qa_lt01.spec.ts` is QA's recorded walk and was not run.
+- **Screenshots**: `docs/design/2026-11-17_estimate_refinement/built-01` to `built-11`, synthetic data.
+- **Gates**: frontend type-check and build pass; whole backend suite 2354 passed, 1 skipped (no backend
+  change in this package); `make db-gate` passed on a fresh database.
+
+## Refined estimating model: fixes from the QA review of P9 (2026-11-18, `handoff_v2/qa/refined/REVIEW_P9.md`)
+
+- **My Estimates** (item 1): the row has fixed columns under one heading (status, scope hours, weeks,
+  saved estimate, contingency, state); the name keeps its width; the page is wider. `built-09` retaken.
+- **Checks** (item 2): composed once on the server (`full_estimate.check_list`), served as `checks` in
+  the revision payload and through the connector, read by Results and by the export's Summary.
+- **A scoped Solution Architect on a platform with no share** (item 3) says why: under the minimum
+  (the figure from the rule set), no build hours, or MuleSoft by rule.
+- **The row editor** (item 4) opens on the row's current figure.
+- **LT-01** (item 5): the acceptance spec states 1,880 hours and $435,650 beside the golden-file read.
+- **I1, fail closed** (item 6): not done. Nothing but the `LINE_ADDED` event tells an imported line
+  from one added by hand (the line has no import column; `story_name` and the adjustment reason are
+  optional text), so a line with no event cannot be read as imported. Left as it is.
+
+## Refined estimating model, P10: the export (2026-11-18, PLAN.md §53.4 P10, §52.9)
+
+- **One formula workbook for every export, in every state** (`modules/export_workbook.py`, XlsxWriter;
+  `modules/exports.py` keeps the route, the file name and what the workbook may hold). Sheets Scope,
+  Parameters, Rates, Calc, Phases, Staffing, Summary, Description, Lines traced. The old openpyxl
+  builders are removed; `XlsxWriter` is declared in `backend/pyproject.toml`.
+- **Calc** states the rules in formulas on named cells of Parameters, with the shared roles on the
+  weekly build load and the nearest weekly value. **Staffing** week cells are formulas on Calc's
+  segments; adjusted cells are the adjusted numbers, shaded, the rules' figure in a note; totals,
+  revenue and (for a Margin Viewer) cost are formulas. **Summary** reads the other sheets; the
+  contingency follows the `Include_Contingency` cell on Parameters.
+- **Every formula carries its value**, worked beside it by the same arithmetic.
+- **Cost** is written only for ADMIN and MARGIN_VIEWER. For anyone else the two margins are values with
+  a note; the file holds no cost rate, column, formula or hidden sheet.
+- **`handoff_v2/qa/export/recalc.py`** (new): recalculates in LibreOffice and compares every formula
+  cell with the value written; types over a staffing week and checks what moves; types over a scope
+  hour and a parameter and compares the plan with the engine. 8 of 8 synthetic checks pass.
+- **Tests**: `test_export_workbook.py` (new, 21). Changed, each for the new workbook:
+  `test_import_export.py` (the Scope sheet's name, values read as stored, ten spare rows above the
+  total), `test_v2_api_try_clear.py` (API-015 rewritten: nine sheets, no by-week rows, the Summary
+  following the tick; EXP-003's message), `test_gates.py` (the text scan leaves out Parameters and
+  Rates, which name every role), `test_pipeline_qa.py`, `test_offering_resolver.py`,
+  `test_resolution_follows_record.py` (sheet name, stored values). e2e AC-068 reads the new Summary.
+- **Not as planned**: Lines traced holds the application's trace as values (its totals are formulas),
+  so it does not follow an edit made in the workbook. A change larger than the spare rows, lanes and
+  weeks is made in the application; the sheets say so. The owner's confirmation in Excel is still to do.
+- **Documents**: 09 §9 (EXP-004 to EXP-007, CHK-001), 13 (REF-P10), `docs/MCP_CONNECTOR.md`.
+- **Gates** (for this package and the review fixes above it): whole backend suite 2372 passed, 1 skipped;
+  `make db-gate` passed on a fresh database; `make openapi-check` passed; `recalc.py` 8 of 8; e2e 80 passed;
+  frontend type-check and build pass.
+
+## Refined estimating model, P10b: owner decisions of 2026-11-18 and the QA review of P10 (PLAN.md §53.9 answers 5 to 8; `handoff_v2/qa/refined/REVIEW_P10.md`)
+
+- **Level and quantity nobody chose are held on the line** (answer 5). Migration `0027_line_to_confirm.sql`:
+  `estimate.estimate_line.to_confirm text[]`, NULL or a non-empty subset of `level`, `quantity`
+  (`handoff/database/schema.sql` is not touched). The import writes it; a line update that names the
+  field clears its member at any value, the same value included, with no change event for it; a new
+  revision carries it; clearing an hours override leaves it. Gate G1 reads the column only: the
+  event-log lookup and the marker on `LINE_ADDED` are removed.
+- **Decision D12 is removed; scope lines the rules do not count follow the files** (answer 9, which replaced
+  answer 6 the same day; the owner: "Follow the files but ensure to inform the person estimating of this
+  decision and why and the outcome so that they can change the roles."). No `pool:sa` route, no scoped term,
+  no `staffing.solutionArchitectScopeLabels` (engine, `rule_params.py`, the loader, `v2_seed_expected.json`,
+  the export, the description). A Solution Architect comes only from the share. A line whose role is
+  Solution Architect or Architect is excluded and raises UNMAPPED_ROLE.
+- **Gate G2**: a role that is a row of `gsim.role` passes whether or not the rules count it; any other text
+  still fails. Stated once in `gates.evaluate` (`library_roles`).
+- **The estimator is told** (`modules/not_counted.py`, the one place the words are composed, every role
+  name and the percentage read from the rule set): `scope_rules` in the revision payload; a notice on the
+  line and a bar above the lines in the workspace; the check `UNMAPPED_ROLE`, first of thirteen, naming
+  each line, its hours and the total; the description entry `scope_not_counted` (from a new derived fact
+  of the same key); in the export the column "In the estimate" on Scope and Lines traced, the hours not
+  in the estimate under Scope's total, and `Check_NotCounted` on Calc and Summary.
+- **Changing the role**: a custom line's role is changed on the line (as before), and its hours then enter
+  the estimate under that role's rule. A library line's role cannot be changed on an estimate; a role of
+  its own for an estimate line needs a column, which is not added here and is reported for a ruling.
+- **The expected files are QA's** (`e9a5ed7`) and are not edited here; the engine reproduces them.
+  LT-01 is now 1,810 hours and $416,400 ($437,220.00 with 5 %; cost 164,110).
+- **Staffing grid** (answer 7): no change. **Adjusting factors** (answer 8): confirmed a pop-up on each
+  way in (the top of the workspace, the complete-scope bar, a new revision), nothing preselected, and
+  the server refuses a calculation without the four (409 `ESTIMATE_GATES_FAILED`). No bypass found;
+  e2e REF-UI-09 covers each.
+- **New check `SCOPED_NOT_STAFFED`** (review D): "N scoped hours not staffed" for the role staffed from
+  scoped hours (Change Management) when its rounded or capped weekly figure gives fewer hours than were
+  scoped. Reporting only. In the server's `checks`, the description's Arithmetic and the export. The fact
+  record carries `scoped_hours_not_staffed`.
+- **Export** (review C): 26 spare weeks (were 8); Calc section 5 checks the weeks, the lanes' build
+  hours against Scope, the scope rows and the sprints; the Summary
+  opens with them and warns beside Staffed hours and Revenue, Staffing above its plan; a spare
+  Solution Architect row for each spare lane; lists on the spare lanes' platform and role cells; the
+  Summary's checks are headed as the application's at the time of export. `recalc.py` has a ninth
+  check for these.
+- **Screens** (review E): the row editor of a zeroed row opens on 0; the "lines changed" note of
+  My Estimates wraps.
+- **Existing tests changed, each for the owner's ruling or the regenerated figures**:
+  `test_refined_engine.py` (H7: the row is the share, 10, and the 400 scoped hours are excluded; H8: the
+  share of 20 stays and Data Cloud has no row; 350 Architect hours staff nothing; the two tests of D12's
+  branches replaced by the fact `scope_not_counted` and by Architect lines that staff no row; a project of
+  no weeks routes the Architect line "excluded"; the role-variant scope has no rows from Architect lines),
+  `test_gates.py` (G2 with the library's roles), `test_rule_params_refined.py` and
+  `test_refined_validation.py` (the label list's cases removed; a rule set that carries it is refused),
+  `refined_support.py` (the library's six roles stated), `test_engine_params.py` (the case that shows
+  `rounding.min` moving a row is Change Management on G-LT01), `test_description.py` (the two scoped
+  Architect tests replaced by the entry on scope hours not counted; the capped Change Management
+  Arithmetic ends "190 scoped hours are not staffed."), `test_v2_api.py` and `test_v2_visibility.py`
+  (LT-01: 1,810 h, 437,220.00, cost 164,110, margins 0.6247 and 0.6059; its check UNMAPPED_ROLE; the
+  route label "Not used by the rules"), `test_staffing_adjustment_routes.py` (thirteen checks; the
+  unstaffed-hours case on Change Management), `test_export_workbook.py` (thirteen checks; nine results
+  of the script), `test_v2_api_try_clear.py` (26 spare weeks; the column "In the estimate"),
+  `db/check_validation.py` (14 rejections), e2e `acceptance.spec.ts` (LT-01 literals) and
+  `refinement.spec.ts` (thirteen checks).
+  New: `test_migration_0027.py`; in `test_staffing_adjustment_routes.py` the excluded lines, the role
+  change and the role the library does not carry; e2e REF-UI-09 and REF-UI-10.
+- **Correction to the P10 entry above**: `test_export_workbook.py` had 15 tests, not 21.
+- **Documents**: PLAN §53.9; 08 (D12); 09 (GATE-010, EXP-004, EXP-007, EXP-008 new, CHK-001); 10 §4.11;
+  11 §3, §4, §7.3 and §11; 12 §9; 13 (REF-P10b); `docs/MCP_CONNECTOR.md`; `docs/qa/DEVIATIONS.md` (one departure fewer).
+- **Gates**: whole backend suite 2387 passed, 1 failed, 1 skipped; the one failure
+  (`test_offering_resolver.py::test_ac_b10…`, which read only the first 60 rows of a Summary that is now longer)
+  was corrected and its file rerun, 11 passed; `make db-gate` passed on a fresh database (14 rejections);
+  `make openapi-check` passed; `recalc.py` 9 of 9; frontend type-check and build pass; e2e 82 passed.
+  Screenshots `built-11-lines-not-counted.png`, `built-12-check-not-counted.png`.
+
+## Release 2.1.0: the refined estimating model, P11 (2026-11-18, PLAN.md §53.4 P11, §53.9 rulings 10 and 11)
+
+Nothing is deployed and nothing is published to any environment by this entry. Development, Staging and
+Production each on the owner's word, by RUNBOOK.md §2b.
+
+- **`VERSION` is 2.1.0** (the health check, the OpenAPI document and the connector's `whoami` state it).
+- **The upgrade of a database that release 2.0.0 built and used** (QA review of P10b, U1; no DDL):
+  - a published rule set that lacks a setting the rules need or carries one they no longer have is not
+    calculated on: 409 `RULES_NEED_PUBLISHING`, naming what it lacks or carries
+    (`rule_params.publishing_problem`; before, only a missing `ratioRoles.bands` was asked);
+  - a full estimate of an open revision produced under such a rule set, or by a release before 2.1.0 (a
+    run with no fact record), is withdrawn as `RULES_SUPERSEDED` on the revision, My Estimates and the
+    export (`estimates.basis_problem`); a frozen revision keeps its figures; nothing is written;
+  - "Edit as draft" copies the active set without the removed settings (`rule_params.RETIRED_PATHS`);
+  - the export no longer fails while the active rule set has no bands (found by the rehearsal): it
+    holds the saved lines and says why.
+- **RUNBOOK.md §2b** (new): the ordered steps, what the Administrator does in the Admin Console, how
+  each step is verified, the window between the deployment and the publish, an interrupted publish,
+  the rollback before and after the publish (the second is stated from the code, not rehearsed).
+- **Rehearsed**: `qa/release/rehearse.sh` builds a database with release 2.0.0's own gate (commit
+  13948ec), populates it through the 2.0.0 API with seven synthetic estimates, applies this release over
+  it (0026 and 0027 applied; the loader rewrites nothing and warns) and walks the runbook through the
+  application's endpoints: 50 checks, all passed (`qa/release/rehearsal_output.txt`). 4 open revisions
+  recalculated on `v2.1.0`, the one with no build hours listed under gate G4, the superseded and the
+  archived runs byte for byte the same, `v2.0.0` as published. QA's probes
+  (`handoff_v2/qa/refined/probes/p10b/upg_*.py`), run on a database built at `5ba3b38`, now show
+  `RULES_SUPERSEDED` and 409.
+- **QA review of P10b**: F1, the figures of documents 13 §3, 00 and 12 brought in line with the files
+  of record; F2, "of which not in the estimate: N hours" beneath the workspace total and "N of them
+  not in the estimate" beside the Summary's Total hours; F3, the sentence on where a Solution
+  Architect comes from only where a line left out names that role (the server's `scope_rules`, the
+  check, the description, the export); the export's `Check_NotCounted` sentence built from the
+  Parameters cells.
+- **CI** (pull request 34 was red at `99617e4`): `qa/offering_map/isolation_gate.py` names the objects
+  of migrations 0026 and 0027 outside schema `offering`, exactly, as 0023 to 0025 were named
+  (`estimate.estimate_revision`, `estimate.estimate_line`, `estimate.staffing_adjustment`, its key,
+  `fn:estimate.trg_frozen_revision_adjustment()`, `trg:estimate.staffing_adjustment.trg_frozen_revision`);
+  `qa/offering_map/line_sync_audit.py` reads the whole Summary sheet (it read 80 rows of a sheet that is
+  now longer, so its hours by offering did not sum).
+- **Removed as dead**: the row type `TYPE_SCOPED` of the engine. The sweep for the old shared-role
+  base, the old export builders, decision D12, a mandatory reason, the lines-traced table and revenue
+  or cost by week found no other reference in the application, the seed or the tests beyond dated
+  notes and the assertions that they are gone.
+- **DEVIATIONS**: D-2.1.1 to D-2.1.5 are `standing`.
+- **Tests**: `test_rules_need_publishing.py` (a rule set of the previous release loads and is refused,
+  with and without bands; the draft drops the retired setting; the publish recalculates; a stored full
+  estimate under earlier rules is withdrawn while that set is still active; a run of an earlier
+  release is withdrawn and a frozen one kept; what makes a set need publishing). Changed:
+  `test_staffing_adjustment_routes.py`, `test_description.py`, `test_refined_engine.py` (the wording
+  rule and the fact's `architect_lines`), `test_offering_resolver.py` (reads the whole Summary).
+  `recalc.py`: the total's note, the wording rule, the sentence following an edit.
+- **Not done here**: `e2e/tests/qa_lt01.spec.ts` is QA's and is left as it is (the plan has the
+  synthetic walk of `refinement.spec.ts` replace its screenshots). A role of its own for a library
+  line waits for the owner. The confirmation of the export in Excel is the owner's.
+- **Gates on the release tree** (the CI steps, in CI's order, run locally): `make db-gate` passed on a
+  fresh database (14 rejections); whole backend suite 2395 passed, 1 skipped; `make openapi-check`
+  matches; `make offering-gates` in full: contract and relationship gates pass, ISOLATION CONFIRMED,
+  traceability audit G1 to G10 pass, alignment report A1 to A4 pass, SYNC CONFIRMED;
+  `db/measure_budgets.py` (CI's scaled fixture): 30 of 30 interactions inside budget and every version
+  2 case ok; the full-scale `make perf` earlier on this package: publish of 501 open revisions 7.2 s
+  (budget 60 s), analytics 0.07 to 0.41 s at 2,000 estimates; frontend type-check and build pass;
+  `recalc.py` 9 of 9. `npm ci` and `playwright install` were not repeated locally.
+- **After the release commit (84eb490)**: the acceptance suite as CI runs it (`CI=true npx playwright
+  test`, every spec, fresh database): 82 passed, 1 failed. The failure is `qa_lt01.spec.ts`, QA's walk
+  of release 2.0.0, which waits on a Calculate button that is disabled until the four adjusting factors
+  are chosen (it has not been able to pass since P9). It was first left out of the suite; that was
+  reversed on the coordinator's ruling (a test is not ignored to get green; PLAN §53.4 P11 says the
+  synthetic walk replaces its screenshots, not the spec). **Fixed instead**: the walk now finds nothing
+  pre-selected, chooses LT-01's four factors, and asserts the figures of record ($416,400.00 and 1,810
+  hours; $437,220.00 once "Include contingency" is ticked, on Results and on My Estimates). No
+  `testIgnore`. `CI=true npx playwright test` on a fresh database: **83 passed** (4 files). The
+  artefacts the walk writes under `handoff_v2/qa/run` are those of that run. The connector walks
+  against a locally started server: `qa/mcp/full_estimate_walk.py` 28 of 28 checks pass (LT-01 through
+  the connector equal to the golden file, version 2.1.0); `qa/mcp/live_client.py` (the MCP SDK as a
+  client, 72 wire exchanges) completed with no failing check.
+
+## P12: the role of a library line, chosen on the estimate (2026-11-18, PLAN.md §53.9 answer 12; part of release 2.1.0)
+
+The owner: "The estimator cannot change the role in the library line but during the estimation upfront it can. Do not
+replace the library items at all cost." Option (a) of those reported with answer 9; migration 0028 approved.
+
+- **Migration `0028_line_chosen_role.sql`**: `estimate.estimate_line.chosen_role` (nullable, foreign key
+  `line_chosen_role_fkey` to `gsim.role`, check `line_chosen_role_on_a_library_line`: only on a library line and never
+  equal to `snap_role`); the journal's vocabulary widened with `LINE_ROLE_CHOSEN` as 0018 widened it. The frozen-revision
+  guard of 0022 covers the column. `schema.sql` untouched; `gsim.scope_item` never written.
+- **The role in effect** is `coalesce(chosen_role, snap_role)`, stated once in `backend/app/line_role.py` and read by the
+  engine's lines, gates G1 to G3, `hours_by_role`, the input hash (with `chosen_role` only when set), UNMAPPED_ROLE, the
+  description, the export, the connector and the workspace notices. The remedy now reads "change the role on the line".
+- **Chosen upfront or later**: `POST /revisions/{id}/lines` and `PATCH /lines/{id}` take `role` for a library line; the
+  offer is the active rule set's four scope roles and the line's library role (which clears the column); anything else is
+  422 `ROLE_NOT_OFFERED` with the list. No reason; a change is a `LINE_ROLE_CHOSEN` event, a repeat writes nothing;
+  `LINE_ADDED` records the role in effect. A frozen revision answers 409; a revision copy carries the column. Line
+  payloads carry `role_used`.
+- **Screens**: a role choice beside the Level on every library line, on a draft (sent with the create) and on a saved
+  line; "<role used> · library role <name>" when another role is chosen. **Export**: Scope has "Role" (the library's) and
+  "Role used"; `Scope_Role`, "Counts as", the hours by role and the excluded-hours sentence read the role used; Lines
+  traced shows the role used. **Connector**: `add_line` and `update_line` take `role`; the stale sentence that an
+  override needs a reason is corrected.
+- **Every reader of a line's role, and whether it follows the role in effect** (item 4; the Analytics page unchanged):
+
+  | Reader | What it is | Follows the role in effect |
+  |---|---|---|
+  | `calculation.engine_lines`, Try changes, the dry run | the engine's input | yes, changed |
+  | `calculation_result.hours_by_role` (written by `calculation.py`) | hours by role on the workspace bar and the export | yes, changed |
+  | `gates.evaluate`, `gates.missing_of` | G1 to G3 | yes, changed |
+  | `not_counted.check`, `describe` | UNMAPPED_ROLE, the description | yes, changed |
+  | `export_workbook` (Scope, Summary hours by role, Lines traced) | the export | yes, changed; "Role" keeps the library's |
+  | `snapshot.input_snapshot` | the input hash | yes, `chosen_role` added when set |
+  | `estimate.line_allocation.snap_role` (0025), written by `calculation.py` | the run's copy of the line's snapshot | no, by design: it is the snapshot; its `route` records what the role in effect did |
+  | `analytics.v_line_fact` (0025) | analytics basis lines | it exposes `la.snap_role`; no analytics figure reads it (they read `route`, `category`, `staffing_role`), so the page is unaffected. To show the role used there, a replacement view would be needed: not built, reported |
+  | `insight.v_training_line` (`schema.sql`, re-created by 0014) and `jobs/dataset_snapshot.py` | the pseudonymised training dataset | no: it exports `l.snap_role`. Whether the chosen role should be in the dataset is a question for the owner; it would need a replacement of a `schema.sql` view, so it is not built |
+  | `analytics.custom_scope`, `jobs/custom_scope_scout.py`, `scout.py`, `candidates.py` | custom lines only | not applicable (a custom line has no chosen role) |
+  | `scope_item_admin` (library refresh), `console.py` (an owner's read-only view) | the snapshot as such | no, by design; the console's read-only view shows `snap_role` |
+  | `imports.py` (I3 `role_differences`) | the worksheet import | unchanged (item 5) |
+
+- **Open question for the owner (item 5)**: when a worksheet row names a library item and a different role (I3
+  `role_differences`), the import today keeps the library's role and lists the difference. Whether the worksheet's role
+  should become the line's `chosen_role` (when it is one of the four) is not decided; the import is not changed.
+- **QA's hand-worked H11 to H13** (7cdc2a2) are reproduced exactly by the engine: H11 2,435 h, $554,075, $581,778.75,
+  cost $214,010, no UNMAPPED_ROLE; H12 2,200 h, $502,800, $527,940, $186,240, LANE_SHORTFALL; H13 940 h, $219,550,
+  UNMAPPED_ROLE. Names: the event is `LINE_ROLE_CHOSEN`; an empty or unknown role ("", "Wizard", "Architect") is 422
+  `ROLE_NOT_OFFERED`; the export's "Counts as" column is computed from the role used and drives the formulas.
+- **Isolation gate**: 0028 changes `estimate.estimate_line` (named with 0026) and `insight.estimate_event`, now named;
+  the gate records a constraint as part of its table's entry, so these are the exact objects it reports.
+- **The capability rail budget on CI** (`db/measure_budgets.py`, "Capability rail (L1)" 1.175 s slowest at 0cccc13):
+  measured locally, each side's own script on its own fresh database, twice: `origin/main` (b513bf0, migrations to
+  0025) L1 median 0.119 s and 0.118 s, slowest 0.139 s and 0.132 s; this branch 0.107 s and 0.094 s, slowest 0.137 s and
+  0.098 s. EXPLAIN ANALYZE of `mapping.filter_by_capability(current release, 'P4C1.4', NULL)`: 7.8 ms on main, 5.0 to
+  5.6 ms on the branch, 10 rows each. Migrations 0026 to 0028 touch nothing it reads. The branch is not slower; the CI
+  runner is about seven times slower than this machine (median 0.769 s), so one slow sample crosses 1.0 s there. The
+  budget and the verdict rule are not changed.
+- **Tests**: `test_line_chosen_role.py` (new, written before the code: 5 of its 8 failed first); `v2_schema_tests.sql`
+  16 rejections; changed, each for the ruling: `test_incomplete_lines.py` (a library line's role is no longer refused),
+  `test_staffing_adjustment_routes.py` and `test_description.py` (the remedy's wording), e2e REF-UI-10 (the library
+  line's notice); new e2e REF-UI-11; `recalc.py` (typed rows carry the role used); `qa/release/verify_2_1_0.py` (a role
+  chosen after the publish on the upgraded database).
+- **QA's case files**: the engine harnesses (`backend/tests/refined_support.py`, `engine_cases.py`) pass a case's
+  `chosenRole` as the line's role, as the application passes the role in effect; the expected figures are not touched.
+- **Gates, every CI step in CI's order on a fresh database** (the tree of this commit): 0001 identical to `schema.sql`;
+  `make db-gate` passed (16 rejections); backend suite 2409 passed, 1 skipped (the parametrised case of
+  `test_refined_validation.py` whose rule set the validator refuses, present before this package); `make openapi-check`
+  matches; `make offering-gates` exit 0 (ISOLATION CONFIRMED, traceability and alignment pass, SYNC CONFIRMED);
+  `db/measure_budgets.py` (CI's scaled fixture) 30 of 30 inside budget, every version 2 case ok; frontend type-check
+  clean and build passes (its chunk-size notice is not new); `CI=true npx playwright test`, every spec: 84 passed.
+  Also: `recalc.py` 9 of 9; `qa/release/rehearse.sh` 53 checks, all passed (0026 to 0028 applied over a 2.0.0
+  database); `qa/mcp/full_estimate_walk.py` 28 of 28; `qa/mcp/live_client.py` complete, no failing check.
+
+## P13: a short paragraph for each entry of the description (2026-11-18, PLAN.md §53.9 answer 13; part of release 2.1.0)
+
+The owner: "The estimate explanation needs to give a much more granular explanation. The prototype has a very
+shallow description", narrowed to "The per scope by line is not necessary, the current description is okay, just a
+bit of granular description needed to be added instead of one liners." A broader first version (a scope table,
+entries per row and per phase, factor alternatives, a totals reconciliation) was started and discarded on that
+ruling before anything was committed.
+
+- **What changed**: only each entry's `text` in `backend/app/modules/describe.py`, now two to five sentences: what the
+  figure starts from, the rule and why it applies here, the steps between, what it means for the project. The entries,
+  keys, groups, order, the Rule / Arithmetic / What would change it rows, the screen and the export's Description sheet
+  layout are unchanged (the sheet carries the same text). For example the build hours name each lane and its hours;
+  the shared roles name the lanes that make up the weekly build load and the weekly result for each role; a lane starts
+  from its scope and ends on what it was staffed for, short or over; each phase group says the weeks it runs.
+- **True on every branch**: each new sentence is written for its branch (a phase with no weeks, no build, the
+  shortfall and the overstaffed lane, a held share, an absent role with or without one staffed elsewhere); every
+  number in it is read through the recorded facts.
+- **Tests**: `test_description.py` gains `test_each_paragraph_is_true_and_its_figures_are_the_files_of_record`, over
+  the 23 golden cases, the edge cases and QA's hand-worked H1 to H13: two to five sentences, no figure that is not a
+  fact, and every row, phase, total and derived figure an entry reads equal to QA's files of record; and
+  `test_a_paragraph_says_what_it_starts_from_and_what_it_means` (the worked estimate, and no Rule or Arithmetic row
+  repeated). Changed, each for the ruling: the shape test (two to five sentences, was one to three), the lane-shortfall
+  and absent-role tests (their exact texts, the first sentence as before).
+- **Documents**: PLAN §52.8 and §53.9 answer 13; 09 (DSC-005 and DSC-010), 12 §9, 13 (REF-P13).
+- **The skip removed** (QA's ruling on V7, c40a87c, `backend/tests/test_qa_v7_rulings.py`): in
+  `test_refined_validation.py` the conditional skip is gone and the two phase-0 rule sets are asserted as accepted
+  like every other set. The V7 row ([50, 100, 400]) stays in `EXTREME_BUT_VALID` only because QA's file reads it by
+  that name; it is no longer among the sets run as accepted (`ACCEPTED_EXTREMES`). Its refusal is QA's test.
+- **Gates, every CI step in CI's order on a fresh database**: 0001 identical to `schema.sql`; `make db-gate` passed (16
+  rejections); backend suite **2496 passed, 0 skipped**; `make openapi-check` matches; `make offering-gates` exit 0
+  (ISOLATION CONFIRMED, SYNC CONFIRMED); `db/measure_budgets.py` (CI's scaled fixture) 30 of 30, every version 2 case
+  ok; frontend type-check clean, build passes; `CI=true npx playwright test`, every spec: 84 passed. Also `recalc.py`
+  9 of 9; `qa/release/rehearse.sh` 53 checks passed; `qa/mcp/full_estimate_walk.py` 28 of 28; `qa/mcp/live_client.py`
+  complete, no failing check. The built screenshots, the description's among them, are those of this run.
+
+## P13, QA review (2026-11-18, `handoff_v2/qa/refined/REVIEW_P13.md`, 4e26cf0: NO-GO, four sentences false on some estimates)
+
+Corrected in `backend/app/modules/describe.py`; every number was right and stays so.
+- **T1**: a build lane is named by its scope role (Developer or Consultant, as the rule set names them), its title too,
+  and the resource that staffs it is said after it: "100 hours of Consultant scope on Financial Services Cloud, staffed
+  by an Offshore Developer". Before, an Offshore Consultant lane was called "Offshore Developer".
+- **T2**: a person at a full week is "full time", not "part time, 40 hours a week".
+- **T3**: one person is written as one ("at 40 hours a week", "the full-time person stays on").
+- **T4**: where a line is excluded the build-hours paragraph says the excluded lines are staffed by no rule.
+- **Added, each read from the fact record**: a library line's chosen role ("On this estimate line 2 counts as
+  Developer, not as its library role Solution Architect"; the calculation stores `chosen_roles`); the gap weeks of a
+  part-time person who stops before the last sprint and comes back ("with no hours in week 17, the rest of Build"); the
+  total weekly build load and each shared role's share of it ("95 hours in all", "20 hours (25 % of 95)"); and why a
+  smaller team of builders is not enough ("330 hours is above the 320 that 1 builder finishes within 4 sprints"). The
+  engine's fact record gains, for the description only, `smaller_team_*` on the builders fact and
+  `part_time_gap_from_week` / `part_time_gap_to_week` on a lane row; no result changes (golden, edge and property
+  tests unchanged).
+- **Tests**: `backend/tests/test_description_qa_p13.py` (new): QA's probe inputs D1 to D9 copied unchanged, every
+  paragraph sound, and each correction and addition asserted; D7 through the API. Changed for the corrections: in
+  `test_description.py` the branch phrase of a part-time-only lane ("scope fills"), the lane titles of a Nearshore
+  estimate (scope role), and the shared-role sentence of the worked estimate.
+- **Gates**: `make db-gate` passed on a fresh database; backend suite **2512 passed, 0 skipped**;
+  `CI=true npx playwright test`, every spec, fresh database: 84 passed. The browser run came before one last edit,
+  which replaced the literal in `rung - 2` (refused by `test_engine_no_constants.py`) with the ladder index; the
+  engine's results are the same (the golden, edge, property and no-constant tests pass on the final tree).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

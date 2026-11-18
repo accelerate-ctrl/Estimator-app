@@ -27,7 +27,7 @@ def line_rows(db, revision_id):
     return db.execute(
         """
         SELECT line_id, line_no, line_kind, si_id, snap_platform, snap_group, snap_template_name,
-               snap_role, snap_estimating_factor, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
+               snap_role, chosen_role, snap_estimating_factor, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
                selected_complexity, quantity, adjusted_hours, adjustment_reason
           FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no
         """,
@@ -35,13 +35,15 @@ def line_rows(db, revision_id):
     ).fetchall()
 
 
-def input_snapshot(rev, lines) -> dict:
+def input_snapshot(rev, lines, adjustments=None) -> dict:
     snapshot = {
         "rule_version": rev["rule_version"],
         "capability_release_id": rev["capability_release_id"],
         "settings": {k: rev[k] for k in SETTINGS_FIELDS},
         "lines": [
-            {k: line[k] for k in SNAPSHOT_LINE_FIELDS}
+            # the role chosen on the estimate for a library line (migration 0028) decides the hours too, so it is
+            # part of the input, but only when there is one: a line with the library's role keeps the hash it had
+            {**{k: line[k] for k in SNAPSHOT_LINE_FIELDS}, **({"chosen_role": line["chosen_role"]} if line.get("chosen_role") else {})}
             for line in sorted(lines, key=lambda l: l["line_no"])
         ],
     }
@@ -50,7 +52,20 @@ def input_snapshot(rev, lines) -> dict:
     # revision does not read as stale merely because version 2 shipped (TRD-V2-CAL-006).
     if rev.get("rate_card_version") is not None:
         snapshot["rate_card_version"] = rev["rate_card_version"]
+    # the staffing adjustments (PLAN.md §52.16) shape the stored plan, so the adjusted cells are part
+    # of the input — but only when there are any, so a revision without adjustments keeps the hash
+    # it always had. The "Include contingency" tick is not here: it changes what is shown, not what
+    # is calculated (§52.7).
+    if adjustments:
+        snapshot["staffing_adjustments"] = [[a["row_key"], int(a["week_no"]), f"{a['hours']:.2f}"]
+                                            for a in sorted(adjustments, key=lambda a: (a["row_key"], a["week_no"]))]
     return snapshot
+
+
+def adjustment_rows(db, revision_id):
+    """The revision's staffing adjustments, for the snapshot."""
+    return db.execute("SELECT row_key, week_no, hours FROM estimate.staffing_adjustment WHERE revision_id = %s ORDER BY row_key, week_no",
+                      (revision_id,)).fetchall()
 
 
 def input_hash(snapshot: dict) -> str:

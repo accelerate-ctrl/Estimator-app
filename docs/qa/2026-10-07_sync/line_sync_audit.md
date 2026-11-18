@@ -1,4 +1,4 @@
-# The stable link over every published Scope Item (2026-10-07 22:31 UTC)
+# The stable link over every published Scope Item (2026-11-18 20:06 UTC)
 
 PLAN.md §43. Every published Scope Item was found through each of the three rails with the application's
 own search, added to three estimates (one per rail) through the application's own add-line endpoint, and
@@ -38,17 +38,17 @@ Mapping Review approves them.
 
 | Row | Hours |
 |---|---|
-| Personalized Customer Engagement | 1548 |
-| Financial Services Customer Platform | 846 |
-| Data Modernization | 560 |
-| Contact Center Modernization | 372.5 |
-| Digital Account Opening & Onboarding | 304 |
 | Agentic Workforce | 303 |
-| Salesforce Platform Optimization & Governance | 88 |
+| Contact Center Modernization | 372.5 |
+| Data Modernization | 560 |
+| Delivery services | 674 |
+| Digital Account Opening & Onboarding | 304 |
 | Digital Lending Platform | 56 |
 | Enabling (platform set-up) | 826.5 |
-| Delivery services | 674 |
+| Financial Services Customer Platform | 846 |
 | Offering gap (IP signal) | 365 |
+| Personalized Customer Engagement | 1548 |
+| Salesforce Platform Optimization & Governance | 88 |
 
 ## Not listed by a rail (by design, see note)
 

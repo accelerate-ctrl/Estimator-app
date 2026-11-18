@@ -138,8 +138,9 @@ def main() -> int:
         final_0019 = snapshot(conn)
     by_0019 = {"changed": sorted(k for k in final if final_0019.get(k) != final[k] and k != ledger), "added": sorted(k for k in final_0019 if k not in final),
                "removed": sorted(k for k in final if k not in final_0019)}
-    # step 7: 0022 (the integrity guards, PLAN.md §41), 0023 (the stable link, §43), 0024 (§45) and 0025 (version 2, §49)
-    # are cross-schema BY DESIGN: 0022 adds triggers on
+    # step 7: 0022 (the integrity guards, PLAN.md §41), 0023 (the stable link, §43), 0024 (§45), 0025 (version 2, §49),
+    # 0026 (the refined estimate, §52.11), 0027 (the line's to_confirm, §53.9 answer 5) and 0028 (the line's chosen
+    # role, §53.9 answer 12) are cross-schema BY DESIGN: 0022 adds triggers on
     # estimate.* and gsim.scope_item, dq views, and re-creates mapping.v_scope_item_feature / v_scope_item_offering
     # so the catalogue rail reads the approved narrowing and the PUBLISHED offering (0019 made the offering layer the
     # mapping of record; 0022 makes the other schemas honour it). Its objects outside offering are reported, like
@@ -182,7 +183,21 @@ def main() -> int:
                 "trg:estimate.line_allocation.trg_line_allocation_guard", "trg:estimate.line_allocation.trg_run_output_immutable",
                 "trg:estimate.phase_allocation.trg_run_output_immutable", "trg:estimate.rate_card_rate.trg_rate_card_rate_published",
                 "trg:estimate.rate_card_version.trg_rate_card_version_published", "trg:estimate.role_allocation.trg_run_output_immutable",
-                "trg:estimate.staffing_row.trg_run_output_immutable"}
+                "trg:estimate.staffing_row.trg_run_output_immutable",
+                # 0026 (PLAN.md §52.11, §52.16; handoff_v2/docs/10 §4.10): the refined estimate. Outside offering it changes
+                # estimate.calculation_result (two columns; named above with 0025), estimate.estimate_revision (the saved
+                # contingency tick) and estimate.estimate_line (the dropped check line_override_needs_reason), and adds the
+                # staffing adjustments table with its key and its frozen-revision guard; nothing in schema offering
+                "estimate.estimate_revision", "estimate.estimate_line",
+                "estimate.staffing_adjustment", "estimate.staffing_adjustment_pkey",
+                "fn:estimate.trg_frozen_revision_adjustment()", "trg:estimate.staffing_adjustment.trg_frozen_revision",
+                # 0027 (PLAN.md §53.9 answer 5): one column and its check on estimate.estimate_line (named with 0026);
+                # it adds no object of its own
+                # 0028 (PLAN.md §53.9 answer 12): the column chosen_role on estimate.estimate_line with its foreign key and
+                # check (the table is named with 0026), and the journal's vocabulary widened with LINE_ROLE_CHOSEN: the
+                # check estimate_event_event_type_check of insight.estimate_event, as 0018 widened it; it adds no object
+                "insight.estimate_event",
+                }
     changed_0022_ok = set(by_0022["changed"]) <= OWN_0022
     added_0022_ok = set(by_0022["added"]) <= OWN_0022
     verdicts_ok = verdicts <= {"ALIGNED", "CATALOGUE_TO_ALIGN", "CATALOGUE_UNMAPPED", "GAP", "NOT_APPLICABLE", "NO_DECISION"}

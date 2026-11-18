@@ -20,7 +20,7 @@ import pytest
 from app.factor import (FIXED, PER_UNIT, UNDEFINED, factor_label, factor_mode,
                         is_fixed_with_quantity)
 
-from conftest import TESTER, make_estimate
+from conftest import TESTER, make_estimate, calculate
 
 FIXED_ITEM = "SI-DC-037"      # Fixed Estimate, 8 / 16 / 24 h
 PER_UNIT_ITEM = "SI-DC-001"   # "# of Trigger Patterns", 12 h at Medium
@@ -73,7 +73,7 @@ def test_a_fixed_row_defaults_to_one_and_is_not_flagged(client, writer, approved
     _, rev = make_estimate(client)
     line = _add(client, rev, FIXED_ITEM)                    # no quantity sent
     assert Decimal(str(line["quantity"])) == 1
-    run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    run = calculate(client, rev, TESTER).json()
     assert Decimal(str(run["scope_hours"])) == 16           # 16 h × 1
     assert "FIXED_WITH_QUANTITY" not in _codes(run["warnings"], 1)
 
@@ -82,7 +82,7 @@ def test_a_fixed_row_with_a_quantity_resolves_as_quantity_times_hours(client, wr
     """Not held flat: three of a fixed 16-hour item is 48 hours."""
     _, rev = make_estimate(client)
     _add(client, rev, FIXED_ITEM, quantity=3)
-    run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    run = calculate(client, rev, TESTER).json()
     assert Decimal(str(run["scope_hours"])) == 48
     lines = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"]
     assert Decimal(str(lines[0]["resolved_hours"])) == 48
@@ -92,7 +92,7 @@ def test_a_fixed_row_above_one_is_flagged_on_calculate_and_validate(client, writ
     _, rev = make_estimate(client)
     _add(client, rev, FIXED_ITEM, quantity=2)
     _add(client, rev, PER_UNIT_ITEM, quantity=4)
-    run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    run = calculate(client, rev, TESTER).json()
     flag = [w for w in run["warnings"] if w["warning"] == "FIXED_WITH_QUANTITY"]
     assert [w["line_no"] for w in flag] == [1], "only the fixed row, not the per-unit one"
     assert Decimal(flag[0]["quantity"]) == 2
@@ -114,12 +114,12 @@ def test_the_flag_follows_the_quantity_when_it_changes(client, writer, approved)
 
 
 def _workbook(client, rev):
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     export = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     download = client.get(export["download_url"], headers=TESTER)
     assert download.status_code == 200
-    wb = openpyxl.load_workbook(io.BytesIO(download.content))
-    full = wb["Full Estimate"]
+    wb = openpyxl.load_workbook(io.BytesIO(download.content), data_only=True)
+    full = wb["Scope"]
     header = [c.value for c in full[5]]
     rows = []
     for r in full.iter_rows(min_row=6):
@@ -173,11 +173,11 @@ def test_the_workbook_flags_a_fixed_row_with_a_quantity(client, writer, approved
 def test_a_workbook_without_a_client_is_named_for_the_project_alone(client, writer, approved):
     _, rev = make_estimate(client, name="Service Cloud rollout", client_name=None)
     _add(client, rev, FIXED_ITEM)
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     export = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     assert export["file_name"] == "Service Cloud rollout.xlsx"
     download = client.get(export["download_url"], headers=TESTER)
     assert 'filename="Service Cloud rollout.xlsx"' in download.headers["content-disposition"]
-    wb = openpyxl.load_workbook(io.BytesIO(download.content))
-    assert wb["Full Estimate"]["A1"].value == "Service Cloud rollout"
-    assert wb["Full Estimate"]["A2"].value is None
+    wb = openpyxl.load_workbook(io.BytesIO(download.content), data_only=True)
+    assert wb["Scope"]["A1"].value == "Service Cloud rollout"
+    assert wb["Scope"]["A2"].value is None

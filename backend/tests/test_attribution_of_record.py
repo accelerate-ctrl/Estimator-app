@@ -8,7 +8,7 @@ import os
 
 import openpyxl
 
-from conftest import TESTER, make_estimate
+from conftest import TESTER, make_estimate, calculate
 
 MIGRATION = os.path.join(os.path.dirname(__file__), "..", "..", "db", "migrations", "0021_attribution_follows_the_mapping_of_record.sql")
 
@@ -28,12 +28,12 @@ def test_the_workbook_carries_one_offering_column_and_it_is_the_resolution(clien
     est, rev = make_estimate(client)
     for si in ("SI-DC-037", "SI-FSC-001", "SI-FSC-087"):
         assert client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": si}).status_code == 201
-    assert client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).status_code in (200, 201)
+    assert calculate(client, rev, TESTER).status_code in (200, 201)
     lines = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"]
     job = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     assert "download_url" in job, job
-    wb = openpyxl.load_workbook(io.BytesIO(client.get(job["download_url"], headers=TESTER).content), read_only=True)
-    full = wb["Full Estimate"]
+    wb = openpyxl.load_workbook(io.BytesIO(client.get(job["download_url"], headers=TESTER).content), read_only=True, data_only=True)
+    full = wb["Scope"]
     header = [c.value for c in next(full.iter_rows(min_row=5, max_row=5))]
     # one OFFERING column (the resolution), and nothing else about offerings: the
     # capability column §42 added beside it was removed (PLAN.md §48)

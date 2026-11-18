@@ -183,12 +183,20 @@ def measure_v2(app) -> list:
             assert r.status_code == 200, r.text
             return est["estimate_id"], rev
 
+        def chosen(rev):
+            """The four deal settings as Calculate must carry them on a revision's first calculation
+            (PLAN.md §52.5, gate G5): the ones `estimate` saved."""
+            saved = client.get(f"/api/revisions/{rev}", headers=V2_ACTOR).json()
+            return {"complexity": saved["overall_complexity"], "risk": saved["risk_level"], "new_logo": saved["new_logo"],
+                    "location": saved["delivery_location"]}
+
         # NFR-001 / NFR-004: a 300-line revision (quantity 3 so the lanes run past 60 weeks)
         _, big = estimate("budget 300 lines", 300, quantity=3)
         times = []
+        big_settings = chosen(big)                  # read outside the timed call
         for _ in range(5):
             started = time.perf_counter()
-            r = client.post(f"/api/revisions/{big}/calculate", headers=V2_ACTOR)
+            r = client.post(f"/api/revisions/{big}/calculate", headers=V2_ACTOR, json=big_settings)
             times.append(time.perf_counter() - started)
             assert r.status_code == 200, r.text
         weeks = r.json()["full_estimate"]["derived"]["total_weeks"]
@@ -205,7 +213,7 @@ def measure_v2(app) -> list:
         n_open = int(500 * scale) or 25
         for i in range(n_open):
             _, rev = estimate(f"budget open {i}", 12, location=("Onshore", "Nearshore", "Offshore")[i % 3])
-            assert client.post(f"/api/revisions/{rev}/calculate", headers=V2_ACTOR).status_code == 200
+            assert client.post(f"/api/revisions/{rev}/calculate", headers=V2_ACTOR, json=chosen(rev)).status_code == 200
         draft = client.post("/api/admin/estimating/rules/draft", headers=V2_ACTOR)
         assert draft.status_code == 201, draft.text
         params = draft.json()["draft"]["params"]
@@ -232,7 +240,7 @@ def measure_v2(app) -> list:
         print(f"{'building the analytics fixture':<44} {n_est} estimates × {per} lines (have {have})")
         for i in range(max(0, n_est - have)):
             _, rev = estimate(f"budget analytics {i}", per, location=("Onshore", "Nearshore", "Offshore")[i % 3])
-            assert client.post(f"/api/revisions/{rev}/calculate", headers=V2_ACTOR).status_code == 200
+            assert client.post(f"/api/revisions/{rev}/calculate", headers=V2_ACTOR, json=chosen(rev)).status_code == 200
         facts = con.execute("SELECT count(*) AS n FROM analytics.v_line_fact").fetchone()["n"]
         basis = con.execute("SELECT count(*) AS n FROM analytics.v_estimate_basis").fetchone()["n"]
         con.execute("ANALYZE")

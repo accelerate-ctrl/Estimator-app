@@ -1,0 +1,20 @@
+{
+  "parameter": "ratioRoles.bands",
+  "bands": [10, 20, 40],
+  "unit": "hours per week",
+  "applies_to": [
+    "Project Manager",
+    "Business Analyst Consultant",
+    "Solution Architect (per platform)",
+    "Offshore QA",
+    "Data Architect (MuleSoft)"
+  ],
+  "rule": "The weekly hours of a shared role are its percentage of the weekly build load, rounded to the nearest of these values, a tie going up: below 15 gives 10, from 15 to below 30 gives 20, 30 and above gives 40. Every other staffing row keeps the workbook's Band (P3 to P5).",
+  "decision": {
+    "by": "the product owner",
+    "date": "2026-11-17",
+    "words": "similar to the old rules",
+    "recorded_in": ["PLAN.md section 52.3", "PLAN.md section 53.9 point 1", "PLAN.md section 53.9 point 3"]
+  },
+  "note": "These values are not in Estimating_Rule_Model.xlsx. The workbook is not changed; this is one of the two points at which the shared roles depart from workbook Calc rows 77 to 86. This file is the checksummed source of the three values; seed/load_estimating_rules.py reads it, so no value is typed in code."
+}

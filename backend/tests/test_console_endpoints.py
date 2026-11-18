@@ -8,7 +8,7 @@ everyone's estimates, the files and the query runner are the owner's alone
 them. Who may open them is test_estimate_visibility.py's."""
 import pytest
 
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 
 BOSS = {"X-Dev-User": "console@zennify.com"}
 
@@ -93,7 +93,7 @@ def test_all_estimates_are_listed_read_only_with_their_owners(client, conn, writ
 def test_files_list_exports_and_reissue_a_link(client, conn, writer, approved):
     est, rev = make_estimate(client)
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"})
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     export = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     headers = _admin(conn)
     listed = client.get("/api/admin/files/exports", headers=headers).json()

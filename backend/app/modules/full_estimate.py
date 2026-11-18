@@ -7,8 +7,11 @@ contingency reach only ADMIN and MARGIN_VIEWER: `visible_to` strips them server-
 (TRD-V2-SEC-002, TRD-SEC-006); the gross margin stays for every estimator (BR-V2-07).
 """
 from decimal import Decimal, ROUND_HALF_UP
+from uuid import UUID
 
+from ..factor import is_fixed_with_quantity
 from ..identity import User
+from . import describe, not_counted
 
 MARGIN_VIEW = ("ADMIN", "MARGIN_VIEWER")
 BASIS_POINT = Decimal("0.0001")
@@ -33,8 +36,6 @@ def route_label(route: str) -> str:
     if route.startswith("lane:"):
         platform, kind = route[len("lane:"):].rsplit("|", 1)
         return f"{kind.capitalize()} lane, {platform}"
-    if route.startswith("pool:sa|"):
-        return f"Solution Architect pool, {route[len('pool:sa|'):]}"
     return {"pool:cm": "Change management pool", "pool:da": "Data Architect pool", "excluded": "Not used by the rules",
             "none": "No hours"}.get(route, route)
 
@@ -99,8 +100,95 @@ def sprints_of(phases: list[dict], params: dict | None) -> list[dict]:
     return out
 
 
-def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_id=None, stale=False, checks=None, params: dict | None = None) -> dict:
-    """The payload of an EngineResult (document 11 §11 → document 09 §5.2)."""
+def described(payload: dict) -> dict:
+    """The payload with `description`: how the estimate was reached, entry by entry, built from the
+    run's fact record by fixed templates (PLAN.md §52.8; `describe.py`). It names no cost and no
+    margin, so it is the same for every reader. Empty for a run stored before the fact record."""
+    payload["description"] = describe.of(payload)
+    return payload
+
+
+def check_list(fe: dict, lines: list[dict], *, adjusted_without_reason: int, versions_current: bool) -> list[dict]:
+    """The checks of a full estimate (PLAN.md §52.8.2): each always listed, OK or Check, with one sentence.
+    Composed here, once, from the run's raised checks, the lines and the versions, and read by Results, the
+    connector and the export's Summary alike. A raised check that is not one of the thirteen is added as a Check."""
+    raised = {c["code"]: c for c in fe.get("checks") or []}
+    t = fe["totals"]
+    traced = fe.get("lines") or []
+    near = lambda a, b: abs(Decimal(str(a)) - Decimal(str(b))) < Decimal("0.005")  # noqa: E731
+    reconciled = (near(sum((Decimal(str(l["staffed_hours"])) for l in traced), Decimal(0)), t["staffed_hours"])
+                  and near(sum((Decimal(str(l["revenue"])) for l in traced), Decimal(0)), t["revenue"]))
+    fixed = sum(1 for l in lines if is_fixed_with_quantity(l["snap_estimating_factor"], l["quantity"]))
+    above = [raised[c]["text"] for c in ("RATIO_CAPPED", "ADJUSTED_ABOVE_WEEKLY_MAXIMUM") if c in raised]
+    assessed = any(r["row_key"] == "daa" for r in fe["rows"])
+    build_hours = Decimal(str(t["build_hours"]))
+    hours = f"{int(build_hours):,}" if build_hours == build_hours.to_integral_value() else f"{build_hours.normalize():,f}"
+
+    def one(code, text_when_ok, text=None):
+        return {"code": code, "ok": code not in raised, "text": raised[code]["text"] if code in raised else text or text_when_ok}
+
+    out = [
+        one("LANE_SHORTFALL", "Every lane's scoped hours are covered."),
+        one("SCOPED_TRUNCATED", "The Data Architect assessment fits inside the project." if assessed else "No Data Architect assessment hours in scope."),
+        {"code": "RATIO_CAPPED", "ok": not above, "text": " ".join(above) or "No role exceeds the weekly maximum."},
+        {"code": "NO_REASON", "ok": adjusted_without_reason == 0,
+         "text": (f"{adjusted_without_reason} adjusted library {'line has' if adjusted_without_reason == 1 else 'lines have'} no reason given."
+                  if adjusted_without_reason else "Every adjusted library line has a reason, or none is adjusted.")},
+        {"code": "FIXED_WITH_QUANTITY", "ok": fixed == 0,
+         "text": f"{fixed} fixed-estimate {'line has' if fixed == 1 else 'lines have'} a quantity above 1." if fixed else "No fixed-estimate line has a quantity above 1."},
+        one("MISSING_RATE", "Every staffed role has a bill rate."),
+        one("MULESOFT_CONSULTANT", "No MuleSoft Consultant hours left without a Data Architect."),
+        {"code": "SIZE", "ok": True, "text": f"Size is {fe['derived']['size']}, derived from {hours} build hours."},
+        {"code": "TOTALS", "ok": reconciled, "text": "Line totals equal the estimate totals." if reconciled else "Line totals do not equal the estimate totals."},
+        {"code": "VERSIONS", "ok": versions_current,
+         "text": "Calculated on the active rule set and rate card." if versions_current else "Calculated on a rule set or rate card that is no longer in force."},
+        one("STAFFING_ADJUSTED", "The staffing plan is as the rules produced it."),
+    ]
+    # a role staffed from scoped hours whose weekly figure, rounded to its values, leaves some of them unstaffed
+    names = {r["row_key"]: (r["staffing_role"] if r["platform_scope"] == "All" else f"{r['staffing_role']} ({r['platform_scope']})") for r in fe["rows"]}
+    short = [(names.get(e["key"], e["key"]), Decimal(str(e["inputs"]["scoped_hours_not_staffed"])), e["inputs"])
+             for e in (fe.get("fact_record") or {}).get("rows", []) if Decimal(str(e["inputs"].get("scoped_hours_not_staffed") or 0)) > 0]
+    whole = lambda x: f"{int(x):,}" if x == x.to_integral_value() else f"{x.normalize():,f}"  # noqa: E731
+    out.insert(2, {"code": "SCOPED_NOT_STAFFED", "ok": not short,
+                   "text": " ".join(f"{name}: {whole(n)} scoped hours not staffed ({whole(Decimal(str(i['scoped_hours'])))} scoped, "
+                                    f"{whole(Decimal(str(i['hours'])))} staffed at {whole(Decimal(str(i['weekly_hours'])))} a week)." for name, n, i in short)
+                           or "Every role staffed from scoped hours is staffed for all of them."})
+    out.insert(0, not_counted.check(fe, lines))
+    listed = {c["code"] for c in out} | {"ADJUSTED_ABOVE_WEEKLY_MAXIMUM"}
+    out += [{"code": c["code"], "ok": False, "text": c["text"]} for c in fe.get("checks") or [] if c["code"] not in listed]
+    return out
+
+
+def plain(node):
+    """A structure of the engine as JSON holds it (Decimal → int or float), for jsonb and for a
+    payload that must equal what was stored."""
+    if isinstance(node, dict):
+        return {k: plain(v) for k, v in node.items()}
+    if isinstance(node, (list, tuple)):
+        return [plain(v) for v in node]
+    if isinstance(node, Decimal):
+        return int(node) if node == node.to_integral_value() else float(node)
+    return str(node) if isinstance(node, UUID) else node
+
+
+def lanes_of(result) -> list[dict]:
+    return plain(result.lanes)
+
+
+def fact_record_of(result, adjustments: dict | None) -> dict:
+    """The run's fact record as stored: the engine's facts, and under `adjustments` the rules' own
+    figures for the rows the estimator adjusted (PLAN.md §52.11, §52.16)."""
+    record = plain(result.fact_record)
+    if adjustments:
+        record["adjustments"] = adjustments
+    return record
+
+
+def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_id=None, stale=False, checks=None, params: dict | None = None,
+                adjustments: dict | None = None, include_contingency: bool = False) -> dict:
+    """The payload of an EngineResult (document 11 §11 → document 09 §5.2). After staffing
+    adjustments the rows, lines and totals are the adjusted ones and `adjustments` holds what the
+    rules gave."""
     rows = [{
         "row_key": r.row_key, "seq": r.seq, "role_key": r.role_key, "staffing_role": r.staffing_role, "priced_as": r.priced_as,
         "platform_scope": r.platform_scope, "row_type": r.row_type, "headcount": r.headcount, "hours": r.hours,
@@ -110,7 +198,7 @@ def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_
     t = result.totals
     phases = [{"key": p.key, "label": p.label, "seq": p.seq, "weeks": p.weeks, "start_week": p.start, "end_week": p.end}
               for p in result.phases]
-    return {
+    return described({
         "run_id": run_id, "rule_version": rule_version, "rate_card_version": rate_card_version, "stale": stale,
         "settings": dict(settings),
         "derived": {"size": result.derived["size"], "role_tier": result.derived["role_tier"], "builders": result.derived["builders"],
@@ -119,7 +207,10 @@ def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_
         "phases": phases,
         "sprints": sprints_of(phases, params),
         "rows": rows,
-        "lanes": [dict(l) for l in result.lanes],
+        "lanes": lanes_of(result),
+        "fact_record": fact_record_of(result, adjustments),
+        "adjustments": adjustments,
+        "include_contingency": bool(include_contingency),
         "lines": [{"line_id": str(l["id"]), "line_no": l["line_no"], "normalized_platform": l["normalized_platform"], "route": l["route"],
                    "route_label": route_label(l["route"]),
                    "scope_hours": l["hours"], "staffed_hours": l["staffed_hours"], "revenue": l["revenue"], "cost": l["cost"]}
@@ -130,10 +221,10 @@ def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_
                    "margin": q4(t["margin"]), "margin_before_contingency": q4(t["margin_before_contingency"])},
         "checks": checks if checks is not None else [{"code": c.code, "text": c.text, "lines": [str(i) for i in c.lines]} for c in result.checks],
         "explanations": explanations(result.derived, t, settings, params),
-    }
+    })
 
 
-def from_run(db, run: dict, *, stale: bool) -> dict | None:
+def from_run(db, run: dict, *, stale: bool, include_contingency: bool = False) -> dict | None:
     """The payload of a stored run; None when the run is a version-1 hours-only run."""
     c = db.execute("SELECT * FROM estimate.calculation_result WHERE run_id = %s", (run["run_id"],)).fetchone()
     if c is None or c["total_weeks"] is None:
@@ -161,7 +252,8 @@ def from_run(db, run: dict, *, stale: bool) -> dict | None:
         l["line_id"] = str(l["line_id"])
         l["route_label"] = route_label(l["route"])
     warnings = run.get("warnings") or []
-    checks = [w for w in warnings if isinstance(w, dict) and w.get("source") == "engine"]
+    checks = [w for w in warnings if isinstance(w, dict) and w.get("source") in ("engine", "adjustment")]
+    fact_record = c.get("fact_record")
     params_row = db.execute("SELECT params FROM estimate.calculation_rule_version WHERE rule_version = %s", (run["rule_version"],)).fetchone()
     settings = {"complexity": c["calc_complexity"], "risk": c["calc_risk_level"], "new_logo": c["calc_new_logo"],
                 "location": c["calc_delivery_location"]}
@@ -171,31 +263,48 @@ def from_run(db, run: dict, *, stale: bool) -> dict | None:
               "revenue": c["revenue"], "contingency_pct": c["contingency_pct"], "contingency": c["contingency"],
               "revenue_with_contingency": c["revenue_with_contingency"], "cost": c["cost"], "margin": c["margin"],
               "margin_before_contingency": c["margin_before_contingency"]}
-    return {
+    return described({
         "run_id": run["run_id"], "rule_version": run["rule_version"], "rate_card_version": run["rate_card_version"], "stale": stale,
         "triggered_by": run.get("triggered_by"), "run_at": run.get("run_at"),
         "settings": settings, "derived": derived,
         "phases": phases, "sprints": sprints_of(phases, params_row["params"] if params_row else None),
         "rows": rows, "lines": lines, "totals": totals, "checks": checks,
+        # migration 0026: NULL on a run stored before it
+        "lanes": c.get("lanes") or [], "fact_record": fact_record,
+        "adjustments": (fact_record or {}).get("adjustments"),
+        "include_contingency": bool(include_contingency),
         "explanations": explanations(derived, totals, settings, params_row["params"] if params_row else None),
-    }
+    })
 
 
 COST_ROW_FIELDS = ("cost_rate", "cost", "margin")
 COST_LINE_FIELDS = ("cost",)
-COST_TOTAL_FIELDS = ("cost", "margin_before_contingency")
+COST_TOTAL_FIELDS = ("cost",)
+
+
+def _without_cost(node):
+    if isinstance(node, dict):
+        return {k: _without_cost(v) for k, v in node.items() if k not in ("cost", "cost_rate")}
+    if isinstance(node, list):
+        return [_without_cost(v) for v in node]
+    return node
 
 
 def visible_to(payload: dict | None, user: User | None) -> dict | None:
-    """The payload as `user` may see it: cost, cost rates, the margin before contingency and any
-    per-row margin are omitted (not blanked) for a viewer who is neither ADMIN nor MARGIN_VIEWER."""
+    """The payload as `user` may see it: cost, cost rates and any per-row margin are omitted (not
+    blanked) for a viewer who is neither ADMIN nor MARGIN_VIEWER, in the rules' own figures of an
+    adjusted plan too. Both margins, without contingency and with it, are served to every
+    estimator (PLAN.md §52.7; the screen shows the one that follows the saved tick)."""
     if payload is None or can_view_margin(user):
         return payload
     out = dict(payload)
     out["rows"] = [{k: v for k, v in r.items() if k not in COST_ROW_FIELDS} for r in payload.get("rows", [])]
     out["lines"] = [{k: v for k, v in l.items() if k not in COST_LINE_FIELDS} for l in payload.get("lines", [])]
     out["totals"] = {k: v for k, v in payload.get("totals", {}).items() if k not in COST_TOTAL_FIELDS}
-    out["lanes"] = [dict(l) for l in payload.get("lanes", [])]
+    out["lanes"] = [dict(l) for l in payload.get("lanes") or []]
+    for key in ("adjustments", "fact_record"):
+        if payload.get(key) is not None:
+            out[key] = _without_cost(payload[key])
     return out
 
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import openpyxl
 import pytest
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 from app import rule_params
 from test_v2_api import build
 
@@ -37,13 +37,13 @@ def open_set(client):
     """GOV-002's world: 3 open calculated revisions by 2 owners and 1 SUPERSEDED (calculated)."""
     revs = []
     e1, r1 = build(client, "G-T02", name="open one")
-    client.post(f"/api/revisions/{r1}/calculate", headers=TESTER)
+    calculate(client, r1, TESTER)
     e2, r2 = build(client, "G-LT01", name="open two")
-    client.post(f"/api/revisions/{r2}/calculate", headers=TESTER)
+    calculate(client, r2, TESTER)
     e3, r3 = build(client, "G-T08", headers=OTHER, name="open three")
-    client.post(f"/api/revisions/{r3}/calculate", headers=OTHER)
+    calculate(client, r3, OTHER)
     e4, r4 = build(client, "G-T02", name="superseded")
-    client.post(f"/api/revisions/{r4}/calculate", headers=TESTER)
+    calculate(client, r4, TESTER)
     r5 = client.post(f"/api/estimates/{e4}/revisions", headers=TESTER).json()["revision_id"]   # r4 is now SUPERSEDED; r5 has no run
     revs = {"open": [r1, r2, r3], "superseded": r4, "no_run": r5}
     return revs
@@ -236,6 +236,38 @@ def test_gov_004_invalid_drafts_are_refused_with_the_failure_list(client, conn, 
     assert any(x["path"] == "ratioRoles.changeManagementPct" for x in f)
 
 
+def test_gov_004b_a_value_that_is_not_a_finite_number_is_answered_422_never_500(client, conn, writer, admin):
+    """QA review R2, R3: a JSON true, a numeric string, NaN and Infinity in a numeric parameter are refused
+    as RULES_INVALID with the path of the value; the draft stays as it was."""
+    client.post("/api/admin/estimating/rules/draft", headers=ADMIN)
+    base = client.get("/api/admin/estimating/rules", headers=ADMIN).json()["draft"]["params"]
+
+    def attempt(mutate):
+        params = copy.deepcopy(base)
+        mutate(params)
+        # sent as raw text: NaN and Infinity are not JSON, but a hand-written body can carry them
+        return client.put("/api/admin/estimating/rules/draft", headers={**ADMIN, "Content-Type": "application/json"},
+                          content=json.dumps({"params": params}))
+
+    cases = [("time.sprintLengthWeeks", lambda p: p["time"].__setitem__("sprintLengthWeeks", True)),
+             ("phases.goLiveWeeks", lambda p: p["phases"].__setitem__("goLiveWeeks", True)),
+             ("ratioRoles.projectManagerPct", lambda p: p["ratioRoles"].__setitem__("projectManagerPct", True)),
+             ("builderLadder.0.maxSprints", lambda p: p["builderLadder"][0].__setitem__("maxSprints", True)),
+             ("time.hoursPerFteWeek", lambda p: p["time"].__setitem__("hoursPerFteWeek", "40")),
+             ("rounding.step", lambda p: p["rounding"].__setitem__("step", "5")),
+             ("builderLadder.0.builders", lambda p: p["builderLadder"][0].__setitem__("builders", "1")),
+             ("ratioRoles.bands.0", lambda p: p["ratioRoles"]["bands"].__setitem__(0, "10")),
+             ("time.sprintLengthWeeks", lambda p: p["time"].__setitem__("sprintLengthWeeks", float("nan"))),
+             ("phases.goLiveWeeks", lambda p: p["phases"].__setitem__("goLiveWeeks", float("inf"))),
+             ("time.hoursPerFteWeek", lambda p: p["time"].__setitem__("hoursPerFteWeek", float("inf"))),
+             ("ratioRoles.bands.2", lambda p: p["ratioRoles"]["bands"].__setitem__(2, float("inf"))),
+             ("ratioRoles.projectManagerPct", lambda p: p["ratioRoles"].__setitem__("projectManagerPct", float("nan")))]
+    for path, mutate in cases:
+        f = _failures(attempt(mutate))
+        assert any(x["path"] == path for x in f), (path, f)
+    assert client.get("/api/admin/estimating/rules", headers=ADMIN).json()["draft"]["params"] == base
+
+
 def test_gov_005_one_draft_at_a_time_and_discarding_leaves_no_row(client, conn, writer, admin):
     r = client.post("/api/admin/estimating/rules/draft", headers=ADMIN)
     assert r.status_code == 201 and r.json()["draft"]["based_on"] == "v2.0.0" and r.json()["draft"]["params"] == SEED["params"]
@@ -394,6 +426,38 @@ def test_gov_008_history_shows_every_version_with_publisher_note_diff_and_count(
     assert conn.execute("SELECT rule_version FROM estimate.estimate_revision WHERE revision_id = %s", (revs["superseded"],)).fetchone()["rule_version"] == "v2.0.0"
 
 
+def test_a_rule_set_published_before_the_bands_can_be_opened_as_a_draft_and_given_them(client, conn, writer, admin):
+    """PLAN.md §52.3: a database that already holds a published rule set receives `ratioRoles.bands`
+    as a new version through the Admin Console. Its active rule set has no bands, so the copy
+    "Edit as draft" makes is not yet a valid rule set: the draft is created and shown with that
+    failure, a save without the bands is still refused, and a save with them is accepted."""
+    earlier = copy.deepcopy(SEED["params"])
+    del earlier["ratioRoles"]["bands"]
+    conn.execute("UPDATE estimate.calculation_rule_version SET is_active = false WHERE is_active")
+    conn.execute("""INSERT INTO estimate.calculation_rule_version
+                      (rule_version, description, is_active, state, params, created_by, published_by, published_at, change_note)
+                    VALUES ('v2.0.5', 'a rule set published before the bands', true, 'PUBLISHED', %s, 'test', 'test', now(), 'before the bands')""",
+                 (json.dumps(earlier),))
+    r = client.post("/api/admin/estimating/rules/draft", headers=ADMIN)
+    assert r.status_code == 201, r.text
+    draft = r.json()["draft"]
+    assert "bands" not in draft["params"]["ratioRoles"]
+    assert [f["path"] for f in draft["failures"]] == ["ratioRoles.bands"]
+    assert any(b["path"] == "ratioRoles.bands" for b in r.json()["blocks"])
+    # publishing it as it stands is refused
+    r = client.post("/api/admin/estimating/rules/draft/publish", headers=ADMIN, json={"change_note": "bands"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "RULES_INVALID", r.text
+    # a save is validated as before: without the bands it is refused, with them it is accepted
+    f = _failures(client.put("/api/admin/estimating/rules/draft", headers=ADMIN, json={"params": draft["params"]}))
+    assert [x["path"] for x in f] == ["ratioRoles.bands"]
+    with_bands = copy.deepcopy(draft["params"])
+    with_bands["ratioRoles"]["bands"] = [10, 20, 40]
+    r = client.put("/api/admin/estimating/rules/draft", headers=ADMIN, json={"params": with_bands})
+    assert r.status_code == 200, r.text
+    assert r.json()["draft"]["failures"] == []
+    assert [c["path"] for c in r.json()["draft"]["diff"]] == ["ratioRoles.bands.0", "ratioRoles.bands.1", "ratioRoles.bands.2"]
+
+
 def test_the_parameter_index_is_the_seeds_map(client):
     """The console's workbook ids are the same map the seed reads the workbook by."""
     import importlib.util
@@ -411,7 +475,7 @@ def test_a_cleared_revision_is_skipped_by_a_publish_and_not_counted_on_older_rul
     the publication skips it (`skipped_empty`) and "estimates on older rules" stays 0 (AC-064)."""
     revs = open_set(client)
     est, cleared = build(client, "G-T02", name="cleared")
-    client.post(f"/api/revisions/{cleared}/calculate", headers=TESTER)
+    calculate(client, cleared, TESTER)
     assert client.post(f"/api/revisions/{cleared}/lines/clear", headers=TESTER, json={"confirm": True}).status_code == 200
     assert draft_with(client, ADMIN, **{"ratioRoles.projectManagerPct": 0.30}).status_code == 200
     r = client.post("/api/admin/estimating/rules/draft/publish", headers=ADMIN, json={"change_note": "P8 0.30"})

@@ -30,6 +30,20 @@ async function enter(page: Page) {
   await expect(page.getByTestId("sign-in")).toHaveCount(0, { timeout: 15_000 });
 }
 
+/** The full-estimate step since PLAN.md §52.5: the four adjusting factors are chosen there, nothing is
+ * pre-selected, and Calculate is available only when all four are chosen. A test that is not about
+ * the factors chooses Medium complexity, not a new logo, Onshore and Medium risk (what the schema's
+ * defaults used to supply silently); a factor the test has already chosen is left as chosen. */
+const FACTOR_DEFAULTS: Array<[string, string]> = [["overall_complexity", "Medium"], ["new_logo", "No"], ["delivery_location", "Onshore"], ["risk_level", "Medium"]];
+async function calculateWithFactors(page: Page) {
+  const step = page.getByTestId("settings-drawer");
+  await expect(step).toBeVisible();
+  for (const [key, value] of FACTOR_DEFAULTS) {
+    if ((await step.locator(`[data-testid^="set-${key}-"][aria-pressed="true"]`).count()) === 0) await page.getByTestId(`set-${key}-${value}`).click();
+  }
+  await page.getByTestId("settings-proceed").click();
+}
+
 async function openTrace(page: Page, siId: string) {
   // the catalogue shows fifty at a time with Back and Next, so an item far down
   // a long rail is reached by paging forward rather than by assuming a page size
@@ -347,7 +361,7 @@ test("AC-006 setup: an estimate calculates 48 hours from the snapshot", async ({
   estimateUrl = page.url();
   await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
   await page.getByTestId("calculate").click();
-  await page.getByTestId("settings-proceed").click(); // the five deal settings, then the estimate
+  await calculateWithFactors(page); // the five deal settings, then the estimate
   await expect(page.getByTestId("scope-hours")).toHaveText("48"); // Level 2 Hours 16 x 3
   // version 2 (handoff_v2/docs/13 §11): the run cites the active rule set and the full estimate's phases carry weeks
   await expect(page.getByTestId("run-provenance")).toContainText(/rule v2\.\d+\.0/);
@@ -364,23 +378,25 @@ test("AC-006: the saved revision reopens identically after the master changes un
   await page.goto(estimateUrl);
   await expect(page.getByTestId("resolved-1")).toHaveText("48 h"); // snapshot, not 20 x 3
   await page.getByTestId("calculate").click();
-  await page.getByTestId("settings-proceed").click();
+  await calculateWithFactors(page);
   await expect(page.getByTestId("scope-hours")).toHaveText("48");
   psql("UPDATE gsim.scope_item SET description = 'restored for later tests', level_2_hours = 16 WHERE si_id = 'SI-DC-037'");
   await context.close();
 });
 
-test("AC-007: adjusting the hours asks for the reason up front, and never refuses the edit", async ({ browser }) => {
+test("AC-007: adjusting the hours offers a reason, does not require one, and never refuses the edit", async ({ browser }) => {
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
   await page.goto(estimateUrl);
   await page.getByTestId("adjust-1").click(); // Adjust opens the deal adjustments (PLAN.md §48)
 
   await page.getByTestId("override-1").fill("99");
-  // the rule still holds — but it is a disabled button and a hint beside the
-  // field, not a rejection discovered after the fact
-  await expect(page.getByTestId("apply-override-1")).toBeDisabled();
-  await expect(page.getByTestId("override-hint-1")).toContainText(/add a reason/i);
+  // CHANGED 2026-11-18 (PLAN.md §52.5, decision D30): a reason for adjusted hours is optional. The
+  // button used to be disabled, with a hint, until a reason was typed; now the adjustment can be
+  // applied at once and the reason field says it is optional.
+  await expect(page.getByTestId("apply-override-1")).toBeEnabled();
+  await expect(page.getByTestId("override-hint-1")).toHaveCount(0);
+  await expect(page.getByTestId("override-reason-1")).toHaveAttribute("placeholder", "Reason (optional)");
 
   await page.getByTestId("override-reason-1").fill("client capped the effort");
   await expect(page.getByTestId("apply-override-1")).toBeEnabled();
@@ -391,7 +407,7 @@ test("AC-007: adjusting the hours asks for the reason up front, and never refuse
   await page.getByTestId("save-estimate").click();
   await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
   await page.getByTestId("calculate").click();
-  await page.getByTestId("settings-proceed").click();
+  await calculateWithFactors(page);
   await expect(page.getByTestId("scope-hours")).toHaveText("99"); // the adjustment wins over tier x quantity
   await context.close();
 });
@@ -415,6 +431,7 @@ test("AC-008: an approved candidate under a bridged Group publishes as the next 
   await page.getByTestId("cf-platform").selectOption("Data Cloud");
   await page.getByTestId("cf-group").fill("Identity Resolution");
   await page.getByTestId("cf-description").fill("Acceptance candidate under a bridged Group");
+  await page.getByTestId("cf-role").selectOption("Consultant");   // no role is pre-chosen any more (PLAN.md §52.5): the test picks the one the default used to supply
   await page.getByTestId("cf-hours").fill("4");
   await expect(page.getByTestId("cf-total")).toHaveText("= 4 h");
   await page.getByTestId("cf-add").click();
@@ -457,6 +474,7 @@ test("AC-009: publication under an unbridged Group proposes NO_CAPABILITY_LINK, 
   await page.getByTestId("cf-platform").selectOption("Data Cloud");
   await page.getByTestId("cf-group").fill("Brand New Territory");
   await page.getByTestId("cf-description").fill("Acceptance candidate under an unbridged Group");
+  await page.getByTestId("cf-role").selectOption("Consultant");   // no role is pre-chosen any more (PLAN.md §52.5): the test picks the one the default used to supply
   await page.getByTestId("cf-hours").fill("2");
   await page.getByTestId("cf-add").click();
   // a custom line is a draft like any other addition; promoting it to the
@@ -736,6 +754,7 @@ test("AC-028: a per-unit custom scope item — the estimating factor is a mode, 
   await page.getByTestId("cf-per-unit").click();
   await page.getByTestId("cf-unit").fill("Record Types");
   await page.getByTestId("cf-qty").fill("3");
+  await page.getByTestId("cf-role").selectOption("Consultant");   // no role is pre-chosen any more (PLAN.md §52.5): the test picks the one the default used to supply
   await page.getByTestId("cf-hours").fill("8");
   await expect(page.getByTestId("cf-total")).toHaveText("= 24 h");
 
@@ -760,7 +779,7 @@ test("AC-028: a per-unit custom scope item — the estimating factor is a mode, 
 
   // and the calculation resolves it: 8 hours per record type × 3 record types
   await page.getByTestId("calculate").click();
-  await page.getByTestId("settings-proceed").click();
+  await calculateWithFactors(page);
   await expect(page.getByTestId("scope-hours")).toHaveText("24");
   await context.close();
 });
@@ -1313,6 +1332,7 @@ test("AC-029: an Administrator proposes from an unsaved workspace, and asking fo
   await page.getByTestId("cf-name").fill("Draft line kept through the proposal");
   await page.getByTestId("cf-platform").selectOption("Data Cloud");
   await page.getByTestId("cf-description").fill("staged before the library proposal");
+  await page.getByTestId("cf-role").selectOption("Consultant");   // no role is pre-chosen any more (PLAN.md §52.5): the test picks the one the default used to supply
   await page.getByTestId("cf-hours").fill("5");
   await page.getByTestId("cf-add").click();
 
@@ -1401,10 +1421,11 @@ test("AC-031: Proceed to full estimate works from a never-saved draft", async ({
 
   await page.getByTestId("calculate").click();                 // "Save & proceed"
   // version 2 (doc 13 §11): the size is set by the rules and cannot be chosen; the risk level is
-  await expect(page.getByTestId("settings-size-readonly")).toContainText("SET BY THE RULES");
+  // CHANGED 2026-11-18 (document 12 §9.2): the approved wording of the size row
+  await expect(page.getByTestId("settings-size-readonly")).toContainText("It is never chosen.");
   await expect(page.getByTestId("set-overall_size-Large")).toHaveCount(0);
-  await page.getByTestId("set-risk_level-High").click();        // one setting chosen, three left to their defaults
-  await page.getByTestId("settings-proceed").click();
+  await page.getByTestId("set-risk_level-High").click();        // one factor chosen here; the helper chooses the other three (nothing is pre-selected any more)
+  await calculateWithFactors(page);
   await expect(page).toHaveURL(/\/results\//);
   await expect(page.getByTestId("scope-hours")).toHaveText("32");
   await expect(page.getByTestId("error-notice")).toHaveCount(0);
@@ -1468,7 +1489,7 @@ test("AC-032: an adjustment shows on the line and the bar before Calculate, and 
 
   // and the calculation agrees with what the screen said
   await page.getByTestId("calculate").click();
-  await page.getByTestId("settings-proceed").click();
+  await calculateWithFactors(page);
   await expect(page.getByTestId("scope-hours")).toHaveText("99");
   await context.close();
 });
@@ -1847,9 +1868,12 @@ test("AC-039: a fixed estimate counted more than once resolves as quantity × ho
   // saved, it is line 1, and the flag came with it
   await expect(page.getByTestId("fixed-qty-flag-1")).toBeVisible();
   await page.getByTestId("calculate").click();
-  await page.getByTestId("settings-proceed").click();
+  await calculateWithFactors(page);
   await expect(page.getByTestId("scope-hours")).toHaveText("32");
-  await expect(page.getByTestId("results-fixed-qty-1")).toContainText("fixed with quantity");
+  // CHANGED 2026-11-18 (PLAN.md §52.8): the flag sat on the lines-traced table, which left Results; it is now one of
+  // the checks, always listed
+  await expect(page.getByTestId("fe-check-FIXED_WITH_QUANTITY")).toHaveAttribute("data-ok", "no");
+  await expect(page.getByTestId("fe-check-FIXED_WITH_QUANTITY")).toContainText("1 fixed-estimate line has a quantity above 1.");
   // the flag reads in words on the line itself; Results no longer has a Validate button (PLAN.md §51)
   await expect(page.getByTestId("validate")).toHaveCount(0);
   await context.close();
@@ -1940,6 +1964,7 @@ test("AC-041: the same custom scope in five estimates by two accounts is scouted
     await p.getByTestId("cf-group").fill("Member Services");
     await p.getByTestId("cf-platform").selectOption("Financial Services Cloud");
     await p.getByTestId("cf-description").fill(DESC);
+    await p.getByTestId("cf-role").selectOption("Consultant");   // no role is pre-chosen any more (PLAN.md §52.5): the test picks the one the default used to supply
     await p.getByTestId("cf-hours").fill("8");
     await p.getByTestId("cf-add").click();
     await p.getByTestId("save-estimate").click();
@@ -2227,7 +2252,7 @@ test("AC-046: the Results table carries an Enabling row and a Delivery services 
   await page.getByTestId("save-estimate").click();
   await expect(page.getByTestId("saved-hint")).not.toContainText("unsaved");
   await page.getByTestId("calculate").click();
-  await page.getByTestId("settings-proceed").click();
+  await calculateWithFactors(page);
   await expect(page.getByTestId("scope-hours")).toHaveText("38");
   await expect(page.getByTestId("offering-hours-OFF-DMOD")).toHaveText("16");
   await expect(page.getByTestId("offering-hours-DELIVERY_SERVICES")).toHaveText("20");
@@ -2294,7 +2319,8 @@ async function calculatedEstimate(request: APIRequestContext, name: string, item
   const rev = est.revisions[0].revision_id;
   for (const si of items) expect((await request.post(`${API}/api/revisions/${rev}/lines`, { headers, data: { si_id: si, quantity: 3 } })).status()).toBe(201);
   expect((await request.put(`${API}/api/revisions/${rev}/settings`, { headers, data: { overall_complexity: "Medium", risk_level: "Medium", new_logo: false, delivery_location: "Onshore" } })).status()).toBe(200);
-  const calc = await request.post(`${API}/api/revisions/${rev}/calculate`, { headers });
+  // the four deal settings are chosen at Calculate (PLAN.md §52.5): the first calculation carries them
+  const calc = await request.post(`${API}/api/revisions/${rev}/calculate`, { headers, data: { complexity: "Medium", risk: "Medium", new_logo: false, location: "Onshore" } });
   expect(calc.status()).toBe(200);
   return { estimate_id: est.estimate_id, revision_id: rev, rule_version: (await calc.json()).rule_version as string,
            rate_card_version: (await calc.json()).rate_card_version as string };
@@ -2527,6 +2553,23 @@ const LT01_LINES = [
 
 /** The workbook test deal LT-01 (G-LT01) as custom lines, saved through the API as the e2e
  * estimator — the hours are the deal's, not the library's — with the deal's four settings. */
+/** The LT-01 figures, read from the file of record (handoff_v2/tests/v2_golden_expected.json, case G-LT01), never
+ * from the screen. They changed on 2026-11-17 with the refined model (PLAN.md §52.3: the shared roles follow the
+ * weekly build load): 1,190 staffed hours and $288,050 became 1,880 and $435,650; and again on 2026-11-18 (PLAN.md §53.9
+ * answer 6: a scoped Solution Architect is on the same weekly values, so Marketing Cloud's is 10 hours a week, not 5):
+ * 1,950 and $454,900; and the same day decision D12 was removed (PLAN.md §53.9 answer 9: a Solution Architect scope line is in no
+ * calculation, as in the files), so Marketing Cloud has no Solution Architect row: 1,810 and $416,400. */
+const GOLDEN: Record<string, any> = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../handoff_v2/tests/v2_golden_expected.json"), "utf8"));
+const LT01 = GOLDEN["G-LT01"].totals;
+// and stated here once, so a wrong regeneration of that file cannot carry this suite with it (QA review of P9):
+// G-LT01 is 1,810 staffed hours and $416,400 of revenue
+if (LT01.staffedHours !== 1810 || LT01.revenue !== 416400) throw new Error(`the golden file's G-LT01 is not 1,810 hours and $416,400: ${JSON.stringify(LT01)}`);
+const usd = (v: number) => v.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
+const share = (v: number) => `${(v * 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} %`;
+const LT01_HOURS = LT01.staffedHours.toLocaleString("en-US");
+// High risk is 10 % of the same revenue (the rule set's contingency for High)
+const LT01_HIGH_PRICE = Math.round(LT01.revenue * 1.1 * 100) / 100;
+
 async function lt01Estimate(request: APIRequestContext, name: string, headers: Record<string, string> = ESTIMATOR) {
   const h = { ...headers, "Content-Type": "application/json" };
   const est = await (await request.post(`${API}/api/estimates`, { headers: h, data: { estimate_name: name, client_name: "LT-01" } })).json();
@@ -2545,13 +2588,14 @@ async function lt01Estimate(request: APIRequestContext, name: string, headers: R
 function exportSummary(file: string): Record<string, string> {
   const out = execFileSync(path.resolve(__dirname, "../../.venv/bin/python"), ["-c", `
 import openpyxl, sys, json
-wb = openpyxl.load_workbook(sys.argv[1])
+wb = openpyxl.load_workbook(sys.argv[1], data_only=True)   # the values the application wrote beside each formula
 ws = wb["Summary"]
 rows = {str(r[0].value): str(r[1].value) for r in ws.iter_rows(min_row=3) if r[0].value is not None}
 rows["__sheets__"] = "|".join(wb.sheetnames)
 rows["__phases__"] = str(sum(wb["Phases"].cell(row=r, column=2).value or 0 for r in range(4, 12)))
-staffing = [r[0].value for r in wb["Staffing"].iter_rows(min_row=5)]
-rows["__staffing_rows__"] = str(staffing.index("Total hours"))
+staffing = list(wb["Staffing"].iter_rows(min_row=6))
+end = [r[0].value for r in staffing].index("Total hours")
+rows["__staffing_rows__"] = str(sum(1 for r in staffing[:end] if r[2].value))   # the rows the rules staffed (people above zero)
 print(json.dumps(rows))
 `, file]).toString();
   return JSON.parse(out);
@@ -2574,11 +2618,11 @@ wb.save(sys.argv[1])
 
 async function proceedToResults(page: Page) {
   await page.getByTestId("calculate").click();
-  await page.getByTestId("settings-proceed").click();
+  await calculateWithFactors(page);
   await expect(page).toHaveURL(/\/results\//);
 }
 
-test("AC-048: LT-01 proceeds to a 14-week, 1,190-hour, $302,452.50 full estimate with its phases, roles, grid and traced lines", async ({ browser, request }) => {
+test("AC-048: LT-01 proceeds to the 14-week full estimate of the golden file, with its phases, roles, grid, description and checks", async ({ browser, request }) => {
   const mine = await lt01Estimate(request, `AC-048 LT-01 ${Date.now()}`);
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
@@ -2588,20 +2632,23 @@ test("AC-048: LT-01 proceeds to a 14-week, 1,190-hour, $302,452.50 full estimate
   await proceedToResults(page);
 
   // the headline is one short line that leads with the figures: the price, the weeks, the platform carrying most of the scope
-  await expect(page.getByTestId("fe-headline")).toHaveText("$302,452.50 over 14 weeks, led by Financial Services Cloud");
-  // the sections, in the new order: overview, timeline, staffing plan, hours by platform, by offering, lines; each heading a link
+  // CHANGED 2026-11-18 (PLAN.md §52.7): the headline is without contingency until the box is ticked
+  await expect(page.getByTestId("fe-headline")).toHaveText(`${usd(LT01.revenue)} over 14 weeks, led by Financial Services Cloud`);
+  // CHANGED (PLAN.md §52.8): the description takes the place of the lines-traced table; the lanes and checks follow it
   const order = await page.locator("[data-testid^='section-']:not([data-testid='section-nav'])").evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
-  expect(order).toEqual(["section-overview", "section-timeline", "section-staffing", "section-platforms", "section-offerings", "section-lines"]);
-  await page.getByTestId("nav-lines").click();
-  await expect(page).toHaveURL(/#lines$/);
-  await expect(page.getByTestId("section-overview")).toHaveText("OVERVIEW");
+  expect(order).toEqual(["section-overview", "section-timeline", "section-staffing", "section-description", "section-platforms", "section-offerings"]);
+  await page.getByTestId("nav-description").click();
+  await expect(page).toHaveURL(/#description$/);
+  await expect(page.getByTestId("section-overview")).toHaveText("FULL ESTIMATE");
   await expect(page.getByTestId("fe-size")).toContainText("Small");
   await expect(page.getByTestId("fe-size")).toHaveAttribute("title", /Size Small: 266 build hours, below 400 \(P17\)/);
   await expect(page.getByTestId("scope-hours")).toHaveText("390");
-  await expect(page.getByTestId("fe-stat-staffed_hours")).toHaveText("1,190");
+  await expect(page.getByTestId("fe-stat-staffed_hours")).toHaveText(LT01_HOURS);
   await expect(page.getByTestId("fe-stat-total_weeks")).toHaveText("14");
-  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$302,452.50");
-  await expect(page.getByTestId("fe-stat-margin")).toHaveText("60.77 %");
+  // unticked: no contingency card, the revenue, and the margin without contingency (shown to every estimator)
+  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveCount(0);
+  await expect(page.getByTestId("fe-stat-revenue")).toHaveText(usd(LT01.revenue));
+  await expect(page.getByTestId("fe-stat-margin")).toHaveText(share(LT01.marginBeforeContingency));
   // the eight phases, with their weeks, to scale; the Build phase named by its sprints
   await expect(page.locator("[data-testid^='phase-weeks-']")).toHaveCount(8);
   await expect(page.getByTestId("phase-weeks-build")).toHaveText("4 wk");
@@ -2613,7 +2660,7 @@ test("AC-048: LT-01 proceeds to a 14-week, 1,190-hour, $302,452.50 full estimate
   // the staffing plan: Role, Platform, HC, the weeks under the phases and the Build sprints (P2 = 2 weeks), Total
   expect(await page.locator("[data-testid^='role-row-']").count()).toBeGreaterThanOrEqual(10);
   await expect(page.getByTestId("role-totals")).toContainText("Total hours");
-  await expect(page.getByTestId("role-totals")).toContainText("1,190");
+  await expect(page.getByTestId("role-totals")).toContainText(LT01_HOURS);
   await expect(page.getByTestId("week-grid")).toBeVisible();
   await expect(page.getByTestId("week-grid")).toContainText("Hours per week by role");
   await expect(page.getByTestId("band-sprint-1")).toHaveText("Sprint 1");
@@ -2622,19 +2669,24 @@ test("AC-048: LT-01 proceeds to a 14-week, 1,190-hour, $302,452.50 full estimate
   await expect(page.locator("[data-testid^='band-sprint-']")).toHaveCount(2);
   await expect(page.getByTestId("band-build")).toHaveCount(0);
   await expect(page.getByTestId("band-uat")).toHaveText("UAT");
-  await expect(page.getByTestId("plan-revenue-with-contingency")).toHaveText("$302,452.50");
+  // REMOVED (PLAN.md §52.16): the "Revenue by week" and "Cost by week" rows
+  await expect(page.getByTestId("plan-revenue-by-week")).toHaveCount(0);
+  await expect(page.getByTestId("plan-total-revenue")).toHaveText(usd(LT01.revenue));
   await page.getByTestId("plan-money-toggle").uncheck();
   await expect(page.locator("[data-testid^='role-revenue-']")).toHaveCount(0);
   await page.getByTestId("plan-money-toggle").check();
   expect(await page.locator("[data-testid^='week-cell-']").count()).toBeGreaterThan(100);
-  // the traced lines sum to the stat cards
-  await expect(page.getByTestId("line-totals-staffed")).toHaveText("1,190");
-  await expect(page.getByTestId("line-totals-revenue")).toHaveText("$288,050.00");
-  await expect(page.getByTestId("fe-stat-revenue")).toHaveText("$288,050.00");
-  await expect(page.getByTestId("line-route-6")).toContainText("Developer lane, MuleSoft");
-  await expect(page.getByTestId("line-route-8")).toContainText("Change management pool");
+  // REMOVED (PLAN.md §52.8): the lines-traced table. The trace is still stored and reconciled, and the check
+  // "Line totals equal the estimate totals" says so; every check of G-LT01 is OK (the golden case raises none)
+  await expect(page.getByTestId("lines-traced")).toHaveCount(0);
+  await expect(page.getByTestId("fe-check-TOTALS")).toHaveAttribute("data-ok", "yes");
+  // CHANGED 2026-11-18 (PLAN.md §53.9 answer 9): LT-01's Marketing Cloud Solution Architect line is in no calculation, as in the
+  // files, and the one check that is not OK says so
+  await expect(page.getByTestId("fe-checks").locator('li[data-ok="no"]')).toHaveCount(1);
+  await expect(page.getByTestId("fe-check-UNMAPPED_ROLE")).toContainText("16 hours of scope are not in the estimate: line 10 (Solution Architect, 16 hours).");
+  await expect(page.getByTestId("description")).toContainText("266 hours");                     // the build hours of G-LT01
+  await expect(page.getByTestId("build-lanes").locator("tbody tr")).toHaveCount(3);              // FSC Developer, FSC Consultant, MuleSoft Developer
   await expect(page.getByTestId("run-provenance")).toContainText(/rate card PSA-\d{4}-\d{2}-\d{2}/);
-  await expect(page.getByTestId("fe-checks")).toHaveCount(0);
   await context.close();
 });
 
@@ -2660,7 +2712,7 @@ test("AC-049: the Workspace header and the Results workbar show no revision numb
   await context.close();
 });
 
-test("AC-050: Clear all asks first; Keep leaves every line; Remove all empties the list, says so, and Results reads as stale", async ({ browser, request }) => {
+test("AC-050: Clear all asks first; Keep leaves every line; Remove all empties the list, says so, and Results shows no estimate", async ({ browser, request }) => {
   const mine = await lt01Estimate(request, `AC-050 clear ${Date.now()}`);
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
@@ -2684,14 +2736,17 @@ test("AC-050: Clear all asks first; Keep leaves every line; Remove all empties t
   expect(psql(`SELECT count(*) FROM insight.estimate_event WHERE revision_id = '${mine.revision_id}' AND event_type = 'LINE_REMOVED'`)).toBe("10");
   expect(psql(`SELECT count(*) FROM audit.audit_event WHERE action = 'CLEAR_LINES' AND entity_id = '${mine.revision_id}'`)).toBe("1");
   await expect(page.getByTestId("clear-lines")).toBeDisabled();
-  // the stored run is kept, and Results says its figures are an earlier calculation's
+  // CHANGED 2026-11-18 (PLAN.md §52.4, ruling 2 on P5): the stored run is kept in the database, but a scope that fails
+  // a gate shows no figure: Results lists what to complete (it used to show the earlier figures, marked stale)
+  expect(psql(`SELECT count(*) FROM estimate.calculation_run WHERE revision_id = '${mine.revision_id}'`)).toBe("1");
   await page.getByTestId("view-full-estimate").click();
-  await expect(page.getByTestId("stale-run")).toBeVisible();
-  await expect(page.getByTestId("fe-stat-total_weeks")).toHaveText("14");
+  await expect(page.getByTestId("fe-headline")).toHaveText("Full estimate: Not produced yet");
+  await expect(page.getByTestId("gate-G4").locator(".okbadge")).toHaveText("Fix");
+  await expect(page.getByTestId("fe-stat-total_weeks")).toHaveCount(0);
   await context.close();
 });
 
-test("AC-051: Project settings show the size as set by the rules and the risk as setting contingency; 'reference only' appears nowhere", async ({ browser, request }) => {
+test("AC-051: the adjusting factors show the size as derived, never chosen, and the risk as setting contingency; 'reference only' appears nowhere", async ({ browser, request }) => {
   const mine = await lt01Estimate(request, `AC-051 settings ${Date.now()}`);
   const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR });
   const page = await context.newPage();
@@ -2700,8 +2755,9 @@ test("AC-051: Project settings show the size as set by the rules and the risk as
   await page.getByTestId("proceed-top").click();
   const modal = page.getByTestId("settings-drawer");
   await expect(modal).toBeVisible();
-  await expect(modal.getByTestId("settings-size-readonly")).toContainText("OVERALL SIZE · SET BY THE RULES");
-  await expect(modal.getByTestId("settings-size-readonly")).toContainText("Set when you calculate");
+  // CHANGED 2026-11-18 (document 12 §9.2): the approved wording of the step and of its size row
+  await expect(modal).toContainText("Adjusting factors");
+  await expect(modal.getByTestId("settings-size-readonly")).toContainText("Derived from the scoped build hours when the estimate is calculated. It is never chosen.");
   await expect(modal.locator("[data-testid^='set-overall_size-']")).toHaveCount(0);
   await expect(modal).toContainText("RISK LEVEL · SETS CONTINGENCY");
   await expect(modal.getByTestId("set-risk_level-Low")).toContainText("0 %");
@@ -2709,13 +2765,12 @@ test("AC-051: Project settings show the size as set by the rules and the risk as
   await expect(modal.getByTestId("set-risk_level-High")).toContainText("10 %");
   await expect(modal.getByTestId("settings-rules-in-force")).toContainText(/Rules v2\.\d+\.0 and rate card PSA-\d{4}-\d{2}-\d{2}(-\d+)? are in force\./);
   await expect(page.locator("body")).not.toContainText(/reference only/i);
-  await page.getByTestId("settings-proceed").click();
+  await calculateWithFactors(page);
   await expect(page).toHaveURL(/\/results\//);
   // and after the calculation the size shows with its rule
   await page.getByTestId("back").click();
   await page.getByTestId("proceed-top").click();
-  await expect(page.getByTestId("settings-size-readonly")).toContainText("Small");
-  await expect(page.getByTestId("settings-size-readonly")).toContainText("266 build hours, below 400 (P17)");
+  await expect(page.getByTestId("settings-size-readonly")).toContainText("Small when last calculated.");
   await context.close();
 });
 
@@ -2726,36 +2781,42 @@ test("AC-052: Try changes shows current → tried, changes nothing until Apply, 
   await page.goto(`estimates/${mine.estimate_id}`);
   await enter(page);
   await proceedToResults(page);
-  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$302,452.50");
+  // CHANGED 2026-11-18 (PLAN.md §52.7): Try changes follows the saved tick, so the box is ticked first; the figures
+  // are the golden file's (G-LT01), and High risk is 10 % of the same revenue
+  await page.getByTestId("include-contingency").check();
+  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText(usd(LT01.revenueWithContingency));
   await page.getByTestId("try-open").click();
   const panel = page.getByTestId("try-panel");
   await expect(panel).toBeVisible();
   await expect(panel.getByTestId("try-apply")).toBeDisabled();           // nothing changed yet
   await panel.getByTestId("try-risk-High").click();
-  await expect(panel.getByTestId("try-delta-revenue_with_contingency")).toContainText("▲ +$14,402.50");   // 10 % instead of 5 % of $288,050
+  await expect(panel.getByTestId("try-delta-revenue_with_contingency")).toContainText(`▲ +${usd(LT01_HIGH_PRICE - LT01.revenueWithContingency)}`);
   await expect(panel.getByTestId("try-delta-total_weeks")).toContainText("no change");
-  await expect(panel.getByTestId("try-deltas")).toContainText("$316,855.00");
+  await expect(panel.getByTestId("try-deltas")).toContainText(usd(LT01_HIGH_PRICE));
   await expect(panel.getByTestId("try-roles")).toBeVisible();
   // nothing is saved: the revision keeps Medium risk and its one run
   expect(psql(`SELECT risk_level FROM estimate.estimate_revision WHERE revision_id = '${mine.revision_id}'`)).toBe("Medium");
   expect(psql(`SELECT count(*) FROM estimate.calculation_run WHERE revision_id = '${mine.revision_id}'`)).toBe("1");
   await panel.getByTestId("try-discard").click();
   await expect(page.getByTestId("try-panel")).toHaveCount(0);
-  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$302,452.50");
+  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText(usd(LT01.revenueWithContingency));
   // Apply saves the settings and recalculates
   await page.getByTestId("try-open").click();
   await page.getByTestId("try-panel").getByTestId("try-risk-High").click();
   await expect(page.getByTestId("try-panel").getByTestId("try-apply")).toBeEnabled();
   await page.getByTestId("try-panel").getByTestId("try-apply").click();
   await expect(page.getByTestId("try-panel")).toHaveCount(0);
-  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$316,855.00");
-  await expect(page.getByTestId("fe-headline")).toContainText("$316,855.00");
+  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText(usd(LT01_HIGH_PRICE));
+  await expect(page.getByTestId("fe-headline")).toContainText(usd(LT01_HIGH_PRICE));
   expect(psql(`SELECT risk_level FROM estimate.estimate_revision WHERE revision_id = '${mine.revision_id}'`)).toBe("High");
   expect(psql(`SELECT count(*) FROM estimate.calculation_run WHERE revision_id = '${mine.revision_id}'`)).toBe("2");
   await context.close();
 });
 
-test("AC-053: a check (an unmapped role) is shown on Results with its lines, and the full estimate still appears", async ({ browser, request }) => {
+test("AC-053: a worksheet row whose role the library does not have is kept, marked incomplete, and holds the estimate until a role is chosen", async ({ browser, request }) => {
+  // CHANGED 2026-11-18 (PLAN.md §52.4, §52.5). This used to assert that an unmapped role was a check on Results that
+  // never blocked the estimate (D24). The approved model: the import fills no blank and invents no role, so "Tester",
+  // which is not a library role, leaves the line without one; gate G1 holds the estimate until a person chooses.
   const mine = await lt01Estimate(request, `AC-053 check ${Date.now()}`);
   const xlsx = path.resolve(__dirname, "../../build/e2e-sdw-tester.xlsx");
   worksheet(xlsx, [["Financial Services Cloud", "Regression pack (acceptance)", "Tester", 40]]);
@@ -2765,16 +2826,18 @@ test("AC-053: a check (an unmapped role) is shown on Results with its lines, and
   await enter(page);
   await page.getByTestId("import-file").setInputFiles(xlsx);
   await expect(page.getByTestId("notice")).toContainText("Imported 1 line");
-  await expect(page.getByTestId("line-11")).toContainText("Regression pack (acceptance)");   // the line keeps the worksheet's role, Tester (not shown on the card)
+  await expect(page.getByTestId("notice")).toContainText("1 row is incomplete");
+  await expect(page.getByTestId("line-11")).toContainText("Regression pack (acceptance)");
+  await expect(page.locator(".cart-line").first()).toHaveAttribute("data-testid", "line-11");      // incomplete lines come first
+  await expect(page.getByTestId("needs-11")).toHaveText("Needs a role");
+  await expect(page.getByTestId("gate-message")).toHaveText("No full estimate yet. 1 line to complete: line 11 needs a role.");
+  await expect(page.getByTestId("calculate")).toBeDisabled();
+  expect(psql(`SELECT raw_role FROM estimate.import_row r JOIN estimate.import_job j USING (import_id) WHERE j.revision_id = '${mine.revision_id}'`)).toBe("Tester");
+  // a role chosen from the library's list lifts it: 390 + 40 scope hours, and the full estimate appears
+  await page.getByTestId("complete-role-11").selectOption("Consultant");
+  await expect(page.getByTestId("gate-message")).toHaveCount(0);
   await proceedToResults(page);
-  await expect(page.getByTestId("fe-checks")).toBeVisible();
-  await expect(page.getByTestId("fe-check-UNMAPPED_ROLE")).toContainText("Tester");
-  await expect(page.getByTestId("fe-check-UNMAPPED_ROLE")).toContainText("line 11");
-  await expect(page.getByTestId("line-route-11")).toContainText("Not used by the rules: role Tester");
-  await expect(page.getByTestId("line-staffed-11")).toHaveText("0");
-  // the full estimate is still there: the check never blocks (D24)
   await expect(page.getByTestId("fe-stat-total_weeks")).toHaveText("14");
-  await expect(page.getByTestId("fe-stat-staffed_hours")).toHaveText("1,190");
   await expect(page.getByTestId("scope-hours")).toHaveText("430");
   await context.close();
 });
@@ -2791,21 +2854,22 @@ test("AC-054: an estimator without MARGIN_VIEWER sees no cost or cost rate on Re
     await page.goto(`estimates/${mine.estimate_id}`);
     await enter(page);
     await proceedToResults(page);
-    await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$302,452.50");
-    await expect(page.getByTestId("fe-stat-margin")).toHaveText("60.77 %");          // the gross margin is everyone's (BR-V2-07)
+    // CHANGED 2026-11-18 (PLAN.md §52.7): the margin, without contingency and with it, is every estimator's; only cost
+    // and cost rates are the Margin Viewer's. One margin card follows the tick; the separate card is gone.
+    await expect(page.getByTestId("fe-stat-revenue")).toHaveText(usd(LT01.revenue));
+    await expect(page.getByTestId("fe-stat-margin")).toHaveText(share(LT01.marginBeforeContingency));
     await expect(page.getByTestId("fe-stat-cost")).toHaveCount(sees ? 1 : 0);
-    await expect(page.getByTestId("fe-stat-margin_before_contingency")).toHaveCount(sees ? 1 : 0);
+    await expect(page.getByTestId("fe-stat-margin_before_contingency")).toHaveCount(0);
     const roleRows = await page.locator("[data-testid^='role-row-']").count();
     await expect(page.locator("[data-testid^='role-cost-']")).toHaveCount(sees ? roleRows : 0);
-    await expect(page.locator("[data-testid^='line-cost-']")).toHaveCount(sees ? 10 : 0);
     if (sees) {
       await expect(page.getByTestId("role-summary")).toContainText("Cost rate");
-      await expect(page.getByTestId("fe-stat-cost")).toHaveText("$118,660.00");
+      await expect(page.getByTestId("fe-stat-cost")).toHaveText(usd(LT01.cost));
     } else {
       await expect(page.getByTestId("role-summary")).not.toContainText(/cost/i);
     }
     await page.getByTestId("try-open").click();
-    await expect(page.getByTestId("try-deltas")).toContainText("Gross margin");
+    await expect(page.getByTestId("try-deltas")).toContainText("Margin");
     await expect(page.getByTestId("try-delta-cost")).toHaveCount(sees ? 1 : 0);
     // and the payload itself carries no cost key for the estimator
     const body = await (await request.get(`${API}/api/revisions/${mine.revision_id}`, { headers })).json();
@@ -2837,8 +2901,9 @@ test("AC-055: a worksheet whose platform is written 'Mulesoft' produces the Mule
   const da = page.locator("[data-testid^='role-row-']", { hasText: "Data Architect" });
   await expect(da).toHaveCount(1);
   await expect(da).toContainText("MuleSoft");                                                // the rules' spelling, through the alias
-  await expect(page.getByTestId("line-route-1")).toContainText("Developer lane, MuleSoft");
-  await expect(page.getByTestId("fe-checks")).toContainText("LANE_SHORTFALL");              // G-MS02's one check
+  // CHANGED 2026-11-18: the lines-traced table left Results (PLAN.md §52.8); G-MS02's one check is listed as Check
+  await expect(page.getByTestId("fe-check-LANE_SHORTFALL")).toHaveAttribute("data-ok", "no");
+  await expect(page.getByTestId("fe-check-LANE_SHORTFALL").locator(".okbadge")).toHaveText("Check");
   expect(psql(`SELECT normalized_platform FROM estimate.line_allocation la JOIN estimate.calculation_run cr ON cr.run_id = la.run_id WHERE cr.revision_id = '${rev}' AND la.line_no = 1`)).toBe("MuleSoft");
   await context.close();
 });
@@ -2850,19 +2915,23 @@ test("AC-068: the export of a calculated estimate carries Phases, Staffing and L
   await page.goto(`estimates/${mine.estimate_id}`);
   await enter(page);
   await proceedToResults(page);
-  await expect(page.getByTestId("fe-stat-staffed_hours")).toHaveText("1,190");
+  await expect(page.getByTestId("fe-stat-staffed_hours")).toHaveText(LT01_HOURS);
   const job = await (await request.post(`${API}/api/revisions/${mine.revision_id}/export`, { headers: ESTIMATOR })).json();
   expect(job.calculated).toBe(true);
   const file = path.resolve(__dirname, "../../build/e2e-ac068.xlsx");
   fs.writeFileSync(file, await (await request.get(`${API}${job.download_url}`, { headers: ESTIMATOR })).body());
   const summary = exportSummary(file);
-  expect(summary.__sheets__).toBe("Full Estimate|Summary|Phases|Staffing|Lines traced");
-  expect(Number(summary["Staffed hours"])).toBe(1190);
-  expect(Number(summary["Revenue with contingency"])).toBe(302452.5);
+  // CHANGED with P10 (PLAN.md §52.9): the nine sheets of the formula workbook
+  expect(summary.__sheets__).toBe("Scope|Parameters|Rates|Calc|Phases|Staffing|Summary|Description|Lines traced");
+  expect(Number(summary["Staffed hours"])).toBe(LT01.staffedHours);
+  // the box is not ticked: the Summary shows the revenue, and the contingency cell on Parameters says No
+  expect(Number(summary["Revenue"])).toBe(LT01.revenue);
+  expect(summary["Include contingency"]).toBe("No");
   expect(Number(summary["Total weeks"])).toBe(14);
   expect(Number(summary.__phases__)).toBe(14);
   expect(Number(summary.__staffing_rows__)).toBe(await page.locator("[data-testid^='role-row-']").count());
-  expect(summary["Gross margin"]).toBe("60.77 %");
+  expect(Number(summary["Margin with contingency"])).toBeCloseTo(LT01.grossMargin, 4);
+  expect(Number(summary["Margin without contingency"])).toBeCloseTo(LT01.marginBeforeContingency, 4);
   expect(summary["Cost"]).toBeUndefined();                      // an estimator's export carries no cost
   await context.close();
 });
@@ -2886,7 +2955,7 @@ test("AC-069: the new screens are readable in both console themes, and the week 
   }
   // Results at two widths: the grid scrolls, the page does not
   const mine = await lt01Estimate(request, `AC-069 widths ${Date.now()}`);
-  expect((await request.post(`${API}/api/revisions/${mine.revision_id}/calculate`, { headers: ESTIMATOR })).status()).toBe(200);
+  expect((await request.post(`${API}/api/revisions/${mine.revision_id}/calculate`, { headers: { ...ESTIMATOR, "Content-Type": "application/json" }, data: { complexity: "Medium", risk: "Medium", new_logo: false, location: "Onshore" } })).status()).toBe(200);
   for (const width of [1280, 390]) {
     const context = await browser.newContext({ extraHTTPHeaders: ESTIMATOR, viewport: { width, height: 900 } });
     const p = await context.newPage();

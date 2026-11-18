@@ -19,6 +19,12 @@ def key(text: str) -> str:
 role_key = key
 
 
+def same_text(a: str, b: str) -> bool:
+    """Two texts that Excel's SUMIFS would match: equal on the key. The MuleSoft label (P40) is
+    compared with a platform this way (PLAN.md §52.6 row 1), never exactly."""
+    return key(a) == key(b)
+
+
 def canon(platform: str, params: dict) -> str:
     """The canonical platform name: the alias for `key(platform)`, else the canonical name whose
     key matches, else the platform as written (trimmed) — an unknown platform is kept, and

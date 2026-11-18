@@ -9,7 +9,7 @@ import io
 import openpyxl
 
 from app.offering_link import resolver
-from conftest import TESTER, make_estimate
+from conftest import TESTER, make_estimate, calculate
 
 
 def test_ac16_the_line_carries_the_item_s_primary_of_record_whatever_the_deal(conn, approved):
@@ -96,7 +96,7 @@ def test_ac_b10_hours_by_offering_sum_to_the_scope_total_on_results_and_in_the_w
     client.post(f"/api/revisions/{rev}/lines/custom", headers=TESTER, json={
         "template_name": "Custom thing", "platform": "Data Cloud", "group": "Custom", "description": "x",
         "role": "Consultant", "level_1_hours": 5, "level_2_hours": 5, "level_3_hours": 5})
-    run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    run = calculate(client, rev, TESTER).json()
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     table = {row["bucket"]: row for row in payload["hours_by_offering"]}
     # the offerings first, then the rows that make the column sum to the total:
@@ -118,15 +118,15 @@ def test_ac_b10_hours_by_offering_sum_to_the_scope_total_on_results_and_in_the_w
     # the workbook carries the same table, and the line's resolution in the same words
     job = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     content = client.get(job["download_url"], headers=TESTER).content
-    wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True)
-    full = wb["Full Estimate"]
+    wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+    full = wb["Scope"]
     header = [c.value for c in next(full.iter_rows(min_row=5, max_row=5))]
     col = header.index("Productised Offering")
     cells = [row[col].value for row in full.iter_rows(min_row=6, max_row=11)]
     assert "Data Modernization · Customer 360 Golden Record" in cells
     assert "Delivery service · Change management" in cells
     assert "Custom · not in the library · no offering" in cells
-    summary = [(r[0].value, r[1].value) for r in wb["Summary"].iter_rows(min_row=1, max_row=60)]
+    summary = [(r[0].value, r[1].value) for r in wb["Summary"].iter_rows(min_row=1, max_row=wb["Summary"].max_row)]   # CHANGED 2026-11-18: the Summary is longer than 60 rows now (the workbook's own checks, thirteen checks)
     labels = [k for k, _ in summary]
     assert "Hours by productised offering" in labels
     assert ("Not resolved to an offering", 5.0) in summary
@@ -139,7 +139,7 @@ def test_the_same_item_resolves_the_same_whichever_rail_found_it(client, conn, w
     est, rev = make_estimate(client)
     for si in ("SI-DC-037", "SI-FSC-130", "SI-CHM-001"):
         client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": si})
-    run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    run = calculate(client, rev, TESTER).json()
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     table = {row["bucket"]: row for row in payload["hours_by_offering"]}
     assert set(table) == {"OFF-DMOD", "ENABLING", "DELIVERY_SERVICES"}

@@ -88,3 +88,82 @@ def test_seed_004_every_staffed_and_lane_role_has_a_rate(conn):
         needed.update(lanes.values())
     assert needed <= priced, needed - priced
     assert "Business Analyst Consultant" not in priced   # priced as Consultant (decision RC), never added to the card
+
+
+def test_seed_005_the_shared_role_bands_come_from_their_checksummed_source(conn):
+    """PLAN.md §52.3, §53.4 P2, §53.9 point 3: `ratioRoles.bands` is not in the workbook; its source
+    is a checksummed file beside it, and the seeded rule set records that file and its checksum."""
+    path = SOURCES / "estimating" / "shared_role_bands.json"
+    source = json.loads(path.read_text())
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    listed = dict(reversed(line.split("  ", 1)) for line in (SOURCES / "SHA256SUMS.txt").read_text().splitlines() if line.strip())
+    assert listed["estimating/shared_role_bands.json"] == digest
+    assert source["parameter"] == "ratioRoles.bands" and "PLAN.md section 52.3" in source["decision"]["recorded_in"]
+    row = conn.execute("SELECT params, change_note, source_file FROM estimate.calculation_rule_version WHERE rule_version = 'v2.0.0'").fetchone()
+    assert row["params"]["ratioRoles"]["bands"] == source["bands"] == EXPECTED["params"]["ratioRoles"]["bands"]
+    assert "shared_role_bands.json" in row["change_note"] and digest in row["change_note"]
+    assert row["source_file"] == "Estimating_Rule_Model.xlsx"       # the idempotence key is still the workbook's checksum
+
+
+# ---- the loader says when the stored rule set and the bands file differ (QA review R4) -------------
+def _loader():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("load_estimating_rules", REPO / "seed" / "load_estimating_rules.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_seed_006_the_loader_is_silent_when_the_active_rule_set_carries_the_files_bands(conn):
+    loader = _loader()
+    assert loader.bands_warning(("v2.0.0", [10, 20, 40]), [10, 20, 40]) is None
+    assert loader.bands_warning(("v2.0.0", [10.0, 20.0, 40.0]), [10, 20, 40]) is None     # jsonb may hand back floats
+    assert loader.bands_warning(None, [10, 20, 40]) is None                               # no active rule set: nothing to compare
+    second = _run("load_estimating_rules.py")                                             # the seeded gate database
+    assert second.returncode == 0 and "WARNING" not in second.stdout and "WARNING" not in second.stderr
+
+
+@pytest.mark.parametrize("stored", [None, [], "10,20,40"])
+def test_seed_006_the_loader_warns_when_the_active_rule_set_has_no_bands(stored):
+    warning = _loader().bands_warning(("v2.0.5", stored), [10, 20, 40])
+    assert warning.startswith("WARNING: the active rule set v2.0.5 has no ratioRoles.bands")
+    assert "shared_role_bands.json holds [10, 20, 40]" in warning
+    assert "Nothing was rewritten" in warning and "Admin Console" in warning and "Publish" in warning
+
+
+def test_seed_006_the_loader_warns_when_the_file_differs_from_the_stored_bands():
+    warning = _loader().bands_warning(("v2.1.0", [10, 20, 40]), [10, 20, 30])
+    assert warning.startswith("WARNING: the active rule set v2.1.0 holds ratioRoles.bands [10, 20, 40]")
+    assert "shared_role_bands.json holds [10, 20, 30]" in warning and "The database keeps [10, 20, 40]" in warning
+    assert "Nothing was rewritten" in warning and "Admin Console" in warning
+
+
+def test_seed_006_the_loader_reads_the_active_bands_from_the_database_and_rewrites_nothing():
+    """On a database whose active rule set predates the bands (simulated in a transaction that is rolled
+    back): the loader's own reader finds no bands, the warning names the version, and the rule sets
+    are exactly as they were."""
+    loader = _loader()
+    con = loader.connect()
+    try:
+        cur = con.cursor()
+        assert loader.active_bands(con) == ("v2.0.0", [10, 20, 40])
+        cur.execute("SELECT rule_version, params FROM estimate.calculation_rule_version ORDER BY rule_version")
+        before = cur.fetchall()
+        earlier = json.loads(json.dumps(EXPECTED["params"]))
+        del earlier["ratioRoles"]["bands"]
+        cur.execute("UPDATE estimate.calculation_rule_version SET is_active = false WHERE is_active")
+        cur.execute("""INSERT INTO estimate.calculation_rule_version
+                         (rule_version, description, is_active, state, params, created_by, published_by, published_at, change_note)
+                       VALUES ('v2.0.5', 'published before the bands', true, 'PUBLISHED', %s, 'test', 'test', now(), 'before the bands')""",
+                    (json.dumps(earlier),))
+        active = loader.active_bands(con)
+        assert active == ("v2.0.5", None)
+        warning = loader.bands_warning(active, loader.read_shared_role_bands())
+        assert "v2.0.5 has no ratioRoles.bands" in warning and "[10, 20, 40]" in warning
+        # the loader's own write path leaves both rule sets untouched: v2.0.0 is "already loaded"
+        assert loader.load_rule_set(con, EXPECTED["params"], loader.sha256(loader.WORKBOOK), loader.sha256(loader.SHARED_ROLE_BANDS)) == "already loaded"
+        cur.execute("SELECT rule_version, params FROM estimate.calculation_rule_version WHERE rule_version <> 'v2.0.5' ORDER BY rule_version")
+        assert cur.fetchall() == before
+    finally:
+        con.rollback()
+        con.close()

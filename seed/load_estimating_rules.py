@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Seed the version 2 rule set and rate card from the two checksummed sources (PLAN.md §49,
-handoff_v2/docs/10 §9).
+"""Seed the version 2 rule set and rate card from the checksummed sources (PLAN.md §49,
+handoff_v2/docs/10 §9; the shared-role bands PLAN.md §52.3, §53.4 P2, §53.9 point 3).
 
-Sources, both under handoff/sources/estimating/ and listed in handoff/sources/SHA256SUMS.txt:
+Sources, all under handoff/sources/estimating/ and listed in handoff/sources/SHA256SUMS.txt:
   Estimating_Rule_Model.xlsx   the only rule authority (decision D-AUTH). Parameters!A5:D44 hold
                                P1–P40; A48:C50 the builder ladder; A55:C57 the location map; the
                                two Calc constants are E87 (Change Management share, 1) and the
                                tier-1 Technical Director value in the formula of I90 (0).
   Rate_Card-2026-10-16.xlsx    the Professional Services rate card export: 34 roles, bill and
                                cost rate, every currency USD.
+  shared_role_bands.json       the weekly-hour values the shared roles are rounded to
+                               (ratioRoles.bands), the product owner's decision of 2026-11-17.
+                               They are not in the workbook, which is not changed.
 
 What it writes:
   estimate.calculation_rule_version  one row 'v2.0.0', PUBLISHED and active, params per
@@ -21,7 +24,16 @@ What it writes:
 
 Idempotent: if 'v2.0.0' exists with the same source_sha256 nothing is written for the rule set;
 with a different one the loader aborts (a changed source needs a new version through the
-Admin Console, never a rewrite). The card is the same: present with the same 34 rates means
+Admin Console, never a rewrite). source_sha256 stays the workbook's checksum, so the key of this
+rule is unchanged: a fresh database is seeded with 'v2.0.0' carrying the bands, and a database
+that already holds 'v2.0.0' is left exactly as it is (a published version is never edited) and
+receives the bands as a new version published through the Admin Console (PLAN.md §52.3). The
+bands file and its checksum are recorded in the seeded row's change note.
+
+Never silent about it: after loading, the ACTIVE rule set's `ratioRoles.bands` is compared with
+the file. When the active set has none, or holds other values than the file, the loader prints a
+WARNING naming both and the remedy (publish a new rule-set version in the Admin Console). It
+rewrites nothing and still exits 0: a published version is never edited. The card is the same: present with the same 34 rates means
 done; present with different rates aborts. The staffing block (staffed role names, the
 priced-as map and the Solution Architect scope labels) is decisions RC and MS of
 handoff_v2/docs/08 §3, carried here as the record of those decisions; the platform aliases
@@ -45,6 +57,7 @@ REPO = Path(__file__).resolve().parent.parent
 SOURCES = REPO / "handoff" / "sources" / "estimating"
 WORKBOOK = SOURCES / "Estimating_Rule_Model.xlsx"
 RATE_CARD = SOURCES / "Rate_Card-2026-10-16.xlsx"
+SHARED_ROLE_BANDS = SOURCES / "shared_role_bands.json"
 RULE_VERSION = "v2.0.0"
 RATE_CARD_VERSION = "PSA-2026-10-16"
 RATE_CARD_DATE = date(2026, 10, 16)
@@ -86,7 +99,6 @@ STAFFING = {
         "dataArchitect": "Data Architect", "changeManagement": "Change Management Consultant",
     },
     "pricedAs": {"Business Analyst Consultant": "Consultant"},
-    "solutionArchitectScopeLabels": ["Solution Architect", "Architect"],
 }
 # the MuleSoft spellings a worksheet import has carried (document 10 §4.1, decision MS)
 MULESOFT_SPELLINGS = ("mulesoft", "mule soft", "mule", "anypoint", "anypoint platform",
@@ -104,6 +116,44 @@ def number(v):
     if isinstance(v, float) and v.is_integer():
         return int(v)
     return v
+
+
+def read_shared_role_bands() -> list:
+    """ratioRoles.bands from its checksummed source: a list of numbers, exactly as the file holds
+    them. Whether they are a valid set (ascending, positive) is the publish validation's rule
+    (backend/app/rule_params.py); the loader only refuses what is not a list of numbers."""
+    doc = json.loads(SHARED_ROLE_BANDS.read_text(encoding="utf-8"))
+    if doc.get("parameter") != "ratioRoles.bands":
+        raise SystemExit(f"ABORT: {SHARED_ROLE_BANDS.name} is for {doc.get('parameter')!r}, expected 'ratioRoles.bands'")
+    bands = doc.get("bands")
+    if not isinstance(bands, list) or not bands or any(isinstance(b, bool) or not isinstance(b, (int, float)) for b in bands):
+        raise SystemExit(f"ABORT: {SHARED_ROLE_BANDS.name} 'bands' is {bands!r}, expected a list of numbers")
+    return [number(b) for b in bands]
+
+
+def active_bands(conn):
+    """(rule_version, ratioRoles.bands or None) of the active rule set, or None when none is active."""
+    cur = conn.cursor()
+    cur.execute("SELECT rule_version, params -> 'ratioRoles' -> 'bands' FROM estimate.calculation_rule_version WHERE is_active")
+    row = cur.fetchone()
+    return None if row is None else (row[0], row[1])
+
+
+def bands_warning(active, file_bands: list) -> str | None:
+    """What to tell the operator when the active rule set does not carry the bands of the file, or
+    None when it does. Nothing is rewritten: the remedy is a publish through the Admin Console."""
+    remedy = ("Nothing was rewritten (a published rule set is never edited). An Administrator must publish a new "
+              "rule-set version that carries them: Admin Console, Estimating, Rules, Edit as draft, then Publish.")
+    if active is None:
+        return None
+    version, stored = active
+    if not isinstance(stored, list) or not stored:
+        return (f"WARNING: the active rule set {version} has no ratioRoles.bands, and {SHARED_ROLE_BANDS.name} holds {file_bands}. "
+                f"No estimate can be calculated until they are published. {remedy}")
+    if [float(b) for b in stored] != [float(b) for b in file_bands]:
+        return (f"WARNING: the active rule set {version} holds ratioRoles.bands {stored}, and {SHARED_ROLE_BANDS.name} holds {file_bands}. "
+                f"The database keeps {stored}. {remedy}")
+    return None
 
 
 def read_rule_params(conn) -> dict:
@@ -129,6 +179,8 @@ def read_rule_params(conn) -> dict:
     if isinstance(e87, str) or e87 is None:
         raise SystemExit(f"ABORT: Calc!E87 is {e87!r}, expected a constant (the Change Management share)")
     params["ratioRoles"]["changeManagementPct"] = number(e87)
+    # the shared-role bands: not in the workbook; from their own checksummed file (PLAN.md §52.3)
+    params["ratioRoles"]["bands"] = read_shared_role_bands()
     # Calc I90: =IF(Tier=3,Fixed_High,IF(Tier=2,Fixed_Med,<tier-1 value>)) — the tier-1 value is the
     # formula's last literal
     i90 = cf["I90"].value
@@ -203,7 +255,7 @@ def connect():
     )
 
 
-def load_rule_set(conn, params: dict, digest: str) -> str:
+def load_rule_set(conn, params: dict, digest: str, bands_digest: str) -> str:
     cur = conn.cursor()
     cur.execute("SELECT source_sha256, is_active, state FROM estimate.calculation_rule_version WHERE rule_version = %s",
                 (RULE_VERSION,))
@@ -223,7 +275,8 @@ def load_rule_set(conn, params: dict, digest: str) -> str:
         """,
         (RULE_VERSION, "Estimating Rule Model (the workbook's parameters, ladder, location map and Calc constants; "
                        "staffing model per decisions RC and MS)",
-         ex.Json(params), WORKBOOK.name, digest, "Seeded from Estimating_Rule_Model.xlsx"),
+         ex.Json(params), WORKBOOK.name, digest,
+         f"Seeded from {WORKBOOK.name} and {SHARED_ROLE_BANDS.name} (sha256 {bands_digest})"),
     )
     return "loaded"
 
@@ -255,11 +308,11 @@ def load_rate_card(conn, rates, digest: str) -> str:
 
 
 def main() -> int:
-    for path in (WORKBOOK, RATE_CARD):
+    for path in (WORKBOOK, RATE_CARD, SHARED_ROLE_BANDS):
         if not path.exists():
             print(f"ABORT: {path} is missing", file=sys.stderr)
             return 1
-    wb_digest, rc_digest = sha256(WORKBOOK), sha256(RATE_CARD)
+    wb_digest, rc_digest, bands_digest = sha256(WORKBOOK), sha256(RATE_CARD), sha256(SHARED_ROLE_BANDS)
     conn = connect()
     try:
         params = read_rule_params(conn)
@@ -269,8 +322,9 @@ def main() -> int:
         if not cur.fetchone():
             print("ABORT: migration 0025 is not applied (calculation_rule_version.params is missing)", file=sys.stderr)
             return 1
-        rules = load_rule_set(conn, params, wb_digest)
+        rules = load_rule_set(conn, params, wb_digest, bands_digest)
         card = load_rate_card(conn, rates, rc_digest)
+        warning = bands_warning(active_bands(conn), params["ratioRoles"]["bands"])
         conn.commit()
     except SystemExit as e:
         conn.rollback()
@@ -278,8 +332,11 @@ def main() -> int:
         return 1
     finally:
         conn.close()
-    print(f"rule set {RULE_VERSION}: {rules} ({WORKBOOK.name}, sha256 {wb_digest[:12]}…)")
+    print(f"rule set {RULE_VERSION}: {rules} ({WORKBOOK.name}, sha256 {wb_digest[:12]}…; "
+          f"{SHARED_ROLE_BANDS.name}, sha256 {bands_digest[:12]}…)")
     print(f"rate card {RATE_CARD_VERSION}: {card} ({len(rates)} roles, USD)")
+    if warning:
+        print(warning)
     return 0
 
 

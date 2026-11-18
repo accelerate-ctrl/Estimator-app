@@ -8,7 +8,7 @@ automatic decision is confirmed by a person; a reviewer's own decision
 replaces whatever stood, with a reason, and the database refuses what the
 contract forbids.
 """
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 
 REVIEWER = {"X-Dev-User": "offering.reviewer@zennify.com"}
 
@@ -221,7 +221,7 @@ def test_a_frozen_revision_keeps_the_decision_as_it_stood_and_a_draft_follows_th
     reviewer = _reviewer(conn)
     est, rev = make_estimate(client)
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-FSC-069"})
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     rev2 = client.post(f"/api/estimates/{est}/revisions", headers=TESTER, json={}).json()["revision_id"]   # rev is SUPERSEDED now
     # the reviewer then moves SI-FSC-069 to Contact Center: the frozen revision keeps FSCP in its resolution
     # and its attribution; the draft copy follows the mapping of record in both (PLAN.md §41 E5, E7)

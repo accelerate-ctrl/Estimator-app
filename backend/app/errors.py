@@ -19,10 +19,6 @@ CONSTRAINT_RULES = {
         "DUPLICATE_COMPOSITE_KEY", 409,
         "A Scope Item with this Platform, Group and Template already exists.",
     ),
-    "line_override_needs_reason": (
-        "OVERRIDE_NEEDS_REASON", 422,
-        "An hours override requires a reason.",
-    ),
     "scope_item_hours_monotonic": (
         "HOURS_NOT_MONOTONIC", 422,
         "Complexity hours must rise: Low must not exceed Medium, which must not exceed High.",

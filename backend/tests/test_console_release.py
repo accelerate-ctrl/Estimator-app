@@ -1,6 +1,6 @@
 """The console release (PLAN.md §19), stage B: the workspace defects the QA of
 2026-09-15 reproduced, and the rule that an estimate is its owner's."""
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 
 
 # ---- D1: Proceed from a never-saved estimate --------------------------------
@@ -108,7 +108,7 @@ def test_an_administrator_may_neither_read_nor_change_another_persons_estimate(c
         client.post(f"/api/revisions/{rev}/lines", headers=boss, json={"si_id": "SI-DC-038"}),
         client.patch(f"/api/lines/{line['line_id']}", headers=boss, json={"quantity": 9}),
         client.delete(f"/api/lines/{line['line_id']}", headers=boss),
-        client.post(f"/api/revisions/{rev}/calculate", headers=boss),
+        calculate(client, rev, boss),
         client.post(f"/api/estimates/{est}/revisions", headers=boss),
         client.post(f"/api/estimates/{est}/archive", headers=boss),
         client.delete(f"/api/estimates/{est}", headers=boss),

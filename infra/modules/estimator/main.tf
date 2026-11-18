@@ -1149,7 +1149,8 @@ resource "google_cloud_run_v2_job" "db_gate" {
           # (stewards' decisions legitimately change the metrics) and a GSIM that
           # still holds the row count the snapshot recorded (a published or
           # deleted Scope Item legitimately changes the 387).
-          # 2>&1: the four structural rejections arrive as psql NOTICEs on
+          # 2>&1: the three structural rejections and the one acceptance (an
+          # hours override without a reason, PLAN.md §52.11) arrive as psql NOTICEs on
           # stderr, exactly as the Makefile captures them locally
           PRISTINE="$(psql -tAc "SELECT NOT EXISTS (SELECT 1 FROM mapping.platform_l3_link WHERE mapping_status = 'APPROVED') AND (SELECT count(*) FROM gsim.scope_item) = (SELECT max(row_count) FROM gsim.source_snapshot WHERE load_status = 'APPLIED')")"
           if [ "$PRISTINE" = "t" ]; then

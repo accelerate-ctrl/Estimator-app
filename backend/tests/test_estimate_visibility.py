@@ -17,7 +17,7 @@ so a regression names the door that reopened.
 """
 import pytest
 
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 
 OWNER_EMAIL = "owner@zennify.com"
 OWNER = {"X-Dev-User": OWNER_EMAIL}
@@ -47,7 +47,7 @@ def _testers_estimate(client, name="Somebody else's deal"):
         "description": "only its builder should read this", "role": "Consultant",
         "level_1_hours": 1, "level_2_hours": 2, "level_3_hours": 3,
     }).json()
-    assert client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).status_code == 200
+    assert calculate(client, rev, TESTER).status_code == 200
     export = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
     assert export.status_code in (200, 201), export.text
     return est, rev, custom["line_id"], export.json()

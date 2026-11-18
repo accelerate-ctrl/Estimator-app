@@ -214,6 +214,10 @@ def test_initialize_echoes_a_supported_protocol_and_names_the_server(client, wri
     # version 2 (handoff_v2/docs/13 §11, TRD-V2-MCP-001): the connector describes the full estimate
     assert "HOURS ONLY" not in body["result"]["instructions"]
     assert "full estimate" in body["result"]["instructions"] and "Size is derived" in body["result"]["instructions"]
+    # TRD-V2-MCP-004: cost and cost rates are the restricted figures; the margin reaches every estimator
+    text = " ".join(body["result"]["instructions"].split())
+    assert "Cost and cost rates are returned only to Administrators and Margin Viewers" in text
+    assert "margin before contingency are returned only" not in text and "the margin is returned to every estimator" in text
 
 
 def test_initialize_publishes_the_brand_mark_as_the_connector_icon(client, writer):

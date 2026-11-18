@@ -1,5 +1,5 @@
 """The calculation seam: v1-hours-only, reproducible input hash, warnings."""
-from conftest import TESTER, make_estimate
+from conftest import TESTER, make_estimate, calculate
 
 
 def _setup(client):
@@ -14,7 +14,7 @@ def _setup(client):
 def test_hours_by_role_and_platform(client, writer, conn):
     est, rev = _setup(client)
     ms = conn.execute("SELECT role_name, level_1_hours, platform_name FROM gsim.scope_item WHERE si_id='SI-MS-001'").fetchone()
-    run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    run = calculate(client, rev, TESTER).json()
     assert run["status"] == "SUCCEEDED" and run["rule_version"] == "v2.0.0"      # the active rule set (version 2; handoff_v2/docs/13 §11)
     expected_ms = float(ms["level_1_hours"])
     assert run["scope_hours"] == 48 + expected_ms
@@ -27,8 +27,8 @@ def test_hours_by_role_and_platform(client, writer, conn):
 
 def test_same_input_same_hash_and_result(client, writer):
     _, rev = _setup(client)
-    first = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
-    second = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    first = calculate(client, rev, TESTER).json()
+    second = calculate(client, rev, TESTER).json()
     assert first["input_hash"] == second["input_hash"]
     assert first["scope_hours"] == second["scope_hours"]
     assert first["run_id"] != second["run_id"]  # every run is recorded
@@ -36,10 +36,10 @@ def test_same_input_same_hash_and_result(client, writer):
 
 def test_changed_input_changes_the_hash(client, writer):
     _, rev = _setup(client)
-    first = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    first = calculate(client, rev, TESTER).json()
     line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["line_id"]
     client.patch(f"/api/lines/{line_id}", headers=TESTER, json={"quantity": 4})
-    second = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    second = calculate(client, rev, TESTER).json()
     assert first["input_hash"] != second["input_hash"]
     assert second["scope_hours"] == first["scope_hours"] - 48 + 64  # 16 x 4
 
@@ -49,7 +49,7 @@ def test_override_wins_over_tier_times_quantity(client, writer):
     line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["line_id"]
     client.patch(f"/api/lines/{line_id}", headers=TESTER,
                  json={"adjusted_hours": 100, "adjustment_reason": "fixed bid"})
-    run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    run = calculate(client, rev, TESTER).json()
     assert run["hours_by_platform"]["Data Cloud"] == 100  # adjusted, not 48
 
 
@@ -61,12 +61,14 @@ def test_validate_reports_the_three_warning_kinds(client, writer):
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER,
                 json={"si_id": "SI-FSC-032"})  # one of the 13 legitimately blank Estimating Factors
     client.post(f"/api/revisions/{rev}/lines/custom", headers=TESTER, json={
-        "template_name": "Bespoke widget", "platform": "Data Cloud", "group": "Custom",
+        "template_name": "Bespoke widget", "platform": "Data Cloud", "group": "Custom", "role": "Consultant",   # no role is chosen by default any more (PLAN §52.5)
         "description": "bespoke", "level_1_hours": 1, "level_2_hours": 2, "level_3_hours": 3})
     result = client.post(f"/api/revisions/{rev}/validate", headers=TESTER).json()
     kinds = {w["warning"] for w in result["warnings"]}
     assert kinds == {"OVERRIDE_PRESENT", "CUSTOM_LINE", "BLANK_ESTIMATING_FACTOR"}
-    assert result["blocking"] == []
+    # the line warnings never block; the one thing in the way of a full estimate here is gate G5 (PLAN §52.4,
+    # decision D25): this revision has never been calculated, so its four settings have not been chosen
+    assert result["blocking"] == ["G5"] and [g["id"] for g in result["gates"] if not g["ok"]] == ["G5"]
 
 
 def test_custom_line_must_be_monotonic(client, writer):
@@ -86,7 +88,7 @@ def test_custom_line_must_be_monotonic(client, writer):
 
 def test_line_carries_its_current_hours_not_the_last_runs(client, writer):
     _, rev = _setup(client)
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
     assert line["current_hours"] == line["resolved_hours"] == 48  # Medium 16 x 3
 
@@ -99,20 +101,20 @@ def test_line_carries_its_current_hours_not_the_last_runs(client, writer):
 def test_calculation_stale_tracks_whether_a_run_describes_these_lines(client, writer):
     _, rev = _setup(client)
     assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is False
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is False
 
     line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["line_id"]
     client.patch(f"/api/lines/{line_id}", headers=TESTER, json={"quantity": 4})
     assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is True
 
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is False
 
 
 def test_a_deal_setting_change_makes_the_total_stale(client, writer):
     _, rev = _setup(client)
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     client.put(f"/api/revisions/{rev}/settings", headers=TESTER, json={
         "overall_complexity": "High", "risk_level": "Low",            # size is derived (B3), so the four settings
         "new_logo": True, "delivery_location": "Offshore"})
@@ -123,7 +125,7 @@ def test_returning_to_a_calculated_input_is_not_stale(client, writer):
     """Staleness asks whether a run describes these lines, not whether anything
     was ever touched — so undoing a change is as good as recalculating."""
     _, rev = _setup(client)
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["line_id"]
     client.patch(f"/api/lines/{line_id}", headers=TESTER,
                  json={"adjusted_hours": 99, "adjustment_reason": "capped"})
@@ -137,11 +139,11 @@ def test_the_shown_run_is_the_one_that_describes_the_lines(client, writer):
     runs in one transaction tie on it and 'the latest' is arbitrary. The run
     shown is chosen by what it calculated, which is never ambiguous."""
     _, rev = _setup(client)
-    first = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    first = calculate(client, rev, TESTER).json()
     client.put(f"/api/revisions/{rev}/settings", headers=TESTER, json={
         "overall_complexity": "High", "risk_level": "Low",            # size is derived (B3), so the four settings
         "new_logo": True, "delivery_location": "Offshore"})
-    second = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    second = calculate(client, rev, TESTER).json()
     assert first["input_hash"] != second["input_hash"]
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     assert payload["latest_run"]["input_hash"] == second["input_hash"]
@@ -150,7 +152,7 @@ def test_the_shown_run_is_the_one_that_describes_the_lines(client, writer):
 
 def test_a_new_revision_starts_with_no_run_of_its_own(client, writer):
     est, rev = _setup(client)
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     new = client.post(f"/api/estimates/{est}/revisions", headers=TESTER).json()
     assert new["latest_run"] is None and new["calculation_stale"] is False
     assert [l["current_hours"] for l in new["lines"]][0] == 48  # carried forward from the snapshot
