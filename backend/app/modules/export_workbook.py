@@ -34,12 +34,12 @@ from ..engine.normalise import canon, key
 from ..engine.timeline import COMPLEXITIES, PHASE_KEYS, PHASE_LABELS, SIZES
 from ..factor import REVIEW_FLAG_LABELS, factor_label, is_fixed_with_quantity
 from ..offering_link.labels import resolution_offering_label
-from . import full_estimate
+from . import full_estimate, not_counted
 
 SHEETS = ("Scope", "Parameters", "Rates", "Calc", "Phases", "Staffing", "Summary", "Description", "Lines traced")
 SPARE_LINES = 10            # blank Scope rows inside the named ranges, for scope added in the workbook
 SPARE_LANES = 4             # blank build-lane rows in Calc, for a platform and role the scope did not have
-SPARE_WEEKS = 8             # week columns past the current end of the project
+SPARE_WEEKS = 26            # week columns past the current end of the project
 SPARE_SPRINTS = 4
 TEAL, LIGHT, LINE, AMBER, ADJUSTED = "#185F60", "#E8F7F6", "#D6E4E4", "#FFF2CC", "#FFE9D1"
 PHASE_FILL = {"pre": "#D9D9D9", "disc": "#FFF2CC", "s0": "#D9EAD3", "build": "#D9EAD3", "uat": "#FCE5CD",
@@ -64,7 +64,9 @@ SCOPE_COLUMNS = [
     ("Level", "level", 7, "0", False), ("Level 1 Hours", "l1", 11, "0.00", False), ("Level 2 Hours", "l2", 11, "0.00", False),
     ("Level 3 Hours", "l3", 11, "0.00", False), ("Platform (rules)", "normalised_platform", 22, None, False),
     ("Counts as", "counts_as", 22, None, False), ("Summary group", "offering_group", 30, None, False),
+    ("In the estimate", "in_estimate", 44, None, True),
 ]
+NOT_COUNTED = "Excluded: the rules do not count this role, so these hours are in no total"
 OPTIONAL = ("review_flag", "adjustment_reason")     # written only when some line carries one
 
 # name, path in the rule set, label
@@ -145,15 +147,13 @@ def _param(params: dict, path: str):
 
 
 def counts_as(role: str, params: dict) -> str:
-    """What the rules count a line's role as (document 11 §4): one of the four scope role labels, the
-    Solution Architect's name for a scoped Architect line, or nothing."""
+    """What the rules count a line's role as (document 11 §4): one of the four scope role labels, or nothing.
+    A line that counts as nothing is in no calculation (PLAN.md §53.9 answer 9)."""
     labels = params["scopeRoleLabels"]
     k = key(role or "")
     for name in ("developer", "consultant", "changeManagement", "dataArchitect"):
         if k and k == key(labels[name]):
             return labels[name]
-    if k and k in {key(label) for label in params["staffing"]["solutionArchitectScopeLabels"]}:
-        return params["staffing"]["roleNames"]["solutionArchitect"]
     return ""
 
 
@@ -179,6 +179,7 @@ def scope_values(line: dict, params: dict | None, offering_group: str | None) ->
         "normalised_platform": canon(line["snap_platform"] or "", params) if params else line["snap_platform"],
         "counts_as": counts_as(line["snap_role"], params) if params else "",
         "offering_group": offering_group or "",
+        "in_estimate": NOT_COUNTED if params and _f(line.get("current_hours", line["resolved_hours"])) > 0 and not counts_as(line["snap_role"], params) else "",
     }
 
 
@@ -207,6 +208,7 @@ class _Book:
         self.total_money = f({"bold": True, "top": 2, "top_color": TEAL, "num_format": '"$"#,##0.00'})
         self.flag = f({"border": 1, "border_color": LINE, "bg_color": AMBER, "text_wrap": True, "valign": "top"})
         self.note = f({"italic": True, "font_color": "#567A7C", "text_wrap": True})
+        self.flag_text = f({"bold": True, "font_color": "#B03A3A"})
         self.input = f({"border": 1, "border_color": TEAL, "bg_color": LIGHT})
         self.phase = {k: f({"bold": True, "bg_color": v, "border": 1, "border_color": LINE, "align": "center", "text_wrap": True}) for k, v in PHASE_FILL.items()}
         self.names: dict[str, object] = {}        # defined name -> the value its cell or range holds
@@ -274,7 +276,10 @@ def _scope_sheet(book: _Book, est, rev, lines_values: list[dict], exported: str,
             elif k == "resolved_hours":
                 book.formula(ws, r, c, f'=IF({cell(r, "adjusted_hours")}<>"",{cell(r, "adjusted_hours")},ROUND({cell(r, "library_hours")}*{cell(r, "quantity")},2))',
                              v["resolved_hours"] if v else 0, style)
-            elif v is None or v[k] is None:
+            elif k == "in_estimate" and labels:
+                book.formula(ws, r, c, f'=IF(AND({cell(r, "resolved_hours")}>0,{cell(r, "counts_as")}=""),"{NOT_COUNTED}","")',
+                             v["in_estimate"] if v else "", book.flag_text if v and v["in_estimate"] else style)
+            elif v is None or v[k] is None or v[k] == "":
                 ws.write_blank(r, c, None, style)
             else:
                 ws.write(r, c, v[k], style)
@@ -285,7 +290,15 @@ def _scope_sheet(book: _Book, est, rev, lines_values: list[dict], exported: str,
         ws.write_blank(total_row, c, None, book.total)
     book.formula(ws, total_row, at["resolved_hours"], f"=SUM({xl_rowcol_to_cell(first, at['resolved_hours'])}:{xl_rowcol_to_cell(last, at['resolved_hours'])})",
                  _round(total, 2), book.total)
-    ws.write(total_row + 2, 0, f"Scope added here: use one of the {SPARE_LINES} blank rows above the total (Level, the three level hours or the adjusted hours, "
+    # the hours of lines whose role the rules do not count: on the sheet, and in no figure of the estimate
+    left_out = _round(sum(v["resolved_hours"] for v in lines_values if v["in_estimate"]), 2)
+    if labels:
+        hours_cell = xl_rowcol_to_cell(total_row, at["resolved_hours"])
+        counted = "+".join(f"SUMIFS(Scope_Hours,Scope_Counts,{name})" for name in ("Lbl_Dev", "Lbl_Cons", "Lbl_CM", "Lbl_DA"))
+        ws.write(total_row + 1, 0, "of which not in the estimate (a role the rules do not count)", book.bold)
+        book.formula(ws, total_row + 1, at["resolved_hours"], f"=ROUND({hours_cell}-({counted}),2)", left_out, book.num)
+        book.name("Scope_NotCounted", "Scope", abs_ref(total_row + 1, at["resolved_hours"]), left_out)
+    ws.write(total_row + 3, 0, f"Scope added here: use one of the {SPARE_LINES} blank rows above the total (Level, the three level hours or the adjusted hours, "
                                f"quantity, the platform as the rules name it and what the role counts as). A platform and role the estimate did not have "
                                f"also needs one of the {SPARE_LANES} spare lane rows on Calc.", book.note)
     for name, k in (("Scope_Hours", "resolved_hours"), ("Scope_Platform", "normalised_platform"), ("Scope_Counts", "counts_as"),
@@ -305,7 +318,8 @@ def _scope_sheet(book: _Book, est, rev, lines_values: list[dict], exported: str,
     ws.freeze_panes(first, 2)
     ws.autofilter(header, 0, max(first + len(lines_values) - 1, header), len(columns) - 1)
     ws.set_zoom(90)
-    return {"total": _round(total, 2), "first": first, "last": last, "at": at}
+    spare = f"Scope!{col_range(at['resolved_hours'], first + len(lines_values), last)}"
+    return {"total": _round(total, 2), "first": first, "last": last, "at": at, "spare_hours": spare, "not_counted": left_out}
 
 
 # ---------------- Parameters and Rates ----------------
@@ -410,13 +424,12 @@ def _parameters_sheet(book: _Book, params: dict, settings: dict, include_conting
     ws.write(r, 0, "What a scope line's role can count as", book.section)
     first = r + 1
     labels = params["scopeRoleLabels"]
-    for label in (labels["developer"], labels["consultant"], labels["changeManagement"], labels["dataArchitect"], params["staffing"]["roleNames"]["solutionArchitect"]):
+    for label in (labels["developer"], labels["consultant"], labels["changeManagement"], labels["dataArchitect"]):
         r += 1
         ws.write(r, 0, label, book.cell)
     book.name("CountsAs_List", "Parameters", col_range(0, first, r))
     r += 2
-    ws.write(r, 0, "Scope roles read as a scoped Architect (staffing.solutionArchitectScopeLabels): "
-             + ", ".join(params["staffing"]["solutionArchitectScopeLabels"]), book.sub)
+    ws.write(r, 0, "A scope line whose role is none of these four is in no calculation: " + not_counted.rules(params)["why"], book.sub)
     ws.write(r + 1, 0, "Platform spellings the rules read as a platform above (platforms.aliases): "
              + ", ".join(f"{a} = {p}" for a, p in sorted(params["platforms"].get("aliases", {}).items())), book.note)
 
@@ -477,7 +490,7 @@ class _Model:
                    if (platform is None or key(v["normalised_platform"]) == key(platform)) and (counts is None or key(v["counts_as"]) == key(counts)))
 
 
-def _calc_sheet(book: _Book, m: _Model, lanes: list[dict], row_keys: list[str]) -> dict:
+def _calc_sheet(book: _Book, m: _Model, lanes: list[dict], row_keys: list[str], scope_spare: str, not_counted_hours: float = 0.0) -> dict:
     """Writes Calc. `lanes` are the run's build lanes (platform, kind); `row_keys` the staffing rows the run
     produced, in its order. Returns the driver rows (key, row on Calc, the values) and the derived values."""
     ws = book.sheets["Calc"]
@@ -675,6 +688,12 @@ def _calc_sheet(book: _Book, m: _Model, lanes: list[dict], row_keys: list[str]) 
         lane_rows.append({"row": r, "lane": lane, "hours": hours, "ft": ft, "ft_rate": ft_rate, "p_rate": p_rate, "p_weeks": p_weeks, "ft_tail": ft_tail,
                           "p_tail": p_tail, "load": ft * ft_rate + p_rate, "resource": resource or "", "label": label})
     lane_last = r
+    if lanes is not None:
+        spare_first = lane_first + len(lanes)
+        ws.data_validation(spare_first, 1, lane_last, 1, {"validate": "list", "source": "=Platform_List", "ignore_blank": True,
+                                                         "error_title": "Platform", "error_message": "Choose a platform of the rule set."})
+        ws.data_validation(spare_first, 2, lane_last, 2, {"validate": "list", "source": [str(p["Lbl_Dev"]), str(p["Lbl_Cons"])], "ignore_blank": True,
+                                                         "error_title": "Role", "error_message": "A build lane is development or configuration."})
     for name, col in (("Lane_Platforms", 1), ("Lane_Roles", 2), ("Lane_Hours", 4), ("Lane_Load", 14)):
         book.name(name, "Calc", col_range(col, lane_first, lane_last))
     total_load = sum(x["load"] for x in lane_rows)
@@ -688,7 +707,7 @@ def _calc_sheet(book: _Book, m: _Model, lanes: list[dict], row_keys: list[str]) 
     ws.write(r, 0, "4. Staffing rows: hours a week in a first span of weeks and in a second. Staffing reads these.", book.section)
     r += 1
     heads = ("Row", "Role", "Platform", "People", "Base", "Share or rate", "Share of the base", "From week", "To week", "Hours a week",
-             "Then from week", "To week", "Hours a week", "Share (weekly)", "Scoped hours", "Scoped (weekly)")
+             "Then from week", "To week", "Hours a week", "Share (weekly)")
     for i, h in enumerate(heads):
         ws.write(r, i, h, book.head)
 
@@ -704,16 +723,21 @@ def _calc_sheet(book: _Book, m: _Model, lanes: list[dict], row_keys: list[str]) 
             specs[f"{base}|pt"] = {"kind": "pt", "lane": x}
     specs["pc"], specs["td"] = {"kind": "pc"}, {"kind": "td"}
     specs["pm"], specs["ba"] = {"kind": "share", "name": "Name_PM", "pct": "PM_Pct"}, {"kind": "share", "name": "Name_BA", "pct": "BA_Pct"}
-    architects = list(dict.fromkeys([x["lane"]["platform"] for x in lane_rows if x["lane"]]
-                                    + [v["normalised_platform"] for v in m.scope if key(v["counts_as"]) == key(p["Name_SA"])]))
+    architects = list(dict.fromkeys(x["lane"]["platform"] for x in lane_rows if x["lane"]))          # the share only: a scope line staffs no Architect
     for platform in architects:
         specs[f"sa|{platform}"] = {"kind": "sa", "platform": platform}
     specs["qa"] = {"kind": "qa"}
     specs["damule"] = {"kind": "damule"}
     specs["cm"], specs["daa"] = {"kind": "cm"}, {"kind": "daa"}
+    # a platform added through a spare lane gets its Solution Architect as any platform does: one spare row a spare
+    # lane, last in the table, on the lane's platform when no row above already has it
+    for x in lane_rows:
+        if x["lane"] is None:
+            specs[f"spare:{x['row']}|sa"] = {"kind": "sa_spare", "lane": x}
     order = [k for k in row_keys if k in specs] + [k for k in specs if k not in row_keys]
 
     drivers = []
+    driver_first = r + 1
     for k in order:
         r += 1
         s = specs[k]
@@ -765,18 +789,26 @@ def _calc_sheet(book: _Book, m: _Model, lanes: list[dict], row_keys: list[str]) 
             base = plat(platform, "load") if eligible else 0.0
             share = base * _f(p["SA_Pct"])
             w_share = 0.0 if base <= 0 or _f(p["SA_Pct"]) <= 0 or total_weeks <= 0 else m.nearest(share)
-            scoped = m.hours(platform, p["Name_SA"])
-            w_scoped = 0.0 if scoped <= 0 or total_weeks <= 0 else m.band(scoped / total_weeks)
-            weekly = max(w_share, w_scoped)
+            weekly = w_share
             v.update(role=p["Name_SA"], platform=platform, people=1.0 if weekly > 0 else 0.0, a=(1.0, total_weeks, weekly))
             cells = {1: ("=Name_SA", p["Name_SA"]), 2: (None, platform), 3: (f"=IF({c(9)}>0,1,0)", v["people"]),
                      4: (f"=IF(OR({c(2)}=Lbl_Mule,SUMIFS(Lane_Hours,Lane_Platforms,{c(2)})<=0,SUMIFS(Lane_Hours,Lane_Platforms,{c(2)})<SA_MinHours),0,"
                          f"SUMIFS(Lane_Load,Lane_Platforms,{c(2)}))", base),
                      5: ("=SA_Pct", _f(p["SA_Pct"])), 6: (f"={c(4)}*{c(5)}", share), 7: ("=1", 1.0), 8: ("=Total_Weeks", total_weeks),
-                     9: (f"=MAX({c(13)},{c(15)})", weekly), 10: (None, 0), 11: (None, 0), 12: (None, 0),
-                     13: (f"=IF(OR({c(4)}<=0,{c(5)}<=0,Total_Weeks<=0),0,LOOKUP({c(6)},Band_From,Band_Hours))", w_share),
-                     14: (f"=SUMIFS(Scope_Hours,Scope_Platform,{c(2)},Scope_Counts,Name_SA)", scoped),
-                     15: (f"=IF(OR({c(14)}<=0,Total_Weeks<=0),0,{BAND.format(x=f'{c(14)}/Total_Weeks')})", w_scoped)}
+                     9: (f"={c(13)}", weekly), 10: (None, 0), 11: (None, 0), 12: (None, 0),
+                     13: (f"=IF(OR({c(4)}<=0,{c(5)}<=0,Total_Weeks<=0),0,LOOKUP({c(6)},Band_From,Band_Hours))", w_share)}
+        elif kind == "sa_spare":
+            lane_platform = xl_rowcol_to_cell(s["lane"]["row"], 1, row_abs=True, col_abs=True)
+            above = lambda col: f"${xl_col_to_name(col)}${driver_first + 1}:${xl_col_to_name(col)}${r}"  # noqa: E731  (the rows above this one)
+            hours_on = f"SUMIFS(Lane_Hours,Lane_Platforms,{c(2)})"
+            v.update(role="", platform="", people=0.0, a=(1.0, total_weeks, 0.0))
+            cells = {1: (f'=IF({c(2)}="","",Name_SA)', ""),
+                     2: (f'=IF(OR({lane_platform}="",COUNTIFS({above(1)},Name_SA,{above(2)},{lane_platform})>0),"",{lane_platform})', ""),
+                     3: (f"=IF({c(9)}>0,1,0)", 0.0),
+                     4: (f'=IF(OR({c(2)}="",{c(2)}=Lbl_Mule,{hours_on}<=0,{hours_on}<SA_MinHours),0,SUMIFS(Lane_Load,Lane_Platforms,{c(2)}))', 0.0),
+                     5: ("=SA_Pct", _f(p["SA_Pct"])), 6: (f"={c(4)}*{c(5)}", 0.0), 7: ("=1", 1.0), 8: ("=Total_Weeks", total_weeks),
+                     9: (f"={c(13)}", 0.0), 10: (None, 0), 11: (None, 0), 12: (None, 0),
+                     13: (f"=IF(OR({c(4)}<=0,{c(5)}<=0,Total_Weeks<=0),0,LOOKUP({c(6)},Band_From,Band_Hours))", 0.0)}
         elif kind == "cm":
             per_week = 0.0 if total_weeks <= 0 else cm_hours * _f(p["CM_Pct"]) / total_weeks
             weekly = 0.0 if cm_hours <= 0 or _f(p["CM_Pct"]) <= 0 or total_weeks <= 0 else m.band(per_week)
@@ -810,7 +842,50 @@ def _calc_sheet(book: _Book, m: _Model, lanes: list[dict], row_keys: list[str]) 
             else:
                 book.formula(ws, r, col, formula, value, book.cell)
         drivers.append(v)
-    return {"drivers": drivers, "phases": phases, "total_weeks": total_weeks, "sprints": sprints, "total_scope": total_scope, "total_build": total_build,
+
+    # 5. what this workbook can carry: each cell reads OK, or says what has been changed beyond it
+    r += 2
+    ws.write(r, 0, "5. What this workbook can carry", book.section)
+    last_week = int(total_weeks) + SPARE_WEEKS
+    listed = int(sprints) + SPARE_SPRINTS
+    build_on_scope = "SUMIFS(Scope_Hours,Scope_Counts,Lbl_Dev)+SUMIFS(Scope_Hours,Scope_Counts,Lbl_Cons)"
+    told = not_counted.rules(m.params)
+    whole = lambda x: f"{int(x)}" if float(x) == int(x) else f"{x:g}"  # noqa: E731  (as Excel joins a number to text)
+    not_in = (f"Check: {whole(not_counted_hours)} scope hours are on lines whose role the rules do not count, so they are in no figure of this estimate. "
+              + (told["why"] + " " + told["what_to_do"]).replace('"', "'")) if not_counted_hours > 0 else "OK"
+    # a text literal of a formula holds at most 255 characters: one literal a sentence
+    parts = (told["why"] + " " + told["what_to_do"]).replace('"', "'").split(". ")
+    sentences = "&".join(f'"{part}"' for part in [part + ". " for part in parts[:-1]] + [parts[-1]])
+    capacity = [
+        ("Check_Weeks", "Week columns of Staffing",
+         f'=IF(Total_Weeks>{last_week},"Check: the project is now "&Total_Weeks&" weeks long and Staffing has week columns to week {last_week}. '
+         f'Hours, revenue and the Summary are short. Export again from the application.","OK")'),
+        ("Check_Lanes", "Build hours carried by the lanes",
+         f'=IF(ABS({build_on_scope}-Total_Build)>0.005,"Check: "&ROUND({build_on_scope}-Total_Build,2)&" build hours on Scope are on a platform and role '
+         f'with no lane on Calc, so they are in no total. Add the lane in a spare row of Calc, or export again from the application.","OK")'),
+        # not a limit of the workbook: the rule of the files, said where the totals are read (PLAN.md §53.9 answer 9)
+        ("Check_NotCounted", "Scope hours not in the estimate",
+         f'=IF(Scope_NotCounted>0,"Check: "&Scope_NotCounted&" scope hours are on lines whose role the rules do not count, so they are in no figure '
+         f'of this estimate. "&{sentences},"OK")', not_in),
+        ("Check_ScopeRows", "Spare rows of Scope",
+         f'=IF(COUNTIF({scope_spare},">0")>={SPARE_LINES},"Check: every spare row of Scope is used. A row added below them is in no total. '
+         f'Export again from the application.","OK")'),
+        ("Check_Sprints", "Sprints listed on Phases",
+         f'=IF(Sprints>{listed},"Check: the build now has "&Sprints&" sprints and Phases lists {listed}. The weeks are right; the list is short.","OK")'),
+    ]
+    capacity = [entry if len(entry) == 4 else (*entry, "OK") for entry in capacity]
+    for name, label, formula, value in capacity:
+        r += 1
+        ws.write(r, 0, label, book.cell)
+        book.formula(ws, r, 1, formula, value, book.cell)
+        book.name(name, "Calc", abs_ref(r, 1), value)
+    r += 1
+    ws.write(r, 0, "All of the above", book.cell)
+    book.formula(ws, r, 1, '=IF(AND(Check_Weeks="OK",Check_Lanes="OK",Check_ScopeRows="OK"),"OK",'
+                           '"Check: this workbook has been changed beyond what its sheets can carry, so its totals are not complete. See the top of Summary.")',
+                 "OK", book.cell)
+    book.name("Check_All", "Calc", abs_ref(r, 1), "OK")
+    return {"drivers": drivers, "capacity": capacity, "phases": phases, "total_weeks": total_weeks, "sprints": sprints, "total_scope": total_scope, "total_build": total_build,
             "size": size, "tier": tier, "cont": cont, "builders": builders, "lanes": lane_rows}
 
 
@@ -866,7 +941,9 @@ def _staffing_sheet(book: _Book, calc: dict, rates: dict, priced_as: dict, cells
     weeks = int(calc["total_weeks"]) + SPARE_WEEKS
     ws.write(0, 0, "Staffing plan", book.title)
     ws.write(1, 0, f"Hours per week by role. Type over a week and its row, its week and the Summary follow. A shaded cell was adjusted in the application; "
-                   f"its note holds what the rules gave. {SPARE_WEEKS} weeks past the current end are kept for a longer project.", book.sub)
+                   f"its note holds what the rules gave. {SPARE_WEEKS} weeks past the current end are kept for a longer project; the line below turns to a check if it is passed.", book.sub)
+    # totals are never shown as if complete once the workbook has been changed beyond its sheets
+    book.formula(ws, 2, 0, '=IF(Check_All="OK","",Check_All)', "", book.flag_text)
     head_phase, head_week = 3, 4
     first_week = 3
     total_col = first_week + weeks
@@ -1007,6 +1084,13 @@ def _summary_sheet(book: _Book, est, rev, exported: str, lines_values: list[dict
         ws.write(r, 0, label, book.section)
         r += 1
 
+    if plan is not None:
+        # what this workbook can carry: OK, or what has been changed beyond its sheets (formulas, they follow every edit)
+        ws.write(r, 0, "This workbook", book.section)
+        r += 1
+        for name, label, _formula, value in calc["capacity"]:
+            row(label, f"={name}", value, book.wrap)
+        r += 1
     total_formula = "=Total_Scope" if has_model else "=SUM(Scope_Hours)"
     row("Total hours", total_formula, scope["total"], book.num)
     row("Lines", "=COUNT(Scope_Line)", len(lines_values), book.int)
@@ -1036,8 +1120,10 @@ def _summary_sheet(book: _Book, est, rev, exported: str, lines_values: list[dict
         heading("Full estimate")
         row("Build hours", "=Total_Build", calc["total_build"], book.num)
         row("Staffed hours", f"=Staffing!{plan['hours_cell']}", plan["hours"], book.num)
+        book.formula(ws, r - 1, 2, '=IF(Check_All="OK","",Check_All)', "", book.flag_text)
         row("Total weeks", f"=Phases!{phases['total_cell']}", calc["total_weeks"], book.int)
         revenue = row("Revenue", f"=Staffing!{plan['revenue_cell']}", plan["revenue"], book.money)
+        book.formula(ws, r - 1, 2, '=IF(Check_All="OK","",Check_All)', "", book.flag_text)
         ticked = book.names["Include_Contingency"] == YES
         row("Include contingency", "=Include_Contingency", YES if ticked else NO, note="Change it on Parameters: the three figures below follow.")
         pct = calc["cont"] if ticked else 0.0
@@ -1066,7 +1152,7 @@ def _summary_sheet(book: _Book, est, rev, exported: str, lines_values: list[dict
 
     if checks:
         # the application's checks of the estimate as it was calculated (the same list as Results shows)
-        heading("Checks")
+        heading("Checks of the estimate, by the application when it was exported (they do not follow changes made in this workbook)")
         for c in checks:
             row("OK" if c["ok"] else "Check", value=c["text"], fmt=book.wrap if c["ok"] else book.flag)
     if gate_results and (plan is None or not all(g["ok"] for g in gate_results)):
@@ -1117,11 +1203,12 @@ def _lines_sheet(book: _Book, fe: dict, lines: list[dict], show_cost: bool) -> N
     ws.write(0, 0, "Lines traced into the full estimate", book.title)
     ws.write(1, 0, "How each line's hours were carried into the staffing plan the application calculated. These are the application's figures: "
                    "they do not follow changes made in this workbook.", book.sub)
-    headers = ["Line", "SI_ID", "Scope Item", "Platform", "Role", "Scope hours", "Route", "Staffed hours", "Revenue"] + (["Cost"] if show_cost else [])
+    headers = ["Line", "SI_ID", "Scope Item", "Platform", "Role", "Scope hours", "Route", "Staffed hours", "Revenue"] + (["Cost"] if show_cost else []) + ["In the estimate"]
     for i, h in enumerate(headers):
         ws.write(3, i, h, book.head)
     for i, width in enumerate((6, 12, 40, 24, 18, 12, 34, 14, 16, 16)):
         ws.set_column(i, i, width)
+    ws.set_column(len(headers) - 1, len(headers) - 1, 70)
     by_no = {l["line_no"]: l for l in lines}
     r = 3
     sums = {5: 0.0, 7: 0.0, 8: 0.0, 9: 0.0}
@@ -1129,7 +1216,8 @@ def _lines_sheet(book: _Book, fe: dict, lines: list[dict], show_cost: bool) -> N
         r += 1
         src = by_no.get(tl["line_no"], {})
         values = [tl["line_no"], src.get("si_id") or "custom", src.get("snap_template_name"), src.get("snap_platform"), src.get("snap_role"),
-                  _f(tl["scope_hours"]), full_estimate.route_label(tl["route"]), _f(tl["staffed_hours"]), _f(tl["revenue"])] + ([_f(tl["cost"])] if show_cost else [])
+                  _f(tl["scope_hours"]), full_estimate.route_label(tl["route"]), _f(tl["staffed_hours"]), _f(tl["revenue"])] + ([_f(tl["cost"])] if show_cost else []) \
+            + [NOT_COUNTED if tl["route"] == "excluded" else ""]
         for i, v in enumerate(values):
             ws.write(r, i, v, book.num if isinstance(v, float) else book.cell)
             if i in sums and isinstance(v, float):
@@ -1187,7 +1275,7 @@ def build(*, est, rev, lines: list[dict], exported_by: str, offering_groups: dic
     adjusted = (fe.get("adjustments") or {})
     cells = {(a["row_key"], int(a["week_no"])): (_f(a["hours"]), _f(a["rule_hours"])) for a in adjusted.get("applied", [])}
     row_keys = [r["row_key"] for r in fe["rows"]]
-    calc = _calc_sheet(book, model, [{"platform": l["platform"], "kind": l["kind"]} for l in fe.get("lanes") or []], row_keys)
+    calc = _calc_sheet(book, model, [{"platform": l["platform"], "kind": l["kind"]} for l in fe.get("lanes") or []], row_keys, scope["spare_hours"], scope["not_counted"])
     phases = _phases_sheet(book, calc, _f(model.p["SprintLen"]))
     plan = _staffing_sheet(book, calc, shown_rates, params["staffing"].get("pricedAs") or {}, cells, set(row_keys), show_cost)
     _summary_sheet(book, est, rev, exported, values, scope, None, gate_results, settings, plan, calc, phases, fe["totals"], show_cost,

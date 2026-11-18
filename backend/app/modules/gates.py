@@ -7,8 +7,10 @@ Every other check still reports and never blocks (decision D24 as amended).
 
     G1  every line has a role and resolved hours above zero; a custom line also has a platform
         and a name that is not a placeholder ("NEW", "Unnamed item")
-    G2  every line's role is one the rule set recognises: P36–P39 and the Solution Architect
-        scope labels, matched on the key of document 11 §3
+    G2  no line carries a role that is neither one of the rule set's four scope roles (P36–P39)
+        nor a role of the library, matched on the key of document 11 §3. A library role the
+        rules do not count (today Solution Architect and Architect) passes: its hours are in no
+        calculation and the estimator is told so (modules/not_counted.py; PLAN.md §53.9 answer 9)
     G3  every build line's platform is in platforms.canonical after normalisation; a blank
         platform is unmapped (BLANK_PLATFORM)
     G4  the estimate has build hours (a Developer or Consultant lane)
@@ -55,31 +57,14 @@ def to_confirm(db, *, revision_id=None, line_id=None) -> dict:
     assumed silently). The line's two NOT NULL columns hold the schema's defaults, which are not a
     choice, so the line keeps reading as incomplete until a person sets the field on it.
 
-    No column records "not chosen", so it is read from the estimate's own event log
-    (`insight.estimate_event`): the line's LINE_ADDED event says what its worksheet row left blank
-    (`to_confirm`), and a LINE_TIER_CHANGED or LINE_QTY_CHANGED event for the line says a person has
-    set that field since (the update records one when the field is named for such a line, whether or
-    not the value differs from the default)."""
+    It is the line's own column, `estimate_line.to_confirm` (migration 0027; PLAN.md §53.9 answer 5):
+    the import writes it, a line update that names the field removes that member, a new revision's
+    copy carries it, and nothing else reads or decides it."""
     rows = db.execute(
-        """SELECT l.line_id, a.after_value -> 'to_confirm' AS pending,
-                  EXISTS (SELECT 1 FROM insight.estimate_event e WHERE e.estimate_id = rv.estimate_id AND e.line_id = l.line_id
-                                                                    AND e.event_type = 'LINE_TIER_CHANGED' AND e.event_id > a.event_id) AS level_set,
-                  EXISTS (SELECT 1 FROM insight.estimate_event e WHERE e.estimate_id = rv.estimate_id AND e.line_id = l.line_id
-                                                                    AND e.event_type = 'LINE_QTY_CHANGED' AND e.event_id > a.event_id) AS quantity_set
-             FROM estimate.estimate_line l
-             JOIN estimate.estimate_revision rv ON rv.revision_id = l.revision_id
-             -- the estimate's own events only: the log is indexed by estimate, so no line makes it scan the whole log
-             JOIN LATERAL (SELECT e.event_id, e.after_value FROM insight.estimate_event e
-                            WHERE e.estimate_id = rv.estimate_id AND e.line_id = l.line_id AND e.event_type = 'LINE_ADDED' AND e.after_value ? 'to_confirm'
-                            ORDER BY e.event_id DESC LIMIT 1) a ON true
-            WHERE (%(rev)s::uuid IS NULL OR l.revision_id = %(rev)s::uuid) AND (%(line)s::uuid IS NULL OR l.line_id = %(line)s::uuid)""",
+        """SELECT line_id, to_confirm FROM estimate.estimate_line
+            WHERE to_confirm IS NOT NULL AND (%(rev)s::uuid IS NULL OR revision_id = %(rev)s::uuid) AND (%(line)s::uuid IS NULL OR line_id = %(line)s::uuid)""",
         {"rev": revision_id, "line": line_id}).fetchall()
-    out = {}
-    for r in rows:
-        left = [f for f in TO_CONFIRM if f in (r["pending"] or []) and not r[f"{f}_set"]]
-        if left:
-            out[r["line_id"]] = left
-    return out
+    return {r["line_id"]: [f for f in TO_CONFIRM if f in r["to_confirm"]] for r in rows}
 
 
 def missing_of(line: dict, unconfirmed=()) -> list[str]:
@@ -114,15 +99,16 @@ def _gate(gate_id: str, ok_text: str, fail_text: str, problems: list[dict]) -> d
     return {"id": gate_id, "ok": not problems, "text": ok_text if not problems else fail_text, "lines": lines, "problems": problems}
 
 
-def evaluate(lines: list[dict], params: dict, *, settings_chosen: bool) -> list[dict]:
+def evaluate(lines: list[dict], params: dict, *, settings_chosen: bool, library_roles=()) -> list[dict]:
     """The five gates on these lines. Each line is a mapping with `line_no`, `line_kind`,
     `snap_platform`, `snap_template_name`, `snap_role` and `hours`, the line's resolved hours as
     the line stores them (numeric(10,2); PLAN.md §52.10 row 1). `settings_chosen` is G5's answer,
-    which only the caller knows (`settings_were_chosen`)."""
+    which only the caller knows (`settings_were_chosen`). `library_roles` are the roles the library
+    carries (`gsim.role`): a line with one of them that the rules do not count is left out of every
+    calculation, as the files do, and does not fail G2."""
     labels = params["scopeRoleLabels"]
     build_roles = {key(labels["developer"]), key(labels["consultant"])}
-    recognised = build_roles | {key(labels["changeManagement"]), key(labels["dataArchitect"])} \
-        | {key(label) for label in params["staffing"]["solutionArchitectScopeLabels"]}
+    recognised = build_roles | {key(labels["changeManagement"]), key(labels["dataArchitect"])} | {key(role) for role in library_roles}
     canonical = set(params["platforms"]["canonical"])
 
     def hours(line) -> Decimal:
@@ -148,6 +134,7 @@ def evaluate(lines: list[dict], params: dict, *, settings_chosen: bool) -> list[
 
     unmapped = [l for l in lines if key(l["snap_role"]) and key(l["snap_role"]) not in recognised]
     roles = ", ".join(sorted({l["snap_role"].strip() for l in unmapped}))
+    # a library role the rules do not count does not fail the gate: its hours are left out and the estimator is told (not_counted.py)
     g2 = _gate("G2", "Every role is one the rules recognise.", "Some lines carry a role the rules do not recognise.", [
         {"code": "UNMAPPED_ROLE", "text": f"{_numbers(l['line_no'] for l in unmapped)}: the rules do not recognise the role {roles}.",
          "lines": [l["line_no"] for l in unmapped]}])
@@ -194,14 +181,14 @@ def gate_lines(db, revision_id) -> list[dict]:
     line's resolved hours rounded as the line stores them, numeric(10,2) (PLAN.md §52.10 row 1), and the
     Level or quantity nobody has chosen for an imported line yet."""
     rows = db.execute(
-        """SELECT l.line_id, l.line_no, l.line_kind, l.snap_platform, l.snap_template_name, l.snap_role,
+        """SELECT l.line_id, l.line_no, l.line_kind, l.snap_platform, l.snap_template_name, l.snap_role, l.to_confirm,
                   coalesce(estimate.line_resolved_hours(l), 0)::numeric(10,2) AS hours
              FROM estimate.estimate_line l WHERE l.revision_id = %s ORDER BY l.line_no""", (revision_id,)).fetchall()
-    unconfirmed = to_confirm(db, revision_id=revision_id)
-    return [{**l, "to_confirm": unconfirmed.get(l["line_id"], [])} for l in rows]
+    return rows
 
 
 def of_revision(db, revision_id, params: dict, *, settings_chosen: bool | None = None) -> list[dict]:
     """The five gates of a revision as it stands."""
     chosen = settings_were_chosen(db, revision_id) if settings_chosen is None else settings_chosen
-    return evaluate(gate_lines(db, revision_id), params, settings_chosen=chosen)
+    library_roles = [r["role_name"] for r in db.execute("SELECT role_name FROM gsim.role").fetchall()]
+    return evaluate(gate_lines(db, revision_id), params, settings_chosen=chosen, library_roles=library_roles)

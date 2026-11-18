@@ -120,7 +120,7 @@ def numbers_in(text):
 def vocabulary(fe):
     """The roles, platforms and phases an entry could name: those of the rule set and of the run."""
     roles = set(PARAMS["staffing"]["roleNames"].values()) | set(PARAMS["scopeRoleLabels"].values()) \
-        | set(PARAMS["staffing"]["solutionArchitectScopeLabels"]) | {r["staffing_role"] for r in fe["rows"]} \
+        | {r["staffing_role"] for r in fe["rows"]} \
         | {name for lanes in PARAMS["locationMap"].values() for name in lanes.values()}
     platforms = set(PARAMS["platforms"]["canonical"]) | {l["normalized_platform"] for l in fe["lines"]} \
         | {r["platform_scope"] for r in fe["rows"]}
@@ -199,9 +199,12 @@ def test_every_derived_value_and_every_row_has_one_entry(described, case_id):
     fe, entries = described[case_id]
     covered = [key for e in entries for key in e["covers"]]
     record = fe["fact_record"]
-    assert [e["key"] for e in record["derived"]] == DERIVED_KEYS
+    # CHANGED 2026-11-18 (PLAN §53.9 answer 9): a run that left scope hours out has one more derived fact, `scope_not_counted`
+    derived = [e["key"] for e in record["derived"]]
+    assert [k for k in derived if k != "scope_not_counted"] == DERIVED_KEYS
+    assert ("scope_not_counted" in derived) == any(l["route"] == "excluded" for l in fe["lines"])
     # every derived value, every staffed row, and every role the rules could have staffed and did not
-    assert sorted(covered) == sorted(DERIVED_KEYS + [e["key"] for e in record["rows"]] + [f"absent:{e['key']}" for e in record["absent"]])
+    assert sorted(covered) == sorted(derived + [e["key"] for e in record["rows"]] + [f"absent:{e['key']}" for e in record["absent"]])
     assert [e["key"] for e in record["rows"]] == [r["row_key"] for r in fe["rows"]]     # every staffed row has its facts
 
 
@@ -272,8 +275,8 @@ BRANCH_PHRASES = {
     ("lane", "+post_build"): "after the last sprint",
     ("shared", "share"): "nearest", ("shared", "share_held_at_the_highest_band"): "held at the highest",
     ("sa", "share"): "nearest", ("sa", "share_held_at_the_highest_band"): "held at the highest",
-    ("sa", "scoped_over_share"): "scoped hours are the larger", ("sa", "scoped_only"): "only from its scoped hours",
-    ("sa", "share_over_scoped"): "share is the larger",
+    # CHANGED 2026-11-18 (PLAN §53.9 answer 9): the three scoped branches of the Solution Architect are gone with decision D12
+    ("scope_not_counted", "role_not_counted"): "a role the estimating rules do not count",
     ("cm", "spread"): "spread", ("cm", "capped"): "capped",
     ("daa", "fits"): "fits", ("daa", "truncated"): "ends before",
     ("fixed", "low"): "Low weekly level", ("fixed", "medium"): "Medium weekly level", ("fixed", "high"): "High weekly level",
@@ -281,7 +284,7 @@ BRANCH_PHRASES = {
 
 
 def kind_of(key):
-    if key in DERIVED_KEYS:
+    if key in DERIVED_KEYS or key == "scope_not_counted":
         return key
     if key.startswith("lane:"):
         return "lane"
@@ -304,10 +307,6 @@ def synthetic_branch_runs():
     def line(i, platform, role, hours):
         return {"id": f"S{i}", "line_no": i, "platform": platform, "role": role, "hours": hours}
     return {
-        # the share (25 % of 40 = 10) against scoped Architect hours of 5 a week: the share is the larger
-        "share_over_scoped": estimate_of([line(1, "FSC", "Developer", 320), line(2, "FSC", "Solution Architect", 40)], low),
-        # scoped hours well above the share
-        "scoped_over_share": estimate_of([line(1, "FSC", "Developer", 320), line(2, "FSC", "Solution Architect", 400)], low),
         # two lanes of three full-time people on one platform: a weekly load of 240, 25 % of it is 60, above the highest value
         "architect_held": estimate_of([line(1, "FSC", "Developer", 6000), line(2, "FSC", "Consultant", 6000)], low),
     }
@@ -469,7 +468,7 @@ def test_uat_is_described_by_the_length_discovery_actually_has(hours, sprints, c
      "100 % of 190 hours ÷ 19 weeks, with no rounding needed, is 10 hours a week. 10 × 19 = 190 hours."),
     # 950 ÷ 19 = 50, above the 40-hour maximum: 760 hours
     (950, 40, 760, "capped at 40 hours a week: 760 hours are staffed against the 950 scoped",
-     "100 % of 950 hours ÷ 19 weeks, capped at the maximum of 40 hours a week, is 40 hours a week. 40 × 19 = 760 hours."),
+     "100 % of 950 hours ÷ 19 weeks, capped at the maximum of 40 hours a week, is 40 hours a week. 40 × 19 = 760 hours. 190 scoped hours are not staffed."),   # the last sentence added 2026-11-18 (item D)
 ])
 def test_change_management_is_described_by_what_is_staffed(scoped, weekly, staffed, said, worked):
     fe = estimate_of([line(1, "FSC", "Developer", 320), line(2, "Change Management", "Change Management Consultant", scoped)], LOW)
@@ -480,34 +479,35 @@ def test_change_management_is_described_by_what_is_staffed(scoped, weekly, staff
     assert not problems(entry, fe)
 
 
-def test_a_scoped_architect_is_described_by_what_is_staffed():
-    """19 weeks. On a platform with no lane, 100 scoped hours: 100 ÷ 19 = 5.26, the nearest 5 is 5, so 95 hours.
-    On the build platform, 40 scoped hours: 2.1 a week, raised to 5, against a share of 10 (25 % of 40): the share, 190 hours."""
+def test_scope_hours_the_rules_do_not_count_are_described_with_why_and_what_to_do():
+    """REPLACES the two tests of a scoped Architect (2026-11-18, PLAN.md §53.9 answer 9: decision D12 is removed). 19 weeks. A Solution
+    Architect line of 100 hours on a platform with no lane and an Architect line of 40 on the build platform: 140 hours on 2 lines are
+    in no calculation. The only Solution Architect row is the share, 25 % of 40 = 10 a week, 190 hours, the same as without the lines."""
     fe = estimate_of([line(1, "FSC", "Developer", 320), line(2, "Marketing Cloud", "Solution Architect", 100),
-                      line(3, "FSC", "Solution Architect", 40)], LOW)
+                      line(3, "FSC", "Architect", 40)], LOW)
     rows = {r["row_key"]: r["hours"] for r in fe["rows"]}
-    assert (rows["sa|Marketing Cloud"], rows["sa|Financial Services Cloud"]) == (95, 190)
-    alone = entry_of(fe, "sa|Marketing Cloud")
-    assert "rounded to the nearest 5 hours, are staffed at 5 hours a week: 95 hours in all" in alone["text"]
-    assert working(alone, "Arithmetic") == "100 hours ÷ 19 weeks, rounded to the nearest 5 hours, is 5 hours a week. 5 × 19 = 95 hours staffed against 100 scoped."
-    share = entry_of(fe, "sa|Financial Services Cloud")
-    assert "raised to the minimum of 5 hours a week, that is 5 hours a week, against a share of the build of 10; the share is the larger" in share["text"]
-    assert "190 hours in all" in share["text"] and "10 × 19 = 190 hours staffed against 40 scoped." in working(share, "Arithmetic")
-    assert not problems(alone, fe) and not problems(share, fe)
-
-
-def test_a_scoped_architect_on_a_platform_with_no_share_says_why():
-    """QA review of P9, item P6. Experience Cloud has 60 build hours, under the 80 a share needs; Marketing Cloud has
-    no build at all; MuleSoft has none by rule. Each says its own reason, with the figure read from the rule set."""
-    fe = estimate_of([line(1, "FSC", "Developer", 320), line(2, "Experience Cloud", "Consultant", 60), line(3, "Experience Cloud", "Architect", 40),
-                      line(4, "Marketing Cloud", "Solution Architect", 40), line(5, "MuleSoft", "Developer", 100), line(6, "MuleSoft", "Architect", 40)], LOW)
-    said = {k: entry_of(fe, k)["text"] for k in ("sa|Experience Cloud", "sa|Marketing Cloud", "sa|MuleSoft")}
-    assert said["sa|Experience Cloud"].startswith("This platform has 60 build hours, under the 80 a Solution Architect's share needs, "
-                                                  "so the role is staffed only from its scoped hours.")
-    assert said["sa|Marketing Cloud"].startswith("This platform has no build hours, so a Solution Architect has no share of a build there, "
-                                                 "so the role is staffed only from its scoped hours.")
-    assert said["sa|MuleSoft"].startswith("MuleSoft has no Solution Architect share by rule, so the role is staffed only from its scoped hours.")
+    assert "sa|Marketing Cloud" not in rows and rows["sa|Financial Services Cloud"] == 190
+    assert rows == {r["row_key"]: r["hours"] for r in estimate_of([line(1, "FSC", "Developer", 320)], LOW)["rows"]}
+    entry = entry_of(fe, "scope_not_counted")
+    assert (entry["group"], entry["title"], entry["value"]) == ("Scope and size", "Scope hours not in the estimate", "140 hours")
+    assert entry["text"] == (
+        "2 scope lines carry a role the estimating rules do not count, so their 140 hours are in no part of this estimate: not the build hours, "
+        "the timeline, the staffing or the price. "
+        "The rules count only Developer, Consultant, Change Management Consultant and Data Architect scope hours. "
+        "A Solution Architect is staffed from the platform's build hours, at 25 % of the weekly build load, not from scope lines.")
+    assert working(entry, "What would change it") == ("A line for the work whose role is Developer, Consultant, Change Management Consultant or "
+                                                      "Data Architect: its hours then enter the estimate under that role's rule.")
     assert not [p for e in entries_of(fe) for p in problems(e, fe)]
+    # one line: the singular; no such line: no entry
+    one = entry_of(estimate_of([line(1, "FSC", "Developer", 320), line(2, "FSC", "Architect", 40)], LOW), "scope_not_counted")
+    assert one["text"].startswith("1 scope line carries a role the estimating rules do not count, so its 40 hours are in no part")
+    assert all("scope_not_counted" not in e["covers"] for e in entries_of(estimate_of([line(1, "FSC", "Developer", 320)], LOW)))
+    # the names and the percentage are the rule set's: a rule set that says 30 % and calls the role otherwise says so
+    other = json.loads(json.dumps(PARAMS))
+    other["ratioRoles"]["solutionArchitectPct"] = 0.3
+    other["staffing"]["roleNames"]["solutionArchitect"] = "Platform Architect"
+    said = entry_of(estimate_of([line(1, "FSC", "Developer", 320), line(2, "FSC", "Architect", 40)], LOW, params=other), "scope_not_counted")["text"]
+    assert "A Platform Architect is staffed from the platform's build hours, at 30 % of the weekly build load" in said
 
 
 def test_the_assessment_is_described_by_what_is_staffed():

@@ -114,11 +114,7 @@
    },
    "pricedAs": {
     "Business Analyst Consultant": "Consultant"
-   },
-   "solutionArchitectScopeLabels": [
-    "Solution Architect",
-    "Architect"
-   ]
+   }
   },
   "platforms": {
    "canonical": [

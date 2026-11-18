@@ -43,7 +43,9 @@ CASES = [
     # P3–P5 now reach the shared roles only through the build lanes (PLAN §52.3: the shared roles are rounded to
     # ratioRoles.bands, not to Band), so each case is one where Band still decides a figure:
     ("G-T01", ("rounding", "step"), 1, {"lane:Data Cloud|consultant|pt"}, set(), set()),                                    # P3 (140 h Consultant: 35 h/wk either way; the post-build 17.5 is 20 at step 5 and 18 at step 1; the load stays 35)
-    ("G-D12b", ("rounding", "min"), 10, {"sa|Data Cloud"}, set(), set()),                                                    # P4 (the scoped Architect row keeps Band: 60 h / 16 wk = 3.75 → 5, and 10 at a minimum of 10)
+    # P4. CHANGED 2026-11-18 (PLAN §53.9 answer 6): a scoped Architect is on ratioRoles.bands and no longer reads the Band's minimum, so the
+    # case that showed it (G-D12b) no longer moves. Change Management still does: 28 h / 14 wk = 2 → 5, and 10 at a minimum of 10
+    ("G-LT01", ("rounding", "min"), 10, {"cm"}, set(), set()),
     ("G-T02", ("rounding", "max"), 15, {"lane:Financial Services Cloud|developer|ft", "lane:Financial Services Cloud|consultant|pt",
                                          "pm", "ba", "sa|Financial Services Cloud", "qa"}, set(), set()),                    # P5 (the 20 h/wk partial and the 20 h/wk full-time tail are capped at 15; the weekly build load falls from 60 to 55, 25 % of it from 15 to 13.75, so each shared role from 20 to 10)
     ("G-T02", ("buildRoles", "postBuildPct"), 0, {"lane:Financial Services Cloud|developer|ft", "lane:Financial Services Cloud|consultant|pt"}, set(), set()),   # P6

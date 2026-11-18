@@ -398,13 +398,13 @@ def _commit_rows(db, user, rev, job, rows) -> list:
                    snap_platform, snap_group, snap_template_name, snap_description, snap_assumptions,
                    snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
                    snap_scoping_guidance, snap_scoping_questions, snap_source_row_hash,
-                   selected_complexity, quantity, deal_assumptions, adjusted_hours, adjustment_reason, story_name)
+                   selected_complexity, quantity, deal_assumptions, adjusted_hours, adjustment_reason, story_name, to_confirm)
                 SELECT %(rev)s, %(line_no)s, 'GSIM', s.si_id,
                        s.platform_name, s.group_name, s.template_name, s.description, s.assumptions,
                        s.estimating_factor, s.role_name, s.level_1_hours, s.level_2_hours, s.level_3_hours,
                        s.scoping_guidance, s.scoping_questions, s.source_row_hash,
                        %(tier)s, %(qty)s, %(assumptions)s,
-                       %(adjusted)s, %(reason)s, %(story)s
+                       %(adjusted)s, %(reason)s, %(story)s, %(to_confirm)s
                   FROM gsim.scope_item s WHERE s.si_id = %(si)s AND s.lifecycle_status = 'PUBLISHED'
                 RETURNING line_id, si_id
                 """,
@@ -414,7 +414,9 @@ def _commit_rows(db, user, rev, job, rows) -> list:
                  # an incomplete row carries no hours: adjusted to 0, the reason naming what the row lacks
                  "adjusted": 0 if no_hours else (hours if r["override_detected"] else None),
                  "reason": _incomplete_reason(job, r, blank) if no_hours else (_provenance_reason(job, r) if r["override_detected"] else None),
-                 "story": r["raw_story"]},
+                 "story": r["raw_story"],
+                 # the Level or quantity the worksheet left blank: still to be chosen on the line (migration 0027)
+                 "to_confirm": [f for f in TO_CONFIRM if f in blank] or None},
             ).fetchone()
             _freeze_attribution(db, line["line_id"], line["si_id"])
         else:
@@ -456,9 +458,7 @@ def _commit_rows(db, user, rev, job, rows) -> list:
         created.append(line["line_id"])
         record_event(db, user.user_id, "LINE_ADDED", rev["estimate_id"], rev["revision_id"],
                      line["line_id"], line["si_id"],
-                     after={"source": "SDW_IMPORT", "import_id": str(job["import_id"]), "row_no": r["row_no"],
-                            # what the worksheet left blank and a person has still to choose on the line (gates.to_confirm)
-                            **({"to_confirm": [f for f in TO_CONFIRM if f in blank]} if matched and set(blank) & set(TO_CONFIRM) else {})})
+                     after={"source": "SDW_IMPORT", "import_id": str(job["import_id"]), "row_no": r["row_no"]})
 
     db.execute("UPDATE estimate.import_job SET status = 'CONFIRMED' WHERE import_id = %s", (job["import_id"],))
     return created

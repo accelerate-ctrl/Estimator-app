@@ -701,8 +701,9 @@ function StaffingPlan({ fe, mv, revisionId, canAdjust, cells, onLive, onSaved, o
 function RowEditor({ row, label, groups, phases, total, busy, onClose, onApply, onReset }: any) {
   const levels: number[] = Array.from(new Set<number>((row.rule as any[]).map(Number).filter((v) => v > 0)));
   // the editor opens on the row's figure as it stands (an adjusted one included), not on what the rules gave
-  const current = (row.weekly_hours as any[]).map(Number).find((v) => v > 0);
-  const [hours, setHours] = useState<string>(String(current ?? levels[0] ?? 0));
+  // (a row adjusted to nothing in every week opens on 0)
+  const current = (row.weekly_hours as any[]).map(Number).find((v) => v > 0) ?? 0;
+  const [hours, setHours] = useState<string>(String(current));
   const [scope, setScope] = useState<string>("row");
   const [from, setFrom] = useState<string>("1");
   const [to, setTo] = useState<string>(String(total));

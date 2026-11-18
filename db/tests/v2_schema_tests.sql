@@ -137,6 +137,9 @@ BEGIN
         VALUES ('00000000-0000-0000-0000-0000000000f1',gen_random_uuid(),9,'CUSTOM',NULL,'X','X','g','t','Developer',2,1,0,false,0,
           'NOT_RESOLVED','x','none',0,0,0);
   EXCEPTION WHEN foreign_key_violation THEN n:=n+1; RAISE NOTICE 'V2PASS(%) a line allocation must be a line of the run''s revision', n; END;
+  -- migration 0027: what a line still has to have chosen is a list of 'level' and 'quantity' and nothing else
+  BEGIN UPDATE estimate.estimate_line SET to_confirm = ARRAY['level','hours'] WHERE line_id='00000000-0000-0000-0000-000000000101';
+  EXCEPTION WHEN check_violation THEN n:=n+1; RAISE NOTICE 'V2PASS(%) to_confirm holds only level and quantity', n; END;
   BEGIN UPDATE estimate.estimate_revision SET status='SUPERSEDED' WHERE revision_id='00000000-0000-0000-0000-0000000000a1';
         INSERT INTO estimate.line_allocation(run_id,line_id,line_no,line_kind,si_id,snap_platform,normalized_platform,snap_group,
           snap_template_name,snap_role,selected_complexity,quantity,library_hours,is_adjusted,resolved_hours,category,category_label,route,
@@ -148,7 +151,7 @@ BEGIN
   BEGIN INSERT INTO estimate.calculation_run(revision_id,rule_version,input_hash,status,run_by,triggered_by)
         VALUES ('00000000-0000-0000-0000-0000000000a1','v2.99.0-test','h','SUCCEEDED','t-est','CONNECTOR');
   EXCEPTION WHEN check_violation THEN n:=n+1; RAISE NOTICE 'V2PASS(%) triggered_by is a closed vocabulary', n; END;
-  IF n <> 13 THEN RAISE EXCEPTION 'expected 13 rejections, got %', n; END IF;
+  IF n <> 14 THEN RAISE EXCEPTION 'expected 14 rejections, got %', n; END IF;
 END $$;
 
 -- 6. deleting the run (as delete_estimate does) removes every v2 output with it

@@ -19,7 +19,7 @@ from ..offering_link import resolver
 from ..offering_link.labels import resolution_label
 from ..snapshot import SETTINGS_FIELDS, adjustment_rows, input_hash, input_snapshot, line_rows
 from ..engine.normalise import key as engine_key
-from . import full_estimate, gates
+from . import full_estimate, gates, not_counted
 
 router = APIRouter(tags=["estimates"])
 
@@ -57,7 +57,7 @@ LINE_COLUMNS = """
   snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
   snap_scoping_guidance, snap_scoping_questions, snap_source_row_hash,
   selected_complexity, quantity, deal_assumptions, adjusted_hours, adjustment_reason,
-  resolved_hours, story_name
+  resolved_hours, story_name, to_confirm
 """
 
 
@@ -196,7 +196,7 @@ def _staffing_adjustments(db, revision_id, fe: dict | None) -> list[dict]:
 def _with_missing(line: dict, db=None) -> dict:
     """The line with `missing`: the fields it still lacks before gate G1 passes (PLAN.md §52.5), the
     Level or quantity nobody has chosen for an imported line among them (read when `db` is given)."""
-    unconfirmed = gates.to_confirm(db, line_id=line["line_id"]).get(line["line_id"], []) if db is not None else []
+    unconfirmed = gates.to_confirm(db, line_id=line["line_id"]).get(line["line_id"], []) if db is not None else (line.get("to_confirm") or [])
     return {**line, "missing": gates.missing_of(line, unconfirmed)}
 
 
@@ -414,9 +414,8 @@ def _revision_payload(db, rev, viewer: User | None = None):
             candidates.setdefault(c.pop("si_id"), []).append(c)
     # a SUPERSEDED revision prints the mapping of record's answer where it stores none, marked (PLAN.md §42)
     from_record = False
-    unconfirmed = gates.to_confirm(db, revision_id=rev["revision_id"])
     for line in lines:
-        line["missing"] = gates.missing_of(line, unconfirmed.get(line["line_id"], []))
+        line["missing"] = gates.missing_of(line, line.get("to_confirm") or [])
         line["capability_attribution"] = caps.get(line["line_id"], [])
         line["offering_attribution"] = offs.get(line["line_id"], [])
         res = resolver.effective_resolution(db, line, resolutions.get(line["line_id"]), rev["status"])
@@ -489,6 +488,8 @@ def _revision_payload(db, rev, viewer: User | None = None):
     # no deal header since v1.33.0 (PLAN.md §43): the offering filter finds items, it declares nothing
     return {**rev, "lines": lines, "latest_run": run, "calculation_stale": stale,
             "full_estimate": fe, "full_estimate_withdrawn": withdrawn, "gates": gate_results,
+            # the scope roles the rules count and why the others are left out, for the notices of the workspace (PLAN.md §53.9 answer 9)
+            "scope_rules": not_counted.rules(active["params"]),
             # the checks of the full estimate, each OK or Check with one sentence: one list for the screen, the connector and the export
             "checks": (full_estimate.check_list(fe, lines, adjusted_without_reason=without_reason,
                                                 versions_current=not rules_outdated and not rate_card_outdated) if fe else None),
@@ -857,7 +858,6 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
         f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no",
         (prev["revision_id"],),
     ).fetchall()
-    unconfirmed = gates.to_confirm(db, revision_id=prev["revision_id"])
     # and so do its staffing adjustments (PLAN.md §52.16): applied at the new revision's next calculation like
     # any other, one whose row or week the plan no longer has being dropped and reported then
     db.execute(
@@ -872,19 +872,17 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
                snap_platform, snap_group, snap_template_name, snap_description, snap_assumptions,
                snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
                snap_scoping_guidance, snap_scoping_questions, snap_source_row_hash,
-               selected_complexity, quantity, deal_assumptions, adjusted_hours, adjustment_reason, story_name)
+               selected_complexity, quantity, deal_assumptions, adjusted_hours, adjustment_reason, story_name, to_confirm)
             VALUES (%(rev)s, %(line_no)s, %(line_kind)s, %(si_id)s,
                     %(snap_platform)s, %(snap_group)s, %(snap_template_name)s, %(snap_description)s, %(snap_assumptions)s,
                     %(snap_estimating_factor)s, %(snap_role)s, %(snap_level_1_hours)s, %(snap_level_2_hours)s, %(snap_level_3_hours)s,
                     %(snap_scoping_guidance)s, %(snap_scoping_questions)s, %(snap_source_row_hash)s,
-                    %(selected_complexity)s, %(quantity)s, %(deal_assumptions)s, %(adjusted_hours)s, %(adjustment_reason)s, %(story_name)s)
+                    %(selected_complexity)s, %(quantity)s, %(deal_assumptions)s, %(adjusted_hours)s, %(adjustment_reason)s, %(story_name)s,
+                    %(to_confirm)s)                 -- a Level or quantity nobody has chosen yet is still to be chosen on the copy
             RETURNING line_id
             """,
             {**old, "rev": rev["revision_id"]},
         ).fetchone()
-        if old["line_id"] in unconfirmed:      # a Level or quantity nobody has chosen yet is still to be chosen on the copy
-            record_event(db, user.user_id, "LINE_ADDED", estimate_id, rev["revision_id"], new_line["line_id"], old["si_id"],
-                         after={"source": "REVISION_COPY", "to_confirm": unconfirmed[old["line_id"]]})
         db.execute(
             """
             INSERT INTO estimate.estimate_line_capability_attribution
@@ -1165,18 +1163,19 @@ def update_line(line_id: UUID, body: LineUpdate,
             "rule": "clear_override and adjusted_hours ask for opposite things. Send one of them."})
 
     updates, events = {}, []
-    # an imported line whose worksheet row left the Level or the quantity blank: naming the field here is the
-    # person choosing it, even when the value is the one the column already holds (gates.to_confirm)
-    unconfirmed = gates.to_confirm(db, line_id=line_id).get(line_id, [])
-    if body.selected_complexity is not None and (body.selected_complexity != line["selected_complexity"] or "level" in unconfirmed):
-        if body.selected_complexity != line["selected_complexity"]:
-            updates["selected_complexity"] = body.selected_complexity
+    if body.selected_complexity is not None and body.selected_complexity != line["selected_complexity"]:
+        updates["selected_complexity"] = body.selected_complexity
         events.append(("LINE_TIER_CHANGED", {"selected_complexity": line["selected_complexity"]},
                        {"selected_complexity": body.selected_complexity}))
-    if body.quantity is not None and (body.quantity != line["quantity"] or "quantity" in unconfirmed):
-        if body.quantity != line["quantity"]:
-            updates["quantity"] = body.quantity
+    if body.quantity is not None and body.quantity != line["quantity"]:
+        updates["quantity"] = body.quantity
         events.append(("LINE_QTY_CHANGED", {"quantity": str(line["quantity"])}, {"quantity": str(body.quantity)}))
+    # an imported line whose worksheet row left the Level or the quantity blank (`to_confirm`, migration 0027):
+    # naming the field here is the person choosing it, at any value, the one the column already holds included.
+    # No change event is written for a value that did not change; clearing the adjusted hours chooses nothing.
+    chosen = {f for f, given in (("level", body.selected_complexity), ("quantity", body.quantity)) if given is not None}
+    if chosen & set(line["to_confirm"] or []):
+        updates["to_confirm"] = [f for f in line["to_confirm"] if f not in chosen] or None
     if body.deal_assumptions is not None and body.deal_assumptions != line["deal_assumptions"]:
         updates["deal_assumptions"] = body.deal_assumptions
     if body.story_name is not None and body.story_name != line["story_name"]:
@@ -1235,10 +1234,6 @@ def update_line(line_id: UUID, body: LineUpdate,
         resolution_changed = True
         record_audit(db, user.user_id, "CLEAR_LINE_OFFERING_OVERRIDE", "estimate.estimate_line", line_id)
     if not updates:
-        for event_type, before, after in events:        # a Level or quantity confirmed at the value it already had
-            record_event(db, user.user_id, event_type, rev["estimate_id"], rev["revision_id"], line_id, line["si_id"], before=before, after=after)
-        if events:
-            record_audit(db, user.user_id, "UPDATE_LINE", "estimate.estimate_line", line_id, {"confirmed": [e[0] for e in events]})
         if resolution_changed:
             return _with_missing(db.execute(f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (line_id,)).fetchone(), db)
         return _with_missing(line, db)

@@ -6,8 +6,10 @@
 | role = P37 Consultant                           | lane:<platform>|consultant  | Calc C38 = Lbl_Cons          |
 | role = P38 Change Management Consultant         | pool:cm                     | Calc B9                      |
 | role = P39 Data Architect, any platform         | pool:da                     | Calc B10 (row 88)            |
-| role ∈ staffing.solutionArchitectScopeLabels    | pool:sa|<platform>          | decision D12, not in the workbook |
 | otherwise                                       | excluded                    | Calc B11 unmapped            |
+
+A role that is none of the four is excluded from every calculation and raises UNMAPPED_ROLE (the files; PLAN.md §53.9
+answer 9, which removed decision D12 and its route `pool:sa`). A Solution Architect or Architect scope line is such a line.
 """
 from dataclasses import dataclass
 from decimal import Decimal
@@ -47,7 +49,6 @@ class RoutedLine:
 
 def route_lines(lines, params: dict) -> list[RoutedLine]:
     labels = {name: key(label) for name, label in params["scopeRoleLabels"].items()}          # P36–P39
-    sa_labels = {key(label) for label in params["staffing"]["solutionArchitectScopeLabels"]}
     out = []
     for ln in lines:
         hours = Decimal(str(ln["hours"]))
@@ -63,8 +64,6 @@ def route_lines(lines, params: dict) -> list[RoutedLine]:
             route = POOL_CM
         elif rk == labels["dataArchitect"]:
             route = POOL_DA
-        elif rk in sa_labels:
-            route = f"pool:sa|{platform}"
         else:
             route = ROUTE_EXCLUDED
         out.append(RoutedLine(ln["id"], int(ln["line_no"]), ln["platform"], ln["role"], hours, platform, route))

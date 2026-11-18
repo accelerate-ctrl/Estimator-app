@@ -54,7 +54,7 @@ canon(p) = params.platforms.aliases[key(p)]
 ```
 
 - Every line gets `normalized_platform = canon(snap_platform)`, and **every later step uses only the normalised platform**.
-- The role is matched the way Excel's `SUMIFS` matches it (refinement 1): `key(snap_role) = lower(collapse_spaces(trim(snap_role)))` is compared with `key()` of P36–P39 and of `staffing.solutionArchitectScopeLabels`. No aliases; `snap_role` and `gsim.role` are never rewritten (decision MS: library roles are not changed). `" developer "`, `"DEVELOPER"` and `"Developer"` give identical output; `"Dev"` is `UNMAPPED_ROLE` (ENG-008).
+- The role is matched the way Excel's `SUMIFS` matches it (refinement 1): `key(snap_role) = lower(collapse_spaces(trim(snap_role)))` is compared with `key()` of P36–P39. No aliases; `snap_role` and `gsim.role` are never rewritten (decision MS: library roles are not changed). `" developer "`, `"DEVELOPER"` and `"Developer"` give identical output; `"Dev"` is `UNMAPPED_ROLE` (ENG-008).
 - **The MuleSoft label is compared through the same key** (amended 2026-11-17, PLAN §52/§53; PLAN §52.6 row 1). A platform is MuleSoft when `key(normalized_platform) == key(params.platformLabels.mulesoft)`. The label is never compared exactly: saved as "Mulesoft" or with a trailing space it gives the same output as "MuleSoft". The label is not resolved through the aliases: publish validation requires it to be itself a canonical platform on the key and refuses an alias (document 10 §4.1), so a label validation accepts is always MuleSoft to the engine. Every use of P40 in §7.2 and §7.3 is this comparison. The MuleSoft Data Architect row carries the canonical platform name, whatever the spelling of the label.
 - **Check `UNKNOWN_PLATFORM`** is raised when a line with hours > 0 has a normalised platform that is not in `canonical`. It lists the platforms and the line ids, and those lines still form their own lanes. In the workbook such hours would be "unmapped" (Calc B11) because the platform cannot be listed on Inputs B11:B16. That is the one place the engine is more generous than the workbook, and the check makes it visible.
 
@@ -73,10 +73,9 @@ A worksheet import writes the raw platform text onto custom lines, so "Mulesoft"
 | role = `scopeRoleLabels.consultant` (P37) | `lane:<platform>|consultant` | Calc C38 = Lbl_Cons |
 | role = `scopeRoleLabels.changeManagement` (P38) | `pool:cm` | Calc B9 |
 | role = `scopeRoleLabels.dataArchitect` (P39), **any platform** | `pool:da` | Calc B10 (row 88, "rule under review") |
-| role ∈ `staffing.solutionArchitectScopeLabels` | `pool:sa|<platform>` | (D12; not in the workbook) |
 | otherwise | `excluded` | Calc B11 unmapped |
 
-**Check `UNMAPPED_ROLE`** lists the excluded hours and roles. Those hours appear in scope but drive no staffing (workbook B11 "must be 0").
+**Check `UNMAPPED_ROLE`** lists the excluded hours and roles. Those hours appear in scope but drive no staffing (workbook B11 "must be 0"). A scope line with the role Solution Architect or Architect is such a line: decision D12 and its route `pool:sa` were removed on 2026-11-18 (PLAN §52.4, §53.9 answer 9; the owner: "Follow the files but ensure to inform the person estimating of this decision and why and the outcome so that they can change the roles"). When any line is excluded the fact record carries one derived entry, `scope_not_counted` (branch `role_not_counted`; inputs `hours`, `lines`; params the four `scopeRoleLabels`, `staffing.roleNames.solutionArchitect`, `ratioRoles.solutionArchitectPct`; lines the excluded lines), from which the application tells the estimator what was left out and why.
 
 ## 5. Step C: lanes, pools, size, tier, contingency
 
@@ -183,27 +182,21 @@ Worked example, the workbook's own pre-loaded one (one platform, Developer 320 h
 
 **Check `MULESOFT_CONSULTANT`** is raised when any MuleSoft Consultant lane exists. Those hours are built in their own lane, but they do not drive the MuleSoft Data Architect, which follows the Developer lane only (row 86 `Lane_Roles = Lbl_Dev`). This is the workbook's behaviour, and the check makes it visible.
 
-### 7.3 Solution Architect per platform (Calc rows 79–84, plus D12) (amended 2026-11-17, PLAN §52/§53)
+### 7.3 Solution Architect per platform (Calc rows 79–84) (amended 2026-11-17, PLAN §52/§53; decision D12 removed 2026-11-18, PLAN §53.9 answer 9)
 
-The candidate platforms are the lane platforms in order, followed by any platform that has `pool:sa` lines but no lane (D12). The share is a shared role (§7.2) and carries both named departures from Calc rows 79–84: its base is the platform's own weekly build load, and it is rounded by `nearestBand`. The scoped part (D12) is not a shared-role figure and keeps the workbook's Band. For platform p:
+The candidate platforms are the lane platforms in order. The row is a shared role (§7.2) and carries both named departures from Calc rows 79–84: its base is the platform's own weekly build load, and it is rounded by `nearestBand`. For platform p:
 
 ```
 platHours = Σ lane.hours on p
 platLoad  = Σ laneLoad over the lanes of p                                # §7.2: that platform's weekly build load
 eligible  = p is not MuleSoft (P40, §3) and platHours > 0 and platHours ≥ P10   # Calc D79: no SA for MuleSoft; P10 minimum; 0 build hours give no share
-scoped    = Σ hours of pool:sa|p lines                                   # D12
 if totalWeeks = 0: no row                                                 # a span of no weeks staffs no one, as in §7.2
-if scoped = 0:
-    if eligible: shared row  nearestBand(P9 × platLoad) for weeks 1..totalWeeks, type 'Share of build hours'
-else:                                                                     # D12
-    wR = eligible ? nearestBand(P9 × platLoad) : 0                        # the share: new base, new rounding
-    wS = Band(scoped / totalWeeks)                                        # the scoped part: the workbook's Band. RATIO_CAPPED when scoped / totalWeeks > P5 (the scoped hours cannot fit the band)
-    one row, weekly max(wR, wS), weeks 1..totalWeeks, type 'Scoped hours' if wS ≥ wR else 'Share of build hours'
+if eligible: shared row  nearestBand(P9 × platLoad) for weeks 1..totalWeeks, type 'Share of build hours'
 ```
 
-Decision D12 stays as it was: a platform's Solution Architect row is the larger of its share and its scoped hours. Only the share changes, as above. The two sides are rounded by different rules on purpose: the share to the bands, the scoped hours to the workbook's Band. A Solution Architect row can therefore be 5 hours a week for a small scoped amount, below the lowest band; that is D12 as decided, not a defect. The share raises `RATIO_CAPPED` as in §7.2 (above the highest band); the scoped part raises it above P5.
+There is no scoped term. Until 2026-11-18 decision D12 made the row the larger of the share and the platform's scoped Solution Architect hours spread over the project; the owner removed it ("Follow the files…", §4). A scope line with the role Solution Architect or Architect is excluded (§4) and staffs nothing, on a platform with a lane or without one. Every Solution Architect week the rules produce is one of `ratioRoles.bands`.
 
-Drivers: the lane lines of p plus the `pool:sa|p` lines. **Workbook parity**: the share departs from Calc rows 79–84 by the two points of §7.2, so the Solution Architect rows are no longer compared with the workbook. Their expected values in `v2_golden_expected.json` are worked from PLAN §52.3 by a calculation that shares no code with the engine (document 13 §14).
+Drivers: the lane lines of p. **Workbook parity**: the share departs from Calc rows 79–84 by the two points of §7.2, so the Solution Architect rows are no longer compared with the workbook. Their expected values in `v2_golden_expected.json` are worked from PLAN §52.3 by a calculation that shares no code with the engine (document 13 §14).
 
 ### 7.4 Scoped Data Architect, Migration Assessment (Calc row 88, rule S4)
 
@@ -336,9 +329,9 @@ entry       = {"key", "rule", "branch", "params", "inputs", "lines"}
 | contingency | `risk:<Low, Medium or High>` |
 | build rows (§7.1) | `full_time`, `part_time_additional`, `part_time_only`, each with `+post_build` when the row has post-build hours |
 | shared rows (§7.2) | `share`, `share_held_at_the_highest_band` |
-| Solution Architect (§7.3) | `share`, `share_held_at_the_highest_band`, and for D12 `scoped_over_share`, `scoped_only` (the platform has no eligible share), `share_over_scoped` |
+| Solution Architect (§7.3) | `share`, `share_held_at_the_highest_band` |
 
-A Solution Architect entry carries `weekly_build_load`, `pct`, `share` and `share_weekly`, and reads `ratioRoles.solutionArchitectPct` and `ratioRoles.bands`, only when a share was computed (the platform is eligible). On the branch `scoped_only` it carries none of them: `platform_build_hours`, `scoped_hours`, `scoped_weekly` and `total_weeks` only. No entry names a figure of a rule that did not apply.
+A Solution Architect entry carries `platform_build_hours`, `weekly_build_load`, `pct`, `share` and `share_weekly`, and reads `ratioRoles.solutionArchitectPct` and `ratioRoles.bands`. The row staffed from scoped hours (Change Management) also carries `scoped_hours_not_staffed`: the scoped hours less the hours staffed, never below 0. No entry names a figure of a rule that did not apply.
 | Change Management | `spread`, `capped` |
 | Data Architect assessment (§7.4) | `fits`, `truncated` |
 | fixed roles (§7.5) | `low`, `medium`, `high` |

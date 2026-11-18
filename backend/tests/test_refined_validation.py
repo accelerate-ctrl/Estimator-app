@@ -27,8 +27,8 @@ ASSUMPTIONS (where the plan does not fix an interface detail; the builder matche
   V4  "phase weeks and thresholds whole numbers" covers the fourteen values under `phases` (eleven
       week counts and the three sprint thresholds P25, P29, P31). A whole number written as a float
       (2.0) is whole. The size thresholds P17 / P18 and P10 are hours and stay as they are.
-  V5  "labels distinct and non-empty" covers P36-P39 and `staffing.solutionArchitectScopeLabels`
-      taken together, compared on lower(collapse_spaces(trim(text))) (PLAN 52.6 row 2), and P40.
+  V5  "labels distinct and non-empty" covers P36-P39 (the list `staffing.solutionArchitectScopeLabels`
+      went with decision D12 on 2026-11-18, PLAN 53.9 answer 9, and its three cases with it), compared on lower(collapse_spaces(trim(text))) (PLAN 52.6 row 2), and P40.
       A label of spaces only is empty.
   V6  The MuleSoft label "resolves to a canonical platform" when its key equals the key of a
       canonical platform. Whether an ALIAS may be used as the label is not decided by the plan
@@ -167,12 +167,6 @@ LABEL_RULES = [
     ("P36, P37 differ only in case", {"scopeRoleLabels__consultant": "developer"}, ("scopeRoleLabels",), _roles("developer")),
     ("P38, P39 differ only in spacing", {"scopeRoleLabels__dataArchitect": " Change  Management Consultant "}, ("scopeRoleLabels",),
      _roles(" Change  Management Consultant ")),
-    ("two Solution Architect labels differ only in case", {"staffing__solutionArchitectScopeLabels": ["Solution Architect", "solution architect"]},
-     ("staffing.solutionArchitectScopeLabels",), _roles("solution architect")),
-    ("a Solution Architect label equal to P36 (V5)", {"staffing__solutionArchitectScopeLabels": ["Solution Architect", "DEVELOPER"]},
-     ("staffing.solutionArchitectScopeLabels", "scopeRoleLabels"), _roles("DEVELOPER")),
-    ("an empty Solution Architect label", {"staffing__solutionArchitectScopeLabels": ["Solution Architect", ""]},
-     ("staffing.solutionArchitectScopeLabels",), _roles("")),
 ]
 
 
@@ -184,7 +178,6 @@ def test_label_rule_refuses(rule, bad, prefixes, roles):
 def test_distinct_labels_are_accepted_whatever_the_library_contains():
     """The nearest valid case of every label rule: the seeded labels, with the widened library."""
     accepted(PARAMS, _roles("", "   ", "developer", " Change  Management Consultant ", "solution architect", "DEVELOPER"))
-    accepted(refined_params(staffing__solutionArchitectScopeLabels=["Solution Architect"]))
 
 
 def test_two_canonical_platforms_that_differ_only_in_case_are_refused():

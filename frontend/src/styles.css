@@ -1652,6 +1652,9 @@ ul.plain.scroll { max-height: 260px; overflow-y: auto; }
 .stopbar { background: var(--danger-bg); border: 1px solid var(--danger-line); color: var(--danger); border-radius: 10px; padding: 10px 14px; font-weight: 600; font-size: 12.5px; margin: 8px 12px; }
 .gobar { background: var(--light-teal); border: 1px solid var(--bright-teal); color: var(--ink); border-radius: 10px; padding: 10px 14px; font-weight: 600; font-size: 12.5px; margin: 8px 12px; display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .results .panel > .stopbar { margin: 14px 14px 4px; }
+/* scope hours the rules do not count: said on the line and above the lines (PLAN.md §53.9 answer 9) */
+.noticebar { background: var(--notice-bg); border: 1px solid var(--notice-line); color: var(--warn-ink); border-radius: 10px; padding: 10px 14px; font-size: 12.5px; line-height: 1.45; margin: 8px 12px; }
+.ln-notice { grid-column: 1 / -1; background: var(--notice-bg); border: 1px solid var(--notice-line); color: var(--warn-ink); border-radius: 8px; padding: 7px 10px; font-size: 12px; line-height: 1.45; margin-top: 6px; white-space: normal; }
 /* an incomplete line: marked, with what it needs straight under it */
 .ln.incomplete { background: var(--pale-gold); box-shadow: inset 3px 0 0 var(--gold); }
 .ln-meta .flagmark.needs { background: var(--notice-bg); border: 1px solid var(--notice-line); border-radius: 999px; padding: 1px 8px; }
@@ -1728,6 +1731,7 @@ details.entry .work dd { margin: 0; max-width: 70ch; }
 .est-row .stat.cols .r, .est-head .stat.cols .r { text-align: right; }
 .est-row .stat.cols .price { font-weight: 700; color: var(--deep-teal); }
 .est-row .stat.cols > span { overflow: hidden; text-overflow: ellipsis; }
+.est-row .stat.cols .stale-note { display: block; font-size: 10.5px; white-space: normal; line-height: 1.2; }
 .est-head { display: flex; align-items: center; gap: 14px; padding: 0 16px 2px; font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); font-weight: 700; }
 .est-head .est-actions { width: 132px; flex: none; }
 @media (max-width: 1180px) { .est-head { display: none; } .est-row { flex-wrap: wrap; } .est-row .stat.cols { grid-template-columns: repeat(4, auto); } }

@@ -11,7 +11,7 @@ from uuid import UUID
 
 from ..factor import is_fixed_with_quantity
 from ..identity import User
-from . import describe
+from . import describe, not_counted
 
 MARGIN_VIEW = ("ADMIN", "MARGIN_VIEWER")
 BASIS_POINT = Decimal("0.0001")
@@ -36,8 +36,6 @@ def route_label(route: str) -> str:
     if route.startswith("lane:"):
         platform, kind = route[len("lane:"):].rsplit("|", 1)
         return f"{kind.capitalize()} lane, {platform}"
-    if route.startswith("pool:sa|"):
-        return f"Solution Architect pool, {route[len('pool:sa|'):]}"
     return {"pool:cm": "Change management pool", "pool:da": "Data Architect pool", "excluded": "Not used by the rules",
             "none": "No hours"}.get(route, route)
 
@@ -113,7 +111,7 @@ def described(payload: dict) -> dict:
 def check_list(fe: dict, lines: list[dict], *, adjusted_without_reason: int, versions_current: bool) -> list[dict]:
     """The checks of a full estimate (PLAN.md §52.8.2): each always listed, OK or Check, with one sentence.
     Composed here, once, from the run's raised checks, the lines and the versions, and read by Results, the
-    connector and the export's Summary alike. A raised check that is not one of the eleven is added as a Check."""
+    connector and the export's Summary alike. A raised check that is not one of the thirteen is added as a Check."""
     raised = {c["code"]: c for c in fe.get("checks") or []}
     t = fe["totals"]
     traced = fe.get("lines") or []
@@ -146,6 +144,16 @@ def check_list(fe: dict, lines: list[dict], *, adjusted_without_reason: int, ver
          "text": "Calculated on the active rule set and rate card." if versions_current else "Calculated on a rule set or rate card that is no longer in force."},
         one("STAFFING_ADJUSTED", "The staffing plan is as the rules produced it."),
     ]
+    # a role staffed from scoped hours whose weekly figure, rounded to its values, leaves some of them unstaffed
+    names = {r["row_key"]: (r["staffing_role"] if r["platform_scope"] == "All" else f"{r['staffing_role']} ({r['platform_scope']})") for r in fe["rows"]}
+    short = [(names.get(e["key"], e["key"]), Decimal(str(e["inputs"]["scoped_hours_not_staffed"])), e["inputs"])
+             for e in (fe.get("fact_record") or {}).get("rows", []) if Decimal(str(e["inputs"].get("scoped_hours_not_staffed") or 0)) > 0]
+    whole = lambda x: f"{int(x):,}" if x == x.to_integral_value() else f"{x.normalize():,f}"  # noqa: E731
+    out.insert(2, {"code": "SCOPED_NOT_STAFFED", "ok": not short,
+                   "text": " ".join(f"{name}: {whole(n)} scoped hours not staffed ({whole(Decimal(str(i['scoped_hours'])))} scoped, "
+                                    f"{whole(Decimal(str(i['hours'])))} staffed at {whole(Decimal(str(i['weekly_hours'])))} a week)." for name, n, i in short)
+                           or "Every role staffed from scoped hours is staffed for all of them."})
+    out.insert(0, not_counted.check(fe, lines))
     listed = {c["code"] for c in out} | {"ADJUSTED_ABOVE_WEEKLY_MAXIMUM"}
     out += [{"code": c["code"], "ok": False, "text": c["text"]} for c in fe.get("checks") or [] if c["code"] not in listed]
     return out

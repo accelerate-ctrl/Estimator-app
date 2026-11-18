@@ -216,6 +216,26 @@ def _build_hours(run) -> dict:
     ], covers=["build_hours"])
 
 
+def _not_counted(run) -> dict | None:
+    """The scope hours the rules leave out, why, and what to do (PLAN.md §53.9 answer 9)."""
+    f = _Facts(run)
+    d = ("derived", "scope_not_counted")
+    if not f.has("fact_record", *d):
+        return None
+    hours, lines = f.inp(*d, "hours"), f.inp(*d, "lines")
+    roles = [f.par(*d, f"scopeRoleLabels.{name}") for name in ("developer", "consultant", "changeManagement", "dataArchitect")]
+    architect, pct = f.par(*d, "staffing.roleNames.solutionArchitect"), f.par(*d, "ratioRoles.solutionArchitectPct")
+    return _entry(f, GROUP_SCOPE, "scope_not_counted", "Scope hours not in the estimate", _hours(hours), [
+        f"{_count(lines, 'scope line carries', 'scope lines carry')} a role the estimating rules do not count, so "
+        f"{'its' if _dec(lines) == 1 else 'their'} {_hours(hours)} are in no part of this estimate: not the build hours, the timeline, the staffing or the price.",
+        f"The rules count only {_listed(roles)} scope hours.",
+        f"A {architect} is staffed from the platform's build hours, at {_pct(pct)} of the weekly build load, not from scope lines.",
+    ], [
+        (RULE, f"A scope line whose role is none of {_listed(roles, 'or')} is left out of every calculation. It never stops the estimate."),
+        (CHANGE, f"A line for the work whose role is {_listed(roles, 'or')}: its hours then enter the estimate under that role's rule."),
+    ], covers=["scope_not_counted"])
+
+
 def _size(run) -> dict:
     f = _Facts(run)
     s, t = ("derived", "size"), ("derived", "role_tier")
@@ -562,45 +582,12 @@ def _shared(run, keys) -> dict:
     ], covers=keys, notes=_adjusted_notes(f, keys))
 
 
-def _scoped_architect(run, key) -> dict:
-    f = _Facts(run)
-    r = ("rows", key)
-    role, branch = f.role(key), f.branch("rows", key)
-    scoped, weeks = f.inp(*r, "scoped_hours"), f.inp(*r, "total_weeks")
-    scoped_weekly, weekly, staffed = f.inp(*r, "scoped_weekly"), f.inp(*r, "weekly_hours"), f.inp(*r, "hours")
-    cause = _step_cause(_dec(scoped) / _dec(weeks), *_steps(f, key))
-    if branch == "scoped_only":
-        # why the platform has no share: MuleSoft by rule, no build hours at all, or build hours under the minimum
-        build = f.inp(*r, "platform_build_hours")
-        mule = f.par(*r, "platformLabels.mulesoft")
-        if f.platform(key).strip().lower() == str(mule).strip().lower():
-            why = f"{mule} has no {role} share by rule"
-        elif _dec(build) <= 0:
-            why = f"This platform has no build hours, so a {role} has no share of a build there"
-        else:
-            why = (f"This platform has {_count(build, 'build hour')}, under the "
-                   f"{_n(f.par(*r, 'ratioRoles.solutionArchitectMinPlatformHours'))} a {role}'s share needs")
-        sentences = [f"{why}, so the role is staffed only from its scoped hours.",
-                     f"The {_hours(scoped)} in scope, spread over the {_weeks(weeks)} of the project and {cause}, are staffed at "
-                     f"{_hours(scoped_weekly)} a week: {_hours(staffed)} in all."]
-    elif branch == "scoped_over_share":
-        sentences = [f"The scope asks for {_hours(scoped)} of {role} on this platform.",
-                     f"Spread over the project and {cause}, that is {_hours(scoped_weekly)} a week, against a share of the build of "
-                     f"{_n(f.inp(*r, 'share_weekly'))}; the scoped hours are the larger, so {_hours(staffed)} are staffed."]
-    else:
-        sentences = [f"The scope asks for {_hours(scoped)} of {role} on this platform.",
-                     f"Spread over the project and {cause}, that is {_hours(scoped_weekly)} a week, against a share of the build of "
-                     f"{_n(f.inp(*r, 'share_weekly'))}; the share is the larger, so the role is staffed at it and the scoped hours are within it: "
-                     f"{_hours(staffed)} in all."]
-    return _entry(f, GROUP_ROLES, key, _name(f, key), "Scoped hours" if branch != "share_over_scoped" else "Share of the build", sentences, [
-        (INPUTS, f"{_count(scoped, 'scoped hour')}; {_count(f.inp(*r, 'platform_build_hours'), 'build hour')} on the platform; {_weeks(weeks)}."),
-        (RULE, f"Where the scope has its own {role} lines, the role is staffed at the larger of its share of the build and its scoped "
-               f"hours spread over the project, never both."),
-        (ARITHMETIC, f"{_n(scoped)} hours ÷ {_weeks(weeks)}, {cause}, is {_hours(scoped_weekly)} a week. "
-                     + (_share_arithmetic(f, key, "share_weekly") + " " if branch != "scoped_only" else "")
-                     + f"{_n(weekly)} × {_n(weeks)} = {_hours(staffed)} staffed against {_n(scoped)} scoped."),
-        (CHANGE, "More or fewer scoped hours, or a different build on this platform."),
-    ], covers=[key], notes=_adjusted_notes(f, [key]))
+def _not_staffed(f: _Facts, key) -> str:
+    """The scoped hours a rounded weekly figure leaves unstaffed, when there are any."""
+    if not f.has("fact_record", "rows", key, "inputs", "scoped_hours_not_staffed"):
+        return ""
+    left = f.inp("rows", key, "scoped_hours_not_staffed")
+    return f" {_count(left, 'scoped hour is', 'scoped hours are')} not staffed." if _dec(left) > 0 else ""
 
 
 def _span_share(run, key, opening) -> dict:
@@ -650,7 +637,7 @@ def _change_management(run) -> dict:
         (RULE, f"{_pct(f.inp(*r, 'pct'))} of the scoped hours, spread over the whole project and rounded to {_hours(step)}, "
                f"between {_n(lowest)} and {_n(highest)} a week."),
         (ARITHMETIC, f"{_pct(f.inp(*r, 'pct'))} of {_n(scoped)} hours ÷ {_weeks(weeks)}, {cause}, is {_hours(weekly)} a week. "
-                     f"{_n(weekly)} × {_n(weeks)} = {_hours(staffed)}."),
+                     f"{_n(weekly)} × {_n(weeks)} = {_hours(staffed)}." + _not_staffed(f, "cm")),
         (CHANGE, "More or fewer scoped hours, or a longer or shorter project."),
     ], covers=["cm"], notes=_adjusted_notes(f, ["cm"]))
 
@@ -767,7 +754,6 @@ def _roles(run) -> list[dict]:
     shared = [k for k in keys if k in ("pm", "ba") or (k.startswith("sa|") and branch[k] in SHARED_BRANCHES)]
     if shared:
         out.append(_shared(run, shared))
-    out += [_scoped_architect(run, k) for k in keys if k.startswith("sa|") and branch[k] not in SHARED_BRANCHES]
     if "qa" in keys:
         out.append(_span_share(run, "qa", _qa_opening))
     if "damule" in keys:
@@ -838,7 +824,7 @@ def entries(fact_record, phases, rows, *, settings=None, totals=None, include_co
         return []
     run = {"fact_record": fact_record, "phases": phases or [], "rows": rows or [], "settings": settings or {},
            "totals": totals or {}}
-    out = [_build_hours(run), _size(run), _adjusted_lines(run),
+    out = [_build_hours(run), _not_counted(run), _size(run), _adjusted_lines(run),
            _builders(run), _early_phases(run), _build_phase(run), _late_phases(run), _closing_phases(run), _total_weeks(run),
            *_roles(run),
            _revenue(run), _contingency(run, bool(include_contingency))]

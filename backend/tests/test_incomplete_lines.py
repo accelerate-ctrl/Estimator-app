@@ -337,3 +337,68 @@ def test_a_matched_rows_role_cell_that_differs_from_the_library_is_reported_and_
     assert out["rows"][0]["role_used"] == {"worksheet": "developer", "library": "Consultant"} and "role_used" not in out["rows"][1]
     assert [l["snap_role"] for l in _lines(client, rev).values()] == ["Consultant"] * 3
     assert client.get(f"/api/imports/{out['import_id']}", headers=TESTER).json()["role_differences"][0]["row_no"] == 1
+
+
+# ---- migration 0027: "not chosen" is a column of the line (PLAN.md §53.9 answer 5) -----------------------
+
+def _stored(conn, line_id):
+    return conn.execute("SELECT to_confirm, selected_complexity, quantity FROM estimate.estimate_line WHERE line_id = %s", (line_id,)).fetchone()
+
+
+def _events(conn, line_id):
+    return [r["event_type"] for r in conn.execute("SELECT event_type FROM insight.estimate_event WHERE line_id = %s ORDER BY event_id", (line_id,)).fetchall()]
+
+
+def test_the_import_writes_what_is_still_to_choose_on_the_line_and_the_gate_does_not_depend_on_the_event_log(client, conn, writer):
+    """The gate used to read the estimate's event log; with that log's rows gone it passed. It now reads the line."""
+    item = _item(conn)
+    _est, rev = make_estimate(client, name="import: the column")
+    _import(client, rev,
+            ["Data Cloud", item["template_name"], "Consultant", "", "", "", 16, "", ""],          # neither Level nor quantity
+            ["Data Cloud", item["template_name"], "Consultant", "Medium", "", 1, 16, "", ""],    # everything stated
+            [PLATFORM, "Synthetic intake form", "Developer", "", "", 2, 40, "", ""])              # custom: its Level decides nothing
+    lines = _lines(client, rev)
+    assert _stored(conn, lines[1]["line_id"])["to_confirm"] == ["level", "quantity"]
+    assert _stored(conn, lines[2]["line_id"])["to_confirm"] is None and _stored(conn, lines[3]["line_id"])["to_confirm"] is None
+    assert lines[1]["missing"] == ["hours", "level", "quantity"]
+    # the LINE_ADDED event no longer carries a marker, and losing the log changes nothing
+    added = conn.execute("SELECT after_value FROM insight.estimate_event WHERE line_id = %s AND event_type = 'LINE_ADDED'", (lines[1]["line_id"],)).fetchone()
+    assert "to_confirm" not in added["after_value"]
+    conn.execute("RESET ROLE")                                   # the application role may not delete from the log; the test's owner may
+    conn.execute("DELETE FROM insight.estimate_event WHERE revision_id = %s", (rev,))
+    conn.execute("SET ROLE estimator_app")
+    assert _events(conn, lines[1]["line_id"]) == []
+    assert client.patch(f"/api/lines/{lines[1]['line_id']}", headers=TESTER, json={"clear_override": True}).json()["missing"] == ["level", "quantity"]
+    g1 = _g1(client, rev)
+    assert not g1["ok"] and [(p["code"], p["lines"]) for p in g1["problems"]] == [("NO_LEVEL", [1]), ("NO_QUANTITY", [1])]
+    assert calculate(client, rev).status_code == 409
+
+
+def test_setting_the_field_clears_its_member_at_any_value_and_writes_no_change_that_did_not_happen(client, conn, writer):
+    item = _item(conn)
+    _est, rev = make_estimate(client, name="import: clearing the column")
+    _import(client, rev, ["Data Cloud", item["template_name"], "Consultant", "", "", "", 16, "", ""])
+    line = _lines(client, rev)[1]
+    before = _events(conn, line["line_id"])
+    # the Level, at the value the column already holds: chosen, and no LINE_TIER_CHANGED event, because nothing changed
+    r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"selected_complexity": 2})
+    assert r.status_code == 200 and r.json()["missing"] == ["hours", "quantity"]
+    assert _stored(conn, line["line_id"])["to_confirm"] == ["quantity"] and _events(conn, line["line_id"]) == before
+    # clearing the adjusted hours chooses nothing
+    client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"clear_override": True})
+    assert _stored(conn, line["line_id"])["to_confirm"] == ["quantity"]
+    # the quantity, at another value: chosen, the column empty again (NULL, never an empty list), and that change is an event
+    r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"quantity": 3})
+    assert r.json()["missing"] == [] and _stored(conn, line["line_id"])["to_confirm"] is None
+    assert _events(conn, line["line_id"]) == before + ["LINE_OVERRIDDEN", "LINE_QTY_CHANGED"]      # the cleared adjustment, then the quantity
+    assert _g1(client, rev)["ok"]
+
+
+def test_a_new_revision_copies_what_is_still_to_choose(client, conn, writer):
+    item = _item(conn)
+    est, rev = make_estimate(client, name="import: the copy carries the column")
+    _import(client, rev, ["Data Cloud", item["template_name"], "Consultant", "", "", 2, 32, "", ""])
+    copy = client.post(f"/api/estimates/{est}/revisions", headers=TESTER).json()
+    copied = copy["lines"][0]
+    assert _stored(conn, copied["line_id"])["to_confirm"] == ["level"] and copied["missing"] == ["hours", "level"]
+    assert _events(conn, copied["line_id"]) == []                                 # no event stands in for the column

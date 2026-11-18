@@ -56,10 +56,11 @@ def test_api_001_lt01_calculates_to_the_golden_vector(client, writer, margin_vie
           D(str(x["cost"]))) for x in exp["rows"]]
     t = fe["totals"]
     # G-LT01 on the refined shared roles (PLAN §52.3), from the independent expected file: 1,880 staffed hours,
-    # revenue 435,650, 5 % contingency 21,782.50, price 457,432.50, cost 171,460; margins 0.625169 and 0.606427
-    assert D(str(t["staffed_hours"])) == 1880 and D(str(t["revenue_with_contingency"])) == D("457432.50")
-    assert D(str(t["cost"])) == 171460 and D(str(t["margin"])) == D("0.6252") and D(str(t["margin_before_contingency"])) == D("0.6064")
-    assert [c["code"] for c in fe["checks"]] == []
+    # G-LT01 as regenerated on 2026-11-18 (decision D12 removed: the Marketing Cloud Solution Architect line is excluded):
+    # 1,810 h, 416,400 + 5 % = 437,220, cost 164,110; margins 273,110 / 437,220 = 0.6247 and 252,290 / 416,400 = 0.6059
+    assert D(str(t["staffed_hours"])) == 1810 and D(str(t["revenue_with_contingency"])) == D("437220.00")
+    assert D(str(t["cost"])) == 164110 and D(str(t["margin"])) == D("0.6247") and D(str(t["margin_before_contingency"])) == D("0.6059")
+    assert [c["code"] for c in fe["checks"]] == ["UNMAPPED_ROLE"]        # CHANGED 2026-11-18: LT-01's Solution Architect line is excluded and reported
     payload = client.get(f"/api/revisions/{rev}", headers=MARGIN_VIEWER).json()
     assert payload["status"] == "CALCULATED" and payload["overall_size"] == "Small"
     assert payload["rule_version"] == "v2.0.0" and payload["rate_card_version"] == "PSA-2026-10-16"
@@ -299,7 +300,7 @@ def test_the_payload_explains_its_derived_values_and_labels_every_route(client, 
     assert ex["total_weeks"].startswith("14 weeks:") and "builder" in ex["builders"]
     labels = {l["line_no"]: l["route_label"] for l in fe["lines"]}
     assert labels[1] == "Consultant lane, Financial Services Cloud" and labels[6] == "Developer lane, MuleSoft"
-    assert labels[8] == "Change management pool" and labels[9] == "Data Architect pool" and labels[10] == "Solution Architect pool, Marketing Cloud"
+    assert labels[8] == "Change management pool" and labels[9] == "Data Architect pool" and labels[10] == "Not used by the rules"      # CHANGED 2026-11-18: the Solution Architect line is excluded (D12 removed)
     # the stored run says the same as the engine
     stored = client.get(f"/api/revisions/{rev}", headers=MARGIN_VIEWER).json()
     assert stored["full_estimate"]["explanations"] == ex
@@ -319,7 +320,7 @@ def test_my_estimates_carries_the_price_and_the_rules_updated_marker(client, con
     assert row["scope_hours"] is None and row["revenue_with_contingency"] is None and row["rules_outdated"] is False
     calculate(client, rev, TESTER)
     row = next(e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"] if e["estimate_id"] == est)
-    assert D(str(row["scope_hours"])) == 390 and D(str(row["revenue_with_contingency"])) == D("457432.50")
+    assert D(str(row["scope_hours"])) == 390 and D(str(row["revenue_with_contingency"])) == D("437220.00")
     assert row["rules_outdated"] is False and row["calculation_stale"] is False
     assert "cost" not in row
     # the active rule set moves on (a published successor): the row says so until the revision is calculated again

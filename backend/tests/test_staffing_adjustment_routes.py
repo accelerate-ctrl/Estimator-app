@@ -7,7 +7,7 @@ from decimal import Decimal as D
 
 import pytest
 from conftest import TESTER, grant
-from refined_estimates import PLATFORM, TOTAL_WEEKS, WORKED_ROWS, calculate, d, money, raw_line, rows_by_key, worked_estimate
+from refined_estimates import PLATFORM, TOTAL_WEEKS, WORKED_ROWS, add_line, calculate, d, money, raw_line, rows_by_key, worked_estimate
 
 MARGIN_VIEWER = {"X-Dev-User": "margin.viewer@zennify.com"}
 DEV = f"lane:{PLATFORM}|developer|ft"
@@ -297,22 +297,96 @@ def test_adjusted_hours_are_rounded_half_up_to_the_cent_as_the_database_stores_t
 
 # ---- the checks, composed once on the server (QA review of P9, item P3) ----------------------------------
 
-CHECKS = ["LANE_SHORTFALL", "SCOPED_TRUNCATED", "RATIO_CAPPED", "NO_REASON", "FIXED_WITH_QUANTITY", "MISSING_RATE", "MULESOFT_CONSULTANT",
+CHECKS = ["UNMAPPED_ROLE", "LANE_SHORTFALL", "SCOPED_TRUNCATED", "SCOPED_NOT_STAFFED", "RATIO_CAPPED", "NO_REASON", "FIXED_WITH_QUANTITY", "MISSING_RATE", "MULESOFT_CONSULTANT",
           "SIZE", "TOTALS", "VERSIONS", "STAFFING_ADJUSTED"]
 
 
-def test_the_revision_payload_lists_the_eleven_checks_each_ok_or_check_with_one_sentence(client, conn, rev):
+def test_the_revision_payload_lists_the_checks_each_ok_or_check_with_one_sentence(client, conn, rev):
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     assert [c["code"] for c in payload["checks"]] == CHECKS and all(c["ok"] for c in payload["checks"])
     by = {c["code"]: c["text"] for c in payload["checks"]}
     assert by["SIZE"] == "Size is Medium, derived from 480 build hours." and by["SCOPED_TRUNCATED"] == "No Data Architect assessment hours in scope."
     assert by["STAFFING_ADJUSTED"] == "The staffing plan is as the rules produced it."
+    assert by["UNMAPPED_ROLE"] == "The hours of every scope line are in the estimate."
     # an adjustment above one person's week: two checks turn, with the application's own sentences
     r = client.put(f"/api/revisions/{rev}/staffing-adjustments", headers=TESTER, json={"row_key": "pm", "hours": 50, "scope": "week", "week_no": 1})
     turned = {c["code"]: c for c in r.json()["checks"]}
     assert [c for c in CHECKS if not turned[c]["ok"]] == ["RATIO_CAPPED", "STAFFING_ADJUSTED"]
     assert "Project Manager" in turned["STAFFING_ADJUSTED"]["text"] and turned["RATIO_CAPPED"]["text"] != "No role exceeds the weekly maximum."
-    assert len(r.json()["checks"]) == 11                                    # the raised check is folded into its place, not listed twice
+    assert len(r.json()["checks"]) == 13                                    # the raised check is folded into its place, not listed twice
+
+
+def test_scoped_hours_a_capped_weekly_figure_leaves_unstaffed_are_reported(client, conn, writer):
+    """Review of P10, item D; CHANGED 2026-11-18 (it used a scoped Solution Architect, which no longer exists: PLAN §53.9 answer 9).
+    2,000 Change Management hours over a project of W weeks ask for more than 40 a week while W is under 50: the role is held at 40,
+    40 x W hours are staffed and 2,000 - 40 x W are not. 40 scoped hours are covered by the 5-hour minimum: nothing to report."""
+    _est, short = worked_estimate(client, name="checks: scoped hours not staffed")
+    add_line(client, short, "Synthetic change management", "Change Management Consultant", 2000, platform="Change Management")
+    weeks = calculate(client, short).json()["full_estimate"]["derived"]["total_weeks"]
+    assert 0 < weeks < 50
+    check = next(c for c in client.get(f"/api/revisions/{short}", headers=TESTER).json()["checks"] if c["code"] == "SCOPED_NOT_STAFFED")
+    assert check == {"code": "SCOPED_NOT_STAFFED", "ok": False,
+                     "text": f"Change Management Consultant: {2000 - 40 * weeks:,} scoped hours not staffed (2,000 scoped, {40 * weeks:,} staffed at 40 a week)."}
+    _est, enough = worked_estimate(client, name="checks: scoped hours all staffed")
+    add_line(client, enough, "Synthetic change management", "Change Management Consultant", 40, platform="Change Management")
+    assert calculate(client, enough).status_code == 200
+    check = next(c for c in client.get(f"/api/revisions/{enough}", headers=TESTER).json()["checks"] if c["code"] == "SCOPED_NOT_STAFFED")
+    assert check["ok"] and check["text"] == "Every role staffed from scoped hours is staffed for all of them."
+
+
+WHY = ("The estimating rules count only Developer, Consultant, Change Management Consultant and Data Architect scope hours. "
+       "A Solution Architect is staffed from the platform's build hours (25 % of the weekly build load), not from scope lines.")
+WHAT_TO_DO = "If the work should be estimated, it needs a line whose role is Developer, Consultant, Change Management Consultant or Data Architect."
+
+
+def test_a_solution_architect_scope_line_is_left_out_said_so_and_enters_the_estimate_once_its_role_is_changed(client, conn, writer):
+    """PLAN §53.9 answer 9 (the owner, 2026-11-18): "Follow the files but ensure to inform the person estimating of this decision and
+    why and the outcome so that they can change the roles." The worked estimate (320 Developer and 160 Consultant hours) with a
+    Solution Architect line of 400 hours and an Architect line of 60: the gates pass, the estimate is the worked estimate's own, and
+    the check names both lines, 460 hours, why, and what to do. With the first line's role changed to Developer its 400 hours are
+    build hours: 880 in all."""
+    _est, plain_rev = worked_estimate(client, name="not counted: the estimate without the lines")
+    base = calculate(client, plain_rev).json()["full_estimate"]
+    _est, rev = worked_estimate(client, name="not counted: two Architect lines")
+    first = add_line(client, rev, "Synthetic architecture", "Solution Architect", 400)
+    add_line(client, rev, "Synthetic design authority", "Architect", 60)
+    before = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
+    assert all(g["ok"] for g in before["gates"] if g["id"] != "G5")                       # G2 does not fail for a library role
+    assert before["scope_rules"] == {"counted_roles": ["Developer", "Consultant", "Change Management Consultant", "Data Architect"],
+                                     "why": WHY, "what_to_do": WHAT_TO_DO}
+    r = calculate(client, rev)
+    assert r.status_code == 200
+    fe = r.json()["full_estimate"]
+    assert fe["totals"]["build_hours"] == 480 and fe["totals"]["staffed_hours"] == base["totals"]["staffed_hours"]
+    assert fe["totals"]["revenue"] == base["totals"]["revenue"] and [x["row_key"] for x in fe["rows"]] == [x["row_key"] for x in base["rows"]]
+    assert [(l["line_no"], l["route"], l["staffed_hours"], l["revenue"]) for l in fe["lines"][2:]] == [(3, "excluded", 0, 0), (4, "excluded", 0, 0)]
+    payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
+    assert payload["checks"][0] == {"code": "UNMAPPED_ROLE", "ok": False, "text": (
+        "460 hours of scope are not in the estimate: line 3 (Solution Architect, 400 hours) and line 4 (Architect, 60 hours). "
+        + WHY + " " + WHAT_TO_DO)}
+    assert len(payload["checks"]) == 13                                                  # the engine's raised check is not listed a second time
+    said = next(e for e in fe["description"] if e["key"] == "scope_not_counted")
+    assert said["value"] == "460 hours" and "2 scope lines carry a role the estimating rules do not count" in said["text"]
+    # the role of the line is changed to one the rules count: its hours enter the estimate under that role's rule
+    assert client.patch(f"/api/lines/{first['line_id']}", headers=TESTER, json={"role": "Developer"}).status_code == 200
+    again = calculate(client, rev).json()["full_estimate"]
+    assert again["totals"]["build_hours"] == 880 and again["lines"][2]["route"] == "lane:Financial Services Cloud|developer"
+    assert again["lines"][2]["staffed_hours"] > 0 and again["totals"]["staffed_hours"] > fe["totals"]["staffed_hours"]
+    check = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["checks"][0]
+    assert check["ok"] is False and check["text"].startswith("60 hours of scope are not in the estimate: line 4 (Architect, 60 hours). ")
+
+
+def test_a_role_the_library_does_not_carry_still_fails_g2(client, conn, writer):
+    """Where the line is drawn: only a role of the library (`gsim.role`) that the rules do not count is left out and passed. Any
+    other text, which no screen and no import can save and only a direct write produces, still stops the full estimate at G2."""
+    _est, rev = worked_estimate(client, name="not counted: a role the library does not have")
+    raw_line(conn, rev, 3, role="Tester", hours=40)
+    raw_line(conn, rev, 4, role="Solution Architect", hours=40)
+    conn.commit()
+    r = calculate(client, rev)
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "ESTIMATE_GATES_FAILED"
+    g2 = next(g for g in client.get(f"/api/revisions/{rev}", headers=TESTER).json()["gates"] if g["id"] == "G2")
+    assert g2["ok"] is False and g2["lines"] == [3]
 
 
 def test_a_revision_with_no_full_estimate_has_no_checks(client, conn, writer):

@@ -13,13 +13,14 @@ from decimal import Decimal
 from .facts import Facts
 from .normalise import canon, same_text  # noqa: F401  (canon is re-exported for the API's own use)
 from .route import POOL_CM, POOL_DA, KIND_DEVELOPER, KIND_CONSULTANT, route_lines
-from .staffing import (PLATFORM_ALL, PLATFORM_ASSESSMENT, TYPE_FIXED, TYPE_FT, TYPE_SCOPED, TYPE_SHARE, Row,
+from .staffing import (PLATFORM_ALL, PLATFORM_ASSESSMENT, TYPE_FIXED, TYPE_FT, TYPE_SHARE, Row,
                        build_rows, lane_staffing, price_rows, shared_weekly, spread_row, totals_of)
 from .timeline import (ZERO, COMPLEXITIES, SIZES, band, builders_and_sprints, ceil, derive_size, ladder_rung, lanes_of,
                        phases_of, tier)
 from .trace import trace
 
 # the rule each fact names: the section of document 11 that states it
+RULE_ROUTE = "document 11 §4: a role that is none of the four scope roles is excluded"
 RULE_BUILD_HOURS = "document 11 §5 step 2: build hours"
 RULE_SIZE = "document 11 §5 step 4: size"
 RULE_TIER = "document 11 §5 step 5: role tier"
@@ -98,6 +99,11 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
     if excluded:
         checks.add("UNMAPPED_ROLE", "hours in scope that drive no staffing, role: " + ", ".join(sorted({ln.role.strip() for ln in excluded})),
                    [ln.id for ln in excluded])
+        # what the estimator is told (PLAN.md §53.9 answer 9): the hours left out, and the rule values the reason is stated in
+        facts.derive("scope_not_counted", RULE_ROUTE, "role_not_counted",
+                     ("scopeRoleLabels.developer", "scopeRoleLabels.consultant", "scopeRoleLabels.changeManagement", "scopeRoleLabels.dataArchitect",
+                      "staffing.roleNames.solutionArchitect", "ratioRoles.solutionArchitectPct"),
+                     {"hours": sum((ln.hours for ln in excluded), ZERO), "lines": len(excluded)}, excluded)
 
     # ---- step C: lanes, pools, size, tier, contingency (§5) ----
     lanes = lanes_of(routed, params)                                                               # Calc rows 37–48
@@ -180,19 +186,16 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
 
     shared("pm", "projectManager", "projectManager", PLATFORM_ALL, weekly_build_load, "projectManagerPct", 1, total_weeks, build_lines)   # row 78
     shared("ba", "businessAnalyst", "businessAnalyst", PLATFORM_ALL, weekly_build_load, "businessAnalystPct", 1, total_weeks, build_lines)  # row 77
-    # §7.3 Solution Architect per platform (rows 79–84) plus D12
+    # §7.3 Solution Architect per platform (rows 79–84): the share only. Decision D12 (a scoped term) was removed on
+    # 2026-11-18 (PLAN.md §53.9 answer 9): a scope line with the role Solution Architect or Architect is excluded, as in the files
     sa_pct = Decimal(str(rr["solutionArchitectPct"]))
     sa_min = Decimal(str(rr["solutionArchitectMinPlatformHours"]))
     sa_name = names["solutionArchitect"]
     # eligibility reads P10 and P40; the percentage and the bands are read only when a share is computed
     sa_paths = ("ratioRoles.solutionArchitectMinPlatformHours", P40, "staffing.roleNames.solutionArchitect")
     sa_share_paths = ("ratioRoles.solutionArchitectPct", BANDS)
-    candidates = [lane.platform for lane in lanes]
-    for ln in routed:
-        if ln.route.startswith("pool:sa|") and ln.normalized_platform not in candidates:
-            candidates.append(ln.normalized_platform)
     seen = set()
-    for platform in candidates:
+    for platform in [lane.platform for lane in lanes]:
         if platform in seen:
             continue
         seen.add(platform)
@@ -202,32 +205,18 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
         plat_hours = sum((st.lane.hours for st in plat_lanes), ZERO)
         plat_load = sum((st.weekly_load for st in plat_lanes), ZERO)                               # that platform's weekly build load
         eligible = not is_mule(platform) and plat_hours > 0 and plat_hours >= sa_min               # D79 (0 build hours give no share, as I79 does)
-        scoped_lines = [ln for ln in routed if ln.route == f"pool:sa|{platform}"]
-        scoped = sum((ln.hours for ln in scoped_lines), ZERO)
-        drivers = [ln for st in plat_lanes for ln in st.lane.lines] + scoped_lines
-        w_share = shared_weekly(sa_name, platform, plat_load, sa_pct, 1, total_weeks, drivers, bands, checks) if eligible else ZERO
-        inputs = {"platform_build_hours": plat_hours, "scoped_hours": scoped}
-        if eligible:                                                                               # a platform with no share carries no share figure
-            inputs.update({"weekly_build_load": plat_load, "pct": sa_pct, "share": sa_pct * plat_load, "share_weekly": w_share})
-        if scoped == 0 and not eligible and plat_hours > 0:
-            facts.absent(f"sa|{platform}", RULE_SA, "mulesoft" if is_mule(platform) else "below_minimum", sa_paths,
-                         {"platform_build_hours": plat_hours}, drivers)
-        if scoped == 0:
-            if w_share > 0:
-                add(Row(f"sa|{platform}", "solutionArchitect", sa_name, platform, TYPE_SHARE, 1, [(1, total_weeks, w_share)], drivers),
-                    RULE_SA, "share_held_at_the_highest_band" if sa_pct * plat_load > bands[-1] else "share", (*sa_paths, *sa_share_paths), inputs)
-        else:                                                                                      # D12: the larger of the share and the scoped hours
-            raw_scoped = scoped / Decimal(total_weeks)
-            if raw_scoped > Decimal(str(params["rounding"]["max"])):                               # the scoped hours cannot fit the band (review finding D1)
-                checks.add("RATIO_CAPPED", f"{sa_name} ({platform}): {raw_scoped} h/wk of scoped hours capped",
-                           [ln.id for ln in scoped_lines])
-            w_scoped = band(raw_scoped, params)                                                    # the scoped part keeps the workbook's Band
-            scoped_wins = w_scoped >= w_share
-            branch = ("scoped_only" if not eligible else "scoped_over_share") if scoped_wins else "share_over_scoped"
-            add(Row(f"sa|{platform}", "solutionArchitect", sa_name, platform, TYPE_SCOPED if scoped_wins else TYPE_SHARE, 1,
-                    [(1, total_weeks, max(w_share, w_scoped))], drivers),
-                RULE_SA, branch, (*sa_paths, *ROUNDING, "staffing.solutionArchitectScopeLabels", *(sa_share_paths if eligible else ())),
-                {**inputs, "total_weeks": total_weeks, "scoped_weekly": w_scoped})
+        drivers = [ln for st in plat_lanes for ln in st.lane.lines]
+        if not eligible:
+            if plat_hours > 0:
+                facts.absent(f"sa|{platform}", RULE_SA, "mulesoft" if is_mule(platform) else "below_minimum", sa_paths,
+                             {"platform_build_hours": plat_hours}, drivers)
+            continue
+        w_share = shared_weekly(sa_name, platform, plat_load, sa_pct, 1, total_weeks, drivers, bands, checks)
+        if w_share > 0:
+            add(Row(f"sa|{platform}", "solutionArchitect", sa_name, platform, TYPE_SHARE, 1, [(1, total_weeks, w_share)], drivers),
+                RULE_SA, "share_held_at_the_highest_band" if sa_pct * plat_load > bands[-1] else "share", (*sa_paths, *sa_share_paths),
+                {"platform_build_hours": plat_hours, "weekly_build_load": plat_load, "pct": sa_pct, "share": sa_pct * plat_load,
+                 "share_weekly": w_share})
     if role_tier >= tier(COMPLEXITIES[1]):                                                          # row 85: Offshore QA, tier ≥ Medium
         shared("qa", "offshoreQa", "offshoreQa", PLATFORM_ALL, weekly_build_load, "offshoreQaPct", b_start, total_weeks, build_lines,
                extra_inputs={"role_tier": role_tier})

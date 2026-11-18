@@ -71,5 +71,10 @@ class Facts:
             entry = dict(self._rows[r.row_key])
             entry["lines"] = [ln.id for ln in r.drivers]
             entry["inputs"] = {**entry["inputs"], "hours": number(r.hours), "headcount": r.headcount}
+            # the role staffed from scoped hours (Change Management): the scoped hours its rounded or capped weekly
+            # figure leaves unstaffed, 0 when it staffs them all or more
+            if r.row_key == "cm":
+                asked = Decimal(str(entry["inputs"]["scoped_hours"])) * Decimal(str(entry["inputs"].get("pct", 1)))
+                entry["inputs"]["scoped_hours_not_staffed"] = number(max(asked - r.hours, Decimal(0)))
             out.append(entry)
         return {"derived": list(self._derived), "rows": out, "absent": list(self._absent)}

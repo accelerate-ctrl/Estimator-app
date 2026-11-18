@@ -201,7 +201,7 @@ def test_api_015_the_export_carries_the_full_estimate_in_the_formula_workbook(cl
     plan, raw = _plan(wb), _plan(written)
     ws, weeks = plan["ws"], fe["derived"]["total_weeks"]
     assert list(plan["cols"])[:3] == ["Role", "Platform", "HC"] and [k for k in plan["cols"] if isinstance(k, str)][3:] == ["Total", "Bill rate", "Revenue", "Cost rate", "Cost"]
-    assert sorted(plan["weeks"])[:weeks] == list(range(1, weeks + 1)) and len(plan["weeks"]) == weeks + 8      # eight spare weeks
+    assert sorted(plan["weeks"])[:weeks] == list(range(1, weeks + 1)) and len(plan["weeks"]) == weeks + 26     # twenty-six spare weeks
     # the run's rows first, in the run's order, each with its weeks and its money
     rows = sorted(plan["rows"].values())
     for r, row in zip(rows, fe["rows"]):
@@ -220,7 +220,7 @@ def test_api_015_the_export_carries_the_full_estimate_in_the_formula_workbook(cl
     text = " ".join(str(c.value) for row in ws.iter_rows() for c in row if c.value is not None)
     assert "Revenue by week" not in text and "Cost by week" not in text                  # removed (PLAN.md §52.16)
     traced = wb["Lines traced"]
-    assert [c.value for c in traced[4]] == ["Line", "SI_ID", "Scope Item", "Platform", "Role", "Scope hours", "Route", "Staffed hours", "Revenue", "Cost"]
+    assert [c.value for c in traced[4]] == ["Line", "SI_ID", "Scope Item", "Platform", "Role", "Scope hours", "Route", "Staffed hours", "Revenue", "Cost", "In the estimate"]
     assert [traced.cell(row=r, column=1).value for r in range(5, 5 + len(fe["lines"]))] == [l["line_no"] for l in fe["lines"]]
     assert written["Lines traced"].cell(row=5 + len(fe["lines"]), column=10).value == f"=SUM(J5:J{4 + len(fe['lines'])})"
     summary = {r[0].value: r[1].value for r in wb["Summary"].iter_rows(min_row=3) if r[0].value}
@@ -243,7 +243,7 @@ def test_api_015_a_non_margin_viewer_gets_no_cost_in_any_cell(client, conn, writ
         if isinstance(value, str):
             low = value.lower()
             assert not any(low == w or low.startswith(w + " ") for w in COST_WORDS), (title, coord, value)
-    assert [c.value for c in wb["Lines traced"][4]] == ["Line", "SI_ID", "Scope Item", "Platform", "Role", "Scope hours", "Route", "Staffed hours", "Revenue"]
+    assert [c.value for c in wb["Lines traced"][4]] == ["Line", "SI_ID", "Scope Item", "Platform", "Role", "Scope hours", "Route", "Staffed hours", "Revenue", "In the estimate"]
     summary = {r[0].value: r[1].value for r in wb["Summary"].iter_rows(min_row=3) if r[0].value}
     # CHANGED with PLAN.md §52.7: both margins are every estimator's (values here, with a note); cost is not
     assert "Margin without contingency" in summary and "Margin with contingency" in summary and "Cost" not in summary
@@ -262,7 +262,11 @@ def test_api_015_a_non_margin_viewer_gets_no_cost_in_any_cell(client, conn, writ
     assert all(wb["Rates"].cell(r, 3).value is None for r in range(1, wb["Rates"].max_row + 1))
     traced = wb["Lines traced"]
     for i, tl in enumerate(fe["lines"], start=5):
-        assert traced.cell(row=i, column=9).value == float(tl["revenue"]) and traced.cell(row=i, column=10).value is None
+        # CHANGED 2026-11-18: the column after Revenue is "In the estimate" (text for an excluded line), never a cost
+        assert traced.cell(row=i, column=9).value == float(tl["revenue"])
+        assert traced.cell(row=i, column=10).value == ("Excluded: the rules do not count this role, so these hours are in no total"
+                                                       if tl["route"] == "excluded" else None)
+        assert traced.cell(row=i, column=11).value is None
 
 
 # ---- API-016: the connector ----------------------------------------------------

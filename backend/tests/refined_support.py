@@ -33,7 +33,8 @@ HAND_CASES = {c["id"]: c for c in json.loads((REFINED / "hand_worked_cases.json"
 GOLDEN_BASES = json.loads((REFINED / "refined_bases.json").read_text())
 
 GSIM_PLATFORMS = set(SEED["params"]["platforms"]["canonical"])
-GSIM_ROLES = set(SEED["params"]["scopeRoleLabels"].values()) | set(SEED["params"]["staffing"]["solutionArchitectScopeLabels"])
+# the library's six roles: the four the rules count and the two they do not (decision D12 removed 2026-11-18, PLAN 53.9 answer 9)
+GSIM_ROLES = set(SEED["params"]["scopeRoleLabels"].values()) | {"Solution Architect", "Architect"}
 DEAL = {"complexity": "Low", "risk": "Low", "newLogo": False, "location": "Onshore"}
 SHARED_ROLE_KEYS = ("projectManager", "businessAnalyst", "solutionArchitect", "offshoreQa", "dataArchitectMulesoft")
 

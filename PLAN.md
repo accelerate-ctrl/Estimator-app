@@ -5408,7 +5408,8 @@ with the first. One consequence to know: a shared role is never below 10 hours a
 workbook's minimum is 5, so the smallest estimates carry more of them. Change Management (row 87), the Data
 Architect assessment (row 88) and the fixed roles (rows 89–90) do not change. Decision D12 (a
 platform's Solution Architect row = the larger of its share and its scoped hours) stays, with the
-share computed on the new base.
+share computed on the new base. **Superseded 2026-11-18 (§53.9 answer 9): decision D12 is removed.
+A Solution Architect comes only from the share.**
 
 Worked example, the workbook's own pre-loaded one (one platform, Developer 320 h, Consultant
 160 h, Medium, Low risk, Onshore): weekly build load 40 + 20 = 60; 25 % = 15, which rounds up to
@@ -5458,6 +5459,19 @@ price, and name the lines to fix.
   does today"). The master carries 21 Marketing Cloud items with the role Solution Architect and
   2 Agentforce items with the role Architect. They keep D12 and pass G2. No rule is added to the
   workbook for them.
+  **Superseded 2026-11-18 (§53.9 answer 9).** The owner: "Follow the files but ensure to inform the
+  person estimating of this decision and why and the outcome so that they can change the roles."
+  The files (the rule workbook's Scope tab; the rules specification §4 and D10; the reference
+  engine) count four scope roles: Developer, Consultant, Change Management Consultant and Data
+  Architect. Any other role is "Excluded from every calculation. Raises UNMAPPED_ROLE", and a
+  warning never stops the calculation. So decision D12 is removed completely: there is no scoped
+  term, no `pool:sa` route and no `staffing.solutionArchitectScopeLabels`. A Solution Architect
+  comes only from the share of §52.3, for each platform whose build hours reach the minimum, never
+  MuleSoft. A scope line whose role is one the library carries and the rules do not count (today
+  Solution Architect and Architect) passes G2, its hours are in no calculation, and the estimator
+  is told on the line, in a bar above the lines, in a check of the full estimate, in the
+  description and in the export: what was left out, why, how many hours, and what to do. G2 still
+  fails for a role the library does not carry.
 - **This amends decision D24** ("checks never block") for these five conditions only. Every
   other check still reports and never blocks.
 - **Where the gates live.** In the calculation module, before the engine is called, not in the
@@ -5875,7 +5889,7 @@ expected (`G-LT01*` is the QA's own made-up deal, §52.14).
 **P3. The engine.** `backend/app/engine/` (`staffing.py`, `core.py`, `normalise.py`, `trace.py`).
 - The shared roles: base = the weekly build load (per platform for the Solution Architect, the
   MuleSoft Developer lane for its Data Architect); rounding = nearest band, a tie up; the spans and
-  conditions unchanged; D12 on the new base.
+  conditions unchanged; D12 on the new base (D12 removed 2026-11-18, §53.9 answer 9).
 - The MuleSoft label through the key. The hours-over-the-span base removed.
 - Output gains the lanes (already computed) and a **fact record**: for each derived value and each
   row, the rule, the branch, the parameters read and the driving lines.
@@ -5991,6 +6005,37 @@ Data Architect assessment rule; the size thresholds and the contingency values.
    when the box is ticked, for every estimator, while cost and cost rates stay with ADMIN and
    MARGIN_VIEWER; a reason for adjusted hours is optional; the staffing plan may be adjusted by
    hand after the engine has produced it.
+
+**Further answers of the owner, 2026-11-18** (relayed by the coordinator; built as package P10b, before P11).
+
+5. **A column for "not chosen": migration 0027 approved.** `estimate.estimate_line.to_confirm text[]`,
+   nullable, its members limited to `level` and `quantity`. A worksheet row that names a library item
+   and leaves the Level or the quantity blank sets it; a line update that sets the Level or the
+   quantity clears that member, at any value, the one the column already holds included; a new
+   revision's copy carries it; clearing the adjusted hours does not clear it. Gate G1 reads the
+   column and nothing else. The reading from the event log built with the review fixes of P6 is
+   removed, with its marker on the `LINE_ADDED` event. `handoff/database/schema.sql` is not edited.
+6. **Superseded the same day by answer 9.** **A Solution Architect from scoped hours is on the same weekly values as every other shared
+   role.** The owner: "For a role as solution architect, that comes from build hours, please
+   establish it in a consistent way with the rest. If the rule says 10/20/40, maintain that across."
+   The scoped term of D12 (scoped hours ÷ total weeks) is rounded to the nearest of
+   `ratioRoles.bands`, a tie going up, as the share is, and no longer to the workbook's Band of
+   step 5. The row is still the larger of the share and the scoped term. This amends, for the
+   rounding only, the earlier answer that a scoped Architect is treated as today. The golden and
+   edge-case expectations are regenerated by QA from its independent calculation.
+7. **The staffing grid stays as built**: it scrolls inside its panel.
+8. **The adjusting factors are a pop-up** that opens when the estimator proceeds to the full
+   estimate, with nothing preselected, and no estimate is produced until the four are chosen. This
+   holds on every way in. The other differences from the prototype reported with P9 are accepted.
+9. **Scope lines with the role Solution Architect or Architect follow the files** (2026-11-18, later
+   the same day; it replaces answer 6 and the answer of 2026-11-16 in §52.4, "treat them as it does
+   today"). The owner: "Follow the files but ensure to inform the person estimating of this decision
+   and why and the outcome so that they can change the roles." Decision D12 is removed: see the
+   paragraph "Solution Architect and Architect on scope lines" of §52.4 for the rule. The estimator
+   is informed in the workspace (on the line and in a bar), on Results (a check in the server's list
+   and a sentence in the description) and in the export (the check on Summary, the line marked on
+   Scope and on Lines traced). Percentages and role names in those texts are read from the rule set.
+   The golden and edge-case expectations are regenerated by QA.
 
 ### 53.10 Status
 

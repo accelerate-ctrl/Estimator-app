@@ -201,8 +201,8 @@ test("REF-UI-04: the description, the checks and the build lanes are there; the 
 
   // every check is listed, OK or Check, with a sentence
   const checks = page.getByTestId("fe-checks");
-  await expect(checks.locator("li")).toHaveCount(11);
-  for (const code of ["LANE_SHORTFALL", "SCOPED_TRUNCATED", "RATIO_CAPPED", "NO_REASON", "FIXED_WITH_QUANTITY", "MISSING_RATE", "MULESOFT_CONSULTANT", "SIZE", "TOTALS", "VERSIONS", "STAFFING_ADJUSTED"]) {
+  await expect(checks.locator("li")).toHaveCount(13);
+  for (const code of ["UNMAPPED_ROLE", "LANE_SHORTFALL", "SCOPED_TRUNCATED", "SCOPED_NOT_STAFFED", "RATIO_CAPPED", "NO_REASON", "FIXED_WITH_QUANTITY", "MISSING_RATE", "MULESOFT_CONSULTANT", "SIZE", "TOTALS", "VERSIONS", "STAFFING_ADJUSTED"]) {
     await expect(page.getByTestId(`fe-check-${code}`)).toHaveAttribute("data-ok", "yes");
     await expect(page.getByTestId(`fe-check-${code}`).locator(".okbadge")).toHaveText("OK");
   }
@@ -366,6 +366,62 @@ test("REF-UI-07: a library line's hours are adjusted with or without a reason", 
   await shot(page, "built-10-library-line-adjusted", false);
 });
 
+test("REF-UI-09: the adjusting factors pop up on every way to a full estimate, with nothing preselected on a new revision, and nothing is produced until four are chosen", async ({ page, request }) => {
+  // an estimate calculated once (the factors chosen then), read on Results
+  const d = await newEstimate(request, "Refinement synthetic D");
+  await customLine(request, d.rev, "Synthetic development work", "Developer", 320);
+  const calc = await request.post(`${API}/api/revisions/${d.rev}/calculate`, { headers: json, data: { complexity: "Medium", risk: "Medium", new_logo: false, location: "Onshore" } });
+  expect(calc.status(), await calc.text()).toBe(200);
+  await page.goto(`estimates/${d.estimateId}/results/${d.rev}`);
+  await enter(page);
+  await expect(page.getByTestId("fe-headline")).toContainText("over 19 weeks");
+  // Results itself has no Calculate: a full estimate is produced from the workspace, through the pop-up
+  await expect(page.getByTestId("calculate")).toHaveCount(0);
+  await expect(page.getByTestId("settings-proceed")).toHaveCount(0);
+
+  // a new revision: the workspace, and no full estimate of its own yet
+  await page.getByTestId("new-revision").click();
+  await expect(page).toHaveURL(new RegExp(`/estimates/${d.estimateId}$`));
+  await expect(page.getByTestId("line-1")).toBeVisible();
+  const est = await (await request.get(`${API}/api/estimates/${d.estimateId}`, { headers: ESTIMATOR })).json();
+  const rev2 = est.revisions[est.revisions.length - 1].revision_id;
+  expect(rev2).not.toBe(d.rev);
+  // both ways in open the same pop-up, and for the new revision nothing is preselected
+  for (const way of ["proceed-top", "calculate", "choose-factors"]) {
+    await page.getByTestId(way).click();
+    const step = page.getByTestId("settings-drawer");
+    await expect(step).toBeVisible();
+    await expect(step).toHaveAttribute("role", "dialog");
+    await expect(step).toContainText("Nothing is pre-selected.");
+    await expect(step.locator('button[aria-pressed="true"]')).toHaveCount(0);
+    await expect(page.getByTestId("settings-proceed")).toBeDisabled();
+    await step.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByTestId("settings-drawer")).toHaveCount(0);
+  }
+  // closing it produced nothing
+  let runs = await (await request.get(`${API}/api/revisions/${rev2}`, { headers: ESTIMATOR })).json();
+  expect(runs.latest_run).toBeNull();
+  expect(runs.full_estimate).toBeNull();
+  // three chosen: still not available
+  await page.getByTestId("calculate").click();
+  await page.getByTestId("set-overall_complexity-High").click();
+  await page.getByTestId("set-new_logo-Yes").click();
+  await page.getByTestId("set-delivery_location-Offshore").click();
+  await expect(page.getByTestId("settings-proceed")).toBeDisabled();
+  await expect(page.getByTestId("factors-left")).toHaveText("1 still to choose.");
+  await page.getByTestId("set-risk_level-High").click();
+  await page.getByTestId("settings-proceed").click();
+  await expect(page).toHaveURL(new RegExp(`/results/${rev2}`));
+  runs = await (await request.get(`${API}/api/revisions/${rev2}`, { headers: ESTIMATOR })).json();
+  expect([runs.overall_complexity, runs.new_logo, runs.delivery_location, runs.risk_level]).toEqual(["High", true, "Offshore", "High"]);
+  // the application refuses a first calculation that carries no factors, whoever asks (the connector included)
+  const e = await newEstimate(request, "Refinement synthetic E");
+  await customLine(request, e.rev, "Synthetic development work", "Developer", 320);
+  const bare = await request.post(`${API}/api/revisions/${e.rev}/calculate`, { headers: json });
+  expect(bare.status()).toBe(409);
+  expect((await bare.json()).detail.code).toBe("ESTIMATE_GATES_FAILED");
+});
+
 test.describe("the rule set in the console", () => {
   test.use({ extraHTTPHeaders: { "X-Dev-User": "e2e-admin@zennify.com" } });
 
@@ -378,4 +434,65 @@ test.describe("the rule set in the console", () => {
     await bands.scrollIntoViewIfNeeded();
     await shot(page, "built-11-console-bands", false);
   });
+});
+
+test("REF-UI-10: scope hours on a role the rules do not count are said to be left out, with why and what to do, and enter the estimate once the role is changed", async ({ page, request }) => {
+  // PLAN.md §53.9 answer 9 (the owner, 2026-11-18): the files are followed, and the person estimating is told.
+  // 320 Developer hours; a custom Solution Architect line of 400 hours; the library's SI-MC-003, a Solution Architect item of 8 hours at Medium
+  const WHY = "The estimating rules count only Developer, Consultant, Change Management Consultant and Data Architect scope hours. " +
+    "A Solution Architect is staffed from the platform's build hours (25 % of the weekly build load), not from scope lines.";
+  const f = await newEstimate(request, "Refinement synthetic F");
+  await customLine(request, f.rev, "Synthetic development work", "Developer", 320);
+  await customLine(request, f.rev, "Synthetic architecture", "Solution Architect", 400);
+  const lib = await request.post(`${API}/api/revisions/${f.rev}/lines`, { headers: json, data: { si_id: "SI-MC-003" } });
+  expect(lib.status(), await lib.text()).toBeLessThan(300);
+  await page.goto(`estimates/${f.estimateId}`);
+  await enter(page);
+  // on each line, visibly, and in a bar above the lines
+  const custom = page.getByTestId("not-counted-2");
+  await expect(custom).toBeVisible();
+  await expect(custom).toContainText("These 400 hours are not in the estimate.");
+  await expect(custom).toContainText(WHY);
+  await expect(custom).toContainText("Change the role on this line to Developer, Consultant, Change Management Consultant or Data Architect if the work should be estimated.");
+  const library = page.getByTestId("not-counted-3");
+  await expect(library).toContainText("These 8 hours are not in the estimate.");
+  await expect(library).toContainText("The role of a library line cannot be changed here. If the work should be estimated, it needs a line whose role is Developer, Consultant, Change Management Consultant or Data Architect.");
+  await expect(page.getByTestId("not-counted-1")).toHaveCount(0);
+  const bar = page.getByTestId("not-counted-bar");
+  await expect(bar).toContainText("2 lines, 408 hours in all, are not in the estimate: line 2, line 3.");
+  await expect(bar).toContainText(WHY);
+  // it does not stop the full estimate
+  await expect(page.getByTestId("gate-clear")).toBeVisible();
+  await shot(page, "built-11-lines-not-counted");
+
+  // the full estimate: the two lines are in none of it, and Results says so in a check and in the description
+  const calc = await request.post(`${API}/api/revisions/${f.rev}/calculate`, { headers: json, data: { complexity: "Medium", risk: "Medium", new_logo: false, location: "Onshore" } });
+  expect(calc.status(), await calc.text()).toBe(200);
+  const fe = (await calc.json()).full_estimate;
+  expect(fe.totals.build_hours).toBe(320);
+  expect(fe.lines.map((l: any) => l.route)).toEqual(["lane:Financial Services Cloud|developer", "excluded", "excluded"]);
+  await page.goto(`estimates/${f.estimateId}/results/${f.rev}`);
+  await enter(page);
+  const check = page.getByTestId("fe-check-UNMAPPED_ROLE");
+  await expect(check).toContainText("408 hours of scope are not in the estimate: line 2 (Solution Architect, 400 hours) and line 3 (Solution Architect, 8 hours).");
+  await expect(check).toContainText(WHY);
+  await expect(page.getByTestId("desc-scope_not_counted")).toContainText("Scope hours not in the estimate");
+  await shotOf(page, '[data-testid="fe-checks"]', "built-12-check-not-counted");
+
+  // "so that they can change the roles": the custom line's role is changed to Developer, and its hours are build hours
+  await page.goto(`estimates/${f.estimateId}`);
+  await enter(page);
+  await page.getByTestId("adjust-2").click();
+  await page.getByTestId("own-role-2").selectOption("Developer");
+  await expect(page.getByTestId("not-counted-2")).toHaveCount(0);
+  await expect(page.getByTestId("not-counted-bar")).toContainText("1 line, 8 hours in all, is not in the estimate: line 3.");
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toHaveClass(/unsaved/);
+  const again = await request.post(`${API}/api/revisions/${f.rev}/calculate`, { headers: json, data: { complexity: "Medium", risk: "Medium", new_logo: false, location: "Onshore" } });
+  expect(again.status(), await again.text()).toBe(200);
+  const after = (await again.json()).full_estimate;
+  expect(after.totals.build_hours).toBe(720);
+  expect(after.lines[1].route).toBe("lane:Financial Services Cloud|developer");
+  expect(after.lines[1].staffed_hours).toBeGreaterThan(0);
+  expect(after.totals.staffed_hours).toBeGreaterThan(fe.totals.staffed_hours);
 });

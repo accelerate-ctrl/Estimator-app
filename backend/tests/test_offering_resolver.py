@@ -126,7 +126,7 @@ def test_ac_b10_hours_by_offering_sum_to_the_scope_total_on_results_and_in_the_w
     assert "Data Modernization · Customer 360 Golden Record" in cells
     assert "Delivery service · Change management" in cells
     assert "Custom · not in the library · no offering" in cells
-    summary = [(r[0].value, r[1].value) for r in wb["Summary"].iter_rows(min_row=1, max_row=60)]
+    summary = [(r[0].value, r[1].value) for r in wb["Summary"].iter_rows(min_row=1, max_row=wb["Summary"].max_row)]   # CHANGED 2026-11-18: the Summary is longer than 60 rows now (the workbook's own checks, thirteen checks)
     labels = [k for k, _ in summary]
     assert "Hours by productised offering" in labels
     assert ("Not resolved to an offering", 5.0) in summary

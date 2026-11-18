@@ -102,14 +102,13 @@ The trigger `trg_rule_version_published` (BEFORE UPDATE OR DELETE) works as foll
   "locationMap": { "Onshore":   { "developerLane": "Developer",           "consultantLane": "Consultant" },                   // A55:C57
                    "Nearshore": { "developerLane": "Nearshore Developer", "consultantLane": "Nearshore Config Specialist" },
                    "Offshore":  { "developerLane": "Offshore Developer",  "consultantLane": "Offshore Developer" } },
-  "staffing": {                                                                              // staffing model (decisions RC, MS, D12)
+  "staffing": {                                                                              // staffing model (decisions RC, MS)
     "roleNames": { "principal": "Principal Consultant", "technicalDirector": "Technical Director",
                    "projectManager": "Project Manager", "businessAnalyst": "Business Analyst Consultant",
                    "solutionArchitect": "Solution Architect", "offshoreQa": "Offshore QA Engineer",
                    "dataArchitect": "Data Architect", "changeManagement": "Change Management Consultant" },
-    "pricedAs": { "Business Analyst Consultant": "Consultant" },
-    "solutionArchitectScopeLabels": [ "Solution Architect", "Architect" ]
-  },
+    "pricedAs": { "Business Analyst Consultant": "Consultant" }
+  },                                                    // `solutionArchitectScopeLabels` was removed with decision D12 on 2026-11-18 (PLAN §53.9 answer 9); a rule set that carries it is refused
   "platforms": {                                                                             // normalisation (document 11 §3)
     "canonical": [ "Agentforce", "Change Management", "Data Cloud", "Data Migration", "Experience Cloud",
                    "Financial Services Cloud", "Marketing Cloud", "Marketing Cloud Next", "MuleSoft",
@@ -135,7 +134,7 @@ The trigger `trg_rule_version_published` (BEFORE UPDATE OR DELETE) works as foll
 - `locationMap` has exactly Onshore, Nearshore and Offshore;
 - every `roleNames` value, after the `pricedAs` mapping, and every `locationMap` value exists in the active (or co-published) rate card;
 - `platforms.canonical` contains every `gsim.platform.platform_name`, and every alias key is lower-case with single spaces and maps to a canonical name;
-- `scopeRoleLabels` values and `solutionArchitectScopeLabels` are rows of `gsim.role`.
+- `scopeRoleLabels` values are rows of `gsim.role`.
 
 Rules added on 2026-11-17 (PLAN §52/§53; §52.10 row 2, §52.6 rows 1–2, §53.4 P2), each with one test:
 - every numeric value of the rule set is a strict, finite number: a JSON `true` or `false`, a numeric string, `NaN` and `Infinity` are refused on their own path by the shape itself, the ladder's values are whole numbers, and `validate` never raises (the API answers 422 `RULES_INVALID`, never 500);
@@ -144,7 +143,7 @@ Rules added on 2026-11-17 (PLAN §52/§53; §52.10 row 2, §52.6 rows 1–2, §5
 - every value under `phases` (the eleven week counts and the three sprint thresholds P25, P29, P31) is a whole number (a fractional week setting is refused here; the timeline no longer truncates it). A phase of 0 weeks is valid, and so is a rule set whose phases are all 0;
 - P29 ≤ P31;
 - the ladder's builders are consecutive starting at 1 (1, 2, 3, …), a rung's maximum is ≥ 1 and not below its minimum, and the last rung, and only the last, is open;
-- the four `scopeRoleLabels` and every `staffing.solutionArchitectScopeLabels` entry are non-empty and mutually distinct on the key of document 11 §3;
+- the four `scopeRoleLabels` are non-empty and mutually distinct on the key of document 11 §3;
 - `platformLabels.mulesoft` is non-empty and is itself a canonical platform on that key ("Mulesoft" and "MuleSoft " are; an alias such as "anypoint" is refused, because the engine compares the key of the canonical platform with the key of the label);
 - canonical platforms are distinct on that key, so two that differ only in case or spacing are refused; an alias may not be the key of a different platform.
 
@@ -310,6 +309,17 @@ The API computes every analytics figure from these three views, together with v1
 **The validation of record follows the dropped check** (the product owner, 2026-11-18, PLAN §52.11: "An hours adjustment without a reason is accepted … it is an optional thing to do for record keeping"). `handoff/database/validation.sql` section B check 4 is reversed: it saves an estimate line with adjusted hours and no reason, prints `ACCEPTED(4)` and rolls the rows back, and prints a `FAIL` notice if the database refuses it. `db/check_validation.py` expects three rejections, `PASS(1)`..`PASS(3)`, and that one acceptance. No other check of the file changed; `schema.sql` is not edited.
 
 **What stays as it is.** `calculation_result_full_or_hours_only` is not changed, so `lanes` and `fact_record` are outside it and are NULL on every run stored before migration 0026. The `estimate_revision` deal-setting columns keep their database defaults (no DDL); the application never relies on them (document 09 TRD-V2-CAL-009). Stored runs and their rows are never updated or deleted; they stay as history. `make db-gate` proves the migration on a fresh database, and `backend/tests/test_migration_0026.py` proves the columns, the keys, the trigger on a frozen revision and the dropped check (document 13 §14).
+
+### 4.11 Migration `0027`: a Level or quantity nobody has chosen (S72) (added 2026-11-18, PLAN §53.9 answer 5)
+
+`db/migrations/0027_line_to_confirm.sql`, approved by the product owner on 2026-11-18. `schema.sql` is not edited.
+
+| Object | Definition | Why |
+|---|---|---|
+| `estimate.estimate_line.to_confirm` | `text[]`, nullable | the Level or quantity a worksheet row left blank and nobody has set on the line since; NULL when there is nothing to choose |
+| `line_to_confirm_members` | `CHECK (to_confirm IS NULL OR (cardinality(to_confirm) > 0 AND to_confirm <@ ARRAY['level','quantity']))` | only those two members; an empty list is not a state |
+
+No existing column, constraint, trigger, view or function changes. The frozen-revision trigger of 0022 covers the column as it covers every column of the line. Proofs: `db/tests/v2_schema_tests.sql` (the fourteenth rejection) and `backend/tests/test_migration_0027.py`.
 
 ## 5. What `calculate` writes (one transaction)
 

@@ -154,7 +154,8 @@ export default function Home({ me }: { me: Me }) {
               <span><Badge status={e.latest_revision_status} /></span>
               <span className={`r ${e.calculation_stale ? "warn" : ""}`} data-testid={`list-hours-${e.estimate_name}`}
                     title={e.calculation_stale ? "The lines changed since this was calculated" : undefined}>
-                {e.scope_hours != null ? `${e.scope_hours} h` : "not calculated"}{e.calculation_stale ? " · lines changed" : ""}
+                {e.scope_hours != null ? `${e.scope_hours} h` : "not calculated"}
+                {e.calculation_stale && <small className="stale-note">lines changed</small>}
               </span>
               {e.total_weeks != null
                 ? <span className="r" data-testid={`list-weeks-${e.estimate_name}`}>{e.total_weeks} {e.total_weeks === 1 ? "week" : "weeks"}</span>

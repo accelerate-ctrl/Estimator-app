@@ -2555,12 +2555,15 @@ const LT01_LINES = [
  * estimator — the hours are the deal's, not the library's — with the deal's four settings. */
 /** The LT-01 figures, read from the file of record (handoff_v2/tests/v2_golden_expected.json, case G-LT01), never
  * from the screen. They changed on 2026-11-17 with the refined model (PLAN.md §52.3: the shared roles follow the
- * weekly build load): 1,190 staffed hours and $288,050 became 1,880 and $435,650. */
+ * weekly build load): 1,190 staffed hours and $288,050 became 1,880 and $435,650; and again on 2026-11-18 (PLAN.md §53.9
+ * answer 6: a scoped Solution Architect is on the same weekly values, so Marketing Cloud's is 10 hours a week, not 5):
+ * 1,950 and $454,900; and the same day decision D12 was removed (PLAN.md §53.9 answer 9: a Solution Architect scope line is in no
+ * calculation, as in the files), so Marketing Cloud has no Solution Architect row: 1,810 and $416,400. */
 const GOLDEN: Record<string, any> = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../handoff_v2/tests/v2_golden_expected.json"), "utf8"));
 const LT01 = GOLDEN["G-LT01"].totals;
 // and stated here once, so a wrong regeneration of that file cannot carry this suite with it (QA review of P9):
-// G-LT01 is 1,880 staffed hours and $435,650 of revenue on the refined model
-if (LT01.staffedHours !== 1880 || LT01.revenue !== 435650) throw new Error(`the golden file's G-LT01 is not 1,880 hours and $435,650: ${JSON.stringify(LT01)}`);
+// G-LT01 is 1,810 staffed hours and $416,400 of revenue
+if (LT01.staffedHours !== 1810 || LT01.revenue !== 416400) throw new Error(`the golden file's G-LT01 is not 1,810 hours and $416,400: ${JSON.stringify(LT01)}`);
 const usd = (v: number) => v.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 const share = (v: number) => `${(v * 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} %`;
 const LT01_HOURS = LT01.staffedHours.toLocaleString("en-US");
@@ -2677,7 +2680,10 @@ test("AC-048: LT-01 proceeds to the 14-week full estimate of the golden file, wi
   // "Line totals equal the estimate totals" says so; every check of G-LT01 is OK (the golden case raises none)
   await expect(page.getByTestId("lines-traced")).toHaveCount(0);
   await expect(page.getByTestId("fe-check-TOTALS")).toHaveAttribute("data-ok", "yes");
-  await expect(page.getByTestId("fe-checks").locator('li[data-ok="no"]')).toHaveCount(0);
+  // CHANGED 2026-11-18 (PLAN.md §53.9 answer 9): LT-01's Marketing Cloud Solution Architect line is in no calculation, as in the
+  // files, and the one check that is not OK says so
+  await expect(page.getByTestId("fe-checks").locator('li[data-ok="no"]')).toHaveCount(1);
+  await expect(page.getByTestId("fe-check-UNMAPPED_ROLE")).toContainText("16 hours of scope are not in the estimate: line 10 (Solution Architect, 16 hours).");
   await expect(page.getByTestId("description")).toContainText("266 hours");                     // the build hours of G-LT01
   await expect(page.getByTestId("build-lanes").locator("tbody tr")).toHaveCount(3);              // FSC Developer, FSC Consultant, MuleSoft Developer
   await expect(page.getByTestId("run-provenance")).toContainText(/rate card PSA-\d{4}-\d{2}-\d{2}/);

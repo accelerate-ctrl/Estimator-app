@@ -192,7 +192,7 @@ without contingency and with it; `include_contingency` (saved with
 incomplete returns its gates and no full estimate. The staffing plan the rules
 produce is adjusted by hand with `set_staffing_adjustment`, returned to the
 rules with `clear_staffing_adjustments`, and read with
-`list_staffing_adjustments`. `get_revision` also carries `checks`: the eleven
+`list_staffing_adjustments`. `get_revision` also carries `checks`: the thirteen
 checks of the full estimate, each OK or not with one sentence, as Results and
 the export's Summary show them.
 

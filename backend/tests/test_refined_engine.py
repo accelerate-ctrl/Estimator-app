@@ -185,15 +185,9 @@ def assert_shared_rows(result, params):
            staffed=result.derived["role_tier"] >= 2 and bool(lanes))
     expect("damule", rr["dataArchitectMulesoftPct"], mule_dev, build.pos_start if hasattr(build, "pos_start") else build.start,
            staffed=mule_dev > 0)
-    scoped = {}
-    for ln in result.lines:
-        if ln["route"].startswith("pool:sa|"):
-            scoped[ln["normalized_platform"]] = scoped.get(ln["normalized_platform"], D(0)) + d(ln["hours"])
-    for platform in list(dict.fromkeys(list(by_platform) + list(scoped))):
+    for platform in list(by_platform):                 # CHANGED 2026-11-18: no scoped rows any more (D12 removed), every row is the share
         eligible = (not is_mule(platform, params) and hours_by_platform.get(platform, D(0)) > 0
                     and hours_by_platform.get(platform, D(0)) >= d(rr["solutionArchitectMinPlatformHours"]))
-        if platform in scoped:
-            continue                                   # D12 rows are checked by test_d12_* below
         expect(f"sa|{platform}", rr["solutionArchitectPct"], by_platform.get(platform, D(0)), 1, staffed=eligible)
     for r in result.rows:                              # no Solution Architect for MuleSoft, ever, without scoped lines
         if r.row_key.startswith("sa|") and is_mule(r.row_key.split("|", 1)[1], params):
@@ -338,27 +332,39 @@ def test_the_mulesoft_data_architect_follows_the_developer_lane_only():
     assert [(r.row_key, r.weekly) for r in result.rows] == [(r["key"], r["weeklyHours"]) for r in want["rows"]]
 
 
-def test_d12_the_scoped_hours_win_and_keep_the_workbook_band():
-    """hand_worked.md H7: share 10 (nearest band of 25 % x 40), scoped Band(400 / 14 = 28.57) = 30 -> 30, 'Scoped hours'."""
-    r = row(run_case(HAND_CASES["H7"]), "sa|Marketing Cloud")
-    assert r.weekly == [D(30)] * 14 and r.row_type == "Scoped hours"
+def test_a_solution_architect_scope_line_is_excluded_and_the_platform_keeps_its_share():
+    """hand_worked.md H7, REVERSED 2026-11-18 (PLAN 53.9 answer 9: decision D12 is removed, the files are followed). 160 Developer hours
+    and 400 Solution Architect hours on Marketing Cloud: the 400 are in no calculation; the row is the share alone, the nearest band of
+    25 % x 40 = 10 (it was 30, then 20, from the scoped hours)."""
+    result = run_case(HAND_CASES["H7"])
+    r = row(result, "sa|Marketing Cloud")
+    assert r.weekly == [D(10)] * 14 and r.row_type == "Share of build hours"
+    assert [l["route"] for l in result.lines] == ["lane:Marketing Cloud|developer", "excluded"] and result.lines[1]["staffed_hours"] == 0
+    assert "UNMAPPED_ROLE" in [c.code for c in result.checks] and result.totals["staffed_hours"] == 940
 
 
-def test_d12_the_share_wins_and_a_scoped_line_without_a_lane_still_has_its_row():
-    """hand_worked.md H8: share 20 against Band(375 / 25) = 15 (the workbook Band: 15 stays 15, where the nearest of
-    10 / 20 / 40 would give 20); Data Cloud has no lane and its scoped 100 h give Band(4) = 5."""
+def test_an_architect_scope_line_on_a_platform_with_no_lane_staffs_no_row():
+    """hand_worked.md H8, REVERSED 2026-11-18 (PLAN 53.9 answer 9). 960 Developer hours on Marketing Cloud keep the share of 20; the 375
+    Solution Architect hours there and the 100 Architect hours on Data Cloud are excluded, and Data Cloud, which has no lane, has no
+    Solution Architect row at all (it had one of 5, then 10, hours a week from its scoped hours)."""
     result = run_case(HAND_CASES["H8"])
-    mc, dc = row(result, "sa|Marketing Cloud"), row(result, "sa|Data Cloud")
+    mc = row(result, "sa|Marketing Cloud")
     assert mc.weekly == [D(20)] * 25 and mc.row_type == "Share of build hours"
-    assert dc.weekly == [D(5)] * 25 and dc.row_type == "Scoped hours"
+    assert row(result, "sa|Data Cloud") is None
+    assert [l["route"] for l in result.lines][1:] == ["excluded", "excluded"] and result.totals["staffed_hours"] == 3430
 
 
-def test_d12_a_scoped_figure_is_not_rounded_to_the_bands():
-    """Scoped 350 h over 14 weeks = 25 a week: the workbook Band gives 25, which is not one of 10 / 20 / 40."""
-    case = {"deal": {**DEAL, "complexity": "Medium"}, "lines": [{"platform": "Marketing Cloud", "role": "Developer", "hours": 160},
-                                                               {"platform": "Marketing Cloud", "role": "Architect", "hours": 350}]}
-    r = row(run_case(case), "sa|Marketing Cloud")
-    assert r.weekly == [D(25)] * 14 and r.row_type == "Scoped hours"
+def test_no_solution_architect_week_comes_from_scope_hours():
+    """REVERSED 2026-11-18 (PLAN 53.9 answer 9; it asserted 25, then 20, hours a week from 350 scoped hours). 350 Architect hours beside
+    160 Developer hours: the row is the share, 25 % x 40 = 10, whatever the scope line says, and the same with the line removed."""
+    deal = {**DEAL, "complexity": "Medium"}
+    developer = {"platform": "Marketing Cloud", "role": "Developer", "hours": 160}
+    with_line = run_case({"deal": deal, "lines": [developer, {"platform": "Marketing Cloud", "role": "Architect", "hours": 350}]})
+    without = run_case({"deal": deal, "lines": [developer]})
+    r = row(with_line, "sa|Marketing Cloud")
+    assert r.weekly == [D(10)] * 14 and r.row_type == "Share of build hours"
+    assert [(x.row_key, x.weekly) for x in with_line.rows] == [(x.row_key, x.weekly) for x in without.rows]
+    assert with_line.totals["revenue"] == without.totals["revenue"]
 
 
 def test_ratio_capped_when_the_share_is_above_the_highest_band():
@@ -399,7 +405,8 @@ def _same_but_for_the_text_as_written(a, b):
 @pytest.mark.parametrize("role", sorted({r for _, r, _ in BASE_SCOPE}))
 def test_role_variants_give_identical_output(role):
     base = run(_scope(), MATCH_DEAL, PARAMS, RATES)
-    assert {r.row_key for r in base.rows} >= {"pm", "ba", "qa", "damule", "cm", "daa", "sa|Financial Services Cloud", "sa|Marketing Cloud", "sa|Data Cloud"}
+    assert {r.row_key for r in base.rows} >= {"pm", "ba", "qa", "damule", "cm", "daa", "sa|Financial Services Cloud"}   # CHANGED 2026-11-18: no rows from the Architect scope lines (D12 removed)
+    assert not {"sa|Marketing Cloud", "sa|Data Cloud"} & {r.row_key for r in base.rows}
     for v in variants(role):
         other = run(_scope(lambda p, r: (p, v if r == role else r)), MATCH_DEAL, PARAMS, RATES)
         _same_but_for_the_text_as_written(base, other)
@@ -528,11 +535,19 @@ def test_the_fact_record_of_a_shared_row_names_the_bands_and_its_percentage():
     assert "ratioRoles.bands" not in rows[lane_key]["params"] and "rounding.step" in rows[lane_key]["params"]
 
 
-def test_the_fact_record_tells_the_two_d12_branches_apart():
-    h7 = _entries(_fact_record(run_case(HAND_CASES["H7"])), "rows")["sa|Marketing Cloud"]
-    h8 = _entries(_fact_record(run_case(HAND_CASES["H8"])), "rows")["sa|Marketing Cloud"]
-    assert h7["branch"] != h8["branch"]
-    assert "rounding.step" in h7["params"]                              # the scoped figure is the workbook Band
+def test_the_fact_record_says_what_scope_was_left_out_and_on_which_rule_values():
+    """REPLACES the test of the two D12 branches (2026-11-18, PLAN 53.9 answer 9: there is no scoped branch). H7's fact record has no
+    scoped figure on the Solution Architect row, and one derived entry for the 400 hours left out, with the four role labels, the
+    Solution Architect's name and its percentage, which is what the estimator is told."""
+    record = _fact_record(run_case(HAND_CASES["H7"]))
+    sa = _entries(record, "rows")["sa|Marketing Cloud"]
+    assert sa["branch"] == "share" and not {"scoped_hours", "scoped_weekly"} & set(sa["inputs"])
+    left = _entries(record, "derived")["scope_not_counted"]
+    assert left["branch"] == "role_not_counted" and left["inputs"] == {"hours": 400, "lines": 1} and left["lines"] == ["L2"]
+    assert left["params"] == {"scopeRoleLabels.developer": "Developer", "scopeRoleLabels.consultant": "Consultant",
+                              "scopeRoleLabels.changeManagement": "Change Management Consultant", "scopeRoleLabels.dataArchitect": "Data Architect",
+                              "staffing.roleNames.solutionArchitect": "Solution Architect", "ratioRoles.solutionArchitectPct": 0.25}
+    assert "scope_not_counted" not in _entries(_fact_record(run_case(GOLDEN_CASES["G-T02"])), "derived")
 
 
 def test_one_run_one_fact_record():
@@ -594,7 +609,7 @@ def test_a_project_of_no_weeks_staffs_no_scoped_solution_architect():
     result = run([{"id": "L1", "line_no": 1, "platform": "Data Cloud", "role": "Architect", "hours": 10}], DEAL, params, RATES)
     assert result.derived["total_weeks"] == 0 and result.rows == []
     assert result.totals["staffed_hours"] == 0 and result.totals["margin"] is None
-    assert result.lines[0]["route"] == "pool:sa|Data Cloud" and result.lines[0]["staffed_hours"] == 0
+    assert result.lines[0]["route"] == "excluded" and result.lines[0]["staffed_hours"] == 0      # CHANGED 2026-11-18: excluded, as in the files
     assert result.fact_record["rows"] == []
 
 
@@ -647,22 +662,18 @@ def test_a_share_above_the_highest_band_is_named_in_the_fact_record():
     assert capped["branch"] == "share_held_at_the_highest_band" and capped["inputs"]["share"] == 43.75 and capped["inputs"]["weekly_hours"] == 40
 
 
-def test_a_solution_architect_row_with_no_share_carries_no_share_figure():
-    """QA review R6: on the branch `scoped_only` (the platform has no eligible share: MuleSoft, or under
-    P10, or no lane) the entry names neither a share nor the parameters a share would read."""
+def test_architect_scope_lines_staff_no_row_where_there_is_no_share():
+    """REPLACES the test of the branch `scoped_only` (2026-11-18, PLAN 53.9 answer 9). MuleSoft has no share by rule and Data Cloud no
+    lane: their Architect scope lines staff nothing. Marketing Cloud's row is its share alone."""
     lines = [{"id": "L1", "line_no": 1, "platform": "MuleSoft", "role": "Developer", "hours": 200},
              {"id": "L2", "line_no": 2, "platform": "MuleSoft", "role": "Solution Architect", "hours": 60},
              {"id": "L3", "line_no": 3, "platform": "Data Cloud", "role": "Architect", "hours": 30},
              {"id": "L4", "line_no": 4, "platform": "Marketing Cloud", "role": "Developer", "hours": 200},
              {"id": "L5", "line_no": 5, "platform": "Marketing Cloud", "role": "Architect", "hours": 30}]
-    rows = _entries(run(lines, DEAL, PARAMS, RATES).fact_record, "rows")
-    for key in ("sa|MuleSoft", "sa|Data Cloud"):
-        entry = rows[key]
-        assert entry["branch"] == "scoped_only", key
-        assert not {"share", "share_weekly", "weekly_build_load", "pct"} & set(entry["inputs"]), key
-        assert "ratioRoles.bands" not in entry["params"] and "ratioRoles.solutionArchitectPct" not in entry["params"], key
-        assert {"scoped_hours", "scoped_weekly", "platform_build_hours"} <= set(entry["inputs"]) and "rounding.step" in entry["params"]
-    eligible = rows["sa|Marketing Cloud"]                               # a share was computed here: both sides are in the facts
-    assert eligible["branch"] in ("share_over_scoped", "scoped_over_share")
-    assert {"share", "share_weekly", "weekly_build_load", "pct", "scoped_weekly"} <= set(eligible["inputs"])
-    assert "ratioRoles.bands" in eligible["params"] and "ratioRoles.solutionArchitectPct" in eligible["params"]
+    result = run(lines, DEAL, PARAMS, RATES)
+    rows = _entries(result.fact_record, "rows")
+    assert "sa|MuleSoft" not in rows and "sa|Data Cloud" not in rows
+    eligible = rows["sa|Marketing Cloud"]
+    assert eligible["branch"] == "share" and {"share", "share_weekly", "weekly_build_load", "pct"} <= set(eligible["inputs"])
+    assert "scoped_hours" not in eligible["inputs"] and eligible["lines"] == ["L4"]
+    assert [l["route"] for l in result.lines if l["id"] in ("L2", "L3", "L5")] == ["excluded"] * 3

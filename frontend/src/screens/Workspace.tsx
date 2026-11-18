@@ -510,6 +510,11 @@ export default function Workspace({ me }: { me: Me }) {
   // no build hours): the server's answer for the saved lines. G5 is the factors step, asked on the way.
   const otherGates: any[] = pending ? [] : (revision.gates ?? []).filter((g: any) => !g.ok && !["G1", "G5"].includes(g.id));
   const scopeComplete = lines.length > 0 && incomplete.length === 0 && otherGates.length === 0;
+  // lines whose role the estimating rules do not count: their hours are in no part of the estimate, and the estimator is
+  // told so on the line and here (PLAN.md §53.9 answer 9). The roles and the reason are the server's, read from the rule set.
+  const scopeRules = revision.scope_rules ?? null;
+  const leftOut = lines.filter((l: any) => notCounted(l, scopeRules));
+  const leftOutHours = leftOut.reduce((sum: number, l: any) => sum + (hoursNow(l) || 0), 0);
   // what the catalogue's Add button reads: the panel as it stands, drafts and
   // removals included, so it never claims an item is added that Discard took back
   const inEstimate = new Set<string>(lines.map((l: any) => l.si_id).filter(Boolean));
@@ -758,11 +763,19 @@ export default function Workspace({ me }: { me: Me }) {
                 </div>
               )
             )}
+            {leftOut.length > 0 && (
+              <div className="noticebar" role="status" data-testid="not-counted-bar">
+                <b>{leftOut.length} {leftOut.length === 1 ? "line" : "lines"}, {fmt(leftOutHours)} {leftOutHours === 1 ? "hour" : "hours"} in all,
+                  {leftOut.length === 1 ? " is" : " are"} not in the estimate:</b>{" "}
+                {leftOut.map((l: any) => `line ${String(l.line_no).replace(/^d/, "")}`).join(", ")}. {scopeRules.why} {scopeRules.what_to_do}
+              </div>
+            )}
             <div className="cart-lines">
               {lines.map((line: any) => (
                 <CartLine
                   key={line.line_id}
                   line={line}
+                  scopeRules={notCounted(line, scopeRules) ? scopeRules : null}
                   editable={editable}
                   act={act}
                   me={me}
@@ -978,6 +991,16 @@ export function hoursNow(line: any): number {
  * included, so completing a line lifts the message at once. */
 const PLACEHOLDER_NAMES = ["new", "unnamed item"];
 const keyOf = (v: any) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+/* A line whose role is chosen and is not one the rules count (the rule set's four scope roles, as the server lists them). */
+export function notCounted(line: any, scopeRules: any): boolean {
+  if (!scopeRules || !keyOf(line.snap_role)) return false;
+  return !scopeRules.counted_roles.some((r: string) => keyOf(r) === keyOf(line.snap_role));
+}
+
+function orList(items: string[]): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
+}
+
 export function missingOf(line: any): string[] {
   const missing: string[] = [];
   if (!keyOf(line.snap_role)) missing.push("role");
@@ -1045,8 +1068,8 @@ export function fmt(n: number): string {
  * Not on the screen any more (the data stays, and the workbook prints it): the
  * frozen attribution and the per-line offering override. A line's offering is
  * the mapping of record (§43) and the reviewer's screen is where it changes. */
-function CartLine({ line, editable, act, me, roles, platforms, onStage, onSaveLine, onRemove, onSwap }:
-                  { line: any; editable: boolean; act: any; me: Me; roles: string[]; platforms: string[];
+function CartLine({ line, editable, act, me, roles, platforms, scopeRules, onStage, onSaveLine, onRemove, onSwap }:
+                  { line: any; editable: boolean; act: any; me: Me; roles: string[]; platforms: string[]; scopeRules?: any;
                     onStage: (patch: any) => void; onSaveLine: (patch: any) => void; onRemove: () => void;
                     onSwap?: (siId: string) => Promise<void> }) {
   // which panel is open under the row: the Scope Item's record, or the deal adjustments
@@ -1176,6 +1199,15 @@ function CartLine({ line, editable, act, me, roles, platforms, onStage, onSaveLi
             </span>
           )}
         </div>
+        {scopeRules && (
+          <div className="ln-notice" role="note" data-testid={`not-counted-${line.line_no}`}>
+            <b>{now === 1 ? "This 1 hour is" : `These ${fmt(now)} hours are`} not in the estimate.</b>{" "}
+            {scopeRules.why}{" "}
+            {custom
+              ? `Change the role on this line to ${orList(scopeRules.counted_roles)} if the work should be estimated.`
+              : `The role of a library line cannot be changed here. ${scopeRules.what_to_do}`}
+          </div>
+        )}
         <div className="ln-r3">
           <div className="ln-ctl">
             {!custom && (

@@ -99,7 +99,6 @@ STAFFING = {
         "dataArchitect": "Data Architect", "changeManagement": "Change Management Consultant",
     },
     "pricedAs": {"Business Analyst Consultant": "Consultant"},
-    "solutionArchitectScopeLabels": ["Solution Architect", "Architect"],
 }
 # the MuleSoft spellings a worksheet import has carried (document 10 §4.1, decision MS)
 MULESOFT_SPELLINGS = ("mulesoft", "mule soft", "mule", "anypoint", "anypoint platform",

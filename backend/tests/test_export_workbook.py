@@ -94,7 +94,7 @@ def test_a_calculated_estimate_exports_the_nine_sheets_in_formulas_with_their_va
     served = client.get(f"/api/revisions/{calculated}", headers=TESTER).json()["checks"]
     sheet = values["Summary"]
     listed = [(sheet.cell(r, 1).value, sheet.cell(r, 2).value) for r in range(1, sheet.max_row + 1) if sheet.cell(r, 1).value in ("OK", "Check")]
-    assert listed == [("OK" if c["ok"] else "Check", c["text"]) for c in served] and len(listed) == 11
+    assert listed == [("OK" if c["ok"] else "Check", c["text"]) for c in served] and len(listed) == 13
     # and every one of those is a formula on another sheet
     sf = summary(formulas)
     assert sf["Staffed hours"].startswith("=Staffing!") and sf["Revenue"].startswith("=Staffing!") and sf["Total weeks"].startswith("=Phases!")
@@ -247,10 +247,11 @@ def test_an_export_recalculated_in_libreoffice_equals_what_the_application_wrote
 
 @needs_libreoffice
 def test_the_synthetic_set_of_the_recalculation_script_passes(tmp_path):
-    """Seven synthetic scopes (estimator and Margin Viewer, three platforms, Offshore, adjusted, hours set by hand) and
-    an edited scope hour and parameter checked against the engine on the edited inputs."""
+    """Seven synthetic scopes (estimator and Margin Viewer, three platforms, Offshore, adjusted, hours set by hand), an
+    edited scope hour and parameter checked against the engine on the edited inputs, and (added 2026-11-18, review of P10
+    D1 to D3) the capacity warnings and a platform added through a spare lane."""
     results = recalc.synthetic_set(tmp_path)
-    assert len(results) == 8 and {name: found for name, found in results.items() if found} == {}
+    assert len(results) == 9 and {name: found for name, found in results.items() if found} == {}
 
 
 @needs_libreoffice

@@ -81,11 +81,18 @@ def test_g2_a_role_the_rule_set_does_not_recognise():
     result = gates.evaluate([_line(1), _line(2, role="Tester"), _line(3, role="QA")], PARAMS, settings_chosen=True)
     assert _failing(result) == ["G2"] and _gate(result, "G2")["lines"] == [2, 3]
     assert _gate(result, "G2")["problems"][0]["code"] == "UNMAPPED_ROLE"
-    # matched on the key, and the Solution Architect scope labels are recognised (PLAN §52.4: "treat them as it does today")
-    ok = gates.evaluate([_line(1, role=" developer "), _line(2, role="SOLUTION ARCHITECT", platform="Marketing Cloud"),
-                         _line(3, role="Architect", platform="Agentforce"), _line(4, role="Data Architect", platform="Data Migration"),
-                         _line(5, role="Change Management Consultant", platform="Change Management")], PARAMS, settings_chosen=True)
-    assert gates.all_pass(ok)
+    # CHANGED 2026-11-18 (PLAN §53.9 answer 9; it read the removed list of Solution Architect scope labels). Matched on the key;
+    # a role the library carries and the rules do not count passes G2 (its hours are left out, and said so); a role the library does
+    # not carry still fails, with the library's roles known or not
+    library = ["Developer", "Consultant", "Change Management Consultant", "Data Architect", "Solution Architect", "Architect"]
+    scope = [_line(1, role=" developer "), _line(2, role="SOLUTION ARCHITECT", platform="Marketing Cloud"),
+             _line(3, role="Architect", platform="Agentforce"), _line(4, role="Data Architect", platform="Data Migration"),
+             _line(5, role="Change Management Consultant", platform="Change Management")]
+    assert gates.all_pass(gates.evaluate(scope, PARAMS, settings_chosen=True, library_roles=library))
+    with_tester = gates.evaluate(scope + [_line(6, role="Tester")], PARAMS, settings_chosen=True, library_roles=library)
+    assert _failing(with_tester) == ["G2"] and _gate(with_tester, "G2")["lines"] == [6]
+    # the four scope roles need no library to be recognised; the other two are recognised only as library roles
+    assert _gate(gates.evaluate(scope, PARAMS, settings_chosen=True), "G2")["lines"] == [2, 3]
 
 
 def test_g3_a_build_lines_platform_must_be_in_the_rule_set_and_a_blank_one_is_named_so():

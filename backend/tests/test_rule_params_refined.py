@@ -19,7 +19,8 @@ REPO = Path(__file__).resolve().parents[2]
 SEED = json.loads((REPO / "handoff_v2" / "tests" / "v2_seed_expected.json").read_text())
 PARAMS, RATES = SEED["params"], SEED["rates"]
 GSIM_PLATFORMS = set(PARAMS["platforms"]["canonical"])
-GSIM_ROLES = set(PARAMS["scopeRoleLabels"].values()) | set(PARAMS["staffing"]["solutionArchitectScopeLabels"])
+# the library's six roles: the four the rules count and the two they do not (decision D12 removed 2026-11-18, PLAN 53.9 answer 9)
+GSIM_ROLES = set(PARAMS["scopeRoleLabels"].values()) | {"Solution Architect", "Architect"}
 PHASE_KEYS = sorted(PARAMS["phases"])
 
 
@@ -162,12 +163,9 @@ def test_scope_role_labels_are_distinct_on_the_key():
     # "Developer" twice, and a spelling that differs only in case and spacing
     assert refused(changed(scopeRoleLabels__consultant="Developer"), "scopeRoleLabels.consultant", "same role")
     assert refused(changed(scopeRoleLabels__consultant=" DEVELOPER "), "scopeRoleLabels.consultant", "same role")
-    # a Solution Architect scope label that is also a build label
-    assert refused(changed(staffing__solutionArchitectScopeLabels=["Solution Architect", "developer"]),
-                   "staffing.solutionArchitectScopeLabels.1", "same role")
-    assert refused(changed(staffing__solutionArchitectScopeLabels=["Architect", "ARCHITECT"]),
-                   "staffing.solutionArchitectScopeLabels.1", "same role")
-    assert validate(changed(staffing__solutionArchitectScopeLabels=["Solution Architect", "Architect"])) == []
+    # CHANGED 2026-11-18 (PLAN 53.9 answer 9): decision D12 is removed and the rule set has no list of Solution Architect
+    # scope labels any more; a rule set that still carries one is refused, as any key the model does not have is
+    assert validate(changed(staffing__solutionArchitectScopeLabels=["Solution Architect", "Architect"])) != []
 
 
 def test_canonical_platforms_are_distinct_on_the_key():
@@ -290,7 +288,7 @@ def _random_params(rng):
 
 def _random_scope(rng):
     platforms = PARAMS["platforms"]["canonical"] + ["mulesoft", "Mule Soft", "", "Unknown Cloud", " data cloud "]
-    roles = list(PARAMS["scopeRoleLabels"].values()) + PARAMS["staffing"]["solutionArchitectScopeLabels"] + ["Tester", "", " developer "]
+    roles = list(PARAMS["scopeRoleLabels"].values()) + ["Solution Architect", "Architect", "Tester", "", " developer "]
     hours = [0, 0.01, 0.5, 1, 7.25, 40, 80, 319.99, 320, 320.01, 960, 961, 2500]
     lines = [{"id": f"L{i + 1}", "line_no": i + 1, "platform": rng.choice(platforms), "role": rng.choice(roles), "hours": rng.choice(hours)}
              for i in range(rng.choice([0, 1, 2, 5, 12]))]

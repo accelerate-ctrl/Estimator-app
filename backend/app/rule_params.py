@@ -201,7 +201,6 @@ class RoleNames(_Strict):
 class Staffing(_Strict):
     roleNames: RoleNames
     pricedAs: dict[str, Text]
-    solutionArchitectScopeLabels: list[Text]
 
 
 class Platforms(_Strict):
@@ -419,10 +418,6 @@ def validate(params: dict, *, rates: dict, gsim_platforms: set[str], gsim_roles:
         distinct(f"scopeRoleLabels.{key}", label)
         if label not in gsim_roles:
             fail(f"scopeRoleLabels.{key}", f"{_label('scopeRoleLabels.' + key)} is {label!r}, which is not a library role.")
-    for i, label in enumerate(params["staffing"]["solutionArchitectScopeLabels"]):
-        distinct(f"staffing.solutionArchitectScopeLabels.{i}", label)
-        if label not in gsim_roles:
-            fail(f"staffing.solutionArchitectScopeLabels.{i}", f"The Solution Architect scope label {label!r} is not a library role.")
     return failures
 
 

@@ -8,7 +8,10 @@ What it proves, for each workbook:
      and the formulas state the application's arithmetic);
   2  a staffing week typed over moves its row total, its row revenue, its week total, the total hours,
      the total revenue and, through them, the Summary, by amounts worked here from the change alone;
-  3  a scope hour and a parameter typed over give the plan the engine gives on the edited inputs.
+  3  a scope hour and a parameter typed over give the plan the engine gives on the edited inputs;
+  4  changed beyond what its sheets can carry (a project longer than the week columns, scope on a platform and role
+     with no lane) the workbook says so on Summary and Staffing, and a platform added through a spare lane is staffed
+     as the engine staffs it, its Solution Architect included.
 
 Run with no argument it builds its own workbooks from SYNTHETIC scopes (no database, no client data):
 the workbook example, a three-platform scope with MuleSoft, Change Management, an assessment and a
@@ -330,6 +333,117 @@ def edited_inputs_match_the_engine(work: Path) -> list[str]:
     return out + plan_differences(got, plan_of_engine(fe, weeks), "after the edits")
 
 
+def _scope_columns(wb):
+    scope = wb["Scope"]
+    head = next(r for r in range(1, 12) if scope.cell(r, 1).value == "Line")
+    return scope, head, {scope.cell(head, c).value: c for c in range(1, scope.max_column + 1)}
+
+
+def _add_scope_row(wb, n_lines: int, platform: str, counts_as: str, hours: float) -> None:
+    """A line typed into the first spare row of Scope, as the note under its total asks."""
+    scope, head, cols = _scope_columns(wb)
+    r = head + 1 + n_lines
+    values = {"Line": n_lines + 1, "Platform": platform, "Role": counts_as, "Quantity": 1, "Level": 2, "Level 1 Hours": hours, "Level 2 Hours": hours,
+              "Level 3 Hours": hours, "Platform (rules)": platform, "Counts as": counts_as}
+    for name, value in values.items():
+        scope.cell(r, cols[name]).value = value
+
+
+def _add_spare_lane(wb, n_lanes: int, platform: str, role: str) -> None:
+    """The platform and role typed into the first spare lane row of Calc."""
+    calc = wb["Calc"]
+    head = next(r for r in range(1, calc.max_row + 1) if calc.cell(r, 1).value == "Lane" and calc.cell(r, 2).value == "Platform")
+    calc.cell(head + 1 + n_lanes, 2).value = platform
+    calc.cell(head + 1 + n_lanes, 3).value = role
+
+
+def capacity_and_spare_rows(work: Path) -> list[str]:
+    """Beyond what its sheets can carry the workbook says so, and inside it an added platform is staffed as the engine staffs it
+    (QA review of P10, D1 to D3). Scope hours on a role the rules do not count are named, and enter the plan once the role is one
+    the rules count (PLAN 53.9 answer 9)."""
+    out = []
+    lines = lines_of(MIXED)
+    content, fe = workbook(lines, MEDIUM, show_cost=True)
+    original = work / "capacity.xlsx"
+    original.write_bytes(content)
+    labels = ("Week columns of Staffing", "Build hours carried by the lanes", "Spare rows of Scope")
+    untouched = summary(openpyxl.load_workbook(recalculated(original, work), data_only=True))
+    out += [f"untouched, {label} reads {untouched.get(label)!r}" for label in labels if untouched.get(label) != "OK"]
+
+    # scope lines whose role the rules do not count (PLAN 53.9 answer 9): the two Architect lines, 100 + 40 hours, are named as left out;
+    # with the second counted as a Developer its 40 hours are build hours and the plan is the engine's on that scope
+    left_out = "Scope hours not in the estimate"
+    if not str(untouched.get(left_out)).startswith("Check: 140 scope hours"):
+        out.append(f"with 140 hours on Architect lines, Summary says {untouched.get(left_out)!r}")
+    wb = openpyxl.load_workbook(original)
+    scope, head, cols = _scope_columns(wb)
+    scope.cell(head + 8, cols["Counts as"]).value = "Developer"
+    counted = work / "capacity-role-changed.xlsx"
+    wb.save(counted)
+    counted_path = recalculated(counted, work)
+    said = summary(openpyxl.load_workbook(counted_path, data_only=True))
+    if not str(said.get(left_out)).startswith("Check: 100 scope hours"):
+        out.append(f"with one Architect line counted as a Developer, Summary says {said.get(left_out)!r}")
+    as_developer = lines[:7] + [line(8, "Financial Services Cloud", "Developer", 40)]
+    result, _ = engine_result(as_developer, MEDIUM, seeded_params(), SEED["rates"])
+    want = full_estimate.plain(full_estimate.from_engine(result, rule_version="x", rate_card_version="x", params=seeded_params(),
+                                                         settings={"complexity": "Medium", "risk": "Medium", "new_logo": False, "location": "Onshore"}))
+    got = plan_of(counted_path)
+    out += plan_differences(got, plan_of_engine(want, len(got[0][2])), "with an Architect line counted as a Developer")
+
+    # D1: line 1 from 410 to 9,000 hours: a build far longer than the week columns
+    wb = openpyxl.load_workbook(original)
+    scope, head, cols = _scope_columns(wb)
+    for name in ("Level 1 Hours", "Level 2 Hours", "Level 3 Hours"):
+        scope.cell(head + 1, cols[name]).value = 9000
+    longer = work / "capacity-longer.xlsx"
+    wb.save(longer)
+    after = openpyxl.load_workbook(recalculated(longer, work), data_only=True)
+    said = summary(after)
+    weeks = len(staffing(after)["weeks"])
+    if not (isinstance(said["Total weeks"], (int, float)) and said["Total weeks"] > weeks):
+        out.append(f"the edit was meant to pass the week columns: {said['Total weeks']} weeks, {weeks} columns")
+    if not str(said["Week columns of Staffing"]).startswith("Check: the project is now"):
+        out.append(f"past the last week column, Summary says {said['Week columns of Staffing']!r}")
+    if not str(after["Staffing"].cell(3, 1).value or "").startswith("Check:"):
+        out.append(f"past the last week column, Staffing says {after['Staffing'].cell(3, 1).value!r} above its plan")
+    sm = after["Summary"]
+    beside = {sm.cell(r, 1).value: sm.cell(r, 3).value for r in range(1, sm.max_row + 1)}
+    for label in ("Staffed hours", "Revenue"):
+        if not str(beside.get(label) or "").startswith("Check:"):
+            out.append(f"past the last week column, nothing beside {label} says its figure is short")
+
+    # D3: 200 Developer hours on a platform the estimate did not have, with no lane: named as left out
+    wb = openpyxl.load_workbook(original)
+    _add_scope_row(wb, len(lines), "Data Cloud", "Developer", 200)
+    no_lane = work / "capacity-no-lane.xlsx"
+    wb.save(no_lane)
+    said = summary(openpyxl.load_workbook(recalculated(no_lane, work), data_only=True))
+    if not str(said["Build hours carried by the lanes"]).startswith("Check: 200 build hours"):
+        out.append(f"with scope on a platform and role that has no lane, Summary says {said['Build hours carried by the lanes']!r}")
+
+    # D2: the same line WITH its spare lane: every check OK, and the plan is the engine's, its Solution Architect included
+    wb = openpyxl.load_workbook(original)
+    _add_scope_row(wb, len(lines), "Data Cloud", "Developer", 200)
+    _add_spare_lane(wb, len(fe["lanes"]), "Data Cloud", "Developer")
+    with_lane = work / "capacity-with-lane.xlsx"
+    wb.save(with_lane)
+    recalc_path = recalculated(with_lane, work)
+    said = summary(openpyxl.load_workbook(recalc_path, data_only=True))
+    out += [f"with the lane added, {label} reads {said.get(label)!r}" for label in labels if said.get(label) != "OK"]
+    added = lines + [line(len(lines) + 1, "Data Cloud", "Developer", 200)]
+    result, _ = engine_result(added, MEDIUM, seeded_params(), SEED["rates"])
+    want = full_estimate.plain(full_estimate.from_engine(result, rule_version="x", rate_card_version="x", params=seeded_params(),
+                                                         settings={"complexity": "Medium", "risk": "Medium", "new_logo": False, "location": "Onshore"}))
+    if ("Solution Architect", "Data Cloud") not in [(r["staffing_role"], r["platform_scope"]) for r in want["rows"]]:
+        out.append("the engine was expected to staff a Solution Architect for the added platform")
+    got = plan_of(recalc_path)
+    out += plan_differences(got, plan_of_engine(want, len(got[0][2])), "with a platform added through a spare lane")
+    if not same(said["Staffed hours"], float(want["totals"]["staffed_hours"])) or not same(said["Revenue"], float(want["totals"]["revenue"])):
+        out.append(f"with a platform added: Summary {said['Staffed hours']} h and {said['Revenue']}, the engine {want['totals']['staffed_hours']} h and {want['totals']['revenue']}")
+    return out
+
+
 def check(path: Path, work: Path, *, edit: bool = True) -> list[str]:
     found = no_typed_total(path)
     found += compare_formula_cells(path, recalculated(path, work))
@@ -362,6 +476,7 @@ def synthetic_set(work: Path) -> dict[str, list[str]]:
         found += plan_differences(got, plan_of_engine(fe, len(got[0][2]) if got else 0), "the plan")
         results[name] = found
     results["edited scope hour and parameter"] = edited_inputs_match_the_engine(work)
+    results["beyond capacity, and a platform added through a spare lane"] = capacity_and_spare_rows(work)
     return results
 
 

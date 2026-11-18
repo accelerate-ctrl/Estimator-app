@@ -7264,6 +7264,77 @@ Commands and results (database `estimator`):
   `make db-gate` passed on a fresh database; `make openapi-check` passed; `recalc.py` 8 of 8; e2e 80 passed;
   frontend type-check and build pass.
 
+## Refined estimating model, P10b: owner decisions of 2026-11-18 and the QA review of P10 (PLAN.md §53.9 answers 5 to 8; `handoff_v2/qa/refined/REVIEW_P10.md`)
+
+- **Level and quantity nobody chose are held on the line** (answer 5). Migration `0027_line_to_confirm.sql`:
+  `estimate.estimate_line.to_confirm text[]`, NULL or a non-empty subset of `level`, `quantity`
+  (`handoff/database/schema.sql` is not touched). The import writes it; a line update that names the
+  field clears its member at any value, the same value included, with no change event for it; a new
+  revision carries it; clearing an hours override leaves it. Gate G1 reads the column only: the
+  event-log lookup and the marker on `LINE_ADDED` are removed.
+- **Decision D12 is removed; scope lines the rules do not count follow the files** (answer 9, which replaced
+  answer 6 the same day; the owner: "Follow the files but ensure to inform the person estimating of this
+  decision and why and the outcome so that they can change the roles."). No `pool:sa` route, no scoped term,
+  no `staffing.solutionArchitectScopeLabels` (engine, `rule_params.py`, the loader, `v2_seed_expected.json`,
+  the export, the description). A Solution Architect comes only from the share. A line whose role is
+  Solution Architect or Architect is excluded and raises UNMAPPED_ROLE.
+- **Gate G2**: a role that is a row of `gsim.role` passes whether or not the rules count it; any other text
+  still fails. Stated once in `gates.evaluate` (`library_roles`).
+- **The estimator is told** (`modules/not_counted.py`, the one place the words are composed, every role
+  name and the percentage read from the rule set): `scope_rules` in the revision payload; a notice on the
+  line and a bar above the lines in the workspace; the check `UNMAPPED_ROLE`, first of thirteen, naming
+  each line, its hours and the total; the description entry `scope_not_counted` (from a new derived fact
+  of the same key); in the export the column "In the estimate" on Scope and Lines traced, the hours not
+  in the estimate under Scope's total, and `Check_NotCounted` on Calc and Summary.
+- **Changing the role**: a custom line's role is changed on the line (as before), and its hours then enter
+  the estimate under that role's rule. A library line's role cannot be changed on an estimate; a role of
+  its own for an estimate line needs a column, which is not added here and is reported for a ruling.
+- **The expected files are QA's** (`e9a5ed7`) and are not edited here; the engine reproduces them.
+  LT-01 is now 1,810 hours and $416,400 ($437,220.00 with 5 %; cost 164,110).
+- **Staffing grid** (answer 7): no change. **Adjusting factors** (answer 8): confirmed a pop-up on each
+  way in (the top of the workspace, the complete-scope bar, a new revision), nothing preselected, and
+  the server refuses a calculation without the four (409 `ESTIMATE_GATES_FAILED`). No bypass found;
+  e2e REF-UI-09 covers each.
+- **New check `SCOPED_NOT_STAFFED`** (review D): "N scoped hours not staffed" for the role staffed from
+  scoped hours (Change Management) when its rounded or capped weekly figure gives fewer hours than were
+  scoped. Reporting only. In the server's `checks`, the description's Arithmetic and the export. The fact
+  record carries `scoped_hours_not_staffed`.
+- **Export** (review C): 26 spare weeks (were 8); Calc section 5 checks the weeks, the lanes' build
+  hours against Scope, the scope rows and the sprints; the Summary
+  opens with them and warns beside Staffed hours and Revenue, Staffing above its plan; a spare
+  Solution Architect row for each spare lane; lists on the spare lanes' platform and role cells; the
+  Summary's checks are headed as the application's at the time of export. `recalc.py` has a ninth
+  check for these.
+- **Screens** (review E): the row editor of a zeroed row opens on 0; the "lines changed" note of
+  My Estimates wraps.
+- **Existing tests changed, each for the owner's ruling or the regenerated figures**:
+  `test_refined_engine.py` (H7: the row is the share, 10, and the 400 scoped hours are excluded; H8: the
+  share of 20 stays and Data Cloud has no row; 350 Architect hours staff nothing; the two tests of D12's
+  branches replaced by the fact `scope_not_counted` and by Architect lines that staff no row; a project of
+  no weeks routes the Architect line "excluded"; the role-variant scope has no rows from Architect lines),
+  `test_gates.py` (G2 with the library's roles), `test_rule_params_refined.py` and
+  `test_refined_validation.py` (the label list's cases removed; a rule set that carries it is refused),
+  `refined_support.py` (the library's six roles stated), `test_engine_params.py` (the case that shows
+  `rounding.min` moving a row is Change Management on G-LT01), `test_description.py` (the two scoped
+  Architect tests replaced by the entry on scope hours not counted; the capped Change Management
+  Arithmetic ends "190 scoped hours are not staffed."), `test_v2_api.py` and `test_v2_visibility.py`
+  (LT-01: 1,810 h, 437,220.00, cost 164,110, margins 0.6247 and 0.6059; its check UNMAPPED_ROLE; the
+  route label "Not used by the rules"), `test_staffing_adjustment_routes.py` (thirteen checks; the
+  unstaffed-hours case on Change Management), `test_export_workbook.py` (thirteen checks; nine results
+  of the script), `test_v2_api_try_clear.py` (26 spare weeks; the column "In the estimate"),
+  `db/check_validation.py` (14 rejections), e2e `acceptance.spec.ts` (LT-01 literals) and
+  `refinement.spec.ts` (thirteen checks).
+  New: `test_migration_0027.py`; in `test_staffing_adjustment_routes.py` the excluded lines, the role
+  change and the role the library does not carry; e2e REF-UI-09 and REF-UI-10.
+- **Correction to the P10 entry above**: `test_export_workbook.py` had 15 tests, not 21.
+- **Documents**: PLAN §53.9; 08 (D12); 09 (GATE-010, EXP-004, EXP-007, EXP-008 new, CHK-001); 10 §4.11;
+  11 §3, §4, §7.3 and §11; 12 §9; 13 (REF-P10b); `docs/MCP_CONNECTOR.md`; `docs/qa/DEVIATIONS.md` (one departure fewer).
+- **Gates**: whole backend suite 2387 passed, 1 failed, 1 skipped; the one failure
+  (`test_offering_resolver.py::test_ac_b10…`, which read only the first 60 rows of a Summary that is now longer)
+  was corrected and its file rerun, 11 passed; `make db-gate` passed on a fresh database (14 rejections);
+  `make openapi-check` passed; `recalc.py` 9 of 9; frontend type-check and build pass; e2e 82 passed.
+  Screenshots `built-11-lines-not-counted.png`, `built-12-check-not-counted.png`.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
