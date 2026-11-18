@@ -1646,3 +1646,82 @@ ul.plain.scroll { max-height: 260px; overflow-y: auto; }
   .bars .bar-row { grid-template-columns: minmax(90px, 40%) 1fr 70px; }
   .measure-switch { margin-left: 0; }
 }
+
+/* ---------- the refined estimate screens (PLAN.md §52/§53, document 12 §9) ---------- */
+/* the gate message of the workspace and of Results */
+.stopbar { background: var(--danger-bg); border: 1px solid var(--danger-line); color: var(--danger); border-radius: 10px; padding: 10px 14px; font-weight: 600; font-size: 12.5px; margin: 8px 12px; }
+.gobar { background: var(--light-teal); border: 1px solid var(--bright-teal); color: var(--ink); border-radius: 10px; padding: 10px 14px; font-weight: 600; font-size: 12.5px; margin: 8px 12px; display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.results .panel > .stopbar { margin: 14px 14px 4px; }
+/* an incomplete line: marked, with what it needs straight under it */
+.ln.incomplete { background: var(--pale-gold); box-shadow: inset 3px 0 0 var(--gold); }
+.ln-meta .flagmark.needs { background: var(--notice-bg); border: 1px solid var(--notice-line); border-radius: 999px; padding: 1px 8px; }
+.ln-complete { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 4px 14px 10px 38px; font-size: 12.5px; }
+.ln-complete input, .ln-complete select { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); color: var(--ink); min-width: 120px; }
+.ln-complete input.hrs { width: 90px; min-width: 90px; text-align: right; }
+.ln-complete .grow { flex: 1 1 180px; }
+.ln-complete .miss, .custom-form select.miss { border-color: var(--gold); background: var(--pale-gold); }
+.ln-editor .adjrow select { font: inherit; }
+/* the adjusting factors step */
+.modal.factors .setting-row.derived { margin-top: 4px; }
+.modal.factors .factor-effects { min-height: 20px; margin: 8px 0 10px; color: var(--ink-2); line-height: 1.6; }
+.modal.factors .modal-foot { align-items: center; }
+.modal.factors button.primary:disabled { background: var(--faint); border-color: var(--faint); cursor: not-allowed; }
+/* OK / Check / Fix lists */
+ul.checks, .results ul.checks { list-style: none; margin: 0; padding: 4px 14px 10px; background: none; border: 0; }
+ul.checks li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 12.5px; align-items: flex-start; }
+ul.checks li:first-child { border-top: 0; }
+.okbadge { display: inline-block; min-width: 56px; text-align: center; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; flex: none; }
+.okbadge.ok { background: var(--light-teal); color: var(--deep-teal); }
+.okbadge.chk { background: var(--notice-bg); color: var(--warn-ink); }
+.okbadge.fix { background: var(--danger-bg); color: var(--danger); }
+/* Results: the contingency tick, the cards */
+.results .cont-panel { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; padding: 10px 14px; margin: 0 0 14px; overflow: visible; }
+.results .cont-panel label.check { display: inline-flex; gap: 9px; align-items: center; font-weight: 600; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); cursor: pointer; margin: 0; font-size: 13px; }
+.results .cont-panel label.check input { width: 18px; height: 18px; accent-color: var(--deep-teal); }
+.stat-cards .stat .n { font-size: 11.5px; color: var(--muted); min-height: 17px; }
+.stat-cards .stat .n.delta { color: var(--deep-gold); font-weight: 600; }
+.stat-cards .stat.cont { background: var(--light-teal); border-color: var(--bright-teal); }
+/* the adjustable staffing plan */
+.adj-banner { background: var(--notice-bg); border: 1px solid var(--notice-line); color: var(--warn-ink); border-radius: 10px; padding: 9px 14px; font-size: 12.5px; margin: 8px 0; }
+.row-editor { border: 2px solid var(--bright-teal); border-radius: 12px; padding: 12px 14px; background: var(--paper); display: flex; flex-direction: column; gap: 9px; margin: 8px 0; }
+.row-editor .re-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; font-size: 13px; }
+.row-editor .re-row, .row-editor .re-range { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+.row-editor input[type=number], .row-editor select { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); color: var(--ink); }
+.row-editor input[type=number] { width: 78px; text-align: center; font-weight: 700; }
+.mx .rolebtn { all: unset; cursor: pointer; font-weight: 700; border-bottom: 1px dashed var(--faint); }
+.mx .rolebtn:hover { color: var(--deep-teal); border-bottom-color: var(--bright-teal); }
+.mx .rolebtn:focus-visible, .mx td.w input:focus-visible { outline: 3px solid var(--bright-teal); outline-offset: 1px; }
+.mx tr.sel td.role { background: var(--light-teal); }
+.mx.adjustable td.w, .mx.adjustable th.w { padding: 0; width: 46px; min-width: 46px; }
+.mx.adjustable td.w input { width: 100%; min-width: 44px; height: 30px; padding: 0; border: 0; background: transparent; text-align: center; font: inherit; color: inherit; -moz-appearance: textfield; appearance: textfield; }
+.mx.adjustable td.w input::-webkit-outer-spin-button, .mx.adjustable td.w input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.mx.adjustable td.w:hover { background: var(--light-teal); }
+.mx td.adj { background: var(--notice-bg); box-shadow: inset 0 0 0 2px var(--gold); font-weight: 700; }
+.mx.adjustable td.adj input { font-weight: 700; height: 22px; }
+.mx td.adj small { display: block; font-size: 10px; font-weight: 400; color: var(--warn-ink); text-decoration: line-through; line-height: 1; padding-bottom: 3px; }
+/* how this estimate was produced */
+.results .desc-group { padding: 0 14px; }
+.results .desc-group h4 { margin: 14px 0 2px; }
+.results #description .panel > p { padding: 12px 14px 0; margin: 0; }
+details.entry { border-top: 1px solid var(--line); padding: 11px 0; font-size: 13px; }
+.desc-group details.entry:first-of-type { border-top: 0; }
+details.entry summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: minmax(150px, 230px) 1fr auto; gap: 14px; align-items: start; }
+details.entry summary::-webkit-details-marker { display: none; }
+details.entry summary:focus-visible { outline: 3px solid var(--bright-teal); outline-offset: 1px; }
+details.entry .k { font-weight: 700; }
+details.entry .k span { display: block; font-weight: 500; color: var(--muted); font-size: 12.5px; }
+details.entry .more { color: var(--deep-teal); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+details.entry[open] .more::after { content: " ▴"; }
+details.entry:not([open]) .more::after { content: " ▾"; }
+details.entry .work { margin: 10px 0 0; display: grid; grid-template-columns: minmax(150px, 230px) 1fr; gap: 6px 14px; background: var(--app-bg); border-radius: 8px; padding: 12px 14px; }
+details.entry .work dt { color: var(--muted); font-weight: 600; }
+details.entry .work dd { margin: 0; max-width: 70ch; }
+.adjnote { background: var(--notice-bg); border-radius: 6px; padding: 2px 8px; font-weight: 600; color: var(--warn-ink); }
+/* the build lanes beside the checks */
+.results .two-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; margin-top: 22px; align-items: start; }
+.results .two-panels h3 { font-size: 15px; margin: 12px 14px 2px; }
+.results .two-panels .panel > p { margin: 0 14px 8px; }
+/* My Estimates: each estimate as it was saved */
+.est-row .saved { display: flex; align-items: center; gap: 8px; }
+.est-row .saved .price { font-weight: 700; color: var(--deep-teal); }
+@media (max-width: 640px) { details.entry summary { grid-template-columns: 1fr; gap: 4px; } details.entry .work { grid-template-columns: 1fr; } }

@@ -8,8 +8,9 @@ function chromiumPath(): string | undefined {
   if (!root) return undefined;
   const dirs = fs.readdirSync(root).filter((d) => d.startsWith("chromium-"));
   if (!dirs.length) return undefined;
-  const candidate = `${root}/${dirs.sort().at(-1)}/chrome-linux/chrome`;
-  return fs.existsSync(candidate) ? candidate : undefined;
+  // the directory inside a build is chrome-linux or, in newer builds, chrome-linux64
+  const build = `${root}/${dirs.sort().at(-1)}`;
+  return [`${build}/chrome-linux/chrome`, `${build}/chrome-linux64/chrome`].find((candidate) => fs.existsSync(candidate));
 }
 
 export default defineConfig({

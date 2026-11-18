@@ -1,0 +1,381 @@
+/** The refined estimate screens (PLAN.md §52.5, §52.7, §52.8, §52.16; document 12 §9), in the browser,
+ * on a SYNTHETIC estimate: one platform, Developer 320 hours and Consultant 160 hours, Medium
+ * complexity and risk, an existing client, Onshore.
+ *
+ * Every expected figure is worked by hand from the seeded rule set and rate card (the same working
+ * as backend/tests/refined_estimates.py), never read from the screen:
+ *
+ *   timeline   1 builder, 4 sprints; 1 + 2 + 1 + 8 + 2 + 2 + 1 + 2 = 19 weeks; Build is weeks 5 to 12
+ *   rows       Principal Consultant 5 h × 19 = 95 at $280; Technical Director 5 × 19 = 95 at $295;
+ *              Project Manager, Business Analyst Consultant, Solution Architect 20 × 19 = 380 each at
+ *              $255, $230, $275 (25 % of a weekly build load of 60 is 15, the nearest of 10, 20, 40
+ *              with a tie going up is 20); Developer 40 × 8 + 20 × 7 = 460 at $230; Consultant
+ *              20 × 8 + 10 × 7 = 230 at $230; Offshore QA Engineer 20 × 15 = 300 at $85
+ *   totals     staffed 2,320 h; revenue $527,625; Medium risk 5 %: contingency $26,381.25, revenue
+ *              with contingency $554,006.25; cost $199,635, so the margin is 62.16 % without
+ *              contingency and 63.97 % with it
+ *   week 1     5 + 5 + 20 + 20 + 20 = 70 h;  week 5: 70 + 40 + 20 + 20 = 150 h
+ *
+ * The screenshots of the built screens are saved beside the approved mockups as built-NN-*.png. */
+import fs from "fs";
+import path from "path";
+import { APIRequestContext, Page, expect, test } from "@playwright/test";
+
+const ESTIMATOR = { "X-Dev-User": "e2e-estimator@zennify.com" };
+const API = "http://localhost:8123";
+const OUT = path.resolve(__dirname, "../../docs/design/2026-11-17_estimate_refinement");
+const PLATFORM = "Financial Services Cloud";
+const A = "Refinement synthetic A";
+const B = "Refinement synthetic B";
+
+test.describe.configure({ mode: "serial" });
+test.use({ extraHTTPHeaders: ESTIMATOR, viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 });
+
+async function enter(page: Page) {
+  await expect(page.getByTestId("sign-in")).toHaveCount(0, { timeout: 15_000 });
+}
+
+async function shot(page: Page, name: string, fullPage = true) {
+  await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage, animations: "disabled" });
+}
+
+/** One section of a screen, for the owner to compare with its mockup. */
+async function shotOf(page: Page, selector: string, name: string) {
+  await page.locator(selector).first().screenshot({ path: path.join(OUT, `${name}.png`), animations: "disabled" });
+}
+
+const json = { ...ESTIMATOR, "Content-Type": "application/json" };
+
+async function newEstimate(request: APIRequestContext, name: string): Promise<{ estimateId: string; rev: string }> {
+  const r = await request.post(`${API}/api/estimates`, { headers: json, data: { estimate_name: name, client_name: "Synthetic client" } });
+  expect(r.status(), await r.text()).toBeLessThan(300);
+  const body = await r.json();
+  return { estimateId: body.estimate_id, rev: body.revisions[0].revision_id };
+}
+
+async function customLine(request: APIRequestContext, rev: string, name: string, role: string | null, hours: number) {
+  const r = await request.post(`${API}/api/revisions/${rev}/lines/custom`, { headers: json, data: {
+    template_name: name, platform: PLATFORM, role, level_1_hours: hours, level_2_hours: hours, level_3_hours: hours,
+    selected_complexity: 2, quantity: 1, estimating_factor: "Fixed Estimate" } });
+  expect(r.status(), await r.text()).toBe(201);
+  return r.json();
+}
+
+let a: { estimateId: string; rev: string };
+
+test.beforeAll(async ({ request }) => {
+  for (const f of fs.readdirSync(OUT)) if (/^built-\d\d/.test(f)) fs.unlinkSync(path.join(OUT, f));
+  // estimate A: one complete line, and one custom line saved incomplete (a placeholder name, no role, no hours)
+  a = await newEstimate(request, A);
+  await customLine(request, a.rev, "Synthetic development work", "Developer", 320);
+  await customLine(request, a.rev, "NEW", null, 0);
+});
+
+test("REF-UI-01: an incomplete custom line comes first, says what it needs, and completing it lifts the gate", async ({ page }) => {
+  await page.goto(`estimates/${a.estimateId}`);
+  await enter(page);
+  // the incomplete line is listed first, though it is line 2
+  await expect(page.locator(".cart-line").first()).toHaveAttribute("data-testid", "line-2");
+  await expect(page.getByTestId("needs-2")).toHaveText("Needs a role, hours and a name");
+  await expect(page.getByTestId("gate-message")).toHaveText("No full estimate yet. 1 line to complete: line 2 needs a role, hours and a name.");
+  await expect(page.getByTestId("calculate")).toBeDisabled();
+  await expect(page.getByTestId("proceed-top")).toBeDisabled();
+  // the role is a list of the library's roles with nothing chosen
+  await expect(page.getByTestId("complete-role-2")).toHaveValue("");
+  await expect(page.getByTestId("complete-role-2").locator("option").first()).toHaveText("Select a role");
+  await shot(page, "built-08-scope-lines-to-complete");
+
+  // complete it field by field: the message follows at once, and no reason is asked for
+  await page.getByTestId("complete-name-2").fill("Synthetic configuration work");
+  await page.getByTestId("complete-name-2").blur();
+  await expect(page.getByTestId("gate-message")).toContainText("line 2 needs a role and hours.");
+  await page.getByTestId("complete-role-2").selectOption("Consultant");
+  await expect(page.getByTestId("gate-message")).toContainText("line 2 needs hours.");
+  await page.getByTestId("complete-hours-2").fill("160");
+  await page.getByTestId("complete-hours-2").blur();
+  await expect(page.getByTestId("gate-message")).toHaveCount(0);
+  await expect(page.getByTestId("gate-clear")).toContainText("The scope is complete");
+  await expect(page.getByTestId("complete-2")).toHaveCount(0);
+  await expect(page.locator('[data-testid^="override-reason-"]')).toHaveCount(0);
+  await expect(page.getByTestId("calculate")).toBeEnabled();
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText(/unsaved/i);
+  await expect(page.getByTestId("working-total")).toContainText("480");
+});
+
+test("REF-UI-02: the adjusting factors are chosen at the full-estimate step, nothing pre-selected, all four before Calculate", async ({ page }) => {
+  await page.goto(`estimates/${a.estimateId}`);
+  await enter(page);
+  await page.getByTestId("choose-factors").click();
+  const step = page.getByTestId("settings-drawer");
+  await expect(step).toContainText("Adjusting factors");
+  await expect(step).toContainText("Nothing is pre-selected.");
+  await expect(step.locator('button[aria-pressed="true"]')).toHaveCount(0);
+  await expect(page.getByTestId("settings-proceed")).toBeDisabled();
+  await expect(page.getByTestId("factors-left")).toHaveText("4 still to choose.");
+  // the size is derived, never chosen
+  await expect(page.getByTestId("settings-size-readonly")).toContainText("It is never chosen.");
+  await expect(page.getByTestId("settings-size-readonly").locator("button")).toHaveCount(0);
+
+  await page.getByTestId("set-overall_complexity-Medium").click();
+  await expect(page.getByTestId("factor-effects")).toContainText("Medium complexity: role tier is at least Medium");
+  await page.getByTestId("set-new_logo-No").click();
+  await expect(page.getByTestId("factor-effects")).toContainText("Not a new logo");
+  await page.getByTestId("set-delivery_location-Onshore").click();
+  await expect(page.getByTestId("factors-left")).toHaveText("1 still to choose.");
+  await expect(page.getByTestId("settings-proceed")).toBeDisabled();
+  // the risk pills carry the contingency of the rule set: Low 0 %, Medium 5 %, High 10 %
+  await expect(page.getByTestId("set-risk_level-Medium")).toContainText("5 %");
+  await page.getByTestId("set-risk_level-Medium").click();
+  await expect(page.getByTestId("factor-effects")).toContainText("Medium risk: contingency would be 5 %, added only when the box is ticked.");
+  await expect(page.getByTestId("factors-left")).toHaveText("All four chosen.");
+  await shot(page, "built-07-adjusting-factors", false);
+  await page.getByTestId("settings-proceed").click();
+
+  await expect(page).toHaveURL(/\/results\//);
+  await expect(page.getByTestId("fe-headline")).toContainText("$527,625.00 over 19 weeks");
+  await expect(page.getByTestId("fe-size")).toContainText("Medium");
+
+  // a later calculation shows the saved choices
+  await page.getByTestId("back").click();
+  await page.getByTestId("calculate").click();
+  await expect(page.getByTestId("settings-drawer")).toContainText("The choices saved with this estimate.");
+  for (const id of ["set-overall_complexity-Medium", "set-new_logo-No", "set-delivery_location-Onshore", "set-risk_level-Medium"]) {
+    await expect(page.getByTestId(id)).toHaveAttribute("aria-pressed", "true");
+  }
+  await expect(page.getByTestId("settings-proceed")).toBeEnabled();
+});
+
+async function results(page: Page) {
+  await page.goto(`estimates/${a.estimateId}/results/${a.rev}`);
+  await enter(page);
+  await expect(page.getByTestId("fe-headline")).toContainText("over 19 weeks");
+}
+
+test("REF-UI-03: Results is without contingency until the box is ticked, and the tick survives a reload", async ({ page }) => {
+  await results(page);
+  await expect(page.getByTestId("include-contingency")).not.toBeChecked();
+  await expect(page.getByTestId("fe-headline")).toContainText("$527,625.00 over 19 weeks");
+  await expect(page.getByTestId("fe-stat-staffed_hours")).toHaveText("2,320");
+  await expect(page.getByTestId("fe-stat-revenue")).toHaveText("$527,625.00");
+  await expect(page.getByTestId("fe-stat-revenue-note")).toHaveText("without contingency");
+  await expect(page.getByTestId("fe-stat-contingency")).toHaveCount(0);
+  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveCount(0);
+  await expect(page.getByTestId("fe-stat-margin")).toHaveText("62.16 %");
+  await expect(page.getByTestId("fe-stat-margin-note")).toHaveText("without contingency");
+  await expect(page.getByTestId("fe-stat-cost")).toHaveCount(0);                    // an estimator is never sent cost
+  await expect(page.getByTestId("cont-note")).toHaveText("Ticking adds $26,381.25.");
+  await shot(page, "built-01-results-without-contingency");
+
+  await page.getByTestId("include-contingency").check();
+  await expect(page.getByTestId("fe-stat-contingency")).toHaveText("$26,381.25");
+  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$554,006.25");
+  await expect(page.getByTestId("fe-stat-margin")).toHaveText("63.97 %");
+  await expect(page.getByTestId("fe-stat-margin-note")).toHaveText("with contingency");
+  await expect(page.getByTestId("fe-headline")).toContainText("$554,006.25 over 19 weeks");
+  await expect(page.getByTestId("fe-stat-revenue")).toHaveText("$527,625.00");
+  await page.reload();
+  await enter(page);
+  await expect(page.getByTestId("include-contingency")).toBeChecked();
+  await expect(page.getByTestId("fe-headline")).toContainText("$554,006.25 over 19 weeks");
+  await shot(page, "built-02-results-with-contingency");
+});
+
+test("REF-UI-04: the description, the checks and the build lanes are there; the by-week rows and the lines-traced table are gone", async ({ page }) => {
+  await results(page);
+  const description = page.getByTestId("description");
+  await expect(description).toContainText("HOW THIS ESTIMATE WAS PRODUCED");
+  for (const group of ["scope-and-size", "timeline", "roles", "price"]) await expect(page.getByTestId(`desc-group-${group}`)).toBeVisible();
+  await expect(page.getByTestId("desc-build_hours")).toContainText("480 hours");
+  await expect(page.getByTestId("desc-size")).toContainText("Medium · Medium");
+  await expect(page.getByTestId("desc-total_weeks")).toContainText("19 weeks");
+  await expect(page.getByTestId("desc-shared")).toContainText("Project Manager, Business Analyst Consultant, Solution Architect");
+  // the working opens under the entry
+  const total = page.getByTestId("desc-total_weeks");
+  await expect(total.locator("dl")).toBeHidden();
+  await total.locator("summary").click();
+  await expect(total.locator("dl")).toContainText("1 + 2 + 1 + 8 + 2 + 2 + 1 + 2 = 19 weeks.");
+  await page.getByTestId("desc-shared").locator("summary").click();
+  await expect(page.getByTestId("desc-shared").locator("dl")).toContainText("25 % of 60 = 15, so 20 hours a week");
+  await shotOf(page, "#description", "built-04-how-it-was-produced");
+
+  // every check is listed, OK or Check, with a sentence
+  const checks = page.getByTestId("fe-checks");
+  await expect(checks.locator("li")).toHaveCount(11);
+  for (const code of ["LANE_SHORTFALL", "SCOPED_TRUNCATED", "RATIO_CAPPED", "NO_REASON", "FIXED_WITH_QUANTITY", "MISSING_RATE", "MULESOFT_CONSULTANT", "SIZE", "TOTALS", "VERSIONS", "STAFFING_ADJUSTED"]) {
+    await expect(page.getByTestId(`fe-check-${code}`)).toHaveAttribute("data-ok", "yes");
+    await expect(page.getByTestId(`fe-check-${code}`).locator(".okbadge")).toHaveText("OK");
+  }
+  await expect(page.getByTestId("fe-check-SIZE")).toContainText("Size is Medium, derived from 480 build hours.");
+  // the two lanes: Developer 1 × 40 h for 8 weeks, then 20 h a week; Consultant part time, 20 h for 8 weeks, then 10
+  const dev = page.getByTestId(`lane-${PLATFORM}|developer`);
+  await expect(dev).toContainText("1 × 40 h, 8 wk");
+  await expect(dev).toContainText("20 h/wk");
+  const cons = page.getByTestId(`lane-${PLATFORM}|consultant`);
+  await expect(cons).toContainText("20 h, 8 wk");
+  await expect(cons).toContainText("10 h/wk");
+  await shotOf(page, "#checks", "built-05-checks-and-lanes");
+
+  // removed from Results (PLAN.md §52.8, §52.16)
+  await expect(page.getByTestId("plan-revenue-by-week")).toHaveCount(0);
+  await expect(page.getByTestId("plan-cost-by-week")).toHaveCount(0);
+  await expect(page.getByTestId("lines-traced")).toHaveCount(0);
+  await expect(page.getByText("Revenue by week")).toHaveCount(0);
+  await expect(page.getByText(/TRACED INTO THE FULL ESTIMATE/i)).toHaveCount(0);
+  await expect(page.getByTestId("nav-lines")).toHaveCount(0);
+});
+
+test("REF-UI-05: a whole row and a single cell are adjusted by hand; row, week and estimate totals follow; Back to the rules returns them", async ({ page }) => {
+  await results(page);
+  await expect(page.getByTestId("adjust-banner")).toHaveCount(0);
+  await expect(page.getByTestId("role-hours-pm")).toHaveText("380");
+  await expect(page.getByTestId("week-total-1")).toHaveText("70");
+  await expect(page.getByTestId("week-total-5")).toHaveText("150");
+  await expect(page.getByTestId("plan-total-hours")).toHaveText("2,320");
+
+  // the whole row of the Project Manager to 30 hours a week: 30 × 19 = 570, 190 more than the rules
+  await page.getByTestId("role-edit-pm").click();
+  const editor = page.getByTestId("row-editor");
+  await expect(editor).toContainText("the rules gave 20 hours a week");
+  await page.getByTestId("row-editor-hours").fill("30");
+  await expect(page.getByTestId("row-editor-scope")).toHaveValue("row");
+  await page.getByTestId("row-editor-apply").click();
+  await expect(page.getByTestId("role-hours-pm")).toHaveText("570");
+  await expect(page.getByTestId("role-revenue-pm")).toHaveText("$145,350.00");          // 570 × $255
+  await expect(page.getByTestId("week-total-1")).toHaveText("80");
+  await expect(page.getByTestId("plan-total-hours")).toHaveText("2,510");
+  await expect(page.getByTestId("fe-stat-staffed_hours")).toHaveText("2,510");
+  await expect(page.getByTestId("fe-stat-staffed_hours-note")).toHaveText("rules: 2,320");
+  await expect(page.getByTestId("fe-stat-revenue")).toHaveText("$576,075.00");          // 527,625 + 190 × 255
+  await expect(page.getByTestId("fe-stat-revenue-note")).toHaveText("rules: $527,625.00");
+  // an adjusted cell is marked and shows what the rules gave
+  await expect(page.getByTestId("week-cell-pm-1")).toHaveClass(/adj/);
+  await expect(page.getByTestId("rule-figure-pm-1")).toHaveText("20");
+  await expect(page.getByTestId("adjust-banner")).toHaveText("1 role adjusted: Project Manager. Against the rules: +190 hours · +$48,450.00 revenue.");
+  await expect(page.getByTestId("fe-check-STAFFING_ADJUSTED").locator(".okbadge")).toHaveText("Check");
+  await expect(page.getByTestId("desc-shared")).toContainText("Project Manager: adjusted by hand in 19 weeks, 380 → 570 hours.");
+
+  // one cell: QA in week 5 from 20 to 0. The totals move as the figure is typed, before it is saved
+  const cell = page.getByTestId("cell-input-qa-5");
+  await cell.fill("0");
+  await expect(page.getByTestId("role-hours-qa")).toHaveText("280");
+  await expect(page.getByTestId("week-total-5")).toHaveText("140");                     // 150 + 10 (PM) − 20 (QA)
+  await expect(page.getByTestId("plan-total-hours")).toHaveText("2,490");
+  await expect(page.getByTestId("fe-stat-staffed_hours")).toHaveText("2,490");
+  await expect(page.getByTestId("fe-stat-revenue")).toHaveText("$574,375.00");          // 576,075 − 20 × 85
+  // the margin with contingency comes from the server: (603,093.75 − cost) / 603,093.75 with cost 199,635 + 190 × 90 − 20 × 30 = 216,135
+  await expect(page.getByTestId("fe-stat-margin")).toHaveText("64.16 %");
+  await cell.press("Tab");                                                              // leaving the cell saves it
+  await expect(page.getByTestId("adjust-banner")).toContainText("2 roles adjusted: Project Manager, Offshore QA Engineer.");
+  await expect(page.getByTestId("rule-figure-qa-5")).toHaveText("20");
+  await page.reload();
+  await enter(page);
+  await expect(page.getByTestId("role-hours-qa")).toHaveText("280");
+  await expect(page.getByTestId("role-hours-pm")).toHaveText("570");
+  await expect(page.getByTestId("fe-stat-revenue")).toHaveText("$574,375.00");
+  await expect(page.getByTestId("fe-headline")).toContainText("$603,093.75 over 19 weeks");   // 574,375 × 1.05, the box still ticked
+  await page.getByTestId("role-edit-pm").click();
+  await expect(page.getByTestId("row-editor")).toBeVisible();
+  await shotOf(page, "#staffing", "built-03-staffing-adjusted");
+});
+
+test("REF-UI-06: My Estimates shows each estimate as it was saved, and follows the tick and the adjustments", async ({ page, request }) => {
+  // estimate B: calculated, then a line is left incomplete, so it has no price
+  const b = await newEstimate(request, B);
+  await customLine(request, b.rev, "Synthetic development work", "Developer", 320);
+  const calc = await request.post(`${API}/api/revisions/${b.rev}/calculate`, { headers: json, data: { complexity: "Medium", risk: "Medium", new_logo: false, location: "Onshore" } });
+  expect(calc.status(), await calc.text()).toBe(200);
+  await customLine(request, b.rev, "Unnamed item", null, 0);
+
+  await page.goto("");
+  await enter(page);
+  // A as saved: ticked, and adjusted (REF-UI-05)
+  await expect(page.getByTestId(`list-price-${A}`)).toHaveText("$603,093.75");
+  await expect(page.getByTestId(`list-contingency-${A}`)).toHaveText("contingency included · 5 %");
+  await expect(page.getByTestId(`list-weeks-${A}`)).toHaveText("19 weeks");
+  await expect(page.getByTestId(`list-state-${A}`)).toHaveText("Staffing adjusted");
+  // B: scope to complete, so no weeks, no price and no contingency
+  await expect(page.getByTestId(`list-state-${B}`)).toHaveText("Scope to complete");
+  await expect(page.getByTestId(`list-price-${B}`)).toHaveCount(0);
+  await expect(page.getByTestId(`list-weeks-${B}`)).toHaveCount(0);
+  await expect(page.getByTestId(`list-contingency-${B}`)).toHaveCount(0);
+  await shot(page, "built-09-my-estimates");
+
+  // B's Results: no figure, the list of what to complete
+  await page.goto(`estimates/${b.estimateId}/results/${b.rev}`);
+  await enter(page);
+  await expect(page.getByTestId("fe-headline")).toHaveText("Full estimate: Not produced yet");
+  await expect(page.getByTestId("gate-G1").locator(".okbadge")).toHaveText("Fix");
+  await expect(page.getByTestId("gate-G1")).toContainText("Line 2: no role chosen.");
+  await expect(page.getByTestId("gate-G4").locator(".okbadge")).toHaveText("OK");
+  await expect(page.getByTestId("fe-stats")).toHaveCount(0);
+  await expect(page.getByTestId("week-grid")).toHaveCount(0);
+  await expect(page.getByTestId("description")).toHaveCount(0);
+  await expect(page.getByText("$")).toHaveCount(0);
+  await shot(page, "built-06-scope-to-complete");
+  await page.getByTestId("gate-open-G1").click();
+  await expect(page.getByTestId("gate-message")).toContainText("line 2 needs a role, hours and a name");
+
+  // A: one row back to the rules, then every adjustment cleared; the rules' figures return exactly
+  await results(page);
+  await page.getByTestId("role-edit-pm").click();
+  await page.getByTestId("row-editor-reset").click();
+  await expect(page.getByTestId("role-hours-pm")).toHaveText("380");
+  await expect(page.getByTestId("week-cell-pm-1")).not.toHaveClass(/adj/);
+  await expect(page.getByTestId("adjust-banner")).toHaveText("1 role adjusted: Offshore QA Engineer. Against the rules: −20 hours · −$1,700.00 revenue.");
+  await page.getByTestId("clear-adjustments").click();
+  await expect(page.getByTestId("adjust-banner")).toHaveCount(0);
+  await expect(page.getByTestId("role-hours-qa")).toHaveText("300");
+  await expect(page.getByTestId("plan-total-hours")).toHaveText("2,320");
+  await expect(page.getByTestId("fe-stat-revenue")).toHaveText("$527,625.00");
+  await expect(page.getByTestId("fe-check-STAFFING_ADJUSTED").locator(".okbadge")).toHaveText("OK");
+
+  await page.getByTestId("results-home").click();
+  await expect(page.getByTestId(`list-price-${A}`)).toHaveText("$554,006.25");
+  await expect(page.getByTestId(`list-state-${A}`)).toHaveText("As the rules produced it");
+
+  // unticked, the saved figure is the revenue without contingency
+  await results(page);
+  await page.getByTestId("include-contingency").uncheck();
+  await expect(page.getByTestId("fe-headline")).toContainText("$527,625.00 over 19 weeks");
+  await page.getByTestId("results-home").click();
+  await expect(page.getByTestId(`list-price-${A}`)).toHaveText("$527,625.00");
+  await expect(page.getByTestId(`list-contingency-${A}`)).toHaveText("contingency not included");
+});
+
+test("REF-UI-07: a library line's hours are adjusted with or without a reason", async ({ page, request }) => {
+  const c = await newEstimate(request, "Refinement synthetic C");
+  const added = await request.post(`${API}/api/revisions/${c.rev}/lines`, { headers: json, data: { si_id: "SI-DC-037" } });
+  expect(added.status(), await added.text()).toBe(201);
+  await page.goto(`estimates/${c.estimateId}`);
+  await enter(page);
+  await page.getByTestId("adjust-1").click();
+  // the library's own figure is shown beside the adjustment: 16 hours at Medium × 1 (the source workbook)
+  await expect(page.getByTestId("library-hours-1")).toHaveText("Library: 16 hours (Medium × 1)");
+  await expect(page.getByTestId("override-reason-1")).toHaveAttribute("placeholder", "Reason (optional)");
+  await page.getByTestId("override-1").fill("24");
+  await expect(page.getByTestId("apply-override-1")).toBeEnabled();                     // no reason typed
+  await page.getByTestId("apply-override-1").click();
+  await expect(page.getByTestId("resolved-1")).toContainText("24");
+  await expect(page.getByTestId("adjusted-flag-1")).toHaveText("Adjusted · no reason");
+  await page.getByTestId("save-estimate").click();
+  await expect(page.getByTestId("saved-hint")).not.toContainText(/unsaved/i);
+  await page.reload();
+  await enter(page);
+  await expect(page.getByTestId("resolved-1")).toContainText("24");
+  await shot(page, "built-10-library-line-adjusted", false);
+});
+
+test.describe("the rule set in the console", () => {
+  test.use({ extraHTTPHeaders: { "X-Dev-User": "e2e-admin@zennify.com" } });
+
+  test("REF-UI-08: the Admin Console shows the weekly values the shared roles are rounded to", async ({ page }) => {
+    await page.goto("admin/estimating/rules");
+    await expect(page.getByTestId("est-rules")).toBeVisible();
+    const bands = page.getByTestId("est-block-ratioRoles.bands");
+    await expect(bands).toBeVisible();
+    expect(JSON.parse(await bands.innerText())).toEqual([10, 20, 40]);            // PLAN.md §52.3, the seeded rule set
+    await bands.scrollIntoViewIfNeeded();
+    await shot(page, "built-11-console-bands", false);
+  });
+});

@@ -7190,6 +7190,35 @@ Commands and results (database `estimator`):
 - **Gates** (with the P8 review fixes before it): whole backend suite 2354 passed, 1 skipped;
   `make db-gate` passed on a fresh database; `make openapi-check` passed.
 
+## Refined estimating model, P9: the screens (2026-11-18, PLAN.md §53.4 P9; document 12 §9)
+
+- **Workspace** (`Workspace.tsx`): incomplete lines first, each marked with what it needs and completed
+  in place (a custom line's name, platform, role from the library's list with nothing chosen, and its
+  own hours; an imported library line's Level or quantity nobody chose); the gate message naming each
+  line; Proceed unavailable until the lines are complete; the reason for adjusted hours optional, with
+  the library's hours shown; a custom line form with no role pre-chosen; the import notice counts the
+  incomplete rows and names role differences.
+- **Adjusting factors**: the four choices with nothing pre-selected, one sentence of effect each, the
+  size as derived, Calculate available when all four are chosen and carrying them; the saved choices on
+  later calculations.
+- **Results** (`Results.tsx`): headline and cards without contingency; "Include contingency" saved
+  through `PUT settings`; the staffing plan adjustable by row editor and by cell, live totals, adjusted
+  cells marked with the rules' figure, the banner and "Clear all adjustments"; "How this estimate was
+  produced" from the payload's description; the build lanes beside the eleven checks; no figures and
+  the gate list when the scope cannot be priced. Removed: "Revenue by week", "Cost by week" (and from
+  the copy), and the lines-traced table.
+- **My Estimates**: the saved figure, the contingency state, Staffing adjusted, Scope to complete,
+  Factors to choose.
+- **Console**: `ratioRoles.bands` shown on the rule set screen (REF-UI-08).
+- **e2e**: `refinement.spec.ts` (new, 8 tests, synthetic estimate, figures worked by hand);
+  `acceptance.spec.ts` and `analytics.spec.ts` amended for the approved changes, each change marked
+  in the test with its reason; LT-01 figures read from `v2_golden_expected.json`.
+  `playwright.config.ts` finds Chromium under `chrome-linux64` as well as `chrome-linux`.
+  80 passed (acceptance, analytics, refinement). `qa_lt01.spec.ts` is QA's recorded walk and was not run.
+- **Screenshots**: `docs/design/2026-11-17_estimate_refinement/built-01` to `built-11`, synthetic data.
+- **Gates**: frontend type-check and build pass; whole backend suite 2354 passed, 1 skipped (no backend
+  change in this package); `make db-gate` passed on a fresh database.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

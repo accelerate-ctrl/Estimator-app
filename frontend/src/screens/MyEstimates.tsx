@@ -140,11 +140,35 @@ export default function Home({ me }: { me: Me }) {
             <div className="stat">
               <span>Revision {e.latest_revision_no}</span>
               <Badge status={e.latest_revision_status} />
+              {/* each estimate as it was saved (document 12 §9.4): scope hours, weeks, the figure with
+                  contingency when it was saved ticked and without when it was not, and its state */}
               <span className={e.calculation_stale ? "warn" : ""} data-testid={`list-hours-${e.estimate_name}`}>
-                {e.scope_hours != null
-                  ? `${e.scope_hours} h${e.revenue_with_contingency != null ? ` · ${Number(e.revenue_with_contingency).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 })}` : ""}${e.calculation_stale ? " · lines changed since" : ""}`
-                  : "not calculated"}
+                {e.scope_hours != null ? `${e.scope_hours} h` : "not calculated"}{e.calculation_stale ? " · lines changed" : ""}
               </span>
+              {e.total_weeks != null && <span data-testid={`list-weeks-${e.estimate_name}`}>{e.total_weeks} {e.total_weeks === 1 ? "week" : "weeks"}</span>}
+              {e.price != null && (
+                <span className="saved">
+                  <span className="price" data-testid={`list-price-${e.estimate_name}`}>
+                    {Number(e.price).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 })}
+                  </span>
+                  <span className="small muted" data-testid={`list-contingency-${e.estimate_name}`}>
+                    contingency {e.include_contingency
+                      ? `included · ${(Number(e.contingency_pct) * 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} %`
+                      : "not included"}
+                  </span>
+                </span>
+              )}
+              {e.to_complete && (e.gates_failing ?? []).every((g: string) => g === "G5") ? (
+                <span className="okbadge chk" data-testid={`list-state-${e.estimate_name}`}
+                      title="The scope is complete; the adjusting factors are chosen when the full estimate is calculated">Factors to choose</span>
+              ) : e.to_complete ? (
+                <span className="okbadge fix" data-testid={`list-state-${e.estimate_name}`}
+                      title={`No full estimate until the scope is complete (${(e.gates_failing ?? []).join(", ")})`}>Scope to complete</span>
+              ) : e.adjusted ? (
+                <span className="okbadge chk" data-testid={`list-state-${e.estimate_name}`}>Staffing adjusted</span>
+              ) : e.price != null ? (
+                <span className="okbadge ok" data-testid={`list-state-${e.estimate_name}`}>As the rules produced it</span>
+              ) : null}
               {e.rules_outdated && (
                 <span className="badge stale" title="Calculated on rules or a rate card no longer in force; calculate again to update" data-testid={`list-rules-updated-${e.estimate_name}`}>rules updated</span>
               )}

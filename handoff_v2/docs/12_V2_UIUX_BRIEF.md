@@ -175,6 +175,16 @@ The v1 hours sections, the phase strip, the role summary, the notices and the pr
 - **Each estimate is shown as it was saved**: the full estimate with contingency when it was saved ticked ("included · 5 %"), without when it was not ("not included").
 - **State**: Current; **Staffing adjusted** when the plan carries hand adjustments; **Scope to complete** when a gate fails, in which case no weeks, no price and no contingency are shown.
 
+### 9.6 As built (P9, 2026-11-18)
+
+The screens are built in the application's own components and `styles.css`; `e2e/tests/refinement.spec.ts` proves them on a synthetic estimate and saves `built-01` to `built-11` beside the mockups.
+
+- **Scope lines.** What a line lacks is worked in the browser by the rule of gate G1, so completing a field lifts the message before anything is saved; the Level or quantity nobody chose on an imported library line comes from the server and is chosen on the line ("Select a level", a quantity). The message names each line and what it needs. "Proceed to full estimate" is unavailable while a line is incomplete. The complete-scope bar does not state the build hours (the browser does not hold the rule set's role labels).
+- **A custom line** is added with a name and a platform; a role and hours may be left for later, and the form says the line will be added as incomplete. Its role and hours are changed under Adjust with no reason field.
+- **Adjusting factors.** The step is the dialog reached from "Proceed to full estimate" and from the complete-scope bar. Whether the choices were made before is read from gate G5. The four choices travel with Calculate; a refusal is shown in the step with its gates and the choices are kept.
+- **Results.** The row editor's "whole row" is every week the rules staff the role (ruling on P7). Its list offers each phase and each sprint, every build week, every week after build, and a run of weeks. A cell is saved when it is left or Enter is pressed; Apply saves a row entry at once. While a cell is being typed the hours and revenue are worked in the browser from the rows' bill rates and the margin (and, for a Margin Viewer, the cost) come from the preview route 350 ms after the last keystroke. A row adjusted to nothing in every week stays in the grid at zero so it can be brought back. The stat cards keep Scope hours, Build hours and Weeks from the earlier screen; one Margin card follows the tick. The checks are composed in the browser from the run's raised checks, the revision's counts and its versions; a raised check outside the eleven listed is added as a Check.
+- **My Estimates** keeps its row layout: scope hours, weeks, the saved figure, "contingency included · N %" or "not included", and the state. A draft whose scope is complete and whose factors are not yet chosen reads "Factors to choose".
+
 ### 9.5 The export, as the reader sees it: mockup `10`, prototype captures `17`, `18`
 
 Not a screen of the application. The exported workbook has the sheets Scope, Parameters, Rates, Calc, Phases, Staffing, Summary, Description and Lines traced. The reader sees numbers; behind every total is an Excel formula. Changing a week in Excel moves the row total, its revenue, the week's total and the Summary, as in the application. The requirements are document 09 §9.

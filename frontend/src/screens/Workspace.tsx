@@ -46,6 +46,9 @@ export default function Workspace({ me }: { me: Me }) {
   const setError = (e: any) => { errorRef.current = e; setErrorState(e); };
   const [notice, setNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // the library's roles and platforms: what an incomplete custom line is completed from
+  const [vocab] = useLoad<any>(() => api.get("/api/reference/vocabulary"), []);
+  const [platformList] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
   const [customOpen, setCustomOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -158,7 +161,9 @@ export default function Workspace({ me }: { me: Me }) {
 
   const stage = (id: string, patch: any) =>
     id.startsWith("draft:")
-      ? setAdds((prev) => prev.map((d) => (d.line_id === id ? { ...d, ...patch } : d)))
+      ? setAdds((prev) => prev.map((d) => (d.line_id === id
+          ? { ...d, ...patch, ...shownOwnFields(patch), ...(d.custom ? { custom: { ...d.custom, ...ownFields(patch) } } : {}) }
+          : d)))
       : setEdits((prev) => ({ ...prev, [id]: { ...(prev[id] ?? {}), ...patch } }));
 
   const stageAdd = (item: any, qty: number) =>
@@ -492,9 +497,19 @@ export default function Workspace({ me }: { me: Me }) {
   const lines = [
     ...revision.lines
       .filter((l: any) => !removes.includes(l.line_id))
-      .map((l: any) => (edits[l.line_id] ? { ...l, ...edits[l.line_id], edited: true } : l)),
+      .map((l: any) => (edits[l.line_id]
+        ? { ...l, ...edits[l.line_id], ...shownOwnFields(edits[l.line_id]), edited: true, staged: Object.keys(edits[l.line_id]) }
+        : l)),
     ...adds,
-  ].map((l: any, i: number) => ({ ...l, line_no: l.line_no ?? `d${i + 1}` }));
+  ].map((l: any, i: number) => ({ ...l, line_no: l.line_no ?? `d${i + 1}` }))
+    // incomplete lines come first, each in its own order (document 12 §9.1)
+    .map((l: any) => ({ ...l, missing: missingOf(l) }))   // missingOf reads the server's own list first, then replaces it
+    .sort((a: any, b: any) => Number(b.missing.length > 0) - Number(a.missing.length > 0));
+  const incomplete = lines.filter((l: any) => l.missing.length > 0);
+  // the gates the lines themselves cannot show (an unrecognised role, a platform outside the rule set,
+  // no build hours): the server's answer for the saved lines. G5 is the factors step, asked on the way.
+  const otherGates: any[] = pending ? [] : (revision.gates ?? []).filter((g: any) => !g.ok && !["G1", "G5"].includes(g.id));
+  const scopeComplete = lines.length > 0 && incomplete.length === 0 && otherGates.length === 0;
   // what the catalogue's Add button reads: the panel as it stands, drafts and
   // removals included, so it never claims an item is added that Discard took back
   const inEstimate = new Set<string>(lines.map((l: any) => l.si_id).filter(Boolean));
@@ -600,7 +615,11 @@ export default function Workspace({ me }: { me: Me }) {
               setNotice(
                 `Imported ${out.lines_created} line${out.lines_created === 1 ? "" : "s"} from the worksheet` +
                 (out.unmatched_count ? ` (${out.unmatched_count} had no match in the library and arrived as custom lines)` : "") +
-                ". They are estimate lines now — edit them like any other.");
+                ". They are estimate lines now — edit them like any other." +
+                (out.incomplete_count ? ` ${out.incomplete_count} ${out.incomplete_count === 1 ? "row is" : "rows are"} incomplete and listed first.` : "") +
+                ((out.role_differences ?? []).length
+                  ? ` The library's role is used where the worksheet named another: ${out.role_differences.map((x: any) => `line ${x.line_no} (${x.worksheet} in the worksheet, ${x.library} in the library)`).join("; ")}.`
+                  : ""));
             }}
             onError={setError}
             disabled={!editable}
@@ -630,7 +649,8 @@ export default function Workspace({ me }: { me: Me }) {
         <div className="group">
           <button
             className="proceed compact"
-            disabled={lines.length === 0}
+            disabled={lines.length === 0 || incomplete.length > 0}
+            title={incomplete.length ? "Complete the highlighted lines first" : undefined}
             data-testid="proceed-top"
             onClick={() => setSettingsOpen(true)}
           >
@@ -719,6 +739,25 @@ export default function Workspace({ me }: { me: Me }) {
             {lines.length === 0 && !customOpen && (
               <div className="cart-empty" data-testid="cart-empty">Add items from the catalogue, import an SDW, or create a custom line.</div>
             )}
+            {lines.length > 0 && (
+              incomplete.length > 0 ? (
+                <div className="stopbar" role="status" data-testid="gate-message">
+                  No full estimate yet. {incomplete.length} {incomplete.length === 1 ? "line" : "lines"} to complete:{" "}
+                  {incomplete.map((l: any) => `line ${String(l.line_no).replace(/^d/, "")} needs ${needsWords(l.missing)}`).join("; ")}.
+                </div>
+              ) : otherGates.length > 0 ? (
+                <div className="stopbar" role="status" data-testid="gate-message">
+                  No full estimate yet. {otherGates.flatMap((g: any) => g.problems.map((p: any) => p.text)).join(" ")}
+                </div>
+              ) : (
+                <div className="gobar" role="status" data-testid="gate-clear">
+                  <span>The scope is complete: every line has a role and hours.</span>
+                  <button className="primary compact" data-testid="choose-factors" onClick={() => setSettingsOpen(true)}>
+                    Choose the adjusting factors
+                  </button>
+                </div>
+              )
+            )}
             <div className="cart-lines">
               {lines.map((line: any) => (
                 <CartLine
@@ -727,6 +766,8 @@ export default function Workspace({ me }: { me: Me }) {
                   editable={editable}
                   act={act}
                   me={me}
+                  roles={vocab?.roles ?? []}
+                  platforms={(platformList?.platforms ?? []).map((x: any) => x.platform_name)}
                   onStage={(patch: any) => stage(line.line_id, patch)}
                   onSaveLine={(patch: any) => saveLine(line.line_id, patch)}
                   onRemove={() => stageRemove(line.line_id)}
@@ -774,7 +815,8 @@ export default function Workspace({ me }: { me: Me }) {
         <span className="lines">{lines.length} {lines.length === 1 ? "line" : "lines"}{pending ? " · unsaved" : ""}</span>
         <button
           className="proceed"
-          disabled={lines.length === 0}
+          disabled={lines.length === 0 || incomplete.length > 0}
+          title={incomplete.length ? "Complete the highlighted lines first" : undefined}
           data-testid="calculate"
           onClick={() => setSettingsOpen(true)}
         >
@@ -803,11 +845,17 @@ export default function Workspace({ me }: { me: Me }) {
             if (!saved) return errorRef.current ?? new ApiError(422, {
               code: "NOT_SAVED", rule: "The estimate could not be saved, so there is nothing to calculate yet.",
             });
-            await act(async () => {
-              if (editable) await api.put(`/api/revisions/${saved.revisionId}/settings`, form);
-              await api.post(`/api/revisions/${saved.revisionId}/calculate`);
+            // The four adjusting factors travel with the Calculate itself (PLAN.md §52.5): they are
+            // chosen at this step, never pre-filled, and a refusal (a gate that still fails) is handed
+            // back to the step to show, with the choices kept.
+            try {
+              await api.post(`/api/revisions/${saved.revisionId}/calculate`, {
+                complexity: form.overall_complexity, risk: form.risk_level, new_logo: form.new_logo, location: form.delivery_location });
               nav(`/estimates/${saved.estimateId}/results/${saved.revisionId}`);
-            });
+            } catch (e) {
+              await reloadAll();
+              return e;
+            }
           }}
         />
       )}
@@ -925,6 +973,44 @@ export function hoursNow(line: any): number {
   return Number(tier ?? 0) * Number(line.quantity ?? 0);
 }
 
+/* What a line still lacks before the estimate can be priced: the rule of gate G1 (backend
+ * gates.missing_fields), applied to the line as it stands in front of you, staged changes
+ * included, so completing a line lifts the message at once. */
+const PLACEHOLDER_NAMES = ["new", "unnamed item"];
+const keyOf = (v: any) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+export function missingOf(line: any): string[] {
+  const missing: string[] = [];
+  if (!keyOf(line.snap_role)) missing.push("role");
+  if (!(hoursNow(line) > 0)) missing.push("hours");
+  if (line.line_kind === "CUSTOM") {
+    if (!keyOf(line.snap_template_name) || PLACEHOLDER_NAMES.includes(keyOf(line.snap_template_name))) missing.push("name");
+    if (!keyOf(line.snap_platform)) missing.push("platform");
+  }
+  // a worksheet row that left the Level or the quantity blank: still to be chosen (the server says so),
+  // until the field is set on the line here
+  const staged: string[] = line.staged ?? [];
+  if ((line.missing ?? []).includes("level") && !staged.includes("selected_complexity")) missing.push("level");
+  if ((line.missing ?? []).includes("quantity") && !staged.includes("quantity")) missing.push("quantity");
+  return missing;
+}
+const NEED_WORDS: Record<string, string> = { role: "a role", hours: "hours", name: "a name", platform: "a platform", level: "a level", quantity: "a quantity" };
+export function needsWords(missing: string[]): string {
+  const words = missing.map((m) => NEED_WORDS[m] ?? m);
+  return words.length <= 1 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+/* A custom line's own fields (PATCH /lines: template_name, platform, role, the level hours), and the
+ * same values under the names the panel reads them by. */
+const OWN_FIELDS = ["template_name", "platform", "role", "level_1_hours", "level_2_hours", "level_3_hours"];
+function ownFields(patch: any): any {
+  return Object.fromEntries(Object.entries(patch).filter(([k]) => OWN_FIELDS.includes(k)));
+}
+function shownOwnFields(patch: any): any {
+  const out: any = {};
+  for (const k of OWN_FIELDS) if (patch[k] !== undefined) out[`snap_${k}`] = patch[k];
+  return out;
+}
+
 /** Hours for reading: whole where whole, two decimals otherwise. */
 export function fmt(n: number): string {
   if (!Number.isFinite(n)) return "—";
@@ -959,8 +1045,8 @@ export function fmt(n: number): string {
  * Not on the screen any more (the data stays, and the workbook prints it): the
  * frozen attribution and the per-line offering override. A line's offering is
  * the mapping of record (§43) and the reviewer's screen is where it changes. */
-function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSwap }:
-                  { line: any; editable: boolean; act: any; me: Me;
+function CartLine({ line, editable, act, me, roles, platforms, onStage, onSaveLine, onRemove, onSwap }:
+                  { line: any; editable: boolean; act: any; me: Me; roles: string[]; platforms: string[];
                     onStage: (patch: any) => void; onSaveLine: (patch: any) => void; onRemove: () => void;
                     onSwap?: (siId: string) => Promise<void> }) {
   // which panel is open under the row: the Scope Item's record, or the deal adjustments
@@ -989,7 +1075,15 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
   const custom = line.line_kind === "CUSTOM";
   const base = held();
   const dirty = draft.adjusted !== base.adjusted || draft.reason !== base.reason || draft.assumptions !== base.assumptions;
-  const needsReason = draft.adjusted !== "" && !draft.reason.trim();
+  // a reason is optional (PLAN.md §52.5, decision D30): the adjustment is accepted with or without one
+  const needsReason = false;
+  const missing: string[] = line.missing ?? [];
+  const tierWord = TIER_LABELS[line.selected_complexity] ?? "";
+  // a custom line's hours are its own: one figure for the unit, held at every level
+  const setOwnHours = (text: string) => {
+    const h = Number(text);
+    if (text !== "" && Number.isFinite(h) && h >= 0) onStage({ level_1_hours: h, level_2_hours: h, level_3_hours: h });
+  };
   const badFigure = draft.adjusted !== "" && !(Number.isFinite(Number(draft.adjusted)) && Number(draft.adjusted) >= 0);
 
   /* the editor's values as one patch against the line; clear_override is set
@@ -1027,7 +1121,7 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
   const shownNo = String(line.line_no).replace(/^d/, "");
   const state = line.draft ? "Not saved yet — Save commits it" : line.edited ? "Changed since the last save" : undefined;
   return (
-    <div className={`ln cart-line${line.draft ? " draft" : ""}${line.edited ? " edited" : ""}${panel ? " open" : ""}`}
+    <div className={`ln cart-line${line.draft ? " draft" : ""}${line.edited ? " edited" : ""}${panel ? " open" : ""}${missing.length ? " incomplete" : ""}`}
          data-testid={`line-${line.line_no}`}>
       <div className="ln-row">
         <span className="ln-no" title={state}>{shownNo}</span>
@@ -1066,6 +1160,14 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
           {line.library_refresh && (
             <span className="refreshmark" data-testid={`refreshmark-${line.line_no}`}
                   title={`Library updated — ${line.library_refresh.reason}`}>library updated</span>
+          )}
+          {missing.length > 0 && (
+            <span className="flagmark needs" data-testid={`needs-${line.line_no}`}>Needs {needsWords(missing)}</span>
+          )}
+          {!missing.length && adjusted && !custom && (
+            <span className="flagmark" data-testid={`adjusted-flag-${line.line_no}`}>
+              Adjusted{String(line.adjustment_reason ?? "").trim() ? "" : " · no reason"}
+            </span>
           )}
           {fixedWithQty && (
             <span className="flagmark" data-testid={`fixed-qty-flag-${line.line_no}`}
@@ -1146,6 +1248,63 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
         </div>
       </div>
 
+      {missing.length > 0 && editable && (
+        <div className="ln-complete" data-testid={`complete-${line.line_no}`}>
+          {custom ? (
+            <>
+              {missing.includes("name") && (
+                <input className="miss grow" placeholder="Name the work" aria-label={`Name, line ${shownNo}`}
+                       key={`nm-${line.line_id}`} defaultValue={PLACEHOLDER_NAMES.includes(keyOf(line.snap_template_name)) ? "" : line.snap_template_name ?? ""}
+                       data-testid={`complete-name-${line.line_no}`}
+                       onBlur={(e) => { if (e.target.value.trim()) onStage({ template_name: e.target.value.trim() }); }} />
+              )}
+              {missing.includes("platform") && (
+                <select className="miss" aria-label={`Platform, line ${shownNo}`} value="" data-testid={`complete-platform-${line.line_no}`}
+                        onChange={(e) => e.target.value && onStage({ platform: e.target.value })}>
+                  <option value="">Select a platform</option>
+                  {platforms.map((x) => <option key={x}>{x}</option>)}
+                </select>
+              )}
+              {missing.includes("role") && (
+                <select className="miss" aria-label={`Role, line ${shownNo}`} value="" data-testid={`complete-role-${line.line_no}`}
+                        onChange={(e) => e.target.value && onStage({ role: e.target.value })}>
+                  <option value="">Select a role</option>
+                  {roles.map((x) => <option key={x}>{x}</option>)}
+                </select>
+              )}
+              {missing.includes("hours") && (
+                <input className="miss hrs" type="number" min={0} step="any" inputMode="decimal" placeholder="Hours"
+                       aria-label={`Hours, line ${shownNo}`} data-testid={`complete-hours-${line.line_no}`}
+                       onBlur={(e) => setOwnHours(e.target.value)} />
+              )}
+              <span className="small muted">The hours are the line's own; no reason is asked for.</span>
+            </>
+          ) : (
+            <>
+              {missing.includes("level") && (
+                <select className="miss" aria-label={`Level, line ${shownNo}`} value="" data-testid={`complete-level-${line.line_no}`}
+                        onChange={(e) => e.target.value && onStage({ selected_complexity: Number(e.target.value) })}>
+                  <option value="">Select a level</option>
+                  {TIERS.map((t) => <option key={t} value={t}>{TIER_LABELS[t]} · {tiers[t]} h</option>)}
+                </select>
+              )}
+              {missing.includes("quantity") && (
+                <input className="miss hrs" type="number" min={0.01} step="any" inputMode="decimal" placeholder="Quantity"
+                       aria-label={`Quantity, line ${shownNo}`} data-testid={`complete-quantity-${line.line_no}`}
+                       onBlur={(e) => { const q = Number(e.target.value); if (e.target.value !== "" && Number.isFinite(q) && q > 0) onStage({ quantity: q }); }} />
+              )}
+              <span className="small">
+                {line.adjustment_reason
+                  ? line.adjustment_reason
+                  : missing.includes("hours") ? "This line carries no hours. Choose its level and quantity, or enter the hours under Adjust."
+                  : missing.includes("level") || missing.includes("quantity") ? "The worksheet did not say. Nothing is assumed: choose it here."
+                  : "This library line has no role in the library."}
+              </span>
+            </>
+          )}
+        </div>
+      )}
+
       {panel === "details" && (
         // the snapshot's thirteen fields exactly as the line holds them (PLAN.md
         // §31.4.1): a snapshot, so changed master text never appears here unless
@@ -1215,11 +1374,30 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
       {panel === "adjust" && (
         <div className="ln-editor">
           {/* Adjusting the hours is ordinary work, not an exception: the library
-              holds a typical figure and this deal is not always typical. The reason
-              is still required — it tells the next person why the numbers differ,
-              and the override-trend detection reads it. */}
+              holds a typical figure and this deal is not always typical. A reason is
+              optional (PLAN.md §52.5): it tells the next person why the numbers differ. */}
+          {custom && (
+            <div className="field">
+              <div className="ln-title">Role and hours</div>
+              <div className="adjrow on">
+                <select aria-label="Role" disabled={!editable} value={roles.includes(line.snap_role) ? line.snap_role : ""}
+                        data-testid={`own-role-${line.line_no}`} onChange={(e) => e.target.value && onStage({ role: e.target.value })}>
+                  <option value="">Select a role</option>
+                  {roles.map((x) => <option key={x}>{x}</option>)}
+                </select>
+                <input type="number" min={0} step="any" inputMode="decimal" aria-label="Hours for one unit" disabled={!editable}
+                       key={`own-${line.line_id}-${tierHours}`} defaultValue={tierHours ?? ""} data-testid={`own-hours-${line.line_no}`}
+                       onBlur={(e) => { if (Number(e.target.value) !== Number(tierHours)) setOwnHours(e.target.value); }} />
+                <span className="small muted">hours{Number(line.quantity) !== 1 ? ` × ${line.quantity}` : ""} · the line's own, no reason asked for</span>
+              </div>
+            </div>
+          )}
+          {!custom && (
           <div className="field">
             <div className="ln-title">Adjusted hours for this deal</div>
+            <p className="small muted" data-testid={`library-hours-${line.line_no}`}>
+              Library: {fmt(Number(tierHours ?? 0) * Number(line.quantity ?? 0))} hours ({tierWord} × {line.quantity})
+            </p>
             <div className={`adjrow${draft.adjusted !== "" ? " on" : ""}`}>
               <input
                 type="number"
@@ -1235,19 +1413,14 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
               />
               <input
                 className="grow"
-                placeholder="Why these hours?"
-                aria-label="Reason for the adjustment"
+                placeholder="Reason (optional)"
+                aria-label="Reason for the adjustment (optional)"
                 disabled={!editable}
                 value={draft.reason}
                 data-testid={`override-reason-${line.line_no}`}
                 onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
               />
             </div>
-            {needsReason && (
-              <p className="small warn" data-testid={`override-hint-${line.line_no}`}>
-                Add a reason to apply this adjustment.
-              </p>
-            )}
             {badFigure && <p className="small warn">Adjusted hours must be a number of zero or more.</p>}
             {adjusted && draft.adjusted === "" && (
               <p className="small muted">Apply with the box empty to return to the library figure.</p>
@@ -1261,6 +1434,7 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
               <p className="small warn">Estimating factor: Undefined — blank in the source</p>
             )}
           </div>
+          )}
 
           <div className="field">
             <div className="ln-title">Deal assumptions</div>
@@ -1318,102 +1492,124 @@ function CartLine({ line, editable, act, me, onStage, onSaveLine, onRemove, onSw
   );
 }
 
-/* The five settings the engine asks for, in the prototype's shape: one row of
- * option pills each, and one primary action that is the calculation itself.
- * They are the deal's shape, not the application's preferences — which is why
- * they belong here, in the way to the full estimate, and not behind a Settings
- * button in the bar. */
-/* version 2 (document 12 §2): four settings the rules use. The size is derived by the
- * calculation (decision B3) and shown read-only; the risk level sets the contingency. */
+/* The adjusting factors (PLAN.md §52.5; document 12 §9.2): the four choices the rules use, made at
+ * the full-estimate step and never pre-selected. Calculate is available only when all four are
+ * chosen, and carries them. The size is derived by the calculation and is never chosen. Once an
+ * estimate has been calculated the step shows the choices saved with it. */
 const SETTING_ROWS: Array<[string, string, string[]]> = [
   ["overall_complexity", "OVERALL COMPLEXITY", ["Low", "Medium", "High"]],
-  ["risk_level", "RISK LEVEL · SETS CONTINGENCY", ["Low", "Medium", "High"]],
-  ["new_logo", "NEW LOGO CLIENT?", ["Yes", "No"]],
+  ["new_logo", "NEW LOGO CLIENT", ["Yes", "No"]],
   ["delivery_location", "DEVELOPMENT TEAM LOCATION", ["Onshore", "Nearshore", "Offshore"]],
+  ["risk_level", "RISK LEVEL · SETS CONTINGENCY", ["Low", "Medium", "High"]],
 ];
-
-/* the schema's own defaults (estimate.estimate_revision): what a revision holds
- * before anyone chooses, and what the modal shows for a revision that does not
- * exist yet — it used to post nothing for those and the calculation never ran */
-const SETTING_DEFAULTS: Record<string, any> = {
-  overall_complexity: "Medium", risk_level: "Medium",
-  new_logo: false, delivery_location: "Onshore",
-};
+const SETTING_KEYS = SETTING_ROWS.map(([key]) => key);
 
 const pctOf = (v: any) => (v == null ? "" : `${(Number(v) * 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} %`);
+
+/* one sentence of effect for each choice, as the approved screen words them */
+const FACTOR_EFFECTS: Record<string, Record<string, string>> = {
+  overall_complexity: {
+    Low: "Low complexity: role tier follows size alone.",
+    Medium: "Medium complexity: role tier is at least Medium, so a Technical Director and QA are staffed.",
+    High: "High complexity: role tier is High, and UAT gains a week.",
+  },
+  new_logo: {
+    Yes: "New logo: one extra pre-kickoff week, only if complexity is High.",
+    No: "Not a new logo: pre-kickoff stays at one week.",
+  },
+  delivery_location: {
+    Onshore: "Build lanes use the onshore Developer and Consultant roles.",
+    Nearshore: "Build lanes use Nearshore Developer and Nearshore Config Specialist. Hours and timeline do not change.",
+    Offshore: "Both build lanes use Offshore Developer. Hours and timeline do not change.",
+  },
+};
 
 function SettingsModal({ revision, onClose, editable, onProceed }: any) {
   // The primary action writes lines, may create the estimate, and runs a
   // calculation. It had no in-flight state at all, so it stayed live through
   // all of that — and a double press on an unsaved workspace made two estimates.
   const [busy, setBusy] = useState(false);
-  // THE REFUSAL IS SHOWN HERE, AND THE MODAL STAYS OPEN.
-  //
-  // Two wrong answers came before this one. First the error was set on the
-  // screen behind and painted UNDER .modal-backdrop's scrim, so the commonest
-  // refusal on this path — ESTIMATE_NEEDS_A_NAME, from an estimate nobody
-  // named — was invisible and the button looked dead. Then the modal was
-  // closed to reveal it, which threw away the five settings the person had
-  // just chosen; they had to pick them all again after naming the estimate.
-  // The settings live in this component's state, so the modal has to stay.
+  // THE REFUSAL IS SHOWN HERE, AND THE STEP STAYS OPEN, so the choices are kept
+  // (an estimate nobody named, a gate that still fails).
   const [refusal, setRefusal] = useState<any>(null);
+  // chosen before? Gate G5 says so: it passes once the owner has calculated this revision
+  const chosenBefore = (revision.gates ?? []).some((g: any) => g.id === "G5" && g.ok);
   const [form, setForm] = useState<any>(() => {
     const held: any = {};
-    for (const key of Object.keys(SETTING_DEFAULTS)) {
-      held[key] = revision[key] === null || revision[key] === undefined ? SETTING_DEFAULTS[key] : revision[key];
-    }
+    for (const key of SETTING_KEYS) held[key] = chosenBefore && revision[key] !== undefined ? revision[key] : null;
     return held;
   });
-  const valueOf = (k: string) => (k === "new_logo" ? (form.new_logo ? "Yes" : "No") : form[k]);
+  const valueOf = (k: string) => (form[k] === null ? null : k === "new_logo" ? (form.new_logo ? "Yes" : "No") : form[k]);
   const set = (k: string, v: string) => setForm({ ...form, [k]: k === "new_logo" ? v === "Yes" : v });
   const rulesInForce = revision.rules_in_force;
   const contingency: Record<string, any> = rulesInForce?.contingency_pct ?? {};
+  const left = SETTING_KEYS.filter((k) => form[k] === null).length;
+  const effectOf = (key: string): string | null => {
+    const v = valueOf(key);
+    if (v === null) return null;
+    if (key !== "risk_level") return FACTOR_EFFECTS[key][v];
+    if (contingency[v] == null) return `${v} risk sets the contingency.`;
+    return Number(contingency[v]) > 0
+      ? `${v} risk: contingency would be ${pctOf(contingency[v])}, added only when the box is ticked.`
+      : `${v} risk: contingency would be ${pctOf(contingency[v])}.`;
+  };
+  const size = revision.full_estimate?.derived?.size;
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="settings-drawer">
-        <h2>Project settings</h2>
-        <p className="small muted">
-          The deal settings the rules use. The size is set by the rules from the build hours when you calculate.
+      <div className="modal factors" role="dialog" aria-modal="true" aria-label="Adjusting factors" onClick={(e) => e.stopPropagation()} data-testid="settings-drawer">
+        <div className="eyebrow quiet">BEFORE THE FULL ESTIMATE</div>
+        <h2>Adjusting factors</h2>
+        <p className="small muted" data-testid="factors-intro">
+          {chosenBefore
+            ? "The choices saved with this estimate. Change one to calculate with it."
+            : "Chosen here, when the full estimate is produced. Nothing is pre-selected."}
         </p>
         {SETTING_ROWS.map(([key, label, options]) => (
-          <div className="setting-row" key={key}>
+          <div className="setting-row" key={key} role="group" aria-label={label}>
             <div className="eyebrow quiet">{label}</div>
             <div className="optionpills">
               {options.map((o) => (
                 <button
                   key={o}
                   className={valueOf(key) === o ? "active" : ""}
+                  aria-pressed={valueOf(key) === o}
                   disabled={!editable}
                   data-testid={`set-${key}-${o}`}
-                  title={key === "risk_level" && contingency[o] != null ? `Contingency ${pctOf(contingency[o])}` : undefined}
                   onClick={() => set(key, o)}
                 >
                   {o}{key === "risk_level" && contingency[o] != null ? <span className="pct"> {pctOf(contingency[o])}</span> : null}
                 </button>
               ))}
             </div>
-            {key === "overall_complexity" && (
-              <div className="setting-row derived" data-testid="settings-size-readonly">
-                <div className="eyebrow quiet">OVERALL SIZE · SET BY THE RULES</div>
-                <div className="small">
-                  {revision.full_estimate?.derived?.size
-                    ? <><b>{revision.full_estimate.derived.size}</b> <span className="muted">· {revision.full_estimate.explanations?.size ?? "derived from the build hours when last calculated"}</span></>
-                    : <span className="muted">Set when you calculate: from the build hours (P17, P18).</span>}
-                </div>
-              </div>
-            )}
           </div>
         ))}
+        <div className="setting-row derived" data-testid="settings-size-readonly">
+          <div className="eyebrow quiet">SIZE</div>
+          <div className="small">
+            {size && <><b>{size}</b> <span className="muted">when last calculated. </span></>}
+            <span className="muted">Derived from the scoped build hours when the estimate is calculated. It is never chosen.</span>
+          </div>
+        </div>
+        <div className="small factor-effects" data-testid="factor-effects" aria-live="polite">
+          {SETTING_KEYS.map((key) => effectOf(key)).filter(Boolean).map((text) => <div key={text!}>{text}</div>)}
+        </div>
         <p className="small muted" data-testid="settings-rules-in-force">
           {rulesInForce?.rule_version
             ? <>Rules {rulesInForce.rule_version}{rulesInForce.rate_card_version ? ` and rate card ${rulesInForce.rate_card_version}` : ""} are in force.</>
             : <>Catalogue release {revision.capability_release_id} is in force.</>}
         </p>
         {refusal && <ErrorNotice error={refusal} />}
+        {refusal?.detail?.gates && (
+          <ul className="checks" data-testid="factors-gates">
+            {refusal.detail.gates.filter((g: any) => !g.ok).map((g: any) => (
+              <li key={g.id}><span className="okbadge fix">Fix</span><span>{g.problems.map((x: any) => x.text).join(" ")}</span></li>
+            ))}
+          </ul>
+        )}
         <div className="modal-foot">
-          <button className="primary" data-testid="settings-proceed" disabled={busy}
+          <button className="primary" data-testid="settings-proceed" disabled={busy || left > 0}
                   onClick={async () => {
-                    if (busy) return;
+                    if (busy || left > 0) return;
                     setBusy(true);
                     setRefusal(null);
                     try {
@@ -1426,6 +1622,9 @@ function SettingsModal({ revision, onClose, editable, onProceed }: any) {
             {busy ? "Calculating…" : "Calculate full estimate"}
           </button>
           <button className="secondary" onClick={onClose}>Cancel</button>
+          <span className="small muted" data-testid="factors-left" aria-live="polite">
+            {left ? `${left} still to choose.` : "All four chosen."}
+          </span>
         </div>
       </div>
     </div>
@@ -1457,7 +1656,7 @@ function CustomLineForm({ onClose, onAdd }: any) {
     // intermediate value like "2." and React writes the coerced number back
     // over it. The comment below promises 2.5 integrations and the column is
     // numeric(10,2); this is what lets anyone actually type one.
-    factor_mode: "fixed", unit_label: "", hours: "", quantity: "1", role: "Consultant",
+    factor_mode: "fixed", unit_label: "", hours: "", quantity: "1", role: "",
   });
   const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
   const [vocab] = useLoad<any>(() => api.get("/api/reference/vocabulary"), []);
@@ -1471,9 +1670,11 @@ function CustomLineForm({ onClose, onAdd }: any) {
   // lines that failure used to cause (PLAN.md §25).
   const hoursNum = Number(form.hours);
   const qtyNum = Number(form.quantity);
-  const hoursOk = form.hours !== "" && Number.isFinite(hoursNum) && hoursNum > 0;
+  // hours and a role may be left for later: the line is saved incomplete and says what it needs
+  const hoursGiven = form.hours !== "" && Number.isFinite(hoursNum) && hoursNum > 0;
+  const hoursOk = form.hours === "" || (Number.isFinite(hoursNum) && hoursNum >= 0);
   const qtyOk = form.quantity !== "" && Number.isFinite(qtyNum) && qtyNum > 0;
-  const total = hoursOk && qtyOk ? hoursNum * qtyNum : 0;
+  const total = hoursGiven && qtyOk ? hoursNum * qtyNum : 0;
   const ready = form.template_name.trim() && form.platform && hoursOk && qtyOk
     && (!perUnit || form.unit_label.trim());
   // Say WHICH field is not ready. The readiness check gained the quantity when
@@ -1482,13 +1683,14 @@ function CustomLineForm({ onClose, onAdd }: any) {
   // used to produce.
   const notReady = !form.template_name.trim() ? "Name the work."
     : !form.platform ? "Choose a platform."
-    : !hoursOk ? "Hours must be a number above zero."
+    : !hoursOk ? "Hours must be a number of zero or more."
     : !qtyOk ? "Quantity must be a number above zero."
     : perUnit && !form.unit_label.trim() ? "Name the unit."
     : null;
 
+  const stillNeeds = [!form.role && "a role", !hoursGiven && "hours"].filter(Boolean) as string[];
   const submit = () => {
-    const hours = hoursNum;
+    const hours = hoursGiven ? hoursNum : 0;
     onAdd({
       template_name: form.template_name, platform: form.platform, group: form.group,
       description: form.description, assumptions: form.assumptions,
@@ -1516,8 +1718,9 @@ function CustomLineForm({ onClose, onAdd }: any) {
           <option value="">Platform…</option>
           {platforms?.platforms.map((p: any) => <option key={p.platform_name}>{p.platform_name}</option>)}
         </select>
-        <select data-testid="cf-role" value={form.role} onChange={(e) => set("role", e.target.value)}>
-          {(vocab?.roles ?? ["Consultant"]).map((r: string) => <option key={r}>{r}</option>)}
+        <select data-testid="cf-role" aria-label="Role" className={form.role ? "" : "miss"} value={form.role} onChange={(e) => set("role", e.target.value)}>
+          <option value="">Select a role</option>
+          {(vocab?.roles ?? []).map((r: string) => <option key={r}>{r}</option>)}
         </select>
       </div>
       <textarea rows={2} placeholder="Description" data-testid="cf-description" value={form.description}
@@ -1573,6 +1776,9 @@ function CustomLineForm({ onClose, onAdd }: any) {
         </button>
         <button className="linklike" onClick={onClose}>Cancel</button>
         {notReady && <span className="small muted" data-testid="cf-not-ready">{notReady}</span>}
+        {!notReady && stillNeeds.length > 0 && (
+          <span className="small warn" data-testid="cf-incomplete">Added as incomplete: it still needs {stillNeeds.join(" and ")}.</span>
+        )}
       </div>
       <p className="small muted">
         Belongs to this estimate. Once added you can propose it for the shared library from the line.
