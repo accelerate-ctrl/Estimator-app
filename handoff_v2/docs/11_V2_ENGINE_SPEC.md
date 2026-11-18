@@ -345,6 +345,8 @@ A Solution Architect entry carries `weekly_build_load`, `pct`, `share` and `shar
 
 The description on Results is built from the fact record only, by fixed templates in the application; no language model is used (document 09 §4.3). The engine writes no sentences.
 
+**What the application adds to the stored record.** The engine's record has the two lists above and nothing else. When the estimator's staffing adjustments were applied after the engine, the calculation module stores the record with a third key, `adjustments` (document 09 TRD-V2-ADJ-011): the rules' own figures for the adjusted rows and the totals the rules gave. The engine never sees an adjustment.
+
 ## 12. What is deliberately not in the engine
 
 - **Size override.** Size is derived (B3), so reference test T10 "Medium size by override" produces the workbook value: 800 staffed hours.

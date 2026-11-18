@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
-from conftest import TESTER, grant
+from conftest import TESTER, grant, calculate
 from test_v2_api import build
 
 REPO = Path(__file__).resolve().parents[2]
@@ -53,7 +53,7 @@ def calculated(client, conn, writer):
     """One open revision calculated on the seeded rules, then the active rule set replaced by one without bands."""
     grant(conn, ADMIN["X-Dev-User"], "ADMIN")
     est, rev = build(client, "G-T02", name="rules need publishing")
-    assert client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).status_code == 200
+    assert calculate(client, rev, TESTER).status_code == 200
     _activate_rules_without_bands(conn)
     return est, rev
 
@@ -61,11 +61,14 @@ def calculated(client, conn, writer):
 def test_calculate_is_refused_and_nothing_is_written(client, conn, calculated):
     _est, rev = calculated
     before = _counts(conn)
-    _refused(client.post(f"/api/revisions/{rev}/calculate", headers=TESTER))
+    _refused(calculate(client, rev, TESTER))
     assert _counts(conn) == before
-    # the earlier full estimate is still served: nothing about the stored run changed
+    # nothing about the stored run changed. (In this test the active rule set was swapped for another
+    # version, so the run made on v2.0.0 is on superseded rules and the payload withdraws it; on a
+    # deployed database the pre-bands set is the one the runs were made on, and they stay served.)
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
-    assert payload["full_estimate"] is not None and payload["full_estimate"]["rule_version"] == "v2.0.0"
+    assert payload["latest_run"]["rule_version"] == "v2.0.0" and payload["full_estimate"] is None
+    assert payload["full_estimate_withdrawn"]["code"] == "RULES_SUPERSEDED" and payload["gates"] is not None
 
 
 def test_try_changes_is_refused(client, conn, calculated):
@@ -111,7 +114,7 @@ def test_the_recalculation_job_is_refused(conn, client, calculated):
 def test_an_empty_list_of_bands_is_refused_the_same_way(client, conn, writer):
     est, rev = build(client, "G-T02", name="rules with no bands")
     _activate_rules_without_bands(conn, bands=[])
-    _refused(client.post(f"/api/revisions/{rev}/calculate", headers=TESTER))
+    _refused(calculate(client, rev, TESTER))
 
 
 def test_publishing_rules_that_carry_the_bands_is_the_remedy(client, conn, calculated):
@@ -126,5 +129,5 @@ def test_publishing_rules_that_carry_the_bands_is_the_remedy(client, conn, calcu
     r = client.post("/api/admin/estimating/rules/draft/publish", headers=ADMIN, json={"change_note": "the shared-role bands (PLAN §52.3)"})
     assert r.status_code == 200, r.text
     assert r.json()["recalculated"] == 1
-    r = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    r = calculate(client, rev, TESTER)
     assert r.status_code == 200 and r.json()["full_estimate"]["totals"]["staffed_hours"] is not None

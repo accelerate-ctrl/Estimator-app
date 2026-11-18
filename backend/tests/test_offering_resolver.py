@@ -9,7 +9,7 @@ import io
 import openpyxl
 
 from app.offering_link import resolver
-from conftest import TESTER, make_estimate
+from conftest import TESTER, make_estimate, calculate
 
 
 def test_ac16_the_line_carries_the_item_s_primary_of_record_whatever_the_deal(conn, approved):
@@ -96,7 +96,7 @@ def test_ac_b10_hours_by_offering_sum_to_the_scope_total_on_results_and_in_the_w
     client.post(f"/api/revisions/{rev}/lines/custom", headers=TESTER, json={
         "template_name": "Custom thing", "platform": "Data Cloud", "group": "Custom", "description": "x",
         "role": "Consultant", "level_1_hours": 5, "level_2_hours": 5, "level_3_hours": 5})
-    run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    run = calculate(client, rev, TESTER).json()
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     table = {row["bucket"]: row for row in payload["hours_by_offering"]}
     # the offerings first, then the rows that make the column sum to the total:
@@ -139,7 +139,7 @@ def test_the_same_item_resolves_the_same_whichever_rail_found_it(client, conn, w
     est, rev = make_estimate(client)
     for si in ("SI-DC-037", "SI-FSC-130", "SI-CHM-001"):
         client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": si})
-    run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    run = calculate(client, rev, TESTER).json()
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     table = {row["bucket"]: row for row in payload["hours_by_offering"]}
     assert set(table) == {"OFF-DMOD", "ENABLING", "DELIVERY_SERVICES"}

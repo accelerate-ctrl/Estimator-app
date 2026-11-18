@@ -10,7 +10,7 @@ import psycopg
 import pytest
 
 from app.jobs import custom_scope_scout as scout
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 
 STEWARD = {"X-Dev-User": "scout.steward@zennify.com"}
 OWNERS = [{"X-Dev-User": f"builder{i}@zennify.com"} for i in range(1, 8)]
@@ -264,7 +264,7 @@ def test_ac_a08_publication_links_every_member_line_in_an_editable_revision_and_
     # the fifth estimate's first revision is frozen by a second one; the copy in
     # revision 2 is the member, the original in revision 1 is not touched
     est5, rev5, line5 = built[4]
-    client.post(f"/api/revisions/{rev5}/calculate", headers=OWNERS[4])
+    calculate(client, rev5, OWNERS[4])
     rev5b = client.post(f"/api/estimates/{est5}/revisions", headers=OWNERS[4], json={}).json()["revision_id"]
     hash_before = conn.execute("SELECT input_hash FROM estimate.calculation_run WHERE revision_id = %s", (rev5,)).fetchone()["input_hash"]
     scout.run_scout(conn)
@@ -510,7 +510,7 @@ def test_publication_reaches_a_copy_in_a_newer_revision_and_a_published_cluster_
     # between the scan and publication the first estimate moves on: a new
     # revision copies the line (still custom); the scanned line is now frozen
     est0, rev0, line0 = built[0]
-    client.post(f"/api/revisions/{rev0}/calculate", headers=OWNERS[0])
+    calculate(client, rev0, OWNERS[0])
     rev0b = client.post(f"/api/estimates/{est0}/revisions", headers=OWNERS[0], json={}).json()["revision_id"]
     client.post(f"/api/candidates/{cand['candidate_id']}/review", headers=STEWARD, json={"decision": "APPROVE"})
     si = client.post(f"/api/candidates/{cand['candidate_id']}/publish", headers=STEWARD).json()["si_id"]

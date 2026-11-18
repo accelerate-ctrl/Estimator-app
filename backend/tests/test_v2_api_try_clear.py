@@ -6,7 +6,7 @@ from decimal import Decimal as D
 
 import openpyxl
 from openpyxl.utils import get_column_letter
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 from app.mcp.tools import CATALOGUE
 from app.mcp.server import INSTRUCTIONS
 from app.modules import calculation
@@ -38,7 +38,7 @@ def _shape(fe):
 
 def test_api_009_try_changes_equals_a_calculation_and_writes_nothing(client, conn, writer):
     est, rev = build(client, "G-T02")
-    assert client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).status_code == 200
+    assert calculate(client, rev, TESTER).status_code == 200
     before = _counts(conn)
     tried_settings = {"complexity": "High", "risk": "High", "new_logo": True, "location": "Offshore"}
     r = client.post(f"/api/revisions/{rev}/try", headers=TESTER, json=tried_settings)
@@ -63,7 +63,7 @@ def test_api_009_try_changes_equals_a_calculation_and_writes_nothing(client, con
     # tried equals the calculation with those settings
     assert client.put(f"/api/revisions/{rev}/settings", headers=TESTER, json={
         "overall_complexity": "High", "risk_level": "High", "new_logo": True, "delivery_location": "Offshore"}).status_code == 200
-    calc = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()["full_estimate"]
+    calc = calculate(client, rev, TESTER).json()["full_estimate"]
     assert _shape(calc) == _shape(body["tried"])
     # the contingency moved with the risk: High risk is the higher percentage
     assert D(str(body["tried"]["totals"]["contingency_pct"])) > D(str(body["current"]["totals"]["contingency_pct"]))
@@ -72,7 +72,7 @@ def test_api_009_try_changes_equals_a_calculation_and_writes_nothing(client, con
 def test_api_009_try_a_subset_of_settings_takes_the_rest_from_the_revision(client, conn, writer):
     # a caller (the connector) varies one setting without restating the other three
     est, rev = build(client, "G-T02")
-    assert client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).status_code == 200
+    assert calculate(client, rev, TESTER).status_code == 200
     before = _counts(conn)
     one = client.post(f"/api/revisions/{rev}/try", headers=TESTER, json={"risk": "High"})
     assert one.status_code == 200, one.text
@@ -91,6 +91,11 @@ def test_api_009_try_needs_lines_and_the_owner_and_reads_a_frozen_revision(clien
     r = client.post(f"/api/revisions/{rev}/try", headers=TESTER, json={"complexity": "Low", "risk": "Low", "new_logo": False, "location": "Onshore"})
     assert r.status_code == 409 and r.json()["detail"]["code"] == "NO_LINES"
     est, rev = build(client, "G-T02")
+    # Try changes is offered once the revision has a run (PLAN §52.5): before that the gates refuse it (G5)
+    r = client.post(f"/api/revisions/{rev}/try", headers=TESTER, json={"complexity": "Low", "risk": "Low", "new_logo": False, "location": "Onshore"})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "ESTIMATE_GATES_FAILED"
+    assert [g["id"] for g in r.json()["detail"]["gates"] if not g["ok"]] == ["G5"]
+    assert calculate(client, rev, TESTER).status_code == 200
     other = {"X-Dev-User": "someone.else@zennify.com"}
     grant(conn, "someone.else@zennify.com", "ESTIMATOR")
     r = client.post(f"/api/revisions/{rev}/try", headers=other, json={"complexity": "Low", "risk": "Low", "new_logo": False, "location": "Onshore"})
@@ -111,7 +116,7 @@ def test_api_010_clear_all_removes_every_line_with_its_records(client, conn, wri
     for si in ("SI-DC-037", "SI-DC-038", "SI-DC-039", "SI-DC-040"):
         assert client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": si, "quantity": 1}).status_code == 201
     assert len(client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"]) == 14
-    run_id = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()["run_id"]
+    run_id = calculate(client, rev, TESTER).json()["run_id"]
     r = client.post(f"/api/revisions/{rev}/lines/clear", headers=TESTER, json={})
     assert r.status_code == 422 and r.json()["detail"]["code"] == "CONFIRM_REQUIRED"
     assert len(client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"]) == 14
@@ -163,7 +168,7 @@ def _cells(wb):
 
 def test_api_015_the_export_carries_the_full_estimate_on_five_sheets(client, conn, writer, margin_viewer):
     est, rev = build(client, "G-LT01", headers=MARGIN_VIEWER)
-    fe = client.post(f"/api/revisions/{rev}/calculate", headers=MARGIN_VIEWER).json()["full_estimate"]
+    fe = calculate(client, rev, MARGIN_VIEWER).json()["full_estimate"]
     wb = _workbook(client, rev, MARGIN_VIEWER)
     assert wb.sheetnames == ["Full Estimate", "Summary", "Phases", "Staffing", "Lines traced"]
     phases = wb["Phases"]
@@ -219,7 +224,7 @@ def test_api_015_the_export_carries_the_full_estimate_on_five_sheets(client, con
 def test_api_015_a_non_margin_viewer_gets_no_cost_in_any_cell(client, conn, writer, margin_viewer):
     est, rev = build(client, "G-LT01")
 
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     wb = _workbook(client, rev, TESTER)
     assert wb.sheetnames == ["Full Estimate", "Summary", "Phases", "Staffing", "Lines traced"]
     for title, coord, value in _cells(wb):
@@ -279,7 +284,7 @@ def test_exp_003_without_a_matching_run_the_v2_sheets_say_calculate(client, writ
     summary = {r[0].value: r[1].value for r in wb["Summary"].iter_rows(min_row=3) if r[0].value}
     assert summary["Figures"].startswith("Working figures") and "Staffed hours" not in summary
     # calculated, then a line changed: the run no longer describes the lines, so the same applies
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["line_id"]
     assert client.patch(f"/api/lines/{line_id}", headers=TESTER, json={"quantity": 2}).status_code == 200
     export = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()

@@ -40,6 +40,10 @@ def recalculate_open(conn, *, reason: str, only_outdated: bool = False, actor: s
     if only_outdated:
         revs = [r for r in revs if r["rule_version"] != rules["rule_version"] or r["rate_card_version"] != card["rate_card_version"]]
     started = time.perf_counter()
+    # a revision that fails a gate cannot be priced: it is skipped, counted and listed, as a publish
+    # does (PLAN.md §52.4, §52.11); its earlier full estimate is withdrawn by the revision payload's
+    # own rule once its run is on superseded versions, and nothing stored is touched
+    _passing, gate_failures = estimating_admin.split_by_gates(conn, revs, rules)
     done = estimating_admin.recalculate(conn, revs, actor, triggered_by="RULE_PUBLISH", rules=rules, card=card, reason=reason)
     skipped = estimating_admin.skipped_counts(conn)
     basis = conn.execute("SELECT count(*) AS n FROM analytics.v_estimate_basis").fetchone()["n"]
@@ -51,6 +55,10 @@ def recalculate_open(conn, *, reason: str, only_outdated: bool = False, actor: s
               AND EXISTS (SELECT 1 FROM estimate.estimate_line x WHERE x.revision_id = l.revision_id)""").fetchone()["n"]
     return {"job": "recalculate-open", "reason": reason, "rule_version": rules["rule_version"], "rate_card_version": card["rate_card_version"],
             "recalculated": len(done), "revisions": [str(d["revision_id"]) for d in done], **skipped,
+            "skipped_gates": len(gate_failures),
+            "gate_failures": [{"revision_id": str(f["revision_id"]), "estimate_id": str(f["estimate_id"]), "estimate_name": f["estimate_name"],
+                               "owner": f["owner"], "failing": f["failing"]} for f in gate_failures],
+            "dropped_adjustments": [{**x, "revision_id": str(x["revision_id"])} for d in done for x in d["dropped_adjustments"]],
             "seconds": round(time.perf_counter() - started, 3),
             # the OPS check of document 13 §13: every non-archived estimate whose latest revision had a run has a full run
             "estimates_with_a_full_run": basis, "estimates_expected": expected, "complete": basis >= expected}

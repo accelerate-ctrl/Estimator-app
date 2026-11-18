@@ -7,7 +7,7 @@ the two decisions taken the same day: the estimating factor is classified
 FIXED / PER_UNIT (decision 2), and publication grows the factor vocabulary
 instead of dying on a foreign key (decision 1, option A).
 """
-from conftest import TESTER, make_estimate
+from conftest import TESTER, make_estimate, calculate
 
 
 # ---------------- the factor classification (decision 2) ----------------
@@ -180,7 +180,7 @@ def test_a_per_unit_custom_line_resolves_hours_times_quantity(client, conn, writ
         "estimating_factor": "Record Types", "quantity": 3,
         "level_1_hours": 8, "level_2_hours": 8, "level_3_hours": 8,
     }).json()
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     resolved = conn.execute(
         "SELECT resolved_hours, snap_estimating_factor FROM estimate.estimate_line WHERE line_id = %s",
         (line["line_id"],),

@@ -299,6 +299,61 @@
         "title": "BulkReviewBody",
         "type": "object"
       },
+      "CalculateSettings": {
+        "additionalProperties": false,
+        "description": "The four deal settings, chosen when the full estimate is produced (PLAN.md \u00a752.5). The first\nCalculate of a revision carries all four; a later one may carry some or none and uses the\nstored ones. Size is never a setting: an unknown field is refused.",
+        "properties": {
+          "complexity": {
+            "anyOf": [
+              {
+                "pattern": "^(Low|Medium|High)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complexity"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "pattern": "^(Onshore|Nearshore|Offshore)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "new_logo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Logo"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "pattern": "^(Low|Medium|High)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
+          }
+        },
+        "title": "CalculateSettings",
+        "type": "object"
+      },
       "CandidateBody": {
         "description": "The 13 GSIM fields as the proposer supplies them. Blanks stay blank:\nan optional field left empty is stored NULL, never filled for the user.",
         "properties": {
@@ -9195,6 +9250,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalculateSettings",
+                "default": {}
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -9573,6 +9638,7 @@
     },
     "/api/revisions/{revision_id}/validate": {
       "post": {
+        "description": "The gates and the checks of the revision as it stands; it never refuses and writes nothing. When\na gate fails there is no timeline, staffing plan or price to check, so no engine check is run\n(PLAN.md \u00a752.4): `blocking` names the failing gates.",
         "operationId": "validate_revision_api_revisions__revision_id__validate_post",
         "parameters": [
           {

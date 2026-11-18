@@ -1,5 +1,5 @@
 """Regression tests for the Phase 2 code-review findings."""
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 
 
 def test_line_idempotency_key_cannot_reach_another_revision(client, conn, writer):
@@ -34,13 +34,13 @@ def test_changed_override_needs_its_own_reason(client, writer):
 def test_export_never_cites_a_stale_calculation(client, writer):
     _, rev = make_estimate(client)
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 3})
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["line_id"]
     client.patch(f"/api/lines/{line_id}", headers=TESTER, json={"quantity": 5})
     # the run no longer describes the lines: the export prints the saved lines' working figures, marked, citing no run
     r = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
     assert r.status_code == 201 and r.json()["calculated"] is False
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     again = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     assert again["status"] == "DONE" and again["calculated"] is True
 

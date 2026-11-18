@@ -11,7 +11,7 @@ import io
 
 import openpyxl
 
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 
 REVIEWER = {"X-Dev-User": "offering.reviewer@zennify.com"}
 UNRESOLVED = "Not resolved to an offering"
@@ -78,7 +78,7 @@ def test_a_new_revision_re_resolves_what_it_carries_forward_and_keeps_an_overrid
     r = client.patch(f"/api/lines/{second}", headers=TESTER,
                      json={"override_capability_id": "OFF-CCM.C05", "override_reason": "the client buys it as contact centre"})
     assert r.status_code == 200, r.text
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     rev2 = client.post(f"/api/estimates/{est}/revisions", headers=TESTER, json={}).json()["revision_id"]
     lines = {l["si_id"]: l for l in _lines(client, rev2)}
     assert lines["SI-AGF-001"]["offering_resolution"]["method"] == "OF_RECORD"
@@ -90,7 +90,7 @@ def test_a_new_revision_re_resolves_what_it_carries_forward_and_keeps_an_overrid
 def test_a_superseded_revision_prints_the_current_answer_marked_and_writes_nothing(client, conn, writer):
     est, rev = make_estimate(client)
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-AGF-001"})
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     client.post(f"/api/estimates/{est}/revisions", headers=TESTER, json={})         # rev is SUPERSEDED, holding NEW_ROW
     _approve_everything(conn)
     line = _lines(client, rev)[0]
@@ -113,7 +113,7 @@ def test_the_workbook_prints_the_offering_and_no_capability_column(client, conn,
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-AGF-001"})
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-FSC-013"})          # CCM of record
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-CHM-001"})          # delivery service
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     job = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     content = client.get(job["download_url"], headers=TESTER).content
     full = openpyxl.load_workbook(io.BytesIO(content), read_only=True)["Full Estimate"]

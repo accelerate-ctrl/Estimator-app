@@ -11,7 +11,7 @@ import io
 from pathlib import Path
 
 import openpyxl
-from conftest import TESTER, make_estimate
+from conftest import TESTER, make_estimate, calculate
 
 DC_ITEM = "Identity Resolution Ruleset - Accounts & Households"  # SI-DC-037, tiers 8/16/40
 
@@ -63,7 +63,7 @@ def test_a_worksheet_becomes_estimate_lines_in_one_step(client, writer):
     assert l4["line_kind"] == "CUSTOM" and l4["si_id"] is None
     assert l4["snap_level_2_hours"] == 10                   # per-unit base: 20 hours / qty 2
     assert l4["story_name"] == "CUST-1"
-    run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    run = calculate(client, rev, TESTER).json()
     assert run["scope_hours"] == 48 + 99 + 8 + 20
 
 
@@ -122,7 +122,7 @@ def test_a_worksheet_quantity_may_be_fractional(client, writer):
     line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
     assert float(line["quantity"]) == 0.5          # not rounded up to a whole unit
     assert line["adjusted_hours"] is None          # 16 x 0.5 is exactly the worksheet's 8
-    assert client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()["scope_hours"] == 8
+    assert calculate(client, rev, TESTER).json()["scope_hours"] == 8
 
     # and it stays fractional when edited afterwards
     more = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"quantity": 2.5})
@@ -157,7 +157,7 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     assert summary_w["Total hours"] == 48 and summary_w["Figures"].startswith("Working figures")
     assert conn.execute("SELECT run_id FROM estimate.export_job WHERE export_id = %s", (working.json()["export_id"],)).fetchone()["run_id"] is None
 
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     export = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     assert export["status"] == "DONE" and export["calculated"] is True
 
@@ -367,7 +367,7 @@ def test_a_worksheet_with_too_many_rows_is_refused(client, writer):
 
 def _exported(client, rev):
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 1})
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     return client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
 
 

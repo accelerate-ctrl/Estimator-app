@@ -31,7 +31,7 @@ from ..db import get_db
 from ..events import record_audit
 from ..factor import REVIEW_FLAG_LABELS, factor_label, is_fixed_with_quantity
 from ..identity import User, current_user
-from ..snapshot import input_hash, input_snapshot, line_rows
+from ..snapshot import adjustment_rows, input_hash, input_snapshot, line_rows
 from ..offering_link import resolver
 from ..offering_link.labels import resolution_offering_label
 from . import full_estimate
@@ -658,7 +658,7 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
     # rather than by timestamps; otherwise it prints the saved lines' own figures
     # (estimate.line_resolved_hours per line, the same rule a run applies),
     # says so in the title block and on the Summary, and records no run.
-    current_hash = input_hash(input_snapshot(rev, line_rows(db, revision_id)))
+    current_hash = input_hash(input_snapshot(rev, line_rows(db, revision_id), adjustment_rows(db, revision_id)))
     run = db.execute(
         """
         SELECT r.run_id, r.input_hash, r.rule_version, r.rate_card_version, r.triggered_by, r.run_at, r.warnings,

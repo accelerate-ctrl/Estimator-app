@@ -1,7 +1,7 @@
 """The vertical slice (build prompt §6): the end-to-end proof of the
 foundation, on the seeded database with bridges approved in the test fixture.
 Every step runs in one rolled-back transaction."""
-from conftest import TESTER, make_estimate
+from conftest import TESTER, make_estimate, calculate
 
 
 def test_vertical_slice_end_to_end(client, conn, writer, steward, approved):
@@ -32,7 +32,7 @@ def test_vertical_slice_end_to_end(client, conn, writer, steward, approved):
     assert line["snap_level_2_hours"] == 16
 
     # 3. calculated with v1-hours-only; run recorded with input hash; hours by role and platform
-    run1 = client.post(f"/api/revisions/{rev1}/calculate", headers=steward).json()
+    run1 = calculate(client, rev1, steward).json()
     assert run1["rule_version"] == "v2.0.0"      # the active rule set (version 2, PLAN.md §49; handoff_v2/docs/13 §11)
     assert len(run1["input_hash"]) == 64
     assert run1["scope_hours"] == 48
@@ -47,7 +47,7 @@ def test_vertical_slice_end_to_end(client, conn, writer, steward, approved):
 
     # 5. revision 2 created; revision 1 superseded; recalculated; both retained
     rev2 = client.post(f"/api/estimates/{est}/revisions", headers=steward).json()
-    run2 = client.post(f"/api/revisions/{rev2['revision_id']}/calculate", headers=steward).json()
+    run2 = calculate(client, rev2['revision_id'], steward).json()
     assert run2["scope_hours"] == 48  # still from the snapshot
     revs = client.get(f"/api/estimates/{est}", headers=steward).json()["revisions"]
     assert [(r["revision_no"], r["status"]) for r in revs] == [(1, "SUPERSEDED"), (2, "CALCULATED")]

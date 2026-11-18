@@ -8,7 +8,7 @@ import os
 
 import openpyxl
 
-from conftest import TESTER, make_estimate
+from conftest import TESTER, make_estimate, calculate
 
 MIGRATION = os.path.join(os.path.dirname(__file__), "..", "..", "db", "migrations", "0021_attribution_follows_the_mapping_of_record.sql")
 
@@ -28,7 +28,7 @@ def test_the_workbook_carries_one_offering_column_and_it_is_the_resolution(clien
     est, rev = make_estimate(client)
     for si in ("SI-DC-037", "SI-FSC-001", "SI-FSC-087"):
         assert client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": si}).status_code == 201
-    assert client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).status_code in (200, 201)
+    assert calculate(client, rev, TESTER).status_code in (200, 201)
     lines = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"]
     job = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     assert "download_url" in job, job

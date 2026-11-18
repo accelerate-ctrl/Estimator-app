@@ -1,6 +1,6 @@
 """Estimate lifecycle: snapshots on add, frozen attribution, identical reopen,
 revisions that supersede, the override rule, events, and the training view."""
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 
 
 def test_create_estimate_creates_revision_1(client, writer):
@@ -65,7 +65,7 @@ def test_reopen_is_identical_after_gsim_change(client, conn, writer):
     (line,) = got["lines"]
     assert line["snap_description"].startswith("Create Account-based")  # not re-read from gsim
     assert line["snap_level_2_hours"] == 16
-    run = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    run = calculate(client, rev, TESTER).json()
     assert run["scope_hours"] == 48  # 16 x 3 from the snapshot, not 17
 
 
@@ -168,7 +168,7 @@ def test_signing_in_is_all_it_takes_to_estimate(client, conn):
 
     assert client.post(f"/api/revisions/{rev}/lines", headers=who,
                        json={"si_id": "SI-DC-037", "quantity": 2}).status_code == 201
-    assert client.post(f"/api/revisions/{rev}/calculate", headers=who).status_code == 200
+    assert calculate(client, rev, who).status_code == 200
     assert client.get(f"/api/revisions/{rev}", headers=who).json()["lines"][0]["si_id"] == "SI-DC-037"
 
 
@@ -194,7 +194,7 @@ def test_a_quantity_may_be_fractional(client, writer):
 def test_an_estimate_saved_by_accident_can_be_deleted(client, conn, writer):
     est, rev = make_estimate(client, name="Saved by accident")
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 2})
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     client.post(f"/api/revisions/{rev}/export", headers=TESTER)
 
     gone = client.delete(f"/api/estimates/{est}", headers=TESTER)

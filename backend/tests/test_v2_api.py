@@ -7,7 +7,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 from app.engine import canon
 from app.snapshot import input_hash, input_snapshot
 
@@ -41,7 +41,7 @@ def build(client, case_id, headers=TESTER, name=None):
 
 def test_api_001_lt01_calculates_to_the_golden_vector(client, writer, margin_viewer):
     est, rev = build(client, "G-LT01", headers=MARGIN_VIEWER)
-    r = client.post(f"/api/revisions/{rev}/calculate", headers=MARGIN_VIEWER)
+    r = calculate(client, rev, MARGIN_VIEWER)
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["rule_version"] == "v2.0.0" and body["rate_card_version"] == "PSA-2026-10-16" and body["status"] == "SUCCEEDED"
@@ -71,7 +71,7 @@ def test_api_001_lt01_calculates_to_the_golden_vector(client, writer, margin_vie
 
 def test_api_002_every_output_table_is_written_and_reconciles(client, conn, writer):
     est, rev = build(client, "G-LT01")
-    run_id = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()["run_id"]
+    run_id = calculate(client, rev, TESTER).json()["run_id"]
     c = conn.execute("SELECT * FROM estimate.calculation_result WHERE run_id = %s", (run_id,)).fetchone()
     for col in ("build_hours", "derived_size", "role_tier", "builders", "build_weeks", "contingency_pct", "contingency",
                 "revenue_with_contingency", "margin_before_contingency", "calc_complexity", "calc_risk_level", "calc_new_logo",
@@ -88,8 +88,8 @@ def test_api_002_every_output_table_is_written_and_reconciles(client, conn, writ
 
 def test_api_003_calculating_twice_is_reproducible_and_both_runs_are_kept(client, conn, writer):
     est, rev = build(client, "G-T02")
-    a = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
-    b = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    a = calculate(client, rev, TESTER).json()
+    b = calculate(client, rev, TESTER).json()
     assert a["input_hash"] == b["input_hash"] and a["run_id"] != b["run_id"]
     for key in ("derived", "phases", "rows", "totals", "lines", "checks"):
         assert a["full_estimate"][key] == b["full_estimate"][key], key
@@ -116,11 +116,11 @@ def test_api_004_size_is_derived_and_the_other_settings_save(client, conn, write
 
 def test_api_005_a_settings_change_makes_the_run_stale_and_recalculating_records_the_new_settings(client, conn, writer):
     est, rev = build(client, "G-T02")
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is False
     client.put(f"/api/revisions/{rev}/settings", headers=TESTER, json={"delivery_location": "Offshore", "risk_level": "High"})
     assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["calculation_stale"] is True
-    run_id = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()["run_id"]
+    run_id = calculate(client, rev, TESTER).json()["run_id"]
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     assert payload["calculation_stale"] is False and payload["full_estimate"]["run_id"] == run_id
     c = conn.execute("SELECT calc_complexity, calc_risk_level, calc_new_logo, calc_delivery_location FROM estimate.calculation_result WHERE run_id = %s", (run_id,)).fetchone()
@@ -130,16 +130,16 @@ def test_api_005_a_settings_change_makes_the_run_stale_and_recalculating_records
 
 def test_api_006_structural_refusals_write_nothing(client, conn, writer):
     est, rev = make_estimate(client)
-    r = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    r = calculate(client, rev, TESTER)
     assert r.status_code == 409 and r.json()["detail"]["code"] == "NO_LINES"
     est, rev = build(client, "G-T01")
     runs = conn.execute("SELECT count(*) AS n FROM estimate.calculation_run").fetchone()["n"]
     conn.execute("UPDATE estimate.calculation_rule_version SET is_active = false WHERE is_active")
-    r = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    r = calculate(client, rev, TESTER)
     assert r.status_code == 409 and r.json()["detail"]["code"] == "NO_ACTIVE_RULES", r.text
     conn.execute("UPDATE estimate.calculation_rule_version SET is_active = true WHERE rule_version = 'v2.0.0'")
     conn.execute("UPDATE estimate.rate_card_version SET is_active = false WHERE is_active")
-    r = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    r = calculate(client, rev, TESTER)
     assert r.status_code == 409 and r.json()["detail"]["code"] == "NO_ACTIVE_RATE_CARD", r.text
     conn.execute("UPDATE estimate.rate_card_version SET is_active = true WHERE rate_card_version = 'PSA-2026-10-16'")
     assert conn.execute("SELECT count(*) AS n FROM estimate.calculation_run").fetchone()["n"] == runs
@@ -157,35 +157,56 @@ def _raw_lines(conn, rev, lines):
             (rev, i, platform, f"raw line {i}", role, hours, hours, hours))
 
 
-def test_api_007_checks_never_block(client, conn, writer):
+def test_api_007_the_gates_block_an_unknown_platform_and_an_unmapped_role_and_other_checks_never_block(client, conn, writer):
+    """API-007 as superseded by decision D25 (document 13; PLAN §52.4). The G-UNK lines carry a build line on
+    an unknown platform and a line with a role the rules do not recognise: once engine checks on a
+    calculated estimate, now gates G3 and G2, and no full estimate. G-UNK stays an engine golden case.
+    A check that is not a gate (the lane shortfall of the same case) still reports and does not block."""
     est, rev = make_estimate(client)
-    _raw_lines(conn, rev, [(ln["platform"], ln["role"], ln["hours"]) for ln in GOLDEN["G-UNK"]["lines"]])
-    client.put(f"/api/revisions/{rev}/settings", headers=TESTER, json={"overall_complexity": "Low", "risk_level": "Low"})
-    r = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    unk = [(ln["platform"], ln["role"], ln["hours"]) for ln in GOLDEN["G-UNK"]["lines"]]
+    _raw_lines(conn, rev, unk)
+    r = calculate(client, rev, TESTER, complexity="Low", risk="Low")
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "ESTIMATE_GATES_FAILED", r.text
+    found = {g["id"]: g for g in r.json()["detail"]["gates"]}
+    assert [g for g, x in found.items() if not x["ok"]] == ["G2", "G3"]
+    assert [p["code"] for p in found["G2"]["problems"]] == ["UNMAPPED_ROLE"] and [p["code"] for p in found["G3"]["problems"]] == ["UNKNOWN_PLATFORM"]
+    assert conn.execute("SELECT count(*) AS n FROM estimate.calculation_run WHERE revision_id = %s", (rev,)).fetchone()["n"] == 0
+    # the two lines corrected (the platform to one the rule set has, the role to a build role): the estimate is
+    # calculated, and its lane shortfall is reported without blocking
+    for line_no in found["G3"]["lines"]:
+        conn.execute("UPDATE estimate.estimate_line SET snap_platform = 'Data Cloud' WHERE revision_id = %s AND line_no = %s", (rev, line_no))
+    for line_no in found["G2"]["lines"]:
+        conn.execute("UPDATE estimate.estimate_line SET snap_role = 'Consultant' WHERE revision_id = %s AND line_no = %s", (rev, line_no))
+    r = calculate(client, rev, TESTER, complexity="Low", risk="Low")
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["status"] == "SUCCEEDED"
     v1 = [w for w in body["warnings"] if "warning" in w]
     engine = [w for w in body["warnings"] if w.get("source") == "engine"]
-    assert body["warnings"] == v1 + engine and len(v1) == 6          # BLANK_ESTIMATING_FACTOR and CUSTOM_LINE on each raw line
-    assert sorted(w["code"] for w in engine) == ["LANE_SHORTFALL", "UNKNOWN_PLATFORM", "UNMAPPED_ROLE"]
+    assert body["warnings"] == v1 + engine and len(v1) == 2 * len(unk)   # BLANK_ESTIMATING_FACTOR and CUSTOM_LINE on each raw line
+    assert "LANE_SHORTFALL" in [w["code"] for w in engine] and not {"UNKNOWN_PLATFORM", "UNMAPPED_ROLE", "NO_ROUTED_SCOPE"} & {w["code"] for w in engine}
     stored = conn.execute("SELECT warnings FROM estimate.calculation_run WHERE run_id = %s", (body["run_id"],)).fetchone()["warnings"]
     assert stored == body["warnings"]
 
 
-def test_api_008_validate_returns_the_engine_checks_and_blocks_nothing(client, conn, writer):
+def test_api_008_validate_returns_the_gates_and_the_engine_checks_of_a_scope_that_passes_them(client, conn, writer):
+    """API-008 as superseded in its last clause (document 13): validate answers 200 with the gates; when one
+    fails there is nothing for the engine to check, and when all pass its checks are the ones Calculate stores."""
     est, rev = make_estimate(client)
     _raw_lines(conn, rev, [(ln["platform"], ln["role"], ln["hours"]) for ln in GOLDEN["G-UNK"]["lines"]])
-    client.put(f"/api/revisions/{rev}/settings", headers=TESTER, json={"overall_complexity": "Low", "risk_level": "Low"})
     v = client.post(f"/api/revisions/{rev}/validate", headers=TESTER).json()
-    assert v["blocking"] == [] and sorted(c["code"] for c in v["engine_checks"]) == ["LANE_SHORTFALL", "UNKNOWN_PLATFORM", "UNMAPPED_ROLE"]
-    calc = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    assert v["blocking"] == ["G2", "G3", "G5"] and v["engine_checks"] == []
+    est, rev = build(client, "G-T04")                                    # 321 h: the lane shortfall, a check that is not a gate
+    assert calculate(client, rev, TESTER).status_code == 200
+    v = client.post(f"/api/revisions/{rev}/validate", headers=TESTER).json()
+    calc = calculate(client, rev, TESTER).json()
+    assert v["blocking"] == [] and [c["code"] for c in v["engine_checks"]] == ["LANE_SHORTFALL"]
     assert [c["code"] for c in v["engine_checks"]] == [w["code"] for w in calc["warnings"] if w.get("source") == "engine"]
 
 
 def test_api_011_removing_a_line_after_calculating_keeps_the_stored_run(client, conn, writer):
     est, rev = build(client, "G-T02")
-    run_id = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()["run_id"]
+    run_id = calculate(client, rev, TESTER).json()["run_id"]
     before = conn.execute("SELECT line_id, staffed_hours FROM estimate.line_allocation WHERE run_id = %s ORDER BY line_no", (run_id,)).fetchall()
     line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][1]["line_id"]
     assert client.delete(f"/api/lines/{line_id}", headers=TESTER).status_code == 200
@@ -197,7 +218,7 @@ def test_api_011_removing_a_line_after_calculating_keeps_the_stored_run(client, 
 
 def test_api_012_deleting_an_estimate_removes_every_output(client, conn, writer):
     est, rev = build(client, "G-T02")
-    run_id = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()["run_id"]
+    run_id = calculate(client, rev, TESTER).json()["run_id"]
     audits = conn.execute("SELECT count(*) AS n FROM audit.audit_event WHERE action = 'DELETE_ESTIMATE'").fetchone()["n"]
     assert client.delete(f"/api/estimates/{est}", headers=TESTER).status_code == 200
     for table in ("staffing_row", "role_allocation", "phase_allocation", "line_allocation", "calculation_result"):
@@ -215,7 +236,7 @@ def test_api_013_published_versions_and_frozen_revisions_are_refused_as_rules(cl
     assert mapped.status_code == 409 and mapped.detail["code"] == "RULES_PUBLISHED"
     # a write to a frozen revision through the database guard maps to REVISION_IMMUTABLE, not 500
     est, rev = build(client, "G-T01")
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     client.post(f"/api/estimates/{est}/revisions", headers=TESTER)
     with pytest.raises(psycopg.errors.CheckViolation) as exc:
         with conn.transaction():
@@ -254,7 +275,7 @@ def test_api_014_a_version_1_run_keeps_its_hash_and_is_not_stale_until_calculate
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     assert payload["calculation_stale"] is False and payload["latest_run"]["input_hash"] == v1_hash
     assert payload["full_estimate"] is None and payload["rules_outdated"] is True and payload["rate_card_outdated"] is False
-    calc = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER).json()
+    calc = calculate(client, rev, TESTER).json()
     assert calc["input_hash"] != v1_hash and calc["rule_version"] == "v2.0.0"
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     assert payload["calculation_stale"] is False and payload["rules_outdated"] is False and payload["full_estimate"] is not None
@@ -270,7 +291,7 @@ def margin_viewer(conn):
 
 def test_the_payload_explains_its_derived_values_and_labels_every_route(client, conn, writer, margin_viewer):
     est, rev = build(client, "G-LT01", headers=MARGIN_VIEWER)
-    fe = client.post(f"/api/revisions/{rev}/calculate", headers=MARGIN_VIEWER).json()["full_estimate"]
+    fe = calculate(client, rev, MARGIN_VIEWER).json()["full_estimate"]
     ex = fe["explanations"]
     assert ex["size"] == "Size Small: 266 build hours, below 400 (P17)"
     assert ex["role_tier"].startswith("Role tier Medium: the higher of complexity Medium and size Small")
@@ -296,7 +317,7 @@ def test_my_estimates_carries_the_price_and_the_rules_updated_marker(client, con
     est, rev = build(client, "G-LT01")
     row = next(e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"] if e["estimate_id"] == est)
     assert row["scope_hours"] is None and row["revenue_with_contingency"] is None and row["rules_outdated"] is False
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     row = next(e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"] if e["estimate_id"] == est)
     assert D(str(row["scope_hours"])) == 390 and D(str(row["revenue_with_contingency"])) == D("457432.50")
     assert row["rules_outdated"] is False and row["calculation_stale"] is False
@@ -308,6 +329,6 @@ def test_my_estimates_carries_the_price_and_the_rules_updated_marker(client, con
     conn.execute("UPDATE estimate.calculation_rule_version SET is_active = true WHERE rule_version = 'v2.9.0-test'")
     row = next(e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"] if e["estimate_id"] == est)
     assert row["rules_outdated"] is True
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     row = next(e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"] if e["estimate_id"] == est)
     assert row["rules_outdated"] is False

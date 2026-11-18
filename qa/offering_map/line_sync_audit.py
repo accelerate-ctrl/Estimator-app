@@ -202,7 +202,9 @@ def main() -> int:
             if n:
                 findings.append(f"offering.v_line_sync_violations holds {n} row(s) for the three revisions")
             est, rev = ests["offering"]
-            calc = client.post(f"/api/revisions/{rev}/calculate", headers=USER)
+            # the four deal settings are chosen at Calculate (PLAN.md §52.5, gate G5)
+            calc = client.post(f"/api/revisions/{rev}/calculate", headers=USER,
+                               json={"complexity": "Medium", "risk": "Medium", "new_logo": False, "location": "Onshore"})
             if calc.status_code not in (200, 201):
                 findings.append(f"calculate answered {calc.status_code} {calc.text[:200]}")
             else:

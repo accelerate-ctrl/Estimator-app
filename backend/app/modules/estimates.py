@@ -17,8 +17,8 @@ from ..events import record_audit, record_event
 from ..identity import User, current_user
 from ..offering_link import resolver
 from ..offering_link.labels import resolution_label
-from ..snapshot import SETTINGS_FIELDS, input_hash, input_snapshot, line_rows
-from . import full_estimate
+from ..snapshot import SETTINGS_FIELDS, adjustment_rows, input_hash, input_snapshot, line_rows
+from . import full_estimate, gates
 
 router = APIRouter(tags=["estimates"])
 
@@ -351,7 +351,7 @@ def _revision_payload(db, rev, viewer: User | None = None):
     # is the transaction clock, so two runs in one transaction tie and "latest"
     # becomes arbitrary. Preferring the run whose hash matches the lines in hand
     # is both deterministic and the question actually being asked.
-    current_hash = input_hash(input_snapshot(rev, lines))
+    current_hash = input_hash(input_snapshot(rev, lines, adjustment_rows(db, rev["revision_id"])))
     run = db.execute(
         """
         SELECT r.run_id, r.rule_version, r.rate_card_version, r.triggered_by, r.input_hash, r.status, r.warnings, r.run_at,
@@ -369,11 +369,31 @@ def _revision_payload(db, rev, viewer: User | None = None):
     # version 2 (handoff_v2/docs/09 §5.2): the full estimate of the run shown, or null for a revision
     # with no run or whose run is a version-1 hours-only run (TRD-V2-API-001); and whether the
     # revision's versions are still the active ones
-    fe = full_estimate.visible_to(full_estimate.from_run(db, run, stale=stale), viewer) if run and run["total_weeks"] is not None else None
+    fe = (full_estimate.visible_to(full_estimate.from_run(db, run, stale=stale, include_contingency=rev["include_contingency"]), viewer)
+          if run and run["total_weeks"] is not None else None)
     active = db.execute(
         "SELECT (SELECT rule_version FROM estimate.calculation_rule_version WHERE is_active) AS rules, "
+        "(SELECT params FROM estimate.calculation_rule_version WHERE is_active) AS params, "
         "(SELECT params -> 'contingencyPct' FROM estimate.calculation_rule_version WHERE is_active) AS contingency_pct, "
         "(SELECT rate_card_version FROM estimate.rate_card_version WHERE is_active) AS card").fetchone()
+    # THE GATES OF THE REVISION AS IT STANDS (PLAN.md §52.4), every one listed, so a screen can say what
+    # must be completed. None when no rule set is active to judge the roles and platforms by.
+    gate_results = gates.of_revision(db, rev["revision_id"], active["params"]) if active["params"] else None
+    # A FULL ESTIMATE MADE ON A SUPERSEDED RULE SET OR RATE CARD IS WITHDRAWN FROM AN OPEN REVISION
+    # (PLAN.md §52.4, §52.11). A publish recalculates every open revision that passes the gates, so
+    # an open revision whose shown run is on other versions than the active ones is one that could
+    # not be priced on them. Nothing stored is updated or deleted (run output is immutable): the run
+    # stays as history and is simply not served. Decided by comparing the run's own rule version and
+    # rate card with the active ones. A frozen revision keeps the figures it was calculated on.
+    withdrawn = None
+    if fe is not None and rev["status"] in EDITABLE_REVISION_STATUSES and (
+            run["rule_version"] != active["rules"] or run["rate_card_version"] != active["card"]):
+        withdrawn = {"code": "RULES_SUPERSEDED",
+                     "text": f"The full estimate of this revision was calculated on rules {run['rule_version']} and rate card "
+                             f"{run['rate_card_version']}, which are no longer in force (now {active['rules']} and {active['card']}). "
+                             "It is withdrawn until the estimate is calculated again; complete the points listed first.",
+                     "run_id": run["run_id"], "rule_version": run["rule_version"], "rate_card_version": run["rate_card_version"]}
+        fe = None
     # only a calculated revision can be on older rules: a never-calculated one has no version yet (code review S-1)
     rules_outdated = run is not None and rev["rule_version"] != active["rules"]
     rate_card_outdated = run is not None and rev["rate_card_version"] is not None and rev["rate_card_version"] != active["card"]
@@ -386,7 +406,8 @@ def _revision_payload(db, rev, viewer: User | None = None):
                  resolver.hours_by_offering_from_lines(lines) if from_record else _hours_by_offering(db, rev["revision_id"]))
     # no deal header since v1.33.0 (PLAN.md §43): the offering filter finds items, it declares nothing
     return {**rev, "lines": lines, "latest_run": run, "calculation_stale": stale,
-            "full_estimate": fe, "rules_outdated": rules_outdated, "rate_card_outdated": rate_card_outdated,
+            "full_estimate": fe, "full_estimate_withdrawn": withdrawn, "gates": gate_results,
+            "rules_outdated": rules_outdated, "rate_card_outdated": rate_card_outdated,
             "active_rule_version": active["rules"], "active_rate_card_version": active["card"],
             # document 12 §2: the settings modal's risk pills carry the contingency each sets, read from the active rules
             "rules_in_force": {"rule_version": active["rules"], "rate_card_version": active["card"], "contingency_pct": active["contingency_pct"] or {}},
@@ -521,12 +542,17 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
     for row in rows:
         stale = False
         if row["has_run"]:
-            current = input_hash(input_snapshot(row, line_rows(db, row["latest_revision_id"])))
+            current = input_hash(input_snapshot(row, line_rows(db, row["latest_revision_id"]), adjustment_rows(db, row["latest_revision_id"])))
             stale = db.execute(
                 "SELECT 1 FROM estimate.calculation_run WHERE revision_id = %s AND input_hash = %s LIMIT 1",
                 (row["latest_revision_id"], current),
             ).fetchone() is None
         row["calculation_stale"] = stale
+        # an open revision whose full estimate is on superseded rules or rates shows no price (PLAN.md §52.11):
+        # the same rule as the revision payload's `full_estimate_withdrawn`
+        row["full_estimate_withdrawn"] = bool(row["rules_outdated"]) and row["latest_revision_status"] in EDITABLE_REVISION_STATUSES
+        if row["full_estimate_withdrawn"]:
+            row["revenue_with_contingency"] = None
         for k in ("rule_version", "rate_card_version", "capability_release_id", "overall_complexity", "overall_size",
                   "risk_level", "new_logo", "delivery_location", "has_run"):
             row.pop(k, None)
@@ -845,9 +871,18 @@ def try_settings(revision_id: UUID, body: TrySettings, db=Depends(get_db), user:
          "new_logo": body.new_logo if body.new_logo is not None else rev["new_logo"],
          "location": body.location if body.location is not None else rev["delivery_location"]}
     tried_deal = {"complexity": s["complexity"], "risk": s["risk"], "newLogo": s["new_logo"], "location": s["location"]}
+    # the gates first: a scope that fails one gets no timeline, staffing plan or price (PLAN.md §52.4).
+    # Try changes is offered once the revision has a run, which is also what meets G5.
+    rules, _card = calculation.require_active_versions(db)
+    gate_results = gates.of_revision(db, revision_id, rules["params"])
+    if not gates.all_pass(gate_results):
+        raise calculation.gates_failed(gate_results)
     result, rules, card = calculation.dry_run(db, rev, lines=lines, deal=tried_deal)
     tried = full_estimate.from_engine(result, rule_version=rules["rule_version"], rate_card_version=card["rate_card_version"],
-                                      settings=s, params=rules["params"])
+                                      settings=s, params=rules["params"], adjustments=result.adjustments,
+                                      checks=[{"code": c.code, "text": c.text, "lines": [str(i) for i in c.lines]} for c in result.checks]
+                                      + result.adjustment_checks,
+                                      include_contingency=rev["include_contingency"])
     current = _revision_payload(db, rev, user)["full_estimate"]
     tried = full_estimate.visible_to(tried, user)
     return {"revision_id": revision_id, "current": current, "tried": tried, "delta": full_estimate.delta(current, tried)}

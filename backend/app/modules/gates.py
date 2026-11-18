@@ -1,0 +1,125 @@
+"""The five gates before a full estimate exists (PLAN.md §52.4, decision D25; handoff_v2/docs/09 §4.1).
+
+If a gate fails, Calculate, Try changes and validate produce no timeline, no staffing plan and no
+price, and name the lines to fix. The gates are the application's: they are evaluated here, in
+the calculation module, before the engine is called, and the engine's contract is unchanged.
+Every other check still reports and never blocks (decision D24 as amended).
+
+    G1  every line has a role and resolved hours above zero; a custom line also has a platform
+        and a name that is not a placeholder ("NEW", "Unnamed item")
+    G2  every line's role is one the rule set recognises: P36–P39 and the Solution Architect
+        scope labels, matched on the key of document 11 §3
+    G3  every build line's platform is in platforms.canonical after normalisation; a blank
+        platform is unmapped (BLANK_PLATFORM)
+    G4  the estimate has build hours (a Developer or Consultant lane)
+    G5  complexity, risk, new logo and location were chosen for this estimate
+
+`evaluate` is the one place the rules are stated. It always returns all five, passed or failed,
+so a screen can list every gate:
+
+    {"id": "G1", "ok": False, "text": one sentence, "lines": [line numbers to fix],
+     "problems": [{"code", "text", "lines"}]}        # what exactly is wrong, by kind
+"""
+from decimal import Decimal
+
+from ..engine.normalise import canon, key
+
+PLACEHOLDER_NAMES = ("new", "unnamed item")       # compared on the key: case and spacing do not matter
+GATE_IDS = ("G1", "G2", "G3", "G4", "G5")
+
+
+def _numbers(line_nos) -> str:
+    line_nos = list(line_nos)
+    return ("Line " if len(line_nos) == 1 else "Lines ") + ", ".join(str(n) for n in line_nos)
+
+
+def _gate(gate_id: str, ok_text: str, fail_text: str, problems: list[dict]) -> dict:
+    problems = [p for p in problems if p["lines"] or p.get("always")]
+    for p in problems:
+        p.pop("always", None)
+    lines = sorted({n for p in problems for n in p["lines"]})
+    return {"id": gate_id, "ok": not problems, "text": ok_text if not problems else fail_text, "lines": lines, "problems": problems}
+
+
+def evaluate(lines: list[dict], params: dict, *, settings_chosen: bool) -> list[dict]:
+    """The five gates on these lines. Each line is a mapping with `line_no`, `line_kind`,
+    `snap_platform`, `snap_template_name`, `snap_role` and `hours`, the line's resolved hours as
+    the line stores them (numeric(10,2); PLAN.md §52.10 row 1). `settings_chosen` is G5's answer,
+    which only the caller knows (`settings_were_chosen`)."""
+    labels = params["scopeRoleLabels"]
+    build_roles = {key(labels["developer"]), key(labels["consultant"])}
+    recognised = build_roles | {key(labels["changeManagement"]), key(labels["dataArchitect"])} \
+        | {key(label) for label in params["staffing"]["solutionArchitectScopeLabels"]}
+    canonical = set(params["platforms"]["canonical"])
+
+    def hours(line) -> Decimal:
+        return Decimal(str(line["hours"] if line["hours"] is not None else 0))
+
+    no_role = [l["line_no"] for l in lines if not key(l["snap_role"])]
+    no_hours = [l["line_no"] for l in lines if hours(l) <= 0]
+    custom = [l for l in lines if l["line_kind"] == "CUSTOM"]
+    no_platform = [l["line_no"] for l in custom if not key(l["snap_platform"])]
+    no_name = [l["line_no"] for l in custom if key(l["snap_template_name"]) in PLACEHOLDER_NAMES or not key(l["snap_template_name"])]
+    g1 = _gate("G1", "Every line has a role and hours above zero, and every custom line a platform and a name.",
+               "Some lines are incomplete: each needs a role and hours above zero, and a custom line also a platform and a name.", [
+                   {"code": "NO_ROLE", "text": f"{_numbers(no_role)}: no role chosen.", "lines": no_role},
+                   {"code": "NO_HOURS", "text": f"{_numbers(no_hours)}: no hours.", "lines": no_hours},
+                   {"code": "NO_PLATFORM", "text": f"{_numbers(no_platform)}: a custom line with no platform.", "lines": no_platform},
+                   {"code": "PLACEHOLDER_NAME", "text": f"{_numbers(no_name)}: a custom line with no name of its own.", "lines": no_name}])
+
+    unmapped = [l for l in lines if key(l["snap_role"]) and key(l["snap_role"]) not in recognised]
+    roles = ", ".join(sorted({l["snap_role"].strip() for l in unmapped}))
+    g2 = _gate("G2", "Every role is one the rules recognise.", "Some lines carry a role the rules do not recognise.", [
+        {"code": "UNMAPPED_ROLE", "text": f"{_numbers(l['line_no'] for l in unmapped)}: the rules do not recognise the role {roles}.",
+         "lines": [l["line_no"] for l in unmapped]}])
+
+    build = [l for l in lines if key(l["snap_role"]) in build_roles]
+    blank = [l["line_no"] for l in build if not key(l["snap_platform"])]
+    unknown = [l for l in build if key(l["snap_platform"]) and canon(l["snap_platform"], params) not in canonical]
+    platforms = ", ".join(sorted({l["snap_platform"].strip() for l in unknown}))
+    g3 = _gate("G3", "Every build line's platform is in the rule set.", "Some build lines are on a platform the rule set does not have.", [
+        {"code": "BLANK_PLATFORM", "text": f"{_numbers(blank)}: a build line with no platform.", "lines": blank},
+        {"code": "UNKNOWN_PLATFORM", "text": f"{_numbers(l['line_no'] for l in unknown)}: the platform {platforms} is not in the rule set.",
+         "lines": [l["line_no"] for l in unknown]}])
+
+    has_build = any(hours(l) > 0 for l in build)
+    g4 = _gate("G4", "The scope has build hours (Developer or Consultant).",
+               "The scope has no build hours: a full estimate needs at least one Developer or Consultant line with hours.",
+               [] if has_build else [{"code": "NO_BUILD_HOURS", "text": "No Developer or Consultant line has hours.", "lines": [], "always": True}])
+
+    g5 = _gate("G5", "Complexity, risk, new logo and location were chosen for this estimate.",
+               "Complexity, risk, new logo and location have not been chosen for this estimate.",
+               [] if settings_chosen else [{"code": "SETTINGS_NOT_CHOSEN", "always": True, "lines": [],
+                                            "text": "Choose the overall complexity, the risk level, whether the client is a new logo and the development team location."}])
+    return [g1, g2, g3, g4, g5]
+
+
+def all_pass(results: list[dict]) -> bool:
+    return all(g["ok"] for g in results)
+
+
+def failing(results: list[dict]) -> list[str]:
+    return [g["id"] for g in results if not g["ok"]]
+
+
+def settings_were_chosen(db, revision_id) -> bool:
+    """G5 for a revision as it stands: it is met once the revision's owner has calculated it (the first
+    Calculate carries the four settings, PLAN.md §52.5). A run made by a publish or by the
+    recalculation job is not the owner choosing; a revision that was never calculated has not met it."""
+    return db.execute("SELECT 1 FROM estimate.calculation_run WHERE revision_id = %s AND triggered_by = 'USER' LIMIT 1",
+                      (revision_id,)).fetchone() is not None
+
+
+def gate_lines(db, revision_id) -> list[dict]:
+    """The revision's lines as the gates read them, with the one hours figure every path uses: the
+    line's resolved hours rounded as the line stores them, numeric(10,2) (PLAN.md §52.10 row 1)."""
+    return db.execute(
+        """SELECT l.line_no, l.line_kind, l.snap_platform, l.snap_template_name, l.snap_role,
+                  coalesce(estimate.line_resolved_hours(l), 0)::numeric(10,2) AS hours
+             FROM estimate.estimate_line l WHERE l.revision_id = %s ORDER BY l.line_no""", (revision_id,)).fetchall()
+
+
+def of_revision(db, revision_id, params: dict, *, settings_chosen: bool | None = None) -> list[dict]:
+    """The five gates of a revision as it stands."""
+    chosen = settings_were_chosen(db, revision_id) if settings_chosen is None else settings_chosen
+    return evaluate(gate_lines(db, revision_id), params, settings_chosen=chosen)

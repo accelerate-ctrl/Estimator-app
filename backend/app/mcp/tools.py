@@ -342,8 +342,19 @@ CATALOGUE: tuple[Tool, ...] = (
          "Calculate the full estimate of a revision and store it: resolved hours by role and platform, the "
          "eight-phase timeline, the staffing plan by role and week, revenue, contingency by risk, and (for "
          "Administrators and Margin Viewers) cost and margin — on the active rule set and rate card, whose "
-         "versions the run records. Size is derived from the build hours. Checks never block.",
-         "POST", "/api/revisions/{revision_id}/calculate", {"revision_id": _STR}, ("revision_id",), writes=True),
+         "versions the run records. Size is derived from the build hours. The four deal settings are chosen "
+         "here: the first calculation of a revision must carry complexity, risk, new_logo and location (note the "
+         "names); later ones may leave them out and use the stored ones. Five gates come first: an incomplete "
+         "line, an unrecognised role, a build line on an unknown platform, a scope with no build hours, or "
+         "settings never chosen answer ESTIMATE_GATES_FAILED with every gate and the lines to fix, and no "
+         "estimate. Every other check reports and never blocks.",
+         "POST", "/api/revisions/{revision_id}/calculate",
+         {"revision_id": _STR,
+          "complexity": {"type": "string", "enum": ["Low", "Medium", "High"], "description": "Overall complexity."},
+          "risk": {"type": "string", "enum": ["Low", "Medium", "High"], "description": "Risk level; it sets the contingency."},
+          "new_logo": {"type": "boolean", "description": "Whether the client is a new logo."},
+          "location": {"type": "string", "enum": ["Onshore", "Nearshore", "Offshore"], "description": "Development team location."}},
+         ("revision_id",), writes=True),
 
     # ----------------------------------------------------------------- review
     Tool("review_queue",

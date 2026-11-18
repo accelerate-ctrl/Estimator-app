@@ -7,6 +7,7 @@ contingency reach only ADMIN and MARGIN_VIEWER: `visible_to` strips them server-
 (TRD-V2-SEC-002, TRD-SEC-006); the gross margin stays for every estimator (BR-V2-07).
 """
 from decimal import Decimal, ROUND_HALF_UP
+from uuid import UUID
 
 from ..identity import User
 
@@ -99,8 +100,36 @@ def sprints_of(phases: list[dict], params: dict | None) -> list[dict]:
     return out
 
 
-def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_id=None, stale=False, checks=None, params: dict | None = None) -> dict:
-    """The payload of an EngineResult (document 11 §11 → document 09 §5.2)."""
+def plain(node):
+    """A structure of the engine as JSON holds it (Decimal → int or float), for jsonb and for a
+    payload that must equal what was stored."""
+    if isinstance(node, dict):
+        return {k: plain(v) for k, v in node.items()}
+    if isinstance(node, (list, tuple)):
+        return [plain(v) for v in node]
+    if isinstance(node, Decimal):
+        return int(node) if node == node.to_integral_value() else float(node)
+    return str(node) if isinstance(node, UUID) else node
+
+
+def lanes_of(result) -> list[dict]:
+    return plain(result.lanes)
+
+
+def fact_record_of(result, adjustments: dict | None) -> dict:
+    """The run's fact record as stored: the engine's facts, and under `adjustments` the rules' own
+    figures for the rows the estimator adjusted (PLAN.md §52.11, §52.16)."""
+    record = plain(result.fact_record)
+    if adjustments:
+        record["adjustments"] = adjustments
+    return record
+
+
+def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_id=None, stale=False, checks=None, params: dict | None = None,
+                adjustments: dict | None = None, include_contingency: bool = False) -> dict:
+    """The payload of an EngineResult (document 11 §11 → document 09 §5.2). After staffing
+    adjustments the rows, lines and totals are the adjusted ones and `adjustments` holds what the
+    rules gave."""
     rows = [{
         "row_key": r.row_key, "seq": r.seq, "role_key": r.role_key, "staffing_role": r.staffing_role, "priced_as": r.priced_as,
         "platform_scope": r.platform_scope, "row_type": r.row_type, "headcount": r.headcount, "hours": r.hours,
@@ -119,7 +148,10 @@ def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_
         "phases": phases,
         "sprints": sprints_of(phases, params),
         "rows": rows,
-        "lanes": [dict(l) for l in result.lanes],
+        "lanes": lanes_of(result),
+        "fact_record": fact_record_of(result, adjustments),
+        "adjustments": adjustments,
+        "include_contingency": bool(include_contingency),
         "lines": [{"line_id": str(l["id"]), "line_no": l["line_no"], "normalized_platform": l["normalized_platform"], "route": l["route"],
                    "route_label": route_label(l["route"]),
                    "scope_hours": l["hours"], "staffed_hours": l["staffed_hours"], "revenue": l["revenue"], "cost": l["cost"]}
@@ -133,7 +165,7 @@ def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_
     }
 
 
-def from_run(db, run: dict, *, stale: bool) -> dict | None:
+def from_run(db, run: dict, *, stale: bool, include_contingency: bool = False) -> dict | None:
     """The payload of a stored run; None when the run is a version-1 hours-only run."""
     c = db.execute("SELECT * FROM estimate.calculation_result WHERE run_id = %s", (run["run_id"],)).fetchone()
     if c is None or c["total_weeks"] is None:
@@ -161,7 +193,8 @@ def from_run(db, run: dict, *, stale: bool) -> dict | None:
         l["line_id"] = str(l["line_id"])
         l["route_label"] = route_label(l["route"])
     warnings = run.get("warnings") or []
-    checks = [w for w in warnings if isinstance(w, dict) and w.get("source") == "engine"]
+    checks = [w for w in warnings if isinstance(w, dict) and w.get("source") in ("engine", "adjustment")]
+    fact_record = c.get("fact_record")
     params_row = db.execute("SELECT params FROM estimate.calculation_rule_version WHERE rule_version = %s", (run["rule_version"],)).fetchone()
     settings = {"complexity": c["calc_complexity"], "risk": c["calc_risk_level"], "new_logo": c["calc_new_logo"],
                 "location": c["calc_delivery_location"]}
@@ -177,25 +210,42 @@ def from_run(db, run: dict, *, stale: bool) -> dict | None:
         "settings": settings, "derived": derived,
         "phases": phases, "sprints": sprints_of(phases, params_row["params"] if params_row else None),
         "rows": rows, "lines": lines, "totals": totals, "checks": checks,
+        # migration 0026: NULL on a run stored before it
+        "lanes": c.get("lanes") or [], "fact_record": fact_record,
+        "adjustments": (fact_record or {}).get("adjustments"),
+        "include_contingency": bool(include_contingency),
         "explanations": explanations(derived, totals, settings, params_row["params"] if params_row else None),
     }
 
 
 COST_ROW_FIELDS = ("cost_rate", "cost", "margin")
 COST_LINE_FIELDS = ("cost",)
-COST_TOTAL_FIELDS = ("cost", "margin_before_contingency")
+COST_TOTAL_FIELDS = ("cost",)
+
+
+def _without_cost(node):
+    if isinstance(node, dict):
+        return {k: _without_cost(v) for k, v in node.items() if k not in ("cost", "cost_rate")}
+    if isinstance(node, list):
+        return [_without_cost(v) for v in node]
+    return node
 
 
 def visible_to(payload: dict | None, user: User | None) -> dict | None:
-    """The payload as `user` may see it: cost, cost rates, the margin before contingency and any
-    per-row margin are omitted (not blanked) for a viewer who is neither ADMIN nor MARGIN_VIEWER."""
+    """The payload as `user` may see it: cost, cost rates and any per-row margin are omitted (not
+    blanked) for a viewer who is neither ADMIN nor MARGIN_VIEWER, in the rules' own figures of an
+    adjusted plan too. Both margins, without contingency and with it, are served to every
+    estimator (PLAN.md §52.7; the screen shows the one that follows the saved tick)."""
     if payload is None or can_view_margin(user):
         return payload
     out = dict(payload)
     out["rows"] = [{k: v for k, v in r.items() if k not in COST_ROW_FIELDS} for r in payload.get("rows", [])]
     out["lines"] = [{k: v for k, v in l.items() if k not in COST_LINE_FIELDS} for l in payload.get("lines", [])]
     out["totals"] = {k: v for k, v in payload.get("totals", {}).items() if k not in COST_TOTAL_FIELDS}
-    out["lanes"] = [dict(l) for l in payload.get("lanes", [])]
+    out["lanes"] = [dict(l) for l in payload.get("lanes") or []]
+    for key in ("adjustments", "fact_record"):
+        if payload.get(key) is not None:
+            out[key] = _without_cost(payload[key])
     return out
 
 

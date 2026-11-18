@@ -6943,6 +6943,70 @@ Commands and results (database `estimator`):
 - `cd backend && pytest -q`: **1827 passed, 1 skipped.**
 - The API still asks for a reason on adjusted hours (`OVERRIDE_NEEDS_REASON`); that is P6.
 
+## Refined estimating model, P5: the calculation (2026-11-18, PLAN.md §53.4 P5)
+
+The gates, the one hours figure, the four settings at Calculate, the staffing adjustments applied
+after the engine, the lanes and the fact record stored, both margins served, and a publish that
+skips and lists what it cannot price. The engine is not touched.
+
+- **Gates** (`backend/app/modules/gates.py`, new: `evaluate` is the one place G1–G5 are stated and
+  always returns all five with the line numbers and what is wrong by kind). Calculate and Try
+  changes answer 409 `ESTIMATE_GATES_FAILED` with the list and write nothing; validate answers 200
+  with the list, `blocking` naming the failing gates, and runs no engine check when one fails;
+  409 `NO_LINES` stays for a revision with no lines. G5 is met by a run of the owner's Calculate
+  (`triggered_by = 'USER'`) or by a Calculate that carries all four settings.
+- **The four settings at Calculate.** `POST /calculate` takes `{complexity, risk, new_logo,
+  location}`; a setting sent is saved with the calculation; any other field is refused.
+- **One hours figure.** A dry run (Try changes, validate, the publish preview) now reads the
+  line's resolved hours as `numeric(10,2)`, the figure Calculate stores.
+- **Staffing adjustments** (`backend/app/modules/adjustments.py`, new). After the engine, each
+  adjusted cell of a row the rules produced takes its adjusted hours; the row's hours, revenue
+  and cost, the totals, the contingency and both margins are recomputed (the engine's own
+  `totals_of`), and the line trace is shared again by the engine's own `trace` (document 11 §10).
+  A row at zero in every week drops out. An adjustment whose row or week the plan does not have
+  is deleted and returned as `dropped_adjustments`. The stored `staffing_row` and
+  `role_allocation` hold the adjusted figures; `fact_record.adjustments` of the stored run holds
+  the rules' own. The adjusted cells are in the input hash (only when there are any, so every
+  other hash is what it was); `include_contingency` is not. Two reports with source
+  `adjustment`: `STAFFING_ADJUSTED`, `ADJUSTED_ABOVE_WEEKLY_MAXIMUM`.
+- **Stored and served.** `calculation_result.lanes` and `.fact_record` are written with the run;
+  `full_estimate.from_run` and `from_engine` return `lanes`, `fact_record`, `adjustments` and
+  `include_contingency`. Both margins reach every estimator; cost and cost rates do not, in the
+  rules' figures of an adjusted plan either.
+- **Publish, preview and the recalculation job** (`estimating_admin.split_by_gates`). A revision
+  that fails a gate is skipped, counted (`skipped_gates`) and listed (`gate_failures`) in the
+  answer and in `publish_summary`; adjustments are kept or dropped and listed. No run is made
+  for it and nothing stored is touched.
+- **Withdrawal.** The revision payload serves a full estimate for an open revision only when the
+  run shown is on the active rule set and rate card; otherwise `full_estimate` is null and
+  `full_estimate_withdrawn` says why; My Estimates shows no price for it. A frozen revision
+  keeps its figures. Nothing is updated or deleted.
+- **Connector** (needed by its own contract test, ahead of P7): `calculate_revision` declares the
+  four settings. `docs/openapi.json` regenerated (`make openapi-check` passes).
+- **Scripts.** `db/measure_budgets.py` and `qa/offering_map/line_sync_audit.py` send the four
+  settings with Calculate; neither was run here. `qa/mcp/*.py` (walks against a live connector)
+  still call `calculate_revision` without them: P7.
+
+Tests, written first (`test_gates.py` 31 and `test_staffing_adjustments.py` 14, failing at
+collection before the code; expected money worked by hand in `tests/refined_estimates.py`, hours ×
+the rate card). Existing tests changed because the approved rules changed them:
+- every test that calculates now does it through `conftest.calculate`, which sends the four
+  settings the revision already holds (97 call sites in 26 files; no expected figure changed);
+- `test_calculation.py::test_validate_reports_the_three_warning_kinds`: `blocking` is `["G5"]`;
+- `test_v2_api.py` API-007 and API-008, as document 13 marks them superseded: the G-UNK lines
+  are refused by gates G2 and G3, and once corrected the lane shortfall reports without blocking;
+- `test_v2_api_try_clear.py` API-009: Try changes is refused by G5 before the first Calculate;
+- `test_v2_visibility.py`: `margin_before_contingency` is no longer a cost key, and VIS-001
+  asserts both margins for an estimator with no role;
+- `test_rules_need_publishing.py`: the run on the swapped-out rule set is withdrawn, not served;
+- `test_mcp_catalogue_walk.py`: the connector's first Calculate carries the four settings.
+
+Commands and results (database `estimator`):
+- `make db-gate`: `PHASE 0 GATE: PASSED on a fresh database` (26 migrations).
+- `make openapi-check`: `docs/openapi.json matches the application`.
+- `cd backend && pytest -q`: **1872 passed, 1 skipped** (P4: 1827).
+- Not run: the e2e suite, `make perf`, the offering gates' line-sync audit, the connector walks.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

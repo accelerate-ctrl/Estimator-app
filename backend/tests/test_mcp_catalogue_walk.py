@@ -159,7 +159,8 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     assert float(stored["quantity"]) == 2 and stored["story_name"] == "walked"
     assert stored["selected_complexity"] == 3 and stored["deal_assumptions"] == "walked assumptions"
     call("validate_revision", revision_id=revision_id)
-    call("calculate_revision", revision_id=revision_id)
+    # the four deal settings are chosen at Calculate (PLAN §52.5, gate G5): the first calculation carries them
+    call("calculate_revision", revision_id=revision_id, complexity="Medium", risk="Medium", new_logo=False, location="Onshore")
     rev = call("get_revision", revision_id=revision_id)
     assert any(l["line_id"] == line_id for l in rev["lines"])
     assert rev["full_estimate"] is not None and rev["full_estimate"]["rule_version"] == "v2.0.0"

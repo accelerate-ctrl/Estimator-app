@@ -8,7 +8,7 @@ import openpyxl
 import psycopg
 import pytest
 
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 
 REVIEWER = {"X-Dev-User": "offering.reviewer@zennify.com"}
 
@@ -21,7 +21,7 @@ def reviewer(conn):
 
 def _frozen(client, est, rev):
     """Calculate, then open a new revision: `rev` is SUPERSEDED."""
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)
+    calculate(client, rev, TESTER)
     return client.post(f"/api/estimates/{est}/revisions", headers=TESTER, json={}).json()["revision_id"]
 
 
@@ -72,9 +72,9 @@ def test_e2_a_write_waits_for_the_revision_lock_and_lands_in_the_right_place(cli
 def test_e3_hours_by_offering_and_the_workbook_follow_the_line_not_the_last_calculate(client, conn, writer, approved):
     est, rev = make_estimate(client)
     line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"}).json()
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)                       # run A: quantity 1
+    calculate(client, rev, TESTER)                       # run A: quantity 1
     client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"quantity": 3})
-    client.post(f"/api/revisions/{rev}/calculate", headers=TESTER)                       # run B: quantity 3
+    calculate(client, rev, TESTER)                       # run B: quantity 3
     client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"quantity": 1})  # back to A, no recalculation
     body = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     current = float(body["lines"][0]["current_hours"])

@@ -10,7 +10,7 @@ estimator's saved work (PLAN.md §25.2, migration 0013).
 """
 import pytest
 
-from conftest import grant, make_estimate
+from conftest import grant, make_estimate, calculate
 
 # The line's builder. Promoting a custom line is its builder's (PLAN.md §28:
 # an estimate is visible only to the person who built it) and needs the
@@ -46,7 +46,7 @@ def _publish(client, steward, line_id):
 def test_a_superseded_revision_can_still_be_exported_after_publication(client, conn, author, steward, approved):
     estimate_id, rev = make_estimate(client, headers=AUTHOR)
     line = _custom_line(client, rev)
-    client.post(f"/api/revisions/{rev}/calculate", headers=AUTHOR)
+    calculate(client, rev, AUTHOR)
     before = client.post(f"/api/revisions/{rev}/export", headers=AUTHOR)
     assert before.status_code in (200, 201), before.text
 
@@ -67,7 +67,7 @@ def test_a_superseded_revision_can_still_be_exported_after_publication(client, c
 def test_the_frozen_line_is_left_alone(client, conn, author, steward, approved):
     estimate_id, rev = make_estimate(client, headers=AUTHOR)
     line = _custom_line(client, rev, "Untouched Frozen Line")
-    client.post(f"/api/revisions/{rev}/calculate", headers=AUTHOR)
+    calculate(client, rev, AUTHOR)
     client.post(f"/api/estimates/{estimate_id}/revisions", headers=AUTHOR, json={})
 
     published = _publish(client, steward, line["line_id"])

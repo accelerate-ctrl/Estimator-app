@@ -39,7 +39,7 @@ from .. import rule_params
 from ..db import get_db
 from ..events import record_audit
 from ..identity import GOVERNED, User, require_roles
-from ..modules import calculation, full_estimate
+from ..modules import calculation, full_estimate, gates
 
 router = APIRouter(tags=["estimating-admin"], dependencies=[Depends(require_roles(*GOVERNED))])
 
@@ -210,25 +210,48 @@ def _sum(rows: list[dict], side: str) -> dict:
     return out
 
 
+def split_by_gates(db, revs: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
+    """The open revisions a recalculation can price, and those it cannot (PLAN.md §52.4): a revision
+    that fails a gate on the rules to be used is skipped, counted and listed, never priced."""
+    passing, failures = [], []
+    for rev in revs:
+        results = gates.of_revision(db, rev["revision_id"], rules["params"])
+        if gates.all_pass(results):
+            passing.append(rev)
+        else:
+            failures.append({"revision_id": rev["revision_id"], "revision_no": rev["revision_no"], "estimate_id": rev["estimate_id"],
+                             "estimate_name": rev["estimate_name"], "client_name": rev["client_name"], "owner": rev["owner_user_id"],
+                             "failing": gates.failing(results), "gates": results})
+    return passing, failures
+
+
 def impact_of(db, revs: list[dict], rules: dict, card: dict) -> dict:
     """Step 3: the engine on each open revision's current lines with the versions to be published,
-    beside its latest run (document 09 §6: owner names are shown to the Administrator here)."""
-    rows = []
+    beside its latest run (document 09 §6: owner names are shown to the Administrator here). A
+    revision that fails a gate is not priced: it is counted and listed. The staffing adjustments
+    are applied as Calculate applies them, and those the new plan has no cell for are listed."""
+    revs, gate_failures = split_by_gates(db, revs, rules)
+    rows, dropped = [], []
     for rev in revs:
         result, _, _ = calculation.dry_run(db, rev, rules=rules, card=card)
+        dropped += [{"revision_id": rev["revision_id"], "estimate_name": rev["estimate_name"], "owner": rev["owner_user_id"],
+                     "row_key": g["row_key"], "week_no": g["week_no"], "hours": g["hours"], "reason": g["reason"]}
+                    for g in result.dropped_adjustments]
         before, after = _before(db, rev["revision_id"]), _after(result)
         rows.append({"estimate_id": rev["estimate_id"], "estimate_name": rev["estimate_name"], "client_name": rev["client_name"],
                      "owner": rev["owner_user_id"], "revision_id": rev["revision_id"], "revision_no": rev["revision_no"],
                      "status": rev["status"], "before": before, "after": after, "delta": _delta(before, after)})
     totals = {"before": _sum(rows, "before"), "after": _sum(rows, "after")}
     totals["delta"] = {k: totals["after"][k] - totals["before"][k] for k in totals["after"]}
-    return {"open_revisions": len(rows), "revisions": rows, "totals": totals, **skipped_counts(db)}
+    return {"open_revisions": len(rows), "revisions": rows, "totals": totals, **skipped_counts(db),
+            "skipped_gates": len(gate_failures), "gate_failures": gate_failures, "dropped_adjustments": dropped}
 
 
 def recalculate(db, revs: list[dict], actor: str, *, triggered_by: str, rules: dict, card: dict, reason: str | None = None) -> list[dict]:
     """Step 5: every open revision through the code calculate uses, one RECALCULATE_ON_PUBLISH audit
     row each. Shared with the one-off backfill (document 10 §6, BR-V2-43)."""
     done = []
+    revs, _gate_failures = split_by_gates(db, revs, rules)          # the same split the impact made, on the same rules
     for rev in revs:
         out = calculation.perform_calculation(db, rev, actor, triggered_by=triggered_by, rules=rules, card=card)
         detail = {"revision_id": str(rev["revision_id"]), "estimate_id": str(rev["estimate_id"]), "run_id": str(out["run_id"]),
@@ -236,7 +259,8 @@ def recalculate(db, revs: list[dict], actor: str, *, triggered_by: str, rules: d
         if reason:
             detail["reason"] = reason
         record_audit(db, actor, "RECALCULATE_ON_PUBLISH", "estimate.estimate_revision", rev["revision_id"], detail)
-        done.append({"revision_id": rev["revision_id"], "run_id": out["run_id"]})
+        done.append({"revision_id": rev["revision_id"], "run_id": out["run_id"],
+                     "dropped_adjustments": [{"revision_id": rev["revision_id"], **g} for g in out["dropped_adjustments"]]})
     return done
 
 
@@ -251,6 +275,10 @@ def _summary(impact: dict) -> dict:
             return [plain(x) for x in v]
         return str(v) if isinstance(v, UUID) else v
     return plain({"recalculated": impact["open_revisions"], "skipped_frozen": impact["skipped_frozen"], "skipped_empty": impact["skipped_empty"],
+                  # PLAN.md §52.4, §52.16: the revisions a gate kept from being priced, and the adjustments the new plan dropped
+                  "skipped_gates": impact["skipped_gates"],
+                  "gate_failures": [{k: f[k] for k in ("revision_id", "estimate_id", "estimate_name", "owner", "failing")} for f in impact["gate_failures"]],
+                  "dropped_adjustments": impact["dropped_adjustments"],
                   "revisions": [{k: r[k] for k in ("revision_id", "estimate_id", "owner", "before", "after", "delta")} for r in impact["revisions"]],
                   "deltas": impact["totals"]})
 
@@ -294,8 +322,10 @@ def _publish_rules(db, user: User, change_note: str | None, preview: bool) -> di
     recalculate(db, revs, user.user_id, triggered_by="RULE_PUBLISH", rules=rules, card=card)   # step 5
     record_audit(db, user.user_id, "PUBLISH_RULES", "estimate.calculation_rule_version", version,                # step 6
                  {"version": version, "based_on": draft["based_on"], "change_note": change_note, "recalculated": impact["open_revisions"],
-                  "skipped_frozen": impact["skipped_frozen"], "skipped_empty": impact["skipped_empty"], "preview": preview})
+                  "skipped_frozen": impact["skipped_frozen"], "skipped_empty": impact["skipped_empty"],
+                  "skipped_gates": impact["skipped_gates"], "preview": preview})
     return {"version": version, "previous": active["rule_version"], "recalculated": impact["open_revisions"], "impact": impact,
+            "skipped_gates": impact["skipped_gates"], "gate_failures": impact["gate_failures"], "dropped_adjustments": impact["dropped_adjustments"],
             "warnings": warnings, "diff": rule_params.diff(active["params"], draft["params"])}
 
 
@@ -325,8 +355,10 @@ def _publish_card(db, user: User, change_note: str | None, preview: bool) -> dic
     record_audit(db, user.user_id, "PUBLISH_RATE_CARD", "estimate.rate_card_version", draft["rate_card_version"],              # step 6
                  {"version": draft["rate_card_version"], "previous": active["rate_card_version"], "change_note": change_note,
                   "recalculated": impact["open_revisions"], "skipped_frozen": impact["skipped_frozen"], "skipped_empty": impact["skipped_empty"],
+                  "skipped_gates": impact["skipped_gates"],
                   "diff": _plain(diff), "publish_summary": _summary(impact), "preview": preview})
     return {"version": draft["rate_card_version"], "previous": active["rate_card_version"], "recalculated": impact["open_revisions"],
+            "skipped_gates": impact["skipped_gates"], "gate_failures": impact["gate_failures"], "dropped_adjustments": impact["dropped_adjustments"],
             "impact": impact, "warnings": [], "diff": diff}
 
 

@@ -435,6 +435,7 @@ API-level refusals new in version 2:
 - `SIZE_IS_DERIVED` (422): `overall_size` sent to `PUT /revisions/{id}/settings`, raised after the owner and status checks (403 → 409 → 422).
 - `NO_ACTIVE_RULES` and `NO_ACTIVE_RATE_CARD` (409).
 - `NO_LINES` (409, calculate).
+- `ESTIMATE_GATES_FAILED` (409, calculate and try; added with P5): a gate of document 09 §4.1 fails; the detail lists all five gates.
 - `RULES_NEED_PUBLISHING` (409; added 2026-11-17): the active rule set predates the shared-role rounding (it has no `ratioRoles.bands`), so no estimate can be calculated on it until an Administrator publishes a new version. Raised in the calculation module (`calculation.require_active_versions`), never in the engine, for Calculate, Try changes, a rate-card publish and its preview, and the recalculation job; `validate` answers 200 and reports it as an engine check with that code, as it does for a missing rule set.
 - `RULES_INVALID` and `RATE_CARD_INVALID` (422, with a `failures` list).
 - `CHANGE_NOTE_REQUIRED` (422).

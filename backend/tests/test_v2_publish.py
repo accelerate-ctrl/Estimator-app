@@ -9,7 +9,7 @@ from pathlib import Path
 
 import openpyxl
 import pytest
-from conftest import TESTER, grant, make_estimate
+from conftest import TESTER, grant, make_estimate, calculate
 from app import rule_params
 from test_v2_api import build
 
@@ -37,13 +37,13 @@ def open_set(client):
     """GOV-002's world: 3 open calculated revisions by 2 owners and 1 SUPERSEDED (calculated)."""
     revs = []
     e1, r1 = build(client, "G-T02", name="open one")
-    client.post(f"/api/revisions/{r1}/calculate", headers=TESTER)
+    calculate(client, r1, TESTER)
     e2, r2 = build(client, "G-LT01", name="open two")
-    client.post(f"/api/revisions/{r2}/calculate", headers=TESTER)
+    calculate(client, r2, TESTER)
     e3, r3 = build(client, "G-T08", headers=OTHER, name="open three")
-    client.post(f"/api/revisions/{r3}/calculate", headers=OTHER)
+    calculate(client, r3, OTHER)
     e4, r4 = build(client, "G-T02", name="superseded")
-    client.post(f"/api/revisions/{r4}/calculate", headers=TESTER)
+    calculate(client, r4, TESTER)
     r5 = client.post(f"/api/estimates/{e4}/revisions", headers=TESTER).json()["revision_id"]   # r4 is now SUPERSEDED; r5 has no run
     revs = {"open": [r1, r2, r3], "superseded": r4, "no_run": r5}
     return revs
@@ -475,7 +475,7 @@ def test_a_cleared_revision_is_skipped_by_a_publish_and_not_counted_on_older_rul
     the publication skips it (`skipped_empty`) and "estimates on older rules" stays 0 (AC-064)."""
     revs = open_set(client)
     est, cleared = build(client, "G-T02", name="cleared")
-    client.post(f"/api/revisions/{cleared}/calculate", headers=TESTER)
+    calculate(client, cleared, TESTER)
     assert client.post(f"/api/revisions/{cleared}/lines/clear", headers=TESTER, json={"confirm": True}).status_code == 200
     assert draft_with(client, ADMIN, **{"ratioRoles.projectManagerPct": 0.30}).status_code == 200
     r = client.post("/api/admin/estimating/rules/draft/publish", headers=ADMIN, json={"change_note": "P8 0.30"})

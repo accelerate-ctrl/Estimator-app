@@ -35,7 +35,7 @@ def line_rows(db, revision_id):
     ).fetchall()
 
 
-def input_snapshot(rev, lines) -> dict:
+def input_snapshot(rev, lines, adjustments=None) -> dict:
     snapshot = {
         "rule_version": rev["rule_version"],
         "capability_release_id": rev["capability_release_id"],
@@ -50,7 +50,20 @@ def input_snapshot(rev, lines) -> dict:
     # revision does not read as stale merely because version 2 shipped (TRD-V2-CAL-006).
     if rev.get("rate_card_version") is not None:
         snapshot["rate_card_version"] = rev["rate_card_version"]
+    # the staffing adjustments (PLAN.md §52.16) shape the stored plan, so the adjusted cells are part
+    # of the input — but only when there are any, so a revision without adjustments keeps the hash
+    # it always had. The "Include contingency" tick is not here: it changes what is shown, not what
+    # is calculated (§52.7).
+    if adjustments:
+        snapshot["staffing_adjustments"] = [[a["row_key"], int(a["week_no"]), f"{a['hours']:.2f}"]
+                                            for a in sorted(adjustments, key=lambda a: (a["row_key"], a["week_no"]))]
     return snapshot
+
+
+def adjustment_rows(db, revision_id):
+    """The revision's staffing adjustments, for the snapshot."""
+    return db.execute("SELECT row_key, week_no, hours FROM estimate.staffing_adjustment WHERE revision_id = %s ORDER BY row_key, week_no",
+                      (revision_id,)).fetchall()
 
 
 def input_hash(snapshot: dict) -> str:
