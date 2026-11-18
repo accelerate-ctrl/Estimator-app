@@ -10,7 +10,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from ..db import current_release_id, get_db
 from ..events import record_audit, record_event
@@ -77,6 +77,9 @@ class SettingsUpdate(BaseModel):
     risk_level: str | None = Field(None, pattern="^(Low|Medium|High)$")
     new_logo: bool | None = None
     delivery_location: str | None = Field(None, pattern="^(Onshore|Nearshore|Offshore)$")
+    # the saved "Include contingency" tick (PLAN.md §52.7): not a deal setting. It changes what is shown,
+    # not what is calculated, so it is not part of the input hash and makes no run stale.
+    include_contingency: StrictBool | None = None
 
 
 class GsimLineCreate(BaseModel):
@@ -181,6 +184,13 @@ def withdrawal_of(rev: dict, run: dict, gate_results: list | None, active_rules:
                         "It is withdrawn until the estimate is calculated again.",
                 "run_id": run["run_id"], "rule_version": run["rule_version"], "rate_card_version": run["rate_card_version"]}
     return None
+
+
+def _staffing_adjustments(db, revision_id, fe: dict | None) -> list[dict]:
+    rule = {(a["row_key"], a["week_no"]): a["rule_hours"] for a in ((fe or {}).get("adjustments") or {}).get("applied", [])}
+    return [{**a, "rule_hours": rule.get((a["row_key"], a["week_no"]))} for a in db.execute(
+        "SELECT row_key, week_no, hours, adjusted_by, adjusted_at FROM estimate.staffing_adjustment WHERE revision_id = %s ORDER BY row_key, week_no",
+        (revision_id,)).fetchall()]
 
 
 def _with_missing(line: dict) -> dict:
@@ -475,6 +485,8 @@ def _revision_payload(db, rev, viewer: User | None = None):
     # no deal header since v1.33.0 (PLAN.md §43): the offering filter finds items, it declares nothing
     return {**rev, "lines": lines, "latest_run": run, "calculation_stale": stale,
             "full_estimate": fe, "full_estimate_withdrawn": withdrawn, "gates": gate_results,
+            # the saved staffing adjustments, each with the rules' own figure for its cell where a served run knows it
+            "staffing_adjustments": _staffing_adjustments(db, rev["revision_id"], fe),
             # decision D30: a reason for adjusted hours is optional; the lines that carry none are counted, never refused
             "adjusted_without_reason": sum(1 for l in lines if l["adjusted_hours"] is not None and not (l["adjustment_reason"] or "").strip()),
             "rules_outdated": rules_outdated, "rate_card_outdated": rate_card_outdated,
@@ -576,6 +588,9 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
                (SELECT c.revenue_with_contingency FROM estimate.calculation_run cr
                  JOIN estimate.calculation_result c ON c.run_id = cr.run_id
                 WHERE cr.revision_id = r.revision_id ORDER BY cr.run_at DESC LIMIT 1) AS revenue_with_contingency,
+               -- My Estimates shows the estimate as saved (PLAN.md §52.7): the tick, both revenues, and whether the plan is adjusted
+               r.include_contingency,
+               EXISTS (SELECT 1 FROM estimate.staffing_adjustment sa WHERE sa.revision_id = r.revision_id) AS adjusted,
                EXISTS (SELECT 1 FROM estimate.calculation_run cr WHERE cr.revision_id = r.revision_id) AS has_run,
                -- document 12 §4: the latest revision calculated on rules or a card no longer active
                (EXISTS (SELECT 1 FROM estimate.calculation_run cr WHERE cr.revision_id = r.revision_id)
@@ -613,12 +628,23 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
     active_params = active_rules["params"] if active_rules else None
     for row in rows:
         stale = False
+        shown = None
         if row["has_run"]:
             current = input_hash(input_snapshot(row, line_rows(db, row["latest_revision_id"]), adjustment_rows(db, row["latest_revision_id"])))
             stale = db.execute(
                 "SELECT 1 FROM estimate.calculation_run WHERE revision_id = %s AND input_hash = %s LIMIT 1",
                 (row["latest_revision_id"], current),
             ).fetchone() is None
+            # the run the revision payload shows: the one that describes the lines and adjustments as they
+            # stand, else the latest (run_at is the transaction clock, so "latest" alone can tie)
+            shown = db.execute(
+                """SELECT c.scope_hours, c.revenue, c.contingency_pct, c.contingency, c.revenue_with_contingency, c.total_weeks,
+                          c.allocated_hours AS staffed_hours
+                     FROM estimate.calculation_run cr JOIN estimate.calculation_result c ON c.run_id = cr.run_id
+                    WHERE cr.revision_id = %s ORDER BY (cr.input_hash = %s) DESC, cr.run_at DESC LIMIT 1""",
+                (row["latest_revision_id"], current)).fetchone()
+            if shown:
+                row["scope_hours"], row["revenue_with_contingency"] = shown["scope_hours"], shown["revenue_with_contingency"]
         row["calculation_stale"] = stale
         # an open revision whose full estimate is on superseded rules or rates shows no price (PLAN.md §52.11):
         # the same rule as the revision payload's `full_estimate_withdrawn`
@@ -631,6 +657,11 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
         row["full_estimate_withdrawn"] = open_revision and bool(row["has_run"]) and (bool(row["rules_outdated"]) or bool(failing))
         if row["full_estimate_withdrawn"]:
             row["revenue_with_contingency"] = None
+        # the figure as saved: with contingency when the estimate was saved ticked, without when it was not
+        figures = {} if (row["full_estimate_withdrawn"] or not shown) else shown
+        for k in ("revenue", "contingency_pct", "contingency", "total_weeks", "staffed_hours"):
+            row[k] = figures.get(k)
+        row["price"] = (row["revenue_with_contingency"] if row["include_contingency"] else row["revenue"]) if figures else None
         for k in ("rule_version", "rate_card_version", "capability_release_id", "overall_complexity", "overall_size",
                   "risk_level", "new_logo", "delivery_location", "has_run"):
             row.pop(k, None)
@@ -899,6 +930,10 @@ def update_settings(revision_id: UUID, body: SettingsUpdate,
                     db=Depends(get_db), user: User = Depends(current_user)):
     rev, _ = _revision_for(db, user, revision_id, write=True)
     sent = body.model_dump(exclude_none=True)
+    tick = sent.pop("include_contingency", None)
+    if tick is not None and tick != rev["include_contingency"]:
+        db.execute("UPDATE estimate.estimate_revision SET include_contingency = %s WHERE revision_id = %s", (tick, revision_id))
+        record_audit(db, user.user_id, "SET_INCLUDE_CONTINGENCY", "estimate.estimate_revision", revision_id, {"include_contingency": tick})
     # SIZE IS DERIVED (decision B3, TRD-V2-ARC-004): `calculate` writes overall_size from the
     # build hours. The field stays on the model so an invalid value is still refused as VALIDATION
     # naming the field; a valid one is refused here, after the owner and status checks, so the
@@ -920,7 +955,7 @@ def update_settings(revision_id: UUID, body: SettingsUpdate,
         record_event(db, user.user_id, "SETTINGS_CHANGED", rev["estimate_id"], revision_id,
                      before={k: before[k] for k in changed}, after=changed)
         record_audit(db, user.user_id, "UPDATE_SETTINGS", "estimate.estimate_revision", revision_id, changed)
-    return {"revision_id": revision_id, **after}
+    return {"revision_id": revision_id, **after, "include_contingency": rev["include_contingency"] if tick is None else tick}
 
 
 class TrySettings(BaseModel):

@@ -126,15 +126,18 @@ async def main():
         est = structured(await client.call_tool("create_estimate", {"estimate_name": "Live SDK QA", "client_name": "QA"}))
         rev = est["revisions"][0]["revision_id"]
         await client.call_tool("set_revision_settings", {"revision_id": rev, "overall_complexity": "Medium",
-                               "overall_size": "Medium", "risk_level": "Low", "new_logo": False, "delivery_location": "Onshore"})
+                               "risk_level": "Low", "new_logo": False, "delivery_location": "Onshore"})
         line = structured(await client.call_tool("add_line", {"revision_id": rev, "si_id": one["si_id"], "selected_complexity": 2}))
-        bad = await client.call_tool("update_line", {"line_id": line["line_id"], "adjusted_hours": 9})
-        calc = structured(await client.call_tool("calculate_revision", {"revision_id": rev}))
-        report.step("Estimate built end to end; an override WITHOUT a reason is refused by the database",
+        # a reason for adjusted hours is optional since PLAN §52.5 (decision D30): the override is accepted
+        adjusted = await client.call_tool("update_line", {"line_id": line["line_id"], "adjusted_hours": 9})
+        # the four deal settings are chosen at Calculate (PLAN §52.5, gate G5)
+        calc = structured(await client.call_tool("calculate_revision", {"revision_id": rev, "complexity": "Medium", "risk": "Low",
+                                                                         "new_logo": False, "location": "Onshore"}))
+        report.step("Estimate built end to end; an override WITHOUT a reason is accepted (a reason is optional)",
                     {"estimate_id": est["estimate_id"], "line_added": line["line_id"][:8] + "…",
-                     "override_without_reason": text(bad)[:140].replace("\n", " "),
-                     "calculated_total_hours": calc.get("total_hours") or calc.get("resolved_hours") or list(calc)[:4]})
-        assert bad.is_error
+                     "override_without_reason": text(adjusted)[:140].replace("\n", " "),
+                     "calculated_total_hours": calc.get("scope_hours") or list(calc)[:4]})
+        assert not adjusted.is_error
 
         wrong = await client.call_tool("get_scope_item", {"si_id": "SI-NOPE-999"})
         report.step("A wrong identifier is a readable refusal", {"isError": wrong.is_error, "reply": text(wrong)[:120].replace("\n", " ")})

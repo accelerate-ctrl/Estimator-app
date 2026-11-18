@@ -53,8 +53,14 @@ Three things worth knowing before you use these tools.
 2. Linkage is reviewed, not computed. Only APPROVED bridges feed the capability and offering rails;
    anything proposed is a candidate awaiting a person. list_platform_links shows you which is which.
 3. Version 2 calculates the full estimate (timeline, staffing, revenue, contingency, cost and margin)
-   from the published rule set and rate card. Cost and margin before contingency are returned only
-   to Administrators and Margin Viewers. Size is derived; do not set it.
+   from the published rule set and rate card. Cost and cost rates are returned only to Administrators
+   and Margin Viewers; the margin is returned to every estimator, without contingency and with it,
+   and include_contingency says which one the estimate was saved to show. Size is derived; do not
+   set it. The four deal settings are chosen when the estimate is calculated: the first
+   calculate_revision carries complexity, risk, new_logo and location. An estimate has no timeline,
+   staffing plan or price until its scope is complete: calculate_revision and get_revision list the
+   gates and the lines to fix. The staffing plan the rules produce can then be adjusted by hand,
+   row by row and week by week, and the rules' own figures stay readable.
 
 You are acting as the person who authorised this connector. Their roles decide what succeeds, and
 anything you change is recorded in the audit log under their address. Decisions that approve linkage

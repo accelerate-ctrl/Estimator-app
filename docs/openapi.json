@@ -82,6 +82,104 @@
         "title": "ActiveBody",
         "type": "object"
       },
+      "AdjustmentPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "adjustments": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedCell"
+            },
+            "maxItems": 5000,
+            "title": "Adjustments",
+            "type": "array"
+          }
+        },
+        "title": "AdjustmentPreview",
+        "type": "object"
+      },
+      "AdjustmentSet": {
+        "additionalProperties": false,
+        "properties": {
+          "from_week": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Week"
+          },
+          "hours": {
+            "anyOf": [
+              {
+                "maximum": 99999999.99,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Hours"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "row_key": {
+            "title": "Row Key",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "row",
+              "phase",
+              "weeks",
+              "week"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "to_week": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Week"
+          },
+          "week_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Week No"
+          }
+        },
+        "required": [
+          "row_key",
+          "hours",
+          "scope"
+        ],
+        "title": "AdjustmentSet",
+        "type": "object"
+      },
       "AliasBody": {
         "properties": {
           "gsim_platform": {
@@ -1665,6 +1763,39 @@
         "title": "PromoteBody",
         "type": "object"
       },
+      "ProposedCell": {
+        "additionalProperties": false,
+        "properties": {
+          "hours": {
+            "anyOf": [
+              {
+                "maximum": 99999999.99,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Hours"
+          },
+          "row_key": {
+            "title": "Row Key",
+            "type": "string"
+          },
+          "week_no": {
+            "title": "Week No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_key",
+          "week_no",
+          "hours"
+        ],
+        "title": "ProposedCell",
+        "type": "object"
+      },
       "PublishBody": {
         "properties": {
           "change_note": {
@@ -1981,6 +2112,17 @@
               }
             ],
             "title": "Delivery Location"
+          },
+          "include_contingency": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Contingency"
           },
           "new_logo": {
             "anyOf": [
@@ -9662,6 +9804,253 @@
         "summary": "Update Settings",
         "tags": [
           "estimates"
+        ]
+      }
+    },
+    "/api/revisions/{revision_id}/staffing-adjustments": {
+      "delete": {
+        "description": "Back to the rules: one cell (row_key and week_no), a run of weeks of a row (from_week, to_week), a\nwhole row (row_key alone) or every adjustment of the revision (nothing named).",
+        "operationId": "clear_staffing_adjustments_api_revisions__revision_id__staffing_adjustments_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "row_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Row Key"
+            }
+          },
+          {
+            "in": "query",
+            "name": "week_no",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Week No"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_week",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Week"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_week",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To Week"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Staffing Adjustments",
+        "tags": [
+          "calculation"
+        ]
+      },
+      "get": {
+        "description": "The revision's adjusted cells, each with the rules' own figure, and the rows that can be adjusted\nwith what the rules gave them week by week (from the full estimate the revision payload serves).",
+        "operationId": "list_staffing_adjustments_api_revisions__revision_id__staffing_adjustments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Staffing Adjustments",
+        "tags": [
+          "calculation"
+        ]
+      },
+      "put": {
+        "operationId": "set_staffing_adjustments_api_revisions__revision_id__staffing_adjustments_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustmentSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Staffing Adjustments",
+        "tags": [
+          "calculation"
+        ]
+      }
+    },
+    "/api/revisions/{revision_id}/staffing-adjustments/preview": {
+      "post": {
+        "description": "The totals the plan would have with these adjustments, for the screen's live figures. Nothing is\nwritten. The proposed cells lie over the saved ones (a proposed cell replaces the saved one for the\nsame row and week); a proposed cell at the rules' own figure means no adjustment there. The margin\ncannot be worked out in a browser that holds no cost rate, which is why it comes from here:\nboth margins for every estimator, cost only for ADMIN and MARGIN_VIEWER.",
+        "operationId": "preview_staffing_adjustments_api_revisions__revision_id__staffing_adjustments_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustmentPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Staffing Adjustments",
+        "tags": [
+          "calculation"
         ]
       }
     },

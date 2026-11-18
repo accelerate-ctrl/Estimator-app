@@ -183,9 +183,16 @@ Claude.
 Since version 2 the calculation is the **full estimate**: timeline, staffing,
 revenue, contingency, cost and margin from the published rule set and rate card
 (`handoff_v2/docs/09`). `get_revision` and `calculate_revision` return it under
-`full_estimate`; cost, cost rates and the margin before contingency are omitted
-server-side for a caller who is neither an Administrator nor a Margin Viewer,
-and the server's own instructions say so, so a model does not invent them.
+`full_estimate`; cost and cost rates are omitted server-side for a caller who is
+neither an Administrator nor a Margin Viewer, and the server's own instructions
+say so, so a model does not invent them. The margin reaches every estimator,
+without contingency and with it; `include_contingency` (saved with
+`set_include_contingency`) says which the estimate shows. The first
+`calculate_revision` carries the four deal settings. A revision whose scope is
+incomplete returns its gates and no full estimate. The staffing plan the rules
+produce is adjusted by hand with `set_staffing_adjustment`, returned to the
+rules with `clear_staffing_adjustments`, and read with
+`list_staffing_adjustments`.
 
 **Proof.** `qa/mcp/full_estimate_walk.py` drives a running server's `/mcp` endpoint over JSON-RPC
 as a connector does: it builds the workbook's LT-01 deal with `add_custom_line`, sets the four

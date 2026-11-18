@@ -269,6 +269,41 @@ CATALOGUE: tuple[Tool, ...] = (
           "delivery_location": {"type": "string", "enum": ["Onshore", "Nearshore", "Offshore"]}},
          ("revision_id", "overall_complexity", "risk_level", "new_logo", "delivery_location"),
          writes=True),
+    Tool("set_include_contingency",
+         "Save whether the estimate is shown with contingency (the \"Include contingency\" tick). It changes what "
+         "is shown, never what is calculated: no run is made and none goes stale. My Estimates, the export and "
+         "get_revision show the estimate as saved.",
+         "PUT", "/api/revisions/{revision_id}/settings",
+         {"revision_id": _STR, "include_contingency": {"type": "boolean", "description": "True to show the estimate with contingency."}},
+         ("revision_id", "include_contingency"), writes=True),
+    Tool("list_staffing_adjustments",
+         "The hand adjustments to a revision's staffing plan: each adjusted cell (row_key, week_no, hours) with the "
+         "figure the rules gave, and every row that can be adjusted with the rules' hours week by week and the phases' weeks.",
+         "GET", "/api/revisions/{revision_id}/staffing-adjustments", {"revision_id": _STR}, ("revision_id",)),
+    Tool("set_staffing_adjustment",
+         "Adjust the weekly hours of one staffing row the rules produced, by hand: for the whole row (scope=row: every "
+         "week the rules staff it), a phase (scope=phase with phase = pre, disc, s0, build, uat, train, golive, post or "
+         "after_build), a run of weeks (scope=weeks with from_week and to_week) or one week (scope=week with week_no). "
+         "No reason is asked. Setting a week to the rules' own figure removes its adjustment. A row the rules did not "
+         "produce is refused (a role cannot be added). The estimate is recalculated at once and returned: hours, revenue, "
+         "contingency and margins follow the adjusted plan, and the rules' figures stay in full_estimate.adjustments.",
+         "PUT", "/api/revisions/{revision_id}/staffing-adjustments",
+         {"revision_id": _STR,
+          "row_key": {"type": "string", "description": "The row's key from get_revision or list_staffing_adjustments, e.g. pm, ba, qa, sa|<platform>."},
+          "hours": {"type": "number", "minimum": 0, "description": "Hours a week for each week of the scope."},
+          "scope": {"type": "string", "enum": ["row", "phase", "weeks", "week"]},
+          "phase": {"type": "string", "enum": ["pre", "disc", "s0", "build", "uat", "train", "golive", "post", "after_build"]},
+          "from_week": {"type": "integer", "minimum": 1}, "to_week": {"type": "integer", "minimum": 1},
+          "week_no": {"type": "integer", "minimum": 1}},
+         ("revision_id", "row_key", "hours", "scope"), writes=True),
+    Tool("clear_staffing_adjustments",
+         "Return adjusted staffing cells to the rules' figures: one week of a row (row_key and week_no), a run of weeks "
+         "(row_key, from_week, to_week), a whole row (row_key alone) or every adjustment of the revision (no row_key). "
+         "The estimate is recalculated and returned.",
+         "DELETE", "/api/revisions/{revision_id}/staffing-adjustments",
+         {"revision_id": _STR, "row_key": {"type": "string"}, "week_no": {"type": "integer", "minimum": 1},
+          "from_week": {"type": "integer", "minimum": 1}, "to_week": {"type": "integer", "minimum": 1}},
+         ("revision_id",), writes=True),
     Tool("try_revision_settings",
          "Try changes: the full estimate the revision's lines would give with other deal settings, beside the "
          "calculated one, with the difference per staffed row and on the totals. Send only the settings to vary; "

@@ -7067,6 +7067,40 @@ Commands and results (database `estimator`):
 - `make openapi` then `make openapi-check`: `docs/openapi.json matches the application`.
 - `cd backend && pytest -q`: **1901 passed, 1 skipped** (P5: 1872).
 
+## Refined estimating model, P7: the API and the connector (2026-11-18, PLAN.md §53.4 P7)
+
+- **Staffing adjustment routes** (`calculation.py`, TRD-V2-API-008): `GET`, `PUT` and `DELETE
+  /revisions/{id}/staffing-adjustments`. A set names a row the rules produced and a scope: the
+  whole row (every week the rules staff it), a phase (`pre`, `disc`, `s0`, `build`, `uat`,
+  `train`, `golive`, `post`, or `after_build`), a run of weeks, or one week. A week set to the
+  rule's figure loses its adjustment. A set or clear that changes nothing stores no run. A row
+  the rules did not produce is 422 `UNKNOWN_STAFFING_ROW`; a week outside the project is 422
+  `WEEK_OUTSIDE_PROJECT`; a frozen revision is 409; a failing gate is 409
+  `ESTIMATE_GATES_FAILED`. Set and clear recalculate at once and return the revision payload.
+- **Preview** (`POST …/staffing-adjustments/preview`): proposed cells laid over the saved ones,
+  nothing written; returns totals (cost only to ADMIN and MARGIN_VIEWER), rows, week totals,
+  the difference against the rules and the checks. The screen takes margin and cost from it.
+- **The tick** is saved by `PUT /revisions/{id}/settings` (`include_contingency`, alone or with
+  the settings); no run is made and no hash changes.
+- **Revision payload**: `staffing_adjustments` at the top level (each cell with the rule's
+  figure), beside `gates` and `include_contingency`; lanes, fact record and the adjustment
+  summary stay inside `full_estimate`.
+- **My Estimates as saved** (review item S3): `include_contingency`, `adjusted`, `to_complete`,
+  `gates_failing`, `revenue`, `contingency`, `revenue_with_contingency`, `total_weeks`,
+  `staffed_hours` and `price` (with contingency when ticked). The run shown is the one made on
+  the revision's current inputs. A withdrawn estimate has no price.
+- **Connector**: `set_staffing_adjustment`, `clear_staffing_adjustments`,
+  `list_staffing_adjustments`, `set_include_contingency`. The server instructions now say cost
+  and cost rates are the restricted figures and the margin reaches every estimator.
+  `qa/mcp/live_client.py` and `qa/mcp/full_estimate_walk.py` follow the contract (settings at
+  Calculate, no `overall_size`, an override without a reason accepted, both margins for an
+  estimator); they need a running server and were compiled, not run.
+- **Tests**: `test_staffing_adjustment_routes.py` (new, 34), written first; `test_mcp.py` and
+  `test_mcp_catalogue_walk.py` extended. `docs/openapi.json` regenerated.
+- **Documents**: 09 (API-007, API-008, API-009, MCP-004, §5.1), 13 (REF-P7), `docs/MCP_CONNECTOR.md`.
+- **Gates**: whole backend suite 1951 passed, 1 skipped; `make db-gate` passed on a fresh database;
+  `make openapi-check` passed.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

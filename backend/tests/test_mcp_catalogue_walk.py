@@ -188,6 +188,20 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     fe = call("calculate_revision", revision_id=revision_id)["full_estimate"]
     traced = next(l for l in fe["lines"] if l["line_id"] == custom["line_id"])
     assert float(traced["scope_hours"]) == 16 and float(traced["staffed_hours"]) > 0 and float(fe["totals"]["revenue_with_contingency"]) > 0
+    # the staffing plan adjusted by hand (PLAN §52.6): one week of a row the rules produced, then back to the rules
+    plan = call("list_staffing_adjustments", revision_id=revision_id)
+    assert plan["adjustments"] == [] and plan["rows"]
+    row = plan["rows"][0]
+    was = float(row["rule_weekly_hours"][0])
+    after = call("set_staffing_adjustment", revision_id=revision_id, row_key=row["row_key"], hours=was + 4, scope="week", week_no=1)
+    assert float(after["full_estimate"]["totals"]["staffed_hours"]) == float(fe["totals"]["staffed_hours"]) + 4
+    listed = call("list_staffing_adjustments", revision_id=revision_id)["adjustments"]
+    assert [(a["row_key"], a["week_no"], float(a["hours"]), float(a["rule_hours"])) for a in listed] == [(row["row_key"], 1, was + 4, was)]
+    cleared = call("clear_staffing_adjustments", revision_id=revision_id, row_key=row["row_key"])
+    assert cleared["cleared"] == 1 and float(cleared["full_estimate"]["totals"]["staffed_hours"]) == float(fe["totals"]["staffed_hours"])
+    # the tick is saved and changes no figure
+    assert call("set_include_contingency", revision_id=revision_id, include_contingency=True)["include_contingency"] is True
+    assert call("get_revision", revision_id=revision_id)["include_contingency"] is True
     call("remove_line", line_id=custom["line_id"])
     call("create_revision", estimate_id=estimate_id)
 

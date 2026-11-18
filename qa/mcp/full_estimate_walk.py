@@ -90,7 +90,8 @@ def main():
     err, out = est.call("set_revision_settings", revision_id=rev, overall_complexity=d["complexity"], risk_level=d["risk"], new_logo=d["newLogo"], delivery_location=d["location"])
     check("set_revision_settings (four settings)", not err, out)
 
-    err, calc = est.call("calculate_revision", revision_id=rev)
+    # the four deal settings are chosen at Calculate (PLAN §52.5, gate G5): the first calculation carries them
+    err, calc = est.call("calculate_revision", revision_id=rev, complexity=d["complexity"], risk=d["risk"], new_logo=d["newLogo"], location=d["location"])
     fe = (calc or {}).get("full_estimate") or {}
     check("calculate_revision returns a full estimate", not err and fe.get("derived"), calc)
     g = GOLDEN
@@ -108,7 +109,8 @@ def main():
           (D(str(t.get("scope_hours"))), D(str(t.get("build_hours"))), D(str(t.get("staffed_hours"))), D(str(t.get("revenue"))), D(str(t.get("contingency"))), D(str(t.get("revenue_with_contingency")))) ==
           tuple(D(str(g["totals"][k])) for k in ("scopeHours", "buildHours", "staffedHours", "revenue", "contingency", "revenueWithContingency")), (t, g["totals"]))
     blob = json.dumps(calc)
-    check("the estimator's result carries no cost, cost rate or margin before contingency", "cost_rate" not in blob and '"cost"' not in blob and "margin_before_contingency" not in blob)
+    check("the estimator's result carries no cost or cost rate, and both margins (PLAN §52.7)",
+          "cost_rate" not in blob and '"cost"' not in blob and "margin_before_contingency" in blob and '"margin"' in blob)
     check("line traces: every line routed, staffed hours sum to the total",
           len(fe.get("lines", [])) == len(lt01["lines"]) and sum(D(str(l["staffed_hours"])) for l in fe["lines"]) == D(str(t["staffed_hours"])))
 
@@ -143,7 +145,7 @@ def main():
     for si in sis:
         adm.call("add_line", revision_id=rev2, si_id=si, line_id=str(uuid.uuid4()))
     adm.call("set_revision_settings", revision_id=rev2, overall_complexity="Medium", risk_level="Medium", new_logo=False, delivery_location="Onshore")
-    err, c2 = adm.call("calculate_revision", revision_id=rev2)
+    err, c2 = adm.call("calculate_revision", revision_id=rev2, complexity="Medium", risk="Medium", new_logo=False, location="Onshore")
     t2 = (c2 or {}).get("full_estimate", {}).get("totals", {})
     check("an Administrator's full estimate from library items carries cost and both margins", not err and "cost" in t2 and "margin_before_contingency" in t2 and len(sis) == 3, t2)
     err, cl = adm.call("clear_revision_lines", revision_id=rev2)

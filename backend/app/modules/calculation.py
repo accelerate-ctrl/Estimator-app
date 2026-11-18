@@ -24,6 +24,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..db import get_db
@@ -33,7 +35,7 @@ from ..factor import is_fixed_with_quantity
 from ..identity import User, current_user
 from ..snapshot import adjustment_rows, input_hash, input_snapshot, line_rows
 from . import adjustments, full_estimate, gates
-from .estimates import OFFERING_BUCKET_LABEL_SQL, OFFERING_BUCKET_SQL, _revision_for
+from .estimates import OFFERING_BUCKET_LABEL_SQL, OFFERING_BUCKET_SQL, _revision_for, _revision_payload
 
 router = APIRouter(tags=["calculation"])
 
@@ -145,7 +147,7 @@ def engine_lines(db, revision_id, column: str = "resolved_hours") -> list[dict]:
                 "FROM estimate.estimate_line l WHERE l.revision_id = %s ORDER BY l.line_no", (revision_id,)).fetchall()]
 
 
-def dry_run(db, rev: dict, lines=None, deal: dict | None = None, rules=None, card=None):
+def dry_run(db, rev: dict, lines=None, deal: dict | None = None, rules=None, card=None, adjustment_rows=None):
     """The engine on the revision's current lines, then the revision's staffing adjustments (nothing
     written): Try changes, the publish impact preview and `validate`'s engine checks. The caller
     evaluates the gates first. The result carries `adjustments`, `dropped_adjustments` and
@@ -153,8 +155,8 @@ def dry_run(db, rev: dict, lines=None, deal: dict | None = None, rules=None, car
     rules, card = require_active_versions(db, rules, card)
     lines = engine_lines(db, rev["revision_id"], column="current") if lines is None else lines
     result = run_engine(lines, deal or deal_of(rev), rules["params"], card["rates"])
-    result.adjustments, result.dropped_adjustments, result.adjustment_checks = adjustments.apply(
-        result, adjustments.rows_of(db, rev["revision_id"]), rules["params"])
+    rows = adjustments.rows_of(db, rev["revision_id"]) if adjustment_rows is None else adjustment_rows
+    result.adjustments, result.dropped_adjustments, result.adjustment_checks = adjustments.apply(result, rows, rules["params"])
     return result, rules, card
 
 
@@ -416,3 +418,218 @@ def calculate_revision(revision_id: UUID, body: CalculateSettings = CalculateSet
     response = perform_calculation(db, rev, user.user_id, settings_chosen=chosen, settings_received=body.model_dump(exclude_none=True))
     response["full_estimate"] = full_estimate.visible_to(response["full_estimate"], user)
     return response
+
+
+# ---------------- staffing adjustments (PLAN.md §52.16; document 09 TRD-V2-API-008) ----------------
+#
+# The owner of an editable revision sets the weekly hours of a row the rules produced: the whole
+# row, a phase, a run of weeks or one week. No reason is asked. Each change that moves a cell
+# recalculates the revision (a new run) and answers with the revision payload, so the screen never
+# shows adjusted cells beside stale totals. Setting a week to the rules' own figure removes the
+# adjustment. The preview route gives the totals of proposed adjustments and writes nothing.
+
+PHASE_SCOPES = ("pre", "disc", "s0", "build", "uat", "train", "golive", "post", "after_build")
+MAX_HOURS = Decimal("99999999.99")          # the column is numeric(10,2)
+
+
+class AdjustmentSet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    row_key: str
+    hours: Decimal = Field(ge=0, le=MAX_HOURS)
+    scope: Literal["row", "phase", "weeks", "week"]
+    phase: str | None = None
+    from_week: int | None = None
+    to_week: int | None = None
+    week_no: int | None = None
+
+
+class ProposedCell(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    row_key: str
+    week_no: int
+    hours: Decimal = Field(ge=0, le=MAX_HOURS)
+
+
+class AdjustmentPreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    adjustments: list[ProposedCell] = Field(default_factory=list, max_length=5000)
+
+
+def rule_plan(db, rev: dict):
+    """The plan the rules produce for the revision as it stands, before any adjustment: what a cell can be
+    adjusted from. A scope that fails a gate has no plan (409 ESTIMATE_GATES_FAILED)."""
+    rules, card = require_active_versions(db)
+    gate_results = gates.of_revision(db, rev["revision_id"], rules["params"])
+    if not gates.all_pass(gate_results):
+        raise gates_failed(gate_results)
+    result, _, _ = dry_run(db, rev, rules=rules, card=card, adjustment_rows=[])
+    return result
+
+
+def _row_of(plan, row_key: str):
+    row = next((r for r in plan.rows if r.row_key == row_key), None)
+    if row is None:
+        raise HTTPException(status_code=422, detail={
+            "code": "UNKNOWN_STAFFING_ROW",
+            "rule": f"The rules did not produce a staffing row {row_key!r} for this estimate. Only a row the rules produced can be adjusted; "
+                    "a role cannot be added.",
+            "rows": [r.row_key for r in plan.rows]})
+    return row
+
+
+def _outside(text: str) -> HTTPException:
+    return HTTPException(status_code=422, detail={"code": "WEEK_OUTSIDE_PROJECT", "rule": text})
+
+
+def _weeks_of(body: AdjustmentSet, plan, row) -> list[int]:
+    total = plan.derived["total_weeks"]
+    if body.scope == "row":                     # the weeks in which the rules staff this row
+        return [w for w, h in enumerate(row.weekly, 1) if h > 0]
+    if body.scope == "phase":
+        if body.phase not in PHASE_SCOPES:
+            raise _outside(f"Name the phase: one of {', '.join(PHASE_SCOPES)}.")
+        build = next(p for p in plan.phases if p.key == "build")
+        if body.phase == "after_build":
+            weeks = list(range(build.pos_end + 1, total + 1))
+        else:
+            phase = next(p for p in plan.phases if p.key == body.phase)
+            weeks = list(range(phase.start, phase.end + 1)) if phase.weeks else []
+        if not weeks:
+            raise _outside(f"The phase {body.phase!r} has no weeks in this project.")
+        return weeks
+    if body.scope == "weeks":
+        if body.from_week is None or body.to_week is None or not 1 <= body.from_week <= body.to_week <= total:
+            raise _outside(f"A run of weeks needs from_week and to_week within the project's weeks 1 to {total}, in order.")
+        return list(range(body.from_week, body.to_week + 1))
+    if body.week_no is None or not 1 <= body.week_no <= total:
+        raise _outside(f"A week is one of the project's weeks 1 to {total}.")
+    return [body.week_no]
+
+
+def _recalculated(db, user: User, revision_id, **extra) -> dict:
+    """The revision recalculated on its adjustments as they now stand, and its payload."""
+    rev = db.execute("SELECT * FROM estimate.estimate_revision WHERE revision_id = %s", (revision_id,)).fetchone()
+    perform_calculation(db, rev, user.user_id)
+    return _payload(db, user, revision_id, **extra)
+
+
+def _payload(db, user: User, revision_id, **extra) -> dict:
+    rev = db.execute("SELECT * FROM estimate.estimate_revision WHERE revision_id = %s", (revision_id,)).fetchone()
+    return {**_revision_payload(db, rev, user), **extra}
+
+
+@router.get("/revisions/{revision_id}/staffing-adjustments")
+def list_staffing_adjustments(revision_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
+    """The revision's adjusted cells, each with the rules' own figure, and the rows that can be adjusted
+    with what the rules gave them week by week (from the full estimate the revision payload serves)."""
+    rev, _ = _revision_for(db, user, revision_id)
+    payload = _revision_payload(db, rev, user)
+    fe = payload["full_estimate"]
+    rows = []
+    if fe:
+        adjusted = (fe.get("adjustments") or {}).get("rows", {})
+        seen = set()
+        for r in fe["rows"]:
+            seen.add(r["row_key"])
+            rule = adjusted.get(r["row_key"], {}).get("rule")
+            rows.append({"row_key": r["row_key"], "staffing_role": r["staffing_role"], "platform_scope": r["platform_scope"],
+                         "headcount": r["headcount"], "weekly_hours": r["weekly_hours"],
+                         "rule_weekly_hours": rule["weekly_hours"] if rule else r["weekly_hours"], "adjusted": rule is not None})
+        for key, a in adjusted.items():             # a row adjusted to zero in every week has left the plan but can be brought back
+            if key not in seen:
+                rows.append({"row_key": key, "staffing_role": a["staffing_role"], "platform_scope": a["platform_scope"], "headcount": None,
+                             "weekly_hours": [0] * len(a["rule"]["weekly_hours"]), "rule_weekly_hours": a["rule"]["weekly_hours"], "adjusted": True})
+    return {"revision_id": revision_id, "total_weeks": fe["derived"]["total_weeks"] if fe else None,
+            "phases": fe["phases"] if fe else [], "rows": rows, "adjustments": payload["staffing_adjustments"]}
+
+
+@router.put("/revisions/{revision_id}/staffing-adjustments")
+def set_staffing_adjustments(revision_id: UUID, body: AdjustmentSet, db=Depends(get_db), user: User = Depends(current_user)):
+    rev, _ = _revision_for(db, user, revision_id, write=True)
+    plan = rule_plan(db, rev)
+    row = _row_of(plan, body.row_key)
+    weeks = _weeks_of(body, plan, row)
+    hours = body.hours.quantize(Decimal("0.01"))
+    saved = {a["week_no"]: a["hours"] for a in adjustments.rows_of(db, revision_id) if a["row_key"] == row.row_key}
+    changed = 0
+    for week in weeks:
+        if hours == row.weekly[week - 1]:           # the rules' own figure: no adjustment
+            if week in saved:
+                db.execute("DELETE FROM estimate.staffing_adjustment WHERE revision_id = %s AND row_key = %s AND week_no = %s",
+                           (revision_id, row.row_key, week))
+                changed += 1
+        elif saved.get(week) != hours:
+            db.execute(
+                """INSERT INTO estimate.staffing_adjustment (revision_id, row_key, week_no, hours, adjusted_by) VALUES (%s, %s, %s, %s, %s)
+                   ON CONFLICT (revision_id, row_key, week_no) DO UPDATE SET hours = EXCLUDED.hours, adjusted_by = EXCLUDED.adjusted_by, adjusted_at = now()""",
+                (revision_id, row.row_key, week, hours, user.user_id))
+            changed += 1
+    if not changed:
+        return _payload(db, user, revision_id, changed=0)
+    record_audit(db, user.user_id, "ADJUST_STAFFING", "estimate.estimate_revision", revision_id,
+                 {"row_key": row.row_key, "scope": body.scope, "phase": body.phase, "weeks": [weeks[0], weeks[-1]], "hours": str(hours), "cells": changed})
+    return _recalculated(db, user, revision_id, changed=changed)
+
+
+@router.delete("/revisions/{revision_id}/staffing-adjustments")
+def clear_staffing_adjustments(revision_id: UUID, row_key: str | None = None, week_no: int | None = None,
+                               from_week: int | None = None, to_week: int | None = None,
+                               db=Depends(get_db), user: User = Depends(current_user)):
+    """Back to the rules: one cell (row_key and week_no), a run of weeks of a row (from_week, to_week), a
+    whole row (row_key alone) or every adjustment of the revision (nothing named)."""
+    _revision_for(db, user, revision_id, write=True)
+    if row_key is None and (week_no is not None or from_week is not None or to_week is not None):
+        raise HTTPException(status_code=422, detail={"code": "ROW_REQUIRED", "rule": "Name the row whose week or weeks are to be cleared."})
+    if (from_week is None) != (to_week is None):
+        raise HTTPException(status_code=422, detail={"code": "WEEK_OUTSIDE_PROJECT", "rule": "A run of weeks needs both from_week and to_week."})
+    where, params = ["revision_id = %s"], [revision_id]
+    if row_key is not None:
+        where.append("row_key = %s")
+        params.append(row_key)
+    if week_no is not None:
+        where.append("week_no = %s")
+        params.append(week_no)
+    if from_week is not None:
+        where.append("week_no BETWEEN %s AND %s")
+        params += [from_week, to_week]
+    cleared = db.execute(f"DELETE FROM estimate.staffing_adjustment WHERE {' AND '.join(where)}", params).rowcount  # noqa: S608 — fixed fragments
+    if not cleared:
+        return _payload(db, user, revision_id, cleared=0)
+    record_audit(db, user.user_id, "CLEAR_STAFFING_ADJUSTMENTS", "estimate.estimate_revision", revision_id,
+                 {"row_key": row_key, "week_no": week_no, "from_week": from_week, "to_week": to_week, "cells": cleared})
+    return _recalculated(db, user, revision_id, cleared=cleared)
+
+
+@router.post("/revisions/{revision_id}/staffing-adjustments/preview")
+def preview_staffing_adjustments(revision_id: UUID, body: AdjustmentPreview, db=Depends(get_db), user: User = Depends(current_user)):
+    """The totals the plan would have with these adjustments, for the screen's live figures. Nothing is
+    written. The proposed cells lie over the saved ones (a proposed cell replaces the saved one for the
+    same row and week); a proposed cell at the rules' own figure means no adjustment there. The margin
+    cannot be worked out in a browser that holds no cost rate, which is why it comes from here:
+    both margins for every estimator, cost only for ADMIN and MARGIN_VIEWER."""
+    rev, _ = _revision_for(db, user, revision_id)
+    plan = rule_plan(db, rev)
+    total = plan.derived["total_weeks"]
+    cells = {(a["row_key"], a["week_no"]): a["hours"] for a in adjustments.rows_of(db, revision_id)}
+    for cell in body.adjustments:
+        row = _row_of(plan, cell.row_key)
+        if not 1 <= cell.week_no <= total:
+            raise _outside(f"A week is one of the project's weeks 1 to {total}.")
+        hours = cell.hours.quantize(Decimal("0.01"))
+        if hours == row.weekly[cell.week_no - 1]:
+            cells.pop((cell.row_key, cell.week_no), None)
+        else:
+            cells[(cell.row_key, cell.week_no)] = hours
+    proposed = [{"row_key": k, "week_no": w, "hours": h} for (k, w), h in sorted(cells.items())]
+    result, rules, card = dry_run(db, rev, adjustment_rows=proposed)
+    payload = full_estimate.visible_to(
+        full_estimate.from_engine(result, rule_version=rules["rule_version"], rate_card_version=card["rate_card_version"],
+                                  settings=settings_of(rev), params=rules["params"], adjustments=result.adjustments,
+                                  include_contingency=rev["include_contingency"]), user)
+    rule_rows = {r.row_key: r for r in plan.rows}
+    rows = [{k: r[k] for k in ("row_key", "staffing_role", "platform_scope", "hours", "revenue", "cost", "weekly_hours") if k in r}
+            | {"rule_hours": rule_rows[r["row_key"]].hours} for r in payload["rows"]]
+    week_totals = [sum((Decimal(str(r["weekly_hours"][w])) for r in payload["rows"]), Decimal(0)) for w in range(total)]
+    difference = (payload["adjustments"] or {}).get("difference") or {"staffed_hours": 0, "revenue": 0, **({"cost": 0} if full_estimate.can_view_margin(user) else {})}
+    return {"revision_id": revision_id, "totals": payload["totals"], "rows": rows, "week_totals": week_totals, "difference": difference,
+            "checks": [c for c in result.adjustment_checks], "include_contingency": bool(rev["include_contingency"]), "cells": len(proposed)}
