@@ -15,3 +15,9 @@ To run one, copy it beside the tests it borrows helpers from and name it on the 
 
 Every test runs in a transaction that is rolled back (the backend ones) or on synthetic estimates
 (the browser one). Use a database of your own; never `estimator`.
+
+## P10 (the formula export)
+
+- `qa_probe_p10.py`: copy into `backend/tests/`, run with `QA_OUT=<dir>`; writes 17 exports and their figures.
+- `qa_probe_p10_i1.py`: copy into `backend/tests/`; times the to_confirm lookup on a large event log (rolled back).
+- `p10/xl.py`, `step_ab.py`, `step_c.py` + `cases_c.py`, `step_d.py`: run from one directory with `QA_SCRATCH=<dir holding x/>`; they need LibreOffice (`soffice`).
