@@ -485,13 +485,17 @@ def _revision_payload(db, rev, viewer: User | None = None):
     # the two columns the schema of record gives it.
     offerings = ([] if not run else
                  resolver.hours_by_offering_from_lines(lines) if from_record else _hours_by_offering(db, rev["revision_id"]))
+    without_reason = sum(1 for l in lines if l["adjusted_hours"] is not None and not (l["adjustment_reason"] or "").strip())
     # no deal header since v1.33.0 (PLAN.md §43): the offering filter finds items, it declares nothing
     return {**rev, "lines": lines, "latest_run": run, "calculation_stale": stale,
             "full_estimate": fe, "full_estimate_withdrawn": withdrawn, "gates": gate_results,
+            # the checks of the full estimate, each OK or Check with one sentence: one list for the screen, the connector and the export
+            "checks": (full_estimate.check_list(fe, lines, adjusted_without_reason=without_reason,
+                                                versions_current=not rules_outdated and not rate_card_outdated) if fe else None),
             # the saved staffing adjustments, each with the rules' own figure for its cell where a served run knows it
             "staffing_adjustments": _staffing_adjustments(db, rev["revision_id"], fe),
             # decision D30: a reason for adjusted hours is optional; the lines that carry none are counted, never refused
-            "adjusted_without_reason": sum(1 for l in lines if l["adjusted_hours"] is not None and not (l["adjustment_reason"] or "").strip()),
+            "adjusted_without_reason": without_reason,
             "rules_outdated": rules_outdated, "rate_card_outdated": rate_card_outdated,
             "active_rule_version": active["rules"], "active_rate_card_version": active["card"],
             # document 12 §2: the settings modal's risk pills carry the contingency each sets, read from the active rules

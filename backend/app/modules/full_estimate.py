@@ -9,6 +9,7 @@ contingency reach only ADMIN and MARGIN_VIEWER: `visible_to` strips them server-
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
+from ..factor import is_fixed_with_quantity
 from ..identity import User
 from . import describe
 
@@ -107,6 +108,47 @@ def described(payload: dict) -> dict:
     margin, so it is the same for every reader. Empty for a run stored before the fact record."""
     payload["description"] = describe.of(payload)
     return payload
+
+
+def check_list(fe: dict, lines: list[dict], *, adjusted_without_reason: int, versions_current: bool) -> list[dict]:
+    """The checks of a full estimate (PLAN.md §52.8.2): each always listed, OK or Check, with one sentence.
+    Composed here, once, from the run's raised checks, the lines and the versions, and read by Results, the
+    connector and the export's Summary alike. A raised check that is not one of the eleven is added as a Check."""
+    raised = {c["code"]: c for c in fe.get("checks") or []}
+    t = fe["totals"]
+    traced = fe.get("lines") or []
+    near = lambda a, b: abs(Decimal(str(a)) - Decimal(str(b))) < Decimal("0.005")  # noqa: E731
+    reconciled = (near(sum((Decimal(str(l["staffed_hours"])) for l in traced), Decimal(0)), t["staffed_hours"])
+                  and near(sum((Decimal(str(l["revenue"])) for l in traced), Decimal(0)), t["revenue"]))
+    fixed = sum(1 for l in lines if is_fixed_with_quantity(l["snap_estimating_factor"], l["quantity"]))
+    above = [raised[c]["text"] for c in ("RATIO_CAPPED", "ADJUSTED_ABOVE_WEEKLY_MAXIMUM") if c in raised]
+    assessed = any(r["row_key"] == "daa" for r in fe["rows"])
+    build_hours = Decimal(str(t["build_hours"]))
+    hours = f"{int(build_hours):,}" if build_hours == build_hours.to_integral_value() else f"{build_hours.normalize():,f}"
+
+    def one(code, text_when_ok, text=None):
+        return {"code": code, "ok": code not in raised, "text": raised[code]["text"] if code in raised else text or text_when_ok}
+
+    out = [
+        one("LANE_SHORTFALL", "Every lane's scoped hours are covered."),
+        one("SCOPED_TRUNCATED", "The Data Architect assessment fits inside the project." if assessed else "No Data Architect assessment hours in scope."),
+        {"code": "RATIO_CAPPED", "ok": not above, "text": " ".join(above) or "No role exceeds the weekly maximum."},
+        {"code": "NO_REASON", "ok": adjusted_without_reason == 0,
+         "text": (f"{adjusted_without_reason} adjusted library {'line has' if adjusted_without_reason == 1 else 'lines have'} no reason given."
+                  if adjusted_without_reason else "Every adjusted library line has a reason, or none is adjusted.")},
+        {"code": "FIXED_WITH_QUANTITY", "ok": fixed == 0,
+         "text": f"{fixed} fixed-estimate {'line has' if fixed == 1 else 'lines have'} a quantity above 1." if fixed else "No fixed-estimate line has a quantity above 1."},
+        one("MISSING_RATE", "Every staffed role has a bill rate."),
+        one("MULESOFT_CONSULTANT", "No MuleSoft Consultant hours left without a Data Architect."),
+        {"code": "SIZE", "ok": True, "text": f"Size is {fe['derived']['size']}, derived from {hours} build hours."},
+        {"code": "TOTALS", "ok": reconciled, "text": "Line totals equal the estimate totals." if reconciled else "Line totals do not equal the estimate totals."},
+        {"code": "VERSIONS", "ok": versions_current,
+         "text": "Calculated on the active rule set and rate card." if versions_current else "Calculated on a rule set or rate card that is no longer in force."},
+        one("STAFFING_ADJUSTED", "The staffing plan is as the rules produced it."),
+    ]
+    listed = {c["code"] for c in out} | {"ADJUSTED_ABOVE_WEEKLY_MAXIMUM"}
+    out += [{"code": c["code"], "ok": False, "text": c["text"]} for c in fe.get("checks") or [] if c["code"] not in listed]
+    return out
 
 
 def plain(node):

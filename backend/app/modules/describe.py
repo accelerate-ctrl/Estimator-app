@@ -570,7 +570,17 @@ def _scoped_architect(run, key) -> dict:
     scoped_weekly, weekly, staffed = f.inp(*r, "scoped_weekly"), f.inp(*r, "weekly_hours"), f.inp(*r, "hours")
     cause = _step_cause(_dec(scoped) / _dec(weeks), *_steps(f, key))
     if branch == "scoped_only":
-        sentences = [f"This platform has no share of the build for a {role}, so the role is staffed only from its scoped hours.",
+        # why the platform has no share: MuleSoft by rule, no build hours at all, or build hours under the minimum
+        build = f.inp(*r, "platform_build_hours")
+        mule = f.par(*r, "platformLabels.mulesoft")
+        if f.platform(key).strip().lower() == str(mule).strip().lower():
+            why = f"{mule} has no {role} share by rule"
+        elif _dec(build) <= 0:
+            why = f"This platform has no build hours, so a {role} has no share of a build there"
+        else:
+            why = (f"This platform has {_count(build, 'build hour')}, under the "
+                   f"{_n(f.par(*r, 'ratioRoles.solutionArchitectMinPlatformHours'))} a {role}'s share needs")
+        sentences = [f"{why}, so the role is staffed only from its scoped hours.",
                      f"The {_hours(scoped)} in scope, spread over the {_weeks(weeks)} of the project and {cause}, are staffed at "
                      f"{_hours(scoped_weekly)} a week: {_hours(staffed)} in all."]
     elif branch == "scoped_over_share":

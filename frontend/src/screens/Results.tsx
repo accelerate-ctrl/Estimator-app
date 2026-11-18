@@ -700,7 +700,9 @@ function StaffingPlan({ fe, mv, revisionId, canAdjust, cells, onLive, onSaved, o
 /** The row editor: one entry sets every chosen week. Apply saves it; Back to the rules clears the row. */
 function RowEditor({ row, label, groups, phases, total, busy, onClose, onApply, onReset }: any) {
   const levels: number[] = Array.from(new Set<number>((row.rule as any[]).map(Number).filter((v) => v > 0)));
-  const [hours, setHours] = useState<string>(String(levels[0] ?? 0));
+  // the editor opens on the row's figure as it stands (an adjusted one included), not on what the rules gave
+  const current = (row.weekly_hours as any[]).map(Number).find((v) => v > 0);
+  const [hours, setHours] = useState<string>(String(current ?? levels[0] ?? 0));
   const [scope, setScope] = useState<string>("row");
   const [from, setFrom] = useState<string>("1");
   const [to, setTo] = useState<string>(String(total));
@@ -785,32 +787,11 @@ function Description({ fe }: { fe: any }) {
 }
 
 /** The build lanes beside the checks (PLAN.md §52.8.2): every check is always listed, OK or Check,
- * with one sentence. What the rules or an adjustment reported arrives in the payload's `checks`. */
+ * with one sentence, as the server composed them. */
 function LanesAndChecks({ fe, revision }: { fe: any; revision: any }) {
-  const raised: Record<string, any> = Object.fromEntries((fe.checks ?? []).map((c: any) => [c.code, c]));
-  const t = fe.totals;
-  const sum = (key: string) => (fe.lines ?? []).reduce((s: number, l: any) => s + Number(l[key] ?? 0), 0);
-  const near = (a: number, b: number) => Math.abs(a - b) < 0.005;
-  const noReason = Number(revision.adjusted_without_reason ?? 0);
-  const fixedQty = (revision.lines ?? []).filter((l: any) => isFixedWithQuantity(l.snap_estimating_factor, l.quantity)).length;
-  const above = raised.RATIO_CAPPED ?? raised.ADJUSTED_ABOVE_WEEKLY_MAXIMUM;
-  const hasAssessment = fe.rows.some((r: any) => r.row_key === "daa");
-  const current = !revision.rules_outdated && !revision.rate_card_outdated;
-  const list: Array<[string, boolean, string]> = [
-    ["LANE_SHORTFALL", !raised.LANE_SHORTFALL, raised.LANE_SHORTFALL?.text ?? "Every lane's scoped hours are covered."],
-    ["SCOPED_TRUNCATED", !raised.SCOPED_TRUNCATED, raised.SCOPED_TRUNCATED?.text ?? (hasAssessment ? "The Data Architect assessment fits inside the project." : "No Data Architect assessment hours in scope.")],
-    ["RATIO_CAPPED", !above, [raised.RATIO_CAPPED?.text, raised.ADJUSTED_ABOVE_WEEKLY_MAXIMUM?.text].filter(Boolean).join(" ") || "No role exceeds the weekly maximum."],
-    ["NO_REASON", noReason === 0, noReason ? `${noReason} adjusted library ${noReason === 1 ? "line has" : "lines have"} no reason given.` : "Every adjusted library line has a reason, or none is adjusted."],
-    ["FIXED_WITH_QUANTITY", fixedQty === 0, fixedQty ? `${fixedQty} fixed-estimate ${fixedQty === 1 ? "line has" : "lines have"} a quantity above 1.` : "No fixed-estimate line has a quantity above 1."],
-    ["MISSING_RATE", !raised.MISSING_RATE, raised.MISSING_RATE?.text ?? "Every staffed role has a bill rate."],
-    ["MULESOFT_CONSULTANT", !raised.MULESOFT_CONSULTANT, raised.MULESOFT_CONSULTANT?.text ?? "No MuleSoft Consultant hours left without a Data Architect."],
-    ["SIZE", true, `Size is ${fe.derived.size}, derived from ${num(t.build_hours, 2)} build hours.`],
-    ["TOTALS", near(sum("staffed_hours"), Number(t.staffed_hours)) && near(sum("revenue"), Number(t.revenue)), "Line totals equal the estimate totals."],
-    ["VERSIONS", current, current ? "Calculated on the active rule set and rate card." : "Calculated on a rule set or rate card that is no longer in force."],
-    ["STAFFING_ADJUSTED", !raised.STAFFING_ADJUSTED, raised.STAFFING_ADJUSTED?.text ?? "The staffing plan is as the rules produced it."],
-  ];
-  const listed = new Set(["LANE_SHORTFALL", "SCOPED_TRUNCATED", "RATIO_CAPPED", "ADJUSTED_ABOVE_WEEKLY_MAXIMUM", "MISSING_RATE", "MULESOFT_CONSULTANT", "STAFFING_ADJUSTED"]);
-  for (const c of fe.checks ?? []) if (!listed.has(c.code)) list.push([c.code, false, c.text]);
+  // the checks are composed once, on the server (`checks` of the revision payload): the same list the connector
+  // and the export's Summary carry
+  const list: Array<[string, boolean, string]> = (revision.checks ?? []).map((c: any) => [c.code, !!c.ok, c.text]);
   const rate = (people: any, hours: any, weeksOf: any) => (Number(people) && Number(hours) ? `${num(people)} × ${num(hours, 2)} h${weeksOf ? `, ${num(weeksOf)} wk` : ""}` : "–");
   return (
     <section id="checks" className="fe-section two-panels">

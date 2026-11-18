@@ -62,11 +62,15 @@ def to_confirm(db, *, revision_id=None, line_id=None) -> dict:
     not the value differs from the default)."""
     rows = db.execute(
         """SELECT l.line_id, a.after_value -> 'to_confirm' AS pending,
-                  EXISTS (SELECT 1 FROM insight.estimate_event e WHERE e.line_id = l.line_id AND e.event_type = 'LINE_TIER_CHANGED' AND e.event_id > a.event_id) AS level_set,
-                  EXISTS (SELECT 1 FROM insight.estimate_event e WHERE e.line_id = l.line_id AND e.event_type = 'LINE_QTY_CHANGED' AND e.event_id > a.event_id) AS quantity_set
+                  EXISTS (SELECT 1 FROM insight.estimate_event e WHERE e.estimate_id = rv.estimate_id AND e.line_id = l.line_id
+                                                                    AND e.event_type = 'LINE_TIER_CHANGED' AND e.event_id > a.event_id) AS level_set,
+                  EXISTS (SELECT 1 FROM insight.estimate_event e WHERE e.estimate_id = rv.estimate_id AND e.line_id = l.line_id
+                                                                    AND e.event_type = 'LINE_QTY_CHANGED' AND e.event_id > a.event_id) AS quantity_set
              FROM estimate.estimate_line l
+             JOIN estimate.estimate_revision rv ON rv.revision_id = l.revision_id
+             -- the estimate's own events only: the log is indexed by estimate, so no line makes it scan the whole log
              JOIN LATERAL (SELECT e.event_id, e.after_value FROM insight.estimate_event e
-                            WHERE e.line_id = l.line_id AND e.event_type = 'LINE_ADDED' AND e.after_value ? 'to_confirm'
+                            WHERE e.estimate_id = rv.estimate_id AND e.line_id = l.line_id AND e.event_type = 'LINE_ADDED' AND e.after_value ? 'to_confirm'
                             ORDER BY e.event_id DESC LIMIT 1) a ON true
             WHERE (%(rev)s::uuid IS NULL OR l.revision_id = %(rev)s::uuid) AND (%(line)s::uuid IS NULL OR l.line_id = %(line)s::uuid)""",
         {"rev": revision_id, "line": line_id}).fetchall()

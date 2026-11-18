@@ -496,6 +496,20 @@ def test_a_scoped_architect_is_described_by_what_is_staffed():
     assert not problems(alone, fe) and not problems(share, fe)
 
 
+def test_a_scoped_architect_on_a_platform_with_no_share_says_why():
+    """QA review of P9, item P6. Experience Cloud has 60 build hours, under the 80 a share needs; Marketing Cloud has
+    no build at all; MuleSoft has none by rule. Each says its own reason, with the figure read from the rule set."""
+    fe = estimate_of([line(1, "FSC", "Developer", 320), line(2, "Experience Cloud", "Consultant", 60), line(3, "Experience Cloud", "Architect", 40),
+                      line(4, "Marketing Cloud", "Solution Architect", 40), line(5, "MuleSoft", "Developer", 100), line(6, "MuleSoft", "Architect", 40)], LOW)
+    said = {k: entry_of(fe, k)["text"] for k in ("sa|Experience Cloud", "sa|Marketing Cloud", "sa|MuleSoft")}
+    assert said["sa|Experience Cloud"].startswith("This platform has 60 build hours, under the 80 a Solution Architect's share needs, "
+                                                  "so the role is staffed only from its scoped hours.")
+    assert said["sa|Marketing Cloud"].startswith("This platform has no build hours, so a Solution Architect has no share of a build there, "
+                                                 "so the role is staffed only from its scoped hours.")
+    assert said["sa|MuleSoft"].startswith("MuleSoft has no Solution Architect share by rule, so the role is staffed only from its scoped hours.")
+    assert not [p for e in entries_of(fe) for p in problems(e, fe)]
+
+
 def test_the_assessment_is_described_by_what_is_staffed():
     """50 hours at 20 a week in whole weeks: 3 weeks, 60 hours staffed for 50 scoped."""
     fe = estimate_of([line(1, "FSC", "Developer", 320), line(2, "Data Migration", "Data Architect", 50)], LOW)

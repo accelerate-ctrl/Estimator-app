@@ -320,7 +320,7 @@ label { font-weight: 500; }
 .landing.loading { align-items: center; justify-content: center; color: var(--muted); }
 
 /* ---------- home ---------- */
-.home { max-width: 900px; margin: 0 auto; padding: 44px 24px 60px; }
+.home { max-width: 1280px; margin: 0 auto; padding: 44px 24px 60px; }
 .home .hero {
   font-size: 38px; font-weight: 500; line-height: 1.1; letter-spacing: -1.2px;
   max-width: 660px; margin: 14px 0 10px; text-wrap: pretty;
@@ -1722,6 +1722,13 @@ details.entry .work dd { margin: 0; max-width: 70ch; }
 .results .two-panels h3 { font-size: 15px; margin: 12px 14px 2px; }
 .results .two-panels .panel > p { margin: 0 14px 8px; }
 /* My Estimates: each estimate as it was saved */
-.est-row .saved { display: flex; align-items: center; gap: 8px; }
-.est-row .saved .price { font-weight: 700; color: var(--deep-teal); }
+/* the name keeps its width; the figures sit in fixed columns under one heading, as in the approved table */
+.est-row .grow, .est-head .grow { flex: 1 1 260px; min-width: 220px; }
+.est-row .stat.cols, .est-head .stat.cols { display: grid; grid-template-columns: 96px 100px 64px 118px 168px 164px; gap: 10px; align-items: center; white-space: nowrap; flex: none; }
+.est-row .stat.cols .r, .est-head .stat.cols .r { text-align: right; }
+.est-row .stat.cols .price { font-weight: 700; color: var(--deep-teal); }
+.est-row .stat.cols > span { overflow: hidden; text-overflow: ellipsis; }
+.est-head { display: flex; align-items: center; gap: 14px; padding: 0 16px 2px; font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.est-head .est-actions { width: 132px; flex: none; }
+@media (max-width: 1180px) { .est-head { display: none; } .est-row { flex-wrap: wrap; } .est-row .stat.cols { grid-template-columns: repeat(4, auto); } }
 @media (max-width: 640px) { details.entry summary { grid-template-columns: 1fr; gap: 4px; } details.entry .work { grid-template-columns: 1fr; } }

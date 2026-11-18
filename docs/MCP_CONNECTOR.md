@@ -192,7 +192,9 @@ without contingency and with it; `include_contingency` (saved with
 incomplete returns its gates and no full estimate. The staffing plan the rules
 produce is adjusted by hand with `set_staffing_adjustment`, returned to the
 rules with `clear_staffing_adjustments`, and read with
-`list_staffing_adjustments`.
+`list_staffing_adjustments`. `get_revision` also carries `checks`: the eleven
+checks of the full estimate, each OK or not with one sentence, as Results and
+the export's Summary show them.
 
 **Proof.** `qa/mcp/full_estimate_walk.py` drives a running server's `/mcp` endpoint over JSON-RPC
 as a connector does: it builds the workbook's LT-01 deal with `add_custom_line`, sets the four

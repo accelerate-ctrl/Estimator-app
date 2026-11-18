@@ -293,3 +293,28 @@ def test_adjusted_hours_are_rounded_half_up_to_the_cent_as_the_database_stores_t
     assert d(rows_by_key(r.json()["full_estimate"])["pm"]["weekly_hours"][0]) == D(stored)
     p = client.post(f"/api/revisions/{rev}/staffing-adjustments/preview", headers=TESTER, json={"adjustments": [{"row_key": "ba", "week_no": 2, "hours": typed}]})
     assert d(next(x for x in p.json()["rows"] if x["row_key"] == "ba")["weekly_hours"][1]) == D(stored)
+
+
+# ---- the checks, composed once on the server (QA review of P9, item P3) ----------------------------------
+
+CHECKS = ["LANE_SHORTFALL", "SCOPED_TRUNCATED", "RATIO_CAPPED", "NO_REASON", "FIXED_WITH_QUANTITY", "MISSING_RATE", "MULESOFT_CONSULTANT",
+          "SIZE", "TOTALS", "VERSIONS", "STAFFING_ADJUSTED"]
+
+
+def test_the_revision_payload_lists_the_eleven_checks_each_ok_or_check_with_one_sentence(client, conn, rev):
+    payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
+    assert [c["code"] for c in payload["checks"]] == CHECKS and all(c["ok"] for c in payload["checks"])
+    by = {c["code"]: c["text"] for c in payload["checks"]}
+    assert by["SIZE"] == "Size is Medium, derived from 480 build hours." and by["SCOPED_TRUNCATED"] == "No Data Architect assessment hours in scope."
+    assert by["STAFFING_ADJUSTED"] == "The staffing plan is as the rules produced it."
+    # an adjustment above one person's week: two checks turn, with the application's own sentences
+    r = client.put(f"/api/revisions/{rev}/staffing-adjustments", headers=TESTER, json={"row_key": "pm", "hours": 50, "scope": "week", "week_no": 1})
+    turned = {c["code"]: c for c in r.json()["checks"]}
+    assert [c for c in CHECKS if not turned[c]["ok"]] == ["RATIO_CAPPED", "STAFFING_ADJUSTED"]
+    assert "Project Manager" in turned["STAFFING_ADJUSTED"]["text"] and turned["RATIO_CAPPED"]["text"] != "No role exceeds the weekly maximum."
+    assert len(r.json()["checks"]) == 11                                    # the raised check is folded into its place, not listed twice
+
+
+def test_a_revision_with_no_full_estimate_has_no_checks(client, conn, writer):
+    _est, fresh = worked_estimate(client, name="checks: not calculated")
+    assert client.get(f"/api/revisions/{fresh}", headers=TESTER).json()["checks"] is None

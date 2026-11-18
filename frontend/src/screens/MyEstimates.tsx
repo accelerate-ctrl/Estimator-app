@@ -128,50 +128,65 @@ export default function Home({ me }: { me: Me }) {
           Save — opening one and leaving it empty does not put it on this list.
         </div>
       )}
+      {all.length > 0 && (
+        <div className="est-head" aria-hidden="true">
+          <div className="grow">Estimate</div>
+          <div className="stat cols">
+            <span>Status</span><span className="r">Scope hours</span><span className="r">Weeks</span>
+            <span className="r">Saved estimate</span><span>Contingency</span><span>State</span>
+          </div>
+          <div className="est-actions" />
+        </div>
+      )}
       <div className={expanded ? "est-list scrolling" : "est-list"} data-testid="est-list">
         {shown.map((e: any) => (
           <div key={e.estimate_id} className="est-row" data-testid={`estimate-${e.estimate_name}`}>
             <div className="grow">
               <div className="name">{e.estimate_name}</div>
               <div className="sub">
-                {e.client_name || "No client"} · {new Date(e.updated_at).toLocaleString()}
+                {e.client_name || "No client"} · Revision {e.latest_revision_no} · {new Date(e.updated_at).toLocaleString()}
               </div>
             </div>
-            <div className="stat">
-              <span>Revision {e.latest_revision_no}</span>
-              <Badge status={e.latest_revision_status} />
-              {/* each estimate as it was saved (document 12 §9.4): scope hours, weeks, the figure with
-                  contingency when it was saved ticked and without when it was not, and its state */}
-              <span className={e.calculation_stale ? "warn" : ""} data-testid={`list-hours-${e.estimate_name}`}>
+            {/* each estimate as it was saved (document 12 §9.4), in the columns of the heading above: revision,
+                status, scope hours, weeks, the figure with contingency when it was saved ticked and without when
+                it was not, the contingency state, and the estimate's state. A column with nothing to show holds a dash. */}
+            <div className="stat cols">
+              <span><Badge status={e.latest_revision_status} /></span>
+              <span className={`r ${e.calculation_stale ? "warn" : ""}`} data-testid={`list-hours-${e.estimate_name}`}
+                    title={e.calculation_stale ? "The lines changed since this was calculated" : undefined}>
                 {e.scope_hours != null ? `${e.scope_hours} h` : "not calculated"}{e.calculation_stale ? " · lines changed" : ""}
               </span>
-              {e.total_weeks != null && <span data-testid={`list-weeks-${e.estimate_name}`}>{e.total_weeks} {e.total_weeks === 1 ? "week" : "weeks"}</span>}
-              {e.price != null && (
-                <span className="saved">
-                  <span className="price" data-testid={`list-price-${e.estimate_name}`}>
+              {e.total_weeks != null
+                ? <span className="r" data-testid={`list-weeks-${e.estimate_name}`}>{e.total_weeks} {e.total_weeks === 1 ? "week" : "weeks"}</span>
+                : <span className="r muted">–</span>}
+              {e.price != null
+                ? <span className="r price" data-testid={`list-price-${e.estimate_name}`}>
                     {Number(e.price).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 })}
                   </span>
-                  <span className="small muted" data-testid={`list-contingency-${e.estimate_name}`}>
+                : <span className="r muted">–</span>}
+              {e.price != null
+                ? <span className="small muted" data-testid={`list-contingency-${e.estimate_name}`}>
                     contingency {e.include_contingency
                       ? `included · ${(Number(e.contingency_pct) * 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} %`
                       : "not included"}
                   </span>
-                </span>
-              )}
-              {e.to_complete && (e.gates_failing ?? []).every((g: string) => g === "G5") ? (
-                <span className="okbadge chk" data-testid={`list-state-${e.estimate_name}`}
-                      title="The scope is complete; the adjusting factors are chosen when the full estimate is calculated">Factors to choose</span>
-              ) : e.to_complete ? (
-                <span className="okbadge fix" data-testid={`list-state-${e.estimate_name}`}
-                      title={`No full estimate until the scope is complete (${(e.gates_failing ?? []).join(", ")})`}>Scope to complete</span>
-              ) : e.adjusted ? (
-                <span className="okbadge chk" data-testid={`list-state-${e.estimate_name}`}>Staffing adjusted</span>
-              ) : e.price != null ? (
-                <span className="okbadge ok" data-testid={`list-state-${e.estimate_name}`}>As the rules produced it</span>
-              ) : null}
-              {e.rules_outdated && (
-                <span className="badge stale" title="Calculated on rules or a rate card no longer in force; calculate again to update" data-testid={`list-rules-updated-${e.estimate_name}`}>rules updated</span>
-              )}
+                : <span className="muted">–</span>}
+              <span>
+                {e.to_complete && (e.gates_failing ?? []).every((g: string) => g === "G5") ? (
+                  <span className="okbadge chk" data-testid={`list-state-${e.estimate_name}`}
+                        title="The scope is complete; the adjusting factors are chosen when the full estimate is calculated">Factors to choose</span>
+                ) : e.to_complete ? (
+                  <span className="okbadge fix" data-testid={`list-state-${e.estimate_name}`}
+                        title={`No full estimate until the scope is complete (${(e.gates_failing ?? []).join(", ")})`}>Scope to complete</span>
+                ) : e.adjusted ? (
+                  <span className="okbadge chk" data-testid={`list-state-${e.estimate_name}`}>Staffing adjusted</span>
+                ) : e.price != null ? (
+                  <span className="okbadge ok" data-testid={`list-state-${e.estimate_name}`}>As the rules produced it</span>
+                ) : null}
+                {e.rules_outdated && (
+                  <span className="badge stale" title="Calculated on rules or a rate card no longer in force; calculate again to update" data-testid={`list-rules-updated-${e.estimate_name}`}>rules updated</span>
+                )}
+              </span>
             </div>
             {confirming === e.estimate_id ? (
               /* deleting is permanent, so it is asked once, in place, and names
