@@ -1,6 +1,6 @@
 {
- "revision_id": "43f5fa09-e199-4813-89ff-2c2d53c5bb01",
- "estimate_id": "cc01af5d-2f68-4752-b92f-19046895107f",
+ "revision_id": "fd65c15f-7102-43e0-9951-592186e25a67",
+ "estimate_id": "15322bcf-ad5f-4932-aa2d-b8e5fc8ce0d4",
  "revision_no": 1,
  "status": "CALCULATED",
  "overall_complexity": "Medium",
@@ -10,16 +10,17 @@
  "delivery_location": "Onshore",
  "capability_release_id": 2,
  "rule_version": "v2.2.0",
- "rate_card_version": "PSA-2026-10-27-2",
+ "rate_card_version": "PSA-2026-11-18-2",
  "created_by": "e2e-estimator@zennify.com",
- "created_at": "2026-10-27T00:11:31.777839+00:00",
+ "created_at": "2026-11-18T14:51:37.733737+00:00",
  "submitted_at": null,
  "approved_by": null,
  "approved_at": null,
+ "include_contingency": true,
  "lines": [
   {
-   "line_id": "7f26b163-1df3-487d-bc11-0b89e3983aca",
-   "revision_id": "43f5fa09-e199-4813-89ff-2c2d53c5bb01",
+   "line_id": "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+   "revision_id": "fd65c15f-7102-43e0-9951-592186e25a67",
    "line_no": 1,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -43,7 +44,9 @@
    "adjustment_reason": null,
    "resolved_hours": 24,
    "story_name": null,
+   "to_confirm": null,
    "current_hours": 24,
+   "missing": [],
    "capability_attribution": [],
    "offering_attribution": [],
    "offering_resolution": {
@@ -62,7 +65,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-27T00:11:31.825382+00:00"
+    "resolved_at": "2026-11-18T14:51:37.845388+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -71,8 +74,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "583221e4-299c-4585-95ab-9ffe6b5a2cda",
-   "revision_id": "43f5fa09-e199-4813-89ff-2c2d53c5bb01",
+   "line_id": "222da4a4-7a55-444a-bf2b-1c796689a976",
+   "revision_id": "fd65c15f-7102-43e0-9951-592186e25a67",
    "line_no": 2,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -96,7 +99,9 @@
    "adjustment_reason": null,
    "resolved_hours": 32,
    "story_name": null,
+   "to_confirm": null,
    "current_hours": 32,
+   "missing": [],
    "capability_attribution": [],
    "offering_attribution": [],
    "offering_resolution": {
@@ -115,7 +120,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-27T00:11:31.837703+00:00"
+    "resolved_at": "2026-11-18T14:51:37.858314+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -124,8 +129,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "a6eb707f-54f8-485e-a09e-61ff1792ad0d",
-   "revision_id": "43f5fa09-e199-4813-89ff-2c2d53c5bb01",
+   "line_id": "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+   "revision_id": "fd65c15f-7102-43e0-9951-592186e25a67",
    "line_no": 3,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -149,7 +154,9 @@
    "adjustment_reason": null,
    "resolved_hours": 16,
    "story_name": null,
+   "to_confirm": null,
    "current_hours": 16,
+   "missing": [],
    "capability_attribution": [],
    "offering_attribution": [],
    "offering_resolution": {
@@ -168,7 +175,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-27T00:11:31.849819+00:00"
+    "resolved_at": "2026-11-18T14:51:37.864815+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -177,8 +184,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "0cb9053c-f39b-4f63-b237-e39ef288f3f6",
-   "revision_id": "43f5fa09-e199-4813-89ff-2c2d53c5bb01",
+   "line_id": "9508736b-51b0-4825-927d-3576c858e01a",
+   "revision_id": "fd65c15f-7102-43e0-9951-592186e25a67",
    "line_no": 4,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -202,7 +209,9 @@
    "adjustment_reason": null,
    "resolved_hours": 48,
    "story_name": null,
+   "to_confirm": null,
    "current_hours": 48,
+   "missing": [],
    "capability_attribution": [],
    "offering_attribution": [],
    "offering_resolution": {
@@ -221,7 +230,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-27T00:11:31.858968+00:00"
+    "resolved_at": "2026-11-18T14:51:37.870060+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -230,8 +239,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "accee774-d395-4230-b008-66b809a68f1f",
-   "revision_id": "43f5fa09-e199-4813-89ff-2c2d53c5bb01",
+   "line_id": "e994fe9b-77af-4d0f-af25-08f772bf418b",
+   "revision_id": "fd65c15f-7102-43e0-9951-592186e25a67",
    "line_no": 5,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -255,7 +264,9 @@
    "adjustment_reason": null,
    "resolved_hours": 90,
    "story_name": null,
+   "to_confirm": null,
    "current_hours": 90,
+   "missing": [],
    "capability_attribution": [],
    "offering_attribution": [],
    "offering_resolution": {
@@ -274,7 +285,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-27T00:11:31.869039+00:00"
+    "resolved_at": "2026-11-18T14:51:37.877685+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -283,8 +294,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "60ac561f-520c-49f5-bea3-9d48e0faec62",
-   "revision_id": "43f5fa09-e199-4813-89ff-2c2d53c5bb01",
+   "line_id": "a766147e-74a5-466e-b974-e1ae40b70136",
+   "revision_id": "fd65c15f-7102-43e0-9951-592186e25a67",
    "line_no": 6,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -308,7 +319,9 @@
    "adjustment_reason": null,
    "resolved_hours": 16,
    "story_name": null,
+   "to_confirm": null,
    "current_hours": 16,
+   "missing": [],
    "capability_attribution": [],
    "offering_attribution": [],
    "offering_resolution": {
@@ -327,7 +340,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-27T00:11:31.878883+00:00"
+    "resolved_at": "2026-11-18T14:51:37.882552+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -336,8 +349,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "7c72f514-380d-414a-bb19-280620d3b677",
-   "revision_id": "43f5fa09-e199-4813-89ff-2c2d53c5bb01",
+   "line_id": "bc4a0b3a-d328-432a-8fc3-dea836f2697e",
+   "revision_id": "fd65c15f-7102-43e0-9951-592186e25a67",
    "line_no": 7,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -361,7 +374,9 @@
    "adjustment_reason": null,
    "resolved_hours": 40,
    "story_name": null,
+   "to_confirm": null,
    "current_hours": 40,
+   "missing": [],
    "capability_attribution": [],
    "offering_attribution": [],
    "offering_resolution": {
@@ -380,7 +395,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-27T00:11:31.889131+00:00"
+    "resolved_at": "2026-11-18T14:51:37.887256+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -389,8 +404,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "47a6d172-bbba-41ff-ad86-67f97e798402",
-   "revision_id": "43f5fa09-e199-4813-89ff-2c2d53c5bb01",
+   "line_id": "0f01fb82-47d4-4631-a43a-f2ab79957dda",
+   "revision_id": "fd65c15f-7102-43e0-9951-592186e25a67",
    "line_no": 8,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -414,7 +429,9 @@
    "adjustment_reason": null,
    "resolved_hours": 28,
    "story_name": null,
+   "to_confirm": null,
    "current_hours": 28,
+   "missing": [],
    "capability_attribution": [],
    "offering_attribution": [],
    "offering_resolution": {
@@ -433,7 +450,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-27T00:11:31.897494+00:00"
+    "resolved_at": "2026-11-18T14:51:37.893028+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -442,8 +459,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "43f8feae-a9c5-4ed8-9164-b1272ca20ddb",
-   "revision_id": "43f5fa09-e199-4813-89ff-2c2d53c5bb01",
+   "line_id": "cd9f5e6e-8515-45ab-97c6-e6bc0a5719cc",
+   "revision_id": "fd65c15f-7102-43e0-9951-592186e25a67",
    "line_no": 9,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -467,7 +484,9 @@
    "adjustment_reason": null,
    "resolved_hours": 80,
    "story_name": null,
+   "to_confirm": null,
    "current_hours": 80,
+   "missing": [],
    "capability_attribution": [],
    "offering_attribution": [],
    "offering_resolution": {
@@ -486,7 +505,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-27T00:11:31.906346+00:00"
+    "resolved_at": "2026-11-18T14:51:37.898002+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -495,8 +514,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "c1ede9be-95db-4341-a5b6-307a4885d736",
-   "revision_id": "43f5fa09-e199-4813-89ff-2c2d53c5bb01",
+   "line_id": "18447cad-12aa-4aba-9115-647273125188",
+   "revision_id": "fd65c15f-7102-43e0-9951-592186e25a67",
    "line_no": 10,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -520,7 +539,9 @@
    "adjustment_reason": null,
    "resolved_hours": 16,
    "story_name": null,
+   "to_confirm": null,
    "current_hours": 16,
+   "missing": [],
    "capability_attribution": [],
    "offering_attribution": [],
    "offering_resolution": {
@@ -539,7 +560,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-10-27T00:11:31.916179+00:00"
+    "resolved_at": "2026-11-18T14:51:37.903502+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -549,11 +570,11 @@
   }
  ],
  "latest_run": {
-  "run_id": "caa462a1-85dc-4837-bf2c-60d4402dbc16",
+  "run_id": "9e20b098-2736-4460-8878-fd685bf8bad3",
   "rule_version": "v2.2.0",
-  "rate_card_version": "PSA-2026-10-27-2",
+  "rate_card_version": "PSA-2026-11-18-2",
   "triggered_by": "USER",
-  "input_hash": "72daa157d49a524262ec5e3d3ae54d0df91a79ea3c82bb64ba00ffce247821ea",
+  "input_hash": "dca15764ad47bb84cca238ee69e4f15addf841ca467378270857993a10e7ca39",
   "status": "SUCCEEDED",
   "warnings": [
    {
@@ -615,9 +636,17 @@
     "line_no": 10,
     "warning": "CUSTOM_LINE",
     "template_name": "SI-MC-042 (LT-01 hours)"
+   },
+   {
+    "code": "UNMAPPED_ROLE",
+    "text": "hours in scope that drive no staffing, role: Solution Architect",
+    "lines": [
+     "18447cad-12aa-4aba-9115-647273125188"
+    ],
+    "source": "engine"
    }
   ],
-  "run_at": "2026-10-27T00:11:32.494589+00:00",
+  "run_at": "2026-11-18T14:51:38.612836+00:00",
   "scope_hours": 390,
   "hours_by_role": {
    "Developer": 194,
@@ -638,12 +667,12 @@
  },
  "calculation_stale": false,
  "full_estimate": {
-  "run_id": "caa462a1-85dc-4837-bf2c-60d4402dbc16",
+  "run_id": "9e20b098-2736-4460-8878-fd685bf8bad3",
   "rule_version": "v2.2.0",
-  "rate_card_version": "PSA-2026-10-27-2",
+  "rate_card_version": "PSA-2026-11-18-2",
   "stale": false,
   "triggered_by": "USER",
-  "run_at": "2026-10-27T00:11:32.494589+00:00",
+  "run_at": "2026-11-18T14:51:38.612836+00:00",
   "settings": {
    "complexity": "Medium",
    "risk": "Medium",
@@ -754,13 +783,13 @@
     "bill_rate": 280,
     "revenue": 19600,
     "driver_line_ids": [
-     "0cb9053c-f39b-4f63-b237-e39ef288f3f6",
-     "accee774-d395-4230-b008-66b809a68f1f",
-     "7f26b163-1df3-487d-bc11-0b89e3983aca",
-     "583221e4-299c-4585-95ab-9ffe6b5a2cda",
-     "a6eb707f-54f8-485e-a09e-61ff1792ad0d",
-     "60ac561f-520c-49f5-bea3-9d48e0faec62",
-     "7c72f514-380d-414a-bb19-280620d3b677"
+     "9508736b-51b0-4825-927d-3576c858e01a",
+     "e994fe9b-77af-4d0f-af25-08f772bf418b",
+     "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+     "222da4a4-7a55-444a-bf2b-1c796689a976",
+     "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+     "a766147e-74a5-466e-b974-e1ae40b70136",
+     "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
     ],
     "weekly_hours": [
      5,
@@ -792,13 +821,13 @@
     "bill_rate": 295,
     "revenue": 20650,
     "driver_line_ids": [
-     "0cb9053c-f39b-4f63-b237-e39ef288f3f6",
-     "accee774-d395-4230-b008-66b809a68f1f",
-     "7f26b163-1df3-487d-bc11-0b89e3983aca",
-     "583221e4-299c-4585-95ab-9ffe6b5a2cda",
-     "a6eb707f-54f8-485e-a09e-61ff1792ad0d",
-     "60ac561f-520c-49f5-bea3-9d48e0faec62",
-     "7c72f514-380d-414a-bb19-280620d3b677"
+     "9508736b-51b0-4825-927d-3576c858e01a",
+     "e994fe9b-77af-4d0f-af25-08f772bf418b",
+     "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+     "222da4a4-7a55-444a-bf2b-1c796689a976",
+     "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+     "a766147e-74a5-466e-b974-e1ae40b70136",
+     "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
     ],
     "weekly_hours": [
      5,
@@ -826,33 +855,33 @@
     "platform_scope": "All",
     "row_type": "Share of build hours",
     "headcount": 1,
-    "hours": 70,
+    "hours": 280,
     "bill_rate": 255,
-    "revenue": 17850,
+    "revenue": 71400,
     "driver_line_ids": [
-     "0cb9053c-f39b-4f63-b237-e39ef288f3f6",
-     "accee774-d395-4230-b008-66b809a68f1f",
-     "7f26b163-1df3-487d-bc11-0b89e3983aca",
-     "583221e4-299c-4585-95ab-9ffe6b5a2cda",
-     "a6eb707f-54f8-485e-a09e-61ff1792ad0d",
-     "60ac561f-520c-49f5-bea3-9d48e0faec62",
-     "7c72f514-380d-414a-bb19-280620d3b677"
+     "9508736b-51b0-4825-927d-3576c858e01a",
+     "e994fe9b-77af-4d0f-af25-08f772bf418b",
+     "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+     "222da4a4-7a55-444a-bf2b-1c796689a976",
+     "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+     "a766147e-74a5-466e-b974-e1ae40b70136",
+     "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
     ],
     "weekly_hours": [
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20
     ]
    },
    {
@@ -864,33 +893,33 @@
     "platform_scope": "All",
     "row_type": "Share of build hours",
     "headcount": 1,
-    "hours": 70,
+    "hours": 280,
     "bill_rate": 230,
-    "revenue": 16100,
+    "revenue": 64400,
     "driver_line_ids": [
-     "0cb9053c-f39b-4f63-b237-e39ef288f3f6",
-     "accee774-d395-4230-b008-66b809a68f1f",
-     "7f26b163-1df3-487d-bc11-0b89e3983aca",
-     "583221e4-299c-4585-95ab-9ffe6b5a2cda",
-     "a6eb707f-54f8-485e-a09e-61ff1792ad0d",
-     "60ac561f-520c-49f5-bea3-9d48e0faec62",
-     "7c72f514-380d-414a-bb19-280620d3b677"
+     "9508736b-51b0-4825-927d-3576c858e01a",
+     "e994fe9b-77af-4d0f-af25-08f772bf418b",
+     "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+     "222da4a4-7a55-444a-bf2b-1c796689a976",
+     "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+     "a766147e-74a5-466e-b974-e1ae40b70136",
+     "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
     ],
     "weekly_hours": [
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20
     ]
    },
    {
@@ -902,68 +931,36 @@
     "platform_scope": "Financial Services Cloud",
     "row_type": "Share of build hours",
     "headcount": 1,
-    "hours": 70,
+    "hours": 140,
     "bill_rate": 275,
-    "revenue": 19250,
+    "revenue": 38500,
     "driver_line_ids": [
-     "0cb9053c-f39b-4f63-b237-e39ef288f3f6",
-     "accee774-d395-4230-b008-66b809a68f1f",
-     "7f26b163-1df3-487d-bc11-0b89e3983aca",
-     "583221e4-299c-4585-95ab-9ffe6b5a2cda",
-     "a6eb707f-54f8-485e-a09e-61ff1792ad0d"
+     "9508736b-51b0-4825-927d-3576c858e01a",
+     "e994fe9b-77af-4d0f-af25-08f772bf418b",
+     "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+     "222da4a4-7a55-444a-bf2b-1c796689a976",
+     "f6d91d4b-ef83-4448-b542-2b26b29fd37b"
     ],
     "weekly_hours": [
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5
-    ]
-   },
-   {
-    "row_key": "sa|Marketing Cloud",
-    "seq": 6,
-    "role_key": "solutionArchitect",
-    "staffing_role": "Solution Architect",
-    "priced_as": "Solution Architect",
-    "platform_scope": "Marketing Cloud",
-    "row_type": "Scoped hours",
-    "headcount": 1,
-    "hours": 70,
-    "bill_rate": 275,
-    "revenue": 19250,
-    "driver_line_ids": [
-     "c1ede9be-95db-4341-a5b6-307a4885d736"
-    ],
-    "weekly_hours": [
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10
     ]
    },
    {
     "row_key": "lane:Financial Services Cloud|developer|pt",
-    "seq": 7,
+    "seq": 6,
     "role_key": "build",
     "staffing_role": "Developer",
     "priced_as": "Developer",
@@ -974,8 +971,8 @@
     "bill_rate": 230,
     "revenue": 59800,
     "driver_line_ids": [
-     "0cb9053c-f39b-4f63-b237-e39ef288f3f6",
-     "accee774-d395-4230-b008-66b809a68f1f"
+     "9508736b-51b0-4825-927d-3576c858e01a",
+     "e994fe9b-77af-4d0f-af25-08f772bf418b"
     ],
     "weekly_hours": [
      0,
@@ -996,7 +993,7 @@
    },
    {
     "row_key": "lane:Financial Services Cloud|consultant|pt",
-    "seq": 8,
+    "seq": 7,
     "role_key": "build",
     "staffing_role": "Consultant",
     "priced_as": "Consultant",
@@ -1007,9 +1004,9 @@
     "bill_rate": 230,
     "revenue": 32200,
     "driver_line_ids": [
-     "7f26b163-1df3-487d-bc11-0b89e3983aca",
-     "583221e4-299c-4585-95ab-9ffe6b5a2cda",
-     "a6eb707f-54f8-485e-a09e-61ff1792ad0d"
+     "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+     "222da4a4-7a55-444a-bf2b-1c796689a976",
+     "f6d91d4b-ef83-4448-b542-2b26b29fd37b"
     ],
     "weekly_hours": [
      0,
@@ -1030,7 +1027,7 @@
    },
    {
     "row_key": "lane:MuleSoft|developer|pt",
-    "seq": 9,
+    "seq": 8,
     "role_key": "build",
     "staffing_role": "Developer",
     "priced_as": "Developer",
@@ -1041,8 +1038,8 @@
     "bill_rate": 230,
     "revenue": 27600,
     "driver_line_ids": [
-     "60ac561f-520c-49f5-bea3-9d48e0faec62",
-     "7c72f514-380d-414a-bb19-280620d3b677"
+     "a766147e-74a5-466e-b974-e1ae40b70136",
+     "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
     ],
     "weekly_hours": [
      0,
@@ -1063,78 +1060,78 @@
    },
    {
     "row_key": "qa",
-    "seq": 10,
+    "seq": 9,
     "role_key": "offshoreQa",
     "staffing_role": "Offshore QA Engineer",
     "priced_as": "Offshore QA Engineer",
     "platform_scope": "All",
     "row_type": "Share of build hours",
     "headcount": 1,
-    "hours": 50,
+    "hours": 200,
     "bill_rate": 85,
-    "revenue": 4250,
+    "revenue": 17000,
     "driver_line_ids": [
-     "0cb9053c-f39b-4f63-b237-e39ef288f3f6",
-     "accee774-d395-4230-b008-66b809a68f1f",
-     "7f26b163-1df3-487d-bc11-0b89e3983aca",
-     "583221e4-299c-4585-95ab-9ffe6b5a2cda",
-     "a6eb707f-54f8-485e-a09e-61ff1792ad0d",
-     "60ac561f-520c-49f5-bea3-9d48e0faec62",
-     "7c72f514-380d-414a-bb19-280620d3b677"
+     "9508736b-51b0-4825-927d-3576c858e01a",
+     "e994fe9b-77af-4d0f-af25-08f772bf418b",
+     "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+     "222da4a4-7a55-444a-bf2b-1c796689a976",
+     "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+     "a766147e-74a5-466e-b974-e1ae40b70136",
+     "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
     ],
     "weekly_hours": [
      0,
      0,
      0,
      0,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20,
+     20
     ]
    },
    {
     "row_key": "damule",
-    "seq": 11,
+    "seq": 10,
     "role_key": "dataArchitectMulesoft",
     "staffing_role": "Data Architect",
     "priced_as": "Data Architect",
     "platform_scope": "MuleSoft",
     "row_type": "Share of build hours",
     "headcount": 1,
-    "hours": 50,
+    "hours": 100,
     "bill_rate": 275,
-    "revenue": 13750,
+    "revenue": 27500,
     "driver_line_ids": [
-     "60ac561f-520c-49f5-bea3-9d48e0faec62",
-     "7c72f514-380d-414a-bb19-280620d3b677"
+     "a766147e-74a5-466e-b974-e1ae40b70136",
+     "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
     ],
     "weekly_hours": [
      0,
      0,
      0,
      0,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5,
-     5
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10
     ]
    },
    {
     "row_key": "daa",
-    "seq": 12,
+    "seq": 11,
     "role_key": "dataArchitectAssessment",
     "staffing_role": "Data Architect",
     "priced_as": "Data Architect",
@@ -1145,7 +1142,7 @@
     "bill_rate": 275,
     "revenue": 22000,
     "driver_line_ids": [
-     "43f8feae-a9c5-4ed8-9164-b1272ca20ddb"
+     "cd9f5e6e-8515-45ab-97c6-e6bc0a5719cc"
     ],
     "weekly_hours": [
      0,
@@ -1166,7 +1163,7 @@
    },
    {
     "row_key": "cm",
-    "seq": 13,
+    "seq": 12,
     "role_key": "changeManagement",
     "staffing_role": "Change Management Consultant",
     "priced_as": "Change Management Consultant",
@@ -1177,7 +1174,7 @@
     "bill_rate": 225,
     "revenue": 15750,
     "driver_line_ids": [
-     "47a6d172-bbba-41ff-ad86-67f97e798402"
+     "0f01fb82-47d4-4631-a43a-f2ab79957dda"
     ],
     "weekly_hours": [
      5,
@@ -1199,13 +1196,13 @@
   ],
   "lines": [
    {
-    "line_id": "7f26b163-1df3-487d-bc11-0b89e3983aca",
+    "line_id": "43d572dd-9ea1-4335-96a5-8c6469889e6e",
     "line_no": 1,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|consultant",
     "scope_hours": 24,
-    "staffed_hours": 84.441101,
-    "revenue": 20011.528823,
+    "staffed_hours": 143.869674,
+    "revenue": 32551.378446,
     "category": "NOT_RESOLVED",
     "category_label": "Not resolved to an offering",
     "snap_role": "Consultant",
@@ -1215,13 +1212,13 @@
     "route_label": "Consultant lane, Financial Services Cloud"
    },
    {
-    "line_id": "583221e4-299c-4585-95ab-9ffe6b5a2cda",
+    "line_id": "222da4a4-7a55-444a-bf2b-1c796689a976",
     "line_no": 2,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|consultant",
     "scope_hours": 32,
-    "staffed_hours": 112.588139,
-    "revenue": 26682.038428,
+    "staffed_hours": 191.826233,
+    "revenue": 43401.837928,
     "category": "NOT_RESOLVED",
     "category_label": "Not resolved to an offering",
     "snap_role": "Consultant",
@@ -1231,13 +1228,13 @@
     "route_label": "Consultant lane, Financial Services Cloud"
    },
    {
-    "line_id": "a6eb707f-54f8-485e-a09e-61ff1792ad0d",
+    "line_id": "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
     "line_no": 3,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|consultant",
     "scope_hours": 16,
-    "staffed_hours": 56.294067,
-    "revenue": 13341.019216,
+    "staffed_hours": 95.913115,
+    "revenue": 21700.918964,
     "category": "NOT_RESOLVED",
     "category_label": "Not resolved to an offering",
     "snap_role": "Consultant",
@@ -1247,13 +1244,13 @@
     "route_label": "Consultant lane, Financial Services Cloud"
    },
    {
-    "line_id": "0cb9053c-f39b-4f63-b237-e39ef288f3f6",
+    "line_id": "9508736b-51b0-4825-927d-3576c858e01a",
     "line_no": 4,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|developer",
     "scope_hours": 48,
-    "staffed_hours": 165.983655,
-    "revenue": 39356.390977,
+    "staffed_hours": 284.840799,
+    "revenue": 64436.090225,
     "category": "NOT_RESOLVED",
     "category_label": "Not resolved to an offering",
     "snap_role": "Developer",
@@ -1263,13 +1260,13 @@
     "route_label": "Developer lane, Financial Services Cloud"
    },
    {
-    "line_id": "accee774-d395-4230-b008-66b809a68f1f",
+    "line_id": "e994fe9b-77af-4d0f-af25-08f772bf418b",
     "line_no": 5,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|developer",
     "scope_hours": 90,
-    "staffed_hours": 311.219354,
-    "revenue": 73793.233082,
+    "staffed_hours": 534.076496,
+    "revenue": 120817.669175,
     "category": "NOT_RESOLVED",
     "category_label": "Not resolved to an offering",
     "snap_role": "Developer",
@@ -1279,13 +1276,13 @@
     "route_label": "Developer lane, Financial Services Cloud"
    },
    {
-    "line_id": "60ac561f-520c-49f5-bea3-9d48e0faec62",
+    "line_id": "a766147e-74a5-466e-b974-e1ae40b70136",
     "line_no": 6,
     "normalized_platform": "MuleSoft",
     "route": "lane:MuleSoft|developer",
     "scope_hours": 16,
-    "staffed_hours": 68.421051,
-    "revenue": 16533.082708,
+    "staffed_hours": 116.99248,
+    "revenue": 27354.887218,
     "category": "NOT_RESOLVED",
     "category_label": "Not resolved to an offering",
     "snap_role": "Developer",
@@ -1295,13 +1292,13 @@
     "route_label": "Developer lane, MuleSoft"
    },
    {
-    "line_id": "7c72f514-380d-414a-bb19-280620d3b677",
+    "line_id": "bc4a0b3a-d328-432a-8fc3-dea836f2697e",
     "line_no": 7,
     "normalized_platform": "MuleSoft",
     "route": "lane:MuleSoft|developer",
     "scope_hours": 40,
-    "staffed_hours": 171.052633,
-    "revenue": 41332.706766,
+    "staffed_hours": 292.481203,
+    "revenue": 68387.218044,
     "category": "NOT_RESOLVED",
     "category_label": "Not resolved to an offering",
     "snap_role": "Developer",
@@ -1311,7 +1308,7 @@
     "route_label": "Developer lane, MuleSoft"
    },
    {
-    "line_id": "47a6d172-bbba-41ff-ad86-67f97e798402",
+    "line_id": "0f01fb82-47d4-4631-a43a-f2ab79957dda",
     "line_no": 8,
     "normalized_platform": "Change Management",
     "route": "pool:cm",
@@ -1327,7 +1324,7 @@
     "route_label": "Change management pool"
    },
    {
-    "line_id": "43f8feae-a9c5-4ed8-9164-b1272ca20ddb",
+    "line_id": "cd9f5e6e-8515-45ab-97c6-e6bc0a5719cc",
     "line_no": 9,
     "normalized_platform": "Data Migration",
     "route": "pool:da",
@@ -1343,33 +1340,856 @@
     "route_label": "Data Architect pool"
    },
    {
-    "line_id": "c1ede9be-95db-4341-a5b6-307a4885d736",
+    "line_id": "18447cad-12aa-4aba-9115-647273125188",
     "line_no": 10,
     "normalized_platform": "Marketing Cloud",
-    "route": "pool:sa|Marketing Cloud",
+    "route": "excluded",
     "scope_hours": 16,
-    "staffed_hours": 70,
-    "revenue": 19250,
+    "staffed_hours": 0,
+    "revenue": 0,
     "category": "NOT_RESOLVED",
     "category_label": "Not resolved to an offering",
     "snap_role": "Solution Architect",
     "snap_platform": "Marketing Cloud",
     "snap_template_name": "SI-MC-042 (LT-01 hours)",
     "si_id": null,
-    "route_label": "Solution Architect pool, Marketing Cloud"
+    "route_label": "Not used by the rules"
    }
   ],
   "totals": {
    "scope_hours": 390,
    "build_hours": 266,
-   "staffed_hours": 1190,
-   "revenue": 288050,
+   "staffed_hours": 1810,
+   "revenue": 416400,
    "contingency_pct": 0.05,
-   "contingency": 14402.5,
-   "revenue_with_contingency": 302452.5,
-   "margin": 0.6077
+   "contingency": 20820,
+   "revenue_with_contingency": 437220,
+   "margin": 0.6247,
+   "margin_before_contingency": 0.6059
   },
-  "checks": [],
+  "checks": [
+   {
+    "code": "UNMAPPED_ROLE",
+    "text": "hours in scope that drive no staffing, role: Solution Architect",
+    "lines": [
+     "18447cad-12aa-4aba-9115-647273125188"
+    ],
+    "source": "engine"
+   }
+  ],
+  "lanes": [
+   {
+    "kind": "developer",
+    "hours": 138,
+    "lines": [
+     "9508736b-51b0-4825-927d-3576c858e01a",
+     "e994fe9b-77af-4d0f-af25-08f772bf418b"
+    ],
+    "ft_tail": 0,
+    "pt_tail": 20,
+    "platform": "Financial Services Cloud",
+    "resource": "Developer",
+    "variance": 2,
+    "allocated": 140,
+    "full_time": 0,
+    "weekly_load": 35,
+    "full_time_rate": 0,
+    "part_time_rate": 35,
+    "part_time_weeks": 4
+   },
+   {
+    "kind": "consultant",
+    "hours": 72,
+    "lines": [
+     "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+     "222da4a4-7a55-444a-bf2b-1c796689a976",
+     "f6d91d4b-ef83-4448-b542-2b26b29fd37b"
+    ],
+    "ft_tail": 0,
+    "pt_tail": 10,
+    "platform": "Financial Services Cloud",
+    "resource": "Consultant",
+    "variance": 8,
+    "allocated": 80,
+    "full_time": 0,
+    "weekly_load": 20,
+    "full_time_rate": 0,
+    "part_time_rate": 20,
+    "part_time_weeks": 4
+   },
+   {
+    "kind": "developer",
+    "hours": 56,
+    "lines": [
+     "a766147e-74a5-466e-b974-e1ae40b70136",
+     "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
+    ],
+    "ft_tail": 0,
+    "pt_tail": 10,
+    "platform": "MuleSoft",
+    "resource": "Developer",
+    "variance": 4,
+    "allocated": 60,
+    "full_time": 0,
+    "weekly_load": 15,
+    "full_time_rate": 0,
+    "part_time_rate": 15,
+    "part_time_weeks": 4
+   }
+  ],
+  "fact_record": {
+   "rows": [
+    {
+     "key": "pc",
+     "rule": "document 11 §7.5: fixed role",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b",
+      "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+      "222da4a4-7a55-444a-bf2b-1c796689a976",
+      "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+      "a766147e-74a5-466e-b974-e1ae40b70136",
+      "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
+     ],
+     "branch": "medium",
+     "inputs": {
+      "hours": 70,
+      "to_week": 14,
+      "from_week": 1,
+      "headcount": 1,
+      "role_tier": 2,
+      "weekly_hours": 5
+     },
+     "params": {
+      "fixedRoles.mediumHrsPerWeek": 5,
+      "staffing.roleNames.principal": "Principal Consultant"
+     }
+    },
+    {
+     "key": "td",
+     "rule": "document 11 §7.5: fixed role",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b",
+      "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+      "222da4a4-7a55-444a-bf2b-1c796689a976",
+      "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+      "a766147e-74a5-466e-b974-e1ae40b70136",
+      "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
+     ],
+     "branch": "medium",
+     "inputs": {
+      "hours": 70,
+      "to_week": 14,
+      "from_week": 1,
+      "headcount": 1,
+      "role_tier": 2,
+      "weekly_hours": 5
+     },
+     "params": {
+      "fixedRoles.mediumHrsPerWeek": 5,
+      "staffing.roleNames.technicalDirector": "Technical Director"
+     }
+    },
+    {
+     "key": "pm",
+     "rule": "document 11 §7.2: shared role on the weekly build load",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b",
+      "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+      "222da4a4-7a55-444a-bf2b-1c796689a976",
+      "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+      "a766147e-74a5-466e-b974-e1ae40b70136",
+      "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
+     ],
+     "branch": "share",
+     "inputs": {
+      "pct": 0.25,
+      "hours": 280,
+      "share": 17.5,
+      "to_week": 14,
+      "from_week": 1,
+      "headcount": 1,
+      "weekly_hours": 20,
+      "weekly_build_load": 70
+     },
+     "params": {
+      "ratioRoles.bands": [
+       10,
+       20,
+       40
+      ],
+      "ratioRoles.projectManagerPct": 0.25,
+      "staffing.roleNames.projectManager": "Project Manager"
+     }
+    },
+    {
+     "key": "ba",
+     "rule": "document 11 §7.2: shared role on the weekly build load",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b",
+      "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+      "222da4a4-7a55-444a-bf2b-1c796689a976",
+      "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+      "a766147e-74a5-466e-b974-e1ae40b70136",
+      "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
+     ],
+     "branch": "share",
+     "inputs": {
+      "pct": 0.25,
+      "hours": 280,
+      "share": 17.5,
+      "to_week": 14,
+      "from_week": 1,
+      "headcount": 1,
+      "weekly_hours": 20,
+      "weekly_build_load": 70
+     },
+     "params": {
+      "ratioRoles.bands": [
+       10,
+       20,
+       40
+      ],
+      "ratioRoles.businessAnalystPct": 0.25,
+      "staffing.roleNames.businessAnalyst": "Business Analyst Consultant"
+     }
+    },
+    {
+     "key": "sa|Financial Services Cloud",
+     "rule": "document 11 §7.3: Solution Architect per platform",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b",
+      "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+      "222da4a4-7a55-444a-bf2b-1c796689a976",
+      "f6d91d4b-ef83-4448-b542-2b26b29fd37b"
+     ],
+     "branch": "share",
+     "inputs": {
+      "pct": 0.25,
+      "hours": 140,
+      "share": 13.75,
+      "to_week": 14,
+      "from_week": 1,
+      "headcount": 1,
+      "share_weekly": 10,
+      "weekly_hours": 10,
+      "weekly_build_load": 55,
+      "platform_build_hours": 210
+     },
+     "params": {
+      "ratioRoles.bands": [
+       10,
+       20,
+       40
+      ],
+      "platformLabels.mulesoft": "MuleSoft",
+      "ratioRoles.solutionArchitectPct": 0.25,
+      "staffing.roleNames.solutionArchitect": "Solution Architect",
+      "ratioRoles.solutionArchitectMinPlatformHours": 80
+     }
+    },
+    {
+     "key": "lane:Financial Services Cloud|developer|pt",
+     "rule": "document 11 §7.1: build lane",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b"
+     ],
+     "branch": "part_time_only+post_build",
+     "inputs": {
+      "hours": 260,
+      "to_week": 8,
+      "builders": 1,
+      "variance": 2,
+      "allocated": 140,
+      "from_week": 5,
+      "full_time": 0,
+      "headcount": 1,
+      "remainder": 138,
+      "build_weeks": 4,
+      "weekly_load": 35,
+      "scoped_hours": 138,
+      "weekly_hours": 35,
+      "full_time_rate": 0,
+      "part_time_rate": 35,
+      "full_time_hours": 0,
+      "part_time_hours": 140,
+      "part_time_weeks": 4,
+      "unstaffed_hours": 0,
+      "post_build_hours": 20,
+      "post_build_weeks": 6,
+      "overstaffed_hours": 2,
+      "post_build_to_week": 14,
+      "post_build_from_week": 9
+     },
+     "params": {
+      "rounding.max": 40,
+      "rounding.min": 5,
+      "rounding.step": 5,
+      "time.hoursPerFteWeek": 40,
+      "time.sprintLengthWeeks": 2,
+      "buildRoles.postBuildPct": 0.5,
+      "locationMap.Onshore.developerLane": "Developer"
+     }
+    },
+    {
+     "key": "lane:Financial Services Cloud|consultant|pt",
+     "rule": "document 11 §7.1: build lane",
+     "lines": [
+      "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+      "222da4a4-7a55-444a-bf2b-1c796689a976",
+      "f6d91d4b-ef83-4448-b542-2b26b29fd37b"
+     ],
+     "branch": "part_time_only+post_build",
+     "inputs": {
+      "hours": 140,
+      "to_week": 8,
+      "builders": 1,
+      "variance": 8,
+      "allocated": 80,
+      "from_week": 5,
+      "full_time": 0,
+      "headcount": 1,
+      "remainder": 72,
+      "build_weeks": 4,
+      "weekly_load": 20,
+      "scoped_hours": 72,
+      "weekly_hours": 20,
+      "full_time_rate": 0,
+      "part_time_rate": 20,
+      "full_time_hours": 0,
+      "part_time_hours": 80,
+      "part_time_weeks": 4,
+      "unstaffed_hours": 0,
+      "post_build_hours": 10,
+      "post_build_weeks": 6,
+      "overstaffed_hours": 8,
+      "post_build_to_week": 14,
+      "post_build_from_week": 9
+     },
+     "params": {
+      "rounding.max": 40,
+      "rounding.min": 5,
+      "rounding.step": 5,
+      "time.hoursPerFteWeek": 40,
+      "time.sprintLengthWeeks": 2,
+      "buildRoles.postBuildPct": 0.5,
+      "locationMap.Onshore.consultantLane": "Consultant"
+     }
+    },
+    {
+     "key": "lane:MuleSoft|developer|pt",
+     "rule": "document 11 §7.1: build lane",
+     "lines": [
+      "a766147e-74a5-466e-b974-e1ae40b70136",
+      "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
+     ],
+     "branch": "part_time_only+post_build",
+     "inputs": {
+      "hours": 120,
+      "to_week": 8,
+      "builders": 1,
+      "variance": 4,
+      "allocated": 60,
+      "from_week": 5,
+      "full_time": 0,
+      "headcount": 1,
+      "remainder": 56,
+      "build_weeks": 4,
+      "weekly_load": 15,
+      "scoped_hours": 56,
+      "weekly_hours": 15,
+      "full_time_rate": 0,
+      "part_time_rate": 15,
+      "full_time_hours": 0,
+      "part_time_hours": 60,
+      "part_time_weeks": 4,
+      "unstaffed_hours": 0,
+      "post_build_hours": 10,
+      "post_build_weeks": 6,
+      "overstaffed_hours": 4,
+      "post_build_to_week": 14,
+      "post_build_from_week": 9
+     },
+     "params": {
+      "rounding.max": 40,
+      "rounding.min": 5,
+      "rounding.step": 5,
+      "time.hoursPerFteWeek": 40,
+      "time.sprintLengthWeeks": 2,
+      "buildRoles.postBuildPct": 0.5,
+      "locationMap.Onshore.developerLane": "Developer"
+     }
+    },
+    {
+     "key": "qa",
+     "rule": "document 11 §7.2: shared role on the weekly build load",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b",
+      "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+      "222da4a4-7a55-444a-bf2b-1c796689a976",
+      "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+      "a766147e-74a5-466e-b974-e1ae40b70136",
+      "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
+     ],
+     "branch": "share",
+     "inputs": {
+      "pct": 0.25,
+      "hours": 200,
+      "share": 17.5,
+      "to_week": 14,
+      "from_week": 5,
+      "headcount": 1,
+      "role_tier": 2,
+      "weekly_hours": 20,
+      "weekly_build_load": 70
+     },
+     "params": {
+      "ratioRoles.bands": [
+       10,
+       20,
+       40
+      ],
+      "ratioRoles.offshoreQaPct": 0.25,
+      "staffing.roleNames.offshoreQa": "Offshore QA Engineer"
+     }
+    },
+    {
+     "key": "damule",
+     "rule": "document 11 §7.2: shared role on the weekly build load",
+     "lines": [
+      "a766147e-74a5-466e-b974-e1ae40b70136",
+      "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
+     ],
+     "branch": "share",
+     "inputs": {
+      "pct": 0.25,
+      "hours": 100,
+      "share": 3.75,
+      "to_week": 14,
+      "from_week": 5,
+      "headcount": 1,
+      "weekly_hours": 10,
+      "weekly_build_load": 15
+     },
+     "params": {
+      "ratioRoles.bands": [
+       10,
+       20,
+       40
+      ],
+      "platformLabels.mulesoft": "MuleSoft",
+      "scopeRoleLabels.developer": "Developer",
+      "staffing.roleNames.dataArchitect": "Data Architect",
+      "ratioRoles.dataArchitectMulesoftPct": 0.25
+     }
+    },
+    {
+     "key": "daa",
+     "rule": "document 11 §7.4: Data Architect assessment",
+     "lines": [
+      "cd9f5e6e-8515-45ab-97c6-e6bc0a5719cc"
+     ],
+     "branch": "fits",
+     "inputs": {
+      "hours": 80,
+      "to_week": 5,
+      "from_week": 2,
+      "headcount": 1,
+      "total_weeks": 14,
+      "scoped_hours": 80,
+      "weekly_hours": 20,
+      "weeks_needed": 4,
+      "discovery_start": 2
+     },
+     "params": {
+      "scopeRoleLabels.dataArchitect": "Data Architect",
+      "staffing.roleNames.dataArchitect": "Data Architect",
+      "scopedRoles.dataArchitectAssessmentHrsPerWeek": 20
+     }
+    },
+    {
+     "key": "cm",
+     "rule": "document 11 §7.2: Change Management",
+     "lines": [
+      "0f01fb82-47d4-4631-a43a-f2ab79957dda"
+     ],
+     "branch": "spread",
+     "inputs": {
+      "pct": 1,
+      "hours": 70,
+      "to_week": 14,
+      "per_week": 2,
+      "from_week": 1,
+      "headcount": 1,
+      "total_weeks": 14,
+      "scoped_hours": 28,
+      "weekly_hours": 5,
+      "scoped_hours_not_staffed": 0
+     },
+     "params": {
+      "rounding.max": 40,
+      "rounding.min": 5,
+      "rounding.step": 5,
+      "ratioRoles.changeManagementPct": 1,
+      "scopeRoleLabels.changeManagement": "Change Management Consultant",
+      "staffing.roleNames.changeManagement": "Change Management Consultant"
+     }
+    }
+   ],
+   "absent": [
+    {
+     "key": "sa|MuleSoft",
+     "rule": "document 11 §7.3: Solution Architect per platform",
+     "lines": [
+      "a766147e-74a5-466e-b974-e1ae40b70136",
+      "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
+     ],
+     "branch": "mulesoft",
+     "inputs": {
+      "platform_build_hours": 56
+     },
+     "params": {
+      "platformLabels.mulesoft": "MuleSoft",
+      "staffing.roleNames.solutionArchitect": "Solution Architect",
+      "ratioRoles.solutionArchitectMinPlatformHours": 80
+     }
+    }
+   ],
+   "derived": [
+    {
+     "key": "scope_not_counted",
+     "rule": "document 11 §4: a role that is none of the four scope roles is excluded",
+     "lines": [
+      "18447cad-12aa-4aba-9115-647273125188"
+     ],
+     "branch": "role_not_counted",
+     "inputs": {
+      "hours": 16,
+      "lines": 1,
+      "architect_lines": 1
+     },
+     "params": {
+      "scopeRoleLabels.developer": "Developer",
+      "scopeRoleLabels.consultant": "Consultant",
+      "scopeRoleLabels.dataArchitect": "Data Architect",
+      "ratioRoles.solutionArchitectPct": 0.25,
+      "scopeRoleLabels.changeManagement": "Change Management Consultant",
+      "staffing.roleNames.solutionArchitect": "Solution Architect"
+     }
+    },
+    {
+     "key": "build_hours",
+     "rule": "document 11 §5 step 2: build hours",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b",
+      "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+      "222da4a4-7a55-444a-bf2b-1c796689a976",
+      "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+      "a766147e-74a5-466e-b974-e1ae40b70136",
+      "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
+     ],
+     "branch": "lanes",
+     "inputs": {
+      "lanes": 3,
+      "build_hours": 266,
+      "largest_lane_hours": 138
+     },
+     "params": {
+      "scopeRoleLabels.developer": "Developer",
+      "scopeRoleLabels.consultant": "Consultant"
+     }
+    },
+    {
+     "key": "size",
+     "rule": "document 11 §5 step 4: size",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b",
+      "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+      "222da4a4-7a55-444a-bf2b-1c796689a976",
+      "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+      "a766147e-74a5-466e-b974-e1ae40b70136",
+      "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
+     ],
+     "branch": "small",
+     "inputs": {
+      "build_hours": 266
+     },
+     "params": {
+      "size.mediumUpToHours": 1200,
+      "size.smallBelowHours": 400
+     }
+    },
+    {
+     "key": "role_tier",
+     "rule": "document 11 §5 step 5: role tier",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b",
+      "43d572dd-9ea1-4335-96a5-8c6469889e6e",
+      "222da4a4-7a55-444a-bf2b-1c796689a976",
+      "f6d91d4b-ef83-4448-b542-2b26b29fd37b",
+      "a766147e-74a5-466e-b974-e1ae40b70136",
+      "bc4a0b3a-d328-432a-8fc3-dea836f2697e"
+     ],
+     "branch": "complexity",
+     "inputs": {
+      "role_tier": 2,
+      "size_tier": 1,
+      "complexity_tier": 2
+     },
+     "params": {}
+    },
+    {
+     "key": "builders",
+     "rule": "document 11 §6: builders",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b"
+     ],
+     "branch": "rung:1",
+     "inputs": {
+      "builders": 1,
+      "team_reach_hours": 320,
+      "largest_lane_hours": 138,
+      "hours_per_builder_sprint": 80
+     },
+     "params": {
+      "builderLadder": [
+       {
+        "builders": 1,
+        "maxSprints": 4,
+        "minSprints": 0
+       },
+       {
+        "builders": 2,
+        "maxSprints": 6,
+        "minSprints": 3
+       },
+       {
+        "builders": 3,
+        "maxSprints": null,
+        "minSprints": 6
+       }
+      ],
+      "time.hoursPerFteWeek": 40,
+      "time.sprintLengthWeeks": 2
+     }
+    },
+    {
+     "key": "sprints",
+     "rule": "document 11 §6: sprints",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b"
+     ],
+     "branch": "hours",
+     "inputs": {
+      "sprints": 2,
+      "builders": 1,
+      "sprints_by_hours": 2,
+      "largest_lane_hours": 138
+     },
+     "params": {
+      "builderLadder": [
+       {
+        "builders": 1,
+        "maxSprints": 4,
+        "minSprints": 0
+       },
+       {
+        "builders": 2,
+        "maxSprints": 6,
+        "minSprints": 3
+       },
+       {
+        "builders": 3,
+        "maxSprints": null,
+        "minSprints": 6
+       }
+      ],
+      "time.hoursPerFteWeek": 40,
+      "time.sprintLengthWeeks": 2
+     }
+    },
+    {
+     "key": "phase:pre",
+     "rule": "document 11 §6: phase",
+     "lines": [],
+     "branch": "standard",
+     "inputs": {
+      "weeks": 1,
+      "sprints": 2,
+      "end_week": 1,
+      "start_week": 1
+     },
+     "params": {
+      "phases.preKickoffWeeks": 1
+     }
+    },
+    {
+     "key": "phase:disc",
+     "rule": "document 11 §6: phase",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b"
+     ],
+     "branch": "minimum",
+     "inputs": {
+      "weeks": 2,
+      "sprints": 2,
+      "end_week": 3,
+      "start_week": 2,
+      "half_the_sprints": 1
+     },
+     "params": {
+      "phases.discoveryMinWeeks": 2
+     }
+    },
+    {
+     "key": "phase:s0",
+     "rule": "document 11 §6: phase",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b"
+     ],
+     "branch": "standard",
+     "inputs": {
+      "weeks": 1,
+      "sprints": 2,
+      "end_week": 4,
+      "start_week": 4
+     },
+     "params": {
+      "phases.sprint0Weeks": 1,
+      "phases.sprint0Threshold": 6
+     }
+    },
+    {
+     "key": "phase:build",
+     "rule": "document 11 §6: phase",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b"
+     ],
+     "branch": "sprints",
+     "inputs": {
+      "weeks": 4,
+      "sprints": 2,
+      "end_week": 8,
+      "start_week": 5
+     },
+     "params": {
+      "time.sprintLengthWeeks": 2
+     }
+    },
+    {
+     "key": "phase:uat",
+     "rule": "document 11 §6: phase",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b"
+     ],
+     "branch": "discovery",
+     "inputs": {
+      "weeks": 2,
+      "sprints": 2,
+      "end_week": 10,
+      "start_week": 9,
+      "discovery_weeks": 2
+     },
+     "params": {}
+    },
+    {
+     "key": "phase:train",
+     "rule": "document 11 §6: phase",
+     "lines": [
+      "9508736b-51b0-4825-927d-3576c858e01a",
+      "e994fe9b-77af-4d0f-af25-08f772bf418b"
+     ],
+     "branch": "small",
+     "inputs": {
+      "weeks": 1,
+      "sprints": 2,
+      "end_week": 11,
+      "start_week": 11
+     },
+     "params": {
+      "phases.trainingSmallWeeks": 1,
+      "phases.trainingSmallMaxSprints": 3
+     }
+    },
+    {
+     "key": "phase:golive",
+     "rule": "document 11 §6: phase",
+     "lines": [],
+     "branch": "fixed",
+     "inputs": {
+      "weeks": 1,
+      "sprints": 2,
+      "end_week": 12,
+      "start_week": 12
+     },
+     "params": {
+      "phases.goLiveWeeks": 1
+     }
+    },
+    {
+     "key": "phase:post",
+     "rule": "document 11 §6: phase",
+     "lines": [],
+     "branch": "fixed",
+     "inputs": {
+      "weeks": 2,
+      "sprints": 2,
+      "end_week": 14,
+      "start_week": 13
+     },
+     "params": {
+      "phases.postGoLiveWeeks": 2
+     }
+    },
+    {
+     "key": "total_weeks",
+     "rule": "document 11 §6: total weeks",
+     "lines": [],
+     "branch": "sum_of_the_phases",
+     "inputs": {
+      "s0_weeks": 1,
+      "pre_weeks": 1,
+      "uat_weeks": 2,
+      "disc_weeks": 2,
+      "post_weeks": 2,
+      "build_weeks": 4,
+      "total_weeks": 14,
+      "train_weeks": 1,
+      "golive_weeks": 1
+     },
+     "params": {}
+    },
+    {
+     "key": "contingency",
+     "rule": "document 11 §5 step 6: contingency",
+     "lines": [],
+     "branch": "risk:Medium",
+     "inputs": {
+      "contingency_pct": 0.05
+     },
+     "params": {
+      "contingencyPct.Medium": 0.05
+     }
+    }
+   ]
+  },
+  "adjustments": null,
+  "include_contingency": true,
   "explanations": {
    "size": "Size Small: 266 build hours, below 400 (P17)",
    "role_tier": "Role tier Medium: the higher of complexity Medium and size Small (Calc B15)",
@@ -1377,15 +2197,3742 @@
    "contingency": "Contingency 5 % for Medium risk (P20)",
    "total_weeks": "14 weeks: the eight phases end to end, Build 4 weeks (2 sprints × P2)"
   },
-  "lanes": []
+  "description": [
+   {
+    "group": "Scope and size",
+    "key": "build_hours",
+    "title": "Build hours",
+    "value": "266 hours",
+    "text": "The estimate is sized on the build work only: the Developer and Consultant lines. They come to 266 hours in 3 build lanes, and the largest lane has 138 hours.",
+    "notes": [],
+    "working": [
+     [
+      "Rule",
+      "Build hours are the hours of the lines whose role is Developer or Consultant, summed by platform and role into build lanes."
+     ],
+     [
+      "What would change it",
+      "Adding or removing development or configuration scope."
+     ]
+    ],
+    "covers": [
+     "build_hours"
+    ],
+    "facts": [
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "build_hours",
+       "inputs",
+       "build_hours"
+      ],
+      "value": 266
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "build_hours",
+       "params",
+       "scopeRoleLabels.developer"
+      ],
+      "value": "Developer"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "build_hours",
+       "params",
+       "scopeRoleLabels.consultant"
+      ],
+      "value": "Consultant"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "build_hours",
+       "branch"
+      ],
+      "value": "lanes"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "build_hours",
+       "inputs",
+       "lanes"
+      ],
+      "value": 3
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "build_hours",
+       "inputs",
+       "largest_lane_hours"
+      ],
+      "value": 138
+     }
+    ]
+   },
+   {
+    "group": "Scope and size",
+    "key": "scope_not_counted",
+    "title": "Scope hours not in the estimate",
+    "value": "16 hours",
+    "text": "1 scope line carries a role the estimating rules do not count, so its 16 hours are in no part of this estimate: not the build hours, the timeline, the staffing or the price. The rules count only Developer, Consultant, Change Management Consultant and Data Architect scope hours. A Solution Architect is staffed from the platform's build hours, at 25 % of the weekly build load, not from scope lines.",
+    "notes": [],
+    "working": [
+     [
+      "Rule",
+      "A scope line whose role is none of Developer, Consultant, Change Management Consultant or Data Architect is left out of every calculation. It never stops the estimate."
+     ],
+     [
+      "What would change it",
+      "A line for the work whose role is Developer, Consultant, Change Management Consultant or Data Architect: its hours then enter the estimate under that role's rule."
+     ]
+    ],
+    "covers": [
+     "scope_not_counted"
+    ],
+    "facts": [
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "scope_not_counted",
+       "inputs",
+       "hours"
+      ],
+      "value": 16
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "scope_not_counted",
+       "inputs",
+       "lines"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "scope_not_counted",
+       "params",
+       "scopeRoleLabels.developer"
+      ],
+      "value": "Developer"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "scope_not_counted",
+       "params",
+       "scopeRoleLabels.consultant"
+      ],
+      "value": "Consultant"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "scope_not_counted",
+       "params",
+       "scopeRoleLabels.changeManagement"
+      ],
+      "value": "Change Management Consultant"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "scope_not_counted",
+       "params",
+       "scopeRoleLabels.dataArchitect"
+      ],
+      "value": "Data Architect"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "scope_not_counted",
+       "params",
+       "staffing.roleNames.solutionArchitect"
+      ],
+      "value": "Solution Architect"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "scope_not_counted",
+       "params",
+       "ratioRoles.solutionArchitectPct"
+      ],
+      "value": 0.25
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "scope_not_counted",
+       "inputs",
+       "architect_lines"
+      ],
+      "value": 1
+     }
+    ]
+   },
+   {
+    "group": "Scope and size",
+    "key": "size",
+    "title": "Size and role tier",
+    "value": "Small · Medium",
+    "text": "With 266 build hours the project is Small: below 400 hours. The chosen complexity is the higher of the two, so the role tier is Medium.",
+    "notes": [],
+    "working": [
+     [
+      "Inputs",
+      "Build hours 266; complexity Medium; size Small."
+     ],
+     [
+      "Rule",
+      "The size comes from the build hours alone. The role tier is the higher of the chosen complexity and the size, Small counting as Low and Large as High."
+     ],
+     [
+      "What it drives",
+      "The weekly hours of the fixed roles, and whether QA is staffed."
+     ],
+     [
+      "What would change it",
+      "400 build hours or more would make the project Medium. A different complexity can change the role tier."
+     ]
+    ],
+    "covers": [
+     "size",
+     "role_tier"
+    ],
+    "facts": [
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "size",
+       "inputs",
+       "build_hours"
+      ],
+      "value": 266
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "size",
+       "branch"
+      ],
+      "value": "small"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "size",
+       "params",
+       "size.smallBelowHours"
+      ],
+      "value": 400
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "size",
+       "params",
+       "size.mediumUpToHours"
+      ],
+      "value": 1200
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "role_tier",
+       "inputs",
+       "role_tier"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "role_tier",
+       "branch"
+      ],
+      "value": "complexity"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "role_tier",
+       "inputs",
+       "complexity_tier"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "role_tier",
+       "inputs",
+       "size_tier"
+      ],
+      "value": 1
+     }
+    ]
+   },
+   {
+    "group": "Timeline",
+    "key": "builders",
+    "title": "Builders and sprints",
+    "value": "1 builder, 2 sprints",
+    "text": "The largest build lane, 138 hours, sets the build. 1 builder can finish up to 320 hours within 4 sprints, so no second builder is added. The hours decide the sprints: 2, each of 2 weeks.",
+    "notes": [],
+    "working": [
+     [
+      "Inputs",
+      "Largest lane 138 hours. One builder works 40 hours a week in sprints of 2 weeks: 80 hours a sprint."
+     ],
+     [
+      "Rule",
+      "The smallest team that finishes the largest lane within the sprints the rule set allows it is used, and each team has a least number of sprints. The builders set the length of the build; each lane is then staffed for its own hours."
+     ],
+     [
+      "Arithmetic",
+      "138 ÷ (1 × 80), rounded up, is 2 sprints."
+     ],
+     [
+      "What would change it",
+      "More than 320 hours in the largest lane brings in 2 builders."
+     ]
+    ],
+    "covers": [
+     "builders",
+     "sprints"
+    ],
+    "facts": [
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "builders",
+       "inputs",
+       "builders"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "sprints",
+       "inputs",
+       "sprints"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "builders",
+       "inputs",
+       "largest_lane_hours"
+      ],
+      "value": 138
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "sprints",
+       "params",
+       "time.hoursPerFteWeek"
+      ],
+      "value": 40
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "sprints",
+       "params",
+       "time.sprintLengthWeeks"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "builders",
+       "branch"
+      ],
+      "value": "rung:1"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "sprints",
+       "branch"
+      ],
+      "value": "hours"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "builders",
+       "inputs",
+       "hours_per_builder_sprint"
+      ],
+      "value": 80
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "builders",
+       "inputs",
+       "team_reach_hours"
+      ],
+      "value": 320
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "builders",
+       "params",
+       "builderLadder",
+       0,
+       "maxSprints"
+      ],
+      "value": 4
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "builders",
+       "params",
+       "builderLadder",
+       1,
+       "builders"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "sprints",
+       "inputs",
+       "sprints_by_hours"
+      ],
+      "value": 2
+     }
+    ]
+   },
+   {
+    "group": "Timeline",
+    "key": "phases_early",
+    "title": "Pre-Kick Off, Discovery & Refinement, Sprint 0",
+    "value": "1, 2 and 1 weeks",
+    "text": "Pre-Kick Off is at its standard 1 week. Discovery & Refinement is at its minimum of 2 weeks. Sprint 0 is at its standard 1 week.",
+    "notes": [],
+    "working": [
+     [
+      "Inputs",
+      "2 sprints."
+     ],
+     [
+      "Rule",
+      "Pre-Kick Off has its own length for a new logo at High complexity. Discovery & Refinement is the larger of 2 weeks and half the sprint count, rounded down. Sprint 0 has its own length above 6 sprints."
+     ],
+     [
+      "What would change it",
+      "A longer or shorter build, or a new logo at High complexity."
+     ]
+    ],
+    "covers": [
+     "phase:pre",
+     "phase:disc",
+     "phase:s0"
+    ],
+    "facts": [
+     {
+      "path": [
+       "phases",
+       "pre",
+       "label"
+      ],
+      "value": "Pre-Kick Off"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:pre",
+       "inputs",
+       "weeks"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:pre",
+       "branch"
+      ],
+      "value": "standard"
+     },
+     {
+      "path": [
+       "phases",
+       "disc",
+       "label"
+      ],
+      "value": "Discovery & Refinement"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:disc",
+       "inputs",
+       "weeks"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:disc",
+       "branch"
+      ],
+      "value": "minimum"
+     },
+     {
+      "path": [
+       "phases",
+       "s0",
+       "label"
+      ],
+      "value": "Sprint 0"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:s0",
+       "inputs",
+       "weeks"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:s0",
+       "branch"
+      ],
+      "value": "standard"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:disc",
+       "params",
+       "phases.discoveryMinWeeks"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:s0",
+       "params",
+       "phases.sprint0Threshold"
+      ],
+      "value": 6
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:disc",
+       "inputs",
+       "sprints"
+      ],
+      "value": 2
+     }
+    ]
+   },
+   {
+    "group": "Timeline",
+    "key": "phase:build",
+    "title": "Build",
+    "value": "4 weeks",
+    "text": "Build runs for 4 weeks in sprints of 2 weeks, from week 5 to week 8.",
+    "notes": [],
+    "working": [
+     [
+      "Rule",
+      "Build lasts the number of sprints times the length of a sprint."
+     ],
+     [
+      "Arithmetic",
+      "2 × 2 = 4 weeks."
+     ],
+     [
+      "What would change it",
+      "More or fewer sprints."
+     ]
+    ],
+    "covers": [
+     "phase:build"
+    ],
+    "facts": [
+     {
+      "path": [
+       "phases",
+       "build",
+       "label"
+      ],
+      "value": "Build"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:build",
+       "inputs",
+       "weeks"
+      ],
+      "value": 4
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:build",
+       "branch"
+      ],
+      "value": "sprints"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:build",
+       "params",
+       "time.sprintLengthWeeks"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:build",
+       "inputs",
+       "start_week"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:build",
+       "inputs",
+       "end_week"
+      ],
+      "value": 8
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:build",
+       "inputs",
+       "sprints"
+      ],
+      "value": 2
+     }
+    ]
+   },
+   {
+    "group": "Timeline",
+    "key": "phases_late",
+    "title": "UAT and Training & Prep",
+    "value": "2 and 1 weeks",
+    "text": "UAT matches Discovery & Refinement: 2 weeks. Training & Prep is 1 week because the build has 3 or fewer sprints.",
+    "notes": [],
+    "working": [
+     [
+      "Inputs",
+      "Discovery & Refinement 2 weeks; 2 sprints."
+     ],
+     [
+      "Rule",
+      "UAT matches Discovery & Refinement, with extra time at High complexity. Training & Prep is set by the number of sprints."
+     ],
+     [
+      "What would change it",
+      "High complexity, or a longer or shorter build."
+     ]
+    ],
+    "covers": [
+     "phase:uat",
+     "phase:train"
+    ],
+    "facts": [
+     {
+      "path": [
+       "phases",
+       "uat",
+       "label"
+      ],
+      "value": "UAT"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:uat",
+       "inputs",
+       "weeks"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:uat",
+       "branch"
+      ],
+      "value": "discovery"
+     },
+     {
+      "path": [
+       "phases",
+       "train",
+       "label"
+      ],
+      "value": "Training & Prep"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:train",
+       "inputs",
+       "weeks"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:train",
+       "branch"
+      ],
+      "value": "small"
+     },
+     {
+      "path": [
+       "phases",
+       "disc",
+       "label"
+      ],
+      "value": "Discovery & Refinement"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:uat",
+       "inputs",
+       "discovery_weeks"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:train",
+       "params",
+       "phases.trainingSmallMaxSprints"
+      ],
+      "value": 3
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:train",
+       "inputs",
+       "sprints"
+      ],
+      "value": 2
+     }
+    ]
+   },
+   {
+    "group": "Timeline",
+    "key": "phases_close",
+    "title": "Go Live and Post Go-Live",
+    "value": "1 and 2 weeks",
+    "text": "Both are fixed lengths in the rule set: Go Live is 1 week and Post Go-Live is 2 weeks.",
+    "notes": [],
+    "working": [
+     [
+      "Rule",
+      "Fixed lengths, whatever the scope."
+     ],
+     [
+      "What would change it",
+      "Only a new rule set."
+     ]
+    ],
+    "covers": [
+     "phase:golive",
+     "phase:post"
+    ],
+    "facts": [
+     {
+      "path": [
+       "phases",
+       "golive",
+       "label"
+      ],
+      "value": "Go Live"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:golive",
+       "inputs",
+       "weeks"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:golive",
+       "branch"
+      ],
+      "value": "fixed"
+     },
+     {
+      "path": [
+       "phases",
+       "post",
+       "label"
+      ],
+      "value": "Post Go-Live"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:post",
+       "inputs",
+       "weeks"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "phase:post",
+       "branch"
+      ],
+      "value": "fixed"
+     }
+    ]
+   },
+   {
+    "group": "Timeline",
+    "key": "total_weeks",
+    "title": "Total length",
+    "value": "14 weeks",
+    "text": "The phases run one after another with no overlap, so the project length is their sum.",
+    "notes": [],
+    "working": [
+     [
+      "Rule",
+      "The length of the project is the sum of its phases."
+     ],
+     [
+      "Arithmetic",
+      "1 + 2 + 1 + 4 + 2 + 1 + 1 + 2 = 14 weeks."
+     ]
+    ],
+    "covers": [
+     "total_weeks"
+    ],
+    "facts": [
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "total_weeks",
+       "inputs",
+       "total_weeks"
+      ],
+      "value": 14
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "total_weeks",
+       "inputs",
+       "pre_weeks"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "total_weeks",
+       "inputs",
+       "disc_weeks"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "total_weeks",
+       "inputs",
+       "s0_weeks"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "total_weeks",
+       "inputs",
+       "build_weeks"
+      ],
+      "value": 4
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "total_weeks",
+       "inputs",
+       "uat_weeks"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "total_weeks",
+       "inputs",
+       "train_weeks"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "total_weeks",
+       "inputs",
+       "golive_weeks"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "total_weeks",
+       "inputs",
+       "post_weeks"
+      ],
+      "value": 2
+     }
+    ]
+   },
+   {
+    "group": "Roles",
+    "key": "lane:Financial Services Cloud|developer",
+    "title": "Developer (Financial Services Cloud)",
+    "value": "Build lane",
+    "text": "The scope fills less than one person, so one person works part time, 35 hours a week for 4 weeks. After the last sprint that person stays on at 20 hours a week, from week 9 to week 14.",
+    "notes": [],
+    "working": [
+     [
+      "Inputs",
+      "138 scoped hours over 4 build weeks. The timeline's 1 builder set how long Build is; the people on this lane are what its own hours need in that time."
+     ],
+     [
+      "Rule",
+      "Full-time people first, 40 hours a week each; any remainder goes to one more person, in steps of 5 hours a week (at least 5, at most 40), for only the weeks needed. After the last sprint, the people staffed in it stay at 50 % of their hours, in the same steps."
+     ],
+     [
+      "Arithmetic",
+      "The 138 hours: 35 hours a week for 4 weeks = 140 hours. Staffed in Build: 140 hours against 138 scoped. The part-time figure moves in steps of 5 hours a week and in whole weeks, which staffs 2 hours more than scoped."
+     ],
+     [
+      "What would change it",
+      "More or fewer hours on this platform and role, or a longer or shorter build."
+     ],
+     [
+      "Location",
+      "Development team location is Onshore, so this lane is staffed by Developer."
+     ]
+    ],
+    "covers": [
+     "lane:Financial Services Cloud|developer|pt"
+    ],
+    "facts": [
+     {
+      "path": [
+       "phases",
+       "build",
+       "label"
+      ],
+      "value": "Build"
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "staffing_role"
+      ],
+      "value": "Developer"
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "platform_scope"
+      ],
+      "value": "Financial Services Cloud"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "scoped_hours"
+      ],
+      "value": 138
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "build_weeks"
+      ],
+      "value": 4
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "full_time"
+      ],
+      "value": 0
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "full_time_rate"
+      ],
+      "value": 0
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "part_time_rate"
+      ],
+      "value": 35
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "part_time_weeks"
+      ],
+      "value": 4
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "branch"
+      ],
+      "value": "part_time_only+post_build"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "post_build_hours"
+      ],
+      "value": 20
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "post_build_from_week"
+      ],
+      "value": 9
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "post_build_to_week"
+      ],
+      "value": 14
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "params",
+       "rounding.step"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "params",
+       "rounding.min"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "params",
+       "rounding.max"
+      ],
+      "value": 40
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "remainder"
+      ],
+      "value": 138
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "part_time_hours"
+      ],
+      "value": 140
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "allocated"
+      ],
+      "value": 140
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "unstaffed_hours"
+      ],
+      "value": 0
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "overstaffed_hours"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "params",
+       "locationMap.Onshore.developerLane"
+      ],
+      "value": "Developer"
+     },
+     {
+      "path": [
+       "settings",
+       "location"
+      ],
+      "value": "Onshore"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "inputs",
+       "builders"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "params",
+       "time.hoursPerFteWeek"
+      ],
+      "value": 40
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "params",
+       "buildRoles.postBuildPct"
+      ],
+      "value": 0.5
+     }
+    ]
+   },
+   {
+    "group": "Roles",
+    "key": "lane:Financial Services Cloud|consultant",
+    "title": "Consultant (Financial Services Cloud)",
+    "value": "Build lane",
+    "text": "The scope fills less than one person, so one person works part time, 20 hours a week for 4 weeks. After the last sprint that person stays on at 10 hours a week, from week 9 to week 14.",
+    "notes": [],
+    "working": [
+     [
+      "Inputs",
+      "72 scoped hours over 4 build weeks. The timeline's 1 builder set how long Build is; the people on this lane are what its own hours need in that time."
+     ],
+     [
+      "Rule",
+      "Full-time people first, 40 hours a week each; any remainder goes to one more person, in steps of 5 hours a week (at least 5, at most 40), for only the weeks needed. After the last sprint, the people staffed in it stay at 50 % of their hours, in the same steps."
+     ],
+     [
+      "Arithmetic",
+      "The 72 hours: 20 hours a week for 4 weeks = 80 hours. Staffed in Build: 80 hours against 72 scoped. The part-time figure moves in steps of 5 hours a week and in whole weeks, which staffs 8 hours more than scoped."
+     ],
+     [
+      "What would change it",
+      "More or fewer hours on this platform and role, or a longer or shorter build."
+     ],
+     [
+      "Location",
+      "Development team location is Onshore, so this lane is staffed by Consultant."
+     ]
+    ],
+    "covers": [
+     "lane:Financial Services Cloud|consultant|pt"
+    ],
+    "facts": [
+     {
+      "path": [
+       "phases",
+       "build",
+       "label"
+      ],
+      "value": "Build"
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "staffing_role"
+      ],
+      "value": "Consultant"
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "platform_scope"
+      ],
+      "value": "Financial Services Cloud"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "scoped_hours"
+      ],
+      "value": 72
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "build_weeks"
+      ],
+      "value": 4
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "full_time"
+      ],
+      "value": 0
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "full_time_rate"
+      ],
+      "value": 0
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "part_time_rate"
+      ],
+      "value": 20
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "part_time_weeks"
+      ],
+      "value": 4
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "branch"
+      ],
+      "value": "part_time_only+post_build"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "post_build_hours"
+      ],
+      "value": 10
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "post_build_from_week"
+      ],
+      "value": 9
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "post_build_to_week"
+      ],
+      "value": 14
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "params",
+       "rounding.step"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "params",
+       "rounding.min"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "params",
+       "rounding.max"
+      ],
+      "value": 40
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "remainder"
+      ],
+      "value": 72
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "part_time_hours"
+      ],
+      "value": 80
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "allocated"
+      ],
+      "value": 80
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "unstaffed_hours"
+      ],
+      "value": 0
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "overstaffed_hours"
+      ],
+      "value": 8
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "params",
+       "locationMap.Onshore.consultantLane"
+      ],
+      "value": "Consultant"
+     },
+     {
+      "path": [
+       "settings",
+       "location"
+      ],
+      "value": "Onshore"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "inputs",
+       "builders"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "params",
+       "time.hoursPerFteWeek"
+      ],
+      "value": 40
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "params",
+       "buildRoles.postBuildPct"
+      ],
+      "value": 0.5
+     }
+    ]
+   },
+   {
+    "group": "Roles",
+    "key": "lane:MuleSoft|developer",
+    "title": "Developer (MuleSoft)",
+    "value": "Build lane",
+    "text": "The scope fills less than one person, so one person works part time, 15 hours a week for 4 weeks. After the last sprint that person stays on at 10 hours a week, from week 9 to week 14.",
+    "notes": [],
+    "working": [
+     [
+      "Inputs",
+      "56 scoped hours over 4 build weeks. The timeline's 1 builder set how long Build is; the people on this lane are what its own hours need in that time."
+     ],
+     [
+      "Rule",
+      "Full-time people first, 40 hours a week each; any remainder goes to one more person, in steps of 5 hours a week (at least 5, at most 40), for only the weeks needed. After the last sprint, the people staffed in it stay at 50 % of their hours, in the same steps."
+     ],
+     [
+      "Arithmetic",
+      "The 56 hours: 15 hours a week for 4 weeks = 60 hours. Staffed in Build: 60 hours against 56 scoped. The part-time figure moves in steps of 5 hours a week and in whole weeks, which staffs 4 hours more than scoped."
+     ],
+     [
+      "What would change it",
+      "More or fewer hours on this platform and role, or a longer or shorter build."
+     ],
+     [
+      "Location",
+      "Development team location is Onshore, so this lane is staffed by Developer."
+     ]
+    ],
+    "covers": [
+     "lane:MuleSoft|developer|pt"
+    ],
+    "facts": [
+     {
+      "path": [
+       "phases",
+       "build",
+       "label"
+      ],
+      "value": "Build"
+     },
+     {
+      "path": [
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "staffing_role"
+      ],
+      "value": "Developer"
+     },
+     {
+      "path": [
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "platform_scope"
+      ],
+      "value": "MuleSoft"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "scoped_hours"
+      ],
+      "value": 56
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "build_weeks"
+      ],
+      "value": 4
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "full_time"
+      ],
+      "value": 0
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "full_time_rate"
+      ],
+      "value": 0
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "part_time_rate"
+      ],
+      "value": 15
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "part_time_weeks"
+      ],
+      "value": 4
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "branch"
+      ],
+      "value": "part_time_only+post_build"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "post_build_hours"
+      ],
+      "value": 10
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "post_build_from_week"
+      ],
+      "value": 9
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "post_build_to_week"
+      ],
+      "value": 14
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "params",
+       "rounding.step"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "params",
+       "rounding.min"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "params",
+       "rounding.max"
+      ],
+      "value": 40
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "remainder"
+      ],
+      "value": 56
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "part_time_hours"
+      ],
+      "value": 60
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "allocated"
+      ],
+      "value": 60
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "unstaffed_hours"
+      ],
+      "value": 0
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "overstaffed_hours"
+      ],
+      "value": 4
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "params",
+       "locationMap.Onshore.developerLane"
+      ],
+      "value": "Developer"
+     },
+     {
+      "path": [
+       "settings",
+       "location"
+      ],
+      "value": "Onshore"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "inputs",
+       "builders"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "params",
+       "time.hoursPerFteWeek"
+      ],
+      "value": 40
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "params",
+       "buildRoles.postBuildPct"
+      ],
+      "value": 0.5
+     }
+    ]
+   },
+   {
+    "group": "Roles",
+    "key": "shared",
+    "title": "Project Manager, Business Analyst Consultant, Solution Architect",
+    "value": "Shared roles",
+    "text": "Each is set at a share of what the build team works in a week, rounded to the nearest of 10, 20 or 40 hours, and holds that level from the first week to the last.",
+    "notes": [],
+    "working": [
+     [
+      "Inputs",
+      "The build team works 70 hours in a build week."
+     ],
+     [
+      "Rule",
+      "A percentage of the weekly build load, rounded to the nearest of 10, 20 or 40 hours a week; a tie goes up. One Solution Architect for each platform with at least 80 build hours; none for MuleSoft."
+     ],
+     [
+      "Arithmetic",
+      "Project Manager: 25 % of 70 = 17.5, so 20 hours a week. Business Analyst Consultant: 25 % of 70 = 17.5, so 20 hours a week. Solution Architect (Financial Services Cloud): 25 % of 55 = 13.75, so 10 hours a week. Project Manager: 280 hours from week 1 to week 14. Business Analyst Consultant: 280 hours from week 1 to week 14. Solution Architect (Financial Services Cloud): 140 hours from week 1 to week 14."
+     ],
+     [
+      "What would change it",
+      "More or fewer people in the build lanes."
+     ]
+    ],
+    "covers": [
+     "pm",
+     "ba",
+     "sa|Financial Services Cloud"
+    ],
+    "facts": [
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pm",
+       "params",
+       "ratioRoles.bands",
+       "#"
+      ],
+      "value": 3
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pm",
+       "params",
+       "ratioRoles.bands",
+       0
+      ],
+      "value": 10
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pm",
+       "params",
+       "ratioRoles.bands",
+       1
+      ],
+      "value": 20
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pm",
+       "params",
+       "ratioRoles.bands",
+       2
+      ],
+      "value": 40
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pm",
+       "branch"
+      ],
+      "value": "share"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "ba",
+       "branch"
+      ],
+      "value": "share"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "sa|Financial Services Cloud",
+       "branch"
+      ],
+      "value": "share"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "sa|Financial Services Cloud",
+       "params",
+       "staffing.roleNames.solutionArchitect"
+      ],
+      "value": "Solution Architect"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "sa|Financial Services Cloud",
+       "params",
+       "ratioRoles.solutionArchitectMinPlatformHours"
+      ],
+      "value": 80
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "sa|Financial Services Cloud",
+       "params",
+       "platformLabels.mulesoft"
+      ],
+      "value": "MuleSoft"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pm",
+       "inputs",
+       "weekly_build_load"
+      ],
+      "value": 70
+     },
+     {
+      "path": [
+       "rows",
+       "pm",
+       "staffing_role"
+      ],
+      "value": "Project Manager"
+     },
+     {
+      "path": [
+       "rows",
+       "ba",
+       "staffing_role"
+      ],
+      "value": "Business Analyst Consultant"
+     },
+     {
+      "path": [
+       "rows",
+       "sa|Financial Services Cloud",
+       "staffing_role"
+      ],
+      "value": "Solution Architect"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pm",
+       "inputs",
+       "pct"
+      ],
+      "value": 0.25
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pm",
+       "inputs",
+       "share"
+      ],
+      "value": 17.5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pm",
+       "inputs",
+       "weekly_hours"
+      ],
+      "value": 20
+     },
+     {
+      "path": [
+       "rows",
+       "pm",
+       "platform_scope"
+      ],
+      "value": "All"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "ba",
+       "inputs",
+       "pct"
+      ],
+      "value": 0.25
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "ba",
+       "inputs",
+       "weekly_build_load"
+      ],
+      "value": 70
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "ba",
+       "inputs",
+       "share"
+      ],
+      "value": 17.5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "ba",
+       "inputs",
+       "weekly_hours"
+      ],
+      "value": 20
+     },
+     {
+      "path": [
+       "rows",
+       "ba",
+       "platform_scope"
+      ],
+      "value": "All"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "sa|Financial Services Cloud",
+       "inputs",
+       "pct"
+      ],
+      "value": 0.25
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "sa|Financial Services Cloud",
+       "inputs",
+       "weekly_build_load"
+      ],
+      "value": 55
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "sa|Financial Services Cloud",
+       "inputs",
+       "share"
+      ],
+      "value": 13.75
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "sa|Financial Services Cloud",
+       "inputs",
+       "weekly_hours"
+      ],
+      "value": 10
+     },
+     {
+      "path": [
+       "rows",
+       "sa|Financial Services Cloud",
+       "platform_scope"
+      ],
+      "value": "Financial Services Cloud"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pm",
+       "inputs",
+       "hours"
+      ],
+      "value": 280
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pm",
+       "inputs",
+       "from_week"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pm",
+       "inputs",
+       "to_week"
+      ],
+      "value": 14
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "ba",
+       "inputs",
+       "hours"
+      ],
+      "value": 280
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "ba",
+       "inputs",
+       "from_week"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "ba",
+       "inputs",
+       "to_week"
+      ],
+      "value": 14
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "sa|Financial Services Cloud",
+       "inputs",
+       "hours"
+      ],
+      "value": 140
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "sa|Financial Services Cloud",
+       "inputs",
+       "from_week"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "sa|Financial Services Cloud",
+       "inputs",
+       "to_week"
+      ],
+      "value": 14
+     }
+    ]
+   },
+   {
+    "group": "Roles",
+    "key": "qa",
+    "title": "Offshore QA Engineer",
+    "value": "From week 5",
+    "text": "Offshore QA Engineer is staffed because the role tier is Medium, above the lowest. It starts with Build in week 5 and runs to week 14, at the nearest of 10, 20 or 40 hours to its share of the weekly build load.",
+    "notes": [],
+    "working": [
+     [
+      "Rule",
+      "A percentage of the weekly build load, rounded to the nearest of 10, 20 or 40 hours a week, from the first week of Build to the last week of the project."
+     ],
+     [
+      "Arithmetic",
+      "Offshore QA Engineer: 25 % of 70 = 17.5, so 20 hours a week. Offshore QA Engineer: 200 hours from week 5 to week 14."
+     ],
+     [
+      "What would change it",
+      "More or fewer people in the build lanes, or a different role tier."
+     ]
+    ],
+    "covers": [
+     "qa"
+    ],
+    "facts": [
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "qa",
+       "params",
+       "ratioRoles.bands",
+       "#"
+      ],
+      "value": 3
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "qa",
+       "params",
+       "ratioRoles.bands",
+       0
+      ],
+      "value": 10
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "qa",
+       "params",
+       "ratioRoles.bands",
+       1
+      ],
+      "value": 20
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "qa",
+       "params",
+       "ratioRoles.bands",
+       2
+      ],
+      "value": 40
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "qa",
+       "inputs",
+       "from_week"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "qa",
+       "inputs",
+       "to_week"
+      ],
+      "value": 14
+     },
+     {
+      "path": [
+       "phases",
+       "build",
+       "label"
+      ],
+      "value": "Build"
+     },
+     {
+      "path": [
+       "rows",
+       "qa",
+       "staffing_role"
+      ],
+      "value": "Offshore QA Engineer"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "qa",
+       "inputs",
+       "role_tier"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "qa",
+       "branch"
+      ],
+      "value": "share"
+     },
+     {
+      "path": [
+       "rows",
+       "qa",
+       "platform_scope"
+      ],
+      "value": "All"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "qa",
+       "inputs",
+       "pct"
+      ],
+      "value": 0.25
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "qa",
+       "inputs",
+       "weekly_build_load"
+      ],
+      "value": 70
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "qa",
+       "inputs",
+       "share"
+      ],
+      "value": 17.5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "qa",
+       "inputs",
+       "weekly_hours"
+      ],
+      "value": 20
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "qa",
+       "inputs",
+       "hours"
+      ],
+      "value": 200
+     }
+    ]
+   },
+   {
+    "group": "Roles",
+    "key": "damule",
+    "title": "Data Architect (MuleSoft)",
+    "value": "From week 5",
+    "text": "MuleSoft development carries a Data Architect, sized on that lane alone. It starts with Build in week 5 and runs to week 14, at the nearest of 10, 20 or 40 hours to its share of the weekly build load.",
+    "notes": [],
+    "working": [
+     [
+      "Rule",
+      "A percentage of the weekly build load, rounded to the nearest of 10, 20 or 40 hours a week, from the first week of Build to the last week of the project."
+     ],
+     [
+      "Arithmetic",
+      "Data Architect (MuleSoft): 25 % of 15 = 3.75, so 10 hours a week. Data Architect (MuleSoft): 100 hours from week 5 to week 14."
+     ],
+     [
+      "What would change it",
+      "More or fewer people in the build lanes, or a different role tier."
+     ]
+    ],
+    "covers": [
+     "damule"
+    ],
+    "facts": [
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "damule",
+       "params",
+       "ratioRoles.bands",
+       "#"
+      ],
+      "value": 3
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "damule",
+       "params",
+       "ratioRoles.bands",
+       0
+      ],
+      "value": 10
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "damule",
+       "params",
+       "ratioRoles.bands",
+       1
+      ],
+      "value": 20
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "damule",
+       "params",
+       "ratioRoles.bands",
+       2
+      ],
+      "value": 40
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "damule",
+       "inputs",
+       "from_week"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "damule",
+       "inputs",
+       "to_week"
+      ],
+      "value": 14
+     },
+     {
+      "path": [
+       "phases",
+       "build",
+       "label"
+      ],
+      "value": "Build"
+     },
+     {
+      "path": [
+       "rows",
+       "damule",
+       "platform_scope"
+      ],
+      "value": "MuleSoft"
+     },
+     {
+      "path": [
+       "rows",
+       "damule",
+       "staffing_role"
+      ],
+      "value": "Data Architect"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "damule",
+       "branch"
+      ],
+      "value": "share"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "damule",
+       "inputs",
+       "pct"
+      ],
+      "value": 0.25
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "damule",
+       "inputs",
+       "weekly_build_load"
+      ],
+      "value": 15
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "damule",
+       "inputs",
+       "share"
+      ],
+      "value": 3.75
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "damule",
+       "inputs",
+       "weekly_hours"
+      ],
+      "value": 10
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "damule",
+       "inputs",
+       "hours"
+      ],
+      "value": 100
+     }
+    ]
+   },
+   {
+    "group": "Roles",
+    "key": "cm",
+    "title": "Change Management Consultant",
+    "value": "Scoped hours",
+    "text": "The 28 hours of Change Management Consultant in scope are spread over the 14 weeks of the project. That is less than the least a person is staffed for, so the role is raised to 5 hours a week: 70 hours are staffed against the 28 scoped.",
+    "notes": [],
+    "working": [
+     [
+      "Rule",
+      "100 % of the scoped hours, spread over the whole project and rounded to 5 hours, between 5 and 40 a week."
+     ],
+     [
+      "Arithmetic",
+      "100 % of 28 hours ÷ 14 weeks, raised to the minimum of 5 hours a week, is 5 hours a week. 5 × 14 = 70 hours."
+     ],
+     [
+      "What would change it",
+      "More or fewer scoped hours, or a longer or shorter project."
+     ]
+    ],
+    "covers": [
+     "cm"
+    ],
+    "facts": [
+     {
+      "path": [
+       "rows",
+       "cm",
+       "staffing_role"
+      ],
+      "value": "Change Management Consultant"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "cm",
+       "inputs",
+       "scoped_hours"
+      ],
+      "value": 28
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "cm",
+       "inputs",
+       "total_weeks"
+      ],
+      "value": 14
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "cm",
+       "inputs",
+       "weekly_hours"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "cm",
+       "inputs",
+       "hours"
+      ],
+      "value": 70
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "cm",
+       "params",
+       "rounding.step"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "cm",
+       "params",
+       "rounding.min"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "cm",
+       "params",
+       "rounding.max"
+      ],
+      "value": 40
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "cm",
+       "inputs",
+       "per_week"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "cm",
+       "branch"
+      ],
+      "value": "spread"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "cm",
+       "inputs",
+       "pct"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "cm",
+       "inputs",
+       "scoped_hours_not_staffed"
+      ],
+      "value": 0
+     }
+    ]
+   },
+   {
+    "group": "Roles",
+    "key": "daa",
+    "title": "Data Architect (Migration Assessment)",
+    "value": "Scoped hours",
+    "text": "The 80 hours of assessment are worked at 20 hours a week in whole weeks from the first week of Discovery & Refinement, week 2 to week 5, which fits inside the project. 80 hours are staffed against the 80 scoped.",
+    "notes": [],
+    "working": [
+     [
+      "Rule",
+      "Assessment hours in scope are worked at a set number of hours a week, in whole weeks, starting with Discovery & Refinement, until they are done or the project ends."
+     ],
+     [
+      "Arithmetic",
+      "80 hours ÷ 20 a week, rounded up, is 4 weeks; 4 × 20 = 80 hours."
+     ],
+     [
+      "What would change it",
+      "More or fewer assessment hours in scope."
+     ]
+    ],
+    "covers": [
+     "daa"
+    ],
+    "facts": [
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "daa",
+       "inputs",
+       "scoped_hours"
+      ],
+      "value": 80
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "daa",
+       "params",
+       "scopedRoles.dataArchitectAssessmentHrsPerWeek"
+      ],
+      "value": 20
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "daa",
+       "inputs",
+       "from_week"
+      ],
+      "value": 2
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "daa",
+       "inputs",
+       "to_week"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "daa",
+       "inputs",
+       "hours"
+      ],
+      "value": 80
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "daa",
+       "inputs",
+       "weeks_needed"
+      ],
+      "value": 4
+     },
+     {
+      "path": [
+       "phases",
+       "disc",
+       "label"
+      ],
+      "value": "Discovery & Refinement"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "daa",
+       "branch"
+      ],
+      "value": "fits"
+     },
+     {
+      "path": [
+       "rows",
+       "daa",
+       "staffing_role"
+      ],
+      "value": "Data Architect"
+     },
+     {
+      "path": [
+       "rows",
+       "daa",
+       "platform_scope"
+      ],
+      "value": "Migration Assessment"
+     }
+    ]
+   },
+   {
+    "group": "Roles",
+    "key": "fixed",
+    "title": "Principal Consultant, Technical Director",
+    "value": "Fixed weekly roles",
+    "text": "Both are at the Medium weekly level for the whole project. The hours do not scale with the scope, so a longer project carries more of them.",
+    "notes": [],
+    "working": [
+     [
+      "Rule",
+      "A fixed number of hours a week for each of these roles, set by the role tier."
+     ],
+     [
+      "Arithmetic",
+      "Principal Consultant: 5 hours a week from week 1 to week 14. Technical Director: 5 hours a week from week 1 to week 14."
+     ],
+     [
+      "What would change it",
+      "A different complexity, or build hours that cross a size boundary."
+     ]
+    ],
+    "covers": [
+     "pc",
+     "td"
+    ],
+    "facts": [
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pc",
+       "branch"
+      ],
+      "value": "medium"
+     },
+     {
+      "path": [
+       "rows",
+       "pc",
+       "staffing_role"
+      ],
+      "value": "Principal Consultant"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pc",
+       "inputs",
+       "weekly_hours"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pc",
+       "inputs",
+       "from_week"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "pc",
+       "inputs",
+       "to_week"
+      ],
+      "value": 14
+     },
+     {
+      "path": [
+       "rows",
+       "td",
+       "staffing_role"
+      ],
+      "value": "Technical Director"
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "td",
+       "inputs",
+       "weekly_hours"
+      ],
+      "value": 5
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "td",
+       "inputs",
+       "from_week"
+      ],
+      "value": 1
+     },
+     {
+      "path": [
+       "fact_record",
+       "rows",
+       "td",
+       "inputs",
+       "to_week"
+      ],
+      "value": 14
+     }
+    ]
+   },
+   {
+    "group": "Roles",
+    "key": "absent:sa",
+    "title": "Solution Architect",
+    "value": "Not staffed on every platform",
+    "text": "MuleSoft has no Solution Architect by rule.",
+    "notes": [],
+    "working": [
+     [
+      "Rule",
+      "One Solution Architect for each platform with at least 80 build hours; none for MuleSoft."
+     ],
+     [
+      "What would change it",
+      "80 build hours or more on the platform."
+     ]
+    ],
+    "covers": [
+     "absent:sa|MuleSoft"
+    ],
+    "facts": [
+     {
+      "path": [
+       "fact_record",
+       "absent",
+       "sa|MuleSoft",
+       "params",
+       "staffing.roleNames.solutionArchitect"
+      ],
+      "value": "Solution Architect"
+     },
+     {
+      "path": [
+       "fact_record",
+       "absent",
+       "sa|MuleSoft",
+       "params",
+       "ratioRoles.solutionArchitectMinPlatformHours"
+      ],
+      "value": 80
+     },
+     {
+      "path": [
+       "fact_record",
+       "absent",
+       "sa|MuleSoft",
+       "params",
+       "platformLabels.mulesoft"
+      ],
+      "value": "MuleSoft"
+     }
+    ]
+   },
+   {
+    "group": "Price",
+    "key": "revenue",
+    "title": "Revenue",
+    "value": "$416,400",
+    "text": "Each role's hours are priced at its bill rate on the rate card, and the full estimate is their sum.",
+    "notes": [],
+    "working": [
+     [
+      "Rule",
+      "Hours × bill rate for every row; the estimate is the sum of the rows."
+     ],
+     [
+      "Arithmetic",
+      "Principal Consultant: 70 × $280 = $19,600. Technical Director: 70 × $295 = $20,650. Project Manager: 280 × $255 = $71,400. Business Analyst Consultant: 280 × $230 = $64,400. Solution Architect (Financial Services Cloud): 140 × $275 = $38,500. Developer (Financial Services Cloud): 260 × $230 = $59,800. Consultant (Financial Services Cloud): 140 × $230 = $32,200. Developer (MuleSoft): 120 × $230 = $27,600. Offshore QA Engineer: 200 × $85 = $17,000. Data Architect (MuleSoft): 100 × $275 = $27,500. Data Architect (Migration Assessment): 80 × $275 = $22,000. Change Management Consultant: 70 × $225 = $15,750."
+     ],
+     [
+      "Location",
+      "Development team location is Onshore. The build lanes are staffed and priced as Developer and Consultant."
+     ]
+    ],
+    "covers": [],
+    "facts": [
+     {
+      "path": [
+       "totals",
+       "revenue"
+      ],
+      "value": 416400
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "staffing_role"
+      ],
+      "value": "Developer"
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "staffing_role"
+      ],
+      "value": "Consultant"
+     },
+     {
+      "path": [
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "staffing_role"
+      ],
+      "value": "Developer"
+     },
+     {
+      "path": [
+       "settings",
+       "location"
+      ],
+      "value": "Onshore"
+     },
+     {
+      "path": [
+       "rows",
+       "pc",
+       "staffing_role"
+      ],
+      "value": "Principal Consultant"
+     },
+     {
+      "path": [
+       "rows",
+       "pc",
+       "platform_scope"
+      ],
+      "value": "All"
+     },
+     {
+      "path": [
+       "rows",
+       "pc",
+       "hours"
+      ],
+      "value": 70
+     },
+     {
+      "path": [
+       "rows",
+       "pc",
+       "bill_rate"
+      ],
+      "value": 280
+     },
+     {
+      "path": [
+       "rows",
+       "pc",
+       "revenue"
+      ],
+      "value": 19600
+     },
+     {
+      "path": [
+       "rows",
+       "td",
+       "staffing_role"
+      ],
+      "value": "Technical Director"
+     },
+     {
+      "path": [
+       "rows",
+       "td",
+       "platform_scope"
+      ],
+      "value": "All"
+     },
+     {
+      "path": [
+       "rows",
+       "td",
+       "hours"
+      ],
+      "value": 70
+     },
+     {
+      "path": [
+       "rows",
+       "td",
+       "bill_rate"
+      ],
+      "value": 295
+     },
+     {
+      "path": [
+       "rows",
+       "td",
+       "revenue"
+      ],
+      "value": 20650
+     },
+     {
+      "path": [
+       "rows",
+       "pm",
+       "staffing_role"
+      ],
+      "value": "Project Manager"
+     },
+     {
+      "path": [
+       "rows",
+       "pm",
+       "platform_scope"
+      ],
+      "value": "All"
+     },
+     {
+      "path": [
+       "rows",
+       "pm",
+       "hours"
+      ],
+      "value": 280
+     },
+     {
+      "path": [
+       "rows",
+       "pm",
+       "bill_rate"
+      ],
+      "value": 255
+     },
+     {
+      "path": [
+       "rows",
+       "pm",
+       "revenue"
+      ],
+      "value": 71400
+     },
+     {
+      "path": [
+       "rows",
+       "ba",
+       "staffing_role"
+      ],
+      "value": "Business Analyst Consultant"
+     },
+     {
+      "path": [
+       "rows",
+       "ba",
+       "platform_scope"
+      ],
+      "value": "All"
+     },
+     {
+      "path": [
+       "rows",
+       "ba",
+       "hours"
+      ],
+      "value": 280
+     },
+     {
+      "path": [
+       "rows",
+       "ba",
+       "bill_rate"
+      ],
+      "value": 230
+     },
+     {
+      "path": [
+       "rows",
+       "ba",
+       "revenue"
+      ],
+      "value": 64400
+     },
+     {
+      "path": [
+       "rows",
+       "sa|Financial Services Cloud",
+       "staffing_role"
+      ],
+      "value": "Solution Architect"
+     },
+     {
+      "path": [
+       "rows",
+       "sa|Financial Services Cloud",
+       "platform_scope"
+      ],
+      "value": "Financial Services Cloud"
+     },
+     {
+      "path": [
+       "rows",
+       "sa|Financial Services Cloud",
+       "hours"
+      ],
+      "value": 140
+     },
+     {
+      "path": [
+       "rows",
+       "sa|Financial Services Cloud",
+       "bill_rate"
+      ],
+      "value": 275
+     },
+     {
+      "path": [
+       "rows",
+       "sa|Financial Services Cloud",
+       "revenue"
+      ],
+      "value": 38500
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "platform_scope"
+      ],
+      "value": "Financial Services Cloud"
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "hours"
+      ],
+      "value": 260
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "bill_rate"
+      ],
+      "value": 230
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|developer|pt",
+       "revenue"
+      ],
+      "value": 59800
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "platform_scope"
+      ],
+      "value": "Financial Services Cloud"
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "hours"
+      ],
+      "value": 140
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "bill_rate"
+      ],
+      "value": 230
+     },
+     {
+      "path": [
+       "rows",
+       "lane:Financial Services Cloud|consultant|pt",
+       "revenue"
+      ],
+      "value": 32200
+     },
+     {
+      "path": [
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "platform_scope"
+      ],
+      "value": "MuleSoft"
+     },
+     {
+      "path": [
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "hours"
+      ],
+      "value": 120
+     },
+     {
+      "path": [
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "bill_rate"
+      ],
+      "value": 230
+     },
+     {
+      "path": [
+       "rows",
+       "lane:MuleSoft|developer|pt",
+       "revenue"
+      ],
+      "value": 27600
+     },
+     {
+      "path": [
+       "rows",
+       "qa",
+       "staffing_role"
+      ],
+      "value": "Offshore QA Engineer"
+     },
+     {
+      "path": [
+       "rows",
+       "qa",
+       "platform_scope"
+      ],
+      "value": "All"
+     },
+     {
+      "path": [
+       "rows",
+       "qa",
+       "hours"
+      ],
+      "value": 200
+     },
+     {
+      "path": [
+       "rows",
+       "qa",
+       "bill_rate"
+      ],
+      "value": 85
+     },
+     {
+      "path": [
+       "rows",
+       "qa",
+       "revenue"
+      ],
+      "value": 17000
+     },
+     {
+      "path": [
+       "rows",
+       "damule",
+       "staffing_role"
+      ],
+      "value": "Data Architect"
+     },
+     {
+      "path": [
+       "rows",
+       "damule",
+       "platform_scope"
+      ],
+      "value": "MuleSoft"
+     },
+     {
+      "path": [
+       "rows",
+       "damule",
+       "hours"
+      ],
+      "value": 100
+     },
+     {
+      "path": [
+       "rows",
+       "damule",
+       "bill_rate"
+      ],
+      "value": 275
+     },
+     {
+      "path": [
+       "rows",
+       "damule",
+       "revenue"
+      ],
+      "value": 27500
+     },
+     {
+      "path": [
+       "rows",
+       "daa",
+       "staffing_role"
+      ],
+      "value": "Data Architect"
+     },
+     {
+      "path": [
+       "rows",
+       "daa",
+       "platform_scope"
+      ],
+      "value": "Migration Assessment"
+     },
+     {
+      "path": [
+       "rows",
+       "daa",
+       "hours"
+      ],
+      "value": 80
+     },
+     {
+      "path": [
+       "rows",
+       "daa",
+       "bill_rate"
+      ],
+      "value": 275
+     },
+     {
+      "path": [
+       "rows",
+       "daa",
+       "revenue"
+      ],
+      "value": 22000
+     },
+     {
+      "path": [
+       "rows",
+       "cm",
+       "staffing_role"
+      ],
+      "value": "Change Management Consultant"
+     },
+     {
+      "path": [
+       "rows",
+       "cm",
+       "platform_scope"
+      ],
+      "value": "All"
+     },
+     {
+      "path": [
+       "rows",
+       "cm",
+       "hours"
+      ],
+      "value": 70
+     },
+     {
+      "path": [
+       "rows",
+       "cm",
+       "bill_rate"
+      ],
+      "value": 225
+     },
+     {
+      "path": [
+       "rows",
+       "cm",
+       "revenue"
+      ],
+      "value": 15750
+     }
+    ]
+   },
+   {
+    "group": "Price",
+    "key": "contingency",
+    "title": "Contingency",
+    "value": "5 % · $20,820",
+    "text": "Contingency is set by the risk level and is added only when the box is ticked. At Medium risk it adds $20,820.",
+    "notes": [],
+    "working": [
+     [
+      "Rule",
+      "At Medium risk the rule set gives 5 % of revenue."
+     ],
+     [
+      "What would change it",
+      "The risk level, and whether the box is ticked."
+     ]
+    ],
+    "covers": [
+     "contingency"
+    ],
+    "facts": [
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "contingency",
+       "branch"
+      ],
+      "value": "risk:Medium"
+     },
+     {
+      "path": [
+       "fact_record",
+       "derived",
+       "contingency",
+       "inputs",
+       "contingency_pct"
+      ],
+      "value": 0.05
+     },
+     {
+      "path": [
+       "totals",
+       "contingency"
+      ],
+      "value": 20820
+     }
+    ]
+   }
+  ]
  },
+ "full_estimate_withdrawn": null,
+ "gates": [
+  {
+   "id": "G1",
+   "ok": true,
+   "text": "Every line has a role and hours above zero, and every custom line a platform and a name.",
+   "lines": [],
+   "problems": []
+  },
+  {
+   "id": "G2",
+   "ok": true,
+   "text": "Every role is one the rules recognise.",
+   "lines": [],
+   "problems": []
+  },
+  {
+   "id": "G3",
+   "ok": true,
+   "text": "Every build line's platform is in the rule set.",
+   "lines": [],
+   "problems": []
+  },
+  {
+   "id": "G4",
+   "ok": true,
+   "text": "The scope has build hours (Developer or Consultant).",
+   "lines": [],
+   "problems": []
+  },
+  {
+   "id": "G5",
+   "ok": true,
+   "text": "Complexity, risk, new logo and location were chosen for this estimate.",
+   "lines": [],
+   "problems": []
+  }
+ ],
+ "scope_rules": {
+  "counted_roles": [
+   "Developer",
+   "Consultant",
+   "Change Management Consultant",
+   "Data Architect"
+  ],
+  "why": "The estimating rules count only Developer, Consultant, Change Management Consultant and Data Architect scope hours.",
+  "architect_role": "Solution Architect",
+  "why_architect": "A Solution Architect is staffed from the platform's build hours (25 % of the weekly build load), not from scope lines.",
+  "what_to_do": "If the work should be estimated, it needs a line whose role is Developer, Consultant, Change Management Consultant or Data Architect."
+ },
+ "checks": [
+  {
+   "code": "UNMAPPED_ROLE",
+   "ok": false,
+   "text": "16 hours of scope are not in the estimate: line 10 (Solution Architect, 16 hours). The estimating rules count only Developer, Consultant, Change Management Consultant and Data Architect scope hours. A Solution Architect is staffed from the platform's build hours (25 % of the weekly build load), not from scope lines. If the work should be estimated, it needs a line whose role is Developer, Consultant, Change Management Consultant or Data Architect."
+  },
+  {
+   "code": "LANE_SHORTFALL",
+   "ok": true,
+   "text": "Every lane's scoped hours are covered."
+  },
+  {
+   "code": "SCOPED_TRUNCATED",
+   "ok": true,
+   "text": "The Data Architect assessment fits inside the project."
+  },
+  {
+   "code": "SCOPED_NOT_STAFFED",
+   "ok": true,
+   "text": "Every role staffed from scoped hours is staffed for all of them."
+  },
+  {
+   "code": "RATIO_CAPPED",
+   "ok": true,
+   "text": "No role exceeds the weekly maximum."
+  },
+  {
+   "code": "NO_REASON",
+   "ok": true,
+   "text": "Every adjusted library line has a reason, or none is adjusted."
+  },
+  {
+   "code": "FIXED_WITH_QUANTITY",
+   "ok": true,
+   "text": "No fixed-estimate line has a quantity above 1."
+  },
+  {
+   "code": "MISSING_RATE",
+   "ok": true,
+   "text": "Every staffed role has a bill rate."
+  },
+  {
+   "code": "MULESOFT_CONSULTANT",
+   "ok": true,
+   "text": "No MuleSoft Consultant hours left without a Data Architect."
+  },
+  {
+   "code": "SIZE",
+   "ok": true,
+   "text": "Size is Small, derived from 266 build hours."
+  },
+  {
+   "code": "TOTALS",
+   "ok": true,
+   "text": "Line totals equal the estimate totals."
+  },
+  {
+   "code": "VERSIONS",
+   "ok": true,
+   "text": "Calculated on the active rule set and rate card."
+  },
+  {
+   "code": "STAFFING_ADJUSTED",
+   "ok": true,
+   "text": "The staffing plan is as the rules produced it."
+  }
+ ],
+ "staffing_adjustments": [],
+ "adjusted_without_reason": 0,
  "rules_outdated": false,
  "rate_card_outdated": false,
  "active_rule_version": "v2.2.0",
- "active_rate_card_version": "PSA-2026-10-27-2",
+ "active_rate_card_version": "PSA-2026-11-18-2",
  "rules_in_force": {
   "rule_version": "v2.2.0",
-  "rate_card_version": "PSA-2026-10-27-2",
+  "rate_card_version": "PSA-2026-11-18-2",
   "contingency_pct": {
    "Low": 0,
    "High": 0.1,

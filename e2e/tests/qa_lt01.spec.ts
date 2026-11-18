@@ -58,15 +58,29 @@ test("LT-01 end to end: build, settings, results, try changes, export, the conso
   await expect(page.getByTestId("line-10")).toBeVisible();
   await shot(page, "workspace_lt01_lines");
 
-  // 2. project settings: size set by the rules, risk sets contingency
+  // 2. the adjusting factors: nothing is pre-selected and the four are chosen before a full estimate exists (release 2.1.0,
+  //    PLAN.md §52.5; until then the step opened pre-filled and this walk pressed Calculate at once). LT-01's deal:
+  //    Medium complexity, not a new logo, Onshore, Medium risk (handoff_v2/tests/v2_golden_cases.json, G-LT01)
   await page.getByTestId("proceed-top").click();
-  await expect(page.getByTestId("settings-drawer")).toBeVisible();
+  const factors = page.getByTestId("settings-drawer");
+  await expect(factors).toBeVisible();
+  await expect(factors.locator('button[aria-pressed="true"]')).toHaveCount(0);
+  await expect(page.getByTestId("settings-proceed")).toBeDisabled();
+  for (const choice of ["set-overall_complexity-Medium", "set-new_logo-No", "set-delivery_location-Onshore", "set-risk_level-Medium"]) {
+    await page.getByTestId(choice).click();
+  }
   await shot(page, "settings_modal", false);   // the modal overlays the viewport, not the page
   await page.getByTestId("settings-proceed").click();
   await expect(page).toHaveURL(/\/results\//);
 
-  // 3. results: the full estimate
-  await expect(page.getByTestId("fe-headline")).toContainText("$302,452.50");
+  // 3. results: the full estimate. The figures are those of the file of record at release 2.1.0
+  //    (handoff_v2/tests/v2_golden_expected.json, G-LT01): 1,810 staffed hours, $416,400, and $437,220 with the 5 % contingency
+  //    once "Include contingency" is ticked (they were 1,190 hours and $302,452.50 at release 2.0.0)
+  await expect(page.getByTestId("fe-headline")).toContainText("$416,400.00");
+  await expect(page.getByTestId("fe-stat-staffed_hours")).toHaveText("1,810");
+  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveCount(0);
+  await page.getByTestId("include-contingency").check();
+  await expect(page.getByTestId("fe-stat-revenue_with_contingency")).toHaveText("$437,220.00");
   await shot(page, "results_full_estimate");
   await page.getByTestId("week-grid").scrollIntoViewIfNeeded();
   await shot(page, "results_week_grid");
@@ -88,7 +102,7 @@ test("LT-01 end to end: build, settings, results, try changes, export, the conso
   // 6. my estimates: hours and price
   await page.goto("");
   await enter(page);
-  await expect(page.getByTestId("estimate-QA LT-01 full estimate")).toContainText("$302,452.50");
+  await expect(page.getByTestId("estimate-QA LT-01 full estimate")).toContainText("$437,220.00");   // as saved: with contingency, the box being ticked
   await shot(page, "my_estimates");
 
   // 7. the export (the file is read by the acceptance test; here only recorded)

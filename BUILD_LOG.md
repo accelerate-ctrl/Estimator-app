@@ -7400,10 +7400,13 @@ Production each on the owner's word, by RUNBOOK.md §2b.
 - **After the release commit (84eb490)**: the acceptance suite as CI runs it (`CI=true npx playwright
   test`, every spec, fresh database): 82 passed, 1 failed. The failure is `qa_lt01.spec.ts`, QA's walk
   of release 2.0.0, which waits on a Calculate button that is disabled until the four adjusting factors
-  are chosen (it has not been able to pass since P9). By PLAN §53.4 P11 the synthetic walk of
-  `refinement.spec.ts` replaces it: `e2e/playwright.config.ts` now leaves it out of the suite
-  (`testIgnore`), the file itself is kept, and the files it had rewritten under `handoff_v2/qa/run`
-  were restored. The suite then lists 82 tests in 3 files, the 82 that passed. The connector walks
+  are chosen (it has not been able to pass since P9). It was first left out of the suite; that was
+  reversed on the coordinator's ruling (a test is not ignored to get green; PLAN §53.4 P11 says the
+  synthetic walk replaces its screenshots, not the spec). **Fixed instead**: the walk now finds nothing
+  pre-selected, chooses LT-01's four factors, and asserts the figures of record ($416,400.00 and 1,810
+  hours; $437,220.00 once "Include contingency" is ticked, on Results and on My Estimates). No
+  `testIgnore`. `CI=true npx playwright test` on a fresh database: **83 passed** (4 files). The
+  artefacts the walk writes under `handoff_v2/qa/run` are those of that run. The connector walks
   against a locally started server: `qa/mcp/full_estimate_walk.py` 28 of 28 checks pass (LT-01 through
   the connector equal to the golden file, version 2.1.0); `qa/mcp/live_client.py` (the MCP SDK as a
   client, 72 wire exchanges) completed with no failing check.
