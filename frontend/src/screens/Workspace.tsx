@@ -804,9 +804,17 @@ export default function Workspace({ me }: { me: Me }) {
             match that run it is the recorded figure; the moment a line changes
             — staged, saved or adjusted — the bar shows the lines' own figure,
             by the same rule the calculation applies, and says it is working. */}
-        {runCurrent
-          ? <span className="v" data-testid="scope-total">{fmt(Number(run.scope_hours))}<i> hrs</i></span>
-          : <span className="v working" data-testid="working-total">{fmt(workingTotal)}<i> hrs</i></span>}
+        <span className="total">
+          {runCurrent
+            ? <span className="v" data-testid="scope-total">{fmt(Number(run.scope_hours))}<i> hrs</i></span>
+            : <span className="v working" data-testid="working-total">{fmt(workingTotal)}<i> hrs</i></span>}
+          {/* the total is every line's hours; the part on lines the rules do not count is said beneath it, as the Scope sheet does */}
+          {leftOut.length > 0 && (
+            <small className="not-in" data-testid="total-not-counted">
+              of which not in the estimate: {fmt(leftOutHours)} {leftOutHours === 1 ? "hour" : "hours"}
+            </small>
+          )}
+        </span>
         <span className="divider" />
         <div className="roles">
           {runCurrent

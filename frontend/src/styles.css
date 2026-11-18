@@ -579,6 +579,8 @@ button.dashed:hover { background: var(--light-teal); }
 .scopebar .k { font-variant-numeric: tabular-nums; font-size: 10px; letter-spacing: 1.6px; color: rgba(255, 255, 255, 0.65); }
 .scopebar .v { font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 600; white-space: nowrap; }
 .scopebar .v i { font-size: 11px; opacity: 0.65; font-style: normal; }
+.scopebar .total { display: flex; flex-direction: column; gap: 1px; }
+.scopebar .total .not-in { font-size: 11px; color: var(--notice-bg); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .scopebar .divider { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.22); }
 .scopebar .roles { display: flex; gap: 16px; overflow-x: auto; flex: 1; font-variant-numeric: tabular-nums; font-size: 11px; color: rgba(255, 255, 255, 0.88); }
 .scopebar .roles .quiet { color: rgba(255, 255, 255, 0.5); }

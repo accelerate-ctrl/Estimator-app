@@ -461,6 +461,9 @@ test("REF-UI-10: scope hours on a role the rules do not count are said to be lef
   const bar = page.getByTestId("not-counted-bar");
   await expect(bar).toContainText("2 lines, 408 hours in all, are not in the estimate: line 2, line 3.");
   await expect(bar).toContainText(WHY);
+  // the scope total is every line's hours, and beneath it the part that is not in the estimate (as the Scope sheet does)
+  await expect(page.getByTestId("working-total")).toContainText("728");
+  await expect(page.getByTestId("total-not-counted")).toHaveText("of which not in the estimate: 408 hours");
   // it does not stop the full estimate
   await expect(page.getByTestId("gate-clear")).toBeVisible();
   await shot(page, "built-11-lines-not-counted");
@@ -486,6 +489,7 @@ test("REF-UI-10: scope hours on a role the rules do not count are said to be lef
   await page.getByTestId("own-role-2").selectOption("Developer");
   await expect(page.getByTestId("not-counted-2")).toHaveCount(0);
   await expect(page.getByTestId("not-counted-bar")).toContainText("1 line, 8 hours in all, is not in the estimate: line 3.");
+  await expect(page.getByTestId("total-not-counted")).toHaveText("of which not in the estimate: 8 hours");
   await page.getByTestId("save-estimate").click();
   await expect(page.getByTestId("saved-hint")).not.toHaveClass(/unsaved/);
   const again = await request.post(`${API}/api/revisions/${f.rev}/calculate`, { headers: json, data: { complexity: "Medium", risk: "Medium", new_logo: false, location: "Onshore" } });
