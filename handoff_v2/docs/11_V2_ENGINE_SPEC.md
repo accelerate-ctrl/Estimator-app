@@ -345,7 +345,7 @@ A Solution Architect entry carries `weekly_build_load`, `pct`, `share` and `shar
 
 The description on Results is built from the fact record only, by fixed templates in the application; no language model is used (document 09 §4.3). The engine writes no sentences.
 
-**What the application adds to the stored record.** The engine's record has the two lists above and nothing else. When the estimator's staffing adjustments were applied after the engine, the calculation module stores the record with a third key, `adjustments` (document 09 TRD-V2-ADJ-011): the rules' own figures for the adjusted rows and the totals the rules gave. The engine never sees an adjustment.
+**What the application adds to the stored record.** The engine's record has the two lists above and nothing else. When the estimator's staffing adjustments were applied after the engine, the calculation module stores the record with a third key, `adjustments` (document 09 TRD-V2-ADJ-011): the rules' own figures for the adjusted rows and the totals the rules gave. The engine never sees an adjustment. When a library line's hours were set by hand, the calculation module adds a fourth key, `line_adjustments` (document 09 TRD-V2-DSC-008): `lines` (each such line's id, number, name, the library's hours for its tier and quantity, its hours now and the reason as entered), and, when every such line has library hours, `without` and `with`: scope hours, staffed hours, revenue and total weeks of the engine run on the same lines at the library's hours, and of the run as calculated. The second run is the same pure function on other hours; nothing of it is stored but these four figures.
 
 ## 12. What is deliberately not in the engine
 

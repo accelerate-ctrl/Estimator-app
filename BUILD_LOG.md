@@ -7101,6 +7101,38 @@ Commands and results (database `estimator`):
 - **Gates**: whole backend suite 1951 passed, 1 skipped; `make db-gate` passed on a fresh database;
   `make openapi-check` passed.
 
+## Refined estimating model, P8: the description (2026-11-18, PLAN.md §53.4 P8, §52.8)
+
+- **`backend/app/modules/describe.py`** (new): a pure function of fixed templates from the stored
+  fact record and the run's phases, rows, settings and revenue totals to the entries of "How this
+  estimate was produced", grouped Scope and size, Timeline, Roles, Price. It imports `decimal`
+  only: no model, no clock, no chance. Each entry has a title, a value, one to three sentences for
+  the branch the engine took, notes on hand adjustments, the working (Inputs, Rule, Arithmetic,
+  What would change it, Location), the derived values and rows it covers, and the facts it used,
+  each with the path it was read from.
+- **Checkable.** No number, role, platform or phase reaches a text except through the reader that
+  records it. Cost, cost rates and margins are never read; the description is the same for an
+  estimator and a Margin Viewer.
+- **Served** as `full_estimate.description` wherever the full estimate is served (the revision,
+  Calculate, the adjustment routes, Try changes, the connector). Computed on read; empty for a run
+  stored before the fact record.
+- **Hand-set line hours.** Calculate stores `fact_record.line_adjustments`: each library line whose
+  hours were set by hand (the library's hours, the hours now, the reason as entered) and the
+  estimate by the rules on the same lines at the library's hours beside the estimate as calculated
+  (scope hours, staffed hours, revenue, total weeks; no cost). A blank library figure is not filled:
+  the line is listed without it and no comparison is made.
+- **Adjusted rows** are named in their entry with the weeks adjusted and the hours before and after;
+  a row adjusted to nothing keeps its entry; Revenue says what the adjustments moved it from.
+- **Tests** (`test_description.py`, new, written first, 307): the 23 golden and 47 edge cases through
+  a checker written from the contract (every fact found at its path; every number, role, platform
+  and phase in a text among the entry's facts); coverage of every derived value and row; the same
+  input twice; every branch of the table of document 11 §11 reached (three by synthetic runs) with
+  its sentence; an injected number, role or phase refused; no cost or margin; the worked estimate
+  against hand arithmetic; the API.
+- **Documents**: 09 §4.3 (DSC-005..008), 11 §11 (the fourth key), 13 (REF-P8).
+- **Gates**: whole backend suite 2258 passed, 1 skipped; `make db-gate` passed on a fresh database;
+  `make openapi-check` passed.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

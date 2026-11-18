@@ -160,6 +160,34 @@ def dry_run(db, rev: dict, lines=None, deal: dict | None = None, rules=None, car
     return result, rules, card
 
 
+def _whole(result) -> dict:
+    """The figures of a run that the description compares: no cost among them."""
+    return {"scope_hours": result.totals["scope_hours"], "staffed_hours": result.totals["staffed_hours"],
+            "revenue": full_estimate.q2(result.totals["revenue"]), "total_weeks": result.derived["total_weeks"]}
+
+
+def line_adjustments(db, revision_id, lines, deal, rules, card, result) -> dict | None:
+    """What hours set by hand on library lines did to the estimate (PLAN.md §52.8): each such line with
+    the library's hours, its hours now and the reason as entered, and the estimate by the rules on
+    the same lines at the library's hours (`without`) beside the estimate as it is (`with`, before
+    any staffing adjustment). None when no library line has hours set by hand. A line whose library
+    hours are blank is listed without them and no comparison is made: a blank is never filled."""
+    changed = db.execute(
+        """SELECT l.line_id, l.line_no, l.snap_template_name AS name, l.resolved_hours AS hours, nullif(btrim(l.adjustment_reason), '') AS reason,
+                  ((CASE l.selected_complexity WHEN 1 THEN l.snap_level_1_hours WHEN 2 THEN l.snap_level_2_hours ELSE l.snap_level_3_hours END)
+                   * l.quantity)::numeric(10,2) AS library_hours
+             FROM estimate.estimate_line l
+            WHERE l.revision_id = %s AND l.line_kind = 'GSIM' AND l.adjusted_hours IS NOT NULL ORDER BY l.line_no""", (revision_id,)).fetchall()
+    if not changed:
+        return None
+    out = {"lines": [{**c, "line_id": str(c["line_id"])} for c in changed]}
+    if all(c["library_hours"] is not None for c in changed):
+        library = {c["line_id"]: c["library_hours"] for c in changed}
+        without = run_engine([{**ln, "hours": library.get(ln["id"], ln["hours"])} for ln in lines], deal, rules["params"], card["rates"])
+        out["without"], out["with"] = _whole(without), _whole(result)
+    return full_estimate.plain(out)
+
+
 GATES_FAILED = "ESTIMATE_GATES_FAILED"
 
 
@@ -203,7 +231,11 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
     # 2. resolved hours (the version 1 statement, unchanged)
     db.execute("UPDATE estimate.estimate_line l SET resolved_hours = estimate.line_resolved_hours(l) WHERE l.revision_id = %s", (revision_id,))
     # 3. the engine, then the revision's staffing adjustments, applied after it (PLAN.md §52.16)
-    result = run_engine(engine_lines(db, revision_id), deal_of(rev), rules["params"], card["rates"])
+    lines_run = engine_lines(db, revision_id)
+    result = run_engine(lines_run, deal_of(rev), rules["params"], card["rates"])
+    by_hand = line_adjustments(db, revision_id, lines_run, deal_of(rev), rules, card, result)
+    if by_hand:                         # what hours set by hand on library lines did to the estimate, for the description
+        result.fact_record = {**result.fact_record, "line_adjustments": by_hand}
     adjusted, dropped, adjustment_checks = adjustments.apply(result, adjustments.rows_of(db, revision_id), rules["params"])
     for gone in dropped:                # an adjustment whose row or week the plan no longer has is dropped and listed
         db.execute("DELETE FROM estimate.staffing_adjustment WHERE revision_id = %s AND row_key = %s AND week_no = %s",

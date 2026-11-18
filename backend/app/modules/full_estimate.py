@@ -10,6 +10,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
 from ..identity import User
+from . import describe
 
 MARGIN_VIEW = ("ADMIN", "MARGIN_VIEWER")
 BASIS_POINT = Decimal("0.0001")
@@ -100,6 +101,14 @@ def sprints_of(phases: list[dict], params: dict | None) -> list[dict]:
     return out
 
 
+def described(payload: dict) -> dict:
+    """The payload with `description`: how the estimate was reached, entry by entry, built from the
+    run's fact record by fixed templates (PLAN.md §52.8; `describe.py`). It names no cost and no
+    margin, so it is the same for every reader. Empty for a run stored before the fact record."""
+    payload["description"] = describe.of(payload)
+    return payload
+
+
 def plain(node):
     """A structure of the engine as JSON holds it (Decimal → int or float), for jsonb and for a
     payload that must equal what was stored."""
@@ -139,7 +148,7 @@ def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_
     t = result.totals
     phases = [{"key": p.key, "label": p.label, "seq": p.seq, "weeks": p.weeks, "start_week": p.start, "end_week": p.end}
               for p in result.phases]
-    return {
+    return described({
         "run_id": run_id, "rule_version": rule_version, "rate_card_version": rate_card_version, "stale": stale,
         "settings": dict(settings),
         "derived": {"size": result.derived["size"], "role_tier": result.derived["role_tier"], "builders": result.derived["builders"],
@@ -162,7 +171,7 @@ def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_
                    "margin": q4(t["margin"]), "margin_before_contingency": q4(t["margin_before_contingency"])},
         "checks": checks if checks is not None else [{"code": c.code, "text": c.text, "lines": [str(i) for i in c.lines]} for c in result.checks],
         "explanations": explanations(result.derived, t, settings, params),
-    }
+    })
 
 
 def from_run(db, run: dict, *, stale: bool, include_contingency: bool = False) -> dict | None:
@@ -204,7 +213,7 @@ def from_run(db, run: dict, *, stale: bool, include_contingency: bool = False) -
               "revenue": c["revenue"], "contingency_pct": c["contingency_pct"], "contingency": c["contingency"],
               "revenue_with_contingency": c["revenue_with_contingency"], "cost": c["cost"], "margin": c["margin"],
               "margin_before_contingency": c["margin_before_contingency"]}
-    return {
+    return described({
         "run_id": run["run_id"], "rule_version": run["rule_version"], "rate_card_version": run["rate_card_version"], "stale": stale,
         "triggered_by": run.get("triggered_by"), "run_at": run.get("run_at"),
         "settings": settings, "derived": derived,
@@ -215,7 +224,7 @@ def from_run(db, run: dict, *, stale: bool, include_contingency: bool = False) -
         "adjustments": (fact_record or {}).get("adjustments"),
         "include_contingency": bool(include_contingency),
         "explanations": explanations(derived, totals, settings, params_row["params"] if params_row else None),
-    }
+    })
 
 
 COST_ROW_FIELDS = ("cost_rate", "cost", "margin")
