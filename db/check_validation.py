@@ -3,14 +3,21 @@
 
 psql exits non-zero on SQL errors (ON_ERROR_STOP), so this checker guards the
 things an exit code cannot: a `pass` column printing `f`, a FAIL notice from the
-structural-rejection block, a missing expected rejection, and the convergence
-metrics drifting from the verified facts (FACTS_REGISTER.json).
+structural-rejection block, a missing expected rejection, a missing expected
+acceptance, and the convergence metrics drifting from the verified facts
+(FACTS_REGISTER.json).
+
+Section B check 4 was reversed on 2026-11-18 (PLAN.md §52.11, the product owner: "An hours
+adjustment without a reason is accepted"): it no longer proves a rejection. It prints
+ACCEPTED(4) when an estimate line with adjusted hours and no reason is saved, and a FAIL
+notice when the database refuses it. So three rejections are expected, and one acceptance.
 """
 import re
 import sys
 from pathlib import Path
 
-EXPECTED_REJECTIONS = 4  # PASS(1)..PASS(4) notices from section B
+EXPECTED_REJECTIONS = 3  # PASS(1)..PASS(3) notices from section B
+EXPECTED_ACCEPTANCES = (4,)  # ACCEPTED(4): an hours override without a reason is saved (PLAN.md §52.11)
 # the v2 schema proofs (db/tests/v2_schema_tests.sql, PLAN.md §49): V2PASS(1)..V2PASS(13)
 EXPECTED_V2_REJECTIONS = 13
 
@@ -65,6 +72,27 @@ EXPECTED_METRICS = {
     "items without capability and unclassified (need NO_CAPABILITY_LINK review)": "0",
     "groups still without a bridge": "3",
 }
+
+
+def section_b_problems(text: str) -> list[str]:
+    """Section B of validation.sql: the three structural rejections fired, none failed to fire,
+    and the one acceptance (check 4, an hours override without a reason) was accepted."""
+    problems = []
+    if "FAIL:" in text:
+        problems.append("a check of section B did not behave as required (FAIL notice present): "
+                        "a structural rejection did not fire, or the override without a reason was refused")
+    fired = {int(m.group(1)) for m in re.finditer(r"(?<![A-Z0-9])PASS\((\d)\)", text)}
+    if fired != set(range(1, EXPECTED_REJECTIONS + 1)):
+        problems.append(
+            f"expected the {EXPECTED_REJECTIONS} structural rejections PASS(1)..PASS({EXPECTED_REJECTIONS}), saw PASS notices {sorted(fired)}"
+        )
+    accepted = {int(m.group(1)) for m in re.finditer(r"ACCEPTED\((\d)\)", text)}
+    if accepted != set(EXPECTED_ACCEPTANCES):
+        problems.append(
+            f"expected the acceptance notices {sorted(EXPECTED_ACCEPTANCES)} (an hours override without a reason is saved), "
+            f"saw ACCEPTED notices {sorted(accepted)}"
+        )
+    return problems
 
 
 def check_v2(text: str) -> list[str]:
@@ -140,14 +168,7 @@ def main() -> int:
             "check rows answered NULL rather than true or false — the check could not be "
             "evaluated, which is a failure, not a pass:\n    " + "\n    ".join(unknown_rows))
 
-    # 2. structural rejections: all four fired, none failed to fire
-    if "FAIL:" in text:
-        problems.append("a structural rejection did NOT fire (FAIL notice present)")
-    fired = {m.group(1) for m in re.finditer(r"PASS\((\d)\)", text)}
-    if len(fired) != EXPECTED_REJECTIONS:
-        problems.append(
-            f"expected {EXPECTED_REJECTIONS} structural rejections, saw PASS notices {sorted(fired)}"
-        )
+    problems.extend(section_b_problems(text))
 
     # 3. convergence metrics equal the verified facts
     for label, expected in EXPECTED_METRICS.items():
@@ -167,7 +188,8 @@ def main() -> int:
             print(f"  - {p}", file=sys.stderr)
         return 1
 
-    print("validation gate passed: all checks true, 4 rejections fired, metrics match the facts register")
+    print(f"validation gate passed: all checks true, {EXPECTED_REJECTIONS} rejections fired, "
+          f"{len(EXPECTED_ACCEPTANCES)} acceptance accepted, metrics match the facts register")
     return 0
 
 

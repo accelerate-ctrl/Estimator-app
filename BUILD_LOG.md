@@ -6893,6 +6893,56 @@ Commands and results:
 - P4 (migration 0026) stays held on the local branch `p4-migration-0026-held`: with it,
   `handoff/database/validation.sql` section B check 4 fails the gate. Awaiting the owner.
 
+## Refined estimating model, P4: migration 0026 (2026-11-18, PLAN.md §53.4 P4, §52.11)
+
+`db/migrations/0026_refined_estimate.sql`, exactly PLAN §52.11. It was held on a local branch on
+2026-11-17 because it failed the gate: `handoff/database/validation.sql` section B check 4
+asserted that an hours override without a reason is refused, and 0026 drops that check. The
+product owner ruled on 2026-11-18 ("An hours adjustment without a reason is accepted … it is an
+optional thing to do for record keeping"; PLAN §52.11), and the migration is now on the working
+branch with the one authorised change to the validation of record.
+
+- **Migration.** `estimate.calculation_result.lanes` and `.fact_record` (jsonb, nullable; set at
+  INSERT, since 0025's `trg_run_output_immutable` refuses UPDATE only);
+  `estimate.estimate_revision.include_contingency boolean NOT NULL DEFAULT false`;
+  `estimate.staffing_adjustment` (revision_id → `estimate_revision` ON DELETE CASCADE, row_key,
+  week_no ≥ 1, hours numeric(10,2) ≥ 0, adjusted_by, adjusted_at; primary key (revision_id,
+  row_key, week_no); no reason column); its own trigger function
+  `estimate.trg_frozen_revision_adjustment()`, keyed on revision_id, with 0022's definition of a
+  frozen revision and its `estimate.allow_frozen_write` exemption (0022 is not modified); grants
+  as `estimate.estimate_line` has them; `line_override_needs_reason` dropped. Idempotent.
+  `schema.sql` is not edited; `db/migrate.py` compares only `0001_schema.sql` with it.
+- **The validation of record** (authorised, and nothing else in it): section B check 4 now saves
+  an estimate line with adjusted hours and no reason, prints `ACCEPTED(4)` and rolls the rows
+  back through a marker exception; it prints a `FAIL` notice if the database refuses the line.
+  `db/check_validation.py`: `EXPECTED_REJECTIONS` 4 → 3, `EXPECTED_ACCEPTANCES = (4,)`, the
+  section B check moved into `section_b_problems()` so it can be tested, the success line states
+  both counts.
+- **Other places that quote check 4 or the count.** Updated, because they assert the current
+  state: `handoff/docs/04_ESTIMATOR_TRD.md` TRD-TST-004; `infra/modules/estimator/main.tf` (a
+  comment); `handoff_v2/docs/10_V2_BACKEND_SCHEMA.md` §4.10 and the V-C1 row of §12. Left as
+  they are, because they are history: `handoff_v2/approvals/validation.proposed.sql` and
+  `check_validation.proposed.py` (the §49 proposals as approved then), `handoff_v2/BUILD_PLAN.md`
+  line 121, PLAN.md §49 V-C1, `handoff/docs/01_ESTIMATOR_BACKEND_SCHEMA.md` §319 (what the
+  acceptance run of August 2026 confirmed), the appendix of this log. `handoff/CLAUDE.md` (the
+  version 1 copy) still says an override without a reason is rejected; the root `CLAUDE.md` is the
+  one in force and was amended in P1. FACTS_REGISTER.json, the CI workflow and `cloudbuild.yaml`
+  name the file only.
+- **Tests, written first** (`backend/tests/test_migration_0026.py`, 20): the columns, the
+  unchanged result-shape check, the saved tick, the six columns and no more, the key, hours and
+  weeks, the cascade, editable and frozen revisions (all four frozen statuses, INSERT, UPDATE and
+  DELETE), no move between revisions, the whole-estimate delete of a frozen revision, the
+  grants, the dropped check, an adjusted line saved with and without a reason, and the gate's
+  own checker (three rejections and one acceptance; it fails when the acceptance is refused,
+  missing, or reported as a fourth rejection).
+
+Commands and results (database `estimator`):
+- `make db-gate`: `PHASE 0 GATE: PASSED on a fresh database` (26 migrations; `validation gate
+  passed: all checks true, 3 rejections fired, 1 acceptance accepted`; v2 schema tests 13
+  rejections; verify-grants passed).
+- `cd backend && pytest -q`: **1827 passed, 1 skipped.**
+- The API still asks for a reason on adjusted hours (`OVERRIDE_NEEDS_REASON`); that is P6.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

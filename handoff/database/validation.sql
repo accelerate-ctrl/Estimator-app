@@ -22,7 +22,7 @@ UNION ALL SELECT 'every offering alias resolves to exactly one canonical offerin
 UNION ALL SELECT 'no derived view joins on display names (TRD-TST-002)', NOT EXISTS (SELECT 1 FROM pg_views WHERE schemaname='mapping' AND (definition ~* 'ON[^;]*\.l1_name\s*=' OR definition ~* 'ON[^;]*\.feature_name\s*=' OR definition ~* 'ON[^;]*\.offering_name\s*='))
 UNION ALL SELECT 'sales play reserved and empty', (SELECT count(*) FROM mapping.sales_play)=0 AND (SELECT count(*) FROM mapping.scope_item_sales_play_link)=0;
 
--- ============ B. Structural rejections (must fail) ============
+-- ============ B. Structural rejections (must fail: 1 to 3) and one acceptance (must succeed: 4) ============
 DO $$ BEGIN
   BEGIN  -- Group bridge onto an L4 whose L3 is not bridged to the Group's platform
     INSERT INTO mapping.group_l4_link(platform_name,group_name,release_id,l4_key,mapping_status,origin,proposed_by)
@@ -38,13 +38,16 @@ DO $$ BEGIN
     UPDATE mapping.group_l4_link SET mapping_status='APPROVED' WHERE platform_name='Data Cloud' AND group_name='Identity Resolution';
     RAISE EXCEPTION 'FAIL: approved over PROPOSED platform bridge';
   EXCEPTION WHEN others THEN RAISE NOTICE 'PASS(3) %', SQLERRM; END;
-  BEGIN  -- Override without reason
+  BEGIN  -- Override without reason is ACCEPTED (reversed 2026-11-18, PLAN.md §52.11: a reason for adjusted hours is optional; migration 0026 drops line_override_needs_reason). The marker exception rolls the three rows back, so nothing persists
     INSERT INTO estimate.estimate(estimate_name,owner_user_id) VALUES ('t','u');
     INSERT INTO estimate.estimate_revision(estimate_id,revision_no,created_by) SELECT estimate_id,1,'u' FROM estimate.estimate WHERE estimate_name='t';
     INSERT INTO estimate.estimate_line(revision_id,line_no,line_kind,si_id,snap_platform,snap_group,snap_template_name,snap_role,snap_level_1_hours,snap_level_2_hours,snap_level_3_hours,adjusted_hours)
     SELECT revision_id,1,'GSIM','SI-DC-037','Data Cloud','Identity Resolution','x','Consultant',1,2,3,10 FROM estimate.estimate_revision LIMIT 1;
-    RAISE EXCEPTION 'FAIL: override without reason accepted';
-  EXCEPTION WHEN others THEN RAISE NOTICE 'PASS(4) %', SQLERRM; END;
+    RAISE EXCEPTION 'accepted' USING ERRCODE = 'ZA004';
+  EXCEPTION
+    WHEN SQLSTATE 'ZA004' THEN RAISE NOTICE 'ACCEPTED(4) an hours override without a reason is saved (the rows are rolled back)';
+    WHEN others THEN RAISE NOTICE 'FAIL: an hours override without a reason was refused: %', SQLERRM;
+  END;
 END $$;
 
 -- ============ C. Inheritance, convergence, publication (simulated approval, rolled back) ============
