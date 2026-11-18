@@ -97,6 +97,12 @@ def is_shared(role, platform):
     return role == "Data Architect" and platform != "Migration Assessment"
 
 
+def ROLE(ln):
+    """The role in effect of a case line (package P12): the chosen role when one is set, else the line's library role."""
+    c = ln.get("chosenRole")
+    return c if (c is not None and str(c).strip() != "") else ln["role"]
+
+
 def write_case(case, target: Path):
     wb = openpyxl.load_workbook(WORKBOOK)
     inputs, scope = wb["Inputs"], wb["Scope"]
@@ -106,7 +112,7 @@ def write_case(case, target: Path):
     labels = {k: key(v) for k, v in PARAMS["scopeRoleLabels"].items()}
     platforms = []
     for ln in case["lines"]:
-        if D(str(ln["hours"])) > 0 and key(ln["role"]) in (labels["developer"], labels["consultant"]):
+        if D(str(ln["hours"])) > 0 and key(ROLE(ln)) in (labels["developer"], labels["consultant"]):
             if key(ln["platform"]) not in [key(p) for p in platforms]:
                 platforms.append(ln["platform"].strip())
     if len(platforms) > MAX_PLATFORMS:
@@ -124,7 +130,7 @@ def write_case(case, target: Path):
     for i, ln in enumerate(case["lines"]):
         r = 5 + i
         scope[f"A{r}"], scope[f"B{r}"], scope[f"C{r}"], scope[f"D{r}"] = ln["platform"], f"ST-{i + 1:03d}", "proof", "proof"
-        scope[f"E{r}"], scope[f"F{r}"] = ln["role"], float(ln["hours"])
+        scope[f"E{r}"], scope[f"F{r}"] = ROLE(ln), float(ln["hours"])          # the role in effect is what the Scope tab holds
     wb.save(target)
     return None
 
@@ -220,7 +226,7 @@ def compare(case, wb):
     # D: today's rule through the independent calculation = the workbook
     sa_labels = {key(s) for s in PARAMS["staffing"].get("solutionArchitectScopeLabels", ["Solution Architect", "Architect"])}
     lines = [{"id": f"L{i + 1}", "line_no": i + 1, "platform": ln["platform"],
-              "role": (ln["role"] + " (D12 off)") if key(ln["role"]) in sa_labels else ln["role"], "hours": ln["hours"]}
+              "role": (ROLE(ln) + " (D12 off)") if key(ROLE(ln)) in sa_labels else ROLE(ln), "hours": ln["hours"]}
              for i, ln in enumerate(case["lines"])]
     legacy = ind.run(lines, case["deal"], PARAMS, RATES, model="workbook")
     leg_rows = sorted((r["role"], canon_label(r["platform"]), tuple(r["weeklyHours"]), r["hours"], r["revenue"]) for r in legacy["rows"])

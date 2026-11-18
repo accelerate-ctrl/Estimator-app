@@ -50,6 +50,12 @@ THE FIVE SHARED ROLES (PLAN 52.3), the only thing that differs between the two m
   `excluded`); they never block. The Solution Architect row comes only from the share.
   (model="workbook" keeps the former D12, only so that check 1 can reproduce the old golden file.)
 
+  The role in effect (owner, 2026-11-18, package P12: "The estimator cannot change the role in the
+  library line but during the estimation upfront it can"): a line may carry `chosenRole`; when it is
+  set (not None, not blank) every rule reads it instead of `role` (the library snapshot role); when it
+  is None the line is back on its library role. The output line then carries `role` = the role in
+  effect, `libraryRole` and `chosenRole`.
+
 DECISIONS TAKEN HERE WHERE THE PLAN IS SILENT (each is listed in REVIEW_NOTES.md)
 
   A1  RATIO_CAPPED for a shared role is raised when pct x base is strictly above the highest
@@ -182,7 +188,11 @@ def run(lines, deal, params, rates, model="refined", shared_cap_check=True):
     for ln in lines:
         h = D(ln["hours"])
         plat = canon(ln["platform"])
-        rk = key(ln["role"])
+        # the role in effect (owner, 2026-11-18, package P12): the role chosen on the estimate line when one is
+        # chosen, else the line's own (library snapshot) role. The library item itself is never changed.
+        chosen = ln.get("chosenRole")
+        role = chosen if (chosen is not None and str(chosen).strip() != "") else ln["role"]
+        rk = key(role)
         if h <= 0:
             route = "none"
         elif rk == L_dev:
@@ -197,7 +207,8 @@ def run(lines, deal, params, rates, model="refined", shared_cap_check=True):
             route = f"pool:sa|{plat}"          # the rule the application had before PLAN 52/53 (decision D12), kept for check 1 only
         else:
             route = "excluded"
-        LS.append({"id": ln["id"], "line_no": ln["line_no"], "platform": plat, "raw": ln["platform"], "role": ln["role"], "hours": h, "route": route})
+        LS.append({"id": ln["id"], "line_no": ln["line_no"], "platform": plat, "raw": ln["platform"], "role": role, "hours": h, "route": route,
+                   **({"libraryRole": ln["role"], "chosenRole": chosen} if "chosenRole" in ln else {})})
 
     unknown = [l for l in LS if l["hours"] > 0 and l["platform"] not in canonical]
     if unknown:
@@ -495,6 +506,7 @@ def run(lines, deal, params, rates, model="refined", shared_cap_check=True):
         "rowDrivers": {r["key"]: [l["id"] for l in r["drivers"]] for r in out_rows},
         "totals": totals,
         "lines": [{"id": l["id"], "platform": l["platform"], "rawPlatform": l["raw"], "role": l["role"], "hours": l["hours"], "route": l["route"],
+                   **({"libraryRole": l["libraryRole"], "chosenRole": l["chosenRole"]} if "libraryRole" in l else {}),
                    **{k: dec(v) for k, v in alloc[l["id"]].items()}} for l in LS],
         "reconciled": reconciled,
         "checks": list(checks),

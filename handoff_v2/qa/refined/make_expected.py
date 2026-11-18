@@ -81,7 +81,8 @@ def refined_params():
 
 
 def lines_of(case):
-    return [{"id": l.get("id", f"L{i + 1}"), "line_no": i + 1, "platform": l["platform"], "role": l["role"], "hours": l["hours"]}
+    return [{"id": l.get("id", f"L{i + 1}"), "line_no": i + 1, "platform": l["platform"], "role": l["role"], "hours": l["hours"],
+             **({"chosenRole": l["chosenRole"]} if "chosenRole" in l else {})}
             for i, l in enumerate(case["lines"])]
 
 
@@ -106,6 +107,7 @@ def to_expected(res):
               "revenueWithContingency": num(t["revenueWithContingency"]), "cost": num(t["cost"]),
               "grossMargin": num(t["grossMargin"], 6), "marginBeforeContingency": num(t["marginBeforeContingency"], 6)}
     lines = [{"id": l["id"], "platform": l["platform"], "role": l["role"], "hours": num(l["hours"]), "route": l["route"],
+              **({"libraryRole": l["libraryRole"], "chosenRole": l["chosenRole"]} if "libraryRole" in l else {}),
               "staffedHours": num(l["staffedHours"]), "revenue": num(l["revenue"]), "cost": num(l["cost"])} for l in res["lines"]]   # document 11 section 10: 6 dp by construction
     d = res["derived"]
     return {"derived": {"size": d["size"], "roleTier": d["roleTier"], "builders": d["builders"], "sprints": d["sprints"],
@@ -282,6 +284,52 @@ HAND = [
                          ("lane:Experience Cloud|developer|pt", "Developer", "Experience Cloud", PT, 1, [(5, 6, 40), (7, 12, 20)], 200)],
                 "staffedHours": 1060, "revenue": "258200", "cost": "98780", "contingency": "0", "revenueWithContingency": "258200",
                 "checks": ["UNMAPPED_ROLE"]}},
+    # P12 (owner, 2026-11-18): the role chosen on the estimate line. "role" is the library item's role, "chosenRole" the role in effect.
+    {"id": "H11", "name": "A library Solution Architect item of 400 h chosen as Developer: one Marketing Cloud Developer lane of 560 h",
+     "deal": {"complexity": "Medium", "risk": "Medium", "newLogo": False, "location": "Onshore"},
+     "lines": [{"platform": "Marketing Cloud", "role": "Developer", "hours": 160},
+               {"platform": "Marketing Cloud", "role": "Solution Architect", "chosenRole": "Developer", "hours": 400}],
+     "expect": {"totalWeeks": 19, "buildStart": 5, "buildEnd": 12, "roleTier": 2, "size": "Medium", "weeklyBuildLoad": 70,
+                "rows": [("pc", "Principal Consultant", "All", FIXED, 1, [(1, 19, 5)], 95),
+                         ("td", "Technical Director", "All", FIXED, 1, [(1, 19, 5)], 95),
+                         ("pm", "Project Manager", "All", SHARE, 1, [(1, 19, 20)], 380),
+                         ("ba", "Business Analyst Consultant", "All", SHARE, 1, [(1, 19, 20)], 380),
+                         ("sa|Marketing Cloud", "Solution Architect", "Marketing Cloud", SHARE, 1, [(1, 19, 20)], 380),
+                         ("lane:Marketing Cloud|developer|ft", "Developer", "Marketing Cloud", FT, 1, [(5, 12, 40), (13, 19, 20)], 460),
+                         ("lane:Marketing Cloud|developer|pt", "Developer", "Marketing Cloud (additional)", PT, 1, [(5, 12, 30), (13, 19, 15)], 345),
+                         ("qa", "Offshore QA Engineer", "All", SHARE, 1, [(5, 19, 20)], 300)],
+                "staffedHours": 2435, "revenue": "554075", "cost": "214010", "contingency": "27703.75",
+                "revenueWithContingency": "581778.75", "checks": []}},
+    {"id": "H12", "name": "The same item chosen as Consultant: a second Marketing Cloud lane",
+     "deal": {"complexity": "Medium", "risk": "Medium", "newLogo": False, "location": "Onshore"},
+     "lines": [{"platform": "Marketing Cloud", "role": "Developer", "hours": 160},
+               {"platform": "Marketing Cloud", "role": "Solution Architect", "chosenRole": "Consultant", "hours": 400}],
+     "expect": {"totalWeeks": 16, "buildStart": 5, "buildEnd": 10, "roleTier": 2, "size": "Medium", "weeklyBuildLoad": 90,
+                "rows": [("pc", "Principal Consultant", "All", FIXED, 1, [(1, 16, 5)], 80),
+                         ("td", "Technical Director", "All", FIXED, 1, [(1, 16, 5)], 80),
+                         ("pm", "Project Manager", "All", SHARE, 1, [(1, 16, 20)], 320),
+                         ("ba", "Business Analyst Consultant", "All", SHARE, 1, [(1, 16, 20)], 320),
+                         ("sa|Marketing Cloud", "Solution Architect", "Marketing Cloud", SHARE, 1, [(1, 16, 20)], 320),
+                         ("lane:Marketing Cloud|developer|pt", "Developer", "Marketing Cloud", PT, 1, [(5, 10, 25), (11, 16, 15)], 240),
+                         ("lane:Marketing Cloud|consultant|ft", "Consultant", "Marketing Cloud", FT, 1, [(5, 10, 40), (11, 16, 20)], 360),
+                         ("lane:Marketing Cloud|consultant|pt", "Consultant", "Marketing Cloud (additional)", PT, 1, [(5, 10, 25), (11, 16, 15)], 240),
+                         ("qa", "Offshore QA Engineer", "All", SHARE, 1, [(5, 16, 20)], 240)],
+                "staffedHours": 2200, "revenue": "502800", "cost": "186240", "contingency": "25140",
+                "revenueWithContingency": "527940", "checks": ["LANE_SHORTFALL"]}},
+    {"id": "H13", "name": "The same item chosen back to its library role (chosenRole None): equals H7",
+     "deal": {"complexity": "Medium", "risk": "Medium", "newLogo": False, "location": "Onshore"},
+     "lines": [{"platform": "Marketing Cloud", "role": "Developer", "hours": 160},
+               {"platform": "Marketing Cloud", "role": "Solution Architect", "chosenRole": None, "hours": 400}],
+     "expect": {"totalWeeks": 14, "buildStart": 5, "buildEnd": 8, "roleTier": 2, "size": "Small", "weeklyBuildLoad": 40,
+                "rows": [("pc", "Principal Consultant", "All", FIXED, 1, [(1, 14, 5)], 70),
+                         ("td", "Technical Director", "All", FIXED, 1, [(1, 14, 5)], 70),
+                         ("pm", "Project Manager", "All", SHARE, 1, [(1, 14, 10)], 140),
+                         ("ba", "Business Analyst Consultant", "All", SHARE, 1, [(1, 14, 10)], 140),
+                         ("sa|Marketing Cloud", "Solution Architect", "Marketing Cloud", SHARE, 1, [(1, 14, 10)], 140),
+                         ("lane:Marketing Cloud|developer|ft", "Developer", "Marketing Cloud", FT, 1, [(5, 8, 40), (9, 14, 20)], 280),
+                         ("qa", "Offshore QA Engineer", "All", SHARE, 1, [(5, 14, 10)], 100)],
+                "staffedHours": 940, "revenue": "219550", "cost": "85810", "contingency": "10977.50",
+                "revenueWithContingency": "230527.50", "checks": ["UNMAPPED_ROLE"]}},
 ]
 
 # hand_worked.md section 1: the nearest-band table. (bands, x, expected)

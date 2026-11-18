@@ -296,11 +296,89 @@ H9 with two more lines: Agentforce "Solution Architect" 120 h and Experience Clo
 - Experience Cloud: build hours 79 < 80: **no Solution Architect row**, whatever was scoped.
 - Every row and every total is H9's: staffed **1,060**, revenue **258,200**, cost **98,780**; the only difference is the check `UNMAPPED_ROLE`.
 
+## H11. A library Solution Architect item chosen as Developer (the role in effect, package P12)
+
+The owner, 2026-11-18: "The estimator cannot change the role in the library line but during the estimation upfront it
+can. Do not replace the library items at all cost." The line keeps its library snapshot (role Solution Architect); the
+estimate line carries a chosen role, and every rule reads the role in effect: the chosen role when set, else the
+library role.
+
+Marketing Cloud Developer 160 h (custom); a library Marketing Cloud item whose role is Solution Architect, 400 h, chosen
+as **Developer**. Medium complexity, Medium risk, Onshore (the deal of H7).
+
+- Both lines are Developer on Marketing Cloud: **one lane of 560 h**. Build hours 560: Medium; role tier 2.
+- Largest lane 560 > 320: 2 builders; sprints = max(3, ⌈560 ÷ 160⌉ = 4) = 4; Build 8 weeks.
+  Phases 1 + 2 (max(2, 4 ÷ 2)) + 1 + 8 + 2 + 2 (4 sprints: neither ≤ 3 nor > 8) + 1 + 2 = **19 weeks**, Build 5–12.
+- Lane: full-time ⌊560 ÷ 320⌋ = 1; remainder 240; part-time Band(240 ÷ 8 = 30) = 30 for 8 weeks (240 staffed: no
+  shortfall). After Build: full-time Band(40 × 0.5) = 20; part-time (8 ≥ 8 − 2 + 1) Band(30 × 0.5 = 15) = 15.
+  Weekly build load 40 + 30 = **70**.
+- Project Manager, Business Analyst, Offshore QA: 25 % × 70 = 17.5, nearest of 10 / 20 / 40 → **20**.
+- Solution Architect, Marketing Cloud: platform build hours 560 ≥ 80; 25 % × 70 = 17.5 → **20**. No line is excluded:
+  no `UNMAPPED_ROLE`.
+
+| Row | Weekly | Weeks | Hours |
+|---|---|---|---|
+| Principal Consultant | 5 | 1–19 | 95 |
+| Technical Director | 5 | 1–19 | 95 |
+| Project Manager | 20 | 1–19 | 380 |
+| Business Analyst Consultant | 20 | 1–19 | 380 |
+| Solution Architect, Marketing Cloud (Share of build hours) | 20 | 1–19 | 380 |
+| Developer, full-time | 40, then 20 | 5–12, 13–19 | 320 + 140 = 460 |
+| Developer, part-time (Marketing Cloud (additional)) | 30, then 15 | 5–12, 13–19 | 240 + 105 = 345 |
+| Offshore QA Engineer | 20 | 5–19 (15 weeks) | 300 |
+
+Staffed: 95 + 95 + 380 + 380 + 380 + 460 + 345 + 300 = **2,435**. Checks: none.
+Revenue: 26,600 + 28,025 + 96,900 + 87,400 + 104,500 + (460 × 230 =) 105,800 + (345 × 230 =) 79,350 + 25,500 = **554,075**.
+Contingency 5 % = **27,703.75**; with contingency **581,778.75**.
+Cost: 11,685 + 12,350 + 34,200 + 30,400 + 39,900 + (460 × 95 =) 43,700 + (345 × 95 =) 32,775 + 9,000 = **214,010**.
+
+## H12. The same item chosen as Consultant: a second lane
+
+As H11 with the chosen role **Consultant**.
+
+- Two Marketing Cloud lanes: Developer 160, Consultant 400. Build hours 560: Medium; tier 2.
+- Largest lane 400 > 320: 2 builders; sprints = max(3, ⌈400 ÷ 160⌉ = 3) = 3; Build 6 weeks.
+  Phases 1 + 2 + 1 + 6 + 2 + 1 (3 sprints) + 1 + 2 = **16 weeks**, Build 5–10.
+- Developer lane 160: full-time ⌊160 ÷ 240⌋ = 0; part-time Band(160 ÷ 6 = 26.67) = 25 for 6 weeks = 150, 10 h short;
+  after Build Band(12.5) = 15 (12.5 ÷ 5 = 2.5 rounds up). Load 25.
+- Consultant lane 400: full-time 1 (240); remainder 160, part-time 25 for 6 weeks = 150, 10 h short; after Build
+  20 and 15. Load 40 + 25 = 65. Both lanes raise `LANE_SHORTFALL`.
+- Weekly build load 25 + 65 = **90**. Project Manager, Business Analyst, Offshore QA, and the Marketing Cloud Solution
+  Architect: 25 % × 90 = 22.5 → **20**.
+
+| Row | Weekly | Weeks | Hours |
+|---|---|---|---|
+| Principal Consultant | 5 | 1–16 | 80 |
+| Technical Director | 5 | 1–16 | 80 |
+| Project Manager | 20 | 1–16 | 320 |
+| Business Analyst Consultant | 20 | 1–16 | 320 |
+| Solution Architect, Marketing Cloud | 20 | 1–16 | 320 |
+| Developer, part-time (Marketing Cloud) | 25, then 15 | 5–10, 11–16 | 150 + 90 = 240 |
+| Consultant, full-time | 40, then 20 | 5–10, 11–16 | 240 + 120 = 360 |
+| Consultant, part-time (Marketing Cloud (additional)) | 25, then 15 | 5–10, 11–16 | 240 |
+| Offshore QA Engineer | 20 | 5–16 (12 weeks) | 240 |
+
+Staffed: 80 + 80 + 320 + 320 + 320 + 240 + 360 + 240 + 240 = **2,200**. Check: `LANE_SHORTFALL`.
+Revenue: 22,400 + 23,600 + 81,600 + 73,600 + 88,000 + 55,200 + (360 × 230 =) 82,800 + 55,200 + 20,400 = **502,800**.
+Contingency 5 % = **25,140**; with contingency **527,940**.
+Cost: 9,840 + 10,400 + 28,800 + 25,600 + 33,600 + (240 × 95 =) 22,800 + (360 × 80 =) 28,800 + (240 × 80 =) 19,200 + 7,200 = **186,240**.
+
+## H13. The same item chosen back to its library role
+
+As H11 with no chosen role (back to Solution Architect, the library's). The role in effect is Solution Architect, which
+the rules do not count: the 400 h are excluded and reported, and every figure is H7's: **940** staffed hours, revenue
+**219,550**, with contingency **230,527.50**, cost **85,810**, check `UNMAPPED_ROLE`. The calculation reproduces H7
+row for row (`make_expected.py` compares the two).
+
+**Proof in the rule workbook.** `workbook_proof.py --cases hand` writes the role in effect into the Scope tab (H11:
+Developer; H12: Consultant; H13: Solution Architect, which the workbook leaves out) and recalculates: H11, H12 and H13
+equal the workbook on every non-shared row and on the weekly build load.
+
 ## What reproduces these figures
 
 - `make_expected.py --check`, check 3 (HAND): every row key, role, platform, type, headcount, weekly vector and row hours,
-  and the staffed hours, revenue, cost, contingency, revenue with contingency and check codes of H1–H10. Check 4 (BANDS): §1.
+  and the staffed hours, revenue, cost, contingency, revenue with contingency and check codes of H1–H13. Check 4 (BANDS): §1.
 - `workbook_proof.py --cases hand`: the phases, the lane tables, the build rows, the fixed roles and the weekly build
-  load of H1–H10 equal the rule workbook recalculated in LibreOffice (`WORKBOOK_PROOF_HAND.md`).
-- `hand_worked_cases.json` carries the same ten cases (inputs, the hand-worked rows, and the full expected output in
+  load of H1–H13 equal the rule workbook recalculated in LibreOffice (`WORKBOOK_PROOF_HAND.md`).
+- `hand_worked_cases.json` carries the same thirteen cases (inputs, the hand-worked rows, and the full expected output in
   the golden structure) for `test_drafts/test_refined_engine.py`.
