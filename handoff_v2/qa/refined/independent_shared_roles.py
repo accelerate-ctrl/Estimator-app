@@ -45,7 +45,10 @@ THE FIVE SHARED ROLES (PLAN 52.3), the only thing that differs between the two m
 
   Decision D12 (scoped Solution Architect / Architect lines on platform p):
       wR = nearest_band(P9 x platform weekly build load) if the platform is eligible, else 0
-      wS = Band(scoped hours / total weeks)                 the WORKBOOK Band (P3-P5), unchanged
+      wS = nearest_band(scoped hours / total weeks)         the SAME bands as the share, a tie going up
+                                                            (owner, 2026-11-18, PLAN 53.9 point 6; until then
+                                                            the workbook Band of step 5). The workbook model
+                                                            keeps the workbook Band.
       one row, weekly = max(wR, wS), weeks 1..end; type 'Scoped hours' if wS >= wR else
       'Share of build hours'. The row exists for scoped lines even when the platform has no lane.
 
@@ -54,8 +57,8 @@ DECISIONS TAKEN HERE WHERE THE PLAN IS SILENT (each is listed in REVIEW_NOTES.md
   A1  RATIO_CAPPED for a shared role is raised when pct x base is strictly above the highest
       band: the share asks for more than the one person the rule staffs. (`shared_cap_check=False`
       gives the other reading, "it never arises for these rows".) It is still raised, as today,
-      for Change Management (cm hours / total weeks > P5) and for a D12 scoped figure
-      (scoped / total weeks > P5).
+      for Change Management (cm hours / total weeks > P5); for a D12 scoped figure it is raised
+      when scoped / total weeks is strictly above the highest band, as for the share.
   A2  The row type of a shared row stays 'Share of build hours' (the plan renames nothing).
   A3  Solution Architect eligibility is still judged on the platform's build HOURS against P10
       (PLAN 52.3 table, "Condition (unchanged)"); only the base of the percentage is the weekly load.
@@ -359,7 +362,13 @@ def run(lines, deal, params, rates, model="refined", shared_cap_check=True):
             if wR > 0:
                 add(4, f"sa|{p}", names["solutionArchitect"], p, "Share of build hours", 1, [(1, total_weeks, wR)], drivers)
         else:                                                                         # D12
-            wS = workbook_ratio(scoped / TW, [l["id"] for l in sa_lines])              # the workbook Band, unchanged
+            if model == "workbook":
+                wS = workbook_ratio(scoped / TW, [l["id"] for l in sa_lines])          # the workbook Band
+            else:                                                                     # PLAN 53.9 point 6: the bands of the share
+                xS = scoped / TW
+                if shared_cap_check and xS > bands[-1]:
+                    check("RATIO_CAPPED", [l["id"] for l in sa_lines])
+                wS = nearest_band(xS, bands)
             rtype = "Scoped hours" if wS >= wR else "Share of build hours"
             add(4, f"sa|{p}", names["solutionArchitect"], p, rtype, 1, [(1, total_weeks, max(wR, wS))], drivers)
             shared_facts.setdefault(f"sa|{p}", {}).update(scoped=scoped, scopedWeekly=wS, shareWeekly=wR, weekly=max(wR, wS))

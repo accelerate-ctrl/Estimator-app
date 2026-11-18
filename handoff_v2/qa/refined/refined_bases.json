@@ -750,9 +750,9 @@
    },
    "sa|Marketing Cloud": {
     "scoped": 16,
-    "scopedWeekly": 5,
+    "scopedWeekly": 10,
     "shareWeekly": 0,
-    "weekly": 5
+    "weekly": 10
    },
    "qa": {
     "base": 70,
@@ -866,9 +866,9 @@
    },
    "sa|Marketing Cloud": {
     "scoped": 16,
-    "scopedWeekly": 5,
+    "scopedWeekly": 10,
     "shareWeekly": 0,
-    "weekly": 5
+    "weekly": 10
    },
    "qa": {
     "base": 70,
@@ -982,9 +982,9 @@
    },
    "sa|Marketing Cloud": {
     "scoped": 16,
-    "scopedWeekly": 5,
+    "scopedWeekly": 10,
     "shareWeekly": 0,
-    "weekly": 5
+    "weekly": 10
    },
    "qa": {
     "base": 70,
@@ -1098,9 +1098,9 @@
    },
    "sa|Marketing Cloud": {
     "scoped": 16,
-    "scopedWeekly": 5,
+    "scopedWeekly": 10,
     "shareWeekly": 0,
-    "weekly": 5
+    "weekly": 10
    },
    "qa": {
     "base": 70,
@@ -1354,9 +1354,9 @@
    },
    "sa|Marketing Cloud": {
     "scoped": 16,
-    "scopedWeekly": 5,
+    "scopedWeekly": 10,
     "shareWeekly": 0,
-    "weekly": 5
+    "weekly": 10
    },
    "qa": {
     "base": 70,
@@ -1609,9 +1609,9 @@
     "base": 100,
     "pct": 0.25,
     "raw": 25,
-    "weekly": 25,
+    "weekly": 20,
     "scoped": 396,
-    "scopedWeekly": 25,
+    "scopedWeekly": 20,
     "shareWeekly": 20
    },
    "qa": {
@@ -1676,9 +1676,9 @@
    },
    "sa|Data Cloud": {
     "scoped": 60,
-    "scopedWeekly": 5,
+    "scopedWeekly": 10,
     "shareWeekly": 0,
-    "weekly": 5
+    "weekly": 10
    },
    "qa": {
     "base": 30,
