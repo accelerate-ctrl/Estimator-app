@@ -158,6 +158,10 @@ def test_a_row_set_to_zero_in_every_week_drops_out_of_the_totals_and_can_come_ba
     assert "td" not in rows_by_key(fe) and len(fe["rows"]) == 7
     _assert_totals(fe, 2225, 527625 - 28025, 199635 - 12350)
     assert fe["adjustments"]["rows"]["td"]["rule"]["hours"] == 95 and body["dropped_adjustments"] == []
+    # the facts of the row the rules produced are kept with the run, marked as taken out by hand (QA review S2)
+    facts = {e["key"]: e for e in conn.execute("SELECT fact_record FROM estimate.calculation_result WHERE run_id = %s", (body["run_id"],)).fetchone()["fact_record"]["rows"]}
+    assert facts["td"]["adjusted_to_zero"] is True and facts["td"]["branch"] == "medium" and facts["td"]["inputs"]["weekly_hours"] == 5
+    assert "adjusted_to_zero" not in facts["pc"] and list(facts) == list(WORKED_ROWS)
     assert conn.execute("SELECT count(*) AS n FROM estimate.staffing_adjustment WHERE revision_id = %s", (rev,)).fetchone()["n"] == 19
     conn.execute("DELETE FROM estimate.staffing_adjustment WHERE revision_id = %s AND week_no > 1", (rev,))
     fe = client.post(f"/api/revisions/{rev}/calculate", headers=viewer).json()["full_estimate"]

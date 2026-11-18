@@ -18,6 +18,24 @@ arrives adjusted with the worksheet itself, file name and row number, as the
 reason. The rule that an adjustment carries a reason is untouched; the
 application writes the one the file already gives rather than stopping to ask a
 person to retype it row by row.
+
+What changed with the refined estimating model (PLAN.md §52.5, §52.6 row 3): NO BLANK IS FILLED.
+A blank role is no longer "Consultant", a blank Level no longer Medium, a blank or unreadable
+quantity no longer 1, unreadable hours no longer 0. The row is kept, as a line that says what it
+lacks, and gate G1 holds the estimate until the estimator completes it. A worksheet role that
+matches a library role on the key (case and spacing) is stored in the library's spelling; one that
+matches none is not chosen. The worksheet's cells are kept as written in estimate.import_row.
+
+  An unmatched row becomes a custom line. Without a role its role is not chosen (''). Without a
+  Level, a quantity or readable hours the worksheet does not say how many hours a unit takes, so
+  the line carries no hours (0) and reports `hours` as missing.
+  A matched row is still the library item's line: its snapshot, role and attribution are the
+  library's. Without a Level, a quantity or readable hours it carries no hours either: its hours
+  are adjusted to 0, with a reason that names the row and what it lacks, until the estimator
+  chooses the level and the quantity and clears the adjustment (or enters the hours).
+  The columns selected_complexity and quantity are NOT NULL in the schema of record, so such a
+  line holds the schema's own defaults there (2 and 1); they decide nothing while the line has no
+  hours, and the line is visibly incomplete.
 """
 import hashlib
 import io
@@ -30,6 +48,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import storage
 from ..complexity import DEFAULT_TIER, tier_from_cell, tier_label
+from ..engine.normalise import key as match_key
 from ..db import get_db
 from ..events import record_audit, record_event
 from ..identity import User, current_user
@@ -46,9 +65,51 @@ MAX_BYTES = 5 * 1024 * 1024
 NEW_MARKER = re.compile(r"^new\s*[–-]\s*", re.IGNORECASE)
 
 
-def _positive_quantity(value: float) -> float:
-    """A quantity the worksheet actually states, or one when it states none."""
-    return value if value > 0 else 1.0
+def _number(value) -> float | None:
+    """A worksheet cell as a number, or None when it is blank or is not one. Never 0 for "unreadable"."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str) and not value.strip():
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number == number and number not in (float("inf"), float("-inf")) else None
+
+
+def _quantity(value) -> float | None:
+    """A quantity the worksheet states: a positive number (a fraction of a unit is allowed), else None."""
+    number = _number(value)
+    return number if number is not None and number > 0 else None
+
+
+def _hours(value) -> float | None:
+    """Total hours the worksheet states: zero or more, else None."""
+    number = _number(value)
+    return number if number is not None and number >= 0 else None
+
+
+def _library_roles(db) -> dict:
+    return {match_key(r["role_name"]): r["role_name"] for r in db.execute("SELECT role_name FROM gsim.role").fetchall()}
+
+
+def _blanks(row: dict, matched: bool, roles: dict) -> list[str]:
+    """What the worksheet row does not give, in the worksheet's own terms: `role` (blank, or not a
+    library role; only an unmatched row needs one, a matched row's role is the library's), `level`,
+    `quantity`, `hours` (blank or unreadable) and `name` (an unmatched row with no item name)."""
+    blank = []
+    if not matched and match_key(row["raw_role"] or "") not in roles:
+        blank.append("role")
+    if tier_from_cell(row["raw_level"]) is None:
+        blank.append("level")
+    if _quantity(row["raw_quantity"]) is None:
+        blank.append("quantity")
+    if _hours(row["raw_hours"]) is None:
+        blank.append("hours")
+    if not matched and not NEW_MARKER.sub("", row["raw_item"] or "").strip():
+        blank.append("name")
+    return blank
 
 
 def _parse_sdw(data: bytes):
@@ -107,36 +168,22 @@ def _parse_sdw(data: bytes):
     def cell(row, idx):
         return str(row[idx]).strip() if 0 <= idx < len(row) else ""
 
-    def number(value):
-        try:
-            return float(value)
-        except (TypeError, ValueError):
-            return 0.0
-
     parsed = []
     for row in rows[header_idx + 1:]:
         platform = cell(row, c_platform)
         if not platform:
             continue
-        hours = number(row[c_hours] if 0 <= c_hours < len(row) else 0)
-        role = cell(row, c_role)
-        if not role and not hours:
+        item, role, raw_hours = cell(row, c_item), cell(row, c_role), cell(row, c_hours)
+        # a row that carries a platform and neither an item, a role nor hours is a heading or a spacer,
+        # not scope. Any other row is kept, complete or not: nothing is dropped and nothing is filled.
+        if not item and not role and not _hours(raw_hours):
             continue
-        level = tier_from_cell(row[c_level] if 0 <= c_level < len(row) else None)
         parsed.append({
-            "platform": platform,
-            "item": cell(row, c_item),
-            "role": role or "Consultant",
-            "level": level,
-            "factor": cell(row, c_factor),
-            # a worksheet may scope a fraction of a unit - half a day of
-            # configuration, 0.5 of an integration - and quantity has been
-            # numeric(10,2) since the schema of record. Only a blank or a
-            # nonsense value falls back to one.
-            "qty": _positive_quantity(number(row[c_qty] if 0 <= c_qty < len(row) else 0)),
-            "hours": hours,
-            "assumptions": cell(row, c_assumptions),
-            "story": cell(row, c_story),
+            "platform": platform, "item": item,
+            # the cells as written; what they mean is read where the lines are made (`_commit_rows`)
+            "role": role, "level": cell(row, c_level), "factor": cell(row, c_factor),
+            "qty": cell(row, c_qty), "hours": raw_hours,
+            "assumptions": cell(row, c_assumptions), "story": cell(row, c_story),
         })
     return sheet_name, parsed
 
@@ -203,10 +250,13 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
             ).fetchone()
             method = "NAME_ONLY" if hit else "NONE"
         override = False
+        tier, qty, hours = tier_from_cell(r["level"]), _quantity(r["qty"]), _hours(r["hours"])
         if hit:
             matched += 1
-            master = float(hit[f"level_{r['level']}_hours"]) * r["qty"]
-            override = abs(master - r["hours"]) > 0.01 and r["hours"] > 0
+            # the worksheet's hours against the library's, when the row says enough to compare them
+            if tier is not None and qty is not None and hours is not None:
+                master = float(hit[f"level_{tier}_hours"]) * qty
+                override = abs(master - hours) > 0.01 and hours > 0
         else:
             unmatched += 1
         db.execute(
@@ -216,8 +266,8 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
                raw_quantity, raw_hours, raw_assumptions, raw_story, match_method, matched_si_id, override_detected)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
-            (job["import_id"], row_no, r["platform"], r["item"], r["role"], str(r["level"]), r["factor"] or None,
-             str(r["qty"]), str(r["hours"]), r["assumptions"] or None, r["story"] or None,
+            (job["import_id"], row_no, r["platform"], r["item"], r["role"], r["level"], r["factor"] or None,
+             r["qty"], r["hours"], r["assumptions"] or None, r["story"] or None,
              method, hit["si_id"] if hit else None, override),
         )
     db.execute(
@@ -233,10 +283,17 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
         "SELECT * FROM estimate.import_row WHERE import_id = %s ORDER BY row_no", (job["import_id"],)
     ).fetchall()
     created = _commit_rows(db, user, rev, full, rows)
+    line_nos = {l["line_id"]: l["line_no"] for l in db.execute(
+        "SELECT line_id, line_no FROM estimate.estimate_line WHERE line_id = ANY(%s)", (created,)).fetchall()}
+    out = get_import(job["import_id"], db, user)
+    for entry, line_id in zip(out["rows"], created):
+        entry["line_no"] = line_nos[line_id]
+    out["incomplete_rows"] = [{"row_no": x["row_no"], "line_no": out["rows"][x["row_no"] - 1]["line_no"], "blank": x["blank"], "missing": x["missing"]}
+                              for x in out["incomplete_rows"]]
     record_audit(db, user.user_id, "IMPORT_SDW", "estimate.import_job", job["import_id"],
                  {"file": filename, "matched": matched, "unmatched": unmatched,
-                  "lines_created": len(created)})
-    return {**get_import(job["import_id"], db, user), "lines_created": len(created)}
+                  "lines_created": len(created), "incomplete": out["incomplete_count"]})
+    return {**out, "lines_created": len(created)}
 
 
 @router.get("/imports/{import_id}")
@@ -258,9 +315,37 @@ def get_import(import_id: UUID, db=Depends(get_db), user: User = Depends(current
     # the preview says which tier each row was understood as: the Level column
     # is the one field a worksheet can express several ways, so what was read
     # from it is shown rather than assumed
+    roles = _library_roles(db)
+    incomplete = []
     for row in rows:
-        row["complexity"] = tier_label(tier_from_cell(row["raw_level"]))
-    return {**job, "rows": rows}
+        tier = tier_from_cell(row["raw_level"])
+        row["complexity"] = tier_label(tier) if tier is not None else None      # None: the worksheet gives no Level, and none is assumed
+        row["blank"] = _blanks(row, bool(row["matched_si_id"]), roles)
+        row["missing"] = _missing_of_row(row["blank"], bool(row["matched_si_id"]), _hours(row["raw_hours"]))
+        if row["blank"] or row["missing"]:
+            incomplete.append({"row_no": row["row_no"], "blank": row["blank"], "missing": row["missing"]})
+    # the import summary: the rows kept incomplete, each with what the worksheet does not give (`blank`)
+    # and what its line therefore lacks (`missing`, the line payload's own list)
+    return {**job, "rows": rows, "incomplete_count": len(incomplete), "incomplete_rows": incomplete}
+
+
+def _missing_of_row(blank: list[str], matched: bool, hours: float | None) -> list[str]:
+    """What the line made from a row lacks, in the line's terms (gates.missing_fields)."""
+    missing = []
+    if "role" in blank:
+        missing.append("role")
+    if {"level", "quantity", "hours"} & set(blank) or (not matched and not hours):
+        missing.append("hours")
+    if "name" in blank:
+        missing.append("name")
+    return missing
+
+
+def _incomplete_reason(job, row, blank: list[str]) -> str:
+    """Why a matched library line arrives with no hours: the worksheet row does not say how many it means."""
+    lacks = " or ".join({"level": "Level", "quantity": "quantity", "hours": "readable hours"}[b] for b in blank if b in ("level", "quantity", "hours"))
+    return (f"Incomplete worksheet row: '{job['file_name']}' row {row['row_no']} gives no {lacks}, so no hours are taken from it. "
+            f"Choose the level and the quantity and clear this adjustment to use the library hours, or enter the hours.")
 
 
 def _provenance_reason(job, row) -> str:
@@ -283,15 +368,17 @@ def _commit_rows(db, user, rev, job, rows) -> list:
     recorded as an adjustment with the worksheet as its reason — not refused.
     """
     created = []
+    roles = _library_roles(db)
     for r in rows:
-        # the tier as the parse understood it — a number or the word the
-        # application shows — never re-read as a bare float
-        level = tier_from_cell(r["raw_level"] or DEFAULT_TIER)
-        # the worksheet may scope a fraction of a unit; the column is numeric(10,2)
-        # and the only rule is that it is positive
-        qty = max(0.01, float(r["raw_quantity"] or 1))
-        hours = float(r["raw_hours"] or 0)
-        if r["matched_si_id"]:
+        matched = bool(r["matched_si_id"])
+        blank = _blanks(r, matched, roles)
+        # what the worksheet says, or None where it does not say it: nothing is assumed in its place
+        level, qty, hours = tier_from_cell(r["raw_level"]), _quantity(r["raw_quantity"]), _hours(r["raw_hours"])
+        no_hours = level is None or qty is None or hours is None
+        # the two columns the schema of record makes NOT NULL hold its own defaults when the worksheet is
+        # silent; they decide nothing while the line carries no hours
+        tier_column, qty_column = level or DEFAULT_TIER, qty if qty is not None else 1
+        if matched:
             line = db.execute(
                 """
                 INSERT INTO estimate.estimate_line
@@ -310,24 +397,25 @@ def _commit_rows(db, user, rev, job, rows) -> list:
                 RETURNING line_id, si_id
                 """,
                 {"rev": rev["revision_id"], "line_no": _next_line_no(db, rev["revision_id"]),
-                 "si": r["matched_si_id"], "tier": level, "qty": qty,
+                 "si": r["matched_si_id"], "tier": tier_column, "qty": qty_column,
                  "assumptions": r["raw_assumptions"],
-                 "adjusted": hours if r["override_detected"] else None,
-                 "reason": _provenance_reason(job, r) if r["override_detected"] else None,
+                 # an incomplete row carries no hours: adjusted to 0, the reason naming what the row lacks
+                 "adjusted": 0 if no_hours else (hours if r["override_detected"] else None),
+                 "reason": _incomplete_reason(job, r, blank) if no_hours else (_provenance_reason(job, r) if r["override_detected"] else None),
                  "story": r["raw_story"]},
             ).fetchone()
             _freeze_attribution(db, line["line_id"], line["si_id"])
         else:
-            clean = NEW_MARKER.sub("", r["raw_item"] or "") or "Unnamed item"
+            # the item's own name, or none: a row with no name is not called "Unnamed item" for the estimator
+            clean = NEW_MARKER.sub("", r["raw_item"] or "").strip()
             # PER-UNIT BASE, FOR EVERY POSITIVE QUANTITY. The worksheet gives a
             # TOTAL; the line stores a per-unit tier and resolves to base × qty.
             # Dividing only when qty > 1 was right for whole numbers and silently
-            # halved the scope for fractional ones, which _positive_quantity
-            # explicitly allows and the column is numeric(10,2) to hold: a row
-            # reading Quantity 0.5, Total Hours 10 stored 10 as the per-unit base
-            # and resolved to 5. Half the effort disappeared with no warning
-            # (PLAN.md §25). qty is guaranteed > 0 by _positive_quantity.
-            base_hours = hours / qty
+            # halved the scope for fractional ones: a row reading Quantity 0.5,
+            # Total Hours 10 stored 10 as the per-unit base and resolved to 5
+            # (PLAN.md §25). Without a Level, a quantity or readable hours there is
+            # no per-unit figure to store, and none is made up: the line carries 0.
+            base_hours = 0 if no_hours else hours / qty
             line = db.execute(
                 """
                 INSERT INTO estimate.estimate_line
@@ -345,8 +433,10 @@ def _commit_rows(db, user, rev, job, rows) -> list:
                  "platform": r["raw_platform"], "name": clean, "assumptions": r["raw_assumptions"],
                  # a blank worksheet factor stays blank — the register never
                  # invents a value for a blank source field (QA 2026-08-28, F6)
-                 "factor": r["raw_factor"] or None, "role": r["raw_role"] or "Consultant",
-                 "h": base_hours, "tier": level, "qty": qty, "story": r["raw_story"]},
+                 "factor": r["raw_factor"] or None,
+                 # the library's spelling of the worksheet's role, matched on the key; '' when none is chosen
+                 "role": roles.get(match_key(r["raw_role"] or ""), ""),
+                 "h": base_hours, "tier": tier_column, "qty": qty_column, "story": r["raw_story"]},
             ).fetchone()
         # the line's offering resolution, frozen with it, as add-line does (PLAN.md §43):
         # an imported line used to fall into "Not resolved to an offering"

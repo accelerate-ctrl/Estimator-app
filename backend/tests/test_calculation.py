@@ -61,7 +61,7 @@ def test_validate_reports_the_three_warning_kinds(client, writer):
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER,
                 json={"si_id": "SI-FSC-032"})  # one of the 13 legitimately blank Estimating Factors
     client.post(f"/api/revisions/{rev}/lines/custom", headers=TESTER, json={
-        "template_name": "Bespoke widget", "platform": "Data Cloud", "group": "Custom",
+        "template_name": "Bespoke widget", "platform": "Data Cloud", "group": "Custom", "role": "Consultant",   # no role is chosen by default any more (PLAN §52.5)
         "description": "bespoke", "level_1_hours": 1, "level_2_hours": 2, "level_3_hours": 3})
     result = client.post(f"/api/revisions/{rev}/validate", headers=TESTER).json()
     kinds = {w["warning"] for w in result["warnings"]}

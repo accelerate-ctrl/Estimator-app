@@ -12,7 +12,8 @@ week) are applied here, after the engine, to the engine's result:
   - the line trace is shared again among each row's driving lines, in the row's own proportions,
     by the engine's own trace (document 11 §10: 6 decimals, the residual to the driver with the
     most hours), so line totals still equal the estimate totals;
-  - a row at zero in every week drops out of the plan and of the totals.
+  - a row at zero in every week drops out of the plan and of the totals; its entry stays in the
+    fact record, marked `adjusted_to_zero`.
 
 Only rows the rules produced can be adjusted, in weeks the plan has: an adjustment whose row or
 week does not exist in the rules' plan is not applied and is reported, so the caller can drop and
@@ -89,7 +90,11 @@ def apply(result, adjustments, params: dict) -> tuple[dict | None, list[dict], l
     alloc = trace(result.rows, lines)
     for l in result.lines:
         l.update(alloc[l["id"]])
-    result.fact_record = {**result.fact_record, "rows": [e for e in result.fact_record["rows"] if e["key"] in {r.row_key for r in result.rows}]}
+    # the facts of every row the rules produced are kept, a row adjusted to zero in every week included: it
+    # has left the plan, and its entry says so, so the description can still tell what the rules produced
+    kept = {r.row_key for r in result.rows}
+    result.fact_record = {**result.fact_record,
+                          "rows": [e if e["key"] in kept else {**e, "adjusted_to_zero": True} for e in result.fact_record["rows"]]}
 
     def plain(node):
         if isinstance(node, dict):

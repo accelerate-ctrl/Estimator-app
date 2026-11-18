@@ -41,24 +41,26 @@ def tier_label(tier: int | None) -> str:
     return TIER_LABELS.get(tier, str(tier))
 
 
-def tier_from_cell(value) -> int:
-    """Read a worksheet's Level cell as a tier, by number or by word.
+def tier_from_cell(value) -> int | None:
+    """Read a worksheet's Level cell as a tier, by number or by word, or None when the cell is
+    blank or says nothing this can recognise.
 
-    Falls back to Medium, as the prototype's parseSDW did, when the cell says
-    nothing this can recognise — but a cell that says "High" now means High.
+    It used to fall back to Medium, as the prototype's parseSDW did. A blank Level is no longer
+    turned into Medium (PLAN.md §52.5): the import keeps the row and marks it incomplete, and the
+    estimator chooses. A cell that says "High" means High; a cell that says nothing means nothing.
     """
     if value is None:
-        return DEFAULT_TIER
+        return None
     text = str(value).strip().lower()
     if not text:
-        return DEFAULT_TIER
+        return None
     word = _TIER_WORDS.get(text)
     if word is not None:
         return word
     try:
         number = round(float(text))
     except (TypeError, ValueError):
-        return DEFAULT_TIER
+        return None
     if number == 0:
-        return DEFAULT_TIER
+        return None
     return min(3, max(1, number))

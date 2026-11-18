@@ -18,6 +18,7 @@ from ..identity import User, current_user
 from ..offering_link import resolver
 from ..offering_link.labels import resolution_label
 from ..snapshot import SETTINGS_FIELDS, adjustment_rows, input_hash, input_snapshot, line_rows
+from ..engine.normalise import key as engine_key
 from . import full_estimate, gates
 
 router = APIRouter(tags=["estimates"])
@@ -88,16 +89,20 @@ class GsimLineCreate(BaseModel):
 
 
 class CustomLineCreate(BaseModel):
-    template_name: str = Field(min_length=1)
-    platform: str = Field(min_length=1)
+    """A custom line may be saved incomplete and completed afterwards (PLAN.md §52.5): no role is
+    chosen for the estimator (there is no default), and a line with no role, no hours, no platform
+    or a placeholder name is saved and reports what it lacks (`missing`); gate G1 keeps the
+    estimate from being priced until it is complete."""
+    template_name: str = ""
+    platform: str = ""
     group: str = "Custom"
     description: str | None = None
     assumptions: str | None = None
     estimating_factor: str | None = None
-    role: str = "Consultant"
-    level_1_hours: Decimal = Field(ge=0)
-    level_2_hours: Decimal = Field(ge=0)
-    level_3_hours: Decimal = Field(ge=0)
+    role: str | None = None
+    level_1_hours: Decimal = Field(Decimal(0), ge=0)
+    level_2_hours: Decimal = Field(Decimal(0), ge=0)
+    level_3_hours: Decimal = Field(Decimal(0), ge=0)
     selected_complexity: int = Field(2, ge=1, le=3)
     quantity: Decimal = Field(Decimal(1), gt=0)
     story_name: str | None = None
@@ -131,6 +136,14 @@ class LineUpdate(BaseModel):
     adjustment_reason: str | None = None
     story_name: str | None = None
     clear_override: bool = False
+    # the fields of a CUSTOM line that are its own (PLAN.md §52.5): how an incomplete custom line, an
+    # imported row among them, is completed. A library line's snapshot is the library's and is refused.
+    template_name: str | None = None
+    platform: str | None = None
+    role: str | None = None
+    level_1_hours: Decimal | None = Field(None, ge=0)
+    level_2_hours: Decimal | None = Field(None, ge=0)
+    level_3_hours: Decimal | None = Field(None, ge=0)
     # the offering decision for this line on this deal (PLAN.md §31.2.8 f):
     # a capability of one of the eight offerings, with the reason — the same
     # rule as an hours override. clear_offering_override returns the line to
@@ -141,6 +154,63 @@ class LineUpdate(BaseModel):
 
 
 # ---------------- access helpers ----------------
+
+def withdrawal_of(rev: dict, run: dict, gate_results: list | None, active_rules: str | None, active_card: str | None) -> dict | None:
+    """Why the full estimate of `run` is not served for this revision, or None when it is served. ONE
+    RULE for the revision payload, My Estimates and the export (PLAN.md §52.4, §52.11; the
+    coordinator's rulings on P5), and nothing stored is updated or deleted for it:
+
+      - a frozen revision (not DRAFT or CALCULATED) keeps the figures it was calculated on;
+      - an open revision that fails a gate as it stands shows no full estimate: GATES_FAILED, with
+        the gate list that says what must be completed;
+      - an open revision whose run was made on a rule set or rate card that is no longer the active
+        one shows none either: RULES_SUPERSEDED. A publish recalculates every open revision that
+        passes the gates, so what is left on other versions could not be priced on them.
+    """
+    if rev["status"] not in EDITABLE_REVISION_STATUSES:
+        return None
+    if gate_results is not None and not gates.all_pass(gate_results):
+        return {"code": "GATES_FAILED",
+                "text": "This estimate has no timeline, staffing plan or price until the points listed are completed: "
+                        + ", ".join(gates.failing(gate_results)) + ".",
+                "gates": gate_results, "run_id": run["run_id"]}
+    if run["rule_version"] != active_rules or run["rate_card_version"] != active_card:
+        return {"code": "RULES_SUPERSEDED",
+                "text": f"The full estimate of this revision was calculated on rules {run['rule_version']} and rate card "
+                        f"{run['rate_card_version']}, which are no longer in force (now {active_rules} and {active_card}). "
+                        "It is withdrawn until the estimate is calculated again.",
+                "run_id": run["run_id"], "rule_version": run["rule_version"], "rate_card_version": run["rate_card_version"]}
+    return None
+
+
+def _with_missing(line: dict) -> dict:
+    """The line with `missing`: the fields it still lacks before gate G1 passes (PLAN.md §52.5)."""
+    return {**line, "missing": gates.missing_of(line)}
+
+
+def library_role(db, role: str | None) -> str:
+    """A role as the library spells it, matched on the key of document 11 §3 (case and spacing do not
+    matter), or '' when none is chosen. A role that is not one of the library's is refused."""
+    if role is None or not role.strip():
+        return ""
+    for row in db.execute("SELECT role_name FROM gsim.role ORDER BY role_name").fetchall():
+        if engine_key(row["role_name"]) == engine_key(role):
+            return row["role_name"]
+    raise HTTPException(status_code=422, detail={"code": "UNKNOWN_ROLE", "rule": f"'{role.strip()}' is not one of the GSIM Roles."})
+
+
+def _platform_must_be_the_librarys(db, platform: str) -> None:
+    if platform and db.execute("SELECT 1 FROM gsim.platform WHERE platform_name = %s", (platform,)).fetchone() is None:
+        raise HTTPException(status_code=422, detail={
+            "code": "UNKNOWN_PLATFORM", "rule": f"'{platform}' is not one of the GSIM Platforms; adding a Platform is a governance decision."})
+
+
+def _hours_must_rise(low, medium, high) -> None:
+    if not (low <= medium <= high):
+        raise HTTPException(status_code=422, detail={
+            "code": "HOURS_NOT_MONOTONIC",
+            "rule": "Complexity hours must rise: Low must not exceed Medium, which must not exceed High."})
+
 
 def _estimate_for(db, user: User, estimate_id, write: bool = False):
     est = db.execute(
@@ -333,6 +403,7 @@ def _revision_payload(db, rev, viewer: User | None = None):
     # a SUPERSEDED revision prints the mapping of record's answer where it stores none, marked (PLAN.md §42)
     from_record = False
     for line in lines:
+        line["missing"] = gates.missing_of(line)
         line["capability_attribution"] = caps.get(line["line_id"], [])
         line["offering_attribution"] = offs.get(line["line_id"], [])
         res = resolver.effective_resolution(db, line, resolutions.get(line["line_id"]), rev["status"])
@@ -385,15 +456,12 @@ def _revision_payload(db, rev, viewer: User | None = None):
     # not be priced on them. Nothing stored is updated or deleted (run output is immutable): the run
     # stays as history and is simply not served. Decided by comparing the run's own rule version and
     # rate card with the active ones. A frozen revision keeps the figures it was calculated on.
-    withdrawn = None
-    if fe is not None and rev["status"] in EDITABLE_REVISION_STATUSES and (
-            run["rule_version"] != active["rules"] or run["rate_card_version"] != active["card"]):
-        withdrawn = {"code": "RULES_SUPERSEDED",
-                     "text": f"The full estimate of this revision was calculated on rules {run['rule_version']} and rate card "
-                             f"{run['rate_card_version']}, which are no longer in force (now {active['rules']} and {active['card']}). "
-                             "It is withdrawn until the estimate is calculated again; complete the points listed first.",
-                     "run_id": run["run_id"], "rule_version": run["rule_version"], "rate_card_version": run["rate_card_version"]}
+    withdrawn = withdrawal_of(rev, run, gate_results, active["rules"], active["card"]) if fe is not None else None
+    if withdrawn:
         fe = None
+        # nothing of the withdrawn estimate is served: not its timeline, and not the size it derived
+        run = {**run, "total_weeks": None}
+        rev = {**rev, "overall_size": None}
     # only a calculated revision can be on older rules: a never-calculated one has no version yet (code review S-1)
     rules_outdated = run is not None and rev["rule_version"] != active["rules"]
     rate_card_outdated = run is not None and rev["rate_card_version"] is not None and rev["rate_card_version"] != active["card"]
@@ -407,6 +475,8 @@ def _revision_payload(db, rev, viewer: User | None = None):
     # no deal header since v1.33.0 (PLAN.md §43): the offering filter finds items, it declares nothing
     return {**rev, "lines": lines, "latest_run": run, "calculation_stale": stale,
             "full_estimate": fe, "full_estimate_withdrawn": withdrawn, "gates": gate_results,
+            # decision D30: a reason for adjusted hours is optional; the lines that carry none are counted, never refused
+            "adjusted_without_reason": sum(1 for l in lines if l["adjusted_hours"] is not None and not (l["adjustment_reason"] or "").strip()),
             "rules_outdated": rules_outdated, "rate_card_outdated": rate_card_outdated,
             "active_rule_version": active["rules"], "active_rate_card_version": active["card"],
             # document 12 §2: the settings modal's risk pills carry the contingency each sets, read from the active rules
@@ -539,6 +609,8 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
     # the same question the workspace and the export ask: does a run describe
     # the lines as they stand? Asked by input hash, so the list never shows a
     # total its own lines contradict without saying so
+    active_rules = db.execute("SELECT params FROM estimate.calculation_rule_version WHERE is_active").fetchone()
+    active_params = active_rules["params"] if active_rules else None
     for row in rows:
         stale = False
         if row["has_run"]:
@@ -550,7 +622,13 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
         row["calculation_stale"] = stale
         # an open revision whose full estimate is on superseded rules or rates shows no price (PLAN.md §52.11):
         # the same rule as the revision payload's `full_estimate_withdrawn`
-        row["full_estimate_withdrawn"] = bool(row["rules_outdated"]) and row["latest_revision_status"] in EDITABLE_REVISION_STATUSES
+        open_revision = row["latest_revision_status"] in EDITABLE_REVISION_STATUSES
+        # and an open revision that fails a gate as it stands is "scope to complete": no price either
+        failing = gates.failing(gates.of_revision(db, row["latest_revision_id"], active_params)) if (open_revision and active_params) else []
+        row["to_complete"] = bool(failing)
+        row["gates_failing"] = failing
+        # the same rule as the revision payload and the export (`withdrawal_of`): gates failing, or superseded versions
+        row["full_estimate_withdrawn"] = open_revision and bool(row["has_run"]) and (bool(row["rules_outdated"]) or bool(failing))
         if row["full_estimate_withdrawn"]:
             row["revenue_with_contingency"] = None
         for k in ("rule_version", "rate_card_version", "capability_release_id", "overall_complexity", "overall_size",
@@ -929,7 +1007,7 @@ def add_gsim_line(revision_id: UUID, body: GsimLineCreate,
             if existing["revision_id"] != revision_id:
                 raise HTTPException(status_code=409, detail={
                     "code": "ID_TAKEN", "rule": "This line id belongs to another revision."})
-            return existing  # idempotent retry on this revision
+            return _with_missing(existing)  # idempotent retry on this revision
     line = db.execute(
         """
         INSERT INTO estimate.estimate_line
@@ -959,29 +1037,23 @@ def add_gsim_line(revision_id: UUID, body: GsimLineCreate,
                  after={"si_id": body.si_id, "selected_complexity": body.selected_complexity, "quantity": str(body.quantity)})
     record_audit(db, user.user_id, "ADD_LINE", "estimate.estimate_line", line["line_id"],
                  {"si_id": body.si_id, "revision_id": str(revision_id)})
-    return line
+    return _with_missing(line)
 
 
 @router.post("/revisions/{revision_id}/lines/custom", status_code=201)
 def add_custom_line(revision_id: UUID, body: CustomLineCreate,
                     db=Depends(get_db), user: User = Depends(current_user)):
     rev, _ = _revision_for(db, user, revision_id, write=True)
-    if not (body.level_1_hours <= body.level_2_hours <= body.level_3_hours):
-        raise HTTPException(status_code=422, detail={
-            "code": "HOURS_NOT_MONOTONIC",
-            "rule": "Complexity hours must rise: Low must not exceed Medium, which must not exceed High."})
-    # a custom line's role is one of the GSIM's six: hours are totalled by role,
-    # and a line that names a role the master does not have would total under a
-    # heading of its own and fail to promote later
-    if db.execute("SELECT 1 FROM gsim.role WHERE role_name = %s", (body.role,)).fetchone() is None:
-        raise HTTPException(status_code=422, detail={
-            "code": "UNKNOWN_ROLE", "rule": f"'{body.role}' is not one of the GSIM Roles."})
-    # and its Platform is one of the GSIM's: the form offers the picker, the
-    # connector may type anything, and a line under a Platform the master does
-    # not have cannot be promoted or scouted
-    if db.execute("SELECT 1 FROM gsim.platform WHERE platform_name = %s", (body.platform,)).fetchone() is None:
-        raise HTTPException(status_code=422, detail={
-            "code": "UNKNOWN_PLATFORM", "rule": f"'{body.platform}' is not one of the GSIM Platforms; adding a Platform is a governance decision."})
+    _hours_must_rise(body.level_1_hours, body.level_2_hours, body.level_3_hours)
+    # a custom line's role, when one is chosen, is one of the GSIM's six, in the library's spelling:
+    # hours are totalled by role, and a line that names a role the master does not have would total
+    # under a heading of its own and fail to promote later. None chosen is stored as '' (the column
+    # is NOT NULL) and reported as missing.
+    role = library_role(db, body.role)
+    # and its Platform, when given, is one of the GSIM's: the form offers the picker, the connector
+    # may type anything, and a line under a Platform the master does not have cannot be promoted
+    # or scouted
+    _platform_must_be_the_librarys(db, body.platform)
     if body.line_id:
         existing = db.execute(
             f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (body.line_id,)
@@ -990,7 +1062,7 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
             if existing["revision_id"] != revision_id:
                 raise HTTPException(status_code=409, detail={
                     "code": "ID_TAKEN", "rule": "This line id belongs to another revision."})
-            return existing  # idempotent retry on this revision
+            return _with_missing(existing)  # idempotent retry on this revision
     line = db.execute(
         """
         INSERT INTO estimate.estimate_line
@@ -1009,7 +1081,7 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
         {"line_id": body.line_id, "rev": revision_id, "line_no": _next_line_no(db, revision_id),
          "platform": body.platform, "group": body.group, "template": body.template_name,
          "description": body.description, "assumptions": body.assumptions, "factor": body.estimating_factor,
-         "role": body.role, "h1": body.level_1_hours, "h2": body.level_2_hours, "h3": body.level_3_hours,
+         "role": role, "h1": body.level_1_hours, "h2": body.level_2_hours, "h3": body.level_3_hours,
          "guidance": (body.scoping_guidance or "").strip() or None, "questions": (body.scoping_questions or "").strip() or None,
          "tier": body.selected_complexity, "qty": body.quantity, "story": body.story_name},
     ).fetchone()
@@ -1018,7 +1090,7 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
                  after={"line_kind": "CUSTOM", "template_name": body.template_name, "platform": body.platform})
     record_audit(db, user.user_id, "ADD_CUSTOM_LINE", "estimate.estimate_line", line["line_id"],
                  {"template_name": body.template_name})
-    return line
+    return _with_missing(line)
 
 
 @router.patch("/lines/{line_id}")
@@ -1058,22 +1130,38 @@ def update_line(line_id: UUID, body: LineUpdate,
                        {"adjusted_hours": str(line["adjusted_hours"]) if line["adjusted_hours"] is not None else None},
                        {"adjusted_hours": None}))
     elif body.adjusted_hours is not None:
-        # a new or changed override needs its own reason; it never inherits the
-        # reason written for a different value
-        if not (body.adjustment_reason or "").strip():
-            raise HTTPException(status_code=422, detail={
-                "code": "OVERRIDE_NEEDS_REASON", "rule": "An hours override requires a reason."})
+        # A REASON IS OPTIONAL (decision D30, PLAN.md §52.5): the adjustment is accepted with or without
+        # one. A new or changed override still never inherits the reason written for a different
+        # value: it carries the reason sent with it, or none. A blank reason is no reason (NULL, never '').
+        reason = (body.adjustment_reason or "").strip() or None
         updates["adjusted_hours"] = body.adjusted_hours
-        updates["adjustment_reason"] = body.adjustment_reason
+        updates["adjustment_reason"] = reason
         events.append(("LINE_OVERRIDDEN",
                        {"adjusted_hours": str(line["adjusted_hours"]) if line["adjusted_hours"] is not None else None},
-                       {"adjusted_hours": str(body.adjusted_hours), "has_reason": True}))
+                       {"adjusted_hours": str(body.adjusted_hours), "has_reason": reason is not None}))
     elif body.adjustment_reason is not None and line["adjusted_hours"] is not None \
-            and body.adjustment_reason != line["adjustment_reason"]:
-        if not body.adjustment_reason.strip():
+            and (body.adjustment_reason.strip() or None) != line["adjustment_reason"]:
+        updates["adjustment_reason"] = body.adjustment_reason.strip() or None      # added, changed or removed; the hours stand
+
+    # the fields of a custom line that are its own
+    own = {"snap_template_name": body.template_name, "snap_platform": body.platform, "snap_role": body.role,
+           "snap_level_1_hours": body.level_1_hours, "snap_level_2_hours": body.level_2_hours, "snap_level_3_hours": body.level_3_hours}
+    if any(v is not None for v in own.values()):
+        if line["line_kind"] != "CUSTOM":
             raise HTTPException(status_code=422, detail={
-                "code": "OVERRIDE_NEEDS_REASON", "rule": "An hours override requires a reason."})
-        updates["adjustment_reason"] = body.adjustment_reason
+                "code": "SNAPSHOT_IS_THE_LIBRARYS",
+                "rule": "The name, platform, role and hours of a library line are the library's snapshot and are never rewritten; "
+                        "choose the level and the quantity, or adjust the hours."})
+        if body.role is not None:
+            own["snap_role"] = library_role(db, body.role)
+        if body.platform is not None:
+            own["snap_platform"] = body.platform.strip()
+            _platform_must_be_the_librarys(db, own["snap_platform"])
+        if body.template_name is not None:
+            own["snap_template_name"] = body.template_name.strip()
+        hours = [own[f"snap_level_{n}_hours"] if own[f"snap_level_{n}_hours"] is not None else line[f"snap_level_{n}_hours"] for n in (1, 2, 3)]
+        _hours_must_rise(*hours)
+        updates.update({col: v for col, v in own.items() if v is not None and v != line[col]})
 
     resolution_changed = False
     if body.clear_offering_override and body.override_capability_id:
@@ -1090,8 +1178,8 @@ def update_line(line_id: UUID, body: LineUpdate,
         record_audit(db, user.user_id, "CLEAR_LINE_OFFERING_OVERRIDE", "estimate.estimate_line", line_id)
     if not updates:
         if resolution_changed:
-            return db.execute(f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (line_id,)).fetchone()
-        return line
+            return _with_missing(db.execute(f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (line_id,)).fetchone())
+        return _with_missing(line)
     sets = ", ".join(f"{col} = %({col})s" for col in updates)
     updated = db.execute(
         f"UPDATE estimate.estimate_line SET {sets} WHERE line_id = %(line_id)s RETURNING *",
@@ -1102,7 +1190,7 @@ def update_line(line_id: UUID, body: LineUpdate,
                      line["si_id"], before=before, after=after)
     record_audit(db, user.user_id, "UPDATE_LINE", "estimate.estimate_line", line_id,
                  {k: str(v) for k, v in updates.items()})
-    return updated
+    return _with_missing(updated)
 
 
 @router.delete("/lines/{line_id}")

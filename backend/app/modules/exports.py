@@ -34,8 +34,8 @@ from ..identity import User, current_user
 from ..snapshot import adjustment_rows, input_hash, input_snapshot, line_rows
 from ..offering_link import resolver
 from ..offering_link.labels import resolution_offering_label
-from . import full_estimate
-from .estimates import _hours_by_offering
+from . import full_estimate, gates
+from .estimates import _hours_by_offering, withdrawal_of
 from .estimates import _revision_for
 
 router = APIRouter(tags=["exports"])
@@ -205,7 +205,7 @@ def _fit_widths(ws, header_row: int, last_row: int, columns=COLUMNS):
 
 
 def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering: list | None = None,
-                    calculated: bool = True, fe: dict | None = None, show_cost: bool = False) -> bytes:
+                    calculated: bool = True, fe: dict | None = None, show_cost: bool = False, withdrawn: str | None = None) -> bytes:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Full Estimate"
@@ -301,7 +301,9 @@ def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering
                      f"{len(flagged_lines)} fixed-estimate "
                      f"{'line has' if len(flagged_lines) == 1 else 'lines have'} a quantity above 1 "
                      f"(line {', '.join(str(ln['line_no']) for ln in flagged_lines)})"))
-    if not calculated:
+    if withdrawn:
+        rows.append(("Figures", "Working figures from the saved lines. No full estimate is exported: " + withdrawn))
+    elif not calculated:
         rows.append(("Figures", "Working figures from the saved lines — the estimate has not been calculated since they were saved"))
     rows += [
         ("Revision", rev["revision_no"]),
@@ -705,6 +707,21 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
     hours_by_offering = resolver.hours_by_offering_from_lines(lines) if from_record else _hours_by_offering(db, revision_id)
     if not lines:
         raise HTTPException(status_code=409, detail={"code": "NO_LINES", "rule": "There is nothing saved on this revision to export yet."})
+    # AN EXPORT CARRIES A FULL ESTIMATE ONLY WHEN THE REVISION PAYLOAD WOULD SERVE ONE (QA review of P5, B2):
+    # the same rule, `estimates.withdrawal_of`. A run that matches the lines by hash is still not exported
+    # when the scope fails a gate as it stands, or when the run is on a rule set or rate card that is no
+    # longer the active one; the workbook then holds the saved lines only and says why.
+    withdrawn = None
+    if run is not None:
+        active = db.execute(
+            "SELECT (SELECT rule_version FROM estimate.calculation_rule_version WHERE is_active) AS rules, "
+            "(SELECT params FROM estimate.calculation_rule_version WHERE is_active) AS params, "
+            "(SELECT rate_card_version FROM estimate.rate_card_version WHERE is_active) AS card").fetchone()
+        gate_results = gates.of_revision(db, revision_id, active["params"]) if active["params"] else None
+        withdrawn = withdrawal_of(rev, run, gate_results, active["rules"], active["card"])
+        if withdrawn:
+            run = None
+            rev = {**rev, "overall_size": None}          # the size the withdrawn estimate derived is not printed either
     calculated = run is not None
     result = run if calculated else working_result(lines)
     # the full estimate of the run that describes these lines (TRD-V2-EXP-003); None without one or for a
@@ -712,7 +729,8 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
     fe = full_estimate.from_run(db, run, stale=False) if calculated and run["total_weeks"] is not None else None
     show_cost = full_estimate.can_view_margin(user)
 
-    content = _build_workbook(est, rev, lines, result, user.user_id, hours_by_offering, calculated=calculated, fe=fe, show_cost=show_cost)
+    content = _build_workbook(est, rev, lines, result, user.user_id, hours_by_offering, calculated=calculated, fe=fe, show_cost=show_cost,
+                              withdrawn=withdrawn["text"] if withdrawn else None)
     filename = export_file_name(est)
     uri = storage.save(content, "exports", filename)
     job = db.execute(
@@ -723,10 +741,11 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
         (revision_id, result["run_id"], uri, user.user_id),
     ).fetchone()
     record_audit(db, user.user_id, "EXPORT_REVISION", "estimate.export_job", job["export_id"],
-                 {"revision_id": str(revision_id), "calculated": calculated})
+                 {"revision_id": str(revision_id), "calculated": calculated, "withdrawn": withdrawn["code"] if withdrawn else None})
     token = storage.sign_download(str(job["export_id"]))
     return {
         "export_id": job["export_id"], "status": "DONE", "file_name": filename, "calculated": calculated,
+        "full_estimate_withdrawn": {"code": withdrawn["code"], "text": withdrawn["text"]} if withdrawn else None,
         "download_url": f"/api/exports/{job['export_id']}/file?token={token}",
         "expires_in_seconds": 600,
     }

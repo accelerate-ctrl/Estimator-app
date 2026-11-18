@@ -15,18 +15,19 @@ def test_line_idempotency_key_cannot_reach_another_revision(client, conn, writer
     assert r.json()["detail"]["code"] == "ID_TAKEN"
 
 
-def test_changed_override_needs_its_own_reason(client, writer):
+def test_a_changed_override_never_inherits_the_reason_of_the_value_before(client, writer):
     _, rev = make_estimate(client)
     line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"}).json()
     client.patch(f"/api/lines/{line['line_id']}", headers=TESTER,
                  json={"adjusted_hours": 40, "adjustment_reason": "client waived discovery"})
     r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"adjusted_hours": 80})
-    assert r.status_code == 422  # the old reason is not inherited by a new value
-    assert r.json()["detail"]["code"] == "OVERRIDE_NEEDS_REASON"
+    # a reason is optional now (decision D30, PLAN §52.5), so the new value is accepted; what this test has
+    # always guarded still holds: the reason written for 40 hours is not carried onto 80
+    assert r.status_code == 200 and r.json()["adjusted_hours"] == 80 and r.json()["adjustment_reason"] is None
     updated = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER,
                            json={"adjustment_reason": "corrected wording"}).json()
     assert updated["adjustment_reason"] == "corrected wording"  # reason-only edit works
-    assert updated["adjusted_hours"] == 40
+    assert updated["adjusted_hours"] == 80
     cleared = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"clear_override": True}).json()
     assert cleared["adjusted_hours"] is None and cleared["adjustment_reason"] is None
 

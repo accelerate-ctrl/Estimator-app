@@ -123,7 +123,12 @@ def test_api_010_clear_all_removes_every_line_with_its_records(client, conn, wri
     r = client.post(f"/api/revisions/{rev}/lines/clear", headers=TESTER, json={"confirm": True})
     assert r.status_code == 200 and r.json()["removed"] == 14
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
-    assert payload["lines"] == [] and payload["calculation_stale"] is True and payload["full_estimate"]["run_id"] == run_id
+    # the run is kept and the revision reads as stale; with no lines the scope fails gate G4, so the full
+    # estimate of that run is withdrawn (not served), and nothing of it is: no weeks, no derived size
+    assert payload["lines"] == [] and payload["calculation_stale"] is True and payload["latest_run"]["run_id"] == run_id
+    assert payload["full_estimate"] is None and payload["full_estimate_withdrawn"]["code"] == "GATES_FAILED"
+    assert payload["full_estimate_withdrawn"]["run_id"] == run_id
+    assert payload["latest_run"]["total_weeks"] is None and payload["overall_size"] is None
     assert conn.execute("SELECT count(*) AS n FROM insight.estimate_event WHERE revision_id = %s AND event_type = 'LINE_REMOVED'",
                         (rev,)).fetchone()["n"] == 14
     assert conn.execute("SELECT count(*) AS n FROM audit.audit_event WHERE action = 'CLEAR_LINES' AND entity_id = %s",

@@ -261,7 +261,7 @@ marginBeforeContingency = revenue > 0 ? (revenue − cost) / revenue : NULL
 
 **Terminology warning.** The workbook calls bill-rate × hours "Cost" (Matrix `Grand_Cost`). Version 2 calls it **revenue**, and **cost** means hours × cost rate from the rate card (decision D22 as amended).
 
-The engine's checks never block a calculation (D24). From 2026-11-17 the application applies five gates before the engine is called (D24 as amended, PLAN §52.4; document 09 §4.1); they are not engine checks, and the engine still names `UNKNOWN_PLATFORM`, `UNMAPPED_ROLE` and `NO_ROUTED_SCOPE` whenever it is run on such a scope (amended 2026-11-17, PLAN §52/§53). The checks are stored in `calculation_run.warnings` after the v1 line warnings, each as `{"source":"engine","code","text","lines":[uuid…]}`:
+The engine's checks never block a calculation (D24). From 2026-11-17 the application applies five gates before the engine is called (D24 as amended, PLAN §52.4; document 09 §4.1); they are not engine checks, and the engine still names `UNKNOWN_PLATFORM`, `UNMAPPED_ROLE` and `NO_ROUTED_SCOPE` whenever it is run on such a scope (amended 2026-11-17, PLAN §52/§53). Behind the gates `UNMAPPED_ROLE` and `NO_ROUTED_SCOPE` cannot arise; `UNKNOWN_PLATFORM` can, for a line that is not a build line (gate G3 covers build lines), and is then an ordinary check. The checks are stored in `calculation_run.warnings` after the v1 line warnings, each as `{"source":"engine","code","text","lines":[uuid…]}`:
 
 | Code | When |
 |---|---|

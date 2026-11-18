@@ -40,6 +40,11 @@ router = APIRouter(tags=["calculation"])
 TRIGGERS = ("USER", "RULE_PUBLISH", "RATE_CARD_PUBLISH")
 
 
+def adjusted_without_reason(lines) -> int:
+    """How many lines carry adjusted hours and no reason: a count for the checks (PLAN.md §52.8), not an error."""
+    return sum(1 for line in lines if line["adjusted_hours"] is not None and not (line["adjustment_reason"] or "").strip())
+
+
 def _warnings_for(lines) -> list[dict]:
     """The version 1 line warnings, unchanged in shape (TRD-V2-CAL-005)."""
     warnings = []
@@ -50,8 +55,9 @@ def _warnings_for(lines) -> list[dict]:
         if line["line_kind"] == "CUSTOM":
             warnings.append({**ref, "warning": "CUSTOM_LINE"})
         if line["adjusted_hours"] is not None:
+            # a reason is optional (decision D30, PLAN.md §52.5): a line without one is reported, never refused
             warnings.append({**ref, "warning": "OVERRIDE_PRESENT",
-                             "has_reason": line["adjustment_reason"] is not None})
+                             "has_reason": bool((line["adjustment_reason"] or "").strip())})
         # A FIXED ROW COUNTED MORE THAN ONCE. It resolves as quantity × hours
         # like every other row — the rule is not bent for it — but a fixed item
         # is the whole piece of work, so a quantity above one is a decision a
@@ -155,19 +161,24 @@ def dry_run(db, rev: dict, lines=None, deal: dict | None = None, rules=None, car
 GATES_FAILED = "ESTIMATE_GATES_FAILED"
 
 
-def gates_failed(results: list[dict]) -> HTTPException:
-    """The refusal of Calculate and Try changes when a gate fails: every gate, passed or failed."""
-    return HTTPException(status_code=409, detail={
-        "code": GATES_FAILED,
-        "rule": "This estimate has no timeline, staffing plan or price until the points listed are completed: "
-                + ", ".join(gates.failing(results)) + ".",
-        "gates": results})
+def gates_failed(results: list[dict], settings_received: dict | None = None) -> HTTPException:
+    """The refusal of Calculate and Try changes when a gate fails: every gate, passed or failed. Nothing
+    is written on a refusal, the settings a Calculate carried included, so they are echoed back
+    (`settings_received`) for the screen to send again once the scope is complete."""
+    detail = {"code": GATES_FAILED,
+              "rule": "This estimate has no timeline, staffing plan or price until the points listed are completed: "
+                      + ", ".join(gates.failing(results)) + ".",
+              "gates": results}
+    if settings_received is not None:
+        detail["settings_received"] = settings_received
+    return HTTPException(status_code=409, detail=detail)
 
 
 # ---------------- the calculation ----------------
 
 def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER", rules: dict | None = None,
-                        card: dict | None = None, lines=None, settings_chosen: bool | None = None) -> dict:
+                        card: dict | None = None, lines=None, settings_chosen: bool | None = None,
+                        settings_received: dict | None = None) -> dict:
     """The write sequence of document 10 §5, inside the caller's transaction. `rev` is the locked
     revision row (`_revision_for(write=True)` or the publishing lock). Returns the calculate
     response of TRD-V2-CAL-001: the v1 fields plus `rate_card_version`, `full_estimate`, the gate
@@ -185,7 +196,7 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
     rules, card = require_active_versions(db, rules, card)
     gate_results = gates.of_revision(db, revision_id, rules["params"], settings_chosen=settings_chosen)
     if not gates.all_pass(gate_results):
-        raise gates_failed(gate_results)
+        raise gates_failed(gate_results, settings_received)
 
     # 2. resolved hours (the version 1 statement, unchanged)
     db.execute("UPDATE estimate.estimate_line l SET resolved_hours = estimate.line_resolved_hours(l) WHERE l.revision_id = %s", (revision_id,))
@@ -311,6 +322,7 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
         "scope_hours": totals["scope_hours"], "hours_by_role": totals["hours_by_role"], "hours_by_platform": totals["hours_by_platform"],
         "full_estimate": payload,
         "gates": gate_results,
+        "adjusted_without_reason": adjusted_without_reason(lines),
         "dropped_adjustments": [{"row_key": g["row_key"], "week_no": g["week_no"], "hours": g["hours"], "reason": g["reason"]} for g in dropped],
     }
 
@@ -369,7 +381,8 @@ def validate_revision(revision_id: UUID, db=Depends(get_db), user: User = Depend
             engine_checks = [{"source": "engine", "code": c.code, "text": c.text, "lines": [str(i) for i in c.lines]} for c in result.checks]
             engine_checks += result.adjustment_checks
     return {"revision_id": revision_id, "line_count": len(lines), "warnings": warnings, "engine_checks": engine_checks,
-            "gates": gate_results, "blocking": gates.failing(gate_results)}
+            "gates": gate_results, "blocking": gates.failing(gate_results),
+            "adjusted_without_reason": adjusted_without_reason(lines)}
 
 
 class CalculateSettings(BaseModel):
@@ -400,6 +413,6 @@ def calculate_revision(revision_id: UUID, body: CalculateSettings = CalculateSet
         rev = {**rev, **changed}
     # gate G5: the four were chosen in this request, or the owner has calculated this revision before
     chosen = len(sent) == len(SETTING_COLUMNS) or gates.settings_were_chosen(db, revision_id)
-    response = perform_calculation(db, rev, user.user_id, settings_chosen=chosen)
+    response = perform_calculation(db, rev, user.user_id, settings_chosen=chosen, settings_received=body.model_dump(exclude_none=True))
     response["full_estimate"] = full_estimate.visible_to(response["full_estimate"], user)
     return response

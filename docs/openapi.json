@@ -602,6 +602,7 @@
         "type": "object"
       },
       "CustomLineCreate": {
+        "description": "A custom line may be saved incomplete and completed afterwards (PLAN.md \u00a752.5): no role is\nchosen for the estimator (there is no default), and a line with no role, no hours, no platform\nor a placeholder name is saved and reports what it lacks (`missing`); gate G1 keeps the\nestimate from being priced until it is complete.",
         "properties": {
           "assumptions": {
             "anyOf": [
@@ -651,6 +652,7 @@
                 "type": "string"
               }
             ],
+            "default": "0",
             "title": "Level 1 Hours"
           },
           "level_2_hours": {
@@ -663,6 +665,7 @@
                 "type": "string"
               }
             ],
+            "default": "0",
             "title": "Level 2 Hours"
           },
           "level_3_hours": {
@@ -675,6 +678,7 @@
                 "type": "string"
               }
             ],
+            "default": "0",
             "title": "Level 3 Hours"
           },
           "line_id": {
@@ -690,7 +694,7 @@
             "title": "Line Id"
           },
           "platform": {
-            "minLength": 1,
+            "default": "",
             "title": "Platform",
             "type": "string"
           },
@@ -708,9 +712,15 @@
             "title": "Quantity"
           },
           "role": {
-            "default": "Consultant",
-            "title": "Role",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
           },
           "scoping_guidance": {
             "anyOf": [
@@ -753,18 +763,11 @@
             "title": "Story Name"
           },
           "template_name": {
-            "minLength": 1,
+            "default": "",
             "title": "Template Name",
             "type": "string"
           }
         },
-        "required": [
-          "template_name",
-          "platform",
-          "level_1_hours",
-          "level_2_hours",
-          "level_3_hours"
-        ],
         "title": "CustomLineCreate",
         "type": "object"
       },
@@ -1305,6 +1308,51 @@
             ],
             "title": "Deal Assumptions"
           },
+          "level_1_hours": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level 1 Hours"
+          },
+          "level_2_hours": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level 2 Hours"
+          },
+          "level_3_hours": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level 3 Hours"
+          },
           "override_capability_id": {
             "anyOf": [
               {
@@ -1327,6 +1375,17 @@
             ],
             "title": "Override Reason"
           },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          },
           "quantity": {
             "anyOf": [
               {
@@ -1341,6 +1400,17 @@
               }
             ],
             "title": "Quantity"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
           },
           "selected_complexity": {
             "anyOf": [
@@ -1365,6 +1435,17 @@
               }
             ],
             "title": "Story Name"
+          },
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name"
           }
         },
         "title": "LineUpdate",

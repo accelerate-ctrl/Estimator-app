@@ -28,6 +28,35 @@ PLACEHOLDER_NAMES = ("new", "unnamed item")       # compared on the key: case an
 GATE_IDS = ("G1", "G2", "G3", "G4", "G5")
 
 
+def missing_fields(line_kind: str, role: str | None, hours, name: str | None, platform: str | None) -> list[str]:
+    """What a line still lacks before gate G1 lets its estimate through, by field, in a fixed order:
+    `role` (none chosen: the column holds '' for "not chosen", since it is NOT NULL), `hours`
+    (resolved hours not above zero), and for a custom line `name` (blank or a placeholder) and
+    `platform` (blank). The line payload carries this list as `missing` (PLAN.md §52.5)."""
+    missing = []
+    if not key(role):
+        missing.append("role")
+    if Decimal(str(hours if hours is not None else 0)) <= 0:
+        missing.append("hours")
+    if line_kind == "CUSTOM":
+        if not key(name) or key(name) in PLACEHOLDER_NAMES:
+            missing.append("name")
+        if not key(platform):
+            missing.append("platform")
+    return missing
+
+
+def missing_of(line: dict) -> list[str]:
+    """`missing_fields` of an estimate_line row (its resolved hours: adjusted, else tier × quantity)."""
+    if line.get("current_hours") is not None:
+        hours = line["current_hours"]
+    elif line.get("adjusted_hours") is not None:
+        hours = line["adjusted_hours"]
+    else:
+        hours = Decimal(str(line[f"snap_level_{line['selected_complexity']}_hours"])) * Decimal(str(line["quantity"]))
+    return missing_fields(line["line_kind"], line["snap_role"], hours, line["snap_template_name"], line["snap_platform"])
+
+
 def _numbers(line_nos) -> str:
     line_nos = list(line_nos)
     return ("Line " if len(line_nos) == 1 else "Lines ") + ", ".join(str(n) for n in line_nos)
@@ -55,11 +84,11 @@ def evaluate(lines: list[dict], params: dict, *, settings_chosen: bool) -> list[
     def hours(line) -> Decimal:
         return Decimal(str(line["hours"] if line["hours"] is not None else 0))
 
-    no_role = [l["line_no"] for l in lines if not key(l["snap_role"])]
-    no_hours = [l["line_no"] for l in lines if hours(l) <= 0]
-    custom = [l for l in lines if l["line_kind"] == "CUSTOM"]
-    no_platform = [l["line_no"] for l in custom if not key(l["snap_platform"])]
-    no_name = [l["line_no"] for l in custom if key(l["snap_template_name"]) in PLACEHOLDER_NAMES or not key(l["snap_template_name"])]
+    lacks = {l["line_no"]: missing_fields(l["line_kind"], l["snap_role"], hours(l), l["snap_template_name"], l["snap_platform"]) for l in lines}
+    no_role = [n for n, m in lacks.items() if "role" in m]
+    no_hours = [n for n, m in lacks.items() if "hours" in m]
+    no_platform = [n for n, m in lacks.items() if "platform" in m]
+    no_name = [n for n, m in lacks.items() if "name" in m]
     g1 = _gate("G1", "Every line has a role and hours above zero, and every custom line a platform and a name.",
                "Some lines are incomplete: each needs a role and hours above zero, and a custom line also a platform and a name.", [
                    {"code": "NO_ROLE", "text": f"{_numbers(no_role)}: no role chosen.", "lines": no_role},

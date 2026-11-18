@@ -7007,6 +7007,66 @@ Commands and results (database `estimator`):
 - `cd backend && pytest -q`: **1872 passed, 1 skipped** (P4: 1827).
 - Not run: the e2e suite, `make perf`, the offering gates' line-sync audit, the connector walks.
 
+## Refined estimating model, P6: lines, the import, and the fixes from the review of P4 and P5 (2026-11-18, PLAN.md §53.4 P6)
+
+- **An incomplete line can be saved** (PLAN §52.5). A custom line has no default role; with no
+  role, no hours, no platform or a placeholder name it is saved and its payload carries
+  `missing` (`role`, `hours`, `name`, `platform`). `snap_role` is NOT NULL and no DDL was added:
+  "not chosen" is the empty string, read in one place, `gates.missing_fields`, which gate G1 and
+  the payload share. A role, when given, must be a library role and is stored in the library's
+  spelling (matched on the key). `PATCH /lines/{id}` takes a custom line's own name, platform,
+  role and hours; on a library line they are refused (`SNAPSHOT_IS_THE_LIBRARYS`).
+- **A reason for adjusted hours is optional** (D30). The API accepts the adjustment with or
+  without one; a blank reason is NULL; `errors.py` no longer maps the dropped constraint;
+  validate, Calculate and the revision payload report `adjusted_without_reason`, a count.
+- **The worksheet import fills no blank** (`imports.py`, `complexity.tier_from_cell` returns None
+  for a blank or unreadable Level). A blank role is not "Consultant", a blank Level not Medium, a
+  blank quantity not 1, unreadable hours not 0; the cells are kept as written in
+  `estimate.import_row`. An unmatched row is a custom line, its role the library's spelling or not
+  chosen, with no hours when the row gives no Level, quantity or readable hours. A matched row is
+  the library item's line with its hours adjusted to 0 and a reason naming the row and what it
+  lacks. The columns `selected_complexity` and `quantity` are NOT NULL in the schema of record,
+  so such a line holds the schema's defaults (2 and 1), which decide nothing while it has no
+  hours. A row with a platform and neither an item, a role nor hours is a heading and is skipped;
+  a row with an item and nothing else is now kept (it used to be dropped). The answer carries
+  `incomplete_count` and `incomplete_rows`.
+- **Withdrawal, one rule** (`estimates.withdrawal_of`; the coordinator's ruling and the QA review
+  of P5, B1, B2, S1). An open revision that fails a gate as it stands serves no full estimate
+  (`GATES_FAILED`, with the gate list), as does one whose run is on a superseded rule set or rate
+  card (`RULES_SUPERSEDED`). My Estimates evaluates the gates too: no price, `to_complete`,
+  `gates_failing`. The export uses the same rule: a withdrawn revision exports its saved lines
+  only and says why. A withdrawn payload serves no `latest_run.total_weeks` and no
+  `overall_size`. Nothing stored is touched; a frozen revision keeps its figures.
+- **Smaller fixes from the review.** S2: a row adjusted to zero in every week keeps its entry in
+  the stored `fact_record.rows`, marked `adjusted_to_zero`. N3: a refused Calculate echoes the
+  settings it carried (`settings_received`). N4: `ACCEPTED(4)` is matched as a whole word in
+  `db/check_validation.py`; an empty `row_key` cannot be a CHECK in migration 0026 (it is applied
+  and its checksum is in the ledger), so it is refused in the API with the routes of P7.
+- **Also.** `handoff/CLAUDE.md` (the version 1 copy): the one sentence on an override without a
+  reason, amended. Documents 09 and 11: `UNKNOWN_PLATFORM` may still appear as a check for a
+  line that is not a build line; documents 09, 13 and DEVIATIONS for the above.
+
+Tests, written first (`test_incomplete_lines.py`, 25, all failing before the code). Existing tests
+changed because the approved rules changed them:
+- `test_estimates.py`: an override without a reason is accepted (it asserted 422);
+- `test_review_regressions.py`: a changed override is accepted without a reason and still does
+  not inherit the earlier one (it asserted 422);
+- `test_import_export.py`: a blank quantity no longer means one; an unreadable Level reads as
+  none, not Medium;
+- `test_calculation.py`: the custom line of the warnings test is given a role, since none is
+  chosen by default;
+- `test_v2_api_try_clear.py` API-010: after Clear all the run is kept and its full estimate is
+  withdrawn (G4), not served stale;
+- `test_gates.py`: the withdrawn code after a publish is `GATES_FAILED`; new cases for a
+  revision that fails a gate with no publish, the settings echoed, and the export (three);
+- `test_staffing_adjustments.py`: the facts of a row adjusted to zero; `test_migration_0026.py`:
+  `NOTACCEPTED(4)` is not an acceptance.
+
+Commands and results (database `estimator`):
+- `make db-gate`: `PHASE 0 GATE: PASSED on a fresh database`.
+- `make openapi` then `make openapi-check`: `docs/openapi.json matches the application`.
+- `cd backend && pytest -q`: **1901 passed, 1 skipped** (P5: 1872).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

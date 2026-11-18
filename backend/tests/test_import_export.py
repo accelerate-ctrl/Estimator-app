@@ -129,15 +129,21 @@ def test_a_worksheet_quantity_may_be_fractional(client, writer):
     assert more.status_code == 200 and float(more.json()["quantity"]) == 2.5
 
 
-def test_a_blank_worksheet_quantity_still_means_one(client, writer):
+def test_a_blank_worksheet_quantity_no_longer_means_one(client, writer):
+    """It used to: a blank quantity became 1. PLAN §52.5 (decision D28): the import fills no blank. The row
+    is kept as the library item's line with no hours (adjusted to 0, the reason naming the row), reported
+    incomplete, until the estimator sets the quantity. The quantity column is NOT NULL in the schema of
+    record, so it holds the schema's default; it decides nothing while the line has no hours."""
     _, rev = make_estimate(client)
-    client.post(
+    out = client.post(
         f"/api/revisions/{rev}/imports", headers=TESTER,
         files={"file": ("sdw.xlsx", _one_row_sdw("", 16),
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
-    )
+    ).json()
+    assert out["incomplete_rows"] == [{"row_no": 1, "line_no": 1, "blank": ["quantity"], "missing": ["hours"]}]
     line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
-    assert float(line["quantity"]) == 1
+    assert line["missing"] == ["hours"] and float(line["adjusted_hours"]) == 0 and float(line["current_hours"]) == 0
+    assert "row 1" in line["adjustment_reason"] and "quantity" in line["adjustment_reason"]
 
 
 def test_export_requires_a_run_then_produces_the_workbook(client, writer, approved, conn):
@@ -284,8 +290,9 @@ def test_level_column_is_read_by_word_as_well_as_by_number(client, writer):
         "Medium",    # the label this application used to use for tier 2
         "High",      # a plain number still reads as it always did
         "Low",       # and so does the notation the interface no longer uses
-        "Medium",    # unreadable falls back, as the prototype's parse did
+        None,        # unreadable is not turned into Medium any more (PLAN §52.5): the row is kept incomplete
     ]
+    assert [(x["row_no"], x["blank"]) for x in job["incomplete_rows"]] == [(7, ["level"])]
 
 
 def test_a_high_row_becomes_a_high_line(client, writer):

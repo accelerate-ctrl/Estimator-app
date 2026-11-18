@@ -20,7 +20,7 @@ A governed catalogue-and-estimate application on one PostgreSQL 16 database. The
 - Platform is the catalogue L3 level, Scope Item Group is the L4 level, Scope Item Template is the leaf. `(Platform, Group, Template)` is unique; `SI_ID` is the immutable reference key.
 - Only APPROVED bridge rows feed the Capability and Offering filters. Everything seeded from the prototype is PROPOSED.
 - Estimate lines store the 13-field snapshot and frozen attribution; they are never re-read from the GSIM.
-- An hours override without a reason is rejected. A superseded revision is never edited.
+- A reason for an hours override is optional: the override is accepted with or without one (amended 2026-11-18, PLAN §52.5). A superseded revision is never edited.
 - Version 1 resolves hours only. No rate card, no timeline, no revenue, cost or margin. The seam exists; leave it empty.
 - Do not modify DDL in `schema.sql` to make code easier. If a change is needed, propose it in `PLAN.md` with the reason and wait for approval.
 - Do not invent Scope Items, offerings, capability rows, users or sample estimates. Seeds are generated from the real files by `discovery/load_backend.py` (adapt its paths; do not change its logic).

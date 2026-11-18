@@ -122,7 +122,11 @@ def test_g5_the_first_calculate_carries_the_four_settings_and_later_ones_need_no
     _est, rev = worked_estimate(client)
     before = _counts(conn)
     _refused(client.post(f"/api/revisions/{rev}/calculate", headers=TESTER), "G5")
-    _refused(client.post(f"/api/revisions/{rev}/calculate", headers=TESTER, json={"complexity": "Medium", "risk": "Low", "new_logo": False}), "G5")
+    partial = client.post(f"/api/revisions/{rev}/calculate", headers=TESTER, json={"complexity": "Medium", "risk": "Low", "new_logo": False})
+    _refused(partial, "G5")
+    # nothing is written on a refusal, the settings sent included: they are echoed for the screen to send again
+    assert partial.json()["detail"]["settings_received"] == {"complexity": "Medium", "risk": "Low", "new_logo": False}
+    assert client.get(f"/api/revisions/{rev}", headers=TESTER).json()["risk_level"] == "Medium"
     assert _counts(conn) == before                                          # nothing was written
     r = calculate(client, rev, settings={"complexity": "High", "risk": "High", "new_logo": True, "location": "Offshore"})
     assert r.status_code == 200, r.text
@@ -314,16 +318,106 @@ def test_a_publish_skips_counts_and_lists_a_revision_that_fails_a_gate_and_withd
                                       (failing,)).fetchone()["n"] for t in OUTPUT_TABLES[1:]}
     withdrawn = client.get(f"/api/revisions/{failing}", headers=TESTER).json()
     assert withdrawn["full_estimate"] is None
-    assert withdrawn["full_estimate_withdrawn"]["code"] == "RULES_SUPERSEDED" and "v2.0.0" in withdrawn["full_estimate_withdrawn"]["text"]
+    assert withdrawn["full_estimate_withdrawn"]["code"] == "GATES_FAILED" and _failing(withdrawn["full_estimate_withdrawn"]["gates"]) == ["G2"]
     assert _failing(withdrawn["gates"]) == ["G2"] and _gate(withdrawn["gates"], "G2")["lines"] == [3]
     mine = {e["latest_revision_id"]: e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"]}
     assert mine[failing]["revenue_with_contingency"] is None and mine[failing]["full_estimate_withdrawn"] is True
+    assert mine[failing]["to_complete"] is True and mine[failing]["gates_failing"] == ["G2"]
     assert mine[passing]["revenue_with_contingency"] is not None and mine[passing]["full_estimate_withdrawn"] is False
+    assert mine[passing]["to_complete"] is False
     # corrected and calculated, it has a full estimate again, on the new rule set
     conn.execute("DELETE FROM estimate.estimate_line WHERE revision_id = %s AND line_no = 3", (failing,))
     r = client.post(f"/api/revisions/{failing}/calculate", headers=TESTER)
     assert r.status_code == 200 and r.json()["rule_version"] == new_version
     assert client.get(f"/api/revisions/{failing}", headers=TESTER).json()["full_estimate"] is not None
+
+
+def test_an_open_revision_that_fails_a_gate_shows_no_full_estimate(client, conn, writer):
+    """The two reasons a full estimate is withdrawn from an open revision, neither of which touches anything
+    stored: the scope fails a gate as it stands (GATES_FAILED, with the gate list), or the run shown was made
+    on a rule set or rate card that is no longer the active one (RULES_SUPERSEDED)."""
+    grant(conn, ADMIN["X-Dev-User"], "ADMIN")
+    _est, rev = worked_estimate(client, name="refined: withdrawn")
+    assert calculate(client, rev).status_code == 200
+    shown = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
+    assert shown["full_estimate"] is not None and shown["full_estimate_withdrawn"] is None
+    runs = conn.execute("SELECT count(*) AS n FROM estimate.calculation_run WHERE revision_id = %s", (rev,)).fetchone()["n"]
+    # a line is made incomplete on the current rules: no publish, no recalculation, and still no price is shown
+    line_id = raw_line(conn, rev, 3, name="NEW", role="", hours=0)
+    gone = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
+    assert gone["full_estimate"] is None and gone["full_estimate_withdrawn"]["code"] == "GATES_FAILED"
+    assert _failing(gone["full_estimate_withdrawn"]["gates"]) == ["G1"] and gone["latest_run"] is not None
+    # nothing of the withdrawn estimate is served: not its weeks, not the size it derived (QA review S1)
+    assert gone["latest_run"]["total_weeks"] is None and gone["overall_size"] is None
+    mine = next(e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"] if e["latest_revision_id"] == rev)
+    assert mine["revenue_with_contingency"] is None and mine["to_complete"] is True and mine["gates_failing"] == ["G1"]
+    assert conn.execute("SELECT count(*) AS n FROM estimate.calculation_run WHERE revision_id = %s", (rev,)).fetchone()["n"] == runs
+    # the line removed: the scope passes again, and the run that describes it is served again
+    conn.execute("DELETE FROM estimate.estimate_line WHERE line_id = %s", (line_id,))
+    back = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
+    assert back["full_estimate"] is not None and back["full_estimate_withdrawn"] is None and back["calculation_stale"] is False
+    # (RULES_SUPERSEDED, for a revision that passes the gates and whose run is on other versions than the
+    # active ones, is exercised in test_rules_need_publishing.py: a publish recalculates every open
+    # revision that passes, so it arises only where the active versions changed without one.)
+
+
+def _exported(client, rev):
+    import io
+    import openpyxl
+    out = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
+    assert out.status_code == 201, out.text
+    wb = openpyxl.load_workbook(io.BytesIO(client.get(out.json()["download_url"], headers=TESTER).content))
+    text = " | ".join(str(c) for ws in wb.worksheets for row in ws.iter_rows(values_only=True) for c in row if c is not None)
+    return out.json(), wb, text
+
+
+def test_an_export_carries_a_full_estimate_only_when_the_payload_would_serve_one(client, conn, writer):
+    """QA review of P5, B2. The worked estimate is 2,320 staffed hours over 19 weeks. Exported as calculated it
+    says so; once the scope fails a gate the workbook holds the saved lines only and says why, although a
+    stored run still exists; a frozen revision exports the figures it was calculated on."""
+    est, rev = worked_estimate(client, name="refined: export")
+    assert calculate(client, rev).status_code == 200
+    out, wb, text = _exported(client, rev)
+    assert out["calculated"] is True and out["full_estimate_withdrawn"] is None
+    staffing = [[c for c in row] for row in wb["Staffing"].iter_rows(values_only=True)]
+    assert any("Project Manager" in [str(c) for c in row] for row in staffing)
+    # a line with no hours and no role: the same lines hash to no run, and the gate holds the estimate
+    line_id = raw_line(conn, rev, 3, name="NEW", role="", hours=0)
+    out, wb, text = _exported(client, rev)
+    assert out["calculated"] is False and "Project Manager" not in text and "2320" not in text
+    assert "Synthetic development work" in text
+
+
+def test_an_export_of_a_revision_whose_run_is_on_superseded_rules_holds_the_saved_lines_only(client, conn, writer):
+    """The run matches the lines by hash and gates pass, but the active rule set is another version: the payload
+    withdraws the full estimate (RULES_SUPERSEDED) and so does the export."""
+    import copy as _copy
+    _est, rev = worked_estimate(client, name="refined: export on superseded rules")
+    assert calculate(client, rev).status_code == 200
+    seed = _copy.deepcopy(PARAMS)
+    conn.execute("UPDATE estimate.calculation_rule_version SET is_active = false WHERE is_active")
+    conn.execute("""INSERT INTO estimate.calculation_rule_version
+                      (rule_version, description, is_active, state, params, created_by, published_by, published_at, change_note)
+                    VALUES ('v2.0.7', 'another published version', true, 'PUBLISHED', %s, 'test', 'test', now(), 'test')""", (json.dumps(seed),))
+    payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
+    assert payload["full_estimate"] is None and payload["full_estimate_withdrawn"]["code"] == "RULES_SUPERSEDED"
+    out, wb, text = _exported(client, rev)
+    assert out["calculated"] is False and out["full_estimate_withdrawn"]["code"] == "RULES_SUPERSEDED"
+    assert "No full estimate is exported" in text and "v2.0.0" in text
+    assert "Project Manager" not in text and "527625" not in text and "2320" not in text
+    assert "Synthetic development work" in text                           # the saved lines are there
+    summary = {row[0]: row[1] for row in wb["Summary"].iter_rows(values_only=True) if row and row[0]}
+    assert summary.get("Overall size") in (None, "")                      # the size the withdrawn estimate derived is not printed
+
+
+def test_a_frozen_revision_exports_the_full_estimate_it_was_calculated_on(client, conn, writer):
+    grant(conn, ADMIN["X-Dev-User"], "ADMIN")
+    est, rev = worked_estimate(client, name="refined: frozen export")
+    assert calculate(client, rev).status_code == 200
+    client.post(f"/api/estimates/{est}/revisions", headers=TESTER)          # rev is now SUPERSEDED
+    assert _publish_p8(client).status_code == 200
+    out, wb, text = _exported(client, rev)
+    assert out["calculated"] is True and out["full_estimate_withdrawn"] is None and "Project Manager" in text
 
 
 def test_a_frozen_revision_keeps_its_full_estimate_on_the_rule_set_it_was_calculated_on(client, conn, writer):

@@ -86,7 +86,7 @@ def section_b_problems(text: str) -> list[str]:
         problems.append(
             f"expected the {EXPECTED_REJECTIONS} structural rejections PASS(1)..PASS({EXPECTED_REJECTIONS}), saw PASS notices {sorted(fired)}"
         )
-    accepted = {int(m.group(1)) for m in re.finditer(r"ACCEPTED\((\d)\)", text)}
+    accepted = {int(m.group(1)) for m in re.finditer(r"(?<![A-Za-z0-9_])ACCEPTED\((\d)\)", text)}
     if accepted != set(EXPECTED_ACCEPTANCES):
         problems.append(
             f"expected the acceptance notices {sorted(EXPECTED_ACCEPTANCES)} (an hours override without a reason is saved), "

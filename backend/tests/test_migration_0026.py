@@ -218,6 +218,7 @@ def test_the_gate_fails_when_the_override_without_a_reason_is_refused_or_not_rep
     assert any("FAIL notice" in p for p in _section_b_problems(gate, refused))
     assert any("ACCEPTED" in p for p in _section_b_problems(gate, refused))
     assert any("ACCEPTED" in p for p in _section_b_problems(gate, SECTION_B.replace("ACCEPTED(4)", "noted")))
+    assert any("ACCEPTED" in p for p in _section_b_problems(gate, SECTION_B.replace("ACCEPTED(4)", "NOTACCEPTED(4)")))   # a whole word only
     # the old notice is not a pass any more: a fourth rejection is as wrong as a missing one
     assert _section_b_problems(gate, SECTION_B + "NOTICE:  PASS(4) override without reason refused\n")
     assert _section_b_problems(gate, SECTION_B.replace("NOTICE:  PASS(2) widening is refused\n", ""))

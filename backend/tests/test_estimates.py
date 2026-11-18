@@ -69,13 +69,14 @@ def test_reopen_is_identical_after_gsim_change(client, conn, writer):
     assert run["scope_hours"] == 48  # 16 x 3 from the snapshot, not 17
 
 
-def test_override_without_reason_is_refused_naming_the_rule(client, writer):
+def test_an_override_is_accepted_without_a_reason_and_with_one(client, writer):
+    """It used to be refused (OVERRIDE_NEEDS_REASON). Decision D30 (PLAN §52.5, the owner 2026-11-17 and
+    2026-11-18): a reason for adjusted hours is optional, "an optional thing to do for record keeping"."""
     _, rev = make_estimate(client)
     line = client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037"}).json()
     r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"adjusted_hours": 99})
-    assert r.status_code == 422
-    assert r.json()["detail"]["code"] == "OVERRIDE_NEEDS_REASON"
-    assert "reason" in r.json()["detail"]["rule"].lower()
+    assert r.status_code == 200
+    assert r.json()["adjusted_hours"] == 99 and r.json()["adjustment_reason"] is None
     ok = client.patch(
         f"/api/lines/{line['line_id']}", headers=TESTER,
         json={"adjusted_hours": 99, "adjustment_reason": "client capped the effort"},
