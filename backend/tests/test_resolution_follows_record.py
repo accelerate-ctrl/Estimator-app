@@ -116,7 +116,7 @@ def test_the_workbook_prints_the_offering_and_no_capability_column(client, conn,
     calculate(client, rev, TESTER)
     job = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     content = client.get(job["download_url"], headers=TESTER).content
-    full = openpyxl.load_workbook(io.BytesIO(content), read_only=True)["Full Estimate"]
+    full = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)["Scope"]
     header = [c.value for c in next(full.iter_rows(min_row=5, max_row=5))]
     assert "Offering Capability" not in header
     off = header.index("Productised Offering")

@@ -83,8 +83,8 @@ def test_e3_hours_by_offering_and_the_workbook_follow_the_line_not_the_last_calc
     # the export: the hash matches run A, and every figure in it is run A's
     job = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     assert "download_url" in job, job
-    wb = openpyxl.load_workbook(io.BytesIO(client.get(job["download_url"], headers=TESTER).content), read_only=True)
-    full = wb["Full Estimate"]
+    wb = openpyxl.load_workbook(io.BytesIO(client.get(job["download_url"], headers=TESTER).content), read_only=True, data_only=True)
+    full = wb["Scope"]
     header = [c.value for c in next(full.iter_rows(min_row=5, max_row=5))]
     row = next(full.iter_rows(min_row=6, max_row=6))
     assert float(row[header.index("Resolved Hours")].value) == current

@@ -118,8 +118,8 @@ def test_ac_b10_hours_by_offering_sum_to_the_scope_total_on_results_and_in_the_w
     # the workbook carries the same table, and the line's resolution in the same words
     job = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     content = client.get(job["download_url"], headers=TESTER).content
-    wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True)
-    full = wb["Full Estimate"]
+    wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+    full = wb["Scope"]
     header = [c.value for c in next(full.iter_rows(min_row=5, max_row=5))]
     col = header.index("Productised Offering")
     cells = [row[col].value for row in full.iter_rows(min_row=6, max_row=11)]

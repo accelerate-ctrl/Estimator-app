@@ -211,8 +211,8 @@ def main() -> int:
                 out["scope_hours"] = calc.json()["scope_hours"]
                 job = client.post(f"/api/revisions/{rev}/export", headers=USER).json()
                 content = client.get(job["download_url"], headers=USER).content
-                wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True)
-                full = wb["Full Estimate"]
+                wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+                full = wb["Scope"]                          # the lines' sheet of the formula workbook (PLAN.md §52.9)
                 header = [c.value for c in next(full.iter_rows(min_row=5, max_row=5))]
                 col_si, col_off = header.index("SI_ID"), header.index("Productised Offering")
                 if "Offering Capability" in header:

@@ -366,8 +366,10 @@ def _exported(client, rev):
     import openpyxl
     out = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
     assert out.status_code == 201, out.text
-    wb = openpyxl.load_workbook(io.BytesIO(client.get(out.json()["download_url"], headers=TESTER).content))
-    text = " | ".join(str(c) for ws in wb.worksheets for row in ws.iter_rows(values_only=True) for c in row if c is not None)
+    wb = openpyxl.load_workbook(io.BytesIO(client.get(out.json()["download_url"], headers=TESTER).content), data_only=True)
+    # the estimate's own sheets: Parameters and Rates are the rule set and the rate card, which name every role whatever the estimate holds
+    text = " | ".join(str(c) for ws in wb.worksheets if ws.title not in ("Parameters", "Rates")
+                      for row in ws.iter_rows(values_only=True) for c in row if c is not None)
     return out.json(), wb, text
 
 

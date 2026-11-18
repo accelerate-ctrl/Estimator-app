@@ -2558,6 +2558,9 @@ const LT01_LINES = [
  * weekly build load): 1,190 staffed hours and $288,050 became 1,880 and $435,650. */
 const GOLDEN: Record<string, any> = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../handoff_v2/tests/v2_golden_expected.json"), "utf8"));
 const LT01 = GOLDEN["G-LT01"].totals;
+// and stated here once, so a wrong regeneration of that file cannot carry this suite with it (QA review of P9):
+// G-LT01 is 1,880 staffed hours and $435,650 of revenue on the refined model
+if (LT01.staffedHours !== 1880 || LT01.revenue !== 435650) throw new Error(`the golden file's G-LT01 is not 1,880 hours and $435,650: ${JSON.stringify(LT01)}`);
 const usd = (v: number) => v.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 const share = (v: number) => `${(v * 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} %`;
 const LT01_HOURS = LT01.staffedHours.toLocaleString("en-US");
@@ -2582,13 +2585,14 @@ async function lt01Estimate(request: APIRequestContext, name: string, headers: R
 function exportSummary(file: string): Record<string, string> {
   const out = execFileSync(path.resolve(__dirname, "../../.venv/bin/python"), ["-c", `
 import openpyxl, sys, json
-wb = openpyxl.load_workbook(sys.argv[1])
+wb = openpyxl.load_workbook(sys.argv[1], data_only=True)   # the values the application wrote beside each formula
 ws = wb["Summary"]
 rows = {str(r[0].value): str(r[1].value) for r in ws.iter_rows(min_row=3) if r[0].value is not None}
 rows["__sheets__"] = "|".join(wb.sheetnames)
 rows["__phases__"] = str(sum(wb["Phases"].cell(row=r, column=2).value or 0 for r in range(4, 12)))
-staffing = [r[0].value for r in wb["Staffing"].iter_rows(min_row=5)]
-rows["__staffing_rows__"] = str(staffing.index("Total hours"))
+staffing = list(wb["Staffing"].iter_rows(min_row=6))
+end = [r[0].value for r in staffing].index("Total hours")
+rows["__staffing_rows__"] = str(sum(1 for r in staffing[:end] if r[2].value))   # the rows the rules staffed (people above zero)
 print(json.dumps(rows))
 `, file]).toString();
   return JSON.parse(out);
@@ -2911,13 +2915,17 @@ test("AC-068: the export of a calculated estimate carries Phases, Staffing and L
   const file = path.resolve(__dirname, "../../build/e2e-ac068.xlsx");
   fs.writeFileSync(file, await (await request.get(`${API}${job.download_url}`, { headers: ESTIMATOR })).body());
   const summary = exportSummary(file);
-  expect(summary.__sheets__).toBe("Full Estimate|Summary|Phases|Staffing|Lines traced");
+  // CHANGED with P10 (PLAN.md §52.9): the nine sheets of the formula workbook
+  expect(summary.__sheets__).toBe("Scope|Parameters|Rates|Calc|Phases|Staffing|Summary|Description|Lines traced");
   expect(Number(summary["Staffed hours"])).toBe(LT01.staffedHours);
-  expect(Number(summary["Revenue with contingency"])).toBe(LT01.revenueWithContingency);
+  // the box is not ticked: the Summary shows the revenue, and the contingency cell on Parameters says No
+  expect(Number(summary["Revenue"])).toBe(LT01.revenue);
+  expect(summary["Include contingency"]).toBe("No");
   expect(Number(summary["Total weeks"])).toBe(14);
   expect(Number(summary.__phases__)).toBe(14);
   expect(Number(summary.__staffing_rows__)).toBe(await page.locator("[data-testid^='role-row-']").count());
-  expect(summary["Gross margin"]).toBe(share(LT01.grossMargin));
+  expect(Number(summary["Margin with contingency"])).toBeCloseTo(LT01.grossMargin, 4);
+  expect(Number(summary["Margin without contingency"])).toBeCloseTo(LT01.marginBeforeContingency, 4);
   expect(summary["Cost"]).toBeUndefined();                      // an estimator's export carries no cost
   await context.close();
 });

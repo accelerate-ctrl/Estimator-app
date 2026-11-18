@@ -7219,6 +7219,51 @@ Commands and results (database `estimator`):
 - **Gates**: frontend type-check and build pass; whole backend suite 2354 passed, 1 skipped (no backend
   change in this package); `make db-gate` passed on a fresh database.
 
+## Refined estimating model: fixes from the QA review of P9 (2026-11-18, `handoff_v2/qa/refined/REVIEW_P9.md`)
+
+- **My Estimates** (item 1): the row has fixed columns under one heading (status, scope hours, weeks,
+  saved estimate, contingency, state); the name keeps its width; the page is wider. `built-09` retaken.
+- **Checks** (item 2): composed once on the server (`full_estimate.check_list`), served as `checks` in
+  the revision payload and through the connector, read by Results and by the export's Summary.
+- **A scoped Solution Architect on a platform with no share** (item 3) says why: under the minimum
+  (the figure from the rule set), no build hours, or MuleSoft by rule.
+- **The row editor** (item 4) opens on the row's current figure.
+- **LT-01** (item 5): the acceptance spec states 1,880 hours and $435,650 beside the golden-file read.
+- **I1, fail closed** (item 6): not done. Nothing but the `LINE_ADDED` event tells an imported line
+  from one added by hand (the line has no import column; `story_name` and the adjustment reason are
+  optional text), so a line with no event cannot be read as imported. Left as it is.
+
+## Refined estimating model, P10: the export (2026-11-18, PLAN.md §53.4 P10, §52.9)
+
+- **One formula workbook for every export, in every state** (`modules/export_workbook.py`, XlsxWriter;
+  `modules/exports.py` keeps the route, the file name and what the workbook may hold). Sheets Scope,
+  Parameters, Rates, Calc, Phases, Staffing, Summary, Description, Lines traced. The old openpyxl
+  builders are removed; `XlsxWriter` is declared in `backend/pyproject.toml`.
+- **Calc** states the rules in formulas on named cells of Parameters, with the shared roles on the
+  weekly build load and the nearest weekly value. **Staffing** week cells are formulas on Calc's
+  segments; adjusted cells are the adjusted numbers, shaded, the rules' figure in a note; totals,
+  revenue and (for a Margin Viewer) cost are formulas. **Summary** reads the other sheets; the
+  contingency follows the `Include_Contingency` cell on Parameters.
+- **Every formula carries its value**, worked beside it by the same arithmetic.
+- **Cost** is written only for ADMIN and MARGIN_VIEWER. For anyone else the two margins are values with
+  a note; the file holds no cost rate, column, formula or hidden sheet.
+- **`handoff_v2/qa/export/recalc.py`** (new): recalculates in LibreOffice and compares every formula
+  cell with the value written; types over a staffing week and checks what moves; types over a scope
+  hour and a parameter and compares the plan with the engine. 8 of 8 synthetic checks pass.
+- **Tests**: `test_export_workbook.py` (new, 21). Changed, each for the new workbook:
+  `test_import_export.py` (the Scope sheet's name, values read as stored, ten spare rows above the
+  total), `test_v2_api_try_clear.py` (API-015 rewritten: nine sheets, no by-week rows, the Summary
+  following the tick; EXP-003's message), `test_gates.py` (the text scan leaves out Parameters and
+  Rates, which name every role), `test_pipeline_qa.py`, `test_offering_resolver.py`,
+  `test_resolution_follows_record.py` (sheet name, stored values). e2e AC-068 reads the new Summary.
+- **Not as planned**: Lines traced holds the application's trace as values (its totals are formulas),
+  so it does not follow an edit made in the workbook. A change larger than the spare rows, lanes and
+  weeks is made in the application; the sheets say so. The owner's confirmation in Excel is still to do.
+- **Documents**: 09 §9 (EXP-004 to EXP-007, CHK-001), 13 (REF-P10), `docs/MCP_CONNECTOR.md`.
+- **Gates** (for this package and the review fixes above it): whole backend suite 2372 passed, 1 skipped;
+  `make db-gate` passed on a fresh database; `make openapi-check` passed; `recalc.py` 8 of 8; e2e 80 passed;
+  frontend type-check and build pass.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
