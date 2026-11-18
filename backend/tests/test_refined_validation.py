@@ -33,12 +33,9 @@ ASSUMPTIONS (where the plan does not fix an interface detail; the builder matche
   V6  The MuleSoft label "resolves to a canonical platform" when its key equals the key of a
       canonical platform. Whether an ALIAS may be used as the label is not decided by the plan
       (REVIEW_NOTES.md, item 9); the only thing tested is that validation and the engine agree.
-  V7  Two rule sets are valid by the plan as written (no listed rule refuses them) but the builder
-      or the owner may reasonably decide to refuse them: every phase at 0 weeks (a project of 0
-      weeks), and bands above the weekly maximum P5. For these two the test is conditional: IF
-      validation accepts the rule set, the engine must not raise on any scope. Today a 0-week rule
-      set is accepted and the engine raises DivisionByZero on a scoped Architect line
-      (REVIEW_NOTES.md, finding F1).
+  V7  Decided (QA, c40a87c; backend/tests/test_qa_v7_rulings.py): bands above the weekly maximum P5 are
+      refused for the P5 reason, and every phase at 0 weeks is accepted (with the thresholds or without). So the
+      0-week sets are checked below like every other accepted set, and no case is conditional or skipped.
 """
 import copy
 
@@ -339,6 +336,8 @@ EXTREME_BUT_VALID = {
     "no post-build": {"buildRoles__postBuildPct": 0},
     "fixed roles 0": {f"fixedRoles__{k}": 0 for k in PARAMS["fixedRoles"]},
     "smallest bands": {"ratioRoles__bands": [0.01, 0.02, 0.03]},
+    # V7, decided: refused for the P5 reason. Kept here only because test_qa_v7_rulings.py reads it by this name; it is not
+    # among the sets this file runs as accepted (ACCEPTED_EXTREMES below)
     "bands above the weekly maximum (V7)": {"ratioRoles__bands": [50, 100, 400]},
     "one open rung": {"builderLadder": ladder((1, 0, None))},
     "one-week sprints": {"time__sprintLengthWeeks": 1},
@@ -348,10 +347,12 @@ EXTREME_BUT_VALID = {
     "no size bands": {"size__smallBelowHours": 0, "size__mediumUpToHours": 0},
     "no Solution Architect minimum": {"ratioRoles__solutionArchitectMinPlatformHours": 0},
 }
-CONTESTED = {"every phase 0 weeks", "every phase 0 weeks but the thresholds", "bands above the weekly maximum (V7)"}
+# V7 is decided (QA, c40a87c; backend/tests/test_qa_v7_rulings.py): bands above the weekly maximum are refused for the P5
+# reason, so that set is not run as accepted; both phase-0 sets are accepted and are checked like every other set below
+ACCEPTED_EXTREMES = sorted(n for n in EXTREME_BUT_VALID if n != "bands above the weekly maximum (V7)")
 SCOPES = {
     "empty": [],
-    "a scoped Architect and nothing else (D12, no lane)": [{"platform": "Data Cloud", "role": "Architect", "hours": 10}],
+    "an Architect line and nothing else (excluded, no lane)": [{"platform": "Data Cloud", "role": "Architect", "hours": 10}],
     "Change Management and Data Architect only": [{"platform": "Change Management", "role": "Change Management Consultant", "hours": 28},
                                                  {"platform": "Data Migration", "role": "Data Architect", "hours": 80}],
     "one hour": [{"platform": "Agentforce", "role": "Developer", "hours": 1}],
@@ -364,14 +365,10 @@ SCOPES = {
 }
 
 
-@pytest.mark.parametrize("name", sorted(EXTREME_BUT_VALID))
+@pytest.mark.parametrize("name", ACCEPTED_EXTREMES)
 def test_an_extreme_rule_set_that_validation_accepts_runs_on_every_scope(name):
     params = refined_params(**EXTREME_BUT_VALID[name])
-    if name in CONTESTED:
-        if failures(params):
-            pytest.skip("validation refuses this rule set, so the engine never runs on it (assumption V7)")
-    else:
-        accepted(params)
+    accepted(params)
     for scope_name, lines in SCOPES.items():
         for deal in ({**DEAL}, {"complexity": "High", "risk": "High", "newLogo": True, "location": "Offshore"}):
             try:

@@ -177,6 +177,28 @@ def _name(f: _Facts, row_key) -> str:
     return role if platform == ALL_PLATFORMS else f"{role} ({platform})"
 
 
+def _spans(run, *keys) -> bool:
+    """Every named phase is in the run and has weeks, so its first and last week exist."""
+    by = {p["key"]: p for p in run.get("phases") or []}
+    return all(k in by and by[k].get("weeks") and by[k].get("start_week") is not None for k in keys)
+
+
+def _lane_keys(run) -> list[str]:
+    """The first staffing row of each build lane, in the run's order (the full-time row when there is one)."""
+    out, seen = [], set()
+    for e in run["fact_record"]["rows"]:
+        k = e["key"]
+        if k.startswith("lane:") and k.rsplit("|", 1)[0] not in seen:
+            seen.add(k.rsplit("|", 1)[0])
+            out.append(k)
+    return out
+
+
+def _lane_name(f: _Facts, key) -> str:
+    """A lane as a person would call it: its role and its platform, without the part-time row's marker."""
+    return f"{f.role(key)} ({str(f.platform(key)).replace(' (additional)', '')})"
+
+
 def _entry(f: _Facts, group, key, title, value, sentences, working, covers=(), notes=()) -> dict:
     return {"group": group, "key": key, "title": title, "value": value, "text": " ".join(s for s in sentences if s),
             "notes": list(notes), "working": [[label, text] for label, text in working if text],
@@ -205,11 +227,17 @@ def _build_hours(run) -> dict:
     hours = f.inp(*d, "build_hours")
     developer, consultant = f.par(*d, "scopeRoleLabels.developer"), f.par(*d, "scopeRoleLabels.consultant")
     if f.branch(*d) == "lanes":
+        lanes = _lane_keys(run)
         sentences = [f"The estimate is sized on the build work only: the {developer} and {consultant} lines.",
+                     f"Each is summed into the lane of its platform and role: "
+                     + "; ".join(f"{_lane_name(f, k)} {_hours(f.inp('rows', k, 'scoped_hours'))}" for k in lanes) + "." if lanes else None,
                      f"They come to {_hours(hours)} in {_count(f.inp(*d, 'lanes'), 'build lane')}, "
-                     f"and the largest lane has {_hours(f.inp(*d, 'largest_lane_hours'))}."]
+                     f"and the largest lane has {_hours(f.inp(*d, 'largest_lane_hours'))}.",
+                     "That figure decides the size, and the largest lane decides how many builders the build needs and how long it runs; "
+                     "the other scope lines are staffed by their own rules."]
     else:
-        sentences = [f"No line is for a {developer} or a {consultant}, so there are no build hours and nothing sets a build timeline."]
+        sentences = [f"No line is for a {developer} or a {consultant}, so there are no build hours and nothing sets a build timeline.",
+                     "Without them there is no size to derive and no build team for the shared roles to follow."]
     return _entry(f, GROUP_SCOPE, "build_hours", "Build hours", _hours(hours), sentences, [
         (RULE, f"Build hours are the hours of the lines whose role is {developer} or {consultant}, summed by platform and role into build lanes."),
         (CHANGE, "Adding or removing development or configuration scope."),
@@ -260,7 +288,18 @@ def _size(run) -> dict:
         second = f"The size is the higher of the two, so the role tier is {tier}."
     else:
         second = f"The chosen complexity and the size are at the same tier, so the role tier is {tier}."
-    return _entry(f, GROUP_SCOPE, "size", "Size and role tier", f"{size.capitalize()} · {tier}", [first, second], [
+    staffed = [f.role(k) for k in ("pc", "td") if f.has("rows", k)]
+    meaning = None
+    if staffed:
+        meaning = f"For this estimate that tier sets the weekly level of the {_listed(staffed)}"
+        if f.has("rows", "qa"):
+            meaning += f", and brings in the {f.role('qa')}."
+        elif f.has("fact_record", "absent", "qa"):
+            meaning += f", and leaves out the {f.par('absent', 'qa', 'staffing.roleNames.offshoreQa')}."
+        else:
+            meaning += "."
+    return _entry(f, GROUP_SCOPE, "size", "Size and role tier", f"{size.capitalize()} · {tier}",
+                  ["The size starts from the build hours alone: the other scope lines do not change it.", first, second, meaning], [
         (INPUTS, f"Build hours {_n(hours)}; complexity {_tier(f.inp(*t, 'complexity_tier'))}; size {SIZES[int(_dec(f.inp(*t, 'size_tier'))) - 1]}."),
         (RULE, "The size comes from the build hours alone. The role tier is the higher of the chosen complexity and the size, "
                "Small counting as Low and Large as High."),
@@ -315,7 +354,8 @@ def _builders(run) -> dict:
     rung, how = f.branch(*b), f.branch(*s)
     arithmetic, change = None, "Hours in a build lane."
     if rung == "none":
-        sentences = ["There is no build lane, so there is no builder and no sprint."]
+        sentences = ["There is no build lane, so there is no builder and no sprint.",
+                     "The timeline then has no build weeks, and nothing in the scope sets its length but the fixed phases."]
         value = "No build"
         inputs = "No build hours in scope."
     else:
@@ -344,6 +384,9 @@ def _builders(run) -> dict:
                   f"{_hours(per_sprint)} a sprint.")
         arithmetic = f"{_n(largest)} ÷ ({_n(builders)} × {_n(per_sprint)}), rounded up, is {_count(by_hours, 'sprint')}."
         value = f"{_count(builders, 'builder')}, {_count(sprints, 'sprint')}"
+    if rung != "none" and f.has("phases", "build"):
+        sentences.append(f"So {f.phase('build', 'label')} runs for {_weeks(f.phase('build', 'weeks'))}: the time in which the lanes "
+                         f"are staffed for their scoped hours.")
     return _entry(f, GROUP_TIMELINE, "builders", "Builders and sprints", value, sentences, [
         (INPUTS, inputs),
         (RULE, "The smallest team that finishes the largest lane within the sprints the rule set allows it is used, and each team has a "
@@ -373,6 +416,9 @@ def _early_phases(run) -> dict:
         f"{s0_label} is {_weeks(s0_weeks)} because there are more than {_count(threshold, 'sprint')}." if s0_branch == "large"
         else f"{s0_label} is at its standard {_weeks(s0_weeks)}.",
     ]
+    if _spans(run, "pre", "s0", "build"):
+        sentences.append(f"Together they take weeks {_n(f.phase('pre', 'start_week'))} to {_n(f.phase('s0', 'end_week'))}, "
+                         f"before {f.phase('build', 'label')} starts in week {_n(f.phase('build', 'start_week'))}.")
     return _entry(f, GROUP_TIMELINE, "phases_early", ", ".join([pre_label, disc_label, s0_label]),
                   f"{_n(pre_weeks)}, {_n(disc_weeks)} and {_n(s0_weeks)} weeks", sentences, [
         (INPUTS, f"{_count(f.inp(*disc, 'sprints'), 'sprint')}."),
@@ -388,10 +434,13 @@ def _build_phase(run) -> dict:
     sprint_weeks = f.par(*d, "time.sprintLengthWeeks")
     arithmetic = None
     if branch == "none":
-        sentences = [f"There is nothing to build, so {label} takes no weeks."]
+        sentences = [f"There is nothing to build, so {label} takes no weeks.",
+                     "No lane is staffed in it, and the shared roles have no build load to follow."]
     else:
-        sentences = [f"{label} runs for {_weeks(weeks)} in sprints of {_weeks(sprint_weeks)}, "
-                     f"from week {_n(f.inp(*d, 'start_week'))} to week {_n(f.inp(*d, 'end_week'))}."]
+        sentences = [f"It starts from the {_count(f.inp(*d, 'sprints'), 'sprint')} the builders need for the largest lane.",
+                     f"{label} runs for {_weeks(weeks)} in sprints of {_weeks(sprint_weeks)}, "
+                     f"from week {_n(f.inp(*d, 'start_week'))} to week {_n(f.inp(*d, 'end_week'))}.",
+                     "The build lanes are staffed for their scoped hours in these weeks, and the shared roles are sized on what the build team works in one of them."]
         arithmetic = f"{_n(f.inp(*d, 'sprints'))} × {_n(sprint_weeks)} = {_weeks(weeks)}."
     return _entry(f, GROUP_TIMELINE, "phase:build", label, _weeks(weeks), sentences, [
         (RULE, f"{label} lasts the number of sprints times the length of a sprint."),
@@ -420,8 +469,11 @@ def _late_phases(run) -> dict:
     else:
         second = (f"{train_label} is {_weeks(train_weeks)} because the build is between the short and the long: over {_n(small_max)} "
                   f"sprints and up to {_n(f.par(*train, 'phases.trainingLargeMinSprints'))}.")
+    third = None
+    if _spans(run, "uat", "train"):
+        third = f"They follow the build, from week {_n(f.phase('uat', 'start_week'))} to week {_n(f.phase('train', 'end_week'))}."
     return _entry(f, GROUP_TIMELINE, "phases_late", f"{uat_label} and {train_label}", f"{_n(uat_weeks)} and {_n(train_weeks)} weeks",
-                  [first, second], [
+                  [first, second, third], [
         (INPUTS, f"{disc_label} {_weeks(discovery)}; {_count(f.inp(*train, 'sprints'), 'sprint')}."),
         (RULE, f"{uat_label} matches {disc_label}, with extra time at High complexity. {train_label} is set by the number of sprints."),
         (CHANGE, "High complexity, or a longer or shorter build."),
@@ -433,7 +485,9 @@ def _closing_phases(run) -> dict:
     _g, go_label, go_weeks, _gb = _phase_facts(f, "golive")
     _p, post_label, post_weeks, _pb = _phase_facts(f, "post")
     return _entry(f, GROUP_TIMELINE, "phases_close", f"{go_label} and {post_label}", f"{_n(go_weeks)} and {_n(post_weeks)} weeks",
-                  [f"Both are fixed lengths in the rule set: {go_label} is {_weeks(go_weeks)} and {post_label} is {_weeks(post_weeks)}."], [
+                  [f"Both are fixed lengths in the rule set: {go_label} is {_weeks(go_weeks)} and {post_label} is {_weeks(post_weeks)}.",
+                   f"They close the project, from week {_n(f.phase('golive', 'start_week'))} to week {_n(f.phase('post', 'end_week'))}, "
+                   f"whatever the scope." if _spans(run, "golive", "post") else None], [
         (RULE, "Fixed lengths, whatever the scope."),
         (CHANGE, "Only a new rule set."),
     ], covers=["phase:golive", "phase:post"])
@@ -445,7 +499,9 @@ def _total_weeks(run) -> dict:
     total = f.inp(*d, "total_weeks")
     parts = [f.inp(*d, f"{k}_weeks") for k in PHASE_KEYS]
     return _entry(f, GROUP_TIMELINE, "total_weeks", "Total length", _weeks(total),
-                  ["The phases run one after another with no overlap, so the project length is their sum."], [
+                  ["The phases run one after another with no overlap, so the project length is their sum.",
+                   f"The project runs from week {_n(f.phase('pre', 'start_week'))} to week {_n(total)}, and every role that spans the "
+                   f"project is staffed across all of those weeks." if _dec(total) > 0 and _spans(run, "pre") else None], [
         (RULE, "The length of the project is the sum of its phases."),
         (ARITHMETIC, f"{' + '.join(_n(p) for p in parts)} = {_weeks(total)}."),
     ], covers=["total_weeks"])
@@ -479,7 +535,8 @@ def _lane(run, lane_key, row_keys) -> dict:
     scoped, build_weeks = f.inp(*r, "scoped_hours"), f.inp(*r, "build_weeks")
     people, full_rate = f.inp(*r, "full_time"), f.inp(*r, "full_time_rate")
     part_rate, part_weeks = f.inp(*r, "part_time_rate"), f.inp(*r, "part_time_weeks")
-    sentences, tails = [], {}
+    sentences, tails = [f"It starts from the {_hours(scoped)} of {role} scope on {f.platform(first).replace(' (additional)', '')}, "
+                        f"to be worked within the {_count(build_weeks, 'build week')}."], {}
     for key in row_keys:
         branch = f.branch("rows", key)
         kind = branch.replace("+post_build", "")
@@ -502,6 +559,13 @@ def _lane(run, lane_key, row_keys) -> dict:
                              f"{_hours(tails['full_time'])} a week{'' if _dec(people) == 1 else ' together'}, {span}.")
         else:
             sentences.append(f"After the last sprint that person stays on at {_hours(part)} a week, {span}.")
+    allocated, short, over = f.inp(*r, "allocated"), f.inp(*r, "unstaffed_hours"), f.inp(*r, "overstaffed_hours")
+    if _dec(short) > 0:
+        sentences.append(f"In {build_label} the lane is staffed for {_hours(allocated)}, {_hours(short)} short of its scope.")
+    elif _dec(over) > 0:
+        sentences.append(f"In {build_label} the lane is staffed for {_hours(allocated)}, {_hours(over)} more than its scope.")
+    else:
+        sentences.append(f"In {build_label} the lane is staffed for {_hours(allocated)}, all of its scope.")
     step, lowest, highest = _steps(f, first)
     worked = []
     if _dec(people) > 0:
@@ -509,7 +573,6 @@ def _lane(run, lane_key, row_keys) -> dict:
     if _dec(part_rate) > 0:
         worked.append(f"{'The remaining ' if _dec(people) > 0 else 'The '}{_hours(f.inp(*r, 'remainder'))}: {_n(part_rate)} hours a week for "
                       f"{_weeks(part_weeks)} = {_hours(f.inp(*r, 'part_time_hours'))}.")
-    allocated, short, over = f.inp(*r, "allocated"), f.inp(*r, "unstaffed_hours"), f.inp(*r, "overstaffed_hours")
     if _dec(over) > 0:
         worked.append(f"Staffed in {build_label}: {_hours(allocated)} against {_n(scoped)} scoped. The part-time figure moves in steps of "
                       f"{_n(step)} hours a week and in whole weeks, which staffs {_hours(over)} more than scoped.")
@@ -575,6 +638,14 @@ def _shared(run, keys) -> dict:
                  f"none for {f.par(*a, 'platformLabels.mulesoft')}.")
     whole = [k for k in keys if not k.startswith("sa|")]
     inputs = f"The build team works {_hours(f.inp('rows', whole[0], 'weekly_build_load'))} in a build week." if whole else None
+    lanes = _lane_keys(run)
+    if lanes:
+        sentences.insert(0, "They start from what the build team works in one build week, lane by lane: "
+                         + "; ".join(f"{_lane_name(f, k)} {_hours(f.inp('rows', k, 'weekly_load'))}" for k in lanes) + ".")
+    if architects:
+        sentences.append(f"A {f.role(architects[0])} takes its share of its own platform's lanes only.")
+    sentences.append("Here that gives " + _listed([f"the {_name(f, k)} {_hours(f.inp('rows', k, 'weekly_hours'))}" for k in keys])
+                     + f" a week, from week {_n(f.inp('rows', keys[0], 'from_week'))} to week {_n(f.inp('rows', keys[0], 'to_week'))}.")
     return _entry(f, GROUP_ROLES, "shared", ", ".join(_unique(f.role(k) for k in keys)), "Shared roles", sentences, [
         (INPUTS, inputs),
         (RULE, rule),
@@ -600,7 +671,9 @@ def _span_share(run, key, opening) -> dict:
     build_label = f.phase("build", "label")
     sentences = [opening(f), f"It starts with {build_label} in week {_n(start)} and runs to week {_n(end)}, at the nearest of "
                              f"{_listed([_n(b) for b in bands], 'or')} hours to its share of the weekly build load.",
-                 _held_sentence(f, [key], bands)]
+                 _held_sentence(f, [key], bands),
+                 f"That load is {_hours(f.inp(*r, 'weekly_build_load'))} a week, and its share of it gives {_hours(f.inp(*r, 'weekly_hours'))} "
+                 f"a week: {_hours(f.inp(*r, 'hours'))} in all."]
     return _entry(f, GROUP_ROLES, key, _name(f, key), f"From week {_n(start)}", sentences, [
         (RULE, f"A percentage of the weekly build load, rounded to the nearest of {_listed([_n(b) for b in bands], 'or')} hours a week, "
                f"from the first week of {build_label} to the last week of the project."),
@@ -624,7 +697,8 @@ def _change_management(run) -> dict:
     scoped, weeks, weekly, staffed = f.inp(*r, "scoped_hours"), f.inp(*r, "total_weeks"), f.inp(*r, "weekly_hours"), f.inp(*r, "hours")
     step, lowest, highest = _steps(f, "cm")
     cause = _step_cause(f.inp(*r, "per_week"), step, lowest, highest)
-    sentences = [f"The {_hours(scoped)} of {role} in scope are spread over the {_weeks(weeks)} of the project."]
+    sentences = [f"It starts from the scope's own {role} lines, not from the build.",
+                 f"The {_hours(scoped)} of {role} in scope are spread over the {_weeks(weeks)} of the project."]
     against = f"{_hours(staffed)} are staffed against the {_n(scoped)} scoped"
     if f.branch("rows", "cm") == "capped":
         sentences.append(f"That would be more than one person works, so the role is capped at {_hours(weekly)} a week: {against}.")
@@ -634,6 +708,7 @@ def _change_management(run) -> dict:
         sentences.append(f"Rounded to the nearest {_hours(step)} that is {_hours(weekly)} a week: {against}.")
     else:
         sentences.append(f"That is {_hours(weekly)} a week: {against}.")
+    sentences.append("So the role is on the project from its first week to its last, at the same weekly figure throughout.")
     return _entry(f, GROUP_ROLES, "cm", role, "Scoped hours", sentences, [
         (RULE, f"{_pct(f.inp(*r, 'pct'))} of the scoped hours, spread over the whole project and rounded to {_hours(step)}, "
                f"between {_n(lowest)} and {_n(highest)} a week."),
@@ -659,6 +734,7 @@ def _assessment(run) -> dict:
                      f"week {_n(start)} to week {_n(end)}, which fits inside the project.",
                      f"{_hours(staffed)} are staffed against the {_n(scoped)} scoped."]
         worked = f"{_n(scoped)} hours ÷ {_n(rate)} a week, rounded up, is {_weeks(needed)}; {_n(needed)} × {_n(rate)} = {_hours(staffed)}."
+    sentences.append("It is staffed for the assessment's own hours: the size of the build does not change it.")
     return _entry(f, GROUP_ROLES, "daa", _name(f, "daa"), "Scoped hours", sentences, [
         (RULE, f"Assessment hours in scope are worked at a set number of hours a week, in whole weeks, starting with {disc_label}, until they "
                f"are done or the project ends."),
@@ -670,7 +746,9 @@ def _assessment(run) -> dict:
 def _fixed(run, keys) -> dict:
     f = _Facts(run)
     level = f.branch("rows", keys[0]).capitalize()
-    sentences = [f"{'Both are' if len(keys) > 1 else 'It is'} at the {level} weekly level for the whole project.",
+    tier = _tier(f.inp("derived", "role_tier", "role_tier")) if f.has("fact_record", "derived", "role_tier") else level
+    sentences = [f"{'They start' if len(keys) > 1 else 'It starts'} from the role tier, {tier}, which the complexity and the size set together.",
+                 f"{'Both are' if len(keys) > 1 else 'It is'} at the {level} weekly level for the whole project.",
                  "The hours do not scale with the scope, so a longer project carries more of them."]
     worked = [f"{f.role(k)}: {_hours(f.inp('rows', k, 'weekly_hours'))} a week from week {_n(f.inp('rows', k, 'from_week'))} to week "
               f"{_n(f.inp('rows', k, 'to_week'))}." for k in keys]
@@ -707,6 +785,12 @@ def _absent(run) -> list[dict]:
             listed = [f"{platform(k) or 'A platform'}: {_count(f.inp('absent', k, 'platform_build_hours'), 'build hour')}." for k in small]
         if any(absent[k] == "mulesoft" for k in architects):
             sentences.append(f"{f.par(*a, 'platformLabels.mulesoft')} has no {role} by rule.")
+        if any(e["key"].startswith("sa|") for e in run["fact_record"]["rows"]):
+            sentences.append(f"Each platform's build is checked on its own, so the {role} staffed elsewhere is unchanged, and no hours of the "
+                             f"role are priced for these platforms.")
+        else:
+            sentences.append(f"Each platform's build is checked on its own, and no platform of this estimate has one, so no hours of the "
+                             f"role are priced.")
         out.append(_entry(f, GROUP_ROLES, "absent:sa", role, "Not staffed on every platform", sentences, [
             (INPUTS, " ".join(listed)),
             (RULE, f"One {role} for each platform with at least {_count(minimum, 'build hour')}; none for {f.par(*a, 'platformLabels.mulesoft')}."),
@@ -716,7 +800,8 @@ def _absent(run) -> list[dict]:
         f = _Facts(run)
         role = f.par("absent", "qa", "staffing.roleNames.offshoreQa")
         out.append(_entry(f, GROUP_ROLES, "absent:qa", role, "Not staffed",
-                          [f"There is no {role} because the role tier is {_tier(f.inp('absent', 'qa', 'role_tier'))}, the lowest."], [
+                          [f"There is no {role} because the role tier is {_tier(f.inp('absent', 'qa', 'role_tier'))}, the lowest.",
+                           "Here the chosen complexity and the size both give that tier, so the role has no hours and no price in this estimate."], [
             (RULE, f"QA is staffed when the role tier is {COMPLEXITIES[1]} or higher."),
             (CHANGE, "A higher complexity, or enough build hours for a larger size."),
         ], covers=["absent:qa"]))
@@ -727,7 +812,7 @@ def _absent(run) -> list[dict]:
         developer, consultant = f.par(*a, "scopeRoleLabels.developer"), f.par(*a, "scopeRoleLabels.consultant")
         out.append(_entry(f, GROUP_ROLES, "absent:damule", f"{role} ({mule})", "Not staffed",
                           [f"{mule} has {consultant} hours only, {_n(f.inp(*a, 'consultant_hours'))}, and its {role} follows {developer} hours, "
-                           f"so none is staffed."], [
+                           f"so none is staffed.", f"The {consultant} hours on {mule} are still built and priced in their own lane."], [
             (RULE, f"A {role} is staffed for {mule} on the weekly load of its {developer} lane."),
             (CHANGE, f"{developer} hours on {mule}."),
         ], covers=["absent:damule"]))
@@ -736,7 +821,8 @@ def _absent(run) -> list[dict]:
             f = _Facts(run)
             role = f.par("absent", key, name)
             out.append(_entry(f, GROUP_ROLES, f"absent:{key}", role, "Not staffed",
-                              [f"There is no {role} at the {_tier(f.inp('absent', key, 'role_tier'))} role tier: the rule set gives the role no hours there."], [
+                              [f"There is no {role} at the {_tier(f.inp('absent', key, 'role_tier'))} role tier: the rule set gives the role no hours there.",
+                               "So the role is left out of the staffing plan and the price of this estimate."], [
                 (RULE, "A fixed number of hours a week, set by the role tier; a tier with none leaves the role out."),
                 (CHANGE, "A higher complexity, or enough build hours for a larger size."),
             ], covers=[f"absent:{key}"]))
@@ -788,7 +874,9 @@ def _revenue(run) -> dict | None:
         if builders:
             location += f" The build lanes are staffed and priced as {_listed(builders)}."
     return _entry(f, GROUP_PRICE, "revenue", "Revenue", _money(revenue),
-                  ["Each role's hours are priced at its bill rate on the rate card, and the full estimate is their sum."], [
+                  [f"It starts from the staffing plan: {_count(f.get('rows', '#'), 'row')}, {_hours(f.get('totals', 'staffed_hours'))} in all.",
+                   "Each role's hours are priced at its bill rate on the rate card, and the full estimate is their sum.",
+                   f"That gives {_money(revenue)} before any contingency."], [
         (RULE, "Hours × bill rate for every row; the estimate is the sum of the rows."),
         (ARITHMETIC, " ".join(f"{_name(f, r['row_key'])}: {_n(f.get('rows', r['row_key'], 'hours'))} × {_money(f.get('rows', r['row_key'], 'bill_rate'))} = "
                               f"{_money(f.get('rows', r['row_key'], 'revenue'))}." for r in run["rows"])),
@@ -801,7 +889,8 @@ def _contingency(run, ticked: bool) -> dict:
     d = ("derived", "contingency")
     risk = f.branch(*d).split(":", 1)[1]
     pct = f.inp(*d, "contingency_pct")
-    sentences = ["Contingency is set by the risk level and is added only when the box is ticked."]
+    sentences = ["It starts from the revenue and the risk level chosen for this estimate.",
+                 "Contingency is set by the risk level and is added only when the box is ticked."]
     value = "Not included"
     if f.has("totals", "contingency"):
         amount = f.get("totals", "contingency")

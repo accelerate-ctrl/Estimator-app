@@ -5551,6 +5551,10 @@ both margins are already computed and stored with every run.
 
 ### 52.8 Results: the description and the checks in place of the lines-traced table
 
+**Amended 2026-11-18 (§53.9 answer 13):** each entry's explanation is a short paragraph of two to five sentences
+instead of one line (the owner: "just a bit of granular description needed to be added instead of one liners");
+the entries themselves are unchanged.
+
 The "Lines traced into the full estimate" table leaves Results. The trace is still computed,
 stored and reconciled, and the export keeps its "Lines traced" sheet. In its place, in this order:
 
@@ -6081,6 +6085,19 @@ Data Architect assessment rule; the size thresholds and the contingency values.
       is replaced.
     - The worksheet import is not changed; whether a worksheet's own role should become `chosen_role`
       is an open question for the owner.
+
+13. **A more granular explanation in each entry of the description** (the owner, 2026-11-18; package P13, part of
+    release 2.1.0). The owner first: "The estimate explanation needs to give a much more granular explanation. The
+    prototype has a very shallow description." Then, narrowing it: "The per scope by line is not necessary, the
+    current description is okay, just a bit of granular description needed to be added instead of one liners."
+    So the description keeps its entries, keys, groups and layout on the screen and in the export. Only each entry's
+    explanation changes: from a line to a short paragraph of two to five sentences that says in plain words what the
+    figure starts from, which rule applies and why it applies here, each step in between, and what the result means
+    for the project; words first, numbers only where they carry a step. The Rule, Arithmetic and What would change it
+    rows stay as they are and the paragraph does not repeat them. It is still written by the application from the
+    fact record and the run, with no language model, every number traceable, true on every branch, with no cost text
+    for an estimator who may not see cost. A scope table, entries split per row or phase, factor alternatives and a
+    totals reconciliation are not built.
 
 ### 53.10 Status
 

@@ -7482,6 +7482,41 @@ replace the library items at all cost." Option (a) of those reported with answer
   Also: `recalc.py` 9 of 9; `qa/release/rehearse.sh` 53 checks, all passed (0026 to 0028 applied over a 2.0.0
   database); `qa/mcp/full_estimate_walk.py` 28 of 28; `qa/mcp/live_client.py` complete, no failing check.
 
+## P13: a short paragraph for each entry of the description (2026-11-18, PLAN.md §53.9 answer 13; part of release 2.1.0)
+
+The owner: "The estimate explanation needs to give a much more granular explanation. The prototype has a very
+shallow description", narrowed to "The per scope by line is not necessary, the current description is okay, just a
+bit of granular description needed to be added instead of one liners." A broader first version (a scope table,
+entries per row and per phase, factor alternatives, a totals reconciliation) was started and discarded on that
+ruling before anything was committed.
+
+- **What changed**: only each entry's `text` in `backend/app/modules/describe.py`, now two to five sentences: what the
+  figure starts from, the rule and why it applies here, the steps between, what it means for the project. The entries,
+  keys, groups, order, the Rule / Arithmetic / What would change it rows, the screen and the export's Description sheet
+  layout are unchanged (the sheet carries the same text). For example the build hours name each lane and its hours;
+  the shared roles name the lanes that make up the weekly build load and the weekly result for each role; a lane starts
+  from its scope and ends on what it was staffed for, short or over; each phase group says the weeks it runs.
+- **True on every branch**: each new sentence is written for its branch (a phase with no weeks, no build, the
+  shortfall and the overstaffed lane, a held share, an absent role with or without one staffed elsewhere); every
+  number in it is read through the recorded facts.
+- **Tests**: `test_description.py` gains `test_each_paragraph_is_true_and_its_figures_are_the_files_of_record`, over
+  the 23 golden cases, the edge cases and QA's hand-worked H1 to H13: two to five sentences, no figure that is not a
+  fact, and every row, phase, total and derived figure an entry reads equal to QA's files of record; and
+  `test_a_paragraph_says_what_it_starts_from_and_what_it_means` (the worked estimate, and no Rule or Arithmetic row
+  repeated). Changed, each for the ruling: the shape test (two to five sentences, was one to three), the lane-shortfall
+  and absent-role tests (their exact texts, the first sentence as before).
+- **Documents**: PLAN §52.8 and §53.9 answer 13; 09 (DSC-005 and DSC-010), 12 §9, 13 (REF-P13).
+- **The skip removed** (QA's ruling on V7, c40a87c, `backend/tests/test_qa_v7_rulings.py`): in
+  `test_refined_validation.py` the conditional skip is gone and the two phase-0 rule sets are asserted as accepted
+  like every other set. The V7 row ([50, 100, 400]) stays in `EXTREME_BUT_VALID` only because QA's file reads it by
+  that name; it is no longer among the sets run as accepted (`ACCEPTED_EXTREMES`). Its refusal is QA's test.
+- **Gates, every CI step in CI's order on a fresh database**: 0001 identical to `schema.sql`; `make db-gate` passed (16
+  rejections); backend suite **2496 passed, 0 skipped**; `make openapi-check` matches; `make offering-gates` exit 0
+  (ISOLATION CONFIRMED, SYNC CONFIRMED); `db/measure_budgets.py` (CI's scaled fixture) 30 of 30, every version 2 case
+  ok; frontend type-check clean, build passes; `CI=true npx playwright test`, every spec: 84 passed. Also `recalc.py`
+  9 of 9; `qa/release/rehearse.sh` 53 checks passed; `qa/mcp/full_estimate_walk.py` 28 of 28; `qa/mcp/live_client.py`
+  complete, no failing check. The built screenshots, the description's among them, are those of this run.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

@@ -219,7 +219,8 @@ def test_the_shape_of_an_entry(described, case_id):
     for e in entries:
         assert set(e) == {"group", "key", "title", "value", "text", "notes", "working", "covers", "facts"}
         assert e["title"].strip() and e["value"].strip() and e["text"].strip()
-        assert 1 <= sentences(e["text"]) <= 3, e["text"]
+        # CHANGED 2026-11-18 (P13, PLAN.md §53.9 answer 13): a short paragraph of two to five sentences, not a line
+        assert 2 <= sentences(e["text"]) <= 5, (e["key"], e["text"])
         assert e["working"] and all(len(w) == 2 and w[0] in LABELS and w[1].strip() for w in e["working"]), e["working"]
         assert "Rule" in [w[0] for w in e["working"]]
         assert len([w[0] for w in e["working"]]) == len({w[0] for w in e["working"]})          # a label once
@@ -544,9 +545,12 @@ def test_a_lane_with_a_shortfall_says_how_many_hours_are_unstaffed_and_reconcile
     fe = estimate_of([line(1, "FSC", "Developer", 2000)], LOW)
     assert (fe["derived"]["builders"], fe["derived"]["total_weeks"], fe["lanes"][0]["allocated"], fe["lanes"][0]["variance"]) == (3, 35, 1980, -20)
     entry = entry_of(fe, "lane:Financial Services Cloud|developer|ft")
-    assert entry["text"] == ("2 people work full time through Build, at 40 hours a week each. One additional person works part time, "
+    # CHANGED 2026-11-18 (P13): the paragraph starts from the lane's scope and ends with what it was staffed for
+    assert entry["text"] == ("It starts from the 2,000 hours of Developer scope on Financial Services Cloud, to be worked within the 18 build weeks. "
+                             "2 people work full time through Build, at 40 hours a week each. One additional person works part time, "
                              "30 hours a week for 18 weeks. After the last sprint the full-time people stay on at 40 hours a week together "
-                             "and the additional person at 15, from week 26 to week 35.")
+                             "and the additional person at 15, from week 26 to week 35. "
+                             "In Build the lane is staffed for 1,980 hours, 20 hours short of its scope.")
     assert working(entry, "Arithmetic") == (
         "2 × 40 hours × 18 build weeks = 1,440 hours. The remaining 560 hours: 30 hours a week for 18 weeks = 540 hours. "
         "Staffed in Build: 1,980 hours against 2,000 scoped. The part-time figure moves in steps of 5 hours a week and in whole weeks, "
@@ -581,20 +585,24 @@ def test_a_role_the_rules_could_have_staffed_and_did_not_is_explained():
     # Low complexity on a Small scope: role tier Low, so no QA and no Technical Director (0 hours a week at Low)
     low = estimate_of([line(1, "FSC", "Developer", 320)], LOW)
     assert {r["row_key"] for r in low["rows"]} & {"qa", "td"} == set()
-    assert entry_of(low, "absent:qa")["text"] == "There is no Offshore QA Engineer because the role tier is Low, the lowest."
-    assert entry_of(low, "absent:td")["text"] == "There is no Technical Director at the Low role tier: the rule set gives the role no hours there."
+    # CHANGED 2026-11-18 (P13): each now a short paragraph, its first sentence as before
+    assert entry_of(low, "absent:qa")["text"] == ("There is no Offshore QA Engineer because the role tier is Low, the lowest. Here the chosen "
+                                                  "complexity and the size both give that tier, so the role has no hours and no price in this estimate.")
+    assert entry_of(low, "absent:td")["text"] == ("There is no Technical Director at the Low role tier: the rule set gives the role no hours there. "
+                                                  "So the role is left out of the staffing plan and the price of this estimate.")
     # a platform under 80 build hours, and MuleSoft: no Solution Architect for either
     three = estimate_of([line(1, "FSC", "Developer", 320), line(2, "Experience Cloud", "Consultant", 60), line(3, "MuleSoft", "Developer", 100)], LOW)
     assert [r["row_key"] for r in three["rows"] if r["row_key"].startswith("sa|")] == ["sa|Financial Services Cloud"]
     architects = entry_of(three, "absent:sa")
     assert architects["text"] == ("Experience Cloud has fewer than 80 build hours, so no Solution Architect is staffed for it. "
-                                  "MuleSoft has no Solution Architect by rule.")
+                                  "MuleSoft has no Solution Architect by rule. Each platform's build is checked on its own, so the "
+                                  "Solution Architect staffed elsewhere is unchanged, and no hours of the role are priced for these platforms.")
     assert working(architects, "Inputs") == "Experience Cloud: 60 build hours."
     # MuleSoft with Consultant hours only: no Data Architect, which follows Developer hours
     mule = estimate_of([line(1, "FSC", "Developer", 320), line(2, "MuleSoft", "Consultant", 120)], LOW)
     assert "damule" not in {r["row_key"] for r in mule["rows"]}
     assert entry_of(mule, "absent:damule")["text"] == ("MuleSoft has Consultant hours only, 120, and its Data Architect follows Developer hours, "
-                                                      "so none is staffed.")
+                                                      "so none is staffed. The Consultant hours on MuleSoft are still built and priced in their own lane.")
     # the workbook example staffs them all: nothing is absent
     assert estimate_of(WORKED_LINES, WORKED_DEAL)["fact_record"]["absent"] == []
     for fe in (low, three, mule):
@@ -797,3 +805,72 @@ def test_a_library_line_with_adjusted_hours_is_named_in_the_served_description(c
         assert D(str(stored["without"][ours])) == D(str(theirs)), ours
     assert D(str(stored["with"]["staffed_hours"])) == D(str(fe["totals"]["staffed_hours"])) and stored["without"]["scope_hours"] == 16
     assert "cost" not in json.dumps(stored)
+
+
+# ---------------- P13: a short paragraph a entry, its figures those of QA's files of record ----------------
+# PLAN.md §53.9 answer 13 (the owner: "just a bit of granular description needed to be added instead of one liners").
+# Every number of a paragraph is a fact of the run (`problems`, above); here every such fact of a row, a phase, the
+# totals or a derived value is compared with QA's independent files of record, which share no code with the engine:
+# the golden and edge-case expectations and the hand-worked H1 to H13.
+
+from engine_cases import EDGE_EXPECTED, GOLDEN_EXPECTED                      # noqa: E402
+from refined_support import HAND_CASES                                      # noqa: E402
+
+RECORDS = {**{k: (GOLDEN_CASES[k], GOLDEN_EXPECTED[k]) for k in GOLDEN_CASES},
+           **{k: (EDGE_CASES[k], EDGE_EXPECTED[k]) for k in EDGE_CASES if k in EDGE_EXPECTED},
+           **{k: (c, c["expected"]) for k, c in HAND_CASES.items()}}
+ROW_FIELDS = {"hours": "hours", "bill_rate": "billRate", "revenue": "revenue", "headcount": "hc"}
+TOTAL_FIELDS = {"staffed_hours": "staffedHours", "revenue": "revenue", "contingency": "contingency", "scope_hours": "scopeHours",
+                "build_hours": "buildHours", "revenue_with_contingency": "revenueWithContingency"}
+PHASE_FIELDS = {"weeks": "weeks", "start_week": "start", "end_week": "end"}
+DERIVED_INPUTS = {("build_hours", "build_hours"): ("totals", "buildHours"), ("total_weeks", "total_weeks"): ("derived", "totalWeeks"),
+                  ("builders", "builders"): ("derived", "builders"), ("sprints", "sprints"): ("derived", "sprints"),
+                  ("build_hours", "largest_lane_hours"): ("derived", "largestLaneHours")}
+
+
+@pytest.mark.parametrize("case_id", list(RECORDS))
+def test_each_paragraph_is_true_and_its_figures_are_the_files_of_record(case_id):
+    case, want = RECORDS[case_id]
+    fe = estimate_of(lines_of(case), case["deal"])
+    rows = {r["row_key"]: i for i, r in enumerate(fe["rows"])}
+    compared = 0
+    for e in entries_of(fe):
+        assert 2 <= sentences(e["text"]) <= 5, (e["key"], e["text"])
+        assert not problems(e, fe), (e["key"], problems(e, fe))
+        for fact in e["facts"]:
+            path, value = fact["path"], fact["value"]
+            expected = None
+            if path[0] == "rows" and len(path) == 3 and path[2] in ROW_FIELDS and path[1] in rows:
+                expected = want["rows"][rows[path[1]]][ROW_FIELDS[path[2]]]
+            elif path[0] == "totals" and len(path) == 2 and path[1] in TOTAL_FIELDS:
+                expected = want["totals"][TOTAL_FIELDS[path[1]]]
+            elif path[0] == "phases" and len(path) == 3 and path[2] in PHASE_FIELDS:
+                expected = next(p for p in want["phases"] if p["key"] == path[1])[PHASE_FIELDS[path[2]]]
+            elif path[:2] == ["fact_record", "derived"] and len(path) == 5 and path[3] == "inputs" and (path[2], path[4]) in DERIVED_INPUTS:
+                section, name = DERIVED_INPUTS[(path[2], path[4])]
+                expected = want[section][name]
+            if expected is not None:
+                assert same(value, expected), (case_id, e["key"], path, value, expected)
+                compared += 1
+    assert compared > 0
+
+
+def test_a_paragraph_says_what_it_starts_from_and_what_it_means():
+    """The worked estimate (320 Developer and 160 Consultant hours on FSC, Medium): the build hours name their lanes, the
+    shared roles name the lanes that make up the weekly build load and the result for each, a lane ends on what it was
+    staffed for."""
+    fe = estimate_of(WORKED_LINES, WORKED_DEAL)
+    by = {key: e for e in entries_of(fe) for key in e["covers"]}
+    assert ("Each is summed into the lane of its platform and role: Developer (Financial Services Cloud) 320 hours; "
+            "Consultant (Financial Services Cloud) 160 hours.") in by["build_hours"]["text"]
+    assert ("They start from what the build team works in one build week, lane by lane: Developer (Financial Services Cloud) 40 hours; "
+            "Consultant (Financial Services Cloud) 20 hours.") in by["pm"]["text"]
+    assert ("Here that gives the Project Manager 20 hours, the Business Analyst Consultant 20 hours and the Solution Architect "
+            "(Financial Services Cloud) 20 hours a week, from week 1 to week 19.") in by["pm"]["text"]
+    assert by["lane:Financial Services Cloud|developer|ft"]["text"].endswith("In Build the lane is staffed for 320 hours, all of its scope.")
+    assert "Together they take weeks 1 to 4, before Build starts in week 5." in by["phase:pre"]["text"]
+    # the Rule and Arithmetic rows are not repeated in the paragraph
+    for e in entries_of(fe):
+        for label, text in e["working"]:
+            if label in ("Rule", "Arithmetic"):
+                assert text not in e["text"], (e["key"], label)
