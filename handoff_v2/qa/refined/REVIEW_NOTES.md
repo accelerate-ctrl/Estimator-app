@@ -187,36 +187,35 @@ Not checked:
 - Packages P4 to P11.
 - Whether `G-LT01*` is synthetic (§52.14 says it is; not audited here).
 
-## Addendum, 2026-11-18: the scoped Solution Architect on 10 / 20 / 40 (PLAN §53.9 point 6)
+## Addendum, 2026-11-18: Solution Architect scope lines are excluded; decision D12 is removed
 
-Item 1.4 is decided by the owner: the scoped term of D12 (scoped hours ÷ total weeks) is rounded to the
-nearest of `ratioRoles.bands`, a tie going up, as the share is; the row stays the larger of the two.
-`independent_shared_roles.py` (refined model only; the workbook model keeps the workbook's Band) and
-`make_expected.py` follow; H7 and H8 were re-worked by hand and H10 (a tie at 30) added before any run.
-`RATIO_CAPPED` for the scoped term is raised when scoped ÷ total weeks is above the highest value
-(with 10 / 20 / 40 and a weekly maximum of 40 that is the same threshold as before).
+The owner ("Follow the files but ensure to inform the person estimating of this decision and why and the
+outcome so that they can change the roles") supersedes both D12 and the change of commit 1eb5f6f (the scoped term
+on 10 / 20 / 40). A scope line whose role is not Developer, Consultant, Change Management Consultant or Data
+Architect, "Solution Architect" and "Architect" included, is excluded from every calculation, reported
+(`UNMAPPED_ROLE`, listed with its hours under `excluded`) and never blocks. Item 1.4 is closed by it.
 
-Cases that moved (staffed hours; revenue), all through one Solution Architect row:
+What the files say (the owner's uploads, read as data):
+- Rule workbook, Scope!A2: "Role must be one of the labels on Parameters (Developer, Consultant, Change Management
+  Consultant, Data Architect)." Recalculated with a "Solution Architect" scope line as written, the workbook leaves
+  it out (`workbook_proof.py`, comparison D, G-LT01, G-D12a, G-D12b).
+- Rules specification §4: "anything else | Unrecognised | Excluded from every calculation. Raises `UNMAPPED_ROLE`."
+  D10: "Unrecognised scope roles | Excluded, with a warning | Option: block saving the estimate."
+- Reference engine: `unmapped = lines.filter(l => l.hours > 0 && !recognised.has(l.role))`, warning
+  `UNMAPPED_ROLE` "Scope hours with a role the rules do not recognise are excluded."
 
-| Case | Row, weekly | Staffed hours | Revenue |
+Cases that move against the expected files of commit 5ba3b38 (staffed hours; revenue):
+
+| Case | Solution Architect row | Staffed hours | Revenue |
 |---|---|---|---|
-| G-LT01, G-MS03, EC-18 | Marketing Cloud 5 → 10 | 1,880 → 1,950 (+70) | 435,650 → 454,900 (+19,250) |
-| G-LT01-OFF | Marketing Cloud 5 → 10 | 1,880 → 1,950 (+70) | 362,850 → 382,100 (+19,250) |
-| G-LT01-NEAR | Marketing Cloud 5 → 10 | 1,880 → 1,950 (+70) | 391,450 → 410,700 (+19,250) |
-| G-LT01-HIGH | Marketing Cloud 5 → 10 | 2,250 → 2,330 (+80) | 530,950 → 552,950 (+22,000) |
-| G-D12a | Marketing Cloud 25 → 20 | 2,370 → 2,290 (−80) | 545,500 → 523,500 (−22,000) |
-| G-D12b | Data Cloud 5 → 10 | 1,110 → 1,190 (+80) | 261,900 → 283,900 (+22,000) |
-| EC-03c | Marketing Cloud 5 → 10 | 150 → 200 (+50) | 42,500 → 56,250 (+13,750) |
-| EC-20 | Marketing Cloud 5 → 10 | 420 → 480 (+60) | 115,500 → 132,000 (+16,500) |
-| EC-21 | Marketing Cloud 10 = 10; type "Share of build hours" → "Scoped hours" | unchanged | unchanged |
+| G-LT01, G-MS03, EC-18 | Marketing Cloud 5 h → no row | 1,880 → 1,810 | 435,650 → 416,400 |
+| G-LT01-OFF | same | 1,880 → 1,810 | 362,850 → 343,600 |
+| G-LT01-NEAR | same | 1,880 → 1,810 | 391,450 → 372,200 |
+| G-LT01-HIGH | same | 2,250 → 2,170 | 530,950 → 508,950 |
+| G-D12a | Marketing Cloud 25 → 20 (the share) | 2,370 → 2,290 | 545,500 → 523,500 |
+| G-D12b | Data Cloud 5 h → no row | 1,110 → 1,030 | 261,900 → 239,900 |
+| EC-03c | Marketing Cloud 5 h → no row (now also NO_ROUTED_SCOPE) | 150 → 100 | 42,500 → 28,750 |
+| EC-20 | Marketing Cloud 5 h → no row | 420 → 360 | 115,500 → 99,000 |
+| EC-21 | unchanged (the share already won) | 28,725 | 5,928,275 |
 
-The other 16 golden cases and 43 edge cases are identical to the files written before.
-
-Consequences for the owner to know:
-1. Any scoped Solution Architect hours, however few, now staff 10 h a week for the whole project
-   (G-LT01: 16 scoped hours over 14 weeks become 140 staffed hours; before, 70).
-2. A scoped figure between the values can be staffed below what was scoped (H7: 400 scoped hours over
-   14 weeks, 28.57 a week, become 20 a week = 280 hours; G-D12a 25 → 20). No check says so today.
-3. On a tie between the share and the scoped term the row is typed "Scoped hours" (EC-21, H8): this
-   calculation's reading (scoped not below the share), unchanged from before; the builder's must agree.
-4. The acceptance literals of G-LT01 become 1,950 hours and $454,900.
+Each of these now also carries `UNMAPPED_ROLE`. The other 16 golden and 43 edge cases are identical.

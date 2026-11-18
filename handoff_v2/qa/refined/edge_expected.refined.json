@@ -2796,48 +2796,22 @@
     "costRate": 130,
     "cost": 6500,
     "seq": 2
-   },
-   {
-    "row_key": "sa|Marketing Cloud",
-    "role_key": "solutionArchitect",
-    "role": "Solution Architect",
-    "platform": "Marketing Cloud",
-    "type": "Scoped hours",
-    "hc": 1,
-    "weeklyHours": [
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10
-    ],
-    "hours": 100,
-    "billRate": 275,
-    "revenue": 27500,
-    "costRate": 105,
-    "cost": 10500,
-    "seq": 3
    }
   ],
   "totals": {
    "scopeHours": 40,
    "buildHours": 0,
-   "staffedHours": 200,
-   "revenue": 56250,
+   "staffedHours": 100,
+   "revenue": 28750,
    "contingencyPct": 0.05,
-   "contingency": 2812.5,
-   "revenueWithContingency": 59062.5,
-   "cost": 23150,
-   "grossMargin": 0.608042,
-   "marginBeforeContingency": 0.588444,
+   "contingency": 1437.5,
+   "revenueWithContingency": 30187.5,
+   "cost": 12650,
+   "grossMargin": 0.580952,
+   "marginBeforeContingency": 0.56,
    "cmHours": 0,
    "daHours": 0,
-   "excludedHours": 0
+   "excludedHours": 40
   },
   "lines": [
    {
@@ -2846,13 +2820,26 @@
     "normalized_platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 40,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 200,
-    "revenue": 56250,
-    "cost": 23150
+    "route": "excluded",
+    "staffedHours": 100,
+    "revenue": 28750,
+    "cost": 12650
    }
   ],
-  "checks": [],
+  "checks": [
+   {
+    "code": "UNMAPPED_ROLE",
+    "lines": [
+     "L1"
+    ]
+   },
+   {
+    "code": "NO_ROUTED_SCOPE",
+    "lines": [
+     "L1"
+    ]
+   }
+  ],
   "reconciled": true
  },
  "EC-04a": {
@@ -14865,36 +14852,6 @@
     "seq": 5
    },
    {
-    "row_key": "sa|Marketing Cloud",
-    "role_key": "solutionArchitect",
-    "role": "Solution Architect",
-    "platform": "Marketing Cloud",
-    "type": "Scoped hours",
-    "hc": 1,
-    "weeklyHours": [
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10
-    ],
-    "hours": 140,
-    "billRate": 275,
-    "revenue": 38500,
-    "costRate": 105,
-    "cost": 14700,
-    "seq": 6
-   },
-   {
     "row_key": "lane:Financial Services Cloud|developer|pt",
     "role_key": "build",
     "role": "Developer",
@@ -14922,7 +14879,7 @@
     "revenue": 59800,
     "costRate": 95,
     "cost": 24700,
-    "seq": 7
+    "seq": 6
    },
    {
     "row_key": "lane:Financial Services Cloud|consultant|pt",
@@ -14952,7 +14909,7 @@
     "revenue": 32200,
     "costRate": 80,
     "cost": 11200,
-    "seq": 8
+    "seq": 7
    },
    {
     "row_key": "lane:MuleSoft|developer|pt",
@@ -14982,7 +14939,7 @@
     "revenue": 27600,
     "costRate": 95,
     "cost": 11400,
-    "seq": 9
+    "seq": 8
    },
    {
     "row_key": "qa",
@@ -15012,7 +14969,7 @@
     "revenue": 17000,
     "costRate": 30,
     "cost": 6000,
-    "seq": 10
+    "seq": 9
    },
    {
     "row_key": "damule",
@@ -15042,7 +14999,7 @@
     "revenue": 27500,
     "costRate": 105,
     "cost": 10500,
-    "seq": 11
+    "seq": 10
    },
    {
     "row_key": "daa",
@@ -15072,7 +15029,7 @@
     "revenue": 22000,
     "costRate": 105,
     "cost": 8400,
-    "seq": 12
+    "seq": 11
    },
    {
     "row_key": "cm",
@@ -15102,23 +15059,23 @@
     "revenue": 15750,
     "costRate": 170,
     "cost": 11900,
-    "seq": 13
+    "seq": 12
    }
   ],
   "totals": {
    "scopeHours": 390,
    "buildHours": 266,
-   "staffedHours": 1950,
-   "revenue": 454900,
+   "staffedHours": 1810,
+   "revenue": 416400,
    "contingencyPct": 0,
    "contingency": 0,
-   "revenueWithContingency": 454900,
-   "cost": 178810,
-   "grossMargin": 0.606925,
-   "marginBeforeContingency": 0.606925,
+   "revenueWithContingency": 416400,
+   "cost": 164110,
+   "grossMargin": 0.605884,
+   "marginBeforeContingency": 0.605884,
    "cmHours": 28,
    "daHours": 80,
-   "excludedHours": 0
+   "excludedHours": 16
   },
   "lines": [
    {
@@ -15226,13 +15183,20 @@
     "normalized_platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 16,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 140,
-    "revenue": 38500,
-    "cost": 14700
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    }
   ],
-  "checks": [],
+  "checks": [
+   {
+    "code": "UNMAPPED_ROLE",
+    "lines": [
+     "L10"
+    ]
+   }
+  ],
   "reconciled": true
  },
  "EC-19": {
@@ -15540,34 +15504,6 @@
     "seq": 2
    },
    {
-    "row_key": "sa|Marketing Cloud",
-    "role_key": "solutionArchitect",
-    "role": "Solution Architect",
-    "platform": "Marketing Cloud",
-    "type": "Scoped hours",
-    "hc": 1,
-    "weeklyHours": [
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10
-    ],
-    "hours": 120,
-    "billRate": 275,
-    "revenue": 33000,
-    "costRate": 105,
-    "cost": 12600,
-    "seq": 3
-   },
-   {
     "row_key": "daa",
     "role_key": "dataArchitectAssessment",
     "role": "Data Architect",
@@ -15593,7 +15529,7 @@
     "revenue": 16500,
     "costRate": 105,
     "cost": 6300,
-    "seq": 4
+    "seq": 3
    },
    {
     "row_key": "cm",
@@ -15621,23 +15557,23 @@
     "revenue": 13500,
     "costRate": 170,
     "cost": 10200,
-    "seq": 5
+    "seq": 4
    }
   ],
   "totals": {
    "scopeHours": 150,
    "buildHours": 0,
-   "staffedHours": 480,
-   "revenue": 132000,
+   "staffedHours": 360,
+   "revenue": 99000,
    "contingencyPct": 0.1,
-   "contingency": 13200,
-   "revenueWithContingency": 145200,
-   "cost": 59460,
-   "grossMargin": 0.590496,
-   "marginBeforeContingency": 0.549545,
+   "contingency": 9900,
+   "revenueWithContingency": 108900,
+   "cost": 46860,
+   "grossMargin": 0.569697,
+   "marginBeforeContingency": 0.526667,
    "cmHours": 60,
    "daHours": 50,
-   "excludedHours": 0
+   "excludedHours": 40
   },
   "lines": [
    {
@@ -15647,9 +15583,9 @@
     "role": "Change Management Consultant",
     "hours": 60,
     "route": "pool:cm",
-    "staffedHours": 156,
-    "revenue": 41100,
-    "cost": 22344
+    "staffedHours": 190.90909,
+    "revenue": 51136.363636,
+    "cost": 26760
    },
    {
     "id": "L2",
@@ -15658,9 +15594,9 @@
     "role": "Data Architect",
     "hours": 50,
     "route": "pool:da",
-    "staffedHours": 140,
-    "revenue": 39500,
-    "cost": 16420
+    "staffedHours": 169.09091,
+    "revenue": 47863.636364,
+    "cost": 20100
    },
    {
     "id": "L3",
@@ -15668,13 +15604,20 @@
     "normalized_platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 40,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 184,
-    "revenue": 51400,
-    "cost": 20696
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    }
   ],
-  "checks": [],
+  "checks": [
+   {
+    "code": "UNMAPPED_ROLE",
+    "lines": [
+     "L3"
+    ]
+   }
+  ],
   "reconciled": true
  },
  "EC-21": {
@@ -16534,7 +16477,7 @@
     "role_key": "solutionArchitect",
     "role": "Solution Architect",
     "platform": "Marketing Cloud",
-    "type": "Scoped hours",
+    "type": "Share of build hours",
     "hc": 1,
     "weeklyHours": [
      10,
@@ -18805,7 +18748,7 @@
    "marginBeforeContingency": 0.631338,
    "cmHours": 240,
    "daHours": 200,
-   "excludedHours": 0
+   "excludedHours": 120
   },
   "lines": [
    {
@@ -20190,9 +20133,9 @@
     "role": "Developer",
     "hours": 60,
     "route": "lane:Marketing Cloud|developer",
-    "staffedHours": 193.935373,
-    "revenue": 41465.91312,
-    "cost": 15341.523832
+    "staffedHours": 211.954662,
+    "revenue": 46421.217387,
+    "cost": 17233.549105
    },
    {
     "id": "L127",
@@ -20289,9 +20232,9 @@
     "role": "Developer",
     "hours": 60,
     "route": "lane:Marketing Cloud|developer",
-    "staffedHours": 193.935373,
-    "revenue": 41465.913117,
-    "cost": 15341.523835
+    "staffedHours": 211.954661,
+    "revenue": 46421.217387,
+    "cost": 17233.549102
    },
    {
     "id": "L136",
@@ -20388,9 +20331,9 @@
     "role": "Consultant",
     "hours": 40,
     "route": "lane:Marketing Cloud|consultant",
-    "staffedHours": 145.71882,
-    "revenue": 30026.084937,
-    "cost": 10477.682556
+    "staffedHours": 157.731679,
+    "revenue": 33329.621116,
+    "cost": 11739.032733
    },
    {
     "id": "L145",
@@ -20487,9 +20430,9 @@
     "role": "Developer",
     "hours": 8,
     "route": "lane:Marketing Cloud|developer",
-    "staffedHours": 25.858049,
-    "revenue": 5528.788416,
-    "cost": 2045.53651
+    "staffedHours": 28.260621,
+    "revenue": 6189.495652,
+    "cost": 2297.806545
    },
    {
     "id": "L154",
@@ -20586,9 +20529,9 @@
     "role": "Consultant",
     "hours": 60,
     "route": "lane:Marketing Cloud|consultant",
-    "staffedHours": 218.578231,
-    "revenue": 45039.127403,
-    "cost": 15716.523835
+    "staffedHours": 236.597519,
+    "revenue": 49994.431673,
+    "cost": 17608.549102
    },
    {
     "id": "L163",
@@ -20685,9 +20628,9 @@
     "role": "Developer",
     "hours": 40,
     "route": "lane:Marketing Cloud|developer",
-    "staffedHours": 129.290249,
-    "revenue": 27643.94208,
-    "cost": 10227.682556
+    "staffedHours": 141.303108,
+    "revenue": 30947.478259,
+    "cost": 11489.032733
    },
    {
     "id": "L172",
@@ -20784,9 +20727,9 @@
     "role": "Developer",
     "hours": 16,
     "route": "lane:Marketing Cloud|developer",
-    "staffedHours": 51.716099,
-    "revenue": 11057.576831,
-    "cost": 4091.073022
+    "staffedHours": 56.521242,
+    "revenue": 12378.991303,
+    "cost": 4595.613093
    },
    {
     "id": "L181",
@@ -20883,9 +20826,9 @@
     "role": "Consultant",
     "hours": 8,
     "route": "lane:Marketing Cloud|consultant",
-    "staffedHours": 29.143763,
-    "revenue": 6005.216987,
-    "cost": 2095.53651
+    "staffedHours": 31.546335,
+    "revenue": 6665.924223,
+    "cost": 2347.806545
    },
    {
     "id": "L190",
@@ -20982,9 +20925,9 @@
     "role": "Developer",
     "hours": 24,
     "route": "lane:Marketing Cloud|developer",
-    "staffedHours": 77.574149,
-    "revenue": 16586.365246,
-    "cost": 6136.609534
+    "staffedHours": 84.781864,
+    "revenue": 18568.486954,
+    "cost": 6893.41964
    },
    {
     "id": "L199",
@@ -21081,9 +21024,9 @@
     "role": "Consultant",
     "hours": 40,
     "route": "lane:Marketing Cloud|consultant",
-    "staffedHours": 145.71882,
-    "revenue": 30026.084937,
-    "cost": 10477.682556
+    "staffedHours": 157.731679,
+    "revenue": 33329.621116,
+    "cost": 11739.032733
    },
    {
     "id": "L208",
@@ -21180,9 +21123,9 @@
     "role": "Developer",
     "hours": 16,
     "route": "lane:Marketing Cloud|developer",
-    "staffedHours": 51.716099,
-    "revenue": 11057.576831,
-    "cost": 4091.073022
+    "staffedHours": 56.521242,
+    "revenue": 12378.991303,
+    "cost": 4595.613093
    },
    {
     "id": "L217",
@@ -21279,9 +21222,9 @@
     "role": "Consultant",
     "hours": 16,
     "route": "lane:Marketing Cloud|consultant",
-    "staffedHours": 58.287528,
-    "revenue": 12010.433974,
-    "cost": 4191.073022
+    "staffedHours": 63.092671,
+    "revenue": 13331.848446,
+    "cost": 4695.613093
    },
    {
     "id": "L226",
@@ -21378,9 +21321,9 @@
     "role": "Developer",
     "hours": 8,
     "route": "lane:Marketing Cloud|developer",
-    "staffedHours": 25.858049,
-    "revenue": 5528.788416,
-    "cost": 2045.53651
+    "staffedHours": 28.260621,
+    "revenue": 6189.495652,
+    "cost": 2297.806545
    },
    {
     "id": "L235",
@@ -21477,9 +21420,9 @@
     "role": "Consultant",
     "hours": 8,
     "route": "lane:Marketing Cloud|consultant",
-    "staffedHours": 29.143763,
-    "revenue": 6005.216987,
-    "cost": 2095.53651
+    "staffedHours": 31.546335,
+    "revenue": 6665.924223,
+    "cost": 2347.806545
    },
    {
     "id": "L244",
@@ -21576,9 +21519,9 @@
     "role": "Developer",
     "hours": 8,
     "route": "lane:Marketing Cloud|developer",
-    "staffedHours": 25.858049,
-    "revenue": 5528.788416,
-    "cost": 2045.53651
+    "staffedHours": 28.260621,
+    "revenue": 6189.495652,
+    "cost": 2297.806545
    },
    {
     "id": "L253",
@@ -21675,9 +21618,9 @@
     "role": "Developer",
     "hours": 40,
     "route": "lane:Marketing Cloud|developer",
-    "staffedHours": 129.290249,
-    "revenue": 27643.94208,
-    "cost": 10227.682556
+    "staffedHours": 141.303108,
+    "revenue": 30947.478259,
+    "cost": 11489.032733
    },
    {
     "id": "L262",
@@ -21774,9 +21717,9 @@
     "role": "Consultant",
     "hours": 24,
     "route": "lane:Marketing Cloud|consultant",
-    "staffedHours": 87.431292,
-    "revenue": 18015.65096,
-    "cost": 6286.609534
+    "staffedHours": 94.639007,
+    "revenue": 19997.772668,
+    "cost": 7043.41964
    },
    {
     "id": "L271",
@@ -22059,10 +22002,10 @@
     "normalized_platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 24,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 28.590604,
-    "revenue": 7862.416107,
-    "cost": 3002.013423
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    },
    {
     "id": "L297",
@@ -22070,10 +22013,10 @@
     "normalized_platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 24,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 28.590604,
-    "revenue": 7862.416107,
-    "cost": 3002.013423
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    },
    {
     "id": "L298",
@@ -22081,10 +22024,10 @@
     "normalized_platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 24,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 28.590604,
-    "revenue": 7862.416107,
-    "cost": 3002.013423
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    },
    {
     "id": "L299",
@@ -22092,10 +22035,10 @@
     "normalized_platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 24,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 28.590604,
-    "revenue": 7862.416107,
-    "cost": 3002.013423
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    },
    {
     "id": "L300",
@@ -22103,13 +22046,23 @@
     "normalized_platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 24,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 28.590604,
-    "revenue": 7862.416107,
-    "cost": 3002.013423
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    }
   ],
   "checks": [
+   {
+    "code": "UNMAPPED_ROLE",
+    "lines": [
+     "L296",
+     "L297",
+     "L298",
+     "L299",
+     "L300"
+    ]
+   },
    {
     "code": "RATIO_CAPPED",
     "lines": [

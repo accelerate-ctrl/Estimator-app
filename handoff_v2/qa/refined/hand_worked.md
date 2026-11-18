@@ -229,21 +229,21 @@ Staffed: 80 + 640 + 330 + 150 = **1,200**.
 Revenue: 22,400 + 40,800 + 36,800 + 44,000 + 44,000 + (330 × 230 =) 75,900 + (150 × 230 =) 34,500 = **298,400**.
 Cost: 9,840 + 14,400 + 12,800 + 16,800 + 16,800 + (330 × 80 =) 26,400 + (150 × 95 =) 14,250 = **111,290**.
 
-## H7. Decision D12, the scoped hours win
+## H7. Solution Architect scope hours are excluded; the platform keeps its share
+
+The owner, 2026-11-18: "Follow the files". The rule workbook's Scope tab, the rules specification (§4 and D10) and
+the reference engine recognise four scope roles: Developer, Consultant, Change Management Consultant, Data Architect.
+A scope line with any other role, "Solution Architect" and "Architect" included, is excluded from every calculation
+and reported (`UNMAPPED_ROLE`, the line listed with its hours); it never blocks. Decision D12 is removed: a Solution
+Architect row comes only from the share.
 
 Marketing Cloud Developer 160 h; Marketing Cloud, role "Solution Architect", 400 h. Medium complexity, Medium risk, Onshore.
 
-Since the owner's answer of 2026-11-18 (PLAN §53.9 point 6) the scoped term is rounded to the nearest of
-10 / 20 / 40, a tie going up, exactly as the share is; until then it was the workbook's Band of step 5
-(which gave 30 here).
-
+- The 400 h line is excluded and reported. Scope hours 560, of which 400 excluded; build hours 160.
 - Largest lane 160: sprints 2, Build 4 weeks. Phases 1 + 2 + 1 + 4 + 2 + 1 + 1 + 2 = **14 weeks**, Build 5–8.
-- Build hours 160 (the Solution Architect line is not build): Small; role tier 2 from the complexity.
-- Lane: full-time ⌊160 ÷ 160⌋ = 1; no remainder. Weekly build load 40.
+- Small; role tier 2 from the complexity. Lane: full-time 1; weekly build load 40.
 - Project Manager, Business Analyst, Offshore QA: 25 % × 40 = 10 → **10**.
-- Solution Architect, Marketing Cloud: share = nearest of 25 % × 40 = 10 → 10. Scoped = 400 ÷ 14 = 28.57: distance to
-  10 / 20 / 40 is 18.57 / 8.57 / 11.43, so 20.
-  **The larger is the scoped 20; the row's type is "Scoped hours".**
+- Solution Architect, Marketing Cloud: platform build hours 160 ≥ 80; 25 % × 40 = 10 → **10**, "Share of build hours".
 
 | Row | Weekly | Weeks | Hours |
 |---|---|---|---|
@@ -251,29 +251,26 @@ Since the owner's answer of 2026-11-18 (PLAN §53.9 point 6) the scoped term is 
 | Technical Director | 5 | 1–14 | 70 |
 | Project Manager | 10 | 1–14 | 140 |
 | Business Analyst Consultant | 10 | 1–14 | 140 |
-| Solution Architect, Marketing Cloud (Scoped hours) | 20 | 1–14 | 280 |
+| Solution Architect, Marketing Cloud (Share of build hours) | 10 | 1–14 | 140 |
 | Developer, full-time | 40, then 20 | 5–8, 9–14 | 160 + 120 = 280 |
 | Offshore QA Engineer | 10 | 5–14 (10 weeks) | 100 |
 
-Staffed: 140 + 280 + 280 + 280 + 100 = **1,080** (the 400 scoped hours are staffed as 280). Scope hours 560.
-Revenue: 19,600 + 20,650 + 35,700 + 32,200 + (280 × 275 =) 77,000 + 64,400 + 8,500 = **258,050**.
-Contingency 5 % = **12,902.50**; with contingency **270,952.50**.
-Cost: 8,610 + 9,100 + 12,600 + 11,200 + (280 × 105 =) 29,400 + 26,600 + 3,000 = **100,510**.
+Staffed: 140 + 280 + 140 + 280 + 100 = **940**. Check: `UNMAPPED_ROLE` (400 h).
+Revenue: 19,600 + 20,650 + 35,700 + 32,200 + (140 × 275 =) 38,500 + 64,400 + 8,500 = **219,550**.
+Contingency 5 % = **10,977.50**; with contingency **230,527.50**.
+Cost: 8,610 + 9,100 + 12,600 + 11,200 + (140 × 105 =) 14,700 + 26,600 + 3,000 = **85,810**.
+(With decision D12 this case was 1,220 hours and 296,550.)
 
-## H8. Decision D12 on a tie at 15; and a scoped Architect on a platform with no lane
+## H8. "Solution Architect" and "Architect" scope hours excluded; a platform with no lane gets no row
 
 Marketing Cloud Developer 960 h; Marketing Cloud "Solution Architect" 375 h; Data Cloud "Architect" 100 h. Medium complexity, Low risk, Onshore.
 
-- Largest lane 960: 2 builders (960 ≤ 960); sprints = max(3, ⌈960 ÷ 160⌉ = 6) = 6; Build 12 weeks; **25 weeks**, Build 6–17.
-- Build hours 960: Medium; role tier 2.
-- Lane: full-time ⌊960 ÷ 480⌋ = 2; no remainder. Weekly build load 80.
+- Both architect lines are excluded and reported (475 h). Build hours 960.
+- Largest lane 960: 2 builders; sprints 6; Build 12 weeks; **25 weeks**, Build 6–17. Medium; role tier 2.
+- Lane: full-time 2. Weekly build load 80.
 - Project Manager, Business Analyst, Offshore QA: 25 % × 80 = 20 → **20**.
-- Solution Architect, Marketing Cloud: share 20; scoped 375 ÷ 25 = 15 exactly, the midpoint of 10 and 20: the tie goes up, **20**.
-  The two are equal, 20; this calculation labels the row "Scoped hours" when the scoped term is not below the share.
-  (Under the workbook's Band the scoped term was 15 and the row was "Share of build hours"; the hours are the same.)
-- Solution Architect, Data Cloud: no lane, so no share; scoped 100 ÷ 25 = 4, below the lowest value, so **10**, type "Scoped hours".
-  (Under the workbook's Band it was 5. Any scoped Architect hours now staff at least 10 h a week for the whole project:
-  here 100 scoped hours become 250.)
+- Solution Architect, Marketing Cloud: 25 % × 80 = 20 → **20**, "Share of build hours".
+- Data Cloud has no lane: **no Solution Architect row**.
 
 | Row | Weekly | Weeks | Hours |
 |---|---|---|---|
@@ -281,63 +278,23 @@ Marketing Cloud Developer 960 h; Marketing Cloud "Solution Architect" 375 h; Dat
 | Technical Director | 5 | 1–25 | 125 |
 | Project Manager | 20 | 1–25 | 500 |
 | Business Analyst Consultant | 20 | 1–25 | 500 |
-| Solution Architect, Marketing Cloud (Scoped hours) | 20 | 1–25 | 500 |
-| Solution Architect, Data Cloud (Scoped hours) | 10 | 1–25 | 250 |
+| Solution Architect, Marketing Cloud (Share of build hours) | 20 | 1–25 | 500 |
 | Developer, full-time (headcount 2) | 80, then 40 | 6–17, 18–25 | 960 + 320 = 1,280 |
 | Offshore QA Engineer | 20 | 6–25 | 400 |
 
-Staffed: 250 + 1,000 + 750 + 1,280 + 400 = **3,680**. Scope hours 1,435.
-Revenue: 35,000 + 36,875 + 127,500 + 115,000 + (750 × 275 =) 206,250 + 294,400 + 34,000 = **849,025**.
-Cost: 15,375 + 16,250 + 45,000 + 40,000 + (750 × 105 =) 78,750 + 121,600 + 12,000 = **328,975**.
+Staffed: 250 + 1,000 + 500 + 1,280 + 400 = **3,430**. Check: `UNMAPPED_ROLE` (475 h).
+Revenue: 35,000 + 36,875 + 127,500 + 115,000 + (500 × 275 =) 137,500 + 294,400 + 34,000 = **780,275**.
+Cost: 15,375 + 16,250 + 45,000 + 40,000 + (500 × 105 =) 52,500 + 121,600 + 12,000 = **302,725**.
+(With decision D12 this case was 3,555 hours and 814,650.)
 
-## H10. Decision D12 on the boundary at 30
+## H10. Scoped Solution Architect hours on a platform over the minimum and on one under it
 
-As H7, with 420 scoped Solution Architect hours instead of 400. Medium complexity, Medium risk, Onshore.
+H9 with two more lines: Agentforce "Solution Architect" 120 h and Experience Cloud "Solution Architect" 120 h. Low complexity, Low risk, Onshore.
 
-- The timeline, the lane and the other roles are those of H7: 14 weeks, Build 5–8, weekly build load 40.
-- Solution Architect, Marketing Cloud: share 10. Scoped = 420 ÷ 14 = **30 exactly**, the midpoint of 20 and 40
-  (distance 10 to each): the tie goes up, **40**. With 419 hours, 29.93 is nearer 20 and the row is 20.
-  30 is not above the highest value, so no RATIO_CAPPED.
-
-| Row | Weekly | Weeks | Hours |
-|---|---|---|---|
-| Principal Consultant | 5 | 1–14 | 70 |
-| Technical Director | 5 | 1–14 | 70 |
-| Project Manager | 10 | 1–14 | 140 |
-| Business Analyst Consultant | 10 | 1–14 | 140 |
-| Solution Architect, Marketing Cloud (Scoped hours) | 40 | 1–14 | 560 |
-| Developer, full-time | 40, then 20 | 5–8, 9–14 | 280 |
-| Offshore QA Engineer | 10 | 5–14 | 100 |
-
-Staffed: 140 + 280 + 560 + 280 + 100 = **1,360**. Scope hours 580.
-Revenue: 19,600 + 20,650 + 35,700 + 32,200 + (560 × 275 =) 154,000 + 64,400 + 8,500 = **335,050**.
-Contingency 5 % = **16,752.50**; with contingency **351,802.50**.
-Cost: 8,610 + 9,100 + 12,600 + 11,200 + (560 × 105 =) 58,800 + 26,600 + 3,000 = **129,910**.
-
-## H9. The Solution Architect minimum at P10 and just below it
-
-Agentforce Developer 80 h; Experience Cloud Developer 79 h. Low complexity, Low risk, Onshore.
-
-- Largest lane 80: sprints 1, Build 2 weeks. Phases 1 + 2 + 1 + 2 + 2 + 1 + 1 + 2 = **12 weeks**, Build 5–6. Small; role tier 1.
-- Agentforce: full-time ⌊80 ÷ 80⌋ = 1; post-build 20. Experience Cloud: no full-time; part-time Band(79 ÷ 2 = 39.5): 39.5 ÷ 5 = 7.9 → 8, so 40,
-  for round(79 ÷ 40 = 1.975) = 2 weeks; post-build Band(20) = 20.
-- Weekly build load: Agentforce 40; Experience Cloud 40; all lanes 80.
-- Project Manager, Business Analyst: 25 % × 80 = 20 → **20**.
-- Solution Architect, Agentforce: 80 h is not below 80, so it is staffed: 25 % × 40 = 10 → **10**.
-- Solution Architect, Experience Cloud: 79 < 80: **none**, although its weekly load is the same 40.
-
-| Row | Weekly | Weeks | Hours |
-|---|---|---|---|
-| Principal Consultant | 5 | 1–12 | 60 |
-| Project Manager | 20 | 1–12 | 240 |
-| Business Analyst Consultant | 20 | 1–12 | 240 |
-| Solution Architect, Agentforce | 10 | 1–12 | 120 |
-| Developer, Agentforce, full-time | 40, then 20 | 5–6, 7–12 | 80 + 120 = 200 |
-| Developer, Experience Cloud, part-time | 40, then 20 | 5–6, 7–12 | 200 |
-
-Staffed: 60 + 480 + 120 + 400 = **1,060**.
-Revenue: 16,800 + 61,200 + 55,200 + 33,000 + (400 × 230 =) 92,000 = **258,200**.
-Cost: 7,380 + 21,600 + 19,200 + 12,600 + (400 × 95 =) 38,000 = **98,780**.
+- Both lines are excluded and reported (240 h). Nothing else moves: build hours 159, 12 weeks, Build 5–6, weekly build load 80.
+- Agentforce: build hours 80 ≥ 80, so the share: 25 % × 40 = 10 → **10 h a week, "Share of build hours"**. The 120 scoped hours add nothing.
+- Experience Cloud: build hours 79 < 80: **no Solution Architect row**, whatever was scoped.
+- Every row and every total is H9's: staffed **1,060**, revenue **258,200**, cost **98,780**; the only difference is the check `UNMAPPED_ROLE`.
 
 ## What reproduces these figures
 

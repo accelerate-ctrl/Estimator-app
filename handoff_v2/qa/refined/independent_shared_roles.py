@@ -43,22 +43,19 @@ THE FIVE SHARED ROLES (PLAN 52.3), the only thing that differs between the two m
       below b1 the answer is b1; above bn the answer is bn.
   With (10, 20, 40):  x < 15 -> 10;  15 <= x < 30 -> 20;  x >= 30 -> 40.
 
-  Decision D12 (scoped Solution Architect / Architect lines on platform p):
-      wR = nearest_band(P9 x platform weekly build load) if the platform is eligible, else 0
-      wS = nearest_band(scoped hours / total weeks)         the SAME bands as the share, a tie going up
-                                                            (owner, 2026-11-18, PLAN 53.9 point 6; until then
-                                                            the workbook Band of step 5). The workbook model
-                                                            keeps the workbook Band.
-      one row, weekly = max(wR, wS), weeks 1..end; type 'Scoped hours' if wS >= wR else
-      'Share of build hours'. The row exists for scoped lines even when the platform has no lane.
+  Scope lines whose role is "Solution Architect" or "Architect" (owner, 2026-11-18, superseding
+  decision D12 and PLAN 53.9 point 6: "Follow the files"): like every role outside Developer /
+  Consultant / Change Management Consultant / Data Architect they are EXCLUDED from every
+  calculation and reported (check UNMAPPED_ROLE, the lines listed with their hours under
+  `excluded`); they never block. The Solution Architect row comes only from the share.
+  (model="workbook" keeps the former D12, only so that check 1 can reproduce the old golden file.)
 
 DECISIONS TAKEN HERE WHERE THE PLAN IS SILENT (each is listed in REVIEW_NOTES.md)
 
   A1  RATIO_CAPPED for a shared role is raised when pct x base is strictly above the highest
       band: the share asks for more than the one person the rule staffs. (`shared_cap_check=False`
       gives the other reading, "it never arises for these rows".) It is still raised, as today,
-      for Change Management (cm hours / total weeks > P5); for a D12 scoped figure it is raised
-      when scoped / total weeks is strictly above the highest band, as for the share.
+      for Change Management (cm hours / total weeks > P5).
   A2  The row type of a shared row stays 'Share of build hours' (the plan renames nothing).
   A3  Solution Architect eligibility is still judged on the platform's build HOURS against P10
       (PLAN 52.3 table, "Condition (unchanged)"); only the base of the percentage is the weekly load.
@@ -143,7 +140,9 @@ def run(lines, deal, params, rates, model="refined", shared_cap_check=True):
     P40 = P["platformLabels"]["mulesoft"]
     names = P["staffing"]["roleNames"]
     priced_as = P["staffing"]["pricedAs"]
-    sa_labels = {key(x) for x in P["staffing"]["solutionArchitectScopeLabels"]}
+    # the labels decision D12 read; the rule set no longer carries them (owner, 2026-11-18), so the former values are
+    # stated here for model="workbook" (check 1, the old golden file) only
+    sa_labels = {key(x) for x in P["staffing"].get("solutionArchitectScopeLabels", ["Solution Architect", "Architect"])}
     canonical = list(P["platforms"]["canonical"])
     canon_by_key = {key(c): c for c in canonical}
     aliases = P["platforms"]["aliases"]
@@ -194,8 +193,8 @@ def run(lines, deal, params, rates, model="refined", shared_cap_check=True):
             route = "pool:cm"
         elif rk == L_da:
             route = "pool:da"
-        elif rk in sa_labels:
-            route = f"pool:sa|{plat}"
+        elif rk in sa_labels and model == "workbook":
+            route = f"pool:sa|{plat}"          # the rule the application had before PLAN 52/53 (decision D12), kept for check 1 only
         else:
             route = "excluded"
         LS.append({"id": ln["id"], "line_no": ln["line_no"], "platform": plat, "raw": ln["platform"], "role": ln["role"], "hours": h, "route": route})
@@ -362,13 +361,7 @@ def run(lines, deal, params, rates, model="refined", shared_cap_check=True):
             if wR > 0:
                 add(4, f"sa|{p}", names["solutionArchitect"], p, "Share of build hours", 1, [(1, total_weeks, wR)], drivers)
         else:                                                                         # D12
-            if model == "workbook":
-                wS = workbook_ratio(scoped / TW, [l["id"] for l in sa_lines])          # the workbook Band
-            else:                                                                     # PLAN 53.9 point 6: the bands of the share
-                xS = scoped / TW
-                if shared_cap_check and xS > bands[-1]:
-                    check("RATIO_CAPPED", [l["id"] for l in sa_lines])
-                wS = nearest_band(xS, bands)
+            wS = workbook_ratio(scoped / TW, [l["id"] for l in sa_lines])              # model="workbook" only: the former D12
             rtype = "Scoped hours" if wS >= wR else "Share of build hours"
             add(4, f"sa|{p}", names["solutionArchitect"], p, rtype, 1, [(1, total_weeks, max(wR, wS))], drivers)
             shared_facts.setdefault(f"sa|{p}", {}).update(scoped=scoped, scopedWeekly=wS, shareWeekly=wR, weekly=max(wR, wS))
@@ -491,11 +484,13 @@ def run(lines, deal, params, rates, model="refined", shared_cap_check=True):
 
     totals["cmHours"], totals["daHours"] = cm_hours, da_hours
     totals["excludedHours"] = sum((l["hours"] for l in excluded), ZERO)
+    excluded_list = [{"id": l["id"], "line_no": l["line_no"], "platform": l["platform"], "role": l["role"], "hours": l["hours"]} for l in excluded]
 
     return {
         "derived": {"size": size, "roleTier": role_tier, "builders": builders, "sprints": sprints,
                     "buildWeeks": build_weeks, "totalWeeks": total_weeks, "largestLaneHours": largest},
         "phases": phases,
+        "excluded": excluded_list,
         "rows": [{k: v for k, v in r.items() if k != "drivers"} for r in out_rows],
         "rowDrivers": {r["key"]: [l["id"] for l in r["drivers"]] for r in out_rows},
         "totals": totals,

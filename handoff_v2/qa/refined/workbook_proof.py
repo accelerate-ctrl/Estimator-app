@@ -218,7 +218,7 @@ def compare(case, wb):
         if cells != D(str(fact["base"])):
             out["C"].append(f"base of {rk}: expected {fact['base']} != workbook cells {cells}")
     # D: today's rule through the independent calculation = the workbook
-    sa_labels = {key(s) for s in PARAMS["staffing"]["solutionArchitectScopeLabels"]}
+    sa_labels = {key(s) for s in PARAMS["staffing"].get("solutionArchitectScopeLabels", ["Solution Architect", "Architect"])}
     lines = [{"id": f"L{i + 1}", "line_no": i + 1, "platform": ln["platform"],
               "role": (ln["role"] + " (D12 off)") if key(ln["role"]) in sa_labels else ln["role"], "hours": ln["hours"]}
              for i, ln in enumerate(case["lines"])]

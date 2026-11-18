@@ -748,12 +748,6 @@
     "raw": 13.75,
     "weekly": 10
    },
-   "sa|Marketing Cloud": {
-    "scoped": 16,
-    "scopedWeekly": 10,
-    "shareWeekly": 0,
-    "weekly": 10
-   },
    "qa": {
     "base": 70,
     "pct": 0.25,
@@ -773,7 +767,6 @@
    "pm",
    "ba",
    "sa|Financial Services Cloud",
-   "sa|Marketing Cloud",
    "lane:Financial Services Cloud|developer|pt",
    "lane:Financial Services Cloud|consultant|pt",
    "lane:MuleSoft|developer|pt",
@@ -864,12 +857,6 @@
     "raw": 13.75,
     "weekly": 10
    },
-   "sa|Marketing Cloud": {
-    "scoped": 16,
-    "scopedWeekly": 10,
-    "shareWeekly": 0,
-    "weekly": 10
-   },
    "qa": {
     "base": 70,
     "pct": 0.25,
@@ -889,7 +876,6 @@
    "pm",
    "ba",
    "sa|Financial Services Cloud",
-   "sa|Marketing Cloud",
    "lane:Financial Services Cloud|developer|pt",
    "lane:Financial Services Cloud|consultant|pt",
    "lane:MuleSoft|developer|pt",
@@ -980,12 +966,6 @@
     "raw": 13.75,
     "weekly": 10
    },
-   "sa|Marketing Cloud": {
-    "scoped": 16,
-    "scopedWeekly": 10,
-    "shareWeekly": 0,
-    "weekly": 10
-   },
    "qa": {
     "base": 70,
     "pct": 0.25,
@@ -1005,7 +985,6 @@
    "pm",
    "ba",
    "sa|Financial Services Cloud",
-   "sa|Marketing Cloud",
    "lane:Financial Services Cloud|developer|pt",
    "lane:Financial Services Cloud|consultant|pt",
    "lane:MuleSoft|developer|pt",
@@ -1096,12 +1075,6 @@
     "raw": 13.75,
     "weekly": 10
    },
-   "sa|Marketing Cloud": {
-    "scoped": 16,
-    "scopedWeekly": 10,
-    "shareWeekly": 0,
-    "weekly": 10
-   },
    "qa": {
     "base": 70,
     "pct": 0.25,
@@ -1121,7 +1094,6 @@
    "pm",
    "ba",
    "sa|Financial Services Cloud",
-   "sa|Marketing Cloud",
    "lane:Financial Services Cloud|developer|pt",
    "lane:Financial Services Cloud|consultant|pt",
    "lane:MuleSoft|developer|pt",
@@ -1352,12 +1324,6 @@
     "raw": 13.75,
     "weekly": 10
    },
-   "sa|Marketing Cloud": {
-    "scoped": 16,
-    "scopedWeekly": 10,
-    "shareWeekly": 0,
-    "weekly": 10
-   },
    "qa": {
     "base": 70,
     "pct": 0.25,
@@ -1377,7 +1343,6 @@
    "pm",
    "ba",
    "sa|Financial Services Cloud",
-   "sa|Marketing Cloud",
    "lane:Financial Services Cloud|developer|pt",
    "lane:Financial Services Cloud|consultant|pt",
    "lane:MuleSoft|developer|pt",
@@ -1609,10 +1574,7 @@
     "base": 100,
     "pct": 0.25,
     "raw": 25,
-    "weekly": 20,
-    "scoped": 396,
-    "scopedWeekly": 20,
-    "shareWeekly": 20
+    "weekly": 20
    },
    "qa": {
     "base": 100,
@@ -1674,12 +1636,6 @@
     "raw": 7.5,
     "weekly": 10
    },
-   "sa|Data Cloud": {
-    "scoped": 60,
-    "scopedWeekly": 10,
-    "shareWeekly": 0,
-    "weekly": 10
-   },
    "qa": {
     "base": 30,
     "pct": 0.25,
@@ -1693,7 +1649,6 @@
    "pm",
    "ba",
    "sa|Agentforce",
-   "sa|Data Cloud",
    "lane:Agentforce|developer|pt",
    "qa"
   ]

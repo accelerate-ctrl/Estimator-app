@@ -3863,33 +3863,6 @@
     "cost": 14700
    },
    {
-    "role": "Solution Architect",
-    "platform": "Marketing Cloud",
-    "type": "Scoped hours",
-    "hc": 1,
-    "weeklyHours": [
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10
-    ],
-    "hours": 140,
-    "billRate": 275,
-    "revenue": 38500,
-    "costRate": 105,
-    "cost": 14700
-   },
-   {
     "role": "Developer",
     "platform": "Financial Services Cloud",
     "type": "Build, part-time",
@@ -4082,14 +4055,14 @@
   "totals": {
    "scopeHours": 390,
    "buildHours": 266,
-   "staffedHours": 1950,
-   "revenue": 454900,
+   "staffedHours": 1810,
+   "revenue": 416400,
    "contingencyPct": 0.05,
-   "contingency": 22745,
-   "revenueWithContingency": 477645,
-   "cost": 178810,
-   "grossMargin": 0.625642,
-   "marginBeforeContingency": 0.606925
+   "contingency": 20820,
+   "revenueWithContingency": 437220,
+   "cost": 164110,
+   "grossMargin": 0.624651,
+   "marginBeforeContingency": 0.605884
   },
   "lines": [
    {
@@ -4187,13 +4160,15 @@
     "platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 16,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 140,
-    "revenue": 38500,
-    "cost": 14700
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    }
   ],
-  "checks": [],
+  "checks": [
+   "UNMAPPED_ROLE"
+  ],
   "reconciled": true
  },
  "G-LT01-OFF": {
@@ -4377,33 +4352,6 @@
     "role": "Solution Architect",
     "platform": "Financial Services Cloud",
     "type": "Share of build hours",
-    "hc": 1,
-    "weeklyHours": [
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10
-    ],
-    "hours": 140,
-    "billRate": 275,
-    "revenue": 38500,
-    "costRate": 105,
-    "cost": 14700
-   },
-   {
-    "role": "Solution Architect",
-    "platform": "Marketing Cloud",
-    "type": "Scoped hours",
     "hc": 1,
     "weeklyHours": [
      10,
@@ -4620,14 +4568,14 @@
   "totals": {
    "scopeHours": 390,
    "buildHours": 266,
-   "staffedHours": 1950,
-   "revenue": 382100,
+   "staffedHours": 1810,
+   "revenue": 343600,
    "contingencyPct": 0.05,
-   "contingency": 19105,
-   "revenueWithContingency": 401205,
-   "cost": 147110,
-   "grossMargin": 0.63333,
-   "marginBeforeContingency": 0.614996
+   "contingency": 17180,
+   "revenueWithContingency": 360780,
+   "cost": 132410,
+   "grossMargin": 0.63299,
+   "marginBeforeContingency": 0.614639
   },
   "lines": [
    {
@@ -4725,13 +4673,15 @@
     "platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 16,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 140,
-    "revenue": 38500,
-    "cost": 14700
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    }
   ],
-  "checks": [],
+  "checks": [
+   "UNMAPPED_ROLE"
+  ],
   "reconciled": true
  },
  "G-LT01-NEAR": {
@@ -4915,33 +4865,6 @@
     "role": "Solution Architect",
     "platform": "Financial Services Cloud",
     "type": "Share of build hours",
-    "hc": 1,
-    "weeklyHours": [
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10
-    ],
-    "hours": 140,
-    "billRate": 275,
-    "revenue": 38500,
-    "costRate": 105,
-    "cost": 14700
-   },
-   {
-    "role": "Solution Architect",
-    "platform": "Marketing Cloud",
-    "type": "Scoped hours",
     "hc": 1,
     "weeklyHours": [
      10,
@@ -5158,14 +5081,14 @@
   "totals": {
    "scopeHours": 390,
    "buildHours": 266,
-   "staffedHours": 1950,
-   "revenue": 410700,
+   "staffedHours": 1810,
+   "revenue": 372200,
    "contingencyPct": 0,
    "contingency": 0,
-   "revenueWithContingency": 410700,
-   "cost": 156110,
-   "grossMargin": 0.619893,
-   "marginBeforeContingency": 0.619893
+   "revenueWithContingency": 372200,
+   "cost": 141410,
+   "grossMargin": 0.62007,
+   "marginBeforeContingency": 0.62007
   },
   "lines": [
    {
@@ -5263,13 +5186,15 @@
     "platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 16,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 140,
-    "revenue": 38500,
-    "cost": 14700
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    }
   ],
-  "checks": [],
+  "checks": [
+   "UNMAPPED_ROLE"
+  ],
   "reconciled": true
  },
  "G-LT01-HIGH": {
@@ -5461,35 +5386,6 @@
     "role": "Solution Architect",
     "platform": "Financial Services Cloud",
     "type": "Share of build hours",
-    "hc": 1,
-    "weeklyHours": [
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10
-    ],
-    "hours": 160,
-    "billRate": 275,
-    "revenue": 44000,
-    "costRate": 105,
-    "cost": 16800
-   },
-   {
-    "role": "Solution Architect",
-    "platform": "Marketing Cloud",
-    "type": "Scoped hours",
     "hc": 1,
     "weeklyHours": [
      10,
@@ -5722,14 +5618,14 @@
   "totals": {
    "scopeHours": 390,
    "buildHours": 266,
-   "staffedHours": 2330,
-   "revenue": 552950,
+   "staffedHours": 2170,
+   "revenue": 508950,
    "contingencyPct": 0.1,
-   "contingency": 55295,
-   "revenueWithContingency": 608245,
-   "cost": 219580,
-   "grossMargin": 0.638994,
-   "marginBeforeContingency": 0.602894
+   "contingency": 50895,
+   "revenueWithContingency": 559845,
+   "cost": 202780,
+   "grossMargin": 0.637793,
+   "marginBeforeContingency": 0.601572
   },
   "lines": [
    {
@@ -5827,13 +5723,15 @@
     "platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 16,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 160,
-    "revenue": 44000,
-    "cost": 16800
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    }
   ],
-  "checks": [],
+  "checks": [
+   "UNMAPPED_ROLE"
+  ],
   "reconciled": true
  },
  "G-MS01": {
@@ -7067,33 +6965,6 @@
     "cost": 14700
    },
    {
-    "role": "Solution Architect",
-    "platform": "Marketing Cloud",
-    "type": "Scoped hours",
-    "hc": 1,
-    "weeklyHours": [
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10
-    ],
-    "hours": 140,
-    "billRate": 275,
-    "revenue": 38500,
-    "costRate": 105,
-    "cost": 14700
-   },
-   {
     "role": "Developer",
     "platform": "Financial Services Cloud",
     "type": "Build, part-time",
@@ -7286,14 +7157,14 @@
   "totals": {
    "scopeHours": 390,
    "buildHours": 266,
-   "staffedHours": 1950,
-   "revenue": 454900,
+   "staffedHours": 1810,
+   "revenue": 416400,
    "contingencyPct": 0.05,
-   "contingency": 22745,
-   "revenueWithContingency": 477645,
-   "cost": 178810,
-   "grossMargin": 0.625642,
-   "marginBeforeContingency": 0.606925
+   "contingency": 20820,
+   "revenueWithContingency": 437220,
+   "cost": 164110,
+   "grossMargin": 0.624651,
+   "marginBeforeContingency": 0.605884
   },
   "lines": [
    {
@@ -7391,13 +7262,15 @@
     "platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 16,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 140,
-    "revenue": 38500,
-    "cost": 14700
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    }
   ],
-  "checks": [],
+  "checks": [
+   "UNMAPPED_ROLE"
+  ],
   "reconciled": true
  },
  "G-MS04": {
@@ -8206,7 +8079,7 @@
    {
     "role": "Solution Architect",
     "platform": "Marketing Cloud",
-    "type": "Scoped hours",
+    "type": "Share of build hours",
     "hc": 1,
     "weeklyHours": [
      20,
@@ -8368,9 +8241,9 @@
     "role": "Consultant",
     "hours": 208,
     "route": "lane:Marketing Cloud|consultant",
-    "staffedHours": 762.773825,
-    "revenue": 172285.775248,
-    "cost": 62228.278806
+    "staffedHours": 807.837836,
+    "revenue": 184678.378378,
+    "cost": 66960
    },
    {
     "id": "L2",
@@ -8378,22 +8251,24 @@
     "role": "Developer",
     "hours": 384,
     "route": "lane:Marketing Cloud|developer",
-    "staffedHours": 1398.967066,
-    "revenue": 315942.969691,
-    "cost": 123144.514717
+    "staffedHours": 1482.162164,
+    "revenue": 338821.621622,
+    "cost": 131880
    },
    {
     "id": "L3",
     "platform": "Marketing Cloud",
     "role": "Solution Architect",
     "hours": 396,
-    "route": "pool:sa|Marketing Cloud",
-    "staffedHours": 128.259109,
-    "revenue": 35271.255061,
-    "cost": 13467.206477
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    }
   ],
-  "checks": [],
+  "checks": [
+   "UNMAPPED_ROLE"
+  ],
   "reconciled": true
  },
  "G-D12b": {
@@ -8611,35 +8486,6 @@
     "cost": 16800
    },
    {
-    "role": "Solution Architect",
-    "platform": "Data Cloud",
-    "type": "Scoped hours",
-    "hc": 1,
-    "weeklyHours": [
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10,
-     10
-    ],
-    "hours": 160,
-    "billRate": 275,
-    "revenue": 44000,
-    "costRate": 105,
-    "cost": 16800
-   },
-   {
     "role": "Developer",
     "platform": "Agentforce",
     "type": "Build, part-time",
@@ -8701,14 +8547,14 @@
   "totals": {
    "scopeHours": 229,
    "buildHours": 169,
-   "staffedHours": 1190,
-   "revenue": 283900,
+   "staffedHours": 1030,
+   "revenue": 239900,
    "contingencyPct": 0.05,
-   "contingency": 14195,
-   "revenueWithContingency": 298095,
-   "cost": 110290,
-   "grossMargin": 0.630017,
-   "marginBeforeContingency": 0.611518
+   "contingency": 11995,
+   "revenueWithContingency": 251895,
+   "cost": 93490,
+   "grossMargin": 0.628853,
+   "marginBeforeContingency": 0.610296
   },
   "lines": [
    {
@@ -8726,13 +8572,15 @@
     "platform": "Data Cloud",
     "role": "Architect",
     "hours": 60,
-    "route": "pool:sa|Data Cloud",
-    "staffedHours": 160,
-    "revenue": 44000,
-    "cost": 16800
+    "route": "excluded",
+    "staffedHours": 0,
+    "revenue": 0,
+    "cost": 0
    }
   ],
-  "checks": [],
+  "checks": [
+   "UNMAPPED_ROLE"
+  ],
   "reconciled": true
  },
  "G-UNK": {

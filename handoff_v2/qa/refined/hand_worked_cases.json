@@ -3814,7 +3814,7 @@
  },
  {
   "id": "H7",
-  "name": "D12, the scoped hours win: 400 / 14 = 28.57, nearest of 10/20/40 is 20, against a share of 10",
+  "name": "Solution Architect scope hours are excluded and reported; the platform keeps its share of 10 (no D12)",
   "deal": {
    "complexity": "Medium",
    "risk": "Medium",
@@ -3840,12 +3840,14 @@
    "roleTier": 2,
    "size": "Small",
    "weeklyBuildLoad": 40,
-   "staffedHours": 1080,
-   "revenue": "258050",
-   "cost": "100510",
-   "contingency": "12902.50",
-   "revenueWithContingency": "270952.50",
-   "checks": [],
+   "staffedHours": 940,
+   "revenue": "219550",
+   "cost": "85810",
+   "contingency": "10977.50",
+   "revenueWithContingency": "230527.50",
+   "checks": [
+    "UNMAPPED_ROLE"
+   ],
    "rows": [
     {
      "row_key": "pc",
@@ -3947,25 +3949,25 @@
      "row_key": "sa|Marketing Cloud",
      "role": "Solution Architect",
      "platform": "Marketing Cloud",
-     "type": "Scoped hours",
+     "type": "Share of build hours",
      "hc": 1,
      "weeklyHours": [
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10
      ],
-     "hours": 280
+     "hours": 140
     },
     {
      "row_key": "lane:Marketing Cloud|developer|ft",
@@ -4197,29 +4199,29 @@
     {
      "role": "Solution Architect",
      "platform": "Marketing Cloud",
-     "type": "Scoped hours",
+     "type": "Share of build hours",
      "hc": 1,
      "weeklyHours": [
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20,
-      20
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10
      ],
-     "hours": 280,
+     "hours": 140,
      "billRate": 275,
-     "revenue": 77000,
+     "revenue": 38500,
      "costRate": 105,
-     "cost": 29400
+     "cost": 14700
     },
     {
      "role": "Developer",
@@ -4279,14 +4281,14 @@
    "totals": {
     "scopeHours": 560,
     "buildHours": 160,
-    "staffedHours": 1080,
-    "revenue": 258050,
+    "staffedHours": 940,
+    "revenue": 219550,
     "contingencyPct": 0.05,
-    "contingency": 12902.5,
-    "revenueWithContingency": 270952.5,
-    "cost": 100510,
-    "grossMargin": 0.629049,
-    "marginBeforeContingency": 0.610502
+    "contingency": 10977.5,
+    "revenueWithContingency": 230527.5,
+    "cost": 85810,
+    "grossMargin": 0.627767,
+    "marginBeforeContingency": 0.609155
    },
    "lines": [
     {
@@ -4295,28 +4297,30 @@
      "role": "Developer",
      "hours": 160,
      "route": "lane:Marketing Cloud|developer",
-     "staffedHours": 880,
-     "revenue": 203050,
-     "cost": 79510
+     "staffedHours": 940,
+     "revenue": 219550,
+     "cost": 85810
     },
     {
      "id": "L2",
      "platform": "Marketing Cloud",
      "role": "Solution Architect",
      "hours": 400,
-     "route": "pool:sa|Marketing Cloud",
-     "staffedHours": 200,
-     "revenue": 55000,
-     "cost": 21000
+     "route": "excluded",
+     "staffedHours": 0,
+     "revenue": 0,
+     "cost": 0
     }
    ],
-   "checks": [],
+   "checks": [
+    "UNMAPPED_ROLE"
+   ],
    "reconciled": true
   }
  },
  {
   "id": "H8",
-  "name": "D12, a tie: 375 / 25 = 15 goes up to 20 and equals the share of 20; and a scoped Architect on a platform with no lane (100 / 25 = 4, below the lowest value, is 10)",
+  "name": "Solution Architect and Architect scope hours excluded: the share of 20 stays; a platform with no lane gets no row",
   "deal": {
    "complexity": "Medium",
    "risk": "Low",
@@ -4347,12 +4351,14 @@
    "roleTier": 2,
    "size": "Medium",
    "weeklyBuildLoad": 80,
-   "staffedHours": 3680,
-   "revenue": "849025",
-   "cost": "328975",
+   "staffedHours": 3430,
+   "revenue": "780275",
+   "cost": "302725",
    "contingency": "0",
-   "revenueWithContingency": "849025",
-   "checks": [],
+   "revenueWithContingency": "780275",
+   "checks": [
+    "UNMAPPED_ROLE"
+   ],
    "rows": [
     {
      "row_key": "pc",
@@ -4498,7 +4504,7 @@
      "row_key": "sa|Marketing Cloud",
      "role": "Solution Architect",
      "platform": "Marketing Cloud",
-     "type": "Scoped hours",
+     "type": "Share of build hours",
      "hc": 1,
      "weeklyHours": [
       20,
@@ -4528,41 +4534,6 @@
       20
      ],
      "hours": 500
-    },
-    {
-     "row_key": "sa|Data Cloud",
-     "role": "Solution Architect",
-     "platform": "Data Cloud",
-     "type": "Scoped hours",
-     "hc": 1,
-     "weeklyHours": [
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10
-     ],
-     "hours": 250
     },
     {
      "row_key": "lane:Marketing Cloud|developer|ft",
@@ -4860,7 +4831,7 @@
     {
      "role": "Solution Architect",
      "platform": "Marketing Cloud",
-     "type": "Scoped hours",
+     "type": "Share of build hours",
      "hc": 1,
      "weeklyHours": [
       20,
@@ -4894,44 +4865,6 @@
      "revenue": 137500,
      "costRate": 105,
      "cost": 52500
-    },
-    {
-     "role": "Solution Architect",
-     "platform": "Data Cloud",
-     "type": "Scoped hours",
-     "hc": 1,
-     "weeklyHours": [
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10
-     ],
-     "hours": 250,
-     "billRate": 275,
-     "revenue": 68750,
-     "costRate": 105,
-     "cost": 26250
     },
     {
      "role": "Developer",
@@ -5013,14 +4946,14 @@
    "totals": {
     "scopeHours": 1435,
     "buildHours": 960,
-    "staffedHours": 3680,
-    "revenue": 849025,
+    "staffedHours": 3430,
+    "revenue": 780275,
     "contingencyPct": 0,
     "contingency": 0,
-    "revenueWithContingency": 849025,
-    "cost": 328975,
-    "grossMargin": 0.612526,
-    "marginBeforeContingency": 0.612526
+    "revenueWithContingency": 780275,
+    "cost": 302725,
+    "grossMargin": 0.612028,
+    "marginBeforeContingency": 0.612028
    },
    "lines": [
     {
@@ -5029,32 +4962,34 @@
      "role": "Developer",
      "hours": 960,
      "route": "lane:Marketing Cloud|developer",
-     "staffedHours": 3289.550562,
-     "revenue": 741651.404494,
-     "cost": 287977.808989
+     "staffedHours": 3430,
+     "revenue": 780275,
+     "cost": 302725
     },
     {
      "id": "L2",
      "platform": "Marketing Cloud",
      "role": "Solution Architect",
      "hours": 375,
-     "route": "pool:sa|Marketing Cloud",
-     "staffedHours": 140.449438,
-     "revenue": 38623.595506,
-     "cost": 14747.191011
+     "route": "excluded",
+     "staffedHours": 0,
+     "revenue": 0,
+     "cost": 0
     },
     {
      "id": "L3",
      "platform": "Data Cloud",
      "role": "Architect",
      "hours": 100,
-     "route": "pool:sa|Data Cloud",
-     "staffedHours": 250,
-     "revenue": 68750,
-     "cost": 26250
+     "route": "excluded",
+     "staffedHours": 0,
+     "revenue": 0,
+     "cost": 0
     }
    ],
-   "checks": [],
+   "checks": [
+    "UNMAPPED_ROLE"
+   ],
    "reconciled": true
   }
  },
@@ -5487,38 +5422,50 @@
  },
  {
   "id": "H10",
-  "name": "D12 on a boundary: scoped 420 / 14 = 30 exactly goes up to 40 (owner, 2026-11-18: the scoped term on 10/20/40)",
+  "name": "Solution Architect scope hours on two platforms: build hours 80 (the share only) and 79 (no row); the scoped hours are excluded",
   "deal": {
-   "complexity": "Medium",
-   "risk": "Medium",
+   "complexity": "Low",
+   "risk": "Low",
    "newLogo": false,
    "location": "Onshore"
   },
   "lines": [
    {
-    "platform": "Marketing Cloud",
+    "platform": "Agentforce",
     "role": "Developer",
-    "hours": 160
+    "hours": 80
    },
    {
-    "platform": "Marketing Cloud",
+    "platform": "Experience Cloud",
+    "role": "Developer",
+    "hours": 79
+   },
+   {
+    "platform": "Agentforce",
     "role": "Solution Architect",
-    "hours": 420
+    "hours": 120
+   },
+   {
+    "platform": "Experience Cloud",
+    "role": "Solution Architect",
+    "hours": 120
    }
   ],
   "handWorked": {
-   "totalWeeks": 14,
+   "totalWeeks": 12,
    "buildStart": 5,
-   "buildEnd": 8,
-   "roleTier": 2,
+   "buildEnd": 6,
+   "roleTier": 1,
    "size": "Small",
-   "weeklyBuildLoad": 40,
-   "staffedHours": 1360,
-   "revenue": "335050",
-   "cost": "129910",
-   "contingency": "16752.50",
-   "revenueWithContingency": "351802.50",
-   "checks": [],
+   "weeklyBuildLoad": 80,
+   "staffedHours": 1060,
+   "revenue": "258200",
+   "cost": "98780",
+   "contingency": "0",
+   "revenueWithContingency": "258200",
+   "checks": [
+    "UNMAPPED_ROLE"
+   ],
    "rows": [
     {
      "row_key": "pc",
@@ -5538,35 +5485,9 @@
       5,
       5,
       5,
-      5,
-      5,
       5
      ],
-     "hours": 70
-    },
-    {
-     "row_key": "td",
-     "role": "Technical Director",
-     "platform": "All",
-     "type": "Fixed weekly",
-     "hc": 1,
-     "weeklyHours": [
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5
-     ],
-     "hours": 70
+     "hours": 60
     },
     {
      "row_key": "pm",
@@ -5575,27 +5496,47 @@
      "type": "Share of build hours",
      "hc": 1,
      "weeklyHours": [
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20
      ],
-     "hours": 140
+     "hours": 240
     },
     {
      "row_key": "ba",
      "role": "Business Analyst Consultant",
      "platform": "All",
+     "type": "Share of build hours",
+     "hc": 1,
+     "weeklyHours": [
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20
+     ],
+     "hours": 240
+    },
+    {
+     "row_key": "sa|Agentforce",
+     "role": "Solution Architect",
+     "platform": "Agentforce",
      "type": "Share of build hours",
      "hc": 1,
      "weeklyHours": [
@@ -5610,40 +5551,14 @@
       10,
       10,
       10,
-      10,
-      10,
       10
      ],
-     "hours": 140
+     "hours": 120
     },
     {
-     "row_key": "sa|Marketing Cloud",
-     "role": "Solution Architect",
-     "platform": "Marketing Cloud",
-     "type": "Scoped hours",
-     "hc": 1,
-     "weeklyHours": [
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40
-     ],
-     "hours": 560
-    },
-    {
-     "row_key": "lane:Marketing Cloud|developer|ft",
+     "row_key": "lane:Agentforce|developer|ft",
      "role": "Developer",
-     "platform": "Marketing Cloud",
+     "platform": "Agentforce",
      "type": "Build, full-time",
      "hc": 1,
      "weeklyHours": [
@@ -5653,6 +5568,26 @@
       0,
       40,
       40,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20
+     ],
+     "hours": 200
+    },
+    {
+     "row_key": "lane:Experience Cloud|developer|pt",
+     "role": "Developer",
+     "platform": "Experience Cloud",
+     "type": "Build, part-time",
+     "hc": 1,
+     "weeklyHours": [
+      0,
+      0,
+      0,
+      0,
       40,
       40,
       20,
@@ -5662,43 +5597,19 @@
       20,
       20
      ],
-     "hours": 280
-    },
-    {
-     "row_key": "qa",
-     "role": "Offshore QA Engineer",
-     "platform": "All",
-     "type": "Share of build hours",
-     "hc": 1,
-     "weeklyHours": [
-      0,
-      0,
-      0,
-      0,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10
-     ],
-     "hours": 100
+     "hours": 200
     }
    ]
   },
   "expected": {
    "derived": {
     "size": "Small",
-    "roleTier": 2,
+    "roleTier": 1,
     "builders": 1,
-    "sprints": 2,
-    "buildWeeks": 4,
-    "totalWeeks": 14,
-    "largestLaneHours": 160
+    "sprints": 1,
+    "buildWeeks": 2,
+    "totalWeeks": 12,
+    "largestLaneHours": 80
    },
    "phases": [
     {
@@ -5725,37 +5636,37 @@
     {
      "key": "build",
      "label": "Build",
-     "weeks": 4,
+     "weeks": 2,
      "start": 5,
-     "end": 8
+     "end": 6
     },
     {
      "key": "uat",
      "label": "UAT",
      "weeks": 2,
-     "start": 9,
-     "end": 10
+     "start": 7,
+     "end": 8
     },
     {
      "key": "train",
      "label": "Training & Prep",
      "weeks": 1,
-     "start": 11,
-     "end": 11
+     "start": 9,
+     "end": 9
     },
     {
      "key": "golive",
      "label": "Go Live",
      "weeks": 1,
-     "start": 12,
-     "end": 12
+     "start": 10,
+     "end": 10
     },
     {
      "key": "post",
      "label": "Post Go-Live",
      "weeks": 2,
-     "start": 13,
-     "end": 14
+     "start": 11,
+     "end": 12
     }
    ],
    "rows": [
@@ -5776,42 +5687,13 @@
       5,
       5,
       5,
-      5,
-      5,
       5
      ],
-     "hours": 70,
+     "hours": 60,
      "billRate": 280,
-     "revenue": 19600,
+     "revenue": 16800,
      "costRate": 123,
-     "cost": 8610
-    },
-    {
-     "role": "Technical Director",
-     "platform": "All",
-     "type": "Fixed weekly",
-     "hc": 1,
-     "weeklyHours": [
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5,
-      5
-     ],
-     "hours": 70,
-     "billRate": 295,
-     "revenue": 20650,
-     "costRate": 130,
-     "cost": 9100
+     "cost": 7380
     },
     {
      "role": "Project Manager",
@@ -5819,30 +5701,53 @@
      "type": "Share of build hours",
      "hc": 1,
      "weeklyHours": [
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20
      ],
-     "hours": 140,
+     "hours": 240,
      "billRate": 255,
-     "revenue": 35700,
+     "revenue": 61200,
      "costRate": 90,
-     "cost": 12600
+     "cost": 21600
     },
     {
      "role": "Business Analyst Consultant",
      "platform": "All",
+     "type": "Share of build hours",
+     "hc": 1,
+     "weeklyHours": [
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20
+     ],
+     "hours": 240,
+     "billRate": 230,
+     "revenue": 55200,
+     "costRate": 80,
+     "cost": 19200
+    },
+    {
+     "role": "Solution Architect",
+     "platform": "Agentforce",
      "type": "Share of build hours",
      "hc": 1,
      "weeklyHours": [
@@ -5857,46 +5762,17 @@
       10,
       10,
       10,
-      10,
-      10,
       10
      ],
-     "hours": 140,
-     "billRate": 230,
-     "revenue": 32200,
-     "costRate": 80,
-     "cost": 11200
-    },
-    {
-     "role": "Solution Architect",
-     "platform": "Marketing Cloud",
-     "type": "Scoped hours",
-     "hc": 1,
-     "weeklyHours": [
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40,
-      40
-     ],
-     "hours": 560,
+     "hours": 120,
      "billRate": 275,
-     "revenue": 154000,
+     "revenue": 33000,
      "costRate": 105,
-     "cost": 58800
+     "cost": 12600
     },
     {
      "role": "Developer",
-     "platform": "Marketing Cloud",
+     "platform": "Agentforce",
      "type": "Build, full-time",
      "hc": 1,
      "weeklyHours": [
@@ -5906,6 +5782,29 @@
       0,
       40,
       40,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20
+     ],
+     "hours": 200,
+     "billRate": 230,
+     "revenue": 46000,
+     "costRate": 95,
+     "cost": 19000
+    },
+    {
+     "role": "Developer",
+     "platform": "Experience Cloud",
+     "type": "Build, part-time",
+     "hc": 1,
+     "weeklyHours": [
+      0,
+      0,
+      0,
+      0,
       40,
       40,
       20,
@@ -5915,75 +5814,70 @@
       20,
       20
      ],
-     "hours": 280,
+     "hours": 200,
      "billRate": 230,
-     "revenue": 64400,
+     "revenue": 46000,
      "costRate": 95,
-     "cost": 26600
-    },
-    {
-     "role": "Offshore QA Engineer",
-     "platform": "All",
-     "type": "Share of build hours",
-     "hc": 1,
-     "weeklyHours": [
-      0,
-      0,
-      0,
-      0,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10,
-      10
-     ],
-     "hours": 100,
-     "billRate": 85,
-     "revenue": 8500,
-     "costRate": 30,
-     "cost": 3000
+     "cost": 19000
     }
    ],
    "totals": {
-    "scopeHours": 580,
-    "buildHours": 160,
-    "staffedHours": 1360,
-    "revenue": 335050,
-    "contingencyPct": 0.05,
-    "contingency": 16752.5,
-    "revenueWithContingency": 351802.5,
-    "cost": 129910,
-    "grossMargin": 0.63073,
-    "marginBeforeContingency": 0.612267
+    "scopeHours": 399,
+    "buildHours": 159,
+    "staffedHours": 1060,
+    "revenue": 258200,
+    "contingencyPct": 0,
+    "contingency": 0,
+    "revenueWithContingency": 258200,
+    "cost": 98780,
+    "grossMargin": 0.617428,
+    "marginBeforeContingency": 0.617428
    },
    "lines": [
     {
      "id": "L1",
-     "platform": "Marketing Cloud",
+     "platform": "Agentforce",
      "role": "Developer",
-     "hours": 160,
-     "route": "lane:Marketing Cloud|developer",
-     "staffedHours": 954.482759,
-     "revenue": 223532.758621,
-     "cost": 87330.689655
+     "hours": 80,
+     "route": "lane:Agentforce|developer",
+     "staffedHours": 591.698113,
+     "revenue": 146018.867925,
+     "cost": 55841.509433
     },
     {
      "id": "L2",
-     "platform": "Marketing Cloud",
+     "platform": "Experience Cloud",
+     "role": "Developer",
+     "hours": 79,
+     "route": "lane:Experience Cloud|developer",
+     "staffedHours": 468.301887,
+     "revenue": 112181.132075,
+     "cost": 42938.490567
+    },
+    {
+     "id": "L3",
+     "platform": "Agentforce",
      "role": "Solution Architect",
-     "hours": 420,
-     "route": "pool:sa|Marketing Cloud",
-     "staffedHours": 405.517241,
-     "revenue": 111517.241379,
-     "cost": 42579.310345
+     "hours": 120,
+     "route": "excluded",
+     "staffedHours": 0,
+     "revenue": 0,
+     "cost": 0
+    },
+    {
+     "id": "L4",
+     "platform": "Experience Cloud",
+     "role": "Solution Architect",
+     "hours": 120,
+     "route": "excluded",
+     "staffedHours": 0,
+     "revenue": 0,
+     "cost": 0
     }
    ],
-   "checks": [],
+   "checks": [
+    "UNMAPPED_ROLE"
+   ],
    "reconciled": true
   }
  }
