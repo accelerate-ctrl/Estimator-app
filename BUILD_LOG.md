@@ -7168,6 +7168,28 @@ Commands and results (database `estimator`):
   third collection.
 - **Tests**: `test_description.py` 394 (truth tests that recompute each corrected claim by hand).
 
+## Refined estimating model: fixes from the QA review of P6 and P7 (2026-11-18, `REVIEW_P6_P8.md` I1 to I3, A1, A3)
+
+- **I1.** A matched worksheet row with a blank Level or quantity keeps reading as incomplete, with
+  `level` or `quantity` in `missing`, until a person sets that field on the line; `clear_override`
+  no longer completes it; G1 names it (`NO_LEVEL`, `NO_QUANTITY`); a new revision's copy still asks.
+  No DDL: the line's `LINE_ADDED` event in `insight.estimate_event` carries `to_confirm`, and a
+  later `LINE_TIER_CHANGED` or `LINE_QTY_CHANGED` event says the field was set (`gates.to_confirm`).
+  The update records that event when the field is named for such a line even at the same value.
+- **I2.** An unmatched row with a blank Level keeps the worksheet's hours and quantity; its Level is
+  not reported as blank.
+- **I3.** The import response lists `role_differences`: matched rows whose role cell is not the
+  library item's role. The library's role is used.
+- **A1.** A new revision copies `include_contingency` and the staffing adjustments.
+- **A3.** Hours on the adjustment routes are rounded half-up to two decimals.
+- **Existing tests changed**, each for the ruling beside it: `test_incomplete_lines.py` (two
+  unmatched blank-Level rows moved to the I2 test; the all-blank unmatched row no longer lists
+  `level`; a matched row's `missing` gains the field), `test_import_export.py`
+  (`test_a_blank_worksheet_quantity_no_longer_means_one`: `missing` gains `quantity`).
+- **Document 09**: GATE-009; API-008 corrected (the preview's body is `adjustments`).
+- **Gates** (with the P8 review fixes before it): whole backend suite 2354 passed, 1 skipped;
+  `make db-gate` passed on a fresh database; `make openapi-check` passed.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

@@ -51,6 +51,7 @@ from ..complexity import DEFAULT_TIER, tier_from_cell, tier_label
 from ..engine.normalise import key as match_key
 from ..db import get_db
 from ..events import record_audit, record_event
+from .gates import TO_CONFIRM, ordered
 from ..identity import User, current_user
 from ..importing import MAX_ROWS
 from .estimates import _freeze_attribution, _next_line_no, _resolve, _revision_for
@@ -101,7 +102,9 @@ def _blanks(row: dict, matched: bool, roles: dict) -> list[str]:
     blank = []
     if not matched and match_key(row["raw_role"] or "") not in roles:
         blank.append("role")
-    if tier_from_cell(row["raw_level"]) is None:
+    # the Level picks one of a library item's three tiers. A custom line has one figure for all three, so
+    # for an unmatched row the Level decides nothing and its blank is not reported
+    if matched and tier_from_cell(row["raw_level"]) is None:
         blank.append("level")
     if _quantity(row["raw_quantity"]) is None:
         blank.append("quantity")
@@ -290,6 +293,7 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
         entry["line_no"] = line_nos[line_id]
     out["incomplete_rows"] = [{"row_no": x["row_no"], "line_no": out["rows"][x["row_no"] - 1]["line_no"], "blank": x["blank"], "missing": x["missing"]}
                               for x in out["incomplete_rows"]]
+    out["role_differences"] = [{**x, "line_no": out["rows"][x["row_no"] - 1]["line_no"]} for x in out["role_differences"]]
     record_audit(db, user.user_id, "IMPORT_SDW", "estimate.import_job", job["import_id"],
                  {"file": filename, "matched": matched, "unmatched": unmatched,
                   "lines_created": len(created), "incomplete": out["incomplete_count"]})
@@ -304,7 +308,7 @@ def get_import(import_id: UUID, db=Depends(get_db), user: User = Depends(current
     _revision_for(db, user, job["revision_id"])
     rows = db.execute(
         """
-        SELECT r.*, s.template_name AS matched_template_name,
+        SELECT r.*, s.template_name AS matched_template_name, s.role_name AS matched_role_name,
                s.level_1_hours, s.level_2_hours, s.level_3_hours
           FROM estimate.import_row r
           LEFT JOIN gsim.scope_item s ON s.si_id = r.matched_si_id
@@ -316,7 +320,7 @@ def get_import(import_id: UUID, db=Depends(get_db), user: User = Depends(current
     # is the one field a worksheet can express several ways, so what was read
     # from it is shown rather than assumed
     roles = _library_roles(db)
-    incomplete = []
+    incomplete, role_differences = [], []
     for row in rows:
         tier = tier_from_cell(row["raw_level"])
         row["complexity"] = tier_label(tier) if tier is not None else None      # None: the worksheet gives no Level, and none is assumed
@@ -324,9 +328,15 @@ def get_import(import_id: UUID, db=Depends(get_db), user: User = Depends(current
         row["missing"] = _missing_of_row(row["blank"], bool(row["matched_si_id"]), _hours(row["raw_hours"]))
         if row["blank"] or row["missing"]:
             incomplete.append({"row_no": row["row_no"], "blank": row["blank"], "missing": row["missing"]})
+        # a matched row takes the library's role (library roles are never relabelled); a worksheet cell that says otherwise is reported
+        library_role = row.pop("matched_role_name")
+        if row["matched_si_id"] and (row["raw_role"] or "").strip() and match_key(row["raw_role"]) != match_key(library_role or ""):
+            row["role_used"] = {"worksheet": row["raw_role"].strip(), "library": library_role}
+            role_differences.append({"row_no": row["row_no"], "worksheet": row["raw_role"].strip(), "library": library_role})
     # the import summary: the rows kept incomplete, each with what the worksheet does not give (`blank`)
     # and what its line therefore lacks (`missing`, the line payload's own list)
-    return {**job, "rows": rows, "incomplete_count": len(incomplete), "incomplete_rows": incomplete}
+    return {**job, "rows": rows, "incomplete_count": len(incomplete), "incomplete_rows": incomplete,
+            "role_differences": role_differences}
 
 
 def _missing_of_row(blank: list[str], matched: bool, hours: float | None) -> list[str]:
@@ -336,9 +346,11 @@ def _missing_of_row(blank: list[str], matched: bool, hours: float | None) -> lis
         missing.append("role")
     if {"level", "quantity", "hours"} & set(blank) or (not matched and not hours):
         missing.append("hours")
+    # a matched row's Level and quantity stay to be chosen on the line until a person sets them (gates.to_confirm)
+    missing += [f for f in TO_CONFIRM if matched and f in blank]
     if "name" in blank:
         missing.append("name")
-    return missing
+    return ordered(missing)
 
 
 def _incomplete_reason(job, row, blank: list[str]) -> str:
@@ -374,7 +386,7 @@ def _commit_rows(db, user, rev, job, rows) -> list:
         blank = _blanks(r, matched, roles)
         # what the worksheet says, or None where it does not say it: nothing is assumed in its place
         level, qty, hours = tier_from_cell(r["raw_level"]), _quantity(r["raw_quantity"]), _hours(r["raw_hours"])
-        no_hours = level is None or qty is None or hours is None
+        no_hours = qty is None or hours is None or (matched and level is None)
         # the two columns the schema of record makes NOT NULL hold its own defaults when the worksheet is
         # silent; they decide nothing while the line carries no hours
         tier_column, qty_column = level or DEFAULT_TIER, qty if qty is not None else 1
@@ -444,7 +456,9 @@ def _commit_rows(db, user, rev, job, rows) -> list:
         created.append(line["line_id"])
         record_event(db, user.user_id, "LINE_ADDED", rev["estimate_id"], rev["revision_id"],
                      line["line_id"], line["si_id"],
-                     after={"source": "SDW_IMPORT", "import_id": str(job["import_id"]), "row_no": r["row_no"]})
+                     after={"source": "SDW_IMPORT", "import_id": str(job["import_id"]), "row_no": r["row_no"],
+                            # what the worksheet left blank and a person has still to choose on the line (gates.to_confirm)
+                            **({"to_confirm": [f for f in TO_CONFIRM if f in blank]} if matched and set(blank) & set(TO_CONFIRM) else {})})
 
     db.execute("UPDATE estimate.import_job SET status = 'CONFIRMED' WHERE import_id = %s", (job["import_id"],))
     return created

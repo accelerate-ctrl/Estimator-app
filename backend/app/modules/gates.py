@@ -46,15 +46,55 @@ def missing_fields(line_kind: str, role: str | None, hours, name: str | None, pl
     return missing
 
 
-def missing_of(line: dict) -> list[str]:
-    """`missing_fields` of an estimate_line row (its resolved hours: adjusted, else tier × quantity)."""
+TO_CONFIRM = ("level", "quantity")
+
+
+def to_confirm(db, *, revision_id=None, line_id=None) -> dict:
+    """The lines whose Level or quantity nobody has chosen yet, by line id: a worksheet row that named
+    a library item and left the Level or the quantity blank (PLAN.md §52.5; the owner: nothing is
+    assumed silently). The line's two NOT NULL columns hold the schema's defaults, which are not a
+    choice, so the line keeps reading as incomplete until a person sets the field on it.
+
+    No column records "not chosen", so it is read from the estimate's own event log
+    (`insight.estimate_event`): the line's LINE_ADDED event says what its worksheet row left blank
+    (`to_confirm`), and a LINE_TIER_CHANGED or LINE_QTY_CHANGED event for the line says a person has
+    set that field since (the update records one when the field is named for such a line, whether or
+    not the value differs from the default)."""
+    rows = db.execute(
+        """SELECT l.line_id, a.after_value -> 'to_confirm' AS pending,
+                  EXISTS (SELECT 1 FROM insight.estimate_event e WHERE e.line_id = l.line_id AND e.event_type = 'LINE_TIER_CHANGED' AND e.event_id > a.event_id) AS level_set,
+                  EXISTS (SELECT 1 FROM insight.estimate_event e WHERE e.line_id = l.line_id AND e.event_type = 'LINE_QTY_CHANGED' AND e.event_id > a.event_id) AS quantity_set
+             FROM estimate.estimate_line l
+             JOIN LATERAL (SELECT e.event_id, e.after_value FROM insight.estimate_event e
+                            WHERE e.line_id = l.line_id AND e.event_type = 'LINE_ADDED' AND e.after_value ? 'to_confirm'
+                            ORDER BY e.event_id DESC LIMIT 1) a ON true
+            WHERE (%(rev)s::uuid IS NULL OR l.revision_id = %(rev)s::uuid) AND (%(line)s::uuid IS NULL OR l.line_id = %(line)s::uuid)""",
+        {"rev": revision_id, "line": line_id}).fetchall()
+    out = {}
+    for r in rows:
+        left = [f for f in TO_CONFIRM if f in (r["pending"] or []) and not r[f"{f}_set"]]
+        if left:
+            out[r["line_id"]] = left
+    return out
+
+
+def missing_of(line: dict, unconfirmed=()) -> list[str]:
+    """`missing_fields` of an estimate_line row (its resolved hours: adjusted, else tier × quantity), and
+    the Level or quantity nobody has chosen for it yet (`to_confirm`)."""
     if line.get("current_hours") is not None:
         hours = line["current_hours"]
     elif line.get("adjusted_hours") is not None:
         hours = line["adjusted_hours"]
     else:
         hours = Decimal(str(line[f"snap_level_{line['selected_complexity']}_hours"])) * Decimal(str(line["quantity"]))
-    return missing_fields(line["line_kind"], line["snap_role"], hours, line["snap_template_name"], line["snap_platform"])
+    return ordered(missing_fields(line["line_kind"], line["snap_role"], hours, line["snap_template_name"], line["snap_platform"]) + list(unconfirmed))
+
+
+ORDER = ("role", "hours", "level", "quantity", "name", "platform")
+
+
+def ordered(missing: list[str]) -> list[str]:
+    return [m for m in ORDER if m in missing]
 
 
 def _numbers(line_nos) -> str:
@@ -84,7 +124,10 @@ def evaluate(lines: list[dict], params: dict, *, settings_chosen: bool) -> list[
     def hours(line) -> Decimal:
         return Decimal(str(line["hours"] if line["hours"] is not None else 0))
 
-    lacks = {l["line_no"]: missing_fields(l["line_kind"], l["snap_role"], hours(l), l["snap_template_name"], l["snap_platform"]) for l in lines}
+    lacks = {l["line_no"]: missing_fields(l["line_kind"], l["snap_role"], hours(l), l["snap_template_name"], l["snap_platform"])
+             + list(l.get("to_confirm") or []) for l in lines}
+    no_level = [n for n, m in lacks.items() if "level" in m]
+    no_quantity = [n for n, m in lacks.items() if "quantity" in m]
     no_role = [n for n, m in lacks.items() if "role" in m]
     no_hours = [n for n, m in lacks.items() if "hours" in m]
     no_platform = [n for n, m in lacks.items() if "platform" in m]
@@ -93,6 +136,9 @@ def evaluate(lines: list[dict], params: dict, *, settings_chosen: bool) -> list[
                "Some lines are incomplete: each needs a role and hours above zero, and a custom line also a platform and a name.", [
                    {"code": "NO_ROLE", "text": f"{_numbers(no_role)}: no role chosen.", "lines": no_role},
                    {"code": "NO_HOURS", "text": f"{_numbers(no_hours)}: no hours.", "lines": no_hours},
+                   {"code": "NO_LEVEL", "text": f"{_numbers(no_level)}: the worksheet gave no Level and none has been chosen.", "lines": no_level},
+                   {"code": "NO_QUANTITY", "text": f"{_numbers(no_quantity)}: the worksheet gave no quantity and none has been chosen.",
+                    "lines": no_quantity},
                    {"code": "NO_PLATFORM", "text": f"{_numbers(no_platform)}: a custom line with no platform.", "lines": no_platform},
                    {"code": "PLACEHOLDER_NAME", "text": f"{_numbers(no_name)}: a custom line with no name of its own.", "lines": no_name}])
 
@@ -141,11 +187,14 @@ def settings_were_chosen(db, revision_id) -> bool:
 
 def gate_lines(db, revision_id) -> list[dict]:
     """The revision's lines as the gates read them, with the one hours figure every path uses: the
-    line's resolved hours rounded as the line stores them, numeric(10,2) (PLAN.md §52.10 row 1)."""
-    return db.execute(
-        """SELECT l.line_no, l.line_kind, l.snap_platform, l.snap_template_name, l.snap_role,
+    line's resolved hours rounded as the line stores them, numeric(10,2) (PLAN.md §52.10 row 1), and the
+    Level or quantity nobody has chosen for an imported line yet."""
+    rows = db.execute(
+        """SELECT l.line_id, l.line_no, l.line_kind, l.snap_platform, l.snap_template_name, l.snap_role,
                   coalesce(estimate.line_resolved_hours(l), 0)::numeric(10,2) AS hours
              FROM estimate.estimate_line l WHERE l.revision_id = %s ORDER BY l.line_no""", (revision_id,)).fetchall()
+    unconfirmed = to_confirm(db, revision_id=revision_id)
+    return [{**l, "to_confirm": unconfirmed.get(l["line_id"], [])} for l in rows]
 
 
 def of_revision(db, revision_id, params: dict, *, settings_chosen: bool | None = None) -> list[dict]:

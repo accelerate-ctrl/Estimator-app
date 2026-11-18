@@ -19,7 +19,7 @@ adjusted ones, and the rules' own figures are kept in the stored fact record. Be
 and must reconcile exactly (Σ line staffed hours = staffed hours, Σ line revenue = revenue,
 Σ line cost = cost, Σ line resolved hours = scope hours); if they do not, nothing is committed.
 """
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -581,7 +581,7 @@ def set_staffing_adjustments(revision_id: UUID, body: AdjustmentSet, db=Depends(
     plan = rule_plan(db, rev)
     row = _row_of(plan, body.row_key)
     weeks = _weeks_of(body, plan, row)
-    hours = body.hours.quantize(Decimal("0.01"))
+    hours = body.hours.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)        # as numeric(8,2) stores it
     saved = {a["week_no"]: a["hours"] for a in adjustments.rows_of(db, revision_id) if a["row_key"] == row.row_key}
     changed = 0
     for week in weeks:
@@ -647,7 +647,7 @@ def preview_staffing_adjustments(revision_id: UUID, body: AdjustmentPreview, db=
         row = _row_of(plan, cell.row_key)
         if not 1 <= cell.week_no <= total:
             raise _outside(f"A week is one of the project's weeks 1 to {total}.")
-        hours = cell.hours.quantize(Decimal("0.01"))
+        hours = cell.hours.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if hours == row.weekly[cell.week_no - 1]:
             cells.pop((cell.row_key, cell.week_no), None)
         else:

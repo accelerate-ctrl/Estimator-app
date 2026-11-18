@@ -163,14 +163,13 @@ def test_a_complete_worksheet_row_is_a_complete_line_and_its_role_is_in_the_libr
 @pytest.mark.parametrize("row,blank,missing", [
     ([PLATFORM, "Synthetic intake form", "", "Medium", "", 2, 40, "", ""], ["role"], ["role"]),
     ([PLATFORM, "Synthetic intake form", "Tester", "Medium", "", 2, 40, "", ""], ["role"], ["role"]),          # not a library role: not chosen
-    ([PLATFORM, "Synthetic intake form", "Developer", "", "", 2, 40, "", ""], ["level"], ["hours"]),
-    ([PLATFORM, "Synthetic intake form", "Developer", "sort of", "", 2, 40, "", ""], ["level"], ["hours"]),
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", "", 40, "", ""], ["quantity"], ["hours"]),
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", "a few", 40, "", ""], ["quantity"], ["hours"]),
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 0, 40, "", ""], ["quantity"], ["hours"]),
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 2, "", "", ""], ["hours"], ["hours"]),
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 2, "TBC", "", ""], ["hours"], ["hours"]),
-    ([PLATFORM, "Synthetic intake form", "", "", "", "", "", "", ""], ["role", "level", "quantity", "hours"], ["role", "hours"]),
+    # the Level decides nothing for a custom line, so its blank is not reported (review of P6, I2)
+    ([PLATFORM, "Synthetic intake form", "", "", "", "", "", "", ""], ["role", "quantity", "hours"], ["role", "hours"]),
     ([PLATFORM, "", "Developer", "Medium", "", 2, 40, "", ""], ["name"], ["name"]),
 ])
 def test_an_unmatched_row_with_a_blank_is_kept_incomplete_and_nothing_is_filled(client, conn, writer, row, blank, missing):
@@ -206,10 +205,12 @@ def test_a_matched_row_with_a_blank_is_a_library_line_with_no_hours_until_it_is_
     item = conn.execute("SELECT template_name, role_name FROM gsim.scope_item WHERE si_id = 'SI-DC-037'").fetchone()
     _est, rev = make_estimate(client, name="import: matched with a blank")
     out = _import(client, rev, [c.format(item=item["template_name"]) if isinstance(c, str) else c for c in row])
-    assert out["matched_count"] == 1 and out["incomplete_rows"] == [{"row_no": 1, "line_no": 1, "blank": blank, "missing": ["hours"]}]
+    # the Level or the quantity the worksheet left blank is itself named as missing (review of P6, I1)
+    missing = ["hours"] + [f for f in ("level", "quantity") if f in blank]
+    assert out["matched_count"] == 1 and out["incomplete_rows"] == [{"row_no": 1, "line_no": 1, "blank": blank, "missing": missing}]
     line = _lines(client, rev)[1]
     assert line["line_kind"] == "GSIM" and line["si_id"] == "SI-DC-037" and line["snap_role"] == item["role_name"]
-    assert d(line["adjusted_hours"]) == 0 and d(line["current_hours"]) == 0 and line["missing"] == ["hours"]
+    assert d(line["adjusted_hours"]) == 0 and d(line["current_hours"]) == 0 and line["missing"] == missing
     assert "row 1" in line["adjustment_reason"] and all(word in line["adjustment_reason"].lower() for word in blank)
     # completed the ordinary way: the estimator chooses the level and the quantity and clears the adjustment
     r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"selected_complexity": 3, "quantity": 2, "clear_override": True})
@@ -235,8 +236,104 @@ def test_the_import_summary_counts_the_incomplete_rows_and_the_import_can_be_rea
                   [PLATFORM, "Synthetic branch report", "Consultant", 2, "", 1, 12, "", ""],
                   [PLATFORM, "Synthetic sync job", "Developer", "", "", "", "", "", ""])
     assert (out["lines_created"], out["incomplete_count"]) == (3, 2)
-    assert [(x["row_no"], x["blank"]) for x in out["incomplete_rows"]] == [(1, ["role"]), (3, ["level", "quantity", "hours"])]
+    assert [(x["row_no"], x["blank"]) for x in out["incomplete_rows"]] == [(1, ["role"]), (3, ["quantity", "hours"])]   # an unmatched row: its Level decides nothing (I2)
     again = client.get(f"/api/imports/{out['import_id']}", headers=TESTER).json()
     assert again["incomplete_count"] == 2 and [x["row_no"] for x in again["incomplete_rows"]] == [1, 3]
     audit = conn.execute("SELECT detail FROM audit.audit_event WHERE action = 'IMPORT_SDW' AND entity_id = %s", (str(out["import_id"]),)).fetchone()
     assert audit["detail"]["incomplete"] == 2
+
+
+# ---- the review of P6 (REVIEW_P6_P8.md I1, I2, I3) ------------------------------------------------------
+
+ITEM = "SI-DC-037"            # the library's tiers are 8 / 16 / 40 hours, its role Consultant
+
+
+def _item(conn):
+    return conn.execute("SELECT template_name, role_name, level_2_hours FROM gsim.scope_item WHERE si_id = %s", (ITEM,)).fetchone()
+
+
+def _g1(client, rev):
+    return client.get(f"/api/revisions/{rev}", headers=TESTER).json()["gates"][0]
+
+
+def test_a_blank_level_stays_to_be_chosen_until_a_person_sets_it_and_clearing_the_adjustment_does_not_choose_it(client, conn, writer):
+    """I1. The row names a library item, quantity 3, 48 hours, and no Level. The line holds the schema's
+    Medium, which nobody chose. Clearing the adjustment used to make Medium the answer (16 × 3 = 48 hours,
+    nothing missing). Now the line reads `level` as missing, and G1 holds the estimate, until the Level is
+    set on the line, at Medium or at anything else."""
+    item = _item(conn)
+    _est, rev = make_estimate(client, name="import: a Level nobody chose")
+    _import(client, rev, ["Data Cloud", item["template_name"], "Consultant", "", "", 3, 48, "", ""])
+    line = _lines(client, rev)[1]
+    assert line["missing"] == ["hours", "level"] and line["selected_complexity"] == 2
+    r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"clear_override": True})
+    assert r.status_code == 200 and r.json()["missing"] == ["level"]             # hours are back (48); the Level is still not chosen
+    assert d(_lines(client, rev)[1]["current_hours"]) == 48 and _lines(client, rev)[1]["missing"] == ["level"]
+    g1 = _g1(client, rev)
+    assert not g1["ok"] and [(p["code"], p["lines"]) for p in g1["problems"]] == [("NO_LEVEL", [1])]
+    refused = calculate(client, rev)
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "ESTIMATE_GATES_FAILED"
+    # a change of something else does not choose it
+    assert client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"deal_assumptions": "as scoped"}).json()["missing"] == ["level"]
+    # the person chooses Medium: the value the column already held, now a choice
+    r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"selected_complexity": 2})
+    assert r.status_code == 200 and r.json()["missing"] == [] and _g1(client, rev)["ok"]
+    assert calculate(client, rev).status_code == 200
+
+
+def test_a_blank_quantity_stays_to_be_chosen_and_a_new_revision_still_asks(client, conn, writer):
+    item = _item(conn)
+    _est, rev = make_estimate(client, name="import: a quantity nobody chose")
+    out = _import(client, rev, ["Data Cloud", item["template_name"], "Consultant", "Medium", "", "", 16, "", ""])
+    assert out["incomplete_rows"][0]["missing"] == ["hours", "quantity"]
+    line = _lines(client, rev)[1]
+    assert client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"clear_override": True}).json()["missing"] == ["quantity"]
+    assert [(p["code"], p["lines"]) for p in _g1(client, rev)["problems"]] == [("NO_QUANTITY", [1])]
+    # choosing the Level does not choose the quantity
+    assert client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"selected_complexity": 3}).json()["missing"] == ["quantity"]
+    # a new revision copies the line, and the copy still asks
+    est = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["estimate_id"]
+    copy = client.post(f"/api/estimates/{est}/revisions", headers=TESTER).json()
+    copied = copy["lines"][0]
+    assert copied["line_id"] != line["line_id"] and copied["missing"] == ["quantity"]
+    assert not copy["gates"][0]["ok"]
+    r = client.patch(f"/api/lines/{copied['line_id']}", headers=TESTER, json={"quantity": 1})          # one, chosen
+    assert r.status_code == 200 and r.json()["missing"] == []
+    assert _g1(client, copy["revision_id"])["ok"]
+
+
+def test_a_line_added_by_hand_or_imported_complete_never_asks_for_its_level(client, conn, writer):
+    item = _item(conn)
+    _est, rev = make_estimate(client, name="import: nothing to choose")
+    _import(client, rev, ["Data Cloud", item["template_name"], "Consultant", "Medium", "", 1, 16, "", ""])
+    client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-038"})
+    assert [l["missing"] for l in _lines(client, rev).values()] == [[], []] and _g1(client, rev)["ok"]
+
+
+@pytest.mark.parametrize("level", ["", "sort of"])
+def test_an_unmatched_row_with_a_blank_level_keeps_the_hours_and_quantity_the_worksheet_states(client, conn, writer, level):
+    """I2. A custom line has one figure for every Level, so a blank Level is no reason to drop the row's
+    own hours: 40 hours for a quantity of 2 is 20 a unit, 40 in all."""
+    _est, rev = make_estimate(client, name="import: custom, no Level")
+    out = _import(client, rev, [PLATFORM, "Synthetic intake form", "Developer", level, "", 2, 40, "", ""])
+    assert out["incomplete_count"] == 0 and out["incomplete_rows"] == []
+    line = _lines(client, rev)[1]
+    assert line["line_kind"] == "CUSTOM" and line["missing"] == [] and d(line["quantity"]) == 2
+    assert d(line["snap_level_2_hours"]) == 20 and d(line["current_hours"]) == 40 and line["adjusted_hours"] is None
+    assert _g1(client, rev)["ok"]
+
+
+def test_a_matched_rows_role_cell_that_differs_from_the_library_is_reported_and_the_librarys_role_is_used(client, conn, writer):
+    """I3. Library roles are never relabelled: the line carries the library's role, and the import says the
+    worksheet said otherwise. A blank cell, or the same role in another case, is not a difference."""
+    item = _item(conn)
+    assert item["role_name"] == "Consultant"
+    _est, rev = make_estimate(client, name="import: a role that differs")
+    out = _import(client, rev,
+                  ["Data Cloud", item["template_name"], "developer", "Medium", "", 1, 16, "", ""],
+                  ["Data Cloud", item["template_name"], "", "Medium", "", 1, 16, "", ""],
+                  ["Data Cloud", item["template_name"], " CONSULTANT ", "Medium", "", 1, 16, "", ""])
+    assert out["role_differences"] == [{"row_no": 1, "line_no": 1, "worksheet": "developer", "library": "Consultant"}]
+    assert out["rows"][0]["role_used"] == {"worksheet": "developer", "library": "Consultant"} and "role_used" not in out["rows"][1]
+    assert [l["snap_role"] for l in _lines(client, rev).values()] == ["Consultant"] * 3
+    assert client.get(f"/api/imports/{out['import_id']}", headers=TESTER).json()["role_differences"][0]["row_no"] == 1

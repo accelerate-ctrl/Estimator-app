@@ -193,9 +193,11 @@ def _staffing_adjustments(db, revision_id, fe: dict | None) -> list[dict]:
         (revision_id,)).fetchall()]
 
 
-def _with_missing(line: dict) -> dict:
-    """The line with `missing`: the fields it still lacks before gate G1 passes (PLAN.md §52.5)."""
-    return {**line, "missing": gates.missing_of(line)}
+def _with_missing(line: dict, db=None) -> dict:
+    """The line with `missing`: the fields it still lacks before gate G1 passes (PLAN.md §52.5), the
+    Level or quantity nobody has chosen for an imported line among them (read when `db` is given)."""
+    unconfirmed = gates.to_confirm(db, line_id=line["line_id"]).get(line["line_id"], []) if db is not None else []
+    return {**line, "missing": gates.missing_of(line, unconfirmed)}
 
 
 def library_role(db, role: str | None) -> str:
@@ -412,8 +414,9 @@ def _revision_payload(db, rev, viewer: User | None = None):
             candidates.setdefault(c.pop("si_id"), []).append(c)
     # a SUPERSEDED revision prints the mapping of record's answer where it stores none, marked (PLAN.md §42)
     from_record = False
+    unconfirmed = gates.to_confirm(db, revision_id=rev["revision_id"])
     for line in lines:
-        line["missing"] = gates.missing_of(line)
+        line["missing"] = gates.missing_of(line, unconfirmed.get(line["line_id"], []))
         line["capability_attribution"] = caps.get(line["line_id"], [])
         line["offering_attribution"] = offs.get(line["line_id"], [])
         res = resolver.effective_resolution(db, line, resolutions.get(line["line_id"]), rev["status"])
@@ -836,12 +839,13 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
     rev = db.execute(
         """
         INSERT INTO estimate.estimate_revision
-          (estimate_id, revision_no, overall_complexity, overall_size, risk_level, new_logo, delivery_location,
+          (estimate_id, revision_no, overall_complexity, overall_size, risk_level, new_logo, delivery_location, include_contingency,
            capability_release_id, rule_version, created_by)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *
         """,
+        # the new revision is the estimate as it was saved: the contingency tick comes with it (PLAN.md §52.7)
         (estimate_id, prev["revision_no"] + 1, prev["overall_complexity"], prev["overall_size"],
-         prev["risk_level"], prev["new_logo"], prev["delivery_location"],
+         prev["risk_level"], prev["new_logo"], prev["delivery_location"], prev["include_contingency"],
          current_release_id(db), _active_rule(db), user.user_id),
     ).fetchone()
     # carry the lines forward FROM THEIR SNAPSHOTS — never re-read from gsim
@@ -849,6 +853,13 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
         f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no",
         (prev["revision_id"],),
     ).fetchall()
+    unconfirmed = gates.to_confirm(db, revision_id=prev["revision_id"])
+    # and so do its staffing adjustments (PLAN.md §52.16): applied at the new revision's next calculation like
+    # any other, one whose row or week the plan no longer has being dropped and reported then
+    db.execute(
+        """INSERT INTO estimate.staffing_adjustment (revision_id, row_key, week_no, hours, adjusted_by, adjusted_at)
+           SELECT %s, row_key, week_no, hours, adjusted_by, adjusted_at FROM estimate.staffing_adjustment WHERE revision_id = %s""",
+        (rev["revision_id"], prev["revision_id"]))
     for old in old_lines:
         new_line = db.execute(
             """
@@ -867,6 +878,9 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
             """,
             {**old, "rev": rev["revision_id"]},
         ).fetchone()
+        if old["line_id"] in unconfirmed:      # a Level or quantity nobody has chosen yet is still to be chosen on the copy
+            record_event(db, user.user_id, "LINE_ADDED", estimate_id, rev["revision_id"], new_line["line_id"], old["si_id"],
+                         after={"source": "REVISION_COPY", "to_confirm": unconfirmed[old["line_id"]]})
         db.execute(
             """
             INSERT INTO estimate.estimate_line_capability_attribution
@@ -1147,12 +1161,17 @@ def update_line(line_id: UUID, body: LineUpdate,
             "rule": "clear_override and adjusted_hours ask for opposite things. Send one of them."})
 
     updates, events = {}, []
-    if body.selected_complexity is not None and body.selected_complexity != line["selected_complexity"]:
-        updates["selected_complexity"] = body.selected_complexity
+    # an imported line whose worksheet row left the Level or the quantity blank: naming the field here is the
+    # person choosing it, even when the value is the one the column already holds (gates.to_confirm)
+    unconfirmed = gates.to_confirm(db, line_id=line_id).get(line_id, [])
+    if body.selected_complexity is not None and (body.selected_complexity != line["selected_complexity"] or "level" in unconfirmed):
+        if body.selected_complexity != line["selected_complexity"]:
+            updates["selected_complexity"] = body.selected_complexity
         events.append(("LINE_TIER_CHANGED", {"selected_complexity": line["selected_complexity"]},
                        {"selected_complexity": body.selected_complexity}))
-    if body.quantity is not None and body.quantity != line["quantity"]:
-        updates["quantity"] = body.quantity
+    if body.quantity is not None and (body.quantity != line["quantity"] or "quantity" in unconfirmed):
+        if body.quantity != line["quantity"]:
+            updates["quantity"] = body.quantity
         events.append(("LINE_QTY_CHANGED", {"quantity": str(line["quantity"])}, {"quantity": str(body.quantity)}))
     if body.deal_assumptions is not None and body.deal_assumptions != line["deal_assumptions"]:
         updates["deal_assumptions"] = body.deal_assumptions
@@ -1212,9 +1231,13 @@ def update_line(line_id: UUID, body: LineUpdate,
         resolution_changed = True
         record_audit(db, user.user_id, "CLEAR_LINE_OFFERING_OVERRIDE", "estimate.estimate_line", line_id)
     if not updates:
+        for event_type, before, after in events:        # a Level or quantity confirmed at the value it already had
+            record_event(db, user.user_id, event_type, rev["estimate_id"], rev["revision_id"], line_id, line["si_id"], before=before, after=after)
+        if events:
+            record_audit(db, user.user_id, "UPDATE_LINE", "estimate.estimate_line", line_id, {"confirmed": [e[0] for e in events]})
         if resolution_changed:
-            return _with_missing(db.execute(f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (line_id,)).fetchone())
-        return _with_missing(line)
+            return _with_missing(db.execute(f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (line_id,)).fetchone(), db)
+        return _with_missing(line, db)
     sets = ", ".join(f"{col} = %({col})s" for col in updates)
     updated = db.execute(
         f"UPDATE estimate.estimate_line SET {sets} WHERE line_id = %(line_id)s RETURNING *",
@@ -1225,7 +1248,7 @@ def update_line(line_id: UUID, body: LineUpdate,
                      line["si_id"], before=before, after=after)
     record_audit(db, user.user_id, "UPDATE_LINE", "estimate.estimate_line", line_id,
                  {k: str(v) for k, v in updates.items()})
-    return _with_missing(updated)
+    return _with_missing(updated, db)
 
 
 @router.delete("/lines/{line_id}")

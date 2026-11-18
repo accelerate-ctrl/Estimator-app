@@ -140,9 +140,9 @@ def test_a_blank_worksheet_quantity_no_longer_means_one(client, writer):
         files={"file": ("sdw.xlsx", _one_row_sdw("", 16),
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
     ).json()
-    assert out["incomplete_rows"] == [{"row_no": 1, "line_no": 1, "blank": ["quantity"], "missing": ["hours"]}]
+    assert out["incomplete_rows"] == [{"row_no": 1, "line_no": 1, "blank": ["quantity"], "missing": ["hours", "quantity"]}]   # the quantity is itself to be chosen (review of P6, I1)
     line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
-    assert line["missing"] == ["hours"] and float(line["adjusted_hours"]) == 0 and float(line["current_hours"]) == 0
+    assert line["missing"] == ["hours", "quantity"] and float(line["adjusted_hours"]) == 0 and float(line["current_hours"]) == 0
     assert "row 1" in line["adjustment_reason"] and "quantity" in line["adjustment_reason"]
 
 

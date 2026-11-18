@@ -259,3 +259,37 @@ def test_my_estimates_shows_each_estimate_as_it_was_saved(client, conn, writer):
     assert d(a["revenue"]) == 527625 and d(a["revenue_with_contingency"]) == D("554006.25") and d(a["contingency_pct"]) == D("0.05")
     assert a["total_weeks"] == 19 and d(a["staffed_hours"]) == 2320 and d(c["staffed_hours"]) == 2225
     assert (e["price"], e["to_complete"], e["gates_failing"], e["total_weeks"]) == (None, True, ["G5"], None)     # never calculated
+
+
+# ---- the review of P7 (REVIEW_P6_P8.md A1, A3) ----------------------------------------------------------
+
+def test_a_new_revision_carries_the_tick_and_the_adjustments_of_the_one_it_is_made_from(client, conn, rev):
+    """A1. The Project Manager is 20 hours a week for 19 weeks by the rules, 380 hours. Week 1 at 30 makes 390.
+    The new revision is the estimate as saved: ticked, and with that adjustment, applied when it is calculated."""
+    assert client.put(f"/api/revisions/{rev}/staffing-adjustments", headers=TESTER, json={"row_key": "pm", "hours": 30, "scope": "week", "week_no": 1}).status_code == 200
+    assert client.put(f"/api/revisions/{rev}/settings", headers=TESTER, json={"include_contingency": True}).status_code == 200
+    est = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["estimate_id"]
+    new = client.post(f"/api/estimates/{est}/revisions", headers=TESTER).json()
+    assert new["revision_id"] != rev and new["include_contingency"] is True
+    assert [(a["row_key"], a["week_no"], d(a["hours"])) for a in new["staffing_adjustments"]] == [("pm", 1, D(30))]
+    r = calculate(client, new["revision_id"])
+    assert r.status_code == 200, r.text
+    fe = r.json()["full_estimate"]
+    assert d(rows_by_key(fe)["pm"]["hours"]) == D(390) and fe["adjustments"]["rows"]["pm"]["rule"]["hours"] == 380
+    assert fe["include_contingency"] is True
+    # the revision it was made from keeps its own
+    left = conn.execute("SELECT count(*) AS n FROM estimate.staffing_adjustment WHERE revision_id = %s", (rev,)).fetchone()["n"]
+    assert left == 1
+
+
+@pytest.mark.parametrize("typed, stored", [("12.345", "12.35"), ("12.344", "12.34"), ("12.005", "12.01"), ("0.125", "0.13")])
+def test_adjusted_hours_are_rounded_half_up_to_the_cent_as_the_database_stores_them(client, conn, rev, typed, stored):
+    """A3. numeric(8,2) rounds a half away from zero; the routes used the banker's rounding, so 12.345 was 12.34
+    in the response's arithmetic and 12.35 in the table."""
+    r = client.put(f"/api/revisions/{rev}/staffing-adjustments", headers=TESTER, json={"row_key": "pm", "hours": typed, "scope": "week", "week_no": 1})
+    assert r.status_code == 200, r.text
+    assert d(conn.execute("SELECT hours FROM estimate.staffing_adjustment WHERE revision_id = %s", (rev,)).fetchone()["hours"]) == D(stored)
+    assert d(r.json()["staffing_adjustments"][0]["hours"]) == D(stored)
+    assert d(rows_by_key(r.json()["full_estimate"])["pm"]["weekly_hours"][0]) == D(stored)
+    p = client.post(f"/api/revisions/{rev}/staffing-adjustments/preview", headers=TESTER, json={"adjustments": [{"row_key": "ba", "week_no": 2, "hours": typed}]})
+    assert d(next(x for x in p.json()["rows"] if x["row_key"] == "ba")["weekly_hours"][1]) == D(stored)
