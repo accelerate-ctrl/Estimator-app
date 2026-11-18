@@ -15,6 +15,10 @@ function chromiumPath(): string | undefined {
 
 export default defineConfig({
   testDir: "./tests",
+  // qa_lt01.spec.ts is QA's walk of release 2.0.0 (it expects the adjusting factors pre-selected and writes its screenshots
+  // into handoff_v2/qa/run). PLAN.md §53.4 P11: the walk on a synthetic estimate (refinement.spec.ts) replaces it, so it is
+  // kept as a record and left out of the suite.
+  testIgnore: ["**/qa_lt01.spec.ts"],
   fullyParallel: false,
   workers: 1,
   timeout: 120_000,

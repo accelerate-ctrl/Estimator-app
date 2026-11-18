@@ -7396,10 +7396,17 @@ Production each on the owner's word, by RUNBOOK.md §2b.
   `db/measure_budgets.py` (CI's scaled fixture): 30 of 30 interactions inside budget and every version
   2 case ok; the full-scale `make perf` earlier on this package: publish of 501 open revisions 7.2 s
   (budget 60 s), analytics 0.07 to 0.41 s at 2,000 estimates; frontend type-check and build pass;
-  `recalc.py` 9 of 9. The acceptance suite (`npx playwright test`, every spec, fresh database) was
-  started after these and its result is reported with the package, not here. `npm ci` and
-  `playwright install` were not repeated locally. The connector walk (`qa/mcp/full_estimate_walk.py`)
-  was not run before this commit.
+  `recalc.py` 9 of 9. `npm ci` and `playwright install` were not repeated locally.
+- **After the release commit (84eb490)**: the acceptance suite as CI runs it (`CI=true npx playwright
+  test`, every spec, fresh database): 82 passed, 1 failed. The failure is `qa_lt01.spec.ts`, QA's walk
+  of release 2.0.0, which waits on a Calculate button that is disabled until the four adjusting factors
+  are chosen (it has not been able to pass since P9). By PLAN §53.4 P11 the synthetic walk of
+  `refinement.spec.ts` replaces it: `e2e/playwright.config.ts` now leaves it out of the suite
+  (`testIgnore`), the file itself is kept, and the files it had rewritten under `handoff_v2/qa/run`
+  were restored. The suite then lists 82 tests in 3 files, the 82 that passed. The connector walks
+  against a locally started server: `qa/mcp/full_estimate_walk.py` 28 of 28 checks pass (LT-01 through
+  the connector equal to the golden file, version 2.1.0); `qa/mcp/live_client.py` (the MCP SDK as a
+  client, 72 wire exchanges) completed with no failing check.
 
 ## Appendix — Full validation.sql output (Phase 0)
 
