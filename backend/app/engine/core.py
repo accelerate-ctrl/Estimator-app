@@ -155,7 +155,12 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
                       f"locationMap.{location}.{'developerLane' if lane.kind == KIND_DEVELOPER else 'consultantLane'}")
         lane_inputs = {"scoped_hours": lane.hours, "build_weeks": build_weeks, "full_time": st.ft, "full_time_rate": st.ft_rate,
                        "remainder": st.remainder, "part_time_rate": st.p_rate, "part_time_weeks": st.p_weeks,
-                       "allocated": st.allocated, "variance": st.variance, "weekly_load": st.weekly_load}
+                       "allocated": st.allocated, "variance": st.variance, "weekly_load": st.weekly_load,
+                       # what the description works with, so it states no figure it had to compute (PLAN.md §52.8)
+                       "full_time_hours": Decimal(st.ft) * st.ft_rate * Decimal(build_weeks), "part_time_hours": st.p_rate * Decimal(st.p_weeks),
+                       "unstaffed_hours": max(-st.variance, ZERO), "overstaffed_hours": max(st.variance, ZERO),
+                       "post_build_from_week": b_end + 1, "post_build_to_week": total_weeks, "post_build_weeks": total_weeks - b_end,
+                       "builders": builders}
         for row in build_rows(st, b_start, b_end, total_weeks):
             full_time = row.row_type == TYPE_FT
             tail = (Decimal(st.ft) * st.ft_tail) if full_time else st.p_tail
@@ -204,6 +209,9 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
         inputs = {"platform_build_hours": plat_hours, "scoped_hours": scoped}
         if eligible:                                                                               # a platform with no share carries no share figure
             inputs.update({"weekly_build_load": plat_load, "pct": sa_pct, "share": sa_pct * plat_load, "share_weekly": w_share})
+        if scoped == 0 and not eligible and plat_hours > 0:
+            facts.absent(f"sa|{platform}", RULE_SA, "mulesoft" if is_mule(platform) else "below_minimum", sa_paths,
+                         {"platform_build_hours": plat_hours}, drivers)
         if scoped == 0:
             if w_share > 0:
                 add(Row(f"sa|{platform}", "solutionArchitect", sa_name, platform, TYPE_SHARE, 1, [(1, total_weeks, w_share)], drivers),
@@ -223,7 +231,14 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
     if role_tier >= tier(COMPLEXITIES[1]):                                                          # row 85: Offshore QA, tier ≥ Medium
         shared("qa", "offshoreQa", "offshoreQa", PLATFORM_ALL, weekly_build_load, "offshoreQaPct", b_start, total_weeks, build_lines,
                extra_inputs={"role_tier": role_tier})
+    elif weekly_build_load > 0:
+        facts.absent("qa", RULE_SHARED, "role_tier_low", ("staffing.roleNames.offshoreQa",), {"role_tier": role_tier}, build_lines)
     mule_dev = [st for st in lane_results if is_mule(st.lane.platform) and st.lane.kind == KIND_DEVELOPER]   # row 86: the Developer lane only
+    mule_consultant = [st for st in lane_results if is_mule(st.lane.platform) and st.lane.kind == KIND_CONSULTANT]
+    if mule_consultant and not mule_dev:
+        facts.absent("damule", RULE_SHARED, "consultant_only", (P40, "scopeRoleLabels.developer", "scopeRoleLabels.consultant",
+                                                               "staffing.roleNames.dataArchitect"),
+                     {"consultant_hours": sum((st.lane.hours for st in mule_consultant), ZERO)}, [ln for st in mule_consultant for ln in st.lane.lines])
     if mule_dev:
         shared("damule", "dataArchitectMulesoft", "dataArchitect", mule_dev[0].lane.platform, sum((st.weekly_load for st in mule_dev), ZERO),
                "dataArchitectMulesoftPct", b_start, total_weeks, [ln for st in mule_dev for ln in st.lane.lines],
@@ -267,6 +282,11 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
         pc = Decimal(str(fr["principalLowHrsPerWeek"]))                                            # Principal_Small
         td = Decimal(str(fr["technicalDirectorLowHrsPerWeek"]))                                    # I90's tier-1 value
         fixed_branch, pc_path, td_path = "low", "fixedRoles.principalLowHrsPerWeek", "fixedRoles.technicalDirectorLowHrsPerWeek"
+    if total_weeks > 0:
+        if pc <= 0:
+            facts.absent("pc", RULE_FIXED, "no_hours_at_this_tier", (pc_path, "staffing.roleNames.principal"), {"role_tier": role_tier})
+        if td <= 0:
+            facts.absent("td", RULE_FIXED, "no_hours_at_this_tier", (td_path, "staffing.roleNames.technicalDirector"), {"role_tier": role_tier})
     if pc > 0:
         add(Row("pc", "principal", names["principal"], PLATFORM_ALL, TYPE_FIXED, 1, [(1, total_weeks, pc)], fixed_drivers),
             RULE_FIXED, fixed_branch, (pc_path, "staffing.roleNames.principal"), {"role_tier": role_tier})
@@ -299,8 +319,13 @@ def _timeline_facts(facts: Facts, deal: dict, params: dict, largest, largest_lin
     high = deal["complexity"] == COMPLEXITIES[-1]
     ladder = ("time.hoursPerFteWeek", "time.sprintLengthWeeks", "builderLadder")
     rung = ladder_rung(largest, params)
+    cap = Decimal(str(params["time"]["hoursPerFteWeek"])) * Decimal(str(params["time"]["sprintLengthWeeks"]))
+    chosen = params["builderLadder"][rung - 1] if rung else None
+    reach = Decimal(str(chosen["builders"])) * cap * Decimal(str(chosen["maxSprints"])) if chosen and chosen["maxSprints"] is not None else None
     facts.derive("builders", RULE_BUILDERS, f"rung:{rung}" if rung else "none", ladder,
-                 {"builders": builders, "largest_lane_hours": largest}, largest_lines)
+                 {"builders": builders, "largest_lane_hours": largest,
+                  # the most hours this team finishes within its sprints (none for the largest team), and what one builder does in a sprint
+                  "team_reach_hours": reach, "hours_per_builder_sprint": cap}, largest_lines)
     by_hours = ceil(largest / (Decimal(builders) * Decimal(str(params["time"]["hoursPerFteWeek"]))
                                * Decimal(str(params["time"]["sprintLengthWeeks"])))) if builders else 0
     facts.derive("sprints", RULE_SPRINTS, "none" if not builders else "rung_minimum" if sprints > by_hours else "hours", ladder,
@@ -315,7 +340,7 @@ def _timeline_facts(facts: Facts, deal: dict, params: dict, largest, largest_lin
         "s0": ("standard", ("phases.sprint0Threshold", "phases.sprint0Weeks")) if sprints <= Decimal(str(ph["sprint0Threshold"]))
               else ("large", ("phases.sprint0Threshold", "phases.sprint0WeeksLarge")),
         "build": ("sprints" if sprints else "none", ("time.sprintLengthWeeks",)),
-        "uat": ("discovery_plus_high", ("phases.discoveryMinWeeks", "phases.uatExtraWeeksHigh")) if high else ("discovery", ("phases.discoveryMinWeeks",)),
+        "uat": ("discovery_plus_high", ("phases.uatExtraWeeksHigh",)) if high else ("discovery", ()),
         "train": ("small", ("phases.trainingSmallMaxSprints", "phases.trainingSmallWeeks")) if small
                  else ("large", ("phases.trainingSmallMaxSprints", "phases.trainingLargeMinSprints", "phases.trainingLargeWeeks")) if large
                  else ("mid", ("phases.trainingSmallMaxSprints", "phases.trainingLargeMinSprints", "phases.trainingMidWeeks")),
@@ -326,6 +351,8 @@ def _timeline_facts(facts: Facts, deal: dict, params: dict, largest, largest_lin
     for p in phases:
         branch, paths = branches[p.key]
         facts.derive(f"phase:{p.key}", RULE_PHASE, branch, paths,
-                     {"weeks": weeks[p.key], "start_week": p.start, "end_week": p.end, "sprints": sprints},
+                     {"weeks": weeks[p.key], "start_week": p.start, "end_week": p.end, "sprints": sprints,
+                      # UAT follows the length Discovery actually has (Calc B25), and Discovery half the sprints, rounded down
+                      **({"discovery_weeks": weeks["disc"]} if p.key == "uat" else {}), **({"half_the_sprints": half} if p.key == "disc" else {})},
                      largest_lines if p.key in depends_on_sprints else ())
     facts.derive("total_weeks", RULE_TOTAL_WEEKS, "sum_of_the_phases", (), {"total_weeks": total_weeks, **{f"{k}_weeks": w for k, w in weeks.items()}})

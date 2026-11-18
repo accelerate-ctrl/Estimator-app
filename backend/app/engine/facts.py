@@ -5,7 +5,7 @@ branch of it was taken, the parameters it read (with the value read), the number
 and the lines involved. The description on Results is built from this record only, by fixed
 templates in the application; the engine writes no sentences.
 
-    {"derived": [entry, …], "rows": [entry, …]}
+    {"derived": [entry, …], "rows": [entry, …], "absent": [entry, …]}
 
     entry = {"key":    the derived value's name (build_hours, size, role_tier, builders, sprints,
                        phase:<key> for the eight phases, total_weeks, contingency) or the row's row_key,
@@ -16,7 +16,10 @@ templates in the application; the engine writes no sentences.
              "lines":  [line id, …] — the lines summed into a derived value, or the row's drivers}
 
 The record is plain JSON: numbers are int or float, never Decimal. "rows" holds one entry for
-each row of the result, in the result's order, and none for a row that was not staffed.
+each row of the result, in the result's order, and none for a row that was not staffed. "absent"
+holds one entry for each role the rules could have staffed on this scope and did not, keyed as its
+row would have been, its branch saying why: `qa` (`role_tier_low`), `pc` or `td` (`no_hours_at_this_tier`),
+`sa|<platform>` (`below_minimum`, `mulesoft`), `damule` (`consultant_only`).
 """
 from decimal import Decimal
 
@@ -34,6 +37,7 @@ class Facts:
         self._params = params
         self._derived: list[dict] = []
         self._rows: dict[str, dict] = {}
+        self._absent: list[dict] = []
 
     def _read(self, paths) -> dict:
         out = {}
@@ -57,6 +61,10 @@ class Facts:
         when the record is assembled, so the two can never disagree."""
         self._rows[row_key] = self._entry(row_key, rule, branch, paths, inputs or {}, ())
 
+    def absent(self, key, rule, branch, paths=(), inputs=None, lines=()):
+        """A row the rules could have staffed and did not, with why: the branch that left it out."""
+        self._absent.append(self._entry(key, rule, branch, paths, inputs or {}, lines))
+
     def record(self, rows) -> dict:
         out = []
         for r in rows:
@@ -64,4 +72,4 @@ class Facts:
             entry["lines"] = [ln.id for ln in r.drivers]
             entry["inputs"] = {**entry["inputs"], "hours": number(r.hours), "headcount": r.headcount}
             out.append(entry)
-        return {"derived": list(self._derived), "rows": out}
+        return {"derived": list(self._derived), "rows": out, "absent": list(self._absent)}

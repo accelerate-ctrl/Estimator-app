@@ -303,7 +303,7 @@ These equalities are exact, and §5 step 10 of document 10 asserts them.
 **Fact record** (amended 2026-11-17, PLAN §52/§53; PLAN §52.8). The engine writes a fact record with the run (`backend/app/engine/facts.py`):
 
 ```
-fact_record = {"derived": [entry, …], "rows": [entry, …]}
+fact_record = {"derived": [entry, …], "rows": [entry, …], "absent": [entry, …]}
 entry       = {"key", "rule", "branch", "params", "inputs", "lines"}
 ```
 
@@ -342,6 +342,17 @@ A Solution Architect entry carries `weekly_build_load`, `pct`, `share` and `shar
 | Change Management | `spread`, `capped` |
 | Data Architect assessment (§7.4) | `fits`, `truncated` |
 | fixed roles (§7.5) | `low`, `medium`, `high` |
+
+**Absent roles** (added 2026-11-18, QA review of P8, D5). "absent" holds one entry, of the same six fields, for each role the rules could have staffed on this scope and did not, keyed as its row would have been:
+
+| Key | Branch | When |
+|---|---|---|
+| `qa` | `role_tier_low` | there is a build and the role tier is below Medium |
+| `pc`, `td` | `no_hours_at_this_tier` | the rule set gives the fixed role 0 hours a week at this role tier |
+| `sa|<platform>` | `below_minimum`, `mulesoft` | the platform has a build lane, no scoped Architect hours, and is under P10 or is the MuleSoft platform |
+| `damule` | `consultant_only` | MuleSoft has a Consultant lane and no Developer lane |
+
+**Figures added for the description** (same date). So that no sentence states a figure the application had to compute: `builders` carries `team_reach_hours` (the most hours the chosen team finishes within its sprints; null for the largest team) and `hours_per_builder_sprint`; `phase:disc` carries `half_the_sprints`; `phase:uat` carries `discovery_weeks`, the length Discovery has in this run, and no longer lists `phases.discoveryMinWeeks` (UAT follows Discovery's length, not its minimum; Calc B25); a build row carries `full_time_hours`, `part_time_hours`, `unstaffed_hours`, `overstaffed_hours`, `post_build_from_week`, `post_build_to_week`, `post_build_weeks` and `builders`.
 
 The description on Results is built from the fact record only, by fixed templates in the application; no language model is used (document 09 §4.3). The engine writes no sentences.
 

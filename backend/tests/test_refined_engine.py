@@ -624,8 +624,11 @@ def test_a_fact_entry_has_the_six_fields_and_plain_json_numbers():
     result = run_case(GOLDEN_CASES["G-T02"])
     record = result.fact_record
     assert json.loads(json.dumps(record)) == record                     # no Decimal, nothing that needs default=str
-    assert list(record) == ["derived", "rows"]
-    for entry in record["derived"] + record["rows"]:
+    # "absent" since the review of P8 (D5): the roles the rules could have staffed and did not, each with why
+    assert list(record) == ["derived", "rows", "absent"] and record["absent"] == []        # the workbook example staffs them all
+    low = run_case(GOLDEN_CASES["G-T03"]).fact_record                    # 320 h, Low: no QA, no Technical Director
+    assert [(e["key"], e["branch"]) for e in low["absent"]] == [("qa", "role_tier_low"), ("td", "no_hours_at_this_tier")]
+    for entry in record["derived"] + record["rows"] + low["absent"]:
         assert list(entry) == ["key", "rule", "branch", "params", "inputs", "lines"]
         assert all(isinstance(v, (int, float)) or v is None for v in entry["inputs"].values()), entry
     assert [e["key"] for e in record["derived"]] == FACT_DERIVED_KEYS[:5] + FACT_DERIVED_KEYS[7:] + FACT_DERIVED_KEYS[5:7]

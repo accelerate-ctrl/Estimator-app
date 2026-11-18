@@ -7141,6 +7141,33 @@ Commands and results (database `estimator`):
 - `test_description.py`: no tier number, phase key, row key or branch name in any text of the 70
   cases; the tier named on EC-08 and G-T06. 378 tests in the file.
 
+## Refined estimating model: fixes from the QA review of P8 (2026-11-18, `handoff_v2/qa/refined/REVIEW_P6_P8.md` D1 to D5)
+
+- **D1 (blocker).** UAT was described by Discovery's minimum; the rule is Discovery's length (Calc B25).
+  The `phase:uat` fact now carries `discovery_weeks` and no longer lists `phases.discoveryMinWeeks`;
+  the sentence and the Rule line say "UAT matches Discovery". Tests at 4, 6 and 9 sprints, Medium and High.
+- **Every template re-read against the engine** (`timeline.py`, `staffing.py`, `core.py`): pre-kickoff,
+  discovery, sprint 0, build, UAT, training, go-live, post go-live, total; builders and sprints; build
+  lanes (full-time, part-time, post-build, variance); shared roles and the held share; Solution
+  Architect by share and under D12; QA; the MuleSoft Data Architect; Change Management; the
+  assessment; the fixed roles; revenue; contingency. Besides D1: three Rule lines assumed a direction
+  the rule set does not fix ("longer", "grows", "reduced share") and now say only what the rule is.
+- **D2.** Change Management, a scoped Solution Architect and the assessment are described by what is
+  staffed, with the cause of any difference and an Arithmetic line.
+- **D3.** A build lane never says "210 of the 200": it gives the weekly arithmetic, staffed against
+  scoped with the hours over or unstaffed and why, the hours a week after Build and the weeks, and
+  reconciles the timeline's builders with the people on the lane.
+- **D4.** No internal value in a sentence: tiers by name; the builder ladder in words.
+- **D5.** A role the rules could have staffed and did not has an entry saying why (no QA or Technical
+  Director at Low; no Solution Architect under the minimum or for MuleSoft; no MuleSoft Data
+  Architect on Consultant hours only). "What would change it" names this run's next threshold for the
+  size and the builders. "What it drives" on Size and role tier. Revenue has its Arithmetic.
+- **The fact record** gains `absent` and the figures these sentences need (document 11 §11), so the
+  rule that every number, role, platform and phase in a text is a recorded fact still holds.
+  `test_refined_engine.py::test_a_fact_entry_has_the_six_fields_and_plain_json_numbers` now expects the
+  third collection.
+- **Tests**: `test_description.py` 394 (truth tests that recompute each corrected claim by hand).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

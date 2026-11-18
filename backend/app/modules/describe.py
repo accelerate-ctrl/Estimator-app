@@ -12,8 +12,9 @@ calls no model, draws no random number and reads no clock: one run always gives 
              "text":    one to three plain sentences, written for the branch the engine took,
              "notes":   sentences on what was adjusted by hand, with the hours before and after,
              "working": [[label, text], …] with labels among Inputs, Rule, Arithmetic,
-                        What would change it, Location,
-             "covers":  the derived values and the staffing rows of the fact record it explains,
+                        What would change it, What it drives, Location,
+             "covers":  the derived values and the staffing rows of the fact record it explains, and
+                        `absent:<key>` for a role the rules could have staffed and did not,
              "facts":   [{"path": […], "value": …}, …] — every figure, role, platform and phase the
                         entry names, with where it was read}
 
@@ -24,12 +25,13 @@ through `_Facts.get`, which records it; that is what makes a text checkable agai
 
 Cost, cost rates and margins are never read: the description is the same for every reader.
 """
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from ..engine.timeline import COMPLEXITIES, SIZES
 
 GROUP_SCOPE, GROUP_TIMELINE, GROUP_ROLES, GROUP_PRICE = "Scope and size", "Timeline", "Roles", "Price"
 INPUTS, RULE, ARITHMETIC, CHANGE, LOCATION = "Inputs", "Rule", "Arithmetic", "What would change it", "Location"
+DRIVES = "What it drives"
 PHASE_KEYS = ("pre", "disc", "s0", "build", "uat", "train", "golive", "post")
 SHARED_BRANCHES = ("share", "share_held_at_the_highest_band")
 HELD = "share_held_at_the_highest_band"
@@ -220,25 +222,29 @@ def _size(run) -> dict:
     hours = f.inp(*s, "build_hours")
     size = f.branch(*s)
     below, up_to = f.par(*s, "size.smallBelowHours"), f.par(*s, "size.mediumUpToHours")
-    tier = f.inp(*t, "role_tier")
+    tier = _tier(f.inp(*t, "role_tier"))
     if size == "small":
         first = f"With {_count(hours, 'build hour')} the project is Small: below {_hours(below)}."
+        change = f"{_count(below, 'build hour')} or more would make the project Medium."
     elif size == "medium":
         first = f"With {_count(hours, 'build hour')} the project is Medium: from {_n(below)} up to {_hours(up_to)}."
+        change = f"Fewer than {_n(below)} build hours would make the project Small; more than {_n(up_to)} would make it Large."
     else:
         first = f"With {_count(hours, 'build hour')} the project is Large: above {_hours(up_to)}."
+        change = f"{_count(up_to, 'build hour')} or fewer would make the project Medium."
     decided = f.branch(*t)
     if decided == "complexity":
-        second = f"The chosen complexity is the higher of the two, so the role tier is {_tier(tier)}."
+        second = f"The chosen complexity is the higher of the two, so the role tier is {tier}."
     elif decided == "size":
-        second = f"The size is the higher of the two, so the role tier is {_tier(tier)}."
+        second = f"The size is the higher of the two, so the role tier is {tier}."
     else:
-        second = f"The chosen complexity and the size are at the same tier, so the role tier is {_tier(tier)}."
-    return _entry(f, GROUP_SCOPE, "size", "Size and role tier", f"{size.capitalize()} · {_tier(tier)}", [first, second], [
+        second = f"The chosen complexity and the size are at the same tier, so the role tier is {tier}."
+    return _entry(f, GROUP_SCOPE, "size", "Size and role tier", f"{size.capitalize()} · {tier}", [first, second], [
         (INPUTS, f"Build hours {_n(hours)}; complexity {_tier(f.inp(*t, 'complexity_tier'))}; size {SIZES[int(_dec(f.inp(*t, 'size_tier'))) - 1]}."),
         (RULE, "The size comes from the build hours alone. The role tier is the higher of the chosen complexity and the size, "
                "Small counting as Low and Large as High."),
-        (CHANGE, "Build hours that cross a size boundary, or a different complexity."),
+        (DRIVES, "The weekly hours of the fixed roles, and whether QA is staffed."),
+        (CHANGE, change + " A different complexity can change the role tier."),
     ], covers=["size", "role_tier"])
 
 
@@ -286,27 +292,43 @@ def _builders(run) -> dict:
     largest = f.inp(*b, "largest_lane_hours")
     per_week, sprint_weeks = f.par(*s, "time.hoursPerFteWeek"), f.par(*s, "time.sprintLengthWeeks")
     rung, how = f.branch(*b), f.branch(*s)
-    arithmetic = None
+    arithmetic, change = None, "Hours in a build lane."
     if rung == "none":
         sentences = ["There is no build lane, so there is no builder and no sprint."]
         value = "No build"
+        inputs = "No build hours in scope."
     else:
-        sentences = [f"The largest build lane, {_hours(largest)}, sets the build: it falls on rung {rung.split(':')[1]} of the builder "
-                     f"ladder, which gives {_count(builders, 'builder')}."]
+        at = int(rung.split(":")[1]) - 1                                   # the step of the builder ladder that applied
+        step = ("fact_record", "derived", "builders", "params", "builderLadder", at)
+        per_sprint = f.inp(*b, "hours_per_builder_sprint")
+        sentences = [f"The largest build lane, {_hours(largest)}, sets the build."]
+        if f.has("fact_record", *b, "inputs", "team_reach_hours"):
+            reach = f.inp(*b, "team_reach_hours")
+            sentences.append(f"{_count(builders, 'builder')} can finish up to {_hours(reach)} within {_count(f.get(*step, 'maxSprints'), 'sprint')}, "
+                             f"so no {'second' if _dec(builders) == 1 else 'further'} builder is added.")
+            larger = ("fact_record", "derived", "builders", "params", "builderLadder", at + 1)
+            change = (f"More than {_hours(reach)} in the largest lane brings in {_count(f.get(*larger, 'builders'), 'builder')}."
+                      if f.has(*larger, "builders") else f"More than {_hours(reach)} in the largest lane lengthens the build.")
+        else:
+            sentences.append(f"That is more than a smaller team finishes within its sprints, so the largest team of the rule set, "
+                             f"{_count(builders, 'builder')}, is used.")
+            change = "More or fewer hours in the largest lane change the number of sprints."
         by_hours = f.inp(*s, "sprints_by_hours")
         if how == "rung_minimum":
-            sentences.append(f"The hours alone would need {_count(by_hours, 'sprint')}, but the rung has a minimum, and {_count(sprints, 'sprint')} apply.")
-        elif how == "hours":
-            sentences.append(f"The hours decide the sprints: {_n(sprints)}, each of {_weeks(sprint_weeks)}.")
+            sentences.append(f"The hours alone would need {_count(by_hours, 'sprint')}, but a team of {_n(builders)} is planned for at least "
+                             f"{_n(f.get(*step, 'minSprints'))}, so {_count(sprints, 'sprint')} apply.")
         else:
-            sentences.append("There is no sprint.")
-        arithmetic = (f"{_n(largest)} ÷ ({_n(builders)} × {_n(per_week)} × {_n(sprint_weeks)}), rounded up, is {_count(by_hours, 'sprint')}.")
+            sentences.append(f"The hours decide the sprints: {_n(sprints)}, each of {_weeks(sprint_weeks)}.")
+        inputs = (f"Largest lane {_hours(largest)}. One builder works {_hours(per_week)} a week in sprints of {_weeks(sprint_weeks)}: "
+                  f"{_hours(per_sprint)} a sprint.")
+        arithmetic = f"{_n(largest)} ÷ ({_n(builders)} × {_n(per_sprint)}), rounded up, is {_count(by_hours, 'sprint')}."
         value = f"{_count(builders, 'builder')}, {_count(sprints, 'sprint')}"
     return _entry(f, GROUP_TIMELINE, "builders", "Builders and sprints", value, sentences, [
-        (INPUTS, f"Largest lane {_hours(largest)}. One builder works {_hours(per_week)} a week, in sprints of {_weeks(sprint_weeks)}."),
-        (RULE, "The builder ladder gives the number of builders for the largest lane, and each rung has a least number of sprints."),
+        (INPUTS, inputs),
+        (RULE, "The smallest team that finishes the largest lane within the sprints the rule set allows it is used, and each team has a "
+               "least number of sprints. The builders set the length of the build; each lane is then staffed for its own hours."),
         (ARITHMETIC, arithmetic),
-        (CHANGE, "More or fewer hours in the largest build lane."),
+        (CHANGE, change),
     ], covers=["builders", "sprints"])
 
 
@@ -325,7 +347,7 @@ def _early_phases(run) -> dict:
     sentences = [
         f"{pre_label} is {_weeks(pre_weeks)} because this is a new logo at High complexity." if pre_branch == "new_logo_high"
         else f"{pre_label} is at its standard {_weeks(pre_weeks)}.",
-        f"{disc_label} is {_weeks(disc_weeks)}, half the sprint count." if disc_branch == "half_the_sprints"
+        f"{disc_label} is {_weeks(disc_weeks)}, half the {_n(f.inp(*disc, 'sprints'))} sprints, rounded down." if disc_branch == "half_the_sprints"
         else f"{disc_label} is at its minimum of {_weeks(disc_weeks)}.",
         f"{s0_label} is {_weeks(s0_weeks)} because there are more than {_count(threshold, 'sprint')}." if s0_branch == "large"
         else f"{s0_label} is at its standard {_weeks(s0_weeks)}.",
@@ -333,8 +355,8 @@ def _early_phases(run) -> dict:
     return _entry(f, GROUP_TIMELINE, "phases_early", ", ".join([pre_label, disc_label, s0_label]),
                   f"{_n(pre_weeks)}, {_n(disc_weeks)} and {_n(s0_weeks)} weeks", sentences, [
         (INPUTS, f"{_count(f.inp(*disc, 'sprints'), 'sprint')}."),
-        (RULE, f"{pre_label} is longer only for a new logo at High complexity. {disc_label} is the larger of {_weeks(minimum)} and half "
-               f"the sprint count, rounded down. {s0_label} is longer above {_count(threshold, 'sprint')}."),
+        (RULE, f"{pre_label} has its own length for a new logo at High complexity. {disc_label} is the larger of {_weeks(minimum)} and "
+               f"half the sprint count, rounded down. {s0_label} has its own length above {_count(threshold, 'sprint')}."),
         (CHANGE, "A longer or shorter build, or a new logo at High complexity."),
     ], covers=["phase:pre", "phase:disc", "phase:s0"])
 
@@ -362,12 +384,13 @@ def _late_phases(run) -> dict:
     uat, uat_label, uat_weeks, uat_branch = _phase_facts(f, "uat")
     train, train_label, train_weeks, train_branch = _phase_facts(f, "train")
     disc_label = f.phase("disc", "label")
+    discovery = f.inp(*uat, "discovery_weeks")                        # the length Discovery actually has in this run
     small_max = f.par(*train, "phases.trainingSmallMaxSprints")
     if uat_branch == "discovery_plus_high":
-        first = (f"{uat_label} is {_weeks(uat_weeks)}: the minimum for {disc_label} plus "
+        first = (f"{uat_label} is {_weeks(uat_weeks)}: the {_n(discovery)} of {disc_label} plus "
                  f"{_n(f.par(*uat, 'phases.uatExtraWeeksHigh'))} for High complexity.")
     else:
-        first = f"{uat_label} is {_weeks(uat_weeks)}, as long as the minimum for {disc_label}."
+        first = f"{uat_label} matches {disc_label}: {_weeks(uat_weeks)}."
     if train_branch == "small":
         second = f"{train_label} is {_weeks(train_weeks)} because the build has {_n(small_max)} or fewer sprints."
     elif train_branch == "large":
@@ -378,9 +401,8 @@ def _late_phases(run) -> dict:
                   f"sprints and up to {_n(f.par(*train, 'phases.trainingLargeMinSprints'))}.")
     return _entry(f, GROUP_TIMELINE, "phases_late", f"{uat_label} and {train_label}", f"{_n(uat_weeks)} and {_n(train_weeks)} weeks",
                   [first, second], [
-        (INPUTS, f"{_count(f.inp(*train, 'sprints'), 'sprint')}."),
-        (RULE, f"{uat_label} takes the minimum for {disc_label}, {_weeks(f.par(*uat, 'phases.discoveryMinWeeks'))}, and more at High "
-               f"complexity. {train_label} grows with the number of sprints."),
+        (INPUTS, f"{disc_label} {_weeks(discovery)}; {_count(f.inp(*train, 'sprints'), 'sprint')}."),
+        (RULE, f"{uat_label} matches {disc_label}, with extra time at High complexity. {train_label} is set by the number of sprints."),
         (CHANGE, "High complexity, or a longer or shorter build."),
     ], covers=["phase:uat", "phase:train"])
 
@@ -410,6 +432,22 @@ def _total_weeks(run) -> dict:
 
 # ---------------- roles ----------------
 
+def _step_cause(raw, step, lowest, highest) -> str:
+    """Why a weekly figure is what it is, in the workbook's steps: capped, raised, rounded, or exact."""
+    raw, step, lowest, highest = _dec(raw), _dec(step), _dec(lowest), _dec(highest)
+    if raw > highest:
+        return f"capped at the maximum of {_hours(highest)} a week"
+    nearest = (raw / step).quantize(Decimal(1), rounding=ROUND_HALF_UP) * step
+    if nearest < lowest:
+        return f"raised to the minimum of {_hours(lowest)} a week"
+    return f"rounded to the nearest {_hours(step)}" if nearest != raw else "with no rounding needed"
+
+
+def _steps(f: _Facts, key):
+    r = ("rows", key)
+    return f.par(*r, "rounding.step"), f.par(*r, "rounding.min"), f.par(*r, "rounding.max")
+
+
 def _lane(run, lane_key, row_keys) -> dict:
     f = _Facts(run)
     first = row_keys[0]
@@ -418,33 +456,58 @@ def _lane(run, lane_key, row_keys) -> dict:
     role = f.role(first)
     title = f"{role} ({f.platform(first)})"
     scoped, build_weeks = f.inp(*r, "scoped_hours"), f.inp(*r, "build_weeks")
-    sentences, tail = [], False
+    people, full_rate = f.inp(*r, "full_time"), f.inp(*r, "full_time_rate")
+    part_rate, part_weeks = f.inp(*r, "part_time_rate"), f.inp(*r, "part_time_weeks")
+    sentences, tails = [], {}
     for key in row_keys:
         branch = f.branch("rows", key)
-        tail = tail or branch.endswith("+post_build")
         kind = branch.replace("+post_build", "")
+        if branch.endswith("+post_build"):
+            tails[kind] = f.inp("rows", key, "post_build_hours")
         if kind == "full_time":
-            people = f.inp("rows", key, "full_time")
-            sentences.append(f"{_count(people, 'person works', 'people work')} full time through {build_label}, "
-                             f"at {_hours(f.inp('rows', key, 'full_time_rate'))} a week each.")
+            sentences.append(f"{_count(people, 'person works', 'people work')} full time through {build_label}, at {_hours(full_rate)} a week each.")
         elif kind == "part_time_additional":
-            sentences.append(f"One additional person works part time, {_hours(f.inp('rows', key, 'part_time_rate'))} a week for "
-                             f"{_weeks(f.inp('rows', key, 'part_time_weeks'))}.")
+            sentences.append(f"One additional person works part time, {_hours(part_rate)} a week for {_weeks(part_weeks)}.")
         else:
-            sentences.append(f"The scope fills less than one person, so one person works part time, "
-                             f"{_hours(f.inp('rows', key, 'part_time_rate'))} a week for {_weeks(f.inp('rows', key, 'part_time_weeks'))}.")
-    if tail:
-        sentences.append("After the last sprint the people still on the lane stay at a reduced share to the end of the project.")
-    allocated = f.inp(*r, "allocated")
+            sentences.append(f"The scope fills less than one person, so one person works part time, {_hours(part_rate)} a week for {_weeks(part_weeks)}.")
+    if tails:
+        span = f"from week {_n(f.inp(*r, 'post_build_from_week'))} to week {_n(f.inp(*r, 'post_build_to_week'))}"
+        part = tails.get("part_time_additional", tails.get("part_time_only"))
+        if "full_time" in tails and part is not None:
+            sentences.append(f"After the last sprint the full-time people stay on at {_hours(tails['full_time'])} a week together and the "
+                             f"additional person at {_n(part)}, {span}.")
+        elif "full_time" in tails:
+            sentences.append(f"After the last sprint {'that person stays' if _dec(people) == 1 else 'they stay'} on at "
+                             f"{_hours(tails['full_time'])} a week{'' if _dec(people) == 1 else ' together'}, {span}.")
+        else:
+            sentences.append(f"After the last sprint that person stays on at {_hours(part)} a week, {span}.")
+    step, lowest, highest = _steps(f, first)
+    worked = []
+    if _dec(people) > 0:
+        worked.append(f"{_n(people)} × {_n(full_rate)} hours × {_count(build_weeks, 'build week')} = {_hours(f.inp(*r, 'full_time_hours'))}.")
+    if _dec(part_rate) > 0:
+        worked.append(f"{'The remaining ' if _dec(people) > 0 else 'The '}{_hours(f.inp(*r, 'remainder'))}: {_n(part_rate)} hours a week for "
+                      f"{_weeks(part_weeks)} = {_hours(f.inp(*r, 'part_time_hours'))}.")
+    allocated, short, over = f.inp(*r, "allocated"), f.inp(*r, "unstaffed_hours"), f.inp(*r, "overstaffed_hours")
+    if _dec(over) > 0:
+        worked.append(f"Staffed in {build_label}: {_hours(allocated)} against {_n(scoped)} scoped. The part-time figure moves in steps of "
+                      f"{_n(step)} hours a week and in whole weeks, which staffs {_hours(over)} more than scoped.")
+    elif _dec(short) > 0:
+        worked.append(f"Staffed in {build_label}: {_hours(allocated)} against {_n(scoped)} scoped. The part-time figure moves in steps of "
+                      f"{_n(step)} hours a week and in whole weeks, which leaves {_hours(short)} unstaffed.")
+    else:
+        worked.append(f"Staffed in {build_label}: {_hours(allocated)}, all that is scoped.")
     resource = f.param_like("rows", first, "locationMap.")
     location = f"This lane is staffed by {resource}." if resource else None
     if resource and f.has("settings", "location"):
         location = f"Development team location is {f.get('settings', 'location')}, so this lane is staffed by {resource}."
     return _entry(f, GROUP_ROLES, lane_key, title, "Build lane", sentences, [
-        (INPUTS, f"{_count(scoped, 'scoped hour')} over {_count(build_weeks, 'build week')}."),
-        (RULE, f"Full-time people first; any remainder goes to one extra part-time person for only the weeks needed. After the last "
-               f"sprint, the people staffed in it stay at {_pct(f.par(*r, 'buildRoles.postBuildPct'))} of their hours."),
-        (ARITHMETIC, f"{_n(allocated)} of the {_count(scoped, 'scoped hour')} are staffed in {build_label}."),
+        (INPUTS, f"{_count(scoped, 'scoped hour')} over {_count(build_weeks, 'build week')}. The timeline's {_count(f.inp(*r, 'builders'), 'builder')} "
+                 f"set how long {build_label} is; the people on this lane are what its own hours need in that time."),
+        (RULE, f"Full-time people first, {_hours(f.par(*r, 'time.hoursPerFteWeek'))} a week each; any remainder goes to one more person, "
+               f"in steps of {_n(step)} hours a week (at least {_n(lowest)}, at most {_n(highest)}), for only the weeks needed. After the last "
+               f"sprint, the people staffed in it stay at {_pct(f.par(*r, 'buildRoles.postBuildPct'))} of their hours, in the same steps."),
+        (ARITHMETIC, " ".join(worked)),
         (CHANGE, "More or fewer hours on this platform and role, or a longer or shorter build."),
         (LOCATION, location),
     ], covers=row_keys, notes=_adjusted_notes(f, row_keys))
@@ -456,6 +519,12 @@ def _share_arithmetic(f: _Facts, key, weekly_name="weekly_hours") -> str:
     weekly = f.inp(*r, weekly_name)
     worked = f"{_pct(pct)} of {_n(load)} = {_n(share)}" if _exact(share) and _exact(load) else f"{_pct(pct)} of the weekly build load"
     return f"{_name(f, key)}: {worked}, so {_hours(weekly)} a week."
+
+
+def _in_all(f: _Facts, key) -> str:
+    """A row's hours as the rules gave them, over its span."""
+    r = ("rows", key)
+    return f"{_name(f, key)}: {_hours(f.inp(*r, 'hours'))} from week {_n(f.inp(*r, 'from_week'))} to week {_n(f.inp(*r, 'to_week'))}."
 
 
 def _bands(f: _Facts, key) -> list:
@@ -488,7 +557,7 @@ def _shared(run, keys) -> dict:
     return _entry(f, GROUP_ROLES, "shared", ", ".join(_unique(f.role(k) for k in keys)), "Shared roles", sentences, [
         (INPUTS, inputs),
         (RULE, rule),
-        (ARITHMETIC, " ".join(_share_arithmetic(f, k) for k in keys)),
+        (ARITHMETIC, " ".join(_share_arithmetic(f, k) for k in keys) + " " + " ".join(_in_all(f, k) for k in keys)),
         (CHANGE, "More or fewer people in the build lanes."),
     ], covers=keys, notes=_adjusted_notes(f, keys))
 
@@ -498,21 +567,28 @@ def _scoped_architect(run, key) -> dict:
     r = ("rows", key)
     role, branch = f.role(key), f.branch("rows", key)
     scoped, weeks = f.inp(*r, "scoped_hours"), f.inp(*r, "total_weeks")
-    scoped_weekly = f.inp(*r, "scoped_weekly")
+    scoped_weekly, weekly, staffed = f.inp(*r, "scoped_weekly"), f.inp(*r, "weekly_hours"), f.inp(*r, "hours")
+    cause = _step_cause(_dec(scoped) / _dec(weeks), *_steps(f, key))
     if branch == "scoped_only":
         sentences = [f"This platform has no share of the build for a {role}, so the role is staffed only from its scoped hours.",
-                     f"The {_hours(scoped)} in scope are spread over the {_weeks(weeks)} of the project, {_hours(scoped_weekly)} a week."]
+                     f"The {_hours(scoped)} in scope, spread over the {_weeks(weeks)} of the project and {cause}, are staffed at "
+                     f"{_hours(scoped_weekly)} a week: {_hours(staffed)} in all."]
+    elif branch == "scoped_over_share":
+        sentences = [f"The scope asks for {_hours(scoped)} of {role} on this platform.",
+                     f"Spread over the project and {cause}, that is {_hours(scoped_weekly)} a week, against a share of the build of "
+                     f"{_n(f.inp(*r, 'share_weekly'))}; the scoped hours are the larger, so {_hours(staffed)} are staffed."]
     else:
         sentences = [f"The scope asks for {_hours(scoped)} of {role} on this platform.",
-                     f"Spread over the project that is {_hours(scoped_weekly)} a week, against a share of the build of "
-                     f"{_n(f.inp(*r, 'share_weekly'))}, and the "
-                     + ("scoped hours are the larger." if branch == "scoped_over_share" else "share is the larger.")]
+                     f"Spread over the project and {cause}, that is {_hours(scoped_weekly)} a week, against a share of the build of "
+                     f"{_n(f.inp(*r, 'share_weekly'))}; the share is the larger, so the role is staffed at it and the scoped hours are within it: "
+                     f"{_hours(staffed)} in all."]
     return _entry(f, GROUP_ROLES, key, _name(f, key), "Scoped hours" if branch != "share_over_scoped" else "Share of the build", sentences, [
-        (INPUTS, f"{_count(scoped, 'scoped hour')}; {_count(f.inp(*r, 'platform_build_hours'), 'build hour')} "
-                 f"on the platform; {_weeks(weeks)}."),
+        (INPUTS, f"{_count(scoped, 'scoped hour')}; {_count(f.inp(*r, 'platform_build_hours'), 'build hour')} on the platform; {_weeks(weeks)}."),
         (RULE, f"Where the scope has its own {role} lines, the role is staffed at the larger of its share of the build and its scoped "
-               f"hours spread over the project, never both. The result is {_hours(f.inp(*r, 'weekly_hours'))} a week."),
-        (ARITHMETIC, _share_arithmetic(f, key, "share_weekly") if branch != "scoped_only" else None),
+               f"hours spread over the project, never both."),
+        (ARITHMETIC, f"{_n(scoped)} hours ÷ {_weeks(weeks)}, {cause}, is {_hours(scoped_weekly)} a week. "
+                     + (_share_arithmetic(f, key, "share_weekly") + " " if branch != "scoped_only" else "")
+                     + f"{_n(weekly)} × {_n(weeks)} = {_hours(staffed)} staffed against {_n(scoped)} scoped."),
         (CHANGE, "More or fewer scoped hours, or a different build on this platform."),
     ], covers=[key], notes=_adjusted_notes(f, [key]))
 
@@ -530,7 +606,7 @@ def _span_share(run, key, opening) -> dict:
     return _entry(f, GROUP_ROLES, key, _name(f, key), f"From week {_n(start)}", sentences, [
         (RULE, f"A percentage of the weekly build load, rounded to the nearest of {_listed([_n(b) for b in bands], 'or')} hours a week, "
                f"from the first week of {build_label} to the last week of the project."),
-        (ARITHMETIC, _share_arithmetic(f, key)),
+        (ARITHMETIC, _share_arithmetic(f, key) + " " + _in_all(f, key)),
         (CHANGE, "More or fewer people in the build lanes, or a different role tier."),
     ], covers=[key], notes=_adjusted_notes(f, [key]))
 
@@ -547,15 +623,24 @@ def _change_management(run) -> dict:
     f = _Facts(run)
     r = ("rows", "cm")
     role = f.role("cm")
-    scoped, weeks, weekly = f.inp(*r, "scoped_hours"), f.inp(*r, "total_weeks"), f.inp(*r, "weekly_hours")
+    scoped, weeks, weekly, staffed = f.inp(*r, "scoped_hours"), f.inp(*r, "total_weeks"), f.inp(*r, "weekly_hours"), f.inp(*r, "hours")
+    step, lowest, highest = _steps(f, "cm")
+    cause = _step_cause(f.inp(*r, "per_week"), step, lowest, highest)
+    sentences = [f"The {_hours(scoped)} of {role} in scope are spread over the {_weeks(weeks)} of the project."]
+    against = f"{_hours(staffed)} are staffed against the {_n(scoped)} scoped"
     if f.branch("rows", "cm") == "capped":
-        sentences = [f"The {_hours(scoped)} of {role} in scope, spread over the {_weeks(weeks)} of the project, would be more than one "
-                     f"person works, so the role is capped at {_hours(weekly)} a week."]
+        sentences.append(f"That would be more than one person works, so the role is capped at {_hours(weekly)} a week: {against}.")
+    elif cause.startswith("raised"):
+        sentences.append(f"That is less than the least a person is staffed for, so the role is raised to {_hours(weekly)} a week: {against}.")
+    elif cause.startswith("rounded"):
+        sentences.append(f"Rounded to the nearest {_hours(step)} that is {_hours(weekly)} a week: {against}.")
     else:
-        sentences = [f"The {_hours(scoped)} of {role} in scope are spread evenly over the {_weeks(weeks)} of the project, {_hours(weekly)} a week."]
+        sentences.append(f"That is {_hours(weekly)} a week: {against}.")
     return _entry(f, GROUP_ROLES, "cm", role, "Scoped hours", sentences, [
-        (RULE, f"{_pct(f.inp(*r, 'pct'))} of the scoped hours, spread over the whole project and rounded to {_hours(f.par(*r, 'rounding.step'))}, "
-               f"between {_n(f.par(*r, 'rounding.min'))} and {_n(f.par(*r, 'rounding.max'))} a week."),
+        (RULE, f"{_pct(f.inp(*r, 'pct'))} of the scoped hours, spread over the whole project and rounded to {_hours(step)}, "
+               f"between {_n(lowest)} and {_n(highest)} a week."),
+        (ARITHMETIC, f"{_pct(f.inp(*r, 'pct'))} of {_n(scoped)} hours ÷ {_weeks(weeks)}, {cause}, is {_hours(weekly)} a week. "
+                     f"{_n(weekly)} × {_n(weeks)} = {_hours(staffed)}."),
         (CHANGE, "More or fewer scoped hours, or a longer or shorter project."),
     ], covers=["cm"], notes=_adjusted_notes(f, ["cm"]))
 
@@ -564,17 +649,22 @@ def _assessment(run) -> dict:
     f = _Facts(run)
     r = ("rows", "daa")
     scoped, rate = f.inp(*r, "scoped_hours"), f.par(*r, "scopedRoles.dataArchitectAssessmentHrsPerWeek")
-    start, end = f.inp(*r, "from_week"), f.inp(*r, "to_week")
+    start, end, staffed, needed = f.inp(*r, "from_week"), f.inp(*r, "to_week"), f.inp(*r, "hours"), f.inp(*r, "weeks_needed")
     disc_label = f.phase("disc", "label")
     if f.branch("rows", "daa") == "truncated":
         sentences = [f"The {_hours(scoped)} of assessment are worked at {_hours(rate)} a week from the first week of {disc_label}.",
-                     f"They need {_weeks(f.inp(*r, 'weeks_needed'))} from week {_n(start)}, but the project ends before that, at week "
-                     f"{_n(f.inp(*r, 'total_weeks'))}, so the hours after it are not staffed."]
+                     f"They need {_weeks(needed)} from week {_n(start)}, but the project ends before that, at week "
+                     f"{_n(f.inp(*r, 'total_weeks'))}, so {_n(staffed)} of the {_hours(scoped)} are staffed."]
+        worked = f"{_n(scoped)} hours ÷ {_n(rate)} a week, rounded up, is {_weeks(needed)}; the project has room for {_hours(staffed)}."
     else:
-        sentences = [f"The {_hours(scoped)} of assessment are worked at {_hours(rate)} a week from the first week of {disc_label}, "
-                     f"week {_n(start)} to week {_n(end)}, which fits inside the project."]
+        sentences = [f"The {_hours(scoped)} of assessment are worked at {_hours(rate)} a week in whole weeks from the first week of {disc_label}, "
+                     f"week {_n(start)} to week {_n(end)}, which fits inside the project.",
+                     f"{_hours(staffed)} are staffed against the {_n(scoped)} scoped."]
+        worked = f"{_n(scoped)} hours ÷ {_n(rate)} a week, rounded up, is {_weeks(needed)}; {_n(needed)} × {_n(rate)} = {_hours(staffed)}."
     return _entry(f, GROUP_ROLES, "daa", _name(f, "daa"), "Scoped hours", sentences, [
-        (RULE, f"Assessment hours in scope are worked at a set number of hours a week, starting with {disc_label}, until they are done."),
+        (RULE, f"Assessment hours in scope are worked at a set number of hours a week, in whole weeks, starting with {disc_label}, until they "
+               f"are done or the project ends."),
+        (ARITHMETIC, worked),
         (CHANGE, "More or fewer assessment hours in scope."),
     ], covers=["daa"], notes=_adjusted_notes(f, ["daa"]))
 
@@ -587,10 +677,72 @@ def _fixed(run, keys) -> dict:
     worked = [f"{f.role(k)}: {_hours(f.inp('rows', k, 'weekly_hours'))} a week from week {_n(f.inp('rows', k, 'from_week'))} to week "
               f"{_n(f.inp('rows', k, 'to_week'))}." for k in keys]
     return _entry(f, GROUP_ROLES, "fixed", ", ".join(f.role(k) for k in keys), "Fixed weekly roles", sentences, [
-        (RULE, "A fixed number of hours a week, set by the role tier."),
+        (RULE, "A fixed number of hours a week for each of these roles, set by the role tier."),
         (ARITHMETIC, " ".join(worked)),
         (CHANGE, "A different complexity, or build hours that cross a size boundary."),
     ], covers=keys, notes=_adjusted_notes(f, keys))
+
+
+def _absent(run) -> list[dict]:
+    """The roles the rules could have staffed on this scope and did not, each with why."""
+    absent = {e["key"]: e["branch"] for e in run["fact_record"].get("absent") or []}
+    lane_rows = [e["key"] for e in run["fact_record"]["rows"] if e["key"].startswith("lane:")]
+    out = []
+    architects = [k for k in absent if k.startswith("sa|")]
+    if architects:
+        f = _Facts(run)
+        a = ("absent", architects[0])
+        role, minimum = f.par(*a, "staffing.roleNames.solutionArchitect"), f.par(*a, "ratioRoles.solutionArchitectMinPlatformHours")
+
+        def platform(key):
+            rows = [k for k in lane_rows if k.startswith(f"lane:{key.split('|', 1)[1]}|")]
+            rows.sort(key=lambda k: k.endswith("|pt"))
+            return f.platform(rows[0]).replace(" (additional)", "") if rows else None
+
+        small = [k for k in architects if absent[k] == "below_minimum"]
+        names = [n for n in (platform(k) for k in small) if n]
+        sentences, listed = [], []
+        if small:
+            who = _listed(names) if len(names) == len(small) else "Some platforms"
+            sentences.append(f"{who} {'has' if len(small) == 1 else 'have'} fewer than {_count(minimum, 'build hour')}, so no {role} is "
+                             f"staffed for {'it' if len(small) == 1 else 'them'}.")
+            listed = [f"{platform(k) or 'A platform'}: {_count(f.inp('absent', k, 'platform_build_hours'), 'build hour')}." for k in small]
+        if any(absent[k] == "mulesoft" for k in architects):
+            sentences.append(f"{f.par(*a, 'platformLabels.mulesoft')} has no {role} by rule.")
+        out.append(_entry(f, GROUP_ROLES, "absent:sa", role, "Not staffed on every platform", sentences, [
+            (INPUTS, " ".join(listed)),
+            (RULE, f"One {role} for each platform with at least {_count(minimum, 'build hour')}; none for {f.par(*a, 'platformLabels.mulesoft')}."),
+            (CHANGE, f"{_count(minimum, 'build hour')} or more on the platform."),
+        ], covers=[f"absent:{k}" for k in architects]))
+    if "qa" in absent:
+        f = _Facts(run)
+        role = f.par("absent", "qa", "staffing.roleNames.offshoreQa")
+        out.append(_entry(f, GROUP_ROLES, "absent:qa", role, "Not staffed",
+                          [f"There is no {role} because the role tier is {_tier(f.inp('absent', 'qa', 'role_tier'))}, the lowest."], [
+            (RULE, f"QA is staffed when the role tier is {COMPLEXITIES[1]} or higher."),
+            (CHANGE, "A higher complexity, or enough build hours for a larger size."),
+        ], covers=["absent:qa"]))
+    if "damule" in absent:
+        f = _Facts(run)
+        a = ("absent", "damule")
+        mule, role = f.par(*a, "platformLabels.mulesoft"), f.par(*a, "staffing.roleNames.dataArchitect")
+        developer, consultant = f.par(*a, "scopeRoleLabels.developer"), f.par(*a, "scopeRoleLabels.consultant")
+        out.append(_entry(f, GROUP_ROLES, "absent:damule", f"{role} ({mule})", "Not staffed",
+                          [f"{mule} has {consultant} hours only, {_n(f.inp(*a, 'consultant_hours'))}, and its {role} follows {developer} hours, "
+                           f"so none is staffed."], [
+            (RULE, f"A {role} is staffed for {mule} on the weekly load of its {developer} lane."),
+            (CHANGE, f"{developer} hours on {mule}."),
+        ], covers=["absent:damule"]))
+    for key, name in (("pc", "staffing.roleNames.principal"), ("td", "staffing.roleNames.technicalDirector")):
+        if key in absent:
+            f = _Facts(run)
+            role = f.par("absent", key, name)
+            out.append(_entry(f, GROUP_ROLES, f"absent:{key}", role, "Not staffed",
+                              [f"There is no {role} at the {_tier(f.inp('absent', key, 'role_tier'))} role tier: the rule set gives the role no hours there."], [
+                (RULE, "A fixed number of hours a week, set by the role tier; a tier with none leaves the role out."),
+                (CHANGE, "A higher complexity, or enough build hours for a larger size."),
+            ], covers=[f"absent:{key}"]))
+    return out
 
 
 def _roles(run) -> list[dict]:
@@ -617,7 +769,7 @@ def _roles(run) -> list[dict]:
     fixed = [k for k in keys if k in ("pc", "td")]
     if fixed:
         out.append(_fixed(run, fixed))
-    return out
+    return out + _absent(run)
 
 
 # ---------------- price ----------------
@@ -641,6 +793,8 @@ def _revenue(run) -> dict | None:
     return _entry(f, GROUP_PRICE, "revenue", "Revenue", _money(revenue),
                   ["Each role's hours are priced at its bill rate on the rate card, and the full estimate is their sum."], [
         (RULE, "Hours × bill rate for every row; the estimate is the sum of the rows."),
+        (ARITHMETIC, " ".join(f"{_name(f, r['row_key'])}: {_n(f.get('rows', r['row_key'], 'hours'))} × {_money(f.get('rows', r['row_key'], 'bill_rate'))} = "
+                              f"{_money(f.get('rows', r['row_key'], 'revenue'))}." for r in run["rows"])),
         (LOCATION, location),
     ], notes=notes)
 

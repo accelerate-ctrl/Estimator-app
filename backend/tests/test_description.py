@@ -40,7 +40,7 @@ from refined_support import PARAMS, refined_params
 from test_v2_api import MARGIN_VIEWER, margin_viewer  # noqa: F401 (fixture)
 
 GROUPS = ["Scope and size", "Timeline", "Roles", "Price"]
-LABELS = {"Inputs", "Rule", "Arithmetic", "What would change it", "Location"}
+LABELS = {"Inputs", "Rule", "Arithmetic", "What would change it", "What it drives", "Location"}
 DERIVED_KEYS = ["build_hours", "size", "role_tier", "builders", "sprints"] + \
                [f"phase:{k}" for k in ("pre", "disc", "s0", "build", "uat", "train", "golive", "post")] + ["total_weeks", "contingency"]
 HIDDEN = {"cost", "cost_rate", "margin", "margin_before_contingency"}
@@ -200,7 +200,8 @@ def test_every_derived_value_and_every_row_has_one_entry(described, case_id):
     covered = [key for e in entries for key in e["covers"]]
     record = fe["fact_record"]
     assert [e["key"] for e in record["derived"]] == DERIVED_KEYS
-    assert sorted(covered) == sorted(DERIVED_KEYS + [e["key"] for e in record["rows"]])
+    # every derived value, every staffed row, and every role the rules could have staffed and did not
+    assert sorted(covered) == sorted(DERIVED_KEYS + [e["key"] for e in record["rows"]] + [f"absent:{e['key']}" for e in record["absent"]])
     assert [e["key"] for e in record["rows"]] == [r["row_key"] for r in fe["rows"]]     # every staffed row has its facts
 
 
@@ -256,13 +257,13 @@ BRANCH_PHRASES = {
     ("size", "small"): "Small", ("size", "medium"): "Medium", ("size", "large"): "Large",
     ("role_tier", "complexity"): "complexity is the higher", ("role_tier", "size"): "size is the higher",
     ("role_tier", "equal"): "the same tier",
-    ("builders", "rung"): "rung", ("builders", "none"): "no builder",
-    ("sprints", "hours"): "hours decide", ("sprints", "rung_minimum"): "minimum", ("sprints", "none"): "no sprint",
+    ("builders", "rung"): "sets the build", ("builders", "none"): "no builder",
+    ("sprints", "hours"): "hours decide", ("sprints", "rung_minimum"): "planned for at least", ("sprints", "none"): "no sprint",
     ("phase:pre", "standard"): "standard", ("phase:pre", "new_logo_high"): "new logo",
     ("phase:disc", "minimum"): "minimum", ("phase:disc", "half_the_sprints"): "half the",
     ("phase:s0", "standard"): "standard", ("phase:s0", "large"): "more than",
     ("phase:build", "sprints"): "sprints of", ("phase:build", "none"): "nothing to build",
-    ("phase:uat", "discovery"): "as long as", ("phase:uat", "discovery_plus_high"): "High complexity",
+    ("phase:uat", "discovery"): "matches", ("phase:uat", "discovery_plus_high"): "High complexity",
     ("phase:train", "small"): "or fewer", ("phase:train", "mid"): "between", ("phase:train", "large"): "more than",
     ("phase:golive", "fixed"): "fixed", ("phase:post", "fixed"): "fixed",
     ("total_weeks", "sum_of_the_phases"): "sum",
@@ -402,7 +403,7 @@ def test_a_reader_is_shown_names_never_internal_values(described, case_id):
         | {e["key"] for e in fe["fact_record"]["rows"] if "|" in e["key"] or ":" in e["key"]} | {"phase:", "golive", "damule"}
     for e in entries:
         said = " ".join(texts_of(e))
-        assert not re.search(r"\btier,? \d", said), said
+        assert not re.search(r"\btier,? \d", said) and not re.search(r"\brung\b", said), said
         assert not [word for word in internal if word in said], said
 
 
@@ -414,6 +415,175 @@ def test_the_role_tier_is_written_by_its_name():
     assert "the role tier is High, above the lowest" in by["qa"]["text"]
     large = {key: e for e in entries_of(case_estimate("G-T06")) for key in e["covers"]}
     assert large["role_tier"]["value"] == "Large · High" and "size is the higher" in large["role_tier"]["text"]
+
+
+# ---------------- the sentences are true: each claim recomputed from the rule (QA review of P8, D1 to D5) ----------------
+
+LOW = {"complexity": "Low", "risk": "Low", "newLogo": False, "location": "Onshore"}
+
+
+def line(i, platform, role, hours):
+    return {"id": f"T{i}", "line_no": i, "platform": platform, "role": role, "hours": hours}
+
+
+def entry_of(fe, key):
+    return next(e for e in entries_of(fe) if key in e["covers"] or e["key"] == key)
+
+
+def working(entry, label):
+    return next(text for name, text in entry["working"] if name == label)
+
+
+@pytest.mark.parametrize("hours, sprints, complexity, discovery, uat, sentence", [
+    # 960 h on one lane: 2 builders, 960 ÷ 160 = 6 sprints. Discovery = max(2, 6 // 2) = 3. UAT = Discovery, + 1 at High.
+    (960, 6, "Medium", 3, 3, "UAT matches Discovery & Refinement: 3 weeks."),
+    (960, 6, "High", 3, 4, "UAT is 4 weeks: the 3 of Discovery & Refinement plus 1 for High complexity."),
+    # 2,000 h: 3 builders, 2,000 ÷ 240 rounded up = 9 sprints. Discovery = max(2, 9 // 2) = 4.
+    (2000, 9, "Medium", 4, 4, "UAT matches Discovery & Refinement: 4 weeks."),
+    (2000, 9, "High", 4, 5, "UAT is 5 weeks: the 4 of Discovery & Refinement plus 1 for High complexity."),
+    # 320 h: 4 sprints, Discovery at its minimum of 2
+    (320, 4, "Medium", 2, 2, "UAT matches Discovery & Refinement: 2 weeks."),
+])
+def test_uat_is_described_by_the_length_discovery_actually_has(hours, sprints, complexity, discovery, uat, sentence):
+    fe = estimate_of([line(1, "FSC", "Developer", hours)], {**LOW, "complexity": complexity})
+    weeks = {p["key"]: p["weeks"] for p in fe["phases"]}
+    assert (fe["derived"]["sprints"], weeks["disc"], weeks["uat"]) == (sprints, discovery, uat)          # the run is the one worked above
+    entry = entry_of(fe, "phase:uat")
+    assert sentence in entry["text"] and "minimum" not in entry["text"].split("Training")[0]
+    assert working(entry, "Rule").startswith("UAT matches Discovery & Refinement")
+    assert working(entry, "Inputs") == f"Discovery & Refinement {discovery} weeks; {sprints} sprints."
+    fact = next(e for e in fe["fact_record"]["derived"] if e["key"] == "phase:uat")
+    assert fact["inputs"]["discovery_weeks"] == discovery and "phases.discoveryMinWeeks" not in fact["params"]
+    assert not problems(entry, fe)
+
+
+@pytest.mark.parametrize("scoped, weekly, staffed, said, worked", [
+    # 19 weeks. 28 ÷ 19 = 1.47, under the 5-hour minimum: 5 a week, 95 hours
+    (28, 5, 95, "raised to 5 hours a week: 95 hours are staffed against the 28 scoped",
+     "100 % of 28 hours ÷ 19 weeks, raised to the minimum of 5 hours a week, is 5 hours a week. 5 × 19 = 95 hours."),
+    # 152 ÷ 19 = 8, the nearest 5 is 10: 190 hours
+    (152, 10, 190, "Rounded to the nearest 5 hours that is 10 hours a week: 190 hours are staffed against the 152 scoped",
+     "100 % of 152 hours ÷ 19 weeks, rounded to the nearest 5 hours, is 10 hours a week. 10 × 19 = 190 hours."),
+    # 190 ÷ 19 = 10 exactly
+    (190, 10, 190, "That is 10 hours a week: 190 hours are staffed against the 190 scoped",
+     "100 % of 190 hours ÷ 19 weeks, with no rounding needed, is 10 hours a week. 10 × 19 = 190 hours."),
+    # 950 ÷ 19 = 50, above the 40-hour maximum: 760 hours
+    (950, 40, 760, "capped at 40 hours a week: 760 hours are staffed against the 950 scoped",
+     "100 % of 950 hours ÷ 19 weeks, capped at the maximum of 40 hours a week, is 40 hours a week. 40 × 19 = 760 hours."),
+])
+def test_change_management_is_described_by_what_is_staffed(scoped, weekly, staffed, said, worked):
+    fe = estimate_of([line(1, "FSC", "Developer", 320), line(2, "Change Management", "Change Management Consultant", scoped)], LOW)
+    row = next(r for r in fe["rows"] if r["row_key"] == "cm")
+    assert fe["derived"]["total_weeks"] == 19 and row["hours"] == staffed and set(row["weekly_hours"]) == {weekly}
+    entry = entry_of(fe, "cm")
+    assert said in entry["text"] and working(entry, "Arithmetic") == worked
+    assert not problems(entry, fe)
+
+
+def test_a_scoped_architect_is_described_by_what_is_staffed():
+    """19 weeks. On a platform with no lane, 100 scoped hours: 100 ÷ 19 = 5.26, the nearest 5 is 5, so 95 hours.
+    On the build platform, 40 scoped hours: 2.1 a week, raised to 5, against a share of 10 (25 % of 40): the share, 190 hours."""
+    fe = estimate_of([line(1, "FSC", "Developer", 320), line(2, "Marketing Cloud", "Solution Architect", 100),
+                      line(3, "FSC", "Solution Architect", 40)], LOW)
+    rows = {r["row_key"]: r["hours"] for r in fe["rows"]}
+    assert (rows["sa|Marketing Cloud"], rows["sa|Financial Services Cloud"]) == (95, 190)
+    alone = entry_of(fe, "sa|Marketing Cloud")
+    assert "rounded to the nearest 5 hours, are staffed at 5 hours a week: 95 hours in all" in alone["text"]
+    assert working(alone, "Arithmetic") == "100 hours ÷ 19 weeks, rounded to the nearest 5 hours, is 5 hours a week. 5 × 19 = 95 hours staffed against 100 scoped."
+    share = entry_of(fe, "sa|Financial Services Cloud")
+    assert "raised to the minimum of 5 hours a week, that is 5 hours a week, against a share of the build of 10; the share is the larger" in share["text"]
+    assert "190 hours in all" in share["text"] and "10 × 19 = 190 hours staffed against 40 scoped." in working(share, "Arithmetic")
+    assert not problems(alone, fe) and not problems(share, fe)
+
+
+def test_the_assessment_is_described_by_what_is_staffed():
+    """50 hours at 20 a week in whole weeks: 3 weeks, 60 hours staffed for 50 scoped."""
+    fe = estimate_of([line(1, "FSC", "Developer", 320), line(2, "Data Migration", "Data Architect", 50)], LOW)
+    assert next(r for r in fe["rows"] if r["row_key"] == "daa")["hours"] == 60
+    entry = entry_of(fe, "daa")
+    assert "60 hours are staffed against the 50 scoped." in entry["text"]
+    assert working(entry, "Arithmetic") == "50 hours ÷ 20 a week, rounded up, is 3 weeks; 3 × 20 = 60 hours."
+    assert not problems(entry, fe)
+
+
+def test_a_lane_that_staffs_more_than_scoped_says_so_and_why():
+    """200 h: 1 builder, 3 sprints, 6 build weeks. No full-time person (200 < 240). 200 ÷ 6 = 33.3, the nearest 5 is 35;
+    200 ÷ 35 = 5.7, so 6 weeks: 210 hours, 10 more than scoped. After Build: half of 35 is 17.5, the nearest 5 (half up) is 20."""
+    fe = estimate_of([line(1, "FSC", "Developer", 200)], LOW)
+    lane = next(l for l in fe["lanes"])
+    assert (lane["allocated"], lane["variance"], lane["part_time_rate"], lane["part_time_weeks"], lane["pt_tail"]) == (210, 10, 35, 6, 20)
+    entry = entry_of(fe, "lane:Financial Services Cloud|developer|pt")
+    said = " ".join(texts_of(entry))
+    assert "210 of the 200" not in said
+    assert working(entry, "Arithmetic") == ("The 200 hours: 35 hours a week for 6 weeks = 210 hours. Staffed in Build: 210 hours against 200 scoped. "
+                                            "The part-time figure moves in steps of 5 hours a week and in whole weeks, which staffs 10 hours more than scoped.")
+    # weeks: 1 + 2 + 1 + 6 = Build ends in week 10; 2 + 1 + 1 + 2 after it: weeks 11 to 16
+    assert "After the last sprint that person stays on at 20 hours a week, from week 11 to week 16." in entry["text"]
+    assert not problems(entry, fe)
+
+
+def test_a_lane_with_a_shortfall_says_how_many_hours_are_unstaffed_and_reconciles_the_builders():
+    """2,000 h: 3 builders, 9 sprints, 18 build weeks. 2,000 ÷ (40 × 18) = 2 full-time people, 1,440 hours. The remaining 560:
+    31.1 a week, the nearest 5 is 30, for 18 weeks = 540. Staffed 1,980, 20 unstaffed. After Build: 2 × 20 = 40 and 15.
+    Weeks: 1 + 4 + 2 + 18 = Build ends in week 25; 4 + 3 + 1 + 2 after it: weeks 26 to 35."""
+    fe = estimate_of([line(1, "FSC", "Developer", 2000)], LOW)
+    assert (fe["derived"]["builders"], fe["derived"]["total_weeks"], fe["lanes"][0]["allocated"], fe["lanes"][0]["variance"]) == (3, 35, 1980, -20)
+    entry = entry_of(fe, "lane:Financial Services Cloud|developer|ft")
+    assert entry["text"] == ("2 people work full time through Build, at 40 hours a week each. One additional person works part time, "
+                             "30 hours a week for 18 weeks. After the last sprint the full-time people stay on at 40 hours a week together "
+                             "and the additional person at 15, from week 26 to week 35.")
+    assert working(entry, "Arithmetic") == (
+        "2 × 40 hours × 18 build weeks = 1,440 hours. The remaining 560 hours: 30 hours a week for 18 weeks = 540 hours. "
+        "Staffed in Build: 1,980 hours against 2,000 scoped. The part-time figure moves in steps of 5 hours a week and in whole weeks, "
+        "which leaves 20 hours unstaffed.")
+    assert "The timeline's 3 builders set how long Build is; the people on this lane are what its own hours need in that time." in working(entry, "Inputs")
+    assert "LANE_SHORTFALL" in [c["code"] for c in fe["checks"]]
+    assert not problems(entry, fe)
+
+
+def test_the_builders_are_told_in_words_with_the_next_threshold_of_this_run():
+    """One builder finishes up to 1 × 80 × 4 = 320 hours within 4 sprints; 961 h needs the largest team, 3 builders, at least 6 sprints."""
+    one = entry_of(estimate_of([line(1, "FSC", "Developer", 320)], LOW), "builders")
+    assert "1 builder can finish up to 320 hours within 4 sprints, so no second builder is added." in one["text"]
+    assert working(one, "What would change it") == "More than 320 hours in the largest lane brings in 2 builders."
+    assert working(one, "Arithmetic") == "320 ÷ (1 × 80), rounded up, is 4 sprints."
+    three = entry_of(estimate_of([line(1, "FSC", "Developer", 961)], LOW), "builders")
+    assert "the largest team of the rule set, 3 builders, is used." in three["text"]
+    assert "The hours alone would need 5 sprints, but a team of 3 is planned for at least 6, so 6 sprints apply." in three["text"]   # 961 ÷ 240 = 4.004
+
+
+def test_the_size_names_its_boundaries_and_what_it_drives():
+    size = entry_of(estimate_of(WORKED_LINES, WORKED_DEAL), "size")
+    assert working(size, "What would change it").startswith("Fewer than 400 build hours would make the project Small; more than 1,200 would make it Large.")
+    assert working(size, "What it drives") == "The weekly hours of the fixed roles, and whether QA is staffed."
+    small = entry_of(estimate_of([line(1, "FSC", "Developer", 320)], LOW), "size")
+    assert working(small, "What would change it").startswith("400 build hours or more would make the project Medium.")
+    large = entry_of(estimate_of([line(1, "FSC", "Developer", 2000)], LOW), "size")
+    assert working(large, "What would change it").startswith("1,200 build hours or fewer would make the project Medium.")
+
+
+def test_a_role_the_rules_could_have_staffed_and_did_not_is_explained():
+    # Low complexity on a Small scope: role tier Low, so no QA and no Technical Director (0 hours a week at Low)
+    low = estimate_of([line(1, "FSC", "Developer", 320)], LOW)
+    assert {r["row_key"] for r in low["rows"]} & {"qa", "td"} == set()
+    assert entry_of(low, "absent:qa")["text"] == "There is no Offshore QA Engineer because the role tier is Low, the lowest."
+    assert entry_of(low, "absent:td")["text"] == "There is no Technical Director at the Low role tier: the rule set gives the role no hours there."
+    # a platform under 80 build hours, and MuleSoft: no Solution Architect for either
+    three = estimate_of([line(1, "FSC", "Developer", 320), line(2, "Experience Cloud", "Consultant", 60), line(3, "MuleSoft", "Developer", 100)], LOW)
+    assert [r["row_key"] for r in three["rows"] if r["row_key"].startswith("sa|")] == ["sa|Financial Services Cloud"]
+    architects = entry_of(three, "absent:sa")
+    assert architects["text"] == ("Experience Cloud has fewer than 80 build hours, so no Solution Architect is staffed for it. "
+                                  "MuleSoft has no Solution Architect by rule.")
+    assert working(architects, "Inputs") == "Experience Cloud: 60 build hours."
+    # MuleSoft with Consultant hours only: no Data Architect, which follows Developer hours
+    mule = estimate_of([line(1, "FSC", "Developer", 320), line(2, "MuleSoft", "Consultant", 120)], LOW)
+    assert "damule" not in {r["row_key"] for r in mule["rows"]}
+    assert entry_of(mule, "absent:damule")["text"] == ("MuleSoft has Consultant hours only, 120, and its Data Architect follows Developer hours, "
+                                                      "so none is staffed.")
+    # the workbook example staffs them all: nothing is absent
+    assert estimate_of(WORKED_LINES, WORKED_DEAL)["fact_record"]["absent"] == []
+    for fe in (low, three, mule):
+        assert not [p for e in entries_of(fe) for p in problems(e, fe)]
 
 
 # ---------------- the worked estimate, against hand arithmetic ----------------
