@@ -26,6 +26,8 @@ Cost, cost rates and margins are never read: the description is the same for eve
 """
 from decimal import Decimal
 
+from ..engine.timeline import COMPLEXITIES, SIZES
+
 GROUP_SCOPE, GROUP_TIMELINE, GROUP_ROLES, GROUP_PRICE = "Scope and size", "Timeline", "Roles", "Price"
 INPUTS, RULE, ARITHMETIC, CHANGE, LOCATION = "Inputs", "Rule", "Arithmetic", "What would change it", "Location"
 PHASE_KEYS = ("pre", "disc", "s0", "build", "uat", "train", "golive", "post")
@@ -153,6 +155,11 @@ def _hours(x) -> str:
     return _count(x, "hour")
 
 
+def _tier(x) -> str:
+    """A role tier or a complexity tier by its name (Low, Medium, High): a reader is never shown the number."""
+    return COMPLEXITIES[int(_dec(x)) - 1]
+
+
 def _listed(items, last="and") -> str:
     items = [str(i) for i in items]
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} {last} {items[-1]}"
@@ -222,14 +229,15 @@ def _size(run) -> dict:
         first = f"With {_count(hours, 'build hour')} the project is Large: above {_hours(up_to)}."
     decided = f.branch(*t)
     if decided == "complexity":
-        second = f"The chosen complexity is the higher of the two, so it sets the role tier at {_n(tier)}."
+        second = f"The chosen complexity is the higher of the two, so the role tier is {_tier(tier)}."
     elif decided == "size":
-        second = f"The size is the higher of the two, so it sets the role tier at {_n(tier)}."
+        second = f"The size is the higher of the two, so the role tier is {_tier(tier)}."
     else:
-        second = f"The chosen complexity and the size are at the same tier, {_n(tier)}."
-    return _entry(f, GROUP_SCOPE, "size", "Size and role tier", f"{size.capitalize()} · role tier {_n(tier)}", [first, second], [
-        (INPUTS, f"Build hours {_n(hours)}; complexity tier {_n(f.inp(*t, 'complexity_tier'))}; size tier {_n(f.inp(*t, 'size_tier'))}."),
-        (RULE, "The size comes from the build hours alone. The role tier is the higher of the complexity tier and the size tier."),
+        second = f"The chosen complexity and the size are at the same tier, so the role tier is {_tier(tier)}."
+    return _entry(f, GROUP_SCOPE, "size", "Size and role tier", f"{size.capitalize()} · {_tier(tier)}", [first, second], [
+        (INPUTS, f"Build hours {_n(hours)}; complexity {_tier(f.inp(*t, 'complexity_tier'))}; size {SIZES[int(_dec(f.inp(*t, 'size_tier'))) - 1]}."),
+        (RULE, "The size comes from the build hours alone. The role tier is the higher of the chosen complexity and the size, "
+               "Small counting as Low and Large as High."),
         (CHANGE, "Build hours that cross a size boundary, or a different complexity."),
     ], covers=["size", "role_tier"])
 
@@ -528,7 +536,7 @@ def _span_share(run, key, opening) -> dict:
 
 
 def _qa_opening(f: _Facts) -> str:
-    return f"{f.role('qa')} is staffed because the role tier, {_n(f.inp('rows', 'qa', 'role_tier'))}, is above the lowest."
+    return f"{f.role('qa')} is staffed because the role tier is {_tier(f.inp('rows', 'qa', 'role_tier'))}, above the lowest."
 
 
 def _mule_opening(f: _Facts) -> str:

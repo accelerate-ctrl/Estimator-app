@@ -7133,6 +7133,14 @@ Commands and results (database `estimator`):
 - **Gates**: whole backend suite 2258 passed, 1 skipped; `make db-gate` passed on a fresh database;
   `make openapi-check` passed.
 
+## Refined estimating model, P8 follow-up: the role tier by its name (2026-11-18, coordinator's ruling)
+
+- The description writes the role tier, the complexity and the size by name (Low, Medium, High;
+  Small, Medium, Large), from the engine's own vocabulary (`engine/timeline.py`); a reader is never
+  shown "tier 2". The value of "Size and role tier" reads as in the prototype ("Medium · Medium").
+- `test_description.py`: no tier number, phase key, row key or branch name in any text of the 70
+  cases; the tier named on EC-08 and G-T06. 378 tests in the file.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

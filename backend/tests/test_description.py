@@ -243,7 +243,7 @@ def test_the_module_calls_no_model_and_reads_no_clock_or_chance():
     tree = ast.parse(Path(describe.__file__).read_text())
     imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} \
         | {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-    assert imported <= {"decimal", "re"}, imported                                            # nothing that could call out
+    assert imported <= {"decimal", "re", "engine.timeline"}, imported                         # the engine's vocabulary; nothing that could call out
     used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     assert not used & {"random", "datetime", "time", "now", "today", "uuid4", "urandom", "open", "eval", "exec", "__import__"}, used
 
@@ -392,6 +392,28 @@ def test_the_description_is_the_same_with_and_without_the_cost_figures():
     for k in ("cost", "margin", "margin_before_contingency"):
         stripped["totals"].pop(k)
     assert entries_of(stripped) == entries_of(fe)
+
+
+@pytest.mark.parametrize("case_id", list(CASES))
+def test_a_reader_is_shown_names_never_internal_values(described, case_id):
+    """The role tier is Low, Medium or High, never a number; no phase key, row key or branch name is shown."""
+    fe, entries = described[case_id]
+    internal = {e["branch"] for e in fe["fact_record"]["derived"] + fe["fact_record"]["rows"] if "_" in e["branch"] or ":" in e["branch"]} \
+        | {e["key"] for e in fe["fact_record"]["rows"] if "|" in e["key"] or ":" in e["key"]} | {"phase:", "golive", "damule"}
+    for e in entries:
+        said = " ".join(texts_of(e))
+        assert not re.search(r"\btier,? \d", said), said
+        assert not [word for word in internal if word in said], said
+
+
+def test_the_role_tier_is_written_by_its_name():
+    """EC-08: High complexity on a Small scope, so the complexity sets the tier. G-T06: Low complexity on 2,000 build hours."""
+    by = {key: e for e in entries_of(case_estimate("EC-08")) for key in e["covers"]}
+    assert by["role_tier"]["value"] == "Small · High" and "the role tier is High" in by["role_tier"]["text"]
+    assert ["Inputs", "Build hours 100; complexity High; size Small."] in by["role_tier"]["working"]
+    assert "the role tier is High, above the lowest" in by["qa"]["text"]
+    large = {key: e for e in entries_of(case_estimate("G-T06")) for key in e["covers"]}
+    assert large["role_tier"]["value"] == "Large · High" and "size is the higher" in large["role_tier"]["text"]
 
 
 # ---------------- the worked estimate, against hand arithmetic ----------------
