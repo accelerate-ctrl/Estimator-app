@@ -17,11 +17,14 @@ Field by field (see build_corpus.py for the conventions the expectations follow)
   platform       snap_platform
   level          selected_complexity 1/2/3 as Low/Medium/High, where the worksheet gives one
   quantity       quantity, where the worksheet gives one
-  story          story_name: "<ID> <Name>" of the row's grouping columns, the one given, or blank
+  story          blank: grouping columns are not written to the line (the owner, 2026-11-19)
   adjusted       a library line whose worksheet hours differ from the library's carries them as adjusted_hours
   assumptions    deal_assumptions (else snap_assumptions for a custom line); blank where the worksheet gives none
   confirm        every expected candidate si_id appears in the line's catalogue_candidates (or anywhere in the import's
                  answer for that row); extra candidates are listed, not failed
+  columns        the import's answer lists the columns it read (`columns`): each expected column is found there by its
+                 letter (or header) and is read as the expected field, or not used (with its kind when the answer
+                 gives one); checked for the file and for the shuffled copy, whose columns sit elsewhere
   skipped        every total, subtotal and grand-total row is not a line; when the import's answer lists skipped rows
                  (rows_skipped, by sheet_row), each such row is listed
 The API's field names are in FIELDS below: if the reader's answer names them differently, change them there only.
@@ -121,6 +124,34 @@ def compare(exp, got, answer):
     return out, notes
 
 
+READ_AS = ("field", "read_as", "as", "used_as", "maps_to")
+NOT_USED = (None, "", "not used", "not_used", "ignored", "unused")
+
+
+def check_columns(exp_cols, answer, letter_key):
+    listed = answer.get("columns") if isinstance(answer, dict) else None
+    if not isinstance(listed, list) or not listed:
+        return ["columns: the import's answer lists no columns (expected `columns`, one entry per column read or not used)"]
+    out = []
+    for c in exp_cols:
+        want = c[letter_key]
+        hit = next((x for x in listed if isinstance(x, dict) and str(x.get("column") or x.get("letter") or "").upper() == want
+                    and (x.get("sheet") in (None, c["sheet"]))), None)
+        if hit is None:
+            hit = next((x for x in listed if isinstance(x, dict) and " ".join(str(x.get("header") or "").split()).lower() == c["header"].lower()
+                        and (x.get("sheet") in (None, c["sheet"]))), None)
+        if hit is None:
+            out.append(f"columns: {c['sheet']}!{want} '{c['header']}' is not listed")
+            continue
+        got = next((hit[k] for k in READ_AS if k in hit), None)
+        got = "not used" if (got in NOT_USED or hit.get("used") is False) else got
+        if got != c["field"]:
+            out.append(f"columns: {c['sheet']}!{want} '{c['header']}' read as {got!r}, expected {c['field']!r}")
+        elif c["field"] == "not used" and (hit.get("kind") or hit.get("category")) not in (None, c["kind"]):
+            out.append(f"columns: {c['sheet']}!{want} '{c['header']}' not used as {hit.get('kind') or hit.get('category')!r}, expected {c['kind']!r}")
+    return out
+
+
 def check_one(client, name, only_first=False):
     exp = json.loads((HERE / "expected" / f"{name}.json").read_text())
     res = {"name": name, "failures": [], "notes": []}
@@ -150,6 +181,7 @@ def check_one(client, name, only_first=False):
         for s in exp["skipped"]:
             if s["reason"] in ("total", "subtotal", "grand_total") and (s["sheet"], s["row"]) not in rows and (None, s["row"]) not in rows:
                 res["failures"].append(f"skipped {s['sheet']}!{s['row']} ({s['reason']}: {s.get('text')}) is not listed in rows_skipped")
+    res["failures"] += check_columns(exp["columns"], answer, "column")
     if only_first:
         return res
     # determinism: the same file again, and the copy with its columns shuffled
@@ -160,7 +192,9 @@ def check_one(client, name, only_first=False):
         res["failures"].append("determinism: the same file imported twice gave different lines")
     if shuffled is None:
         res["failures"].append(f"determinism: the shuffled copy was refused: {ans3}")
-    elif [normal(l) for l in shuffled] != base:
+    else:
+        res["failures"] += [f"shuffled copy: {f}" for f in check_columns(exp["columns"], ans3, "shuffled_column")]
+    if shuffled is not None and [normal(l) for l in shuffled] != base:
         diff = [(a, b) for a, b in zip(base, [normal(l) for l in shuffled]) if a != b][:2]
         res["failures"].append(f"determinism: the shuffled copy gave different lines ({len(shuffled)} vs {len(first)}): {diff}")
     return res

@@ -33,10 +33,13 @@ THE CONVENTIONS THE EXPECTATIONS FOLLOW (where a worksheet is silent, nothing is
 - level: "Low", "Medium" or "High" from words, numbers (1, 2, 3) or letters (L, M, H); null when blank.
 - quantity: the number written; null when blank.
 - assumptions: the assumptions column as written, else null.
-- story: the grouping the row sits in, which worksheets name differently (Requirement ID / Requirement Name, Story ID /
-  Story Name, Epic / Feature, a name column alone, or none): "<ID> <Name>" when both are given, the one given when only
-  one is, null when the worksheet has no grouping column (or the row leaves it blank). A "Story Name" column alone is the
-  name.
+- story: always null. The owner (2026-11-19): an imported line carries only the core fields (platform, scope item, label,
+  the item's description, assumptions, role, Level, estimating factor, hours, quantity). Grouping columns (Requirement
+  ID / Name, Story ID / Name, Epic / Feature, Area) and other columns (Boundary #, Owner, Status, ...) are recognised but
+  not written to the line; the assumptions are the Assumptions cell alone and never absorb Boundary.
+- columns (per workbook): every column of every scope table, with the field it must be read as (platform, scope_item,
+  label, description, assumptions, role, level, estimating_factor, hours, hours_per_unit, quantity, new_flag), or
+  "not used" with its kind ("grouping" or "other").
 """
 import copy
 import json
@@ -68,7 +71,7 @@ def lib(si, *, level, qty, hours=None, item=None, role=None, platform=None, assu
     expected = {"kind": "library", "si_id": si, "name": it["template_name"], "description": it["description"], "hours": hours,
                 "library_hours": (tier * qty) if (tier is not None and qty is not None) else None,
                 "role": it["role_name"], "platform": it["platform_name"], "level": LEVEL_WORD[level] if level else None,
-                "quantity": qty, "assumptions": assumptions, "story": story}
+                "quantity": qty, "assumptions": assumptions, "story": None}
     expected["adjusted"] = hours is not None and expected["library_hours"] is not None and abs(hours - expected["library_hours"]) > 1e-9
     return ("item", cells, expected, None)
 
@@ -82,7 +85,7 @@ def custom(*, name, item=None, platform, platform_cell=None, role, role_cell=Non
     expected = {"kind": "custom", "si_id": None, "name": name, "description": description,
                 "hours": (unit * qty) if unit is not None else hours, "library_hours": None,
                 "role": role, "platform": platform, "level": LEVEL_WORD[level] if level else None, "quantity": qty, "assumptions": assumptions,
-                "story": story}
+                "story": None}
     return ("item", cells, expected, confirm)
 
 
@@ -408,11 +411,18 @@ A_ROWS = [
 ]
 
 
+# names a weak reader could take for the line's name: phrases of the labels' length, in the column beside the label
+STORY_NAMES = ["Member contact maintenance", "Record type expansion", "Branch appointment booking", "Activation from member flows",
+               "Segment refresh scheduling", "Core system API contracts", "Card event intake", "Change readiness review",
+               "Branch staff enablement", "Portal look and feel", "Self-service booking flow", "Data migration planning",
+               "Ledger data extraction", "Agent usage reporting"]
+FEATURE_NAMES = ["Member profile management", "Branch scheduling", "Member data activation", "Core integration layer",
+                 "Change and adoption", "Member portal experience", "Data migration readiness"]
 GROUPS = {   # mode: (id value, name value) for row i; the expected story follows from which of the two the worksheet carries
     "requirement": (lambda i: f"REQ-{100 + i:03d}", lambda i: f"Synthetic requirement {i}"),
-    "story": (lambda i: f"ST-{200 + i:03d}", lambda i: f"Synthetic story {i}"),
-    "epic": (lambda i: f"EPIC-{(i - 1) // 4 + 1}", lambda i: f"Synthetic feature {(i - 1) // 2 + 1}"),
-    "name_only": (lambda i: None, lambda i: f"Synthetic story {i}"),
+    "story": (lambda i: f"ST-{200 + i:03d}", lambda i: STORY_NAMES[i - 1]),
+    "epic": (lambda i: f"EPIC-{(i - 1) // 4 + 1}", lambda i: FEATURE_NAMES[(i - 1) // 2]),
+    "name_only": (lambda i: None, lambda i: STORY_NAMES[i - 1]),
     "none": (lambda i: None, lambda i: None),
 }
 
@@ -425,7 +435,6 @@ def a_row(i, spec, *, total="formula", item_override=None, platform_override=Non
     hours = n[1] if typed else qty * n
     cell_total = hours if (typed or total == "typed") else ("=F", n)
     gid, gname = GROUPS[group][0](i), GROUPS[group][1](i)
-    story = " ".join(v for v in (gid, gname) if v) or None
     common = {"x_reqid": gid, "x_reqname": gname, "label": label, "level": float(level), "qty": qty,
               "total": cell_total, "assumptions": assumptions, "x_boundary": boundary}
     if si and not near:
@@ -435,7 +444,7 @@ def a_row(i, spec, *, total="formula", item_override=None, platform_override=Non
         lib_hours = it[f"level_{level}_hours"] * qty
         expected = {"kind": "library", "si_id": si, "name": label, "description": it["description"], "hours": hours, "library_hours": lib_hours,
                     "adjusted": abs(hours - lib_hours) > 1e-9, "role": it["role_name"], "platform": it["platform_name"],
-                    "level": LEVEL_WORD[level], "quantity": qty, "assumptions": assumptions, "story": story}
+                    "level": LEVEL_WORD[level], "quantity": qty, "assumptions": assumptions, "story": None}
         if new_column:
             cells["new"] = ""
         return ("item", cells, expected, None)
@@ -447,7 +456,7 @@ def a_row(i, spec, *, total="formula", item_override=None, platform_override=Non
     if new_column:
         cells["new"] = "Y"
     expected = {"kind": "custom", "si_id": None, "name": label, "description": desc, "hours": hours, "library_hours": None, "adjusted": False,
-                "role": role, "platform": platform, "level": LEVEL_WORD[level], "quantity": qty, "assumptions": assumptions, "story": story}
+                "role": role, "platform": platform, "level": LEVEL_WORD[level], "quantity": qty, "assumptions": assumptions, "story": None}
     return ("item", cells, expected, [si] if near else None)
 
 
@@ -457,7 +466,7 @@ def a_rows(**kw):
 
 A_VARIATIONS = ["family A layout (13 columns, header row 1)", "Scope Item NEW for custom items", "the label is the name",
                 "Level 1.0 / 2.0 / 3.0", 'Total Hours =IF(K2="","",K2*N)', "0 hours by design", "library hours differing (adjustment)",
-                "fractional per-unit and quantity", "Boundary # mostly blank"]
+                "fractional per-unit and quantity", "Boundary # mostly blank, never in the assumptions"]
 
 workbook("A01_base_formulas_no_cache", "Family A as the owner's worksheet is laid out; formulas written by openpyxl, so no cached values; rows to 1000.",
          A_VARIATIONS + ["formulas without cached values", "trailing formula-only rows to row 1000"],
@@ -533,25 +542,32 @@ workbook("A10_typos_aliases_case", "Family A rows with typos in library names, p
          [("Sheet1", [("table", A_COLS, A10_ROWS, {})])])
 
 
+def beside_label(id_cols, name_col):
+    """Family A's columns with the grouping ID where the requirement ID was, and the grouping NAME right after the label."""
+    cols = A_COLS[:1] + id_cols + A_COLS[3:]
+    at = [k for k, _h in cols].index("label") + 1
+    return cols[:at] + [name_col] + cols[at:]
+
+
 def a_cols(group_headers):
     """Family A's columns with the grouping pair replaced: a list of (key, header) for the grouping columns, or [] for none."""
     return A_COLS[:1] + group_headers + A_COLS[3:]
 
 
 workbook("A11_story_id_and_name", "Family A with Story ID / Story Name in place of the requirement pair.",
-         ["family A content", "grouping columns Story ID / Story Name", "story = '<ID> <Name>'"],
-         [("Sheet1", [("table", a_cols([("x_reqid", "Story ID"), ("x_reqname", "Story Name")]), a_rows(group="story"), {})])])
+         ["family A content", "grouping columns Story ID / Story Name", "Story Name beside the label, of similar text (not the name)", "grouping not written to the line"],
+         [("Sheet1", [("table", beside_label([("x_reqid", "Story ID")], ("x_reqname", "Story Name")), a_rows(group="story"), {})])])
 
 workbook("A12_epic_and_feature", "Family A with an Epic / Feature pair as its grouping, an epic spanning four rows and a feature two.",
-         ["family A content", "grouping columns Epic / Feature", "story = '<Epic> <Feature>'", "repeated grouping values"],
-         [("Sheet1", [("table", a_cols([("x_reqid", "Epic"), ("x_reqname", "Feature")]), a_rows(group="epic"), {})])])
+         ["family A content", "grouping columns Epic / Feature", "Feature beside the label, of similar text (not the name)", "repeated grouping values", "grouping not written to the line"],
+         [("Sheet1", [("table", beside_label([("x_reqid", "Epic")], ("x_reqname", "Feature")), a_rows(group="epic"), {})])])
 
 workbook("A13_story_name_only", "Family A with a single grouping column, Story Name, and no ID.",
-         ["family A content", "grouping by a name column alone", "story = the name"],
-         [("Sheet1", [("table", a_cols([("x_reqname", "Story Name")]), a_rows(group="name_only"), {})])], cached=True)
+         ["family A content", "a grouping name column alone, beside the label (not the name)", "grouping not written to the line"],
+         [("Sheet1", [("table", beside_label([], ("x_reqname", "Story Name")), a_rows(group="name_only"), {})])], cached=True)
 
 workbook("A14_no_grouping", "Family A with no grouping column at all.",
-         ["family A content", "no grouping column", "story = null"],
+         ["family A content", "no grouping column"],
          [("Sheet1", [("table", a_cols([]), a_rows(group="none"), {})])])
 
 
@@ -582,7 +598,7 @@ def shuffled_columns(columns, merge, seed):
 def write_workbook(spec, shuffle):
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
-    lines, skipped, confirm = [], [], []
+    lines, skipped, confirm, cols_out = [], [], [], []
     for t_index, (sheet_name, blocks) in enumerate(spec["sheets"]):
         ws = wb.create_sheet(sheet_name)
         r = 1
@@ -619,6 +635,11 @@ def write_workbook(spec, shuffle):
                     if len(g) > 1:
                         ws.merge_cells(start_row=r, start_column=c0 + j, end_row=r, end_column=c0 + j + len(g) - 1)
                     j += len(g)
+            if any(kind == "item" for kind, *_rest in rows):          # a scope table: every column and what it is read as
+                for j, (key, h) in enumerate(columns):
+                    field, kind_ = FIELD_OF.get(key, ("not used", "grouping" if key in GROUPING_KEYS else "other"))
+                    cols_out.append({"sheet": sheet_name, "table_header_row": r, "key": key, "column": get_column_letter(c0 + j),
+                                     "header": " ".join(h) if isinstance(h, tuple) else h, "field": field, **({"kind": kind_} if field == "not used" else {})})
             skipped.append({"sheet": sheet_name, "row": r, "reason": "header"})
             if two:
                 skipped.append({"sheet": sheet_name, "row": r + 1, "reason": "header"})
@@ -647,7 +668,13 @@ def write_workbook(spec, shuffle):
             for rr in range(r, opts.get("pad_to", 0) + 1):          # trailing rows that hold only the formula: blank
                 ws.cell(rr, c0 + keys.index("total"), f'=IF({letter("qty")}{rr}="","",{letter("qty")}{rr}*1)')
             r = max(r, opts.get("pad_to", 0) + 1)
-    return wb, lines, skipped, confirm
+    return wb, lines, skipped, confirm, cols_out
+
+
+FIELD_OF = {"platform": ("platform", None), "item": ("scope_item", None), "label": ("label", None), "description": ("description", None),
+            "assumptions": ("assumptions", None), "role": ("role", None), "level": ("level", None), "factor": ("estimating_factor", None),
+            "total": ("hours", None), "unit": ("hours_per_unit", None), "qty": ("quantity", None), "new": ("new_flag", None)}
+GROUPING_KEYS = {"x_reqid", "x_reqname", "story", "x_area"}
 
 
 def _n(x):
@@ -668,16 +695,19 @@ def main():
         (HERE / d).mkdir(exist_ok=True)
     index = []
     for spec in WORKBOOKS:
-        wb, lines, skipped, confirm = write_workbook(spec, shuffle=False)
+        wb, lines, skipped, confirm, cols = write_workbook(spec, shuffle=False)
         wb.save(HERE / "sheets" / f"{spec['name']}.xlsx")
-        wb2, lines2, skipped2, confirm2 = write_workbook(copy.deepcopy(spec), shuffle=True)
+        wb2, lines2, skipped2, confirm2, cols2 = write_workbook(copy.deepcopy(spec), shuffle=True)
+        where = {(c["sheet"], c["table_header_row"], c["key"]): c["column"] for c in cols2}
+        for c in cols:
+            c["shuffled_column"] = where[(c["sheet"], c["table_header_row"], c["key"])]
         wb2.save(HERE / "shuffled" / f"{spec['name']}.xlsx")
         if spec.get("cached"):
             recalculated(HERE / "sheets" / f"{spec['name']}.xlsx")
             recalculated(HERE / "shuffled" / f"{spec['name']}.xlsx")
         assert [(l["sheet"], l["row"]) for l in lines] == [(l["sheet"], l["row"]) for l in lines2]
         out = {"file": f"sheets/{spec['name']}.xlsx", "shuffled": f"shuffled/{spec['name']}.xlsx", "about": spec["about"],
-               "variations": spec["variations"], "cached_values": bool(spec.get("cached")), "lines": lines, "skipped": skipped, "confirm": confirm}
+               "variations": spec["variations"], "cached_values": bool(spec.get("cached")), "columns": cols, "lines": lines, "skipped": skipped, "confirm": confirm}
         (HERE / "expected" / f"{spec['name']}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
         index.append({"name": spec["name"], "lines": len(lines), "library": sum(l["kind"] == "library" for l in lines),
                       "custom": sum(l["kind"] == "custom" for l in lines), "confirm": len(confirm),

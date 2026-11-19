@@ -4,10 +4,122 @@
  "about": "Family A with a single grouping column, Story Name, and no ID.",
  "variations": [
   "family A content",
-  "grouping by a name column alone",
-  "story = the name"
+  "a grouping name column alone, beside the label (not the name)",
+  "grouping not written to the line"
  ],
  "cached_values": true,
+ "columns": [
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "platform",
+   "column": "A",
+   "header": "Platform",
+   "field": "platform",
+   "shuffled_column": "B"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "item",
+   "column": "B",
+   "header": "Scope Item",
+   "field": "scope_item",
+   "shuffled_column": "F"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "label",
+   "column": "C",
+   "header": "Scope Item Label",
+   "field": "label",
+   "shuffled_column": "E"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "x_reqname",
+   "column": "D",
+   "header": "Story Name",
+   "field": "not used",
+   "kind": "grouping",
+   "shuffled_column": "L"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "description",
+   "column": "E",
+   "header": "Scope Item Description",
+   "field": "description",
+   "shuffled_column": "I"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "assumptions",
+   "column": "F",
+   "header": "Assumptions",
+   "field": "assumptions",
+   "shuffled_column": "C"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "role",
+   "column": "G",
+   "header": "Role",
+   "field": "role",
+   "shuffled_column": "A"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "level",
+   "column": "H",
+   "header": "Level",
+   "field": "level",
+   "shuffled_column": "G"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "factor",
+   "column": "I",
+   "header": "Estimating Factor",
+   "field": "estimating_factor",
+   "shuffled_column": "J"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "qty",
+   "column": "J",
+   "header": "Quantity",
+   "field": "quantity",
+   "shuffled_column": "K"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "total",
+   "column": "K",
+   "header": "Total Hours",
+   "field": "hours",
+   "shuffled_column": "D"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "x_boundary",
+   "column": "L",
+   "header": "Boundary #",
+   "field": "not used",
+   "kind": "other",
+   "shuffled_column": "H"
+  }
+ ],
  "lines": [
   {
    "sheet": "Sheet1",
@@ -24,7 +136,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
-   "story": "Synthetic story 1"
+   "story": null
   },
   {
    "sheet": "Sheet1",
@@ -41,7 +153,7 @@
    "level": "Medium",
    "quantity": 3,
    "assumptions": "Three record types",
-   "story": "Synthetic story 2"
+   "story": null
   },
   {
    "sheet": "Sheet1",
@@ -58,7 +170,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
-   "story": "Synthetic story 3"
+   "story": null
   },
   {
    "sheet": "Sheet1",
@@ -75,7 +187,7 @@
    "level": "Low",
    "quantity": 2,
    "assumptions": null,
-   "story": "Synthetic story 4"
+   "story": null
   },
   {
    "sheet": "Sheet1",
@@ -92,7 +204,7 @@
    "level": "Low",
    "quantity": 2,
    "assumptions": null,
-   "story": "Synthetic story 5"
+   "story": null
   },
   {
    "sheet": "Sheet1",
@@ -109,7 +221,7 @@
    "level": "High",
    "quantity": 2,
    "assumptions": null,
-   "story": "Synthetic story 6"
+   "story": null
   },
   {
    "sheet": "Sheet1",
@@ -126,7 +238,7 @@
    "level": "High",
    "quantity": 1,
    "assumptions": "Built by the processor's team",
-   "story": "Synthetic story 7"
+   "story": null
   },
   {
    "sheet": "Sheet1",
@@ -143,7 +255,7 @@
    "level": "Low",
    "quantity": 1,
    "assumptions": null,
-   "story": "Synthetic story 8"
+   "story": null
   },
   {
    "sheet": "Sheet1",
@@ -160,7 +272,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
-   "story": "Synthetic story 9"
+   "story": null
   },
   {
    "sheet": "Sheet1",
@@ -177,7 +289,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": "Brand fonts provided",
-   "story": "Synthetic story 10"
+   "story": null
   },
   {
    "sheet": "Sheet1",
@@ -194,7 +306,7 @@
    "level": "Medium",
    "quantity": 1.5,
    "assumptions": null,
-   "story": "Synthetic story 11"
+   "story": null
   },
   {
    "sheet": "Sheet1",
@@ -211,7 +323,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
-   "story": "Synthetic story 12"
+   "story": null
   },
   {
    "sheet": "Sheet1",
@@ -228,7 +340,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
-   "story": "Synthetic story 13"
+   "story": null
   },
   {
    "sheet": "Sheet1",
@@ -245,7 +357,7 @@
    "level": "Low",
    "quantity": 1,
    "assumptions": "Covered by the platform team: 0 by agreement",
-   "story": "Synthetic story 14"
+   "story": null
   }
  ],
  "skipped": [

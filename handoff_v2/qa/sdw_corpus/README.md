@@ -9,12 +9,18 @@ row 1, NEW for custom items, the label as the name, the Total Hours formula, tra
   by hand; the conventions are in its docstring. Workbooks flagged with cached values are recalculated and saved by
   LibreOffice; the others are written by openpyxl, so their formulas carry no cached value.
 - `library.json`: the library items the corpus names, as seeded from the checksummed master.
-- `expected/<name>.json`: `lines` in order (kind, si_id, name, description, hours, library_hours, adjusted, role, platform,
+- `expected/<name>.json`: `columns`, `lines` in order (kind, si_id, name, description, hours, library_hours, adjusted, role, platform,
   level, quantity, assumptions, story, and the sheet and row), `skipped` (each row that is not scope, with its reason: title,
   header, section, subtotal, total, grand_total, note, blank, platform_only, not a scope table) and `confirm` (the
   library items a near name must offer for confirmation).
-- The grouping columns vary between worksheets (Requirement ID / Name, Story ID / Name, Epic / Feature, a name
-  alone, or none: A01, A11–A14); the expected `story` is "<ID> <Name>", the one given, or null.
+- An imported line carries only the core fields (the owner, 2026-11-19): platform, scope item, label, the item's
+  description, assumptions, role, Level, estimating factor, hours, quantity. Grouping columns (Requirement ID / Name,
+  Story ID / Name, Epic / Feature, Area) and other columns (Boundary #, Owner, Status, ...) are recognised and not
+  written: every expected `story` is null, and `assumptions` is the Assumptions cell alone, never Boundary.
+- `columns` in each expected file: every column of every scope table (its letter in `sheets/` and in `shuffled/`, its
+  header), with the field it must be read as or "not used" and its kind (grouping, other). In A11–A13 the grouping
+  name column stands right after the label and holds text of the same length, so a reader that picks by position or by
+  the look of the text takes the wrong column.
 - `check.py`: imports every workbook through the API three times (the file, the file again, the shuffled copy),
   compares the first with `expected/` field by field, and requires the three to give identical lines. Usage in its
   docstring. It writes estimates to the database it is given: use a QA database.
@@ -46,8 +52,8 @@ reader this corpus is for.
 | 20_table_offset_columns | 2 (1 / 1) | 0 | 0 | no | table not in column A; a row-number column |
 | 21_hours_as_text | 5 (0 / 5) | 0 | 0 | no | hours written as text with units or thousands separators |
 | 22_everything_mixed | 8 (4 / 4) | 1 | 6 | no | mixed: all of the above in one sheet; header row 4 under a title block; NEW flag column and a description column together |
-| A01_base_formulas_no_cache | 14 (8 / 6) | 0 | 0 | no | family A layout (13 columns, header row 1); Scope Item NEW for custom items; the label is the name; Level 1.0 / 2.0 / 3.0; Total Hours =IF(K2="","",K2*N); 0 hours by design; library hours differing (adjustment); fractional per-unit and quantity; Boundary # mostly blank; formulas without cached values; trailing formula-only rows to row 1000 |
-| A02_base_formulas_cached | 14 (8 / 6) | 0 | 0 | yes | family A layout (13 columns, header row 1); Scope Item NEW for custom items; the label is the name; Level 1.0 / 2.0 / 3.0; Total Hours =IF(K2="","",K2*N); 0 hours by design; library hours differing (adjustment); fractional per-unit and quantity; Boundary # mostly blank; formulas with cached values; trailing formula-only rows to row 1000 |
+| A01_base_formulas_no_cache | 14 (8 / 6) | 0 | 0 | no | family A layout (13 columns, header row 1); Scope Item NEW for custom items; the label is the name; Level 1.0 / 2.0 / 3.0; Total Hours =IF(K2="","",K2*N); 0 hours by design; library hours differing (adjustment); fractional per-unit and quantity; Boundary # mostly blank, never in the assumptions; formulas without cached values; trailing formula-only rows to row 1000 |
+| A02_base_formulas_cached | 14 (8 / 6) | 0 | 0 | yes | family A layout (13 columns, header row 1); Scope Item NEW for custom items; the label is the name; Level 1.0 / 2.0 / 3.0; Total Hours =IF(K2="","",K2*N); 0 hours by design; library hours differing (adjustment); fractional per-unit and quantity; Boundary # mostly blank, never in the assumptions; formulas with cached values; trailing formula-only rows to row 1000 |
 | A03_typed_hours | 14 (8 / 6) | 0 | 0 | no | family A layout; Total Hours typed |
 | A04_renamed_reordered_extra | 14 (8 / 6) | 0 | 0 | yes | family A content; renamed headers (Product, Template, Item Label, Item Description, Resource, Complexity, Qty, Est. Hours); column order; extra column |
 | A05_header_lower | 14 (8 / 6) | 0 | 0 | no | family A content; header row 6; title block |
@@ -56,7 +62,7 @@ reader this corpus is for.
 | A08_two_line_headers | 14 (8 / 6) | 0 | 0 | yes | family A content; two-line headers; merged header cells |
 | A09_several_sheets_rate_decoy | 14 (8 / 6) | 0 | 2 | no | family A content; several sheets; a non-scope table with a Platform header; scope on the third sheet |
 | A10_typos_aliases_case | 9 (3 / 6) | 2 | 0 | no | family A content; library names with typos (confirmation); library name in other case; platform aliases; role case |
-| A11_story_id_and_name | 14 (8 / 6) | 0 | 0 | no | family A content; grouping columns Story ID / Story Name; story = '<ID> <Name>' |
-| A12_epic_and_feature | 14 (8 / 6) | 0 | 0 | no | family A content; grouping columns Epic / Feature; story = '<Epic> <Feature>'; repeated grouping values |
-| A13_story_name_only | 14 (8 / 6) | 0 | 0 | yes | family A content; grouping by a name column alone; story = the name |
-| A14_no_grouping | 14 (8 / 6) | 0 | 0 | no | family A content; no grouping column; story = null |
+| A11_story_id_and_name | 14 (8 / 6) | 0 | 0 | no | family A content; grouping columns Story ID / Story Name; Story Name beside the label, of similar text (not the name); grouping not written to the line |
+| A12_epic_and_feature | 14 (8 / 6) | 0 | 0 | no | family A content; grouping columns Epic / Feature; Feature beside the label, of similar text (not the name); repeated grouping values; grouping not written to the line |
+| A13_story_name_only | 14 (8 / 6) | 0 | 0 | yes | family A content; a grouping name column alone, beside the label (not the name); grouping not written to the line |
+| A14_no_grouping | 14 (8 / 6) | 0 | 0 | no | family A content; no grouping column |

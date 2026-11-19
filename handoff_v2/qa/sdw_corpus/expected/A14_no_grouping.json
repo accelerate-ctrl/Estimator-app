@@ -4,10 +4,111 @@
  "about": "Family A with no grouping column at all.",
  "variations": [
   "family A content",
-  "no grouping column",
-  "story = null"
+  "no grouping column"
  ],
  "cached_values": false,
+ "columns": [
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "platform",
+   "column": "A",
+   "header": "Platform",
+   "field": "platform",
+   "shuffled_column": "K"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "item",
+   "column": "B",
+   "header": "Scope Item",
+   "field": "scope_item",
+   "shuffled_column": "E"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "label",
+   "column": "C",
+   "header": "Scope Item Label",
+   "field": "label",
+   "shuffled_column": "J"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "description",
+   "column": "D",
+   "header": "Scope Item Description",
+   "field": "description",
+   "shuffled_column": "C"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "assumptions",
+   "column": "E",
+   "header": "Assumptions",
+   "field": "assumptions",
+   "shuffled_column": "F"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "role",
+   "column": "F",
+   "header": "Role",
+   "field": "role",
+   "shuffled_column": "I"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "level",
+   "column": "G",
+   "header": "Level",
+   "field": "level",
+   "shuffled_column": "G"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "factor",
+   "column": "H",
+   "header": "Estimating Factor",
+   "field": "estimating_factor",
+   "shuffled_column": "D"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "qty",
+   "column": "I",
+   "header": "Quantity",
+   "field": "quantity",
+   "shuffled_column": "B"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "total",
+   "column": "J",
+   "header": "Total Hours",
+   "field": "hours",
+   "shuffled_column": "A"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "x_boundary",
+   "column": "K",
+   "header": "Boundary #",
+   "field": "not used",
+   "kind": "other",
+   "shuffled_column": "H"
+  }
+ ],
  "lines": [
   {
    "sheet": "Sheet1",

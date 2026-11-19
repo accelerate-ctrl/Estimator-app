@@ -7,6 +7,121 @@
   "extra unrelated columns (Ref #, Owner, Status, Sprint, Priority)"
  ],
  "cached_values": false,
+ "columns": [
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "x_ref",
+   "column": "A",
+   "header": "Ref #",
+   "field": "not used",
+   "kind": "other",
+   "shuffled_column": "K"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "total",
+   "column": "B",
+   "header": "Total Hours",
+   "field": "hours",
+   "shuffled_column": "F"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "x_owner",
+   "column": "C",
+   "header": "Owner",
+   "field": "not used",
+   "kind": "other",
+   "shuffled_column": "A"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "role",
+   "column": "D",
+   "header": "Role",
+   "field": "role",
+   "shuffled_column": "B"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "item",
+   "column": "E",
+   "header": "Scope Item",
+   "field": "scope_item",
+   "shuffled_column": "C"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "x_status",
+   "column": "F",
+   "header": "Status",
+   "field": "not used",
+   "kind": "other",
+   "shuffled_column": "G"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "platform",
+   "column": "G",
+   "header": "Platform",
+   "field": "platform",
+   "shuffled_column": "D"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "qty",
+   "column": "H",
+   "header": "Quantity",
+   "field": "quantity",
+   "shuffled_column": "H"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "x_sprint",
+   "column": "I",
+   "header": "Sprint",
+   "field": "not used",
+   "kind": "other",
+   "shuffled_column": "I"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "level",
+   "column": "J",
+   "header": "Level",
+   "field": "level",
+   "shuffled_column": "E"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "x_priority",
+   "column": "K",
+   "header": "Priority",
+   "field": "not used",
+   "kind": "other",
+   "shuffled_column": "J"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "assumptions",
+   "column": "L",
+   "header": "Assumptions",
+   "field": "assumptions",
+   "shuffled_column": "L"
+  }
+ ],
  "lines": [
   {
    "sheet": "Scope",

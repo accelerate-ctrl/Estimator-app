@@ -8,6 +8,62 @@
   "fractional quantity"
  ],
  "cached_values": false,
+ "columns": [
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "platform",
+   "column": "A",
+   "header": "Platform",
+   "field": "platform",
+   "shuffled_column": "A"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "item",
+   "column": "B",
+   "header": "Scope Item",
+   "field": "scope_item",
+   "shuffled_column": "E"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "role",
+   "column": "C",
+   "header": "Role",
+   "field": "role",
+   "shuffled_column": "D"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "level",
+   "column": "D",
+   "header": "Level",
+   "field": "level",
+   "shuffled_column": "C"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "qty",
+   "column": "E",
+   "header": "Units",
+   "field": "quantity",
+   "shuffled_column": "B"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "unit",
+   "column": "F",
+   "header": "Hours per Unit",
+   "field": "hours_per_unit",
+   "shuffled_column": "F"
+  }
+ ],
  "lines": [
   {
    "sheet": "Scope",

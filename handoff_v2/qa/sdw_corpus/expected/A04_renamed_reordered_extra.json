@@ -9,6 +9,138 @@
   "extra column"
  ],
  "cached_values": true,
+ "columns": [
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "x_reqid",
+   "column": "A",
+   "header": "Req #",
+   "field": "not used",
+   "kind": "grouping",
+   "shuffled_column": "E"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "label",
+   "column": "B",
+   "header": "Item Label",
+   "field": "label",
+   "shuffled_column": "N"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "platform",
+   "column": "C",
+   "header": "Product",
+   "field": "platform",
+   "shuffled_column": "K"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "item",
+   "column": "D",
+   "header": "Template",
+   "field": "scope_item",
+   "shuffled_column": "I"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "x_owner",
+   "column": "E",
+   "header": "Owner",
+   "field": "not used",
+   "kind": "other",
+   "shuffled_column": "A"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "role",
+   "column": "F",
+   "header": "Resource",
+   "field": "role",
+   "shuffled_column": "F"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "level",
+   "column": "G",
+   "header": "Complexity",
+   "field": "level",
+   "shuffled_column": "G"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "qty",
+   "column": "H",
+   "header": "Qty",
+   "field": "quantity",
+   "shuffled_column": "B"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "total",
+   "column": "I",
+   "header": "Est. Hours",
+   "field": "hours",
+   "shuffled_column": "C"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "factor",
+   "column": "J",
+   "header": "Factor",
+   "field": "estimating_factor",
+   "shuffled_column": "M"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "description",
+   "column": "K",
+   "header": "Item Description",
+   "field": "description",
+   "shuffled_column": "J"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "x_reqname",
+   "column": "L",
+   "header": "Req Title",
+   "field": "not used",
+   "kind": "grouping",
+   "shuffled_column": "H"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "assumptions",
+   "column": "M",
+   "header": "Assumption",
+   "field": "assumptions",
+   "shuffled_column": "L"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "x_boundary",
+   "column": "N",
+   "header": "Boundary",
+   "field": "not used",
+   "kind": "other",
+   "shuffled_column": "D"
+  }
+ ],
  "lines": [
   {
    "sheet": "Scope",
@@ -25,7 +157,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
-   "story": "REQ-101 Synthetic requirement 1"
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -42,7 +174,7 @@
    "level": "Medium",
    "quantity": 3,
    "assumptions": "Three record types",
-   "story": "REQ-102 Synthetic requirement 2"
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -59,7 +191,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
-   "story": "REQ-103 Synthetic requirement 3"
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -76,7 +208,7 @@
    "level": "Low",
    "quantity": 2,
    "assumptions": null,
-   "story": "REQ-104 Synthetic requirement 4"
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -93,7 +225,7 @@
    "level": "Low",
    "quantity": 2,
    "assumptions": null,
-   "story": "REQ-105 Synthetic requirement 5"
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -110,7 +242,7 @@
    "level": "High",
    "quantity": 2,
    "assumptions": null,
-   "story": "REQ-106 Synthetic requirement 6"
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -127,7 +259,7 @@
    "level": "High",
    "quantity": 1,
    "assumptions": "Built by the processor's team",
-   "story": "REQ-107 Synthetic requirement 7"
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -144,7 +276,7 @@
    "level": "Low",
    "quantity": 1,
    "assumptions": null,
-   "story": "REQ-108 Synthetic requirement 8"
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -161,7 +293,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
-   "story": "REQ-109 Synthetic requirement 9"
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -178,7 +310,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": "Brand fonts provided",
-   "story": "REQ-110 Synthetic requirement 10"
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -195,7 +327,7 @@
    "level": "Medium",
    "quantity": 1.5,
    "assumptions": null,
-   "story": "REQ-111 Synthetic requirement 11"
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -212,7 +344,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
-   "story": "REQ-112 Synthetic requirement 12"
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -229,7 +361,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
-   "story": "REQ-113 Synthetic requirement 13"
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -246,7 +378,7 @@
    "level": "Low",
    "quantity": 1,
    "assumptions": "Covered by the platform team: 0 by agreement",
-   "story": "REQ-114 Synthetic requirement 14"
+   "story": null
   }
  ],
  "skipped": [

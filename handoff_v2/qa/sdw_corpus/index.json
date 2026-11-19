@@ -290,7 +290,7 @@
    "0 hours by design",
    "library hours differing (adjustment)",
    "fractional per-unit and quantity",
-   "Boundary # mostly blank",
+   "Boundary # mostly blank, never in the assumptions",
    "formulas without cached values",
    "trailing formula-only rows to row 1000"
   ]
@@ -311,7 +311,7 @@
    "0 hours by design",
    "library hours differing (adjustment)",
    "fractional per-unit and quantity",
-   "Boundary # mostly blank",
+   "Boundary # mostly blank, never in the assumptions",
    "formulas with cached values",
    "trailing formula-only rows to row 1000"
   ]
@@ -435,7 +435,8 @@
   "variations": [
    "family A content",
    "grouping columns Story ID / Story Name",
-   "story = '<ID> <Name>'"
+   "Story Name beside the label, of similar text (not the name)",
+   "grouping not written to the line"
   ]
  },
  {
@@ -448,8 +449,9 @@
   "variations": [
    "family A content",
    "grouping columns Epic / Feature",
-   "story = '<Epic> <Feature>'",
-   "repeated grouping values"
+   "Feature beside the label, of similar text (not the name)",
+   "repeated grouping values",
+   "grouping not written to the line"
   ]
  },
  {
@@ -461,8 +463,8 @@
   "skipped": 0,
   "variations": [
    "family A content",
-   "grouping by a name column alone",
-   "story = the name"
+   "a grouping name column alone, beside the label (not the name)",
+   "grouping not written to the line"
   ]
  },
  {
@@ -474,8 +476,7 @@
   "skipped": 0,
   "variations": [
    "family A content",
-   "no grouping column",
-   "story = null"
+   "no grouping column"
   ]
  }
 ]
