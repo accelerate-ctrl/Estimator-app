@@ -270,3 +270,47 @@ def test_an_explicit_zero_imports_as_zero_and_a_blank_hours_cell_is_information(
     assert calculate(client, rev).status_code == 200
     check = next(c for c in _revision(client, rev)["checks"] if c["code"] == "INCOMPLETE_LINES")
     assert check["ok"]
+
+
+# ---- release 2.1.2: the Scope Definition Worksheet's own layout (structure only; every value here is invented) -------
+
+SDW_LAYOUT = ["Platform", "Requirement ID", "Requirement Name", "Scope Item", "Scope Item Label", "Scope Item Description",
+              "Assumptions", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Boundary #"]
+
+
+def test_the_worksheets_own_layout_lands_each_column_in_its_field(client, conn, writer):
+    """The owner's worksheet layout, as measured by the coordinator (structure only): "NEW" in Scope Item for a custom item,
+    its own name in Scope Item Label and its own description in Scope Item Description; the requirement it traces to; a
+    numeric Level; a sizing note in Boundary #; hours of 0 meant as 0; blank rows after the table."""
+    _est, rev = make_estimate(client, name="names: the worksheet layout")
+    out = _import(client, rev, _sheet(SDW_LAYOUT,
+        [PLATFORM, "REQ-01", "Synthetic member onboarding", "NEW", "Synthetic onboarding checklist",
+         "A checklist that guides a synthetic member through onboarding", "Two member types", "Consultant", 2.0,
+         "Per Item", 3, 36, "Checklists (3)"],
+        [PLATFORM, "REQ-01", "Synthetic member onboarding", "NEW", "Synthetic welcome email",
+         "An email sent when onboarding completes", "", "Developer", 1.0, "Fixed Estimate", 1, 0, ""],
+        ["Data Cloud", "REQ-02", "Synthetic household view", LIBRARY, "Synthetic household rules",
+         "Rules that group synthetic accounts into households", "Existing data model", "Consultant", 2.0, "Fixed Estimate", 1, 16, ""],
+        [PLATFORM, "REQ-03", "Synthetic reporting", "NEW", "Synthetic branch dashboard",
+         "A dashboard of synthetic branch activity", "", "Consultant", 2.0, "Custom Fields (x10)", 2, 12.5, "Fields (20)"],
+        [], [], [], banner=False))
+    assert (out["lines_created"], out["matched_count"], out["unmatched_count"], out["rows_skipped"]) == (4, 1, 3, [])
+    lines = _lines(client, rev)
+    assert [l["name_used"] for l in lines.values()] == ["Synthetic onboarding checklist", "Synthetic welcome email", LIBRARY,
+                                                        "Synthetic branch dashboard"]
+    assert [l["snap_template_name"] for l in lines.values()][:2] == ["Synthetic onboarding checklist", "Synthetic welcome email"]
+    assert [Decimal(str(l["current_hours"])) for l in lines.values()] == [36, 0, 16, Decimal("12.5")]
+    assert [l["missing"] for l in lines.values()] == [[], [], [], []]                    # 0 is a number
+    first = lines[1]
+    assert first["snap_description"] == "A checklist that guides a synthetic member through onboarding"   # the item's own
+    assert first["snap_assumptions"] == "Two member types\nBoundary: Checklists (3)"
+    assert first["story_name"] == "REQ-01 – Synthetic member onboarding"
+    assert (first["snap_estimating_factor"], first["snap_role"], Decimal(str(first["quantity"]))) == ("Per Item", "Consultant", 3)
+    assert Decimal(str(first["snap_level_2_hours"])) == 12                               # the per-unit base: 36 over 3
+    assert lines[4]["snap_assumptions"] == "Boundary: Fields (20)" and lines[4]["snap_estimating_factor"] == "Custom Fields (x10)"
+    library = lines[3]
+    assert library["line_kind"] == "GSIM" and library["selected_complexity"] == 2 and library["adjusted_hours"] is None
+    assert (library["deal_assumptions"], library["story_name"]) == ("Existing data model", "REQ-02 – Synthetic household view")
+    assert out["incomplete_count"] == 0
+    assert calculate(client, rev).status_code == 200
+    assert Decimal(str(_revision(client, rev)["full_estimate"]["totals"]["scope_hours"])) == Decimal("64.5")

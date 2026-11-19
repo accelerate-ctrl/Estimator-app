@@ -6201,6 +6201,14 @@ Data Architect assessment rule; the size thresholds and the contingency values.
       the SDW to a static type that has to abide with a specific structure … I need a dynamic well built application
       that is accurate and consistent while deterministic … not … an LLM API because it will produce different results
       per run." That is release 2.2.0, the worksheet reader (§54). No DDL (the proposed migration 0029 was discarded).
+    - One exception, the worksheet's own layout (the coordinator, from the owner's real worksheet, structure only:
+      Platform | Requirement ID | Requirement Name | Scope Item | Scope Item Label | Scope Item Description | Assumptions
+      | Role | Level | Estimating Factor | Quantity | Total Hours | Boundary #). 2.0.0 never read Scope Item Label, so
+      the 89 rows holding "NEW" in Scope Item were named "NEW". 2.1.2 reads that layout in the 2.1.1 parser: Scope Item
+      Label is the name of a custom item (after the item without the marker, before the story and the description);
+      Scope Item Description its description; Requirement ID and Name its story ("ID – Name") where the sheet has no
+      story column; Boundary # is kept with the assumptions ("Boundary: …"); Level 1.0 / 2.0 read as tiers; 0 hours
+      kept. Enforced by `test_worksheet_names.py::test_the_worksheets_own_layout_lands_each_column_in_its_field`.
 
 ### 53.10 Status
 
@@ -6238,6 +6246,13 @@ description (the longest free text on the row), assumptions, story, estimating f
 (header evidence with text-length profiles). The header adds a fixed bonus where its words match the field's
 vocabulary; content outweighs the header. Assignment is greedy by score, highest first, one field per column, ties
 broken by column position then field order; a column below a minimum score is "not used". Same input, same result.
+
+**54.3a The owner's worksheet, as measured (structure only).** Hours are mostly a formula, `=IF(K2="","",K2*12)`:
+quantity × a per-unit figure. The reader takes the cached value, else evaluates that simple form (an IF on blank, a
+cell reference times a constant) deterministically, and keeps the per-unit constant as the line's per-unit base. 51
+rows are 0 by such a formula and are 0. "NEW" in the item column is the custom flag. Requirement ID and Name group
+several items under one requirement: the reader recognises the grouping (a column whose values repeat over runs of
+rows beside a distinct item name) and keeps it as the story. Trailing blank rows (to row 1000) are ignored.
 
 **54.4 Rows by evidence.** A scope row has an item name or a description and is not a total, heading or blank. A total
 or subtotal row is one whose label reads as a total, or whose hours equal the sum of the scope rows since the previous
