@@ -7612,6 +7612,8 @@ Hotfix after release 2.1.0 reached Development. Nothing is deployed or published
     the matched blank-quantity case moved to the new test, `test_a_blank_quantity_stays_to_be_chosen_...`) and
     `test_import_export.py` (`test_a_blank_worksheet_quantity_no_longer_means_one`, now
     `..._beside_a_stated_total_keeps_the_total_and_is_to_confirm`, which also asserts the row with neither).
+  - Run after the fixes: `make db-gate` passed; backend `pytest tests -q` 2523 passed, 0 skipped; frontend build;
+    `make db-fresh migrate bootstrap seed` then `CI=true npx playwright test`, every spec: 85 passed.
 
 ## Appendix — Full validation.sql output (Phase 0)
 

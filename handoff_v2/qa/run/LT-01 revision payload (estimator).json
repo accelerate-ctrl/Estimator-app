@@ -1,6 +1,6 @@
 {
- "revision_id": "83596a23-2387-47f8-93af-2fffe086e045",
- "estimate_id": "977507c4-e1d9-4245-9a3c-6d28ff3839fd",
+ "revision_id": "2d07d253-9ff5-4e5a-856f-0d098706c2d4",
+ "estimate_id": "03f0168f-d04e-46e2-a372-4682a4c6adf9",
  "revision_no": 1,
  "status": "CALCULATED",
  "overall_complexity": "Medium",
@@ -12,15 +12,15 @@
  "rule_version": "v2.2.0",
  "rate_card_version": "PSA-2026-11-19-2",
  "created_by": "e2e-estimator@zennify.com",
- "created_at": "2026-11-19T01:32:02.479017+00:00",
+ "created_at": "2026-11-19T02:55:02.352062+00:00",
  "submitted_at": null,
  "approved_by": null,
  "approved_at": null,
  "include_contingency": true,
  "lines": [
   {
-   "line_id": "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-   "revision_id": "83596a23-2387-47f8-93af-2fffe086e045",
+   "line_id": "a8478ac5-d057-4330-9d58-9ba53a806837",
+   "revision_id": "2d07d253-9ff5-4e5a-856f-0d098706c2d4",
    "line_no": 1,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -69,7 +69,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-11-19T01:32:02.506874+00:00"
+    "resolved_at": "2026-11-19T02:55:02.393891+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -78,8 +78,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "98493998-cd6b-4c01-a140-21291b43812c",
-   "revision_id": "83596a23-2387-47f8-93af-2fffe086e045",
+   "line_id": "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+   "revision_id": "2d07d253-9ff5-4e5a-856f-0d098706c2d4",
    "line_no": 2,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -128,7 +128,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-11-19T01:32:02.516725+00:00"
+    "resolved_at": "2026-11-19T02:55:02.403506+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -137,8 +137,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "237e36c4-2f3e-459b-96c0-b78bf528338a",
-   "revision_id": "83596a23-2387-47f8-93af-2fffe086e045",
+   "line_id": "32af3762-6664-4560-a10d-c88569ece7dd",
+   "revision_id": "2d07d253-9ff5-4e5a-856f-0d098706c2d4",
    "line_no": 3,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -187,7 +187,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-11-19T01:32:02.526601+00:00"
+    "resolved_at": "2026-11-19T02:55:02.412010+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -196,8 +196,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "45329862-ffd0-48fb-a53d-35721d0f7532",
-   "revision_id": "83596a23-2387-47f8-93af-2fffe086e045",
+   "line_id": "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+   "revision_id": "2d07d253-9ff5-4e5a-856f-0d098706c2d4",
    "line_no": 4,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -246,7 +246,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-11-19T01:32:02.535750+00:00"
+    "resolved_at": "2026-11-19T02:55:02.419098+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -255,8 +255,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-   "revision_id": "83596a23-2387-47f8-93af-2fffe086e045",
+   "line_id": "c1357568-22c2-4898-b1be-a5f9d6a11006",
+   "revision_id": "2d07d253-9ff5-4e5a-856f-0d098706c2d4",
    "line_no": 5,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -305,7 +305,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-11-19T01:32:02.542790+00:00"
+    "resolved_at": "2026-11-19T02:55:02.427003+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -314,8 +314,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-   "revision_id": "83596a23-2387-47f8-93af-2fffe086e045",
+   "line_id": "897a13bb-d499-4eb0-93b0-fab588b9c567",
+   "revision_id": "2d07d253-9ff5-4e5a-856f-0d098706c2d4",
    "line_no": 6,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -364,7 +364,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-11-19T01:32:02.550011+00:00"
+    "resolved_at": "2026-11-19T02:55:02.433801+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -373,8 +373,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f",
-   "revision_id": "83596a23-2387-47f8-93af-2fffe086e045",
+   "line_id": "6e027352-d5b4-469d-b169-9b8d4aac0518",
+   "revision_id": "2d07d253-9ff5-4e5a-856f-0d098706c2d4",
    "line_no": 7,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -423,7 +423,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-11-19T01:32:02.558576+00:00"
+    "resolved_at": "2026-11-19T02:55:02.441492+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -432,8 +432,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "a238964c-56ed-4709-9afc-d323fd1bf5c6",
-   "revision_id": "83596a23-2387-47f8-93af-2fffe086e045",
+   "line_id": "f3bb7b49-f4e7-4df8-b344-9233c7d24f58",
+   "revision_id": "2d07d253-9ff5-4e5a-856f-0d098706c2d4",
    "line_no": 8,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -482,7 +482,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-11-19T01:32:02.566371+00:00"
+    "resolved_at": "2026-11-19T02:55:02.448342+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -491,8 +491,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "c8498bd3-c3bf-4828-9a1a-e11abe3cfeda",
-   "revision_id": "83596a23-2387-47f8-93af-2fffe086e045",
+   "line_id": "fb5192ff-f3d9-41af-9739-657d98db2f81",
+   "revision_id": "2d07d253-9ff5-4e5a-856f-0d098706c2d4",
    "line_no": 9,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -541,7 +541,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-11-19T01:32:02.575153+00:00"
+    "resolved_at": "2026-11-19T02:55:02.456794+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -550,8 +550,8 @@
    "library_refresh": null
   },
   {
-   "line_id": "32ce1532-e400-4e21-8ed2-2ae2634a90d6",
-   "revision_id": "83596a23-2387-47f8-93af-2fffe086e045",
+   "line_id": "af61f200-ef16-4c17-9e84-aa1e1dc22e5f",
+   "revision_id": "2d07d253-9ff5-4e5a-856f-0d098706c2d4",
    "line_no": 10,
    "line_kind": "CUSTOM",
    "si_id": null,
@@ -600,7 +600,7 @@
     "also_serves": [],
     "bucket": "NONE",
     "override_reason": null,
-    "resolved_at": "2026-11-19T01:32:02.582288+00:00"
+    "resolved_at": "2026-11-19T02:55:02.463802+00:00"
    },
    "offering_label": "Custom · not in the library · no offering",
    "catalogue_candidates": [],
@@ -610,7 +610,7 @@
   }
  ],
  "latest_run": {
-  "run_id": "d9c25a61-7d24-4258-b445-80e8522618ee",
+  "run_id": "551fd4a1-9bf8-4bae-bf3a-6795709ff421",
   "rule_version": "v2.2.0",
   "rate_card_version": "PSA-2026-11-19-2",
   "triggered_by": "USER",
@@ -681,12 +681,12 @@
     "code": "UNMAPPED_ROLE",
     "text": "hours in scope that drive no staffing, role: Solution Architect",
     "lines": [
-     "32ce1532-e400-4e21-8ed2-2ae2634a90d6"
+     "af61f200-ef16-4c17-9e84-aa1e1dc22e5f"
     ],
     "source": "engine"
    }
   ],
-  "run_at": "2026-11-19T01:32:03.410186+00:00",
+  "run_at": "2026-11-19T02:55:03.259331+00:00",
   "scope_hours": 390,
   "hours_by_role": {
    "Developer": 194,
@@ -707,12 +707,12 @@
  },
  "calculation_stale": false,
  "full_estimate": {
-  "run_id": "d9c25a61-7d24-4258-b445-80e8522618ee",
+  "run_id": "551fd4a1-9bf8-4bae-bf3a-6795709ff421",
   "rule_version": "v2.2.0",
   "rate_card_version": "PSA-2026-11-19-2",
   "stale": false,
   "triggered_by": "USER",
-  "run_at": "2026-11-19T01:32:03.410186+00:00",
+  "run_at": "2026-11-19T02:55:03.259331+00:00",
   "settings": {
    "complexity": "Medium",
    "risk": "Medium",
@@ -823,13 +823,13 @@
     "bill_rate": 280,
     "revenue": 19600,
     "driver_line_ids": [
-     "45329862-ffd0-48fb-a53d-35721d0f7532",
-     "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-     "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-     "98493998-cd6b-4c01-a140-21291b43812c",
-     "237e36c4-2f3e-459b-96c0-b78bf528338a",
-     "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-     "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+     "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+     "c1357568-22c2-4898-b1be-a5f9d6a11006",
+     "a8478ac5-d057-4330-9d58-9ba53a806837",
+     "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+     "32af3762-6664-4560-a10d-c88569ece7dd",
+     "897a13bb-d499-4eb0-93b0-fab588b9c567",
+     "6e027352-d5b4-469d-b169-9b8d4aac0518"
     ],
     "weekly_hours": [
      5,
@@ -861,13 +861,13 @@
     "bill_rate": 295,
     "revenue": 20650,
     "driver_line_ids": [
-     "45329862-ffd0-48fb-a53d-35721d0f7532",
-     "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-     "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-     "98493998-cd6b-4c01-a140-21291b43812c",
-     "237e36c4-2f3e-459b-96c0-b78bf528338a",
-     "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-     "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+     "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+     "c1357568-22c2-4898-b1be-a5f9d6a11006",
+     "a8478ac5-d057-4330-9d58-9ba53a806837",
+     "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+     "32af3762-6664-4560-a10d-c88569ece7dd",
+     "897a13bb-d499-4eb0-93b0-fab588b9c567",
+     "6e027352-d5b4-469d-b169-9b8d4aac0518"
     ],
     "weekly_hours": [
      5,
@@ -899,13 +899,13 @@
     "bill_rate": 255,
     "revenue": 71400,
     "driver_line_ids": [
-     "45329862-ffd0-48fb-a53d-35721d0f7532",
-     "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-     "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-     "98493998-cd6b-4c01-a140-21291b43812c",
-     "237e36c4-2f3e-459b-96c0-b78bf528338a",
-     "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-     "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+     "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+     "c1357568-22c2-4898-b1be-a5f9d6a11006",
+     "a8478ac5-d057-4330-9d58-9ba53a806837",
+     "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+     "32af3762-6664-4560-a10d-c88569ece7dd",
+     "897a13bb-d499-4eb0-93b0-fab588b9c567",
+     "6e027352-d5b4-469d-b169-9b8d4aac0518"
     ],
     "weekly_hours": [
      20,
@@ -937,13 +937,13 @@
     "bill_rate": 230,
     "revenue": 64400,
     "driver_line_ids": [
-     "45329862-ffd0-48fb-a53d-35721d0f7532",
-     "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-     "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-     "98493998-cd6b-4c01-a140-21291b43812c",
-     "237e36c4-2f3e-459b-96c0-b78bf528338a",
-     "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-     "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+     "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+     "c1357568-22c2-4898-b1be-a5f9d6a11006",
+     "a8478ac5-d057-4330-9d58-9ba53a806837",
+     "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+     "32af3762-6664-4560-a10d-c88569ece7dd",
+     "897a13bb-d499-4eb0-93b0-fab588b9c567",
+     "6e027352-d5b4-469d-b169-9b8d4aac0518"
     ],
     "weekly_hours": [
      20,
@@ -975,11 +975,11 @@
     "bill_rate": 275,
     "revenue": 38500,
     "driver_line_ids": [
-     "45329862-ffd0-48fb-a53d-35721d0f7532",
-     "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-     "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-     "98493998-cd6b-4c01-a140-21291b43812c",
-     "237e36c4-2f3e-459b-96c0-b78bf528338a"
+     "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+     "c1357568-22c2-4898-b1be-a5f9d6a11006",
+     "a8478ac5-d057-4330-9d58-9ba53a806837",
+     "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+     "32af3762-6664-4560-a10d-c88569ece7dd"
     ],
     "weekly_hours": [
      10,
@@ -1011,8 +1011,8 @@
     "bill_rate": 230,
     "revenue": 59800,
     "driver_line_ids": [
-     "45329862-ffd0-48fb-a53d-35721d0f7532",
-     "bfd8af01-23ba-4c50-aafd-46ab2723b05e"
+     "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+     "c1357568-22c2-4898-b1be-a5f9d6a11006"
     ],
     "weekly_hours": [
      0,
@@ -1044,9 +1044,9 @@
     "bill_rate": 230,
     "revenue": 32200,
     "driver_line_ids": [
-     "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-     "98493998-cd6b-4c01-a140-21291b43812c",
-     "237e36c4-2f3e-459b-96c0-b78bf528338a"
+     "a8478ac5-d057-4330-9d58-9ba53a806837",
+     "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+     "32af3762-6664-4560-a10d-c88569ece7dd"
     ],
     "weekly_hours": [
      0,
@@ -1078,8 +1078,8 @@
     "bill_rate": 230,
     "revenue": 27600,
     "driver_line_ids": [
-     "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-     "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+     "897a13bb-d499-4eb0-93b0-fab588b9c567",
+     "6e027352-d5b4-469d-b169-9b8d4aac0518"
     ],
     "weekly_hours": [
      0,
@@ -1111,13 +1111,13 @@
     "bill_rate": 85,
     "revenue": 17000,
     "driver_line_ids": [
-     "45329862-ffd0-48fb-a53d-35721d0f7532",
-     "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-     "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-     "98493998-cd6b-4c01-a140-21291b43812c",
-     "237e36c4-2f3e-459b-96c0-b78bf528338a",
-     "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-     "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+     "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+     "c1357568-22c2-4898-b1be-a5f9d6a11006",
+     "a8478ac5-d057-4330-9d58-9ba53a806837",
+     "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+     "32af3762-6664-4560-a10d-c88569ece7dd",
+     "897a13bb-d499-4eb0-93b0-fab588b9c567",
+     "6e027352-d5b4-469d-b169-9b8d4aac0518"
     ],
     "weekly_hours": [
      0,
@@ -1149,8 +1149,8 @@
     "bill_rate": 275,
     "revenue": 27500,
     "driver_line_ids": [
-     "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-     "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+     "897a13bb-d499-4eb0-93b0-fab588b9c567",
+     "6e027352-d5b4-469d-b169-9b8d4aac0518"
     ],
     "weekly_hours": [
      0,
@@ -1182,7 +1182,7 @@
     "bill_rate": 275,
     "revenue": 22000,
     "driver_line_ids": [
-     "c8498bd3-c3bf-4828-9a1a-e11abe3cfeda"
+     "fb5192ff-f3d9-41af-9739-657d98db2f81"
     ],
     "weekly_hours": [
      0,
@@ -1214,7 +1214,7 @@
     "bill_rate": 225,
     "revenue": 15750,
     "driver_line_ids": [
-     "a238964c-56ed-4709-9afc-d323fd1bf5c6"
+     "f3bb7b49-f4e7-4df8-b344-9233c7d24f58"
     ],
     "weekly_hours": [
      5,
@@ -1236,7 +1236,7 @@
   ],
   "lines": [
    {
-    "line_id": "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
+    "line_id": "a8478ac5-d057-4330-9d58-9ba53a806837",
     "line_no": 1,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|consultant",
@@ -1252,7 +1252,7 @@
     "route_label": "Consultant lane, Financial Services Cloud"
    },
    {
-    "line_id": "98493998-cd6b-4c01-a140-21291b43812c",
+    "line_id": "a37b54ba-87bb-47cf-9076-d33fa915bba7",
     "line_no": 2,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|consultant",
@@ -1268,7 +1268,7 @@
     "route_label": "Consultant lane, Financial Services Cloud"
    },
    {
-    "line_id": "237e36c4-2f3e-459b-96c0-b78bf528338a",
+    "line_id": "32af3762-6664-4560-a10d-c88569ece7dd",
     "line_no": 3,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|consultant",
@@ -1284,7 +1284,7 @@
     "route_label": "Consultant lane, Financial Services Cloud"
    },
    {
-    "line_id": "45329862-ffd0-48fb-a53d-35721d0f7532",
+    "line_id": "158e0279-2da5-4c50-8e3d-940b48c4d20d",
     "line_no": 4,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|developer",
@@ -1300,7 +1300,7 @@
     "route_label": "Developer lane, Financial Services Cloud"
    },
    {
-    "line_id": "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
+    "line_id": "c1357568-22c2-4898-b1be-a5f9d6a11006",
     "line_no": 5,
     "normalized_platform": "Financial Services Cloud",
     "route": "lane:Financial Services Cloud|developer",
@@ -1316,7 +1316,7 @@
     "route_label": "Developer lane, Financial Services Cloud"
    },
    {
-    "line_id": "f0c92498-cf81-482f-8d8b-5b4956a1e807",
+    "line_id": "897a13bb-d499-4eb0-93b0-fab588b9c567",
     "line_no": 6,
     "normalized_platform": "MuleSoft",
     "route": "lane:MuleSoft|developer",
@@ -1332,7 +1332,7 @@
     "route_label": "Developer lane, MuleSoft"
    },
    {
-    "line_id": "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f",
+    "line_id": "6e027352-d5b4-469d-b169-9b8d4aac0518",
     "line_no": 7,
     "normalized_platform": "MuleSoft",
     "route": "lane:MuleSoft|developer",
@@ -1348,7 +1348,7 @@
     "route_label": "Developer lane, MuleSoft"
    },
    {
-    "line_id": "a238964c-56ed-4709-9afc-d323fd1bf5c6",
+    "line_id": "f3bb7b49-f4e7-4df8-b344-9233c7d24f58",
     "line_no": 8,
     "normalized_platform": "Change Management",
     "route": "pool:cm",
@@ -1364,7 +1364,7 @@
     "route_label": "Change management pool"
    },
    {
-    "line_id": "c8498bd3-c3bf-4828-9a1a-e11abe3cfeda",
+    "line_id": "fb5192ff-f3d9-41af-9739-657d98db2f81",
     "line_no": 9,
     "normalized_platform": "Data Migration",
     "route": "pool:da",
@@ -1380,7 +1380,7 @@
     "route_label": "Data Architect pool"
    },
    {
-    "line_id": "32ce1532-e400-4e21-8ed2-2ae2634a90d6",
+    "line_id": "af61f200-ef16-4c17-9e84-aa1e1dc22e5f",
     "line_no": 10,
     "normalized_platform": "Marketing Cloud",
     "route": "excluded",
@@ -1412,7 +1412,7 @@
     "code": "UNMAPPED_ROLE",
     "text": "hours in scope that drive no staffing, role: Solution Architect",
     "lines": [
-     "32ce1532-e400-4e21-8ed2-2ae2634a90d6"
+     "af61f200-ef16-4c17-9e84-aa1e1dc22e5f"
     ],
     "source": "engine"
    }
@@ -1422,8 +1422,8 @@
     "kind": "developer",
     "hours": 138,
     "lines": [
-     "45329862-ffd0-48fb-a53d-35721d0f7532",
-     "bfd8af01-23ba-4c50-aafd-46ab2723b05e"
+     "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+     "c1357568-22c2-4898-b1be-a5f9d6a11006"
     ],
     "ft_tail": 0,
     "pt_tail": 20,
@@ -1441,9 +1441,9 @@
     "kind": "consultant",
     "hours": 72,
     "lines": [
-     "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-     "98493998-cd6b-4c01-a140-21291b43812c",
-     "237e36c4-2f3e-459b-96c0-b78bf528338a"
+     "a8478ac5-d057-4330-9d58-9ba53a806837",
+     "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+     "32af3762-6664-4560-a10d-c88569ece7dd"
     ],
     "ft_tail": 0,
     "pt_tail": 10,
@@ -1461,8 +1461,8 @@
     "kind": "developer",
     "hours": 56,
     "lines": [
-     "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-     "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+     "897a13bb-d499-4eb0-93b0-fab588b9c567",
+     "6e027352-d5b4-469d-b169-9b8d4aac0518"
     ],
     "ft_tail": 0,
     "pt_tail": 10,
@@ -1483,13 +1483,13 @@
      "key": "pc",
      "rule": "document 11 §7.5: fixed role",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-      "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-      "98493998-cd6b-4c01-a140-21291b43812c",
-      "237e36c4-2f3e-459b-96c0-b78bf528338a",
-      "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-      "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006",
+      "a8478ac5-d057-4330-9d58-9ba53a806837",
+      "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+      "32af3762-6664-4560-a10d-c88569ece7dd",
+      "897a13bb-d499-4eb0-93b0-fab588b9c567",
+      "6e027352-d5b4-469d-b169-9b8d4aac0518"
      ],
      "branch": "medium",
      "inputs": {
@@ -1509,13 +1509,13 @@
      "key": "td",
      "rule": "document 11 §7.5: fixed role",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-      "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-      "98493998-cd6b-4c01-a140-21291b43812c",
-      "237e36c4-2f3e-459b-96c0-b78bf528338a",
-      "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-      "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006",
+      "a8478ac5-d057-4330-9d58-9ba53a806837",
+      "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+      "32af3762-6664-4560-a10d-c88569ece7dd",
+      "897a13bb-d499-4eb0-93b0-fab588b9c567",
+      "6e027352-d5b4-469d-b169-9b8d4aac0518"
      ],
      "branch": "medium",
      "inputs": {
@@ -1535,13 +1535,13 @@
      "key": "pm",
      "rule": "document 11 §7.2: shared role on the weekly build load",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-      "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-      "98493998-cd6b-4c01-a140-21291b43812c",
-      "237e36c4-2f3e-459b-96c0-b78bf528338a",
-      "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-      "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006",
+      "a8478ac5-d057-4330-9d58-9ba53a806837",
+      "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+      "32af3762-6664-4560-a10d-c88569ece7dd",
+      "897a13bb-d499-4eb0-93b0-fab588b9c567",
+      "6e027352-d5b4-469d-b169-9b8d4aac0518"
      ],
      "branch": "share",
      "inputs": {
@@ -1568,13 +1568,13 @@
      "key": "ba",
      "rule": "document 11 §7.2: shared role on the weekly build load",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-      "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-      "98493998-cd6b-4c01-a140-21291b43812c",
-      "237e36c4-2f3e-459b-96c0-b78bf528338a",
-      "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-      "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006",
+      "a8478ac5-d057-4330-9d58-9ba53a806837",
+      "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+      "32af3762-6664-4560-a10d-c88569ece7dd",
+      "897a13bb-d499-4eb0-93b0-fab588b9c567",
+      "6e027352-d5b4-469d-b169-9b8d4aac0518"
      ],
      "branch": "share",
      "inputs": {
@@ -1601,11 +1601,11 @@
      "key": "sa|Financial Services Cloud",
      "rule": "document 11 §7.3: Solution Architect per platform",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-      "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-      "98493998-cd6b-4c01-a140-21291b43812c",
-      "237e36c4-2f3e-459b-96c0-b78bf528338a"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006",
+      "a8478ac5-d057-4330-9d58-9ba53a806837",
+      "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+      "32af3762-6664-4560-a10d-c88569ece7dd"
      ],
      "branch": "share",
      "inputs": {
@@ -1636,8 +1636,8 @@
      "key": "lane:Financial Services Cloud|developer|pt",
      "rule": "document 11 §7.1: build lane",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006"
      ],
      "branch": "part_time_only+post_build",
      "inputs": {
@@ -1680,9 +1680,9 @@
      "key": "lane:Financial Services Cloud|consultant|pt",
      "rule": "document 11 §7.1: build lane",
      "lines": [
-      "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-      "98493998-cd6b-4c01-a140-21291b43812c",
-      "237e36c4-2f3e-459b-96c0-b78bf528338a"
+      "a8478ac5-d057-4330-9d58-9ba53a806837",
+      "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+      "32af3762-6664-4560-a10d-c88569ece7dd"
      ],
      "branch": "part_time_only+post_build",
      "inputs": {
@@ -1725,8 +1725,8 @@
      "key": "lane:MuleSoft|developer|pt",
      "rule": "document 11 §7.1: build lane",
      "lines": [
-      "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-      "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+      "897a13bb-d499-4eb0-93b0-fab588b9c567",
+      "6e027352-d5b4-469d-b169-9b8d4aac0518"
      ],
      "branch": "part_time_only+post_build",
      "inputs": {
@@ -1769,13 +1769,13 @@
      "key": "qa",
      "rule": "document 11 §7.2: shared role on the weekly build load",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-      "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-      "98493998-cd6b-4c01-a140-21291b43812c",
-      "237e36c4-2f3e-459b-96c0-b78bf528338a",
-      "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-      "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006",
+      "a8478ac5-d057-4330-9d58-9ba53a806837",
+      "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+      "32af3762-6664-4560-a10d-c88569ece7dd",
+      "897a13bb-d499-4eb0-93b0-fab588b9c567",
+      "6e027352-d5b4-469d-b169-9b8d4aac0518"
      ],
      "branch": "share",
      "inputs": {
@@ -1803,8 +1803,8 @@
      "key": "damule",
      "rule": "document 11 §7.2: shared role on the weekly build load",
      "lines": [
-      "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-      "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+      "897a13bb-d499-4eb0-93b0-fab588b9c567",
+      "6e027352-d5b4-469d-b169-9b8d4aac0518"
      ],
      "branch": "share",
      "inputs": {
@@ -1833,7 +1833,7 @@
      "key": "daa",
      "rule": "document 11 §7.4: Data Architect assessment",
      "lines": [
-      "c8498bd3-c3bf-4828-9a1a-e11abe3cfeda"
+      "fb5192ff-f3d9-41af-9739-657d98db2f81"
      ],
      "branch": "fits",
      "inputs": {
@@ -1857,7 +1857,7 @@
      "key": "cm",
      "rule": "document 11 §7.2: Change Management",
      "lines": [
-      "a238964c-56ed-4709-9afc-d323fd1bf5c6"
+      "f3bb7b49-f4e7-4df8-b344-9233c7d24f58"
      ],
      "branch": "spread",
      "inputs": {
@@ -1887,8 +1887,8 @@
      "key": "sa|MuleSoft",
      "rule": "document 11 §7.3: Solution Architect per platform",
      "lines": [
-      "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-      "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+      "897a13bb-d499-4eb0-93b0-fab588b9c567",
+      "6e027352-d5b4-469d-b169-9b8d4aac0518"
      ],
      "branch": "mulesoft",
      "inputs": {
@@ -1906,7 +1906,7 @@
      "key": "scope_not_counted",
      "rule": "document 11 §4: a role that is none of the four scope roles is excluded",
      "lines": [
-      "32ce1532-e400-4e21-8ed2-2ae2634a90d6"
+      "af61f200-ef16-4c17-9e84-aa1e1dc22e5f"
      ],
      "branch": "role_not_counted",
      "inputs": {
@@ -1927,13 +1927,13 @@
      "key": "build_hours",
      "rule": "document 11 §5 step 2: build hours",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-      "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-      "98493998-cd6b-4c01-a140-21291b43812c",
-      "237e36c4-2f3e-459b-96c0-b78bf528338a",
-      "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-      "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006",
+      "a8478ac5-d057-4330-9d58-9ba53a806837",
+      "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+      "32af3762-6664-4560-a10d-c88569ece7dd",
+      "897a13bb-d499-4eb0-93b0-fab588b9c567",
+      "6e027352-d5b4-469d-b169-9b8d4aac0518"
      ],
      "branch": "lanes",
      "inputs": {
@@ -1950,13 +1950,13 @@
      "key": "size",
      "rule": "document 11 §5 step 4: size",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-      "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-      "98493998-cd6b-4c01-a140-21291b43812c",
-      "237e36c4-2f3e-459b-96c0-b78bf528338a",
-      "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-      "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006",
+      "a8478ac5-d057-4330-9d58-9ba53a806837",
+      "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+      "32af3762-6664-4560-a10d-c88569ece7dd",
+      "897a13bb-d499-4eb0-93b0-fab588b9c567",
+      "6e027352-d5b4-469d-b169-9b8d4aac0518"
      ],
      "branch": "small",
      "inputs": {
@@ -1971,13 +1971,13 @@
      "key": "role_tier",
      "rule": "document 11 §5 step 5: role tier",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e",
-      "5c71b729-6fde-49d2-8f21-0d0ba3e35d77",
-      "98493998-cd6b-4c01-a140-21291b43812c",
-      "237e36c4-2f3e-459b-96c0-b78bf528338a",
-      "f0c92498-cf81-482f-8d8b-5b4956a1e807",
-      "a98c0e9a-0ec8-49f9-8720-4d93d9b6813f"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006",
+      "a8478ac5-d057-4330-9d58-9ba53a806837",
+      "a37b54ba-87bb-47cf-9076-d33fa915bba7",
+      "32af3762-6664-4560-a10d-c88569ece7dd",
+      "897a13bb-d499-4eb0-93b0-fab588b9c567",
+      "6e027352-d5b4-469d-b169-9b8d4aac0518"
      ],
      "branch": "complexity",
      "inputs": {
@@ -1991,8 +1991,8 @@
      "key": "builders",
      "rule": "document 11 §6: builders",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006"
      ],
      "branch": "rung:1",
      "inputs": {
@@ -2027,8 +2027,8 @@
      "key": "sprints",
      "rule": "document 11 §6: sprints",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006"
      ],
      "branch": "hours",
      "inputs": {
@@ -2078,8 +2078,8 @@
      "key": "phase:disc",
      "rule": "document 11 §6: phase",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006"
      ],
      "branch": "minimum",
      "inputs": {
@@ -2097,8 +2097,8 @@
      "key": "phase:s0",
      "rule": "document 11 §6: phase",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006"
      ],
      "branch": "standard",
      "inputs": {
@@ -2116,8 +2116,8 @@
      "key": "phase:build",
      "rule": "document 11 §6: phase",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006"
      ],
      "branch": "sprints",
      "inputs": {
@@ -2134,8 +2134,8 @@
      "key": "phase:uat",
      "rule": "document 11 §6: phase",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006"
      ],
      "branch": "discovery",
      "inputs": {
@@ -2151,8 +2151,8 @@
      "key": "phase:train",
      "rule": "document 11 §6: phase",
      "lines": [
-      "45329862-ffd0-48fb-a53d-35721d0f7532",
-      "bfd8af01-23ba-4c50-aafd-46ab2723b05e"
+      "158e0279-2da5-4c50-8e3d-940b48c4d20d",
+      "c1357568-22c2-4898-b1be-a5f9d6a11006"
      ],
      "branch": "small",
      "inputs": {
