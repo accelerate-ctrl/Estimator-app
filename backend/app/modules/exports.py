@@ -21,6 +21,7 @@ from fastapi.responses import Response
 from .. import storage
 from ..db import get_db
 from ..events import record_audit
+from ..line_name import NOT_SCOPE_SQL
 from ..identity import User, current_user
 from ..snapshot import adjustment_rows, input_hash, input_snapshot, line_rows
 from ..offering_link import resolver
@@ -84,8 +85,11 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
         """,
         (revision_id, current_hash),
     ).fetchone()
+    # a line that is not scope (a custom line with no name, story or description; line_name.py) is in no figure, so it is
+    # not in the workbook either: its formulas would otherwise count hours the estimate leaves out
     lines = db.execute(
-        "SELECT l.*, estimate.line_resolved_hours(l) AS current_hours FROM estimate.estimate_line l WHERE revision_id = %s ORDER BY line_no", (revision_id,)
+        f"SELECT l.*, estimate.line_resolved_hours(l) AS current_hours FROM estimate.estimate_line l WHERE revision_id = %s AND NOT {NOT_SCOPE_SQL} "  # noqa: S608
+        "ORDER BY line_no", (revision_id,)
     ).fetchall()
     ids = [line["line_id"] for line in lines]
     caps: dict = {}

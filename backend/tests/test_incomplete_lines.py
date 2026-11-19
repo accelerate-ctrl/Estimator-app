@@ -62,9 +62,12 @@ def test_a_custom_line_saves_with_nothing_but_its_place_and_names_every_missing_
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     assert [l["missing"] for l in payload["lines"]] == [["role", "hours", "name", "platform"], ["hours", "name"], []]
     g1 = payload["gates"][0]
-    assert g1["id"] == "G1" and not g1["ok"] and g1["lines"] == [1, 2]
+    assert g1["id"] == "G1" and not g1["ok"] and g1["lines"] == [1, 2] and g1["blocks"] is False
+    # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): G1 informs; the estimate is calculated, the two lines adding nothing
     r = calculate(client, rev)
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "ESTIMATE_GATES_FAILED"
+    assert r.status_code == 200 and d(r.json()["scope_hours"]) == 8
+    check = next(c for c in client.get(f"/api/revisions/{rev}", headers=TESTER).json()["checks"] if c["code"] == "INCOMPLETE_LINES")
+    assert not check["ok"] and check["lines"] == ["1", "2"]
 
 
 def test_a_custom_lines_role_is_a_library_role_in_the_librarys_spelling(client, conn, writer):
@@ -78,7 +81,7 @@ def test_a_custom_lines_role_is_a_library_role_in_the_librarys_spelling(client, 
     assert r.status_code == 422 and r.json()["detail"]["code"] == "UNKNOWN_PLATFORM"      # a platform, when given, is still a library platform
 
 
-def test_an_incomplete_custom_line_is_completed_field_by_field_and_the_gate_lifts(client, conn, writer):
+def test_an_incomplete_custom_line_is_completed_field_by_field_and_g1_clears(client, conn, writer):
     _est, rev = worked_estimate(client, name="incomplete: completed")
     line = _custom(client, rev, template_name="NEW", platform="").json()
     assert line["missing"] == ["role", "hours", "name", "platform"]
@@ -91,7 +94,8 @@ def test_an_incomplete_custom_line_is_completed_field_by_field_and_the_gate_lift
     assert patch(role="consultant") == ["hours", "name", "platform"]
     assert patch(template_name="Synthetic referral form") == ["hours", "platform"]
     assert patch(platform=PLATFORM) == ["hours"]
-    assert calculate(client, rev).status_code == 409
+    r = calculate(client, rev)                     # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): it was refused (G1); the line adds 0
+    assert r.status_code == 200 and d(r.json()["scope_hours"]) == 320 + 160
     assert patch(level_1_hours=4, level_2_hours=8, level_3_hours=16) == []
     saved = _lines(client, rev)[3]
     assert (saved["snap_role"], saved["snap_template_name"], saved["snap_platform"], d(saved["snap_level_2_hours"])) == \
@@ -174,7 +178,10 @@ def test_a_complete_worksheet_row_is_a_complete_line_and_its_role_is_in_the_libr
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 2, "TBC", "", ""], ["hours"], ["hours"]),
     # the Level decides nothing for a custom line, so its blank is not reported (review of P6, I2)
     ([PLATFORM, "Synthetic intake form", "", "", "", "", "", "", ""], ["role", "quantity", "hours"], ["role", "hours"]),
-    ([PLATFORM, "", "Developer", "Medium", "", 2, 40, "", ""], ["name"], ["name"]),
+    # a row the worksheet marks as new scope and names nowhere else is kept, and asks for a name: none is made up. (Up to
+    # 2.1.0 this case was a row with no item at all; from 2.1.1 that row is not scope and is not imported, PLAN.md §53.9
+    # answer 15, test_worksheet_names.py)
+    ([PLATFORM, "NEW", "Developer", "Medium", "", 2, 40, "", ""], ["name"], ["name"]),
 ])
 def test_an_unmatched_row_with_a_blank_is_kept_incomplete_and_nothing_is_filled(client, conn, writer, row, blank, missing):
     _est, rev = make_estimate(client, name="import: a blank")
@@ -275,8 +282,9 @@ def test_a_blank_level_stays_to_be_chosen_until_a_person_sets_it_and_clearing_th
     assert d(_lines(client, rev)[1]["current_hours"]) == 48 and _lines(client, rev)[1]["missing"] == ["level"]
     g1 = _g1(client, rev)
     assert not g1["ok"] and [(p["code"], p["lines"]) for p in g1["problems"]] == [("NO_LEVEL", [1])]
-    refused = calculate(client, rev)
-    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "ESTIMATE_GATES_FAILED"
+    # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): G1 informs; the line is calculated with its 48 hours, as 2.0.0 did
+    made = calculate(client, rev)
+    assert made.status_code == 200 and d(made.json()["scope_hours"]) == 48
     # a change of something else does not choose it
     assert client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"deal_assumptions": "as scoped"}).json()["missing"] == ["level"]
     # the person chooses Medium: the value the column already held, now a choice
@@ -375,7 +383,7 @@ def test_the_import_writes_what_is_still_to_choose_on_the_line_and_the_gate_does
     assert client.patch(f"/api/lines/{lines[1]['line_id']}", headers=TESTER, json={"clear_override": True}).json()["missing"] == ["level", "quantity"]
     g1 = _g1(client, rev)
     assert not g1["ok"] and [(p["code"], p["lines"]) for p in g1["problems"]] == [("NO_LEVEL", [1]), ("NO_QUANTITY", [1])]
-    assert calculate(client, rev).status_code == 409
+    assert calculate(client, rev).status_code == 200            # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): it was 409 (G1)
 
 
 def test_setting_the_field_clears_its_member_at_any_value_and_writes_no_change_that_did_not_happen(client, conn, writer):

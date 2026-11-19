@@ -9,9 +9,7 @@ import { PublishBox } from "./estimating";
  * read-only, grouped as the workbook groups it, every value with its workbook id and the seven
  * placeholders badged; Edit as draft copies it, the draft is validated on every save, Preview
  * impact shows the open estimates before → after, Publish needs a change note and recalculates
- * them in one transaction. A published version is never edited (BR-V2-20, 21).
- * A block's path may be dotted: `ratioRoles.bands`, the weekly hours the shared roles are rounded to
- * (PLAN.md §52.3), is edited as a JSON list beside the ratio percentages it belongs with. */
+ * them in one transaction. A published version is never edited (BR-V2-20, 21). */
 
 const get = (obj: any, path: string) => path.split(".").reduce((o, k) => (o == null ? undefined : o[k]), obj);
 const setAt = (obj: any, path: string, value: any) => {

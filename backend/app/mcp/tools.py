@@ -384,10 +384,11 @@ CATALOGUE: tuple[Tool, ...] = (
          "Administrators and Margin Viewers) cost and margin — on the active rule set and rate card, whose "
          "versions the run records. Size is derived from the build hours. The four deal settings are chosen "
          "here: the first calculation of a revision must carry complexity, risk, new_logo and location (note the "
-         "names); later ones may leave them out and use the stored ones. Five gates come first: an incomplete "
-         "line, an unrecognised role, a build line on an unknown platform, a scope with no build hours, or "
-         "settings never chosen answer ESTIMATE_GATES_FAILED with every gate and the lines to fix, and no "
-         "estimate. Every other check reports and never blocks.",
+         "names); later ones may leave them out and use the stored ones. Two gates block: a scope with no build "
+         "hours, or settings never chosen, answer ESTIMATE_GATES_FAILED with every gate and no estimate. An "
+         "incomplete line, an unrecognised role or a build line on an unknown platform is reported (gates G1 to "
+         "G3, and the checks) and never blocks: the line is calculated with the hours it has. Every other check "
+         "reports and never blocks.",
          "POST", "/api/revisions/{revision_id}/calculate",
          {"revision_id": _STR,
           "complexity": {"type": "string", "enum": ["Low", "Medium", "High"], "description": "Overall complexity."},

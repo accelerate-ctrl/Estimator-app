@@ -21,6 +21,7 @@ from ..snapshot import SETTINGS_FIELDS, adjustment_rows, input_hash, input_snaps
 from .. import rule_params
 from ..engine.normalise import key as engine_key
 from . import full_estimate, gates, not_counted
+from ..line_name import name_in_effect, not_scope
 from ..line_role import role_in_effect
 
 router = APIRouter(tags=["estimates"])
@@ -235,7 +236,8 @@ def _with_missing(line: dict, db=None) -> dict:
     """The line with `missing`: the fields it still lacks before gate G1 passes (PLAN.md §52.5), the
     Level or quantity nobody has chosen for an imported line among them (read when `db` is given)."""
     unconfirmed = gates.to_confirm(db, line_id=line["line_id"]).get(line["line_id"], []) if db is not None else (line.get("to_confirm") or [])
-    return {**line, "missing": gates.missing_of(line, unconfirmed), "role_used": role_in_effect(line)}
+    return {**line, "missing": gates.missing_of(line, unconfirmed), "role_used": role_in_effect(line),
+            "name_used": name_in_effect(line), "not_scope": not_scope(line)}
 
 
 def offered_roles(db, library_role: str) -> list[str]:
@@ -479,6 +481,8 @@ def _revision_payload(db, rev, viewer: User | None = None):
     for line in lines:
         line["missing"] = gates.missing_of(line, line.get("to_confirm") or [])
         line["role_used"] = role_in_effect(line)
+        # the name the line goes by, and whether it is scope at all (line_name.py; PLAN.md §53.9 answer 15)
+        line["name_used"], line["not_scope"] = name_in_effect(line), not_scope(line)
         line["capability_attribution"] = caps.get(line["line_id"], [])
         line["offering_attribution"] = offs.get(line["line_id"], [])
         res = resolver.effective_resolution(db, line, resolutions.get(line["line_id"]), rev["status"])

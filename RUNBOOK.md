@@ -1,4 +1,4 @@
-# RUNBOOK — Zennify Estimator (release 2.1.0; version 1 foundation)
+# RUNBOOK — Zennify Estimator (release 2.1.1; version 1 foundation)
 
 ## 1. Local start
 
@@ -94,7 +94,8 @@ every deployment (TRD-V2-OPS-001): **migrate → roles → seed (`load_backend.p
 `load_estimating_rules.py`) → validation.sql → grants → `v2-schema-tests`**, then the service
 deploys. The seed is idempotent on the sources' SHA-256: a database that already holds `v2.0.0`
 with the same checksum is left alone; a different checksum aborts the gate (a changed source is a
-new version, published in the Admin Console, never a rewrite).
+new release's sources, never a rewrite). Since release 2.1.1 the loader also publishes the rules of the
+sources when the active rule set does not satisfy the parameter model (§2b).
 
 **The backfill, once per environment, after the first version 2 deployment.** Every open revision
 that had a version 1 (hours-only) run gets a full estimate through the same code a publication
@@ -133,8 +134,10 @@ on and are never recalculated (BR-V2-22). `--reason REPAIR --only-outdated` reca
 open revisions not on the active versions, which a publication would do anyway; it exists for an
 interrupted publication. The command is not a scheduled job and writes no `govern.job_run` row.
 
-**Rules and rate card changes** happen only in the Admin Console › Estimating (a draft, the
-impact preview, a change note, publish). Publishing recalculates every open revision in the same
+**The rules come from the code** (PLAN.md §53.9 answer 14): a deploy publishes the rules of the
+checksummed sources when the active set does not satisfy the parameter model (§2b). **Rate card
+changes** are made in the Admin Console › Estimating (a draft, the impact preview, a change note,
+publish), whose screens are those of release 2.0.0. Publishing recalculates every open revision in the same
 transaction; the Cloud Run request timeout is the service default (300 s), and the budget is 60 s
 for 500 open revisions (NFR-002, measured by `make perf`). If an environment ever carries more
 open revisions than that budget allows, publish from a quiet hour and read the publish summary.
@@ -148,89 +151,71 @@ calculation or the backfill). The drill is recorded in handoff_v2/QA_REPORT.md: 
 backend test suite run against the version 2 database. What is lost on a rollback is only what version 2 added: the full-estimate
 columns of runs made under v2 stay in the database and are shown again when v2 is redeployed.
 
-## 2b. Release 2.1.0: the refined estimating model (PLAN.md §52, §53)
+## 2b. Release 2.1.1 (the refined estimating model of 2.1.0, the rules published by the deploy)
 
-Release 2.1.0 is an upgrade of the same service on the same database. Two additive migrations
-(`0026_refined_estimate.sql`, `0027_line_to_confirm.sql`, `0028_line_chosen_role.sql`), no reseeding, and **one action by an
-Administrator in the Admin Console**, without which no estimate can be calculated: the rule set a
-release 2.0.0 database holds (`v2.0.0`) has no weekly values for the shared roles and still lists
-the Solution Architect scope labels, and a published rule set is never edited. Per environment,
-Development first; Staging and Production on the owner's word. Rehearsed end to end on a database
-built and used by release 2.0.0: `qa/release/` (`rehearse.sh`, output in `rehearsal_output.txt`).
+Release 2.1.1 is an upgrade of the same service on the same database: three additive migrations
+(`0026_refined_estimate.sql`, `0027_line_to_confirm.sql`, `0028_line_chosen_role.sql`), no reseeding,
+and **no step in the Admin Console**. The owner (PLAN.md §53.9 answer 14): "The rules were supposed
+to be in the code not adjustable within the admin console." On every deploy the gate job's
+`seed/load_estimating_rules.py` builds the rule set from the checksummed sources
+(`handoff/sources/estimating/`: the Estimating Rule Model workbook and `shared_role_bands.json`) and,
+when the active rule set does not satisfy the current parameter model, publishes the next version from
+them itself, through the application's own publish: validated, in one transaction, the old version
+never edited, every open revision that passes the gates recalculated, frozen revisions untouched. It
+runs as the gate job's own database user, which owns the schema (the same user that already runs
+`repair_line_resolutions`), so it needs no `SET ROLE` and no other job. Per environment, Development
+first; Staging and Production on the owner's word. Rehearsed end to end on a database built and used by
+release 2.0.0: `qa/release/` (`rehearse.sh`, output in `rehearsal_output.txt`).
 
-**The window between the deployment and the publish (steps 2 to 5).** From the moment the new
-service is up until the Administrator has published the new rule set:
-- every Calculate, Try changes and recalculation is refused (409 `RULES_NEED_PUBLISHING`), with a
-  message that names the remedy; nothing is written by a refusal;
-- **no open estimate shows a full estimate.** Each open revision that had one shows "No full
-  estimate" with the reason "calculated on the rule set v2.0.0, which was published before the rules
-  now in force … withdrawn until the estimate is calculated again" (`RULES_SUPERSEDED`); My
-  Estimates shows no price for it; its export holds the saved lines only and says why. Nothing
-  stored is changed: the runs are kept, and the figures return, recalculated, with step 5;
-- frozen revisions (submitted, approved, superseded, rejected) show the figures they were
-  calculated on, unchanged;
-- estimators can open, edit and save estimates, and add or import lines.
-Keep the window short: the Administrator should be at the console when the deployment finishes.
-It is closed by step 5 and by nothing else.
-
-**Before.** Choose a quiet hour. Take the
-usual backup (§4). Note the number of open estimates (My Estimates as an Administrator, or
-`SELECT count(*) FROM analytics.v_estimate_basis`).
+**Before.** Take the usual backup (§4). Note the number of open estimates
+(`SELECT count(*) FROM analytics.v_estimate_basis`).
 
 | # | Step | Who | How to verify |
 |---|---|---|---|
-| 1 | Tag the release commit (`VERSION` is `2.1.0`). Cloud Build builds the image and runs the gate job: migrate, roles, seed, grants, `v2-schema-tests`. | Releaser | Gate job log: `applied 0026_refined_estimate.sql`, `applied 0027_line_to_confirm.sql`, `applied 0028_line_chosen_role.sql`, `migrations complete: 3 applied`; `rule set v2.0.0: already loaded`; **`WARNING: the active rule set v2.0.0 has no ratioRoles.bands …`** (expected: the loader rewrites nothing); `v2 schema tests passed: all checks true, 16 rejections fired`. |
-| 2 | The service deploys. | Cloud Build | `GET /api/healthz` answers `"version": "2.1.0"`. An existing open estimate opens with its lines and "No full estimate … withdrawn until the estimate is calculated again"; a frozen one opens with its figures. Pressing Calculate answers "The active rule set v2.0.0 was published before the rules now in force (it has no ratioRoles.bands and it carries staffing.solutionArchitectScopeLabels, which the rules no longer have) … An Administrator must publish a new rule-set version" (code `RULES_NEED_PUBLISHING`). Nothing is written by the refusal. |
-| 3 | **Admin Console › Estimating › Rules › Edit as draft.** The draft is a copy of `v2.0.0` without the Solution Architect scope labels (the change list shows `staffing.solutionArchitectScopeLabels` removed). | Administrator | The draft shows one failure, on `ratioRoles.bands` ("Field required"), and Publish is disabled. |
-| 4 | In the block **`ratioRoles.bands`** (the weekly hours the shared roles are rounded to) type `[10, 20, 40]`, the values of the checksummed `handoff/sources/estimating/shared_role_bands.json`, and **Save draft**. Change nothing else. | Administrator | No failure is listed. The change list shows exactly two changes: `ratioRoles.bands` added, `staffing.solutionArchitectScopeLabels` removed. |
-| 5 | **Preview impact**, read it, then **Publish** with a change note, for example: "Release 2.1.0: the shared roles follow the weekly build load, rounded to 10, 20 or 40 hours; Solution Architect scope lines are no longer staffed (PLAN §52, §53)". The publish recalculates every open revision that passes the gates, in the same transaction. | Administrator | The preview and the publish give the same counts: `recalculated` (open revisions with lines and a run), `skipped_frozen`, `skipped_empty`, and `skipped_gates` with each estimate a gate holds, its owner and the gate. The new version is `v2.1.0`; History shows it with its publish summary. Budget: 60 s for 500 open revisions (`make perf`). |
-| 6 | Check a recalculated estimate. | Administrator or its owner | Results shows rule set `v2.1.0`, the description, thirteen checks; the Project Manager, Business Analyst and Solution Architect are at 10, 20 or 40 hours a week. An estimate with a Solution Architect or Architect scope line shows the check "N hours of scope are not in the estimate …" and the notice on the line in the workspace. Calculate works again. **The role of a library line** (migration 0028): on any open estimate, a library line shows a role choice beside its Level with the four scope roles and "Library role (…)" preselected; choosing Developer on a Solution Architect item shows "Developer · library role Solution Architect", removes its notice, and after Calculate its hours are build hours; going back to the library role excludes them again. The Scope catalogue still shows the item with its library role. |
-| 7 | Tell the owners of the estimates listed under `skipped_gates` (and anyone with Solution Architect scope lines) what changed. An estimate a gate holds shows no full estimate and says what to complete; its earlier run is kept. | Administrator | Opening such an estimate shows "No full estimate yet" with the reason. |
-| 8 | Confirm nothing is left on the old rule set. | Releaser | Admin Console › Estimating › Rules: "estimates on older rules" is 0, or equals the `skipped_gates` count. Or run the on-demand job as a dry run: `--reason REPAIR --only-outdated --dry-run` reports `recalculated: 0`. |
-| 9 | Paste the gate job's output, the publish summary and step 8's output into BUILD_LOG.md for the environment. | Releaser | |
+| 1 | Tag the release commit (`VERSION` is `2.1.1`). Cloud Build builds the image and runs the gate job: migrate, roles, seed (the rule loader publishes the rules), the repair of line resolutions, the sync check, the grounding. | Releaser | Gate job log (`gcloud logging read 'resource.labels.job_name="estimator-db-gate"'`): `applied 0026_refined_estimate.sql`, `applied 0027_line_to_confirm.sql`, `applied 0028_line_chosen_role.sql` (only the ones not yet applied); `rule set v2.0.0: already loaded`; **`rule set v2.1.0 published from the sources: N open revisions recalculated, M skipped by the gates (…)`**; and, on a database already in use, `this database has been used (approvals, or Scope Items published or deleted); the fresh-database gate does not apply` (the validation and schema-test lines appear only on a fresh database). |
+| 2 | The service deploys. | Cloud Build | `GET /api/healthz` answers `"version": "2.1.1"`. Open an estimate: Results shows rule set `v2.1.0`, the description and thirteen checks; Calculate works. A frozen revision opens with the figures it was calculated on. |
+| 3 | Tell the owners of the estimates the gates held (the `M` of step 1; each named in the publish summary under `gate_failures`) what is missing. Since 2.1.1 only two gates hold an estimate (PLAN.md §53.9 answer 16): no build hours (G4), and an estimate its owner has never calculated, whose four adjusting factors were never chosen (G5). Incomplete lines, an unrecognised role or a platform outside the rule set no longer hold one: they are listed in the checks. | Releaser | Opening such an estimate shows "No full estimate yet" with the reason; its earlier run is kept. |
+| 4 | Paste the gate job's rule-set line into BUILD_LOG.md for the environment. | Releaser | |
 
-**Migration 0028 needs nothing from anyone.** Every existing line has `chosen_role` NULL, so it keeps the library's role and the input hash it had; an estimator chooses another role on a line only when they want to.
+**A second deploy writes nothing.** The loader then finds the active rule set equal to the sources and
+prints `rule set: nothing to publish (the active rule set is the rules of the sources)`. A changed source
+file still aborts the gate (its checksum no longer matches `handoff/sources/SHA256SUMS.txt`). An active
+rule set that differs from the sources but satisfies the model (one an Administrator published) is left
+as published, and the line says so.
+
+**An environment already on 2.1.0 with v2.0.0 active (Development since the 2.1.0 deploy).** Every
+estimate there is refused with `RULES_NEED_PUBLISHING` and open estimates show no full estimate. Deploy
+2.1.1 as above: its gate job publishes `v2.1.0` from the sources, recalculates the open revisions, and
+estimates calculate again as soon as the gate job has finished. Nothing is done in the Admin Console. A
+rule-set draft left there is replaced by the rules of the sources, and the line says so.
+
+**If the gate job fails after the migrations.** The publish is one transaction: either `v2.1.0` is active
+with every passing open revision recalculated, or nothing of it was written. Rerun the deploy; the
+loader publishes on the rerun if it did not before.
 
 **What is and is not changed by the publish.** Frozen revisions (submitted, approved, superseded,
-rejected) and archived estimates keep the runs they have, byte for byte. Every run made by release
-2.0.0 stays stored; a recalculated revision gains a new run on `v2.1.0` (`triggered_by RULE_PUBLISH`,
-one `RECALCULATE_ON_PUBLISH` audit row each). `v2.0.0` stays in History exactly as published, no
-longer active. The hours of lines whose role is Solution Architect or Architect are in no
-calculation from then on (decision D12 removed), so estimates that had such lines are smaller; the
-impact preview shows each delta before anything is written.
+rejected) and archived estimates keep the runs they have, byte for byte. Every earlier run stays stored;
+a recalculated revision gains a new run on `v2.1.0` (`triggered_by RULE_PUBLISH`, one
+`RECALCULATE_ON_PUBLISH` audit row each, the publish itself audited as `PUBLISH_RULES` by
+`deploy:rules-from-sources`). `v2.0.0` stays in History exactly as published, no longer active. The
+hours of lines whose role is Solution Architect or Architect are in no calculation (decision D12
+removed), so estimates that had such lines are smaller; the publish summary holds each delta.
 
-**A development database that published the bands during the build.** If its active rule set has
-the bands and still lists the scope labels, the same window, the same refusal and the same remedy
-apply: Edit as draft (the labels are dropped), no failure is listed, Publish with a change note.
+**Migration 0028 needs nothing from anyone.** Every existing line has `chosen_role` NULL, so it keeps
+the library's role and the input hash it had.
 
-**The rule behind the window.** A published rule set that lacks a setting the rules need, or
-carries one they no longer have, is not calculated on (`rule_params.publishing_problem`), and a
-full estimate of an open revision is not shown when it was produced under such a set or by a
-release before 2.1.0 (a run with no fact record) (`estimates.basis_problem`). Both are read from
-what is stored; nothing is marked or rewritten.
-
-**If the publish is interrupted or times out.** It is one transaction: either the new version is
-active with every revision recalculated, or nothing changed and step 3 is repeated (the draft is
-kept). If the version is active and a revision is still on the old one, run the job with
-`--reason REPAIR --only-outdated` (§2a).
-
-**Rollback.** Not rehearsed; stated from the code. The three migrations are additive (new nullable
-columns, one new table, one dropped check, one widened event vocabulary), so the 2.0.0 image runs on
-the migrated database. The 2.0.0 code does not read `chosen_role`: a line given another role on the
-estimate would count as its library role again under it.
-- *Before step 5* (nothing published): redeploy the 2.0.0 image tag. Nothing else is needed.
-- *After step 5*: the 2.0.0 code reads `staffing.solutionArchitectScopeLabels`, which `v2.1.0` does
-  not have, so it cannot calculate on `v2.1.0`, and its console cannot make a valid draft from it.
-  Returning needs either the backup taken before the release, or `v2.0.0` made the active rule set
-  again. The second is a database statement, not the publish flow, so it is the owner's decision
-  and is not written here as a routine step. Runs made by 2.1.0 stay stored either way.
+**Rollback.** Not rehearsed; stated from the code. The three migrations are additive, so an earlier
+image runs on the migrated database. Once `v2.1.0` is published, the 2.0.0 code cannot calculate on
+it (it reads `staffing.solutionArchitectScopeLabels`, which `v2.1.0` does not have); returning to 2.0.0
+needs the backup taken before the release, or `v2.0.0` made the active rule set again by a database
+statement, which is the owner's decision. Runs made since stay stored either way.
 
 **Rehearse it first, anywhere PostgreSQL 16 runs.** `qa/release/rehearse.sh [database]` builds a
-release 2.0.0 database with that release's own gate, populates it through the 2.0.0 API with
-synthetic estimates (two build lanes; Solution Architect scope lines, custom and library; an
-adjusted library line; a superseded revision; Change Management hours only; archived; never
-calculated), applies this release over it and walks steps 2 to 8 through the application's own
-endpoints, printing one line a check. It drops and recreates only the database it is given.
+release 2.0.0 database with that release's own gate, populates it through the 2.0.0 API with synthetic
+estimates, applies this release over it as the gate job does (migrations, roles, the rule loader), and
+checks through the application's own endpoints that the rules were published, the open estimates
+recalculated to QA's figures of record, the frozen ones untouched, Calculate works, and a second
+loader run writes nothing. It drops and recreates only the database it is given.
 
 ## 3. Reference synchronisation (catalogue releases)
 

@@ -1172,10 +1172,12 @@ def _summary_sheet(book: _Book, est, rev, exported: str, lines_values: list[dict
         heading("Checks of the estimate, by the application when it was exported (they do not follow changes made in this workbook)")
         for c in checks:
             row("OK" if c["ok"] else "Check", value=c["text"], fmt=book.wrap if c["ok"] else book.flag)
-    if gate_results and (plan is None or not all(g["ok"] for g in gate_results)):
+    # only G4 and G5 withhold the full estimate (PLAN.md §53.9 answer 16); G1 to G3 are listed as a Check, not a Fix
+    if gate_results and (plan is None or not all(g["ok"] for g in gate_results if g.get("blocks", True))):
         heading("What the estimate needs before it can be priced")
         for g in gate_results:
-            row(f"{g['id']} · {'OK' if g['ok'] else 'Fix'}", value=g["text"] + ("" if g["ok"] else " " + " ".join(p["text"] for p in g["problems"])),
+            badge = "OK" if g["ok"] else ("Fix" if g.get("blocks", True) else "Check")
+            row(f"{g['id']} · {badge}", value=g["text"] + ("" if g["ok"] else " " + " ".join(p["text"] for p in g["problems"])),
                 fmt=book.wrap if g["ok"] else book.flag)
 
     def breakdown(title, k, rng):

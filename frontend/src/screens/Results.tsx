@@ -51,7 +51,8 @@ export default function Results({ me }: { me?: Me }) {
   const mv = !!fe?.totals && "cost" in fe.totals;          // the server omits cost for everyone but ADMIN and MARGIN_VIEWER
   const editable = ["DRAFT", "CALCULATED"].includes(revision.status);
   const withdrawn = !fe ? revision.full_estimate_withdrawn : null;
-  const failing = (revision.gates ?? []).filter((g: any) => !g.ok);
+  // only G4 and G5 withhold the full estimate (PLAN.md §53.9 answer 16); G1 to G3 are listed as a Check
+  const failing = (revision.gates ?? []).filter((g: any) => !g.ok && g.blocks !== false);
   // an estimate that cannot be priced shows no figure at all: only what must be completed (document 12 §9.3)
   const toComplete = !fe && (withdrawn?.code === "GATES_FAILED" || failing.length > 0);
   const hideFigures = !fe && (toComplete || !!withdrawn);
@@ -306,7 +307,7 @@ const SECTIONS: Array<[string, string]> = [
  * rows' own bill rates; the margins and the cost from the preview route once it answers. */
 type Live = { staffed_hours: number; revenue: number; totals: any | null };
 
-/** The gates of a scope that cannot be priced yet: each OK or Fix, with what to complete. */
+/** The gates of a scope that cannot be priced yet: each OK, Fix (it withholds the estimate) or Check (it informs). */
 function GateList({ gates, text, onOpen }: { gates: any[]; text?: string; onOpen: () => void }) {
   return (
     <div className="panel" data-testid="gate-list">
@@ -314,7 +315,7 @@ function GateList({ gates, text, onOpen }: { gates: any[]; text?: string; onOpen
       <ul className="checks">
         {gates.map((g: any) => (
           <li key={g.id} data-testid={`gate-${g.id}`}>
-            <span className={`okbadge ${g.ok ? "ok" : "fix"}`}>{g.ok ? "OK" : "Fix"}</span>
+            <span className={`okbadge ${g.ok ? "ok" : g.blocks === false ? "chk" : "fix"}`}>{g.ok ? "OK" : g.blocks === false ? "Check" : "Fix"}</span>
             <span>
               {g.text}
               {!g.ok && g.problems.map((p: any) => <span key={p.code} className="small"> {p.text}</span>)}
@@ -792,7 +793,8 @@ function Description({ fe }: { fe: any }) {
 function LanesAndChecks({ fe, revision }: { fe: any; revision: any }) {
   // the checks are composed once, on the server (`checks` of the revision payload): the same list the connector
   // and the export's Summary carry
-  const list: Array<[string, boolean, string]> = (revision.checks ?? []).map((c: any) => [c.code, !!c.ok, c.text]);
+  const list: Array<[string, boolean, string, any[]]> = (revision.checks ?? []).map((c: any) => [c.code, !!c.ok, c.text, c.line_needs ?? []]);
+  const [shownLines, setShownLines] = useState<string | null>(null);
   const rate = (people: any, hours: any, weeksOf: any) => (Number(people) && Number(hours) ? `${num(people)} × ${num(hours, 2)} h${weeksOf ? `, ${num(weeksOf)} wk` : ""}` : "–");
   return (
     <section id="checks" className="fe-section two-panels">
@@ -825,9 +827,27 @@ function LanesAndChecks({ fe, revision }: { fe: any; revision: any }) {
       <div className="panel" data-testid="fe-checks">
         <h3>Checks</h3>
         <ul className="checks">
-          {list.map(([code, ok, text]) => (
+          {list.map(([code, ok, text, needs]) => (
             <li key={code} data-testid={`fe-check-${code}`} data-ok={ok ? "yes" : "no"}>
-              <span className={`okbadge ${ok ? "ok" : "chk"}`}>{ok ? "OK" : "Check"}</span><span>{text}</span>
+              <span className={`okbadge ${ok ? "ok" : "chk"}`}>{ok ? "OK" : "Check"}</span>
+              <span>
+                {text}
+                {/* the lines of a check that lists them (INCOMPLETE_LINES, PLAN.md §53.9 answer 16), on request */}
+                {needs.length > 0 && (
+                  <>
+                    {" "}
+                    <button className="linklike" data-testid={`fe-check-toggle-${code}`} aria-expanded={shownLines === code}
+                            onClick={() => setShownLines(shownLines === code ? null : code)}>
+                      {shownLines === code ? "Hide the lines" : "Show the lines"}
+                    </button>
+                    {shownLines === code && (
+                      <ul className="gate-lines small" data-testid={`fe-check-lines-${code}`}>
+                        {needs.map((n: any) => <li key={n.line_no}>line {n.line_no}: needs {n.needs}</li>)}
+                      </ul>
+                    )}
+                  </>
+                )}
+              </span>
             </li>
           ))}
         </ul>

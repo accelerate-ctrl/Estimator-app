@@ -28,7 +28,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import line_role, rule_params
+from .. import line_name, line_role, rule_params
 from ..db import get_db
 from ..engine import run as run_engine
 from ..events import record_audit, record_event
@@ -49,9 +49,12 @@ def adjusted_without_reason(lines) -> int:
 
 
 def _warnings_for(lines) -> list[dict]:
-    """The version 1 line warnings, unchanged in shape (TRD-V2-CAL-005)."""
+    """The version 1 line warnings, unchanged in shape (TRD-V2-CAL-005). A line that is not scope (line_name.py) has
+    none of its own: the lines that are not scope are one entry, a count, at the end (PLAN.md §53.9 answer 15)."""
     warnings = []
     for line in lines:
+        if line_name.not_scope(line):
+            continue
         ref = {"line_no": line["line_no"], "si_id": line["si_id"], "template_name": line["snap_template_name"]}
         if line["snap_estimating_factor"] is None:
             warnings.append({**ref, "warning": "BLANK_ESTIMATING_FACTOR"})
@@ -70,6 +73,9 @@ def _warnings_for(lines) -> list[dict]:
         if is_fixed_with_quantity(line["snap_estimating_factor"], line["quantity"]):
             warnings.append({**ref, "warning": "FIXED_WITH_QUANTITY",
                              "quantity": str(line["quantity"])})
+    left_out = line_name.not_scope_check(lines)
+    if left_out:
+        warnings.append(left_out)
     return warnings
 
 
@@ -138,7 +144,8 @@ def settings_of(rev: dict) -> dict:
 
 def engine_lines(db, revision_id, column: str = "resolved_hours") -> list[dict]:
     """The engine's lines: id, line_no, platform, role and hours — the stored resolved hours after
-    calculate's step 2, or the line's current hours for a dry run (`column='current'`)."""
+    calculate's step 2, or the line's current hours for a dry run (`column='current'`). A line that is not scope is left
+    out (line_name.py)."""
     # ONE HOURS FIGURE (PLAN.md §52.10 row 1). A dry run used the unrounded tier hours × quantity while
     # Calculate used the stored numeric(10,2): 97.56 h × 4.10 previewed Small and calculated Medium.
     # Every path now uses the figure the line stores.
@@ -147,7 +154,8 @@ def engine_lines(db, revision_id, column: str = "resolved_hours") -> list[dict]:
     return [{"id": r["line_id"], "line_no": r["line_no"], "platform": r["snap_platform"], "role": r["role"], "hours": r["hours"]}
             for r in db.execute(
                 f"SELECT l.line_id, l.line_no, l.snap_platform, {line_role.SQL} AS role, coalesce({hours}, 0) AS hours "  # noqa: S608 — fixed fragments
-                "FROM estimate.estimate_line l WHERE l.revision_id = %s ORDER BY l.line_no", (revision_id,)).fetchall()]
+                f"FROM estimate.estimate_line l WHERE l.revision_id = %s AND NOT {line_name.NOT_SCOPE_SQL} ORDER BY l.line_no",  # noqa: S608
+                (revision_id,)).fetchall()]
 
 
 def dry_run(db, rev: dict, lines=None, deal: dict | None = None, rules=None, card=None, adjustment_rows=None):
@@ -281,18 +289,18 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
                coalesce(sum(resolved_hours), 0),
                coalesce((SELECT jsonb_object_agg(r.role, r.hours)
                            FROM (SELECT coalesce(chosen_role, snap_role) AS role, sum(resolved_hours) AS hours
-                                   FROM estimate.estimate_line WHERE revision_id = %(rev)s
-                                  GROUP BY coalesce(chosen_role, snap_role)) r), '{}'::jsonb),
+                                   FROM estimate.estimate_line l WHERE revision_id = %(rev)s AND NOT {NOT_SCOPE}
+                                  GROUP BY coalesce(chosen_role, snap_role)) r), '{{}}'::jsonb),
                coalesce((SELECT jsonb_object_agg(p.platform, p.hours)
                            FROM (SELECT snap_platform AS platform, sum(resolved_hours) AS hours
-                                   FROM estimate.estimate_line WHERE revision_id = %(rev)s
-                                  GROUP BY snap_platform) p), '{}'::jsonb),
+                                   FROM estimate.estimate_line l WHERE revision_id = %(rev)s AND NOT {NOT_SCOPE}
+                                  GROUP BY snap_platform) p), '{{}}'::jsonb),
                %(total_weeks)s, %(sprints)s, %(phases)s, %(staffed)s, %(revenue)s, %(cost)s, %(margin)s,
                %(build_hours)s, %(size)s, %(tier)s, %(builders)s, %(build_weeks)s, %(cont_pct)s, %(contingency)s, %(price)s,
                %(margin_bc)s, %(complexity)s, %(risk)s, %(new_logo)s, %(location)s, %(lanes)s, %(fact_record)s
-          FROM estimate.estimate_line WHERE revision_id = %(rev)s
+          FROM estimate.estimate_line l WHERE revision_id = %(rev)s AND NOT {NOT_SCOPE}
         RETURNING scope_hours, hours_by_role, hours_by_platform
-        """,
+        """.format(NOT_SCOPE=line_name.NOT_SCOPE_SQL),  # a fixed fragment: a line that is not scope is in no figure (line_name.py)
         {"run": run_id, "rev": revision_id, "total_weeks": result.derived["total_weeks"], "sprints": result.derived["sprints"],
          "phases": Jsonb(phases_json), "staffed": t["staffed_hours"], "revenue": full_estimate.q2(t["revenue"]), "cost": t["cost"],
          "margin": full_estimate.q4(t["margin"]), "build_hours": t["build_hours"], "size": size, "tier": result.derived["role_tier"],
@@ -328,7 +336,7 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
                r.capability_id, r.gap_cluster_id, r.service_type
           FROM estimate.estimate_line l
           LEFT JOIN offering.estimate_line_resolution r ON r.line_id = l.line_id
-         WHERE l.revision_id = %s ORDER BY l.line_no
+         WHERE l.revision_id = %s AND NOT {line_name.NOT_SCOPE_SQL} ORDER BY l.line_no
         """,  # noqa: S608 — fixed fragments shared with estimates._hours_by_offering
         (revision_id,),
     ).fetchall()

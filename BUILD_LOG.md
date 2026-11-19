@@ -7543,6 +7543,56 @@ Corrected in `backend/app/modules/describe.py`; every number was right and stays
   which replaced the literal in `rung - 2` (refused by `test_engine_no_constants.py`) with the ladder index; the
   engine's results are the same (the golden, edge, property and no-constant tests pass on the final tree).
 
+## Release 2.1.1: the rules from the code, the names of worksheet lines, and gates that inform (2026-11-19, PLAN.md §53.9 answers 14 to 16)
+
+Hotfix after release 2.1.0 reached Development. Nothing is deployed or published to any environment by this entry.
+
+- **`VERSION` is 2.1.1** (the health check, the OpenAPI document and the connector's `whoami` state it; `docs/openapi.json`
+  regenerated).
+- **The rules come from the code at deploy** (answer 14). `seed/load_estimating_rules.py`, which the gate job runs on every
+  deploy, hands the rules it builds from the checksummed sources to `app.jobs.publish_rules_from_sources`; when the active
+  rule set does not satisfy the parameter model it publishes the next version through the console's own publish
+  (`_save_rules_draft`, `_publish_rules`): from v2.0.0, v2.1.0 with the change note "rules of release 2.1.0, from the
+  checksummed sources", open revisions recalculated, frozen ones untouched, audit actor `deploy:rules-from-sources`. It
+  writes nothing when the active set is the sources or satisfies the model, and says so in the log. It runs as the gate
+  job's database user (the owner of the schema), as `repair_line_resolutions` already does; no `SET ROLE`. The `seed`
+  target runs the loader with the backend's Python when there is one. Tests: `test_rules_from_sources.py` (4),
+  `test_seed_estimating.py` SEED-006 (CHANGED: it asserted the warning that told an Administrator to publish; the loader
+  now publishes, so it asserts the "nothing to publish" line on a seeded database).
+- **The Admin Console is release 2.0.0's** (`EstimatingRules.tsx` restored from b513bf0), with two lines differing,
+  both reading the dotted block `ratioRoles.bands` by its path: the read-only display (2.0.0's shows nothing for it)
+  and the draft editor's starting value (with 2.0.0's line the block opens empty, the save sends no bands and is
+  refused, which the browser suite's AC-064 showed). Nothing else in the console changed.
+- **Every line is named by its scope details** (answer 15). Cause, from Development's estimate read through the connector
+  by the coordinator: the worksheet's 89 rows outside the library held only "NEW" in the Scope Item column; 2.0.0 stripped
+  the marker only before a dash and named each line "NEW" (a G1 placeholder), 2.1.0 named it nothing. The import also
+  read only five header spellings (QA's own E4 fixture, headed "Item", "Complexity", "Story", lost its item). Now: the
+  name is the item without the marker, else the story, else the description (`app/line_name.py`); columns are read under
+  the names worksheets use; hours are the row's total (never Library Hours or Level N Hours); total and subtotal rows and
+  rows with no scope details are not imported and are listed (`rows_skipped`); a line an earlier import left reads its
+  story or description as its name, and a custom line with none of the three is left out of the gates and the figures
+  and counted once (LINES_WITHOUT_SCOPE_DETAILS). Nothing is invented: a "NEW" row with no story or description keeps
+  "NEW" and is reported. Tests: `test_worksheet_names.py` (8); `test_incomplete_lines.py` row case 9 CHANGED (a row with
+  no item at all is no longer imported; the case is now a row marked only "NEW").
+- **The gates inform; only G4 and G5 block** (answer 16, amending §52.4 and D25). Release 2.0.0 (13948ec,
+  `engine/core.py` lines 66 to 73) calculated a scope with an unknown role (excluded, UNMAPPED_ROLE) or an unknown
+  platform (UNKNOWN_PLATFORM) without refusing, so G2 and G3 now inform as G1 does; G4 and G5 stay
+  (`gates.BLOCKING_GATES`). The lines G1 names are one check, INCOMPLETE_LINES, with the lines behind "Show the lines" on
+  Results and in the Workspace's information bar; Calculate is no longer disabled by them; the export lists G1 to G3 as
+  "Check". Tests: `test_gates_inform.py` (4: the 2.0.0 paths, a "Sample"-shaped estimate of 76 matched and 89 NEW rows,
+  both equal to QA's independent calculation, and G4/G5 still blocking). Tests CHANGED because they asserted that G1, G2
+  or G3 refused the calculation, each now asserting the calculation and the informing gate, or moved to G4 where the test
+  is about a skipped or withdrawn estimate: `test_gates.py` (G1, G2, G3 alone; Try changes; the publish skip; the
+  withdrawn payload; the recalculation job), `test_incomplete_lines.py` (four), `test_staffing_adjustment_routes.py`
+  (the adjustment refusal moved to G4; the G2 test, which also no longer commits its estimate, which had leaked into
+  later tests; the check list is 14 long), `test_export_workbook.py` (14 checks; G1 is a "Check"), `test_v2_api.py`
+  (API-007 and API-008), browser REF-UI-01, REF-UI-06 (B is held by G4), AC-053, REF-UI-04 (14 checks); new browser test
+  REF-UI-12 (a worksheet with NEW rows, a subtotal, the information bar and its toggle, the check on Results).
+- **RUNBOOK.md §2b** rewritten for 2.1.1 (the deploy publishes; step 1 corrected: on a used database the gate prints "the
+  fresh-database gate does not apply"; Development, on 2.1.0 with v2.0.0 active, gets v2.1.0 from its next deploy;
+  which gates still hold an estimate). `qa/release/` rehearses 2.0.0 to 2.1.1 with no console step
+  (`verify_2_1_1.py`, `rehearse.sh`, `README.md`).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

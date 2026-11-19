@@ -36,6 +36,15 @@ matches none is not chosen. The worksheet's cells are kept as written in estimat
   The columns selected_complexity and quantity are NOT NULL in the schema of record, so such a
   line holds the schema's own defaults there (2 and 1); they decide nothing while the line has no
   hours, and the line is visibly incomplete.
+
+What changed in release 2.1.1 (PLAN.md §53.9 answer 15): EVERY LINE IS NAMED BY ITS SCOPE DETAILS. Release 2.0.0
+named a row whose Scope Item cell held only the new-scope marker "NEW" "NEW" (the marker was stripped only when a
+dash followed it), and 2.1.0 named it nothing; either way gate G1 held the estimate for a name the row had in another
+column. The line's name is now the item without the marker, else the row's story, else its description, as the
+worksheet gives them. The columns are recognised under the names worksheets use for them ("Item", "Complexity",
+"Qty", "Story", "Scope Details", the application's own export's "Resolved Hours"), not only "Scope Item", "Level",
+"Quantity" and a header with "hour" in it. A row that is not scope (a total or subtotal, or a row with no item, story
+or description) is not imported, and the import's answer lists it (`rows_skipped`).
 """
 import hashlib
 import io
@@ -63,7 +72,29 @@ router = APIRouter(tags=["imports"])
 # and then issue three statements per row against a 512 MiB container
 MAX_BYTES = 5 * 1024 * 1024
 
-NEW_MARKER = re.compile(r"^new\s*[–-]\s*", re.IGNORECASE)
+NEW_MARKER = re.compile(r"^new\s*[–:-]\s*", re.IGNORECASE)
+
+# THE HEADERS A WORKSHEET USES (release 2.1.1, PLAN.md §53.9 answer 15). Up to 2.1.0 only "Scope Item", "Level",
+# "Quantity" and a header with "hour" in it were read, and a story only under a header with "story" and "name": a
+# worksheet that heads the column "Item", "Complexity", "Qty" or "Story" lost those cells, so its rows arrived with
+# no name, no Level or no hours. These are the names the import now recognises, in the order it prefers them.
+ITEM_HEADERS = ("scope item", "scope item name", "scope item template", "scope item template name", "template name",
+                "template", "item", "item name", "scope item title", "scope")
+LEVEL_HEADERS = ("level", "complexity", "complexity level", "complexity tier", "tier")
+QUANTITY_HEADERS = ("quantity", "qty", "units", "number of units")
+HOURS_HEADERS = ("total hours", "build hours", "resolved hours", "hours", "estimated hours", "total hrs", "hrs", "effort (hours)",
+                 "effort hours")
+DESCRIPTION_HEADERS = ("description", "scope details", "scope detail", "scope description", "item description", "details",
+                       "requirement", "requirements", "requirement description", "scope of work", "feature", "work item")
+# a total or subtotal row: "Total", "Subtotal", "Sub-total", "Total hours", "Grand total", alone or followed by a label
+TOTAL_ROW = re.compile(r"^(grand\s+)?(sub\s*-?\s*)?totals?\b(\s+hours)?\s*([:–-].*)?$", re.IGNORECASE)
+
+
+def item_name(item: str | None) -> str:
+    """The item cell without the worksheet's new-scope marker: "new – Something" is "Something", and a cell that holds
+    only the marker ("NEW", "New –") names nothing. Release 2.0.0 kept "NEW" itself as the line's name."""
+    text = NEW_MARKER.sub("", (item or "").strip()).strip()
+    return "" if text.lower() == "new" else text
 
 
 def _number(value) -> float | None:
@@ -95,10 +126,11 @@ def _library_roles(db) -> dict:
     return {match_key(r["role_name"]): r["role_name"] for r in db.execute("SELECT role_name FROM gsim.role").fetchall()}
 
 
-def _blanks(row: dict, matched: bool, roles: dict) -> list[str]:
+def _blanks(row: dict, matched: bool, roles: dict, description: str | None = None) -> list[str]:
     """What the worksheet row does not give, in the worksheet's own terms: `role` (blank, or not a
     library role; only an unmatched row needs one, a matched row's role is the library's), `level`,
-    `quantity`, `hours` (blank or unreadable) and `name` (an unmatched row with no item name)."""
+    `quantity`, `hours` (blank or unreadable) and `name` (an unmatched row with no item name, story or description: an
+    earlier release's import only; from 2.1.1 such a row is not imported)."""
     blank = []
     if not matched and match_key(row["raw_role"] or "") not in roles:
         blank.append("role")
@@ -110,7 +142,7 @@ def _blanks(row: dict, matched: bool, roles: dict) -> list[str]:
         blank.append("quantity")
     if _hours(row["raw_hours"]) is None:
         blank.append("hours")
-    if not matched and not NEW_MARKER.sub("", row["raw_item"] or "").strip():
+    if not matched and not (item_name(row["raw_item"]) or (row["raw_story"] or "").strip() or (description or "").strip()):
         blank.append("name")
     return blank
 
@@ -151,44 +183,64 @@ def _parse_sdw(data: bytes):
     if header_idx is None:
         raise HTTPException(status_code=422, detail={
             "code": "SDW_NO_PLATFORM_HEADER", "rule": "No 'Platform' header found in the first 20 rows."})
-    hdr = [str(c).strip().lower() for c in rows[header_idx]]
+    hdr = [" ".join(str(c).split()).lower() for c in rows[header_idx]]
 
-    def col(pred):
-        return next((i for i, h in enumerate(hdr) if pred(h)), -1)
+    def col(*names, contains=None, unless=()):
+        """The first column headed by one of `names` (in their order), else the first whose header contains `contains`
+        and none of `unless`. A worksheet names its columns in more than one way (release 2.1.1, PLAN.md §53.9
+        answer 15): a column the import does not recognise is a column whose cells are lost."""
+        for name in names:
+            if name in hdr:
+                return hdr.index(name)
+        if contains:
+            return next((i for i, h in enumerate(hdr) if contains in h and not any(u in h for u in unless)), -1)
+        return -1
 
-    c_platform = col(lambda h: h == "platform")
-    c_item = col(lambda h: h == "scope item")
-    c_role = col(lambda h: h == "role")
-    c_level = col(lambda h: h == "level")
-    c_factor = col(lambda h: "estimating factor" in h)
-    c_qty = col(lambda h: h == "quantity")
-    c_hours = col(lambda h: h in ("total hours", "build hours"))
+    c_platform = col("platform")
+    c_item = col(*ITEM_HEADERS, contains="scope item", unless=("group", "id", "hour", "count", "description", "detail"))
+    c_role = col("role", "role name", "resource role", "staffing role", "resource")
+    c_level = col(*LEVEL_HEADERS)
+    c_factor = col("estimating factor", "factor", contains="estimating factor")
+    c_qty = col(*QUANTITY_HEADERS, contains="quantity")
+    # the row's TOTAL hours: the column the worksheet keeps them in. The application's own export calls it Resolved
+    # Hours and puts Library Hours (the tier, before an adjustment) and the three Level N Hours beside it
+    c_hours = col(*HOURS_HEADERS)
     if c_hours < 0:
-        c_hours = col(lambda h: "hour" in h)
-    c_assumptions = col(lambda h: h == "assumptions")
-    c_story = col(lambda h: "story" in h and "name" in h)
+        c_hours = next((i for i, h in enumerate(hdr) if ("hour" in h or re.search(r"\bhrs?\b", h))
+                        and not h.startswith("level") and "library" not in h and "per unit" not in h), -1)
+    c_assumptions = col("assumptions", contains="assumption")
+    c_story = col("story name", "story", "user story", contains="story")
+    c_description = col(*DESCRIPTION_HEADERS, contains="description", unless=("group",))
 
     def cell(row, idx):
         return str(row[idx]).strip() if 0 <= idx < len(row) else ""
 
-    parsed = []
-    for row in rows[header_idx + 1:]:
+    parsed, skipped = [], []
+    for sheet_row, row in enumerate(rows[header_idx + 1:], start=header_idx + 2):
         platform = cell(row, c_platform)
         if not platform:
             continue
         item, role, raw_hours = cell(row, c_item), cell(row, c_role), cell(row, c_hours)
-        # a row that carries a platform and neither an item, a role nor hours is a heading or a spacer,
-        # not scope. Any other row is kept, complete or not: nothing is dropped and nothing is filled.
-        if not item and not role and not _hours(raw_hours):
+        story, description = cell(row, c_story), cell(row, c_description)
+        # A ROW THAT IS NOT SCOPE IS NOT A LINE (release 2.1.1). A line is named by its scope details: the item, else
+        # the story, else the description. A row with none of them and no new-scope marker either (a heading, a note
+        # or a spacer that happens to carry a platform) has no scope to estimate, and neither has a total or subtotal
+        # row. Up to 2.1.0 such a row became a custom line with no name; now it is skipped, and listed in the import's
+        # answer when it carried anything at all. A row the worksheet marks "NEW" is scope: it is kept, and named by its
+        # story or description. Every other row is kept, complete or not: nothing is filled.
+        if TOTAL_ROW.match(item) or not (item or story or description):
+            if any(str(c).strip() for i, c in enumerate(row) if i != c_platform):
+                skipped.append({"sheet_row": sheet_row, "platform": platform, "item": item or None,
+                                "reason": "a total or subtotal row" if item else "no scope item, story or description"})
             continue
         parsed.append({
             "platform": platform, "item": item,
             # the cells as written; what they mean is read where the lines are made (`_commit_rows`)
             "role": role, "level": cell(row, c_level), "factor": cell(row, c_factor),
             "qty": cell(row, c_qty), "hours": raw_hours,
-            "assumptions": cell(row, c_assumptions), "story": cell(row, c_story),
+            "assumptions": cell(row, c_assumptions), "story": story, "description": description,
         })
-    return sheet_name, parsed
+    return sheet_name, parsed, skipped
 
 
 @router.post("/revisions/{revision_id}/imports", status_code=201)
@@ -216,7 +268,7 @@ async def create_import(revision_id: UUID, file: UploadFile,
 
 def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: str):
     rev, _ = _revision_for(db, user, revision_id, write=True)
-    sheet_name, parsed = _parse_sdw(data)
+    sheet_name, parsed, skipped = _parse_sdw(data)
     uri = storage.save(data, "sdw-uploads", filename)
 
     job = db.execute(
@@ -230,8 +282,8 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
 
     matched = unmatched = 0
     for row_no, r in enumerate(parsed, start=1):
-        clean = NEW_MARKER.sub("", r["item"])
-        hit = db.execute(
+        clean = item_name(r["item"])
+        hit = None if not clean else db.execute(
             """
             SELECT si_id, platform_name, template_name, level_1_hours, level_2_hours, level_3_hours
               FROM gsim.scope_item
@@ -241,7 +293,7 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
             {"platform": r["platform"], "name": clean},
         ).fetchone()
         method = "PLATFORM_AND_NAME" if hit else None
-        if hit is None:
+        if hit is None and clean:
             hit = db.execute(
                 """
                 SELECT si_id, platform_name, template_name, level_1_hours, level_2_hours, level_3_hours
@@ -252,6 +304,8 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
                 {"name": clean},
             ).fetchone()
             method = "NAME_ONLY" if hit else "NONE"
+        elif hit is None:
+            method = "NONE"            # the row marks new scope ("NEW") and is named by its story or description
         override = False
         tier, qty, hours = tier_from_cell(r["level"]), _quantity(r["qty"]), _hours(r["hours"])
         if hit:
@@ -285,7 +339,8 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
     rows = db.execute(
         "SELECT * FROM estimate.import_row WHERE import_id = %s ORDER BY row_no", (job["import_id"],)
     ).fetchall()
-    created = _commit_rows(db, user, rev, full, rows)
+    # the description is not a column of estimate.import_row (the schema of record); the line made from the row keeps it
+    created = _commit_rows(db, user, rev, full, rows, {n: r["description"] for n, r in enumerate(parsed, start=1)})
     line_nos = {l["line_id"]: l["line_no"] for l in db.execute(
         "SELECT line_id, line_no FROM estimate.estimate_line WHERE line_id = ANY(%s)", (created,)).fetchall()}
     out = get_import(job["import_id"], db, user)
@@ -296,8 +351,9 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
     out["role_differences"] = [{**x, "line_no": out["rows"][x["row_no"] - 1]["line_no"]} for x in out["role_differences"]]
     record_audit(db, user.user_id, "IMPORT_SDW", "estimate.import_job", job["import_id"],
                  {"file": filename, "matched": matched, "unmatched": unmatched,
-                  "lines_created": len(created), "incomplete": out["incomplete_count"]})
-    return {**out, "lines_created": len(created)}
+                  "lines_created": len(created), "incomplete": out["incomplete_count"], "rows_skipped": len(skipped)})
+    # the rows that were not scope, by their row on the sheet: nothing is dropped without being said (release 2.1.1)
+    return {**out, "lines_created": len(created), "rows_skipped": skipped}
 
 
 @router.get("/imports/{import_id}")
@@ -320,11 +376,12 @@ def get_import(import_id: UUID, db=Depends(get_db), user: User = Depends(current
     # is the one field a worksheet can express several ways, so what was read
     # from it is shown rather than assumed
     roles = _library_roles(db)
+    descriptions = _row_descriptions(db, import_id)
     incomplete, role_differences = [], []
     for row in rows:
         tier = tier_from_cell(row["raw_level"])
         row["complexity"] = tier_label(tier) if tier is not None else None      # None: the worksheet gives no Level, and none is assumed
-        row["blank"] = _blanks(row, bool(row["matched_si_id"]), roles)
+        row["blank"] = _blanks(row, bool(row["matched_si_id"]), roles, descriptions.get(row["row_no"]))
         row["missing"] = _missing_of_row(row["blank"], bool(row["matched_si_id"]), _hours(row["raw_hours"]))
         if row["blank"] or row["missing"]:
             incomplete.append({"row_no": row["row_no"], "blank": row["blank"], "missing": row["missing"]})
@@ -337,6 +394,16 @@ def get_import(import_id: UUID, db=Depends(get_db), user: User = Depends(current
     # and what its line therefore lacks (`missing`, the line payload's own list)
     return {**job, "rows": rows, "incomplete_count": len(incomplete), "incomplete_rows": incomplete,
             "role_differences": role_differences}
+
+
+def _row_descriptions(db, import_id) -> dict:
+    """The description each custom line made by this import was given from its row, by row number: the row's scope
+    details where it has no item and no story. Read through the line's LINE_ADDED event, which names the row."""
+    return {int(r["row_no"]): r["snap_description"] for r in db.execute(
+        """SELECT e.after_value->>'row_no' AS row_no, l.snap_description
+             FROM insight.estimate_event e JOIN estimate.estimate_line l ON l.line_id = e.line_id
+            WHERE e.event_type = 'LINE_ADDED' AND e.after_value->>'import_id' = %s AND l.line_kind = 'CUSTOM'""",
+        (str(import_id),)).fetchall()}
 
 
 def _missing_of_row(blank: list[str], matched: bool, hours: float | None) -> list[str]:
@@ -371,7 +438,7 @@ def _provenance_reason(job, row) -> str:
             f"Edit the hours here to change them for this estimate.")
 
 
-def _commit_rows(db, user, rev, job, rows) -> list:
+def _commit_rows(db, user, rev, job, rows, descriptions: dict | None = None) -> list:
     """Turn the parsed worksheet into ordinary estimate lines.
 
     Nothing about these lines is special afterwards: the tier, the quantity, the
@@ -381,9 +448,11 @@ def _commit_rows(db, user, rev, job, rows) -> list:
     """
     created = []
     roles = _library_roles(db)
+    descriptions = descriptions or {}
     for r in rows:
         matched = bool(r["matched_si_id"])
-        blank = _blanks(r, matched, roles)
+        description = (descriptions.get(r["row_no"]) or "").strip() or None
+        blank = _blanks(r, matched, roles, description)
         # what the worksheet says, or None where it does not say it: nothing is assumed in its place
         level, qty, hours = tier_from_cell(r["raw_level"]), _quantity(r["raw_quantity"]), _hours(r["raw_hours"])
         no_hours = qty is None or hours is None or (matched and level is None)
@@ -420,8 +489,11 @@ def _commit_rows(db, user, rev, job, rows) -> list:
             ).fetchone()
             _freeze_attribution(db, line["line_id"], line["si_id"])
         else:
-            # the item's own name, or none: a row with no name is not called "Unnamed item" for the estimator
-            clean = NEW_MARKER.sub("", r["raw_item"] or "").strip()
+            # THE LINE'S NAME IS THE ROW'S SCOPE DETAILS (release 2.1.1): the item, without the new-scope marker, else the
+            # story, else the description, as the worksheet gives them. Release 2.0.0 named a row whose item cell held
+            # only "NEW" "NEW". Nothing is made up: a row marked "NEW" with no story or description keeps the cell as
+            # written, which gate G1 reports as needing a name; a row with none of the three is not imported (`_parse_sdw`)
+            clean = item_name(r["raw_item"]) or (r["raw_story"] or "").strip() or (description or "") or (r["raw_item"] or "").strip()
             # PER-UNIT BASE, FOR EVERY POSITIVE QUANTITY. The worksheet gives a
             # TOTAL; the line stores a per-unit tier and resolves to base × qty.
             # Dividing only when qty > 1 was right for whole numbers and silently
@@ -434,17 +506,17 @@ def _commit_rows(db, user, rev, job, rows) -> list:
                 """
                 INSERT INTO estimate.estimate_line
                   (revision_id, line_no, line_kind, si_id,
-                   snap_platform, snap_group, snap_template_name, snap_assumptions,
+                   snap_platform, snap_group, snap_template_name, snap_description, snap_assumptions,
                    snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
                    selected_complexity, quantity, deal_assumptions, story_name)
                 VALUES (%(rev)s, %(line_no)s, 'CUSTOM', NULL,
-                        %(platform)s, 'Custom', %(name)s, %(assumptions)s,
+                        %(platform)s, 'Custom', %(name)s, %(description)s, %(assumptions)s,
                         %(factor)s, %(role)s, %(h)s, %(h)s, %(h)s,
                         %(tier)s, %(qty)s, %(assumptions)s, %(story)s)
                 RETURNING line_id, si_id
                 """,
                 {"rev": rev["revision_id"], "line_no": _next_line_no(db, rev["revision_id"]),
-                 "platform": r["raw_platform"], "name": clean, "assumptions": r["raw_assumptions"],
+                 "platform": r["raw_platform"], "name": clean, "description": description, "assumptions": r["raw_assumptions"],
                  # a blank worksheet factor stays blank — the register never
                  # invents a value for a blank source field (QA 2026-08-28, F6)
                  "factor": r["raw_factor"] or None,

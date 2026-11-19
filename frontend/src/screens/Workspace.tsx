@@ -128,6 +128,7 @@ export default function Workspace({ me }: { me: Me }) {
    * are still thinking about should not already be on the record. */
   const [edits, setEdits] = useState<Record<string, any>>({});
   const [adds, setAdds] = useState<any[]>([]);
+  const [showIncomplete, setShowIncomplete] = useState(false);        // the list of lines to complete, folded by default
   const [removes, setRemoves] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [headerEdits, setHeaderEdits] = useState(0);
@@ -512,8 +513,9 @@ export default function Workspace({ me }: { me: Me }) {
   const incomplete = lines.filter((l: any) => l.missing.length > 0);
   // the gates the lines themselves cannot show (an unrecognised role, a platform outside the rule set,
   // no build hours): the server's answer for the saved lines. G5 is the factors step, asked on the way.
-  const otherGates: any[] = pending ? [] : (revision.gates ?? []).filter((g: any) => !g.ok && !["G1", "G5"].includes(g.id));
-  const scopeComplete = lines.length > 0 && incomplete.length === 0 && otherGates.length === 0;
+  // only G4 and G5 withhold the full estimate (PLAN.md §53.9 answer 16); G5 is the factors step, asked on the way
+  const otherGates: any[] = pending ? [] : (revision.gates ?? []).filter((g: any) => !g.ok && g.blocks !== false && g.id !== "G5");
+  const scopeComplete = lines.length > 0 && otherGates.length === 0;
   // lines whose role the estimating rules do not count: their hours are in no part of the estimate, and the estimator is
   // told so on the line and here (PLAN.md §53.9 answer 9). The roles and the reason are the server's, read from the rule set.
   const scopeRules = revision.scope_rules ?? null;
@@ -626,6 +628,9 @@ export default function Workspace({ me }: { me: Me }) {
                 (out.unmatched_count ? ` (${out.unmatched_count} had no match in the library and arrived as custom lines)` : "") +
                 ". They are estimate lines now — edit them like any other." +
                 (out.incomplete_count ? ` ${out.incomplete_count} ${out.incomplete_count === 1 ? "row is" : "rows are"} incomplete and listed first.` : "") +
+                ((out.rows_skipped ?? []).length
+                  ? ` ${out.rows_skipped.length} ${out.rows_skipped.length === 1 ? "row was" : "rows were"} not scope and not imported (a total, or no scope item, story or description): sheet row${out.rows_skipped.length === 1 ? "" : "s"} ${out.rows_skipped.map((x: any) => x.sheet_row).join(", ")}.`
+                  : "") +
                 ((out.role_differences ?? []).length
                   ? ` The library's role is used where the worksheet named another: ${out.role_differences.map((x: any) => `line ${x.line_no} (${x.worksheet} in the worksheet, ${x.library} in the library)`).join("; ")}.`
                   : ""));
@@ -658,8 +663,7 @@ export default function Workspace({ me }: { me: Me }) {
         <div className="group">
           <button
             className="proceed compact"
-            disabled={lines.length === 0 || incomplete.length > 0}
-            title={incomplete.length ? "Complete the highlighted lines first" : undefined}
+            disabled={lines.length === 0}
             data-testid="proceed-top"
             onClick={() => setSettingsOpen(true)}
           >
@@ -676,7 +680,7 @@ export default function Workspace({ me }: { me: Me }) {
             {warnings.length === 0 && "Validation passed with no warnings."}
             {warnings.map((w, i) => (
               <div key={i}>
-                Line {w.line_no} ({w.si_id ?? "custom"}): {w.warning}
+                {w.text ? w.text : <>Line {w.line_no} ({w.si_id ?? "custom"}): {w.warning}</>}
               </div>
             ))}
             <button className="secondary" onClick={() => setWarnings(null)}>Dismiss</button>
@@ -749,23 +753,41 @@ export default function Workspace({ me }: { me: Me }) {
               <div className="cart-empty" data-testid="cart-empty">Add items from the catalogue, import an SDW, or create a custom line.</div>
             )}
             {lines.length > 0 && (
-              incomplete.length > 0 ? (
-                <div className="stopbar" role="status" data-testid="gate-message">
-                  No full estimate yet. {incomplete.length} {incomplete.length === 1 ? "line" : "lines"} to complete:{" "}
-                  {incomplete.map((l: any) => `line ${String(l.line_no).replace(/^d/, "")} needs ${needsWords(l.missing)}`).join("; ")}.
-                </div>
-              ) : otherGates.length > 0 ? (
+              otherGates.length > 0 ? (
                 <div className="stopbar" role="status" data-testid="gate-message">
                   No full estimate yet. {otherGates.flatMap((g: any) => g.problems.map((p: any) => p.text)).join(" ")}
                 </div>
               ) : (
                 <div className="gobar" role="status" data-testid="gate-clear">
-                  <span>The scope is complete: every line has a role and hours.</span>
+                  <span>{incomplete.length ? "The scope is ready for the full estimate." : "The scope is complete: every line has a role and hours."}</span>
                   <button className="primary compact" data-testid="choose-factors" onClick={() => setSettingsOpen(true)}>
                     Choose the adjusting factors
                   </button>
                 </div>
               )
+            )}
+            {lines.length > 0 && incomplete.length > 0 && (
+              <div className="noticebar" role="status" data-testid="incomplete-bar">
+                {/* information, never a block (PLAN.md §53.9 answer 16): a count by what is missing, the lines on request
+                    (answer 14), each line marked below. The estimate is calculated with the hours the lines have. */}
+                {incompleteSummary(incomplete)} The estimate is calculated with the hours {incomplete.length === 1 ? "it has" : "they have"}, 0 where there are none.
+                {incomplete.length > 1 && (
+                  <>
+                    {" "}
+                    <button className="linklike" data-testid="incomplete-toggle" aria-expanded={showIncomplete}
+                            onClick={() => setShowIncomplete(!showIncomplete)}>
+                      {showIncomplete ? "Hide the lines" : "Show the lines"}
+                    </button>
+                    {showIncomplete && (
+                      <ul className="gate-lines" data-testid="incomplete-lines">
+                        {incomplete.map((l: any) => (
+                          <li key={l.line_id}>line {String(l.line_no).replace(/^d/, "")}: needs {needsWords(l.missing)}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
+              </div>
             )}
             {leftOut.length > 0 && (
               <div className="noticebar" role="status" data-testid="not-counted-bar">
@@ -841,8 +863,7 @@ export default function Workspace({ me }: { me: Me }) {
         <span className="lines">{lines.length} {lines.length === 1 ? "line" : "lines"}{pending ? " · unsaved" : ""}</span>
         <button
           className="proceed"
-          disabled={lines.length === 0 || incomplete.length > 0}
-          title={incomplete.length ? "Complete the highlighted lines first" : undefined}
+          disabled={lines.length === 0}
           data-testid="calculate"
           onClick={() => setSettingsOpen(true)}
         >
@@ -1032,12 +1053,28 @@ function orList(items: string[]): string {
   return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
 }
 
+/* The name a line goes by (backend line_name.py; PLAN.md §53.9 answer 15): its own name, else the story the worksheet
+ * gave, else its description, skipping a placeholder ("NEW"); its own name when none of them is there. */
+export function nameOf(line: any): string {
+  for (const v of [line.snap_template_name, line.story_name, line.snap_description]) {
+    if (keyOf(v) && !PLACEHOLDER_NAMES.includes(keyOf(v))) return String(v).trim();
+  }
+  return line.snap_template_name ?? "";
+}
+
+/* A custom line with no name, no story and no description: an earlier worksheet import made it from a row that was not
+ * scope. It is left out of the gates and the calculation, so it lacks nothing. */
+export function isNotScope(line: any): boolean {
+  return line.line_kind === "CUSTOM" && ![line.snap_template_name, line.story_name, line.snap_description].some((v) => keyOf(v));
+}
+
 export function missingOf(line: any): string[] {
   const missing: string[] = [];
+  if (isNotScope(line)) return missing;
   if (!keyOf(line.snap_role)) missing.push("role");
   if (!(hoursNow(line) > 0)) missing.push("hours");
   if (line.line_kind === "CUSTOM") {
-    if (!keyOf(line.snap_template_name) || PLACEHOLDER_NAMES.includes(keyOf(line.snap_template_name))) missing.push("name");
+    if (!keyOf(nameOf(line)) || PLACEHOLDER_NAMES.includes(keyOf(nameOf(line)))) missing.push("name");
     if (!keyOf(line.snap_platform)) missing.push("platform");
   }
   // a worksheet row that left the Level or the quantity blank: still to be chosen (the server says so),
@@ -1048,6 +1085,23 @@ export function missingOf(line: any): string[] {
   return missing;
 }
 const NEED_WORDS: Record<string, string> = { role: "a role", hours: "hours", name: "a name", platform: "a platform", level: "a level", quantity: "a quantity" };
+/* "1 line to complete: line 11 needs a role." for one line; for more, a count by what is missing, largest first:
+ * "89 lines to complete: 52 need a name, 37 need hours and a name." */
+export function incompleteSummary(incomplete: any[]): string {
+  if (incomplete.length === 1) {
+    const l = incomplete[0];
+    return `1 line to complete: line ${String(l.line_no).replace(/^d/, "")} needs ${needsWords(l.missing)}.`;
+  }
+  const groups = new Map<string, number>();
+  for (const l of incomplete) {
+    const words = needsWords(l.missing);
+    groups.set(words, (groups.get(words) ?? 0) + 1);
+  }
+  const parts = [...groups.entries()].sort((a, b) => b[1] - a[1])
+    .map(([words, n]) => `${n} ${n === 1 ? "needs" : "need"} ${words}`);
+  return `${incomplete.length} lines to complete: ${parts.join(", ")}.`;
+}
+
 export function needsWords(missing: string[]): string {
   const words = missing.map((m) => NEED_WORDS[m] ?? m);
   return words.length <= 1 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
@@ -1182,7 +1236,8 @@ function CartLine({ line, editable, act, me, roles, platforms, scopeRules, count
         {/* the name opens the Scope Item's details; the × beside it is its own control */}
         <button className={`line-head${panel === "details" ? " open" : ""}`} onClick={() => toggle("details")}
                 aria-expanded={panel === "details"} title="Scope item details">
-          <span className="nm">{line.snap_template_name}</span>
+          <span className="nm">{nameOf(line)}</span>
+          {isNotScope(line) && <span className="small muted" data-testid={`not-scope-${line.line_no}`}> no scope details: left out of the estimate</span>}
         </button>
         <span className="ln-hrs">
           <span className={`v${adjusted ? " adjusted" : ""}`} data-testid={`resolved-${line.line_no}`}
@@ -1195,7 +1250,7 @@ function CartLine({ line, editable, act, me, roles, platforms, scopeRules, count
           <button
             className="ln-x"
             data-testid={`remove-${line.line_no}`}
-            aria-label={`Remove ${line.snap_template_name} from this estimate`}
+            aria-label={`Remove ${nameOf(line)} from this estimate`}
             title="Remove from this estimate"
             onClick={onRemove}
           >

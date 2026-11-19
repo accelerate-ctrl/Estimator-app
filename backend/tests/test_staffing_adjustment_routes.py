@@ -139,7 +139,9 @@ def test_a_frozen_revision_and_another_persons_revision_are_refused(client, conn
 
 
 def test_a_scope_that_fails_a_gate_cannot_be_adjusted(client, conn, rev):
-    raw_line(conn, rev, 3, role="Tester", hours=40)
+    # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): the scope fails G4 (no build hours); it failed G2, which now informs
+    conn.execute("UPDATE estimate.estimate_line SET snap_role = 'Change Management Consultant', snap_platform = 'Change Management' "
+                 "WHERE revision_id = %s", (rev,))
     before = _counts(conn)
     r = _put(client, rev, row_key="pm", hours=15, scope="row")
     assert r.status_code == 409 and r.json()["detail"]["code"] == "ESTIMATE_GATES_FAILED" and _counts(conn) == before
@@ -297,7 +299,8 @@ def test_adjusted_hours_are_rounded_half_up_to_the_cent_as_the_database_stores_t
 
 # ---- the checks, composed once on the server (QA review of P9, item P3) ----------------------------------
 
-CHECKS = ["UNMAPPED_ROLE", "LANE_SHORTFALL", "SCOPED_TRUNCATED", "SCOPED_NOT_STAFFED", "RATIO_CAPPED", "NO_REASON", "FIXED_WITH_QUANTITY", "MISSING_RATE", "MULESOFT_CONSULTANT",
+# INCOMPLETE_LINES added 2026-11-19 (PLAN.md §53.9 answer 16): the lines G1 names, reported as information
+CHECKS = ["UNMAPPED_ROLE", "INCOMPLETE_LINES", "LANE_SHORTFALL", "SCOPED_TRUNCATED", "SCOPED_NOT_STAFFED", "RATIO_CAPPED", "NO_REASON", "FIXED_WITH_QUANTITY", "MISSING_RATE", "MULESOFT_CONSULTANT",
           "SIZE", "TOTALS", "VERSIONS", "STAFFING_ADJUSTED"]
 
 
@@ -313,7 +316,7 @@ def test_the_revision_payload_lists_the_checks_each_ok_or_check_with_one_sentenc
     turned = {c["code"]: c for c in r.json()["checks"]}
     assert [c for c in CHECKS if not turned[c]["ok"]] == ["RATIO_CAPPED", "STAFFING_ADJUSTED"]
     assert "Project Manager" in turned["STAFFING_ADJUSTED"]["text"] and turned["RATIO_CAPPED"]["text"] != "No role exceeds the weekly maximum."
-    assert len(r.json()["checks"]) == 13                                    # the raised check is folded into its place, not listed twice
+    assert len(r.json()["checks"]) == 14                                    # the raised check is folded into its place, not listed twice
 
 
 def test_scoped_hours_a_capped_weekly_figure_leaves_unstaffed_are_reported(client, conn, writer):
@@ -367,7 +370,7 @@ def test_a_solution_architect_scope_line_is_left_out_said_so_and_enters_the_esti
     assert payload["checks"][0] == {"code": "UNMAPPED_ROLE", "ok": False, "text": (
         "460 hours of scope are not in the estimate: line 3 (Solution Architect, 400 hours) and line 4 (Architect, 60 hours). "
         + WHY + " " + WHAT_TO_DO)}
-    assert len(payload["checks"]) == 13                                                  # the engine's raised check is not listed a second time
+    assert len(payload["checks"]) == 14                                                  # (14 since INCOMPLETE_LINES) the engine's raised check is not listed a second time
     said = next(e for e in fe["description"] if e["key"] == "scope_not_counted")
     assert said["value"] == "460 hours" and "2 scope lines carry a role the estimating rules do not count" in said["text"]
     # the role of the line is changed to one the rules count: its hours enter the estimate under that role's rule
@@ -380,17 +383,20 @@ def test_a_solution_architect_scope_line_is_left_out_said_so_and_enters_the_esti
     assert check["ok"] is False and check["text"] == "60 hours of scope are not in the estimate: line 4 (Architect, 60 hours). " + WHY_GENERAL + " " + WHAT_TO_DO
 
 
-def test_a_role_the_library_does_not_carry_still_fails_g2(client, conn, writer):
-    """Where the line is drawn: only a role of the library (`gsim.role`) that the rules do not count is left out and passed. Any
-    other text, which no screen and no import can save and only a direct write produces, still stops the full estimate at G2."""
+def test_a_role_the_library_does_not_carry_fails_g2_which_informs(client, conn, writer):
+    """Where the line is drawn: only a role of the library (`gsim.role`) that the rules do not count passes G2. Any other text,
+    which no screen and no import can save and only a direct write produces, still fails G2. CHANGED 2026-11-19 (PLAN.md §53.9
+    answer 16): G2 informs and no longer stops the full estimate; the line is excluded, as release 2.0.0 excluded it, with the
+    engine's UNMAPPED_ROLE check. (The test also no longer commits: its estimate stays in the test's transaction.)"""
     _est, rev = worked_estimate(client, name="not counted: a role the library does not have")
     raw_line(conn, rev, 3, role="Tester", hours=40)
     raw_line(conn, rev, 4, role="Solution Architect", hours=40)
-    conn.commit()
     r = calculate(client, rev)
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "ESTIMATE_GATES_FAILED"
+    assert r.status_code == 200, r.text
     g2 = next(g for g in client.get(f"/api/revisions/{rev}", headers=TESTER).json()["gates"] if g["id"] == "G2")
-    assert g2["ok"] is False and g2["lines"] == [3]
+    assert g2["ok"] is False and g2["lines"] == [3] and g2["blocks"] is False
+    unmapped = next(c for c in client.get(f"/api/revisions/{rev}", headers=TESTER).json()["checks"] if c["code"] == "UNMAPPED_ROLE")
+    assert not unmapped["ok"] and "line 3" in unmapped["text"] and "line 4" in unmapped["text"]
 
 
 def test_a_revision_with_no_full_estimate_has_no_checks(client, conn, writer):
