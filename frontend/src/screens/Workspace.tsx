@@ -1060,7 +1060,10 @@ export function missingOf(line: any): string[] {
   const missing: string[] = [];
   if (isNotScope(line)) return missing;
   if (!keyOf(line.snap_role)) missing.push("role");
-  // zero is a number (PLAN.md §53.9 answer 17): a line's hours are never "missing", 0 included
+  // zero is a number (PLAN.md §53.9 answer 17): 0 hours are complete. A worksheet's blank hours cell is not zero: the
+  // server lists "hours" as information (line_name.hours_blank) until hours are set on the line here
+  const setHours = (line.staged ?? []).some((k: string) => k.startsWith("level_") || k === "adjusted_hours" || k === "clear_override");
+  if ((line.missing ?? []).includes("hours") && !setHours) missing.push("hours");
   if (line.line_kind === "CUSTOM") {
     if (!keyOf(nameOf(line)) || PLACEHOLDER_NAMES.includes(keyOf(nameOf(line)))) missing.push("name");
     if (!keyOf(line.snap_platform)) missing.push("platform");

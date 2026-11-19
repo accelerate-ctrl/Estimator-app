@@ -607,12 +607,13 @@ wb.save(sys.argv[1])
   // the three rows marked NEW and named nowhere else ask for a name: none is made up. They inform and do not block
   // (PLAN.md §53.9 answer 16): the estimate proceeds with the hours they have
   // (2.1.2, answer 17: the row with a blank hours cell holds 0, a number; it needs only its name)
-  await expect(page.getByTestId("incomplete-bar")).toContainText("3 lines to complete: 3 need a name. The estimate is calculated with the hours they have, 0 where there are none.");
+  // (a blank hours cell is not zero: line 3 lists hours as information too; the coordinator for the owner, 2026-11-19)
+  await expect(page.getByTestId("incomplete-bar")).toContainText("3 lines to complete: 2 need a name, 1 needs hours and a name. The estimate is calculated with the hours they have, 0 where there are none.");
   await expect(page.getByTestId("gate-message")).toHaveCount(0);
   await expect(page.getByTestId("incomplete-lines")).toHaveCount(0);
   await page.getByTestId("incomplete-toggle").click();
   await expect(page.getByTestId("incomplete-toggle")).toHaveText("Hide the lines");
-  await expect(page.getByTestId("incomplete-lines").locator("li")).toHaveText(["line 3: needs a name", "line 4: needs a name", "line 5: needs a name"]);
+  await expect(page.getByTestId("incomplete-lines").locator("li")).toHaveText(["line 3: needs hours and a name", "line 4: needs a name", "line 5: needs a name"]);
   await page.getByTestId("incomplete-toggle").click();
   await expect(page.getByTestId("incomplete-lines")).toHaveCount(0);
   await expect(page.getByTestId("calculate")).toBeEnabled();
