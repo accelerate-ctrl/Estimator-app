@@ -7664,6 +7664,13 @@ custom items were re-scoped by the owner to release 2.2.0 (PLAN §54); the impor
   without DDL. With the proposed migration 0029 (`estimate_line.worksheet_label`, local branch
   `claude/proposal-0029-line-label`, not in 2.1.2): family A 14 of 14 (determinism and shuffled copies included), the
   corpus 30 of 36.
+- **Checks, in CI's order on a fresh database (2026-11-19)**: migration 0001 identical to the schema of record;
+  `make db-gate` passed; backend `pytest tests -q` 2524 passed, 0 skipped; `make openapi-check` matches;
+  `make offering-gates` passed; `measure_budgets.py` (small) passed; frontend type-check clean and build passes;
+  `make db-fresh migrate bootstrap seed` then `CI=true npx playwright test`, every spec: 85 passed. Browser tests changed
+  on the way: REF-UI-01 sets the hours under Adjust (a line complete at 0 hours no longer shows the completing field),
+  AC-055 (a platform alias is stored as the rule set's platform), REF-UI-12 (the name in a label column; the import
+  notice says "no scope item, label or description").
 - **Tests.** New: `test_worksheet_names.py::test_an_explicit_zero_imports_as_zero_and_a_blank_hours_cell_is_information`,
   `test_gates.py::test_zero_hours_are_a_number_and_complete`,
   `test_incomplete_lines.py::test_a_matched_row_with_a_blank_hours_cell_takes_the_librarys_hours_...`. CHANGED, because

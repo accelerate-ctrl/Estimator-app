@@ -2897,7 +2897,9 @@ test("AC-055: a worksheet whose platform is written 'Mulesoft' produces the Mule
   await enter(page);
   await page.getByTestId("import-file").setInputFiles(xlsx);
   await expect(page.getByTestId("notice")).toContainText("Imported 7 lines");
-  await expect(page.getByTestId("line-1")).toContainText("Mulesoft");                       // the worksheet's spelling is kept on the line
+  // CHANGED 2026-11-19 (release 2.1.2, the worksheet reader, PLAN.md §54.6): an alias or a case variant of a platform is
+  // stored as the rule set's platform; the worksheet's spelling stays in the import's rows
+  await expect(page.getByTestId("line-1")).toContainText("MuleSoft");
   await proceedToResults(page);
   const da = page.locator("[data-testid^='role-row-']", { hasText: "Data Architect" });
   await expect(da).toHaveCount(1);

@@ -99,8 +99,10 @@ test("REF-UI-01: an incomplete custom line comes first, says what it needs, does
   await expect(page.getByTestId("incomplete-bar")).toContainText("line 2 needs a role.");
   await page.getByTestId("complete-role-2").selectOption("Consultant");
   await expect(page.getByTestId("incomplete-bar")).toHaveCount(0);              // complete at 0 hours (answer 17)
-  await page.getByTestId("complete-hours-2").fill("160");
-  await page.getByTestId("complete-hours-2").blur();
+  // the hours were never what it lacked (0 is a number): they are set as any line's are, under Adjust
+  await page.getByTestId("adjust-2").click();
+  await page.getByTestId("own-hours-2").fill("160");
+  await page.getByTestId("own-hours-2").blur();
   await expect(page.getByTestId("incomplete-bar")).toHaveCount(0);
   await expect(page.getByTestId("gate-clear")).toContainText("The scope is complete");
   await expect(page.getByTestId("complete-2")).toHaveCount(0);
@@ -573,9 +575,10 @@ test("REF-UI-11: a library line's role is chosen on the estimate, upfront and la
   expect((await (await request.get(`${API}/api/scope-items/SI-MC-003`, { headers: ESTIMATOR })).json()).role_name).toBe("Solution Architect");
 });
 
-test("REF-UI-12: a worksheet's rows marked NEW are named by their story, a subtotal is not imported, and the lines still to complete are one line of words with the list behind a toggle", async ({ page, request }) => {
+test("REF-UI-12: a worksheet's rows marked NEW are named by their label, a subtotal is not imported, and the lines still to complete are one line of words with the list behind a toggle", async ({ page, request }) => {
   // release 2.1.1 (PLAN.md §53.9 answer 15): Development's worksheet layout, synthetic rows. "NEW" in the Scope Item column
-  // marks scope the library does not have; its name is in the Story Name column
+  // marks scope the library does not have; its name is in the Scope Item Label column. CHANGED 2026-11-19 (release 2.1.2,
+  // PLAN.md §53.9 answer 17): it sat in a Story Name column, which is no longer read as a name (the owner)
   const g = await newEstimate(request, "Refinement synthetic worksheet names");
   const xlsx = path.resolve(__dirname, "../../build/e2e-sdw-new-rows.xlsx");
   const rows = [
@@ -589,7 +592,7 @@ test("REF-UI-12: a worksheet's rows marked NEW are named by their story, a subto
   execFileSync(path.resolve(__dirname, "../../.venv/bin/python"), ["-c", `
 import openpyxl, sys, json
 wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Scope Definition"
-ws.append(["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Assumptions", "Story Name"])
+ws.append(["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Assumptions", "Scope Item Label"])
 for row in json.loads(sys.argv[2]):
     ws.append(row)
 wb.save(sys.argv[1])
@@ -598,7 +601,7 @@ wb.save(sys.argv[1])
   await enter(page);
   await page.getByTestId("import-file").setInputFiles(xlsx);
   await expect(page.getByTestId("notice")).toContainText("Imported 5 lines");
-  await expect(page.getByTestId("notice")).toContainText("1 row was not scope and not imported (a total, or no scope item, story or description): sheet row 4.");
+  await expect(page.getByTestId("notice")).toContainText("1 row was not scope and not imported (a total, or no scope item, label or description): sheet row 4.");
   await expect(page.getByTestId("line-1")).toContainText("Synthetic referral intake flow");
   await expect(page.getByTestId("line-2")).toContainText("Synthetic welcome email");
   // the three rows marked NEW and named nowhere else ask for a name: none is made up. They inform and do not block

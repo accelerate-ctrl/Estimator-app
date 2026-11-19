@@ -629,7 +629,7 @@ export default function Workspace({ me }: { me: Me }) {
                 ". They are estimate lines now — edit them like any other." +
                 (out.incomplete_count ? ` ${out.incomplete_count} ${out.incomplete_count === 1 ? "row is" : "rows are"} incomplete and listed first.` : "") +
                 ((out.rows_skipped ?? []).length
-                  ? ` ${out.rows_skipped.length} ${out.rows_skipped.length === 1 ? "row was" : "rows were"} not scope and not imported (a total, or no scope item, story or description): sheet row${out.rows_skipped.length === 1 ? "" : "s"} ${out.rows_skipped.map((x: any) => x.sheet_row).join(", ")}.`
+                  ? ` ${out.rows_skipped.length} ${out.rows_skipped.length === 1 ? "row was" : "rows were"} not scope and not imported (a total, or no scope item, label or description): sheet row${out.rows_skipped.length === 1 ? "" : "s"} ${out.rows_skipped.map((x: any) => x.sheet_row).join(", ")}.`
                   : "") +
                 ((out.role_differences ?? []).length
                   ? ` The library's role is used where the worksheet named another: ${out.role_differences.map((x: any) => `line ${x.line_no} (${x.worksheet} in the worksheet, ${x.library} in the library)`).join("; ")}.`
