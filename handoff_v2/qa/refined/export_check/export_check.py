@@ -110,9 +110,13 @@ class Book:
         foot = next(r for r in range(5, ws.max_row + 1) if ws.cell(r, 1).value == "Total hours")
         return ws, h1, weeks, cols, foot
 
-    def summary_row(self, label_start):
+    def summary_row(self, label):
+        """The Summary row labelled `label`: exactly, else `label` followed by a parenthesis (2.0.0's "Contingency (5.00 %
+        for Medium risk)"); never "Contingency %", the rate."""
         ws = self.f["Summary"]
-        return next((r for r in range(1, ws.max_row + 1) if str(ws.cell(r, 1).value or "").startswith(label_start)), None)
+        texts = {r: str(ws.cell(r, 1).value or "").strip() for r in range(1, ws.max_row + 1)}
+        return (next((r for r, t in texts.items() if t == label), None)
+                or next((r for r, t in texts.items() if t.startswith(label + " (")), None))
 
 
 def check_structure(b: Book, exp, cost_shown, fail):
@@ -157,7 +161,7 @@ def check_structure(b: Book, exp, cost_shown, fail):
     for h in need:
         if h in cols and not is_formula(st.cell(foot, cols[h]).value):
             fail(f"Staffing footer: the {h} total is not a formula")
-    for label in ("Total hours", "Contingency", "Revenue with contingency"):
+    for label in ("Total hours", "Contingency", "Revenue with contingency", "Price"):
         r = b.summary_row(label)
         if r is None:
             fail(f"Summary has no '{label}' row")
@@ -184,7 +188,8 @@ def check_figures(path: Path, exp, cost_shown, fail, label):
     if cost_shown and "cost" in exp and not near(sv.cell(foot, cols["Cost"]).value, exp["cost"]):
         fail(f"{label}: Staffing cost total {sv.cell(foot, cols['Cost']).value} != {exp['cost']}")
     s = b.v["Summary"]
-    for key, row_label in (("summary_total_hours", "Total hours"), ("contingency", "Contingency"), ("revenue_with_contingency", "Revenue with contingency")):
+    for key, row_label in (("summary_total_hours", "Total hours"), ("contingency", "Contingency"), ("revenue_with_contingency", "Revenue with contingency"),
+                           ("price", "Price")):
         if key in exp:
             r = b.summary_row(row_label)
             if r is None or not near(s.cell(r, 2).value, exp[key]):

@@ -25,7 +25,7 @@ THE CONVENTIONS THE EXPECTATIONS FOLLOW (where a worksheet is silent, nothing is
   line does not already carry (a label other than the template name, a description other than the library's,
   any assumptions). Nothing of a core column may be lost. Where they land is PLAN.md §54.10: the label in story_name
   (only where it differs from the template name); deal_assumptions = the Assumptions cell, then a blank line, then
-  "Worksheet description: …" (the last only where the description differs from the library's) — given exactly as
+  "Scope Item Description: …" (PLAN.md §54.10 at b70f8fa, the worksheet column's name; the last only where the description differs from the library's) — given exactly as
   `deal_assumptions`; the hours in adjusted_hours only where they differ from the Level hours times the quantity.
   A custom line: name = the label (else the Scope Item); snap_description = the description; snap_assumptions and
   deal_assumptions = the assumptions; its per-unit base (the Level's hours) = the total hours divided by the quantity.
@@ -459,7 +459,7 @@ def a_row(i, spec, *, total="formula", item_override=None, platform_override=Non
         return ("item", cells, expected, None)
     if near:                                     # a library name written with a typo: custom, and the item offered for confirmation
         it = LIB[si]
-        platform, role, desc = it["platform_name"], it["role_name"], f"Worksheet description of {label.lower()}"
+        platform, role, desc = it["platform_name"], it["role_name"], f"Description of {label.lower()}"
     cells = {**common, "platform": platform_override or platform, "item": near or ("" if new_column else "NEW"), "description": desc,
              "role": role_override or role, "factor": "Fixed Estimate"}
     if new_column:
@@ -618,7 +618,7 @@ def worksheet_kept(cells, expected):
         kept["assumptions"] = str(cells["assumptions"]).strip()
     parts = [kept["assumptions"]] if "assumptions" in kept else []
     if "description" in kept:
-        parts.append(f"Worksheet description: {kept['description']}")
+        parts.append(f"Scope Item Description: {kept['description']}")
     expected["deal_assumptions"] = "\n\n".join(parts) or None
     return kept
 
@@ -708,7 +708,7 @@ FIELD_OF = {"platform": ("platform", None), "item": ("scope_item", None), "label
 LANDS = {"platform": {"custom": ["snap_platform"], "library": ["snap_platform (the library's)"]},
          "scope_item": {"custom": ["matching; snap_template_name when there is no label"], "library": ["si_id"]},
          "label": {"custom": ["snap_template_name"], "library": ["story_name, where it differs from the template name"]},
-         "description": {"custom": ["snap_description"], "library": ["deal_assumptions ('Worksheet description: …'), where it differs"]},
+         "description": {"custom": ["snap_description"], "library": ["deal_assumptions ('Scope Item Description: …'), where it differs"]},
          "assumptions": {"custom": ["snap_assumptions", "deal_assumptions"], "library": ["deal_assumptions"]},
          "role": {"custom": ["snap_role"], "library": ["snap_role (the library's)"]},
          "level": {"custom": ["selected_complexity"], "library": ["selected_complexity"]},

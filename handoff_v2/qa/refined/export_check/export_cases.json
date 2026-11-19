@@ -375,11 +375,13 @@
    "c_include_contingency": {
     "Yes": {
      "contingency": 26381.25,
-     "revenue_with_contingency": 554006.25
+     "revenue_with_contingency": 554006.25,
+     "price": 554006.25
     },
     "No": {
-     "contingency": 0.0,
-     "revenue_with_contingency": 527625.0
+     "contingency": 26381.25,
+     "revenue_with_contingency": 554006.25,
+     "price": 527625.0
     }
    }
   }
@@ -940,11 +942,13 @@
    "c_include_contingency": {
     "Yes": {
      "contingency": 45460.0,
-     "revenue_with_contingency": 500060.0
+     "revenue_with_contingency": 500060.0,
+     "price": 500060.0
     },
     "No": {
-     "contingency": 0.0,
-     "revenue_with_contingency": 454600.0
+     "contingency": 45460.0,
+     "revenue_with_contingency": 500060.0,
+     "price": 454600.0
     }
    }
   }
@@ -1277,11 +1281,13 @@
    "c_include_contingency": {
     "Yes": {
      "contingency": 0.0,
-     "revenue_with_contingency": 199600.0
+     "revenue_with_contingency": 199600.0,
+     "price": 199600.0
     },
     "No": {
      "contingency": 0.0,
-     "revenue_with_contingency": 199600.0
+     "revenue_with_contingency": 199600.0,
+     "price": 199600.0
     }
    }
   }
@@ -1825,11 +1831,13 @@
    "c_include_contingency": {
     "Yes": {
      "contingency": 0.0,
-     "revenue_with_contingency": 2139150.0
+     "revenue_with_contingency": 2139150.0,
+     "price": 2139150.0
     },
     "No": {
      "contingency": 0.0,
-     "revenue_with_contingency": 2139150.0
+     "revenue_with_contingency": 2139150.0,
+     "price": 2139150.0
     }
    }
   }
@@ -2319,11 +2327,13 @@
    "c_include_contingency": {
     "Yes": {
      "contingency": 44401.25,
-     "revenue_with_contingency": 932426.25
+     "revenue_with_contingency": 932426.25,
+     "price": 932426.25
     },
     "No": {
-     "contingency": 0.0,
-     "revenue_with_contingency": 888025.0
+     "contingency": 44401.25,
+     "revenue_with_contingency": 932426.25,
+     "price": 888025.0
     }
    }
   }

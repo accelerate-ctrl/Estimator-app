@@ -9,8 +9,10 @@ the seed), and the figures after three edits typed into the workbook, worked out
       else (the engine is not in the workbook);
   (b) the first staffing row's week-1 cell typed over (+5): that row's total +5, week 1's total +5, the grand total +5,
       the row's revenue +5 x its bill rate and the revenue total with it (cost +5 x its cost rate where cost is shown);
-  (c) the Include contingency cell set to "Yes" and to "No": contingency = round(revenue x the risk's %, 2) or 0, and
-      revenue with contingency = revenue + contingency.
+  (c) the Include contingency cell set to "Yes" and to "No": "Contingency" (= revenue x the contingency % cell) and
+      "Revenue with contingency" (= revenue + contingency) stay what they are, and "Price" follows the cell: revenue with
+      contingency on Yes, revenue on No (TRD-V2-EXP-009 as built in 2.1.2; QA had first expected Contingency itself to drop
+      to 0 on No, the reading of the nine-sheet export of P10).
 Layout of reference: b513bf0's export (Full Estimate, Summary, Phases, Staffing, Lines traced; no Revenue or Cost by
 week rows), as the owner asked it back.
 """
@@ -104,8 +106,10 @@ def main():
                                             "grand_total": staffed + 5, "row_revenue": money(D(str(first["revenue"])) + 5 * D(str(first["bill_rate"]))),
                                             "revenue_total": rev_b, "row_cost": money(D(str(first["cost"])) + 5 * D(str(first["cost_rate"]))),
                                             "cost_total": money(D(str(cost)) + 5 * D(str(first["cost_rate"])))},
-                "c_include_contingency": {"Yes": {"contingency": money(D(str(revenue)) * pct), "revenue_with_contingency": money(D(str(revenue)) * (1 + pct))},
-                                          "No": {"contingency": 0.0, "revenue_with_contingency": revenue}},
+                "c_include_contingency": {"Yes": {"contingency": money(D(str(revenue)) * pct), "revenue_with_contingency": money(D(str(revenue)) * (1 + pct)),
+                                                  "price": money(D(str(revenue)) * (1 + pct))},
+                                          "No": {"contingency": money(D(str(revenue)) * pct), "revenue_with_contingency": money(D(str(revenue)) * (1 + pct)),
+                                                 "price": revenue}},
             },
         }
         out[name] = expected

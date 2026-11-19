@@ -94,7 +94,7 @@
      "snap_description"
     ],
     "library": [
-     "deal_assumptions ('Worksheet description: …'), where it differs"
+     "deal_assumptions ('Scope Item Description: …'), where it differs"
     ]
    },
    "shuffled_column": "C"
@@ -241,7 +241,7 @@
    "kind": "custom",
    "si_id": null,
    "name": "Additional record types",
-   "description": "Worksheet description of additional record types",
+   "description": "Description of additional record types",
    "hours": 24,
    "library_hours": null,
    "adjusted": false,
@@ -351,7 +351,7 @@
    "kind": "custom",
    "si_id": null,
    "name": "Readiness assessment",
-   "description": "Worksheet description of readiness assessment",
+   "description": "Description of readiness assessment",
    "hours": 12,
    "library_hours": null,
    "adjusted": false,

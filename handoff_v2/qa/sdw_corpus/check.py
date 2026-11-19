@@ -19,7 +19,7 @@ Field by field (see build_corpus.py for the conventions the expectations follow)
   quantity       quantity, where the worksheet gives one
   story          blank on a custom line: grouping columns are not written to the line (the owner, 2026-11-19)
   §54.10         library line: story_name = the label where it differs from the template, deal_assumptions = the
-                 Assumptions cell then "Worksheet description: …" where the description differs, adjusted_hours only
+                 Assumptions cell then "Scope Item Description: …" where the description differs, adjusted_hours only
                  where the hours differ; custom line: snap_assumptions = deal_assumptions = the assumptions, the per-unit
                  base = hours / quantity. Each core column's readout entry says where it lands (`lands_in`); a column
                  not used says none. Readout entries are matched by sheet, table_header_row and column.
@@ -135,7 +135,7 @@ def compare(exp, got, answer):
     else:                                               # PLAN.md §54.10, library line: nothing of the row is lost
         kept = exp.get("worksheet") or {}
         if not same(got.get("story_name"), kept.get("label")):
-            out.append(f"story_name (Worksheet label): {got.get('story_name')!r} != {kept.get('label')!r}")
+            out.append(f"story_name (the Scope Item Label): {got.get('story_name')!r} != {kept.get('label')!r}")
         if not same(got.get("deal_assumptions"), exp.get("deal_assumptions")):
             out.append(f"deal_assumptions: {got.get('deal_assumptions')!r} != {exp.get('deal_assumptions')!r}")
         if not exp.get("adjusted") and exp["hours"] is not None and got.get("adjusted_hours") is not None:
@@ -144,7 +144,7 @@ def compare(exp, got, answer):
 
 
 # words the readout's `lands_in` must use for each core column (PLAN.md §54.10, said in the builder's prose)
-LANDS_WORDS = {"platform": ["platform"], "scope_item": ["library"], "label": ["name", "worksheet label"],
+LANDS_WORDS = {"platform": ["platform"], "scope_item": ["library"], "label": ["name", "scope item label"],
                "description": ["description", "deal assumptions"], "assumptions": ["assumptions"], "role": ["role"], "level": ["level"],
                "estimating_factor": ["factor"], "quantity": ["quantity"], "hours": ["hours", "adjusted"], "hours_per_unit": ["hours", "quantity"],
                "new_flag": ["custom"]}

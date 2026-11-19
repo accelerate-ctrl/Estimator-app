@@ -94,7 +94,7 @@
      "snap_description"
     ],
     "library": [
-     "deal_assumptions ('Worksheet description: …'), where it differs"
+     "deal_assumptions ('Scope Item Description: …'), where it differs"
     ]
    },
    "shuffled_column": "H"
