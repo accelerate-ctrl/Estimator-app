@@ -389,11 +389,12 @@ def _provenance_reason(job, row) -> str:
 
 
 def _name_of_row(r: dict, extra: dict) -> str:
-    """A custom line's name from its row (PLAN.md §53.9 answers 15 and 17): the item without the new-scope marker, else
-    the scope item label, else the description. Nothing is made up: a row with none of them keeps its
+    """A custom line's name from its row (PLAN.md §53.9 answers 15 and 17): the scope item label, else the item without
+    the new-scope marker, else the description. Nothing is made up: a row with none of them keeps its
     item cell as written ("NEW"), which is reported as needing a name."""
     # (a story or requirement is never a name: the owner, "The story and requirements are not needed in the estimates")
-    candidates = (item_name(r["raw_item"]), (extra.get("label") or "").strip(), (extra.get("description") or "").strip())
+    # the label, where the worksheet has one, is the name of every line it gives (the owner, for his worksheet's layout)
+    candidates = ((extra.get("label") or "").strip(), item_name(r["raw_item"]), (extra.get("description") or "").strip())
     return next((x for x in candidates if x), (r["raw_item"] or "").strip())
 
 

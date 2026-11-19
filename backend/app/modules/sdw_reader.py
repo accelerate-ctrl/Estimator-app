@@ -69,13 +69,15 @@ NEW_FLAG_YES = ("y", "yes", "true", "x", "1", "new")
 # the fields the estimate takes; every other recognised column is read and not used
 CORE = ("platform", "item", "label", "description", "assumptions", "role", "level", "factor", "qty", "hours", "unit_hours",
         "new_flag")
+# the field names the readout uses
+PUBLIC = {"item": "scope_item", "factor": "estimating_factor", "qty": "quantity", "unit_hours": "hours_per_unit"}
 _OTHER = {"group_id": "grouping", "group_name": "grouping", "boundary": "a sizing note", "group": "the library's group"}
 
 
 def _reading_of(f: str | None, header: str) -> str:
     """How a column was read, in the readout's words."""
     if f in CORE:
-        return f"used: {f}"
+        return f"used: {PUBLIC.get(f, f)}"
     if f in _OTHER:
         return f"recognised, not used in the estimate ({_OTHER[f]}: {header})"
     return "not recognised, not used"
@@ -297,9 +299,12 @@ def read(data: bytes, platforms_known: set[str], max_rows: int | None = None) ->
                 if g.title not in reading.sheet_names:
                     reading.sheet_names.append(g.title)
                 for c in sorted(headers):
-                    f = next((f for f, i in cols.items() if i == c), None)
-                reading.columns.append({"sheet": g.title, "column": get_column_letter(c), "header": headers[c],
-                                        "field": f if f in CORE else None, "reading": _reading_of(f, headers[c])})
+                    # the field the column was assigned, else the one its header names (a second grouping column, say)
+                    f = next((f for f, i in cols.items() if i == c), None) or (None if _field_of(headers[c]) in CORE else _field_of(headers[c]))
+                    reading.columns.append({"sheet": g.title, "column": get_column_letter(c), "header": headers[c],
+                                            "field": PUBLIC.get(f, f) if f in CORE else "not used",
+                                            **({} if f in CORE else {"kind": "grouping" if f in ("group_id", "group_name") else "other"}),
+                                            "reading": _reading_of(f, headers[c])})
                 _rows(g, cols, body, reading)
             else:
                 for r in body:
