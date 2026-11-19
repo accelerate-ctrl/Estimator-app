@@ -7624,6 +7624,48 @@ Hotfix after release 2.1.0 reached Development. Nothing is deployed or published
     After the blank-Level change: `make db-gate` passed; backend 2523 passed, 0 skipped; browser suite on a fresh
     database, every spec: 85 passed.
 
+## Release 2.1.2: the factors at Calculate, zero is a number, a worksheet read in full (2026-11-19, PLAN.md §53.9 answer 17)
+
+Nothing is deployed or published by this entry. `VERSION` is 2.1.2 (`docs/openapi.json` regenerated).
+
+- **The adjusting factors only at "Calculate full estimate".** Places changed:
+  1. Workspace header: the "Proceed to full estimate →" button (`proceed-top`) is removed.
+  2. Workspace, the bar under the lines: the "Choose the adjusting factors" button (`choose-factors`) is removed; the bar
+     says only that the scope is complete or ready.
+  3. Workspace, the bottom bar: the one way in, renamed "Calculate full estimate →" ("Save & calculate full estimate →"
+     with unsaved changes); its working notes say "Calculate full estimate".
+  4. Results: G5 is left out of the gate list and of "what to complete"; a never-calculated revision says "Run Calculate
+     in the workspace".
+  5. My Estimates: the "Factors to choose" badge is removed; the server's estimate list leaves G5 out of `to_complete`
+     and `gates_failing` (`estimates.py`).
+  The server keeps G5 (`gates.BLOCKING_GATES`); it is reported only by a Calculate that lacks the four. Nothing opened
+  the pop-up on a new revision or after an import; REF-UI-09 now asserts that.
+- **Zero is a number.** `gates.missing_fields` reports hours only when a line has no figure at all, never for 0; G1's
+  sentences no longer ask for hours above zero; the Workspace's own check and the custom line form take 0 as complete;
+  INCOMPLETE_LINES follows. The import: an explicit 0 is the row's figure (a library row's 0 is an adjustment with the
+  worksheet as its reason; the override no longer needs hours above 0); a blank or unreadable hours cell is reported in
+  the import's answer (`blank`), never as `missing`; a library row with a blank hours cell and its Level and quantity
+  stated takes the library's hours, as 2.0.0 did. A line keeps no mark of a blank hours cell (that would be DDL on
+  `to_confirm`, migration 0027; not proposed).
+- **A worksheet's custom items named by their label, every column read.** The recognised headers are one table,
+  `imports.HEADERS` (field → header names in preference order, and a fallback), tested so that no header names two
+  fields. New fields: `label`, `new_flag`, `group`, `scoping_guidance`, `scoping_questions`. A row is new scope when its
+  item cell is only the marker or its "New?" flag says yes; it is not matched to the library, and its name is the label,
+  else the item, else the story, else the description. A custom line takes the row's platform, group, role, Level,
+  quantity, hours as stated (0 kept), description, assumptions, estimating factor, scoping guidance, scoping questions
+  and story. A library line's snapshot stays the library's; the worksheet's assumptions and description go to its
+  deal assumptions ("Worksheet description: …"), its story to the line. The import's answer lists every column of the
+  header row with the field it filled or none (`columns`), and the Workspace shows that list after an import.
+- **Tests.** New: `test_worksheet_names.py` (the header table; a NEW row named by its label with hours 0 / 12.5 / blank, a
+  "New?" flag column, every column's field, a library line's deal text), `test_gates.py::test_zero_hours_are_a_number_and_complete`,
+  `test_incomplete_lines.py::test_a_matched_row_with_a_blank_hours_cell_takes_the_librarys_hours_...`. CHANGED, because
+  they asserted 0 hours as missing or G5 as a listed problem (each says so in a comment): `test_incomplete_lines.py`
+  (missing lists, unmatched hours cases, the matched blank-hours test), `test_import_export.py` (the level worksheet's
+  hours cell is blank instead of 0; the blank-quantity test), `test_worksheet_names.py` (three), `test_gates_inform.py`
+  (two), `test_gates.py` (the NO_HOURS case and the 0-hours case of the role test), `test_staffing_adjustment_routes.py`
+  (My Estimates: nothing about factors). Browser: REF-UI-01, REF-UI-02, REF-UI-09, REF-UI-12, AC-031, AC-045, AC-051 and
+  the LT-01 walk use "Calculate full estimate" and assert no other way in.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

@@ -1419,7 +1419,7 @@ test("AC-031: Proceed to full estimate works from a never-saved draft", async ({
   // the bar already carries the working figure of the draft line
   await expect(page.getByTestId("working-total")).toContainText("32");
 
-  await page.getByTestId("calculate").click();                 // "Save & proceed"
+  await page.getByTestId("calculate").click();                 // "Save & calculate full estimate"
   // version 2 (doc 13 §11): the size is set by the rules and cannot be chosen; the risk level is
   // CHANGED 2026-11-18 (document 12 §9.2): the approved wording of the size row
   await expect(page.getByTestId("settings-size-readonly")).toContainText("It is never chosen.");
@@ -1434,7 +1434,7 @@ test("AC-031: Proceed to full estimate works from a never-saved draft", async ({
   await page.getByTestId("back").click();
   await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
   await expect(page.getByTestId("scope-total")).toContainText("32");
-  await page.getByTestId("proceed-top").click();
+  await page.getByTestId("calculate").click();      // CHANGED 2026-11-19 (2.1.2, PLAN.md §53.9 answer 17): the only way to the factors
   await expect(page.getByTestId("set-risk_level-High")).toHaveClass(/active/);
   await expect(page.getByTestId("settings-size-readonly")).toContainText("Small");   // 32 build hours, derived by the calculation
   await context.close();
@@ -2234,7 +2234,7 @@ test("AC-045: an item is listed under every offering it builds for, and a line c
   await expect(ePage.getByTestId("offering-1")).toContainText("Delivery service · Change management");
   await expect(ePage.getByTestId("lead-prompt")).toHaveCount(0);
   await expect(ePage.getByTestId("deal-offerings")).toHaveCount(0);
-  await expect(ePage.getByTestId("proceed-top")).toBeEnabled();
+  await expect(ePage.getByTestId("calculate")).toBeEnabled();      // CHANGED 2026-11-19 (answer 17): no button at the top
   await estimator.close();
 });
 
@@ -2752,7 +2752,7 @@ test("AC-051: the adjusting factors show the size as derived, never chosen, and 
   const page = await context.newPage();
   await page.goto(`estimates/${mine.estimate_id}`);
   await enter(page);
-  await page.getByTestId("proceed-top").click();
+  await page.getByTestId("calculate").click();      // CHANGED 2026-11-19 (2.1.2, PLAN.md §53.9 answer 17): the only way to the factors
   const modal = page.getByTestId("settings-drawer");
   await expect(modal).toBeVisible();
   // CHANGED 2026-11-18 (document 12 §9.2): the approved wording of the step and of its size row
@@ -2769,7 +2769,7 @@ test("AC-051: the adjusting factors show the size as derived, never chosen, and 
   await expect(page).toHaveURL(/\/results\//);
   // and after the calculation the size shows with its rule
   await page.getByTestId("back").click();
-  await page.getByTestId("proceed-top").click();
+  await page.getByTestId("calculate").click();      // CHANGED 2026-11-19 (2.1.2, PLAN.md §53.9 answer 17): the only way to the factors
   await expect(page.getByTestId("settings-size-readonly")).toContainText("Small when last calculated.");
   await context.close();
 });

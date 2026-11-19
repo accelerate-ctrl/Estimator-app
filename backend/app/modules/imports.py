@@ -91,6 +91,8 @@ HEADERS: dict[str, dict] = {
     # a column that says the row is new scope (not in the library): read as the flag, never as the name
     "new_flag":    {"names": ("new?", "new", "is new", "is new?", "new scope", "new scope?", "new item", "new item?",
                               "new scope item", "new scope item?", "new (y/n)", "new? (y/n)")},
+    "group":       {"names": ("group", "scope item group", "scope item group name", "group name", "scope group", "capability group"),
+                    "contains": "group"},
     "role":        {"names": ("role", "role name", "resource role", "staffing role", "resource")},
     "level":       {"names": ("level", "complexity", "complexity level", "complexity tier", "tier")},
     "factor":      {"names": ("estimating factor", "factor"), "contains": "estimating factor"},
@@ -99,7 +101,9 @@ HEADERS: dict[str, dict] = {
     # tier, before an adjustment) and the three Level N Hours beside it; those are never the row's hours
     "hours":       {"names": ("total hours", "build hours", "resolved hours", "hours", "estimated hours", "total hrs", "hrs",
                               "effort (hours)", "effort hours")},
-    "assumptions": {"names": ("assumptions",), "contains": "assumption"},
+    "assumptions": {"names": ("assumptions", "assumption", "deal assumptions", "scope assumptions"), "contains": "assumption"},
+    "scoping_guidance":  {"names": ("scoping guidance", "guidance", "scope guidance"), "contains": "guidance"},
+    "scoping_questions": {"names": ("scoping questions", "questions", "scope questions", "scoping question"), "contains": "question"},
     "story":       {"names": ("story name", "story", "user story"), "contains": "story"},
     "description": {"names": ("description", "scope details", "scope detail", "scope description", "item description", "details",
                               "requirement", "requirements", "requirement description", "scope of work", "feature", "work item"),
@@ -204,7 +208,8 @@ def _parse_sdw(data: bytes):
     if header_idx is None:
         raise HTTPException(status_code=422, detail={
             "code": "SDW_NO_PLATFORM_HEADER", "rule": "No 'Platform' header found in the first 20 rows."})
-    hdr = [" ".join(str(c).split()).lower() for c in rows[header_idx]]
+    written = [" ".join(str(c).split()) for c in rows[header_idx]]
+    hdr = [h.lower() for h in written]
 
     def col(field):
         """The column of a field of `HEADERS`: the first header it names, in order, else its fallback."""
@@ -223,7 +228,8 @@ def _parse_sdw(data: bytes):
                            and not h.startswith("level") and "library" not in h and "per unit" not in h), -1)
     # a column is read for one field only: the flag and the label are never the item, nor the item the label
     taken = {}
-    for field in ("platform", "item", "label", "new_flag", "hours", "qty", "level", "role", "story", "description"):
+    for field in ("platform", "item", "label", "new_flag", "hours", "qty", "level", "role", "group", "story", "description",
+                  "assumptions", "factor", "scoping_guidance", "scoping_questions"):
         if c[field] >= 0 and c[field] in taken:
             c[field] = -1
         elif c[field] >= 0:
@@ -258,8 +264,14 @@ def _parse_sdw(data: bytes):
             "qty": cell(row, c["qty"]), "hours": raw_hours,
             "assumptions": cell(row, c["assumptions"]), "story": story, "description": description,
             "label": label, "new": flagged or (bool(item) and not item_name(item)),
+            "group": cell(row, c["group"]), "scoping_guidance": cell(row, c["scoping_guidance"]),
+            "scoping_questions": cell(row, c["scoping_questions"]),
         })
-    return sheet_name, parsed, skipped
+    # EVERY COLUMN IS ACCOUNTED FOR (the owner: "On the SDW the app needs to read all the columns"): each header the
+    # sheet has, with the field it fills, or none, so nothing is dropped without being said
+    field_of = {i: f for f, i in c.items() if i >= 0}
+    columns = [{"column": i + 1, "header": h, "field": field_of.get(i)} for i, h in enumerate(written) if h]
+    return sheet_name, parsed, skipped, columns
 
 
 @router.post("/revisions/{revision_id}/imports", status_code=201)
@@ -287,7 +299,7 @@ async def create_import(revision_id: UUID, file: UploadFile,
 
 def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: str):
     rev, _ = _revision_for(db, user, revision_id, write=True)
-    sheet_name, parsed, skipped = _parse_sdw(data)
+    sheet_name, parsed, skipped, columns = _parse_sdw(data)
     uri = storage.save(data, "sdw-uploads", filename)
 
     job = db.execute(
@@ -378,7 +390,7 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
                  {"file": filename, "matched": matched, "unmatched": unmatched,
                   "lines_created": len(created), "incomplete": out["incomplete_count"], "rows_skipped": len(skipped)})
     # the rows that were not scope, by their row on the sheet: nothing is dropped without being said (release 2.1.1)
-    return {**out, "lines_created": len(created), "rows_skipped": skipped}
+    return {**out, "lines_created": len(created), "rows_skipped": skipped, "columns": columns}
 
 
 @router.get("/imports/{import_id}")
@@ -464,6 +476,14 @@ def _provenance_reason(job, row) -> str:
             f"Edit the hours here to change them for this estimate.")
 
 
+def _deal_text(assumptions: str | None, description: str | None) -> str | None:
+    """A library line's deal assumptions from its worksheet row: the row's assumptions, and its description, said as such."""
+    parts = [x.strip() for x in (assumptions or "",) if x.strip()]
+    if (description or "").strip():
+        parts.append(f"Worksheet description: {description.strip()}")
+    return "\n\n".join(parts) or None
+
+
 def _name_of_row(r: dict, extra: dict) -> str:
     """A custom line's name, from its row's scope details as the worksheet gives them (PLAN.md §53.9 answers 15 and 17):
     the item without the new-scope marker, unless the row is marked new, when its label comes first; then the label, the
@@ -529,7 +549,9 @@ def _commit_rows(db, user, rev, job, rows, extras: dict | None = None) -> list:
                 """,
                 {"rev": rev["revision_id"], "line_no": _next_line_no(db, rev["revision_id"]),
                  "si": r["matched_si_id"], "tier": tier_column, "qty": qty_column,
-                 "assumptions": r["raw_assumptions"],
+                 # the library's snapshot is never rewritten: the worksheet's own assumptions and description are the
+                 # deal's (deal_assumptions), its story the line's story
+                 "assumptions": _deal_text(r["raw_assumptions"], description),
                  # an incomplete row carries no hours: adjusted to 0, the reason naming what the row lacks
                  "adjusted": None if library_hours else 0 if no_hours else (hours if r["override_detected"] else None),
                  "reason": (None if library_hours else _incomplete_reason(job, r, blank) if no_hours
@@ -560,10 +582,12 @@ def _commit_rows(db, user, rev, job, rows, extras: dict | None = None) -> list:
                   (revision_id, line_no, line_kind, si_id,
                    snap_platform, snap_group, snap_template_name, snap_description, snap_assumptions,
                    snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
+                   snap_scoping_guidance, snap_scoping_questions,
                    selected_complexity, quantity, deal_assumptions, story_name, to_confirm)
                 VALUES (%(rev)s, %(line_no)s, 'CUSTOM', NULL,
-                        %(platform)s, 'Custom', %(name)s, %(description)s, %(assumptions)s,
+                        %(platform)s, %(group)s, %(name)s, %(description)s, %(assumptions)s,
                         %(factor)s, %(role)s, %(h)s, %(h)s, %(h)s,
+                        %(guidance)s, %(questions)s,
                         %(tier)s, %(qty)s, %(assumptions)s, %(story)s, %(to_confirm)s)
                 RETURNING line_id, si_id
                 """,
@@ -575,6 +599,11 @@ def _commit_rows(db, user, rev, job, rows, extras: dict | None = None) -> list:
                  # the library's spelling of the worksheet's role, matched on the key; '' when none is chosen
                  "role": roles.get(match_key(r["raw_role"] or ""), ""),
                  "h": base_hours, "tier": tier_column, "qty": qty_column, "story": r["raw_story"],
+                 # every column the worksheet gives fills its field of the custom line (the owner: "the app needs to read
+                 # all the columns"); a blank stays blank, and a custom line with no group is in the group "Custom"
+                 "group": (extra.get("group") or "").strip() or "Custom",
+                 "guidance": (extra.get("scoping_guidance") or "").strip() or None,
+                 "questions": (extra.get("scoping_questions") or "").strip() or None,
                  # the quantity the worksheet left blank beside a stated total: to confirm, as information
                  "to_confirm": ["quantity"] if "quantity" in blank and hours is not None else None},
             ).fetchone()

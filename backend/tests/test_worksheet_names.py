@@ -247,3 +247,66 @@ def test_a_blank_level_beside_a_stated_total_keeps_the_total_and_asks_for_the_le
     assert Decimal(str(payload["full_estimate"]["totals"]["scope_hours"])) == 32 + 50 + 24
     check = next(c for c in payload["checks"] if c["code"] == "INCOMPLETE_LINES")
     assert [n["needs"] for n in check["line_needs"]] == ["a level", "a level", "a level and a quantity", "a level and a quantity"]
+
+
+# ---- release 2.1.2: the scope item label, zero hours, every column read (PLAN.md §53.9 answer 17) -----------------
+
+LABEL_HEADER = ["Platform", "Scope Item", "Scope Item Label", "New?", "Group", "Role", "Level", "Quantity", "Total Hours",
+                "Description", "Assumptions", "Estimating Factor", "Scoping Guidance", "Scoping Questions", "Story Name", "Internal note"]
+
+
+def _label_row(item, label, new, hours, role="Developer", **cells):
+    return [PLATFORM, item, label, new, cells.get("group", "Synthetic onboarding"), role, "Medium", 1, hours,
+            cells.get("description", ""), cells.get("assumptions", ""), cells.get("factor", ""), cells.get("guidance", ""),
+            cells.get("questions", ""), cells.get("story", ""), "not for the estimate"]
+
+
+def test_the_header_table_names_each_header_for_one_field_only():
+    from app.modules.imports import HEADERS
+    seen = {}
+    for field, spec in HEADERS.items():
+        assert spec["names"] and all(n == " ".join(n.split()).lower() for n in spec["names"]), field
+        for name in spec["names"]:
+            assert name not in seen, f"{name!r} is named for {seen.get(name)} and {field}"
+            seen[name] = field
+    assert {"label", "new_flag", "hours", "description", "scoping_guidance", "scoping_questions", "group"} <= set(HEADERS)
+
+
+def test_a_new_row_is_named_by_its_label_and_keeps_its_hours_zero_included(client, conn, writer):
+    """Development's layout as the owner describes it: "NEW" in the Scope Item column, the name in a Scope Item Label column,
+    a "New?" flag column, and hours of 0, 12.5 or blank. Every other column fills its field of the custom line."""
+    _est, rev = make_estimate(client, name="names: label")
+    out = _import(client, rev, _sheet(LABEL_HEADER,
+        _label_row("NEW", "Synthetic member portal", "Yes", 0, description="Portal for synthetic members",
+                   assumptions="SSO exists", factor="Fixed Estimate", guidance="Confirm the identity provider",
+                   questions="How many member types?", story="PORTAL-1"),
+        _label_row("NEW", "Synthetic loan dashboard", "Y", 12.5, role="Consultant"),
+        _label_row("NEW", "Synthetic branch survey", "yes", ""),
+        _label_row(LIBRARY, "", "Yes", 20),                         # a library name flagged new: a custom item, not the library's
+        _label_row(LIBRARY, "", "No", 16, description="As scoped in the workshop", assumptions="Two households")))
+    assert (out["lines_created"], out["matched_count"], out["unmatched_count"]) == (5, 1, 4)
+    lines = _lines(client, rev)
+    assert [l["name_used"] for l in lines.values()] == ["Synthetic member portal", "Synthetic loan dashboard", "Synthetic branch survey",
+                                                        LIBRARY, LIBRARY]
+    assert [l["line_kind"] for l in lines.values()] == ["CUSTOM", "CUSTOM", "CUSTOM", "CUSTOM", "GSIM"]
+    assert [Decimal(str(l["current_hours"])) for l in lines.values()] == [0, Decimal("12.5"), 0, 20, 16]
+    assert [l["missing"] for l in lines.values()] == [[], [], [], [], []]          # 0 is a number; a blank cell is information
+    assert [(x["row_no"], x["blank"], x["missing"]) for x in out["incomplete_rows"]] == [(3, ["hours"], [])]
+    first = lines[1]
+    assert (first["snap_group"], first["snap_description"], first["snap_assumptions"], first["deal_assumptions"]) == \
+        ("Synthetic onboarding", "Portal for synthetic members", "SSO exists", "SSO exists")
+    assert (first["snap_estimating_factor"], first["snap_scoping_guidance"], first["snap_scoping_questions"], first["story_name"]) == \
+        ("Fixed Estimate", "Confirm the identity provider", "How many member types?", "PORTAL-1")
+    assert (first["snap_role"], first["snap_platform"], first["selected_complexity"]) == ("Developer", PLATFORM, 2)
+    # the library line's snapshot is the library's; the worksheet's description and assumptions are the deal's
+    library = conn.execute("SELECT description, assumptions FROM gsim.scope_item WHERE si_id = 'SI-DC-037'").fetchone()
+    assert (lines[5]["snap_description"], lines[5]["snap_assumptions"]) == (library["description"], library["assumptions"])
+    assert lines[5]["deal_assumptions"] == "Two households\n\nWorksheet description: As scoped in the workshop"
+    # every column is accounted for: the field it filled, or none
+    assert [(c["header"], c["field"]) for c in out["columns"]] == [
+        ("Platform", "platform"), ("Scope Item", "item"), ("Scope Item Label", "label"), ("New?", "new_flag"), ("Group", "group"),
+        ("Role", "role"), ("Level", "level"), ("Quantity", "qty"), ("Total Hours", "hours"), ("Description", "description"),
+        ("Assumptions", "assumptions"), ("Estimating Factor", "factor"), ("Scoping Guidance", "scoping_guidance"),
+        ("Scoping Questions", "scoping_questions"), ("Story Name", "story"), ("Internal note", None)]
+    assert calculate(client, rev).status_code == 200
+    assert Decimal(str(_revision(client, rev)["full_estimate"]["totals"]["scope_hours"])) == Decimal("48.5")
