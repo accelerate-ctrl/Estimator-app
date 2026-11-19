@@ -1440,6 +1440,10 @@ function CartLine({ line, editable, act, me, roles, platforms, scopeRules, count
         // §31.4.1): a snapshot, so changed master text never appears here unless
         // an Administrator's audited edit refreshed this line — which it then says
         <div className="ln-details" data-testid={`record-${line.line_no}`}>
+          {line.line_kind === "GSIM" && line.story_name && (
+            /* the worksheet's own name for a library item, kept where it differs from the library's (PLAN.md §54.10) */
+            <p className="small" data-testid={`worksheet-label-${line.line_no}`}><b>Worksheet label:</b> {line.story_name}</p>
+          )}
           <div className="ln-details-head">
             <span className="t">Scope item details</span>
             <span className="hint">{line.draft ? "As it will be added when you save" : "As added to this estimate"}</span>

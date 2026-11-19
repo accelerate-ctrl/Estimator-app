@@ -6207,6 +6207,10 @@ Data Architect assessment rule; the size thresholds and the contingency values.
       the SDW to a static type that has to abide with a specific structure … I need a dynamic well built application
       that is accurate and consistent while deterministic … not … an LLM API because it will produce different results
       per run." That is release 2.2.0, the worksheet reader (§54). No DDL (the proposed migration 0029 was discarded).
+    - The owner declined migration 0029 (the label kept beside a library line's name): "The issue with the scope item
+      label is minor, the scope item label does the same work as the scope item template … just configure the SDW to
+      map the scope item label and other columns to their respective section in the app such that no information is
+      lost." A library line keeps its template name; a custom line is named by its label; §54.10 maps every core column.
     - One exception, the worksheet's own layout (the coordinator, from the owner's real worksheet, structure only:
       Platform | Requirement ID | Requirement Name | Scope Item | Scope Item Label | Scope Item Description | Assumptions
       | Role | Level | Estimating Factor | Quantity | Total Hours | Boundary #). 2.0.0 never read Scope Item Label, so
@@ -6307,3 +6311,29 @@ finder, the row classifier and the matcher's thresholds. Performance: a 2,000-ro
 **54.9 Build order.** (1) the grid and table finder; (2) the column scorers and assignment; (3) the row classifier;
 (4) the matcher; (5) the preview and confirm screens and endpoints; (6) the corpus and determinism tests, QA's corpus
 first. Each step behind the existing import until the corpus passes.
+
+**54.10 Where each worksheet value lands (the owner, 2026-11-19, declining migration 0029).** The owner: "The issue
+with the scope item label is minor, the scope item label does the same work as the scope item template, they are the
+same, there is no need to change the naming, just configure the SDW to map the scope item label and other columns to
+their respective section in the app such that no information is lost." So a library line is named by its library
+template, its snapshot untouched; a custom line is named by its Scope Item Label; and every core value of a row lands in
+an existing line field that the app shows. No DDL (0029 stays unmerged on its local branch).
+
+| Core column | Custom line: field | Library line: field | Workspace | Results | Export (Scope sheet) |
+|---|---|---|---|---|---|
+| Platform | `snap_platform` (the rule set's name for an alias) | `snap_platform` (the library's) | line header | hours by platform | Platform |
+| Scope Item | matching only; the name when there is no label | matching: the line is that item (`si_id`) | line name, SI_ID | – | SI_ID, Scope Item |
+| Scope Item Label | `snap_template_name` (the line's name) | `story_name`, where it differs from the library's name | line name; library: "Worksheet label" in Details | – | Scope Item; library: Worksheet label |
+| Scope Item Description | `snap_description` | `deal_assumptions` ("Worksheet description: …"), where it differs from the library's | Details (custom); Adjust, assumptions (library) | – | Description; Deal Assumptions |
+| Assumptions | `snap_assumptions` and `deal_assumptions` | `deal_assumptions` | Adjust, assumptions | – | Deal Assumptions |
+| Role | `snap_role` (the library's spelling) | the library's (`snap_role`); a different worksheet role is reported | line, role | staffing by role | Role, Role used |
+| Level | `selected_complexity` | `selected_complexity` | line, Level | – | Complexity, Level |
+| Estimating Factor | `snap_estimating_factor` | the library's | line, quantity label | – | Estimating Factor |
+| Quantity | `quantity` | `quantity` | line, quantity | – | Quantity |
+| Total Hours (0 is 0; blank lists "hours") | the per-unit base, hours ÷ quantity | `adjusted_hours` where it differs from the library's Level hours × quantity | line hours | scope and staffed hours | Adjusted Hours, Resolved Hours |
+| Hours per unit (no total) | the per-unit base | `adjusted_hours`, per-unit × quantity, where it differs | line hours | as above | as above |
+| New? flag | marks the row a custom item | – | – | – | – |
+
+Not used, and listed so in the import's readout: grouping columns (Requirement ID / Name, Story ID / Name, Epic,
+Feature, Area, Phase) and other columns outside the core (Boundary #, a library group, an owner, a status). Each core
+column's readout entry says where its values went (`lands_in`). No core value is without a field.

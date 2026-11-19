@@ -69,6 +69,18 @@ NEW_FLAG_YES = ("y", "yes", "true", "x", "1", "new")
 # the fields the estimate takes; every other recognised column is read and not used
 CORE = ("platform", "item", "label", "description", "assumptions", "role", "level", "factor", "qty", "hours", "unit_hours",
         "new_flag")
+# where each core value lands on a line (PLAN.md §54.10), for the readout: custom line, library line
+LANDS_IN = {
+    "platform": "the line's platform (the rule set's name); a library line's is the library's",
+    "item": "matched to the library; a custom line's name when there is no label",
+    "label": "a custom line's name; a library line's Worksheet label where it differs from the library's name",
+    "description": "a custom line's description; a library line's deal assumptions where it differs from the library's",
+    "assumptions": "the line's assumptions (a custom line's own, a library line's deal assumptions)",
+    "role": "a custom line's role; a library line keeps the library's",
+    "level": "the line's Level", "factor": "a custom line's estimating factor; a library line keeps the library's",
+    "qty": "the line's quantity", "hours": "the line's hours (a library line's adjusted hours where they differ)",
+    "unit_hours": "the line's hours, times the quantity", "new_flag": "marks a custom item",
+}
 # the field names the readout uses
 PUBLIC = {"item": "scope_item", "factor": "estimating_factor", "qty": "quantity", "unit_hours": "hours_per_unit"}
 _OTHER = {"group_id": "grouping", "group_name": "grouping", "boundary": "a sizing note", "group": "the library's group"}
@@ -342,7 +354,7 @@ def read(data: bytes, platforms_known: set[str], max_rows: int | None = None, li
                     reading.columns.append({"sheet": g.title, "table_header_row": first, "column": get_column_letter(c), "header": headers[c],
                                             "field": PUBLIC.get(f, f) if f in CORE else "not used",
                                             **({} if f in CORE else {"kind": "grouping" if f in ("group_id", "group_name") else "other"}),
-                                            "reading": _reading_of(f, headers[c])})
+                                            "reading": _reading_of(f, headers[c]), "lands_in": LANDS_IN.get(f) if f in CORE else None})
                 _rows(g, cols, body, reading)
             else:
                 for r in body:

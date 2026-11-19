@@ -325,7 +325,11 @@ def test_the_worksheets_own_layout_lands_each_column_in_its_field(client, conn, 
     assert lines[4]["snap_estimating_factor"] == "Custom Fields (x10)"
     library = lines[3]
     assert library["line_kind"] == "GSIM" and library["selected_complexity"] == 2 and library["adjusted_hours"] is None
-    assert (library["deal_assumptions"], library["story_name"]) == ("Existing data model", None)
+    # nothing is lost (the owner, PLAN.md §54.10): the library line keeps the library's name and description in its
+    # snapshot; the row's label is its Worksheet label, its assumptions and own description its deal assumptions
+    assert library["snap_template_name"] == LIBRARY and library["name_used"] == LIBRARY
+    assert library["story_name"] == "Synthetic household rules"
+    assert library["deal_assumptions"] == "Existing data model\n\nWorksheet description: Rules that group synthetic accounts into households"
     assert out["incomplete_count"] == 0
     assert calculate(client, rev).status_code == 200
     assert Decimal(str(_revision(client, rev)["full_estimate"]["totals"]["scope_hours"])) == Decimal("64.5")

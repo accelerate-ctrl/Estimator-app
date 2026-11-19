@@ -394,6 +394,27 @@ def _provenance_reason(job, row) -> str:
             f"Edit the hours here to change them for this estimate.")
 
 
+def _library(db, si_id) -> dict:
+    return db.execute("SELECT template_name, description FROM gsim.scope_item WHERE si_id = %s", (si_id,)).fetchone()
+
+
+def _worksheet_label(label: str | None, template: str) -> str | None:
+    """A library row's label, where it says something the library's name does not: kept in story_name, shown as the
+    line's "Worksheet label" (an import writes no story: the owner, PLAN.md §54)."""
+    label = (label or "").strip()
+    return label if label and _norm_name(label) != _norm_name(template) else None
+
+
+def _deal_text(assumptions: str | None, description: str | None, library_description: str | None = None) -> str | None:
+    """A library line's deal assumptions from its worksheet row: the row's assumptions, then its description where it
+    differs from the library's, said as such. The snapshot keeps the library's description."""
+    parts = [(assumptions or "").strip()] if (assumptions or "").strip() else []
+    d = (description or "").strip()
+    if d and _norm_name(d) != _norm_name(library_description):
+        parts.append(f"Worksheet description: {d}")
+    return "\n\n".join(parts) or None
+
+
 def _name_of_row(r: dict, extra: dict) -> str:
     """A custom line's name from its row (PLAN.md §53.9 answers 15 and 17): the scope item label, else the item without
     the new-scope marker, else the description. Nothing is made up: a row with none of them keeps its
@@ -459,12 +480,15 @@ def _commit_rows(db, user, rev, job, rows, extras: dict | None = None) -> list:
                 """,
                 {"rev": rev["revision_id"], "line_no": _next_line_no(db, rev["revision_id"]),
                  "si": r["matched_si_id"], "tier": tier_column, "qty": qty_column,
-                 "assumptions": r["raw_assumptions"],
+                 # NOTHING IS LOST, THE SNAPSHOT IS THE LIBRARY'S (the owner, PLAN.md §54.10): the row's assumptions and, where
+                 # it differs from the library's, its description are the deal's (deal_assumptions)
+                 "assumptions": _deal_text(r["raw_assumptions"], description, _library(db, r["matched_si_id"])["description"]),
                  # an incomplete row carries no hours: adjusted to 0, the reason naming what the row lacks
                  "adjusted": None if library_hours else 0 if no_hours else (hours if r["override_detected"] else None),
                  "reason": (None if library_hours else _incomplete_reason(job, r, blank) if no_hours
                             else (_provenance_reason(job, r) if r["override_detected"] else None)),
-                 "story": r["raw_story"],
+                 # and the row's label, where it differs from the library's name, is kept as the line's "Worksheet label"
+                 "story": _worksheet_label(extra.get("label"), _library(db, r["matched_si_id"])["template_name"]),
                  # the Level or quantity the worksheet left blank: still to be chosen on the line (migration 0027)
                  "to_confirm": [f for f in TO_CONFIRM if f in blank] or None},
             ).fetchone()

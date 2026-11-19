@@ -69,9 +69,11 @@ SCOPE_COLUMNS = [
     ("Level 3 Hours", "l3", 11, "0.00", False), ("Platform (rules)", "normalised_platform", 22, None, False),
     ("Counts as", "counts_as", 22, None, False), ("Summary group", "offering_group", 30, None, False),
     ("In the estimate", "in_estimate", 44, None, True),
+    # a library line's own name in the worksheet, where it differs from the library's (PLAN.md §54.10; story_name)
+    ("Worksheet label", "worksheet_label", 32, None, True),
 ]
 NOT_COUNTED = "Excluded: the rules do not count this role, so these hours are in no total"
-OPTIONAL = ("review_flag", "adjustment_reason")     # written only when some line carries one
+OPTIONAL = ("review_flag", "adjustment_reason", "worksheet_label")     # written only when some line carries one
 
 # name, path in the rule set, label
 SCALARS = [
@@ -185,6 +187,7 @@ def scope_values(line: dict, params: dict | None, offering_group: str | None) ->
         "normalised_platform": canon(line["snap_platform"] or "", params) if params else line["snap_platform"],
         "counts_as": counts_as(role_in_effect(line), params) if params else "",
         "offering_group": offering_group or "",
+        "worksheet_label": line.get("story_name") if line["line_kind"] == "GSIM" else None,
         "in_estimate": NOT_COUNTED if params and _f(line.get("current_hours", line["resolved_hours"])) > 0 and not counts_as(role_in_effect(line), params) else "",
     }
 
