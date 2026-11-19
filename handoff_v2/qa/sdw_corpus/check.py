@@ -17,6 +17,7 @@ Field by field (see build_corpus.py for the conventions the expectations follow)
   platform       snap_platform
   level          selected_complexity 1/2/3 as Low/Medium/High, where the worksheet gives one
   quantity       quantity, where the worksheet gives one
+  story          story_name: "<ID> <Name>" of the row's grouping columns, the one given, or blank
   adjusted       a library line whose worksheet hours differ from the library's carries them as adjusted_hours
   assumptions    deal_assumptions (else snap_assumptions for a custom line); blank where the worksheet gives none
   confirm        every expected candidate si_id appears in the line's catalogue_candidates (or anywhere in the import's
@@ -41,7 +42,7 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 LEVEL = {1: "Low", 2: "Medium", 3: "High"}
 FIELDS = {"name": ("name_used", "snap_template_name"), "role": ("role_used", "snap_role"), "hours": ("current_hours", "resolved_hours"),
           "platform": ("snap_platform",), "description": ("snap_description",), "quantity": ("quantity",), "level": ("selected_complexity",),
-          "assumptions": ("deal_assumptions",), "candidates": ("catalogue_candidates",), "missing": ("missing",)}
+          "assumptions": ("deal_assumptions",), "story": ("story_name",), "candidates": ("catalogue_candidates",), "missing": ("missing",)}
 
 
 def field(line, name):
@@ -78,7 +79,7 @@ def normal(line):
     return (line["line_kind"], line.get("si_id"), field(line, "name"), field(line, "description") or None,
             None if field(line, "hours") is None else round(float(field(line, "hours")), 6), field(line, "role"), field(line, "platform"),
             line.get("selected_complexity"), None if line.get("quantity") is None else round(float(line["quantity"]), 6),
-            field(line, "assumptions") or None, json.dumps(field(line, "candidates"), sort_keys=True, default=str))
+            field(line, "assumptions") or None, field(line, "story") or None, json.dumps(field(line, "candidates"), sort_keys=True, default=str))
 
 
 def compare(exp, got, answer):
@@ -105,6 +106,9 @@ def compare(exp, got, answer):
             out.append(f"hours: the worksheet gives none; the line has {h} (missing {field(got, 'missing')})")
         else:
             notes.append(f"hours blank: line {'0, reported' if zero_reported else 'library hours ' + str(h)}")
+    st = field(got, "story")
+    if (blank(exp.get("story")) and not blank(st)) or (not blank(exp.get("story")) and st != exp["story"]):
+        out.append(f"story: {st!r} != {exp.get('story')!r}")
     if exp.get("adjusted") and not num_eq(got.get("adjusted_hours"), exp["hours"]):
         out.append(f"adjustment: the worksheet's {exp['hours']} h differ from the library's {exp['library_hours']} h, but adjusted_hours is {got.get('adjusted_hours')}")
     if exp["level"] is not None and LEVEL.get(got.get("selected_complexity")) != exp["level"]:

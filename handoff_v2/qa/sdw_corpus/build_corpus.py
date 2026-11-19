@@ -33,6 +33,10 @@ THE CONVENTIONS THE EXPECTATIONS FOLLOW (where a worksheet is silent, nothing is
 - level: "Low", "Medium" or "High" from words, numbers (1, 2, 3) or letters (L, M, H); null when blank.
 - quantity: the number written; null when blank.
 - assumptions: the assumptions column as written, else null.
+- story: the grouping the row sits in, which worksheets name differently (Requirement ID / Requirement Name, Story ID /
+  Story Name, Epic / Feature, a name column alone, or none): "<ID> <Name>" when both are given, the one given when only
+  one is, null when the worksheet has no grouping column (or the row leaves it blank). A "Story Name" column alone is the
+  name.
 """
 import copy
 import json
@@ -64,7 +68,7 @@ def lib(si, *, level, qty, hours=None, item=None, role=None, platform=None, assu
     expected = {"kind": "library", "si_id": si, "name": it["template_name"], "description": it["description"], "hours": hours,
                 "library_hours": (tier * qty) if (tier is not None and qty is not None) else None,
                 "role": it["role_name"], "platform": it["platform_name"], "level": LEVEL_WORD[level] if level else None,
-                "quantity": qty, "assumptions": assumptions}
+                "quantity": qty, "assumptions": assumptions, "story": story}
     expected["adjusted"] = hours is not None and expected["library_hours"] is not None and abs(hours - expected["library_hours"]) > 1e-9
     return ("item", cells, expected, None)
 
@@ -77,7 +81,8 @@ def custom(*, name, item=None, platform, platform_cell=None, role, role_cell=Non
              "new": new, "story": story, **(extra or {})}
     expected = {"kind": "custom", "si_id": None, "name": name, "description": description,
                 "hours": (unit * qty) if unit is not None else hours, "library_hours": None,
-                "role": role, "platform": platform, "level": LEVEL_WORD[level] if level else None, "quantity": qty, "assumptions": assumptions}
+                "role": role, "platform": platform, "level": LEVEL_WORD[level] if level else None, "quantity": qty, "assumptions": assumptions,
+                "story": story}
     return ("item", cells, expected, confirm)
 
 
@@ -403,13 +408,25 @@ A_ROWS = [
 ]
 
 
-def a_row(i, spec, *, total="formula", item_override=None, platform_override=None, role_override=None, new_column=False, near=None):
+GROUPS = {   # mode: (id value, name value) for row i; the expected story follows from which of the two the worksheet carries
+    "requirement": (lambda i: f"REQ-{100 + i:03d}", lambda i: f"Synthetic requirement {i}"),
+    "story": (lambda i: f"ST-{200 + i:03d}", lambda i: f"Synthetic story {i}"),
+    "epic": (lambda i: f"EPIC-{(i - 1) // 4 + 1}", lambda i: f"Synthetic feature {(i - 1) // 2 + 1}"),
+    "name_only": (lambda i: None, lambda i: f"Synthetic story {i}"),
+    "none": (lambda i: None, lambda i: None),
+}
+
+
+def a_row(i, spec, *, total="formula", item_override=None, platform_override=None, role_override=None, new_column=False, near=None,
+          group="requirement"):
     """One family-A row and the line it must become."""
     si, label, desc, platform, role, level, qty, n, assumptions, boundary = spec
     typed = isinstance(n, tuple)
     hours = n[1] if typed else qty * n
     cell_total = hours if (typed or total == "typed") else ("=F", n)
-    common = {"x_reqid": f"REQ-{100 + i:03d}", "x_reqname": f"Synthetic requirement {i}", "label": label, "level": float(level), "qty": qty,
+    gid, gname = GROUPS[group][0](i), GROUPS[group][1](i)
+    story = " ".join(v for v in (gid, gname) if v) or None
+    common = {"x_reqid": gid, "x_reqname": gname, "label": label, "level": float(level), "qty": qty,
               "total": cell_total, "assumptions": assumptions, "x_boundary": boundary}
     if si and not near:
         it = LIB[si]
@@ -418,7 +435,7 @@ def a_row(i, spec, *, total="formula", item_override=None, platform_override=Non
         lib_hours = it[f"level_{level}_hours"] * qty
         expected = {"kind": "library", "si_id": si, "name": label, "description": it["description"], "hours": hours, "library_hours": lib_hours,
                     "adjusted": abs(hours - lib_hours) > 1e-9, "role": it["role_name"], "platform": it["platform_name"],
-                    "level": LEVEL_WORD[level], "quantity": qty, "assumptions": assumptions}
+                    "level": LEVEL_WORD[level], "quantity": qty, "assumptions": assumptions, "story": story}
         if new_column:
             cells["new"] = ""
         return ("item", cells, expected, None)
@@ -430,7 +447,7 @@ def a_row(i, spec, *, total="formula", item_override=None, platform_override=Non
     if new_column:
         cells["new"] = "Y"
     expected = {"kind": "custom", "si_id": None, "name": label, "description": desc, "hours": hours, "library_hours": None, "adjusted": False,
-                "role": role, "platform": platform, "level": LEVEL_WORD[level], "quantity": qty, "assumptions": assumptions}
+                "role": role, "platform": platform, "level": LEVEL_WORD[level], "quantity": qty, "assumptions": assumptions, "story": story}
     return ("item", cells, expected, [si] if near else None)
 
 
@@ -514,6 +531,28 @@ A10_ROWS = [
 workbook("A10_typos_aliases_case", "Family A rows with typos in library names, platforms as aliases, and roles and names in other case.",
          ["family A content", "library names with typos (confirmation)", "library name in other case", "platform aliases", "role case"],
          [("Sheet1", [("table", A_COLS, A10_ROWS, {})])])
+
+
+def a_cols(group_headers):
+    """Family A's columns with the grouping pair replaced: a list of (key, header) for the grouping columns, or [] for none."""
+    return A_COLS[:1] + group_headers + A_COLS[3:]
+
+
+workbook("A11_story_id_and_name", "Family A with Story ID / Story Name in place of the requirement pair.",
+         ["family A content", "grouping columns Story ID / Story Name", "story = '<ID> <Name>'"],
+         [("Sheet1", [("table", a_cols([("x_reqid", "Story ID"), ("x_reqname", "Story Name")]), a_rows(group="story"), {})])])
+
+workbook("A12_epic_and_feature", "Family A with an Epic / Feature pair as its grouping, an epic spanning four rows and a feature two.",
+         ["family A content", "grouping columns Epic / Feature", "story = '<Epic> <Feature>'", "repeated grouping values"],
+         [("Sheet1", [("table", a_cols([("x_reqid", "Epic"), ("x_reqname", "Feature")]), a_rows(group="epic"), {})])])
+
+workbook("A13_story_name_only", "Family A with a single grouping column, Story Name, and no ID.",
+         ["family A content", "grouping by a name column alone", "story = the name"],
+         [("Sheet1", [("table", a_cols([("x_reqname", "Story Name")]), a_rows(group="name_only"), {})])], cached=True)
+
+workbook("A14_no_grouping", "Family A with no grouping column at all.",
+         ["family A content", "no grouping column", "story = null"],
+         [("Sheet1", [("table", a_cols([]), a_rows(group="none"), {})])])
 
 
 # ---- writing -------------------------------------------------------------------------------------------------------

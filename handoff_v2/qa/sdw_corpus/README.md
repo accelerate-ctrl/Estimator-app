@@ -10,9 +10,11 @@ row 1, NEW for custom items, the label as the name, the Total Hours formula, tra
   LibreOffice; the others are written by openpyxl, so their formulas carry no cached value.
 - `library.json`: the library items the corpus names, as seeded from the checksummed master.
 - `expected/<name>.json`: `lines` in order (kind, si_id, name, description, hours, library_hours, adjusted, role, platform,
-  level, quantity, assumptions, and the sheet and row), `skipped` (each row that is not scope, with its reason: title,
+  level, quantity, assumptions, story, and the sheet and row), `skipped` (each row that is not scope, with its reason: title,
   header, section, subtotal, total, grand_total, note, blank, platform_only, not a scope table) and `confirm` (the
   library items a near name must offer for confirmation).
+- The grouping columns vary between worksheets (Requirement ID / Name, Story ID / Name, Epic / Feature, a name
+  alone, or none: A01, A11–A14); the expected `story` is "<ID> <Name>", the one given, or null.
 - `check.py`: imports every workbook through the API three times (the file, the file again, the shuffled copy),
   compares the first with `expected/` field by field, and requires the three to give identical lines. Usage in its
   docstring. It writes estimates to the database it is given: use a QA database.
@@ -54,3 +56,7 @@ reader this corpus is for.
 | A08_two_line_headers | 14 (8 / 6) | 0 | 0 | yes | family A content; two-line headers; merged header cells |
 | A09_several_sheets_rate_decoy | 14 (8 / 6) | 0 | 2 | no | family A content; several sheets; a non-scope table with a Platform header; scope on the third sheet |
 | A10_typos_aliases_case | 9 (3 / 6) | 2 | 0 | no | family A content; library names with typos (confirmation); library name in other case; platform aliases; role case |
+| A11_story_id_and_name | 14 (8 / 6) | 0 | 0 | no | family A content; grouping columns Story ID / Story Name; story = '<ID> <Name>' |
+| A12_epic_and_feature | 14 (8 / 6) | 0 | 0 | no | family A content; grouping columns Epic / Feature; story = '<Epic> <Feature>'; repeated grouping values |
+| A13_story_name_only | 14 (8 / 6) | 0 | 0 | yes | family A content; grouping by a name column alone; story = the name |
+| A14_no_grouping | 14 (8 / 6) | 0 | 0 | no | family A content; no grouping column; story = null |

@@ -23,6 +23,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   },
   {
@@ -38,7 +39,8 @@
    "platform": "Financial Services Cloud",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -54,6 +56,7 @@
    "level": "Medium",
    "quantity": 2,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   },
   {
@@ -69,7 +72,8 @@
    "platform": "MuleSoft",
    "level": "High",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   }
  ],
  "skipped": [

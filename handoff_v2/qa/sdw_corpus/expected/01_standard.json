@@ -24,6 +24,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   },
   {
@@ -40,6 +41,7 @@
    "level": "Low",
    "quantity": 1,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   },
   {
@@ -56,6 +58,7 @@
    "level": "High",
    "quantity": 2,
    "assumptions": "Two trigger patterns",
+   "story": null,
    "adjusted": false
   },
   {
@@ -71,7 +74,8 @@
    "platform": "Financial Services Cloud",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   },
   {
    "sheet": "Scope Definition",
@@ -86,7 +90,8 @@
    "platform": "Experience Cloud",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": "Mobile browser only"
+   "assumptions": "Mobile browser only",
+   "story": null
   }
  ],
  "skipped": [

@@ -21,6 +21,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": "Brand fonts provided",
+   "story": null,
    "adjusted": false
   },
   {
@@ -36,7 +37,8 @@
    "platform": "Experience Cloud",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   }
  ],
  "skipped": [

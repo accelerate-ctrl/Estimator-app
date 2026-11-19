@@ -22,6 +22,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   },
   {
@@ -38,6 +39,7 @@
    "level": "Low",
    "quantity": 1,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   },
   {
@@ -53,7 +55,8 @@
    "platform": "Salesforce Personalization",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   }
  ],
  "skipped": [

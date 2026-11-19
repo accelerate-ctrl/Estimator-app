@@ -23,6 +23,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   },
   {
@@ -39,6 +40,7 @@
    "level": "Low",
    "quantity": 1,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   },
   {
@@ -54,7 +56,8 @@
    "platform": "Financial Services Cloud",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -69,7 +72,8 @@
    "platform": "Financial Services Cloud",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -84,7 +88,8 @@
    "platform": "Change Management",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -99,7 +104,8 @@
    "platform": "Marketing Cloud",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   }
  ],
  "skipped": [

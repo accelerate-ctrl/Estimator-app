@@ -20,7 +20,8 @@
    "platform": "Financial Services Cloud",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -35,7 +36,8 @@
    "platform": "Change Management",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -50,7 +52,8 @@
    "platform": "Data Migration",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -65,7 +68,8 @@
    "platform": "Financial Services Cloud",
    "level": "Low",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   },
   {
    "sheet": "Scope",
@@ -81,6 +85,7 @@
    "level": "Low",
    "quantity": 1,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   }
  ],

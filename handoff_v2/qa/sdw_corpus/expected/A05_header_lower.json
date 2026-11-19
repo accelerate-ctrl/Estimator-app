@@ -23,7 +23,8 @@
    "platform": "Financial Services Cloud",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": "REQ-101 Synthetic requirement 1"
   },
   {
    "sheet": "Sheet1",
@@ -39,7 +40,8 @@
    "platform": "Financial Services Cloud",
    "level": "Medium",
    "quantity": 3,
-   "assumptions": "Three record types"
+   "assumptions": "Three record types",
+   "story": "REQ-102 Synthetic requirement 2"
   },
   {
    "sheet": "Sheet1",
@@ -55,7 +57,8 @@
    "platform": "Financial Services Cloud",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": "REQ-103 Synthetic requirement 3"
   },
   {
    "sheet": "Sheet1",
@@ -71,7 +74,8 @@
    "platform": "Data Cloud",
    "level": "Low",
    "quantity": 2,
-   "assumptions": null
+   "assumptions": null,
+   "story": "REQ-104 Synthetic requirement 4"
   },
   {
    "sheet": "Sheet1",
@@ -87,7 +91,8 @@
    "platform": "Data Cloud",
    "level": "Low",
    "quantity": 2,
-   "assumptions": null
+   "assumptions": null,
+   "story": "REQ-105 Synthetic requirement 5"
   },
   {
    "sheet": "Sheet1",
@@ -103,7 +108,8 @@
    "platform": "MuleSoft",
    "level": "High",
    "quantity": 2,
-   "assumptions": null
+   "assumptions": null,
+   "story": "REQ-106 Synthetic requirement 6"
   },
   {
    "sheet": "Sheet1",
@@ -119,7 +125,8 @@
    "platform": "MuleSoft",
    "level": "High",
    "quantity": 1,
-   "assumptions": "Built by the processor's team"
+   "assumptions": "Built by the processor's team",
+   "story": "REQ-107 Synthetic requirement 7"
   },
   {
    "sheet": "Sheet1",
@@ -135,7 +142,8 @@
    "platform": "Change Management",
    "level": "Low",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": "REQ-108 Synthetic requirement 8"
   },
   {
    "sheet": "Sheet1",
@@ -151,7 +159,8 @@
    "platform": "Change Management",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": "REQ-109 Synthetic requirement 9"
   },
   {
    "sheet": "Sheet1",
@@ -167,7 +176,8 @@
    "platform": "Experience Cloud",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": "Brand fonts provided"
+   "assumptions": "Brand fonts provided",
+   "story": "REQ-110 Synthetic requirement 10"
   },
   {
    "sheet": "Sheet1",
@@ -183,7 +193,8 @@
    "platform": "Experience Cloud",
    "level": "Medium",
    "quantity": 1.5,
-   "assumptions": null
+   "assumptions": null,
+   "story": "REQ-111 Synthetic requirement 11"
   },
   {
    "sheet": "Sheet1",
@@ -199,7 +210,8 @@
    "platform": "Data Migration",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": "REQ-112 Synthetic requirement 12"
   },
   {
    "sheet": "Sheet1",
@@ -215,7 +227,8 @@
    "platform": "Data Migration",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": "REQ-113 Synthetic requirement 13"
   },
   {
    "sheet": "Sheet1",
@@ -231,7 +244,8 @@
    "platform": "Agentforce",
    "level": "Low",
    "quantity": 1,
-   "assumptions": "Covered by the platform team: 0 by agreement"
+   "assumptions": "Covered by the platform team: 0 by agreement",
+   "story": "REQ-114 Synthetic requirement 14"
   }
  ],
  "skipped": [

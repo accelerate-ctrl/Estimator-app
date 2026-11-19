@@ -424,5 +424,58 @@
    "platform aliases",
    "role case"
   ]
+ },
+ {
+  "name": "A11_story_id_and_name",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A content",
+   "grouping columns Story ID / Story Name",
+   "story = '<ID> <Name>'"
+  ]
+ },
+ {
+  "name": "A12_epic_and_feature",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A content",
+   "grouping columns Epic / Feature",
+   "story = '<Epic> <Feature>'",
+   "repeated grouping values"
+  ]
+ },
+ {
+  "name": "A13_story_name_only",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A content",
+   "grouping by a name column alone",
+   "story = the name"
+  ]
+ },
+ {
+  "name": "A14_no_grouping",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A content",
+   "no grouping column",
+   "story = null"
+  ]
  }
 ]

@@ -23,6 +23,7 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   },
   {
@@ -39,6 +40,7 @@
    "level": "Low",
    "quantity": 1,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   },
   {
@@ -55,6 +57,7 @@
    "level": "High",
    "quantity": 1,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   },
   {
@@ -71,6 +74,7 @@
    "level": "Medium",
    "quantity": 2,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   },
   {
@@ -86,7 +90,8 @@
    "platform": "Financial Services Cloud",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   },
   {
    "sheet": "Scope of Work",
@@ -101,7 +106,8 @@
    "platform": "Marketing Cloud",
    "level": "Low",
    "quantity": 3,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   },
   {
    "sheet": "Scope of Work",
@@ -116,7 +122,8 @@
    "platform": "Marketing Cloud",
    "level": "Medium",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   },
   {
    "sheet": "Scope of Work",
@@ -131,7 +138,8 @@
    "platform": "Financial Services Cloud",
    "level": "Low",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   }
  ],
  "skipped": [

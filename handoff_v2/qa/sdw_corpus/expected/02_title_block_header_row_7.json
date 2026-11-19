@@ -23,6 +23,7 @@
    "level": "Medium",
    "quantity": 3,
    "assumptions": "Three record types",
+   "story": null,
    "adjusted": false
   },
   {
@@ -39,6 +40,7 @@
    "level": "Low",
    "quantity": 2,
    "assumptions": null,
+   "story": null,
    "adjusted": false
   },
   {
@@ -54,7 +56,8 @@
    "platform": "Financial Services Cloud",
    "level": "Low",
    "quantity": 1,
-   "assumptions": null
+   "assumptions": null,
+   "story": null
   }
  ],
  "skipped": [
