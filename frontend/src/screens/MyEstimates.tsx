@@ -173,10 +173,8 @@ export default function Home({ me }: { me: Me }) {
                   </span>
                 : <span className="muted">–</span>}
               <span>
-                {e.to_complete && (e.gates_failing ?? []).every((g: string) => g === "G5") ? (
-                  <span className="okbadge chk" data-testid={`list-state-${e.estimate_name}`}
-                        title="The scope is complete; the adjusting factors are chosen when the full estimate is calculated">Factors to choose</span>
-                ) : e.to_complete ? (
+                {/* nothing about the adjusting factors here: they are asked when the full estimate is calculated (PLAN.md §53.9 answer 17) */}
+                {e.to_complete ? (
                   <span className="okbadge fix" data-testid={`list-state-${e.estimate_name}`}
                         title={`No full estimate until the scope is complete (${(e.gates_failing ?? []).join(", ")})`}>Scope to complete</span>
                 ) : e.adjusted ? (

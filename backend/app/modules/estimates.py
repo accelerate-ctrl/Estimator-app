@@ -726,8 +726,10 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
         open_revision = row["latest_revision_status"] in EDITABLE_REVISION_STATUSES
         # and an open revision that fails a gate as it stands is "scope to complete": no price either
         failing = gates.failing(gates.of_revision(db, row["latest_revision_id"], active_params)) if (open_revision and active_params) else []
-        row["to_complete"] = bool(failing)
-        row["gates_failing"] = failing
+        # G5 (the four adjusting factors) is asked when the estimator calculates, never while lines are designed
+        # (PLAN.md §53.9 answer 17): the list does not report it
+        row["to_complete"] = any(g != "G5" for g in failing)
+        row["gates_failing"] = [g for g in failing if g != "G5"]
         # the same rule as the revision payload and the export (`withdrawal_of`): gates failing, or superseded versions
         row["full_estimate_withdrawn"] = open_revision and bool(row["has_run"]) and (
             bool(row["rules_outdated"]) or bool(failing) or basis_problem(db, shown) is not None)

@@ -60,6 +60,7 @@ from ..complexity import DEFAULT_TIER, tier_from_cell, tier_label
 from ..engine.normalise import key as match_key
 from ..db import get_db
 from ..events import record_audit, record_event
+from ..line_name import is_placeholder
 from .gates import TO_CONFIRM, ordered
 from ..identity import User, current_user
 from ..importing import MAX_ROWS
@@ -74,18 +75,38 @@ MAX_BYTES = 5 * 1024 * 1024
 
 NEW_MARKER = re.compile(r"^new\s*[–:-]\s*", re.IGNORECASE)
 
-# THE HEADERS A WORKSHEET USES (release 2.1.1, PLAN.md §53.9 answer 15). Up to 2.1.0 only "Scope Item", "Level",
-# "Quantity" and a header with "hour" in it were read, and a story only under a header with "story" and "name": a
-# worksheet that heads the column "Item", "Complexity", "Qty" or "Story" lost those cells, so its rows arrived with
-# no name, no Level or no hours. These are the names the import now recognises, in the order it prefers them.
-ITEM_HEADERS = ("scope item", "scope item name", "scope item template", "scope item template name", "template name",
-                "template", "item", "item name", "scope item title", "scope")
-LEVEL_HEADERS = ("level", "complexity", "complexity level", "complexity tier", "tier")
-QUANTITY_HEADERS = ("quantity", "qty", "units", "number of units")
-HOURS_HEADERS = ("total hours", "build hours", "resolved hours", "hours", "estimated hours", "total hrs", "hrs", "effort (hours)",
-                 "effort hours")
-DESCRIPTION_HEADERS = ("description", "scope details", "scope detail", "scope description", "item description", "details",
-                       "requirement", "requirements", "requirement description", "scope of work", "feature", "work item")
+# THE HEADERS A WORKSHEET USES: ONE TABLE (release 2.1.1, PLAN.md §53.9 answer 15; release 2.1.2, answer 17). Up to
+# 2.1.0 only "Scope Item", "Level", "Quantity" and a header with "hour" in it were read; a worksheet that heads the
+# column "Item", "Complexity", "Qty", "Story" or "Scope Item Label" lost those cells. Each field: the headers the import
+# recognises, in the order it prefers them (compared lower-case, spaces collapsed), then a fallback: the first header
+# that contains `contains` and none of `unless`. Adding the exact names a worksheet uses is a one-line change here.
+HEADERS: dict[str, dict] = {
+    "platform":    {"names": ("platform",)},
+    "item":        {"names": ("scope item", "scope item name", "scope item template", "scope item template name", "template name",
+                              "template", "item", "item name", "scope item title", "scope"),
+                    "contains": "scope item", "unless": ("group", "id", "hour", "count", "description", "detail", "label", "new")},
+    # the scope item's label: the name of a custom item when the item cell holds only the new-scope marker (answer 17)
+    "label":       {"names": ("scope item label", "label", "item label", "scope label", "line label", "scope item display name"),
+                    "contains": "label"},
+    # a column that says the row is new scope (not in the library): read as the flag, never as the name
+    "new_flag":    {"names": ("new?", "new", "is new", "is new?", "new scope", "new scope?", "new item", "new item?",
+                              "new scope item", "new scope item?", "new (y/n)", "new? (y/n)")},
+    "role":        {"names": ("role", "role name", "resource role", "staffing role", "resource")},
+    "level":       {"names": ("level", "complexity", "complexity level", "complexity tier", "tier")},
+    "factor":      {"names": ("estimating factor", "factor"), "contains": "estimating factor"},
+    "qty":         {"names": ("quantity", "qty", "units", "number of units"), "contains": "quantity"},
+    # the row's TOTAL hours, as written. The application's own export calls it Resolved Hours and puts Library Hours (the
+    # tier, before an adjustment) and the three Level N Hours beside it; those are never the row's hours
+    "hours":       {"names": ("total hours", "build hours", "resolved hours", "hours", "estimated hours", "total hrs", "hrs",
+                              "effort (hours)", "effort hours")},
+    "assumptions": {"names": ("assumptions",), "contains": "assumption"},
+    "story":       {"names": ("story name", "story", "user story"), "contains": "story"},
+    "description": {"names": ("description", "scope details", "scope detail", "scope description", "item description", "details",
+                              "requirement", "requirements", "requirement description", "scope of work", "feature", "work item"),
+                    "contains": "description", "unless": ("group",)},
+}
+# what a "New?" flag cell says when the row is new scope
+NEW_FLAG_YES = ("y", "yes", "true", "x", "1", "new", "✓", "✔")
 # a total or subtotal row: "Total", "Subtotal", "Sub-total", "Total hours", "Grand total", alone or followed by a label
 TOTAL_ROW = re.compile(r"^(grand\s+)?(sub\s*-?\s*)?totals?\b(\s+hours)?\s*([:–-].*)?$", re.IGNORECASE)
 
@@ -126,11 +147,11 @@ def _library_roles(db) -> dict:
     return {match_key(r["role_name"]): r["role_name"] for r in db.execute("SELECT role_name FROM gsim.role").fetchall()}
 
 
-def _blanks(row: dict, matched: bool, roles: dict, description: str | None = None) -> list[str]:
+def _blanks(row: dict, matched: bool, roles: dict, named: str | None = None) -> list[str]:
     """What the worksheet row does not give, in the worksheet's own terms: `role` (blank, or not a
     library role; only an unmatched row needs one, a matched row's role is the library's), `level`,
-    `quantity`, `hours` (blank or unreadable) and `name` (an unmatched row with no item name, story or description: an
-    earlier release's import only; from 2.1.1 such a row is not imported)."""
+    `quantity`, `hours` (blank or unreadable; a 0 is a number, PLAN.md §53.9 answer 17) and `name` (an unmatched row
+    whose line has no name of its own: `named` is the name the line was given from the row, `_name_of_row`)."""
     blank = []
     if not matched and match_key(row["raw_role"] or "") not in roles:
         blank.append("role")
@@ -142,7 +163,7 @@ def _blanks(row: dict, matched: bool, roles: dict, description: str | None = Non
         blank.append("quantity")
     if _hours(row["raw_hours"]) is None:
         blank.append("hours")
-    if not matched and not (item_name(row["raw_item"]) or (row["raw_story"] or "").strip() or (description or "").strip()):
+    if not matched and (not (named or "").strip() or is_placeholder(named)):
         blank.append("name")
     return blank
 
@@ -185,32 +206,28 @@ def _parse_sdw(data: bytes):
             "code": "SDW_NO_PLATFORM_HEADER", "rule": "No 'Platform' header found in the first 20 rows."})
     hdr = [" ".join(str(c).split()).lower() for c in rows[header_idx]]
 
-    def col(*names, contains=None, unless=()):
-        """The first column headed by one of `names` (in their order), else the first whose header contains `contains`
-        and none of `unless`. A worksheet names its columns in more than one way (release 2.1.1, PLAN.md §53.9
-        answer 15): a column the import does not recognise is a column whose cells are lost."""
-        for name in names:
+    def col(field):
+        """The column of a field of `HEADERS`: the first header it names, in order, else its fallback."""
+        spec = HEADERS[field]
+        for name in spec["names"]:
             if name in hdr:
                 return hdr.index(name)
-        if contains:
-            return next((i for i, h in enumerate(hdr) if contains in h and not any(u in h for u in unless)), -1)
+        if spec.get("contains"):
+            return next((i for i, h in enumerate(hdr) if spec["contains"] in h and not any(u in h for u in spec.get("unless", ()))), -1)
         return -1
 
-    c_platform = col("platform")
-    c_item = col(*ITEM_HEADERS, contains="scope item", unless=("group", "id", "hour", "count", "description", "detail"))
-    c_role = col("role", "role name", "resource role", "staffing role", "resource")
-    c_level = col(*LEVEL_HEADERS)
-    c_factor = col("estimating factor", "factor", contains="estimating factor")
-    c_qty = col(*QUANTITY_HEADERS, contains="quantity")
-    # the row's TOTAL hours: the column the worksheet keeps them in. The application's own export calls it Resolved
-    # Hours and puts Library Hours (the tier, before an adjustment) and the three Level N Hours beside it
-    c_hours = col(*HOURS_HEADERS)
-    if c_hours < 0:
-        c_hours = next((i for i, h in enumerate(hdr) if ("hour" in h or re.search(r"\bhrs?\b", h))
-                        and not h.startswith("level") and "library" not in h and "per unit" not in h), -1)
-    c_assumptions = col("assumptions", contains="assumption")
-    c_story = col("story name", "story", "user story", contains="story")
-    c_description = col(*DESCRIPTION_HEADERS, contains="description", unless=("group",))
+    c = {field: col(field) for field in HEADERS}
+    c_platform = c["platform"]
+    if c["hours"] < 0:
+        c["hours"] = next((i for i, h in enumerate(hdr) if ("hour" in h or re.search(r"\bhrs?\b", h))
+                           and not h.startswith("level") and "library" not in h and "per unit" not in h), -1)
+    # a column is read for one field only: the flag and the label are never the item, nor the item the label
+    taken = {}
+    for field in ("platform", "item", "label", "new_flag", "hours", "qty", "level", "role", "story", "description"):
+        if c[field] >= 0 and c[field] in taken:
+            c[field] = -1
+        elif c[field] >= 0:
+            taken[c[field]] = field
 
     def cell(row, idx):
         return str(row[idx]).strip() if 0 <= idx < len(row) else ""
@@ -220,25 +237,27 @@ def _parse_sdw(data: bytes):
         platform = cell(row, c_platform)
         if not platform:
             continue
-        item, role, raw_hours = cell(row, c_item), cell(row, c_role), cell(row, c_hours)
-        story, description = cell(row, c_story), cell(row, c_description)
+        item, role, raw_hours = cell(row, c["item"]), cell(row, c["role"]), cell(row, c["hours"])
+        story, description, label = cell(row, c["story"]), cell(row, c["description"]), cell(row, c["label"])
+        flagged = cell(row, c["new_flag"]).lower() in NEW_FLAG_YES
         # A ROW THAT IS NOT SCOPE IS NOT A LINE (release 2.1.1). A line is named by its scope details: the item, else
         # the story, else the description. A row with none of them and no new-scope marker either (a heading, a note
         # or a spacer that happens to carry a platform) has no scope to estimate, and neither has a total or subtotal
         # row. Up to 2.1.0 such a row became a custom line with no name; now it is skipped, and listed in the import's
         # answer when it carried anything at all. A row the worksheet marks "NEW" is scope: it is kept, and named by its
         # story or description. Every other row is kept, complete or not: nothing is filled.
-        if TOTAL_ROW.match(item) or not (item or story or description):
+        if TOTAL_ROW.match(item) or not (item or label or story or description):
             if any(str(c).strip() for i, c in enumerate(row) if i != c_platform):
                 skipped.append({"sheet_row": sheet_row, "platform": platform, "item": item or None,
-                                "reason": "a total or subtotal row" if item else "no scope item, story or description"})
+                                "reason": "a total or subtotal row" if item else "no scope item, label, story or description"})
             continue
         parsed.append({
             "platform": platform, "item": item,
             # the cells as written; what they mean is read where the lines are made (`_commit_rows`)
-            "role": role, "level": cell(row, c_level), "factor": cell(row, c_factor),
-            "qty": cell(row, c_qty), "hours": raw_hours,
-            "assumptions": cell(row, c_assumptions), "story": story, "description": description,
+            "role": role, "level": cell(row, c["level"]), "factor": cell(row, c["factor"]),
+            "qty": cell(row, c["qty"]), "hours": raw_hours,
+            "assumptions": cell(row, c["assumptions"]), "story": story, "description": description,
+            "label": label, "new": flagged or (bool(item) and not item_name(item)),
         })
     return sheet_name, parsed, skipped
 
@@ -282,7 +301,9 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
 
     matched = unmatched = 0
     for row_no, r in enumerate(parsed, start=1):
-        clean = item_name(r["item"])
+        # a row the worksheet marks as new scope (the item cell holds only the marker, or a "New?" flag says so) is not
+        # looked up in the library: it is a custom item, named by its label (PLAN.md §53.9 answer 17)
+        clean = "" if r["new"] else item_name(r["item"])
         hit = None if not clean else db.execute(
             """
             SELECT si_id, platform_name, template_name, level_1_hours, level_2_hours, level_3_hours
@@ -315,7 +336,8 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
             # (PLAN.md §53.9 answer 16)
             if hours is not None:
                 master = float(hit[f"level_{tier if tier is not None else DEFAULT_TIER}_hours"]) * (qty if qty is not None else 1)
-                override = abs(master - hours) > 0.01 and hours > 0
+                # zero is a number (PLAN.md §53.9 answer 17): a stated 0 is the worksheet's figure, as any other
+                override = abs(master - hours) > 0.01
         else:
             unmatched += 1
         db.execute(
@@ -341,8 +363,9 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
     rows = db.execute(
         "SELECT * FROM estimate.import_row WHERE import_id = %s ORDER BY row_no", (job["import_id"],)
     ).fetchall()
-    # the description is not a column of estimate.import_row (the schema of record); the line made from the row keeps it
-    created = _commit_rows(db, user, rev, full, rows, {n: r["description"] for n, r in enumerate(parsed, start=1)})
+    # the label, the description and the new-scope flag are not columns of estimate.import_row (the schema of record):
+    # they are handed to the lines here, and the line made from the row keeps the name and the description
+    created = _commit_rows(db, user, rev, full, rows, {n: r for n, r in enumerate(parsed, start=1)})
     line_nos = {l["line_id"]: l["line_no"] for l in db.execute(
         "SELECT line_id, line_no FROM estimate.estimate_line WHERE line_id = ANY(%s)", (created,)).fetchall()}
     out = get_import(job["import_id"], db, user)
@@ -378,12 +401,12 @@ def get_import(import_id: UUID, db=Depends(get_db), user: User = Depends(current
     # is the one field a worksheet can express several ways, so what was read
     # from it is shown rather than assumed
     roles = _library_roles(db)
-    descriptions = _row_descriptions(db, import_id)
+    named = _row_names(db, import_id)
     incomplete, role_differences = [], []
     for row in rows:
         tier = tier_from_cell(row["raw_level"])
         row["complexity"] = tier_label(tier) if tier is not None else None      # None: the worksheet gives no Level, and none is assumed
-        row["blank"] = _blanks(row, bool(row["matched_si_id"]), roles, descriptions.get(row["row_no"]))
+        row["blank"] = _blanks(row, bool(row["matched_si_id"]), roles, named.get(row["row_no"]))
         row["missing"] = _missing_of_row(row["blank"], bool(row["matched_si_id"]), _hours(row["raw_hours"]))
         if row["blank"] or row["missing"]:
             incomplete.append({"row_no": row["row_no"], "blank": row["blank"], "missing": row["missing"]})
@@ -398,11 +421,11 @@ def get_import(import_id: UUID, db=Depends(get_db), user: User = Depends(current
             "role_differences": role_differences}
 
 
-def _row_descriptions(db, import_id) -> dict:
-    """The description each custom line made by this import was given from its row, by row number: the row's scope
-    details where it has no item and no story. Read through the line's LINE_ADDED event, which names the row."""
-    return {int(r["row_no"]): r["snap_description"] for r in db.execute(
-        """SELECT e.after_value->>'row_no' AS row_no, l.snap_description
+def _row_names(db, import_id) -> dict:
+    """The name each custom line made by this import was given from its row, by row number: its label, item, story or
+    description (`_name_of_row`). Read through the line's LINE_ADDED event, which names the row."""
+    return {int(r["row_no"]): r["snap_template_name"] for r in db.execute(
+        """SELECT e.after_value->>'row_no' AS row_no, l.snap_template_name
              FROM insight.estimate_event e JOIN estimate.estimate_line l ON l.line_id = e.line_id
             WHERE e.event_type = 'LINE_ADDED' AND e.after_value->>'import_id' = %s AND l.line_kind = 'CUSTOM'""",
         (str(import_id),)).fetchall()}
@@ -413,10 +436,8 @@ def _missing_of_row(blank: list[str], matched: bool, hours: float | None) -> lis
     missing = []
     if "role" in blank:
         missing.append("role")
-    # hours are missing only when the row states no total; a blank Level or quantity beside a stated total is read as
-    # 2.0.0 read it, with the total kept (PLAN.md §53.9 answer 16), so it is only to confirm
-    if "hours" in blank or (not matched and not hours):
-        missing.append("hours")
+    # hours are never missing (PLAN.md §53.9 answer 17): a 0 is a number, and a blank hours cell is information, which
+    # `blank` carries; the line holds 0, or a library row's own hours where its Level and quantity are stated
     # the Level and quantity stay to be chosen on the line until a person sets them (gates.to_confirm): a library row's
     # Level or quantity, and a custom row's quantity beside a stated total
     missing += [f for f in TO_CONFIRM if f in blank and (matched or (f == "quantity" and hours is not None))]
@@ -443,7 +464,17 @@ def _provenance_reason(job, row) -> str:
             f"Edit the hours here to change them for this estimate.")
 
 
-def _commit_rows(db, user, rev, job, rows, descriptions: dict | None = None) -> list:
+def _name_of_row(r: dict, extra: dict) -> str:
+    """A custom line's name, from its row's scope details as the worksheet gives them (PLAN.md §53.9 answers 15 and 17):
+    the item without the new-scope marker, unless the row is marked new, when its label comes first; then the label, the
+    story and the description. Nothing is made up: a row with none of them keeps its item cell as written ("NEW")."""
+    label, description = (extra.get("label") or "").strip(), (extra.get("description") or "").strip()
+    item, story = item_name(r["raw_item"]), (r["raw_story"] or "").strip()
+    order = (label, item) if extra.get("new") else (item, label)
+    return next((x for x in (*order, story, description) if x), (r["raw_item"] or "").strip())
+
+
+def _commit_rows(db, user, rev, job, rows, extras: dict | None = None) -> list:
     """Turn the parsed worksheet into ordinary estimate lines.
 
     Nothing about these lines is special afterwards: the tier, the quantity, the
@@ -453,11 +484,13 @@ def _commit_rows(db, user, rev, job, rows, descriptions: dict | None = None) -> 
     """
     created = []
     roles = _library_roles(db)
-    descriptions = descriptions or {}
+    extras = extras or {}
     for r in rows:
         matched = bool(r["matched_si_id"])
-        description = (descriptions.get(r["row_no"]) or "").strip() or None
-        blank = _blanks(r, matched, roles, description)
+        extra = extras.get(r["row_no"], {})
+        description = (extra.get("description") or "").strip() or None
+        name = _name_of_row(r, extra)
+        blank = _blanks(r, matched, roles, name)
         # what the worksheet says, or None where it does not say it: nothing is assumed in its place
         level, qty, hours = tier_from_cell(r["raw_level"]), _quantity(r["raw_quantity"]), _hours(r["raw_hours"])
         # A BLANK QUANTITY BESIDE A STATED TOTAL (PLAN.md §53.9 answer 16, release 2.1.1). The changes affect the estimate
@@ -469,6 +502,10 @@ def _commit_rows(db, user, rev, job, rows, descriptions: dict | None = None) -> 
         # library's Medium hours) and the Level is marked to confirm. Only a row with no stated total has no hours.
         per = qty if qty is not None else (1 if hours is not None else None)
         no_hours = per is None or hours is None
+        # A library row with a blank hours cell but its Level and quantity stated takes the library's hours for them, as
+        # 2.0.0 did (PLAN.md §53.9 answer 17): no adjustment. With the Level or the quantity blank as well, nothing says
+        # which of the library's figures is meant, and the line carries 0 until they are chosen.
+        library_hours = matched and hours is None and level is not None and qty is not None
         # the two columns the schema of record makes NOT NULL hold its own defaults when the worksheet is
         # silent; they decide nothing while the line carries no hours
         tier_column, qty_column = level or DEFAULT_TIER, per if per is not None else 1
@@ -494,8 +531,9 @@ def _commit_rows(db, user, rev, job, rows, descriptions: dict | None = None) -> 
                  "si": r["matched_si_id"], "tier": tier_column, "qty": qty_column,
                  "assumptions": r["raw_assumptions"],
                  # an incomplete row carries no hours: adjusted to 0, the reason naming what the row lacks
-                 "adjusted": 0 if no_hours else (hours if r["override_detected"] else None),
-                 "reason": _incomplete_reason(job, r, blank) if no_hours else (_provenance_reason(job, r) if r["override_detected"] else None),
+                 "adjusted": None if library_hours else 0 if no_hours else (hours if r["override_detected"] else None),
+                 "reason": (None if library_hours else _incomplete_reason(job, r, blank) if no_hours
+                            else (_provenance_reason(job, r) if r["override_detected"] else None)),
                  "story": r["raw_story"],
                  # the Level or quantity the worksheet left blank: still to be chosen on the line (migration 0027)
                  "to_confirm": [f for f in TO_CONFIRM if f in blank] or None},
@@ -506,7 +544,8 @@ def _commit_rows(db, user, rev, job, rows, descriptions: dict | None = None) -> 
             # story, else the description, as the worksheet gives them. Release 2.0.0 named a row whose item cell held
             # only "NEW" "NEW". Nothing is made up: a row marked "NEW" with no story or description keeps the cell as
             # written, which gate G1 reports as needing a name; a row with none of the three is not imported (`_parse_sdw`)
-            clean = item_name(r["raw_item"]) or (r["raw_story"] or "").strip() or (description or "") or (r["raw_item"] or "").strip()
+            # 2.1.2 (answer 17): a row marked new is named by its scope item label first
+            clean = name
             # PER-UNIT BASE, FOR EVERY POSITIVE QUANTITY. The worksheet gives a
             # TOTAL; the line stores a per-unit tier and resolves to base × qty.
             # Dividing only when qty > 1 was right for whole numbers and silently

@@ -512,7 +512,7 @@ export default function Workspace({ me }: { me: Me }) {
     .sort((a: any, b: any) => Number(b.missing.length > 0) - Number(a.missing.length > 0));
   const incomplete = lines.filter((l: any) => l.missing.length > 0);
   // the gates the lines themselves cannot show (an unrecognised role, a platform outside the rule set,
-  // no build hours): the server's answer for the saved lines. G5 is the factors step, asked on the way.
+  // no build hours): the server's answer for the saved lines. G5 is asked only by Calculate (PLAN.md §53.9 answer 17).
   // only G4 and G5 withhold the full estimate (PLAN.md §53.9 answer 16); G5 is the factors step, asked on the way
   const otherGates: any[] = pending ? [] : (revision.gates ?? []).filter((g: any) => !g.ok && g.blocks !== false && g.id !== "G5");
   const scopeComplete = lines.length > 0 && otherGates.length === 0;
@@ -660,16 +660,7 @@ export default function Workspace({ me }: { me: Me }) {
             </button>
           )}
         </div>
-        <div className="group">
-          <button
-            className="proceed compact"
-            disabled={lines.length === 0}
-            data-testid="proceed-top"
-            onClick={() => setSettingsOpen(true)}
-          >
-            Proceed to full estimate →
-          </button>
-        </div>
+        {/* no way to the adjusting factors up here: they are asked only by "Calculate full estimate" (PLAN.md §53.9 answer 17) */}
       </header>
 
       <div className="build-body">
@@ -759,10 +750,7 @@ export default function Workspace({ me }: { me: Me }) {
                 </div>
               ) : (
                 <div className="gobar" role="status" data-testid="gate-clear">
-                  <span>{incomplete.length ? "The scope is ready for the full estimate." : "The scope is complete: every line has a role and hours."}</span>
-                  <button className="primary compact" data-testid="choose-factors" onClick={() => setSettingsOpen(true)}>
-                    Choose the adjusting factors
-                  </button>
+                  <span>{incomplete.length ? "The scope is ready for the full estimate." : "The scope is complete: every line has a role."}</span>
                 </div>
               )
             )}
@@ -852,12 +840,12 @@ export default function Workspace({ me }: { me: Me }) {
               ))
             : stale
               ? <span className="warn" data-testid="stale-total">
-                  Lines changed since this total was calculated — proceed to the full estimate to recalculate.
+                  Lines changed since this total was calculated — calculate the full estimate again to update it.
                 </span>
               : <span className="quiet" data-testid="working-note">
                   {pending
-                    ? "Working total of the lines as they stand — save, then proceed to calculate and record it."
-                    : "Working total from the lines' own figures — proceed to the full estimate to calculate and record it."}
+                    ? "Working total of the lines as they stand — Calculate full estimate saves, calculates and records it."
+                    : "Working total from the lines' own figures — Calculate full estimate calculates and records it."}
                 </span>}
         </div>
         <span className="lines">{lines.length} {lines.length === 1 ? "line" : "lines"}{pending ? " · unsaved" : ""}</span>
@@ -867,7 +855,7 @@ export default function Workspace({ me }: { me: Me }) {
           data-testid="calculate"
           onClick={() => setSettingsOpen(true)}
         >
-          {pending ? "Save & proceed →" : "Proceed to full estimate →"}
+          {pending ? "Save & calculate full estimate →" : "Calculate full estimate →"}
         </button>
       </div>
 
@@ -1072,7 +1060,7 @@ export function missingOf(line: any): string[] {
   const missing: string[] = [];
   if (isNotScope(line)) return missing;
   if (!keyOf(line.snap_role)) missing.push("role");
-  if (!(hoursNow(line) > 0)) missing.push("hours");
+  // zero is a number (PLAN.md §53.9 answer 17): a line's hours are never "missing", 0 included
   if (line.line_kind === "CUSTOM") {
     if (!keyOf(nameOf(line)) || PLACEHOLDER_NAMES.includes(keyOf(nameOf(line)))) missing.push("name");
     if (!keyOf(line.snap_platform)) missing.push("platform");
@@ -1810,7 +1798,7 @@ function CustomLineForm({ onClose, onAdd }: any) {
   const hoursNum = Number(form.hours);
   const qtyNum = Number(form.quantity);
   // hours and a role may be left for later: the line is saved incomplete and says what it needs
-  const hoursGiven = form.hours !== "" && Number.isFinite(hoursNum) && hoursNum > 0;
+  const hoursGiven = form.hours !== "" && Number.isFinite(hoursNum) && hoursNum >= 0;      // 0 is a number (PLAN.md §53.9 answer 17)
   const hoursOk = form.hours === "" || (Number.isFinite(hoursNum) && hoursNum >= 0);
   const qtyOk = form.quantity !== "" && Number.isFinite(qtyNum) && qtyNum > 0;
   const total = hoursGiven && qtyOk ? hoursNum * qtyNum : 0;
@@ -1827,7 +1815,7 @@ function CustomLineForm({ onClose, onAdd }: any) {
     : perUnit && !form.unit_label.trim() ? "Name the unit."
     : null;
 
-  const stillNeeds = [!form.role && "a role", !hoursGiven && "hours"].filter(Boolean) as string[];
+  const stillNeeds = [!form.role && "a role"].filter(Boolean) as string[];
   const submit = () => {
     const hours = hoursGiven ? hoursNum : 0;
     onAdd({

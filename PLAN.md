@@ -6176,6 +6176,31 @@ Data Architect assessment rule; the size thresholds and the contingency values.
     - The export names a line as the screens do (`line_name.name_in_effect`) on its Scope and Lines traced sheets, so a
       line 2.0.0 named "NEW" reads its story or description there too (QA review of 2.1.1, D1).
 
+17. **The factors at Calculate; zero is a number; a worksheet's custom items keep their names and hours** (the owner,
+    2026-11-19, after release 2.1.1 reached Development; release 2.1.2). The owner: "The adjusting factors should happen
+    when proceeding to calculating the full estimate, not when designing the estimate lines. Also when importing from a
+    SDW, the custom scope items should come with their names and hours. The scope item label becomes the name and the
+    hours are auto keyed based on the scope definition worksheet. Zero is also a number for hours please."
+    - The four adjusting factors are asked only when the estimator presses "Calculate full estimate" in the Workspace
+      (or changes them from Results with Try changes). Nothing asks for them while lines are designed: no button at the
+      top of the Workspace, none on the bar under the lines, no "factors to choose" anywhere, nothing about factors on
+      My Estimates. The server keeps G5 (no full estimate without the four), but G5 is not reported as a problem until
+      the estimator calculates: the screens and the estimate list leave it out.
+    - Zero is a number. A line with 0 hours is complete: it calculates as 0 and is not "incomplete" or "needs hours" in
+      the gates, INCOMPLETE_LINES, the Workspace, Results, the export or the import's `missing`. "No hours" means only a
+      blank or unreadable hours cell in a worksheet. A row with an explicit 0 imports as 0 with no flag (a library row's
+      0 is the worksheet's figure, an adjustment with the worksheet as its reason); a blank hours cell is reported in the
+      import's answer as information (`blank`). A line keeps no mark of it: a mark on the line would need a member
+      `hours` in `estimate_line.to_confirm`, whose CHECK (migration 0027) admits only `level` and `quantity`, which is
+      DDL and is not proposed here. A library row with a blank hours cell, a Level and a quantity takes the library's
+      hours, as 2.0.0 did; with a blank Level or quantity as well it carries 0 hours until they are chosen.
+    - A worksheet's custom item is named by its scope item label. Development's unmatched rows held "NEW" in the
+      column the parser reads as the item, so the name sits in another column, very likely headed with "label". The
+      recognised headers are one table, `imports.HEADERS`, so the exact names the owner sends are a one-line change.
+      When the item cell is only the new-scope marker, or a "New?" flag column says the row is new, the name is the
+      label, else the item, else the story, else the description; the flag column is read as the flag, never as the
+      name, and a flagged row is not matched to the library. The hours are the row's own total, as written: 0 stays 0.
+
 ### 53.10 Status
 
 Approved by the product owner on 2026-11-17, points 1–4 of §53.9 included. The build has not
