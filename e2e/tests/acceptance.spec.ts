@@ -2593,7 +2593,7 @@ ws = wb["Summary"]
 rows = {str(r[0].value): str(r[1].value) for r in ws.iter_rows(min_row=3) if r[0].value is not None}
 rows["__sheets__"] = "|".join(wb.sheetnames)
 rows["__phases__"] = str(sum(wb["Phases"].cell(row=r, column=2).value or 0 for r in range(4, 12)))
-staffing = list(wb["Staffing"].iter_rows(min_row=6))
+staffing = list(wb["Staffing"].iter_rows(min_row=5))   # CHANGED 2026-11-19 (release 2.1.2): release 2.0.0's Staffing, rows from row 5
 end = [r[0].value for r in staffing].index("Total hours")
 rows["__staffing_rows__"] = str(sum(1 for r in staffing[:end] if r[2].value))   # the rows the rules staffed (people above zero)
 print(json.dumps(rows))
@@ -2924,17 +2924,21 @@ test("AC-068: the export of a calculated estimate carries Phases, Staffing and L
   const file = path.resolve(__dirname, "../../build/e2e-ac068.xlsx");
   fs.writeFileSync(file, await (await request.get(`${API}${job.download_url}`, { headers: ESTIMATOR })).body());
   const summary = exportSummary(file);
-  // CHANGED with P10 (PLAN.md §52.9): the nine sheets of the formula workbook
-  expect(summary.__sheets__).toBe("Scope|Parameters|Rates|Calc|Phases|Staffing|Summary|Description|Lines traced");
+  // CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 18): the owner: "the exported excel is not properly formatted and
+  // has so many unnecessary worksheets. The previous generated worksheet was okay; the only adjustment was to make it have the
+  // formulas". The export is release 2.0.0's five sheets again, with formulas (document 09 TRD-V2-EXP-009)
+  expect(summary.__sheets__).toBe("Full Estimate|Summary|Phases|Staffing|Lines traced");
   expect(Number(summary["Staffed hours"])).toBe(LT01.staffedHours);
-  // the box is not ticked: the Summary shows the revenue, and the contingency cell on Parameters says No
+  // the box is not ticked: the Summary shows the revenue, and its Include contingency cell says No
   expect(Number(summary["Revenue"])).toBe(LT01.revenue);
   expect(summary["Include contingency"]).toBe("No");
   expect(Number(summary["Total weeks"])).toBe(14);
   expect(Number(summary.__phases__)).toBe(14);
   expect(Number(summary.__staffing_rows__)).toBe(await page.locator("[data-testid^='role-row-']").count());
-  expect(Number(summary["Margin with contingency"])).toBeCloseTo(LT01.grossMargin, 4);
+  expect(Number(summary["Price"])).toBe(LT01.revenue);
   expect(Number(summary["Margin without contingency"])).toBeCloseTo(LT01.marginBeforeContingency, 4);
+  // CHANGED 2026-11-19: the margin with contingency is shown only when the box is ticked (CLAUDE.md), as on Results
+  expect(summary["Margin with contingency"]).toBeUndefined();
   expect(summary["Cost"]).toBeUndefined();                      // an estimator's export carries no cost
   await context.close();
 });

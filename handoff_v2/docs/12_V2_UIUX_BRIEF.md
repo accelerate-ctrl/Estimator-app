@@ -189,5 +189,5 @@ The screens are built in the application's own components and `styles.css`; `e2e
 
 ### 9.5 The export, as the reader sees it: mockup `10`, prototype captures `17`, `18`
 
-Not a screen of the application. The exported workbook has the sheets Scope, Parameters, Rates, Calc, Phases, Staffing, Summary, Description and Lines traced. The reader sees numbers; behind every total is an Excel formula. Changing a week in Excel moves the row total, its revenue, the week's total and the Summary, as in the application. The requirements are document 09 §9.
+Not a screen of the application. Since release 2.1.2 (the owner, 2026-11-19: "the exported excel is not properly formatted and has so many unnecessary worksheets. The previous generated worksheet was okay; the only adjustment was to make it have the formulas such that if any adjustment is made, for example hours changed, the totals also get adjusted automatically.") the exported workbook is release 2.0.0's again: Full Estimate, Summary, Phases, Staffing and Lines traced, formatted as they were (title block, teal header row, zebra rows, amber flags), with no by-week money rows. Behind every total is an Excel formula: changing a line's hours moves the total hours and the Summary; changing a week moves the row total, its revenue, the week's total and the Summary. The requirements are document 09 §9, TRD-V2-EXP-009.
 

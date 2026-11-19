@@ -7685,6 +7685,40 @@ custom items were re-scoped by the owner to release 2.2.0 (PLAN §54); the impor
   `test_gates_inform.py` (two), `test_gates.py` (the NO_HOURS case; the 0-hours case of the role test),
   `test_staffing_adjustment_routes.py` (My Estimates: nothing about factors). Browser: REF-UI-01, REF-UI-02, REF-UI-09,
   REF-UI-12, AC-031, AC-045, AC-051 and the LT-01 walk use "Calculate full estimate" and assert no other way in.
+- **Migration 0029 declined; the worksheet mapped with nothing lost** (the owner, 2026-11-19: "The issue with the scope
+  item label is minor, the scope item label does the same work as the scope item template, they are the same, there is
+  no need to change the naming, just configure the SDW to map the scope item label and other columns to their
+  respective section in the app such that no information is lost."). d7a23c3 stays unmerged on
+  `claude/proposal-0029-line-label`. A library line keeps its template's name; a custom line is named by its Scope Item
+  Label; a library row's label goes to `story_name`, its own description (where it differs from the library's) and its
+  assumptions to `deal_assumptions`; grouping columns (Requirement, Story, Epic, Feature, Area, Phase) and other columns
+  (Boundary #) are recognised and not used. The readout names where each value went (`lands_in`). PLAN.md §53.9, §54.10.
+- **Correction B, no renamed terms** (the owner: "there should be [no] renaming within the app; the app just needs to
+  properly map the entries from the scope definition worksheet when creating the estimate lines"): no "Worksheet label"
+  and no "Worksheet description:" prefix; values are labelled with the worksheet's own column names ("Scope Item Label",
+  "Scope Item Description", "Assumptions") in `imports.py`, `sdw_reader.py` and the Workspace's Details
+  (`scope-item-label-N`). PLAN.md §54.10 updated. Test changed: `test_worksheet_names.py` (the deal text's prefixes).
+- **Correction A, the export restored with formulas** (PLAN.md §53.9 answer 18; the owner: "the exported excel is not
+  properly formatted and has so many unnecessary worksheets. The previous generated worksheet was okay; the only
+  adjustment was to make it have the formulas such that if any adjustment is made, for example hours changed, the
+  totals also get adjusted automatically."). `exports._build_workbook` writes release 2.0.0's five sheets (b513bf0):
+  Full Estimate, Summary, Phases, Staffing, Lines traced, in its layout, with no Parameters, Rates, Calc or Description
+  sheet and no by-week money rows. Formulas, each written with its value (XlsxWriter): a line's resolved hours (the
+  adjusted hours if typed, else Level hours × quantity) and the total; Staffing's row totals, revenue, cost (ADMIN and
+  MARGIN_VIEWER only), week totals and grand totals, an adjusted week shaded; Phases' start, end and total; Summary's
+  hours, weeks, revenue, contingency, revenue with contingency, Price on the Yes/No cell, cost and margins for MV,
+  hours by role and platform as SUMIFs; Lines traced's totals. `export_workbook.py` and `test_export_workbook.py` are
+  removed (the deletions are in QA's commit f53edde, which took the staged paths). `handoff_v2/qa/export/recalc.py`
+  rewritten for the five sheets: LibreOffice recalculation, a week typed over, a line's hours typed over, no cost for an
+  estimator: 5 of 5. Documents 09 (TRD-V2-EXP-009 supersedes -001, -002, -004, -005, -007, -008), 12 and 13 (API-015,
+  AC-068, AC-075, REF-014, REF-P10, the change rows) say so. Tests CHANGED, because they asserted the nine-sheet
+  workbook (each says so): `test_v2_api_try_clear.py` (API-015 both, EXP-003: the five sheets and their formulas);
+  the sheet named "Scope" read as "Full Estimate" in `test_import_export.py` (also the sheet names; the CHOOSE formula
+  gone), `test_pipeline_qa.py`, `test_worksheet_names.py`, `test_offering_resolver.py`,
+  `test_resolution_follows_record.py`, `test_attribution_of_record.py`, `test_estimating_factor_modes.py`,
+  `test_line_chosen_role.py` (the Summary's role row is a SUMIF on Full Estimate's Role used column, in place of the Calc
+  sheet's Counts-as). Browser: AC-068 (the five sheets, Staffing from row 5, Price, and no margin with contingency while
+  the box is not ticked, as on Results).
 
 ## Release 2.2.0 in progress: the worksheet reader beyond the owner's layout (2026-11-19, PLAN.md §54)
 
