@@ -7686,6 +7686,23 @@ custom items were re-scoped by the owner to release 2.2.0 (PLAN §54); the impor
   `test_staffing_adjustment_routes.py` (My Estimates: nothing about factors). Browser: REF-UI-01, REF-UI-02, REF-UI-09,
   REF-UI-12, AC-031, AC-045, AC-051 and the LT-01 walk use "Calculate full estimate" and assert no other way in.
 
+## Release 2.2.0 in progress: the worksheet reader beyond the owner's layout (2026-11-19, PLAN.md §54)
+
+Separate commits from the proposed migration 0029 (not merged), so either ships alone.
+
+- Header words added to `sdw_reader.FIELDS` (Number of Units, Hours / Unit, Total Est. Hours, Deal Assumptions; Area,
+  Phase and Workstream as a grouping). Level letters and case (L, M, H, "low", "HIGH"). Hours written as text ("16 h",
+  "12 hrs", "1,200"); an unreadable cell is kept as written and reads as blank. A worksheet with no item column is
+  matched to the library by its label. An item column whose header names no field is known by its content (most of its
+  values are library names or carry the new-scope marker). Each column in the readout names its table
+  (`table_header_row`).
+- Tests: `backend/tests/test_sdw_reader.py` (formulas, letters and text hours, an item column by content with totals,
+  a grouping recognised and not used, the same reading twice).
+- QA's corpus on `estimator`: 21 of 36 (07, 10, 21 and 22 now pass). 15 fails only the runner's column check: its two
+  tables sit on one sheet and `check.py` finds a column by sheet and letter, so it reads the first table's entry; the
+  answer gives each entry's `table_header_row` for the runner to tell them apart. Family A fails only on library
+  lines' names (migration 0029).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

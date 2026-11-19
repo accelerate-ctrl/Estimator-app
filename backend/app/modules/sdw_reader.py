@@ -50,19 +50,19 @@ FIELDS: dict[str, tuple[str, ...]] = {
     "group": ("group", "scope item group", "scope item group name", "group name", "scope group"),
     "description": ("scope item description", "item description", "description", "scope description", "scope details",
                     "details"),
-    "assumptions": ("assumptions", "assumption", "assump", "notes"),
+    "assumptions": ("assumptions", "assumption", "assump", "notes", "deal assumptions", "scope assumptions"),
     "role": ("role", "resource", "resource role", "staffing role"),
     "level": ("level", "complexity", "lvl", "tier"),
     "factor": ("estimating factor", "factor"),
-    "qty": ("quantity", "qty", "units"),
+    "qty": ("quantity", "qty", "units", "number of units", "no of units", "unit count"),
     "hours": ("total hours", "hours total", "hours", "est hours", "estimated hours", "effort hrs", "effort hours", "effort",
-              "hrs", "build hours", "resolved hours"),
-    "unit_hours": ("hours per unit", "per unit hours", "unit hours", "hours each"),
+              "hrs", "build hours", "resolved hours", "total est hours", "total estimated hours", "total effort"),
+    "unit_hours": ("hours per unit", "per unit hours", "unit hours", "hours each", "hours unit", "hrs unit", "hours per item"),
     "new_flag": ("new", "is new", "new scope", "new item"),
     "group_id": ("requirement id", "req", "req id", "requirement", "requirement no", "story id", "epic id", "feature id",
                  "user story id"),
     "group_name": ("requirement name", "req title", "requirement title", "story name", "story", "user story", "epic",
-                   "epic name", "feature", "feature name"),
+                   "epic name", "feature", "feature name", "area", "phase", "workstream", "work stream"),
     "boundary": ("boundary", "boundaries", "boundary no"),
 }
 NEW_FLAG_YES = ("y", "yes", "true", "x", "1", "new")
@@ -88,6 +88,11 @@ _REF = r"\$?([A-Z]{1,3})\$?(\d+)"
 
 def words(text) -> str:
     return " ".join(re.sub(r"[^0-9a-z]+", " ", str(text or "").lower()).split())
+
+
+def norm_name(text: str | None) -> str:
+    """A library name as it is compared: case, spacing and the en and em dash do not matter."""
+    return key((text or "").replace("–", "-").replace("—", "-"))
 
 
 def item_name(item: str | None) -> str:
@@ -190,6 +195,26 @@ class _Grid:
         return None
 
 
+LEVEL_LETTERS = {"l": "Low", "m": "Medium", "h": "High"}
+_HOURS_TEXT = re.compile(r"^\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(h|hr|hrs|hour|hours)?\.?\s*$", re.IGNORECASE)
+
+
+def _level_text(text: str) -> str:
+    """A Level as the worksheet writes it, letters included (L, M, H) and in any case; the tier is read from it later."""
+    t = (text or "").strip()
+    return LEVEL_LETTERS.get(t.lower(), t)
+
+
+def _hours_value(v):
+    """Hours as a number: a number, or text a person types for one ("16 h", "12 hrs", "1,200"); else None."""
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    m = _HOURS_TEXT.match(str(v))
+    return float(m.group(1).replace(",", "") + (m.group(2) or "")) if m else None
+
+
 def _number(v):
     if v is None or isinstance(v, bool):
         return None
@@ -259,8 +284,10 @@ def _assign(headers: dict[int, str]) -> dict[str, int]:
 
 # ---- 4. the rows ----------------------------------------------------------------------------------------------------
 
-def read(data: bytes, platforms_known: set[str], max_rows: int | None = None) -> Reading:
-    """`platforms_known`: the keys of every platform name the rule set and the library know (canonical and aliases)."""
+def read(data: bytes, platforms_known: set[str], max_rows: int | None = None, library_names: frozenset = frozenset()) -> Reading:
+    """`platforms_known`: the keys of every platform name the rule set and the library know (canonical and aliases).
+    `library_names`: the library's template names as `norm_name` gives them, the evidence for an item column whose
+    header names none of the fields ("Integration", "Workstream item")."""
     wv = openpyxl.load_workbook(io.BytesIO(data), data_only=True)
     wf = openpyxl.load_workbook(io.BytesIO(data), data_only=False)
     try:
@@ -292,6 +319,17 @@ def read(data: bytes, platforms_known: set[str], max_rows: int | None = None) ->
                 plat = best if best is not None and share(best) >= 0.5 else plat
                 if plat is not None:
                     cols["platform"] = plat
+            # an item column known by its content when its header names no field: most of its values are library names or
+            # carry the new-scope marker
+            if not any(f in cols for f in ("item", "label", "description")):
+                def item_share(c):
+                    vals = [g.text(r, c) for r in body if g.text(r, c)]
+                    hits = sum(norm_name(v) in library_names or (bool(v) and not item_name(v)) or bool(NEW_MARKER.match(v)) for v in vals)
+                    return hits / len(vals) if vals else 0.0
+                free = [c for c in sorted(headers) if c not in cols.values()]
+                best = max(free, key=lambda c: (item_share(c), -c), default=None)
+                if best is not None and item_share(best) >= 0.5:
+                    cols["item"] = best
             scope = "platform" in cols and any(f in cols for f in ("item", "label", "description"))
             for r in range(first, last + 1):
                 reading.skipped.append({"sheet": g.title, "sheet_row": r, "reason": "header"})
@@ -301,7 +339,7 @@ def read(data: bytes, platforms_known: set[str], max_rows: int | None = None) ->
                 for c in sorted(headers):
                     # the field the column was assigned, else the one its header names (a second grouping column, say)
                     f = next((f for f, i in cols.items() if i == c), None) or (None if _field_of(headers[c]) in CORE else _field_of(headers[c]))
-                    reading.columns.append({"sheet": g.title, "column": get_column_letter(c), "header": headers[c],
+                    reading.columns.append({"sheet": g.title, "table_header_row": first, "column": get_column_letter(c), "header": headers[c],
                                             "field": PUBLIC.get(f, f) if f in CORE else "not used",
                                             **({} if f in CORE else {"kind": "grouping" if f in ("group_id", "group_name") else "other"}),
                                             "reading": _reading_of(f, headers[c])})
@@ -342,14 +380,18 @@ def _rows(g: _Grid, cols: dict[str, int], body, reading: Reading):
             reading.skipped.append({"sheet": g.title, "sheet_row": r, "platform": None, "item": item or label or None,
                                     "reason": "a section or heading row"})
             continue
-        hours = g.get(r, cols["hours"]) if "hours" in cols else None
+        hours = _hours_value(g.get(r, cols["hours"])) if "hours" in cols else None
         if hours is None and "unit_hours" in cols and "qty" in cols:
-            unit, qty = _number(g.get(r, cols["unit_hours"])), _number(g.get(r, cols["qty"]))
+            unit, qty = _hours_value(g.get(r, cols["unit_hours"])), _number(g.get(r, cols["qty"]))
             hours = unit * qty if unit is not None and qty is not None else None
         reading.rows.append({
             "sheet": g.title, "sheet_row": r, "platform": platform, "item": item, "label": label, "description": description,
-            "role": t(r, "role"), "level": t(r, "level"), "factor": t(r, "factor"), "qty": t(r, "qty"),
-            "hours": "" if hours is None else (str(int(hours)) if isinstance(hours, float) and hours.is_integer() else str(hours)),
+            "role": t(r, "role"), "level": _level_text(t(r, "level")), "factor": t(r, "factor"), "qty": t(r, "qty"),
+            # the hours as a number where they read as one; an unreadable cell is kept as written ("TBC") and reads as blank
+            "hours": t(r, "hours") if hours is None else (str(int(hours)) if isinstance(hours, float) and hours.is_integer() else str(hours)),
             "assumptions": t(r, "assumptions"), "story": "",      # a grouping is not written to the line (the owner)
-            "new": t(r, "new_flag").lower() in NEW_FLAG_YES or (bool(item) and not item_name(item)) or (not item and bool(label)),
+            # new scope: the flag says so, or the item cell holds only the marker; a flagged row is not looked up in the library
+            "new": t(r, "new_flag").lower() in NEW_FLAG_YES or (bool(item) and not item_name(item)),
+            # the name the library is searched for: the item, else (a worksheet with no item column) the label
+            "match_name": item_name(item) if "item" in cols else label,
         })

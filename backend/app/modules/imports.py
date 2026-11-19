@@ -129,12 +129,12 @@ def _blanks(row: dict, matched: bool, roles: dict, named: str | None = None) -> 
     return blank
 
 
-def _parse_sdw(data: bytes, platforms_known: set[str]):
+def _parse_sdw(data: bytes, platforms_known: set[str], library_names: frozenset = frozenset()):
     """The worksheet as the reader finds it (`sdw_reader`, PLAN.md §54): every sheet, the scope tables wherever they sit,
     each column by the field it names, each row classified. A file a person picked is a file a person can get wrong (a
     .csv renamed, a PDF, half a download): that is answered as 422 UNREADABLE_FILE, as the governed importer answers it."""
     try:
-        reading = sdw_reader.read(data, platforms_known, max_rows=MAX_ROWS)
+        reading = sdw_reader.read(data, platforms_known, max_rows=MAX_ROWS, library_names=library_names)
     except sdw_reader.NoSheets as exc:
         raise HTTPException(status_code=422, detail={
             "code": "UNREADABLE_FILE", "rule": "The workbook has no sheets."}) from exc
@@ -230,7 +230,7 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
     params = _rules_params(db)
     library = _Library(db)
     known = _platform_keys(params, library)
-    sheet_name, parsed, skipped, columns = _parse_sdw(data, known)
+    sheet_name, parsed, skipped, columns = _parse_sdw(data, known, frozenset(n for _p, n in library.by_key))
     uri = storage.save(data, "sdw-uploads", filename)
 
     job = db.execute(
@@ -246,7 +246,7 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
     for row_no, r in enumerate(parsed, start=1):
         # the platform as the rule set names it: an alias ("FSC", "Mule") is its canonical platform (PLAN.md §54.6)
         r["platform_canonical"] = canon(r["platform"], params) if params else (r["platform"] or "").strip()
-        clean = "" if r["new"] else item_name(r["item"])
+        clean = "" if r["new"] else r["match_name"]
         hit, method, r["candidates"] = (None, "NONE", []) if not clean else library.match(
             r["platform_canonical"], clean, match_key(r["platform"] or "") in known)
         override = False
