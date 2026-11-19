@@ -22,6 +22,9 @@ LIBRARY = "Identity Resolution Ruleset - Accounts & Households"          # SI-DC
 # the layout of the worksheet behind Development's estimate, as the import of record read it (the columns of
 # test_import_export.py's worksheet): the Scope Item cell holds "NEW" for scope the library does not have
 SDW_HEADER = ["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Assumptions", "Story Name"]
+# the owner's worksheet names a custom item in a label column (PLAN.md §53.9 answer 17); a story is never a name
+LABEL_SDW_HEADER = ["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Assumptions",
+                    "Scope Item Label"]
 
 
 def _sheet(header, *rows, banner=True) -> bytes:
@@ -59,11 +62,13 @@ def _g1(client, rev) -> dict:
 
 # ---- the import -------------------------------------------------------------------------------------------------
 
-def test_a_row_marked_new_is_named_by_its_story_and_is_complete(client, writer):
-    """Development's layout: "NEW" in the Scope Item column, the scope in the Story Name column, hours in Total Hours."""
+def test_a_row_marked_new_is_named_by_its_label_and_is_complete(client, writer):
+    """Development's layout: "NEW" in the Scope Item column, the name in the Scope Item Label column, hours in Total Hours.
+    CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17): the name sat in a Story Name column here; a story is not
+    written to the estimate any more, nor taken as a name (the owner), so the label column carries it."""
     _est, rev = make_estimate(client, name="names: NEW rows")
-    out = _import(client, rev, _sheet(SDW_HEADER,
-                                      ["Data Cloud", LIBRARY, "Consultant", 2, "", 1, 16, "", "IDRES-1"],
+    out = _import(client, rev, _sheet(LABEL_SDW_HEADER,
+                                      ["Data Cloud", LIBRARY, "Consultant", 2, "", 1, 16, "", ""],
                                       [PLATFORM, "NEW", "Developer", "Medium", "", 2, 40, "", "Synthetic referral intake flow"],
                                       [PLATFORM, "New – Synthetic branch dashboard", "Consultant", 2, "", 1, 12, "", ""],
                                       [PLATFORM, "new", "Consultant", "Low", "", 1, 6, "", "Synthetic welcome email"]))
@@ -75,7 +80,7 @@ def test_a_row_marked_new_is_named_by_its_story_and_is_complete(client, writer):
         ("CUSTOM", "Synthetic referral intake flow", []),
         ("CUSTOM", "Synthetic branch dashboard", []),
         ("CUSTOM", "Synthetic welcome email", [])]
-    assert lines[2]["snap_template_name"] == "Synthetic referral intake flow" and lines[2]["story_name"] == "Synthetic referral intake flow"
+    assert lines[2]["snap_template_name"] == "Synthetic referral intake flow" and lines[2]["story_name"] is None
     assert [Decimal(str(lines[n]["current_hours"])) for n in (2, 3, 4)] == [40, 12, 6]        # Total Hours, as the worksheet gives them
     assert _g1(client, rev)["ok"]
 
@@ -98,13 +103,13 @@ def test_the_columns_are_read_under_the_names_worksheets_give_them(client, conn,
     out = _import(client, rev, _sheet(["Platform", "Group", "Item", "Complexity", "Qty", "Hours", "Role", "Assumptions", "Story", "Scope Details"],
                                       ["Data Cloud", "Identity Resolution", LIBRARY, "High", 2, 80, "Consultant", "", "IDRES-2", ""],
                                       [PLATFORM, "Custom", "NEW", "Medium", 1, 24, "Developer", "", "", "Synthetic document upload portal"],
-                                      [PLATFORM, "Custom", "", "Low", 3, 9, "Consultant", "", "Synthetic three report layouts", ""],
+                                      [PLATFORM, "Custom", "", "Low", 3, 9, "Consultant", "", "", "Synthetic three report layouts"],
                                       banner=False))
     assert (out["lines_created"], out["matched_count"], out["incomplete_count"]) == (3, 1, 0)
     lines = _lines(client, rev)
     assert lines[1]["si_id"] == "SI-DC-037" and lines[1]["selected_complexity"] == 3 and Decimal(str(lines[1]["quantity"])) == 2
     assert lines[1]["adjusted_hours"] is None and Decimal(str(lines[1]["current_hours"])) == 80        # 40 × 2: the library's own hours
-    assert lines[1]["story_name"] == "IDRES-2"
+    assert lines[1]["story_name"] is None                                   # a story is not the estimate's (2.1.2, the owner)
     assert (lines[2]["name_used"], lines[2]["snap_description"]) == ("Synthetic document upload portal", "Synthetic document upload portal")
     assert lines[3]["name_used"] == "Synthetic three report layouts" and Decimal(str(lines[3]["current_hours"])) == 9
     # read back later, the import does not report a name it had: the description named the row
@@ -135,7 +140,7 @@ def test_rows_that_are_not_scope_are_not_imported_and_are_listed(client, conn, w
                                       [PLATFORM, "Total Cost of Ownership Review", "Consultant", 2, "", 1, 8, "", ""]))   # scope
     assert out["lines_created"] == 2 and out["incomplete_count"] == 0
     assert [(x["sheet_row"], x["reason"]) for x in out["rows_skipped"]] == [
-        (5, "no scope item, story or description"), (6, "a total or subtotal row"), (7, "a total or subtotal row")]
+        (5, "no scope item, label, story or description"), (6, "a total or subtotal row"), (7, "a total or subtotal row")]
     assert [l["name_used"] for l in _lines(client, rev).values()] == ["Synthetic intake form", "Total Cost of Ownership Review"]
     audit = conn.execute("SELECT detail FROM audit.audit_event WHERE action = 'IMPORT_SDW' AND entity_id = %s", (str(out["import_id"]),)).fetchone()
     assert audit["detail"]["rows_skipped"] == 3
@@ -190,7 +195,7 @@ def test_a_blank_quantity_beside_a_stated_total_keeps_the_total_and_asks_for_the
     the quantity is to confirm, as information. Only a row with neither a quantity nor a total carries no hours."""
     _est, rev = make_estimate(client, name="names: a blank quantity")
     item = conn.execute("SELECT template_name, level_2_hours FROM gsim.scope_item WHERE si_id = 'SI-DC-037'").fetchone()
-    out = _import(client, rev, _sheet(SDW_HEADER,
+    out = _import(client, rev, _sheet(LABEL_SDW_HEADER,
                                       [PLATFORM, "NEW", "Developer", "Medium", "", "", 36, "", "Synthetic loan intake"],
                                       ["Data Cloud", LIBRARY, "Consultant", 2, "", "", 30, "", ""],
                                       [PLATFORM, "Synthetic branch survey", "Consultant", "Medium", "", "", "", "", ""]))
@@ -303,14 +308,16 @@ def test_the_worksheets_own_layout_lands_each_column_in_its_field(client, conn, 
     assert [l["missing"] for l in lines.values()] == [[], [], [], []]                    # 0 is a number
     first = lines[1]
     assert first["snap_description"] == "A checklist that guides a synthetic member through onboarding"   # the item's own
-    assert first["snap_assumptions"] == "Two member types\nBoundary: Checklists (3)"
-    assert first["story_name"] == "REQ-01 – Synthetic member onboarding"
+    # the assumptions are as written; the requirement and the sizing note are recognised and not used (the owner)
+    assert first["snap_assumptions"] == "Two member types"
+    assert first["story_name"] is None                     # the requirement and the boundary are not the estimate's (the owner)
     assert (first["snap_estimating_factor"], first["snap_role"], Decimal(str(first["quantity"]))) == ("Per Item", "Consultant", 3)
     assert Decimal(str(first["snap_level_2_hours"])) == 12                               # the per-unit base: 36 over 3
-    assert lines[4]["snap_assumptions"] == "Boundary: Fields (20)" and lines[4]["snap_estimating_factor"] == "Custom Fields (x10)"
+    assert lines[4]["snap_assumptions"] is None and lines[4]["story_name"] is None
+    assert lines[4]["snap_estimating_factor"] == "Custom Fields (x10)"
     library = lines[3]
     assert library["line_kind"] == "GSIM" and library["selected_complexity"] == 2 and library["adjusted_hours"] is None
-    assert (library["deal_assumptions"], library["story_name"]) == ("Existing data model", "REQ-02 – Synthetic household view")
+    assert (library["deal_assumptions"], library["story_name"]) == ("Existing data model", None)
     assert out["incomplete_count"] == 0
     assert calculate(client, rev).status_code == 200
     assert Decimal(str(_revision(client, rev)["full_estimate"]["totals"]["scope_hours"])) == Decimal("64.5")

@@ -62,7 +62,9 @@ def test_a_worksheet_becomes_estimate_lines_in_one_step(client, writer):
     assert l3["si_id"] == "SI-DC-037" and l3["selected_complexity"] == 1
     assert l4["line_kind"] == "CUSTOM" and l4["si_id"] is None
     assert l4["snap_level_2_hours"] == 10                   # per-unit base: 20 hours / qty 2
-    assert l4["story_name"] == "CUST-1"
+    # CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17, the owner: "The story and requirements are not needed in
+    # the estimates"): a story column is recognised and not written to the line
+    assert l4["story_name"] is None
     run = calculate(client, rev, TESTER).json()
     assert run["scope_hours"] == 48 + 99 + 8 + 20
 
@@ -353,7 +355,8 @@ def test_a_workbook_with_no_sheets_is_refused_the_same_way(client, writer, monke
         def close(self):
             pass
 
-    monkeypatch.setattr(imports_module.openpyxl, "load_workbook", lambda *a, **k: Sheetless())
+    # (2.1.2: the workbook is opened by the worksheet reader, `sdw_reader`)
+    monkeypatch.setattr(imports_module.sdw_reader.openpyxl, "load_workbook", lambda *a, **k: Sheetless())
     _, rev = make_estimate(client)
     r = _post(client, rev, _sdw_bytes())
     assert r.status_code == 422

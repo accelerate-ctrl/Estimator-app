@@ -22,7 +22,8 @@ import independent_shared_roles as independent  # noqa: E402  QA's file, read on
 from app.modules import calculation, gates  # noqa: E402
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-HEADER = ["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Assumptions", "Story Name"]
+# the owner's worksheet names a custom item in a label column (2.1.2: a story is never a name, PLAN.md §53.9 answer 17)
+HEADER = ["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Assumptions", "Scope Item Label"]
 DEAL = {"complexity": SETTINGS["complexity"], "risk": SETTINGS["risk"], "newLogo": SETTINGS["new_logo"], "location": SETTINGS["location"]}
 
 

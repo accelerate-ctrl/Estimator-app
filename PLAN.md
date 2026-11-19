@@ -6205,10 +6205,9 @@ Data Architect assessment rule; the size thresholds and the contingency values.
       Platform | Requirement ID | Requirement Name | Scope Item | Scope Item Label | Scope Item Description | Assumptions
       | Role | Level | Estimating Factor | Quantity | Total Hours | Boundary #). 2.0.0 never read Scope Item Label, so
       the 89 rows holding "NEW" in Scope Item were named "NEW". 2.1.2 reads that layout in the 2.1.1 parser: Scope Item
-      Label is the name of a custom item (after the item without the marker, before the story and the description);
-      Scope Item Description its description; Requirement ID and Name its story ("ID – Name") where the sheet has no
-      story column; Boundary # is kept with the assumptions ("Boundary: …"); Level 1.0 / 2.0 read as tiers; 0 hours
-      kept. Enforced by `test_worksheet_names.py::test_the_worksheets_own_layout_lands_each_column_in_its_field`.
+      Label is the name of a custom item (after the item without the marker, before the description); Scope Item
+      Description its description; Level 1.0 / 2.0 read as tiers; 0 hours kept. Requirement ID and Name, and
+      Boundary #, are recognised and not used (the owner's correction, §54). Enforced by `test_worksheet_names.py::test_the_worksheets_own_layout_lands_each_column_in_its_field`.
 
 ### 53.10 Status
 
@@ -6228,6 +6227,22 @@ items from it including the custom scope items. On the descriptions, the scope i
 the description of the worksheet. … [a fixed header list] will hardcode the SDW to a static type … I need a dynamic well
 built application that is accurate and consistent while deterministic … not … an LLM API because it will produce
 different results per run." It replaces `imports._parse_sdw` and the matching in `_import_worksheet`. No DDL.
+
+The owner, correcting the grouping (2026-11-19), replacing the instruction that kept the grouping as the story: "The
+story and requirements are not needed in the estimates, the others are, and that is why I need a robust app that can
+synthesize what to pick and what not to." The estimate takes the core fields only. Grouping columns (Requirement ID /
+Name, Story ID / Name, Epic / Feature and the like) and every other column outside the core (Boundary # included) are
+recognised, so they are never taken for a name or a description, and are not written to the line: `story_name` stays
+empty from an import and nothing is folded into the assumptions. The readout lists every column: a core field as
+used; anything else as "recognised, not used in the estimate" with its kind, or "not recognised, not used".
+
+The owner, on how worksheets vary (2026-11-19): "some scope definition worksheet comes with story id and story name, so
+they vary but the consistent ones are the platform, scope item, scope item label, descriptions, assumptions, role,
+level, estimating factor, hours, and quantity. That is the reason why I want a flexible and dynamic app." So the core
+fields (platform, scope item, scope item label, description, assumptions, role, Level, estimating factor, hours,
+quantity) are scored and tested strongly. The grouping columns vary (Requirement ID / Name, Story ID / Name, Epic,
+Feature, …): the grouping is detected by evidence (an ID-like column and a name column whose values repeat over runs
+of rows beside distinct items), whatever its headers say, and is not written to the line (the correction above).
 
 **54.1 Read everything.** Every sheet, every cell, values as computed (`data_only`), merged ranges filled from their
 anchor cell. A sheet is a grid of typed cells (text, number, blank). Nothing is read by position or by a fixed header.

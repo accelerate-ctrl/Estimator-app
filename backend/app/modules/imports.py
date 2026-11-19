@@ -46,21 +46,21 @@ worksheet gives them. The columns are recognised under the names worksheets use 
 "Quantity" and a header with "hour" in it. A row that is not scope (a total or subtotal, or a row with no item, story
 or description) is not imported, and the import's answer lists it (`rows_skipped`).
 """
+import difflib
 import hashlib
-import io
 import re
 from uuid import UUID
 
-import openpyxl
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from .. import storage
 from ..complexity import DEFAULT_TIER, tier_from_cell, tier_label
-from ..engine.normalise import key as match_key
+from ..engine.normalise import canon, key as match_key
 from ..db import get_db
 from ..events import record_audit, record_event
 from ..line_name import is_placeholder
+from . import sdw_reader
 from .gates import TO_CONFIRM, ordered
 from ..identity import User, current_user
 from ..importing import MAX_ROWS
@@ -73,29 +73,9 @@ router = APIRouter(tags=["imports"])
 # and then issue three statements per row against a 512 MiB container
 MAX_BYTES = 5 * 1024 * 1024
 
-NEW_MARKER = re.compile(r"^new\s*[–:-]\s*", re.IGNORECASE)
-
-# THE HEADERS A WORKSHEET USES (release 2.1.1, PLAN.md §53.9 answer 15). Up to 2.1.0 only "Scope Item", "Level",
-# "Quantity" and a header with "hour" in it were read, and a story only under a header with "story" and "name": a
-# worksheet that heads the column "Item", "Complexity", "Qty" or "Story" lost those cells, so its rows arrived with
-# no name, no Level or no hours. These are the names the import now recognises, in the order it prefers them.
-ITEM_HEADERS = ("scope item", "scope item name", "scope item template", "scope item template name", "template name",
-                "template", "item", "item name", "scope item title", "scope")
-LEVEL_HEADERS = ("level", "complexity", "complexity level", "complexity tier", "tier")
-QUANTITY_HEADERS = ("quantity", "qty", "units", "number of units")
-HOURS_HEADERS = ("total hours", "build hours", "resolved hours", "hours", "estimated hours", "total hrs", "hrs", "effort (hours)",
-                 "effort hours")
-DESCRIPTION_HEADERS = ("scope item description", "description", "scope details", "scope detail", "scope description", "item description", "details",
-                       "requirement", "requirements", "requirement description", "scope of work", "feature", "work item")
-# a total or subtotal row: "Total", "Subtotal", "Sub-total", "Total hours", "Grand total", alone or followed by a label
-TOTAL_ROW = re.compile(r"^(grand\s+)?(sub\s*-?\s*)?totals?\b(\s+hours)?\s*([:–-].*)?$", re.IGNORECASE)
-
-
-def item_name(item: str | None) -> str:
-    """The item cell without the worksheet's new-scope marker: "new – Something" is "Something", and a cell that holds
-    only the marker ("NEW", "New –") names nothing. Release 2.0.0 kept "NEW" itself as the line's name."""
-    text = NEW_MARKER.sub("", (item or "").strip()).strip()
-    return "" if text.lower() == "new" else text
+# the worksheet's columns, rows and tables are read by `sdw_reader` (one table of the words headers use, every sheet,
+# formulas of the simple forms evaluated, totals and headings recognised); the new-scope marker is the reader's too
+item_name = sdw_reader.item_name
 
 
 def _number(value) -> float | None:
@@ -149,115 +129,77 @@ def _blanks(row: dict, matched: bool, roles: dict, named: str | None = None) -> 
     return blank
 
 
-def _parse_sdw(data: bytes):
-    # a file a person picked is a file a person can get wrong: a .csv renamed,
-    # a PDF, half a download. That is their file, not a fault of ours, so it is
-    # answered the way the governed importer answers it (422 UNREADABLE_FILE,
-    # scope_item_import.upload_import) rather than as a 500 with a traceback.
+def _parse_sdw(data: bytes, platforms_known: set[str]):
+    """The worksheet as the reader finds it (`sdw_reader`, PLAN.md §54): every sheet, the scope tables wherever they sit,
+    each column by the field it names, each row classified. A file a person picked is a file a person can get wrong (a
+    .csv renamed, a PDF, half a download): that is answered as 422 UNREADABLE_FILE, as the governed importer answers it."""
     try:
-        wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        reading = sdw_reader.read(data, platforms_known, max_rows=MAX_ROWS)
+    except sdw_reader.NoSheets as exc:
+        raise HTTPException(status_code=422, detail={
+            "code": "UNREADABLE_FILE", "rule": "The workbook has no sheets."}) from exc
+    except sdw_reader.TooManyRows as exc:
+        raise HTTPException(status_code=422, detail={
+            "code": "FILE_TOO_MANY_ROWS", "rule": f"The sheet has more than {MAX_ROWS} rows; split it."}) from exc
     except Exception as exc:  # noqa: BLE001 — openpyxl raises whatever the file made it raise
         raise HTTPException(status_code=422, detail={
             "code": "UNREADABLE_FILE",
             "rule": f"The file could not be read as a spreadsheet ({type(exc).__name__})."}) from exc
-    try:
-        if not wb.sheetnames:
-            raise HTTPException(status_code=422, detail={
-                "code": "UNREADABLE_FILE", "rule": "The workbook has no sheets."})
-        sheet_name = next((n for n in wb.sheetnames if "scope" in n.lower()), wb.sheetnames[0])
-        ws = wb[sheet_name]
-        rows = []
-        for row in ws.iter_rows(values_only=True):
-            if len(rows) > MAX_ROWS:
-                raise HTTPException(status_code=422, detail={
-                    "code": "FILE_TOO_MANY_ROWS",
-                    "rule": f"The sheet has more than {MAX_ROWS} rows; split it."})
-            rows.append([("" if c is None else c) for c in row])
-    finally:
-        # a read-only workbook holds the zip open; abandoning one mid-iteration
-        # leaves the handle to the garbage collector, which complains later
-        wb.close()
-
-    header_idx = next(
-        (i for i, row in enumerate(rows[:20]) if any(str(c).strip().lower() == "platform" for c in row)),
-        None,
-    )
-    if header_idx is None:
+    if not reading.sheet_names:
         raise HTTPException(status_code=422, detail={
-            "code": "SDW_NO_PLATFORM_HEADER", "rule": "No 'Platform' header found in the first 20 rows."})
-    hdr = [" ".join(str(c).split()).lower() for c in rows[header_idx]]
+            "code": "SDW_NO_PLATFORM_HEADER",
+            "rule": "No scope table was found: a header row naming a platform and a scope item, label or description."})
+    return ", ".join(reading.sheet_names), reading.rows, [s for s in reading.skipped if s["reason"] != "header"], reading.columns
 
-    def col(*names, contains=None, unless=()):
-        """The first column headed by one of `names` (in their order), else the first whose header contains `contains`
-        and none of `unless`. A worksheet names its columns in more than one way (release 2.1.1, PLAN.md §53.9
-        answer 15): a column the import does not recognise is a column whose cells are lost."""
-        for name in names:
-            if name in hdr:
-                return hdr.index(name)
-        if contains:
-            return next((i for i, h in enumerate(hdr) if contains in h and not any(u in h for u in unless)), -1)
-        return -1
 
-    c_platform = col("platform")
-    c_item = col(*ITEM_HEADERS, contains="scope item", unless=("group", "id", "hour", "count", "description", "detail", "label"))
-    c_role = col("role", "role name", "resource role", "staffing role", "resource")
-    c_level = col(*LEVEL_HEADERS)
-    c_factor = col("estimating factor", "factor", contains="estimating factor")
-    c_qty = col(*QUANTITY_HEADERS, contains="quantity")
-    # the row's TOTAL hours: the column the worksheet keeps them in. The application's own export calls it Resolved
-    # Hours and puts Library Hours (the tier, before an adjustment) and the three Level N Hours beside it
-    c_hours = col(*HOURS_HEADERS)
-    if c_hours < 0:
-        c_hours = next((i for i, h in enumerate(hdr) if ("hour" in h or re.search(r"\bhrs?\b", h))
-                        and not h.startswith("level") and "library" not in h and "per unit" not in h), -1)
-    c_assumptions = col("assumptions", contains="assumption")
-    c_story = col("story name", "story", "user story", contains="story")
-    c_description = col(*DESCRIPTION_HEADERS, contains="description", unless=("group",))
-    # THE SCOPE DEFINITION WORKSHEET'S OWN LAYOUT (release 2.1.2, PLAN.md §53.9 answer 17): Platform, Requirement ID,
-    # Requirement Name, Scope Item ("NEW" for a custom item), Scope Item Label (the item's own name), Scope Item
-    # Description (the item's own description), Assumptions, Role, Level, Estimating Factor, Quantity, Total Hours,
-    # Boundary #. 2.0.0 never read the label, so a custom item was named "NEW"
-    c_label = col("scope item label", "label", "item label", "scope label")
-    c_req_id = col("requirement id", "requirement #", "requirement no", "req id")
-    c_req_name = col("requirement name", "requirement title")
-    c_boundary = col("boundary #", "boundary", "boundary no", "boundaries")
+def _rules_params(db) -> dict | None:
+    row = db.execute("SELECT params FROM estimate.calculation_rule_version WHERE is_active").fetchone()
+    return row["params"] if row else None
 
-    def cell(row, idx):
-        return str(row[idx]).strip() if 0 <= idx < len(row) else ""
 
-    parsed, skipped = [], []
-    for sheet_row, row in enumerate(rows[header_idx + 1:], start=header_idx + 2):
-        platform = cell(row, c_platform)
-        if not platform:
-            continue
-        item, role, raw_hours = cell(row, c_item), cell(row, c_role), cell(row, c_hours)
-        story, description, label = cell(row, c_story), cell(row, c_description), cell(row, c_label)
-        # the requirement the item traces to is its story where the worksheet has no story column: "ID – Name"
-        if c_story < 0:
-            story = " – ".join(x for x in (cell(row, c_req_id), cell(row, c_req_name)) if x)
-        # the boundary is a sizing note: kept with the item's assumptions, said as such
-        assumptions, boundary = cell(row, c_assumptions), cell(row, c_boundary)
-        if boundary:
-            assumptions = "\n".join(x for x in (assumptions, f"Boundary: {boundary}") if x)
-        # A ROW THAT IS NOT SCOPE IS NOT A LINE (release 2.1.1). A line is named by its scope details: the item, else
-        # the story, else the description. A row with none of them and no new-scope marker either (a heading, a note
-        # or a spacer that happens to carry a platform) has no scope to estimate, and neither has a total or subtotal
-        # row. Up to 2.1.0 such a row became a custom line with no name; now it is skipped, and listed in the import's
-        # answer when it carried anything at all. A row the worksheet marks "NEW" is scope: it is kept, and named by its
-        # story or description. Every other row is kept, complete or not: nothing is filled.
-        if TOTAL_ROW.match(item) or not (item or label or story or description):
-            if any(str(c).strip() for i, c in enumerate(row) if i != c_platform):
-                skipped.append({"sheet_row": sheet_row, "platform": platform, "item": item or None,
-                                "reason": "a total or subtotal row" if item else "no scope item, story or description"})
-            continue
-        parsed.append({
-            "platform": platform, "item": item,
-            # the cells as written; what they mean is read where the lines are made (`_commit_rows`)
-            "role": role, "level": cell(row, c_level), "factor": cell(row, c_factor),
-            "qty": cell(row, c_qty), "hours": raw_hours,
-            "assumptions": assumptions, "story": story, "description": description, "label": label,
-        })
-    return sheet_name, parsed, skipped
+def _platform_keys(params: dict | None, library) -> set[str]:
+    """Every platform name a worksheet may use: the rule set's canonical names and aliases, and the library's platforms."""
+    names = {it["platform_name"] for it in library.items}
+    if params:
+        names |= set(params["platforms"]["canonical"]) | set(params["platforms"]["aliases"])
+    return {match_key(n) for n in names}
+
+
+def _norm_name(text: str | None) -> str:
+    """A library name as it is compared: case, spacing and the en and em dash do not matter."""
+    return match_key((text or "").replace("–", "-").replace("—", "-"))
+
+
+class _Library:
+    """The published library, for matching a worksheet's rows: exact on the platform and the name, then near names, offered
+    for the estimator to confirm and never decided here (PLAN.md §54.5). Deterministic: sorted, no randomness."""
+    NEAR = 0.8                  # a name at least this similar to a library name (difflib ratio) is offered for confirmation
+
+    def __init__(self, db):
+        self.items = db.execute(
+            """SELECT si_id, platform_name, template_name, level_1_hours, level_2_hours, level_3_hours FROM gsim.scope_item
+                WHERE lifecycle_status = 'PUBLISHED' ORDER BY si_id""").fetchall()
+        self.by_key: dict[tuple, list] = {}
+        self.by_name: dict[str, list] = {}
+        for it in self.items:
+            self.by_key.setdefault((match_key(it["platform_name"]), _norm_name(it["template_name"])), []).append(it)
+            self.by_name.setdefault(_norm_name(it["template_name"]), []).append(it)
+
+    def match(self, platform: str, name: str, platform_known: bool):
+        """(item, method, candidates). A name on its platform once is the item; twice, or only nearly, it is offered."""
+        n = _norm_name(name)
+        hits = self.by_key.get((match_key(platform), n), [])
+        if len(hits) == 1:
+            return hits[0], "PLATFORM_AND_NAME", []
+        if len(hits) > 1:
+            return None, "NONE", [h["si_id"] for h in hits]
+        if not platform_known:
+            named = self.by_name.get(n, [])
+            if len(named) == 1:
+                return named[0], "NAME_ONLY", []
+        near = sorted(((difflib.SequenceMatcher(None, n, _norm_name(it["template_name"])).ratio(), it["si_id"]) for it in self.items
+                       if match_key(it["platform_name"]) == match_key(platform)), key=lambda x: (-x[0], x[1]))
+        return None, "NONE", [si for ratio, si in near if ratio >= self.NEAR][:3]
 
 
 @router.post("/revisions/{revision_id}/imports", status_code=201)
@@ -285,7 +227,10 @@ async def create_import(revision_id: UUID, file: UploadFile,
 
 def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: str):
     rev, _ = _revision_for(db, user, revision_id, write=True)
-    sheet_name, parsed, skipped = _parse_sdw(data)
+    params = _rules_params(db)
+    library = _Library(db)
+    known = _platform_keys(params, library)
+    sheet_name, parsed, skipped, columns = _parse_sdw(data, known)
     uri = storage.save(data, "sdw-uploads", filename)
 
     job = db.execute(
@@ -299,30 +244,11 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
 
     matched = unmatched = 0
     for row_no, r in enumerate(parsed, start=1):
-        clean = item_name(r["item"])
-        hit = None if not clean else db.execute(
-            """
-            SELECT si_id, platform_name, template_name, level_1_hours, level_2_hours, level_3_hours
-              FROM gsim.scope_item
-             WHERE lifecycle_status = 'PUBLISHED'
-               AND lower(platform_name) = lower(%(platform)s) AND lower(template_name) = lower(%(name)s)
-            """,
-            {"platform": r["platform"], "name": clean},
-        ).fetchone()
-        method = "PLATFORM_AND_NAME" if hit else None
-        if hit is None and clean:
-            hit = db.execute(
-                """
-                SELECT si_id, platform_name, template_name, level_1_hours, level_2_hours, level_3_hours
-                  FROM gsim.scope_item
-                 WHERE lifecycle_status = 'PUBLISHED' AND lower(template_name) = lower(%(name)s)
-                 ORDER BY si_id LIMIT 1
-                """,
-                {"name": clean},
-            ).fetchone()
-            method = "NAME_ONLY" if hit else "NONE"
-        elif hit is None:
-            method = "NONE"            # the row marks new scope ("NEW") and is named by its story or description
+        # the platform as the rule set names it: an alias ("FSC", "Mule") is its canonical platform (PLAN.md §54.6)
+        r["platform_canonical"] = canon(r["platform"], params) if params else (r["platform"] or "").strip()
+        clean = "" if r["new"] else item_name(r["item"])
+        hit, method, r["candidates"] = (None, "NONE", []) if not clean else library.match(
+            r["platform_canonical"], clean, match_key(r["platform"] or "") in known)
         override = False
         tier, qty, hours = tier_from_cell(r["level"]), _quantity(r["qty"]), _hours(r["hours"])
         if hit:
@@ -364,8 +290,10 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
     line_nos = {l["line_id"]: l["line_no"] for l in db.execute(
         "SELECT line_id, line_no FROM estimate.estimate_line WHERE line_id = ANY(%s)", (created,)).fetchall()}
     out = get_import(job["import_id"], db, user)
-    for entry, line_id in zip(out["rows"], created):
+    for entry, line_id, r in zip(out["rows"], created, parsed):
         entry["line_no"] = line_nos[line_id]
+        # where the row sits, and the library items a near or ambiguous name is offered for confirmation (PLAN.md §54.5)
+        entry["sheet"], entry["sheet_row"], entry["candidates"] = r["sheet"], r["sheet_row"], r["candidates"]
     out["incomplete_rows"] = [{"row_no": x["row_no"], "line_no": out["rows"][x["row_no"] - 1]["line_no"], "blank": x["blank"], "missing": x["missing"]}
                               for x in out["incomplete_rows"]]
     out["role_differences"] = [{**x, "line_no": out["rows"][x["row_no"] - 1]["line_no"]} for x in out["role_differences"]]
@@ -373,7 +301,8 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
                  {"file": filename, "matched": matched, "unmatched": unmatched,
                   "lines_created": len(created), "incomplete": out["incomplete_count"], "rows_skipped": len(skipped)})
     # the rows that were not scope, by their row on the sheet: nothing is dropped without being said (release 2.1.1)
-    return {**out, "lines_created": len(created), "rows_skipped": skipped}
+    # and every header of every scope table, with the field it was read as or none: nothing is read without being said
+    return {**out, "lines_created": len(created), "rows_skipped": skipped, "columns": columns}
 
 
 @router.get("/imports/{import_id}")
@@ -461,10 +390,10 @@ def _provenance_reason(job, row) -> str:
 
 def _name_of_row(r: dict, extra: dict) -> str:
     """A custom line's name from its row (PLAN.md §53.9 answers 15 and 17): the item without the new-scope marker, else
-    the scope item label, else the story, else the description. Nothing is made up: a row with none of them keeps its
+    the scope item label, else the description. Nothing is made up: a row with none of them keeps its
     item cell as written ("NEW"), which is reported as needing a name."""
-    candidates = (item_name(r["raw_item"]), (extra.get("label") or "").strip(), (r["raw_story"] or "").strip(),
-                  (extra.get("description") or "").strip())
+    # (a story or requirement is never a name: the owner, "The story and requirements are not needed in the estimates")
+    candidates = (item_name(r["raw_item"]), (extra.get("label") or "").strip(), (extra.get("description") or "").strip())
     return next((x for x in candidates if x), (r["raw_item"] or "").strip())
 
 
@@ -561,7 +490,8 @@ def _commit_rows(db, user, rev, job, rows, extras: dict | None = None) -> list:
                 RETURNING line_id, si_id
                 """,
                 {"rev": rev["revision_id"], "line_no": _next_line_no(db, rev["revision_id"]),
-                 "platform": r["raw_platform"], "name": clean, "description": description, "assumptions": r["raw_assumptions"],
+                 # the platform as the rule set names it (an alias is its canonical platform), else as written
+                 "platform": extra.get("platform_canonical") or r["raw_platform"], "name": clean, "description": description, "assumptions": r["raw_assumptions"],
                  # a blank worksheet factor stays blank — the register never
                  # invents a value for a blank source field (QA 2026-08-28, F6)
                  "factor": r["raw_factor"] or None,
