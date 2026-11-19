@@ -1,0 +1,190 @@
+"""Import every worksheet of the corpus through the API and compare the lines with expected/, field by field.
+
+    cd backend && PYTHONPATH=$PWD DATABASE_URL= PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=pg \
+      PGDATABASE=estimator_qa ESTIMATOR_ENV=local ../.venv/bin/python ../handoff_v2/qa/sdw_corpus/check.py [--only 05,11] [--json report.json]
+
+It writes estimates (one per import, owned by qa.sdw.corpus@zennify.com) to the database it is given: use a QA database.
+For every workbook it makes three imports: the sheet, the same sheet again, and the copy with its columns shuffled
+(shuffled/). The first is compared with expected/<name>.json; all three must give identical lines (determinism).
+
+Field by field (see build_corpus.py for the conventions the expectations follow):
+  kind, si_id    line_kind GSIM with that si_id, or CUSTOM
+  name           name_used (else snap_template_name)
+  description    snap_description (blank and null are the same)
+  hours          the line's hours (current_hours, else resolved_hours) equal the worksheet's; where the worksheet gives none,
+                 0 with "hours" among the line's missing fields, or for a library line its library_hours
+  role           role_used (else snap_role)
+  platform       snap_platform
+  level          selected_complexity 1/2/3 as Low/Medium/High, where the worksheet gives one
+  quantity       quantity, where the worksheet gives one
+  adjusted       a library line whose worksheet hours differ from the library's carries them as adjusted_hours
+  assumptions    deal_assumptions (else snap_assumptions for a custom line); blank where the worksheet gives none
+  confirm        every expected candidate si_id appears in the line's catalogue_candidates (or anywhere in the import's
+                 answer for that row); extra candidates are listed, not failed
+  skipped        every total, subtotal and grand-total row is not a line; when the import's answer lists skipped rows
+                 (rows_skipped, by sheet_row), each such row is listed
+The API's field names are in FIELDS below: if the reader's answer names them differently, change them there only.
+"""
+import argparse
+import io
+import json
+import sys
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+
+HERE = Path(__file__).resolve().parent
+OWNER = {"X-Dev-User": "qa.sdw.corpus@zennify.com"}
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+LEVEL = {1: "Low", 2: "Medium", 3: "High"}
+FIELDS = {"name": ("name_used", "snap_template_name"), "role": ("role_used", "snap_role"), "hours": ("current_hours", "resolved_hours"),
+          "platform": ("snap_platform",), "description": ("snap_description",), "quantity": ("quantity",), "level": ("selected_complexity",),
+          "assumptions": ("deal_assumptions",), "candidates": ("catalogue_candidates",), "missing": ("missing",)}
+
+
+def field(line, name):
+    for k in FIELDS[name]:
+        if k in line and line[k] is not None:
+            return line[k]
+    return None
+
+
+def blank(v):
+    return v is None or (isinstance(v, str) and not v.strip())
+
+
+def num_eq(a, b):
+    try:
+        return abs(float(a) - float(b)) < 1e-6
+    except (TypeError, ValueError):
+        return False
+
+
+def import_lines(client, path, label):
+    e = client.post("/api/estimates", headers=OWNER, json={"estimate_name": f"SDW corpus {label}", "client_name": "QA corpus"})
+    assert e.status_code == 201, e.text
+    rev = e.json()["revisions"][0]["revision_id"]
+    r = client.post(f"/api/revisions/{rev}/imports", headers=OWNER, files={"file": (path.name, path.read_bytes(), XLSX)})
+    if r.status_code != 201:
+        return None, {"status": r.status_code, "text": r.text[:400]}
+    lines = sorted(client.get(f"/api/revisions/{rev}", headers=OWNER).json()["lines"], key=lambda l: l["line_no"])
+    return lines, r.json()
+
+
+def normal(line):
+    """What determinism compares: the extracted content of a line, not its ids."""
+    return (line["line_kind"], line.get("si_id"), field(line, "name"), field(line, "description") or None,
+            None if field(line, "hours") is None else round(float(field(line, "hours")), 6), field(line, "role"), field(line, "platform"),
+            line.get("selected_complexity"), None if line.get("quantity") is None else round(float(line["quantity"]), 6),
+            field(line, "assumptions") or None, json.dumps(field(line, "candidates"), sort_keys=True, default=str))
+
+
+def compare(exp, got, answer):
+    out, notes = [], []
+    if (got["line_kind"] == "GSIM") != (exp["kind"] == "library"):
+        out.append(f"kind: {got['line_kind']} {got.get('si_id')} != {exp['kind']} {exp['si_id']}")
+        return out, notes
+    if exp["kind"] == "library" and got.get("si_id") != exp["si_id"]:
+        out.append(f"si_id: {got.get('si_id')} != {exp['si_id']}")
+    for f in ("name", "role", "platform"):
+        if field(got, f) != exp[f]:
+            out.append(f"{f}: {field(got, f)!r} != {exp[f]!r}")
+    d = field(got, "description")
+    if (blank(d) and not blank(exp["description"])) or (not blank(d) and d != exp["description"]):
+        out.append(f"description: {d!r} != {exp['description']!r}")
+    h = field(got, "hours")
+    if exp["hours"] is not None:
+        if not num_eq(h, exp["hours"]):
+            out.append(f"hours: {h} != {exp['hours']}")
+    else:
+        zero_reported = (h is None or num_eq(h, 0)) and "hours" in (field(got, "missing") or [])
+        from_library = exp["library_hours"] is not None and num_eq(h, exp["library_hours"])
+        if not (zero_reported or from_library):
+            out.append(f"hours: the worksheet gives none; the line has {h} (missing {field(got, 'missing')})")
+        else:
+            notes.append(f"hours blank: line {'0, reported' if zero_reported else 'library hours ' + str(h)}")
+    if exp.get("adjusted") and not num_eq(got.get("adjusted_hours"), exp["hours"]):
+        out.append(f"adjustment: the worksheet's {exp['hours']} h differ from the library's {exp['library_hours']} h, but adjusted_hours is {got.get('adjusted_hours')}")
+    if exp["level"] is not None and LEVEL.get(got.get("selected_complexity")) != exp["level"]:
+        out.append(f"level: {LEVEL.get(got.get('selected_complexity'))} != {exp['level']}")
+    if exp["quantity"] is not None and not num_eq(got.get("quantity"), exp["quantity"]):
+        out.append(f"quantity: {got.get('quantity')} != {exp['quantity']}")
+    a = got.get("deal_assumptions") if not blank(got.get("deal_assumptions")) else (got.get("snap_assumptions") if got["line_kind"] == "CUSTOM" else None)
+    if (blank(exp["assumptions"]) and not blank(a)) or (not blank(exp["assumptions"]) and a != exp["assumptions"]):
+        out.append(f"assumptions: {a!r} != {exp['assumptions']!r}")
+    return out, notes
+
+
+def check_one(client, name, only_first=False):
+    exp = json.loads((HERE / "expected" / f"{name}.json").read_text())
+    res = {"name": name, "failures": [], "notes": []}
+    first, answer = import_lines(client, HERE / exp["file"], f"{name} (1)")
+    if first is None:
+        res["failures"].append(f"import refused: {answer}")
+        return res
+    if len(first) != len(exp["lines"]):
+        res["failures"].append(f"{len(first)} lines, expected {len(exp['lines'])}: got {[field(l, 'name') for l in first]}")
+    for i, (e, g) in enumerate(zip(exp["lines"], first), start=1):
+        diffs, notes = compare(e, g, answer)
+        res["failures"] += [f"line {i} ({e['sheet']}!{e['row']} {e['name']}): {d}" for d in diffs]
+        res["notes"] += [f"line {i}: {n}" for n in notes]
+    # near-ties shown for confirmation
+    by_pos = {(e["sheet"], e["row"]): i for i, e in enumerate(exp["lines"])}
+    for c in exp["confirm"]:
+        i = by_pos[(c["sheet"], c["row"])]
+        line = first[i] if i < len(first) else {}
+        shown = json.dumps(field(line, "candidates"), default=str) + json.dumps(answer, default=str)
+        missing = [si for si in c["candidates"] if si not in shown]
+        if missing:
+            res["failures"].append(f"confirm {c['sheet']}!{c['row']} {c['name']}: {missing} not offered (candidates {field(line, 'candidates')})")
+    # rows that are not scope: none of them is a line (counted above); totals listed when the answer lists skipped rows
+    listed = answer.get("rows_skipped")
+    if isinstance(listed, list):
+        rows = {(s.get("sheet"), s.get("sheet_row")) for s in listed} | {(None, s.get("sheet_row")) for s in listed}
+        for s in exp["skipped"]:
+            if s["reason"] in ("total", "subtotal", "grand_total") and (s["sheet"], s["row"]) not in rows and (None, s["row"]) not in rows:
+                res["failures"].append(f"skipped {s['sheet']}!{s['row']} ({s['reason']}: {s.get('text')}) is not listed in rows_skipped")
+    if only_first:
+        return res
+    # determinism: the same file again, and the copy with its columns shuffled
+    again, _ = import_lines(client, HERE / exp["file"], f"{name} (2)")
+    shuffled, ans3 = import_lines(client, HERE / exp["shuffled"], f"{name} (shuffled)")
+    base = [normal(l) for l in first]
+    if again is None or [normal(l) for l in again] != base:
+        res["failures"].append("determinism: the same file imported twice gave different lines")
+    if shuffled is None:
+        res["failures"].append(f"determinism: the shuffled copy was refused: {ans3}")
+    elif [normal(l) for l in shuffled] != base:
+        diff = [(a, b) for a, b in zip(base, [normal(l) for l in shuffled]) if a != b][:2]
+        res["failures"].append(f"determinism: the shuffled copy gave different lines ({len(shuffled)} vs {len(first)}): {diff}")
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only", help="comma-separated prefixes, e.g. 05,11")
+    ap.add_argument("--json", help="write the report here")
+    ap.add_argument("--no-determinism", action="store_true")
+    args = ap.parse_args()
+    names = sorted(p.stem for p in (HERE / "expected").glob("*.json"))
+    if args.only:
+        names = [n for n in names if any(n.startswith(o) for o in args.only.split(","))]
+    report = []
+    with TestClient(create_app()) as client:
+        for n in names:
+            r = check_one(client, n, only_first=args.no_determinism)
+            report.append(r)
+            print(f"{'PASS' if not r['failures'] else 'FAIL'}  {n}" + ("" if not r["failures"] else f"  ({len(r['failures'])})"))
+            for f in r["failures"][:12]:
+                print("      ", f[:300])
+    bad = sum(bool(r["failures"]) for r in report)
+    print(f"\n{len(report) - bad} of {len(report)} worksheets pass")
+    if args.json:
+        Path(args.json).write_text(json.dumps(report, indent=1, default=str))
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

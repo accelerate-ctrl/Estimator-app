@@ -1,0 +1,82 @@
+{
+ "file": "sheets/09_zero_and_blank_hours.xlsx",
+ "shuffled": "shuffled/09_zero_and_blank_hours.xlsx",
+ "about": "Hours written as 0, and hours left blank, for library and custom rows.",
+ "variations": [
+  "hours 0",
+  "hours blank"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "kind": "library",
+   "si_id": "SI-FSC-001",
+   "name": "Account & Contact Management",
+   "description": "Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",
+   "hours": 0,
+   "library_hours": 16.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": "Already configured: 0 by agreement",
+   "adjusted": true
+  },
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Credit memo workflow",
+   "description": null,
+   "hours": 0,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "library",
+   "si_id": "SI-DC-001",
+   "name": "API Activation from Flow",
+   "description": "Configure API activations that let Flow initiate a Data Cloud activation on demand via API call, enabling event-driven or scheduled campaign triggers outside standard publish schedules, including flow design, invocation configuration, and publish monitoring.",
+   "hours": null,
+   "library_hours": 6.0,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 5,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Loan sync monitor",
+   "description": null,
+   "hours": null,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

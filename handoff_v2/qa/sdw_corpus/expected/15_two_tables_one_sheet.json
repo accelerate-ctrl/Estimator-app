@@ -1,0 +1,98 @@
+{
+ "file": "sheets/15_two_tables_one_sheet.xlsx",
+ "shuffled": "shuffled/15_two_tables_one_sheet.xlsx",
+ "about": "Two scope tables on one sheet, each with its own header row and column order, separated by a heading.",
+ "variations": [
+  "one workbook with two scope tables",
+  "a heading between tables",
+  "second header in another column order"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "library",
+   "si_id": "SI-FSC-001",
+   "name": "Account & Contact Management",
+   "description": "Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",
+   "hours": 16,
+   "library_hours": 16.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Loan origination checklist",
+   "description": null,
+   "hours": 12,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 9,
+   "kind": "library",
+   "si_id": "SI-MS-002",
+   "name": "API Specification Design (per API)",
+   "description": "Design API specifications (RAML or OAS) for system, process, and experience APIs following API-led connectivity: resource modeling, data types, examples, error contracts, and mocking service validation with consumers, published to Exchange for review. Requires clear business process understanding.",
+   "hours": 36,
+   "library_hours": 36.0,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "Medium",
+   "quantity": 2,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 10,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Core ledger nightly sync",
+   "description": null,
+   "hours": 40,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "High",
+   "quantity": 1,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "title"
+  },
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "reason": "header"
+  },
+  {
+   "sheet": "Scope",
+   "row": 7,
+   "reason": "title"
+  },
+  {
+   "sheet": "Scope",
+   "row": 8,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

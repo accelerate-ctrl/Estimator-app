@@ -1,0 +1,52 @@
+{
+ "file": "sheets/17_same_name_other_platform.xlsx",
+ "shuffled": "shuffled/17_same_name_other_platform.xlsx",
+ "about": "A name the library holds on two platforms: the platform decides.",
+ "variations": [
+  "library name on two platforms",
+  "platform decides the item"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "kind": "library",
+   "si_id": "SI-FSC-017",
+   "name": "Email Templates",
+   "description": "Creation of email templates to be leveraged by users or service agents responding to customers from Salesforce.",
+   "hours": 6,
+   "library_hours": 6.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 2,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "library",
+   "si_id": "SI-EXP-003",
+   "name": "Email Templates",
+   "description": "Creation of email templates for Registration, Welcome, and Password Reset.",
+   "hours": 8,
+   "library_hours": 8.0,
+   "role": "Consultant",
+   "platform": "Experience Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

@@ -1,0 +1,94 @@
+{
+ "file": "sheets/21_hours_as_text.xlsx",
+ "shuffled": "shuffled/21_hours_as_text.xlsx",
+ "about": "Hours written as text: '24', '16 h', '12 hrs', '1,200', '7.5'.",
+ "variations": [
+  "hours written as text with units or thousands separators"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Text hours plain",
+   "description": null,
+   "hours": 24,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Text hours with h",
+   "description": null,
+   "hours": 16,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Text hours with hrs",
+   "description": null,
+   "hours": 12,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 5,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Thousands separator",
+   "description": null,
+   "hours": 1200,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 6,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Half hour",
+   "description": null,
+   "hours": 7.5,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

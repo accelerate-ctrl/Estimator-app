@@ -1,0 +1,132 @@
+{
+ "file": "sheets/05_sections_totals_spacers.xlsx",
+ "shuffled": "shuffled/05_sections_totals_spacers.xlsx",
+ "about": "Section headings, subtotal rows per section, a grand total, blank spacer rows.",
+ "variations": [
+  "section and heading rows",
+  "subtotal, total and grand-total rows",
+  "blank spacer rows"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "library",
+   "si_id": "SI-CHM-001",
+   "name": "Change Readiness Assessment",
+   "description": "Evaluate the organization's readiness for the Salesforce transition through structured interviews, surveys, and stakeholder analysis. Activities include:\n• Conduct structured interviews with leadership, sales teams, and operational stakeholders\n• Design and administer readiness survey (if applicable)\n• Analyze results and identify change risk areas\n• Document current state of change awareness and sponsorship\n\nEstimated Deliverable:\nChange Management Readiness Summary",
+   "hours": 12,
+   "library_hours": 12.0,
+   "role": "Change Management Consultant",
+   "platform": "Change Management",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "library",
+   "si_id": "SI-DMG-001",
+   "name": "Data Migration Assessment",
+   "description": "Zennify will allot hours to assess and advise on Customers data migration needs during the discovery stage of the project, in order to determine the effort and approach for completing any data migrations to support Phase 1. The assessment may include activities, such as:\nData analysis to include object count, field count by object and record count by object\nDiscuss current schema state and future schema requirements \nDeep Dive on identified pain points \nData deduplication scenarios\nIdentify data cleansing efforts to be completed by Customer prior to migration",
+   "hours": 80,
+   "library_hours": 80.0,
+   "role": "Data Architect",
+   "platform": "Data Migration",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 8,
+   "kind": "library",
+   "si_id": "SI-FSC-001",
+   "name": "Account & Contact Management",
+   "description": "Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",
+   "hours": 20,
+   "library_hours": 20.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "High",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 9,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Teller drawer audit",
+   "description": null,
+   "hours": 32,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  },
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "reason": "section",
+   "text": "Discovery"
+  },
+  {
+   "sheet": "Scope",
+   "row": 5,
+   "reason": "subtotal",
+   "text": "Subtotal | 92"
+  },
+  {
+   "sheet": "Scope",
+   "row": 6,
+   "reason": "blank",
+   "text": ""
+  },
+  {
+   "sheet": "Scope",
+   "row": 7,
+   "reason": "section",
+   "text": "Build - Financial Services Cloud"
+  },
+  {
+   "sheet": "Scope",
+   "row": 10,
+   "reason": "subtotal",
+   "text": "Sub-total: build | 52"
+  },
+  {
+   "sheet": "Scope",
+   "row": 11,
+   "reason": "blank",
+   "text": ""
+  },
+  {
+   "sheet": "Scope",
+   "row": 12,
+   "reason": "blank",
+   "text": ""
+  },
+  {
+   "sheet": "Scope",
+   "row": 13,
+   "reason": "grand_total",
+   "text": "Grand Total | 144"
+  }
+ ],
+ "confirm": []
+}

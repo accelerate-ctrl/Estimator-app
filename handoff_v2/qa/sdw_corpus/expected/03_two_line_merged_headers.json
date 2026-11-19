@@ -1,0 +1,73 @@
+{
+ "file": "sheets/03_two_line_merged_headers.xlsx",
+ "shuffled": "shuffled/03_two_line_merged_headers.xlsx",
+ "about": "Two-line headers: 'Hours' merged over 'Per unit' and 'Total'; single headers merged down two rows.",
+ "variations": [
+  "two-line headers",
+  "merged header cells (across and down)",
+  "per-unit and total both given"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "library",
+   "si_id": "SI-AGF-001",
+   "name": "Agentforce Analytics",
+   "description": "Enable Agentforce Analytics (a.k.a Observability) for use in Agentforce Studio. May also include creation of custom Semantic Data Model to join User data ingested into Data360 and creation of custom Reports/Dashboard to display User information with Agentforce usage data for user and team based adoption metrics.",
+   "hours": 6,
+   "library_hours": 6.0,
+   "role": "Developer",
+   "platform": "Agentforce",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "library",
+   "si_id": "SI-AGF-002",
+   "name": "Agentforce Data Library - External Files",
+   "description": "Configure Data360 Connector to a supported File source to establish Data Stream, Search Index, and Retriever. Configure a Data Library and select custom Retriever. Configure Agent to use Data Library. Configure Citations.",
+   "hours": 30,
+   "library_hours": 30.0,
+   "role": "Developer",
+   "platform": "Agentforce",
+   "level": "Low",
+   "quantity": 2,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 5,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Card dispute triage",
+   "description": null,
+   "hours": 36,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Agentforce",
+   "level": "Medium",
+   "quantity": 3,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  },
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

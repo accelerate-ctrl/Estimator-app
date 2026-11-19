@@ -1,0 +1,100 @@
+{
+ "file": "sheets/01_standard.xlsx",
+ "shuffled": "shuffled/01_standard.xlsx",
+ "about": "The release 2.0.0 layout: header in row 1, the nine standard columns.",
+ "variations": [
+  "header row 1",
+  "standard headers",
+  "library exact",
+  "custom NEW in the item cell"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope Definition",
+   "row": 2,
+   "kind": "library",
+   "si_id": "SI-FSC-001",
+   "name": "Account & Contact Management",
+   "description": "Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",
+   "hours": 16,
+   "library_hours": 16.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope Definition",
+   "row": 3,
+   "kind": "library",
+   "si_id": "SI-FSC-003",
+   "name": "Enable Account Teams",
+   "description": "Enable Account Teams, define account team roles, configure team member access levels",
+   "hours": 2,
+   "library_hours": 2.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope Definition",
+   "row": 4,
+   "kind": "library",
+   "si_id": "SI-DC-001",
+   "name": "API Activation from Flow",
+   "description": "Configure API activations that let Flow initiate a Data Cloud activation on demand via API call, enabling event-driven or scheduled campaign triggers outside standard publish schedules, including flow design, invocation configuration, and publish monitoring.",
+   "hours": 48,
+   "library_hours": 48.0,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "High",
+   "quantity": 2,
+   "assumptions": "Two trigger patterns",
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope Definition",
+   "row": 5,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Branch visit scheduler",
+   "description": null,
+   "hours": 40,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope Definition",
+   "row": 6,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Collateral photo upload",
+   "description": null,
+   "hours": 24,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Experience Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": "Mobile browser only"
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope Definition",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

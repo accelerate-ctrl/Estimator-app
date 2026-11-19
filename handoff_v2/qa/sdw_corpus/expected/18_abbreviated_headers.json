@@ -1,0 +1,50 @@
+{
+ "file": "sheets/18_abbreviated_headers.xlsx",
+ "shuffled": "shuffled/18_abbreviated_headers.xlsx",
+ "about": "Abbreviated headers.",
+ "variations": [
+  "abbreviated headers (Plat., Item, Lvl, Qty, Hrs, Assump.)"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "kind": "library",
+   "si_id": "SI-EXP-002",
+   "name": "Custom Styling",
+   "description": "Development of custom CSS and custom fonts to provide a more advanced look and feel.",
+   "hours": 40,
+   "library_hours": 40.0,
+   "role": "Developer",
+   "platform": "Experience Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": "Brand fonts provided",
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Appointment booking widget",
+   "description": null,
+   "hours": 28,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Experience Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

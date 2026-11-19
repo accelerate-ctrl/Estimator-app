@@ -1,0 +1,51 @@
+{
+ "file": "sheets/20_table_offset_columns.xlsx",
+ "shuffled": "shuffled/20_table_offset_columns.xlsx",
+ "about": "The table starts in column C, with a row-number column in B and nothing in A.",
+ "variations": [
+  "table not in column A",
+  "a row-number column"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "library",
+   "si_id": "SI-DC-002",
+   "name": "Activation-Triggered Flows",
+   "description": "Implement activation-triggered flows (GA) that launch when an activation with a Data Cloud target publishes, delivering audience members to any API-based destination through Flow, including flow build, callout and transformation logic, retry/error handling, batch DMO activation inputs, and throughput validation.",
+   "hours": 32,
+   "library_hours": 32.0,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "High",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 5,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Consent preference centre",
+   "description": null,
+   "hours": 18,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

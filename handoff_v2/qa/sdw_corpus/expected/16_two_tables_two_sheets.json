@@ -1,0 +1,92 @@
+{
+ "file": "sheets/16_two_tables_two_sheets.xlsx",
+ "shuffled": "shuffled/16_two_tables_two_sheets.xlsx",
+ "about": "A scope table on each of two sheets after a summary sheet.",
+ "variations": [
+  "several sheets",
+  "a scope table on each of two sheets",
+  "a summary sheet that is not scope"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "FSC",
+   "row": 2,
+   "kind": "library",
+   "si_id": "SI-FSC-017",
+   "name": "Email Templates",
+   "description": "Creation of email templates to be leveraged by users or service agents responding to customers from Salesforce.",
+   "hours": 12,
+   "library_hours": 12.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 4,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "FSC",
+   "row": 3,
+   "kind": "custom",
+   "si_id": null,
+   "name": "KYC refresh reminder",
+   "description": null,
+   "hours": 24,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "MuleSoft",
+   "row": 2,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Card processor webhook",
+   "description": null,
+   "hours": 40,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "High",
+   "quantity": 1,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Summary",
+   "row": 1,
+   "reason": "title"
+  },
+  {
+   "sheet": "Summary",
+   "row": 2,
+   "reason": "title"
+  },
+  {
+   "sheet": "Summary",
+   "row": 3,
+   "reason": "title"
+  },
+  {
+   "sheet": "Summary",
+   "row": 4,
+   "reason": "title"
+  },
+  {
+   "sheet": "FSC",
+   "row": 1,
+   "reason": "header"
+  },
+  {
+   "sheet": "MuleSoft",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

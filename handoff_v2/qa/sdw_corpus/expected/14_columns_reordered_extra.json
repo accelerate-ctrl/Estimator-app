@@ -1,0 +1,67 @@
+{
+ "file": "sheets/14_columns_reordered_extra.xlsx",
+ "shuffled": "shuffled/14_columns_reordered_extra.xlsx",
+ "about": "Columns in another order and unrelated columns between them.",
+ "variations": [
+  "column order",
+  "extra unrelated columns (Ref #, Owner, Status, Sprint, Priority)"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "kind": "library",
+   "si_id": "SI-PERS-002",
+   "name": "Batch Personalization via Flow (Invocable Action)",
+   "description": "Configure batch personalization using the 'Get Personalization Decision' invocable action within Salesforce Flow. Build scheduled or triggered Flows that iterate over audience segments, request personalization decisions, and persist results for downstream consumption (email, CRM record update, push notification payload).",
+   "hours": 16,
+   "library_hours": 16.0,
+   "role": "Consultant",
+   "platform": "Salesforce Personalization",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "library",
+   "si_id": "SI-MCN-001",
+   "name": "Agentforce Lead Management Configuration",
+   "description": "Configure Agentforce Lead Management via Guided Agent Setup (5-step wizard). Assign AI agent, define email value proposition and nudge settings (max outreach attempts). Load product knowledge documents. Configure prospect assignment logic and conditions. Set up multi-turn conversational email and SMS workflows for lead nurturing. Configure human-in-the-loop escalation and handoff to sales.",
+   "hours": 12,
+   "library_hours": 12.0,
+   "role": "Consultant",
+   "platform": "Marketing Cloud Next",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Abandoned cart nudges",
+   "description": null,
+   "hours": 20,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Salesforce Personalization",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

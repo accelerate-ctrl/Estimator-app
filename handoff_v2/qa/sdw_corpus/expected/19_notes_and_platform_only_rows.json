@@ -1,0 +1,74 @@
+{
+ "file": "sheets/19_notes_and_platform_only_rows.xlsx",
+ "shuffled": "shuffled/19_notes_and_platform_only_rows.xlsx",
+ "about": "Notes inside the table, footnotes below it, and rows that hold only a platform.",
+ "variations": [
+  "note rows inside the table",
+  "footnotes",
+  "rows with only a platform"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "kind": "library",
+   "si_id": "SI-CHM-002",
+   "name": "Change Strategy & Recommendations",
+   "description": "Synthesize assessment findings into a high-level change strategy and actionable recommendations. Activities include:\n• Define key change themes and priorities\n• Develop High-Level Change Strategy & Recommendations document\n• Facilitate readout session with project leadership\n• Document risks and mitigations related to organizational adoption\n\nEstimated Deliverable:\nHigh-Level Change Strategy & Recommendations",
+   "hours": 6,
+   "library_hours": 6.0,
+   "role": "Change Management Consultant",
+   "platform": "Change Management",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 5,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Escalation matrix",
+   "description": null,
+   "hours": 8,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  },
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "reason": "note",
+   "text": "* Hours exclude project management"
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "reason": "platform_only",
+   "text": "Financial Services Cloud"
+  },
+  {
+   "sheet": "Scope",
+   "row": 7,
+   "reason": "title"
+  },
+  {
+   "sheet": "Scope",
+   "row": 8,
+   "reason": "title"
+  }
+ ],
+ "confirm": []
+}

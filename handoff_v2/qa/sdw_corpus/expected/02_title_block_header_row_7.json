@@ -1,0 +1,88 @@
+{
+ "file": "sheets/02_title_block_header_row_7.xlsx",
+ "shuffled": "shuffled/02_title_block_header_row_7.xlsx",
+ "about": "A title block and instructions above the table; the header in row 7 with synonyms.",
+ "variations": [
+  "header row 7",
+  "title and instruction rows",
+  "header synonyms (Product, Deliverable, Resource, Complexity, Qty, Effort (hrs), Notes)"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "SDW",
+   "row": 8,
+   "kind": "library",
+   "si_id": "SI-FSC-002",
+   "name": "Account & Contact Record Types",
+   "description": "Configuration of additional Record Types for Accounts or Contacts, configure or update page layouts, picklist values, and profile assignments to support account & contact management processes.",
+   "hours": 24,
+   "library_hours": 24.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 3,
+   "assumptions": "Three record types",
+   "adjusted": false
+  },
+  {
+   "sheet": "SDW",
+   "row": 9,
+   "kind": "library",
+   "si_id": "SI-MS-002",
+   "name": "API Specification Design (per API)",
+   "description": "Design API specifications (RAML or OAS) for system, process, and experience APIs following API-led connectivity: resource modeling, data types, examples, error contracts, and mocking service validation with consumers, published to Exchange for review. Requires clear business process understanding.",
+   "hours": 24,
+   "library_hours": 24.0,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "Low",
+   "quantity": 2,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "SDW",
+   "row": 10,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Fee waiver approval flow",
+   "description": null,
+   "hours": 12,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "SDW",
+   "row": 1,
+   "reason": "title"
+  },
+  {
+   "sheet": "SDW",
+   "row": 2,
+   "reason": "title"
+  },
+  {
+   "sheet": "SDW",
+   "row": 4,
+   "reason": "title"
+  },
+  {
+   "sheet": "SDW",
+   "row": 5,
+   "reason": "title"
+  },
+  {
+   "sheet": "SDW",
+   "row": 7,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

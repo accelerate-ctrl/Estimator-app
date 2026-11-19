@@ -1,0 +1,184 @@
+{
+ "file": "sheets/A10_typos_aliases_case.xlsx",
+ "shuffled": "shuffled/A10_typos_aliases_case.xlsx",
+ "about": "Family A rows with typos in library names, platforms as aliases, and roles and names in other case.",
+ "variations": [
+  "family A content",
+  "library names with typos (confirmation)",
+  "library name in other case",
+  "platform aliases",
+  "role case"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Sheet1",
+   "row": 2,
+   "kind": "library",
+   "si_id": "SI-FSC-001",
+   "name": "Client profile and contact setup",
+   "description": "Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",
+   "hours": 16,
+   "library_hours": 16.0,
+   "adjusted": false,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 3,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Additional record types",
+   "description": "Worksheet description of additional record types",
+   "hours": 24,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 3,
+   "assumptions": "Three record types"
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 4,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Branch visit scheduler",
+   "description": "Schedule and confirm branch appointments from the member record",
+   "hours": 40,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 5,
+   "kind": "library",
+   "si_id": "SI-DC-001",
+   "name": "Flow-triggered activation",
+   "description": "Configure API activations that let Flow initiate a Data Cloud activation on demand via API call, enabling event-driven or scheduled campaign triggers outside standard publish schedules, including flow design, invocation configuration, and publish monitoring.",
+   "hours": 12,
+   "library_hours": 12.0,
+   "adjusted": false,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "Low",
+   "quantity": 2,
+   "assumptions": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 6,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Member segment refresh",
+   "description": "Nightly refresh of the member segments used by campaigns",
+   "hours": 15.0,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "Low",
+   "quantity": 2,
+   "assumptions": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 7,
+   "kind": "library",
+   "si_id": "SI-MS-002",
+   "name": "System API specifications",
+   "description": "Design API specifications (RAML or OAS) for system, process, and experience APIs following API-led connectivity: resource modeling, data types, examples, error contracts, and mocking service validation with consumers, published to Exchange for review. Requires clear business process understanding.",
+   "hours": 60,
+   "library_hours": 48.0,
+   "adjusted": true,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "High",
+   "quantity": 2,
+   "assumptions": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 8,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Card processor webhook",
+   "description": "Receive card processor events and post them to the core",
+   "hours": 0,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "High",
+   "quantity": 1,
+   "assumptions": "Built by the processor's team"
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 9,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Readiness assessment",
+   "description": "Worksheet description of readiness assessment",
+   "hours": 12,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Change Management Consultant",
+   "platform": "Change Management",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 10,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Branch onboarding guide",
+   "description": "Guide and short training for branch staff",
+   "hours": 16,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Change Management Consultant",
+   "platform": "Change Management",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Sheet1",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": [
+  {
+   "sheet": "Sheet1",
+   "row": 3,
+   "name": "Additional record types",
+   "candidates": [
+    "SI-FSC-002"
+   ]
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 9,
+   "name": "Readiness assessment",
+   "candidates": [
+    "SI-CHM-001"
+   ]
+  }
+ ]
+}

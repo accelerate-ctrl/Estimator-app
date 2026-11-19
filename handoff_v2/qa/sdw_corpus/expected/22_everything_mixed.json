@@ -1,0 +1,200 @@
+{
+ "file": "sheets/22_everything_mixed.xlsx",
+ "shuffled": "shuffled/22_everything_mixed.xlsx",
+ "about": "A long worksheet mixing sections, totals, flags, aliases, case, Level styles, per-unit and total hours, near names.",
+ "variations": [
+  "mixed: all of the above in one sheet",
+  "header row 4 under a title block",
+  "NEW flag column and a description column together"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope of Work",
+   "row": 6,
+   "kind": "library",
+   "si_id": "SI-CHM-001",
+   "name": "Change Readiness Assessment",
+   "description": "Evaluate the organization's readiness for the Salesforce transition through structured interviews, surveys, and stakeholder analysis. Activities include:\n• Conduct structured interviews with leadership, sales teams, and operational stakeholders\n• Design and administer readiness survey (if applicable)\n• Analyze results and identify change risk areas\n• Document current state of change awareness and sponsorship\n\nEstimated Deliverable:\nChange Management Readiness Summary",
+   "hours": 20,
+   "library_hours": 20.0,
+   "role": "Change Management Consultant",
+   "platform": "Change Management",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 7,
+   "kind": "library",
+   "si_id": "SI-DMG-001",
+   "name": "Data Migration Assessment",
+   "description": "Zennify will allot hours to assess and advise on Customers data migration needs during the discovery stage of the project, in order to determine the effort and approach for completing any data migrations to support Phase 1. The assessment may include activities, such as:\nData analysis to include object count, field count by object and record count by object\nDiscuss current schema state and future schema requirements \nDeep Dive on identified pain points \nData deduplication scenarios\nIdentify data cleansing efforts to be completed by Customer prior to migration",
+   "hours": 40,
+   "library_hours": 40.0,
+   "role": "Data Architect",
+   "platform": "Data Migration",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 10,
+   "kind": "library",
+   "si_id": "SI-FSC-001",
+   "name": "Account & Contact Management",
+   "description": "Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",
+   "hours": 20,
+   "library_hours": 20.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "High",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 11,
+   "kind": "library",
+   "si_id": "SI-MS-002",
+   "name": "API Specification Design (per API)",
+   "description": "Design API specifications (RAML or OAS) for system, process, and experience APIs following API-led connectivity: resource modeling, data types, examples, error contracts, and mocking service validation with consumers, published to Exchange for review. Requires clear business process understanding.",
+   "hours": 36,
+   "library_hours": 36.0,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "Medium",
+   "quantity": 2,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 12,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Overdraft protection opt-in",
+   "description": "Capture and store opt-in consent",
+   "hours": 22,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 13,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Statement insert campaign",
+   "description": null,
+   "hours": 18,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Marketing Cloud",
+   "level": "Low",
+   "quantity": 3,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 14,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Busines Unit",
+   "description": null,
+   "hours": 8,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Marketing Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 15,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Zero hour placeholder",
+   "description": null,
+   "hours": 0,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope of Work",
+   "row": 1,
+   "reason": "title"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 2,
+   "reason": "title"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 4,
+   "reason": "header"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 5,
+   "reason": "section",
+   "text": "Discovery"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 8,
+   "reason": "subtotal",
+   "text": "Subtotal Discovery | 60"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 9,
+   "reason": "section",
+   "text": "Build"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 16,
+   "reason": "blank",
+   "text": ""
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 17,
+   "reason": "total",
+   "text": "Total | 182"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 18,
+   "reason": "grand_total",
+   "text": "GRAND TOTAL | 242"
+  }
+ ],
+ "confirm": [
+  {
+   "sheet": "Scope of Work",
+   "row": 14,
+   "name": "Busines Unit",
+   "candidates": [
+    "SI-MC-004"
+   ]
+  }
+ ]
+}

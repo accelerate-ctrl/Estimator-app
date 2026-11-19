@@ -1,0 +1,83 @@
+{
+ "file": "sheets/06_new_flag_column.xlsx",
+ "shuffled": "shuffled/06_new_flag_column.xlsx",
+ "about": "A 'New?' column flags new scope; the item cell carries only the name.",
+ "variations": [
+  "NEW flag in its own column",
+  "flag values Y / Yes / blank",
+  "custom items"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "kind": "library",
+   "si_id": "SI-DC-002",
+   "name": "Activation-Triggered Flows",
+   "description": "Implement activation-triggered flows (GA) that launch when an activation with a Data Cloud target publishes, delivering audience members to any API-based destination through Flow, including flow build, callout and transformation logic, retry/error handling, batch DMO activation inputs, and throughput validation.",
+   "hours": 16,
+   "library_hours": 16.0,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Partner rebate calculator",
+   "description": null,
+   "hours": 28,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "High",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Legacy ledger extract",
+   "description": null,
+   "hours": 40,
+   "library_hours": null,
+   "role": "Data Architect",
+   "platform": "Data Migration",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 5,
+   "kind": "library",
+   "si_id": "SI-EXP-002",
+   "name": "Custom Styling",
+   "description": "Development of custom CSS and custom fonts to provide a more advanced look and feel.",
+   "hours": 20,
+   "library_hours": 20.0,
+   "role": "Developer",
+   "platform": "Experience Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

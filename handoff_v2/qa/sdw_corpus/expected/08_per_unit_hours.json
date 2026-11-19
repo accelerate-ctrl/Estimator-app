@@ -1,0 +1,67 @@
+{
+ "file": "sheets/08_per_unit_hours.xlsx",
+ "shuffled": "shuffled/08_per_unit_hours.xlsx",
+ "about": "Hours given per unit with a quantity and no total column; a fractional quantity.",
+ "variations": [
+  "hours as per-unit times quantity",
+  "no total column",
+  "fractional quantity"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Statement archive viewer",
+   "description": null,
+   "hours": 24,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Experience Cloud",
+   "level": "Medium",
+   "quantity": 2,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Overdraft notice template",
+   "description": null,
+   "hours": 4.0,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Marketing Cloud",
+   "level": "Low",
+   "quantity": 0.5,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "library",
+   "si_id": "SI-MS-001",
+   "name": "API Governance Rulesets & Profiles",
+   "description": "Stand up Anypoint API Governance: select or customize governance rulesets (Anypoint API Best Practices, OpenAPI Best Practices, Authentication Security Best Practices), create governance profiles targeting API groups, and establish the conformance monitoring and remediation workflow, including CI/CD validation via CLI where in scope.",
+   "hours": 48,
+   "library_hours": 48.0,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "Medium",
+   "quantity": 3,
+   "assumptions": null,
+   "adjusted": false
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

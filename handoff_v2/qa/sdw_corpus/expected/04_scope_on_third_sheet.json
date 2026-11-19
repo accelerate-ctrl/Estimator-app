@@ -1,0 +1,98 @@
+{
+ "file": "sheets/04_scope_on_third_sheet.xlsx",
+ "shuffled": "shuffled/04_scope_on_third_sheet.xlsx",
+ "about": "Three sheets: a cover, instructions with a sample table, and the scope on the third.",
+ "variations": [
+  "several sheets",
+  "scope table not on the first sheet",
+  "a decoy table without a Platform column"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope Detail",
+   "row": 2,
+   "kind": "library",
+   "si_id": "SI-MC-004",
+   "name": "Business Unit",
+   "description": "Zennify will consult on and configure an additional Marketing Cloud Business Unit (BU). Scope includes:\n• Stakeholder consultation to align BU structure with organizational hierarchy and send strategy\n• Configuration of BU-level settings including time zone, branding, and default send classifications\n• Setup of up to five (5) user accounts within the new BU\n• Configuration of shared data extensions and cross-BU sharing rules as applicable\n• Verification of BU functionality and send capability",
+   "hours": 8,
+   "library_hours": 8.0,
+   "role": "Consultant",
+   "platform": "Marketing Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope Detail",
+   "row": 3,
+   "kind": "library",
+   "si_id": "SI-MC-005",
+   "name": "CloudPage / Landing Page",
+   "description": "Zennify will design and develop one (1) Marketing Cloud CloudPage to serve as a standalone web page or form hosted within the Marketing Cloud platform. CloudPages are used for landing pages, lead capture forms, event registration pages, preference centers, microsites, and any web content that must be hosted, tracked, and personalized within the MCE ecosystem. Scope includes:\n• Discovery to define the CloudPage's purpose, content requirements, and any data capture or personalization needs\n• Build of one (1) CloudPage using HTML, CSS, and AMPscript as appropriate for the use case\n• Configuration of form-based data capture (if applicable) including data extension mapping for submitted field values\n• Configuration of personalization strings or AMPscript-driven dynamic content where applicable\n• SSL configuration consultation for the CloudPage domain (reference SSL line item if not already in scope)\n• Testing of page rendering across major browsers (Chrome, Safari, Firefox, Edge) and mobile viewports\n• One (1) round of revisions based on Customer feedback prior to publish",
+   "hours": 100,
+   "library_hours": 100.0,
+   "role": "Developer",
+   "platform": "Marketing Cloud",
+   "level": "High",
+   "quantity": 2,
+   "assumptions": "Two landing pages",
+   "adjusted": false
+  },
+  {
+   "sheet": "Scope Detail",
+   "row": 4,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Member newsletter redesign",
+   "description": null,
+   "hours": 20,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Marketing Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Cover",
+   "row": 1,
+   "reason": "title"
+  },
+  {
+   "sheet": "Cover",
+   "row": 2,
+   "reason": "title"
+  },
+  {
+   "sheet": "Instructions",
+   "row": 1,
+   "reason": "title"
+  },
+  {
+   "sheet": "Instructions",
+   "row": 2,
+   "reason": "header"
+  },
+  {
+   "sheet": "Instructions",
+   "row": 3,
+   "reason": "not a scope table"
+  },
+  {
+   "sheet": "Instructions",
+   "row": 4,
+   "reason": "not a scope table"
+  },
+  {
+   "sheet": "Scope Detail",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

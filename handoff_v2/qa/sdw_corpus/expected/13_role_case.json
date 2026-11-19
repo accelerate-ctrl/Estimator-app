@@ -1,0 +1,95 @@
+{
+ "file": "sheets/13_role_case.xlsx",
+ "shuffled": "shuffled/13_role_case.xlsx",
+ "about": "Roles written in other case and spacing.",
+ "variations": [
+  "roles in different case"
+ ],
+ "cached_values": false,
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Signature capture",
+   "description": null,
+   "hours": 14,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Branch onboarding guide",
+   "description": null,
+   "hours": 16,
+   "library_hours": null,
+   "role": "Change Management Consultant",
+   "platform": "Change Management",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Deposit data mapping",
+   "description": null,
+   "hours": 24,
+   "library_hours": null,
+   "role": "Data Architect",
+   "platform": "Data Migration",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 5,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Referral queue",
+   "description": null,
+   "hours": 8,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 6,
+   "kind": "library",
+   "si_id": "SI-FSC-002",
+   "name": "Account & Contact Record Types",
+   "description": "Configuration of additional Record Types for Accounts or Contacts, configure or update page layouts, picklist values, and profile assignments to support account & contact management processes.",
+   "hours": 6,
+   "library_hours": 6.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "adjusted": false
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}
