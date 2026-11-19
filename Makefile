@@ -48,7 +48,11 @@ seed: verify-sources extract-proto
 	@# the version 2 rule set and rate card (PLAN.md §49, migration 0025): v2.0.0 from the
 	@# Estimating Rule Model workbook and PSA-2026-10-16 from the rate card export, both
 	@# checksummed in handoff/sources/SHA256SUMS.txt; idempotent, aborts on a changed source
-	$(PG_ENV) PGDATABASE=$(PGDATABASE) python3 seed/load_estimating_rules.py
+	@# On a database whose active rule set is not the sources' (an earlier release's) the loader publishes
+	@# the rules of the sources itself (PLAN.md §53.9 answer 14). That step needs the backend, so the
+	@# backend's Python is used when there is one; a fresh database never needs it.
+	@if [ -x .venv/bin/python ]; then LOADER_PY=.venv/bin/python; else LOADER_PY=python3; fi; \
+	  $(PG_ENV) PGDATABASE=$(PGDATABASE) $$LOADER_PY seed/load_estimating_rules.py
 	@# editable revisions follow the mapping of record the loader asserted (PLAN.md §42).
 	@# The step needs the backend (psycopg 3), which CI's Phase 0 gate installs only
 	@# later; a fresh database holds no estimates, so there the step has nothing to do.

@@ -1654,6 +1654,8 @@ ul.plain.scroll { max-height: 260px; overflow-y: auto; }
 .stopbar { background: var(--danger-bg); border: 1px solid var(--danger-line); color: var(--danger); border-radius: 10px; padding: 10px 14px; font-weight: 600; font-size: 12.5px; margin: 8px 12px; }
 .gobar { background: var(--light-teal); border: 1px solid var(--bright-teal); color: var(--ink); border-radius: 10px; padding: 10px 14px; font-weight: 600; font-size: 12.5px; margin: 8px 12px; display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .results .panel > .stopbar { margin: 14px 14px 4px; }
+.stopbar .gate-lines, .noticebar .gate-lines, .checks .gate-lines { margin: 8px 0 0; padding: 0 0 0 18px; max-height: 180px; overflow-y: auto; font-weight: 500; columns: 2; column-gap: 24px; }
+.stopbar .gate-lines li, .noticebar .gate-lines li, .checks .gate-lines li { break-inside: avoid; }
 /* scope hours the rules do not count: said on the line and above the lines (PLAN.md §53.9 answer 9) */
 .noticebar { background: var(--notice-bg); border: 1px solid var(--notice-line); color: var(--warn-ink); border-radius: 10px; padding: 10px 14px; font-size: 12.5px; line-height: 1.45; margin: 8px 12px; }
 .ln-notice { grid-column: 1 / -1; background: var(--notice-bg); border: 1px solid var(--notice-line); color: var(--warn-ink); border-radius: 8px; padding: 7px 10px; font-size: 12px; line-height: 1.45; margin-top: 6px; white-space: normal; }

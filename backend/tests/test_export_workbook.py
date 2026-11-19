@@ -94,7 +94,7 @@ def test_a_calculated_estimate_exports_the_nine_sheets_in_formulas_with_their_va
     served = client.get(f"/api/revisions/{calculated}", headers=TESTER).json()["checks"]
     sheet = values["Summary"]
     listed = [(sheet.cell(r, 1).value, sheet.cell(r, 2).value) for r in range(1, sheet.max_row + 1) if sheet.cell(r, 1).value in ("OK", "Check")]
-    assert listed == [("OK" if c["ok"] else "Check", c["text"]) for c in served] and len(listed) == 13
+    assert listed == [("OK" if c["ok"] else "Check", c["text"]) for c in served] and len(listed) == 14     # 14 since INCOMPLETE_LINES (PLAN.md §53.9 answer 16)
     # and every one of those is a formula on another sheet
     sf = summary(formulas)
     assert sf["Staffed hours"].startswith("=Staffing!") and sf["Revenue"].startswith("=Staffing!") and sf["Total weeks"].startswith("=Phases!")
@@ -182,7 +182,8 @@ def test_an_estimate_with_no_full_estimate_still_exports_the_formula_workbook(cl
     gates = {k: v for k, v in s.items() if k[:2] in ("G1", "G5")}
     assert len(gates) == 2, s
     if state == "a gate fails":
-        assert "G1 · Fix" in gates and "Line 3" in gates["G1 · Fix"]
+        # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): G1 informs, so it is listed as a Check, not a Fix
+        assert "G1 · Check" in gates and "Line 3" in gates["G1 · Check"]
 
 
 def test_cost_is_written_only_for_a_margin_viewer_and_an_estimators_file_holds_none(client, writer, margin_viewer, tmp_path):

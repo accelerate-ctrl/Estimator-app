@@ -28,7 +28,7 @@ def line_rows(db, revision_id):
         """
         SELECT line_id, line_no, line_kind, si_id, snap_platform, snap_group, snap_template_name,
                snap_role, chosen_role, snap_estimating_factor, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
-               selected_complexity, quantity, adjusted_hours, adjustment_reason
+               selected_complexity, quantity, adjusted_hours, adjustment_reason, story_name, snap_description
           FROM estimate.estimate_line WHERE revision_id = %s ORDER BY line_no
         """,
         (revision_id,),

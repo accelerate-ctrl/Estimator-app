@@ -6099,6 +6099,83 @@ Data Architect assessment rule; the size thresholds and the contingency values.
     for an estimator who may not see cost. A scope table, entries split per row or phase, factor alternatives and a
     totals reconciliation are not built.
 
+14. **The rules come from the code at deploy; the Admin Console stays as it was** (the owner, 2026-11-18, after release
+    2.1.0 reached Development; release 2.1.1). The owner: "The rules were supposed to be in the code not adjustable
+    within the admin console. the admin console has to remain the way it use to be before. now i cannot even test the
+    estimates. the rules are in the engine not in the app." This replaces the manual publish of RUNBOOK §2b (steps 3 to
+    5 of answer 10's window).
+    - On every deploy `seed/load_estimating_rules.py` compares the active rule set with the rules built from the
+      checksummed sources (`handoff/sources/estimating/`: the Estimating Rule Model workbook and
+      `shared_role_bands.json`; no value typed by hand). When the active set does not satisfy the current parameter
+      model, the loader publishes the next version itself (from v2.0.0: v2.1.0, change note "rules of release 2.1.0,
+      from the checksummed sources") through the same publish path as the console: validated, one transaction, the
+      published version never edited, every open revision that passes the gates recalculated, frozen revisions
+      untouched. A second deploy writes nothing; a changed source aborts, as before; an active set that satisfies
+      the model is left alone. The gate job's log says what was done.
+    - The publish runs in the gate job, as the gate job's database user, as `repair_line_resolutions` already writes
+      estimate data there; no `SET ROLE` is needed for it.
+    - The Admin Console keeps its release 2.0.0 screens. Two lines differ, both reading a rule set's dotted block
+      (`ratioRoles.bands`) by its path: its read-only display, without which the block shows nothing, and its value
+      in the draft editor, without which "Edit as draft" opens the block empty and every save is refused (AC-064).
+    - The workspace's list of incomplete lines becomes a count by what is missing, a "Show the lines" toggle with a
+      compact list, and each line marked (the gates as answer 16 amends them).
+
+15. **Every line is named by its scope details** (the owner, 2026-11-18; release 2.1.1). The owner: "there is no way
+    an estimate will have a line with no name … the user either picks scope items, or imports them from an SDW or adds
+    a custom scope item, … in each case they must have scope details which constitute the names." The cause, read
+    through the connector from Development: the 165-line estimate came from a worksheet imported on release 2.0.0
+    (76 rows matched the library, 89 did not). Its 89 rows held only the new-scope marker "NEW" in the Scope Item
+    column; 2.0.0's import stripped the marker only when a dash followed it, so each line was named "NEW", a
+    placeholder that G1 reports as needing a name (and the rows without readable hours as needing hours too). 2.1.0
+    stripped the marker and left the name blank. The import also read only "Scope Item", "Level", "Quantity", a
+    header with "hour" in it and a story under "story" + "name", so a worksheet heading its columns "Item",
+    "Complexity", "Qty" or "Story" (QA's own fixture E4 in `test_pipeline_qa.py`) lost those cells.
+    - A line's name is the first that is not blank and not a placeholder of the item (without the marker), the row's
+      story, and its description, as the worksheet gives them (`app/line_name.py`; enforced by
+      `backend/tests/test_worksheet_names.py`). Nothing is invented: a row marked "NEW" with neither keeps "NEW" and
+      is reported. A line an earlier import left reads its story or description as its name; nothing is written.
+    - The columns are recognised under the names worksheets use (`imports.ITEM_HEADERS` and its siblings); the hours
+      are the row's total in the column the worksheet keeps it (Total Hours, Hours, the export's Resolved Hours; never
+      Library Hours or a Level N Hours).
+    - A row that is not scope (a total or subtotal, or a row with no item, story or description) is not imported;
+      the import's answer lists it by sheet row (`rows_skipped`). A custom line with none of the three, left by an
+      earlier import, stays in its revision (never deleted), is in no gate and no figure, and is counted once in the
+      checks (LINES_WITHOUT_SCOPE_DETAILS).
+
+16. **The refinement changes the numbers, not whether an estimate can be produced** (the owner, 2026-11-19; release
+    2.1.1). AN AMENDMENT OF §52.4 AND DECISION D25. The owner: "the estimate issue was an error either in your code or
+    how you interpreted my prompt. the changes were to impact the estimate only through the numbers not the errors i
+    am seeing." An estimate that calculated on 2.0.0 calculates on 2.1.1; the refinement changes its figures (the
+    shared roles, the removal of D12, the contingency handling, the description), not whether it is produced.
+    - G1 no longer blocks. A line with no role, a blank or placeholder name, 0 hours, or a Level or quantity still to
+      confirm is calculated as 2.0.0 calculated it: with its resolved hours, 0 if it has none, so it adds nothing. It
+      is reported once in the checks as information (INCOMPLETE_LINES: a count by what is missing and the lines, for a
+      "Show the lines" list), in the style of the other checks that never block. `to_confirm` and the per-line marking
+      stay; they do not withhold the estimate.
+    - G2 and G3 no longer block, because 2.0.0 did not refuse for them (release 2.0.0, commit 13948ec,
+      `backend/app/engine/core.py` lines 66 to 73): a role that is none of the scope roles was routed `excluded` with
+      the check UNMAPPED_ROLE, and a platform outside the rule set was calculated with the check UNKNOWN_PLATFORM.
+      The engine does the same today; both checks are listed on Results.
+    - G4 (build hours) and G5 (the four adjusting factors chosen) stay and block: they are the owner's decisions about
+      the result itself. Results, My Estimates and the export show the full estimate whenever G4 and G5 pass; the
+      withdrawn notice appears only for G4, G5 or the rules transition, which answer 14 ends at deploy. Enforced by
+      `gates.BLOCKING_GATES` and `backend/tests/test_gates_inform.py`.
+    - A blank quantity beside a stated total (QA review of 2.1.1, REVIEW_2_1_1.md; the owner: the changes affect the
+      estimate only through the numbers the rules produce, and nothing is assumed silently). Release 2.0.0 took the
+      quantity as 1 and kept the stated hours; 2.1.0 gave such a line 0 hours. Now the line keeps the worksheet's own
+      total as its hours (quantity 1, the per-unit base equal to the total, exactly as 2.0.0 stored it) and its quantity
+      is marked to confirm, as information only (INCOMPLETE_LINES lists it). Only a row with neither a quantity nor a
+      stated total carries 0 hours. Nothing is invented: the total is the worksheet's figure. Enforced by
+      `imports._commit_rows` and `backend/tests/test_worksheet_names.py`.
+    - A blank Level beside a stated total on a library row, the same ruling (the coordinator for the owner, 2026-11-19:
+      a stated total is the worksheet's own figure and is kept). Release 2.0.0 (13948ec, `imports.py`) read a blank
+      Level as Medium (`DEFAULT_TIER`) and kept the total, adjusting the line, with the worksheet as its reason, where
+      the total differed from the library's Medium hours × quantity. 2.1.1 stores it exactly so, and marks the Level to
+      confirm as information (INCOMPLETE_LINES); the estimate calculates. Only a row with neither a Level, a quantity
+      nor a stated total carries 0 hours.
+    - The export names a line as the screens do (`line_name.name_in_effect`) on its Scope and Lines traced sheets, so a
+      line 2.0.0 named "NEW" reads its story or description there too (QA review of 2.1.1, D1).
+
 ### 53.10 Status
 
 Approved by the product owner on 2026-11-17, points 1–4 of §53.9 included. The build has not

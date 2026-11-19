@@ -19,6 +19,7 @@
  * The screenshots of the built screens are saved beside the approved mockups as built-NN-*.png. */
 import fs from "fs";
 import path from "path";
+import { execFileSync } from "child_process";
 import { APIRequestContext, Page, expect, test } from "@playwright/test";
 
 const ESTIMATOR = { "X-Dev-User": "e2e-estimator@zennify.com" };
@@ -71,15 +72,18 @@ test.beforeAll(async ({ request }) => {
   await customLine(request, a.rev, "NEW", null, 0);
 });
 
-test("REF-UI-01: an incomplete custom line comes first, says what it needs, and completing it lifts the gate", async ({ page }) => {
+test("REF-UI-01: an incomplete custom line comes first, says what it needs, does not withhold the estimate, and completing it clears the notice", async ({ page }) => {
+  // CHANGED 2026-11-19 (PLAN.md §53.9 answer 16, the owner: "the changes were to impact the estimate only through the numbers
+  // not the errors i am seeing"). This used to assert that the incomplete line disabled Calculate (gate G1); G1 now informs.
   await page.goto(`estimates/${a.estimateId}`);
   await enter(page);
   // the incomplete line is listed first, though it is line 2
   await expect(page.locator(".cart-line").first()).toHaveAttribute("data-testid", "line-2");
   await expect(page.getByTestId("needs-2")).toHaveText("Needs a role, hours and a name");
-  await expect(page.getByTestId("gate-message")).toHaveText("No full estimate yet. 1 line to complete: line 2 needs a role, hours and a name.");
-  await expect(page.getByTestId("calculate")).toBeDisabled();
-  await expect(page.getByTestId("proceed-top")).toBeDisabled();
+  await expect(page.getByTestId("incomplete-bar")).toHaveText("1 line to complete: line 2 needs a role, hours and a name. The estimate is calculated with the hours it has, 0 where there are none.");
+  await expect(page.getByTestId("gate-message")).toHaveCount(0);
+  await expect(page.getByTestId("calculate")).toBeEnabled();
+  await expect(page.getByTestId("proceed-top")).toBeEnabled();
   // the role is a list of the library's roles with nothing chosen
   await expect(page.getByTestId("complete-role-2")).toHaveValue("");
   await expect(page.getByTestId("complete-role-2").locator("option").first()).toHaveText("Select a role");
@@ -88,12 +92,12 @@ test("REF-UI-01: an incomplete custom line comes first, says what it needs, and 
   // complete it field by field: the message follows at once, and no reason is asked for
   await page.getByTestId("complete-name-2").fill("Synthetic configuration work");
   await page.getByTestId("complete-name-2").blur();
-  await expect(page.getByTestId("gate-message")).toContainText("line 2 needs a role and hours.");
+  await expect(page.getByTestId("incomplete-bar")).toContainText("line 2 needs a role and hours.");
   await page.getByTestId("complete-role-2").selectOption("Consultant");
-  await expect(page.getByTestId("gate-message")).toContainText("line 2 needs hours.");
+  await expect(page.getByTestId("incomplete-bar")).toContainText("line 2 needs hours.");
   await page.getByTestId("complete-hours-2").fill("160");
   await page.getByTestId("complete-hours-2").blur();
-  await expect(page.getByTestId("gate-message")).toHaveCount(0);
+  await expect(page.getByTestId("incomplete-bar")).toHaveCount(0);
   await expect(page.getByTestId("gate-clear")).toContainText("The scope is complete");
   await expect(page.getByTestId("complete-2")).toHaveCount(0);
   await expect(page.locator('[data-testid^="override-reason-"]')).toHaveCount(0);
@@ -201,7 +205,7 @@ test("REF-UI-04: the description, the checks and the build lanes are there; the 
 
   // every check is listed, OK or Check, with a sentence
   const checks = page.getByTestId("fe-checks");
-  await expect(checks.locator("li")).toHaveCount(13);
+  await expect(checks.locator("li")).toHaveCount(14);           // 14 since INCOMPLETE_LINES (PLAN.md §53.9 answer 16)
   for (const code of ["UNMAPPED_ROLE", "LANE_SHORTFALL", "SCOPED_TRUNCATED", "SCOPED_NOT_STAFFED", "RATIO_CAPPED", "NO_REASON", "FIXED_WITH_QUANTITY", "MISSING_RATE", "MULESOFT_CONSULTANT", "SIZE", "TOTALS", "VERSIONS", "STAFFING_ADJUSTED"]) {
     await expect(page.getByTestId(`fe-check-${code}`)).toHaveAttribute("data-ok", "yes");
     await expect(page.getByTestId(`fe-check-${code}`).locator(".okbadge")).toHaveText("OK");
@@ -280,12 +284,15 @@ test("REF-UI-05: a whole row and a single cell are adjusted by hand; row, week a
 });
 
 test("REF-UI-06: My Estimates shows each estimate as it was saved, and follows the tick and the adjustments", async ({ page, request }) => {
-  // estimate B: calculated, then a line is left incomplete, so it has no price
+  // estimate B: calculated, then its only build line becomes Change Management, so the scope has no build hours (G4) and
+  // no price. CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): B used to be held by an incomplete line (G1), which no
+  // longer withholds an estimate; G4 still does
   const b = await newEstimate(request, B);
-  await customLine(request, b.rev, "Synthetic development work", "Developer", 320);
+  const dev = await customLine(request, b.rev, "Synthetic development work", "Developer", 320);
   const calc = await request.post(`${API}/api/revisions/${b.rev}/calculate`, { headers: json, data: { complexity: "Medium", risk: "Medium", new_logo: false, location: "Onshore" } });
   expect(calc.status(), await calc.text()).toBe(200);
-  await customLine(request, b.rev, "Unnamed item", null, 0);
+  const moved = await request.patch(`${API}/api/lines/${dev.line_id}`, { headers: json, data: { role: "Change Management Consultant" } });
+  expect(moved.status(), await moved.text()).toBe(200);
 
   await page.goto("");
   await enter(page);
@@ -305,16 +312,16 @@ test("REF-UI-06: My Estimates shows each estimate as it was saved, and follows t
   await page.goto(`estimates/${b.estimateId}/results/${b.rev}`);
   await enter(page);
   await expect(page.getByTestId("fe-headline")).toHaveText("Full estimate: Not produced yet");
-  await expect(page.getByTestId("gate-G1").locator(".okbadge")).toHaveText("Fix");
-  await expect(page.getByTestId("gate-G1")).toContainText("Line 2: no role chosen.");
-  await expect(page.getByTestId("gate-G4").locator(".okbadge")).toHaveText("OK");
+  await expect(page.getByTestId("gate-G4").locator(".okbadge")).toHaveText("Fix");
+  await expect(page.getByTestId("gate-G4")).toContainText("No Developer or Consultant line has hours.");
+  await expect(page.getByTestId("gate-G1").locator(".okbadge")).toHaveText("OK");
   await expect(page.getByTestId("fe-stats")).toHaveCount(0);
   await expect(page.getByTestId("week-grid")).toHaveCount(0);
   await expect(page.getByTestId("description")).toHaveCount(0);
   await expect(page.getByText("$")).toHaveCount(0);
   await shot(page, "built-06-scope-to-complete");
-  await page.getByTestId("gate-open-G1").click();
-  await expect(page.getByTestId("gate-message")).toContainText("line 2 needs a role, hours and a name");
+  await page.getByTestId("gate-open-G4").click();
+  await expect(page.getByTestId("gate-message")).toContainText("No Developer or Consultant line has hours.");
 
   // A: one row back to the rules, then every adjustment cleared; the rules' figures return exactly
   await results(page);
@@ -553,4 +560,54 @@ test("REF-UI-11: a library line's role is chosen on the estimate, upfront and la
   expect((await again.json()).full_estimate.totals.build_hours).toBe(320);
   // the library item is as it was
   expect((await (await request.get(`${API}/api/scope-items/SI-MC-003`, { headers: ESTIMATOR })).json()).role_name).toBe("Solution Architect");
+});
+
+test("REF-UI-12: a worksheet's rows marked NEW are named by their story, a subtotal is not imported, and the lines still to complete are one line of words with the list behind a toggle", async ({ page, request }) => {
+  // release 2.1.1 (PLAN.md §53.9 answer 15): Development's worksheet layout, synthetic rows. "NEW" in the Scope Item column
+  // marks scope the library does not have; its name is in the Story Name column
+  const g = await newEstimate(request, "Refinement synthetic worksheet names");
+  const xlsx = path.resolve(__dirname, "../../build/e2e-sdw-new-rows.xlsx");
+  const rows = [
+    [PLATFORM, "NEW", "Developer", "Medium", "", 1, 40, "", "Synthetic referral intake flow"],
+    [PLATFORM, "NEW", "Consultant", "Medium", "", 1, 16, "", "Synthetic welcome email"],
+    [PLATFORM, "Subtotal", "", "", "", "", 56, "", ""],
+    [PLATFORM, "NEW", "Developer", "Medium", "", 1, "", "", ""],
+    [PLATFORM, "NEW", "Consultant", "Medium", "", 1, 8, "", ""],
+    [PLATFORM, "NEW", "Developer", "Medium", "", 1, 8, "", ""],
+  ];
+  execFileSync(path.resolve(__dirname, "../../.venv/bin/python"), ["-c", `
+import openpyxl, sys, json
+wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Scope Definition"
+ws.append(["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Assumptions", "Story Name"])
+for row in json.loads(sys.argv[2]):
+    ws.append(row)
+wb.save(sys.argv[1])
+`, xlsx, JSON.stringify(rows)]);
+  await page.goto(`estimates/${g.estimateId}`);
+  await enter(page);
+  await page.getByTestId("import-file").setInputFiles(xlsx);
+  await expect(page.getByTestId("notice")).toContainText("Imported 5 lines");
+  await expect(page.getByTestId("notice")).toContainText("1 row was not scope and not imported (a total, or no scope item, story or description): sheet row 4.");
+  await expect(page.getByTestId("line-1")).toContainText("Synthetic referral intake flow");
+  await expect(page.getByTestId("line-2")).toContainText("Synthetic welcome email");
+  // the three rows marked NEW and named nowhere else ask for a name: none is made up. They inform and do not block
+  // (PLAN.md §53.9 answer 16): the estimate proceeds with the hours they have
+  await expect(page.getByTestId("incomplete-bar")).toContainText("3 lines to complete: 2 need a name, 1 needs hours and a name. The estimate is calculated with the hours they have, 0 where there are none.");
+  await expect(page.getByTestId("gate-message")).toHaveCount(0);
+  await expect(page.getByTestId("incomplete-lines")).toHaveCount(0);
+  await page.getByTestId("incomplete-toggle").click();
+  await expect(page.getByTestId("incomplete-toggle")).toHaveText("Hide the lines");
+  await expect(page.getByTestId("incomplete-lines").locator("li")).toHaveText(["line 3: needs hours and a name", "line 4: needs a name", "line 5: needs a name"]);
+  await page.getByTestId("incomplete-toggle").click();
+  await expect(page.getByTestId("incomplete-lines")).toHaveCount(0);
+  await expect(page.getByTestId("calculate")).toBeEnabled();
+  await page.getByTestId("calculate").click();
+  for (const id of ["set-overall_complexity-Medium", "set-risk_level-Medium", "set-new_logo-No", "set-delivery_location-Onshore"]) {
+    await page.getByTestId(id).click();
+  }
+  await page.getByTestId("settings-proceed").click();
+  await expect(page).toHaveURL(/\/results\//);
+  await expect(page.getByTestId("fe-check-INCOMPLETE_LINES").locator(".okbadge")).toHaveText("Check");
+  await page.getByTestId("fe-check-toggle-INCOMPLETE_LINES").click();
+  await expect(page.getByTestId("fe-check-lines-INCOMPLETE_LINES").locator("li")).toHaveCount(3);
 });

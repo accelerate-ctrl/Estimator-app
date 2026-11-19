@@ -62,9 +62,12 @@ def test_a_custom_line_saves_with_nothing_but_its_place_and_names_every_missing_
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     assert [l["missing"] for l in payload["lines"]] == [["role", "hours", "name", "platform"], ["hours", "name"], []]
     g1 = payload["gates"][0]
-    assert g1["id"] == "G1" and not g1["ok"] and g1["lines"] == [1, 2]
+    assert g1["id"] == "G1" and not g1["ok"] and g1["lines"] == [1, 2] and g1["blocks"] is False
+    # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): G1 informs; the estimate is calculated, the two lines adding nothing
     r = calculate(client, rev)
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "ESTIMATE_GATES_FAILED"
+    assert r.status_code == 200 and d(r.json()["scope_hours"]) == 8
+    check = next(c for c in client.get(f"/api/revisions/{rev}", headers=TESTER).json()["checks"] if c["code"] == "INCOMPLETE_LINES")
+    assert not check["ok"] and check["lines"] == ["1", "2"]
 
 
 def test_a_custom_lines_role_is_a_library_role_in_the_librarys_spelling(client, conn, writer):
@@ -78,7 +81,7 @@ def test_a_custom_lines_role_is_a_library_role_in_the_librarys_spelling(client, 
     assert r.status_code == 422 and r.json()["detail"]["code"] == "UNKNOWN_PLATFORM"      # a platform, when given, is still a library platform
 
 
-def test_an_incomplete_custom_line_is_completed_field_by_field_and_the_gate_lifts(client, conn, writer):
+def test_an_incomplete_custom_line_is_completed_field_by_field_and_g1_clears(client, conn, writer):
     _est, rev = worked_estimate(client, name="incomplete: completed")
     line = _custom(client, rev, template_name="NEW", platform="").json()
     assert line["missing"] == ["role", "hours", "name", "platform"]
@@ -91,7 +94,8 @@ def test_an_incomplete_custom_line_is_completed_field_by_field_and_the_gate_lift
     assert patch(role="consultant") == ["hours", "name", "platform"]
     assert patch(template_name="Synthetic referral form") == ["hours", "platform"]
     assert patch(platform=PLATFORM) == ["hours"]
-    assert calculate(client, rev).status_code == 409
+    r = calculate(client, rev)                     # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): it was refused (G1); the line adds 0
+    assert r.status_code == 200 and d(r.json()["scope_hours"]) == 320 + 160
     assert patch(level_1_hours=4, level_2_hours=8, level_3_hours=16) == []
     saved = _lines(client, rev)[3]
     assert (saved["snap_role"], saved["snap_template_name"], saved["snap_platform"], d(saved["snap_level_2_hours"])) == \
@@ -167,14 +171,19 @@ def test_a_complete_worksheet_row_is_a_complete_line_and_its_role_is_in_the_libr
 @pytest.mark.parametrize("row,blank,missing", [
     ([PLATFORM, "Synthetic intake form", "", "Medium", "", 2, 40, "", ""], ["role"], ["role"]),
     ([PLATFORM, "Synthetic intake form", "Tester", "Medium", "", 2, 40, "", ""], ["role"], ["role"]),          # not a library role: not chosen
-    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", "", 40, "", ""], ["quantity"], ["hours"]),
-    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", "a few", 40, "", ""], ["quantity"], ["hours"]),
-    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 0, 40, "", ""], ["quantity"], ["hours"]),
+    # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16, QA review of 2.1.1): a blank or unreadable quantity beside a stated
+    # total keeps the total (quantity 1, as 2.0.0 stored it) and is only to confirm; it used to carry 0 hours
+    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", "", 40, "", ""], ["quantity"], ["quantity"]),
+    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", "a few", 40, "", ""], ["quantity"], ["quantity"]),
+    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 0, 40, "", ""], ["quantity"], ["quantity"]),
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 2, "", "", ""], ["hours"], ["hours"]),
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 2, "TBC", "", ""], ["hours"], ["hours"]),
     # the Level decides nothing for a custom line, so its blank is not reported (review of P6, I2)
     ([PLATFORM, "Synthetic intake form", "", "", "", "", "", "", ""], ["role", "quantity", "hours"], ["role", "hours"]),
-    ([PLATFORM, "", "Developer", "Medium", "", 2, 40, "", ""], ["name"], ["name"]),
+    # a row the worksheet marks as new scope and names nowhere else is kept, and asks for a name: none is made up. (Up to
+    # 2.1.0 this case was a row with no item at all; from 2.1.1 that row is not scope and is not imported, PLAN.md §53.9
+    # answer 15, test_worksheet_names.py)
+    ([PLATFORM, "NEW", "Developer", "Medium", "", 2, 40, "", ""], ["name"], ["name"]),
 ])
 def test_an_unmatched_row_with_a_blank_is_kept_incomplete_and_nothing_is_filled(client, conn, writer, row, blank, missing):
     _est, rev = make_estimate(client, name="import: a blank")
@@ -185,8 +194,10 @@ def test_an_unmatched_row_with_a_blank_is_kept_incomplete_and_nothing_is_filled(
     assert line["line_kind"] == "CUSTOM" and line["missing"] == missing
     if "role" in blank:
         assert line["snap_role"] == ""                                        # never "Consultant"
-    if set(blank) & {"level", "quantity", "hours"}:
+    if "hours" in missing:
         assert d(line["current_hours"]) == 0                                  # no figure is made up for the line
+    else:
+        assert d(line["current_hours"]) == d(row[6])                         # the worksheet's own total, nothing else
     g1 = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["gates"][0]
     assert not g1["ok"] and g1["lines"] == [1]
     stored = conn.execute("SELECT raw_role, raw_level, raw_quantity, raw_hours FROM estimate.import_row WHERE import_id = %s AND row_no = 1",
@@ -196,8 +207,8 @@ def test_an_unmatched_row_with_a_blank_is_kept_incomplete_and_nothing_is_filled(
 
 
 @pytest.mark.parametrize("row,blank", [
-    (["Data Cloud", "{item}", "Consultant", "", "", 1, 16, "", ""], ["level"]),
-    (["Data Cloud", "{item}", "Consultant", 2, "", "", 16, "", ""], ["quantity"]),
+    # (a blank Level beside a stated total keeps the total since 2.1.1, PLAN.md §53.9 answer 16: that case is in
+    # test_worksheet_names.py::test_a_blank_level_beside_a_stated_total_keeps_the_total_and_asks_for_the_level)
     (["Data Cloud", "{item}", "Consultant", 2, "", 1, "n/a", "", ""], ["hours"]),
     (["Data Cloud", "{item}", "Consultant", 2, "", 1, "", "", ""], ["hours"]),
 ])
@@ -269,14 +280,17 @@ def test_a_blank_level_stays_to_be_chosen_until_a_person_sets_it_and_clearing_th
     _est, rev = make_estimate(client, name="import: a Level nobody chose")
     _import(client, rev, ["Data Cloud", item["template_name"], "Consultant", "", "", 3, 48, "", ""])
     line = _lines(client, rev)[1]
-    assert line["missing"] == ["hours", "level"] and line["selected_complexity"] == 2
+    # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): the stated 48 hours are kept at the schema's Medium, as 2.0.0 stored
+    # them (16 × 3, so no adjustment); the line used to carry 0 hours until the adjustment was cleared
+    assert line["missing"] == ["level"] and line["selected_complexity"] == 2 and line["adjusted_hours"] is None
     r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"clear_override": True})
-    assert r.status_code == 200 and r.json()["missing"] == ["level"]             # hours are back (48); the Level is still not chosen
+    assert r.status_code == 200 and r.json()["missing"] == ["level"]             # the Level is still not chosen
     assert d(_lines(client, rev)[1]["current_hours"]) == 48 and _lines(client, rev)[1]["missing"] == ["level"]
     g1 = _g1(client, rev)
     assert not g1["ok"] and [(p["code"], p["lines"]) for p in g1["problems"]] == [("NO_LEVEL", [1])]
-    refused = calculate(client, rev)
-    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "ESTIMATE_GATES_FAILED"
+    # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): G1 informs; the line is calculated with its 48 hours, as 2.0.0 did
+    made = calculate(client, rev)
+    assert made.status_code == 200 and d(made.json()["scope_hours"]) == 48
     # a change of something else does not choose it
     assert client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"deal_assumptions": "as scoped"}).json()["missing"] == ["level"]
     # the person chooses Medium: the value the column already held, now a choice
@@ -289,8 +303,11 @@ def test_a_blank_quantity_stays_to_be_chosen_and_a_new_revision_still_asks(clien
     item = _item(conn)
     _est, rev = make_estimate(client, name="import: a quantity nobody chose")
     out = _import(client, rev, ["Data Cloud", item["template_name"], "Consultant", "Medium", "", "", 16, "", ""])
-    assert out["incomplete_rows"][0]["missing"] == ["hours", "quantity"]
+    # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): the stated 16 hours are kept (quantity 1, as 2.0.0 stored it) and
+    # the quantity is to confirm; the line used to carry 0 hours until it was completed
+    assert out["incomplete_rows"][0]["missing"] == ["quantity"]
     line = _lines(client, rev)[1]
+    assert line["adjusted_hours"] is None and d(line["current_hours"]) == 16 and d(line["quantity"]) == 1
     assert client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"clear_override": True}).json()["missing"] == ["quantity"]
     assert [(p["code"], p["lines"]) for p in _g1(client, rev)["problems"]] == [("NO_QUANTITY", [1])]
     # choosing the Level does not choose the quantity
@@ -364,7 +381,7 @@ def test_the_import_writes_what_is_still_to_choose_on_the_line_and_the_gate_does
     lines = _lines(client, rev)
     assert _stored(conn, lines[1]["line_id"])["to_confirm"] == ["level", "quantity"]
     assert _stored(conn, lines[2]["line_id"])["to_confirm"] is None and _stored(conn, lines[3]["line_id"])["to_confirm"] is None
-    assert lines[1]["missing"] == ["hours", "level", "quantity"]
+    assert lines[1]["missing"] == ["level", "quantity"]           # CHANGED 2026-11-19: the stated 16 hours are kept (answer 16)
     # the LINE_ADDED event no longer carries a marker, and losing the log changes nothing
     added = conn.execute("SELECT after_value FROM insight.estimate_event WHERE line_id = %s AND event_type = 'LINE_ADDED'", (lines[1]["line_id"],)).fetchone()
     assert "to_confirm" not in added["after_value"]
@@ -375,7 +392,7 @@ def test_the_import_writes_what_is_still_to_choose_on_the_line_and_the_gate_does
     assert client.patch(f"/api/lines/{lines[1]['line_id']}", headers=TESTER, json={"clear_override": True}).json()["missing"] == ["level", "quantity"]
     g1 = _g1(client, rev)
     assert not g1["ok"] and [(p["code"], p["lines"]) for p in g1["problems"]] == [("NO_LEVEL", [1]), ("NO_QUANTITY", [1])]
-    assert calculate(client, rev).status_code == 409
+    assert calculate(client, rev).status_code == 200            # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): it was 409 (G1)
 
 
 def test_setting_the_field_clears_its_member_at_any_value_and_writes_no_change_that_did_not_happen(client, conn, writer):
@@ -386,7 +403,7 @@ def test_setting_the_field_clears_its_member_at_any_value_and_writes_no_change_t
     before = _events(conn, line["line_id"])
     # the Level, at the value the column already holds: chosen, and no LINE_TIER_CHANGED event, because nothing changed
     r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"selected_complexity": 2})
-    assert r.status_code == 200 and r.json()["missing"] == ["hours", "quantity"]
+    assert r.status_code == 200 and r.json()["missing"] == ["quantity"]       # CHANGED 2026-11-19: the stated 16 hours are kept
     assert _stored(conn, line["line_id"])["to_confirm"] == ["quantity"] and _events(conn, line["line_id"]) == before
     # clearing the adjusted hours chooses nothing
     client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"clear_override": True})
@@ -394,7 +411,9 @@ def test_setting_the_field_clears_its_member_at_any_value_and_writes_no_change_t
     # the quantity, at another value: chosen, the column empty again (NULL, never an empty list), and that change is an event
     r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"quantity": 3})
     assert r.json()["missing"] == [] and _stored(conn, line["line_id"])["to_confirm"] is None
-    assert _events(conn, line["line_id"]) == before + ["LINE_OVERRIDDEN", "LINE_QTY_CHANGED"]      # the cleared adjustment, then the quantity
+    # CHANGED 2026-11-19: the line carries the worksheet's 16 hours, the library's Medium, so there was no adjustment to clear
+    events = _events(conn, line["line_id"])
+    assert events[:len(before)] == before and events[-1] == "LINE_QTY_CHANGED" and "LINE_TIER_CHANGED" not in events
     assert _g1(client, rev)["ok"]
 
 
@@ -404,5 +423,6 @@ def test_a_new_revision_copies_what_is_still_to_choose(client, conn, writer):
     _import(client, rev, ["Data Cloud", item["template_name"], "Consultant", "", "", 2, 32, "", ""])
     copy = client.post(f"/api/estimates/{est}/revisions", headers=TESTER).json()
     copied = copy["lines"][0]
-    assert _stored(conn, copied["line_id"])["to_confirm"] == ["level"] and copied["missing"] == ["hours", "level"]
+    # CHANGED 2026-11-19 (answer 16): the stated 32 hours are kept, so only the Level is to choose
+    assert _stored(conn, copied["line_id"])["to_confirm"] == ["level"] and copied["missing"] == ["level"]
     assert _events(conn, copied["line_id"]) == []                                 # no event stands in for the column

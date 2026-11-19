@@ -11,6 +11,7 @@ the REST API's own payload; then Try changes, visibility, and the refusals a con
 Writes to the database (rebuild with make db-gate afterwards) and prints one line per check."""
 import json, os, sys, uuid
 from decimal import Decimal as D
+from pathlib import Path
 import httpx
 import psycopg
 
@@ -68,7 +69,8 @@ def main():
     check("calculate_revision says it returns the full estimate", "full estimate" in listed["calculate_revision"]["description"].lower(), listed["calculate_revision"]["description"])
 
     err, me = est.call("whoami")
-    check("whoami: version 2.1.0", not err and me.get("version") == "2.1.0", me)
+    release = (Path(__file__).resolve().parents[2] / "VERSION").read_text().strip()      # the release this checkout is
+    check(f"whoami: version {release}", not err and me.get("version") == release, me)
 
     # the LT-01 deal: ten lines, built as custom lines (the workbook's hours on library item names)
     lt01 = CASES["G-LT01"]

@@ -6,76 +6,40 @@ PHASE 0 GATE: PASSED on a fresh database
 == populated through the 2.0.0 API
 estimates 7
 runs on v2.0.0 7
-== this release over it: migrate, roles, the rule loader
+== the deploy, as the gate job runs it: migrate, roles, the rule loader
 applied 0026_refined_estimate.sql (2b8a7622e732…)
 applied 0027_line_to_confirm.sql (2489387dc840…)
 applied 0028_line_chosen_role.sql (fc884211461b…)
 migrations complete: 3 applied, 25 already in place
+recorded what release 2.0.0 stored
 rule set v2.0.0: already loaded (Estimating_Rule_Model.xlsx, sha256 9f714353d92a…; shared_role_bands.json, sha256 149f8d546451…)
 rate card PSA-2026-10-16: already loaded (34 roles, USD)
-WARNING: the active rule set v2.0.0 has no ratioRoles.bands, and shared_role_bands.json holds [10, 20, 40]. No estimate can be calculated until they are published. Nothing was rewritten (a published rule set is never edited). An Administrator must publish a new rule-set version that carries them: Admin Console, Estimating, Rules, Edit as draft, then Publish.
-grant checks passed: 29
-v2 schema tests passed: all checks true, 16 rejections fired
-== 1. after the migrations: what release 2.0.0 stored is as it was
-PASS  7 runs, 12 lines and 8 revisions are still there
-PASS  no line waits for a Level or quantity, no revision is ticked, no staffing adjustment exists
-PASS  the adjusted line keeps its hours and its reason
-PASS  the active rule set is still v2.0.0 as release 2.0.0 published it: the Solution Architect scope labels, no bands
-== 2. before the new rule set is published: everything loads, nothing is calculated
-PASS  the revision of 'Release synthetic: worked' loads
-PASS  the revision of 'Release synthetic: architect lines' loads
-PASS  the revision of 'Release synthetic: adjusted' loads
-PASS  the revision of 'Release synthetic: revised' loads
-PASS  the revision of 'Release synthetic: no build hours' loads
-PASS  the revision of 'Release synthetic: archived' loads
-PASS  the revision of 'Release synthetic: never calculated' loads
-PASS  the window: an open estimate calculated by release 2.0.0 shows no full estimate, and says it was calculated under earlier rules
-PASS  the window: My Estimates shows no price for the open estimates
-PASS  the window: the superseded revision still shows the figures it was calculated on
-PASS  the window: an export is still produced (the saved lines)
-PASS  My Estimates loads
-PASS  the Admin Console shows the active rule set as published
-PASS  Calculate is refused with RULES_NEED_PUBLISHING and says what to do
-PASS  the recalculation command is refused the same way
-PASS  nothing was written by the refusals
-== 3. the Administrator publishes the new rule set in the Admin Console (Estimating, Rules)
-PASS  Edit as draft makes a draft from v2.0.0
-PASS  the draft does not carry the Solution Architect scope labels
-PASS  the draft says the one thing it lacks: the weekly values of the shared roles
-PASS  it cannot be published before they are given
-PASS  the weekly values [10, 20, 40] are saved in the draft, which is now valid
-PASS  the impact preview lists what a publish will do and writes nothing
-      preview: {"recalculated": 4, "skipped_gates": 1}
-PASS  Publish succeeds
-      publish: {"version": "v2.1.0", "previous": "v2.0.0", "recalculated": 4, "skipped_gates": 1, "gate_failures": [["Release synthetic: no build hours", ["G4"]]]}
-PASS  the new version is v2.1.0, made from v2.0.0
-PASS  4 open revisions were recalculated and the one with no build hours was listed, not priced
-== 4. after the publish
+rule set v2.1.0 published from the sources: 4 open revisions recalculated, 1 skipped by the gates (2 frozen and 0 empty left as they are; previous v2.0.0: it has no ratioRoles.bands and it carries staffing.solutionArchitectScopeLabels, which the rules no longer have)
+== 1. the deploy published the rules of the sources, with no step in the Admin Console
+PASS  the active rule set is v2.1.0, the rules of the sources, published by the deploy
+PASS  its change note is the one the ruling names
 PASS  v2.0.0 is exactly as it was published, and no longer active
-PASS  the active rule set carries the weekly values and no Solution Architect scope labels, and keeps its publish summary
-PASS  'Release synthetic: worked' has a full estimate on v2.1.0, made by the publish, with its description and its 13 checks
-PASS    its shared roles are on [10, 20, 40] hours a week
-PASS  'Release synthetic: architect lines' has a full estimate on v2.1.0, made by the publish, with its description and its 13 checks
-PASS    its shared roles are on [10, 20, 40] hours a week
-PASS  'Release synthetic: adjusted' has a full estimate on v2.1.0, made by the publish, with its description and its 13 checks
-PASS    its shared roles are on [10, 20, 40] hours a week
-PASS  'Release synthetic: revised' has a full estimate on v2.1.0, made by the publish, with its description and its 13 checks
-PASS    its shared roles are on [10, 20, 40] hours a week
-PASS  the two Solution Architect scope lines are in no calculation, and the first check says so
-PASS  its one Solution Architect row is the share of the build
+PASS  no rule-set draft is left
 PASS  the superseded revision's run is byte for byte what it was
 PASS  the archived estimate's run is byte for byte what it was
-PASS  the estimate with no build hours shows no full estimate and says why (gate G4); its earlier run is kept
-PASS  the estimate never calculated still has no run
-PASS  every run release 2.0.0 made is still stored (7), with 4 new ones
-PASS  one RECALCULATE_ON_PUBLISH audit row a recalculated revision, and one PUBLISH_RULES
-PASS  Calculate works again for an estimator
-PASS  migration 0028: a library line of an estimate made by release 2.0.0 takes the role Developer on the estimate
-PASS    and its hours enter the Marketing Cloud build lane, while the custom Solution Architect line stays excluded
-PASS    and the library is unchanged
-PASS  the export of a recalculated estimate is produced
-== 5. the recalculation command finds nothing left to do
-       {"recalculated": 0, "skipped_gates": 1, "estimates_with_a_full_run": 5, "estimates_expected": 5, "complete": true}
-PASS  --reason REPAIR --only-outdated recalculates 0 revisions and lists the one a gate holds
+PASS  4 open revisions were recalculated by the publish, and every earlier run is kept
+== 2. the recalculated estimates are QA's figures of record
+PASS  'Release synthetic: worked' on v2.1.0: weeks, hours and revenue equal the independent calculation
+PASS  'Release synthetic: architect lines' on v2.1.0: weeks, hours and revenue equal the independent calculation
+PASS  'Release synthetic: adjusted' on v2.1.0: weeks, hours and revenue equal the independent calculation
+PASS  'Release synthetic: revised' on v2.1.0: weeks, hours and revenue equal the independent calculation
+PASS  the estimate with no build hours shows no full estimate and says why (gate G4)
+== 3. calculation works right after the deploy
+PASS  Calculate works for an estimator
+PASS  the export is produced, with its full estimate
+PASS  a library line takes the role Developer on the estimate and enters the Marketing Cloud build lane, the library unchanged
+== 4. a second deploy writes nothing
 
 ALL CHECKS PASSED
+== the second deploy
+rule set v2.0.0: already loaded (Estimating_Rule_Model.xlsx, sha256 9f714353d92a…; shared_role_bands.json, sha256 149f8d546451…)
+rate card PSA-2026-10-16: already loaded (34 roles, USD)
+rule set: nothing to publish (the active rule set is the rules of the sources)
+PASS  the second loader run wrote nothing to the rule sets
+grant checks passed: 29
+v2 schema tests passed: all checks true, 16 rejections fired

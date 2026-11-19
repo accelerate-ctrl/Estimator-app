@@ -111,7 +111,7 @@ def described(payload: dict) -> dict:
 def check_list(fe: dict, lines: list[dict], *, adjusted_without_reason: int, versions_current: bool) -> list[dict]:
     """The checks of a full estimate (PLAN.md §52.8.2): each always listed, OK or Check, with one sentence.
     Composed here, once, from the run's raised checks, the lines and the versions, and read by Results, the
-    connector and the export's Summary alike. A raised check that is not one of the thirteen is added as a Check."""
+    connector and the export's Summary alike. A raised check that is not one of the fourteen is added as a Check."""
     raised = {c["code"]: c for c in fe.get("checks") or []}
     t = fe["totals"]
     traced = fe.get("lines") or []
@@ -154,9 +154,39 @@ def check_list(fe: dict, lines: list[dict], *, adjusted_without_reason: int, ver
                                     f"{whole(Decimal(str(i['hours'])))} staffed at {whole(Decimal(str(i['weekly_hours'])))} a week)." for name, n, i in short)
                            or "Every role staffed from scoped hours is staffed for all of them."})
     out.insert(0, not_counted.check(fe, lines))
+    out.insert(1, incomplete_check(lines))
     listed = {c["code"] for c in out} | {"ADJUSTED_ABOVE_WEEKLY_MAXIMUM"}
     out += [{"code": c["code"], "ok": False, "text": c["text"]} for c in fe.get("checks") or [] if c["code"] not in listed]
     return out
+
+
+NEED_WORDS = {"role": "a role", "hours": "hours", "name": "a name", "platform": "a platform", "level": "a level", "quantity": "a quantity"}
+
+
+def _needs(missing: list[str]) -> str:
+    words = [NEED_WORDS.get(m, m) for m in missing]
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def incomplete_check(lines: list[dict]) -> dict:
+    """INCOMPLETE_LINES (PLAN.md §53.9 answer 16): the lines gate G1 names, as information. They no longer withhold the
+    estimate: each is calculated with the hours it has (0 if none, so it adds nothing), as release 2.0.0 calculated it.
+    One check, a count by what is missing, and the lines (`lines`) for a "Show the lines" list."""
+    from . import gates                                       # gates reads the lines; imported here, where it is used
+    lacking = [(l["line_no"], l["missing"] if "missing" in l else gates.missing_of(l, l.get("to_confirm") or [])) for l in lines]
+    lacking = [(n, m) for n, m in lacking if m]
+    if not lacking:
+        return {"code": "INCOMPLETE_LINES", "ok": True, "lines": [],
+                "text": "Every line has a role and hours, and every custom line a platform and a name."}
+    groups: dict[str, int] = {}
+    for _n, m in lacking:
+        groups[_needs(m)] = groups.get(_needs(m), 0) + 1
+    parts = ", ".join(f"{n} {'needs' if n == 1 else 'need'} {words}" for words, n in sorted(groups.items(), key=lambda g: -g[1]))
+    count = len(lacking)
+    return {"code": "INCOMPLETE_LINES", "ok": False, "lines": [str(n) for n, _m in lacking],
+            "line_needs": [{"line_no": n, "needs": _needs(m)} for n, m in lacking],
+            "text": (f"{count} {'line is' if count == 1 else 'lines are'} incomplete and {'is' if count == 1 else 'are'} calculated with "
+                     f"the hours {'it has' if count == 1 else 'they have'}, 0 where there are none: {parts}.")}
 
 
 def plain(node):
@@ -252,7 +282,7 @@ def from_run(db, run: dict, *, stale: bool, include_contingency: bool = False) -
         l["line_id"] = str(l["line_id"])
         l["route_label"] = route_label(l["route"])
     warnings = run.get("warnings") or []
-    checks = [w for w in warnings if isinstance(w, dict) and w.get("source") in ("engine", "adjustment")]
+    checks = [w for w in warnings if isinstance(w, dict) and w.get("source") in ("engine", "adjustment", "scope")]   # "scope": the lines left out (line_name.py)
     fact_record = c.get("fact_record")
     params_row = db.execute("SELECT params FROM estimate.calculation_rule_version WHERE rule_version = %s", (run["rule_version"],)).fetchone()
     settings = {"complexity": c["calc_complexity"], "risk": c["calc_risk_level"], "new_logo": c["calc_new_logo"],

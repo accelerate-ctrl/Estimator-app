@@ -158,36 +158,37 @@ def _raw_lines(conn, rev, lines):
             (rev, i, platform, f"raw line {i}", role, hours, hours, hours))
 
 
-def test_api_007_the_gates_block_an_unknown_platform_and_an_unmapped_role_and_other_checks_never_block(client, conn, writer):
-    """API-007 as superseded by decision D25 (document 13; PLAN §52.4). The G-UNK lines carry a build line on
-    an unknown platform and a line with a role the rules do not recognise: once engine checks on a
-    calculated estimate, now gates G3 and G2, and no full estimate. G-UNK stays an engine golden case.
-    A check that is not a gate (the lane shortfall of the same case) still reports and does not block."""
+def test_api_007_an_unknown_platform_and_an_unmapped_role_are_reported_and_never_block(client, conn, writer):
+    """API-007 as the owner restored it for release 2.1.1 (PLAN.md §53.9 answer 16, amending D25): "the changes were to
+    impact the estimate only through the numbers not the errors i am seeing." The G-UNK lines carry a build line on an
+    unknown platform and a line with a role the rules do not recognise. As in release 2.0.0 the estimate is calculated:
+    the role is excluded with UNMAPPED_ROLE, the platform reported with UNKNOWN_PLATFORM, and gates G2 and G3 name the lines
+    without blocking. CHANGED 2026-11-19: from 2.1.0 to this release these were blocking gates (409)."""
     est, rev = make_estimate(client)
     unk = [(ln["platform"], ln["role"], ln["hours"]) for ln in GOLDEN["G-UNK"]["lines"]]
     _raw_lines(conn, rev, unk)
     r = calculate(client, rev, TESTER, complexity="Low", risk="Low")
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "ESTIMATE_GATES_FAILED", r.text
-    found = {g["id"]: g for g in r.json()["detail"]["gates"]}
-    assert [g for g, x in found.items() if not x["ok"]] == ["G2", "G3"]
+    assert r.status_code == 200, r.text
+    body = r.json()
+    found = {g["id"]: g for g in body["gates"]}
+    assert [g for g, x in found.items() if not x["ok"]] == ["G2", "G3"] and not found["G2"]["blocks"] and not found["G3"]["blocks"]
     assert [p["code"] for p in found["G2"]["problems"]] == ["UNMAPPED_ROLE"] and [p["code"] for p in found["G3"]["problems"]] == ["UNKNOWN_PLATFORM"]
-    assert conn.execute("SELECT count(*) AS n FROM estimate.calculation_run WHERE revision_id = %s", (rev,)).fetchone()["n"] == 0
-    # the two lines corrected (the platform to one the rule set has, the role to a build role): the estimate is
-    # calculated, and its lane shortfall is reported without blocking
+    v1 = [w for w in body["warnings"] if "warning" in w]
+    engine = [w for w in body["warnings"] if w.get("source") == "engine"]
+    assert body["warnings"] == v1 + engine and len(v1) == 2 * len(unk)   # BLANK_ESTIMATING_FACTOR and CUSTOM_LINE on each raw line
+    assert {"UNKNOWN_PLATFORM", "UNMAPPED_ROLE", "LANE_SHORTFALL"} <= {w["code"] for w in engine}
+    stored = conn.execute("SELECT warnings FROM estimate.calculation_run WHERE run_id = %s", (body["run_id"],)).fetchone()["warnings"]
+    assert stored == body["warnings"]
+    # the two lines corrected (the platform to one the rule set has, the role to a build role): the two checks are gone
     for line_no in found["G3"]["lines"]:
         conn.execute("UPDATE estimate.estimate_line SET snap_platform = 'Data Cloud' WHERE revision_id = %s AND line_no = %s", (rev, line_no))
     for line_no in found["G2"]["lines"]:
         conn.execute("UPDATE estimate.estimate_line SET snap_role = 'Consultant' WHERE revision_id = %s AND line_no = %s", (rev, line_no))
     r = calculate(client, rev, TESTER, complexity="Low", risk="Low")
     assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["status"] == "SUCCEEDED"
-    v1 = [w for w in body["warnings"] if "warning" in w]
-    engine = [w for w in body["warnings"] if w.get("source") == "engine"]
-    assert body["warnings"] == v1 + engine and len(v1) == 2 * len(unk)   # BLANK_ESTIMATING_FACTOR and CUSTOM_LINE on each raw line
+    engine = [w for w in r.json()["warnings"] if w.get("source") == "engine"]
     assert "LANE_SHORTFALL" in [w["code"] for w in engine] and not {"UNKNOWN_PLATFORM", "UNMAPPED_ROLE", "NO_ROUTED_SCOPE"} & {w["code"] for w in engine}
-    stored = conn.execute("SELECT warnings FROM estimate.calculation_run WHERE run_id = %s", (body["run_id"],)).fetchone()["warnings"]
-    assert stored == body["warnings"]
+    assert all(g["ok"] for g in r.json()["gates"])
 
 
 def test_api_008_validate_returns_the_gates_and_the_engine_checks_of_a_scope_that_passes_them(client, conn, writer):
@@ -196,7 +197,8 @@ def test_api_008_validate_returns_the_gates_and_the_engine_checks_of_a_scope_tha
     est, rev = make_estimate(client)
     _raw_lines(conn, rev, [(ln["platform"], ln["role"], ln["hours"]) for ln in GOLDEN["G-UNK"]["lines"]])
     v = client.post(f"/api/revisions/{rev}/validate", headers=TESTER).json()
-    assert v["blocking"] == ["G2", "G3", "G5"] and v["engine_checks"] == []
+    # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): only G5 blocks here; G2 and G3 inform
+    assert v["blocking"] == ["G5"] and v["engine_checks"] == []
     est, rev = build(client, "G-T04")                                    # 321 h: the lane shortfall, a check that is not a gate
     assert calculate(client, rev, TESTER).status_code == 200
     v = client.post(f"/api/revisions/{rev}/validate", headers=TESTER).json()

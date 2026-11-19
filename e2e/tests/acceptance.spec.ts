@@ -2813,7 +2813,7 @@ test("AC-052: Try changes shows current → tried, changes nothing until Apply, 
   await context.close();
 });
 
-test("AC-053: a worksheet row whose role the library does not have is kept, marked incomplete, and holds the estimate until a role is chosen", async ({ browser, request }) => {
+test("AC-053: a worksheet row whose role the library does not have is kept, marked incomplete, and reported until a role is chosen", async ({ browser, request }) => {
   // CHANGED 2026-11-18 (PLAN.md §52.4, §52.5). This used to assert that an unmapped role was a check on Results that
   // never blocked the estimate (D24). The approved model: the import fills no blank and invents no role, so "Tester",
   // which is not a library role, leaves the line without one; gate G1 holds the estimate until a person chooses.
@@ -2830,12 +2830,13 @@ test("AC-053: a worksheet row whose role the library does not have is kept, mark
   await expect(page.getByTestId("line-11")).toContainText("Regression pack (acceptance)");
   await expect(page.locator(".cart-line").first()).toHaveAttribute("data-testid", "line-11");      // incomplete lines come first
   await expect(page.getByTestId("needs-11")).toHaveText("Needs a role");
-  await expect(page.getByTestId("gate-message")).toHaveText("No full estimate yet. 1 line to complete: line 11 needs a role.");
-  await expect(page.getByTestId("calculate")).toBeDisabled();
+  // CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): the line is reported and no longer withholds the estimate (gate G1 informs)
+  await expect(page.getByTestId("incomplete-bar")).toHaveText("1 line to complete: line 11 needs a role. The estimate is calculated with the hours it has, 0 where there are none.");
+  await expect(page.getByTestId("calculate")).toBeEnabled();
   expect(psql(`SELECT raw_role FROM estimate.import_row r JOIN estimate.import_job j USING (import_id) WHERE j.revision_id = '${mine.revision_id}'`)).toBe("Tester");
   // a role chosen from the library's list lifts it: 390 + 40 scope hours, and the full estimate appears
   await page.getByTestId("complete-role-11").selectOption("Consultant");
-  await expect(page.getByTestId("gate-message")).toHaveCount(0);
+  await expect(page.getByTestId("incomplete-bar")).toHaveCount(0);
   await proceedToResults(page);
   await expect(page.getByTestId("fe-stat-total_weeks")).toHaveText("14");
   await expect(page.getByTestId("scope-hours")).toHaveText("430");

@@ -129,18 +129,28 @@ def test_a_worksheet_quantity_may_be_fractional(client, writer):
     assert more.status_code == 200 and float(more.json()["quantity"]) == 2.5
 
 
-def test_a_blank_worksheet_quantity_no_longer_means_one(client, writer):
-    """It used to: a blank quantity became 1. PLAN §52.5 (decision D28): the import fills no blank. The row
-    is kept as the library item's line with no hours (adjusted to 0, the reason naming the row), reported
-    incomplete, until the estimator sets the quantity. The quantity column is NOT NULL in the schema of
-    record, so it holds the schema's default; it decides nothing while the line has no hours."""
+def test_a_blank_worksheet_quantity_beside_a_stated_total_keeps_the_total_and_is_to_confirm(client, writer):
+    """CHANGED 2026-11-19 (PLAN.md §53.9 answer 16, QA review of 2.1.1). From 2.1.0 a blank quantity gave the line no
+    hours (adjusted to 0) until it was set. The owner's ruling: the changes affect the estimate only through the numbers
+    the rules produce, and nothing is assumed silently. So, as 2.0.0 stored it, the line keeps the worksheet's total
+    (quantity 1; here 16, the library's Level 2 hours, so no adjustment) and its quantity is to confirm, as information.
+    A row with neither a quantity nor a total still carries no hours."""
     _, rev = make_estimate(client)
     out = client.post(
         f"/api/revisions/{rev}/imports", headers=TESTER,
         files={"file": ("sdw.xlsx", _one_row_sdw("", 16),
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
     ).json()
-    assert out["incomplete_rows"] == [{"row_no": 1, "line_no": 1, "blank": ["quantity"], "missing": ["hours", "quantity"]}]   # the quantity is itself to be chosen (review of P6, I1)
+    assert out["incomplete_rows"] == [{"row_no": 1, "line_no": 1, "blank": ["quantity"], "missing": ["quantity"]}]
+    line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
+    assert line["missing"] == ["quantity"] and line["adjusted_hours"] is None and float(line["current_hours"]) == 16
+    assert float(line["quantity"]) == 1
+    _, rev = make_estimate(client, name="neither a quantity nor a total")
+    out = client.post(
+        f"/api/revisions/{rev}/imports", headers=TESTER,
+        files={"file": ("sdw.xlsx", _one_row_sdw("", ""),
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    ).json()
     line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
     assert line["missing"] == ["hours", "quantity"] and float(line["adjusted_hours"]) == 0 and float(line["current_hours"]) == 0
     assert "row 1" in line["adjustment_reason"] and "quantity" in line["adjustment_reason"]

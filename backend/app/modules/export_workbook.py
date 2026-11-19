@@ -35,6 +35,7 @@ from ..engine.timeline import COMPLEXITIES, PHASE_KEYS, PHASE_LABELS, SIZES
 from ..factor import REVIEW_FLAG_LABELS, factor_label, is_fixed_with_quantity
 from ..offering_link.labels import resolution_offering_label
 from . import full_estimate, not_counted
+from ..line_name import name_in_effect
 from ..line_role import role_in_effect
 
 SHEETS = ("Scope", "Parameters", "Rates", "Calc", "Phases", "Staffing", "Summary", "Description", "Lines traced")
@@ -166,7 +167,8 @@ def scope_values(line: dict, params: dict | None, offering_group: str | None) ->
     levels = [line["snap_level_1_hours"], line["snap_level_2_hours"], line["snap_level_3_hours"]]
     return {
         "line_no": line["line_no"], "si_id": line["si_id"] or "custom", "snap_platform": line["snap_platform"],
-        "snap_group": line["snap_group"], "snap_template_name": line["snap_template_name"],
+        # the name the line goes by: its own, else its story, else its description (line_name.py; PLAN.md §53.9 answer 15)
+        "snap_group": line["snap_group"], "snap_template_name": name_in_effect(line),
         "snap_description": line["snap_description"], "snap_role": line["snap_role"], "role_used": role_in_effect(line),
         "complexity": TIER_LABELS[tier],
         "estimating_factor": factor_label(line["snap_estimating_factor"]), "quantity": _f(line["quantity"]),
@@ -1172,10 +1174,12 @@ def _summary_sheet(book: _Book, est, rev, exported: str, lines_values: list[dict
         heading("Checks of the estimate, by the application when it was exported (they do not follow changes made in this workbook)")
         for c in checks:
             row("OK" if c["ok"] else "Check", value=c["text"], fmt=book.wrap if c["ok"] else book.flag)
-    if gate_results and (plan is None or not all(g["ok"] for g in gate_results)):
+    # only G4 and G5 withhold the full estimate (PLAN.md §53.9 answer 16); G1 to G3 are listed as a Check, not a Fix
+    if gate_results and (plan is None or not all(g["ok"] for g in gate_results if g.get("blocks", True))):
         heading("What the estimate needs before it can be priced")
         for g in gate_results:
-            row(f"{g['id']} · {'OK' if g['ok'] else 'Fix'}", value=g["text"] + ("" if g["ok"] else " " + " ".join(p["text"] for p in g["problems"])),
+            badge = "OK" if g["ok"] else ("Fix" if g.get("blocks", True) else "Check")
+            row(f"{g['id']} · {badge}", value=g["text"] + ("" if g["ok"] else " " + " ".join(p["text"] for p in g["problems"])),
                 fmt=book.wrap if g["ok"] else book.flag)
 
     def breakdown(title, k, rng):
@@ -1232,7 +1236,7 @@ def _lines_sheet(book: _Book, fe: dict, lines: list[dict], show_cost: bool) -> N
     for tl in fe["lines"]:
         r += 1
         src = by_no.get(tl["line_no"], {})
-        values = [tl["line_no"], src.get("si_id") or "custom", src.get("snap_template_name"), src.get("snap_platform"), role_in_effect(src) if src else None,
+        values = [tl["line_no"], src.get("si_id") or "custom", name_in_effect(src) if src else None, src.get("snap_platform"), role_in_effect(src) if src else None,
                   _f(tl["scope_hours"]), full_estimate.route_label(tl["route"]), _f(tl["staffed_hours"]), _f(tl["revenue"])] + ([_f(tl["cost"])] if show_cost else []) \
             + [NOT_COUNTED if tl["route"] == "excluded" else ""]
         for i, v in enumerate(values):

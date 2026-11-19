@@ -1,7 +1,15 @@
-"""The five gates before a full estimate exists (PLAN.md §52.4, decision D25; handoff_v2/docs/09 §4.1).
+"""The five gates before a full estimate exists (PLAN.md §52.4, decision D25; handoff_v2/docs/09 §4.1), as amended
+by the owner for release 2.1.1 (PLAN.md §53.9 answer 16): "the changes were to impact the estimate only through the
+numbers not the errors i am seeing."
 
-If a gate fails, Calculate, Try changes and validate produce no timeline, no staffing plan and no
-price, and name the lines to fix. The gates are the application's: they are evaluated here, in
+TWO GATES BLOCK, THREE INFORM. If G4 or G5 fails, Calculate, Try changes and validate produce no timeline, no
+staffing plan and no price, and say why: these are the owner's decisions about the result itself. G1, G2 and G3 are
+evaluated and listed exactly as before, but they no longer withhold the estimate: an estimate that calculated on
+release 2.0.0 calculates on 2.1.1. A line G1 names (no role, no hours, no name, a Level or quantity still to confirm)
+is calculated as 2.0.0 calculated it, with its resolved hours (0 if it has none, so it adds nothing); a role G2 names
+is excluded by the engine with its UNMAPPED_ROLE check, and a platform G3 names is reported by the engine's
+UNKNOWN_PLATFORM check, both of which 2.0.0 already did without refusing the calculation. Each result carries
+`blocks`, and `all_pass` and `failing` read the blocking gates only. The gates are the application's: they are evaluated here, in
 the calculation module, before the engine is called, and the engine's contract is unchanged.
 Every other check still reports and never blocks (decision D24 as amended).
 
@@ -25,10 +33,10 @@ so a screen can list every gate:
 from decimal import Decimal
 
 from ..engine.normalise import canon, key
+from ..line_name import NOT_SCOPE_SQL, PLACEHOLDER_NAMES, name_in_effect, not_scope
 from ..line_role import role_in_effect
-
-PLACEHOLDER_NAMES = ("new", "unnamed item")       # compared on the key: case and spacing do not matter
 GATE_IDS = ("G1", "G2", "G3", "G4", "G5")
+BLOCKING_GATES = ("G4", "G5")           # PLAN.md §53.9 answer 16: G1, G2 and G3 inform and do not block
 
 
 def missing_fields(line_kind: str, role: str | None, hours, name: str | None, platform: str | None) -> list[str]:
@@ -70,14 +78,18 @@ def to_confirm(db, *, revision_id=None, line_id=None) -> dict:
 
 def missing_of(line: dict, unconfirmed=()) -> list[str]:
     """`missing_fields` of an estimate_line row (its resolved hours: adjusted, else tier × quantity), and
-    the Level or quantity nobody has chosen for it yet (`to_confirm`)."""
+    the Level or quantity nobody has chosen for it yet (`to_confirm`). The name is the one the line goes by (its own, else
+    its story, else its description; line_name.py). A custom line with none of them is not scope: it lacks nothing,
+    because the gates and the calculation leave it out (PLAN.md §53.9 answer 15)."""
+    if not_scope(line):
+        return []
     if line.get("current_hours") is not None:
         hours = line["current_hours"]
     elif line.get("adjusted_hours") is not None:
         hours = line["adjusted_hours"]
     else:
         hours = Decimal(str(line[f"snap_level_{line['selected_complexity']}_hours"])) * Decimal(str(line["quantity"]))
-    return ordered(missing_fields(line["line_kind"], role_in_effect(line), hours, line["snap_template_name"], line["snap_platform"]) + list(unconfirmed))
+    return ordered(missing_fields(line["line_kind"], role_in_effect(line), hours, name_in_effect(line), line["snap_platform"]) + list(unconfirmed))
 
 
 ORDER = ("role", "hours", "level", "quantity", "name", "platform")
@@ -97,7 +109,8 @@ def _gate(gate_id: str, ok_text: str, fail_text: str, problems: list[dict]) -> d
     for p in problems:
         p.pop("always", None)
     lines = sorted({n for p in problems for n in p["lines"]})
-    return {"id": gate_id, "ok": not problems, "text": ok_text if not problems else fail_text, "lines": lines, "problems": problems}
+    return {"id": gate_id, "ok": not problems, "text": ok_text if not problems else fail_text, "lines": lines, "problems": problems,
+            "blocks": gate_id in BLOCKING_GATES}
 
 
 def evaluate(lines: list[dict], params: dict, *, settings_chosen: bool, library_roles=()) -> list[dict]:
@@ -115,7 +128,7 @@ def evaluate(lines: list[dict], params: dict, *, settings_chosen: bool, library_
     def hours(line) -> Decimal:
         return Decimal(str(line["hours"] if line["hours"] is not None else 0))
 
-    lacks = {l["line_no"]: missing_fields(l["line_kind"], role_in_effect(l), hours(l), l["snap_template_name"], l["snap_platform"])
+    lacks = {l["line_no"]: missing_fields(l["line_kind"], role_in_effect(l), hours(l), name_in_effect(l), l["snap_platform"])
              + list(l.get("to_confirm") or []) for l in lines}
     no_level = [n for n, m in lacks.items() if "level" in m]
     no_quantity = [n for n, m in lacks.items() if "quantity" in m]
@@ -163,11 +176,18 @@ def evaluate(lines: list[dict], params: dict, *, settings_chosen: bool, library_
 
 
 def all_pass(results: list[dict]) -> bool:
-    return all(g["ok"] for g in results)
+    """No blocking gate fails: the full estimate can be produced (G1, G2 and G3 inform only)."""
+    return all(g["ok"] for g in results if g["id"] in BLOCKING_GATES)
 
 
 def failing(results: list[dict]) -> list[str]:
-    return [g["id"] for g in results if not g["ok"]]
+    """The blocking gates that fail: what withholds the full estimate."""
+    return [g["id"] for g in results if not g["ok"] and g["id"] in BLOCKING_GATES]
+
+
+def informing(results: list[dict]) -> list[str]:
+    """The gates that fail and only inform (G1, G2, G3)."""
+    return [g["id"] for g in results if not g["ok"] and g["id"] not in BLOCKING_GATES]
 
 
 def settings_were_chosen(db, revision_id) -> bool:
@@ -181,11 +201,13 @@ def settings_were_chosen(db, revision_id) -> bool:
 def gate_lines(db, revision_id) -> list[dict]:
     """The revision's lines as the gates read them, with the one hours figure every path uses: the
     line's resolved hours rounded as the line stores them, numeric(10,2) (PLAN.md §52.10 row 1), and the
-    Level or quantity nobody has chosen for an imported line yet."""
+    Level or quantity nobody has chosen for an imported line yet. A line that is not scope (a custom line with no name,
+    story or description, made by an earlier import from a row that was not scope; line_name.py) is left out."""
     rows = db.execute(
-        """SELECT l.line_id, l.line_no, l.line_kind, l.snap_platform, l.snap_template_name, l.snap_role, l.chosen_role, l.to_confirm,
-                  coalesce(estimate.line_resolved_hours(l), 0)::numeric(10,2) AS hours
-             FROM estimate.estimate_line l WHERE l.revision_id = %s ORDER BY l.line_no""", (revision_id,)).fetchall()
+        f"""SELECT l.line_id, l.line_no, l.line_kind, l.snap_platform, l.snap_template_name, l.story_name, l.snap_description,
+                   l.snap_role, l.chosen_role, l.to_confirm, coalesce(estimate.line_resolved_hours(l), 0)::numeric(10,2) AS hours
+              FROM estimate.estimate_line l WHERE l.revision_id = %s AND NOT {NOT_SCOPE_SQL} ORDER BY l.line_no""",  # noqa: S608 — a fixed fragment
+        (revision_id,)).fetchall()
     return rows
 
 

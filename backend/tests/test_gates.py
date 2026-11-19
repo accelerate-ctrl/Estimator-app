@@ -36,6 +36,23 @@ def _gate(result, gate_id):
     return next(g for g in result if g["id"] == gate_id)
 
 
+def _calculated_with(r, *informing):
+    """PLAN.md §53.9 answer 16: G1, G2 and G3 inform. The calculation is made (200), every gate is listed, exactly these
+    fail, and none of them blocks."""
+    assert r.status_code == 200, r.text
+    found = r.json()["gates"]
+    assert [g["id"] for g in found] == ["G1", "G2", "G3", "G4", "G5"]
+    assert _failing(found) == list(informing), found
+    assert all(not g["blocks"] for g in found if not g["ok"]) and r.json()["full_estimate"] is not None
+    return found
+
+
+def _no_build_hours(conn, rev):
+    """Every line of the revision on Change Management: no Developer or Consultant hours, gate G4."""
+    conn.execute("UPDATE estimate.estimate_line SET snap_role = 'Change Management Consultant', snap_platform = 'Change Management' "
+                 "WHERE revision_id = %s", (rev,))
+
+
 def _refused(r, *failing):
     """409 ESTIMATE_GATES_FAILED with every gate listed, exactly these failing, and no full estimate."""
     assert r.status_code == 409, r.text
@@ -159,14 +176,16 @@ def test_g5_a_new_revision_has_not_met_it(client, conn, writer):
     assert calculate(client, new_rev).status_code == 200
 
 
-def test_g1_alone_then_corrected(client, conn, writer):
+# CHANGED 2026-11-19 (PLAN.md §53.9 answer 16, the owner: "the changes were to impact the estimate only through the numbers
+# not the errors i am seeing"). G1, G2 and G3 used to refuse the calculation here; they now inform, and the estimate is
+# calculated as release 2.0.0 calculated it. Each test below asserts that, and that the correction clears the gate.
+def test_g1_alone_informs_then_corrected(client, conn, writer):
     _est, rev = worked_estimate(client)
     line_id = raw_line(conn, rev, 3, name="NEW", role="Consultant", hours=40)
-    before = _counts(conn)
-    found = _refused(calculate(client, rev), "G1")
-    assert _gate(found, "G1")["lines"] == [3] and _counts(conn) == before
+    found = _calculated_with(calculate(client, rev), "G1")
+    assert _gate(found, "G1")["lines"] == [3]
     conn.execute("UPDATE estimate.estimate_line SET snap_template_name = 'Synthetic referral form' WHERE line_id = %s", (line_id,))
-    assert calculate(client, rev).status_code == 200
+    assert _failing(calculate(client, rev).json()["gates"]) == []
 
 
 @pytest.mark.parametrize("column,broken,fixed", [("snap_role", "", "Change Management Consultant"), ("snap_level_2_hours", 0, 28)])
@@ -174,28 +193,37 @@ def test_g1_a_line_without_a_role_or_without_hours(client, conn, writer, column,
     _est, rev = worked_estimate(client)
     line_id = raw_line(conn, rev, 3, role="Change Management Consultant", platform="Change Management", hours=28)
     conn.execute(f"UPDATE estimate.estimate_line SET {column} = %s WHERE line_id = %s", (broken, line_id))
-    found = _refused(calculate(client, rev), "G1")
+    r = calculate(client, rev)
+    found = _calculated_with(r, "G1")
     assert _gate(found, "G1")["lines"] == [3]
+    # the incomplete line adds nothing: the worked estimate's own figures (a blank role is excluded, 0 hours are 0)
+    assert d(r.json()["full_estimate"]["totals"]["staffed_hours"]) == WORKED["staffed_hours"]
     conn.execute(f"UPDATE estimate.estimate_line SET {column} = %s WHERE line_id = %s", (fixed, line_id))
-    assert calculate(client, rev).status_code == 200
+    assert _failing(calculate(client, rev).json()["gates"]) == []
 
 
-def test_g2_alone_then_corrected(client, conn, writer):
+def test_g2_alone_informs_then_corrected(client, conn, writer):
     _est, rev = worked_estimate(client)
     line_id = raw_line(conn, rev, 3, role="Tester", hours=40)
-    found = _refused(calculate(client, rev), "G2")
+    r = calculate(client, rev)
+    found = _calculated_with(r, "G2")
     assert _gate(found, "G2")["lines"] == [3]
+    # as in 2.0.0: the line is excluded, with the engine's UNMAPPED_ROLE check, and adds no staffing
+    assert d(r.json()["full_estimate"]["totals"]["staffed_hours"]) == WORKED["staffed_hours"]
+    assert "UNMAPPED_ROLE" in [c["code"] for c in r.json()["full_estimate"]["checks"]]
     conn.execute("UPDATE estimate.estimate_line SET snap_role = 'Developer' WHERE line_id = %s", (line_id,))
-    assert calculate(client, rev).status_code == 200
+    assert _failing(calculate(client, rev).json()["gates"]) == []
 
 
-def test_g3_alone_then_corrected(client, conn, writer):
+def test_g3_alone_informs_then_corrected(client, conn, writer):
     _est, rev = worked_estimate(client)
     line_id = raw_line(conn, rev, 3, platform="Service Cloud", role="Developer", hours=40)
-    found = _refused(calculate(client, rev), "G3")
+    r = calculate(client, rev)
+    found = _calculated_with(r, "G3")
     assert _gate(found, "G3")["lines"] == [3] and _gate(found, "G3")["problems"][0]["code"] == "UNKNOWN_PLATFORM"
+    assert "UNKNOWN_PLATFORM" in [c["code"] for c in r.json()["full_estimate"]["checks"]]           # the engine's check, as in 2.0.0
     conn.execute("UPDATE estimate.estimate_line SET snap_platform = 'data cloud' WHERE line_id = %s", (line_id,))      # canonical after normalisation
-    assert calculate(client, rev).status_code == 200
+    assert _failing(calculate(client, rev).json()["gates"]) == []
 
 
 def test_g4_alone_then_corrected(client, conn, writer):
@@ -235,8 +263,10 @@ def test_try_changes_is_refused_until_the_scope_passes_the_gates(client, conn, w
     _refused(client.post(f"/api/revisions/{rev}/try", headers=TESTER, json={"complexity": "High"}), "G5")     # never calculated
     assert calculate(client, rev).status_code == 200
     assert client.post(f"/api/revisions/{rev}/try", headers=TESTER, json={"complexity": "High"}).status_code == 200
-    raw_line(conn, rev, 3, role="Tester", hours=40)
-    _refused(client.post(f"/api/revisions/{rev}/try", headers=TESTER, json={"complexity": "High"}), "G2")
+    raw_line(conn, rev, 3, role="Tester", hours=40)                       # G2 informs (PLAN.md §53.9 answer 16)
+    assert client.post(f"/api/revisions/{rev}/try", headers=TESTER, json={"complexity": "High"}).status_code == 200
+    _no_build_hours(conn, rev)                                            # G4 blocks
+    _refused(client.post(f"/api/revisions/{rev}/try", headers=TESTER, json={"complexity": "High"}), "G4")
 
 
 def test_the_revision_payload_carries_the_gates(client, conn, writer):
@@ -301,15 +331,16 @@ def test_a_publish_skips_counts_and_lists_a_revision_that_fails_a_gate_and_withd
     _e2, failing = worked_estimate(client, name="refined: fails a gate")
     for rev in (passing, failing):
         assert calculate(client, rev).status_code == 200
-    raw_line(conn, failing, 3, role="Tester", hours=40)                    # the scope now fails G2
+    # the scope now fails G4 (CHANGED 2026-11-19: it failed G2, which informs since PLAN.md §53.9 answer 16)
+    _no_build_hours(conn, failing)
     stored = {t: conn.execute(f"SELECT count(*) AS n FROM {t} x JOIN estimate.calculation_run r ON r.run_id = x.run_id WHERE r.revision_id = %s",
                               (failing,)).fetchone()["n"] for t in OUTPUT_TABLES[1:]}
     r = _publish_p8(client)
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["recalculated"] == 1 and body["skipped_gates"] == 1
-    assert [(x["revision_id"], x["failing"]) for x in body["gate_failures"]] == [(failing, ["G2"])]
-    assert body["gate_failures"][0]["estimate_name"] == "refined: fails a gate" and body["gate_failures"][0]["gates"][1]["lines"] == [3]
+    assert [(x["revision_id"], x["failing"]) for x in body["gate_failures"]] == [(failing, ["G4"])]
+    assert body["gate_failures"][0]["estimate_name"] == "refined: fails a gate" and body["gate_failures"][0]["gates"][3]["ok"] is False
     assert [x["revision_id"] for x in body["impact"]["revisions"]] == [passing]
     summary = conn.execute("SELECT publish_summary FROM estimate.calculation_rule_version WHERE is_active").fetchone()["publish_summary"]
     assert summary["skipped_gates"] == 1 and summary["gate_failures"][0]["revision_id"] == failing
@@ -325,15 +356,15 @@ def test_a_publish_skips_counts_and_lists_a_revision_that_fails_a_gate_and_withd
                                       (failing,)).fetchone()["n"] for t in OUTPUT_TABLES[1:]}
     withdrawn = client.get(f"/api/revisions/{failing}", headers=TESTER).json()
     assert withdrawn["full_estimate"] is None
-    assert withdrawn["full_estimate_withdrawn"]["code"] == "GATES_FAILED" and _failing(withdrawn["full_estimate_withdrawn"]["gates"]) == ["G2"]
-    assert _failing(withdrawn["gates"]) == ["G2"] and _gate(withdrawn["gates"], "G2")["lines"] == [3]
+    assert withdrawn["full_estimate_withdrawn"]["code"] == "GATES_FAILED" and _failing(withdrawn["full_estimate_withdrawn"]["gates"]) == ["G4"]
+    assert _failing(withdrawn["gates"]) == ["G4"]
     mine = {e["latest_revision_id"]: e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"]}
     assert mine[failing]["revenue_with_contingency"] is None and mine[failing]["full_estimate_withdrawn"] is True
-    assert mine[failing]["to_complete"] is True and mine[failing]["gates_failing"] == ["G2"]
+    assert mine[failing]["to_complete"] is True and mine[failing]["gates_failing"] == ["G4"]
     assert mine[passing]["revenue_with_contingency"] is not None and mine[passing]["full_estimate_withdrawn"] is False
     assert mine[passing]["to_complete"] is False
     # corrected and calculated, it has a full estimate again, on the new rule set
-    conn.execute("DELETE FROM estimate.estimate_line WHERE revision_id = %s AND line_no = 3", (failing,))
+    add_line(client, failing, "Synthetic configuration work", "Consultant", 160)
     r = client.post(f"/api/revisions/{failing}/calculate", headers=TESTER)
     assert r.status_code == 200 and r.json()["rule_version"] == new_version
     assert client.get(f"/api/revisions/{failing}", headers=TESTER).json()["full_estimate"] is not None
@@ -349,18 +380,20 @@ def test_an_open_revision_that_fails_a_gate_shows_no_full_estimate(client, conn,
     shown = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     assert shown["full_estimate"] is not None and shown["full_estimate_withdrawn"] is None
     runs = conn.execute("SELECT count(*) AS n FROM estimate.calculation_run WHERE revision_id = %s", (rev,)).fetchone()["n"]
-    # a line is made incomplete on the current rules: no publish, no recalculation, and still no price is shown
-    line_id = raw_line(conn, rev, 3, name="NEW", role="", hours=0)
+    # the scope loses its build hours on the current rules: no publish, no recalculation, and no price is shown (G4;
+    # CHANGED 2026-11-19: an incomplete line, G1, did this before PLAN.md §53.9 answer 16)
+    _no_build_hours(conn, rev)
     gone = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     assert gone["full_estimate"] is None and gone["full_estimate_withdrawn"]["code"] == "GATES_FAILED"
-    assert _failing(gone["full_estimate_withdrawn"]["gates"]) == ["G1"] and gone["latest_run"] is not None
+    assert _failing(gone["full_estimate_withdrawn"]["gates"]) == ["G4"] and gone["latest_run"] is not None
     # nothing of the withdrawn estimate is served: not its weeks, not the size it derived (QA review S1)
     assert gone["latest_run"]["total_weeks"] is None and gone["overall_size"] is None
     mine = next(e for e in client.get("/api/estimates", headers=TESTER).json()["estimates"] if e["latest_revision_id"] == rev)
-    assert mine["revenue_with_contingency"] is None and mine["to_complete"] is True and mine["gates_failing"] == ["G1"]
+    assert mine["revenue_with_contingency"] is None and mine["to_complete"] is True and mine["gates_failing"] == ["G4"]
     assert conn.execute("SELECT count(*) AS n FROM estimate.calculation_run WHERE revision_id = %s", (rev,)).fetchone()["n"] == runs
-    # the line removed: the scope passes again, and the run that describes it is served again
-    conn.execute("DELETE FROM estimate.estimate_line WHERE line_id = %s", (line_id,))
+    # the roles put back: the scope passes again, and the run that describes it is served again
+    conn.execute("UPDATE estimate.estimate_line SET snap_role = CASE line_no WHEN 1 THEN 'Developer' ELSE 'Consultant' END, "
+                 "snap_platform = %s WHERE revision_id = %s", (PLATFORM, rev))
     back = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
     assert back["full_estimate"] is not None and back["full_estimate_withdrawn"] is None and back["calculation_stale"] is False
     # (RULES_SUPERSEDED, for a revision that passes the gates and whose run is on other versions than the
@@ -446,10 +479,10 @@ def test_the_recalculation_job_skips_and_lists_the_same_way(client, conn, writer
     _e2, failing = worked_estimate(client, name="refined job: fails")
     for rev in (passing, failing):
         assert calculate(client, rev).status_code == 200
-    raw_line(conn, failing, 3, platform="Service Cloud", role="Developer", hours=40)      # fails G3
+    _no_build_hours(conn, failing)                  # fails G4 (CHANGED 2026-11-19: G3, which informs since PLAN.md §53.9 answer 16)
     out = recalculate_open(conn, reason="BACKFILL")
     assert out["recalculated"] == 1 and out["revisions"] == [passing]
-    assert out["skipped_gates"] == 1 and [(x["revision_id"], x["failing"]) for x in out["gate_failures"]] == [(failing, ["G3"])]
+    assert out["skipped_gates"] == 1 and [(x["revision_id"], x["failing"]) for x in out["gate_failures"]] == [(failing, ["G4"])]
     runs = conn.execute("SELECT revision_id, count(*) AS n FROM estimate.calculation_run WHERE revision_id = ANY(%s) GROUP BY revision_id",
                         ([passing, failing],)).fetchall()
     assert {str(r["revision_id"]): r["n"] for r in runs} == {passing: 2, failing: 1}
