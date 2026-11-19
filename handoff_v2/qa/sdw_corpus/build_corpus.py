@@ -23,8 +23,12 @@ THE CONVENTIONS THE EXPECTATIONS FOLLOW (where a worksheet is silent, nothing is
   description.
 - worksheet (library rows only): the row's own label, description and assumptions where they say something the library
   line does not already carry (a label other than the template name, a description other than the library's,
-  any assumptions). Nothing of a core column may be lost: each must be found on the line, where PLAN.md §54's table
-  puts it (check.py, KEEP).
+  any assumptions). Nothing of a core column may be lost. Where they land is PLAN.md §54.10: the label in story_name
+  (only where it differs from the template name); deal_assumptions = the Assumptions cell, then a blank line, then
+  "Worksheet description: …" (the last only where the description differs from the library's) — given exactly as
+  `deal_assumptions`; the hours in adjusted_hours only where they differ from the Level hours times the quantity.
+  A custom line: name = the label (else the Scope Item); snap_description = the description; snap_assumptions and
+  deal_assumptions = the assumptions; its per-unit base (the Level's hours) = the total hours divided by the quantity.
 - description: a library line's is the library's; a custom line's is the worksheet's description column, else null.
 - hours: the row's total hours as written ("0" is 0); per-unit hours times quantity when the worksheet gives those and
   no total; null when it gives none. A total written as the formula =IF(K2="","",K2*N) is quantity times N, whether or
@@ -612,6 +616,10 @@ def worksheet_kept(cells, expected):
         kept["description"] = str(cells["description"]).strip()
     if cells.get("assumptions"):
         kept["assumptions"] = str(cells["assumptions"]).strip()
+    parts = [kept["assumptions"]] if "assumptions" in kept else []
+    if "description" in kept:
+        parts.append(f"Worksheet description: {kept['description']}")
+    expected["deal_assumptions"] = "\n\n".join(parts) or None
     return kept
 
 
@@ -659,7 +667,8 @@ def write_workbook(spec, shuffle):
                 for j, (key, h) in enumerate(columns):
                     field, kind_ = FIELD_OF.get(key, ("not used", "grouping" if key in GROUPING_KEYS else "other"))
                     cols_out.append({"sheet": sheet_name, "table_header_row": r, "key": key, "column": get_column_letter(c0 + j),
-                                     "header": " ".join(h) if isinstance(h, tuple) else h, "field": field, **({"kind": kind_} if field == "not used" else {})})
+                                     "header": " ".join(h) if isinstance(h, tuple) else h, "field": field,
+                                     **({"kind": kind_} if field == "not used" else {"lands_in": LANDS[field]})})
             skipped.append({"sheet": sheet_name, "row": r, "reason": "header"})
             if two:
                 skipped.append({"sheet": sheet_name, "row": r + 1, "reason": "header"})
@@ -677,7 +686,8 @@ def write_workbook(spec, shuffle):
                     if v is not None and v != "":
                         ws.cell(r, c0 + j, v)
                 if kind == "item":
-                    lines.append({"sheet": sheet_name, "row": r, **expected, **({"worksheet": worksheet_kept(cells, expected)} if expected["kind"] == "library" else {})})
+                    kept = worksheet_kept(cells, expected) if expected["kind"] == "library" else None   # also sets deal_assumptions
+                    lines.append({"sheet": sheet_name, "row": r, **expected, **({"worksheet": kept} if kept is not None else {})})
                     if extra:
                         confirm.append({"sheet": sheet_name, "row": r, "name": expected["name"], "candidates": extra})
                 elif kind == "skip":
@@ -694,6 +704,19 @@ def write_workbook(spec, shuffle):
 FIELD_OF = {"platform": ("platform", None), "item": ("scope_item", None), "label": ("label", None), "description": ("description", None),
             "assumptions": ("assumptions", None), "role": ("role", None), "level": ("level", None), "factor": ("estimating_factor", None),
             "total": ("hours", None), "unit": ("hours_per_unit", None), "qty": ("quantity", None), "new": ("new_flag", None)}
+# PLAN.md §54.10: the line fields each core column's values land in (custom line; library line)
+LANDS = {"platform": {"custom": ["snap_platform"], "library": ["snap_platform (the library's)"]},
+         "scope_item": {"custom": ["matching; snap_template_name when there is no label"], "library": ["si_id"]},
+         "label": {"custom": ["snap_template_name"], "library": ["story_name, where it differs from the template name"]},
+         "description": {"custom": ["snap_description"], "library": ["deal_assumptions ('Worksheet description: …'), where it differs"]},
+         "assumptions": {"custom": ["snap_assumptions", "deal_assumptions"], "library": ["deal_assumptions"]},
+         "role": {"custom": ["snap_role"], "library": ["snap_role (the library's)"]},
+         "level": {"custom": ["selected_complexity"], "library": ["selected_complexity"]},
+         "estimating_factor": {"custom": ["snap_estimating_factor"], "library": ["the library's"]},
+         "quantity": {"custom": ["quantity"], "library": ["quantity"]},
+         "hours": {"custom": ["the per-unit base, hours / quantity"], "library": ["adjusted_hours, where it differs from Level hours x quantity"]},
+         "hours_per_unit": {"custom": ["the per-unit base"], "library": ["adjusted_hours, per-unit x quantity, where it differs"]},
+         "new_flag": {"custom": ["marks the row a custom item"], "library": []}}
 GROUPING_KEYS = {"x_reqid", "x_reqname", "story", "x_area"}
 
 

@@ -14,7 +14,8 @@ row 1, NEW for custom items, the label as the name, the Total Hours formula, tra
   header, section, subtotal, total, grand_total, note, blank, platform_only, not a scope table) and `confirm` (the
   library items a near name must offer for confirmation).
 - A library line is named by its template name and keeps its row's own label, description and assumptions in
-  the fields PLAN.md §54's table gives (the owner declined migration 0029); a custom line is named by its label.
+  the fields of PLAN.md §54.10 (the owner declined migration 0029); each expected file's `columns` gives the
+  §54.10 fields per core column (`lands_in`), and each library line its exact `deal_assumptions`; a custom line is named by its label.
 - An imported line carries only the core fields (the owner, 2026-11-19): platform, scope item, label, the item's
   description, assumptions, role, Level, estimating factor, hours, quantity. Grouping columns (Requirement ID / Name,
   Story ID / Name, Epic / Feature, Area) and other columns (Boundary #, Owner, Status, ...) are recognised and not

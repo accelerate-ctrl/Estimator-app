@@ -16,6 +16,14 @@
    "column": "A",
    "header": "Product",
    "field": "platform",
+   "lands_in": {
+    "custom": [
+     "snap_platform"
+    ],
+    "library": [
+     "snap_platform (the library's)"
+    ]
+   },
    "shuffled_column": "E"
   },
   {
@@ -25,6 +33,14 @@
    "column": "B",
    "header": "Deliverable",
    "field": "scope_item",
+   "lands_in": {
+    "custom": [
+     "matching; snap_template_name when there is no label"
+    ],
+    "library": [
+     "si_id"
+    ]
+   },
    "shuffled_column": "F"
   },
   {
@@ -34,6 +50,14 @@
    "column": "C",
    "header": "Resource",
    "field": "role",
+   "lands_in": {
+    "custom": [
+     "snap_role"
+    ],
+    "library": [
+     "snap_role (the library's)"
+    ]
+   },
    "shuffled_column": "B"
   },
   {
@@ -43,6 +67,14 @@
    "column": "D",
    "header": "Complexity",
    "field": "level",
+   "lands_in": {
+    "custom": [
+     "selected_complexity"
+    ],
+    "library": [
+     "selected_complexity"
+    ]
+   },
    "shuffled_column": "A"
   },
   {
@@ -52,6 +84,14 @@
    "column": "E",
    "header": "Qty",
    "field": "quantity",
+   "lands_in": {
+    "custom": [
+     "quantity"
+    ],
+    "library": [
+     "quantity"
+    ]
+   },
    "shuffled_column": "G"
   },
   {
@@ -61,6 +101,14 @@
    "column": "F",
    "header": "Effort (hrs)",
    "field": "hours",
+   "lands_in": {
+    "custom": [
+     "the per-unit base, hours / quantity"
+    ],
+    "library": [
+     "adjusted_hours, where it differs from Level hours x quantity"
+    ]
+   },
    "shuffled_column": "D"
   },
   {
@@ -70,6 +118,15 @@
    "column": "G",
    "header": "Notes",
    "field": "assumptions",
+   "lands_in": {
+    "custom": [
+     "snap_assumptions",
+     "deal_assumptions"
+    ],
+    "library": [
+     "deal_assumptions"
+    ]
+   },
    "shuffled_column": "C"
   }
  ],
@@ -90,6 +147,7 @@
    "assumptions": "Three record types",
    "story": null,
    "adjusted": false,
+   "deal_assumptions": "Three record types",
    "worksheet": {
     "assumptions": "Three record types"
    }
@@ -110,6 +168,7 @@
    "assumptions": null,
    "story": null,
    "adjusted": false,
+   "deal_assumptions": null,
    "worksheet": {}
   },
   {

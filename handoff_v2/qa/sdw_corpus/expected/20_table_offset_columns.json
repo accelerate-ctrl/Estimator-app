@@ -25,6 +25,14 @@
    "column": "D",
    "header": "Platform",
    "field": "platform",
+   "lands_in": {
+    "custom": [
+     "snap_platform"
+    ],
+    "library": [
+     "snap_platform (the library's)"
+    ]
+   },
    "shuffled_column": "E"
   },
   {
@@ -34,6 +42,14 @@
    "column": "E",
    "header": "Scope Item",
    "field": "scope_item",
+   "lands_in": {
+    "custom": [
+     "matching; snap_template_name when there is no label"
+    ],
+    "library": [
+     "si_id"
+    ]
+   },
    "shuffled_column": "G"
   },
   {
@@ -43,6 +59,14 @@
    "column": "F",
    "header": "Role",
    "field": "role",
+   "lands_in": {
+    "custom": [
+     "snap_role"
+    ],
+    "library": [
+     "snap_role (the library's)"
+    ]
+   },
    "shuffled_column": "F"
   },
   {
@@ -52,6 +76,14 @@
    "column": "G",
    "header": "Level",
    "field": "level",
+   "lands_in": {
+    "custom": [
+     "selected_complexity"
+    ],
+    "library": [
+     "selected_complexity"
+    ]
+   },
    "shuffled_column": "D"
   },
   {
@@ -61,6 +93,14 @@
    "column": "H",
    "header": "Quantity",
    "field": "quantity",
+   "lands_in": {
+    "custom": [
+     "quantity"
+    ],
+    "library": [
+     "quantity"
+    ]
+   },
    "shuffled_column": "C"
   },
   {
@@ -70,6 +110,14 @@
    "column": "I",
    "header": "Total Hours",
    "field": "hours",
+   "lands_in": {
+    "custom": [
+     "the per-unit base, hours / quantity"
+    ],
+    "library": [
+     "adjusted_hours, where it differs from Level hours x quantity"
+    ]
+   },
    "shuffled_column": "H"
   }
  ],
@@ -90,6 +138,7 @@
    "assumptions": null,
    "story": null,
    "adjusted": false,
+   "deal_assumptions": null,
    "worksheet": {}
   },
   {

@@ -16,6 +16,14 @@
    "column": "A",
    "header": "Platform",
    "field": "platform",
+   "lands_in": {
+    "custom": [
+     "snap_platform"
+    ],
+    "library": [
+     "snap_platform (the library's)"
+    ]
+   },
    "shuffled_column": "H"
   },
   {
@@ -25,6 +33,14 @@
    "column": "B",
    "header": "Scope Item",
    "field": "scope_item",
+   "lands_in": {
+    "custom": [
+     "matching; snap_template_name when there is no label"
+    ],
+    "library": [
+     "si_id"
+    ]
+   },
    "shuffled_column": "E"
   },
   {
@@ -34,6 +50,14 @@
    "column": "C",
    "header": "Role",
    "field": "role",
+   "lands_in": {
+    "custom": [
+     "snap_role"
+    ],
+    "library": [
+     "snap_role (the library's)"
+    ]
+   },
    "shuffled_column": "B"
   },
   {
@@ -43,6 +67,14 @@
    "column": "D",
    "header": "Complexity Level",
    "field": "level",
+   "lands_in": {
+    "custom": [
+     "selected_complexity"
+    ],
+    "library": [
+     "selected_complexity"
+    ]
+   },
    "shuffled_column": "A"
   },
   {
@@ -52,6 +84,14 @@
    "column": "E",
    "header": "Qty",
    "field": "quantity",
+   "lands_in": {
+    "custom": [
+     "quantity"
+    ],
+    "library": [
+     "quantity"
+    ]
+   },
    "shuffled_column": "G"
   },
   {
@@ -61,6 +101,14 @@
    "column": "F",
    "header": "Hours Per unit",
    "field": "hours_per_unit",
+   "lands_in": {
+    "custom": [
+     "the per-unit base"
+    ],
+    "library": [
+     "adjusted_hours, per-unit x quantity, where it differs"
+    ]
+   },
    "shuffled_column": "C"
   },
   {
@@ -70,6 +118,14 @@
    "column": "G",
    "header": "Hours Total",
    "field": "hours",
+   "lands_in": {
+    "custom": [
+     "the per-unit base, hours / quantity"
+    ],
+    "library": [
+     "adjusted_hours, where it differs from Level hours x quantity"
+    ]
+   },
    "shuffled_column": "D"
   },
   {
@@ -79,6 +135,15 @@
    "column": "H",
    "header": "Assumptions",
    "field": "assumptions",
+   "lands_in": {
+    "custom": [
+     "snap_assumptions",
+     "deal_assumptions"
+    ],
+    "library": [
+     "deal_assumptions"
+    ]
+   },
    "shuffled_column": "F"
   }
  ],
@@ -99,6 +164,7 @@
    "assumptions": null,
    "story": null,
    "adjusted": false,
+   "deal_assumptions": null,
    "worksheet": {}
   },
   {
@@ -117,6 +183,7 @@
    "assumptions": null,
    "story": null,
    "adjusted": false,
+   "deal_assumptions": null,
    "worksheet": {}
   },
   {

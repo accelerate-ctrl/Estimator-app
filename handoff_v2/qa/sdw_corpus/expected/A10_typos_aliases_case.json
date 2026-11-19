@@ -18,6 +18,14 @@
    "column": "A",
    "header": "Platform",
    "field": "platform",
+   "lands_in": {
+    "custom": [
+     "snap_platform"
+    ],
+    "library": [
+     "snap_platform (the library's)"
+    ]
+   },
    "shuffled_column": "B"
   },
   {
@@ -47,6 +55,14 @@
    "column": "D",
    "header": "Scope Item",
    "field": "scope_item",
+   "lands_in": {
+    "custom": [
+     "matching; snap_template_name when there is no label"
+    ],
+    "library": [
+     "si_id"
+    ]
+   },
    "shuffled_column": "J"
   },
   {
@@ -56,6 +72,14 @@
    "column": "E",
    "header": "Scope Item Label",
    "field": "label",
+   "lands_in": {
+    "custom": [
+     "snap_template_name"
+    ],
+    "library": [
+     "story_name, where it differs from the template name"
+    ]
+   },
    "shuffled_column": "H"
   },
   {
@@ -65,6 +89,14 @@
    "column": "F",
    "header": "Scope Item Description",
    "field": "description",
+   "lands_in": {
+    "custom": [
+     "snap_description"
+    ],
+    "library": [
+     "deal_assumptions ('Worksheet description: …'), where it differs"
+    ]
+   },
    "shuffled_column": "C"
   },
   {
@@ -74,6 +106,15 @@
    "column": "G",
    "header": "Assumptions",
    "field": "assumptions",
+   "lands_in": {
+    "custom": [
+     "snap_assumptions",
+     "deal_assumptions"
+    ],
+    "library": [
+     "deal_assumptions"
+    ]
+   },
    "shuffled_column": "D"
   },
   {
@@ -83,6 +124,14 @@
    "column": "H",
    "header": "Role",
    "field": "role",
+   "lands_in": {
+    "custom": [
+     "snap_role"
+    ],
+    "library": [
+     "snap_role (the library's)"
+    ]
+   },
    "shuffled_column": "A"
   },
   {
@@ -92,6 +141,14 @@
    "column": "I",
    "header": "Level",
    "field": "level",
+   "lands_in": {
+    "custom": [
+     "selected_complexity"
+    ],
+    "library": [
+     "selected_complexity"
+    ]
+   },
    "shuffled_column": "M"
   },
   {
@@ -101,6 +158,14 @@
    "column": "J",
    "header": "Estimating Factor",
    "field": "estimating_factor",
+   "lands_in": {
+    "custom": [
+     "snap_estimating_factor"
+    ],
+    "library": [
+     "the library's"
+    ]
+   },
    "shuffled_column": "F"
   },
   {
@@ -110,6 +175,14 @@
    "column": "K",
    "header": "Quantity",
    "field": "quantity",
+   "lands_in": {
+    "custom": [
+     "quantity"
+    ],
+    "library": [
+     "quantity"
+    ]
+   },
    "shuffled_column": "I"
   },
   {
@@ -119,6 +192,14 @@
    "column": "L",
    "header": "Total Hours",
    "field": "hours",
+   "lands_in": {
+    "custom": [
+     "the per-unit base, hours / quantity"
+    ],
+    "library": [
+     "adjusted_hours, where it differs from Level hours x quantity"
+    ]
+   },
    "shuffled_column": "L"
   },
   {
@@ -149,6 +230,7 @@
    "quantity": 1,
    "assumptions": null,
    "story": null,
+   "deal_assumptions": null,
    "worksheet": {
     "label": "Client profile and contact setup"
    }
@@ -203,6 +285,7 @@
    "quantity": 2,
    "assumptions": null,
    "story": null,
+   "deal_assumptions": null,
    "worksheet": {
     "label": "Flow-triggered activation"
    }
@@ -240,6 +323,7 @@
    "quantity": 2,
    "assumptions": null,
    "story": null,
+   "deal_assumptions": null,
    "worksheet": {
     "label": "System API specifications"
    }

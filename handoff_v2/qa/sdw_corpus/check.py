@@ -18,8 +18,11 @@ Field by field (see build_corpus.py for the conventions the expectations follow)
   level          selected_complexity 1/2/3 as Low/Medium/High, where the worksheet gives one
   quantity       quantity, where the worksheet gives one
   story          blank on a custom line: grouping columns are not written to the line (the owner, 2026-11-19)
-  kept           a library line keeps its row's own label, description and assumptions (KEEP: the label in story_name,
-                 shown as "Worksheet label"; the description and assumptions within deal_assumptions); nothing is lost
+  §54.10         library line: story_name = the label where it differs from the template, deal_assumptions = the
+                 Assumptions cell then "Worksheet description: …" where the description differs, adjusted_hours only
+                 where the hours differ; custom line: snap_assumptions = deal_assumptions = the assumptions, the per-unit
+                 base = hours / quantity. Each core column's readout entry says where it lands (`lands_in`); a column
+                 not used says none. Readout entries are matched by sheet, table_header_row and column.
   adjusted       a library line whose worksheet hours differ from the library's carries them as adjusted_hours
   assumptions    a custom line's deal_assumptions (else snap_assumptions); blank where the worksheet gives none
   confirm        every expected candidate si_id appears in the line's catalogue_candidates (or anywhere in the import's
@@ -117,29 +120,34 @@ def compare(exp, got, answer):
         out.append(f"level: {LEVEL.get(got.get('selected_complexity'))} != {exp['level']}")
     if exp["quantity"] is not None and not num_eq(got.get("quantity"), exp["quantity"]):
         out.append(f"quantity: {got.get('quantity')} != {exp['quantity']}")
-    if exp["kind"] == "custom":
-        a = got.get("deal_assumptions") if not blank(got.get("deal_assumptions")) else got.get("snap_assumptions")
-        if (blank(exp["assumptions"]) and not blank(a)) or (not blank(exp["assumptions"]) and a != exp["assumptions"]):
-            out.append(f"assumptions: {a!r} != {exp['assumptions']!r}")
+    same = lambda a, b: (blank(a) and blank(b)) or a == b  # noqa: E731
+    if exp["kind"] == "custom":                         # PLAN.md §54.10, custom line
+        for f in ("snap_assumptions", "deal_assumptions"):
+            if not same(got.get(f), exp["assumptions"]):
+                out.append(f"{f}: {got.get(f)!r} != {exp['assumptions']!r}")
         if not blank(field(got, "story")):              # a grouping is never written to the line
             out.append(f"story_name: {field(got, 'story')!r} != blank")
-    else:
-        # a library row: nothing of its own label, description or assumptions may be lost (PLAN.md §54's table, KEEP)
+        lv = got.get("selected_complexity")
+        if exp["hours"] is not None and exp["quantity"] and lv in (1, 2, 3):
+            base = got.get(f"snap_level_{lv}_hours")
+            if not num_eq(base, exp["hours"] / exp["quantity"]):
+                out.append(f"per-unit base: snap_level_{lv}_hours {base} != {exp['hours']} / {exp['quantity']}")
+    else:                                               # PLAN.md §54.10, library line: nothing of the row is lost
         kept = exp.get("worksheet") or {}
-        for what, value in kept.items():
-            where, how = KEEP[what]
-            have = got.get(where)
-            ok = (have == value) if how == "equals" else (not blank(have) and value in have)
-            if not ok:
-                out.append(f"kept: the worksheet's {what} {value!r} is not in {where} ({how}); it has {have!r}")
-        if "label" not in kept and not blank(field(got, "story")):
-            out.append(f"story_name: {field(got, 'story')!r} != blank (no label of its own to keep, and a grouping is never written)")
+        if not same(got.get("story_name"), kept.get("label")):
+            out.append(f"story_name (Worksheet label): {got.get('story_name')!r} != {kept.get('label')!r}")
+        if not same(got.get("deal_assumptions"), exp.get("deal_assumptions")):
+            out.append(f"deal_assumptions: {got.get('deal_assumptions')!r} != {exp.get('deal_assumptions')!r}")
+        if not exp.get("adjusted") and exp["hours"] is not None and got.get("adjusted_hours") is not None:
+            out.append(f"adjusted_hours {got.get('adjusted_hours')} set, though the worksheet's {exp['hours']} h equal the library's {exp['library_hours']}")
     return out, notes
 
 
-# where a library line keeps its worksheet row's own label, description and assumptions (the builder's table, PLAN.md §54;
-# change it here if the table says otherwise): (line field, "equals" | "contains")
-KEEP = {"label": ("story_name", "equals"), "description": ("deal_assumptions", "contains"), "assumptions": ("deal_assumptions", "contains")}
+# words the readout's `lands_in` must use for each core column (PLAN.md §54.10, said in the builder's prose)
+LANDS_WORDS = {"platform": ["platform"], "scope_item": ["library"], "label": ["name", "worksheet label"],
+               "description": ["description", "deal assumptions"], "assumptions": ["assumptions"], "role": ["role"], "level": ["level"],
+               "estimating_factor": ["factor"], "quantity": ["quantity"], "hours": ["hours", "adjusted"], "hours_per_unit": ["hours", "quantity"],
+               "new_flag": ["custom"]}
 READ_AS = ("field", "read_as", "as", "used_as", "maps_to")
 NOT_USED = (None, "", "not used", "not_used", "ignored", "unused")
 
@@ -151,11 +159,11 @@ def check_columns(exp_cols, answer, letter_key):
     out = []
     for c in exp_cols:
         want = c[letter_key]
-        hit = next((x for x in listed if isinstance(x, dict) and str(x.get("column") or x.get("letter") or "").upper() == want
-                    and (x.get("sheet") in (None, c["sheet"]))), None)
+        same_table = lambda x: x.get("sheet") in (None, c["sheet"]) and x.get("table_header_row") in (None, c["table_header_row"])  # noqa: E731
+        hit = next((x for x in listed if isinstance(x, dict) and str(x.get("column") or x.get("letter") or "").upper() == want and same_table(x)), None)
         if hit is None:
             hit = next((x for x in listed if isinstance(x, dict) and " ".join(str(x.get("header") or "").split()).lower() == c["header"].lower()
-                        and (x.get("sheet") in (None, c["sheet"]))), None)
+                        and same_table(x)), None)
         if hit is None:
             out.append(f"columns: {c['sheet']}!{want} '{c['header']}' is not listed")
             continue
@@ -163,8 +171,17 @@ def check_columns(exp_cols, answer, letter_key):
         got = "not used" if (got in NOT_USED or hit.get("used") is False) else got
         if got != c["field"]:
             out.append(f"columns: {c['sheet']}!{want} '{c['header']}' read as {got!r}, expected {c['field']!r}")
-        elif c["field"] == "not used" and (hit.get("kind") or hit.get("category")) not in (None, c["kind"]):
-            out.append(f"columns: {c['sheet']}!{want} '{c['header']}' not used as {hit.get('kind') or hit.get('category')!r}, expected {c['kind']!r}")
+        elif c["field"] == "not used":
+            k = hit.get("kind") or hit.get("category")
+            if (c["kind"] == "grouping") != (k == "grouping"):
+                out.append(f"columns: {c['sheet']}!{want} '{c['header']}' not used as {k!r}, expected {c['kind']!r}")
+            if hit.get("lands_in"):
+                out.append(f"columns: {c['sheet']}!{want} '{c['header']}' is not used but says it lands in {hit['lands_in']!r}")
+        else:
+            li = str(hit.get("lands_in") or "").lower()
+            missing = [w for w in LANDS_WORDS[c["field"]] if w not in li]
+            if not li or missing:
+                out.append(f"columns: {c['sheet']}!{want} '{c['header']}' lands_in {hit.get('lands_in')!r} does not say {missing} (PLAN.md §54.10: {c['lands_in']})")
     return out
 
 

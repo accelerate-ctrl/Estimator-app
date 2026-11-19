@@ -26,6 +26,14 @@
    "column": "B",
    "header": "Platform",
    "field": "platform",
+   "lands_in": {
+    "custom": [
+     "snap_platform"
+    ],
+    "library": [
+     "snap_platform (the library's)"
+    ]
+   },
    "shuffled_column": "K"
   },
   {
@@ -35,6 +43,12 @@
    "column": "C",
    "header": "New Scope (Y/N)",
    "field": "new_flag",
+   "lands_in": {
+    "custom": [
+     "marks the row a custom item"
+    ],
+    "library": []
+   },
    "shuffled_column": "A"
   },
   {
@@ -44,6 +58,14 @@
    "column": "D",
    "header": "Scope Item / Deliverable",
    "field": "scope_item",
+   "lands_in": {
+    "custom": [
+     "matching; snap_template_name when there is no label"
+    ],
+    "library": [
+     "si_id"
+    ]
+   },
    "shuffled_column": "F"
   },
   {
@@ -53,6 +75,14 @@
    "column": "E",
    "header": "Scope Details",
    "field": "description",
+   "lands_in": {
+    "custom": [
+     "snap_description"
+    ],
+    "library": [
+     "deal_assumptions ('Worksheet description: …'), where it differs"
+    ]
+   },
    "shuffled_column": "E"
   },
   {
@@ -62,6 +92,14 @@
    "column": "F",
    "header": "Role Name",
    "field": "role",
+   "lands_in": {
+    "custom": [
+     "snap_role"
+    ],
+    "library": [
+     "snap_role (the library's)"
+    ]
+   },
    "shuffled_column": "G"
   },
   {
@@ -71,6 +109,14 @@
    "column": "G",
    "header": "Complexity Tier",
    "field": "level",
+   "lands_in": {
+    "custom": [
+     "selected_complexity"
+    ],
+    "library": [
+     "selected_complexity"
+    ]
+   },
    "shuffled_column": "C"
   },
   {
@@ -80,6 +126,14 @@
    "column": "H",
    "header": "Number of Units",
    "field": "quantity",
+   "lands_in": {
+    "custom": [
+     "quantity"
+    ],
+    "library": [
+     "quantity"
+    ]
+   },
    "shuffled_column": "I"
   },
   {
@@ -89,6 +143,14 @@
    "column": "I",
    "header": "Hours / Unit",
    "field": "hours_per_unit",
+   "lands_in": {
+    "custom": [
+     "the per-unit base"
+    ],
+    "library": [
+     "adjusted_hours, per-unit x quantity, where it differs"
+    ]
+   },
    "shuffled_column": "H"
   },
   {
@@ -98,6 +160,14 @@
    "column": "J",
    "header": "Total Est. Hours",
    "field": "hours",
+   "lands_in": {
+    "custom": [
+     "the per-unit base, hours / quantity"
+    ],
+    "library": [
+     "adjusted_hours, where it differs from Level hours x quantity"
+    ]
+   },
    "shuffled_column": "J"
   },
   {
@@ -107,6 +177,15 @@
    "column": "K",
    "header": "Deal Assumptions",
    "field": "assumptions",
+   "lands_in": {
+    "custom": [
+     "snap_assumptions",
+     "deal_assumptions"
+    ],
+    "library": [
+     "deal_assumptions"
+    ]
+   },
    "shuffled_column": "B"
   }
  ],
@@ -127,6 +206,7 @@
    "assumptions": null,
    "story": null,
    "adjusted": false,
+   "deal_assumptions": null,
    "worksheet": {}
   },
   {
@@ -145,6 +225,7 @@
    "assumptions": null,
    "story": null,
    "adjusted": false,
+   "deal_assumptions": null,
    "worksheet": {}
   },
   {
@@ -163,6 +244,7 @@
    "assumptions": null,
    "story": null,
    "adjusted": false,
+   "deal_assumptions": null,
    "worksheet": {}
   },
   {
@@ -181,6 +263,7 @@
    "assumptions": null,
    "story": null,
    "adjusted": false,
+   "deal_assumptions": null,
    "worksheet": {}
   },
   {
