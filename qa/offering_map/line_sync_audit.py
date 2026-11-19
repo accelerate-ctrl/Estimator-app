@@ -212,7 +212,7 @@ def main() -> int:
                 job = client.post(f"/api/revisions/{rev}/export", headers=USER).json()
                 content = client.get(job["download_url"], headers=USER).content
                 wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-                full = wb["Scope"]                          # the lines' sheet of the formula workbook (PLAN.md §52.9)
+                full = wb["Full Estimate"]                  # CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 18): release 2.0.0's lines sheet again
                 header = [c.value for c in next(full.iter_rows(min_row=5, max_row=5))]
                 col_si, col_off = header.index("SI_ID"), header.index("Productised Offering")
                 if "Offering Capability" in header:

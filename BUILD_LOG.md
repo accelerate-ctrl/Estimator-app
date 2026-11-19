@@ -7719,6 +7719,13 @@ custom items were re-scoped by the owner to release 2.2.0 (PLAN §54); the impor
   `test_line_chosen_role.py` (the Summary's role row is a SUMIF on Full Estimate's Role used column, in place of the Calc
   sheet's Counts-as). Browser: AC-068 (the five sheets, Staffing from row 5, Price, and no margin with contingency while
   the box is not ticked, as on Results).
+- **Checks after corrections A and B, in CI's order on a fresh database `estimator` (2026-11-19)**: migration 0001
+  identical to the schema of record; `make db-gate` passed; backend `pytest tests -q` 2514 passed, 0 skipped (2524 before,
+  less the ten tests of the removed `test_export_workbook.py`); `make openapi-check` matches; `make offering-gates`
+  passed once `qa/offering_map/line_sync_audit.py` read the lines sheet by its restored name, Full Estimate (CHANGED;
+  it read "Scope"; its reports regenerated, the same hours by offering, listed by hours as release 2.0.0 lists them);
+  `measure_budgets.py` (small) passed; frontend type-check clean and build passes; `make db-fresh migrate bootstrap
+  seed` then `CI=true npx playwright test`: 85 passed. `handoff_v2/qa/export/recalc.py`: 5 of 5.
 
 ## Release 2.2.0 in progress: the worksheet reader beyond the owner's layout (2026-11-19, PLAN.md §54)
 
