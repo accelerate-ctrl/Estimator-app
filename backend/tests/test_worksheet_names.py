@@ -135,7 +135,7 @@ def test_rows_that_are_not_scope_are_not_imported_and_are_listed(client, conn, w
                                       [PLATFORM, "Total Cost of Ownership Review", "Consultant", 2, "", 1, 8, "", ""]))   # scope
     assert out["lines_created"] == 2 and out["incomplete_count"] == 0
     assert [(x["sheet_row"], x["reason"]) for x in out["rows_skipped"]] == [
-        (5, "no scope item, story or description"), (6, "a total or subtotal row"), (7, "a total or subtotal row")]
+        (5, "no scope item, label, story or description"), (6, "a total or subtotal row"), (7, "a total or subtotal row")]
     assert [l["name_used"] for l in _lines(client, rev).values()] == ["Synthetic intake form", "Total Cost of Ownership Review"]
     audit = conn.execute("SELECT detail FROM audit.audit_event WHERE action = 'IMPORT_SDW' AND entity_id = %s", (str(out["import_id"]),)).fetchone()
     assert audit["detail"]["rows_skipped"] == 3
@@ -199,11 +199,13 @@ def test_a_blank_quantity_beside_a_stated_total_keeps_the_total_and_asks_for_the
     assert lines[1]["missing"] == ["quantity"]
     assert Decimal(str(lines[2]["current_hours"])) == 30 and Decimal(str(lines[2]["adjusted_hours"])) == 30     # the worksheet's 30 over the library's 16
     assert "Scope Definition Worksheet" in lines[2]["adjustment_reason"] and lines[2]["missing"] == ["quantity"]
-    assert Decimal(str(lines[3]["current_hours"])) == 0 and lines[3]["missing"] == ["hours"]                  # neither: no hours
-    assert [x["missing"] for x in out["incomplete_rows"]] == [["quantity"], ["quantity"], ["hours"]]
+    # neither: 0 hours, a number (2.1.2, answer 17); the blank cells are information in the import's answer
+    assert Decimal(str(lines[3]["current_hours"])) == 0 and lines[3]["missing"] == []
+    assert [(x["blank"], x["missing"]) for x in out["incomplete_rows"]] == [
+        (["quantity"], ["quantity"]), (["quantity"], ["quantity"]), (["quantity", "hours"], [])]
     assert calculate(client, rev).status_code == 200
     check = next(c for c in _revision(client, rev)["checks"] if c["code"] == "INCOMPLETE_LINES")
-    assert [n["line_no"] for n in check["line_needs"]] == [1, 2, 3] and check["line_needs"][0]["needs"] == "a quantity"
+    assert [n["line_no"] for n in check["line_needs"]] == [1, 2] and check["line_needs"][0]["needs"] == "a quantity"
     assert Decimal(str(_revision(client, rev)["full_estimate"]["totals"]["scope_hours"])) == 66
 
 
@@ -237,10 +239,11 @@ def test_a_blank_level_beside_a_stated_total_keeps_the_total_and_asks_for_the_le
     assert [Decimal(str(l["current_hours"])) for l in lines.values()] == [32, 50, 24, 0]
     assert lines[1]["adjusted_hours"] is None and Decimal(str(lines[2]["adjusted_hours"])) == 50
     assert "Scope Definition Worksheet" in lines[2]["adjustment_reason"]
-    assert [l["missing"] for l in lines.values()] == [["level"], ["level"], ["level", "quantity"], ["hours", "level", "quantity"]]
-    assert [x["missing"] for x in out["incomplete_rows"]] == [["level"], ["level"], ["level", "quantity"], ["hours", "level", "quantity"]]
+    # (2.1.2, answer 17: hours are never "missing"; the row with nothing stated carries 0 until its Level and quantity are chosen)
+    assert [l["missing"] for l in lines.values()] == [["level"], ["level"], ["level", "quantity"], ["level", "quantity"]]
+    assert [x["missing"] for x in out["incomplete_rows"]] == [["level"], ["level"], ["level", "quantity"], ["level", "quantity"]]
     assert calculate(client, rev).status_code == 200
     payload = _revision(client, rev)
     assert Decimal(str(payload["full_estimate"]["totals"]["scope_hours"])) == 32 + 50 + 24
     check = next(c for c in payload["checks"] if c["code"] == "INCOMPLETE_LINES")
-    assert [n["needs"] for n in check["line_needs"]] == ["a level", "a level", "a level and a quantity", "hours, a level and a quantity"]
+    assert [n["needs"] for n in check["line_needs"]] == ["a level", "a level", "a level and a quantity", "a level and a quantity"]

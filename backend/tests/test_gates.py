@@ -75,7 +75,7 @@ def test_a_complete_scope_passes_every_gate_and_every_gate_is_listed():
 
 
 @pytest.mark.parametrize("change,code", [
-    ({"role": ""}, "NO_ROLE"), ({"role": "   "}, "NO_ROLE"), ({"hours": 0}, "NO_HOURS"),
+    ({"role": ""}, "NO_ROLE"), ({"role": "   "}, "NO_ROLE"),
     ({"name": "NEW"}, "PLACEHOLDER_NAME"), ({"name": " new "}, "PLACEHOLDER_NAME"), ({"name": "Unnamed Item"}, "PLACEHOLDER_NAME"),
     ({"name": ""}, "PLACEHOLDER_NAME"),
 ])
@@ -84,6 +84,14 @@ def test_g1_names_the_incomplete_line_and_what_it_lacks(change, code):
     g1 = _gate(gates.evaluate([_line(1), _line(2, **second)], PARAMS, settings_chosen=True), "G1")
     assert not g1["ok"] and g1["lines"] == [2]
     assert [(p["code"], p["lines"]) for p in g1["problems"]] == [(code, [2])]
+
+
+def test_zero_hours_are_a_number_and_complete():
+    """CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17, the owner: "Zero is also a number for hours please").
+    A line with 0 hours used to fail G1 (NO_HOURS); it is complete, and calculates as 0."""
+    result = gates.evaluate([_line(1), _line(2, role="Change Management Consultant", platform="Change Management", hours=0)],
+                            PARAMS, settings_chosen=True)
+    assert _gate(result, "G1")["ok"] and gates.missing_fields("CUSTOM", "Developer", 0, "Synthetic line", PLATFORM) == []
 
 
 def test_g1_asks_a_platform_and_a_real_name_of_a_custom_line_only():
@@ -188,8 +196,9 @@ def test_g1_alone_informs_then_corrected(client, conn, writer):
     assert _failing(calculate(client, rev).json()["gates"]) == []
 
 
-@pytest.mark.parametrize("column,broken,fixed", [("snap_role", "", "Change Management Consultant"), ("snap_level_2_hours", 0, 28)])
-def test_g1_a_line_without_a_role_or_without_hours(client, conn, writer, column, broken, fixed):
+# (the 0-hours case left this test in 2.1.2: 0 hours are complete, test_zero_hours_are_a_number_and_complete)
+@pytest.mark.parametrize("column,broken,fixed", [("snap_role", "", "Change Management Consultant")])
+def test_g1_a_line_without_a_role(client, conn, writer, column, broken, fixed):
     _est, rev = worked_estimate(client)
     line_id = raw_line(conn, rev, 3, role="Change Management Consultant", platform="Change Management", hours=28)
     conn.execute(f"UPDATE estimate.estimate_line SET {column} = %s WHERE line_id = %s", (broken, line_id))

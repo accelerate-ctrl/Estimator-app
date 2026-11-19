@@ -152,7 +152,8 @@ def test_a_blank_worksheet_quantity_beside_a_stated_total_keeps_the_total_and_is
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
     ).json()
     line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
-    assert line["missing"] == ["hours", "quantity"] and float(line["adjusted_hours"]) == 0 and float(line["current_hours"]) == 0
+    # (2.1.2, answer 17: hours are never "missing"; the blank quantity is to confirm and the line carries 0 until it is)
+    assert line["missing"] == ["quantity"] and float(line["adjusted_hours"]) == 0 and float(line["current_hours"]) == 0
     assert "row 1" in line["adjustment_reason"] and "quantity" in line["adjustment_reason"]
 
 
@@ -281,7 +282,9 @@ def _sdw_with_levels(*levels) -> bytes:
     ws.append(["Platform", "Scope Item", "Role", "Level", "Estimating Factor",
                "Quantity", "Total Hours", "Assumptions", "Story Name"])
     for level in levels:
-        ws.append(["Data Cloud", DC_ITEM, "Consultant", level, "", 1, 0, "", ""])
+        # CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17): the hours cell is blank, so the library's hours for
+        # the Level read are taken; it held 0, which was "no hours" then and is a number now
+        ws.append(["Data Cloud", DC_ITEM, "Consultant", level, "", 1, "", "", ""])
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
@@ -305,7 +308,8 @@ def test_level_column_is_read_by_word_as_well_as_by_number(client, writer):
         "Low",       # and so does the notation the interface no longer uses
         None,        # unreadable is not turned into Medium any more (PLAN §52.5): the row is kept incomplete
     ]
-    assert [(x["row_no"], x["blank"]) for x in job["incomplete_rows"]] == [(7, ["level"])]
+    # every row's hours cell is blank (2.1.2, answer 17; see `_sdw_with_levels`): reported as information on each row
+    assert [(x["row_no"], x["blank"]) for x in job["incomplete_rows"]] == [(n, ["hours"]) for n in range(1, 7)] + [(7, ["level", "hours"])]
 
 
 def test_a_high_row_becomes_a_high_line(client, writer):

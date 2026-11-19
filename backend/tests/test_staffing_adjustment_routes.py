@@ -260,7 +260,7 @@ def test_my_estimates_shows_each_estimate_as_it_was_saved(client, conn, writer):
     assert (c["include_contingency"], d(c["price"]), c["adjusted"], c["to_complete"]) == (False, D("503400"), True, False)
     assert d(a["revenue"]) == 527625 and d(a["revenue_with_contingency"]) == D("554006.25") and d(a["contingency_pct"]) == D("0.05")
     assert a["total_weeks"] == 19 and d(a["staffed_hours"]) == 2320 and d(c["staffed_hours"]) == 2225
-    assert (e["price"], e["to_complete"], e["gates_failing"], e["total_weeks"]) == (None, True, ["G5"], None)     # never calculated
+    assert (e["price"], e["to_complete"], e["gates_failing"], e["total_weeks"]) == (None, False, [], None)     # never calculated: nothing about the factors (2.1.2, PLAN.md §53.9 answer 17)
 
 
 # ---- the review of P7 (REVIEW_P6_P8.md A1, A3) ----------------------------------------------------------
