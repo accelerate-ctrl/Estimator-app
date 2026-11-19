@@ -6212,3 +6212,62 @@ upgrade is rehearsed on a database of release 2.0.0 (`qa/release/`). Nothing is 
 Staging and Production each on the owner's word, by RUNBOOK.md §2b. Open with the owner: a role of
 its own for a library line on an estimate (§53.9 answer 9; three options reported), and the
 confirmation of the export in Excel.
+
+## 54. The worksheet reader: any layout, read by evidence, deterministic (2026-11-19, proposed for release 2.2.0)
+
+The owner: "the app should be able to read the entire scope definition worksheet and intelligently extract the scope
+items from it including the custom scope items. On the descriptions, the scope items have their description, it is not
+the description of the worksheet. … [a fixed header list] will hardcode the SDW to a static type … I need a dynamic well
+built application that is accurate and consistent while deterministic … not … an LLM API because it will produce
+different results per run." It replaces `imports._parse_sdw` and the matching in `_import_worksheet`. No DDL.
+
+**54.1 Read everything.** Every sheet, every cell, values as computed (`data_only`), merged ranges filled from their
+anchor cell. A sheet is a grid of typed cells (text, number, blank). Nothing is read by position or by a fixed header.
+
+**54.2 Find the tables.** A header band is one or two consecutive rows whose cells are mostly short text and whose
+next rows are mostly data; two-line headers are joined column by column. Each band starts a table that runs until a run
+of blank rows, the next header band or the sheet's end. Several tables and several sheets are read; a table with no
+column that scores as an item or a description (54.3) is not a scope table and is listed as ignored.
+
+**54.3 Column roles by evidence.** Each column gets a score for each field, from its values and its header together,
+by fixed weights: platform (share of values equal to a rule-set platform or alias, after `engine.normalise`), library
+item (share equal to a published template name, normalised), role (share equal to a `gsim.role` on the key), Level
+(Low/Medium/High or 1/2/3), quantity (small positive numbers), hours (non-negative numbers, plus a bonus when a total
+or subtotal row equals the sum of the rows above it), item name (short text, mostly distinct, one per row), item
+description (the longest free text on the row), assumptions, story, estimating factor, scoping guidance and questions
+(header evidence with text-length profiles). The header adds a fixed bonus where its words match the field's
+vocabulary; content outweighs the header. Assignment is greedy by score, highest first, one field per column, ties
+broken by column position then field order; a column below a minimum score is "not used". Same input, same result.
+
+**54.4 Rows by evidence.** A scope row has an item name or a description and is not a total, heading or blank. A total
+or subtotal row is one whose label reads as a total, or whose hours equal the sum of the scope rows since the previous
+total. A heading row has text in the first text column and nothing in the number columns; its text becomes the row
+group (for example a platform or phase) for the rows under it where they have no platform of their own. Every row is
+classified and listed: scope, total, heading, blank, note.
+
+**54.5 Matching to the library.** Exact (platform and name), then normalised name, then a deterministic text
+similarity on name plus description: scikit-learn TF-IDF (already a dependency) fitted on the published library with a
+fixed, sorted vocabulary, no randomness, cosine similarity. At or above a match threshold the row is the library
+item's line; below a lower threshold it is a custom item; between them, or when the best two scores are within a
+fixed margin, the row is a near-tie shown for the estimator to confirm, never decided silently. The thresholds are
+named constants, tested.
+
+**54.6 Each line carries its own details.** A custom line takes the row's name, its own description (the item's, never
+the worksheet's), hours as stated (0 is 0; blank stays blank and is reported), role, platform, Level, quantity,
+assumptions, estimating factor, story, in the existing line fields. A library line keeps the library snapshot; the
+row's own text goes to its deal fields. Nothing the worksheet does not give is filled.
+
+**54.7 Shown, not hidden.** The import becomes two steps again for a worksheet the reader is not certain of: a preview
+shows each table, each column's field with its confidence and evidence (for example "18 of 20 values are rule-set
+platforms"), each row's classification, and each match with its score and the runner-up. The estimator can change a
+column's field or a row's match, and confirms. A file read with every column above the confidence threshold and no
+near-tie imports in one step, as today, and its reading is still listed.
+
+**54.8 Tests.** QA builds an independent corpus of synthetic worksheets in many layouts, each with its expected
+extraction (`handoff_v2/qa/sdw_corpus/`). The reader must reproduce each exactly; the same file imported twice, and the
+file with its columns reordered or its sheets renamed, give identical lines. Unit tests for each scorer, the table
+finder, the row classifier and the matcher's thresholds. Performance: a 2,000-row workbook within the import budget.
+
+**54.9 Build order.** (1) the grid and table finder; (2) the column scorers and assignment; (3) the row classifier;
+(4) the matcher; (5) the preview and confirm screens and endpoints; (6) the corpus and determinism tests, QA's corpus
+first. Each step behind the existing import until the corpus passes.
