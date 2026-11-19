@@ -7648,12 +7648,22 @@ custom items were re-scoped by the owner to release 2.2.0 (PLAN §54); the impor
   the import's answer (`blank`), never as `missing`; a library row with a blank hours cell and its Level and quantity
   stated takes the library's hours, as 2.0.0 did. A line keeps no mark of a blank hours cell (that would be DDL on
   `to_confirm`, migration 0027; not proposed).
-- **The worksheet's own layout** (PLAN §53.9 answer 17, the coordinator's measurement of the owner's worksheet, structure
-  only). Scope Item Label names a custom item (2.0.0 never read it: the "NEW" lines); Scope Item Description is its
-  description; Requirement ID and Name its story; Boundary # is kept with its assumptions ("Boundary: …"); Level 1.0 / 2.0
-  read as tiers; 0 hours kept. The import's name check reads the name the line was given. Test with exactly that
-  column layout and invented content: `test_worksheet_names.py::test_the_worksheets_own_layout_lands_each_column_in_its_field`.
-  Not in 2.1.2: hours held as a formula with no cached value (they read as blank); 2.2.0 evaluates them (§54.3a).
+- **The worksheet reader for the owner's layout** (PLAN §53.9 answer 17 and §54; QA's corpus,
+  `handoff_v2/qa/sdw_corpus/`, c53ff18). `app/modules/sdw_reader.py` replaces the 2.1.1 parser: every sheet and cell;
+  the scope tables wherever they sit (one or two header rows, merged cells, a header under a title block, several
+  sheets, a non-scope table listed as such); the simple hours formulas (`=IF(K2="","",K2*N)`, `=K2*N`, `=SUM(...)`)
+  evaluated when the file stores no value; every row classified (blank, section, total or subtotal, scope); one table
+  of the words headers use (`FIELDS`), the platform column confirmed by its content. The estimate takes the core fields
+  only (the owner): a grouping (Requirement, Story, Epic, Feature) and Boundary # are recognised and not written to the
+  line; `story_name` stays empty from an import. The label names every line it gives; a custom line's description is the
+  row's own; a platform alias is stored as the canonical platform; a near or ambiguous library name is a custom line with
+  the library items it is near offered (`rows[].candidates`); the answer lists every column (`columns`: field, or "not
+  used" with its kind) and every skipped row by sheet and row.
+  QA's corpus on 2.1.2 (`check.py` on `estimator`): 16 of 36; family A 0 of 14, every failure the name of a library
+  line, which must be the label while the snapshot keeps the library's name: there is no place on the line for it
+  without DDL. With the proposed migration 0029 (`estimate_line.worksheet_label`, local branch
+  `claude/proposal-0029-line-label`, not in 2.1.2): family A 14 of 14 (determinism and shuffled copies included), the
+  corpus 30 of 36.
 - **Tests.** New: `test_worksheet_names.py::test_an_explicit_zero_imports_as_zero_and_a_blank_hours_cell_is_information`,
   `test_gates.py::test_zero_hours_are_a_number_and_complete`,
   `test_incomplete_lines.py::test_a_matched_row_with_a_blank_hours_cell_takes_the_librarys_hours_...`. CHANGED, because
