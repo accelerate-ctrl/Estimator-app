@@ -6167,6 +6167,12 @@ Data Architect assessment rule; the size thresholds and the contingency values.
       is marked to confirm, as information only (INCOMPLETE_LINES lists it). Only a row with neither a quantity nor a
       stated total carries 0 hours. Nothing is invented: the total is the worksheet's figure. Enforced by
       `imports._commit_rows` and `backend/tests/test_worksheet_names.py`.
+    - A blank Level beside a stated total on a library row, the same ruling (the coordinator for the owner, 2026-11-19:
+      a stated total is the worksheet's own figure and is kept). Release 2.0.0 (13948ec, `imports.py`) read a blank
+      Level as Medium (`DEFAULT_TIER`) and kept the total, adjusting the line, with the worksheet as its reason, where
+      the total differed from the library's Medium hours × quantity. 2.1.1 stores it exactly so, and marks the Level to
+      confirm as information (INCOMPLETE_LINES); the estimate calculates. Only a row with neither a Level, a quantity
+      nor a stated total carries 0 hours.
     - The export names a line as the screens do (`line_name.name_in_effect`) on its Scope and Lines traced sheets, so a
       line 2.0.0 named "NEW" reads its story or description there too (QA review of 2.1.1, D1).
 

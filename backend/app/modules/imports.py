@@ -311,9 +311,10 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
         if hit:
             matched += 1
             # the worksheet's hours against the library's, when the row says enough to compare them
-            # a blank quantity beside a stated total is 1, the total kept, as 2.0.0 read it (PLAN.md §53.9 answer 16)
-            if tier is not None and hours is not None:
-                master = float(hit[f"level_{tier}_hours"]) * (qty if qty is not None else 1)
+            # a blank Level or quantity beside a stated total is read as 2.0.0 read it, Medium and 1, the total kept
+            # (PLAN.md §53.9 answer 16)
+            if hours is not None:
+                master = float(hit[f"level_{tier if tier is not None else DEFAULT_TIER}_hours"]) * (qty if qty is not None else 1)
                 override = abs(master - hours) > 0.01 and hours > 0
         else:
             unmatched += 1
@@ -412,9 +413,9 @@ def _missing_of_row(blank: list[str], matched: bool, hours: float | None) -> lis
     missing = []
     if "role" in blank:
         missing.append("role")
-    # hours are missing when the row states none, or (a library row) gives no Level; a blank quantity beside a stated
-    # total is 1 with the total kept (PLAN.md §53.9 answer 16), so it is only to confirm
-    if {"level", "hours"} & set(blank) or (not matched and not hours):
+    # hours are missing only when the row states no total; a blank Level or quantity beside a stated total is read as
+    # 2.0.0 read it, with the total kept (PLAN.md §53.9 answer 16), so it is only to confirm
+    if "hours" in blank or (not matched and not hours):
         missing.append("hours")
     # the Level and quantity stay to be chosen on the line until a person sets them (gates.to_confirm): a library row's
     # Level or quantity, and a custom row's quantity beside a stated total
@@ -463,8 +464,11 @@ def _commit_rows(db, user, rev, job, rows, descriptions: dict | None = None) -> 
         # only through the numbers the rules produce, and nothing is assumed silently: the line keeps the worksheet's own
         # total as its hours (quantity 1, the per-unit base equal to the total, exactly as 2.0.0 stored it), and its
         # quantity is marked to confirm, which the checks list. Only a row with neither a quantity nor a total has no hours.
+        # The same for a blank Level beside a stated total on a library row: the line holds the schema's Medium, as 2.0.0
+        # stored it, the total is kept (an adjustment, the worksheet named as its reason, where it differs from the
+        # library's Medium hours) and the Level is marked to confirm. Only a row with no stated total has no hours.
         per = qty if qty is not None else (1 if hours is not None else None)
-        no_hours = per is None or hours is None or (matched and level is None)
+        no_hours = per is None or hours is None
         # the two columns the schema of record makes NOT NULL hold its own defaults when the worksheet is
         # silent; they decide nothing while the line carries no hours
         tier_column, qty_column = level or DEFAULT_TIER, per if per is not None else 1

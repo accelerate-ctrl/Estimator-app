@@ -220,3 +220,27 @@ def test_the_export_names_a_line_as_the_screens_do(client, conn, writer):
     for sheet in ("Scope", "Lines traced"):
         cells = [c for row in wb[sheet].iter_rows(values_only=True) for c in row if isinstance(c, str)]
         assert "Synthetic referral intake flow" in cells and "NEW" not in cells, sheet
+
+
+def test_a_blank_level_beside_a_stated_total_keeps_the_total_and_asks_for_the_level(client, conn, writer):
+    """PLAN.md §53.9 answer 16: release 2.0.0 (13948ec, imports.py) read a blank Level as Medium (DEFAULT_TIER) and kept the
+    stated total, adjusting the line where it differed from the library's Medium hours × quantity. So does 2.1.1, with
+    the Level marked to confirm, as information. Only a row with neither a Level, a quantity nor a total has no hours."""
+    _est, rev = make_estimate(client, name="names: a blank Level")
+    out = _import(client, rev, _sheet(SDW_HEADER,
+                                      ["Data Cloud", LIBRARY, "Consultant", "", "", 2, 32, "", ""],     # 16 × 2: the library's Medium
+                                      ["Data Cloud", LIBRARY, "Consultant", "", "", 1, 50, "", ""],     # 50 against 16
+                                      ["Data Cloud", LIBRARY, "Consultant", "", "", "", 24, "", ""],    # neither Level nor quantity
+                                      ["Data Cloud", LIBRARY, "Consultant", "", "", "", "", "", ""]))   # nothing stated
+    lines = _lines(client, rev)
+    assert [l["selected_complexity"] for l in lines.values()] == [2, 2, 2, 2]
+    assert [Decimal(str(l["current_hours"])) for l in lines.values()] == [32, 50, 24, 0]
+    assert lines[1]["adjusted_hours"] is None and Decimal(str(lines[2]["adjusted_hours"])) == 50
+    assert "Scope Definition Worksheet" in lines[2]["adjustment_reason"]
+    assert [l["missing"] for l in lines.values()] == [["level"], ["level"], ["level", "quantity"], ["hours", "level", "quantity"]]
+    assert [x["missing"] for x in out["incomplete_rows"]] == [["level"], ["level"], ["level", "quantity"], ["hours", "level", "quantity"]]
+    assert calculate(client, rev).status_code == 200
+    payload = _revision(client, rev)
+    assert Decimal(str(payload["full_estimate"]["totals"]["scope_hours"])) == 32 + 50 + 24
+    check = next(c for c in payload["checks"] if c["code"] == "INCOMPLETE_LINES")
+    assert [n["needs"] for n in check["line_needs"]] == ["a level", "a level", "a level and a quantity", "hours, a level and a quantity"]

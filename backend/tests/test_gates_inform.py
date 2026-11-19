@@ -95,7 +95,7 @@ def test_an_estimate_built_through_the_200_paths_calculates_and_its_incomplete_l
     checks = {c["code"]: c for c in payload["checks"]}
     incomplete = checks["INCOMPLETE_LINES"]
     assert not incomplete["ok"] and [n["line_no"] for n in incomplete["line_needs"]] == [4, 5, 6, 7]
-    assert [n["needs"] for n in incomplete["line_needs"]] == ["a name", "hours", "hours and a level", "a role"]
+    assert [n["needs"] for n in incomplete["line_needs"]] == ["a name", "hours", "a level", "a role"]   # line 6 keeps its 16 hours
     assert incomplete["text"].startswith("4 lines are incomplete and are calculated with the hours they have, 0 where there are none")
     assert not checks["UNMAPPED_ROLE"]["ok"] and not checks["UNKNOWN_PLATFORM"]["ok"]
     # the export carries the full estimate too

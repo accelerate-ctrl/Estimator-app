@@ -207,7 +207,8 @@ def test_an_unmatched_row_with_a_blank_is_kept_incomplete_and_nothing_is_filled(
 
 
 @pytest.mark.parametrize("row,blank", [
-    (["Data Cloud", "{item}", "Consultant", "", "", 1, 16, "", ""], ["level"]),
+    # (a blank Level beside a stated total keeps the total since 2.1.1, PLAN.md §53.9 answer 16: that case is in
+    # test_worksheet_names.py::test_a_blank_level_beside_a_stated_total_keeps_the_total_and_asks_for_the_level)
     (["Data Cloud", "{item}", "Consultant", 2, "", 1, "n/a", "", ""], ["hours"]),
     (["Data Cloud", "{item}", "Consultant", 2, "", 1, "", "", ""], ["hours"]),
 ])
@@ -279,9 +280,11 @@ def test_a_blank_level_stays_to_be_chosen_until_a_person_sets_it_and_clearing_th
     _est, rev = make_estimate(client, name="import: a Level nobody chose")
     _import(client, rev, ["Data Cloud", item["template_name"], "Consultant", "", "", 3, 48, "", ""])
     line = _lines(client, rev)[1]
-    assert line["missing"] == ["hours", "level"] and line["selected_complexity"] == 2
+    # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): the stated 48 hours are kept at the schema's Medium, as 2.0.0 stored
+    # them (16 × 3, so no adjustment); the line used to carry 0 hours until the adjustment was cleared
+    assert line["missing"] == ["level"] and line["selected_complexity"] == 2 and line["adjusted_hours"] is None
     r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"clear_override": True})
-    assert r.status_code == 200 and r.json()["missing"] == ["level"]             # hours are back (48); the Level is still not chosen
+    assert r.status_code == 200 and r.json()["missing"] == ["level"]             # the Level is still not chosen
     assert d(_lines(client, rev)[1]["current_hours"]) == 48 and _lines(client, rev)[1]["missing"] == ["level"]
     g1 = _g1(client, rev)
     assert not g1["ok"] and [(p["code"], p["lines"]) for p in g1["problems"]] == [("NO_LEVEL", [1])]
@@ -378,7 +381,7 @@ def test_the_import_writes_what_is_still_to_choose_on_the_line_and_the_gate_does
     lines = _lines(client, rev)
     assert _stored(conn, lines[1]["line_id"])["to_confirm"] == ["level", "quantity"]
     assert _stored(conn, lines[2]["line_id"])["to_confirm"] is None and _stored(conn, lines[3]["line_id"])["to_confirm"] is None
-    assert lines[1]["missing"] == ["hours", "level", "quantity"]
+    assert lines[1]["missing"] == ["level", "quantity"]           # CHANGED 2026-11-19: the stated 16 hours are kept (answer 16)
     # the LINE_ADDED event no longer carries a marker, and losing the log changes nothing
     added = conn.execute("SELECT after_value FROM insight.estimate_event WHERE line_id = %s AND event_type = 'LINE_ADDED'", (lines[1]["line_id"],)).fetchone()
     assert "to_confirm" not in added["after_value"]
@@ -400,7 +403,7 @@ def test_setting_the_field_clears_its_member_at_any_value_and_writes_no_change_t
     before = _events(conn, line["line_id"])
     # the Level, at the value the column already holds: chosen, and no LINE_TIER_CHANGED event, because nothing changed
     r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"selected_complexity": 2})
-    assert r.status_code == 200 and r.json()["missing"] == ["hours", "quantity"]
+    assert r.status_code == 200 and r.json()["missing"] == ["quantity"]       # CHANGED 2026-11-19: the stated 16 hours are kept
     assert _stored(conn, line["line_id"])["to_confirm"] == ["quantity"] and _events(conn, line["line_id"]) == before
     # clearing the adjusted hours chooses nothing
     client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"clear_override": True})
@@ -408,7 +411,9 @@ def test_setting_the_field_clears_its_member_at_any_value_and_writes_no_change_t
     # the quantity, at another value: chosen, the column empty again (NULL, never an empty list), and that change is an event
     r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"quantity": 3})
     assert r.json()["missing"] == [] and _stored(conn, line["line_id"])["to_confirm"] is None
-    assert _events(conn, line["line_id"]) == before + ["LINE_OVERRIDDEN", "LINE_QTY_CHANGED"]      # the cleared adjustment, then the quantity
+    # CHANGED 2026-11-19: the line carries the worksheet's 16 hours, the library's Medium, so there was no adjustment to clear
+    events = _events(conn, line["line_id"])
+    assert events[:len(before)] == before and events[-1] == "LINE_QTY_CHANGED" and "LINE_TIER_CHANGED" not in events
     assert _g1(client, rev)["ok"]
 
 
@@ -418,5 +423,6 @@ def test_a_new_revision_copies_what_is_still_to_choose(client, conn, writer):
     _import(client, rev, ["Data Cloud", item["template_name"], "Consultant", "", "", 2, 32, "", ""])
     copy = client.post(f"/api/estimates/{est}/revisions", headers=TESTER).json()
     copied = copy["lines"][0]
-    assert _stored(conn, copied["line_id"])["to_confirm"] == ["level"] and copied["missing"] == ["hours", "level"]
+    # CHANGED 2026-11-19 (answer 16): the stated 32 hours are kept, so only the Level is to choose
+    assert _stored(conn, copied["line_id"])["to_confirm"] == ["level"] and copied["missing"] == ["level"]
     assert _events(conn, copied["line_id"]) == []                                 # no event stands in for the column

@@ -7612,6 +7612,13 @@ Hotfix after release 2.1.0 reached Development. Nothing is deployed or published
     the matched blank-quantity case moved to the new test, `test_a_blank_quantity_stays_to_be_chosen_...`) and
     `test_import_export.py` (`test_a_blank_worksheet_quantity_no_longer_means_one`, now
     `..._beside_a_stated_total_keeps_the_total_and_is_to_confirm`, which also asserts the row with neither).
+  - A blank Level beside a stated total on a library row is read as 2.0.0 read it (13948ec: Medium, the total kept,
+    adjusted where it differs from the library's Medium hours × quantity), the Level marked to confirm as information
+    (`imports._commit_rows`; test `test_worksheet_names.py::test_a_blank_level_beside_a_stated_total_keeps_the_total_and_asks_for_the_level`).
+    Tests CHANGED because they asserted 0 hours for such a row: `test_incomplete_lines.py` (the matched blank-Level
+    case moved to the new test; `test_a_blank_level_stays_to_be_chosen_...`, `test_the_import_writes_what_is_still_to_choose_...`,
+    `test_setting_the_field_clears_its_member_...`, `test_a_new_revision_copies_what_is_still_to_choose`) and
+    `test_gates_inform.py` (line 6 now needs only a Level).
   - Run after the fixes: `make db-gate` passed; backend `pytest tests -q` 2523 passed, 0 skipped; frontend build;
     `make db-fresh migrate bootstrap seed` then `CI=true npx playwright test`, every spec: 85 passed.
 
