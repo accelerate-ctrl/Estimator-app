@@ -233,7 +233,18 @@ def check_one(client, name, only_first=False):
     return res
 
 
+def refuse_shared_database():
+    """The corpus writes estimates: never into the builder's database `estimator` (QA uses estimator_qa)."""
+    import os
+    from app import config
+    info = config.conninfo()
+    name = os.environ.get("PGDATABASE") or next((p.split("=", 1)[1] for p in str(info).split() if p.startswith("dbname=")), "")
+    if name.strip() == "estimator" or "/estimator?" in str(info) or str(info).rstrip("/").endswith("/estimator"):
+        sys.exit("check.py: refusing to write to database 'estimator'; set PGDATABASE=estimator_qa")
+
+
 def main():
+    refuse_shared_database()
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", help="comma-separated prefixes, e.g. 05,11")
     ap.add_argument("--json", help="write the report here")
