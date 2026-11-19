@@ -1419,7 +1419,9 @@ test("AC-031: Proceed to full estimate works from a never-saved draft", async ({
   // the bar already carries the working figure of the draft line
   await expect(page.getByTestId("working-total")).toContainText("32");
 
-  await page.getByTestId("calculate").click();                 // "Save & proceed"
+  // CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 19): release 2.0.0's wording is back
+  await expect(page.getByTestId("calculate")).toHaveText("Save & proceed →");
+  await page.getByTestId("calculate").click();                 // "Save & proceed": the pop-up opens
   // version 2 (doc 13 §11): the size is set by the rules and cannot be chosen; the risk level is
   // CHANGED 2026-11-18 (document 12 §9.2): the approved wording of the size row
   await expect(page.getByTestId("settings-size-readonly")).toContainText("It is never chosen.");
@@ -1434,7 +1436,7 @@ test("AC-031: Proceed to full estimate works from a never-saved draft", async ({
   await page.getByTestId("back").click();
   await expect(page.getByTestId("line-1")).toContainText("SI-DC-037");
   await expect(page.getByTestId("scope-total")).toContainText("32");
-  await page.getByTestId("proceed-top").click();
+  await page.getByTestId("proceed-top").click();    // CHANGED back 2026-11-19 (2.1.2, PLAN.md §53.9 answer 19): release 2.0.0's "Proceed to full estimate" opens the factors
   await expect(page.getByTestId("set-risk_level-High")).toHaveClass(/active/);
   await expect(page.getByTestId("settings-size-readonly")).toContainText("Small");   // 32 build hours, derived by the calculation
   await context.close();
@@ -2234,7 +2236,7 @@ test("AC-045: an item is listed under every offering it builds for, and a line c
   await expect(ePage.getByTestId("offering-1")).toContainText("Delivery service · Change management");
   await expect(ePage.getByTestId("lead-prompt")).toHaveCount(0);
   await expect(ePage.getByTestId("deal-offerings")).toHaveCount(0);
-  await expect(ePage.getByTestId("proceed-top")).toBeEnabled();
+  await expect(ePage.getByTestId("proceed-top")).toBeEnabled();    // CHANGED back 2026-11-19 (2.1.2, PLAN.md §53.9 answer 19): release 2.0.0's "Proceed to full estimate" opens the factors
   await estimator.close();
 });
 
@@ -2593,7 +2595,7 @@ ws = wb["Summary"]
 rows = {str(r[0].value): str(r[1].value) for r in ws.iter_rows(min_row=3) if r[0].value is not None}
 rows["__sheets__"] = "|".join(wb.sheetnames)
 rows["__phases__"] = str(sum(wb["Phases"].cell(row=r, column=2).value or 0 for r in range(4, 12)))
-staffing = list(wb["Staffing"].iter_rows(min_row=6))
+staffing = list(wb["Staffing"].iter_rows(min_row=5))   # CHANGED 2026-11-19 (release 2.1.2): release 2.0.0's Staffing, rows from row 5
 end = [r[0].value for r in staffing].index("Total hours")
 rows["__staffing_rows__"] = str(sum(1 for r in staffing[:end] if r[2].value))   # the rows the rules staffed (people above zero)
 print(json.dumps(rows))
@@ -2752,7 +2754,7 @@ test("AC-051: the adjusting factors show the size as derived, never chosen, and 
   const page = await context.newPage();
   await page.goto(`estimates/${mine.estimate_id}`);
   await enter(page);
-  await page.getByTestId("proceed-top").click();
+  await page.getByTestId("proceed-top").click();    // CHANGED back 2026-11-19 (2.1.2, PLAN.md §53.9 answer 19): release 2.0.0's "Proceed to full estimate" opens the factors
   const modal = page.getByTestId("settings-drawer");
   await expect(modal).toBeVisible();
   // CHANGED 2026-11-18 (document 12 §9.2): the approved wording of the step and of its size row
@@ -2769,7 +2771,7 @@ test("AC-051: the adjusting factors show the size as derived, never chosen, and 
   await expect(page).toHaveURL(/\/results\//);
   // and after the calculation the size shows with its rule
   await page.getByTestId("back").click();
-  await page.getByTestId("proceed-top").click();
+  await page.getByTestId("proceed-top").click();    // CHANGED back 2026-11-19 (2.1.2, PLAN.md §53.9 answer 19): release 2.0.0's "Proceed to full estimate" opens the factors
   await expect(page.getByTestId("settings-size-readonly")).toContainText("Small when last calculated.");
   await context.close();
 });
@@ -2897,7 +2899,9 @@ test("AC-055: a worksheet whose platform is written 'Mulesoft' produces the Mule
   await enter(page);
   await page.getByTestId("import-file").setInputFiles(xlsx);
   await expect(page.getByTestId("notice")).toContainText("Imported 7 lines");
-  await expect(page.getByTestId("line-1")).toContainText("Mulesoft");                       // the worksheet's spelling is kept on the line
+  // CHANGED 2026-11-19 (release 2.1.2, the worksheet reader, PLAN.md §54.6): an alias or a case variant of a platform is
+  // stored as the rule set's platform; the worksheet's spelling stays in the import's rows
+  await expect(page.getByTestId("line-1")).toContainText("MuleSoft");
   await proceedToResults(page);
   const da = page.locator("[data-testid^='role-row-']", { hasText: "Data Architect" });
   await expect(da).toHaveCount(1);
@@ -2922,17 +2926,21 @@ test("AC-068: the export of a calculated estimate carries Phases, Staffing and L
   const file = path.resolve(__dirname, "../../build/e2e-ac068.xlsx");
   fs.writeFileSync(file, await (await request.get(`${API}${job.download_url}`, { headers: ESTIMATOR })).body());
   const summary = exportSummary(file);
-  // CHANGED with P10 (PLAN.md §52.9): the nine sheets of the formula workbook
-  expect(summary.__sheets__).toBe("Scope|Parameters|Rates|Calc|Phases|Staffing|Summary|Description|Lines traced");
+  // CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 18): the owner: "the exported excel is not properly formatted and
+  // has so many unnecessary worksheets. The previous generated worksheet was okay; the only adjustment was to make it have the
+  // formulas". The export is release 2.0.0's five sheets again, with formulas (document 09 TRD-V2-EXP-009)
+  expect(summary.__sheets__).toBe("Full Estimate|Summary|Phases|Staffing|Lines traced");
   expect(Number(summary["Staffed hours"])).toBe(LT01.staffedHours);
-  // the box is not ticked: the Summary shows the revenue, and the contingency cell on Parameters says No
+  // the box is not ticked: the Summary shows the revenue, and its Include contingency cell says No
   expect(Number(summary["Revenue"])).toBe(LT01.revenue);
   expect(summary["Include contingency"]).toBe("No");
   expect(Number(summary["Total weeks"])).toBe(14);
   expect(Number(summary.__phases__)).toBe(14);
   expect(Number(summary.__staffing_rows__)).toBe(await page.locator("[data-testid^='role-row-']").count());
-  expect(Number(summary["Margin with contingency"])).toBeCloseTo(LT01.grossMargin, 4);
+  expect(Number(summary["Price"])).toBe(LT01.revenue);
   expect(Number(summary["Margin without contingency"])).toBeCloseTo(LT01.marginBeforeContingency, 4);
+  // CHANGED 2026-11-19: the margin with contingency is shown only when the box is ticked (CLAUDE.md), as on Results
+  expect(summary["Margin with contingency"]).toBeUndefined();
   expect(summary["Cost"]).toBeUndefined();                      // an estimator's export carries no cost
   await context.close();
 });

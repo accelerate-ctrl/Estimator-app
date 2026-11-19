@@ -1,0 +1,219 @@
+{
+ "file": "sheets/02_title_block_header_row_7.xlsx",
+ "shuffled": "shuffled/02_title_block_header_row_7.xlsx",
+ "about": "A title block and instructions above the table; the header in row 7 with synonyms.",
+ "variations": [
+  "header row 7",
+  "title and instruction rows",
+  "header synonyms (Product, Deliverable, Resource, Complexity, Qty, Effort (hrs), Notes)"
+ ],
+ "cached_values": false,
+ "columns": [
+  {
+   "sheet": "SDW",
+   "table_header_row": 7,
+   "key": "platform",
+   "column": "A",
+   "header": "Product",
+   "field": "platform",
+   "lands_in": {
+    "custom": [
+     "snap_platform"
+    ],
+    "library": [
+     "snap_platform (the library's)"
+    ]
+   },
+   "shuffled_column": "E"
+  },
+  {
+   "sheet": "SDW",
+   "table_header_row": 7,
+   "key": "item",
+   "column": "B",
+   "header": "Deliverable",
+   "field": "scope_item",
+   "lands_in": {
+    "custom": [
+     "matching; snap_template_name when there is no label"
+    ],
+    "library": [
+     "si_id"
+    ]
+   },
+   "shuffled_column": "F"
+  },
+  {
+   "sheet": "SDW",
+   "table_header_row": 7,
+   "key": "role",
+   "column": "C",
+   "header": "Resource",
+   "field": "role",
+   "lands_in": {
+    "custom": [
+     "snap_role"
+    ],
+    "library": [
+     "snap_role (the library's)"
+    ]
+   },
+   "shuffled_column": "B"
+  },
+  {
+   "sheet": "SDW",
+   "table_header_row": 7,
+   "key": "level",
+   "column": "D",
+   "header": "Complexity",
+   "field": "level",
+   "lands_in": {
+    "custom": [
+     "selected_complexity"
+    ],
+    "library": [
+     "selected_complexity"
+    ]
+   },
+   "shuffled_column": "A"
+  },
+  {
+   "sheet": "SDW",
+   "table_header_row": 7,
+   "key": "qty",
+   "column": "E",
+   "header": "Qty",
+   "field": "quantity",
+   "lands_in": {
+    "custom": [
+     "quantity"
+    ],
+    "library": [
+     "quantity"
+    ]
+   },
+   "shuffled_column": "G"
+  },
+  {
+   "sheet": "SDW",
+   "table_header_row": 7,
+   "key": "total",
+   "column": "F",
+   "header": "Effort (hrs)",
+   "field": "hours",
+   "lands_in": {
+    "custom": [
+     "the per-unit base, hours / quantity"
+    ],
+    "library": [
+     "adjusted_hours, where it differs from Level hours x quantity"
+    ]
+   },
+   "shuffled_column": "D"
+  },
+  {
+   "sheet": "SDW",
+   "table_header_row": 7,
+   "key": "assumptions",
+   "column": "G",
+   "header": "Notes",
+   "field": "assumptions",
+   "lands_in": {
+    "custom": [
+     "snap_assumptions",
+     "deal_assumptions"
+    ],
+    "library": [
+     "deal_assumptions"
+    ]
+   },
+   "shuffled_column": "C"
+  }
+ ],
+ "lines": [
+  {
+   "sheet": "SDW",
+   "row": 8,
+   "kind": "library",
+   "si_id": "SI-FSC-002",
+   "name": "Account & Contact Record Types",
+   "description": "Configuration of additional Record Types for Accounts or Contacts, configure or update page layouts, picklist values, and profile assignments to support account & contact management processes.",
+   "hours": 24,
+   "library_hours": 24.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 3,
+   "assumptions": "Three record types",
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": "Three record types",
+   "worksheet": {
+    "assumptions": "Three record types"
+   }
+  },
+  {
+   "sheet": "SDW",
+   "row": 9,
+   "kind": "library",
+   "si_id": "SI-MS-002",
+   "name": "API Specification Design (per API)",
+   "description": "Design API specifications (RAML or OAS) for system, process, and experience APIs following API-led connectivity: resource modeling, data types, examples, error contracts, and mocking service validation with consumers, published to Exchange for review. Requires clear business process understanding.",
+   "hours": 24,
+   "library_hours": 24.0,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "Low",
+   "quantity": 2,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  },
+  {
+   "sheet": "SDW",
+   "row": 10,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Fee waiver approval flow",
+   "description": null,
+   "hours": 12,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "SDW",
+   "row": 1,
+   "reason": "title"
+  },
+  {
+   "sheet": "SDW",
+   "row": 2,
+   "reason": "title"
+  },
+  {
+   "sheet": "SDW",
+   "row": 4,
+   "reason": "title"
+  },
+  {
+   "sheet": "SDW",
+   "row": 5,
+   "reason": "title"
+  },
+  {
+   "sheet": "SDW",
+   "row": 7,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

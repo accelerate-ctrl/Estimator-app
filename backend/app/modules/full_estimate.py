@@ -177,7 +177,7 @@ def incomplete_check(lines: list[dict]) -> dict:
     lacking = [(n, m) for n, m in lacking if m]
     if not lacking:
         return {"code": "INCOMPLETE_LINES", "ok": True, "lines": [],
-                "text": "Every line has a role and hours, and every custom line a platform and a name."}
+                "text": "Every line has a role, and every custom line a platform and a name."}
     groups: dict[str, int] = {}
     for _n, m in lacking:
         groups[_needs(m)] = groups.get(_needs(m), 0) + 1

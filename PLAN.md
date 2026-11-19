@@ -6176,6 +6176,76 @@ Data Architect assessment rule; the size thresholds and the contingency values.
     - The export names a line as the screens do (`line_name.name_in_effect`) on its Scope and Lines traced sheets, so a
       line 2.0.0 named "NEW" reads its story or description there too (QA review of 2.1.1, D1).
 
+17. **The factors at Calculate; zero is a number; a worksheet's custom items keep their names and hours** (the owner,
+    2026-11-19, after release 2.1.1 reached Development; release 2.1.2). The owner: "The adjusting factors should happen
+    when proceeding to calculating the full estimate, not when designing the estimate lines. Also when importing from a
+    SDW, the custom scope items should come with their names and hours. The scope item label becomes the name and the
+    hours are auto keyed based on the scope definition worksheet. Zero is also a number for hours please."
+    - The four adjusting factors are asked only when the estimator presses "Calculate full estimate" in the Workspace
+      (or changes them from Results with Try changes). Nothing asks for them while lines are designed: no button at the
+      top of the Workspace, none on the bar under the lines, no "factors to choose" anywhere, nothing about factors on
+      My Estimates. The server keeps G5 (no full estimate without the four), but G5 is not reported as a problem until
+      the estimator calculates: the screens and the estimate list leave it out.
+    - Zero is a number. A line with 0 hours is complete: it calculates as 0 and is not "incomplete" or "needs hours" in
+      the gates, INCOMPLETE_LINES, the Workspace, Results, the export or the import's `missing`. "No hours" means only a
+      blank or unreadable hours cell in a worksheet. A row with an explicit 0 imports as 0 with no flag (a library row's
+      0 is the worksheet's figure, an adjustment with the worksheet as its reason); a blank hours cell is reported in the
+      import's answer as information (`blank`). A line keeps no mark of it: a mark on the line would need a member
+      `hours` in `estimate_line.to_confirm`, whose CHECK (migration 0027) admits only `level` and `quantity`, which is
+      DDL and is not proposed here. A library row with a blank hours cell, a Level and a quantity takes the library's
+      hours, as 2.0.0 did; with a blank Level or quantity as well it carries 0 hours until they are chosen.
+    - Blank is not zero (the coordinator for the owner, the same day, QA's workbook 09): a line made from a blank or
+      unreadable hours cell lists "hours" in its `missing`, as information only: it never blocks, calculates as 0 and
+      is reported once in INCOMPLETE_LINES. A line with an explicit 0 lists nothing. No column records it: the import
+      gives such a line 0 hours, adjusted, with a reason that begins "Incomplete worksheet row:"
+      (`line_name.hours_blank`), and entering the hours clears it. Enforced by
+      `test_worksheet_names.py::test_an_explicit_zero_imports_as_zero_and_a_blank_hours_cell_is_information`.
+    - The worksheet's custom items (their names and hours from the worksheet, the scope item label) are NOT in 2.1.2.
+      The owner re-scoped them the same day: "the app should be able to read the entire scope definition worksheet and
+      intelligently extract the scope items from it including the custom scope items. On the descriptions, the scope
+      items have their description, it is not the description of the worksheet. … [a fixed header list] will hardcode
+      the SDW to a static type that has to abide with a specific structure … I need a dynamic well built application
+      that is accurate and consistent while deterministic … not … an LLM API because it will produce different results
+      per run." That is release 2.2.0, the worksheet reader (§54). No DDL (the proposed migration 0029 was discarded).
+    - The owner declined migration 0029 (the label kept beside a library line's name): "The issue with the scope item
+      label is minor, the scope item label does the same work as the scope item template … just configure the SDW to
+      map the scope item label and other columns to their respective section in the app such that no information is
+      lost." A library line keeps its template name; a custom line is named by its label; §54.10 maps every core column.
+    - One exception, the worksheet's own layout (the coordinator, from the owner's real worksheet, structure only:
+      Platform | Requirement ID | Requirement Name | Scope Item | Scope Item Label | Scope Item Description | Assumptions
+      | Role | Level | Estimating Factor | Quantity | Total Hours | Boundary #). 2.0.0 never read Scope Item Label, so
+      the 89 rows holding "NEW" in Scope Item were named "NEW". 2.1.2 reads that layout in the 2.1.1 parser: Scope Item
+      Label is the name of a custom item (after the item without the marker, before the description); Scope Item
+      Description its description; Level 1.0 / 2.0 read as tiers; 0 hours kept. Requirement ID and Name, and
+      Boundary #, are recognised and not used (the owner's correction, §54). Enforced by `test_worksheet_names.py::test_the_worksheets_own_layout_lands_each_column_in_its_field`.
+
+18. **The export is release 2.0.0's workbook, with formulas** (the owner, 2026-11-19; release 2.1.2). The owner: "the
+    exported excel is not properly formatted and has so many unnecessary worksheets. The previous generated worksheet
+    was okay; the only adjustment was to make it have the formulas such that if any adjustment is made, for example
+    hours changed, the totals also get adjusted automatically." This replaces §52.9 and the P10 formula workbook.
+    - Release 2.0.0's five sheets in its layout (b513bf0, `exports.py`): Full Estimate, Summary, Phases, Staffing and
+      Lines traced; the title block, the teal header row, zebra rows, widths, number formats and amber flags. The
+      Parameters, Rates, Calc and Description sheets are gone, and so are the "Revenue by week" and "Cost by week"
+      rows. The contingency tick and the hand adjustments are shown as the application shows them.
+    - Formulas, with no rules engine in Excel: a line's resolved hours are its adjusted hours where typed, else its
+      Level hours times its quantity, and the total is a SUM; a staffing row's total is a SUM of its weeks, its revenue
+      its total times its bill rate (and its cost its total times its cost rate, for ADMIN and MARGIN_VIEWER only);
+      each week's total and the grand totals are SUMs; the Phases' start and end weeks follow their weeks; the
+      Summary's hours, revenue, contingency (revenue times the contingency % cell), revenue with contingency, the price
+      (following the "Include contingency" Yes/No cell) and the margins are formulas on those sheets; Lines traced's
+      totals are SUMs. Every formula carries its value. A plain estimator's file holds no cost and no cost formula; its
+      margins are the application's values.
+19. **The adjusting factors pop up after "Proceed to full estimate", as in release 2.0.0** (the owner, 2026-11-19;
+    release 2.1.2). The owner: "adjusting factors used to have its pop up page after proceeding with full estimate before
+    generating the full estimate. That is how it should be." This revises the first point of answer 17.
+    - Release 2.0.0's flow is restored (b513bf0, `Workspace.tsx`): the button at the top of the Workspace
+      (`proceed-top`, "Proceed to full estimate →") and the bottom bar's (`calculate`, "Proceed to full estimate →",
+      "Save & proceed →" with unsaved edits, and 2.0.0's wording beside it) each open the adjusting-factors pop-up. The
+      full estimate is generated only by the pop-up's "Calculate full estimate".
+    - Kept from the owner's earlier approvals: nothing is preselected in the pop-up, and its Calculate stays disabled
+      until all four are chosen.
+    - Still nothing else asks for the factors: no banner, no badge, no G5 problem while lines are edited (answer 17).
+
 ### 53.10 Status
 
 Approved by the product owner on 2026-11-17, points 1–4 of §53.9 included. The build has not
@@ -6186,3 +6256,117 @@ upgrade is rehearsed on a database of release 2.0.0 (`qa/release/`). Nothing is 
 Staging and Production each on the owner's word, by RUNBOOK.md §2b. Open with the owner: a role of
 its own for a library line on an estimate (§53.9 answer 9; three options reported), and the
 confirmation of the export in Excel.
+
+## 54. The worksheet reader: any layout, read by evidence, deterministic (2026-11-19, proposed for release 2.2.0)
+
+The owner: "the app should be able to read the entire scope definition worksheet and intelligently extract the scope
+items from it including the custom scope items. On the descriptions, the scope items have their description, it is not
+the description of the worksheet. … [a fixed header list] will hardcode the SDW to a static type … I need a dynamic well
+built application that is accurate and consistent while deterministic … not … an LLM API because it will produce
+different results per run." It replaces `imports._parse_sdw` and the matching in `_import_worksheet`. No DDL.
+
+The owner, correcting the grouping (2026-11-19), replacing the instruction that kept the grouping as the story: "The
+story and requirements are not needed in the estimates, the others are, and that is why I need a robust app that can
+synthesize what to pick and what not to." The estimate takes the core fields only. Grouping columns (Requirement ID /
+Name, Story ID / Name, Epic / Feature and the like) and every other column outside the core (Boundary # included) are
+recognised, so they are never taken for a name or a description, and are not written to the line: `story_name` stays
+empty from an import and nothing is folded into the assumptions. The readout lists every column: a core field as
+used; anything else as "recognised, not used in the estimate" with its kind, or "not recognised, not used".
+
+The owner, on how worksheets vary (2026-11-19): "some scope definition worksheet comes with story id and story name, so
+they vary but the consistent ones are the platform, scope item, scope item label, descriptions, assumptions, role,
+level, estimating factor, hours, and quantity. That is the reason why I want a flexible and dynamic app." So the core
+fields (platform, scope item, scope item label, description, assumptions, role, Level, estimating factor, hours,
+quantity) are scored and tested strongly. The grouping columns vary (Requirement ID / Name, Story ID / Name, Epic,
+Feature, …): the grouping is detected by evidence (an ID-like column and a name column whose values repeat over runs
+of rows beside distinct items), whatever its headers say, and is not written to the line (the correction above).
+
+**54.1 Read everything.** Every sheet, every cell, values as computed (`data_only`), merged ranges filled from their
+anchor cell. A sheet is a grid of typed cells (text, number, blank). Nothing is read by position or by a fixed header.
+
+**54.2 Find the tables.** A header band is one or two consecutive rows whose cells are mostly short text and whose
+next rows are mostly data; two-line headers are joined column by column. Each band starts a table that runs until a run
+of blank rows, the next header band or the sheet's end. Several tables and several sheets are read; a table with no
+column that scores as an item or a description (54.3) is not a scope table and is listed as ignored.
+
+**54.3 Column roles by evidence.** Each column gets a score for each field, from its values and its header together,
+by fixed weights: platform (share of values equal to a rule-set platform or alias, after `engine.normalise`), library
+item (share equal to a published template name, normalised), role (share equal to a `gsim.role` on the key), Level
+(Low/Medium/High or 1/2/3), quantity (small positive numbers), hours (non-negative numbers, plus a bonus when a total
+or subtotal row equals the sum of the rows above it), item name (short text, mostly distinct, one per row), item
+description (the longest free text on the row), assumptions, story, estimating factor, scoping guidance and questions
+(header evidence with text-length profiles). The header adds a fixed bonus where its words match the field's
+vocabulary; content outweighs the header. Assignment is greedy by score, highest first, one field per column, ties
+broken by column position then field order; a column below a minimum score is "not used". Same input, same result.
+
+**54.3a The owner's worksheet, as measured (structure only).** Hours are mostly a formula, `=IF(K2="","",K2*12)`:
+quantity × a per-unit figure. The reader takes the cached value, else evaluates that simple form (an IF on blank, a
+cell reference times a constant) deterministically, and keeps the per-unit constant as the line's per-unit base. 51
+rows are 0 by such a formula and are 0. "NEW" in the item column is the custom flag. Requirement ID and Name group
+several items under one requirement: the reader recognises the grouping (a column whose values repeat over runs of
+rows beside a distinct item name) and keeps it as the story. Trailing blank rows (to row 1000) are ignored.
+
+**54.4 Rows by evidence.** A scope row has an item name or a description and is not a total, heading or blank. A total
+or subtotal row is one whose label reads as a total, or whose hours equal the sum of the scope rows since the previous
+total. A heading row has text in the first text column and nothing in the number columns; its text becomes the row
+group (for example a platform or phase) for the rows under it where they have no platform of their own. Every row is
+classified and listed: scope, total, heading, blank, note.
+
+**54.5 Matching to the library.** Exact (platform and name), then normalised name, then a deterministic text
+similarity on name plus description: scikit-learn TF-IDF (already a dependency) fitted on the published library with a
+fixed, sorted vocabulary, no randomness, cosine similarity. At or above a match threshold the row is the library
+item's line; below a lower threshold it is a custom item; between them, or when the best two scores are within a
+fixed margin, the row is a near-tie shown for the estimator to confirm, never decided silently. The thresholds are
+named constants, tested.
+
+**54.6 Each line carries its own details.** A custom line takes the row's name, its own description (the item's, never
+the worksheet's), hours as stated (0 is 0; blank stays blank and is reported), role, platform, Level, quantity,
+assumptions, estimating factor, story, in the existing line fields. A library line keeps the library snapshot; the
+row's own text goes to its deal fields. Nothing the worksheet does not give is filled.
+
+**54.7 Shown, not hidden.** The import becomes two steps again for a worksheet the reader is not certain of: a preview
+shows each table, each column's field with its confidence and evidence (for example "18 of 20 values are rule-set
+platforms"), each row's classification, and each match with its score and the runner-up. The estimator can change a
+column's field or a row's match, and confirms. A file read with every column above the confidence threshold and no
+near-tie imports in one step, as today, and its reading is still listed.
+
+**54.8 Tests.** QA builds an independent corpus of synthetic worksheets in many layouts, each with its expected
+extraction (`handoff_v2/qa/sdw_corpus/`). The reader must reproduce each exactly; the same file imported twice, and the
+file with its columns reordered or its sheets renamed, give identical lines. Unit tests for each scorer, the table
+finder, the row classifier and the matcher's thresholds. Performance: a 2,000-row workbook within the import budget.
+
+**54.9 Build order.** (1) the grid and table finder; (2) the column scorers and assignment; (3) the row classifier;
+(4) the matcher; (5) the preview and confirm screens and endpoints; (6) the corpus and determinism tests, QA's corpus
+first. Each step behind the existing import until the corpus passes.
+
+**54.10 Where each worksheet value lands (the owner, 2026-11-19, declining migration 0029).** The owner: "The issue
+with the scope item label is minor, the scope item label does the same work as the scope item template, they are the
+same, there is no need to change the naming, just configure the SDW to map the scope item label and other columns to
+their respective section in the app such that no information is lost." So a library line is named by its library
+template, its snapshot untouched; a custom line is named by its Scope Item Label; and every core value of a row lands in
+an existing line field that the app shows. No DDL (0029 stays unmerged on its local branch).
+
+| Core column | Custom line: field | Library line: field | Workspace | Results | Export (Scope sheet) |
+|---|---|---|---|---|---|
+| Platform | `snap_platform` (the rule set's name for an alias) | `snap_platform` (the library's) | line header | hours by platform | Full Estimate: Platform |
+| Scope Item | matching only; the name when there is no label | matching: the line is that item (`si_id`) | line name, SI_ID | – | SI_ID, Scope Item |
+| Scope Item Label | `snap_template_name` (the line's name) | `story_name`, where it differs from the library's name | line name; library: "Scope Item Label" in Details | – | Full Estimate: Scope Item; library: Scope Item Label column |
+| Scope Item Description | `snap_description` | `deal_assumptions` ("Scope Item Description: …"), where it differs from the library's | Details (custom); Adjust, assumptions (library) | – | Full Estimate: Description; Deal Assumptions |
+| Assumptions | `snap_assumptions` and `deal_assumptions` | `deal_assumptions` | Adjust, assumptions | – | Deal Assumptions |
+| Role | `snap_role` (the library's spelling) | the library's (`snap_role`); a different worksheet role is reported | line, role | staffing by role | Role, Role used |
+| Level | `selected_complexity` | `selected_complexity` | line, Level | – | Complexity, Level |
+| Estimating Factor | `snap_estimating_factor` | the library's | line, quantity label | – | Estimating Factor |
+| Quantity | `quantity` | `quantity` | line, quantity | – | Quantity |
+| Total Hours (0 is 0; blank lists "hours") | the per-unit base, hours ÷ quantity | `adjusted_hours` where it differs from the library's Level hours × quantity | line hours | scope and staffed hours | Adjusted Hours, Resolved Hours |
+| Hours per unit (no total) | the per-unit base | `adjusted_hours`, per-unit × quantity, where it differs | line hours | as above | as above |
+| New? flag | marks the row a custom item | – | – | – | – |
+
+Not used, and listed so in the import's readout: grouping columns (Requirement ID / Name, Story ID / Name, Epic,
+Feature, Area, Phase) and other columns outside the core (Boundary #, a library group, an owner, a status). Each core
+column's readout entry says where its values went (`lands_in`). No core value is without a field.
+
+No new terms (the owner, 2026-11-19): "there should be [no] renaming within the app; the app just needs to properly map
+the entries from the scope definition worksheet when creating the estimate lines." Wherever the app or the export shows a
+worksheet value that has no library equivalent, it is labelled with the worksheet's own column name ("Scope Item
+Label", "Scope Item Description", "Assumptions"), never with a term of the application's. The export's sheets are
+release 2.0.0's (§53.9 answer 18): the Full Estimate sheet carries the column "Scope Item Label" when a line has one.

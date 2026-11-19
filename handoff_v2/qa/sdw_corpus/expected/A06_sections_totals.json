@@ -1,0 +1,541 @@
+{
+ "file": "sheets/A06_sections_totals.xlsx",
+ "shuffled": "shuffled/A06_sections_totals.xlsx",
+ "about": "Family A with section rows, subtotal rows written as =SUM formulas, a grand total and spacers; cached values.",
+ "variations": [
+  "family A content",
+  "section rows",
+  "subtotals as =SUM formulas",
+  "grand total",
+  "blank spacers"
+ ],
+ "cached_values": true,
+ "columns": [
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "platform",
+   "column": "A",
+   "header": "Platform",
+   "field": "platform",
+   "lands_in": {
+    "custom": [
+     "snap_platform"
+    ],
+    "library": [
+     "snap_platform (the library's)"
+    ]
+   },
+   "shuffled_column": "I"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "x_reqid",
+   "column": "B",
+   "header": "Requirement ID",
+   "field": "not used",
+   "kind": "grouping",
+   "shuffled_column": "M"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "x_reqname",
+   "column": "C",
+   "header": "Requirement Name",
+   "field": "not used",
+   "kind": "grouping",
+   "shuffled_column": "G"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "item",
+   "column": "D",
+   "header": "Scope Item",
+   "field": "scope_item",
+   "lands_in": {
+    "custom": [
+     "matching; snap_template_name when there is no label"
+    ],
+    "library": [
+     "si_id"
+    ]
+   },
+   "shuffled_column": "L"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "label",
+   "column": "E",
+   "header": "Scope Item Label",
+   "field": "label",
+   "lands_in": {
+    "custom": [
+     "snap_template_name"
+    ],
+    "library": [
+     "story_name, where it differs from the template name"
+    ]
+   },
+   "shuffled_column": "J"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "description",
+   "column": "F",
+   "header": "Scope Item Description",
+   "field": "description",
+   "lands_in": {
+    "custom": [
+     "snap_description"
+    ],
+    "library": [
+     "deal_assumptions ('Scope Item Description: …'), where it differs"
+    ]
+   },
+   "shuffled_column": "H"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "assumptions",
+   "column": "G",
+   "header": "Assumptions",
+   "field": "assumptions",
+   "lands_in": {
+    "custom": [
+     "snap_assumptions",
+     "deal_assumptions"
+    ],
+    "library": [
+     "deal_assumptions"
+    ]
+   },
+   "shuffled_column": "C"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "role",
+   "column": "H",
+   "header": "Role",
+   "field": "role",
+   "lands_in": {
+    "custom": [
+     "snap_role"
+    ],
+    "library": [
+     "snap_role (the library's)"
+    ]
+   },
+   "shuffled_column": "K"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "level",
+   "column": "I",
+   "header": "Level",
+   "field": "level",
+   "lands_in": {
+    "custom": [
+     "selected_complexity"
+    ],
+    "library": [
+     "selected_complexity"
+    ]
+   },
+   "shuffled_column": "A"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "factor",
+   "column": "J",
+   "header": "Estimating Factor",
+   "field": "estimating_factor",
+   "lands_in": {
+    "custom": [
+     "snap_estimating_factor"
+    ],
+    "library": [
+     "the library's"
+    ]
+   },
+   "shuffled_column": "E"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "qty",
+   "column": "K",
+   "header": "Quantity",
+   "field": "quantity",
+   "lands_in": {
+    "custom": [
+     "quantity"
+    ],
+    "library": [
+     "quantity"
+    ]
+   },
+   "shuffled_column": "F"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "total",
+   "column": "L",
+   "header": "Total Hours",
+   "field": "hours",
+   "lands_in": {
+    "custom": [
+     "the per-unit base, hours / quantity"
+    ],
+    "library": [
+     "adjusted_hours, where it differs from Level hours x quantity"
+    ]
+   },
+   "shuffled_column": "D"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "x_boundary",
+   "column": "M",
+   "header": "Boundary #",
+   "field": "not used",
+   "kind": "other",
+   "shuffled_column": "B"
+  }
+ ],
+ "lines": [
+  {
+   "sheet": "Sheet1",
+   "row": 3,
+   "kind": "library",
+   "si_id": "SI-CHM-001",
+   "name": "Change Readiness Assessment",
+   "description": "Evaluate the organization's readiness for the Salesforce transition through structured interviews, surveys, and stakeholder analysis. Activities include:\n• Conduct structured interviews with leadership, sales teams, and operational stakeholders\n• Design and administer readiness survey (if applicable)\n• Analyze results and identify change risk areas\n• Document current state of change awareness and sponsorship\n\nEstimated Deliverable:\nChange Management Readiness Summary",
+   "hours": 12,
+   "library_hours": 12.0,
+   "adjusted": false,
+   "role": "Change Management Consultant",
+   "platform": "Change Management",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "deal_assumptions": null,
+   "worksheet": {
+    "label": "Readiness assessment"
+   }
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 4,
+   "kind": "library",
+   "si_id": "SI-DMG-001",
+   "name": "Data Migration Assessment",
+   "description": "Zennify will allot hours to assess and advise on Customers data migration needs during the discovery stage of the project, in order to determine the effort and approach for completing any data migrations to support Phase 1. The assessment may include activities, such as:\nData analysis to include object count, field count by object and record count by object\nDiscuss current schema state and future schema requirements \nDeep Dive on identified pain points \nData deduplication scenarios\nIdentify data cleansing efforts to be completed by Customer prior to migration",
+   "hours": 80,
+   "library_hours": 80.0,
+   "adjusted": false,
+   "role": "Data Architect",
+   "platform": "Data Migration",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "deal_assumptions": null,
+   "worksheet": {
+    "label": "Migration assessment"
+   }
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 8,
+   "kind": "library",
+   "si_id": "SI-FSC-001",
+   "name": "Account & Contact Management",
+   "description": "Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",
+   "hours": 16,
+   "library_hours": 16.0,
+   "adjusted": false,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "deal_assumptions": null,
+   "worksheet": {
+    "label": "Client profile and contact setup"
+   }
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 9,
+   "kind": "library",
+   "si_id": "SI-FSC-002",
+   "name": "Account & Contact Record Types",
+   "description": "Configuration of additional Record Types for Accounts or Contacts, configure or update page layouts, picklist values, and profile assignments to support account & contact management processes.",
+   "hours": 24,
+   "library_hours": 24.0,
+   "adjusted": false,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 3,
+   "assumptions": "Three record types",
+   "story": null,
+   "deal_assumptions": "Three record types",
+   "worksheet": {
+    "label": "Additional record types",
+    "assumptions": "Three record types"
+   }
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 10,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Branch visit scheduler",
+   "description": "Schedule and confirm branch appointments from the member record",
+   "hours": 40,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 11,
+   "kind": "library",
+   "si_id": "SI-DC-001",
+   "name": "API Activation from Flow",
+   "description": "Configure API activations that let Flow initiate a Data Cloud activation on demand via API call, enabling event-driven or scheduled campaign triggers outside standard publish schedules, including flow design, invocation configuration, and publish monitoring.",
+   "hours": 12,
+   "library_hours": 12.0,
+   "adjusted": false,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "Low",
+   "quantity": 2,
+   "assumptions": null,
+   "story": null,
+   "deal_assumptions": null,
+   "worksheet": {
+    "label": "Flow-triggered activation"
+   }
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 12,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Member segment refresh",
+   "description": "Nightly refresh of the member segments used by campaigns",
+   "hours": 15.0,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "Low",
+   "quantity": 2,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 13,
+   "kind": "library",
+   "si_id": "SI-MS-002",
+   "name": "API Specification Design (per API)",
+   "description": "Design API specifications (RAML or OAS) for system, process, and experience APIs following API-led connectivity: resource modeling, data types, examples, error contracts, and mocking service validation with consumers, published to Exchange for review. Requires clear business process understanding.",
+   "hours": 60,
+   "library_hours": 48.0,
+   "adjusted": true,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "High",
+   "quantity": 2,
+   "assumptions": null,
+   "story": null,
+   "deal_assumptions": null,
+   "worksheet": {
+    "label": "System API specifications"
+   }
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 14,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Card processor webhook",
+   "description": "Receive card processor events and post them to the core",
+   "hours": 0,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "High",
+   "quantity": 1,
+   "assumptions": "Built by the processor's team",
+   "story": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 15,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Branch onboarding guide",
+   "description": "Guide and short training for branch staff",
+   "hours": 16,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Change Management Consultant",
+   "platform": "Change Management",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 16,
+   "kind": "library",
+   "si_id": "SI-EXP-002",
+   "name": "Custom Styling",
+   "description": "Development of custom CSS and custom fonts to provide a more advanced look and feel.",
+   "hours": 30,
+   "library_hours": 40.0,
+   "adjusted": true,
+   "role": "Developer",
+   "platform": "Experience Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": "Brand fonts provided",
+   "story": null,
+   "deal_assumptions": "Brand fonts provided",
+   "worksheet": {
+    "label": "Portal theme",
+    "assumptions": "Brand fonts provided"
+   }
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 17,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Appointment booking widget",
+   "description": "Self-service booking on the member portal",
+   "hours": 30.0,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Developer",
+   "platform": "Experience Cloud",
+   "level": "Medium",
+   "quantity": 1.5,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 18,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Legacy ledger extract",
+   "description": "One-off extract of the legacy ledger for migration",
+   "hours": 24,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Data Architect",
+   "platform": "Data Migration",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 19,
+   "kind": "library",
+   "si_id": "SI-AGF-001",
+   "name": "Agentforce Analytics",
+   "description": "Enable Agentforce Analytics (a.k.a Observability) for use in Agentforce Studio. May also include creation of custom Semantic Data Model to join User data ingested into Data360 and creation of custom Reports/Dashboard to display User information with Agentforce usage data for user and team based adoption metrics.",
+   "hours": 0,
+   "library_hours": 4.0,
+   "adjusted": true,
+   "role": "Developer",
+   "platform": "Agentforce",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": "Covered by the platform team: 0 by agreement",
+   "story": null,
+   "deal_assumptions": "Covered by the platform team: 0 by agreement",
+   "worksheet": {
+    "label": "Agent observability",
+    "assumptions": "Covered by the platform team: 0 by agreement"
+   }
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Sheet1",
+   "row": 1,
+   "reason": "header"
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 2,
+   "reason": "section",
+   "text": "Discovery and assessment"
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 5,
+   "reason": "subtotal",
+   "text": "Subtotal | =SUM(...)"
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 6,
+   "reason": "blank",
+   "text": ""
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 7,
+   "reason": "section",
+   "text": "Build"
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 20,
+   "reason": "subtotal",
+   "text": "Sub-total build | =SUM(...)"
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 21,
+   "reason": "blank",
+   "text": ""
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 22,
+   "reason": "grand_total",
+   "text": "Grand total | 999"
+  }
+ ],
+ "confirm": []
+}

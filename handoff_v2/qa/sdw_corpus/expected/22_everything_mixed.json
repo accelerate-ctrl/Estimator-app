@@ -1,0 +1,397 @@
+{
+ "file": "sheets/22_everything_mixed.xlsx",
+ "shuffled": "shuffled/22_everything_mixed.xlsx",
+ "about": "A long worksheet mixing sections, totals, flags, aliases, case, Level styles, per-unit and total hours, near names.",
+ "variations": [
+  "mixed: all of the above in one sheet",
+  "header row 4 under a title block",
+  "NEW flag column and a description column together"
+ ],
+ "cached_values": false,
+ "columns": [
+  {
+   "sheet": "Scope of Work",
+   "table_header_row": 4,
+   "key": "x_area",
+   "column": "A",
+   "header": "Area",
+   "field": "not used",
+   "kind": "grouping",
+   "shuffled_column": "D"
+  },
+  {
+   "sheet": "Scope of Work",
+   "table_header_row": 4,
+   "key": "platform",
+   "column": "B",
+   "header": "Platform",
+   "field": "platform",
+   "lands_in": {
+    "custom": [
+     "snap_platform"
+    ],
+    "library": [
+     "snap_platform (the library's)"
+    ]
+   },
+   "shuffled_column": "K"
+  },
+  {
+   "sheet": "Scope of Work",
+   "table_header_row": 4,
+   "key": "new",
+   "column": "C",
+   "header": "New Scope (Y/N)",
+   "field": "new_flag",
+   "lands_in": {
+    "custom": [
+     "marks the row a custom item"
+    ],
+    "library": []
+   },
+   "shuffled_column": "A"
+  },
+  {
+   "sheet": "Scope of Work",
+   "table_header_row": 4,
+   "key": "item",
+   "column": "D",
+   "header": "Scope Item / Deliverable",
+   "field": "scope_item",
+   "lands_in": {
+    "custom": [
+     "matching; snap_template_name when there is no label"
+    ],
+    "library": [
+     "si_id"
+    ]
+   },
+   "shuffled_column": "F"
+  },
+  {
+   "sheet": "Scope of Work",
+   "table_header_row": 4,
+   "key": "description",
+   "column": "E",
+   "header": "Scope Details",
+   "field": "description",
+   "lands_in": {
+    "custom": [
+     "snap_description"
+    ],
+    "library": [
+     "deal_assumptions ('Scope Item Description: …'), where it differs"
+    ]
+   },
+   "shuffled_column": "E"
+  },
+  {
+   "sheet": "Scope of Work",
+   "table_header_row": 4,
+   "key": "role",
+   "column": "F",
+   "header": "Role Name",
+   "field": "role",
+   "lands_in": {
+    "custom": [
+     "snap_role"
+    ],
+    "library": [
+     "snap_role (the library's)"
+    ]
+   },
+   "shuffled_column": "G"
+  },
+  {
+   "sheet": "Scope of Work",
+   "table_header_row": 4,
+   "key": "level",
+   "column": "G",
+   "header": "Complexity Tier",
+   "field": "level",
+   "lands_in": {
+    "custom": [
+     "selected_complexity"
+    ],
+    "library": [
+     "selected_complexity"
+    ]
+   },
+   "shuffled_column": "C"
+  },
+  {
+   "sheet": "Scope of Work",
+   "table_header_row": 4,
+   "key": "qty",
+   "column": "H",
+   "header": "Number of Units",
+   "field": "quantity",
+   "lands_in": {
+    "custom": [
+     "quantity"
+    ],
+    "library": [
+     "quantity"
+    ]
+   },
+   "shuffled_column": "I"
+  },
+  {
+   "sheet": "Scope of Work",
+   "table_header_row": 4,
+   "key": "unit",
+   "column": "I",
+   "header": "Hours / Unit",
+   "field": "hours_per_unit",
+   "lands_in": {
+    "custom": [
+     "the per-unit base"
+    ],
+    "library": [
+     "adjusted_hours, per-unit x quantity, where it differs"
+    ]
+   },
+   "shuffled_column": "H"
+  },
+  {
+   "sheet": "Scope of Work",
+   "table_header_row": 4,
+   "key": "total",
+   "column": "J",
+   "header": "Total Est. Hours",
+   "field": "hours",
+   "lands_in": {
+    "custom": [
+     "the per-unit base, hours / quantity"
+    ],
+    "library": [
+     "adjusted_hours, where it differs from Level hours x quantity"
+    ]
+   },
+   "shuffled_column": "J"
+  },
+  {
+   "sheet": "Scope of Work",
+   "table_header_row": 4,
+   "key": "assumptions",
+   "column": "K",
+   "header": "Deal Assumptions",
+   "field": "assumptions",
+   "lands_in": {
+    "custom": [
+     "snap_assumptions",
+     "deal_assumptions"
+    ],
+    "library": [
+     "deal_assumptions"
+    ]
+   },
+   "shuffled_column": "B"
+  }
+ ],
+ "lines": [
+  {
+   "sheet": "Scope of Work",
+   "row": 6,
+   "kind": "library",
+   "si_id": "SI-CHM-001",
+   "name": "Change Readiness Assessment",
+   "description": "Evaluate the organization's readiness for the Salesforce transition through structured interviews, surveys, and stakeholder analysis. Activities include:\n• Conduct structured interviews with leadership, sales teams, and operational stakeholders\n• Design and administer readiness survey (if applicable)\n• Analyze results and identify change risk areas\n• Document current state of change awareness and sponsorship\n\nEstimated Deliverable:\nChange Management Readiness Summary",
+   "hours": 20,
+   "library_hours": 20.0,
+   "role": "Change Management Consultant",
+   "platform": "Change Management",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 7,
+   "kind": "library",
+   "si_id": "SI-DMG-001",
+   "name": "Data Migration Assessment",
+   "description": "Zennify will allot hours to assess and advise on Customers data migration needs during the discovery stage of the project, in order to determine the effort and approach for completing any data migrations to support Phase 1. The assessment may include activities, such as:\nData analysis to include object count, field count by object and record count by object\nDiscuss current schema state and future schema requirements \nDeep Dive on identified pain points \nData deduplication scenarios\nIdentify data cleansing efforts to be completed by Customer prior to migration",
+   "hours": 40,
+   "library_hours": 40.0,
+   "role": "Data Architect",
+   "platform": "Data Migration",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 10,
+   "kind": "library",
+   "si_id": "SI-FSC-001",
+   "name": "Account & Contact Management",
+   "description": "Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",
+   "hours": 20,
+   "library_hours": 20.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "High",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 11,
+   "kind": "library",
+   "si_id": "SI-MS-002",
+   "name": "API Specification Design (per API)",
+   "description": "Design API specifications (RAML or OAS) for system, process, and experience APIs following API-led connectivity: resource modeling, data types, examples, error contracts, and mocking service validation with consumers, published to Exchange for review. Requires clear business process understanding.",
+   "hours": 36,
+   "library_hours": 36.0,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "Medium",
+   "quantity": 2,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 12,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Overdraft protection opt-in",
+   "description": "Capture and store opt-in consent",
+   "hours": 22,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 13,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Statement insert campaign",
+   "description": null,
+   "hours": 18,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Marketing Cloud",
+   "level": "Low",
+   "quantity": 3,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 14,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Busines Unit",
+   "description": null,
+   "hours": 8,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Marketing Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 15,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Zero hour placeholder",
+   "description": null,
+   "hours": 0,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope of Work",
+   "row": 1,
+   "reason": "title"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 2,
+   "reason": "title"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 4,
+   "reason": "header"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 5,
+   "reason": "section",
+   "text": "Discovery"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 8,
+   "reason": "subtotal",
+   "text": "Subtotal Discovery | 60"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 9,
+   "reason": "section",
+   "text": "Build"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 16,
+   "reason": "blank",
+   "text": ""
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 17,
+   "reason": "total",
+   "text": "Total | 182"
+  },
+  {
+   "sheet": "Scope of Work",
+   "row": 18,
+   "reason": "grand_total",
+   "text": "GRAND TOTAL | 242"
+  }
+ ],
+ "confirm": [
+  {
+   "sheet": "Scope of Work",
+   "row": 14,
+   "name": "Busines Unit",
+   "candidates": [
+    "SI-MC-004"
+   ]
+  }
+ ]
+}

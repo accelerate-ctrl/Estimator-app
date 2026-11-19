@@ -52,7 +52,9 @@ export default function Results({ me }: { me?: Me }) {
   const editable = ["DRAFT", "CALCULATED"].includes(revision.status);
   const withdrawn = !fe ? revision.full_estimate_withdrawn : null;
   // only G4 and G5 withhold the full estimate (PLAN.md §53.9 answer 16); G1 to G3 are listed as a Check
-  const failing = (revision.gates ?? []).filter((g: any) => !g.ok && g.blocks !== false);
+  // G5 (the four adjusting factors) is asked only when the estimator calculates (PLAN.md §53.9 answer 17): it is not
+  // reported here as a problem
+  const failing = (revision.gates ?? []).filter((g: any) => !g.ok && g.blocks !== false && g.id !== "G5");
   // an estimate that cannot be priced shows no figure at all: only what must be completed (document 12 §9.3)
   const toComplete = !fe && (withdrawn?.code === "GATES_FAILED" || failing.length > 0);
   const hideFigures = !fe && (toComplete || !!withdrawn);
@@ -139,7 +141,7 @@ export default function Results({ me }: { me?: Me }) {
               {" · "}staffed at <b>{num(Number(staffed) / Math.max(1, Number(t.scope_hours)), 2)}×</b> the scope
             </p>
           ) : toComplete ? (
-            <GateList gates={withdrawn?.gates ?? revision.gates ?? []} text={withdrawn?.text}
+            <GateList gates={(withdrawn?.gates ?? revision.gates ?? []).filter((g: any) => g.id !== "G5")} text={withdrawn?.text}
                       onOpen={() => nav(`/estimates/${estimateId}`)} />
           ) : withdrawn ? (
             <div className="notice" data-testid="fe-withdrawn">{withdrawn.text}</div>

@@ -1,0 +1,241 @@
+{
+ "file": "sheets/09_zero_and_blank_hours.xlsx",
+ "shuffled": "shuffled/09_zero_and_blank_hours.xlsx",
+ "about": "Hours written as 0, and hours left blank, for library and custom rows.",
+ "variations": [
+  "hours 0",
+  "hours blank"
+ ],
+ "cached_values": false,
+ "columns": [
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "platform",
+   "column": "A",
+   "header": "Platform",
+   "field": "platform",
+   "lands_in": {
+    "custom": [
+     "snap_platform"
+    ],
+    "library": [
+     "snap_platform (the library's)"
+    ]
+   },
+   "shuffled_column": "B"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "item",
+   "column": "B",
+   "header": "Scope Item",
+   "field": "scope_item",
+   "lands_in": {
+    "custom": [
+     "matching; snap_template_name when there is no label"
+    ],
+    "library": [
+     "si_id"
+    ]
+   },
+   "shuffled_column": "H"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "role",
+   "column": "C",
+   "header": "Role",
+   "field": "role",
+   "lands_in": {
+    "custom": [
+     "snap_role"
+    ],
+    "library": [
+     "snap_role (the library's)"
+    ]
+   },
+   "shuffled_column": "A"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "level",
+   "column": "D",
+   "header": "Level",
+   "field": "level",
+   "lands_in": {
+    "custom": [
+     "selected_complexity"
+    ],
+    "library": [
+     "selected_complexity"
+    ]
+   },
+   "shuffled_column": "D"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "factor",
+   "column": "E",
+   "header": "Estimating Factor",
+   "field": "estimating_factor",
+   "lands_in": {
+    "custom": [
+     "snap_estimating_factor"
+    ],
+    "library": [
+     "the library's"
+    ]
+   },
+   "shuffled_column": "G"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "qty",
+   "column": "F",
+   "header": "Quantity",
+   "field": "quantity",
+   "lands_in": {
+    "custom": [
+     "quantity"
+    ],
+    "library": [
+     "quantity"
+    ]
+   },
+   "shuffled_column": "F"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "total",
+   "column": "G",
+   "header": "Total Hours",
+   "field": "hours",
+   "lands_in": {
+    "custom": [
+     "the per-unit base, hours / quantity"
+    ],
+    "library": [
+     "adjusted_hours, where it differs from Level hours x quantity"
+    ]
+   },
+   "shuffled_column": "I"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "assumptions",
+   "column": "H",
+   "header": "Assumptions",
+   "field": "assumptions",
+   "lands_in": {
+    "custom": [
+     "snap_assumptions",
+     "deal_assumptions"
+    ],
+    "library": [
+     "deal_assumptions"
+    ]
+   },
+   "shuffled_column": "E"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "story",
+   "column": "I",
+   "header": "Story Name",
+   "field": "not used",
+   "kind": "grouping",
+   "shuffled_column": "C"
+  }
+ ],
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "kind": "library",
+   "si_id": "SI-FSC-001",
+   "name": "Account & Contact Management",
+   "description": "Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",
+   "hours": 0,
+   "library_hours": 16.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": "Already configured: 0 by agreement",
+   "story": null,
+   "adjusted": true,
+   "deal_assumptions": "Already configured: 0 by agreement",
+   "worksheet": {
+    "assumptions": "Already configured: 0 by agreement"
+   }
+  },
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Credit memo workflow",
+   "description": null,
+   "hours": 0,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "library",
+   "si_id": "SI-DC-001",
+   "name": "API Activation from Flow",
+   "description": "Configure API activations that let Flow initiate a Data Cloud activation on demand via API call, enabling event-driven or scheduled campaign triggers outside standard publish schedules, including flow design, invocation configuration, and publish monitoring.",
+   "hours": null,
+   "library_hours": 6.0,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  },
+  {
+   "sheet": "Scope",
+   "row": 5,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Loan sync monitor",
+   "description": null,
+   "hours": null,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

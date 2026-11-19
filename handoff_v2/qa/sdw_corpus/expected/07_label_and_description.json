@@ -1,0 +1,192 @@
+{
+ "file": "sheets/07_label_and_description.xlsx",
+ "shuffled": "shuffled/07_label_and_description.xlsx",
+ "about": "The item's label and its description in separate columns, and a 'Details' column.",
+ "variations": [
+  "item label and item description in separate columns",
+  "custom items named by the label"
+ ],
+ "cached_values": false,
+ "columns": [
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "platform",
+   "column": "A",
+   "header": "Platform",
+   "field": "platform",
+   "lands_in": {
+    "custom": [
+     "snap_platform"
+    ],
+    "library": [
+     "snap_platform (the library's)"
+    ]
+   },
+   "shuffled_column": "F"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "label",
+   "column": "B",
+   "header": "Item Label",
+   "field": "label",
+   "lands_in": {
+    "custom": [
+     "snap_template_name"
+    ],
+    "library": [
+     "story_name, where it differs from the template name"
+    ]
+   },
+   "shuffled_column": "E"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "description",
+   "column": "C",
+   "header": "Item Description",
+   "field": "description",
+   "lands_in": {
+    "custom": [
+     "snap_description"
+    ],
+    "library": [
+     "deal_assumptions ('Scope Item Description: …'), where it differs"
+    ]
+   },
+   "shuffled_column": "A"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "role",
+   "column": "D",
+   "header": "Role",
+   "field": "role",
+   "lands_in": {
+    "custom": [
+     "snap_role"
+    ],
+    "library": [
+     "snap_role (the library's)"
+    ]
+   },
+   "shuffled_column": "B"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "level",
+   "column": "E",
+   "header": "Level",
+   "field": "level",
+   "lands_in": {
+    "custom": [
+     "selected_complexity"
+    ],
+    "library": [
+     "selected_complexity"
+    ]
+   },
+   "shuffled_column": "G"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "qty",
+   "column": "F",
+   "header": "Qty",
+   "field": "quantity",
+   "lands_in": {
+    "custom": [
+     "quantity"
+    ],
+    "library": [
+     "quantity"
+    ]
+   },
+   "shuffled_column": "C"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "total",
+   "column": "G",
+   "header": "Hours",
+   "field": "hours",
+   "lands_in": {
+    "custom": [
+     "the per-unit base, hours / quantity"
+    ],
+    "library": [
+     "adjusted_hours, where it differs from Level hours x quantity"
+    ]
+   },
+   "shuffled_column": "D"
+  }
+ ],
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Mortgage rate lock alert",
+   "description": "Notify the borrower when the rate lock nears expiry",
+   "hours": 18,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Household relationship map",
+   "description": "Visual map of household members and accounts",
+   "hours": 10,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "library",
+   "si_id": "SI-FSC-003",
+   "name": "Enable Account Teams",
+   "description": "Enable Account Teams, define account team roles, configure team member access levels",
+   "hours": 4,
+   "library_hours": 4.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

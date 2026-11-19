@@ -1,0 +1,408 @@
+{
+ "file": "sheets/A10_typos_aliases_case.xlsx",
+ "shuffled": "shuffled/A10_typos_aliases_case.xlsx",
+ "about": "Family A rows with typos in library names, platforms as aliases, and roles and names in other case.",
+ "variations": [
+  "family A content",
+  "library names with typos (confirmation)",
+  "library name in other case",
+  "platform aliases",
+  "role case"
+ ],
+ "cached_values": false,
+ "columns": [
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "platform",
+   "column": "A",
+   "header": "Platform",
+   "field": "platform",
+   "lands_in": {
+    "custom": [
+     "snap_platform"
+    ],
+    "library": [
+     "snap_platform (the library's)"
+    ]
+   },
+   "shuffled_column": "B"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "x_reqid",
+   "column": "B",
+   "header": "Requirement ID",
+   "field": "not used",
+   "kind": "grouping",
+   "shuffled_column": "E"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "x_reqname",
+   "column": "C",
+   "header": "Requirement Name",
+   "field": "not used",
+   "kind": "grouping",
+   "shuffled_column": "K"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "item",
+   "column": "D",
+   "header": "Scope Item",
+   "field": "scope_item",
+   "lands_in": {
+    "custom": [
+     "matching; snap_template_name when there is no label"
+    ],
+    "library": [
+     "si_id"
+    ]
+   },
+   "shuffled_column": "J"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "label",
+   "column": "E",
+   "header": "Scope Item Label",
+   "field": "label",
+   "lands_in": {
+    "custom": [
+     "snap_template_name"
+    ],
+    "library": [
+     "story_name, where it differs from the template name"
+    ]
+   },
+   "shuffled_column": "H"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "description",
+   "column": "F",
+   "header": "Scope Item Description",
+   "field": "description",
+   "lands_in": {
+    "custom": [
+     "snap_description"
+    ],
+    "library": [
+     "deal_assumptions ('Scope Item Description: …'), where it differs"
+    ]
+   },
+   "shuffled_column": "C"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "assumptions",
+   "column": "G",
+   "header": "Assumptions",
+   "field": "assumptions",
+   "lands_in": {
+    "custom": [
+     "snap_assumptions",
+     "deal_assumptions"
+    ],
+    "library": [
+     "deal_assumptions"
+    ]
+   },
+   "shuffled_column": "D"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "role",
+   "column": "H",
+   "header": "Role",
+   "field": "role",
+   "lands_in": {
+    "custom": [
+     "snap_role"
+    ],
+    "library": [
+     "snap_role (the library's)"
+    ]
+   },
+   "shuffled_column": "A"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "level",
+   "column": "I",
+   "header": "Level",
+   "field": "level",
+   "lands_in": {
+    "custom": [
+     "selected_complexity"
+    ],
+    "library": [
+     "selected_complexity"
+    ]
+   },
+   "shuffled_column": "M"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "factor",
+   "column": "J",
+   "header": "Estimating Factor",
+   "field": "estimating_factor",
+   "lands_in": {
+    "custom": [
+     "snap_estimating_factor"
+    ],
+    "library": [
+     "the library's"
+    ]
+   },
+   "shuffled_column": "F"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "qty",
+   "column": "K",
+   "header": "Quantity",
+   "field": "quantity",
+   "lands_in": {
+    "custom": [
+     "quantity"
+    ],
+    "library": [
+     "quantity"
+    ]
+   },
+   "shuffled_column": "I"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "total",
+   "column": "L",
+   "header": "Total Hours",
+   "field": "hours",
+   "lands_in": {
+    "custom": [
+     "the per-unit base, hours / quantity"
+    ],
+    "library": [
+     "adjusted_hours, where it differs from Level hours x quantity"
+    ]
+   },
+   "shuffled_column": "L"
+  },
+  {
+   "sheet": "Sheet1",
+   "table_header_row": 1,
+   "key": "x_boundary",
+   "column": "M",
+   "header": "Boundary #",
+   "field": "not used",
+   "kind": "other",
+   "shuffled_column": "G"
+  }
+ ],
+ "lines": [
+  {
+   "sheet": "Sheet1",
+   "row": 2,
+   "kind": "library",
+   "si_id": "SI-FSC-001",
+   "name": "Account & Contact Management",
+   "description": "Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",
+   "hours": 16,
+   "library_hours": 16.0,
+   "adjusted": false,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "deal_assumptions": null,
+   "worksheet": {
+    "label": "Client profile and contact setup"
+   }
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 3,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Additional record types",
+   "description": "Description of additional record types",
+   "hours": 24,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 3,
+   "assumptions": "Three record types",
+   "story": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 4,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Branch visit scheduler",
+   "description": "Schedule and confirm branch appointments from the member record",
+   "hours": 40,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Developer",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 5,
+   "kind": "library",
+   "si_id": "SI-DC-001",
+   "name": "API Activation from Flow",
+   "description": "Configure API activations that let Flow initiate a Data Cloud activation on demand via API call, enabling event-driven or scheduled campaign triggers outside standard publish schedules, including flow design, invocation configuration, and publish monitoring.",
+   "hours": 12,
+   "library_hours": 12.0,
+   "adjusted": false,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "Low",
+   "quantity": 2,
+   "assumptions": null,
+   "story": null,
+   "deal_assumptions": null,
+   "worksheet": {
+    "label": "Flow-triggered activation"
+   }
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 6,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Member segment refresh",
+   "description": "Nightly refresh of the member segments used by campaigns",
+   "hours": 15.0,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "Low",
+   "quantity": 2,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 7,
+   "kind": "library",
+   "si_id": "SI-MS-002",
+   "name": "API Specification Design (per API)",
+   "description": "Design API specifications (RAML or OAS) for system, process, and experience APIs following API-led connectivity: resource modeling, data types, examples, error contracts, and mocking service validation with consumers, published to Exchange for review. Requires clear business process understanding.",
+   "hours": 60,
+   "library_hours": 48.0,
+   "adjusted": true,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "High",
+   "quantity": 2,
+   "assumptions": null,
+   "story": null,
+   "deal_assumptions": null,
+   "worksheet": {
+    "label": "System API specifications"
+   }
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 8,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Card processor webhook",
+   "description": "Receive card processor events and post them to the core",
+   "hours": 0,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "High",
+   "quantity": 1,
+   "assumptions": "Built by the processor's team",
+   "story": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 9,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Readiness assessment",
+   "description": "Description of readiness assessment",
+   "hours": 12,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Change Management Consultant",
+   "platform": "Change Management",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 10,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Branch onboarding guide",
+   "description": "Guide and short training for branch staff",
+   "hours": 16,
+   "library_hours": null,
+   "adjusted": false,
+   "role": "Change Management Consultant",
+   "platform": "Change Management",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Sheet1",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": [
+  {
+   "sheet": "Sheet1",
+   "row": 3,
+   "name": "Additional record types",
+   "candidates": [
+    "SI-FSC-002"
+   ]
+  },
+  {
+   "sheet": "Sheet1",
+   "row": 9,
+   "name": "Readiness assessment",
+   "candidates": [
+    "SI-CHM-001"
+   ]
+  }
+ ]
+}

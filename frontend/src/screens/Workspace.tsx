@@ -512,7 +512,7 @@ export default function Workspace({ me }: { me: Me }) {
     .sort((a: any, b: any) => Number(b.missing.length > 0) - Number(a.missing.length > 0));
   const incomplete = lines.filter((l: any) => l.missing.length > 0);
   // the gates the lines themselves cannot show (an unrecognised role, a platform outside the rule set,
-  // no build hours): the server's answer for the saved lines. G5 is the factors step, asked on the way.
+  // no build hours): the server's answer for the saved lines. G5 is asked only by Calculate (PLAN.md §53.9 answer 17).
   // only G4 and G5 withhold the full estimate (PLAN.md §53.9 answer 16); G5 is the factors step, asked on the way
   const otherGates: any[] = pending ? [] : (revision.gates ?? []).filter((g: any) => !g.ok && g.blocks !== false && g.id !== "G5");
   const scopeComplete = lines.length > 0 && otherGates.length === 0;
@@ -629,7 +629,7 @@ export default function Workspace({ me }: { me: Me }) {
                 ". They are estimate lines now — edit them like any other." +
                 (out.incomplete_count ? ` ${out.incomplete_count} ${out.incomplete_count === 1 ? "row is" : "rows are"} incomplete and listed first.` : "") +
                 ((out.rows_skipped ?? []).length
-                  ? ` ${out.rows_skipped.length} ${out.rows_skipped.length === 1 ? "row was" : "rows were"} not scope and not imported (a total, or no scope item, story or description): sheet row${out.rows_skipped.length === 1 ? "" : "s"} ${out.rows_skipped.map((x: any) => x.sheet_row).join(", ")}.`
+                  ? ` ${out.rows_skipped.length} ${out.rows_skipped.length === 1 ? "row was" : "rows were"} not scope and not imported (a total, or no scope item, label or description): sheet row${out.rows_skipped.length === 1 ? "" : "s"} ${out.rows_skipped.map((x: any) => x.sheet_row).join(", ")}.`
                   : "") +
                 ((out.role_differences ?? []).length
                   ? ` The library's role is used where the worksheet named another: ${out.role_differences.map((x: any) => `line ${x.line_no} (${x.worksheet} in the worksheet, ${x.library} in the library)`).join("; ")}.`
@@ -660,6 +660,8 @@ export default function Workspace({ me }: { me: Me }) {
             </button>
           )}
         </div>
+        {/* release 2.0.0's flow, restored 2026-11-19 (PLAN.md §53.9 answer 19): both "Proceed to full estimate" buttons open the
+            adjusting factors; the full estimate is generated only by the pop-up's "Calculate full estimate" */}
         <div className="group">
           <button
             className="proceed compact"
@@ -759,10 +761,7 @@ export default function Workspace({ me }: { me: Me }) {
                 </div>
               ) : (
                 <div className="gobar" role="status" data-testid="gate-clear">
-                  <span>{incomplete.length ? "The scope is ready for the full estimate." : "The scope is complete: every line has a role and hours."}</span>
-                  <button className="primary compact" data-testid="choose-factors" onClick={() => setSettingsOpen(true)}>
-                    Choose the adjusting factors
-                  </button>
+                  <span>{incomplete.length ? "The scope is ready for the full estimate." : "The scope is complete: every line has a role."}</span>
                 </div>
               )
             )}
@@ -1072,7 +1071,10 @@ export function missingOf(line: any): string[] {
   const missing: string[] = [];
   if (isNotScope(line)) return missing;
   if (!keyOf(line.snap_role)) missing.push("role");
-  if (!(hoursNow(line) > 0)) missing.push("hours");
+  // zero is a number (PLAN.md §53.9 answer 17): 0 hours are complete. A worksheet's blank hours cell is not zero: the
+  // server lists "hours" as information (line_name.hours_blank) until hours are set on the line here
+  const setHours = (line.staged ?? []).some((k: string) => k.startsWith("level_") || k === "adjusted_hours" || k === "clear_override");
+  if ((line.missing ?? []).includes("hours") && !setHours) missing.push("hours");
   if (line.line_kind === "CUSTOM") {
     if (!keyOf(nameOf(line)) || PLACEHOLDER_NAMES.includes(keyOf(nameOf(line)))) missing.push("name");
     if (!keyOf(line.snap_platform)) missing.push("platform");
@@ -1449,6 +1451,10 @@ function CartLine({ line, editable, act, me, roles, platforms, scopeRules, count
         // §31.4.1): a snapshot, so changed master text never appears here unless
         // an Administrator's audited edit refreshed this line — which it then says
         <div className="ln-details" data-testid={`record-${line.line_no}`}>
+          {line.line_kind === "GSIM" && line.story_name && (
+            /* the worksheet's own name for a library item, kept where it differs from the library's (PLAN.md §54.10) */
+            <p className="small" data-testid={`scope-item-label-${line.line_no}`}><b>Scope Item Label:</b> {line.story_name}</p>
+          )}
           <div className="ln-details-head">
             <span className="t">Scope item details</span>
             <span className="hint">{line.draft ? "As it will be added when you save" : "As added to this estimate"}</span>
@@ -1810,7 +1816,7 @@ function CustomLineForm({ onClose, onAdd }: any) {
   const hoursNum = Number(form.hours);
   const qtyNum = Number(form.quantity);
   // hours and a role may be left for later: the line is saved incomplete and says what it needs
-  const hoursGiven = form.hours !== "" && Number.isFinite(hoursNum) && hoursNum > 0;
+  const hoursGiven = form.hours !== "" && Number.isFinite(hoursNum) && hoursNum >= 0;      // 0 is a number (PLAN.md §53.9 answer 17)
   const hoursOk = form.hours === "" || (Number.isFinite(hoursNum) && hoursNum >= 0);
   const qtyOk = form.quantity !== "" && Number.isFinite(qtyNum) && qtyNum > 0;
   const total = hoursGiven && qtyOk ? hoursNum * qtyNum : 0;
@@ -1827,7 +1833,7 @@ function CustomLineForm({ onClose, onAdd }: any) {
     : perUnit && !form.unit_label.trim() ? "Name the unit."
     : null;
 
-  const stillNeeds = [!form.role && "a role", !hoursGiven && "hours"].filter(Boolean) as string[];
+  const stillNeeds = [!form.role && "a role"].filter(Boolean) as string[];
   const submit = () => {
     const hours = hoursGiven ? hoursNum : 0;
     onAdd({

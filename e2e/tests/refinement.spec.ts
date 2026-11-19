@@ -79,11 +79,16 @@ test("REF-UI-01: an incomplete custom line comes first, says what it needs, does
   await enter(page);
   // the incomplete line is listed first, though it is line 2
   await expect(page.locator(".cart-line").first()).toHaveAttribute("data-testid", "line-2");
-  await expect(page.getByTestId("needs-2")).toHaveText("Needs a role, hours and a name");
-  await expect(page.getByTestId("incomplete-bar")).toHaveText("1 line to complete: line 2 needs a role, hours and a name. The estimate is calculated with the hours it has, 0 where there are none.");
+  // CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17): 0 hours are a number, so the line does not need hours.
+  // CHANGED again 2026-11-19 (answer 19, the owner, 2026-11-19: "adjusting factors used to have its pop up page after proceeding with full estimate before generating the full estimate. That is how it should be."): release 2.0.0's two "Proceed to full estimate" buttons are back
+  await expect(page.getByTestId("needs-2")).toHaveText("Needs a role and a name");
+  await expect(page.getByTestId("incomplete-bar")).toHaveText("1 line to complete: line 2 needs a role and a name. The estimate is calculated with the hours it has, 0 where there are none.");
   await expect(page.getByTestId("gate-message")).toHaveCount(0);
   await expect(page.getByTestId("calculate")).toBeEnabled();
+  await expect(page.getByTestId("calculate")).toHaveText("Proceed to full estimate →");
+  await expect(page.getByTestId("proceed-top")).toHaveText("Proceed to full estimate →");
   await expect(page.getByTestId("proceed-top")).toBeEnabled();
+  await expect(page.getByTestId("choose-factors")).toHaveCount(0);
   // the role is a list of the library's roles with nothing chosen
   await expect(page.getByTestId("complete-role-2")).toHaveValue("");
   await expect(page.getByTestId("complete-role-2").locator("option").first()).toHaveText("Select a role");
@@ -92,11 +97,13 @@ test("REF-UI-01: an incomplete custom line comes first, says what it needs, does
   // complete it field by field: the message follows at once, and no reason is asked for
   await page.getByTestId("complete-name-2").fill("Synthetic configuration work");
   await page.getByTestId("complete-name-2").blur();
-  await expect(page.getByTestId("incomplete-bar")).toContainText("line 2 needs a role and hours.");
+  await expect(page.getByTestId("incomplete-bar")).toContainText("line 2 needs a role.");
   await page.getByTestId("complete-role-2").selectOption("Consultant");
-  await expect(page.getByTestId("incomplete-bar")).toContainText("line 2 needs hours.");
-  await page.getByTestId("complete-hours-2").fill("160");
-  await page.getByTestId("complete-hours-2").blur();
+  await expect(page.getByTestId("incomplete-bar")).toHaveCount(0);              // complete at 0 hours (answer 17)
+  // the hours were never what it lacked (0 is a number): they are set as any line's are, under Adjust
+  await page.getByTestId("adjust-2").click();
+  await page.getByTestId("own-hours-2").fill("160");
+  await page.getByTestId("own-hours-2").blur();
   await expect(page.getByTestId("incomplete-bar")).toHaveCount(0);
   await expect(page.getByTestId("gate-clear")).toContainText("The scope is complete");
   await expect(page.getByTestId("complete-2")).toHaveCount(0);
@@ -110,7 +117,7 @@ test("REF-UI-01: an incomplete custom line comes first, says what it needs, does
 test("REF-UI-02: the adjusting factors are chosen at the full-estimate step, nothing pre-selected, all four before Calculate", async ({ page }) => {
   await page.goto(`estimates/${a.estimateId}`);
   await enter(page);
-  await page.getByTestId("choose-factors").click();
+  await page.getByTestId("calculate").click();         // the bottom bar's "Proceed to full estimate" opens the factors (answer 19)
   const step = page.getByTestId("settings-drawer");
   await expect(step).toContainText("Adjusting factors");
   await expect(step).toContainText("Nothing is pre-selected.");
@@ -373,7 +380,12 @@ test("REF-UI-07: a library line's hours are adjusted with or without a reason", 
   await shot(page, "built-10-library-line-adjusted", false);
 });
 
-test("REF-UI-09: the adjusting factors pop up on every way to a full estimate, with nothing preselected on a new revision, and nothing is produced until four are chosen", async ({ page, request }) => {
+test("REF-UI-09: the adjusting factors pop up on Proceed to full estimate and the estimate is generated only by the pop-up's Calculate full estimate, with nothing preselected on a new revision, and nothing is produced until four are chosen", async ({ page, request }) => {
+  // CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17, the owner: "The adjusting factors should happen when
+  // proceeding to calculating the full estimate, not when designing the estimate lines"). There used to be three ways in:
+  // the button at the top of the Workspace, the bar under the lines and Calculate; only Calculate remained.
+  // CHANGED again 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 19, the owner, 2026-11-19: "adjusting factors used to have its pop up page after proceeding with full estimate before generating the full estimate. That is how it should be."):
+  // release 2.0.0's flow: both "Proceed to full estimate" buttons open the pop-up; only its "Calculate full estimate" calculates
   // an estimate calculated once (the factors chosen then), read on Results
   const d = await newEstimate(request, "Refinement synthetic D");
   await customLine(request, d.rev, "Synthetic development work", "Developer", 320);
@@ -393,8 +405,13 @@ test("REF-UI-09: the adjusting factors pop up on every way to a full estimate, w
   const est = await (await request.get(`${API}/api/estimates/${d.estimateId}`, { headers: ESTIMATOR })).json();
   const rev2 = est.revisions[est.revisions.length - 1].revision_id;
   expect(rev2).not.toBe(d.rev);
-  // both ways in open the same pop-up, and for the new revision nothing is preselected
-  for (const way of ["proceed-top", "calculate", "choose-factors"]) {
+  // both ways in open the pop-up, and for the new revision nothing is preselected; nothing else asks for the factors
+  await expect(page.getByTestId("proceed-top")).toHaveText("Proceed to full estimate →");
+  await expect(page.getByTestId("calculate")).toHaveText("Proceed to full estimate →");
+  await expect(page.getByTestId("choose-factors")).toHaveCount(0);
+  await expect(page.getByTestId("settings-drawer")).toHaveCount(0);           // a new revision opening asks nothing
+  await expect(page.locator("body")).not.toContainText(/factors to choose|choose the adjusting factors/i);
+  for (const way of ["proceed-top", "calculate"]) {
     await page.getByTestId(way).click();
     const step = page.getByTestId("settings-drawer");
     await expect(step).toBeVisible();
@@ -402,6 +419,7 @@ test("REF-UI-09: the adjusting factors pop up on every way to a full estimate, w
     await expect(step).toContainText("Nothing is pre-selected.");
     await expect(step.locator('button[aria-pressed="true"]')).toHaveCount(0);
     await expect(page.getByTestId("settings-proceed")).toBeDisabled();
+    await expect(page.getByTestId("settings-proceed")).toHaveText("Calculate full estimate");
     await step.getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByTestId("settings-drawer")).toHaveCount(0);
   }
@@ -562,9 +580,10 @@ test("REF-UI-11: a library line's role is chosen on the estimate, upfront and la
   expect((await (await request.get(`${API}/api/scope-items/SI-MC-003`, { headers: ESTIMATOR })).json()).role_name).toBe("Solution Architect");
 });
 
-test("REF-UI-12: a worksheet's rows marked NEW are named by their story, a subtotal is not imported, and the lines still to complete are one line of words with the list behind a toggle", async ({ page, request }) => {
+test("REF-UI-12: a worksheet's rows marked NEW are named by their label, a subtotal is not imported, and the lines still to complete are one line of words with the list behind a toggle", async ({ page, request }) => {
   // release 2.1.1 (PLAN.md §53.9 answer 15): Development's worksheet layout, synthetic rows. "NEW" in the Scope Item column
-  // marks scope the library does not have; its name is in the Story Name column
+  // marks scope the library does not have; its name is in the Scope Item Label column. CHANGED 2026-11-19 (release 2.1.2,
+  // PLAN.md §53.9 answer 17): it sat in a Story Name column, which is no longer read as a name (the owner)
   const g = await newEstimate(request, "Refinement synthetic worksheet names");
   const xlsx = path.resolve(__dirname, "../../build/e2e-sdw-new-rows.xlsx");
   const rows = [
@@ -578,7 +597,7 @@ test("REF-UI-12: a worksheet's rows marked NEW are named by their story, a subto
   execFileSync(path.resolve(__dirname, "../../.venv/bin/python"), ["-c", `
 import openpyxl, sys, json
 wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Scope Definition"
-ws.append(["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Assumptions", "Story Name"])
+ws.append(["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Assumptions", "Scope Item Label"])
 for row in json.loads(sys.argv[2]):
     ws.append(row)
 wb.save(sys.argv[1])
@@ -587,11 +606,13 @@ wb.save(sys.argv[1])
   await enter(page);
   await page.getByTestId("import-file").setInputFiles(xlsx);
   await expect(page.getByTestId("notice")).toContainText("Imported 5 lines");
-  await expect(page.getByTestId("notice")).toContainText("1 row was not scope and not imported (a total, or no scope item, story or description): sheet row 4.");
+  await expect(page.getByTestId("notice")).toContainText("1 row was not scope and not imported (a total, or no scope item, label or description): sheet row 4.");
   await expect(page.getByTestId("line-1")).toContainText("Synthetic referral intake flow");
   await expect(page.getByTestId("line-2")).toContainText("Synthetic welcome email");
   // the three rows marked NEW and named nowhere else ask for a name: none is made up. They inform and do not block
   // (PLAN.md §53.9 answer 16): the estimate proceeds with the hours they have
+  // (2.1.2, answer 17: the row with a blank hours cell holds 0, a number; it needs only its name)
+  // (a blank hours cell is not zero: line 3 lists hours as information too; the coordinator for the owner, 2026-11-19)
   await expect(page.getByTestId("incomplete-bar")).toContainText("3 lines to complete: 2 need a name, 1 needs hours and a name. The estimate is calculated with the hours they have, 0 where there are none.");
   await expect(page.getByTestId("gate-message")).toHaveCount(0);
   await expect(page.getByTestId("incomplete-lines")).toHaveCount(0);

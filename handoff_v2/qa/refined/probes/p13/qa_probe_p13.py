@@ -51,8 +51,9 @@ def no_cost(client, rev, j, name):
     txt = json.dumps(j, default=str)
     keys = sorted(set(re.findall(r'"([a-z_]*cost[a-z_]*)"\s*:', txt))); words = [m.group(0) for m in re.finditer(r"[^.\"]{0,40}\bcost\b[^.\"]{0,40}", txt, re.I)][:5]
     x = client.post(f"/api/revisions/{rev}/export", headers=TESTER); wb = openpyxl.load_workbook(io.BytesIO(client.get(x.json()["download_url"], headers=TESTER).content))
-    desc = " ".join(str(c.value) for row in wb["Description"].iter_rows() for c in row if c.value is not None)
-    print(f"  plain {name}: payload cost keys {keys}, cost words {words}, Description sheet 'cost' {len(re.findall(r'cost', desc, re.I))}, margin words {len(re.findall(r'margin', desc, re.I))}")
+    # the export is release 2.0.0's five sheets since 2.1.2 (no Description sheet): every sheet's text is read
+    desc = " ".join(str(c.value) for ws in wb.worksheets for row in ws.iter_rows() for c in row if c.value is not None)
+    print(f"  plain {name}: payload cost keys {keys}, cost words {words}, export 'cost' {len(re.findall(r'cost', desc, re.I))}, margin words {len(re.findall(r'margin', desc, re.I))}")
 def test_p13(client, conn, writer, margin_viewer):
     for name, case in CASES.items():
         for who, tag in ((MARGIN_VIEWER, "mv"), (TESTER, "plain")):

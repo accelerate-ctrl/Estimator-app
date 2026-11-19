@@ -33,7 +33,7 @@ def test_the_workbook_carries_one_offering_column_and_it_is_the_resolution(clien
     job = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     assert "download_url" in job, job
     wb = openpyxl.load_workbook(io.BytesIO(client.get(job["download_url"], headers=TESTER).content), read_only=True, data_only=True)
-    full = wb["Scope"]
+    full = wb["Full Estimate"]
     header = [c.value for c in next(full.iter_rows(min_row=5, max_row=5))]
     # one OFFERING column (the resolution), and nothing else about offerings: the
     # capability column §42 added beside it was removed (PLAN.md §48)

@@ -54,13 +54,14 @@ def test_a_custom_line_saves_with_nothing_but_its_place_and_names_every_missing_
     _est, rev = make_estimate(client, name="incomplete: empty custom line")
     r = _custom(client, rev, template_name="NEW", platform="")
     assert r.status_code == 201, r.text
-    assert r.json()["missing"] == ["role", "hours", "name", "platform"]
+    # CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17): zero is a number, so 0 hours are never "missing"
+    assert r.json()["missing"] == ["role", "name", "platform"]
     r = _custom(client, rev, template_name="  unnamed ITEM ", platform=PLATFORM, role="Developer", level_1_hours=0, level_2_hours=0, level_3_hours=0)
-    assert r.status_code == 201 and r.json()["missing"] == ["hours", "name"]
+    assert r.status_code == 201 and r.json()["missing"] == ["name"]
     r = _custom(client, rev, template_name="Synthetic complete line", platform=PLATFORM, role="Developer", level_1_hours=4, level_2_hours=8, level_3_hours=16)
     assert r.status_code == 201 and r.json()["missing"] == []
     payload = client.get(f"/api/revisions/{rev}", headers=TESTER).json()
-    assert [l["missing"] for l in payload["lines"]] == [["role", "hours", "name", "platform"], ["hours", "name"], []]
+    assert [l["missing"] for l in payload["lines"]] == [["role", "name", "platform"], ["name"], []]
     g1 = payload["gates"][0]
     assert g1["id"] == "G1" and not g1["ok"] and g1["lines"] == [1, 2] and g1["blocks"] is False
     # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): G1 informs; the estimate is calculated, the two lines adding nothing
@@ -84,16 +85,16 @@ def test_a_custom_lines_role_is_a_library_role_in_the_librarys_spelling(client, 
 def test_an_incomplete_custom_line_is_completed_field_by_field_and_g1_clears(client, conn, writer):
     _est, rev = worked_estimate(client, name="incomplete: completed")
     line = _custom(client, rev, template_name="NEW", platform="").json()
-    assert line["missing"] == ["role", "hours", "name", "platform"]
+    assert line["missing"] == ["role", "name", "platform"]           # CHANGED 2026-11-19 (answer 17): 0 hours are not missing
 
     def patch(**fields):
         r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json=fields)
         assert r.status_code == 200, r.text
         return r.json()["missing"]
 
-    assert patch(role="consultant") == ["hours", "name", "platform"]
-    assert patch(template_name="Synthetic referral form") == ["hours", "platform"]
-    assert patch(platform=PLATFORM) == ["hours"]
+    assert patch(role="consultant") == ["name", "platform"]
+    assert patch(template_name="Synthetic referral form") == ["platform"]
+    assert patch(platform=PLATFORM) == []                            # complete at 0 hours (answer 17)
     r = calculate(client, rev)                     # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): it was refused (G1); the line adds 0
     assert r.status_code == 200 and d(r.json()["scope_hours"]) == 320 + 160
     assert patch(level_1_hours=4, level_2_hours=8, level_3_hours=16) == []
@@ -176,6 +177,9 @@ def test_a_complete_worksheet_row_is_a_complete_line_and_its_role_is_in_the_libr
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", "", 40, "", ""], ["quantity"], ["quantity"]),
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", "a few", 40, "", ""], ["quantity"], ["quantity"]),
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 0, 40, "", ""], ["quantity"], ["quantity"]),
+    # CHANGED 2026-11-19 (release 2.1.2, answer 17): a blank or unreadable hours cell is information (`blank`), never
+    # "missing"; the line holds 0, a number
+    # (then the coordinator for the owner, the same day: a blank hours cell is not zero, and lists "hours" as information)
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 2, "", "", ""], ["hours"], ["hours"]),
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 2, "TBC", "", ""], ["hours"], ["hours"]),
     # the Level decides nothing for a custom line, so its blank is not reported (review of P6, I2)
@@ -194,43 +198,31 @@ def test_an_unmatched_row_with_a_blank_is_kept_incomplete_and_nothing_is_filled(
     assert line["line_kind"] == "CUSTOM" and line["missing"] == missing
     if "role" in blank:
         assert line["snap_role"] == ""                                        # never "Consultant"
-    if "hours" in missing:
+    if "hours" in blank:
         assert d(line["current_hours"]) == 0                                  # no figure is made up for the line
     else:
         assert d(line["current_hours"]) == d(row[6])                         # the worksheet's own total, nothing else
     g1 = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["gates"][0]
-    assert not g1["ok"] and g1["lines"] == [1]
+    assert g1["ok"] == (not missing) and g1["lines"] == ([1] if missing else [])
     stored = conn.execute("SELECT raw_role, raw_level, raw_quantity, raw_hours FROM estimate.import_row WHERE import_id = %s AND row_no = 1",
                           (out["import_id"],)).fetchone()
     assert stored["raw_role"] == str(row[2]) and stored["raw_level"] == str(row[3])   # the worksheet as written is kept beside the line
     assert stored["raw_quantity"] == str(row[5]) and stored["raw_hours"] == str(row[6])
 
 
-@pytest.mark.parametrize("row,blank", [
-    # (a blank Level beside a stated total keeps the total since 2.1.1, PLAN.md §53.9 answer 16: that case is in
-    # test_worksheet_names.py::test_a_blank_level_beside_a_stated_total_keeps_the_total_and_asks_for_the_level)
-    (["Data Cloud", "{item}", "Consultant", 2, "", 1, "n/a", "", ""], ["hours"]),
-    (["Data Cloud", "{item}", "Consultant", 2, "", 1, "", "", ""], ["hours"]),
-])
-def test_a_matched_row_with_a_blank_is_a_library_line_with_no_hours_until_it_is_completed(client, conn, writer, row, blank):
-    """A row that names a library item is still that item's line (its snapshot and its attribution are the
-    library's). Without a Level, a quantity or readable hours the worksheet does not say how many hours it
-    means, so the line carries none: its hours are adjusted to 0 with the reason naming what the row lacks,
-    and gate G1 holds the estimate until the estimator sets it."""
-    item = conn.execute("SELECT template_name, role_name FROM gsim.scope_item WHERE si_id = 'SI-DC-037'").fetchone()
-    _est, rev = make_estimate(client, name="import: matched with a blank")
-    out = _import(client, rev, [c.format(item=item["template_name"]) if isinstance(c, str) else c for c in row])
-    # the Level or the quantity the worksheet left blank is itself named as missing (review of P6, I1)
-    missing = ["hours"] + [f for f in ("level", "quantity") if f in blank]
-    assert out["matched_count"] == 1 and out["incomplete_rows"] == [{"row_no": 1, "line_no": 1, "blank": blank, "missing": missing}]
+@pytest.mark.parametrize("hours_cell", ["n/a", ""])
+def test_a_matched_row_with_a_blank_hours_cell_takes_the_librarys_hours_for_its_level_and_quantity(client, conn, writer, hours_cell):
+    """CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17). A row that names a library item, states its Level and
+    quantity, and leaves the hours blank or unreadable takes the library's hours for them, as 2.0.0 did: no adjustment.
+    The blank cell is reported in the import's answer as information; the line lacks nothing. (It used to carry 0 hours,
+    adjusted, and read "needs hours".)"""
+    item = conn.execute("SELECT template_name, role_name, level_2_hours FROM gsim.scope_item WHERE si_id = 'SI-DC-037'").fetchone()
+    _est, rev = make_estimate(client, name="import: matched with a blank hours cell")
+    out = _import(client, rev, ["Data Cloud", item["template_name"], "Consultant", 2, "", 1, hours_cell, "", ""])
+    assert out["matched_count"] == 1 and out["incomplete_rows"] == [{"row_no": 1, "line_no": 1, "blank": ["hours"], "missing": []}]
     line = _lines(client, rev)[1]
     assert line["line_kind"] == "GSIM" and line["si_id"] == "SI-DC-037" and line["snap_role"] == item["role_name"]
-    assert d(line["adjusted_hours"]) == 0 and d(line["current_hours"]) == 0 and line["missing"] == missing
-    assert "row 1" in line["adjustment_reason"] and all(word in line["adjustment_reason"].lower() for word in blank)
-    # completed the ordinary way: the estimator chooses the level and the quantity and clears the adjustment
-    r = client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"selected_complexity": 3, "quantity": 2, "clear_override": True})
-    assert r.status_code == 200 and r.json()["missing"] == []
-    assert d(_lines(client, rev)[1]["current_hours"]) == d(line["snap_level_3_hours"]) * 2
+    assert line["adjusted_hours"] is None and d(line["current_hours"]) == d(item["level_2_hours"]) and line["missing"] == []
 
 
 def test_a_matched_row_with_everything_is_unchanged_and_a_row_with_neither_item_role_nor_hours_is_not_a_scope_row(client, conn, writer):

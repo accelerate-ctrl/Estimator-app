@@ -1,0 +1,319 @@
+{
+ "file": "sheets/10_level_variants.xlsx",
+ "shuffled": "shuffled/10_level_variants.xlsx",
+ "about": "The Level written as words in any case, as numbers, and as letters.",
+ "variations": [
+  "Level as words",
+  "Level as numbers",
+  "Level as letters"
+ ],
+ "cached_values": false,
+ "columns": [
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "platform",
+   "column": "A",
+   "header": "Platform",
+   "field": "platform",
+   "lands_in": {
+    "custom": [
+     "snap_platform"
+    ],
+    "library": [
+     "snap_platform (the library's)"
+    ]
+   },
+   "shuffled_column": "E"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "item",
+   "column": "B",
+   "header": "Scope Item",
+   "field": "scope_item",
+   "lands_in": {
+    "custom": [
+     "matching; snap_template_name when there is no label"
+    ],
+    "library": [
+     "si_id"
+    ]
+   },
+   "shuffled_column": "I"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "role",
+   "column": "C",
+   "header": "Role",
+   "field": "role",
+   "lands_in": {
+    "custom": [
+     "snap_role"
+    ],
+    "library": [
+     "snap_role (the library's)"
+    ]
+   },
+   "shuffled_column": "B"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "level",
+   "column": "D",
+   "header": "Level",
+   "field": "level",
+   "lands_in": {
+    "custom": [
+     "selected_complexity"
+    ],
+    "library": [
+     "selected_complexity"
+    ]
+   },
+   "shuffled_column": "G"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "factor",
+   "column": "E",
+   "header": "Estimating Factor",
+   "field": "estimating_factor",
+   "lands_in": {
+    "custom": [
+     "snap_estimating_factor"
+    ],
+    "library": [
+     "the library's"
+    ]
+   },
+   "shuffled_column": "A"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "qty",
+   "column": "F",
+   "header": "Quantity",
+   "field": "quantity",
+   "lands_in": {
+    "custom": [
+     "quantity"
+    ],
+    "library": [
+     "quantity"
+    ]
+   },
+   "shuffled_column": "C"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "total",
+   "column": "G",
+   "header": "Total Hours",
+   "field": "hours",
+   "lands_in": {
+    "custom": [
+     "the per-unit base, hours / quantity"
+    ],
+    "library": [
+     "adjusted_hours, where it differs from Level hours x quantity"
+    ]
+   },
+   "shuffled_column": "D"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "assumptions",
+   "column": "H",
+   "header": "Assumptions",
+   "field": "assumptions",
+   "lands_in": {
+    "custom": [
+     "snap_assumptions",
+     "deal_assumptions"
+    ],
+    "library": [
+     "deal_assumptions"
+    ]
+   },
+   "shuffled_column": "H"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "story",
+   "column": "I",
+   "header": "Story Name",
+   "field": "not used",
+   "kind": "grouping",
+   "shuffled_column": "F"
+  }
+ ],
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "kind": "library",
+   "si_id": "SI-FSC-001",
+   "name": "Account & Contact Management",
+   "description": "Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",
+   "hours": 12,
+   "library_hours": 12.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  },
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "library",
+   "si_id": "SI-FSC-002",
+   "name": "Account & Contact Record Types",
+   "description": "Configuration of additional Record Types for Accounts or Contacts, configure or update page layouts, picklist values, and profile assignments to support account & contact management processes.",
+   "hours": 10,
+   "library_hours": 10.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "High",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "library",
+   "si_id": "SI-FSC-003",
+   "name": "Enable Account Teams",
+   "description": "Enable Account Teams, define account team roles, configure team member access levels",
+   "hours": 4,
+   "library_hours": 4.0,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  },
+  {
+   "sheet": "Scope",
+   "row": 5,
+   "kind": "library",
+   "si_id": "SI-DC-001",
+   "name": "API Activation from Flow",
+   "description": "Configure API activations that let Flow initiate a Data Cloud activation on demand via API call, enabling event-driven or scheduled campaign triggers outside standard publish schedules, including flow design, invocation configuration, and publish monitoring.",
+   "hours": 24,
+   "library_hours": 24.0,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "High",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  },
+  {
+   "sheet": "Scope",
+   "row": 6,
+   "kind": "library",
+   "si_id": "SI-DC-002",
+   "name": "Activation-Triggered Flows",
+   "description": "Implement activation-triggered flows (GA) that launch when an activation with a Data Cloud target publishes, delivering audience members to any API-based destination through Flow, including flow build, callout and transformation logic, retry/error handling, batch DMO activation inputs, and throughput validation.",
+   "hours": 8,
+   "library_hours": 8.0,
+   "role": "Consultant",
+   "platform": "Data Cloud",
+   "level": "Low",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  },
+  {
+   "sheet": "Scope",
+   "row": 7,
+   "kind": "library",
+   "si_id": "SI-MS-001",
+   "name": "API Governance Rulesets & Profiles",
+   "description": "Stand up Anypoint API Governance: select or customize governance rulesets (Anypoint API Best Practices, OpenAPI Best Practices, Authentication Security Best Practices), create governance profiles targeting API groups, and establish the conformance monitoring and remediation workflow, including CI/CD validation via CLI where in scope.",
+   "hours": 16,
+   "library_hours": 16.0,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  },
+  {
+   "sheet": "Scope",
+   "row": 8,
+   "kind": "library",
+   "si_id": "SI-MS-002",
+   "name": "API Specification Design (per API)",
+   "description": "Design API specifications (RAML or OAS) for system, process, and experience APIs following API-led connectivity: resource modeling, data types, examples, error contracts, and mocking service validation with consumers, published to Exchange for review. Requires clear business process understanding.",
+   "hours": 24,
+   "library_hours": 24.0,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "High",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  },
+  {
+   "sheet": "Scope",
+   "row": 9,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Wire cutoff reminder",
+   "description": null,
+   "hours": 6,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Financial Services Cloud",
+   "level": "Medium",
+   "quantity": 1,
+   "assumptions": null,
+   "story": null
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

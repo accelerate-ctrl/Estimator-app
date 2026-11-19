@@ -1,0 +1,482 @@
+[
+ {
+  "name": "01_standard",
+  "lines": 5,
+  "library": 3,
+  "custom": 2,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "header row 1",
+   "standard headers",
+   "library exact",
+   "custom NEW in the item cell"
+  ]
+ },
+ {
+  "name": "02_title_block_header_row_7",
+  "lines": 3,
+  "library": 2,
+  "custom": 1,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "header row 7",
+   "title and instruction rows",
+   "header synonyms (Product, Deliverable, Resource, Complexity, Qty, Effort (hrs), Notes)"
+  ]
+ },
+ {
+  "name": "03_two_line_merged_headers",
+  "lines": 3,
+  "library": 2,
+  "custom": 1,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "two-line headers",
+   "merged header cells (across and down)",
+   "per-unit and total both given"
+  ]
+ },
+ {
+  "name": "04_scope_on_third_sheet",
+  "lines": 3,
+  "library": 2,
+  "custom": 1,
+  "confirm": 0,
+  "skipped": 2,
+  "variations": [
+   "several sheets",
+   "scope table not on the first sheet",
+   "a decoy table without a Platform column"
+  ]
+ },
+ {
+  "name": "05_sections_totals_spacers",
+  "lines": 4,
+  "library": 3,
+  "custom": 1,
+  "confirm": 0,
+  "skipped": 8,
+  "variations": [
+   "section and heading rows",
+   "subtotal, total and grand-total rows",
+   "blank spacer rows"
+  ]
+ },
+ {
+  "name": "06_new_flag_column",
+  "lines": 4,
+  "library": 2,
+  "custom": 2,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "NEW flag in its own column",
+   "flag values Y / Yes / blank",
+   "custom items"
+  ]
+ },
+ {
+  "name": "07_label_and_description",
+  "lines": 3,
+  "library": 1,
+  "custom": 2,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "item label and item description in separate columns",
+   "custom items named by the label"
+  ]
+ },
+ {
+  "name": "08_per_unit_hours",
+  "lines": 3,
+  "library": 1,
+  "custom": 2,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "hours as per-unit times quantity",
+   "no total column",
+   "fractional quantity"
+  ]
+ },
+ {
+  "name": "09_zero_and_blank_hours",
+  "lines": 4,
+  "library": 2,
+  "custom": 2,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "hours 0",
+   "hours blank"
+  ]
+ },
+ {
+  "name": "10_level_variants",
+  "lines": 8,
+  "library": 7,
+  "custom": 1,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "Level as words",
+   "Level as numbers",
+   "Level as letters"
+  ]
+ },
+ {
+  "name": "11_library_near_names",
+  "lines": 6,
+  "library": 2,
+  "custom": 4,
+  "confirm": 4,
+  "skipped": 0,
+  "variations": [
+   "library exact (case and spacing)",
+   "library near names and typos (confirmation)",
+   "ambiguous name on one platform (confirmation)"
+  ]
+ },
+ {
+  "name": "12_platform_aliases",
+  "lines": 9,
+  "library": 6,
+  "custom": 3,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "platforms as aliases (FSC, DC, MC, Mule, Anypoint, AGF, CHM)",
+   "platform case"
+  ]
+ },
+ {
+  "name": "13_role_case",
+  "lines": 5,
+  "library": 1,
+  "custom": 4,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "roles in different case"
+  ]
+ },
+ {
+  "name": "14_columns_reordered_extra",
+  "lines": 3,
+  "library": 2,
+  "custom": 1,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "column order",
+   "extra unrelated columns (Ref #, Owner, Status, Sprint, Priority)"
+  ]
+ },
+ {
+  "name": "15_two_tables_one_sheet",
+  "lines": 4,
+  "library": 2,
+  "custom": 2,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "one workbook with two scope tables",
+   "a heading between tables",
+   "second header in another column order"
+  ]
+ },
+ {
+  "name": "16_two_tables_two_sheets",
+  "lines": 3,
+  "library": 1,
+  "custom": 2,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "several sheets",
+   "a scope table on each of two sheets",
+   "a summary sheet that is not scope"
+  ]
+ },
+ {
+  "name": "17_same_name_other_platform",
+  "lines": 2,
+  "library": 2,
+  "custom": 0,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "library name on two platforms",
+   "platform decides the item"
+  ]
+ },
+ {
+  "name": "18_abbreviated_headers",
+  "lines": 2,
+  "library": 1,
+  "custom": 1,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "abbreviated headers (Plat., Item, Lvl, Qty, Hrs, Assump.)"
+  ]
+ },
+ {
+  "name": "19_notes_and_platform_only_rows",
+  "lines": 2,
+  "library": 1,
+  "custom": 1,
+  "confirm": 0,
+  "skipped": 2,
+  "variations": [
+   "note rows inside the table",
+   "footnotes",
+   "rows with only a platform"
+  ]
+ },
+ {
+  "name": "20_table_offset_columns",
+  "lines": 2,
+  "library": 1,
+  "custom": 1,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "table not in column A",
+   "a row-number column"
+  ]
+ },
+ {
+  "name": "21_hours_as_text",
+  "lines": 5,
+  "library": 0,
+  "custom": 5,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "hours written as text with units or thousands separators"
+  ]
+ },
+ {
+  "name": "22_everything_mixed",
+  "lines": 8,
+  "library": 4,
+  "custom": 4,
+  "confirm": 1,
+  "skipped": 6,
+  "variations": [
+   "mixed: all of the above in one sheet",
+   "header row 4 under a title block",
+   "NEW flag column and a description column together"
+  ]
+ },
+ {
+  "name": "A01_base_formulas_no_cache",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A layout (13 columns, header row 1)",
+   "Scope Item NEW for custom items",
+   "the label is the name",
+   "Level 1.0 / 2.0 / 3.0",
+   "Total Hours =IF(K2=\"\",\"\",K2*N)",
+   "0 hours by design",
+   "library hours differing (adjustment)",
+   "fractional per-unit and quantity",
+   "Boundary # mostly blank, never in the assumptions",
+   "formulas without cached values",
+   "trailing formula-only rows to row 1000"
+  ]
+ },
+ {
+  "name": "A02_base_formulas_cached",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A layout (13 columns, header row 1)",
+   "Scope Item NEW for custom items",
+   "the label is the name",
+   "Level 1.0 / 2.0 / 3.0",
+   "Total Hours =IF(K2=\"\",\"\",K2*N)",
+   "0 hours by design",
+   "library hours differing (adjustment)",
+   "fractional per-unit and quantity",
+   "Boundary # mostly blank, never in the assumptions",
+   "formulas with cached values",
+   "trailing formula-only rows to row 1000"
+  ]
+ },
+ {
+  "name": "A03_typed_hours",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A layout",
+   "Total Hours typed"
+  ]
+ },
+ {
+  "name": "A04_renamed_reordered_extra",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A content",
+   "renamed headers (Product, Template, Item Label, Item Description, Resource, Complexity, Qty, Est. Hours)",
+   "column order",
+   "extra column"
+  ]
+ },
+ {
+  "name": "A05_header_lower",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A content",
+   "header row 6",
+   "title block"
+  ]
+ },
+ {
+  "name": "A06_sections_totals",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 7,
+  "variations": [
+   "family A content",
+   "section rows",
+   "subtotals as =SUM formulas",
+   "grand total",
+   "blank spacers"
+  ]
+ },
+ {
+  "name": "A07_new_column",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A content",
+   "NEW flag in its own column",
+   "Scope Item blank on new rows"
+  ]
+ },
+ {
+  "name": "A08_two_line_headers",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A content",
+   "two-line headers",
+   "merged header cells"
+  ]
+ },
+ {
+  "name": "A09_several_sheets_rate_decoy",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 2,
+  "variations": [
+   "family A content",
+   "several sheets",
+   "a non-scope table with a Platform header",
+   "scope on the third sheet"
+  ]
+ },
+ {
+  "name": "A10_typos_aliases_case",
+  "lines": 9,
+  "library": 3,
+  "custom": 6,
+  "confirm": 2,
+  "skipped": 0,
+  "variations": [
+   "family A content",
+   "library names with typos (confirmation)",
+   "library name in other case",
+   "platform aliases",
+   "role case"
+  ]
+ },
+ {
+  "name": "A11_story_id_and_name",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A content",
+   "grouping columns Story ID / Story Name",
+   "Story Name beside the label, of similar text (not the name)",
+   "grouping not written to the line"
+  ]
+ },
+ {
+  "name": "A12_epic_and_feature",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A content",
+   "grouping columns Epic / Feature",
+   "Feature beside the label, of similar text (not the name)",
+   "repeated grouping values",
+   "grouping not written to the line"
+  ]
+ },
+ {
+  "name": "A13_story_name_only",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A content",
+   "a grouping name column alone, beside the label (not the name)",
+   "grouping not written to the line"
+  ]
+ },
+ {
+  "name": "A14_no_grouping",
+  "lines": 14,
+  "library": 8,
+  "custom": 6,
+  "confirm": 0,
+  "skipped": 0,
+  "variations": [
+   "family A content",
+   "no grouping column"
+  ]
+ }
+]

@@ -1,0 +1,176 @@
+{
+ "file": "sheets/08_per_unit_hours.xlsx",
+ "shuffled": "shuffled/08_per_unit_hours.xlsx",
+ "about": "Hours given per unit with a quantity and no total column; a fractional quantity.",
+ "variations": [
+  "hours as per-unit times quantity",
+  "no total column",
+  "fractional quantity"
+ ],
+ "cached_values": false,
+ "columns": [
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "platform",
+   "column": "A",
+   "header": "Platform",
+   "field": "platform",
+   "lands_in": {
+    "custom": [
+     "snap_platform"
+    ],
+    "library": [
+     "snap_platform (the library's)"
+    ]
+   },
+   "shuffled_column": "A"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "item",
+   "column": "B",
+   "header": "Scope Item",
+   "field": "scope_item",
+   "lands_in": {
+    "custom": [
+     "matching; snap_template_name when there is no label"
+    ],
+    "library": [
+     "si_id"
+    ]
+   },
+   "shuffled_column": "E"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "role",
+   "column": "C",
+   "header": "Role",
+   "field": "role",
+   "lands_in": {
+    "custom": [
+     "snap_role"
+    ],
+    "library": [
+     "snap_role (the library's)"
+    ]
+   },
+   "shuffled_column": "D"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "level",
+   "column": "D",
+   "header": "Level",
+   "field": "level",
+   "lands_in": {
+    "custom": [
+     "selected_complexity"
+    ],
+    "library": [
+     "selected_complexity"
+    ]
+   },
+   "shuffled_column": "C"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "qty",
+   "column": "E",
+   "header": "Units",
+   "field": "quantity",
+   "lands_in": {
+    "custom": [
+     "quantity"
+    ],
+    "library": [
+     "quantity"
+    ]
+   },
+   "shuffled_column": "B"
+  },
+  {
+   "sheet": "Scope",
+   "table_header_row": 1,
+   "key": "unit",
+   "column": "F",
+   "header": "Hours per Unit",
+   "field": "hours_per_unit",
+   "lands_in": {
+    "custom": [
+     "the per-unit base"
+    ],
+    "library": [
+     "adjusted_hours, per-unit x quantity, where it differs"
+    ]
+   },
+   "shuffled_column": "F"
+  }
+ ],
+ "lines": [
+  {
+   "sheet": "Scope",
+   "row": 2,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Statement archive viewer",
+   "description": null,
+   "hours": 24,
+   "library_hours": null,
+   "role": "Developer",
+   "platform": "Experience Cloud",
+   "level": "Medium",
+   "quantity": 2,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 3,
+   "kind": "custom",
+   "si_id": null,
+   "name": "Overdraft notice template",
+   "description": null,
+   "hours": 4.0,
+   "library_hours": null,
+   "role": "Consultant",
+   "platform": "Marketing Cloud",
+   "level": "Low",
+   "quantity": 0.5,
+   "assumptions": null,
+   "story": null
+  },
+  {
+   "sheet": "Scope",
+   "row": 4,
+   "kind": "library",
+   "si_id": "SI-MS-001",
+   "name": "API Governance Rulesets & Profiles",
+   "description": "Stand up Anypoint API Governance: select or customize governance rulesets (Anypoint API Best Practices, OpenAPI Best Practices, Authentication Security Best Practices), create governance profiles targeting API groups, and establish the conformance monitoring and remediation workflow, including CI/CD validation via CLI where in scope.",
+   "hours": 48,
+   "library_hours": 48.0,
+   "role": "Developer",
+   "platform": "MuleSoft",
+   "level": "Medium",
+   "quantity": 3,
+   "assumptions": null,
+   "story": null,
+   "adjusted": false,
+   "deal_assumptions": null,
+   "worksheet": {}
+  }
+ ],
+ "skipped": [
+  {
+   "sheet": "Scope",
+   "row": 1,
+   "reason": "header"
+  }
+ ],
+ "confirm": []
+}

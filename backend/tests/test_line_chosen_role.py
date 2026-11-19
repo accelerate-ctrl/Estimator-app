@@ -190,10 +190,12 @@ def test_the_export_shows_the_library_role_and_the_role_used(client, conn, write
     assert calculate(client, rev, settings=SETTINGS).status_code == 200
     job = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     wb = openpyxl.load_workbook(io.BytesIO(client.get(job["download_url"], headers=TESTER).content))
-    ws = wb["Scope"]
+    ws = wb["Full Estimate"]
     header = [c.value for c in ws[5]]
     row = [c.value for c in ws[7]]
     assert row[header.index("Role")] == "Solution Architect" and row[header.index("Role used")] == "Developer"
-    assert row[header.index("Counts as")] == "Developer"
+    # CHANGED 2026-11-19 (release 2.0.0's workbook, PLAN.md §53.9 answer 18): no Calc sheet reads the role any more; the
+    # Summary's hours by role sum the role used
     column = openpyxl.utils.get_column_letter(header.index("Role used") + 1)
-    assert wb.defined_names["Scope_Role"].attr_text.startswith(f"'Scope'!${column}$")                  # the formulas read the role used
+    by_role = next(r[1].value for r in wb["Summary"].iter_rows() if r[0].value == "Developer")
+    assert by_role.startswith(f"=SUMIF('Full Estimate'!${column}$")

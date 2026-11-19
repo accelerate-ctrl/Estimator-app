@@ -62,7 +62,9 @@ def test_a_worksheet_becomes_estimate_lines_in_one_step(client, writer):
     assert l3["si_id"] == "SI-DC-037" and l3["selected_complexity"] == 1
     assert l4["line_kind"] == "CUSTOM" and l4["si_id"] is None
     assert l4["snap_level_2_hours"] == 10                   # per-unit base: 20 hours / qty 2
-    assert l4["story_name"] == "CUST-1"
+    # CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17, the owner: "The story and requirements are not needed in
+    # the estimates"): a story column is recognised and not written to the line
+    assert l4["story_name"] is None
     run = calculate(client, rev, TESTER).json()
     assert run["scope_hours"] == 48 + 99 + 8 + 20
 
@@ -152,6 +154,8 @@ def test_a_blank_worksheet_quantity_beside_a_stated_total_keeps_the_total_and_is
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
     ).json()
     line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
+    # (2.1.2, answer 17: hours are never "missing"; the blank quantity is to confirm and the line carries 0 until it is)
+    # (a blank hours cell lists "hours" as information, the coordinator for the owner, 2026-11-19)
     assert line["missing"] == ["hours", "quantity"] and float(line["adjusted_hours"]) == 0 and float(line["current_hours"]) == 0
     assert "row 1" in line["adjustment_reason"] and "quantity" in line["adjustment_reason"]
 
@@ -168,7 +172,7 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     assert working.status_code == 201, working.text
     assert working.json()["calculated"] is False
     wbw = openpyxl.load_workbook(io.BytesIO(client.get(working.json()["download_url"], headers=TESTER).content), data_only=True)
-    assert "working figures" in wbw["Scope"]["A3"].value
+    assert "working figures" in wbw["Full Estimate"]["A3"].value
     summary_w = {r[0].value: r[1].value for r in wbw["Summary"].iter_rows(min_row=3) if r[0].value}
     assert summary_w["Total hours"] == 48 and summary_w["Figures"].startswith("Working figures")
     assert conn.execute("SELECT run_id FROM estimate.export_job WHERE export_id = %s", (working.json()["export_id"],)).fetchone()["run_id"] is None
@@ -186,8 +190,9 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     assert "estimate.xlsx\"" not in disposition.replace("Test estimate - Test client.xlsx", "")
     wb = openpyxl.load_workbook(io.BytesIO(download.content), data_only=True)
     # version 2 (handoff_v2/docs/13 §11, as amended 2026-10-20): TRD-V2-EXP-002 fills Phases and adds Staffing and Lines traced
-    assert wb.sheetnames == ["Scope", "Parameters", "Rates", "Calc", "Phases", "Staffing", "Summary", "Description", "Lines traced"]   # TRD-EXP-001, TRD-V2-EXP-002
-    full = wb["Scope"]
+    # CHANGED 2026-11-19 (PLAN.md §53.9 answer 18): release 2.0.0's five sheets again
+    assert wb.sheetnames == ["Full Estimate", "Summary", "Phases", "Staffing", "Lines traced"]   # TRD-EXP-001, TRD-V2-EXP-002
+    full = wb["Full Estimate"]
     # the title block names the project and the client, and says the revision once
     assert full["A1"].value == "Test estimate"
     assert full["A2"].value == "Client: Test client"
@@ -233,13 +238,13 @@ def test_export_requires_a_run_then_produces_the_workbook(client, writer, approv
     assert 40 <= widths["Description"] <= 70 and widths["Line"] <= 8
     # ONE total row, a formula, and no second row repeating the same number. CHANGED with P10 (PLAN.md §52.9): ten
     # spare rows for scope added in the workbook sit between the lines and the total, and the hours are formulas
-    as_written = openpyxl.load_workbook(io.BytesIO(download.content))["Scope"]
+    as_written = openpyxl.load_workbook(io.BytesIO(download.content))["Full Estimate"]
     below = [[c.value for c in r] for r in as_written.iter_rows(min_row=7, max_row=17)]
     labels = [r[0] for r in below if r[0]]
     assert labels == ["Total hours"], labels
     total = next(r for r in below if r[0] == "Total hours")[header.index("Resolved Hours")]
     assert isinstance(total, str) and total.startswith("=SUM(")
-    assert as_written.cell(6, header.index("Resolved Hours") + 1).value.startswith("=IF(") and "CHOOSE(" in as_written.cell(6, header.index("Library Hours") + 1).value
+    assert as_written.cell(6, header.index("Resolved Hours") + 1).value.startswith("=IF(")   # (2.1.2: the Level hours are the line's figure; the resolved hours the formula)
     summary = {r[0].value: r[1].value for r in wb["Summary"].iter_rows(min_row=3) if r[0].value}
     assert wb["Summary"]["A1"].value == "Test estimate — Test client"
     # version 2 (handoff_v2/docs/13 §11, as amended 2026-10-20): the size is derived by the calculation (B3) — 48 build hours is Small
@@ -281,7 +286,9 @@ def _sdw_with_levels(*levels) -> bytes:
     ws.append(["Platform", "Scope Item", "Role", "Level", "Estimating Factor",
                "Quantity", "Total Hours", "Assumptions", "Story Name"])
     for level in levels:
-        ws.append(["Data Cloud", DC_ITEM, "Consultant", level, "", 1, 0, "", ""])
+        # CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17): the hours cell is blank, so the library's hours for
+        # the Level read are taken; it held 0, which was "no hours" then and is a number now
+        ws.append(["Data Cloud", DC_ITEM, "Consultant", level, "", 1, "", "", ""])
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
@@ -305,7 +312,8 @@ def test_level_column_is_read_by_word_as_well_as_by_number(client, writer):
         "Low",       # and so does the notation the interface no longer uses
         None,        # unreadable is not turned into Medium any more (PLAN §52.5): the row is kept incomplete
     ]
-    assert [(x["row_no"], x["blank"]) for x in job["incomplete_rows"]] == [(7, ["level"])]
+    # every row's hours cell is blank (2.1.2, answer 17; see `_sdw_with_levels`): reported as information on each row
+    assert [(x["row_no"], x["blank"]) for x in job["incomplete_rows"]] == [(n, ["hours"]) for n in range(1, 7)] + [(7, ["level", "hours"])]
 
 
 def test_a_high_row_becomes_a_high_line(client, writer):
@@ -349,7 +357,8 @@ def test_a_workbook_with_no_sheets_is_refused_the_same_way(client, writer, monke
         def close(self):
             pass
 
-    monkeypatch.setattr(imports_module.openpyxl, "load_workbook", lambda *a, **k: Sheetless())
+    # (2.1.2: the workbook is opened by the worksheet reader, `sdw_reader`)
+    monkeypatch.setattr(imports_module.sdw_reader.openpyxl, "load_workbook", lambda *a, **k: Sheetless())
     _, rev = make_estimate(client)
     r = _post(client, rev, _sdw_bytes())
     assert r.status_code == 422
@@ -441,7 +450,7 @@ def test_exporting_after_the_lines_moved_prints_the_saved_lines_and_says_so(clie
     r = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
     assert r.status_code == 201 and r.json()["calculated"] is False
     wb = openpyxl.load_workbook(io.BytesIO(client.get(r.json()["download_url"], headers=TESTER).content), data_only=True)
-    assert "working figures" in wb["Scope"]["A3"].value
+    assert "working figures" in wb["Full Estimate"]["A3"].value
 
 
 def test_the_review_flag_and_adjustment_reason_columns_appear_only_when_a_line_carries_one(client, writer, approved):
@@ -450,18 +459,18 @@ def test_the_review_flag_and_adjustment_reason_columns_appear_only_when_a_line_c
     # SI-DC-037 at quantity 1 is neither flagged nor adjusted
     client.post(f"/api/revisions/{rev}/lines", headers=TESTER, json={"si_id": "SI-DC-037", "quantity": 1})
     wb = openpyxl.load_workbook(io.BytesIO(client.get(_exported(client, rev)["download_url"], headers=TESTER).content), data_only=True)
-    header = [c.value for c in wb["Scope"][5]]
+    header = [c.value for c in wb["Full Estimate"][5]]
     assert "Review Flag" not in header and "Adjustment Reason" not in header
     i = header.index("Estimating Factor")
     assert header[i:i + 6] == ["Estimating Factor", "Quantity", "Library Hours", "Adjusted Hours", "Resolved Hours", "Deal Assumptions"]
-    as_written = openpyxl.load_workbook(io.BytesIO(client.get(_exported(client, rev)["download_url"], headers=TESTER).content))["Scope"]
+    as_written = openpyxl.load_workbook(io.BytesIO(client.get(_exported(client, rev)["download_url"], headers=TESTER).content))["Full Estimate"]
     total = next(r for r in as_written.iter_rows(min_row=7, max_row=20) if r[0].value == "Total hours")
     assert str(total[header.index("Resolved Hours")].value).startswith("=SUM(")
     # an adjustment with its reason brings the one column back, and only that one
     line_id = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]["line_id"]
     client.patch(f"/api/lines/{line_id}", headers=TESTER, json={"adjusted_hours": 40, "adjustment_reason": "agreed on the call"})
     wb = openpyxl.load_workbook(io.BytesIO(client.get(_exported(client, rev)["download_url"], headers=TESTER).content), data_only=True)
-    header = [c.value for c in wb["Scope"][5]]
+    header = [c.value for c in wb["Full Estimate"][5]]
     assert "Adjustment Reason" in header and "Review Flag" not in header
-    row = dict(zip(header, [c.value for c in wb["Scope"][6]]))
+    row = dict(zip(header, [c.value for c in wb["Full Estimate"][6]]))
     assert row["Adjustment Reason"] == "agreed on the call" and row["Resolved Hours"] == 40

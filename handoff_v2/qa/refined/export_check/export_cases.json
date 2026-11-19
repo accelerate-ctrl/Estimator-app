@@ -1,0 +1,2341 @@
+{
+ "X1_two_lanes": {
+  "deal": {
+   "complexity": "Medium",
+   "risk": "Medium",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   [
+    "custom",
+    "Financial Services Cloud",
+    "Developer",
+    320
+   ],
+   [
+    "custom",
+    "Financial Services Cloud",
+    "Consultant",
+    160
+   ]
+  ],
+  "sheets": [
+   "Full Estimate",
+   "Summary",
+   "Phases",
+   "Staffing",
+   "Lines traced"
+  ],
+  "full_estimate": {
+   "header_row": 5,
+   "headers_in_order": [
+    "Line",
+    "SI_ID",
+    "Platform",
+    "Group",
+    "Scope Item",
+    "Description",
+    "Role",
+    "Complexity",
+    "Estimating Factor",
+    "Quantity",
+    "Library Hours",
+    "Adjusted Hours",
+    "Resolved Hours"
+   ],
+   "first_line_row": 6,
+   "lines": 2,
+   "total_row_label": "Total hours",
+   "resolved_hours": [
+    320.0,
+    160.0
+   ],
+   "total_hours": 480.0
+  },
+  "staffing": {
+   "header_rows": [
+    3,
+    4
+   ],
+   "fixed_headers": [
+    "Role",
+    "Platform",
+    "HC"
+   ],
+   "weeks": 19,
+   "after_weeks_plain": [
+    "Total",
+    "Bill rate",
+    "Revenue"
+   ],
+   "after_weeks_cost": [
+    "Total",
+    "Bill rate",
+    "Revenue",
+    "Cost rate",
+    "Cost"
+   ],
+   "rows": [
+    {
+     "role": "Principal Consultant",
+     "platform": "All",
+     "hours": 95.0,
+     "weekly": [
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+     ],
+     "bill_rate": 280.0,
+     "cost_rate": 123.0,
+     "revenue": 26600.0,
+     "cost": 11685.0
+    },
+    {
+     "role": "Technical Director",
+     "platform": "All",
+     "hours": 95.0,
+     "weekly": [
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+     ],
+     "bill_rate": 295.0,
+     "cost_rate": 130.0,
+     "revenue": 28025.0,
+     "cost": 12350.0
+    },
+    {
+     "role": "Project Manager",
+     "platform": "All",
+     "hours": 380.0,
+     "weekly": [
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 255.0,
+     "cost_rate": 90.0,
+     "revenue": 96900.0,
+     "cost": 34200.0
+    },
+    {
+     "role": "Business Analyst Consultant",
+     "platform": "All",
+     "hours": 380.0,
+     "weekly": [
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 80.0,
+     "revenue": 87400.0,
+     "cost": 30400.0
+    },
+    {
+     "role": "Solution Architect",
+     "platform": "Financial Services Cloud",
+     "hours": 380.0,
+     "weekly": [
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 275.0,
+     "cost_rate": 105.0,
+     "revenue": 104500.0,
+     "cost": 39900.0
+    },
+    {
+     "role": "Developer",
+     "platform": "Financial Services Cloud",
+     "hours": 460.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 95.0,
+     "revenue": 105800.0,
+     "cost": 43700.0
+    },
+    {
+     "role": "Consultant",
+     "platform": "Financial Services Cloud",
+     "hours": 230.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 80.0,
+     "revenue": 52900.0,
+     "cost": 18400.0
+    },
+    {
+     "role": "Offshore QA Engineer",
+     "platform": "All",
+     "hours": 300.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 85.0,
+     "cost_rate": 30.0,
+     "revenue": 25500.0,
+     "cost": 9000.0
+    }
+   ],
+   "total_label": "Total hours",
+   "no_rows_labelled": [
+    "Revenue by week",
+    "Cost by week"
+   ],
+   "staffed_hours": 2320.0,
+   "revenue": 527625.0,
+   "cost": 199635.0
+  },
+  "summary": {
+   "total_hours": 480.0,
+   "staffed_hours": 2320.0,
+   "revenue": 527625.0,
+   "contingency_pct": 0.05,
+   "contingency_if_yes": 26381.25,
+   "revenue_with_contingency_if_yes": 554006.25,
+   "cost": 199635.0
+  },
+  "formulas": {
+   "full_estimate": [
+    "the Total hours cell"
+   ],
+   "staffing": [
+    "every row's Total",
+    "every row's Revenue",
+    "every row's Cost (where shown)",
+    "every week's total",
+    "the grand total",
+    "the revenue total",
+    "the cost total (where shown)"
+   ],
+   "summary": [
+    "Total hours",
+    "Contingency",
+    "Revenue with contingency"
+   ]
+  },
+  "edits": {
+   "a_line_hours_plus_10": {
+    "total_hours": 490.0,
+    "summary_total_hours": 490.0,
+    "staffed_hours": 2320.0,
+    "revenue": 527625.0
+   },
+   "b_staffing_week1_plus_5": {
+    "row": 0,
+    "row_total": 100.0,
+    "week1_total": 75.0,
+    "grand_total": 2325.0,
+    "row_revenue": 28000.0,
+    "revenue_total": 529025.0,
+    "row_cost": 12300.0,
+    "cost_total": 200250.0
+   },
+   "c_include_contingency": {
+    "Yes": {
+     "contingency": 26381.25,
+     "revenue_with_contingency": 554006.25,
+     "price": 554006.25
+    },
+    "No": {
+     "contingency": 26381.25,
+     "revenue_with_contingency": 554006.25,
+     "price": 527625.0
+    }
+   }
+  }
+ },
+ "X2_multi_mulesoft_cm_da": {
+  "deal": {
+   "complexity": "Medium",
+   "risk": "High",
+   "newLogo": true,
+   "location": "Nearshore"
+  },
+  "lines": [
+   [
+    "custom",
+    "Financial Services Cloud",
+    "Developer",
+    200
+   ],
+   [
+    "custom",
+    "Financial Services Cloud",
+    "Consultant",
+    100
+   ],
+   [
+    "custom",
+    "Experience Cloud",
+    "Consultant",
+    60
+   ],
+   [
+    "custom",
+    "MuleSoft",
+    "Developer",
+    90
+   ],
+   [
+    "custom",
+    "MuleSoft",
+    "Consultant",
+    50
+   ],
+   [
+    "custom",
+    "Change Management",
+    "Change Management Consultant",
+    28
+   ],
+   [
+    "custom",
+    "Data Migration",
+    "Data Architect",
+    80
+   ],
+   [
+    "custom",
+    "Marketing Cloud",
+    "Solution Architect",
+    16
+   ]
+  ],
+  "sheets": [
+   "Full Estimate",
+   "Summary",
+   "Phases",
+   "Staffing",
+   "Lines traced"
+  ],
+  "full_estimate": {
+   "header_row": 5,
+   "headers_in_order": [
+    "Line",
+    "SI_ID",
+    "Platform",
+    "Group",
+    "Scope Item",
+    "Description",
+    "Role",
+    "Complexity",
+    "Estimating Factor",
+    "Quantity",
+    "Library Hours",
+    "Adjusted Hours",
+    "Resolved Hours"
+   ],
+   "first_line_row": 6,
+   "lines": 8,
+   "total_row_label": "Total hours",
+   "resolved_hours": [
+    200.0,
+    100.0,
+    60.0,
+    90.0,
+    50.0,
+    28.0,
+    80.0,
+    16.0
+   ],
+   "total_hours": 624.0
+  },
+  "staffing": {
+   "header_rows": [
+    3,
+    4
+   ],
+   "fixed_headers": [
+    "Role",
+    "Platform",
+    "HC"
+   ],
+   "weeks": 16,
+   "after_weeks_plain": [
+    "Total",
+    "Bill rate",
+    "Revenue"
+   ],
+   "after_weeks_cost": [
+    "Total",
+    "Bill rate",
+    "Revenue",
+    "Cost rate",
+    "Cost"
+   ],
+   "rows": [
+    {
+     "role": "Principal Consultant",
+     "platform": "All",
+     "hours": 80.0,
+     "weekly": [
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+     ],
+     "bill_rate": 280.0,
+     "cost_rate": 123.0,
+     "revenue": 22400.0,
+     "cost": 9840.0
+    },
+    {
+     "role": "Technical Director",
+     "platform": "All",
+     "hours": 80.0,
+     "weekly": [
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+     ],
+     "bill_rate": 295.0,
+     "cost_rate": 130.0,
+     "revenue": 23600.0,
+     "cost": 10400.0
+    },
+    {
+     "role": "Project Manager",
+     "platform": "All",
+     "hours": 320.0,
+     "weekly": [
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 255.0,
+     "cost_rate": 90.0,
+     "revenue": 81600.0,
+     "cost": 28800.0
+    },
+    {
+     "role": "Business Analyst Consultant",
+     "platform": "All",
+     "hours": 320.0,
+     "weekly": [
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 80.0,
+     "revenue": 73600.0,
+     "cost": 25600.0
+    },
+    {
+     "role": "Solution Architect",
+     "platform": "Financial Services Cloud",
+     "hours": 160.0,
+     "weekly": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "bill_rate": 275.0,
+     "cost_rate": 105.0,
+     "revenue": 44000.0,
+     "cost": 16800.0
+    },
+    {
+     "role": "Nearshore Developer",
+     "platform": "Financial Services Cloud",
+     "hours": 330.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      35.0,
+      35.0,
+      35.0,
+      35.0,
+      35.0,
+      35.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 145.0,
+     "cost_rate": 50.0,
+     "revenue": 47850.0,
+     "cost": 16500.0
+    },
+    {
+     "role": "Nearshore Config Specialist",
+     "platform": "Financial Services Cloud",
+     "hours": 150.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "bill_rate": 145.0,
+     "cost_rate": 40.0,
+     "revenue": 21750.0,
+     "cost": 6000.0
+    },
+    {
+     "role": "Nearshore Config Specialist",
+     "platform": "Experience Cloud",
+     "hours": 90.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+     ],
+     "bill_rate": 145.0,
+     "cost_rate": 40.0,
+     "revenue": 13050.0,
+     "cost": 3600.0
+    },
+    {
+     "role": "Nearshore Developer",
+     "platform": "MuleSoft",
+     "hours": 150.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "bill_rate": 145.0,
+     "cost_rate": 50.0,
+     "revenue": 21750.0,
+     "cost": 7500.0
+    },
+    {
+     "role": "Nearshore Config Specialist",
+     "platform": "MuleSoft",
+     "hours": 80.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      0.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+     ],
+     "bill_rate": 145.0,
+     "cost_rate": 40.0,
+     "revenue": 11600.0,
+     "cost": 3200.0
+    },
+    {
+     "role": "Offshore QA Engineer",
+     "platform": "All",
+     "hours": 240.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 85.0,
+     "cost_rate": 30.0,
+     "revenue": 20400.0,
+     "cost": 7200.0
+    },
+    {
+     "role": "Data Architect",
+     "platform": "MuleSoft",
+     "hours": 120.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "bill_rate": 275.0,
+     "cost_rate": 105.0,
+     "revenue": 33000.0,
+     "cost": 12600.0
+    },
+    {
+     "role": "Data Architect",
+     "platform": "Migration Assessment",
+     "hours": 80.0,
+     "weekly": [
+      0.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "bill_rate": 275.0,
+     "cost_rate": 105.0,
+     "revenue": 22000.0,
+     "cost": 8400.0
+    },
+    {
+     "role": "Change Management Consultant",
+     "platform": "All",
+     "hours": 80.0,
+     "weekly": [
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+     ],
+     "bill_rate": 225.0,
+     "cost_rate": 170.0,
+     "revenue": 18000.0,
+     "cost": 13600.0
+    }
+   ],
+   "total_label": "Total hours",
+   "no_rows_labelled": [
+    "Revenue by week",
+    "Cost by week"
+   ],
+   "staffed_hours": 2280.0,
+   "revenue": 454600.0,
+   "cost": 170040.0
+  },
+  "summary": {
+   "total_hours": 624.0,
+   "staffed_hours": 2280.0,
+   "revenue": 454600.0,
+   "contingency_pct": 0.1,
+   "contingency_if_yes": 45460.0,
+   "revenue_with_contingency_if_yes": 500060.0,
+   "cost": 170040.0
+  },
+  "formulas": {
+   "full_estimate": [
+    "the Total hours cell"
+   ],
+   "staffing": [
+    "every row's Total",
+    "every row's Revenue",
+    "every row's Cost (where shown)",
+    "every week's total",
+    "the grand total",
+    "the revenue total",
+    "the cost total (where shown)"
+   ],
+   "summary": [
+    "Total hours",
+    "Contingency",
+    "Revenue with contingency"
+   ]
+  },
+  "edits": {
+   "a_line_hours_plus_10": {
+    "total_hours": 634.0,
+    "summary_total_hours": 634.0,
+    "staffed_hours": 2280.0,
+    "revenue": 454600.0
+   },
+   "b_staffing_week1_plus_5": {
+    "row": 0,
+    "row_total": 85.0,
+    "week1_total": 70.0,
+    "grand_total": 2285.0,
+    "row_revenue": 23800.0,
+    "revenue_total": 456000.0,
+    "row_cost": 10455.0,
+    "cost_total": 170655.0
+   },
+   "c_include_contingency": {
+    "Yes": {
+     "contingency": 45460.0,
+     "revenue_with_contingency": 500060.0,
+     "price": 500060.0
+    },
+    "No": {
+     "contingency": 45460.0,
+     "revenue_with_contingency": 500060.0,
+     "price": 454600.0
+    }
+   }
+  }
+ },
+ "X3_library_lines": {
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   [
+    "library",
+    "SI-FSC-001",
+    2,
+    1,
+    null
+   ],
+   [
+    "library",
+    "SI-FSC-002",
+    3,
+    2,
+    null
+   ],
+   [
+    "library",
+    "SI-DC-001",
+    2,
+    1,
+    30
+   ],
+   [
+    "custom",
+    "Data Cloud",
+    "Developer",
+    100
+   ]
+  ],
+  "sheets": [
+   "Full Estimate",
+   "Summary",
+   "Phases",
+   "Staffing",
+   "Lines traced"
+  ],
+  "full_estimate": {
+   "header_row": 5,
+   "headers_in_order": [
+    "Line",
+    "SI_ID",
+    "Platform",
+    "Group",
+    "Scope Item",
+    "Description",
+    "Role",
+    "Complexity",
+    "Estimating Factor",
+    "Quantity",
+    "Library Hours",
+    "Adjusted Hours",
+    "Resolved Hours"
+   ],
+   "first_line_row": 6,
+   "lines": 4,
+   "total_row_label": "Total hours",
+   "resolved_hours": [
+    16.0,
+    20.0,
+    30.0,
+    100.0
+   ],
+   "total_hours": 166.0
+  },
+  "staffing": {
+   "header_rows": [
+    3,
+    4
+   ],
+   "fixed_headers": [
+    "Role",
+    "Platform",
+    "HC"
+   ],
+   "weeks": 14,
+   "after_weeks_plain": [
+    "Total",
+    "Bill rate",
+    "Revenue"
+   ],
+   "after_weeks_cost": [
+    "Total",
+    "Bill rate",
+    "Revenue",
+    "Cost rate",
+    "Cost"
+   ],
+   "rows": [
+    {
+     "role": "Principal Consultant",
+     "platform": "All",
+     "hours": 70.0,
+     "weekly": [
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+     ],
+     "bill_rate": 280.0,
+     "cost_rate": 123.0,
+     "revenue": 19600.0,
+     "cost": 8610.0
+    },
+    {
+     "role": "Project Manager",
+     "platform": "All",
+     "hours": 140.0,
+     "weekly": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "bill_rate": 255.0,
+     "cost_rate": 90.0,
+     "revenue": 35700.0,
+     "cost": 12600.0
+    },
+    {
+     "role": "Business Analyst Consultant",
+     "platform": "All",
+     "hours": 140.0,
+     "weekly": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 80.0,
+     "revenue": 32200.0,
+     "cost": 11200.0
+    },
+    {
+     "role": "Solution Architect",
+     "platform": "Data Cloud",
+     "hours": 140.0,
+     "weekly": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "bill_rate": 275.0,
+     "cost_rate": 105.0,
+     "revenue": 38500.0,
+     "cost": 14700.0
+    },
+    {
+     "role": "Consultant",
+     "platform": "Financial Services Cloud",
+     "hours": 70.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 80.0,
+     "revenue": 16100.0,
+     "cost": 5600.0
+    },
+    {
+     "role": "Developer",
+     "platform": "Data Cloud",
+     "hours": 190.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      25.0,
+      25.0,
+      25.0,
+      25.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 95.0,
+     "revenue": 43700.0,
+     "cost": 18050.0
+    },
+    {
+     "role": "Consultant",
+     "platform": "Data Cloud",
+     "hours": 60.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      10.0,
+      10.0,
+      10.0,
+      0.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 80.0,
+     "revenue": 13800.0,
+     "cost": 4800.0
+    }
+   ],
+   "total_label": "Total hours",
+   "no_rows_labelled": [
+    "Revenue by week",
+    "Cost by week"
+   ],
+   "staffed_hours": 810.0,
+   "revenue": 199600.0,
+   "cost": 75560.0
+  },
+  "summary": {
+   "total_hours": 166.0,
+   "staffed_hours": 810.0,
+   "revenue": 199600.0,
+   "contingency_pct": 0.0,
+   "contingency_if_yes": 0.0,
+   "revenue_with_contingency_if_yes": 199600.0,
+   "cost": 75560.0
+  },
+  "formulas": {
+   "full_estimate": [
+    "the Total hours cell"
+   ],
+   "staffing": [
+    "every row's Total",
+    "every row's Revenue",
+    "every row's Cost (where shown)",
+    "every week's total",
+    "the grand total",
+    "the revenue total",
+    "the cost total (where shown)"
+   ],
+   "summary": [
+    "Total hours",
+    "Contingency",
+    "Revenue with contingency"
+   ]
+  },
+  "edits": {
+   "a_line_hours_plus_10": {
+    "total_hours": 176.0,
+    "summary_total_hours": 176.0,
+    "staffed_hours": 810.0,
+    "revenue": 199600.0
+   },
+   "b_staffing_week1_plus_5": {
+    "row": 0,
+    "row_total": 75.0,
+    "week1_total": 40.0,
+    "grand_total": 815.0,
+    "row_revenue": 21000.0,
+    "revenue_total": 201000.0,
+    "row_cost": 9225.0,
+    "cost_total": 76175.0
+   },
+   "c_include_contingency": {
+    "Yes": {
+     "contingency": 0.0,
+     "revenue_with_contingency": 199600.0,
+     "price": 199600.0
+    },
+    "No": {
+     "contingency": 0.0,
+     "revenue_with_contingency": 199600.0,
+     "price": 199600.0
+    }
+   }
+  }
+ },
+ "X4_large": {
+  "deal": {
+   "complexity": "Low",
+   "risk": "Low",
+   "newLogo": false,
+   "location": "Onshore"
+  },
+  "lines": [
+   [
+    "custom",
+    "Agentforce",
+    "Developer",
+    1440
+   ],
+   [
+    "custom",
+    "Data Cloud",
+    "Developer",
+    1380
+   ],
+   [
+    "custom",
+    "Data Cloud",
+    "Consultant",
+    79
+   ]
+  ],
+  "sheets": [
+   "Full Estimate",
+   "Summary",
+   "Phases",
+   "Staffing",
+   "Lines traced"
+  ],
+  "full_estimate": {
+   "header_row": 5,
+   "headers_in_order": [
+    "Line",
+    "SI_ID",
+    "Platform",
+    "Group",
+    "Scope Item",
+    "Description",
+    "Role",
+    "Complexity",
+    "Estimating Factor",
+    "Quantity",
+    "Library Hours",
+    "Adjusted Hours",
+    "Resolved Hours"
+   ],
+   "first_line_row": 6,
+   "lines": 3,
+   "total_row_label": "Total hours",
+   "resolved_hours": [
+    1440.0,
+    1380.0,
+    79.0
+   ],
+   "total_hours": 2899.0
+  },
+  "staffing": {
+   "header_rows": [
+    3,
+    4
+   ],
+   "fixed_headers": [
+    "Role",
+    "Platform",
+    "HC"
+   ],
+   "weeks": 25,
+   "after_weeks_plain": [
+    "Total",
+    "Bill rate",
+    "Revenue"
+   ],
+   "after_weeks_cost": [
+    "Total",
+    "Bill rate",
+    "Revenue",
+    "Cost rate",
+    "Cost"
+   ],
+   "rows": [
+    {
+     "role": "Principal Consultant",
+     "platform": "All",
+     "hours": 250.0,
+     "weekly": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "bill_rate": 280.0,
+     "cost_rate": 123.0,
+     "revenue": 70000.0,
+     "cost": 30750.0
+    },
+    {
+     "role": "Technical Director",
+     "platform": "All",
+     "hours": 250.0,
+     "weekly": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "bill_rate": 295.0,
+     "cost_rate": 130.0,
+     "revenue": 73750.0,
+     "cost": 32500.0
+    },
+    {
+     "role": "Project Manager",
+     "platform": "All",
+     "hours": 1000.0,
+     "weekly": [
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0
+     ],
+     "bill_rate": 255.0,
+     "cost_rate": 90.0,
+     "revenue": 255000.0,
+     "cost": 90000.0
+    },
+    {
+     "role": "Business Analyst Consultant",
+     "platform": "All",
+     "hours": 1000.0,
+     "weekly": [
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 80.0,
+     "revenue": 230000.0,
+     "cost": 80000.0
+    },
+    {
+     "role": "Solution Architect",
+     "platform": "Agentforce",
+     "hours": 1000.0,
+     "weekly": [
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0
+     ],
+     "bill_rate": 275.0,
+     "cost_rate": 105.0,
+     "revenue": 275000.0,
+     "cost": 105000.0
+    },
+    {
+     "role": "Solution Architect",
+     "platform": "Data Cloud",
+     "hours": 1000.0,
+     "weekly": [
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0
+     ],
+     "bill_rate": 275.0,
+     "cost_rate": 105.0,
+     "revenue": 275000.0,
+     "cost": 105000.0
+    },
+    {
+     "role": "Developer",
+     "platform": "Agentforce",
+     "hours": 1920.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      60.0,
+      60.0,
+      60.0,
+      60.0,
+      60.0,
+      60.0,
+      60.0,
+      60.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 95.0,
+     "revenue": 441600.0,
+     "cost": 182400.0
+    },
+    {
+     "role": "Developer",
+     "platform": "Data Cloud",
+     "hours": 1280.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 95.0,
+     "revenue": 294400.0,
+     "cost": 121600.0
+    },
+    {
+     "role": "Developer",
+     "platform": "Data Cloud (additional)",
+     "hours": 580.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      35.0,
+      35.0,
+      35.0,
+      35.0,
+      35.0,
+      35.0,
+      35.0,
+      35.0,
+      35.0,
+      35.0,
+      35.0,
+      35.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 95.0,
+     "revenue": 133400.0,
+     "cost": 55100.0
+    },
+    {
+     "role": "Consultant",
+     "platform": "Data Cloud",
+     "hours": 100.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 80.0,
+     "revenue": 23000.0,
+     "cost": 8000.0
+    },
+    {
+     "role": "Offshore QA Engineer",
+     "platform": "All",
+     "hours": 800.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0
+     ],
+     "bill_rate": 85.0,
+     "cost_rate": 30.0,
+     "revenue": 68000.0,
+     "cost": 24000.0
+    }
+   ],
+   "total_label": "Total hours",
+   "no_rows_labelled": [
+    "Revenue by week",
+    "Cost by week"
+   ],
+   "staffed_hours": 9180.0,
+   "revenue": 2139150.0,
+   "cost": 834350.0
+  },
+  "summary": {
+   "total_hours": 2899.0,
+   "staffed_hours": 9180.0,
+   "revenue": 2139150.0,
+   "contingency_pct": 0.0,
+   "contingency_if_yes": 0.0,
+   "revenue_with_contingency_if_yes": 2139150.0,
+   "cost": 834350.0
+  },
+  "formulas": {
+   "full_estimate": [
+    "the Total hours cell"
+   ],
+   "staffing": [
+    "every row's Total",
+    "every row's Revenue",
+    "every row's Cost (where shown)",
+    "every week's total",
+    "the grand total",
+    "the revenue total",
+    "the cost total (where shown)"
+   ],
+   "summary": [
+    "Total hours",
+    "Contingency",
+    "Revenue with contingency"
+   ]
+  },
+  "edits": {
+   "a_line_hours_plus_10": {
+    "total_hours": 2909.0,
+    "summary_total_hours": 2909.0,
+    "staffed_hours": 9180.0,
+    "revenue": 2139150.0
+   },
+   "b_staffing_week1_plus_5": {
+    "row": 0,
+    "row_total": 255.0,
+    "week1_total": 185.0,
+    "grand_total": 9185.0,
+    "row_revenue": 71400.0,
+    "revenue_total": 2140550.0,
+    "row_cost": 31365.0,
+    "cost_total": 834965.0
+   },
+   "c_include_contingency": {
+    "Yes": {
+     "contingency": 0.0,
+     "revenue_with_contingency": 2139150.0,
+     "price": 2139150.0
+    },
+    "No": {
+     "contingency": 0.0,
+     "revenue_with_contingency": 2139150.0,
+     "price": 2139150.0
+    }
+   }
+  }
+ },
+ "X5_high_offshore_cm_da": {
+  "deal": {
+   "complexity": "High",
+   "risk": "Medium",
+   "newLogo": true,
+   "location": "Offshore"
+  },
+  "lines": [
+   [
+    "custom",
+    "Marketing Cloud",
+    "Developer",
+    960
+   ],
+   [
+    "custom",
+    "Change Management",
+    "Change Management Consultant",
+    200
+   ],
+   [
+    "custom",
+    "Data Migration",
+    "Data Architect",
+    600
+   ]
+  ],
+  "sheets": [
+   "Full Estimate",
+   "Summary",
+   "Phases",
+   "Staffing",
+   "Lines traced"
+  ],
+  "full_estimate": {
+   "header_row": 5,
+   "headers_in_order": [
+    "Line",
+    "SI_ID",
+    "Platform",
+    "Group",
+    "Scope Item",
+    "Description",
+    "Role",
+    "Complexity",
+    "Estimating Factor",
+    "Quantity",
+    "Library Hours",
+    "Adjusted Hours",
+    "Resolved Hours"
+   ],
+   "first_line_row": 6,
+   "lines": 3,
+   "total_row_label": "Total hours",
+   "resolved_hours": [
+    960.0,
+    200.0,
+    600.0
+   ],
+   "total_hours": 1760.0
+  },
+  "staffing": {
+   "header_rows": [
+    3,
+    4
+   ],
+   "fixed_headers": [
+    "Role",
+    "Platform",
+    "HC"
+   ],
+   "weeks": 27,
+   "after_weeks_plain": [
+    "Total",
+    "Bill rate",
+    "Revenue"
+   ],
+   "after_weeks_cost": [
+    "Total",
+    "Bill rate",
+    "Revenue",
+    "Cost rate",
+    "Cost"
+   ],
+   "rows": [
+    {
+     "role": "Principal Consultant",
+     "platform": "All",
+     "hours": 270.0,
+     "weekly": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "bill_rate": 280.0,
+     "cost_rate": 123.0,
+     "revenue": 75600.0,
+     "cost": 33210.0
+    },
+    {
+     "role": "Technical Director",
+     "platform": "All",
+     "hours": 270.0,
+     "weekly": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "bill_rate": 295.0,
+     "cost_rate": 130.0,
+     "revenue": 79650.0,
+     "cost": 35100.0
+    },
+    {
+     "role": "Project Manager",
+     "platform": "All",
+     "hours": 540.0,
+     "weekly": [
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 255.0,
+     "cost_rate": 90.0,
+     "revenue": 137700.0,
+     "cost": 48600.0
+    },
+    {
+     "role": "Business Analyst Consultant",
+     "platform": "All",
+     "hours": 540.0,
+     "weekly": [
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 230.0,
+     "cost_rate": 80.0,
+     "revenue": 124200.0,
+     "cost": 43200.0
+    },
+    {
+     "role": "Solution Architect",
+     "platform": "Marketing Cloud",
+     "hours": 540.0,
+     "weekly": [
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 275.0,
+     "cost_rate": 105.0,
+     "revenue": 148500.0,
+     "cost": 56700.0
+    },
+    {
+     "role": "Offshore Developer",
+     "platform": "Marketing Cloud",
+     "hours": 1320.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      80.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0,
+      40.0
+     ],
+     "bill_rate": 90.0,
+     "cost_rate": 30.0,
+     "revenue": 118800.0,
+     "cost": 39600.0
+    },
+    {
+     "role": "Offshore QA Engineer",
+     "platform": "All",
+     "hours": 420.0,
+     "weekly": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 85.0,
+     "cost_rate": 30.0,
+     "revenue": 35700.0,
+     "cost": 12600.0
+    },
+    {
+     "role": "Data Architect",
+     "platform": "Migration Assessment",
+     "hours": 500.0,
+     "weekly": [
+      0.0,
+      0.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0,
+      20.0
+     ],
+     "bill_rate": 275.0,
+     "cost_rate": 105.0,
+     "revenue": 137500.0,
+     "cost": 52500.0
+    },
+    {
+     "role": "Change Management Consultant",
+     "platform": "All",
+     "hours": 135.0,
+     "weekly": [
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+     ],
+     "bill_rate": 225.0,
+     "cost_rate": 170.0,
+     "revenue": 30375.0,
+     "cost": 22950.0
+    }
+   ],
+   "total_label": "Total hours",
+   "no_rows_labelled": [
+    "Revenue by week",
+    "Cost by week"
+   ],
+   "staffed_hours": 4535.0,
+   "revenue": 888025.0,
+   "cost": 344460.0
+  },
+  "summary": {
+   "total_hours": 1760.0,
+   "staffed_hours": 4535.0,
+   "revenue": 888025.0,
+   "contingency_pct": 0.05,
+   "contingency_if_yes": 44401.25,
+   "revenue_with_contingency_if_yes": 932426.25,
+   "cost": 344460.0
+  },
+  "formulas": {
+   "full_estimate": [
+    "the Total hours cell"
+   ],
+   "staffing": [
+    "every row's Total",
+    "every row's Revenue",
+    "every row's Cost (where shown)",
+    "every week's total",
+    "the grand total",
+    "the revenue total",
+    "the cost total (where shown)"
+   ],
+   "summary": [
+    "Total hours",
+    "Contingency",
+    "Revenue with contingency"
+   ]
+  },
+  "edits": {
+   "a_line_hours_plus_10": {
+    "total_hours": 1770.0,
+    "summary_total_hours": 1770.0,
+    "staffed_hours": 4535.0,
+    "revenue": 888025.0
+   },
+   "b_staffing_week1_plus_5": {
+    "row": 0,
+    "row_total": 275.0,
+    "week1_total": 90.0,
+    "grand_total": 4540.0,
+    "row_revenue": 77000.0,
+    "revenue_total": 889425.0,
+    "row_cost": 33825.0,
+    "cost_total": 345075.0
+   },
+   "c_include_contingency": {
+    "Yes": {
+     "contingency": 44401.25,
+     "revenue_with_contingency": 932426.25,
+     "price": 932426.25
+    },
+    "No": {
+     "contingency": 44401.25,
+     "revenue_with_contingency": 932426.25,
+     "price": 888025.0
+    }
+   }
+  }
+ }
+}

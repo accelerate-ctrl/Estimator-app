@@ -32,3 +32,10 @@ Every test runs in a transaction that is rolled back (the backend ones) or on sy
 - `p12/p12_isolation_check.py <repo>`: every object of migration 0028 named exactly in the isolation gate, no pattern.
 - `p12/upg200_seed_p12.py` (on 2.0.0), then the gate-job steps, `p10b/upg200_check.py` (the publish), then
   `p12/upg200_p12_after.py`: the upgrade from 2.0.0 through 0028.
+
+## Retired with release 2.1.2's export (release 2.0.0's five sheets, the owner rejected P10's nine)
+
+- `p10/step_ab.py`, `p10/step_c.py`, `p10/step_d.py`, `p10/cases_c.py` and `p12/p12_export_check.py` read P10's sheets (Scope,
+  Parameters, Rates, Calc, Phases, Staffing, Summary, Description, Lines traced); they no longer apply. The export is checked
+  by `handoff_v2/qa/refined/export_check/export_check.py`. `qa_probe_p10.py` still builds its synthetic estimates.
+- `p13/qa_probe_p13.py`, `v211/export_new.py` and `v212/qa_probe_v212.py` read the five sheets.

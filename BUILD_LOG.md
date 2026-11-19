@@ -7624,6 +7624,136 @@ Hotfix after release 2.1.0 reached Development. Nothing is deployed or published
     After the blank-Level change: `make db-gate` passed; backend 2523 passed, 0 skipped; browser suite on a fresh
     database, every spec: 85 passed.
 
+## Release 2.1.2: the factors only at Calculate, and zero is a number (2026-11-19, PLAN.md §53.9 answer 17)
+
+Nothing is deployed or published by this entry. `VERSION` is 2.1.2 (`docs/openapi.json` regenerated). The worksheet's
+custom items were re-scoped by the owner to release 2.2.0 (PLAN §54); the import's column reading is 2.1.1's.
+
+- **The adjusting factors only at "Calculate full estimate".** Places changed:
+  1. Workspace header: the "Proceed to full estimate →" button (`proceed-top`) is removed.
+  2. Workspace, the bar under the lines: the "Choose the adjusting factors" button (`choose-factors`) is removed; the bar
+     says only that the scope is complete or ready.
+  3. Workspace, the bottom bar: the one way in, renamed "Calculate full estimate →" ("Save & calculate full estimate →"
+     with unsaved changes); its notes say "Calculate full estimate".
+  4. Results: G5 is left out of the gate list and of "what to complete"; a never-calculated revision says "Run Calculate
+     in the workspace".
+  5. My Estimates: the "Factors to choose" badge is removed; the server's estimate list leaves G5 out of `to_complete`
+     and `gates_failing` (`estimates.py`).
+  The server keeps G5 (`gates.BLOCKING_GATES`); it is reported only by a Calculate that lacks the four. Nothing opened
+  the pop-up on a new revision or after an import; REF-UI-09 now asserts that nothing else asks.
+- **Zero is a number.** `gates.missing_fields` reports hours only when a line has no figure at all, never for 0; G1's
+  sentences no longer ask for hours above zero; the Workspace's own check and the custom line form take 0 as complete;
+  INCOMPLETE_LINES follows. The import: an explicit 0 is the row's figure (a library row's 0 is an adjustment with the
+  worksheet as its reason; the override no longer needs hours above 0); a blank or unreadable hours cell is reported in
+  the import's answer (`blank`), never as `missing`; a library row with a blank hours cell and its Level and quantity
+  stated takes the library's hours, as 2.0.0 did. A line keeps no mark of a blank hours cell (that would be DDL on
+  `to_confirm`, migration 0027; not proposed).
+- **The worksheet reader for the owner's layout** (PLAN §53.9 answer 17 and §54; QA's corpus,
+  `handoff_v2/qa/sdw_corpus/`, c53ff18). `app/modules/sdw_reader.py` replaces the 2.1.1 parser: every sheet and cell;
+  the scope tables wherever they sit (one or two header rows, merged cells, a header under a title block, several
+  sheets, a non-scope table listed as such); the simple hours formulas (`=IF(K2="","",K2*N)`, `=K2*N`, `=SUM(...)`)
+  evaluated when the file stores no value; every row classified (blank, section, total or subtotal, scope); one table
+  of the words headers use (`FIELDS`), the platform column confirmed by its content. The estimate takes the core fields
+  only (the owner): a grouping (Requirement, Story, Epic, Feature) and Boundary # are recognised and not written to the
+  line; `story_name` stays empty from an import. The label names every line it gives; a custom line's description is the
+  row's own; a platform alias is stored as the canonical platform; a near or ambiguous library name is a custom line with
+  the library items it is near offered (`rows[].candidates`); the answer lists every column (`columns`: field, or "not
+  used" with its kind) and every skipped row by sheet and row.
+  QA's corpus on 2.1.2 (`check.py` on `estimator`): 16 of 36; family A 0 of 14, every failure the name of a library
+  line, which must be the label while the snapshot keeps the library's name: there is no place on the line for it
+  without DDL. With the proposed migration 0029 (`estimate_line.worksheet_label`, local branch
+  `claude/proposal-0029-line-label`, not in 2.1.2): family A 14 of 14 (determinism and shuffled copies included), the
+  corpus 30 of 36.
+- **Blank is not zero** (the coordinator for the owner, QA's workbook 09): a blank hours cell makes a line that lists
+  "hours" as information (0 hours, adjusted, the import's "Incomplete worksheet row:" reason, `line_name.hours_blank`);
+  an explicit 0 lists nothing; entering the hours clears it. Tests changed back accordingly (each says so):
+  `test_worksheet_names.py` (three), `test_import_export.py` (one), `test_incomplete_lines.py` (three cases),
+  `test_gates_inform.py` (two). The corpus: 17 of 36 (09 now passes).
+- **Checks, in CI's order on a fresh database (2026-11-19)**: migration 0001 identical to the schema of record;
+  `make db-gate` passed; backend `pytest tests -q` 2524 passed, 0 skipped; `make openapi-check` matches;
+  `make offering-gates` passed; `measure_budgets.py` (small) passed; frontend type-check clean and build passes;
+  `make db-fresh migrate bootstrap seed` then `CI=true npx playwright test`, every spec: 85 passed. Browser tests changed
+  on the way: REF-UI-01 sets the hours under Adjust (a line complete at 0 hours no longer shows the completing field),
+  AC-055 (a platform alias is stored as the rule set's platform), REF-UI-12 (the name in a label column; the import
+  notice says "no scope item, label or description").
+- **Tests.** New: `test_worksheet_names.py::test_an_explicit_zero_imports_as_zero_and_a_blank_hours_cell_is_information`,
+  `test_gates.py::test_zero_hours_are_a_number_and_complete`,
+  `test_incomplete_lines.py::test_a_matched_row_with_a_blank_hours_cell_takes_the_librarys_hours_...`. CHANGED, because
+  they asserted 0 hours as missing or G5 as a listed problem (each says so in a comment): `test_incomplete_lines.py`
+  (missing lists, the unmatched hours cases, the matched blank-hours test), `test_import_export.py` (the level
+  worksheet's hours cell is blank instead of 0; the blank-quantity test), `test_worksheet_names.py` (two),
+  `test_gates_inform.py` (two), `test_gates.py` (the NO_HOURS case; the 0-hours case of the role test),
+  `test_staffing_adjustment_routes.py` (My Estimates: nothing about factors). Browser: REF-UI-01, REF-UI-02, REF-UI-09,
+  REF-UI-12, AC-031, AC-045, AC-051 and the LT-01 walk use "Calculate full estimate" and assert no other way in.
+- **Migration 0029 declined; the worksheet mapped with nothing lost** (the owner, 2026-11-19: "The issue with the scope
+  item label is minor, the scope item label does the same work as the scope item template, they are the same, there is
+  no need to change the naming, just configure the SDW to map the scope item label and other columns to their
+  respective section in the app such that no information is lost."). d7a23c3 stays unmerged on
+  `claude/proposal-0029-line-label`. A library line keeps its template's name; a custom line is named by its Scope Item
+  Label; a library row's label goes to `story_name`, its own description (where it differs from the library's) and its
+  assumptions to `deal_assumptions`; grouping columns (Requirement, Story, Epic, Feature, Area, Phase) and other columns
+  (Boundary #) are recognised and not used. The readout names where each value went (`lands_in`). PLAN.md §53.9, §54.10.
+- **Correction B, no renamed terms** (the owner: "there should be [no] renaming within the app; the app just needs to
+  properly map the entries from the scope definition worksheet when creating the estimate lines"): no "Worksheet label"
+  and no "Worksheet description:" prefix; values are labelled with the worksheet's own column names ("Scope Item Label",
+  "Scope Item Description", "Assumptions") in `imports.py`, `sdw_reader.py` and the Workspace's Details
+  (`scope-item-label-N`). PLAN.md §54.10 updated. Test changed: `test_worksheet_names.py` (the deal text's prefixes).
+- **Correction A, the export restored with formulas** (PLAN.md §53.9 answer 18; the owner: "the exported excel is not
+  properly formatted and has so many unnecessary worksheets. The previous generated worksheet was okay; the only
+  adjustment was to make it have the formulas such that if any adjustment is made, for example hours changed, the
+  totals also get adjusted automatically."). `exports._build_workbook` writes release 2.0.0's five sheets (b513bf0):
+  Full Estimate, Summary, Phases, Staffing, Lines traced, in its layout, with no Parameters, Rates, Calc or Description
+  sheet and no by-week money rows. Formulas, each written with its value (XlsxWriter): a line's resolved hours (the
+  adjusted hours if typed, else Level hours × quantity) and the total; Staffing's row totals, revenue, cost (ADMIN and
+  MARGIN_VIEWER only), week totals and grand totals, an adjusted week shaded; Phases' start, end and total; Summary's
+  hours, weeks, revenue, contingency, revenue with contingency, Price on the Yes/No cell, cost and margins for MV,
+  hours by role and platform as SUMIFs; Lines traced's totals. `export_workbook.py` and `test_export_workbook.py` are
+  removed (the deletions are in QA's commit f53edde, which took the staged paths). `handoff_v2/qa/export/recalc.py`
+  rewritten for the five sheets: LibreOffice recalculation, a week typed over, a line's hours typed over, no cost for an
+  estimator: 5 of 5. Documents 09 (TRD-V2-EXP-009 supersedes -001, -002, -004, -005, -007, -008), 12 and 13 (API-015,
+  AC-068, AC-075, REF-014, REF-P10, the change rows) say so. Tests CHANGED, because they asserted the nine-sheet
+  workbook (each says so): `test_v2_api_try_clear.py` (API-015 both, EXP-003: the five sheets and their formulas);
+  the sheet named "Scope" read as "Full Estimate" in `test_import_export.py` (also the sheet names; the CHOOSE formula
+  gone), `test_pipeline_qa.py`, `test_worksheet_names.py`, `test_offering_resolver.py`,
+  `test_resolution_follows_record.py`, `test_attribution_of_record.py`, `test_estimating_factor_modes.py`,
+  `test_line_chosen_role.py` (the Summary's role row is a SUMIF on Full Estimate's Role used column, in place of the Calc
+  sheet's Counts-as). Browser: AC-068 (the five sheets, Staffing from row 5, Price, and no margin with contingency while
+  the box is not ticked, as on Results).
+- **Checks after corrections A and B, in CI's order on a fresh database `estimator` (2026-11-19)**: migration 0001
+  identical to the schema of record; `make db-gate` passed; backend `pytest tests -q` 2514 passed, 0 skipped (2524 before,
+  less the ten tests of the removed `test_export_workbook.py`); `make openapi-check` matches; `make offering-gates`
+  passed once `qa/offering_map/line_sync_audit.py` read the lines sheet by its restored name, Full Estimate (CHANGED;
+  it read "Scope"; its reports regenerated, the same hours by offering, listed by hours as release 2.0.0 lists them);
+  `measure_budgets.py` (small) passed; frontend type-check clean and build passes; `make db-fresh migrate bootstrap
+  seed` then `CI=true npx playwright test`: 85 passed. `handoff_v2/qa/export/recalc.py`: 5 of 5.
+- **The factors pop up after "Proceed to full estimate"** (PLAN.md §53.9 answer 19; the owner: "adjusting factors used
+  to have its pop up page after proceeding with full estimate before generating the full estimate. That is how it should
+  be."). `Workspace.tsx` has release 2.0.0's two buttons again: `proceed-top` ("Proceed to full estimate →") and the bottom
+  bar's ("Proceed to full estimate →", "Save & proceed →" with unsaved edits, 2.0.0's wording beside it); each opens the
+  pop-up, whose "Calculate full estimate" alone generates the estimate. Nothing preselected and Calculate disabled until
+  four are chosen, as approved. Browser tests CHANGED (each says so): REF-UI-01 (both buttons present, 2.0.0's labels),
+  REF-UI-09 (both ways open the pop-up; only its Calculate calculates), REF-UI-02's comment, AC-031 ("Save & proceed"),
+  AC-031's size check, AC-045, AC-051 (two places) and the LT-01 walk (`qa_lt01.spec.ts`) press `proceed-top` as in 2.0.0.
+  Frontend type-check clean, build passes; `make db-fresh migrate bootstrap seed` then `CI=true npx playwright test`: 85
+  passed.
+
+## Release 2.2.0 in progress: the worksheet reader beyond the owner's layout (2026-11-19, PLAN.md §54)
+
+Separate commits from the proposed migration 0029 (not merged), so either ships alone.
+
+- Header words added to `sdw_reader.FIELDS` (Number of Units, Hours / Unit, Total Est. Hours, Deal Assumptions; Area,
+  Phase and Workstream as a grouping). Level letters and case (L, M, H, "low", "HIGH"). Hours written as text ("16 h",
+  "12 hrs", "1,200"); an unreadable cell is kept as written and reads as blank. A worksheet with no item column is
+  matched to the library by its label. An item column whose header names no field is known by its content (most of its
+  values are library names or carry the new-scope marker). Each column in the readout names its table
+  (`table_header_row`).
+- Tests: `backend/tests/test_sdw_reader.py` (formulas, letters and text hours, an item column by content with totals,
+  a grouping recognised and not used, the same reading twice).
+- QA's corpus on `estimator`: 21 of 36 (07, 10, 21 and 22 now pass). 15 fails only the runner's column check: its two
+  tables sit on one sheet and `check.py` finds a column by sheet and letter, so it reads the first table's entry; the
+  answer gives each entry's `table_header_row` for the runner to tell them apart. Family A fails only on library
+  lines' names (migration 0029).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

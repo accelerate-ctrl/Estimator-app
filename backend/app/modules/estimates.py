@@ -21,7 +21,7 @@ from ..snapshot import SETTINGS_FIELDS, adjustment_rows, input_hash, input_snaps
 from .. import rule_params
 from ..engine.normalise import key as engine_key
 from . import full_estimate, gates, not_counted
-from ..line_name import name_in_effect, not_scope
+from ..line_name import hours_blank, name_in_effect, not_scope
 from ..line_role import role_in_effect
 
 router = APIRouter(tags=["estimates"])
@@ -726,8 +726,10 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
         open_revision = row["latest_revision_status"] in EDITABLE_REVISION_STATUSES
         # and an open revision that fails a gate as it stands is "scope to complete": no price either
         failing = gates.failing(gates.of_revision(db, row["latest_revision_id"], active_params)) if (open_revision and active_params) else []
-        row["to_complete"] = bool(failing)
-        row["gates_failing"] = failing
+        # G5 (the four adjusting factors) is asked when the estimator calculates, never while lines are designed
+        # (PLAN.md §53.9 answer 17): the list does not report it
+        row["to_complete"] = any(g != "G5" for g in failing)
+        row["gates_failing"] = [g for g in failing if g != "G5"]
         # the same rule as the revision payload and the export (`withdrawal_of`): gates failing, or superseded versions
         row["full_estimate_withdrawn"] = open_revision and bool(row["has_run"]) and (
             bool(row["rules_outdated"]) or bool(failing) or basis_problem(db, shown) is not None)
@@ -1302,6 +1304,10 @@ def update_line(line_id: UUID, body: LineUpdate,
         hours = [own[f"snap_level_{n}_hours"] if own[f"snap_level_{n}_hours"] is not None else line[f"snap_level_{n}_hours"] for n in (1, 2, 3)]
         _hours_must_rise(*hours)
         updates.update({col: v for col, v in own.items() if v is not None and v != line[col]})
+        # hours set on a line the worksheet gave none: the import's 0 for the blank cell is no longer the line's
+        # (line_name.hours_blank; PLAN.md §53.9 answer 17)
+        if any(own[f"snap_level_{n}_hours"] is not None for n in (1, 2, 3)) and hours_blank(line):
+            updates.update({"adjusted_hours": None, "adjustment_reason": None})
 
     resolution_changed = False
     if body.clear_offering_override and body.override_capability_id:

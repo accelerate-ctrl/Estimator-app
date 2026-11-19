@@ -22,6 +22,9 @@ LIBRARY = "Identity Resolution Ruleset - Accounts & Households"          # SI-DC
 # the layout of the worksheet behind Development's estimate, as the import of record read it (the columns of
 # test_import_export.py's worksheet): the Scope Item cell holds "NEW" for scope the library does not have
 SDW_HEADER = ["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Assumptions", "Story Name"]
+# the owner's worksheet names a custom item in a label column (PLAN.md §53.9 answer 17); a story is never a name
+LABEL_SDW_HEADER = ["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Assumptions",
+                    "Scope Item Label"]
 
 
 def _sheet(header, *rows, banner=True) -> bytes:
@@ -59,11 +62,13 @@ def _g1(client, rev) -> dict:
 
 # ---- the import -------------------------------------------------------------------------------------------------
 
-def test_a_row_marked_new_is_named_by_its_story_and_is_complete(client, writer):
-    """Development's layout: "NEW" in the Scope Item column, the scope in the Story Name column, hours in Total Hours."""
+def test_a_row_marked_new_is_named_by_its_label_and_is_complete(client, writer):
+    """Development's layout: "NEW" in the Scope Item column, the name in the Scope Item Label column, hours in Total Hours.
+    CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17): the name sat in a Story Name column here; a story is not
+    written to the estimate any more, nor taken as a name (the owner), so the label column carries it."""
     _est, rev = make_estimate(client, name="names: NEW rows")
-    out = _import(client, rev, _sheet(SDW_HEADER,
-                                      ["Data Cloud", LIBRARY, "Consultant", 2, "", 1, 16, "", "IDRES-1"],
+    out = _import(client, rev, _sheet(LABEL_SDW_HEADER,
+                                      ["Data Cloud", LIBRARY, "Consultant", 2, "", 1, 16, "", ""],
                                       [PLATFORM, "NEW", "Developer", "Medium", "", 2, 40, "", "Synthetic referral intake flow"],
                                       [PLATFORM, "New – Synthetic branch dashboard", "Consultant", 2, "", 1, 12, "", ""],
                                       [PLATFORM, "new", "Consultant", "Low", "", 1, 6, "", "Synthetic welcome email"]))
@@ -75,7 +80,7 @@ def test_a_row_marked_new_is_named_by_its_story_and_is_complete(client, writer):
         ("CUSTOM", "Synthetic referral intake flow", []),
         ("CUSTOM", "Synthetic branch dashboard", []),
         ("CUSTOM", "Synthetic welcome email", [])]
-    assert lines[2]["snap_template_name"] == "Synthetic referral intake flow" and lines[2]["story_name"] == "Synthetic referral intake flow"
+    assert lines[2]["snap_template_name"] == "Synthetic referral intake flow" and lines[2]["story_name"] is None
     assert [Decimal(str(lines[n]["current_hours"])) for n in (2, 3, 4)] == [40, 12, 6]        # Total Hours, as the worksheet gives them
     assert _g1(client, rev)["ok"]
 
@@ -98,13 +103,13 @@ def test_the_columns_are_read_under_the_names_worksheets_give_them(client, conn,
     out = _import(client, rev, _sheet(["Platform", "Group", "Item", "Complexity", "Qty", "Hours", "Role", "Assumptions", "Story", "Scope Details"],
                                       ["Data Cloud", "Identity Resolution", LIBRARY, "High", 2, 80, "Consultant", "", "IDRES-2", ""],
                                       [PLATFORM, "Custom", "NEW", "Medium", 1, 24, "Developer", "", "", "Synthetic document upload portal"],
-                                      [PLATFORM, "Custom", "", "Low", 3, 9, "Consultant", "", "Synthetic three report layouts", ""],
+                                      [PLATFORM, "Custom", "", "Low", 3, 9, "Consultant", "", "", "Synthetic three report layouts"],
                                       banner=False))
     assert (out["lines_created"], out["matched_count"], out["incomplete_count"]) == (3, 1, 0)
     lines = _lines(client, rev)
     assert lines[1]["si_id"] == "SI-DC-037" and lines[1]["selected_complexity"] == 3 and Decimal(str(lines[1]["quantity"])) == 2
     assert lines[1]["adjusted_hours"] is None and Decimal(str(lines[1]["current_hours"])) == 80        # 40 × 2: the library's own hours
-    assert lines[1]["story_name"] == "IDRES-2"
+    assert lines[1]["story_name"] is None                                   # a story is not the estimate's (2.1.2, the owner)
     assert (lines[2]["name_used"], lines[2]["snap_description"]) == ("Synthetic document upload portal", "Synthetic document upload portal")
     assert lines[3]["name_used"] == "Synthetic three report layouts" and Decimal(str(lines[3]["current_hours"])) == 9
     # read back later, the import does not report a name it had: the description named the row
@@ -135,7 +140,7 @@ def test_rows_that_are_not_scope_are_not_imported_and_are_listed(client, conn, w
                                       [PLATFORM, "Total Cost of Ownership Review", "Consultant", 2, "", 1, 8, "", ""]))   # scope
     assert out["lines_created"] == 2 and out["incomplete_count"] == 0
     assert [(x["sheet_row"], x["reason"]) for x in out["rows_skipped"]] == [
-        (5, "no scope item, story or description"), (6, "a total or subtotal row"), (7, "a total or subtotal row")]
+        (5, "no scope item, label, story or description"), (6, "a total or subtotal row"), (7, "a total or subtotal row")]
     assert [l["name_used"] for l in _lines(client, rev).values()] == ["Synthetic intake form", "Total Cost of Ownership Review"]
     audit = conn.execute("SELECT detail FROM audit.audit_event WHERE action = 'IMPORT_SDW' AND entity_id = %s", (str(out["import_id"]),)).fetchone()
     assert audit["detail"]["rows_skipped"] == 3
@@ -190,7 +195,7 @@ def test_a_blank_quantity_beside_a_stated_total_keeps_the_total_and_asks_for_the
     the quantity is to confirm, as information. Only a row with neither a quantity nor a total carries no hours."""
     _est, rev = make_estimate(client, name="names: a blank quantity")
     item = conn.execute("SELECT template_name, level_2_hours FROM gsim.scope_item WHERE si_id = 'SI-DC-037'").fetchone()
-    out = _import(client, rev, _sheet(SDW_HEADER,
+    out = _import(client, rev, _sheet(LABEL_SDW_HEADER,
                                       [PLATFORM, "NEW", "Developer", "Medium", "", "", 36, "", "Synthetic loan intake"],
                                       ["Data Cloud", LIBRARY, "Consultant", 2, "", "", 30, "", ""],
                                       [PLATFORM, "Synthetic branch survey", "Consultant", "Medium", "", "", "", "", ""]))
@@ -199,8 +204,10 @@ def test_a_blank_quantity_beside_a_stated_total_keeps_the_total_and_asks_for_the
     assert lines[1]["missing"] == ["quantity"]
     assert Decimal(str(lines[2]["current_hours"])) == 30 and Decimal(str(lines[2]["adjusted_hours"])) == 30     # the worksheet's 30 over the library's 16
     assert "Scope Definition Worksheet" in lines[2]["adjustment_reason"] and lines[2]["missing"] == ["quantity"]
-    assert Decimal(str(lines[3]["current_hours"])) == 0 and lines[3]["missing"] == ["hours"]                  # neither: no hours
-    assert [x["missing"] for x in out["incomplete_rows"]] == [["quantity"], ["quantity"], ["hours"]]
+    # CHANGED 2026-11-19 (the coordinator for the owner): a blank hours cell is not zero; the line lists "hours" as information
+    assert Decimal(str(lines[3]["current_hours"])) == 0 and lines[3]["missing"] == ["hours"]
+    assert [(x["blank"], x["missing"]) for x in out["incomplete_rows"]] == [
+        (["quantity"], ["quantity"]), (["quantity"], ["quantity"]), (["quantity", "hours"], ["hours"])]
     assert calculate(client, rev).status_code == 200
     check = next(c for c in _revision(client, rev)["checks"] if c["code"] == "INCOMPLETE_LINES")
     assert [n["line_no"] for n in check["line_needs"]] == [1, 2, 3] and check["line_needs"][0]["needs"] == "a quantity"
@@ -217,7 +224,7 @@ def test_the_export_names_a_line_as_the_screens_do(client, conn, writer):
     job = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
     assert job.status_code == 201, job.text
     wb = _openpyxl.load_workbook(io.BytesIO(client.get(job.json()["download_url"], headers=TESTER).content), data_only=True)
-    for sheet in ("Scope", "Lines traced"):
+    for sheet in ("Full Estimate", "Lines traced"):
         cells = [c for row in wb[sheet].iter_rows(values_only=True) for c in row if isinstance(c, str)]
         assert "Synthetic referral intake flow" in cells and "NEW" not in cells, sheet
 
@@ -237,6 +244,8 @@ def test_a_blank_level_beside_a_stated_total_keeps_the_total_and_asks_for_the_le
     assert [Decimal(str(l["current_hours"])) for l in lines.values()] == [32, 50, 24, 0]
     assert lines[1]["adjusted_hours"] is None and Decimal(str(lines[2]["adjusted_hours"])) == 50
     assert "Scope Definition Worksheet" in lines[2]["adjustment_reason"]
+    # (2.1.2, answer 17: hours are never "missing"; the row with nothing stated carries 0 until its Level and quantity are chosen)
+    # CHANGED 2026-11-19 (the coordinator for the owner): a blank hours cell is not zero; the line lists "hours" as information
     assert [l["missing"] for l in lines.values()] == [["level"], ["level"], ["level", "quantity"], ["hours", "level", "quantity"]]
     assert [x["missing"] for x in out["incomplete_rows"]] == [["level"], ["level"], ["level", "quantity"], ["hours", "level", "quantity"]]
     assert calculate(client, rev).status_code == 200
@@ -244,3 +253,83 @@ def test_a_blank_level_beside_a_stated_total_keeps_the_total_and_asks_for_the_le
     assert Decimal(str(payload["full_estimate"]["totals"]["scope_hours"])) == 32 + 50 + 24
     check = next(c for c in payload["checks"] if c["code"] == "INCOMPLETE_LINES")
     assert [n["needs"] for n in check["line_needs"]] == ["a level", "a level", "a level and a quantity", "hours, a level and a quantity"]
+
+
+# ---- release 2.1.2: zero is a number (PLAN.md §53.9 answer 17) -------------------------------------------------
+
+def test_an_explicit_zero_imports_as_zero_and_a_blank_hours_cell_is_information(client, conn, writer):
+    """The owner: "Zero is also a number for hours please." A row with 0 hours imports as 0 with no flag (a library row's 0 is
+    the worksheet's figure, an adjustment with the worksheet as its reason); a blank hours cell is reported in the import's
+    answer as information, and its line lacks nothing."""
+    _est, rev = make_estimate(client, name="names: zero hours")
+    out = _import(client, rev, _sheet(SDW_HEADER,
+                                      [PLATFORM, "Synthetic member portal", "Developer", "Medium", "", 1, 0, "", ""],
+                                      [PLATFORM, "Synthetic loan dashboard", "Consultant", "Medium", "", 1, 12.5, "", ""],
+                                      [PLATFORM, "Synthetic branch survey", "Developer", "Medium", "", 1, "", "", ""],
+                                      ["Data Cloud", LIBRARY, "Consultant", 2, "", 1, 0, "", ""]))
+    lines = _lines(client, rev)
+    assert [Decimal(str(l["current_hours"])) for l in lines.values()] == [0, Decimal("12.5"), 0, 0]
+    # CHANGED 2026-11-19 (the coordinator for the owner): a blank hours cell is not zero; the line lists "hours" as information; an explicit
+    # 0 lists nothing. Neither blocks: the estimate calculates, and INCOMPLETE_LINES reports the blank cell once
+    assert [l["missing"] for l in lines.values()] == [[], [], ["hours"], []]
+    assert Decimal(str(lines[4]["adjusted_hours"])) == 0 and "Scope Definition Worksheet" in lines[4]["adjustment_reason"]
+    assert [(x["row_no"], x["blank"], x["missing"]) for x in out["incomplete_rows"]] == [(3, ["hours"], ["hours"])]
+    assert all(g["ok"] for g in _revision(client, rev)["gates"] if g["id"] not in ("G1", "G5"))
+    assert calculate(client, rev).status_code == 200
+    check = next(c for c in _revision(client, rev)["checks"] if c["code"] == "INCOMPLETE_LINES")
+    assert not check["ok"] and check["line_needs"] == [{"line_no": 3, "needs": "hours"}]
+    # the hours entered on the line: the blank is answered, nothing is listed
+    line3 = lines[3]
+    r = client.patch(f"/api/lines/{line3['line_id']}", headers=TESTER, json={"level_1_hours": 6, "level_2_hours": 6, "level_3_hours": 6})
+    assert r.status_code == 200 and r.json()["missing"] == [] and Decimal(str(r.json()["current_hours"] if "current_hours" in r.json() else 6)) == 6
+    assert _lines(client, rev)[3]["adjusted_hours"] is None and Decimal(str(_lines(client, rev)[3]["current_hours"])) == 6
+
+
+# ---- release 2.1.2: the Scope Definition Worksheet's own layout (structure only; every value here is invented) -------
+
+SDW_LAYOUT = ["Platform", "Requirement ID", "Requirement Name", "Scope Item", "Scope Item Label", "Scope Item Description",
+              "Assumptions", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Boundary #"]
+
+
+def test_the_worksheets_own_layout_lands_each_column_in_its_field(client, conn, writer):
+    """The owner's worksheet layout, as measured by the coordinator (structure only): "NEW" in Scope Item for a custom item,
+    its own name in Scope Item Label and its own description in Scope Item Description; the requirement it traces to; a
+    numeric Level; a sizing note in Boundary #; hours of 0 meant as 0; blank rows after the table."""
+    _est, rev = make_estimate(client, name="names: the worksheet layout")
+    out = _import(client, rev, _sheet(SDW_LAYOUT,
+        [PLATFORM, "REQ-01", "Synthetic member onboarding", "NEW", "Synthetic onboarding checklist",
+         "A checklist that guides a synthetic member through onboarding", "Two member types", "Consultant", 2.0,
+         "Per Item", 3, 36, "Checklists (3)"],
+        [PLATFORM, "REQ-01", "Synthetic member onboarding", "NEW", "Synthetic welcome email",
+         "An email sent when onboarding completes", "", "Developer", 1.0, "Fixed Estimate", 1, 0, ""],
+        ["Data Cloud", "REQ-02", "Synthetic household view", LIBRARY, "Synthetic household rules",
+         "Rules that group synthetic accounts into households", "Existing data model", "Consultant", 2.0, "Fixed Estimate", 1, 16, ""],
+        [PLATFORM, "REQ-03", "Synthetic reporting", "NEW", "Synthetic branch dashboard",
+         "A dashboard of synthetic branch activity", "", "Consultant", 2.0, "Custom Fields (x10)", 2, 12.5, "Fields (20)"],
+        [], [], [], banner=False))
+    assert (out["lines_created"], out["matched_count"], out["unmatched_count"], out["rows_skipped"]) == (4, 1, 3, [])
+    lines = _lines(client, rev)
+    assert [l["name_used"] for l in lines.values()] == ["Synthetic onboarding checklist", "Synthetic welcome email", LIBRARY,
+                                                        "Synthetic branch dashboard"]
+    assert [l["snap_template_name"] for l in lines.values()][:2] == ["Synthetic onboarding checklist", "Synthetic welcome email"]
+    assert [Decimal(str(l["current_hours"])) for l in lines.values()] == [36, 0, 16, Decimal("12.5")]
+    assert [l["missing"] for l in lines.values()] == [[], [], [], []]                    # 0 is a number
+    first = lines[1]
+    assert first["snap_description"] == "A checklist that guides a synthetic member through onboarding"   # the item's own
+    # the assumptions are as written; the requirement and the sizing note are recognised and not used (the owner)
+    assert first["snap_assumptions"] == "Two member types"
+    assert first["story_name"] is None                     # the requirement and the boundary are not the estimate's (the owner)
+    assert (first["snap_estimating_factor"], first["snap_role"], Decimal(str(first["quantity"]))) == ("Per Item", "Consultant", 3)
+    assert Decimal(str(first["snap_level_2_hours"])) == 12                               # the per-unit base: 36 over 3
+    assert lines[4]["snap_assumptions"] is None and lines[4]["story_name"] is None
+    assert lines[4]["snap_estimating_factor"] == "Custom Fields (x10)"
+    library = lines[3]
+    assert library["line_kind"] == "GSIM" and library["selected_complexity"] == 2 and library["adjusted_hours"] is None
+    # nothing is lost (the owner, PLAN.md §54.10): the library line keeps the library's name and description in its
+    # snapshot; the row's label is its Scope Item Label (story_name), its assumptions and own description its deal assumptions
+    assert library["snap_template_name"] == LIBRARY and library["name_used"] == LIBRARY
+    assert library["story_name"] == "Synthetic household rules"
+    assert library["deal_assumptions"] == "Existing data model\n\nScope Item Description: Rules that group synthetic accounts into households"
+    assert out["incomplete_count"] == 0
+    assert calculate(client, rev).status_code == 200
+    assert Decimal(str(_revision(client, rev)["full_estimate"]["totals"]["scope_hours"])) == Decimal("64.5")

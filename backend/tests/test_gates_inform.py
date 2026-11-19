@@ -22,7 +22,8 @@ import independent_shared_roles as independent  # noqa: E402  QA's file, read on
 from app.modules import calculation, gates  # noqa: E402
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-HEADER = ["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Assumptions", "Story Name"]
+# the owner's worksheet names a custom item in a label column (2.1.2: a story is never a name, PLAN.md §53.9 answer 17)
+HEADER = ["Platform", "Scope Item", "Role", "Level", "Estimating Factor", "Quantity", "Total Hours", "Assumptions", "Scope Item Label"]
 DEAL = {"complexity": SETTINGS["complexity"], "risk": SETTINGS["risk"], "newLogo": SETTINGS["new_logo"], "location": SETTINGS["location"]}
 
 
@@ -94,8 +95,9 @@ def test_an_estimate_built_through_the_200_paths_calculates_and_its_incomplete_l
     _same_figures(fe, _independent(conn, payload))
     checks = {c["code"]: c for c in payload["checks"]}
     incomplete = checks["INCOMPLETE_LINES"]
+    # line 5's hours cell is blank: 0, and "hours" listed as information (a blank is not zero); line 6 keeps its 16 hours
     assert not incomplete["ok"] and [n["line_no"] for n in incomplete["line_needs"]] == [4, 5, 6, 7]
-    assert [n["needs"] for n in incomplete["line_needs"]] == ["a name", "hours", "a level", "a role"]   # line 6 keeps its 16 hours
+    assert [n["needs"] for n in incomplete["line_needs"]] == ["a name", "hours", "a level", "a role"]
     assert incomplete["text"].startswith("4 lines are incomplete and are calculated with the hours they have, 0 where there are none")
     assert not checks["UNMAPPED_ROLE"]["ok"] and not checks["UNKNOWN_PLATFORM"]["ok"]
     # the export carries the full estimate too
@@ -133,8 +135,10 @@ def test_an_estimate_shaped_like_sample_gives_the_figures_of_the_independent_cal
     assert payload["full_estimate"] is not None
     _same_figures(payload["full_estimate"], _independent(conn, payload))
     incomplete = next(c for c in payload["checks"] if c["code"] == "INCOMPLETE_LINES")
-    # 30 rows named nowhere but "NEW" (every third), 9 of the 89 with no hours: reported, nothing invented
+    # 30 rows named nowhere but "NEW" (every third): reported, nothing invented. The 9 of the 89 with a blank hours cell
+    # hold 0 and list "hours" as information (a blank is not zero)
     unnamed = sum(1 for n in range(89) if n % 3 == 0)
     no_hours = sum(1 for n in range(89) if n % 10 == 0)
     assert sum(1 for x in incomplete["line_needs"] if "a name" in x["needs"]) == unnamed
     assert sum(1 for x in incomplete["line_needs"] if x["needs"].startswith("hours")) == no_hours
+    assert sum(1 for x in out["incomplete_rows"] if "hours" in x["blank"]) == no_hours
