@@ -155,7 +155,8 @@ def test_a_blank_worksheet_quantity_beside_a_stated_total_keeps_the_total_and_is
     ).json()
     line = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["lines"][0]
     # (2.1.2, answer 17: hours are never "missing"; the blank quantity is to confirm and the line carries 0 until it is)
-    assert line["missing"] == ["quantity"] and float(line["adjusted_hours"]) == 0 and float(line["current_hours"]) == 0
+    # (a blank hours cell lists "hours" as information, the coordinator for the owner, 2026-11-19)
+    assert line["missing"] == ["hours", "quantity"] and float(line["adjusted_hours"]) == 0 and float(line["current_hours"]) == 0
     assert "row 1" in line["adjustment_reason"] and "quantity" in line["adjustment_reason"]
 
 

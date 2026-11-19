@@ -204,13 +204,13 @@ def test_a_blank_quantity_beside_a_stated_total_keeps_the_total_and_asks_for_the
     assert lines[1]["missing"] == ["quantity"]
     assert Decimal(str(lines[2]["current_hours"])) == 30 and Decimal(str(lines[2]["adjusted_hours"])) == 30     # the worksheet's 30 over the library's 16
     assert "Scope Definition Worksheet" in lines[2]["adjustment_reason"] and lines[2]["missing"] == ["quantity"]
-    # neither: 0 hours, a number (2.1.2, answer 17); the blank cells are information in the import's answer
-    assert Decimal(str(lines[3]["current_hours"])) == 0 and lines[3]["missing"] == []
+    # CHANGED 2026-11-19 (the coordinator for the owner): a blank hours cell is not zero; the line lists "hours" as information
+    assert Decimal(str(lines[3]["current_hours"])) == 0 and lines[3]["missing"] == ["hours"]
     assert [(x["blank"], x["missing"]) for x in out["incomplete_rows"]] == [
-        (["quantity"], ["quantity"]), (["quantity"], ["quantity"]), (["quantity", "hours"], [])]
+        (["quantity"], ["quantity"]), (["quantity"], ["quantity"]), (["quantity", "hours"], ["hours"])]
     assert calculate(client, rev).status_code == 200
     check = next(c for c in _revision(client, rev)["checks"] if c["code"] == "INCOMPLETE_LINES")
-    assert [n["line_no"] for n in check["line_needs"]] == [1, 2] and check["line_needs"][0]["needs"] == "a quantity"
+    assert [n["line_no"] for n in check["line_needs"]] == [1, 2, 3] and check["line_needs"][0]["needs"] == "a quantity"
     assert Decimal(str(_revision(client, rev)["full_estimate"]["totals"]["scope_hours"])) == 66
 
 
@@ -245,13 +245,14 @@ def test_a_blank_level_beside_a_stated_total_keeps_the_total_and_asks_for_the_le
     assert lines[1]["adjusted_hours"] is None and Decimal(str(lines[2]["adjusted_hours"])) == 50
     assert "Scope Definition Worksheet" in lines[2]["adjustment_reason"]
     # (2.1.2, answer 17: hours are never "missing"; the row with nothing stated carries 0 until its Level and quantity are chosen)
-    assert [l["missing"] for l in lines.values()] == [["level"], ["level"], ["level", "quantity"], ["level", "quantity"]]
-    assert [x["missing"] for x in out["incomplete_rows"]] == [["level"], ["level"], ["level", "quantity"], ["level", "quantity"]]
+    # CHANGED 2026-11-19 (the coordinator for the owner): a blank hours cell is not zero; the line lists "hours" as information
+    assert [l["missing"] for l in lines.values()] == [["level"], ["level"], ["level", "quantity"], ["hours", "level", "quantity"]]
+    assert [x["missing"] for x in out["incomplete_rows"]] == [["level"], ["level"], ["level", "quantity"], ["hours", "level", "quantity"]]
     assert calculate(client, rev).status_code == 200
     payload = _revision(client, rev)
     assert Decimal(str(payload["full_estimate"]["totals"]["scope_hours"])) == 32 + 50 + 24
     check = next(c for c in payload["checks"] if c["code"] == "INCOMPLETE_LINES")
-    assert [n["needs"] for n in check["line_needs"]] == ["a level", "a level", "a level and a quantity", "a level and a quantity"]
+    assert [n["needs"] for n in check["line_needs"]] == ["a level", "a level", "a level and a quantity", "hours, a level and a quantity"]
 
 
 # ---- release 2.1.2: zero is a number (PLAN.md §53.9 answer 17) -------------------------------------------------
@@ -268,13 +269,20 @@ def test_an_explicit_zero_imports_as_zero_and_a_blank_hours_cell_is_information(
                                       ["Data Cloud", LIBRARY, "Consultant", 2, "", 1, 0, "", ""]))
     lines = _lines(client, rev)
     assert [Decimal(str(l["current_hours"])) for l in lines.values()] == [0, Decimal("12.5"), 0, 0]
-    assert [l["missing"] for l in lines.values()] == [[], [], [], []]
+    # CHANGED 2026-11-19 (the coordinator for the owner): a blank hours cell is not zero; the line lists "hours" as information; an explicit
+    # 0 lists nothing. Neither blocks: the estimate calculates, and INCOMPLETE_LINES reports the blank cell once
+    assert [l["missing"] for l in lines.values()] == [[], [], ["hours"], []]
     assert Decimal(str(lines[4]["adjusted_hours"])) == 0 and "Scope Definition Worksheet" in lines[4]["adjustment_reason"]
-    assert [(x["row_no"], x["blank"], x["missing"]) for x in out["incomplete_rows"]] == [(3, ["hours"], [])]
-    assert all(g["ok"] for g in _revision(client, rev)["gates"] if g["id"] != "G5")
+    assert [(x["row_no"], x["blank"], x["missing"]) for x in out["incomplete_rows"]] == [(3, ["hours"], ["hours"])]
+    assert all(g["ok"] for g in _revision(client, rev)["gates"] if g["id"] not in ("G1", "G5"))
     assert calculate(client, rev).status_code == 200
     check = next(c for c in _revision(client, rev)["checks"] if c["code"] == "INCOMPLETE_LINES")
-    assert check["ok"]
+    assert not check["ok"] and check["line_needs"] == [{"line_no": 3, "needs": "hours"}]
+    # the hours entered on the line: the blank is answered, nothing is listed
+    line3 = lines[3]
+    r = client.patch(f"/api/lines/{line3['line_id']}", headers=TESTER, json={"level_1_hours": 6, "level_2_hours": 6, "level_3_hours": 6})
+    assert r.status_code == 200 and r.json()["missing"] == [] and Decimal(str(r.json()["current_hours"] if "current_hours" in r.json() else 6)) == 6
+    assert _lines(client, rev)[3]["adjusted_hours"] is None and Decimal(str(_lines(client, rev)[3]["current_hours"])) == 6
 
 
 # ---- release 2.1.2: the Scope Definition Worksheet's own layout (structure only; every value here is invented) -------

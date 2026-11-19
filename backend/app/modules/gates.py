@@ -33,7 +33,7 @@ so a screen can list every gate:
 from decimal import Decimal
 
 from ..engine.normalise import canon, key
-from ..line_name import NOT_SCOPE_SQL, PLACEHOLDER_NAMES, name_in_effect, not_scope
+from ..line_name import NOT_SCOPE_SQL, PLACEHOLDER_NAMES, hours_blank, name_in_effect, not_scope
 from ..line_role import role_in_effect
 GATE_IDS = ("G1", "G2", "G3", "G4", "G5")
 BLOCKING_GATES = ("G4", "G5")           # PLAN.md §53.9 answer 16: G1, G2 and G3 inform and do not block
@@ -89,7 +89,9 @@ def missing_of(line: dict, unconfirmed=()) -> list[str]:
         hours = line["adjusted_hours"]
     else:
         hours = Decimal(str(line[f"snap_level_{line['selected_complexity']}_hours"])) * Decimal(str(line["quantity"]))
-    return ordered(missing_fields(line["line_kind"], role_in_effect(line), hours, name_in_effect(line), line["snap_platform"]) + list(unconfirmed))
+    blank = ["hours"] if hours_blank(line) else []          # a blank hours cell, as information (line_name.hours_blank)
+    return ordered(missing_fields(line["line_kind"], role_in_effect(line), hours, name_in_effect(line), line["snap_platform"]) + blank
+                   + list(unconfirmed))
 
 
 ORDER = ("role", "hours", "level", "quantity", "name", "platform")
@@ -129,6 +131,7 @@ def evaluate(lines: list[dict], params: dict, *, settings_chosen: bool, library_
         return Decimal(str(line["hours"] if line["hours"] is not None else 0))
 
     lacks = {l["line_no"]: missing_fields(l["line_kind"], role_in_effect(l), hours(l), name_in_effect(l), l["snap_platform"])
+             + (["hours"] if hours_blank(l) else [])
              + list(l.get("to_confirm") or []) for l in lines}
     no_level = [n for n, m in lacks.items() if "level" in m]
     no_quantity = [n for n, m in lacks.items() if "quantity" in m]
@@ -205,7 +208,8 @@ def gate_lines(db, revision_id) -> list[dict]:
     story or description, made by an earlier import from a row that was not scope; line_name.py) is left out."""
     rows = db.execute(
         f"""SELECT l.line_id, l.line_no, l.line_kind, l.snap_platform, l.snap_template_name, l.story_name, l.snap_description,
-                   l.snap_role, l.chosen_role, l.to_confirm, coalesce(estimate.line_resolved_hours(l), 0)::numeric(10,2) AS hours
+                   l.snap_role, l.chosen_role, l.to_confirm, l.adjusted_hours, l.adjustment_reason,
+                   coalesce(estimate.line_resolved_hours(l), 0)::numeric(10,2) AS hours
               FROM estimate.estimate_line l WHERE l.revision_id = %s AND NOT {NOT_SCOPE_SQL} ORDER BY l.line_no""",  # noqa: S608 — a fixed fragment
         (revision_id,)).fetchall()
     return rows

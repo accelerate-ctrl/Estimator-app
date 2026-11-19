@@ -7664,6 +7664,11 @@ custom items were re-scoped by the owner to release 2.2.0 (PLAN §54); the impor
   without DDL. With the proposed migration 0029 (`estimate_line.worksheet_label`, local branch
   `claude/proposal-0029-line-label`, not in 2.1.2): family A 14 of 14 (determinism and shuffled copies included), the
   corpus 30 of 36.
+- **Blank is not zero** (the coordinator for the owner, QA's workbook 09): a blank hours cell makes a line that lists
+  "hours" as information (0 hours, adjusted, the import's "Incomplete worksheet row:" reason, `line_name.hours_blank`);
+  an explicit 0 lists nothing; entering the hours clears it. Tests changed back accordingly (each says so):
+  `test_worksheet_names.py` (three), `test_import_export.py` (one), `test_incomplete_lines.py` (three cases),
+  `test_gates_inform.py` (two). The corpus: 17 of 36 (09 now passes).
 - **Checks, in CI's order on a fresh database (2026-11-19)**: migration 0001 identical to the schema of record;
   `make db-gate` passed; backend `pytest tests -q` 2524 passed, 0 skipped; `make openapi-check` matches;
   `make offering-gates` passed; `measure_budgets.py` (small) passed; frontend type-check clean and build passes;

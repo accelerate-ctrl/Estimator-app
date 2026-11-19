@@ -6194,6 +6194,12 @@ Data Architect assessment rule; the size thresholds and the contingency values.
       `hours` in `estimate_line.to_confirm`, whose CHECK (migration 0027) admits only `level` and `quantity`, which is
       DDL and is not proposed here. A library row with a blank hours cell, a Level and a quantity takes the library's
       hours, as 2.0.0 did; with a blank Level or quantity as well it carries 0 hours until they are chosen.
+    - Blank is not zero (the coordinator for the owner, the same day, QA's workbook 09): a line made from a blank or
+      unreadable hours cell lists "hours" in its `missing`, as information only: it never blocks, calculates as 0 and
+      is reported once in INCOMPLETE_LINES. A line with an explicit 0 lists nothing. No column records it: the import
+      gives such a line 0 hours, adjusted, with a reason that begins "Incomplete worksheet row:"
+      (`line_name.hours_blank`), and entering the hours clears it. Enforced by
+      `test_worksheet_names.py::test_an_explicit_zero_imports_as_zero_and_a_blank_hours_cell_is_information`.
     - The worksheet's custom items (their names and hours from the worksheet, the scope item label) are NOT in 2.1.2.
       The owner re-scoped them the same day: "the app should be able to read the entire scope definition worksheet and
       intelligently extract the scope items from it including the custom scope items. On the descriptions, the scope

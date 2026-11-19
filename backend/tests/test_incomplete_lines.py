@@ -179,10 +179,11 @@ def test_a_complete_worksheet_row_is_a_complete_line_and_its_role_is_in_the_libr
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 0, 40, "", ""], ["quantity"], ["quantity"]),
     # CHANGED 2026-11-19 (release 2.1.2, answer 17): a blank or unreadable hours cell is information (`blank`), never
     # "missing"; the line holds 0, a number
-    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 2, "", "", ""], ["hours"], []),
-    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 2, "TBC", "", ""], ["hours"], []),
+    # (then the coordinator for the owner, the same day: a blank hours cell is not zero, and lists "hours" as information)
+    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 2, "", "", ""], ["hours"], ["hours"]),
+    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 2, "TBC", "", ""], ["hours"], ["hours"]),
     # the Level decides nothing for a custom line, so its blank is not reported (review of P6, I2)
-    ([PLATFORM, "Synthetic intake form", "", "", "", "", "", "", ""], ["role", "quantity", "hours"], ["role"]),
+    ([PLATFORM, "Synthetic intake form", "", "", "", "", "", "", ""], ["role", "quantity", "hours"], ["role", "hours"]),
     # a row the worksheet marks as new scope and names nowhere else is kept, and asks for a name: none is made up. (Up to
     # 2.1.0 this case was a row with no item at all; from 2.1.1 that row is not scope and is not imported, PLAN.md §53.9
     # answer 15, test_worksheet_names.py)

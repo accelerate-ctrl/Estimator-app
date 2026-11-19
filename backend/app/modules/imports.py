@@ -360,8 +360,10 @@ def _missing_of_row(blank: list[str], matched: bool, hours: float | None) -> lis
     missing = []
     if "role" in blank:
         missing.append("role")
-    # hours are never missing (PLAN.md §53.9 answer 17): a 0 is a number, and a blank hours cell is information, which
-    # `blank` carries; the line holds 0, or a library row's own hours where its Level and quantity are stated
+    # a blank hours cell is not zero (PLAN.md §53.9 answer 17): the line lists "hours" as information, holds 0 and never
+    # blocks; a 0 is a number and lists nothing. A library row whose Level and quantity are stated takes the library's hours
+    if "hours" in blank and not (matched and "level" not in blank and "quantity" not in blank):
+        missing.append("hours")
     # the Level and quantity stay to be chosen on the line until a person sets them (gates.to_confirm): a library row's
     # Level or quantity, and a custom row's quantity beside a stated total
     missing += [f for f in TO_CONFIRM if f in blank and (matched or (f == "quantity" and hours is not None))]
@@ -370,9 +372,13 @@ def _missing_of_row(blank: list[str], matched: bool, hours: float | None) -> lis
     return ordered(missing)
 
 
-def _incomplete_reason(job, row, blank: list[str]) -> str:
-    """Why a matched library line arrives with no hours: the worksheet row does not say how many it means."""
+def _incomplete_reason(job, row, blank: list[str], custom: bool = False) -> str:
+    """Why a line arrives with no hours: the worksheet row does not say how many it means. It begins with
+    `line_name.BLANK_HOURS_REASON`, which is how the line lists "hours" as information while the cell stays unanswered."""
     lacks = " or ".join({"level": "Level", "quantity": "quantity", "hours": "readable hours"}[b] for b in blank if b in ("level", "quantity", "hours"))
+    if custom:
+        return (f"Incomplete worksheet row: '{job['file_name']}' row {row['row_no']} gives no readable hours, so the line holds 0 "
+                f"until the hours are entered.")
     return (f"Incomplete worksheet row: '{job['file_name']}' row {row['row_no']} gives no {lacks}, so no hours are taken from it. "
             f"Choose the level and the quantity and clear this adjustment to use the library hours, or enter the hours.")
 
@@ -483,11 +489,11 @@ def _commit_rows(db, user, rev, job, rows, extras: dict | None = None) -> list:
                   (revision_id, line_no, line_kind, si_id,
                    snap_platform, snap_group, snap_template_name, snap_description, snap_assumptions,
                    snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
-                   selected_complexity, quantity, deal_assumptions, story_name, to_confirm)
+                   selected_complexity, quantity, deal_assumptions, story_name, to_confirm, adjusted_hours, adjustment_reason)
                 VALUES (%(rev)s, %(line_no)s, 'CUSTOM', NULL,
                         %(platform)s, 'Custom', %(name)s, %(description)s, %(assumptions)s,
                         %(factor)s, %(role)s, %(h)s, %(h)s, %(h)s,
-                        %(tier)s, %(qty)s, %(assumptions)s, %(story)s, %(to_confirm)s)
+                        %(tier)s, %(qty)s, %(assumptions)s, %(story)s, %(to_confirm)s, %(adjusted)s, %(reason)s)
                 RETURNING line_id, si_id
                 """,
                 {"rev": rev["revision_id"], "line_no": _next_line_no(db, rev["revision_id"]),
@@ -499,6 +505,9 @@ def _commit_rows(db, user, rev, job, rows, extras: dict | None = None) -> list:
                  # the library's spelling of the worksheet's role, matched on the key; '' when none is chosen
                  "role": roles.get(match_key(r["raw_role"] or ""), ""),
                  "h": base_hours, "tier": tier_column, "qty": qty_column, "story": r["raw_story"],
+                 # a blank hours cell: 0, adjusted, its reason naming the row, so the line lists "hours" as information
+                 "adjusted": 0 if hours is None else None,
+                 "reason": _incomplete_reason(job, r, blank, custom=True) if hours is None else None,
                  # the quantity the worksheet left blank beside a stated total: to confirm, as information
                  "to_confirm": ["quantity"] if "quantity" in blank and hours is not None else None},
             ).fetchone()

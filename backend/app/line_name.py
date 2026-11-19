@@ -45,6 +45,20 @@ def name_in_effect(line) -> str | None:
     return line.get("snap_template_name")
 
 
+# A BLANK HOURS CELL IS NOT ZERO (the coordinator for the owner, release 2.1.2, PLAN.md §53.9 answer 17). A worksheet row
+# whose hours cell is blank or unreadable makes a line that carries no hours: 0, adjusted, with a reason that begins
+# with this text (the import's `_incomplete_reason`). Such a line lists "hours" in its `missing`, as information only:
+# it never blocks and calculates as 0. A line with an explicit 0 carries no such reason and lacks nothing. No column
+# records it (that would be DDL on `to_confirm`): the import's own reason does, and setting the hours clears it.
+BLANK_HOURS_REASON = "Incomplete worksheet row:"
+
+
+def hours_blank(line) -> bool:
+    """The line was made from a worksheet row that gave no hours, and nobody has set them since."""
+    adjusted, reason = line.get("adjusted_hours"), line.get("adjustment_reason") or ""
+    return adjusted is not None and float(adjusted) == 0 and reason.startswith(BLANK_HOURS_REASON) and "readable hours" in reason
+
+
 def not_scope(line) -> bool:
     """A custom line with no scope details: no name, no story and no description."""
     return line.get("line_kind") == "CUSTOM" and not any(str(line.get(f) or "").strip() for f in NAME_FIELDS)
