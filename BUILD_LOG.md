@@ -7621,6 +7621,8 @@ Hotfix after release 2.1.0 reached Development. Nothing is deployed or published
     `test_gates_inform.py` (line 6 now needs only a Level).
   - Run after the fixes: `make db-gate` passed; backend `pytest tests -q` 2523 passed, 0 skipped; frontend build;
     `make db-fresh migrate bootstrap seed` then `CI=true npx playwright test`, every spec: 85 passed.
+    After the blank-Level change: `make db-gate` passed; backend 2523 passed, 0 skipped; browser suite on a fresh
+    database, every spec: 85 passed.
 
 ## Appendix — Full validation.sql output (Phase 0)
 
