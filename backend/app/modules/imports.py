@@ -400,7 +400,7 @@ def _library(db, si_id) -> dict:
 
 def _worksheet_label(label: str | None, template: str) -> str | None:
     """A library row's label, where it says something the library's name does not: kept in story_name, shown as the
-    line's "Worksheet label" (an import writes no story: the owner, PLAN.md §54)."""
+    line's "Scope Item Label", the worksheet's own column name (an import writes no story: the owner, PLAN.md §54)."""
     label = (label or "").strip()
     return label if label and _norm_name(label) != _norm_name(template) else None
 
@@ -411,7 +411,7 @@ def _deal_text(assumptions: str | None, description: str | None, library_descrip
     parts = [(assumptions or "").strip()] if (assumptions or "").strip() else []
     d = (description or "").strip()
     if d and _norm_name(d) != _norm_name(library_description):
-        parts.append(f"Worksheet description: {d}")
+        parts.append(f"Scope Item Description: {d}")
     return "\n\n".join(parts) or None
 
 
@@ -487,7 +487,7 @@ def _commit_rows(db, user, rev, job, rows, extras: dict | None = None) -> list:
                  "adjusted": None if library_hours else 0 if no_hours else (hours if r["override_detected"] else None),
                  "reason": (None if library_hours else _incomplete_reason(job, r, blank) if no_hours
                             else (_provenance_reason(job, r) if r["override_detected"] else None)),
-                 # and the row's label, where it differs from the library's name, is kept as the line's "Worksheet label"
+                 # and the row's label, where it differs from the library's name, is kept and shown as "Scope Item Label"
                  "story": _worksheet_label(extra.get("label"), _library(db, r["matched_si_id"])["template_name"]),
                  # the Level or quantity the worksheet left blank: still to be chosen on the line (migration 0027)
                  "to_confirm": [f for f in TO_CONFIRM if f in blank] or None},

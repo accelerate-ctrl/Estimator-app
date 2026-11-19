@@ -6219,6 +6219,23 @@ Data Architect assessment rule; the size thresholds and the contingency values.
       Description its description; Level 1.0 / 2.0 read as tiers; 0 hours kept. Requirement ID and Name, and
       Boundary #, are recognised and not used (the owner's correction, §54). Enforced by `test_worksheet_names.py::test_the_worksheets_own_layout_lands_each_column_in_its_field`.
 
+18. **The export is release 2.0.0's workbook, with formulas** (the owner, 2026-11-19; release 2.1.2). The owner: "the
+    exported excel is not properly formatted and has so many unnecessary worksheets. The previous generated worksheet
+    was okay; the only adjustment was to make it have the formulas such that if any adjustment is made, for example
+    hours changed, the totals also get adjusted automatically." This replaces §52.9 and the P10 formula workbook.
+    - Release 2.0.0's five sheets in its layout (b513bf0, `exports.py`): Full Estimate, Summary, Phases, Staffing and
+      Lines traced; the title block, the teal header row, zebra rows, widths, number formats and amber flags. The
+      Parameters, Rates, Calc and Description sheets are gone, and so are the "Revenue by week" and "Cost by week"
+      rows. The contingency tick and the hand adjustments are shown as the application shows them.
+    - Formulas, with no rules engine in Excel: a line's resolved hours are its adjusted hours where typed, else its
+      Level hours times its quantity, and the total is a SUM; a staffing row's total is a SUM of its weeks, its revenue
+      its total times its bill rate (and its cost its total times its cost rate, for ADMIN and MARGIN_VIEWER only);
+      each week's total and the grand totals are SUMs; the Phases' start and end weeks follow their weeks; the
+      Summary's hours, revenue, contingency (revenue times the contingency % cell), revenue with contingency, the price
+      (following the "Include contingency" Yes/No cell) and the margins are formulas on those sheets; Lines traced's
+      totals are SUMs. Every formula carries its value. A plain estimator's file holds no cost and no cost formula; its
+      margins are the application's values.
+
 ### 53.10 Status
 
 Approved by the product owner on 2026-11-17, points 1–4 of §53.9 included. The build has not
@@ -6321,10 +6338,10 @@ an existing line field that the app shows. No DDL (0029 stays unmerged on its lo
 
 | Core column | Custom line: field | Library line: field | Workspace | Results | Export (Scope sheet) |
 |---|---|---|---|---|---|
-| Platform | `snap_platform` (the rule set's name for an alias) | `snap_platform` (the library's) | line header | hours by platform | Platform |
+| Platform | `snap_platform` (the rule set's name for an alias) | `snap_platform` (the library's) | line header | hours by platform | Full Estimate: Platform |
 | Scope Item | matching only; the name when there is no label | matching: the line is that item (`si_id`) | line name, SI_ID | – | SI_ID, Scope Item |
-| Scope Item Label | `snap_template_name` (the line's name) | `story_name`, where it differs from the library's name | line name; library: "Worksheet label" in Details | – | Scope Item; library: Worksheet label |
-| Scope Item Description | `snap_description` | `deal_assumptions` ("Worksheet description: …"), where it differs from the library's | Details (custom); Adjust, assumptions (library) | – | Description; Deal Assumptions |
+| Scope Item Label | `snap_template_name` (the line's name) | `story_name`, where it differs from the library's name | line name; library: "Scope Item Label" in Details | – | Full Estimate: Scope Item; library: Scope Item Label column |
+| Scope Item Description | `snap_description` | `deal_assumptions` ("Scope Item Description: …"), where it differs from the library's | Details (custom); Adjust, assumptions (library) | – | Full Estimate: Description; Deal Assumptions |
 | Assumptions | `snap_assumptions` and `deal_assumptions` | `deal_assumptions` | Adjust, assumptions | – | Deal Assumptions |
 | Role | `snap_role` (the library's spelling) | the library's (`snap_role`); a different worksheet role is reported | line, role | staffing by role | Role, Role used |
 | Level | `selected_complexity` | `selected_complexity` | line, Level | – | Complexity, Level |
@@ -6337,3 +6354,9 @@ an existing line field that the app shows. No DDL (0029 stays unmerged on its lo
 Not used, and listed so in the import's readout: grouping columns (Requirement ID / Name, Story ID / Name, Epic,
 Feature, Area, Phase) and other columns outside the core (Boundary #, a library group, an owner, a status). Each core
 column's readout entry says where its values went (`lands_in`). No core value is without a field.
+
+No new terms (the owner, 2026-11-19): "there should be [no] renaming within the app; the app just needs to properly map
+the entries from the scope definition worksheet when creating the estimate lines." Wherever the app or the export shows a
+worksheet value that has no library equivalent, it is labelled with the worksheet's own column name ("Scope Item
+Label", "Scope Item Description", "Assumptions"), never with a term of the application's. The export's sheets are
+release 2.0.0's (§53.9 answer 18): the Full Estimate sheet carries the column "Scope Item Label" when a line has one.

@@ -119,7 +119,7 @@ def _workbook(client, rev):
     download = client.get(export["download_url"], headers=TESTER)
     assert download.status_code == 200
     wb = openpyxl.load_workbook(io.BytesIO(download.content), data_only=True)
-    full = wb["Scope"]
+    full = wb["Full Estimate"]
     header = [c.value for c in full[5]]
     rows = []
     for r in full.iter_rows(min_row=6):
@@ -179,5 +179,5 @@ def test_a_workbook_without_a_client_is_named_for_the_project_alone(client, writ
     download = client.get(export["download_url"], headers=TESTER)
     assert 'filename="Service Cloud rollout.xlsx"' in download.headers["content-disposition"]
     wb = openpyxl.load_workbook(io.BytesIO(download.content), data_only=True)
-    assert wb["Scope"]["A1"].value == "Service Cloud rollout"
-    assert wb["Scope"]["A2"].value is None
+    assert wb["Full Estimate"]["A1"].value == "Service Cloud rollout"
+    assert wb["Full Estimate"]["A2"].value is None

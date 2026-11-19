@@ -1442,7 +1442,7 @@ function CartLine({ line, editable, act, me, roles, platforms, scopeRules, count
         <div className="ln-details" data-testid={`record-${line.line_no}`}>
           {line.line_kind === "GSIM" && line.story_name && (
             /* the worksheet's own name for a library item, kept where it differs from the library's (PLAN.md §54.10) */
-            <p className="small" data-testid={`worksheet-label-${line.line_no}`}><b>Worksheet label:</b> {line.story_name}</p>
+            <p className="small" data-testid={`scope-item-label-${line.line_no}`}><b>Scope Item Label:</b> {line.story_name}</p>
           )}
           <div className="ln-details-head">
             <span className="t">Scope item details</span>

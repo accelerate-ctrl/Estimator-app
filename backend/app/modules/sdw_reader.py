@@ -73,7 +73,7 @@ CORE = ("platform", "item", "label", "description", "assumptions", "role", "leve
 LANDS_IN = {
     "platform": "the line's platform (the rule set's name); a library line's is the library's",
     "item": "matched to the library; a custom line's name when there is no label",
-    "label": "a custom line's name; a library line's Worksheet label where it differs from the library's name",
+    "label": "a custom line's name; a library line's Scope Item Label (story_name) where it differs from the library's name",
     "description": "a custom line's description; a library line's deal assumptions where it differs from the library's",
     "assumptions": "the line's assumptions (a custom line's own, a library line's deal assumptions)",
     "role": "a custom line's role; a library line keeps the library's",

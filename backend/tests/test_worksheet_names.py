@@ -224,7 +224,7 @@ def test_the_export_names_a_line_as_the_screens_do(client, conn, writer):
     job = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
     assert job.status_code == 201, job.text
     wb = _openpyxl.load_workbook(io.BytesIO(client.get(job.json()["download_url"], headers=TESTER).content), data_only=True)
-    for sheet in ("Scope", "Lines traced"):
+    for sheet in ("Full Estimate", "Lines traced"):
         cells = [c for row in wb[sheet].iter_rows(values_only=True) for c in row if isinstance(c, str)]
         assert "Synthetic referral intake flow" in cells and "NEW" not in cells, sheet
 
@@ -326,10 +326,10 @@ def test_the_worksheets_own_layout_lands_each_column_in_its_field(client, conn, 
     library = lines[3]
     assert library["line_kind"] == "GSIM" and library["selected_complexity"] == 2 and library["adjusted_hours"] is None
     # nothing is lost (the owner, PLAN.md §54.10): the library line keeps the library's name and description in its
-    # snapshot; the row's label is its Worksheet label, its assumptions and own description its deal assumptions
+    # snapshot; the row's label is its Scope Item Label (story_name), its assumptions and own description its deal assumptions
     assert library["snap_template_name"] == LIBRARY and library["name_used"] == LIBRARY
     assert library["story_name"] == "Synthetic household rules"
-    assert library["deal_assumptions"] == "Existing data model\n\nWorksheet description: Rules that group synthetic accounts into households"
+    assert library["deal_assumptions"] == "Existing data model\n\nScope Item Description: Rules that group synthetic accounts into households"
     assert out["incomplete_count"] == 0
     assert calculate(client, rev).status_code == 200
     assert Decimal(str(_revision(client, rev)["full_estimate"]["totals"]["scope_hours"])) == Decimal("64.5")

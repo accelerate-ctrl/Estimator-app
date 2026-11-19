@@ -181,92 +181,88 @@ def _plan(wb):
     return recalc.staffing(wb)
 
 
-def test_api_015_the_export_carries_the_full_estimate_in_the_formula_workbook(client, conn, writer, margin_viewer):
-    """REWRITTEN with P10 (PLAN.md §52.9; document 13 API-015 is superseded by REF-014). It asserted the value-only
-    workbook of five sheets, with "Revenue by week" and "Cost by week" rows. The workbook is now nine sheets in
-    formulas; what is kept is that it holds the run's figures: the phases, the plan, the lines traced, the Summary."""
+SHEETS = ["Full Estimate", "Summary", "Phases", "Staffing", "Lines traced"]
+
+
+def test_api_015_the_export_carries_the_full_estimate_in_release_2_0_0s_workbook_with_formulas(client, conn, writer, margin_viewer):
+    """REWRITTEN 2026-11-19 (PLAN.md §53.9 answer 18, the owner: "The previous generated worksheet was okay; the only
+    adjustment was to make it have the formulas such that if any adjustment is made, for example hours changed, the
+    totals also get adjusted automatically"). Release 2.0.0's five sheets, without the by-week money rows, the totals in
+    formulas with their values; the P10 nine-sheet workbook is gone."""
     est, rev = build(client, "G-LT01", headers=MARGIN_VIEWER)
     fe = calculate(client, rev, MARGIN_VIEWER).json()["full_estimate"]
     export = client.post(f"/api/revisions/{rev}/export", headers=MARGIN_VIEWER).json()
     content = client.get(export["download_url"], headers=MARGIN_VIEWER).content
     wb, written = openpyxl.load_workbook(io.BytesIO(content), data_only=True), openpyxl.load_workbook(io.BytesIO(content))
-    assert wb.sheetnames == ["Scope", "Parameters", "Rates", "Calc", "Phases", "Staffing", "Summary", "Description", "Lines traced"]
+    assert wb.sheetnames == SHEETS
+    # Full Estimate: the lines, each resolved by formula, one total
+    sheet = recalc.full_estimate_sheet(wb)
+    lines = client.get(f"/api/revisions/{rev}", headers=MARGIN_VIEWER).json()["lines"]
+    assert len(sheet["rows"]) == len(lines)
+    assert written["Full Estimate"].cell(sheet["rows"][0], sheet["cols"]["Resolved Hours"]).value.startswith("=IF(ISNUMBER(")
+    assert written["Full Estimate"].cell(sheet["total_row"], sheet["cols"]["Resolved Hours"]).value.startswith("=SUM(")
+    assert wb["Full Estimate"].cell(sheet["total_row"], sheet["cols"]["Resolved Hours"]).value == sum(float(l["current_hours"]) for l in lines)
     phases = wb["Phases"]
-    assert [phases.cell(row=r, column=1).value for r in range(4, 12)] == [p["label"] for p in fe["phases"]]
-    assert [phases.cell(row=r, column=2).value for r in range(4, 12)] == [p["weeks"] for p in fe["phases"]]
-    assert phases["A12"].value == "Total weeks" and written["Phases"]["B12"].value == "=SUM(B4:B11)" and phases["D12"].value == fe["derived"]["total_weeks"]
-    # the Build sprints the plan heads its weeks with, by formula
-    assert [phases.cell(row=16 + i, column=1).value for i in range(len(fe["sprints"]))] == [sp["label"] for sp in fe["sprints"]]
-    assert [phases.cell(row=16 + i, column=3).value for i in range(len(fe["sprints"]))] == [sp["start_week"] for sp in fe["sprints"]]
+    assert [phases.cell(row=r, column=1).value for r in range(4, 4 + len(fe["phases"]))] == [p["label"] for p in fe["phases"]]
+    assert [phases.cell(row=r, column=2).value for r in range(4, 4 + len(fe["phases"]))] == [p["weeks"] for p in fe["phases"]]
+    last = 3 + len(fe["phases"])
+    assert phases.cell(last + 1, 1).value == "Total weeks" and written["Phases"].cell(last + 1, 2).value == f"=SUM(B4:B{last})"
+    assert phases.cell(last + 1, 2).value == fe["derived"]["total_weeks"]
     plan, raw = _plan(wb), _plan(written)
     ws, weeks = plan["ws"], fe["derived"]["total_weeks"]
-    assert list(plan["cols"])[:3] == ["Role", "Platform", "HC"] and [k for k in plan["cols"] if isinstance(k, str)][3:] == ["Total", "Bill rate", "Revenue", "Cost rate", "Cost"]
-    assert sorted(plan["weeks"])[:weeks] == list(range(1, weeks + 1)) and len(plan["weeks"]) == weeks + 26     # twenty-six spare weeks
-    # the run's rows first, in the run's order, each with its weeks and its money
-    rows = sorted(plan["rows"].values())
-    for r, row in zip(rows, fe["rows"]):
-        assert [ws.cell(r, c).value for c in (1, 2, 3)] == [row["staffing_role"], row["platform_scope"], row["headcount"]]
-        assert [ws.cell(r, plan["weeks"][w]).value for w in range(1, weeks + 1)] == [float(x) for x in row["weekly_hours"]]
+    assert [k for k in plan["cols"]][:3] == ["Role", "Platform", "HC"]
+    assert [k for k in plan["cols"] if k not in ("Role", "Platform", "HC")][-5:] == ["Total", "Bill rate", "Revenue", "Cost rate", "Cost"]
+    assert sorted(plan["weeks"]) == list(range(1, weeks + 1))
+    for r, row in zip(plan["rows"], fe["rows"]):
+        assert [ws.cell(r, c).value for c in (1, 2)] == [row["staffing_role"], row["platform_scope"]]
+        assert [ws.cell(r, plan["weeks"][w]).value or 0 for w in range(1, weeks + 1)] == [float(x) for x in row["weekly_hours"]]
         assert [ws.cell(r, plan["cols"][k]).value for k in ("Total", "Bill rate", "Revenue", "Cost rate", "Cost")] == \
             [float(row[k]) for k in ("hours", "bill_rate", "revenue", "cost_rate", "cost")]
-        assert raw["ws"].cell(r, raw["weeks"][1]).value.startswith("=IF(AND(") and raw["ws"].cell(r, raw["cols"]["Total"]).value.startswith("=SUM(")
-    # the phase over a week comes from the Phases sheet; the Build weeks are coloured as Build
-    bp = next(p for p in fe["phases"] if p["key"] == "build")
-    assert ws.cell(plan["head"] - 1, plan["weeks"][bp["start_week"]]).value == "Build"
-    assert ws.cell(plan["head"], plan["weeks"][bp["start_week"]]).fill.fgColor.rgb.endswith("D9EAD3")
+        assert raw["ws"].cell(r, raw["cols"]["Total"]).value.startswith("=SUM(") and raw["ws"].cell(r, raw["cols"]["Revenue"]).value.startswith("=")
     total = plan["total_row"]
     assert ws.cell(total, plan["cols"]["Total"]).value == float(fe["totals"]["staffed_hours"]) and ws.cell(total, plan["cols"]["Cost"]).value == float(fe["totals"]["cost"])
-    assert raw["ws"].cell(total, raw["weeks"][1]).value.startswith("=SUM(")
+    assert raw["ws"].cell(total, plan["weeks"][1]).value.startswith("=SUM(")
     text = " ".join(str(c.value) for row in ws.iter_rows() for c in row if c.value is not None)
     assert "Revenue by week" not in text and "Cost by week" not in text                  # removed (PLAN.md §52.16)
     traced = wb["Lines traced"]
-    assert [c.value for c in traced[4]] == ["Line", "SI_ID", "Scope Item", "Platform", "Role", "Scope hours", "Route", "Staffed hours", "Revenue", "Cost", "In the estimate"]
-    assert [traced.cell(row=r, column=1).value for r in range(5, 5 + len(fe["lines"]))] == [l["line_no"] for l in fe["lines"]]
-    assert written["Lines traced"].cell(row=5 + len(fe["lines"]), column=10).value == f"=SUM(J5:J{4 + len(fe['lines'])})"
-    summary = {r[0].value: r[1].value for r in wb["Summary"].iter_rows(min_row=3) if r[0].value}
-    # the box is not ticked: the Summary shows the revenue, and "Revenue with contingency" equals it until the cell on Parameters is changed
+    assert [c.value for c in traced[3]] == ["Line", "SI_ID", "Scope Item", "Platform", "Role", "Scope hours", "Route", "Staffed hours", "Revenue", "Cost"]
+    assert [traced.cell(row=r, column=1).value for r in range(4, 4 + len(fe["lines"]))] == [l["line_no"] for l in fe["lines"]]
+    assert written["Lines traced"].cell(row=4 + len(fe["lines"]), column=10).value == f"=SUM(J4:J{3 + len(fe['lines'])})"
+    summary = {k: v for k, (_r, v) in recalc.summary(wb).items()}
     assert summary["Staffed hours"] == float(fe["totals"]["staffed_hours"]) and summary["Revenue"] == float(fe["totals"]["revenue"])
-    assert summary["Include contingency"] == "No" and summary["Revenue with contingency"] == float(fe["totals"]["revenue"])
+    assert summary["Include contingency"] == "No" and summary["Price"] == float(fe["totals"]["revenue"])
+    assert summary["Revenue with contingency"] == float(fe["totals"]["revenue_with_contingency"])
     assert summary["Cost"] == float(fe["totals"]["cost"]) and summary["Rule set"] == "v2.0.0" and summary["Rate card"] == "PSA-2026-10-16"
     assert abs(summary["Margin without contingency"] - float(fe["totals"]["margin_before_contingency"])) < 1e-4
-    assert abs(summary["Margin with contingency"] - float(fe["totals"]["margin"])) < 1e-4
     assert summary["Overall size"] == "Small" and "Risk level (sets contingency)" in summary
+    written_summary = {r[0].value: r[1].value for r in written["Summary"].iter_rows() if r[0].value}
+    assert written_summary["Staffed hours"].startswith("=Staffing!") and written_summary["Price"].startswith("=IF(")
 
 
 def test_api_015_a_non_margin_viewer_gets_no_cost_in_any_cell(client, conn, writer, margin_viewer):
     est, rev = build(client, "G-LT01")
-
     calculate(client, rev, TESTER)
     wb = _workbook(client, rev, TESTER)
-    assert wb.sheetnames == ["Scope", "Parameters", "Rates", "Calc", "Phases", "Staffing", "Summary", "Description", "Lines traced"]
+    assert wb.sheetnames == SHEETS
     for title, coord, value in _cells(wb):
         if isinstance(value, str):
             low = value.lower()
             assert not any(low == w or low.startswith(w + " ") for w in COST_WORDS), (title, coord, value)
-    assert [c.value for c in wb["Lines traced"][4]] == ["Line", "SI_ID", "Scope Item", "Platform", "Role", "Scope hours", "Route", "Staffed hours", "Revenue", "In the estimate"]
-    summary = {r[0].value: r[1].value for r in wb["Summary"].iter_rows(min_row=3) if r[0].value}
-    # CHANGED with PLAN.md §52.7: both margins are every estimator's (values here, with a note); cost is not
-    assert "Margin without contingency" in summary and "Margin with contingency" in summary and "Cost" not in summary
-    # and the rows carry exactly the visible fields: nothing follows Revenue, so there is no column a cost
-    # rate or a cost could sit in, and every figure printed is one the viewer may see
+    assert [c.value for c in wb["Lines traced"][3]] == ["Line", "SI_ID", "Scope Item", "Platform", "Role", "Scope hours", "Route", "Staffed hours", "Revenue"]
+    summary = {k: v for k, (_r, v) in recalc.summary(wb).items()}
+    # both margins are every estimator's, as values; cost is not (with contingency only when it is ticked)
+    assert "Margin without contingency" in summary and "Cost" not in summary
     fe = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["full_estimate"]
     assert not any(k in r for r in fe["rows"] for k in ("cost", "cost_rate"))
     plan, weeks = _plan(wb), fe["derived"]["total_weeks"]
     ws = plan["ws"]
-    assert [k for k in plan["cols"] if isinstance(k, str)][3:] == ["Total", "Bill rate", "Revenue"]
-    for r, row in zip(sorted(plan["rows"].values()), fe["rows"]):
-        assert [ws.cell(r, c).value for c in (1, 2, 3)] == [row["staffing_role"], row["platform_scope"], row["headcount"]]
+    assert [k for k in plan["cols"] if k not in ("Role", "Platform", "HC")][-3:] == ["Total", "Bill rate", "Revenue"]
+    for r, row in zip(plan["rows"], fe["rows"]):
         assert [ws.cell(r, plan["cols"][k]).value for k in ("Total", "Bill rate", "Revenue")] == [float(row[k]) for k in ("hours", "bill_rate", "revenue")]
-        assert [ws.cell(r, plan["weeks"][w]).value for w in range(1, weeks + 1)] == [float(x) for x in row["weekly_hours"]]
         assert ws.cell(r, plan["cols"]["Revenue"] + 1).value is None
-    assert all(wb["Rates"].cell(r, 3).value is None for r in range(1, wb["Rates"].max_row + 1))
     traced = wb["Lines traced"]
-    for i, tl in enumerate(fe["lines"], start=5):
-        # CHANGED 2026-11-18: the column after Revenue is "In the estimate" (text for an excluded line), never a cost
-        assert traced.cell(row=i, column=9).value == float(tl["revenue"])
-        assert traced.cell(row=i, column=10).value == ("Excluded: the rules do not count this role, so these hours are in no total"
-                                                       if tl["route"] == "excluded" else None)
-        assert traced.cell(row=i, column=11).value is None
+    for i, tl in enumerate(fe["lines"], start=4):
+        assert traced.cell(row=i, column=9).value == float(tl["revenue"]) and traced.cell(row=i, column=10).value is None
 
 
 # ---- API-016: the connector ----------------------------------------------------
@@ -295,11 +291,11 @@ def test_exp_003_without_a_matching_run_the_v2_sheets_say_calculate(client, writ
     export = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     assert export["calculated"] is False
     wb = openpyxl.load_workbook(io.BytesIO(client.get(export["download_url"], headers=TESTER).content), data_only=True)
-    assert wb.sheetnames == ["Scope", "Parameters", "Rates", "Calc", "Phases", "Staffing", "Summary", "Description", "Lines traced"]
-    # CHANGED with P10: the sheets that need a calculation say why they are empty, in the Summary's own words
-    for name in ("Calc", "Phases", "Staffing", "Description", "Lines traced"):
-        assert wb[name]["A2"].value.startswith("Working figures from the saved lines") and wb[name]["A3"].value is None
-    summary = {r[0].value: r[1].value for r in wb["Summary"].iter_rows(min_row=3) if r[0].value}
+    assert wb.sheetnames == SHEETS
+    # CHANGED 2026-11-19 (release 2.0.0's workbook again): the sheets that need a calculation say so, as in 2.0.0
+    for name in ("Phases", "Staffing", "Lines traced"):
+        assert wb[name]["A2"].value == "Calculate to include the full estimate" and wb[name]["A3"].value is None
+    summary = {k: v for k, (_r, v) in recalc.summary(wb).items()}
     assert summary["Figures"].startswith("Working figures") and "Staffed hours" not in summary
     # calculated, then a line changed: the run no longer describes the lines, so the same applies
     calculate(client, rev, TESTER)
@@ -308,4 +304,4 @@ def test_exp_003_without_a_matching_run_the_v2_sheets_say_calculate(client, writ
     export = client.post(f"/api/revisions/{rev}/export", headers=TESTER).json()
     assert export["calculated"] is False
     wb = openpyxl.load_workbook(io.BytesIO(client.get(export["download_url"], headers=TESTER).content), data_only=True)
-    assert wb["Staffing"]["A2"].value.startswith("Working figures from the saved lines")
+    assert wb["Staffing"]["A2"].value == "Calculate to include the full estimate"
