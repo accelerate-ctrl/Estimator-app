@@ -79,14 +79,15 @@ test("REF-UI-01: an incomplete custom line comes first, says what it needs, does
   await enter(page);
   // the incomplete line is listed first, though it is line 2
   await expect(page.locator(".cart-line").first()).toHaveAttribute("data-testid", "line-2");
-  // CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17): 0 hours are a number, so the line does not need hours;
-  // and the factors are reached only by "Calculate full estimate" (there is no button at the top any more)
+  // CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17): 0 hours are a number, so the line does not need hours.
+  // CHANGED again 2026-11-19 (answer 19, the owner, 2026-11-19: "adjusting factors used to have its pop up page after proceeding with full estimate before generating the full estimate. That is how it should be."): release 2.0.0's two "Proceed to full estimate" buttons are back
   await expect(page.getByTestId("needs-2")).toHaveText("Needs a role and a name");
   await expect(page.getByTestId("incomplete-bar")).toHaveText("1 line to complete: line 2 needs a role and a name. The estimate is calculated with the hours it has, 0 where there are none.");
   await expect(page.getByTestId("gate-message")).toHaveCount(0);
   await expect(page.getByTestId("calculate")).toBeEnabled();
-  await expect(page.getByTestId("calculate")).toHaveText("Calculate full estimate →");
-  await expect(page.getByTestId("proceed-top")).toHaveCount(0);
+  await expect(page.getByTestId("calculate")).toHaveText("Proceed to full estimate →");
+  await expect(page.getByTestId("proceed-top")).toHaveText("Proceed to full estimate →");
+  await expect(page.getByTestId("proceed-top")).toBeEnabled();
   await expect(page.getByTestId("choose-factors")).toHaveCount(0);
   // the role is a list of the library's roles with nothing chosen
   await expect(page.getByTestId("complete-role-2")).toHaveValue("");
@@ -116,7 +117,7 @@ test("REF-UI-01: an incomplete custom line comes first, says what it needs, does
 test("REF-UI-02: the adjusting factors are chosen at the full-estimate step, nothing pre-selected, all four before Calculate", async ({ page }) => {
   await page.goto(`estimates/${a.estimateId}`);
   await enter(page);
-  await page.getByTestId("calculate").click();         // CHANGED 2026-11-19 (answer 17): the one way to the factors
+  await page.getByTestId("calculate").click();         // the bottom bar's "Proceed to full estimate" opens the factors (answer 19)
   const step = page.getByTestId("settings-drawer");
   await expect(step).toContainText("Adjusting factors");
   await expect(step).toContainText("Nothing is pre-selected.");
@@ -379,10 +380,12 @@ test("REF-UI-07: a library line's hours are adjusted with or without a reason", 
   await shot(page, "built-10-library-line-adjusted", false);
 });
 
-test("REF-UI-09: the adjusting factors pop up only on Calculate full estimate, with nothing preselected on a new revision, and nothing is produced until four are chosen", async ({ page, request }) => {
+test("REF-UI-09: the adjusting factors pop up on Proceed to full estimate and the estimate is generated only by the pop-up's Calculate full estimate, with nothing preselected on a new revision, and nothing is produced until four are chosen", async ({ page, request }) => {
   // CHANGED 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 17, the owner: "The adjusting factors should happen when
   // proceeding to calculating the full estimate, not when designing the estimate lines"). There used to be three ways in:
-  // the button at the top of the Workspace, the bar under the lines and Calculate; only Calculate remains
+  // the button at the top of the Workspace, the bar under the lines and Calculate; only Calculate remained.
+  // CHANGED again 2026-11-19 (release 2.1.2, PLAN.md §53.9 answer 19, the owner, 2026-11-19: "adjusting factors used to have its pop up page after proceeding with full estimate before generating the full estimate. That is how it should be."):
+  // release 2.0.0's flow: both "Proceed to full estimate" buttons open the pop-up; only its "Calculate full estimate" calculates
   // an estimate calculated once (the factors chosen then), read on Results
   const d = await newEstimate(request, "Refinement synthetic D");
   await customLine(request, d.rev, "Synthetic development work", "Developer", 320);
@@ -402,12 +405,13 @@ test("REF-UI-09: the adjusting factors pop up only on Calculate full estimate, w
   const est = await (await request.get(`${API}/api/estimates/${d.estimateId}`, { headers: ESTIMATOR })).json();
   const rev2 = est.revisions[est.revisions.length - 1].revision_id;
   expect(rev2).not.toBe(d.rev);
-  // the one way in opens the pop-up, and for the new revision nothing is preselected; nothing else asks for the factors
-  await expect(page.getByTestId("proceed-top")).toHaveCount(0);
+  // both ways in open the pop-up, and for the new revision nothing is preselected; nothing else asks for the factors
+  await expect(page.getByTestId("proceed-top")).toHaveText("Proceed to full estimate →");
+  await expect(page.getByTestId("calculate")).toHaveText("Proceed to full estimate →");
   await expect(page.getByTestId("choose-factors")).toHaveCount(0);
   await expect(page.getByTestId("settings-drawer")).toHaveCount(0);           // a new revision opening asks nothing
   await expect(page.locator("body")).not.toContainText(/factors to choose|choose the adjusting factors/i);
-  for (const way of ["calculate"]) {
+  for (const way of ["proceed-top", "calculate"]) {
     await page.getByTestId(way).click();
     const step = page.getByTestId("settings-drawer");
     await expect(step).toBeVisible();
@@ -415,6 +419,7 @@ test("REF-UI-09: the adjusting factors pop up only on Calculate full estimate, w
     await expect(step).toContainText("Nothing is pre-selected.");
     await expect(step.locator('button[aria-pressed="true"]')).toHaveCount(0);
     await expect(page.getByTestId("settings-proceed")).toBeDisabled();
+    await expect(page.getByTestId("settings-proceed")).toHaveText("Calculate full estimate");
     await step.getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByTestId("settings-drawer")).toHaveCount(0);
   }

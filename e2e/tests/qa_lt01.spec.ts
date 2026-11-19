@@ -61,7 +61,7 @@ test("LT-01 end to end: build, settings, results, try changes, export, the conso
   // 2. the adjusting factors: nothing is pre-selected and the four are chosen before a full estimate exists (release 2.1.0,
   //    PLAN.md §52.5; until then the step opened pre-filled and this walk pressed Calculate at once). LT-01's deal:
   //    Medium complexity, not a new logo, Onshore, Medium risk (handoff_v2/tests/v2_golden_cases.json, G-LT01)
-  await page.getByTestId("calculate").click();      // CHANGED 2026-11-19 (2.1.2, PLAN.md §53.9 answer 17): the only way to the factors
+  await page.getByTestId("proceed-top").click();    // CHANGED back 2026-11-19 (2.1.2, PLAN.md §53.9 answer 19): release 2.0.0's "Proceed to full estimate" opens the factors
   const factors = page.getByTestId("settings-drawer");
   await expect(factors).toBeVisible();
   await expect(factors.locator('button[aria-pressed="true"]')).toHaveCount(0);

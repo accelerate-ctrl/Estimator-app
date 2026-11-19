@@ -7726,6 +7726,16 @@ custom items were re-scoped by the owner to release 2.2.0 (PLAN §54); the impor
   it read "Scope"; its reports regenerated, the same hours by offering, listed by hours as release 2.0.0 lists them);
   `measure_budgets.py` (small) passed; frontend type-check clean and build passes; `make db-fresh migrate bootstrap
   seed` then `CI=true npx playwright test`: 85 passed. `handoff_v2/qa/export/recalc.py`: 5 of 5.
+- **The factors pop up after "Proceed to full estimate"** (PLAN.md §53.9 answer 19; the owner: "adjusting factors used
+  to have its pop up page after proceeding with full estimate before generating the full estimate. That is how it should
+  be."). `Workspace.tsx` has release 2.0.0's two buttons again: `proceed-top` ("Proceed to full estimate →") and the bottom
+  bar's ("Proceed to full estimate →", "Save & proceed →" with unsaved edits, 2.0.0's wording beside it); each opens the
+  pop-up, whose "Calculate full estimate" alone generates the estimate. Nothing preselected and Calculate disabled until
+  four are chosen, as approved. Browser tests CHANGED (each says so): REF-UI-01 (both buttons present, 2.0.0's labels),
+  REF-UI-09 (both ways open the pop-up; only its Calculate calculates), REF-UI-02's comment, AC-031 ("Save & proceed"),
+  AC-031's size check, AC-045, AC-051 (two places) and the LT-01 walk (`qa_lt01.spec.ts`) press `proceed-top` as in 2.0.0.
+  Frontend type-check clean, build passes; `make db-fresh migrate bootstrap seed` then `CI=true npx playwright test`: 85
+  passed.
 
 ## Release 2.2.0 in progress: the worksheet reader beyond the owner's layout (2026-11-19, PLAN.md §54)
 

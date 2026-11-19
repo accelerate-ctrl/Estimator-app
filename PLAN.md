@@ -6235,6 +6235,16 @@ Data Architect assessment rule; the size thresholds and the contingency values.
       (following the "Include contingency" Yes/No cell) and the margins are formulas on those sheets; Lines traced's
       totals are SUMs. Every formula carries its value. A plain estimator's file holds no cost and no cost formula; its
       margins are the application's values.
+19. **The adjusting factors pop up after "Proceed to full estimate", as in release 2.0.0** (the owner, 2026-11-19;
+    release 2.1.2). The owner: "adjusting factors used to have its pop up page after proceeding with full estimate before
+    generating the full estimate. That is how it should be." This revises the first point of answer 17.
+    - Release 2.0.0's flow is restored (b513bf0, `Workspace.tsx`): the button at the top of the Workspace
+      (`proceed-top`, "Proceed to full estimate →") and the bottom bar's (`calculate`, "Proceed to full estimate →",
+      "Save & proceed →" with unsaved edits, and 2.0.0's wording beside it) each open the adjusting-factors pop-up. The
+      full estimate is generated only by the pop-up's "Calculate full estimate".
+    - Kept from the owner's earlier approvals: nothing is preselected in the pop-up, and its Calculate stays disabled
+      until all four are chosen.
+    - Still nothing else asks for the factors: no banner, no badge, no G5 problem while lines are edited (answer 17).
 
 ### 53.10 Status
 

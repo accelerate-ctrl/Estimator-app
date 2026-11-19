@@ -660,7 +660,18 @@ export default function Workspace({ me }: { me: Me }) {
             </button>
           )}
         </div>
-        {/* no way to the adjusting factors up here: they are asked only by "Calculate full estimate" (PLAN.md §53.9 answer 17) */}
+        {/* release 2.0.0's flow, restored 2026-11-19 (PLAN.md §53.9 answer 19): both "Proceed to full estimate" buttons open the
+            adjusting factors; the full estimate is generated only by the pop-up's "Calculate full estimate" */}
+        <div className="group">
+          <button
+            className="proceed compact"
+            disabled={lines.length === 0}
+            data-testid="proceed-top"
+            onClick={() => setSettingsOpen(true)}
+          >
+            Proceed to full estimate →
+          </button>
+        </div>
       </header>
 
       <div className="build-body">
@@ -840,12 +851,12 @@ export default function Workspace({ me }: { me: Me }) {
               ))
             : stale
               ? <span className="warn" data-testid="stale-total">
-                  Lines changed since this total was calculated — calculate the full estimate again to update it.
+                  Lines changed since this total was calculated — proceed to the full estimate to recalculate.
                 </span>
               : <span className="quiet" data-testid="working-note">
                   {pending
-                    ? "Working total of the lines as they stand — Calculate full estimate saves, calculates and records it."
-                    : "Working total from the lines' own figures — Calculate full estimate calculates and records it."}
+                    ? "Working total of the lines as they stand — save, then proceed to calculate and record it."
+                    : "Working total from the lines' own figures — proceed to the full estimate to calculate and record it."}
                 </span>}
         </div>
         <span className="lines">{lines.length} {lines.length === 1 ? "line" : "lines"}{pending ? " · unsaved" : ""}</span>
@@ -855,7 +866,7 @@ export default function Workspace({ me }: { me: Me }) {
           data-testid="calculate"
           onClick={() => setSettingsOpen(true)}
         >
-          {pending ? "Save & calculate full estimate →" : "Calculate full estimate →"}
+          {pending ? "Save & proceed →" : "Proceed to full estimate →"}
         </button>
       </div>
 
