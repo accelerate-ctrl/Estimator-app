@@ -17,9 +17,14 @@ THE CONVENTIONS THE EXPECTATIONS FOLLOW (where a worksheet is silent, nothing is
   platform; "custom" otherwise. A row that names a library item only nearly (an abbreviation, a typo) or ambiguously
   (one name, two items on that platform) is custom, and the library items it is near must be offered for confirmation
   (`confirm`).
-- name: the label column ("Scope Item Label") when the worksheet has one and it is filled, for a library and a custom
-  line alike (the owner, for family A); otherwise a library line's name is the library's, and a custom line's is the
-  item cell without the new-scope marker ("NEW -", "New:", "NEW –"), else the story, else the description.
+- name: a library line's name is the library's template name (the owner declined migration 0029: the label "does the
+  same work as the scope item template"); a custom line's is the label column when the worksheet has one and it is
+  filled, else the item cell without the new-scope marker ("NEW -", "New:", "NEW –"), else the story, else the
+  description.
+- worksheet (library rows only): the row's own label, description and assumptions where they say something the library
+  line does not already carry (a label other than the template name, a description other than the library's,
+  any assumptions). Nothing of a core column may be lost: each must be found on the line, where PLAN.md §54's table
+  puts it (check.py, KEEP).
 - description: a library line's is the library's; a custom line's is the worksheet's description column, else null.
 - hours: the row's total hours as written ("0" is 0); per-unit hours times quantity when the worksheet gives those and
   no total; null when it gives none. A total written as the formula =IF(K2="","",K2*N) is quantity times N, whether or
@@ -442,7 +447,7 @@ def a_row(i, spec, *, total="formula", item_override=None, platform_override=Non
         cells = {**common, "platform": platform_override or it["platform_name"], "item": item_override or it["template_name"],
                  "description": it["description"], "role": role_override or it["role_name"], "factor": it["estimating_factor"]}
         lib_hours = it[f"level_{level}_hours"] * qty
-        expected = {"kind": "library", "si_id": si, "name": label, "description": it["description"], "hours": hours, "library_hours": lib_hours,
+        expected = {"kind": "library", "si_id": si, "name": it["template_name"], "description": it["description"], "hours": hours, "library_hours": lib_hours,
                     "adjusted": abs(hours - lib_hours) > 1e-9, "role": it["role_name"], "platform": it["platform_name"],
                     "level": LEVEL_WORD[level], "quantity": qty, "assumptions": assumptions, "story": None}
         if new_column:
@@ -595,6 +600,21 @@ def shuffled_columns(columns, merge, seed):
     return [c for i in order for c in g[i]]
 
 
+def worksheet_kept(cells, expected):
+    """What a library row's label, description and assumptions say beyond the library line's own fields."""
+    if expected.get("kind") != "library":
+        return None
+    it = LIB[expected["si_id"]]
+    kept = {}
+    if cells.get("label") and str(cells["label"]).strip() != it["template_name"]:
+        kept["label"] = str(cells["label"]).strip()
+    if cells.get("description") and str(cells["description"]).strip() != (it["description"] or "").strip():
+        kept["description"] = str(cells["description"]).strip()
+    if cells.get("assumptions"):
+        kept["assumptions"] = str(cells["assumptions"]).strip()
+    return kept
+
+
 def write_workbook(spec, shuffle):
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
@@ -657,7 +677,7 @@ def write_workbook(spec, shuffle):
                     if v is not None and v != "":
                         ws.cell(r, c0 + j, v)
                 if kind == "item":
-                    lines.append({"sheet": sheet_name, "row": r, **expected})
+                    lines.append({"sheet": sheet_name, "row": r, **expected, **({"worksheet": worksheet_kept(cells, expected)} if expected["kind"] == "library" else {})})
                     if extra:
                         confirm.append({"sheet": sheet_name, "row": r, "name": expected["name"], "candidates": extra})
                 elif kind == "skip":

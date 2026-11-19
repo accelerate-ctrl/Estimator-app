@@ -10,9 +10,11 @@ row 1, NEW for custom items, the label as the name, the Total Hours formula, tra
   LibreOffice; the others are written by openpyxl, so their formulas carry no cached value.
 - `library.json`: the library items the corpus names, as seeded from the checksummed master.
 - `expected/<name>.json`: `columns`, `lines` in order (kind, si_id, name, description, hours, library_hours, adjusted, role, platform,
-  level, quantity, assumptions, story, and the sheet and row), `skipped` (each row that is not scope, with its reason: title,
+  level, quantity, assumptions, story, for a library row `worksheet` (its own label, description and assumptions to keep), and the sheet and row), `skipped` (each row that is not scope, with its reason: title,
   header, section, subtotal, total, grand_total, note, blank, platform_only, not a scope table) and `confirm` (the
   library items a near name must offer for confirmation).
+- A library line is named by its template name and keeps its row's own label, description and assumptions in
+  the fields PLAN.md §54's table gives (the owner declined migration 0029); a custom line is named by its label.
 - An imported line carries only the core fields (the owner, 2026-11-19): platform, scope item, label, the item's
   description, assumptions, role, Level, estimating factor, hours, quantity. Grouping columns (Requirement ID / Name,
   Story ID / Name, Epic / Feature, Area) and other columns (Boundary #, Owner, Status, ...) are recognised and not

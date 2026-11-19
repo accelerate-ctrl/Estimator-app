@@ -109,7 +109,8 @@
    "quantity": 1,
    "assumptions": null,
    "story": null,
-   "adjusted": false
+   "adjusted": false,
+   "worksheet": {}
   },
   {
    "sheet": "Scope Definition",
@@ -126,7 +127,8 @@
    "quantity": 1,
    "assumptions": null,
    "story": null,
-   "adjusted": false
+   "adjusted": false,
+   "worksheet": {}
   },
   {
    "sheet": "Scope Definition",
@@ -143,7 +145,10 @@
    "quantity": 2,
    "assumptions": "Two trigger patterns",
    "story": null,
-   "adjusted": false
+   "adjusted": false,
+   "worksheet": {
+    "assumptions": "Two trigger patterns"
+   }
   },
   {
    "sheet": "Scope Definition",

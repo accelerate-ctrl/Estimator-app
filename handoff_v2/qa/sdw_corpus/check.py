@@ -17,9 +17,11 @@ Field by field (see build_corpus.py for the conventions the expectations follow)
   platform       snap_platform
   level          selected_complexity 1/2/3 as Low/Medium/High, where the worksheet gives one
   quantity       quantity, where the worksheet gives one
-  story          blank: grouping columns are not written to the line (the owner, 2026-11-19)
+  story          blank on a custom line: grouping columns are not written to the line (the owner, 2026-11-19)
+  kept           a library line keeps its row's own label, description and assumptions (KEEP: the label in story_name,
+                 shown as "Worksheet label"; the description and assumptions within deal_assumptions); nothing is lost
   adjusted       a library line whose worksheet hours differ from the library's carries them as adjusted_hours
-  assumptions    deal_assumptions (else snap_assumptions for a custom line); blank where the worksheet gives none
+  assumptions    a custom line's deal_assumptions (else snap_assumptions); blank where the worksheet gives none
   confirm        every expected candidate si_id appears in the line's catalogue_candidates (or anywhere in the import's
                  answer for that row); extra candidates are listed, not failed
   columns        the import's answer lists the columns it read (`columns`): each expected column is found there by its
@@ -109,21 +111,35 @@ def compare(exp, got, answer):
             out.append(f"hours: the worksheet gives none; the line has {h} (missing {field(got, 'missing')})")
         else:
             notes.append(f"hours blank: line {'0, reported' if zero_reported else 'library hours ' + str(h)}")
-    st = field(got, "story")
-    if (blank(exp.get("story")) and not blank(st)) or (not blank(exp.get("story")) and st != exp["story"]):
-        out.append(f"story: {st!r} != {exp.get('story')!r}")
     if exp.get("adjusted") and not num_eq(got.get("adjusted_hours"), exp["hours"]):
         out.append(f"adjustment: the worksheet's {exp['hours']} h differ from the library's {exp['library_hours']} h, but adjusted_hours is {got.get('adjusted_hours')}")
     if exp["level"] is not None and LEVEL.get(got.get("selected_complexity")) != exp["level"]:
         out.append(f"level: {LEVEL.get(got.get('selected_complexity'))} != {exp['level']}")
     if exp["quantity"] is not None and not num_eq(got.get("quantity"), exp["quantity"]):
         out.append(f"quantity: {got.get('quantity')} != {exp['quantity']}")
-    a = got.get("deal_assumptions") if not blank(got.get("deal_assumptions")) else (got.get("snap_assumptions") if got["line_kind"] == "CUSTOM" else None)
-    if (blank(exp["assumptions"]) and not blank(a)) or (not blank(exp["assumptions"]) and a != exp["assumptions"]):
-        out.append(f"assumptions: {a!r} != {exp['assumptions']!r}")
+    if exp["kind"] == "custom":
+        a = got.get("deal_assumptions") if not blank(got.get("deal_assumptions")) else got.get("snap_assumptions")
+        if (blank(exp["assumptions"]) and not blank(a)) or (not blank(exp["assumptions"]) and a != exp["assumptions"]):
+            out.append(f"assumptions: {a!r} != {exp['assumptions']!r}")
+        if not blank(field(got, "story")):              # a grouping is never written to the line
+            out.append(f"story_name: {field(got, 'story')!r} != blank")
+    else:
+        # a library row: nothing of its own label, description or assumptions may be lost (PLAN.md §54's table, KEEP)
+        kept = exp.get("worksheet") or {}
+        for what, value in kept.items():
+            where, how = KEEP[what]
+            have = got.get(where)
+            ok = (have == value) if how == "equals" else (not blank(have) and value in have)
+            if not ok:
+                out.append(f"kept: the worksheet's {what} {value!r} is not in {where} ({how}); it has {have!r}")
+        if "label" not in kept and not blank(field(got, "story")):
+            out.append(f"story_name: {field(got, 'story')!r} != blank (no label of its own to keep, and a grouping is never written)")
     return out, notes
 
 
+# where a library line keeps its worksheet row's own label, description and assumptions (the builder's table, PLAN.md §54;
+# change it here if the table says otherwise): (line field, "equals" | "contains")
+KEEP = {"label": ("story_name", "equals"), "description": ("deal_assumptions", "contains"), "assumptions": ("deal_assumptions", "contains")}
 READ_AS = ("field", "read_as", "as", "used_as", "maps_to")
 NOT_USED = (None, "", "not used", "not_used", "ignored", "unused")
 

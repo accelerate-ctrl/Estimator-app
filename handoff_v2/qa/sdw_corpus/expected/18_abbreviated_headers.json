@@ -87,7 +87,10 @@
    "quantity": 1,
    "assumptions": "Brand fonts provided",
    "story": null,
-   "adjusted": false
+   "adjusted": false,
+   "worksheet": {
+    "assumptions": "Brand fonts provided"
+   }
   },
   {
    "sheet": "Scope",

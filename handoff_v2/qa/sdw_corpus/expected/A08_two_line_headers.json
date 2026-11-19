@@ -136,7 +136,7 @@
    "row": 3,
    "kind": "library",
    "si_id": "SI-FSC-001",
-   "name": "Client profile and contact setup",
+   "name": "Account & Contact Management",
    "description": "Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",
    "hours": 16,
    "library_hours": 16.0,
@@ -146,14 +146,17 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
-   "story": null
+   "story": null,
+   "worksheet": {
+    "label": "Client profile and contact setup"
+   }
   },
   {
    "sheet": "Sheet1",
    "row": 4,
    "kind": "library",
    "si_id": "SI-FSC-002",
-   "name": "Additional record types",
+   "name": "Account & Contact Record Types",
    "description": "Configuration of additional Record Types for Accounts or Contacts, configure or update page layouts, picklist values, and profile assignments to support account & contact management processes.",
    "hours": 24,
    "library_hours": 24.0,
@@ -163,7 +166,11 @@
    "level": "Medium",
    "quantity": 3,
    "assumptions": "Three record types",
-   "story": null
+   "story": null,
+   "worksheet": {
+    "label": "Additional record types",
+    "assumptions": "Three record types"
+   }
   },
   {
    "sheet": "Sheet1",
@@ -187,7 +194,7 @@
    "row": 6,
    "kind": "library",
    "si_id": "SI-DC-001",
-   "name": "Flow-triggered activation",
+   "name": "API Activation from Flow",
    "description": "Configure API activations that let Flow initiate a Data Cloud activation on demand via API call, enabling event-driven or scheduled campaign triggers outside standard publish schedules, including flow design, invocation configuration, and publish monitoring.",
    "hours": 12,
    "library_hours": 12.0,
@@ -197,7 +204,10 @@
    "level": "Low",
    "quantity": 2,
    "assumptions": null,
-   "story": null
+   "story": null,
+   "worksheet": {
+    "label": "Flow-triggered activation"
+   }
   },
   {
    "sheet": "Sheet1",
@@ -221,7 +231,7 @@
    "row": 8,
    "kind": "library",
    "si_id": "SI-MS-002",
-   "name": "System API specifications",
+   "name": "API Specification Design (per API)",
    "description": "Design API specifications (RAML or OAS) for system, process, and experience APIs following API-led connectivity: resource modeling, data types, examples, error contracts, and mocking service validation with consumers, published to Exchange for review. Requires clear business process understanding.",
    "hours": 60,
    "library_hours": 48.0,
@@ -231,7 +241,10 @@
    "level": "High",
    "quantity": 2,
    "assumptions": null,
-   "story": null
+   "story": null,
+   "worksheet": {
+    "label": "System API specifications"
+   }
   },
   {
    "sheet": "Sheet1",
@@ -255,7 +268,7 @@
    "row": 10,
    "kind": "library",
    "si_id": "SI-CHM-001",
-   "name": "Readiness assessment",
+   "name": "Change Readiness Assessment",
    "description": "Evaluate the organization's readiness for the Salesforce transition through structured interviews, surveys, and stakeholder analysis. Activities include:\n• Conduct structured interviews with leadership, sales teams, and operational stakeholders\n• Design and administer readiness survey (if applicable)\n• Analyze results and identify change risk areas\n• Document current state of change awareness and sponsorship\n\nEstimated Deliverable:\nChange Management Readiness Summary",
    "hours": 12,
    "library_hours": 12.0,
@@ -265,7 +278,10 @@
    "level": "Low",
    "quantity": 1,
    "assumptions": null,
-   "story": null
+   "story": null,
+   "worksheet": {
+    "label": "Readiness assessment"
+   }
   },
   {
    "sheet": "Sheet1",
@@ -289,7 +305,7 @@
    "row": 12,
    "kind": "library",
    "si_id": "SI-EXP-002",
-   "name": "Portal theme",
+   "name": "Custom Styling",
    "description": "Development of custom CSS and custom fonts to provide a more advanced look and feel.",
    "hours": 30,
    "library_hours": 40.0,
@@ -299,7 +315,11 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": "Brand fonts provided",
-   "story": null
+   "story": null,
+   "worksheet": {
+    "label": "Portal theme",
+    "assumptions": "Brand fonts provided"
+   }
   },
   {
    "sheet": "Sheet1",
@@ -323,7 +343,7 @@
    "row": 14,
    "kind": "library",
    "si_id": "SI-DMG-001",
-   "name": "Migration assessment",
+   "name": "Data Migration Assessment",
    "description": "Zennify will allot hours to assess and advise on Customers data migration needs during the discovery stage of the project, in order to determine the effort and approach for completing any data migrations to support Phase 1. The assessment may include activities, such as:\nData analysis to include object count, field count by object and record count by object\nDiscuss current schema state and future schema requirements \nDeep Dive on identified pain points \nData deduplication scenarios\nIdentify data cleansing efforts to be completed by Customer prior to migration",
    "hours": 80,
    "library_hours": 80.0,
@@ -333,7 +353,10 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
-   "story": null
+   "story": null,
+   "worksheet": {
+    "label": "Migration assessment"
+   }
   },
   {
    "sheet": "Sheet1",
@@ -357,7 +380,7 @@
    "row": 16,
    "kind": "library",
    "si_id": "SI-AGF-001",
-   "name": "Agent observability",
+   "name": "Agentforce Analytics",
    "description": "Enable Agentforce Analytics (a.k.a Observability) for use in Agentforce Studio. May also include creation of custom Semantic Data Model to join User data ingested into Data360 and creation of custom Reports/Dashboard to display User information with Agentforce usage data for user and team based adoption metrics.",
    "hours": 0,
    "library_hours": 4.0,
@@ -367,7 +390,11 @@
    "level": "Low",
    "quantity": 1,
    "assumptions": "Covered by the platform team: 0 by agreement",
-   "story": null
+   "story": null,
+   "worksheet": {
+    "label": "Agent observability",
+    "assumptions": "Covered by the platform team: 0 by agreement"
+   }
   }
  ],
  "skipped": [

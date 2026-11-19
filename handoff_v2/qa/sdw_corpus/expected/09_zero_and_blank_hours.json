@@ -107,7 +107,10 @@
    "quantity": 1,
    "assumptions": "Already configured: 0 by agreement",
    "story": null,
-   "adjusted": true
+   "adjusted": true,
+   "worksheet": {
+    "assumptions": "Already configured: 0 by agreement"
+   }
   },
   {
    "sheet": "Scope",
@@ -140,7 +143,8 @@
    "quantity": 1,
    "assumptions": null,
    "story": null,
-   "adjusted": false
+   "adjusted": false,
+   "worksheet": {}
   },
   {
    "sheet": "Scope",

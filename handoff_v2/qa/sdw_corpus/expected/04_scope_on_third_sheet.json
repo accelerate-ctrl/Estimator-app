@@ -108,7 +108,8 @@
    "quantity": 1,
    "assumptions": null,
    "story": null,
-   "adjusted": false
+   "adjusted": false,
+   "worksheet": {}
   },
   {
    "sheet": "Scope Detail",
@@ -125,7 +126,10 @@
    "quantity": 2,
    "assumptions": "Two landing pages",
    "story": null,
-   "adjusted": false
+   "adjusted": false,
+   "worksheet": {
+    "assumptions": "Two landing pages"
+   }
   },
   {
    "sheet": "Scope Detail",

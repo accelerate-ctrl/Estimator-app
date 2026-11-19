@@ -120,7 +120,8 @@
    "quantity": 1,
    "assumptions": null,
    "story": null,
-   "adjusted": false
+   "adjusted": false,
+   "worksheet": {}
   }
  ],
  "skipped": [

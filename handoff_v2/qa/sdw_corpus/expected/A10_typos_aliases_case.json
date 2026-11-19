@@ -138,7 +138,7 @@
    "row": 2,
    "kind": "library",
    "si_id": "SI-FSC-001",
-   "name": "Client profile and contact setup",
+   "name": "Account & Contact Management",
    "description": "Configuration of Salesforce Account & Contact processes with supporting fields, Account Path(s), configure or update page layouts, re-configure record types etc. (if needed) to support account & contact management processes.",
    "hours": 16,
    "library_hours": 16.0,
@@ -148,7 +148,10 @@
    "level": "Medium",
    "quantity": 1,
    "assumptions": null,
-   "story": null
+   "story": null,
+   "worksheet": {
+    "label": "Client profile and contact setup"
+   }
   },
   {
    "sheet": "Sheet1",
@@ -189,7 +192,7 @@
    "row": 5,
    "kind": "library",
    "si_id": "SI-DC-001",
-   "name": "Flow-triggered activation",
+   "name": "API Activation from Flow",
    "description": "Configure API activations that let Flow initiate a Data Cloud activation on demand via API call, enabling event-driven or scheduled campaign triggers outside standard publish schedules, including flow design, invocation configuration, and publish monitoring.",
    "hours": 12,
    "library_hours": 12.0,
@@ -199,7 +202,10 @@
    "level": "Low",
    "quantity": 2,
    "assumptions": null,
-   "story": null
+   "story": null,
+   "worksheet": {
+    "label": "Flow-triggered activation"
+   }
   },
   {
    "sheet": "Sheet1",
@@ -223,7 +229,7 @@
    "row": 7,
    "kind": "library",
    "si_id": "SI-MS-002",
-   "name": "System API specifications",
+   "name": "API Specification Design (per API)",
    "description": "Design API specifications (RAML or OAS) for system, process, and experience APIs following API-led connectivity: resource modeling, data types, examples, error contracts, and mocking service validation with consumers, published to Exchange for review. Requires clear business process understanding.",
    "hours": 60,
    "library_hours": 48.0,
@@ -233,7 +239,10 @@
    "level": "High",
    "quantity": 2,
    "assumptions": null,
-   "story": null
+   "story": null,
+   "worksheet": {
+    "label": "System API specifications"
+   }
   },
   {
    "sheet": "Sheet1",
