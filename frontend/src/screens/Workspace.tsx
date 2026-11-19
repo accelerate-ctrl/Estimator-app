@@ -128,9 +128,7 @@ export default function Workspace({ me }: { me: Me }) {
    * are still thinking about should not already be on the record. */
   const [edits, setEdits] = useState<Record<string, any>>({});
   const [adds, setAdds] = useState<any[]>([]);
-  const [showIncomplete, setShowIncomplete] = useState(false);
-  // the worksheet's columns after an import, each with the field it filled or "not used" (PLAN.md §53.9 answer 17)
-  const [importColumns, setImportColumns] = useState<any[] | null>(null);        // the list of lines to complete, folded by default
+  const [showIncomplete, setShowIncomplete] = useState(false);        // the list of lines to complete, folded by default
   const [removes, setRemoves] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [headerEdits, setHeaderEdits] = useState(0);
@@ -625,7 +623,6 @@ export default function Workspace({ me }: { me: Me }) {
             onOpened={() => { search.delete("import"); setSearch(search, { replace: true }); }}
             onDone={(out: any) => {
               reloadAll();
-              setImportColumns(out.columns ?? null);
               setNotice(
                 `Imported ${out.lines_created} line${out.lines_created === 1 ? "" : "s"} from the worksheet` +
                 (out.unmatched_count ? ` (${out.unmatched_count} had no match in the library and arrived as custom lines)` : "") +
@@ -669,22 +666,6 @@ export default function Workspace({ me }: { me: Me }) {
       <div className="build-body">
         <ErrorNotice error={error} onDismiss={() => setError(null)} />
         <Notice text={notice} onDismiss={() => setNotice(null)} />
-        {importColumns && importColumns.length > 0 && (
-          <details className="notice small" data-testid="import-columns">
-            <summary>
-              The worksheet's {importColumns.length} columns: {importColumns.filter((c: any) => c.field).length} read,{" "}
-              {importColumns.filter((c: any) => !c.field).length} not used
-            </summary>
-            <ul>
-              {importColumns.map((c: any) => (
-                <li key={c.column} data-testid={`import-column-${c.column}`}>
-                  {c.header}: {c.field ? <b>{COLUMN_FIELD_LABELS[c.field] ?? c.field}</b> : <span className="muted">not used</span>}
-                </li>
-              ))}
-            </ul>
-            <button className="linklike" onClick={() => setImportColumns(null)}>Dismiss</button>
-          </details>
-        )}
         {warnings && (
           <div className={warnings.length ? "error-notice" : "notice"} data-testid="validation-summary">
             {warnings.length === 0 && "Validation passed with no warnings."}
@@ -1074,13 +1055,6 @@ export function nameOf(line: any): string {
 export function isNotScope(line: any): boolean {
   return line.line_kind === "CUSTOM" && ![line.snap_template_name, line.story_name, line.snap_description].some((v) => keyOf(v));
 }
-
-/* What each worksheet column fills on a line, in the words of the screen (backend imports.HEADERS). */
-const COLUMN_FIELD_LABELS: Record<string, string> = {
-  platform: "platform", item: "scope item", label: "name (scope item label)", new_flag: "new-scope flag", group: "group",
-  role: "role", level: "Level", factor: "estimating factor", qty: "quantity", hours: "hours", assumptions: "assumptions",
-  scoping_guidance: "scoping guidance", scoping_questions: "scoping questions", story: "story", description: "description",
-};
 
 export function missingOf(line: any): string[] {
   const missing: string[] = [];

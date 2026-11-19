@@ -6194,12 +6194,13 @@ Data Architect assessment rule; the size thresholds and the contingency values.
       `hours` in `estimate_line.to_confirm`, whose CHECK (migration 0027) admits only `level` and `quantity`, which is
       DDL and is not proposed here. A library row with a blank hours cell, a Level and a quantity takes the library's
       hours, as 2.0.0 did; with a blank Level or quantity as well it carries 0 hours until they are chosen.
-    - A worksheet's custom item is named by its scope item label. Development's unmatched rows held "NEW" in the
-      column the parser reads as the item, so the name sits in another column, very likely headed with "label". The
-      recognised headers are one table, `imports.HEADERS`, so the exact names the owner sends are a one-line change.
-      When the item cell is only the new-scope marker, or a "New?" flag column says the row is new, the name is the
-      label, else the item, else the story, else the description; the flag column is read as the flag, never as the
-      name, and a flagged row is not matched to the library. The hours are the row's own total, as written: 0 stays 0.
+    - The worksheet's custom items (their names and hours from the worksheet, the scope item label) are NOT in 2.1.2.
+      The owner re-scoped them the same day: "the app should be able to read the entire scope definition worksheet and
+      intelligently extract the scope items from it including the custom scope items. On the descriptions, the scope
+      items have their description, it is not the description of the worksheet. … [a fixed header list] will hardcode
+      the SDW to a static type that has to abide with a specific structure … I need a dynamic well built application
+      that is accurate and consistent while deterministic … not … an LLM API because it will produce different results
+      per run." That is release 2.2.0, the worksheet reader (§54). No DDL (the proposed migration 0029 was discarded).
 
 ### 53.10 Status
 
