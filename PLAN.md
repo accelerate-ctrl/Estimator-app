@@ -6160,6 +6160,15 @@ Data Architect assessment rule; the size thresholds and the contingency values.
       the result itself. Results, My Estimates and the export show the full estimate whenever G4 and G5 pass; the
       withdrawn notice appears only for G4, G5 or the rules transition, which answer 14 ends at deploy. Enforced by
       `gates.BLOCKING_GATES` and `backend/tests/test_gates_inform.py`.
+    - A blank quantity beside a stated total (QA review of 2.1.1, REVIEW_2_1_1.md; the owner: the changes affect the
+      estimate only through the numbers the rules produce, and nothing is assumed silently). Release 2.0.0 took the
+      quantity as 1 and kept the stated hours; 2.1.0 gave such a line 0 hours. Now the line keeps the worksheet's own
+      total as its hours (quantity 1, the per-unit base equal to the total, exactly as 2.0.0 stored it) and its quantity
+      is marked to confirm, as information only (INCOMPLETE_LINES lists it). Only a row with neither a quantity nor a
+      stated total carries 0 hours. Nothing is invented: the total is the worksheet's figure. Enforced by
+      `imports._commit_rows` and `backend/tests/test_worksheet_names.py`.
+    - The export names a line as the screens do (`line_name.name_in_effect`) on its Scope and Lines traced sheets, so a
+      line 2.0.0 named "NEW" reads its story or description there too (QA review of 2.1.1, D1).
 
 ### 53.10 Status
 

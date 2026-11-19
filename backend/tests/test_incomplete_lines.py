@@ -171,9 +171,11 @@ def test_a_complete_worksheet_row_is_a_complete_line_and_its_role_is_in_the_libr
 @pytest.mark.parametrize("row,blank,missing", [
     ([PLATFORM, "Synthetic intake form", "", "Medium", "", 2, 40, "", ""], ["role"], ["role"]),
     ([PLATFORM, "Synthetic intake form", "Tester", "Medium", "", 2, 40, "", ""], ["role"], ["role"]),          # not a library role: not chosen
-    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", "", 40, "", ""], ["quantity"], ["hours"]),
-    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", "a few", 40, "", ""], ["quantity"], ["hours"]),
-    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 0, 40, "", ""], ["quantity"], ["hours"]),
+    # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16, QA review of 2.1.1): a blank or unreadable quantity beside a stated
+    # total keeps the total (quantity 1, as 2.0.0 stored it) and is only to confirm; it used to carry 0 hours
+    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", "", 40, "", ""], ["quantity"], ["quantity"]),
+    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", "a few", 40, "", ""], ["quantity"], ["quantity"]),
+    ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 0, 40, "", ""], ["quantity"], ["quantity"]),
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 2, "", "", ""], ["hours"], ["hours"]),
     ([PLATFORM, "Synthetic intake form", "Developer", "Medium", "", 2, "TBC", "", ""], ["hours"], ["hours"]),
     # the Level decides nothing for a custom line, so its blank is not reported (review of P6, I2)
@@ -192,8 +194,10 @@ def test_an_unmatched_row_with_a_blank_is_kept_incomplete_and_nothing_is_filled(
     assert line["line_kind"] == "CUSTOM" and line["missing"] == missing
     if "role" in blank:
         assert line["snap_role"] == ""                                        # never "Consultant"
-    if set(blank) & {"level", "quantity", "hours"}:
+    if "hours" in missing:
         assert d(line["current_hours"]) == 0                                  # no figure is made up for the line
+    else:
+        assert d(line["current_hours"]) == d(row[6])                         # the worksheet's own total, nothing else
     g1 = client.get(f"/api/revisions/{rev}", headers=TESTER).json()["gates"][0]
     assert not g1["ok"] and g1["lines"] == [1]
     stored = conn.execute("SELECT raw_role, raw_level, raw_quantity, raw_hours FROM estimate.import_row WHERE import_id = %s AND row_no = 1",
@@ -204,7 +208,6 @@ def test_an_unmatched_row_with_a_blank_is_kept_incomplete_and_nothing_is_filled(
 
 @pytest.mark.parametrize("row,blank", [
     (["Data Cloud", "{item}", "Consultant", "", "", 1, 16, "", ""], ["level"]),
-    (["Data Cloud", "{item}", "Consultant", 2, "", "", 16, "", ""], ["quantity"]),
     (["Data Cloud", "{item}", "Consultant", 2, "", 1, "n/a", "", ""], ["hours"]),
     (["Data Cloud", "{item}", "Consultant", 2, "", 1, "", "", ""], ["hours"]),
 ])
@@ -297,8 +300,11 @@ def test_a_blank_quantity_stays_to_be_chosen_and_a_new_revision_still_asks(clien
     item = _item(conn)
     _est, rev = make_estimate(client, name="import: a quantity nobody chose")
     out = _import(client, rev, ["Data Cloud", item["template_name"], "Consultant", "Medium", "", "", 16, "", ""])
-    assert out["incomplete_rows"][0]["missing"] == ["hours", "quantity"]
+    # CHANGED 2026-11-19 (PLAN.md §53.9 answer 16): the stated 16 hours are kept (quantity 1, as 2.0.0 stored it) and
+    # the quantity is to confirm; the line used to carry 0 hours until it was completed
+    assert out["incomplete_rows"][0]["missing"] == ["quantity"]
     line = _lines(client, rev)[1]
+    assert line["adjusted_hours"] is None and d(line["current_hours"]) == 16 and d(line["quantity"]) == 1
     assert client.patch(f"/api/lines/{line['line_id']}", headers=TESTER, json={"clear_override": True}).json()["missing"] == ["quantity"]
     assert [(p["code"], p["lines"]) for p in _g1(client, rev)["problems"]] == [("NO_QUANTITY", [1])]
     # choosing the Level does not choose the quantity

@@ -311,8 +311,9 @@ def _import_worksheet(db, user: User, revision_id: UUID, data: bytes, filename: 
         if hit:
             matched += 1
             # the worksheet's hours against the library's, when the row says enough to compare them
-            if tier is not None and qty is not None and hours is not None:
-                master = float(hit[f"level_{tier}_hours"]) * qty
+            # a blank quantity beside a stated total is 1, the total kept, as 2.0.0 read it (PLAN.md §53.9 answer 16)
+            if tier is not None and hours is not None:
+                master = float(hit[f"level_{tier}_hours"]) * (qty if qty is not None else 1)
                 override = abs(master - hours) > 0.01 and hours > 0
         else:
             unmatched += 1
@@ -411,10 +412,13 @@ def _missing_of_row(blank: list[str], matched: bool, hours: float | None) -> lis
     missing = []
     if "role" in blank:
         missing.append("role")
-    if {"level", "quantity", "hours"} & set(blank) or (not matched and not hours):
+    # hours are missing when the row states none, or (a library row) gives no Level; a blank quantity beside a stated
+    # total is 1 with the total kept (PLAN.md §53.9 answer 16), so it is only to confirm
+    if {"level", "hours"} & set(blank) or (not matched and not hours):
         missing.append("hours")
-    # a matched row's Level and quantity stay to be chosen on the line until a person sets them (gates.to_confirm)
-    missing += [f for f in TO_CONFIRM if matched and f in blank]
+    # the Level and quantity stay to be chosen on the line until a person sets them (gates.to_confirm): a library row's
+    # Level or quantity, and a custom row's quantity beside a stated total
+    missing += [f for f in TO_CONFIRM if f in blank and (matched or (f == "quantity" and hours is not None))]
     if "name" in blank:
         missing.append("name")
     return ordered(missing)
@@ -455,10 +459,15 @@ def _commit_rows(db, user, rev, job, rows, descriptions: dict | None = None) -> 
         blank = _blanks(r, matched, roles, description)
         # what the worksheet says, or None where it does not say it: nothing is assumed in its place
         level, qty, hours = tier_from_cell(r["raw_level"]), _quantity(r["raw_quantity"]), _hours(r["raw_hours"])
-        no_hours = qty is None or hours is None or (matched and level is None)
+        # A BLANK QUANTITY BESIDE A STATED TOTAL (PLAN.md §53.9 answer 16, release 2.1.1). The changes affect the estimate
+        # only through the numbers the rules produce, and nothing is assumed silently: the line keeps the worksheet's own
+        # total as its hours (quantity 1, the per-unit base equal to the total, exactly as 2.0.0 stored it), and its
+        # quantity is marked to confirm, which the checks list. Only a row with neither a quantity nor a total has no hours.
+        per = qty if qty is not None else (1 if hours is not None else None)
+        no_hours = per is None or hours is None or (matched and level is None)
         # the two columns the schema of record makes NOT NULL hold its own defaults when the worksheet is
         # silent; they decide nothing while the line carries no hours
-        tier_column, qty_column = level or DEFAULT_TIER, qty if qty is not None else 1
+        tier_column, qty_column = level or DEFAULT_TIER, per if per is not None else 1
         if matched:
             line = db.execute(
                 """
@@ -501,18 +510,18 @@ def _commit_rows(db, user, rev, job, rows, descriptions: dict | None = None) -> 
             # Total Hours 10 stored 10 as the per-unit base and resolved to 5
             # (PLAN.md §25). Without a Level, a quantity or readable hours there is
             # no per-unit figure to store, and none is made up: the line carries 0.
-            base_hours = 0 if no_hours else hours / qty
+            base_hours = 0 if no_hours else hours / per
             line = db.execute(
                 """
                 INSERT INTO estimate.estimate_line
                   (revision_id, line_no, line_kind, si_id,
                    snap_platform, snap_group, snap_template_name, snap_description, snap_assumptions,
                    snap_estimating_factor, snap_role, snap_level_1_hours, snap_level_2_hours, snap_level_3_hours,
-                   selected_complexity, quantity, deal_assumptions, story_name)
+                   selected_complexity, quantity, deal_assumptions, story_name, to_confirm)
                 VALUES (%(rev)s, %(line_no)s, 'CUSTOM', NULL,
                         %(platform)s, 'Custom', %(name)s, %(description)s, %(assumptions)s,
                         %(factor)s, %(role)s, %(h)s, %(h)s, %(h)s,
-                        %(tier)s, %(qty)s, %(assumptions)s, %(story)s)
+                        %(tier)s, %(qty)s, %(assumptions)s, %(story)s, %(to_confirm)s)
                 RETURNING line_id, si_id
                 """,
                 {"rev": rev["revision_id"], "line_no": _next_line_no(db, rev["revision_id"]),
@@ -522,7 +531,9 @@ def _commit_rows(db, user, rev, job, rows, descriptions: dict | None = None) -> 
                  "factor": r["raw_factor"] or None,
                  # the library's spelling of the worksheet's role, matched on the key; '' when none is chosen
                  "role": roles.get(match_key(r["raw_role"] or ""), ""),
-                 "h": base_hours, "tier": tier_column, "qty": qty_column, "story": r["raw_story"]},
+                 "h": base_hours, "tier": tier_column, "qty": qty_column, "story": r["raw_story"],
+                 # the quantity the worksheet left blank beside a stated total: to confirm, as information
+                 "to_confirm": ["quantity"] if "quantity" in blank and hours is not None else None},
             ).fetchone()
         # the line's offering resolution, frozen with it, as add-line does (PLAN.md §43):
         # an imported line used to fall into "Not resolved to an offering"

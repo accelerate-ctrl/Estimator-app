@@ -7600,6 +7600,18 @@ Hotfix after release 2.1.0 reached Development. Nothing is deployed or published
   loader from the sources: 4 open revisions recalculated, 1 skipped by G4; the second run wrote nothing; grants 29;
   v2 schema tests); `qa/mcp/full_estimate_walk.py` 28 of 28 (it now reads the release from `VERSION`);
   `qa/mcp/live_client.py` 18 checks, none failing.
+- **QA review of 2.1.1 (c00d996, REVIEW_2_1_1.md: GO), two fixes before the push** (PLAN.md §53.9 answer 16):
+  - D1: the export's Scope sheet ("Scope Item") and Lines traced sheet name each line by `line_name.name_in_effect`,
+    as the screens do, so a line 2.0.0 named "NEW" reads its story or description there (`export_workbook.py`; test
+    `test_worksheet_names.py::test_the_export_names_a_line_as_the_screens_do`).
+  - A blank quantity beside a stated total keeps the total (quantity 1, the per-unit base equal to the total, as
+    2.0.0 stored it) and the quantity is to confirm, listed by INCOMPLETE_LINES; only a row with neither a quantity
+    nor a total carries 0 hours (`imports._commit_rows`; test
+    `test_worksheet_names.py::test_a_blank_quantity_beside_a_stated_total_keeps_the_total_and_asks_for_the_quantity`).
+    Tests CHANGED because they asserted 0 hours for such a row: `test_incomplete_lines.py` (three unmatched cases,
+    the matched blank-quantity case moved to the new test, `test_a_blank_quantity_stays_to_be_chosen_...`) and
+    `test_import_export.py` (`test_a_blank_worksheet_quantity_no_longer_means_one`, now
+    `..._beside_a_stated_total_keeps_the_total_and_is_to_confirm`, which also asserts the row with neither).
 
 ## Appendix — Full validation.sql output (Phase 0)
 

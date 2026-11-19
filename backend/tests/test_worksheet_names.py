@@ -183,3 +183,40 @@ def test_a_line_with_no_scope_details_is_left_out_and_counted_once(client, conn,
     checks = [c for c in payload["checks"] if c["code"] == "LINES_WITHOUT_SCOPE_DETAILS"]
     assert len(checks) == 1 and not checks[0]["ok"] and checks[0]["text"].startswith("2 lines have no scope details")
     assert conn.execute("SELECT count(*) AS n FROM estimate.estimate_line WHERE revision_id = %s", (rev,)).fetchone()["n"] == 4   # not deleted
+
+
+def test_a_blank_quantity_beside_a_stated_total_keeps_the_total_and_asks_for_the_quantity(client, conn, writer):
+    """PLAN.md §53.9 answer 16 (QA review of 2.1.1): as 2.0.0 stored it, quantity 1 and the per-unit base equal to the total;
+    the quantity is to confirm, as information. Only a row with neither a quantity nor a total carries no hours."""
+    _est, rev = make_estimate(client, name="names: a blank quantity")
+    item = conn.execute("SELECT template_name, level_2_hours FROM gsim.scope_item WHERE si_id = 'SI-DC-037'").fetchone()
+    out = _import(client, rev, _sheet(SDW_HEADER,
+                                      [PLATFORM, "NEW", "Developer", "Medium", "", "", 36, "", "Synthetic loan intake"],
+                                      ["Data Cloud", LIBRARY, "Consultant", 2, "", "", 30, "", ""],
+                                      [PLATFORM, "Synthetic branch survey", "Consultant", "Medium", "", "", "", "", ""]))
+    lines = _lines(client, rev)
+    assert (Decimal(str(lines[1]["current_hours"])), Decimal(str(lines[1]["quantity"])), Decimal(str(lines[1]["snap_level_2_hours"]))) == (36, 1, 36)
+    assert lines[1]["missing"] == ["quantity"]
+    assert Decimal(str(lines[2]["current_hours"])) == 30 and Decimal(str(lines[2]["adjusted_hours"])) == 30     # the worksheet's 30 over the library's 16
+    assert "Scope Definition Worksheet" in lines[2]["adjustment_reason"] and lines[2]["missing"] == ["quantity"]
+    assert Decimal(str(lines[3]["current_hours"])) == 0 and lines[3]["missing"] == ["hours"]                  # neither: no hours
+    assert [x["missing"] for x in out["incomplete_rows"]] == [["quantity"], ["quantity"], ["hours"]]
+    assert calculate(client, rev).status_code == 200
+    check = next(c for c in _revision(client, rev)["checks"] if c["code"] == "INCOMPLETE_LINES")
+    assert [n["line_no"] for n in check["line_needs"]] == [1, 2, 3] and check["line_needs"][0]["needs"] == "a quantity"
+    assert Decimal(str(_revision(client, rev)["full_estimate"]["totals"]["scope_hours"])) == 66
+
+
+def test_the_export_names_a_line_as_the_screens_do(client, conn, writer):
+    """QA review of 2.1.1, D1: a line 2.0.0 named "NEW" reads its story on the export's Scope and Lines traced sheets."""
+    import openpyxl as _openpyxl
+    _est, rev = worked_estimate(client, name="names: the export")
+    line_id = raw_line(conn, rev, 3, name="NEW", hours=16)
+    conn.execute("UPDATE estimate.estimate_line SET story_name = 'Synthetic referral intake flow' WHERE line_id = %s", (line_id,))
+    assert calculate(client, rev).status_code == 200
+    job = client.post(f"/api/revisions/{rev}/export", headers=TESTER)
+    assert job.status_code == 201, job.text
+    wb = _openpyxl.load_workbook(io.BytesIO(client.get(job.json()["download_url"], headers=TESTER).content), data_only=True)
+    for sheet in ("Scope", "Lines traced"):
+        cells = [c for row in wb[sheet].iter_rows(values_only=True) for c in row if isinstance(c, str)]
+        assert "Synthetic referral intake flow" in cells and "NEW" not in cells, sheet
