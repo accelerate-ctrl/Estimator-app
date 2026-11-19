@@ -7592,6 +7592,14 @@ Hotfix after release 2.1.0 reached Development. Nothing is deployed or published
   fresh-database gate does not apply"; Development, on 2.1.0 with v2.0.0 active, gets v2.1.0 from its next deploy;
   which gates still hold an estimate). `qa/release/` rehearses 2.0.0 to 2.1.1 with no console step
   (`verify_2_1_1.py`, `rehearse.sh`, `README.md`).
+- **Checks, in CI's order on a fresh database (2026-11-19)**: migration 0001 identical to the schema of record;
+  `make db-gate` passed; backend `pytest tests -q`: 2522 passed, 0 skipped; `make openapi-check` matches;
+  `make offering-gates` passed (sync confirmed); `measure_budgets.py` (small) passed; frontend type-check clean and
+  build passes; `make db-fresh migrate bootstrap seed` then `CI=true npx playwright test`, every spec: 85 passed.
+  Also `handoff_v2/qa/export/recalc.py` 9 of 9; `qa/release/rehearse.sh` all checks passed (v2.1.0 published by the
+  loader from the sources: 4 open revisions recalculated, 1 skipped by G4; the second run wrote nothing; grants 29;
+  v2 schema tests); `qa/mcp/full_estimate_walk.py` 28 of 28 (it now reads the release from `VERSION`);
+  `qa/mcp/live_client.py` 18 checks, none failing.
 
 ## Appendix — Full validation.sql output (Phase 0)
 

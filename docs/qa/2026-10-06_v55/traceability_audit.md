@@ -1,4 +1,4 @@
-# Traceability audit — both rails, every published Scope Item (2026-11-18 20:06 UTC)
+# Traceability audit — both rails, every published Scope Item (2026-11-19 01:21 UTC)
 
 Produced by `qa/offering_map/traceability_audit.py` (read only; the approved state is simulated inside a rolled-back transaction, approving exactly what `infra/scripts/approve_seeded_bridges.sh` approves plus every offering decision). The reviewed decision in `offering.scope_item_mapping` is the mapping of record: the Scope Item's link to a Productised Offering through its offering capability or data product (PLAN.md §37). The Capability Catalogue is reached through the reviewed Platform and Group bridges; where its own sub-capability derivation (`mapping.v_scope_item_offering`) reaches other offerings or none, the catalogue bridges are the steward's worklist to align to the decision, never the other way round; a GAP is an IP signal. `offering.v_rail_agreement` prints the alignment per item; this report is that view, counted.
 
@@ -111,7 +111,7 @@ accuracy × reach: `{"NO_SUB_CAPABILITY/NONE": 4, "SUPPORTED/MATRIX": 238, "SUPP
 
 ## Estimates (as found)
 
-`{"estimates": 1, "lines": 4, "library_lines": 0, "resolutions": 2, "by_method": {"NEW_ROW": 2}}`
+`{"estimates": 0, "lines": 0, "library_lines": 0, "resolutions": 0, "by_method": {}}`
 
 ## The catalogue steward's worklist: items to align or to bridge (approved state)
 

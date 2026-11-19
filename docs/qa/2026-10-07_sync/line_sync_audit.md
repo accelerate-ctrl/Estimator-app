@@ -1,4 +1,4 @@
-# The stable link over every published Scope Item (2026-11-18 20:06 UTC)
+# The stable link over every published Scope Item (2026-11-19 01:21 UTC)
 
 PLAN.md §43. Every published Scope Item was found through each of the three rails with the application's
 own search, added to three estimates (one per rail) through the application's own add-line endpoint, and
