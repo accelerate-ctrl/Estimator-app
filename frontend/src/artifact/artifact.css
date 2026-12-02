@@ -1,7 +1,8 @@
 /* Only what the artifact build adds: the connection card, the in-page dialogs,
    the sync chip and the Claude panel. Everything else is the application's own
    stylesheet, and these use its tokens. */
-[data-testid="sign-out"], [data-testid="nav-analytics"], .menu a[href="/analytics"] { display: none !important; }
+[data-testid="sign-out"] { display: none !important; }
+.cx-toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 8px 14px; border-radius: 8px; z-index: 500; font-size: 13px; max-width: min(90vw, 560px); }
 
 .cx-gate { min-height: 60vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .cx-card { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 24px 28px; max-width: 460px; display: flex; flex-direction: column; gap: 10px; }
@@ -36,3 +37,20 @@
 .cx-msg.error { background: var(--danger-bg); color: var(--danger); }
 .cx-panel form { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); align-items: flex-end; }
 .cx-panel textarea { flex: 1; resize: none; height: 64px; font-family: inherit; font-size: 13.5px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: var(--ink); background: var(--paper); }
+
+/* the refinement space, drawn over the application */
+.rf-layer { position: fixed; inset: 49px 0 0 0; z-index: 200; background: var(--app-bg); overflow: auto; padding-bottom: 140px; }
+.rf-pad { padding: 14px 16px; }
+.rf-num { width: 86px; text-align: right; }
+.rf-add { display: flex; gap: 8px; padding: 10px 12px; flex-wrap: wrap; align-items: center; }
+.rf-add input:not(.rf-num) { flex: 1; min-width: 120px; }
+.rf-scroll { max-height: 340px; overflow: auto; }
+.rf-rules { width: 100%; min-height: 300px; font-family: ui-monospace, monospace; font-size: 12px; margin-bottom: 8px; }
+table.mx td.w.rf-adj input { background: var(--notice-bg); font-weight: 700; }
+.cx-refine { background: var(--gold); color: #3a2400; border: 0; border-radius: 99px; padding: 10px 16px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 18px rgba(12, 40, 42, 0.2); }
+.cx-msg.assistant { background: none; padding: 0; white-space: normal; }
+.cx-msg.assistant p { margin: 0 0 8px; }
+.cx-msg.assistant ul, .cx-msg.assistant ol { margin: 0 0 8px; padding-left: 20px; }
+.cx-msg.assistant code { background: var(--light-teal); padding: 1px 4px; border-radius: 4px; font-size: 12px; }
+.cx-msg.assistant h4 { margin: 4px 0 6px; font-size: 13.5px; }
+.cx-panel { top: 60px; height: auto; width: min(420px, calc(100vw - 32px)); }

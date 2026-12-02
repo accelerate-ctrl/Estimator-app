@@ -4,17 +4,36 @@
  * authorised their "Estimator app" connector. */
 import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import App from "../App";
-import { dialogs } from "../components/common";
+import { dialogs, files } from "../components/common";
 import "../styles.css";
 import "./artifact.css";
-import { SERVER, resetWatches, setMcp, toApiError } from "./api";
+import { SERVER, fetchFile, resetWatches, setMcp, toApiError } from "./api";
 import ClaudeDock from "./ClaudeDock";
+import RefineLayer from "./refine/RefineLayer";
 import { confirmInPage, promptInPage } from "./dialogs";
 
 dialogs.confirm = (m) => confirmInPage(m);
 dialogs.prompt = (m) => promptInPage(m);
+
+// A framed page may not start a download. A file is fetched through the connector and handed to
+// the Claude app, which asks the person where to save it.
+function say(text: string) {
+  const note = document.createElement("div");
+  note.className = "cx-toast"; note.setAttribute("role", "status"); note.textContent = text;
+  document.body.append(note); window.setTimeout(() => note.remove(), 6000);
+}
+async function saveFile(filename: string, data: Uint8Array | string) {
+  const downloads = await (window as any).claude?.use?.("downloads");
+  if (!downloads) { say("Saving files is not available in this view."); return; }
+  try { await downloads.save({ filename, data }); }
+  catch (e: any) { if (e?.code !== "declined") say(`The file could not be saved${e?.code ? ` (${e.code})` : ""}.`); }
+}
+const viaConnector = (url: string) => { void fetchFile(url).then((f) => saveFile(f.filename, f.data)).catch((e) => say(toApiError(e).message)); };
+files.download = viaConnector;
+files.openCsv = viaConnector;
+files.saveText = (name, text) => { void saveFile(name, text); };
 
 // A framed page may be refused a change to its own address; the screens that
 // tidy the address (Results) must not fail because of it.
@@ -27,7 +46,11 @@ for (const name of ["replaceState", "pushState"] as const) {
 
 function RouteWatch() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   useEffect(() => { resetWatches(); window.scrollTo(0, 0); }, [pathname]);
+  // the address bar is not this application's here, so going to a screen by its path is offered
+  // to the page itself (the Claude panel and the end-to-end walk both use it)
+  useEffect(() => { (window as any).estimatorGo = (to: string) => navigate(to); (window as any).estimatorPath = pathname; }, [navigate, pathname]);
   return null;
 }
 
@@ -58,6 +81,7 @@ function Root() {
       <MemoryRouter>
         <RouteWatch />
         <App />
+        <RefineLayer />
         <ClaudeDock sample={sample} />
       </MemoryRouter>
     );

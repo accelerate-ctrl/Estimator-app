@@ -6427,3 +6427,68 @@ purpose.
 **55.6 Not built.** Scope Definition Worksheet import; capability rail; analytics; the Admin Console; revisions.
 **Open for the owner:** approve or decline 0029; whether cost rates may be in a page the whole organisation can open;
 whether prototype estimates should ever become estimates of record, and by what path.
+
+---
+
+## 56. The whole application as a Claude artifact, with free refinement saved to Google Cloud (2026-12-02; built and tested locally; the two backend switches await the owner)
+
+**56.1 What was asked (the user, 2026-12-02).** The prototype of §55 was rejected: "what you build is not what i
+wanted. i need the app as an artifact app in its entirety … copy everything into a claude artifact app and test it.
+link it to both claude ai for iteration within the artifact and have it linked to gcp for storage and database. bend the
+hardcoded rules, a user can refine an estimate the way they want within the artifact and still get pushed to storage in
+gcp and this should not interfere with the operations of the app."
+
+**56.2 What was built.** One artifact, `frontend/dist-artifact/index.html` (`npm run build:artifact`), in three parts.
+
+| Part | What it is | Where |
+|---|---|---|
+| The application, whole | The web build's own screens, unchanged: My Estimates, the workspace, the full estimate, the catalogue, Analytics and every Admin Console screen. Each request goes through the connector to the same route the web build calls. | `frontend/src/artifact/api.ts` |
+| Free refinement | A working copy of one revision in which hours, roles, the deal, the staffing plan, the rates and the rule set can all be changed. Calculated in the page; saved whole to Cloud SQL; the revision is never written to. | `frontend/src/artifact/refine/` |
+| Claude | A conversation on the person's own Claude account with the means to act: read the screen, make any API request as the person, go to a screen, and open and change a refinement. No list of scripted actions. | `frontend/src/artifact/ClaudeDock.tsx` |
+
+**56.3 Why the governed application is not interfered with.** The application's screens in the artifact are the same
+code calling the same routes, so every rule the server enforces applies exactly as in the browser. A refinement lives
+in `estimate.prototype_document` (migration 0029, §55.4), which nothing governed reads: no view, filter, analytics,
+export or job. Opening a refinement reads a revision and writes nothing to it; the end-to-end walk asserts the
+revision's totals and adjustments are byte-for-byte unchanged afterwards. CLAUDE.md's rules stand for the estimate of
+record. What a refinement relaxes, it relaxes only inside the refinement:
+
+| Rule for the estimate of record | In a refinement |
+|---|---|
+| The engine is `backend/app/engine/` | `refine/engine.js`, the port held to the 23 golden vectors (`prototype/tests/engine_golden.mjs`). On a live revision it starts from the server's figure to the cent. |
+| Every number from `calculation_rule_version.params`; rules and rates change only by publishing | It starts from the published rule set and rate card and may change either, for that refinement only. |
+| Cost reaches only ADMIN and MARGIN_VIEWER | Cost rates come from the live rate card for an Administrator. For anyone else the bundled copy's cost rates are used (`refine/defaults.ts`), so cost is visible in a refinement. **This is a relaxation the owner should rule on (56.6).** |
+| A superseded revision is never edited; lines keep their snapshot | A refinement is a separate document; the revision and its lines are untouched. |
+
+**56.4 The connector's pass-through (`api_request`, proposed).** The catalogue of named tools covers 79 of about 175
+routes by design (§19.4), which is why the first artifact build could not serve whole screens. `backend/app/mcp/
+passthrough.py` adds one tool that dispatches any route under `/api/` through the same in-process path as every named
+tool: the person's session, their roles, the audit ledger, channel `connector`. It reaches nothing outside `/api/`.
+Files travel as base64 both ways (exports down, worksheets and rate cards up).
+
+It widens what any client of the connector can ask for, to exactly what the person can already do in the browser.
+That includes the routes §19.4 kept out of Claude's reach (access administration, permanent deletion, synchronisation
+runs, the rule set and rate card). So it is **off unless `ESTIMATOR_MCP_PASSTHROUGH=1`** in the environment, and
+turning it on is the owner's decision.
+
+**56.5 What was tested (`qa/artifact/walk.js`, against a local backend and a freshly gated database).** 29 screens
+opened with no error notice. Create an estimate, add four library items, save, choose the factors, calculate, open the
+full estimate, export to Excel (a real workbook, through the connector). Open the refinement: it shows the server's
+revenue with a difference of $0.00. Change a bill rate and one staffing week: the figure moves, the document is in
+`estimate.prototype_document`, the revision is unchanged. Claude's tools: read the screen, read `/api/me` and
+`/api/analytics/overview`, rename through `PATCH /api/estimates/{id}`, raise a contingency rule in the refinement, and
+a nonsense rule is refused whole. Backend: `tests/test_mcp_passthrough.py` (16), the catalogue walk, the store's
+tests; the database gate passes with 0029.
+
+Not tested: the artifact inside Claude against a deployed backend. That needs 56.6.
+
+**56.6 What it needs from the owner before it is live.**
+
+1. Approve migration 0029 (§55.4) and deploy the backend.
+2. Set `ESTIMATOR_MCP_PASSTHROUGH=1` on the environment, or decline it. Without it the artifact serves the part of the
+   application the named tools cover, and says so on the screens it cannot serve.
+3. Rule on cost rates in a refinement for people who are not Margin Viewers (56.3): keep, or serve refinements without
+   cost for them.
+
+The self-contained prototype of §55 (`prototype/estimator/`) is superseded by this; its `app.js` was removed at the
+user's request and its engine and golden test are kept, because `refine/engine.js` is that engine.

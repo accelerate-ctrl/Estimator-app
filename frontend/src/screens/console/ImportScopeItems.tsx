@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { Breadcrumbs } from "../../App";
-import { useLoad } from "../../components/common";
+import { useLoad, dialogs } from "../../components/common";
 import { DataTable, Feedback, KeyValue, PAGE, PageHeader, StatusPill, useAction, when } from "../../console/components";
 
 /** Adding Scope Items from a spreadsheet (PLAN.md §19.4): upload, check the
@@ -40,7 +40,7 @@ export default function ImportScopeItems() {
     if (out) { const rec = await api.get(`/api/admin/scope-items/imports/${imp.import_id}`); setImp(rec); }
   };
   const discard = async () => {
-    const reason = window.prompt("Why discard this import? (recorded)");
+    const reason = await dialogs.prompt("Why discard this import? (recorded)");
     if (!reason) return;
     const out = await run(() => api.post(`/api/admin/scope-items/imports/${imp.import_id}/discard`, { reason }), "Import discarded; the record is kept.");
     if (out) setImp(null);

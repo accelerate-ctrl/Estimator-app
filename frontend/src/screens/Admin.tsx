@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
 import { Breadcrumbs, type Me } from "../App";
-import { ErrorNotice, Notice, useLoad } from "../components/common";
+import { ErrorNotice, Notice, useLoad, dialogs } from "../components/common";
 
 /** Access administration (PRD-NFR-003, TRD-SEC-002): the Administrator's own
  * screen. Identity is the session this application signed at Google sign-in;
@@ -173,8 +173,8 @@ export default function Admin({ me }: { me: Me }) {
                       <button
                         className="linklike danger"
                         data-testid={`delete-${u.email}`}
-                        onClick={() => {
-                          if (!window.confirm(
+                        onClick={async () => {
+                          if (!await dialogs.confirm(
                             `Delete ${u.email}? This removes the account and its roles. ` +
                             "It is refused if the account holds estimates or library proposals — " +
                             "deactivate those instead.")) return;

@@ -120,7 +120,7 @@ export function toApiError(e: any): ApiError {
 function unavailable(what: string): ApiError {
   return new ApiError(501, {
     code: "NOT_IN_CONNECTOR",
-    rule: `${what} is not available in the Claude app yet: the Estimator connector has no tool for it. Use the web application for this step.`,
+    rule: `${what} needs the connector's pass-through (api_request), which this Estimator environment has not switched on yet. Until it is, use the web application for this step.`,
   });
 }
 
@@ -189,18 +189,14 @@ export async function refreshNow() {
 
 async function request(method: string, path: string, body?: any, form?: FormData) {
   if (!mcp) throw new ApiError(503, { code: "NO_CONNECTOR", rule: "The Estimator app connector is not available in this view." });
-  if (form) throw unavailable("Uploading a file");
   const url = new URL(path, "http://estimator.invalid");
+  if (form) return passthrough(method, url, undefined, form);
   const query: Record<string, string> = {};
   url.searchParams.forEach((v, k) => { query[k] = v; });
   const fields = body && typeof body === "object" && !Array.isArray(body) ? body : {};
   const hit = match(method, url.pathname, [...Object.keys(query), ...Object.keys(fields)]);
-  if (!hit) {
-    // The plan as typed is previewed by a route the connector does not offer.
-    // Without it the cards keep the figures the screen works out for itself.
-    if (method === "POST" && /\/staffing-adjustments\/preview$/.test(url.pathname)) return null;
-    throw unavailable("This step");
-  }
+  // A route with no named tool goes through the connector's pass-through, which serves any route.
+  if (!hit) return passthrough(method, url, body);
   const { tool, params } = hit;
   const args: Record<string, any> = { ...coerce(tool, query), ...fields, ...params };
   for (const k of Object.keys(args)) if (args[k] === undefined) delete args[k];
@@ -222,6 +218,60 @@ async function request(method: string, path: string, body?: any, form?: FormData
   } catch (e) {
     throw toApiError(e);
   }
+}
+
+/* ------------------------------------------------------------- pass-through */
+
+/** Any route of the application, through the connector's `api_request` tool
+ * (backend/app/mcp/passthrough.py). The named tools cover part of the API; this
+ * covers the rest, so every screen works here as it does in the web build. */
+let passthroughMissing = false;
+
+async function toBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+async function passthrough(method: string, url: URL, body?: any, form?: FormData): Promise<any> {
+  if (passthroughMissing) throw unavailable("This step");
+  const args: Record<string, any> = { method, path: url.pathname };
+  const query: Record<string, string> = {};
+  url.searchParams.forEach((v, k) => { query[k] = v; });
+  if (Object.keys(query).length) args.query = query;
+  if (form) {
+    const fields: Record<string, string> = {}; const parts: any[] = [];
+    for (const [field, value] of Array.from(form.entries())) {
+      if (typeof value === "string") fields[field] = value;
+      else parts.push({ field, filename: value.name || "upload", content_type: value.type || "application/octet-stream", content_base64: await toBase64(value) });
+    }
+    args.files = parts; if (Object.keys(fields).length) args.form = fields;
+  } else if (body !== undefined) args.body = body;
+  const write = method !== "GET";
+  if (write) quietUntil = Date.now() + 60000;
+  try {
+    const res = await mcp.callTool(SERVER, "api_request", args, { cache: false });
+    if (write) { try { await mcp.invalidate(SERVER); } catch { /* nothing cached */ } }
+    else setSync({ at: Date.now(), error: null });
+    return res.payload;
+  } catch (e: any) {
+    const text = String(e?.message ?? "") + String(e?.result?.content?.[0]?.text ?? "");
+    if (/no such tool|unknown tool|not_in_manifest/i.test(text) || e?.code === "not_in_manifest") { passthroughMissing = true; throw unavailable("This step"); }
+    throw toApiError(e);
+  } finally {
+    if (write) quietUntil = Date.now() + 1500;
+  }
+}
+
+/** A file the application serves at `path` (an export, a CSV), as bytes with its name. */
+export async function fetchFile(path: string): Promise<{ filename: string; type: string; data: Uint8Array }> {
+  const got = await passthrough("GET", new URL(path, "http://estimator.invalid"));
+  const file = got?.file;
+  if (!file?.content_base64) throw new ApiError(502, { code: "NO_FILE", rule: "The Estimator did not return a file." });
+  const raw = atob(file.content_base64); const data = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
+  return { filename: file.filename || "download", type: file.content_type || "application/octet-stream", data };
 }
 
 export const api = {

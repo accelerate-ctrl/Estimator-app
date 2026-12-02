@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
-import { Badge, ErrorNotice, Notice, useLoad } from "../components/common";
+import { Badge, ErrorNotice, Notice, useLoad, dialogs } from "../components/common";
 
 /** Reference Synchronisation (UI brief §5.11): releases with checksums, runs
  * with status, the latest impact report; running requires confirmation. */
@@ -63,7 +63,7 @@ export default function Sync() {
   }, [data, watch]);
 
   const trigger = async (kind: "capability" | "offering") => {
-    if (!window.confirm(`Run the ${kind} synchronisation now? A changed release is applied whole or not at all.`)) return;
+    if (!await dialogs.confirm(`Run the ${kind} synchronisation now? A changed release is applied whole or not at all.`)) return;
     setBusy(true);
     setError(null);
     try {

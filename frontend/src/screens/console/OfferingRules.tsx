@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { Breadcrumbs } from "../../App";
-import { useLoad } from "../../components/common";
+import { useLoad, dialogs } from "../../components/common";
 import { DataTable, Feedback, KeyValue, PageHeader, useAction } from "../../console/components";
 import { serviceWords } from "../../components/common";
 
@@ -19,8 +19,8 @@ export default function OfferingRules() {
   const [data, reload, error] = useLoad<any>(() => api.get("/api/offering-review/rules"), []);
   const [services, reloadServices] = useLoad<any>(() => api.get("/api/offering-review/service-rules"), []);
   const { run, error: actError, notice, busy, setError, setNotice } = useAction(async () => { await reload(); await reloadServices(); });
-  const toggle = (r: any) => {
-    const reason = window.prompt(`${r.is_active ? "Retire" : "Restore"} ${r.rule_id} — why? Recorded in the audit ledger.`);
+  const toggle = async (r: any) => {
+    const reason = await dialogs.prompt(`${r.is_active ? "Retire" : "Restore"} ${r.rule_id} — why? Recorded in the audit ledger.`);
     if (!reason || !reason.trim()) return;
     void run(() => api.post(`/api/offering-review/rules/${encodeURIComponent(r.rule_id)}/active`, { is_active: !r.is_active, reason: reason.trim() }),
              (out: any) => `${out.rule_id} ${out.is_active ? "restored" : "retired"}; the active rules still reproduce the reference (${out.reference_gate.routing_ok}/${out.reference_gate.routing_total} productised, ${out.reference_gate.service_ok}/${out.reference_gate.service_total} delivery services).`);

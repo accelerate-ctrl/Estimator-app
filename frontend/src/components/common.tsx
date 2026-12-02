@@ -195,6 +195,27 @@ export function Origin({ value }: { value: string | null | undefined }) {
  * download is not a popup and is not blocked: the browser keeps the page and
  * saves the file. */
 export function startDownload(url: string) {
+  files.download(url);
+}
+
+/** Handing a file to the person.
+ *
+ * The browser's own ways here: a same-tab download of a link, and a file made from text. They sit
+ * behind this object because a page framed by the Claude app may start neither, so the artifact
+ * build replaces both (src/artifact/main.tsx) with a save through the Claude app. */
+export const files = {
+  download: (url: string): void => browserDownload(url),
+  /** The server's own CSV of a table, in a new tab (the Analytics figures). */
+  openCsv: (url: string): void => { window.open(url, "_blank", "noopener"); },
+  saveText: (name: string, text: string, type = "text/csv;charset=utf-8"): void => {
+    const href = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement("a");
+    a.href = href; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  },
+};
+
+function browserDownload(url: string) {
   const a = document.createElement("a");
   a.href = url;
   // `download` is what keeps this a download rather than a navigation. These

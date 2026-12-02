@@ -7802,6 +7802,38 @@ The browser suite (`e2e/`) was not run.
 
 ---
 
+## The whole application as an artifact, free refinement, an open Claude panel (2026-12-02, PLAN.md §56)
+
+**What changed.** The artifact build now serves every screen of the application, adds a refinement space where an
+estimate can be changed without limit and saved to Cloud SQL, and replaces the scripted Claude panel with a
+conversation that can act on the whole application.
+
+- `backend/app/mcp/passthrough.py`: the connector tool `api_request`, any route under `/api/` as the person, files as
+  base64 both ways. Off unless `ESTIMATOR_MCP_PASSTHROUGH=1`. `tests/test_mcp_passthrough.py` (16 tests).
+- `frontend/src/artifact/api.ts`: a request with no named tool, an upload or a download goes through `api_request`.
+- `frontend/src/artifact/refine/`: `store.ts` (the working copy, its operations, saving), `RefineLayer.tsx` (the
+  screen), `engine.js` (the port of the engine), `defaults.ts` (the bundled copy of rules and rates).
+- `frontend/src/artifact/ClaudeDock.tsx`: tools `look`, `estimator_api`, `api_routes`, `go_to`, `refine_open`,
+  `refine_get`, `refine_rules`, `refine_change`, `refine_close`; Markdown answers.
+- Shared front end, web build's behaviour unchanged: `components/common.tsx` gains `files` (download, CSV, save text)
+  beside `dialogs`; the remaining `window.confirm` / `window.prompt` calls (Admin, Sync, DatabaseAccess,
+  ImportScopeItems, OfferingRules) and the downloads (viz) go through them. `decimal.js` is a new dependency, used by
+  the artifact build only.
+- `qa/artifact/walk.js`: the end-to-end walk of the artifact against a local backend.
+
+**Verification.** Backend suite before this entry's backend change: 2,532 passed (11 min 43 s, with 0029 and the
+store). After it: `test_mcp_passthrough.py`, `test_mcp.py`, the catalogue walk and the store's tests pass. `make
+db-gate` passes on a fresh database. `tsc --noEmit`, the web build and the artifact build pass. The walk (PLAN.md
+§56.5): 29 screens with no error notice; the estimating flow through to a real Excel export; a refinement that starts
+at the server's figure ($0.00 apart), diverges, is stored in `estimate.prototype_document` and leaves the revision
+unchanged; Claude's tools exercised. **Not run:** the browser suite in `e2e/`, which covers the shared front-end files
+changed here; the artifact inside Claude against a deployed backend.
+
+**Not live.** Migration 0029 and `ESTIMATOR_MCP_PASSTHROUGH` await the owner (PLAN.md §56.6). Nothing was deployed:
+this session has no Google Cloud credentials.
+
+---
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../../api";
 import { Breadcrumbs } from "../../App";
-import { useLoad } from "../../components/common";
+import { useLoad, dialogs } from "../../components/common";
 import { Copyable, DataTable, Feedback, PageHeader, StatusPill, useAction, when } from "../../console/components";
 
 /** Who can log in to the database directly, and the requests to add or remove
@@ -85,7 +85,7 @@ export default function DatabaseAccess() {
                        <button className="primary compact" data-testid={`dba-applied-${r.request_id}`}
                                onClick={() => run(() => api.post(`/api/admin/database/access-requests/${r.request_id}/status`, { status: "APPLIED" }), "Marked applied — the database confirms the membership.")}>Mark applied</button>
                        <button className="secondary compact"
-                               onClick={() => { const note = window.prompt("Why decline? (recorded)") ?? ""; run(() => api.post(`/api/admin/database/access-requests/${r.request_id}/status`, { status: "DECLINED", note }), "Declined."); }}>Decline</button>
+                               onClick={async () => { const note = (await dialogs.prompt("Why decline? (recorded)")) ?? ""; run(() => api.post(`/api/admin/database/access-requests/${r.request_id}/status`, { status: "DECLINED", note }), "Declined."); }}>Decline</button>
                      </span>) },
                  ]} />
       {open && (() => {
