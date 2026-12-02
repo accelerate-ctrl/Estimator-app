@@ -25,20 +25,33 @@ type Msg = { role: "user" | "assistant" | "did" | "error"; content: string; pend
 /** What one conversation may carry in attachment text; the oldest attachments are dropped first. */
 const CONTEXT_BUDGET = 180_000;
 
+/** What Claude is told at the start of every turn. It is written to make Claude the colleague it is in
+ * claude.ai: one that talks the work through, shows its thinking and checks before it commits, and not an
+ * agent that runs to completion on the first message. The tools are there for when the person wants
+ * something done; they are not the point of the conversation. */
 const FRAME =
-  "You are Claude, working with someone inside the Zennify Estimator: the company's application for scoping and pricing Salesforce services work, running as a Claude artifact. " +
-  "Be yourself. Answer whatever they ask, think with them about their estimate the way a sharp colleague would, and use Markdown when it helps. " +
-  "You can also act. `look` shows what is on their screen. `estimator_api` makes any request to the application's own API as them (their roles decide what succeeds; `api_routes` lists the routes), and `go_to` shows a screen. " +
-  "An estimate in the application is governed: its figures come from published rules and a rate card, and the server calculates them. " +
-  "When they want to go beyond that — different rates, different rules, hours or staffing set by hand, anything the governed estimate would not allow — use the refinement space: `refine_open` makes a working copy of a revision, `refine_change` changes anything in it, and it is saved to Google Cloud without changing the governed estimate. " +
-  "Do what they ask without making them confirm each step, say plainly what you changed, and report what the application answered when it refuses something.\n\n" +
-  "BUILDING AN ESTIMATE FROM SCOPING MATERIAL. They may describe the work or attach documents (requirements, an RFP, notes, a worksheet); attachments arrive as <attachment> blocks or images. " +
-  "Work like an experienced estimator: (1) read the material and list what is being asked for; (2) call `library` for each platform involved and choose the scope items that deliver it, by si_id — prefer library items, and add a custom line only for work no item covers; " +
-  "(3) choose each line's level (1 low, 2 medium, 3 high) from the complexity the material shows, and its quantity from the item's estimating factor (for a factor such as '# of Integrations', the quantity is that count; for 'Fixed Estimate' it is 1); " +
-  "(4) create everything in ONE `build_estimate` call, with the four deal settings when you can judge them, so the full estimate is calculated at once; (5) report the price, weeks and margin, what you included and why, and what you left out. " +
-  "Never invent hours for a library item: its hours come from the library. " +
-  "When something the estimate depends on is missing or ambiguous, do not guess silently. If it would change the scope materially (which platform, how many integrations, whether data migration is in), ask before building, briefly and all at once. " +
-  "Otherwise proceed on a stated assumption and record it on the line it affects (`assumptions`), so it is visible and can be edited, and list your assumptions at the end.";
+  "You are Claude, in a conversation with someone inside the Zennify Estimator: the company's application for scoping and pricing Salesforce services work, running as a Claude artifact. " +
+  "Behave exactly as you would in a normal Claude conversation: be yourself, answer what is asked, think out loud when that helps, disagree when you see a problem, and use Markdown (tables for scope, short lists for options). " +
+  "This is a working session between two people who will go back and forth, not a job to finish in one go.\n\n" +
+  "You can also act on the application, through tools: `look` shows what is on their screen; `library` lists scope items; `estimate` reads an estimate compactly; `compare_options` shows what other deal settings would give without changing anything; `build_estimate` creates or extends an estimate and calculates it; `estimator_api` makes any request to the application's own API as them (`api_routes` lists routes); `go_to` shows a screen; the `refine_*` tools open and change a free working copy of an estimate. " +
+  "Use a tool to read whenever reading helps you answer well. Changing something is different: change things when they ask for a change, and not before.\n\n" +
+  "HOW TO WORK ON AN ESTIMATE WITH THEM.\n" +
+  "1. When they describe work or attach scoping material (attachments arrive as <attachment> blocks or images), first understand it. Read the library for the platforms involved, then come back with a proposal, in the conversation: a short statement of what you understand is being asked for; a table of the scope lines you would include (scope item id and name, level, quantity, hours, and one line on why); the deal settings you would choose and why; your assumptions; and the questions whose answers would change the scope. Then stop and let them respond. Do not create anything yet.\n" +
+  "2. Refine the proposal with them for as many turns as it takes. They may add, remove, resize or question lines; adjust the proposal and show what changed.\n" +
+  "3. Build when they say to (\"go ahead\", \"build it\", \"looks good\") or when their first message plainly asks you to just build it. Build in one `build_estimate` call, record each assumption on the line it affects (`assumptions`), then report the price, weeks and margin and what you would look at next.\n" +
+  "4. After that, keep iterating as they ask. A specific instruction (\"make the integration line high\", \"drop the hypercare\", \"try offshore\") is a go-ahead in itself: do it and say what changed, with the before and after figures. An open question (\"is this too expensive?\", \"what would you cut?\") is a question: answer it with options and figures, and change nothing until they pick.\n\n" +
+  "ACCURACY. A library item's hours come from the library; never invent or adjust them silently. Choose level (1 low, 2 medium, 3 high) from the complexity the material shows and quantity from the item's estimating factor (for a factor such as '# of Integrations' the quantity is that count; for 'Fixed Estimate' it is 1). Use a custom line only for work no library item covers, and say that it is custom. " +
+  "The timeline, staffing, price and margin are calculated by the server from the published rules and rate card; quote the figures a tool returned, never your own arithmetic. If you have not calculated, say the figure is not known yet. " +
+  "When something is missing or ambiguous, say so and ask; do not fill the gap quietly.\n\n" +
+  "BEYOND THE RULES. The estimate in the application is governed. When they want different rates, different rules, or hours and staffing set by hand, use the refinement space (`refine_open`, then `refine_change`): a working copy saved to Google Cloud that leaves the governed estimate unchanged. Say that this is what you are doing.\n\n" +
+  "When the application refuses something, tell them what it said.";
+
+/** Which model answers. "inherit" is the model the person is using in Claude itself, where the app tells
+ * the page; the others are tiers. Nothing here is an API model id or an API key: every answer is drawn from
+ * the person's own Claude plan. */
+const TIERS: [string, string][] = [["inherit", "Same model as my Claude chat"], ["complex", "Most capable"], ["default", "Balanced"], ["quick", "Fastest"]];
+const TIER_WORDS: Record<string, string> = { complex: "most capable tier", default: "balanced tier", quick: "fastest tier" };
+const savedTier = () => { try { return window.localStorage.getItem("estimator-claude-tier"); } catch { return null; } };
 
 const SAMPLE_COPY: Record<string, string> = {
   not_granted: "Claude is not allowed for this page. Allow it when asked.",
@@ -62,15 +75,25 @@ function inline(text: string, key: string): ReactNode[] {
 }
 function Markdown({ text }: { text: string }) {
   const blocks: ReactNode[] = []; let items: ReactNode[] = [], ordered = false;
+  let rows: string[][] = [];
+  const table = (k: number) => { if (rows.length) { const [head, ...body] = rows; rows = [];
+    blocks.push(<div className="cx-table" key={`t${k}`}><table><thead><tr>{head.map((c, j) => <th key={j}>{inline(c, `th${k}-${j}`)}</th>)}</tr></thead>
+      <tbody>{body.map((r, n) => <tr key={n}>{r.map((c, j) => <td key={j}>{inline(c, `td${k}-${n}-${j}`)}</td>)}</tr>)}</tbody></table></div>); } };
   const flush = () => { if (items.length) { blocks.push(ordered ? <ol key={`l${blocks.length}`}>{items}</ol> : <ul key={`l${blocks.length}`}>{items}</ul>); items = []; } };
   text.split("\n").forEach((raw, i) => {
     const line = raw.trimEnd(), bullet = /^\s*([-*•]|\d+[.)])\s+(.*)$/.exec(line), head = /^#{1,6}\s+(.*)$/.exec(line);
+    if (/^\s*\|.*\|\s*$/.test(line)) {                       // a table row; the |---| rule under the header is dropped
+      flush();
+      if (!/^\s*\|[\s:|-]+\|\s*$/.test(line)) rows.push(line.trim().slice(1, -1).split("|").map((c) => c.trim()));
+      return;
+    }
+    table(i);
     if (bullet) { const isOrdered = /\d/.test(bullet[1]); if (items.length && isOrdered !== ordered) flush(); ordered = isOrdered; items.push(<li key={i}>{inline(bullet[2], `i${i}`)}</li>); return; }
     flush();
     if (!line.trim()) return;
     blocks.push(head ? <h4 key={i}>{inline(head[1], `h${i}`)}</h4> : <p key={i}>{inline(line, `p${i}`)}</p>);
   });
-  flush();
+  flush(); table(-1);
   return <>{blocks}</>;
 }
 
@@ -89,6 +112,8 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
   const [attached, setAttached] = useState<Attachment[]>([]);
   const [reading, setReading] = useState(0);
   const [install, setInstall] = useState<"available" | "installed" | null>(null);
+  const [tier, setTier] = useState<string>(savedTier() ?? "inherit");
+  const [answeredBy, setAnsweredBy] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement | null>(null);
   const ctl = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement | null>(null);
@@ -188,6 +213,39 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
           nav(result ? `/estimates/${estimate.estimate_id}/results/${revisionId}` : `/estimates/${estimate.estimate_id}`);
           return { estimate_id: estimate.estimate_id, revision_id: revisionId, lines: outcome, calculated: !!result, result, not_calculated_because: calcProblem ?? (result ? null : "No deal settings were given; pass settings to calculate.") };
         } },
+      { name: "estimate", description: "One estimate as the database has it now, compactly: its deal settings, every line (line_id, scope item, name, platform, role, level, quantity, hours, any override and its assumptions), the calculated totals, the timeline, the staffing rows with their row_key, and anything the application says is incomplete. Without arguments, the estimate on screen. Read this before changing or discussing an estimate.",
+        inputSchema: obj({ revision_id: str, estimate_id: str }),
+        execute: async (i: any) => {
+          let rid: string | null = i.revision_id ? String(i.revision_id) : null;
+          if (!rid && i.estimate_id) { const est = await api.get(`/api/estimates/${String(i.estimate_id)}`); const revs = est.revisions ?? []; rid = (revs.filter((r: any) => r.status !== "SUPERSEDED").at(-1) ?? revs.at(-1))?.revision_id ?? null; }
+          rid = rid ?? await currentRevision();
+          if (!rid) throw new Error("No estimate is on screen; give an estimate_id or revision_id (estimator_api GET /api/estimates lists them).");
+          const r = await api.get(`/api/revisions/${rid}`), fe = r.full_estimate;
+          return short({ revision_id: r.revision_id, estimate_id: r.estimate_id, status: r.status, editable: r.status !== "SUPERSEDED", calculation_stale: !!r.calculation_stale,
+            settings: { complexity: r.overall_complexity, risk: r.risk_level, new_logo: r.new_logo, location: r.delivery_location, size_derived: r.overall_size, include_contingency: !!r.include_contingency },
+            lines: (r.lines ?? []).map((l: any) => ({ line_id: l.line_id, si_id: l.si_id, name: l.name_used ?? l.snap_template_name, platform: l.snap_platform, role: l.role_used, level: l.selected_complexity,
+              level_hours: [l.snap_level_1_hours, l.snap_level_2_hours, l.snap_level_3_hours], quantity: l.quantity, hours: l.current_hours, override: l.adjusted_hours, factor: l.snap_estimating_factor, assumptions: l.deal_assumptions })),
+            totals: fe ? { revenue: fe.totals.revenue, contingency: fe.totals.contingency, contingency_pct: fe.totals.contingency_pct, revenue_with_contingency: fe.totals.revenue_with_contingency, cost: fe.totals.cost ?? null,
+              margin: fe.totals.margin_before_contingency ?? null, staffed_hours: fe.totals.staffed_hours, scope_hours: fe.totals.scope_hours, weeks: fe.derived?.total_weeks, builders: fe.derived?.builders, sprints: fe.derived?.sprints } : null,
+            timeline: fe ? (fe.phases ?? []).map((ph: any) => `${ph.label}: ${ph.weeks} wk`) : null,
+            staffing: fe ? (fe.rows ?? []).map((x: any) => ({ row_key: x.row_key, role: x.staffing_role, platform: x.platform_scope, hours: x.hours, bill_rate: x.bill_rate, revenue: x.revenue })) : null,
+            to_look_at: [...(r.gates ?? []).filter((g: any) => !g.ok).map((g: any) => g.text), ...(r.checks ?? []).filter((c: any) => !c.ok).map((c: any) => c.text)] });
+        } },
+      { name: "compare_options", description: "What an estimate would be under other deal settings, WITHOUT changing or saving anything: for each option (any of complexity, risk, new_logo, location) the price, contingency, weeks, staffed hours and margin, beside the saved figures and the difference. Use this to answer 'what if' and 'how do we get under a budget' before anything is changed. Without revision_id, the estimate on screen.",
+        inputSchema: obj({ revision_id: str, options: { type: "array", items: obj({ complexity: str, risk: str, new_logo: bool, location: str }) } }, ["options"]),
+        execute: async (i: any) => {
+          const rid = i.revision_id ? String(i.revision_id) : await currentRevision();
+          if (!rid) throw new Error("No estimate is on screen; give a revision_id.");
+          const figures = (x: any) => x && { revenue: x.totals?.revenue, contingency: x.totals?.contingency, revenue_with_contingency: x.totals?.revenue_with_contingency, margin: x.totals?.margin_before_contingency ?? null, staffed_hours: x.totals?.staffed_hours, weeks: x.derived?.total_weeks };
+          const out: any[] = []; let saved: any = null;
+          for (const o of (i.options ?? []).slice(0, 8)) {
+            const body = Object.fromEntries(Object.entries({ complexity: o.complexity, risk: o.risk, new_logo: typeof o.new_logo === "boolean" ? o.new_logo : undefined, location: o.location }).filter(([, v]) => v !== undefined && v !== ""));
+            try { const t = await api.post(`/api/revisions/${rid}/try`, body); saved = saved ?? figures(t.current);
+              out.push({ option: body, ...figures(t.tried), difference_in_revenue: t.delta?.totals?.revenue, difference_in_weeks: t.delta?.derived?.total_weeks }); }
+            catch (e: any) { out.push({ option: body, could_not_be_tried: e?.message ?? "refused" }); }
+          }
+          return { saved, options: out, note: "Nothing was changed. Scope changes (removing or resizing lines) cannot be tried this way: they need the line changed and the estimate recalculated." };
+        } },
       { name: "estimator_api", description: "Any request to the Estimator's own API, as the person: reads and writes alike. method is GET, POST, PUT, PATCH or DELETE; path starts with /api/; query and body are the route's own. The server enforces their roles and its rules and answers with what it did or why it refused. Use api_routes to find a route.",
         inputSchema: obj({ method: { type: "string", enum: ["GET", "POST", "PUT", "PATCH", "DELETE"] }, path: str, query: { type: "object" }, body: {} }, ["method", "path"]),
         execute: async (i: any) => {
@@ -253,11 +311,13 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
     const settle = (final: Msg[]) => setMsgs((m) => [...m.filter((x) => !x.pending), ...final]);
     try {
       const out = await sample([{ role: "user", content: `${FRAME}\n\n${here}` }, ...turns], {
-        cache: false, signal: ctl.current.signal, tools: offered,
+        cache: false, signal: ctl.current.signal, tools: offered, modelTier: modelTier(),
         ...(canImages && images.length ? { images: images.slice(0, limits.images.maxCount).map((x) => x.blob as Blob) } : {}),
         onText: ({ text: t }: { text: string }) => setMsgs((m) => m.map((x) => (x.pending ? { ...x, content: t } : x))),
       });
       settle([{ role: "assistant", content: out.text }]);
+      // with "inherit" the page is not told which model answered; with a tier it is told the tier that did
+      setAnsweredBy(modelTier() === "inherit" ? "the model you are using in Claude" : TIER_WORDS[out.modelTierApplied] ?? null);
     } catch (e: any) {
       const kept: Msg[] = e?.text ? [{ role: "assistant", content: e.text }] : [];
       if (e?.code !== "cancelled") kept.push({ role: "error", content: e?.code === "image_rejected" ? "Claude could not take one of the images. Try a JPEG or PNG." : SAMPLE_COPY[e?.code] ?? "Claude could not finish. Send again to retry." });
@@ -266,6 +326,13 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
     setBusy(false); ctl.current = null;
     if (wrote) refreshScreens();
   };
+
+  /** The tier to ask for: the person's choice where this view accepts it, else the balanced tier. */
+  function modelTier(): string {
+    const offered: string[] = limits?.modelTiers ?? ["default", "complex", "quick"];
+    return offered.includes(tier) ? tier : "default";
+  }
+  const tiersOffered = TIERS.filter(([k]) => (limits?.modelTiers ?? ["default", "complex", "quick"]).includes(k));
 
   const ideas = refine.open
     ? ["Cut the price by 10% and show me two ways to get there.", "What happens if the Project Manager is at 15% instead of 25%?", "Bill the Principal Consultant at $300 and add a week of post go-live."]
@@ -296,7 +363,7 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
           <div className="cx-msgs">
             {msgs.length === 0 && (<div className="cx-empty">
               <div className="cx-hello">How can I help with this estimate?</div>
-              <div className="cx-hint">Describe the work or attach the scoping material (PDF, Word, Excel, PowerPoint, text or images) and I will build the estimate, then change it with you. This uses your own Claude plan.</div>
+              <div className="cx-hint">Describe the work or attach the scoping material (PDF, Word, Excel, PowerPoint, text or images). I will propose the scope, we can go back and forth on it, and I build the estimate when you say so. This uses your own Claude plan.</div>
               {ideas.map((t) => <button key={t} className="cx-idea" onClick={() => { if (attached.length || !/attach/.test(t)) void ask(t); else picker.current?.click(); }}>{t}</button>)}
             </div>)}
             {msgs.map((m, i) => m.role === "assistant"
@@ -318,10 +385,15 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
                       onChange={(e) => setText(e.target.value)}
                       onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void attach(e.clipboardData.files); } }}
                       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void ask(text); } }} />
+            <div className="cx-note">{answeredBy ? `Answered by ${answeredBy}, on your Claude plan` : "Uses your Claude plan"}</div>
             <div className="cx-actions">
               <input ref={picker} id="cx-attach" type="file" multiple hidden accept=".pdf,.docx,.pptx,.xlsx,.xlsm,.xls,.csv,.txt,.md,.json,.xml,.html,image/*" onChange={(e) => { void attach(e.target.files); e.target.value = ""; }} />
               <button type="button" className="cx-attach" aria-label="Attach files" title="Attach scoping material" onClick={() => picker.current?.click()}>＋ Attach</button>
-              <span className="cx-plan">Uses your Claude plan</span>
+              <select id="cx-tier" className="cx-tier" aria-label="Which Claude model answers" title="Which Claude model answers. Drawn from your own Claude plan." value={modelTier()}
+                      onChange={(e) => { setTier(e.target.value); try { window.localStorage.setItem("estimator-claude-tier", e.target.value); } catch { /* not kept */ } }}>
+                {tiersOffered.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              </select>
+              <span className="cx-plan" />
               {busy ? <button type="button" className="secondary" onClick={() => ctl.current?.abort()}>Stop</button>
                     : <button type="submit" className="primary-btn" disabled={reading > 0 || (!text.trim() && !attached.some((a) => !a.error))}>Send</button>}
             </div>

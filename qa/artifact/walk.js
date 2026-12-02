@@ -113,7 +113,7 @@ async function mcp(tool, args) {
       await p.evaluate(() => { window.__build = {}; window.__sampleImpl = async (input, opts) => {
         const t = Object.fromEntries(opts.tools.map(x => [x.name, x])), log = window.__build, said = input.map(m => m.content).join('\n');
         log.sawTxt = said.includes('MARKER-TXT'); log.sawPdf = said.includes('MARKER-PDF'); log.sawDocx = /<attachment name="Productized[^>]*>\s*\S/.test(said); log.sawXlsx = said.includes('[sheet:');
-        log.instructed = input[0].content.includes('BUILDING AN ESTIMATE FROM SCOPING MATERIAL');
+        log.instructed = input[0].content.includes('HOW TO WORK ON AN ESTIMATE WITH THEM');
         const platforms = await t.library.execute({}); log.platforms = platforms.length;
         const lib = await t.library.execute({ platform: 'Agentforce' }); const ids = lib.items.split('\n').slice(0, 3).map(r => r.split(' | ')[0]); log.libraryRows = lib.items.split('\n').length;
         const built = await t.build_estimate.execute({ name: 'Built from documents ' + Date.now(), client: 'Walk', lines: ids.map((si_id, n) => ({ si_id, level: 2, quantity: 1, assumptions: n === 0 ? 'Assumes two knowledge sources' : undefined })).concat([{ si_id: 'SI-NOT-REAL' }]),

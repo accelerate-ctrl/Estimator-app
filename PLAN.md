@@ -6575,3 +6575,51 @@ plumbing, not Claude's judgement); images; PowerPoint; installing the desktop ap
 from this repository or by the tools used to publish it. The artifact is owned by the account that published it. For
 people to save anything they need Contributor access, and each needs the Estimator app connector connected under their
 own account, which is what makes their work theirs.
+
+---
+
+## 59. Claude in the artifact behaves as Claude does in a conversation; which model answers (2026-12-02; built, tested with a model in the loop)
+
+**59.1 What was asked (the user, 2026-12-02).** "Confirm the model that the artifact uses and why it is behaving like
+an agent and not claude.ai. The kind of iterativeness should be similar to how claude.ai needs to behave in the same
+scenario. Please test the artifact fully."
+
+**59.2 The model.** The page asks Claude through the artifact platform's `sample` call. It passed no model choice, so
+every answer came from the platform's **default tier**, described by the platform as "the balanced everyday model",
+not from the model the person had chosen in Claude. The page is never given a model name. Now the page asks for
+`inherit` (the model the person is using in Claude) where the Claude app offers it, and a selector in the chat lets the
+person choose that, the most capable tier, the balanced tier or the fastest. The chat says which answered. No API key
+or API model is involved in any of these: all draw on the person's Claude plan.
+
+**59.3 Why it behaved like an agent.** Three causes, all in the page's own instructions to Claude (§56, §58):
+"Do what they ask without making them confirm each step"; "create everything in ONE `build_estimate` call"; and a
+five-step procedure that ended in a built estimate. Claude did what it was told: it ran to completion on the first
+message. The instructions are rewritten (`FRAME` in `ClaudeDock.tsx`): a working session, not a job; on scoping
+material, read the library, then **propose** (understanding, a table of lines with the reason for each, deal settings,
+assumptions, questions) and stop; refine for as many turns as it takes; build on a go-ahead; afterwards a specific
+instruction is carried out and an open question is answered with options and figures and changes nothing.
+
+What cannot be made the same as claude.ai, because the artifact platform sets it: each answer is a separate call that
+remembers nothing (the page resends the last 24 turns and up to 180,000 characters of attachments), a call has a
+limited number of tool rounds, and there is no extended-thinking display, web search, or memory across sessions.
+
+**59.4 Found by the live test, and fixed.** Comparing options through the general API tool returned the whole
+77,000-character answer, cut off before its totals, so Claude could not quote a figure. Two compact tools were added:
+`estimate` (settings, lines, totals, timeline, staffing: about 6,000 characters) and `compare_options` (the totals of
+each option beside the saved ones, changing nothing). The chat's Markdown now draws tables.
+
+**59.5 Tested.**
+- `qa/artifact/converse.js`: the published page against the local backend, with **a real model taking every turn**
+  (Claude, in the session that wrote this, reading each request the page sent and answering through files). Scenario: a
+  new-client RFP for an Agentforce pilot, attached. Turn 1: Claude read the library (3 reads) and answered with a
+  proposal of 12 lines, settings, 4 assumptions and 4 questions; **nothing was created**. Turn 2: the person answered,
+  changed three things and said go ahead; one `build_estimate` call created 11 lines and calculated $213,150 over 14
+  weeks. Turn 3: "what would you cut, do not change anything": Claude read the estimate, compared 4 options and
+  answered with a table; **nothing was changed**. Turn 4: "go with offshore": one call, $191,150. The database held
+  what the conversation said: Offshore, Medium risk, new logo, 11 lines, 8 with their assumption, 2 counted as
+  Consultant.
+- `qa/artifact/walk.js` on the same build: all of §57.5 and §58.3 still pass.
+
+**Not tested:** the model the artifact will actually run on, inside Claude. The model in this test was the one in the
+development session, given exactly what the page sends; the artifact's own model may reason differently. Images,
+PowerPoint and the desktop install are still untested for the reason in §58.3.

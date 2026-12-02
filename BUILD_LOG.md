@@ -7877,6 +7877,24 @@ run only inside Claude.
 
 ---
 
+## Claude in the artifact: conversation before action, and the model (2026-12-02, PLAN.md §59)
+
+**What changed** (`frontend/src/artifact/`, artifact build only). `ClaudeDock.tsx`: the instructions to Claude are
+rewritten so it proposes and discusses before it builds, and changes nothing on an open question; the model asked for
+is `inherit` where offered, with a selector and a line saying which answered (it had been the platform's default
+tier); tools `estimate` and `compare_options`; Markdown tables. `qa/artifact/converse.js`: a conversation with the
+page in which a real model takes each turn through files.
+
+**Verification.** `tsc --noEmit`, the web build and the artifact build pass. `converse.js` (PLAN.md §59.5): four turns
+on a realistic RFP; a proposal with nothing created, a build on go-ahead ($213,150, 14 weeks), options compared with
+nothing changed, the chosen option applied ($191,150), and the database matching. The first run of turn 3 exposed
+answers too large to carry their totals; fixed and the conversation replayed. `walk.js` passes on the final build.
+No backend file changed.
+
+**Not verified.** The artifact's own model inside Claude.
+
+---
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
