@@ -6370,3 +6370,60 @@ the entries from the scope definition worksheet when creating the estimate lines
 worksheet value that has no library equivalent, it is labelled with the worksheet's own column name ("Scope Item
 Label", "Scope Item Description", "Assumptions"), never with a term of the application's. The export's sheets are
 release 2.0.0's (§53.9 answer 18): the Full Estimate sheet carries the column "Scope Item Label" when a line has one.
+
+---
+
+## 55. The Estimator as a Claude artifact: a prototype beside the governed application (2026-12-02; the prototype built, migration 0029 awaiting the owner)
+
+**55.1 What was asked (the user, 2026-12-02).** "The estimator app as a claude artifact app that can be refined with
+claude directly." "Claude needs to have full autonomy over the artifact not confined to the connector limitations. The
+link to the gcp is to store the estimates." Two earlier attempts the same day put the application's screens in an
+artifact and sent every action through the connector; the user tested the second and found it short of the full
+application and its Claude panel "configured as a bot".
+
+**55.2 The four decisions (the user, 2026-12-02, answered in session).**
+
+| Question | Decision |
+|---|---|
+| Where is an estimate calculated? | In the artifact: the engine is ported into the page with a copy of the rule set and rate card. |
+| Where are estimates saved? | The existing Cloud SQL database, through the connector: a new table and three tools. |
+| Cost rates and margin? | Shown to everyone who opens the artifact. |
+| How to proceed against CLAUDE.md? | Build it as a separate, clearly labelled prototype. The rules stay as they are for the web application. |
+
+**55.3 What this is, and is not.** `prototype/estimator/` is a second, independent application. It does not replace or
+change the governed one, and nothing in CLAUDE.md is relaxed for the web application, the API or the engine in
+`backend/app/engine/`. What differs in the prototype, each a departure the user chose:
+
+| CLAUDE.md rule (web application) | In the prototype |
+|---|---|
+| The engine is `backend/app/engine/` | A JavaScript port, `prototype/estimator/engine.js`. `prototype/tests/engine_golden.mjs` holds it to the same 23 golden vectors. |
+| Every number comes from `calculation_rule_version.params`; rule sets and rate cards change only by the publish flow | `rules.json` is a copy of the seed rule set and rate card (`handoff_v2/tests/v2_seed_expected.json`). A person, or Claude, can change rules and rates for one estimate. |
+| Cost and cost rates reach only ADMIN and MARGIN_VIEWER | The page carries the cost rates and shows cost and margin to everyone who can open it. |
+| Estimate lines store the 13-field snapshot; a superseded revision is never edited | An estimate is one JSON document, edited in place. No revisions, no snapshot, no audit ledger. |
+| The GSIM comes only from the source workbook | `library.json` is the 387 items as the development database serves them (loaded from that workbook; blanks 13 / 188 / 109 / 239 preserved). It is a copy and goes stale when the library changes. |
+
+The page says PROTOTYPE in its header and footer, and its Excel export says so on the Summary sheet. A prototype
+estimate is not an estimate of record.
+
+**55.4 The store on Google Cloud (migration 0029, proposed).** `estimate.prototype_document (owner_user_id, doc_id,
+body jsonb, created_at, updated_at)`, primary key (owner, document). `backend/app/modules/prototype_store.py` serves
+`GET /api/prototype/estimates`, `PUT` and `DELETE /api/prototype/estimates/{doc_id}`; a document is its owner's alone.
+The connector gains `list_prototype_estimates`, `save_prototype_estimate`, `delete_prototype_estimate`. Nothing
+governed reads the table. Limits: 1,000,000 bytes a document, 500 documents a person. Saves are not written to the
+audit ledger (the page saves on every change).
+
+This is DDL, and CLAUDE.md asks that DDL be proposed here and approved before it is applied. The user chose this store
+in session; the account is not the workspace owner (`whoami`: `is_owner` false). **The migration is on the branch and
+is not deployed. It needs the owner's approval before it is merged or run against any shared database.** Until then the
+prototype saves to the artifact's own storage (Claude storage), private to each person, and switches to the Cloud SQL
+store by itself once the connector offers the three tools.
+
+**55.5 Claude.** The page's Claude panel is a normal conversation with tools over the whole application state: read
+everything, search the library, create and open estimates, change lines, the deal, the staffing plan, the rules and the
+rates. Changes apply at once and one click undoes a turn's changes. Outside the page, Claude in a conversation can edit
+the artifact's own files (`app.js`, `engine.js`, `rules.json`, `library.json`), which are published unminified for that
+purpose.
+
+**55.6 Not built.** Scope Definition Worksheet import; capability rail; analytics; the Admin Console; revisions.
+**Open for the owner:** approve or decline 0029; whether cost rates may be in a page the whole organisation can open;
+whether prototype estimates should ever become estimates of record, and by what path.

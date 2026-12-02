@@ -16,3 +16,4 @@ e2e/test-results/
 test-results/
 qa/mcp/live_client_report.md
 frontend/dist-artifact/
+prototype/node_modules/

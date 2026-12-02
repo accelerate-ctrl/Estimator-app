@@ -7772,6 +7772,36 @@ Separate commits from the proposed migration 0029 (not merged), so either ships 
 
 ---
 
+## The Estimator prototype: a self-contained artifact (2026-12-02, PLAN.md §55)
+
+**What was added.** `prototype/estimator/`: a second, independent application, published as a Claude artifact and
+labelled PROTOTYPE. It calculates in the page, lets a person or Claude change anything in an estimate (lines, deal,
+staffing plan, rules, rates), and saves each estimate as one JSON document. It does not change the governed
+application, and CLAUDE.md's rules stand for the web application (§55.3 lists what differs in the prototype).
+
+- `engine.js`: a JavaScript port of `backend/app/engine/` (decimal.js, 28 digits). `prototype/tests/engine_golden.mjs`:
+  **23 of 23 golden vectors reproduced exactly** (derived values, phases, rows by week, rates, totals, checks, line
+  trace). The fact record and the description are not ported.
+- `rules.json`: the seed rule set and rate card (`handoff_v2/tests/v2_seed_expected.json`), cost rates included.
+  `library.json`: the 387 Scope Items as the development database serves them (blanks 13 / 188 / 109 / 239 preserved).
+- `app.js`: My Estimates, the scope workspace (platform and offering rails, search, custom lines, tier, role,
+  quantity, adjusted hours), the adjusting factors, the full estimate (timeline, staffing plan editable by week, build
+  lanes, checks, hours by platform and offering), rules and rates per estimate, Excel export, the Claude panel.
+- `store.js`: saves to Cloud SQL through the connector when it offers the store, else to the artifact's own storage.
+
+**The store on Google Cloud (proposed, not deployed).** Migration `0029_prototype_estimate_document.sql`,
+`backend/app/modules/prototype_store.py`, three connector tools (76 → 79), `docs/openapi.json` regenerated (additive),
+`frontend/src/artifact/tools.ts` regenerated. **0029 awaits the owner's approval (PLAN.md §55.4).**
+
+**Verification.** `make db-gate` passes on a fresh database with 0029 (validation, grants, v2 schema tests).
+`tests/test_prototype_store.py` (6) and the catalogue walk with the three tools pass. The prototype was driven in a
+browser end to end against local files: create, add from the library, calculate, adjust a week, change rules, export,
+Claude adding lines and changing rules through its tools, undo; no script error. Not verified: the artifact inside
+Claude (its storage, Claude panel and file save run only there), and the Cloud SQL store against a deployed backend.
+The browser suite (`e2e/`) was not run.
+
+---
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

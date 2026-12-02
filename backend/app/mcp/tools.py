@@ -397,6 +397,25 @@ CATALOGUE: tuple[Tool, ...] = (
           "location": {"type": "string", "enum": ["Onshore", "Nearshore", "Offshore"], "description": "Development team location."}},
          ("revision_id",), writes=True),
 
+    # ------------------------------------------- the artifact prototype's store (PLAN.md §55)
+    Tool("list_prototype_estimates",
+         "The Estimator PROTOTYPE's documents that you saved: each one whole, as the JSON the prototype page "
+         "works on (its lines, deal settings, hand adjustments and rule overrides). These are not estimates of "
+         "record: the prototype calculates in its own page, and nothing here was calculated or checked by the "
+         "Estimator. For governed estimates use list_estimates.",
+         "GET", "/api/prototype/estimates"),
+    Tool("save_prototype_estimate",
+         "Save one document of the Estimator PROTOTYPE under your name: create it, or replace it whole. `body` "
+         "is the document as the prototype page holds it; it is stored as given and not validated or calculated.",
+         "PUT", "/api/prototype/estimates/{doc_id}",
+         {"doc_id": {"type": "string", "minLength": 1, "maxLength": 100,
+                     "description": "The document's id, as the prototype page minted it."},
+          "body": {"type": "object", "description": "The whole document."}},
+         ("doc_id", "body"), writes=True),
+    Tool("delete_prototype_estimate",
+         "Remove one of your Estimator PROTOTYPE documents. A document that is already gone is not an error.",
+         "DELETE", "/api/prototype/estimates/{doc_id}", {"doc_id": _STR}, ("doc_id",), writes=True, destructive=True),
+
     # ----------------------------------------------------------------- review
     Tool("review_queue",
          "Everything awaiting a review decision, across Platform bridges, Group bridges, item narrowing "

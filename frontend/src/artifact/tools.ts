@@ -495,6 +495,40 @@ export const TOOLS: ConnectorTool[] = [
   "writes": true
  },
  {
+  "name": "list_prototype_estimates",
+  "method": "GET",
+  "path": "/api/prototype/estimates",
+  "props": {},
+  "required": [],
+  "writes": false
+ },
+ {
+  "name": "save_prototype_estimate",
+  "method": "PUT",
+  "path": "/api/prototype/estimates/{doc_id}",
+  "props": {
+   "body": "object",
+   "doc_id": "string"
+  },
+  "required": [
+   "doc_id",
+   "body"
+  ],
+  "writes": true
+ },
+ {
+  "name": "delete_prototype_estimate",
+  "method": "DELETE",
+  "path": "/api/prototype/estimates/{doc_id}",
+  "props": {
+   "doc_id": "string"
+  },
+  "required": [
+   "doc_id"
+  ],
+  "writes": true
+ },
+ {
   "name": "review_queue",
   "method": "GET",
   "path": "/api/mapping/pending",

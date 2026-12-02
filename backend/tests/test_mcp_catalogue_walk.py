@@ -268,6 +268,13 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
            VALUES ('walk', 'Data Cloud', 'walk', 'walk', 'DISMISSED', 'walk', now()) RETURNING cluster_id""").fetchone()["cluster_id"]
     assert call("reopen_scout_cluster", cluster_id=str(dismissed), note="QA walk")["status"] == "WATCHING"
 
+    # ---- the artifact prototype's store (PLAN.md §55): a document goes in whole, comes back whole, and goes ----
+    body = {"id": "walk", "name": "QA walk", "lines": []}
+    assert call("save_prototype_estimate", doc_id="walk", body=body)["doc_id"] == "walk"
+    assert [d["body"] for d in call("list_prototype_estimates")["estimates"]] == [body]
+    assert call("delete_prototype_estimate", doc_id="walk")["deleted"] is True
+    assert call("list_prototype_estimates")["estimates"] == []
+
     # ---- and every one of them was walked ----
     missing = sorted(t.name for t in CATALOGUE if t.name not in walked)
     assert not missing, f"tools in the catalogue this walk never called: {missing}"

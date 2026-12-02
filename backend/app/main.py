@@ -42,6 +42,7 @@ from .modules import (
     offering_review,
     offerings,
     platforms,
+    prototype_store,
     scout,
     pattern_changes,
     reference,
@@ -185,7 +186,7 @@ def create_app() -> FastAPI:
     for module in (me, reference, scope_items, capabilities, offerings, data_quality,
                    estimates, calculation, imports, exports, candidates,
                    mapping_review, offering_review, offering_governance, platforms, scout, sync, audit_log, admin, pattern_changes,
-                   scope_item_import, scope_item_admin, console, estimating_admin, analytics):
+                   scope_item_import, scope_item_admin, console, estimating_admin, analytics, prototype_store):
         app.include_router(module.router, prefix="/api")
 
     # The connector. Not under /api: the OAuth discovery documents have fixed
