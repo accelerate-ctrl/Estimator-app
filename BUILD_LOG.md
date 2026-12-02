@@ -7754,6 +7754,17 @@ Separate commits from the proposed migration 0029 (not merged), so either ships 
   answer gives each entry's `table_header_row` for the runner to tell them apart. Family A fails only on library
   lines' names (migration 0029).
 
+## Artifact front end, first cut (2026-12-02)
+
+**What was added.** `artifact/index.html`: a single-page front end published as a Claude artifact. It holds no data and no rules. Every read and write is a call to the existing connector (`backend/app/mcp/`), so roles, audit, triggers and cost visibility apply unchanged, and the engine stays in `backend/app/engine/`.
+
+- Covered: My Estimates, new estimate, new revision, scope lines from the library and custom lines, level, quantity and hours override, the four deal settings, calculate, try without saving, the full estimate (price, contingency, margin, timeline, staffing by role), the staffing plan adjusted week by week, the contingency tick, and a Claude panel that works on the open estimate through the same tools.
+- Sync: the estimate list and the open revision are watched through the connector and re-read every 30 seconds and after every write. This is polling, not a push from the database.
+- Not covered, because the connector does not expose them: the rule set and rate card publish flow, the Excel export, file imports, access administration. Cost columns appear only when the server returns them.
+- Nothing in the backend, the schema, the seeds or the tests was changed, so the database gate and the test suites were not re-run. The page was rendered once against recorded connector payloads; it has not yet been exercised against the live connector from inside Claude.
+
+---
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
