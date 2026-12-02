@@ -102,6 +102,35 @@ async function mcp(tool, args) {
       governedUnchanged: JSON.stringify(after.payload.full_estimate.totals) === JSON.stringify(gov), governedAdjustments: after.payload.staffing_adjustments.length,
       storedInDatabase: !!doc, storedRates: doc && doc.body.overrides.rates, storedRule: doc && doc.body.overrides.params && doc.body.overrides.params.contingencyPct.Medium, storedNote: doc && doc.body.notes, storedSummary: doc && doc.body.summary }));
     console.log('CLAUDE', JSON.stringify(await p.evaluate(() => window.__toolLog)));
+    // scoping material: four kinds of document are read in the page and reach Claude as text; Claude then
+    // builds a whole estimate in one tool call. The stub plays the model: it checks what it was given and acts.
+    {
+      const os = require('os'), path = require('path');
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scoping-'));
+      fs.writeFileSync(path.join(dir, 'notes.txt'), 'Client wants an Agentforce pilot with two knowledge sources. MARKER-TXT');
+      const pdfPage = await b.newPage(); await pdfPage.setContent('<h1>Statement of need</h1><p>Agentforce analytics and a data library over external files. MARKER-PDF</p>');
+      await pdfPage.pdf({ path: path.join(dir, 'need.pdf') }); await pdfPage.close();
+      await p.evaluate(() => { window.__build = {}; window.__sampleImpl = async (input, opts) => {
+        const t = Object.fromEntries(opts.tools.map(x => [x.name, x])), log = window.__build, said = input.map(m => m.content).join('\n');
+        log.sawTxt = said.includes('MARKER-TXT'); log.sawPdf = said.includes('MARKER-PDF'); log.sawDocx = /<attachment name="Productized[^>]*>\s*\S/.test(said); log.sawXlsx = said.includes('[sheet:');
+        log.instructed = input[0].content.includes('BUILDING AN ESTIMATE FROM SCOPING MATERIAL');
+        const platforms = await t.library.execute({}); log.platforms = platforms.length;
+        const lib = await t.library.execute({ platform: 'Agentforce' }); const ids = lib.items.split('\n').slice(0, 3).map(r => r.split(' | ')[0]); log.libraryRows = lib.items.split('\n').length;
+        const built = await t.build_estimate.execute({ name: 'Built from documents ' + Date.now(), client: 'Walk', lines: ids.map((si_id, n) => ({ si_id, level: 2, quantity: 1, assumptions: n === 0 ? 'Assumes two knowledge sources' : undefined })).concat([{ si_id: 'SI-NOT-REAL' }]),
+          custom_lines: [{ name: 'Pilot hypercare', platform: 'Agentforce', role: 'Consultant', low: 8, medium: 16, high: 24 }], settings: { complexity: 'Medium', risk: 'Low', new_logo: true, location: 'Onshore' } });
+        log.built = { added: built.lines.filter(l => l.added).length, refused: built.lines.filter(l => !l.added).map(l => l.si_id), calculated: built.calculated, revenue: built.result && built.result.revenue, weeks: built.result && built.result.weeks, revision: built.revision_id };
+        opts.onText({ text: 'Built.', delta: '' }); return { text: 'Built.' }; }; });
+      if (!(await p.locator('.cx-panel').count())) await p.getByRole('button', { name: 'Ask Claude' }).click();
+      await p.locator('#cx-attach').setInputFiles([path.join(dir, 'notes.txt'), path.join(dir, 'need.pdf'), path.resolve(__dirname, '../../handoff/sources/Productized_Offerings_GTM_Positioning.docx'), path.resolve(__dirname, '../../handoff/sources/estimating/Rate_Card-2026-10-16.xlsx')]);
+      await p.waitForFunction(() => document.querySelectorAll('.cx-composer .cx-file').length >= 4 && !/Reading/.test(document.querySelector('.cx-composer').innerText), null, { timeout: 30000 });
+      const chips = await p.locator('.cx-composer .cx-file').allTextContents();
+      await p.screenshot({ path: OUT + '/e-attach.png' });
+      await p.fill('#cx-box', 'Build the estimate from these'); await p.keyboard.press('Enter'); await p.waitForTimeout(7000);
+      const build = await p.evaluate(() => window.__build);
+      const made = build.built && build.built.revision ? await mcp('get_revision', { revision_id: build.built.revision }) : null;
+      console.log('BUILD', JSON.stringify({ chips, ...build, onScreen: await p.evaluate(() => window.estimatorPath), linesInDatabase: made && made.payload.lines.length, assumptionStored: made && made.payload.lines.some(l => /two knowledge sources/.test(l.deal_assumptions || '')), headline: await p.locator('#root .headline').first().textContent().catch(() => null) }));
+      await p.screenshot({ path: OUT + '/e-built.png' });
+    }
     // in sync: a change made in the database behind the page shows on the page without anyone navigating
     await p.locator('.rf-layer .workbar button').first().click().catch(() => {});
     await p.evaluate(() => window.estimatorGo('/')); await p.waitForTimeout(2500);
@@ -119,5 +148,6 @@ async function mcp(tool, args) {
   console.log('tools used:', Object.entries(calls).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + '×' + v).join(' '));
   console.log('page errors:', errs.slice(0, 8));
   fs.writeFileSync(OUT + '/report.json', JSON.stringify(report, null, 1));
+  console.log('screenshots and report:', OUT);
   await b.close();
 })();

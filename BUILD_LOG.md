@@ -7859,6 +7859,24 @@ deployed from this session.
 
 ---
 
+## Estimating by conversation (2026-12-02, PLAN.md §58)
+
+**What changed** (front end, artifact build only). `attachments.ts` reads PDF, Word, PowerPoint, Excel, text and image
+files in the page. `ClaudeDock.tsx`: a docked, Claude-style chat with attachments; tools `library` and `build_estimate`
+for building a whole estimate in one step; instructions to ask on material gaps and record assumptions on the line; an
+"Install as a desktop app" control. The artifact now declares `desktop` and `sample` with images. New dependencies,
+used by the artifact build only: `pdfjs-dist`, `xlsx`, `fflate`. The artifact is 3.2 MB.
+
+**Verification.** `tsc --noEmit`, the web build and the artifact build pass. The walk (PLAN.md §58.3): four document
+kinds read and delivered; an estimate built and calculated in one tool call, an unknown item refused with its reason,
+the assumption stored; and everything of the previous entry still passing (29 screens, flow, export, refinement, sync,
+upload). No backend file changed, so the backend and browser suites were not re-run.
+
+**Not verified.** Claude's own judgement on real scoping material, images, PowerPoint, and the desktop install, which
+run only inside Claude.
+
+---
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

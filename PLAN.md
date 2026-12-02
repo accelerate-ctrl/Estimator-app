@@ -6540,3 +6540,38 @@ Console's file input and became a draft of 34 rates**. `tests/test_mcp_passthrou
 **Not tested, and why:** the artifact inside Claude against a deployed backend (nothing can be deployed from this
 session: it has no Google Cloud credentials); the staged-file path of an upload (only the Claude app offers it; the
 inline path is what the walk exercised).
+
+---
+
+## 58. Estimating by conversation: attachments, one-step building, a Claude-style chat, the desktop app (2026-12-02; built and tested locally)
+
+**58.1 What was asked (the user, 2026-12-02).** The artifact "shared … to the entire organization and when opened in
+claude desktop the app can be opened as a desktop application … make the estimation process very easy and the time to
+create and change estimates is reduced and is accurate. The chat box should be similar to Claude AI completely and one
+can attach scoping materials and use it to build estimate lines and still use the chat to iterate normally and the
+usage be consumed by the usage tokens and not api credits."
+
+**58.2 What was built** (all in `frontend/src/artifact/`; no backend change).
+
+| Asked | Built |
+|---|---|
+| Attach scoping materials | `attachments.ts`: a picked, dropped or pasted file is read in the page. PDF (pdf.js, its worker carried inside the page), Word and PowerPoint (their XML), Excel (each sheet as CSV), text; an image is sent to Claude as an image. 80,000 characters a file, 180,000 a conversation; what is cut is said. Scanned PDFs and old `.doc` / `.ppt` are refused with the reason. |
+| Build estimate lines from them | Two tools beside the existing ones. `library`: a platform's scope items in one compact answer (id, name, group, role, the three hour levels, estimating factor). `build_estimate`: an estimate, its library lines, custom lines and deal settings in one call, calculated and shown. Each line's outcome is returned, a refused one with the application's reason. |
+| Accurate | The hours are the library's and the estimate is the server's own calculation. Claude is told never to invent hours for a library item, to take level from the complexity shown and quantity from the estimating factor, to ask before building when a gap would change the scope, and otherwise to record its assumption on the line (`deal_assumptions`), where it is visible and editable. |
+| A chat like Claude's | `ClaudeDock.tsx`: docked beside the application at full height (the application narrows; nothing is covered), an empty state, user bubbles, Markdown answers as they stream, attachment chips, Stop, New chat, what Claude did listed as it does it. |
+| Usage, not API credits | Every call is the artifact's `sample` capability: the viewer's own Claude plan. No API key exists anywhere in the page or the backend. |
+| A desktop application | The artifact declares `desktop`. In the Claude desktop app it can be installed as an app with its own window and icon; the page offers the button where the app allows it. It asks for no desktop permission. |
+
+**58.3 Tested** (`qa/artifact/walk.js`, local backend): a text file, a generated PDF, a Word document and an Excel
+workbook attached together were each read and reached the model as text; `library` listed the 10 platforms and a
+platform's items; `build_estimate` created an estimate with three library lines and one custom line, refused an unknown
+item with a reason, calculated the full estimate ($143,200.00 over 12 weeks) and showed it; the recorded assumption was
+on the line in the database. Everything of §57.5 still passes.
+
+**Not tested:** a real model doing the reading and choosing (the walk plays the model with a script, so it proves the
+plumbing, not Claude's judgement); images; PowerPoint; installing the desktop app. These exist only inside Claude.
+
+**58.4 Sharing with the organisation.** An artifact is shared by its owner from its page in Claude; it cannot be done
+from this repository or by the tools used to publish it. The artifact is owned by the account that published it. For
+people to save anything they need Contributor access, and each needs the Estimator app connector connected under their
+own account, which is what makes their work theirs.

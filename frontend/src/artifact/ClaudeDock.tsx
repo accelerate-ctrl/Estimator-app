@@ -15,10 +15,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, onSync, refreshNow, refreshScreens, type SyncState } from "./api";
+import { asContext, readAttachment, type Attachment } from "./attachments";
 import { change, closeRefine, effective, getRefine, onRefine, openRefine, type Op, type RefState } from "./refine/store";
 import { TOOLS } from "./tools";
 
-type Msg = { role: "user" | "assistant" | "did" | "error"; content: string; pending?: boolean };
+/** `context` is what Claude reads with a turn beyond what the bubble shows: the text of its attachments. */
+type Msg = { role: "user" | "assistant" | "did" | "error"; content: string; pending?: boolean; context?: string; files?: string[] };
+
+/** What one conversation may carry in attachment text; the oldest attachments are dropped first. */
+const CONTEXT_BUDGET = 180_000;
 
 const FRAME =
   "You are Claude, working with someone inside the Zennify Estimator: the company's application for scoping and pricing Salesforce services work, running as a Claude artifact. " +
@@ -26,7 +31,14 @@ const FRAME =
   "You can also act. `look` shows what is on their screen. `estimator_api` makes any request to the application's own API as them (their roles decide what succeeds; `api_routes` lists the routes), and `go_to` shows a screen. " +
   "An estimate in the application is governed: its figures come from published rules and a rate card, and the server calculates them. " +
   "When they want to go beyond that — different rates, different rules, hours or staffing set by hand, anything the governed estimate would not allow — use the refinement space: `refine_open` makes a working copy of a revision, `refine_change` changes anything in it, and it is saved to Google Cloud without changing the governed estimate. " +
-  "Do what they ask without making them confirm each step, say plainly what you changed, and report what the application answered when it refuses something.";
+  "Do what they ask without making them confirm each step, say plainly what you changed, and report what the application answered when it refuses something.\n\n" +
+  "BUILDING AN ESTIMATE FROM SCOPING MATERIAL. They may describe the work or attach documents (requirements, an RFP, notes, a worksheet); attachments arrive as <attachment> blocks or images. " +
+  "Work like an experienced estimator: (1) read the material and list what is being asked for; (2) call `library` for each platform involved and choose the scope items that deliver it, by si_id — prefer library items, and add a custom line only for work no item covers; " +
+  "(3) choose each line's level (1 low, 2 medium, 3 high) from the complexity the material shows, and its quantity from the item's estimating factor (for a factor such as '# of Integrations', the quantity is that count; for 'Fixed Estimate' it is 1); " +
+  "(4) create everything in ONE `build_estimate` call, with the four deal settings when you can judge them, so the full estimate is calculated at once; (5) report the price, weeks and margin, what you included and why, and what you left out. " +
+  "Never invent hours for a library item: its hours come from the library. " +
+  "When something the estimate depends on is missing or ambiguous, do not guess silently. If it would change the scope materially (which platform, how many integrations, whether data migration is in), ask before building, briefly and all at once. " +
+  "Otherwise proceed on a stated assumption and record it on the line it affects (`assumptions`), so it is visible and can be edited, and list your assumptions at the end.";
 
 const SAMPLE_COPY: Record<string, string> = {
   not_granted: "Claude is not allowed for this page. Allow it when asked.",
@@ -64,7 +76,7 @@ function Markdown({ text }: { text: string }) {
 
 const short = (value: any, limit = 24000) => { const text = JSON.stringify(value); return text.length <= limit ? value : { truncated: true, note: `The answer is ${text.length} characters; this is the start. Ask for less (a narrower route, a limit) to see the rest.`, start: text.slice(0, limit) }; };
 
-export default function ClaudeDock({ sample }: { sample: any }) {
+export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?: any }) {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -74,6 +86,10 @@ export default function ClaudeDock({ sample }: { sample: any }) {
   const [sync, setSync] = useState<SyncState>({ at: null, error: null });
   const [limits, setLimits] = useState<any>(null);
   const [refine, setRefine] = useState<RefState>(getRefine());
+  const [attached, setAttached] = useState<Attachment[]>([]);
+  const [reading, setReading] = useState(0);
+  const [install, setInstall] = useState<"available" | "installed" | null>(null);
+  const picker = useRef<HTMLInputElement | null>(null);
   const ctl = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement | null>(null);
   const log = useRef<Msg[]>([]);
@@ -84,6 +100,15 @@ export default function ClaudeDock({ sample }: { sample: any }) {
   useEffect(() => { if (sample) sample.limits().then(setLimits).catch(() => setLimits(null)); }, [sample]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs, open]);
   useEffect(() => { closeRefine(); }, [pathname]);
+  // the chat sits beside the application, as Claude sits beside a document, so nothing is hidden under it
+  useEffect(() => { document.body.classList.toggle("cx-docked", open && !!sample); return () => document.body.classList.remove("cx-docked"); }, [open, sample]);
+  useEffect(() => { desktop?.install?.state?.().then((st: string) => setInstall(st === "available" || st === "installed" ? st : null)).catch(() => {}); }, [desktop]);
+
+  const attach = async (list: FileList | File[] | null) => {
+    const picked = Array.from(list ?? []).slice(0, 8); if (!picked.length) return;
+    setReading((nReading) => nReading + picked.length);
+    for (const file of picked) { const a = await readAttachment(file); setAttached((now) => [...now, a]); setReading((nReading) => nReading - 1); }
+  };
 
   const where = /^\/estimates\/([^/]+)(?:\/results\/([^/]+))?/.exec(pathname);
   const estimateId = where && where[1] !== "new" ? where[1] : null;
@@ -115,6 +140,54 @@ export default function ClaudeDock({ sample }: { sample: any }) {
       { name: "look", description: "What the person sees right now: the screen's path, the text on it, and the refinement space if it is open. Start here when they refer to something on screen.",
         execute: async () => ({ path: pathname, estimate_id: estimateId, revision_id: await currentRevision().catch(() => null), refinement: refineView(),
           screen_text: (document.querySelector(getRefine().open ? ".rf-layer" : "#root") as HTMLElement | null)?.innerText.replace(/\n{2,}/g, "\n").slice(0, 6000) }) },
+      { name: "library", description: "The scope item library, compactly: each item's si_id, name, group, role, its hours at low / medium / high, and its estimating factor. Give a platform (and optionally a group or words) to list items; with no arguments it lists the platforms and their groups with counts. One call per platform is the fast way to choose items.",
+        inputSchema: obj({ platform: str, group: str, q: { type: "string", description: "Words to find in the name or description" } }),
+        execute: async (i: any) => {
+          if (!i.platform && !i.q) return ((await api.get("/api/scope-items/platforms")).platforms ?? []).map((p: any) => ({ platform: p.platform_name, items: p.item_count, groups: p.groups.map((g: any) => `${g.group_name} (${g.item_count})`) }));
+          const found = await api.get(`/api/scope-items?${new URLSearchParams(Object.fromEntries(Object.entries({ platform: i.platform, group: i.group, q: i.q, limit: "200" }).filter(([, v]) => v).map(([k, v]) => [k, String(v)])))}`);
+          const rows = (found.items ?? []).map((x: any) => `${x.si_id} | ${x.template_name} | ${x.group_name} | ${x.role_name} | ${x.level_1_hours}/${x.level_2_hours}/${x.level_3_hours} | ${x.estimating_factor ?? "no factor"}${i.q ? ` | ${(x.description ?? "").slice(0, 140)}` : ""}`);
+          const text = rows.join("\n");
+          return { total: found.total, columns: "si_id | name | group | role | hours low/medium/high | estimating factor", items: text.length > 28000 ? text.slice(0, 28000) + "\n(more: narrow with group or q)" : text };
+        } },
+      { name: "build_estimate", description: "Create or extend an estimate in one step and calculate it. Without estimate_id a new estimate is created (name required). lines are library items: {si_id, level 1-3 (default 2), quantity (default 1), assumptions?, role?, hours? (an explicit override of the library hours, with reason?)}. custom_lines are work the library does not have: {name, platform, role, low, medium, high, level?, quantity?, description?, assumptions?}. settings {complexity, risk: Low|Medium|High, new_logo: boolean, location: Onshore|Nearshore|Offshore} calculates the full estimate; all four are needed the first time. Returns each line's outcome, the totals, and anything the application says is incomplete. The estimate is shown on screen.",
+        inputSchema: obj({ estimate_id: str, name: str, client: str,
+          lines: { type: "array", items: obj({ si_id: str, level: n, quantity: n, assumptions: str, role: str, hours: n, reason: str }, ["si_id"]) },
+          custom_lines: { type: "array", items: obj({ name: str, platform: str, role: str, low: n, medium: n, high: n, level: n, quantity: n, description: str, assumptions: str }, ["name", "platform", "role", "low", "medium", "high"]) },
+          settings: obj({ complexity: str, risk: str, new_logo: bool, location: str }) }),
+        execute: async (i: any) => {
+          const clean = (o: Record<string, any>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ""));
+          let estimate: any, revisionId: string;
+          if (i.estimate_id) { estimate = await api.get(`/api/estimates/${String(i.estimate_id)}`); const revs = estimate.revisions ?? []; revisionId = (revs.filter((r: any) => r.status !== "SUPERSEDED").at(-1) ?? revs.at(-1)).revision_id; }
+          else { if (!i.name) throw new Error("A new estimate needs a name."); estimate = await api.post("/api/estimates", clean({ estimate_name: String(i.name), client_name: i.client && String(i.client) })); revisionId = estimate.revisions[0].revision_id; did(`Created “${estimate.estimate_name}”`); }
+          const outcome: any[] = [];
+          for (const l of i.lines ?? []) {
+            try {
+              const line = await api.post(`/api/revisions/${revisionId}/lines`, clean({ si_id: String(l.si_id), selected_complexity: l.level ? Number(l.level) : 2, quantity: l.quantity ? Number(l.quantity) : 1, deal_assumptions: l.assumptions && String(l.assumptions), role: l.role && String(l.role) }));
+              if (l.hours != null) await api.patch(`/api/lines/${line.line_id}`, clean({ adjusted_hours: Number(l.hours), adjustment_reason: l.reason && String(l.reason) }));
+              outcome.push({ si_id: l.si_id, added: true, line_id: line.line_id });
+            } catch (e: any) { outcome.push({ si_id: l.si_id, added: false, why: e?.message ?? "refused" }); }
+          }
+          for (const c of i.custom_lines ?? []) {
+            try {
+              const line = await api.post(`/api/revisions/${revisionId}/lines/custom`, clean({ template_name: String(c.name), platform: String(c.platform), role: String(c.role), level_1_hours: Number(c.low), level_2_hours: Number(c.medium), level_3_hours: Number(c.high),
+                selected_complexity: c.level ? Number(c.level) : 2, quantity: c.quantity ? Number(c.quantity) : 1, description: c.description && String(c.description), assumptions: c.assumptions && String(c.assumptions) }));
+              outcome.push({ custom: c.name, added: true, line_id: line.line_id });
+            } catch (e: any) { outcome.push({ custom: c.name, added: false, why: e?.message ?? "refused" }); }
+          }
+          const added = outcome.filter((o) => o.added).length;
+          if (added) did(`Added ${added} line${added === 1 ? "" : "s"}`);
+          let result: any = null, calcProblem: string | null = null;
+          const st = i.settings;
+          if (st && (st.complexity || st.risk || st.location || typeof st.new_logo === "boolean")) {
+            try { const rev = await api.post(`/api/revisions/${revisionId}/calculate`, clean({ complexity: st.complexity, risk: st.risk, new_logo: typeof st.new_logo === "boolean" ? st.new_logo : undefined, location: st.location }));
+              const fe = rev.full_estimate; did("Calculated the full estimate");
+              result = fe ? { revenue: fe.totals?.revenue, contingency: fe.totals?.contingency, revenue_with_contingency: fe.totals?.revenue_with_contingency, margin: fe.totals?.margin_before_contingency, staffed_hours: fe.totals?.staffed_hours, scope_hours: fe.totals?.scope_hours, weeks: fe.derived?.total_weeks, size: fe.derived?.size,
+                to_look_at: [...(rev.gates ?? []).filter((g: any) => !g.ok).map((g: any) => g.text), ...(rev.checks ?? []).filter((c: any) => !c.ok).map((c: any) => c.text)] } : null;
+            } catch (e: any) { calcProblem = e?.message ?? "The estimate could not be calculated."; }
+          }
+          nav(result ? `/estimates/${estimate.estimate_id}/results/${revisionId}` : `/estimates/${estimate.estimate_id}`);
+          return { estimate_id: estimate.estimate_id, revision_id: revisionId, lines: outcome, calculated: !!result, result, not_calculated_because: calcProblem ?? (result ? null : "No deal settings were given; pass settings to calculate.") };
+        } },
       { name: "estimator_api", description: "Any request to the Estimator's own API, as the person: reads and writes alike. method is GET, POST, PUT, PATCH or DELETE; path starts with /api/; query and body are the route's own. The server enforces their roles and its rules and answers with what it did or why it refused. Use api_routes to find a route.",
         inputSchema: obj({ method: { type: "string", enum: ["GET", "POST", "PUT", "PATCH", "DELETE"] }, path: str, query: { type: "object" }, body: {} }, ["method", "path"]),
         execute: async (i: any) => {
@@ -152,12 +225,24 @@ export default function ClaudeDock({ sample }: { sample: any }) {
   };
 
   const ask = async (question: string) => {
-    if (busy || !sample || !question.trim()) return;
-    const history = [...log.current.filter((m) => !m.pending), { role: "user", content: question.trim() } as Msg];
+    const sending = attached.filter((x) => !x.error);
+    if (busy || !sample || (!question.trim() && !sending.length)) return;
+    const texts = sending.filter((x) => x.kind === "text"), images = sending.filter((x) => x.kind === "image" && x.blob);
+    const canImages = !!limits?.images;
+    const mine: Msg = { role: "user", content: question.trim() || "Here is the scoping material.", files: sending.map((x) => x.name),
+      context: [...texts.map(asContext), ...(images.length ? [`(${images.length} image${images.length === 1 ? "" : "s"} attached: ${images.map((x) => x.name).join(", ")}${canImages ? "" : "; this view cannot send images, so you cannot see them. Say so."})`] : [])].join("\n\n") || undefined };
+    const history = [...log.current.filter((m) => !m.pending), mine];
     setMsgs([...history, { role: "assistant", content: "", pending: true }]);
-    setBusy(true); setText("");
+    setBusy(true); setText(""); setAttached([]);
     ctl.current = new AbortController();
-    const turns = history.filter((m) => m.role === "user" || m.role === "assistant").slice(-16).map((m) => ({ role: m.role, content: m.content }));
+    // what Claude reads: each turn with the text of its attachments; when a long conversation outgrows the
+    // budget, the oldest attachments are left out and their turn says so
+    let budget = CONTEXT_BUDGET;
+    const turns = history.filter((m) => m.role === "user" || m.role === "assistant").slice(-24).reverse().map((m) => {
+      let content = m.content;
+      if (m.context) { if (m.context.length <= budget) { budget -= m.context.length; content = `${m.context}\n\n${m.content}`; } else content = `(attachments from this turn are no longer included: ${(m.files ?? []).join(", ")})\n\n${m.content}`; }
+      return { role: m.role, content };
+    }).reverse();
     while (turns.length && turns[0].role !== "user") turns.shift();
     let wrote = false;
     const did = (label: string) => { wrote = true; setMsgs((m) => [...m.filter((x) => !x.pending), { role: "did", content: label }, ...m.filter((x) => x.pending)]); };
@@ -169,12 +254,13 @@ export default function ClaudeDock({ sample }: { sample: any }) {
     try {
       const out = await sample([{ role: "user", content: `${FRAME}\n\n${here}` }, ...turns], {
         cache: false, signal: ctl.current.signal, tools: offered,
+        ...(canImages && images.length ? { images: images.slice(0, limits.images.maxCount).map((x) => x.blob as Blob) } : {}),
         onText: ({ text: t }: { text: string }) => setMsgs((m) => m.map((x) => (x.pending ? { ...x, content: t } : x))),
       });
       settle([{ role: "assistant", content: out.text }]);
     } catch (e: any) {
       const kept: Msg[] = e?.text ? [{ role: "assistant", content: e.text }] : [];
-      if (e?.code !== "cancelled") kept.push({ role: "error", content: SAMPLE_COPY[e?.code] ?? "Claude could not finish. Send again to retry." });
+      if (e?.code !== "cancelled") kept.push({ role: "error", content: e?.code === "image_rejected" ? "Claude could not take one of the images. Try a JPEG or PNG." : SAMPLE_COPY[e?.code] ?? "Claude could not finish. Send again to retry." });
       settle(kept);
     }
     setBusy(false); ctl.current = null;
@@ -185,7 +271,7 @@ export default function ClaudeDock({ sample }: { sample: any }) {
     ? ["Cut the price by 10% and show me two ways to get there.", "What happens if the Project Manager is at 15% instead of 25%?", "Bill the Principal Consultant at $300 and add a week of post go-live."]
     : estimateId
       ? ["Where is this estimate heaviest, and what would you trim?", "Open a refinement and try Offshore delivery with a 15% contingency.", "Explain how the staffing plan was worked out."]
-      : ["Which of my estimates need recalculating?", "Start an estimate for an Agentforce pilot and draft its scope.", "What can you do here?"];
+      : ["Build an estimate from the scoping documents I attach.", "Start an estimate for an Agentforce pilot at a regional bank and draft its scope.", "Which of my estimates need recalculating?"];
 
   return (
     <>
@@ -194,31 +280,51 @@ export default function ClaudeDock({ sample }: { sample: any }) {
           <span className={sync.error ? "cx-dot off" : "cx-dot"} />
           {sync.error ? "Sync paused" : sync.at ? `In sync · ${new Date(sync.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Connecting"}
         </button>
+        {install && <button className="cx-sync" onClick={() => void (install === "installed" ? desktop.install.open?.() : desktop.install.request().then((r: string) => r === "installed" && setInstall("installed"))).catch(() => {})}>
+          {install === "installed" ? "Open the desktop app" : "Install as a desktop app"}</button>}
         {estimateId && !refine.open && <button className="cx-refine" onClick={() => void startRefine()}>Refine freely</button>}
-        {sample && <button className="cx-open" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close Claude" : "Ask Claude"}</button>}
+        {sample && !open && <button className="cx-open" aria-expanded={false} onClick={() => setOpen(true)}>Ask Claude</button>}
       </div>
       {open && sample && (
-        <aside className="cx-panel" aria-label="Claude">
-          <header style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <b style={{ flex: 1 }}>Claude</b>
-            {msgs.length > 0 && !busy && <button className="linklike" onClick={() => setMsgs([])}>New chat</button>}
+        <aside className="cx-panel" aria-label="Claude"
+               onDragOver={(e) => { e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); void attach(e.dataTransfer.files); }}>
+          <header>
+            <b>Claude</b>
+            {msgs.length > 0 && !busy && <button className="linklike" onClick={() => { setMsgs([]); setAttached([]); }}>New chat</button>}
+            <button className="cx-close" aria-label="Close Claude" title="Close" onClick={() => setOpen(false)}>×</button>
           </header>
           <div className="cx-msgs">
-            {msgs.length === 0 && (<>
-              <div className="cx-hint">Ask anything, or tell Claude what to do. It can work the application for you and refine an estimate any way you like.</div>
-              {ideas.map((t) => <button key={t} className="cx-idea" onClick={() => void ask(t)}>{t}</button>)}
-            </>)}
+            {msgs.length === 0 && (<div className="cx-empty">
+              <div className="cx-hello">How can I help with this estimate?</div>
+              <div className="cx-hint">Describe the work or attach the scoping material (PDF, Word, Excel, PowerPoint, text or images) and I will build the estimate, then change it with you. This uses your own Claude plan.</div>
+              {ideas.map((t) => <button key={t} className="cx-idea" onClick={() => { if (attached.length || !/attach/.test(t)) void ask(t); else picker.current?.click(); }}>{t}</button>)}
+            </div>)}
             {msgs.map((m, i) => m.role === "assistant"
-              ? <div key={i} className="cx-msg assistant">{m.content ? <Markdown text={m.content} /> : <p className="muted">Thinking…</p>}</div>
-              : <div key={i} className={`cx-msg ${m.role === "did" ? "done" : m.role}`}>{m.role === "did" ? `✓ ${m.content}` : m.content}</div>)}
+              ? <div key={i} className="cx-msg assistant">{m.content ? <Markdown text={m.content} /> : <p className="cx-thinking">Thinking…</p>}</div>
+              : m.role === "user"
+                ? <div key={i} className="cx-msg user">{m.files?.length ? <div className="cx-files">{m.files.map((f) => <span key={f} className="cx-file">{f}</span>)}</div> : null}{m.content}</div>
+                : <div key={i} className={`cx-msg ${m.role === "did" ? "done" : m.role}`}>{m.role === "did" ? `✓ ${m.content}` : m.content}</div>)}
             <div ref={end} />
           </div>
-          <form onSubmit={(e) => { e.preventDefault(); void ask(text); }}>
-            <textarea id="cx-box" aria-label="Message Claude" value={text} placeholder="Message Claude"
+          <form className="cx-composer" onSubmit={(e) => { e.preventDefault(); void ask(text); }}>
+            {(attached.length > 0 || reading > 0) && <div className="cx-files">
+              {attached.map((a) => <span key={a.id} className={`cx-file${a.error ? " bad" : ""}`} title={a.error ?? (a.kind === "image" ? "Image" : `${(a.chars ?? 0).toLocaleString()} characters read${a.truncated ? ", the start is sent" : ""}`)}>
+                {a.name}{a.error ? " · not readable" : a.truncated ? " · partly" : ""}
+                <button type="button" aria-label={`Remove ${a.name}`} onClick={() => setAttached((now) => now.filter((x) => x.id !== a.id))}>×</button></span>)}
+              {reading > 0 && <span className="cx-file">Reading {reading} file{reading === 1 ? "" : "s"}…</span>}
+            </div>}
+            {attached.filter((a) => a.error).map((a) => <div key={a.id} className="cx-attach-error">{a.name}: {a.error}</div>)}
+            <textarea id="cx-box" aria-label="Message Claude" value={text} placeholder="Message Claude, or drop files here"
                       onChange={(e) => setText(e.target.value)}
+                      onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void attach(e.clipboardData.files); } }}
                       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void ask(text); } }} />
-            {busy ? <button type="button" className="secondary" onClick={() => ctl.current?.abort()}>Stop</button>
-                  : <button type="submit" className="primary-btn" disabled={!text.trim()}>Send</button>}
+            <div className="cx-actions">
+              <input ref={picker} id="cx-attach" type="file" multiple hidden accept=".pdf,.docx,.pptx,.xlsx,.xlsm,.xls,.csv,.txt,.md,.json,.xml,.html,image/*" onChange={(e) => { void attach(e.target.files); e.target.value = ""; }} />
+              <button type="button" className="cx-attach" aria-label="Attach files" title="Attach scoping material" onClick={() => picker.current?.click()}>＋ Attach</button>
+              <span className="cx-plan">Uses your Claude plan</span>
+              {busy ? <button type="button" className="secondary" onClick={() => ctl.current?.abort()}>Stop</button>
+                    : <button type="submit" className="primary-btn" disabled={reading > 0 || (!text.trim() && !attached.some((a) => !a.error))}>Send</button>}
+            </div>
           </form>
         </aside>
       )}

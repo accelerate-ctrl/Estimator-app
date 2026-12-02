@@ -44,6 +44,20 @@ for (const name of ["replaceState", "pushState"] as const) {
   }) as History["replaceState"];
 }
 
+/** In the window of the installed desktop app: its own icon and a working size. Both are the same on
+ * every load, as the window is rebuilt when its options change. */
+function asDesktopApp(desktop: any) {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d");
+  if (g) {
+    g.fillStyle = "#185f60"; g.beginPath(); g.roundRect(0, 0, 256, 256, 56); g.fill();
+    g.fillStyle = "#ffffff"; g.font = "700 150px 'DM Sans', system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("Z", 128, 136);
+    g.fillStyle = "#27bbaf"; g.fillRect(64, 200, 128, 12);
+    desktop.app.dock.setIcon(c.toDataURL("image/png")).catch(() => {});
+  }
+  desktop.window?.setOptions?.({ width: 1440, height: 900, minWidth: 1100, minHeight: 700 }).catch(() => {});
+}
+
 function RouteWatch() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -59,6 +73,7 @@ type Phase = { state: "connecting" } | { state: "ready" } | { state: "absent" } 
 function Root() {
   const [phase, setPhase] = useState<Phase>({ state: "connecting" });
   const [sample, setSample] = useState<any>(null);
+  const [desktop, setDesktop] = useState<any>(null);
 
   const connect = async () => {
     setPhase({ state: "connecting" });
@@ -70,6 +85,7 @@ function Root() {
       await mcp.callTool(SERVER, "whoami", {});
       setPhase({ state: "ready" });
       claude.use("sample").then((s: any) => setSample(() => s)).catch(() => {});
+      claude.use("desktop").then((d: any) => { setDesktop(() => d); if (d?.app) asDesktopApp(d); }).catch(() => {});
     } catch (e) {
       setPhase({ state: "failed", message: toApiError(e).message });
     }
@@ -82,7 +98,7 @@ function Root() {
         <RouteWatch />
         <App />
         <RefineLayer />
-        <ClaudeDock sample={sample} />
+        <ClaudeDock sample={sample} desktop={desktop} />
       </MemoryRouter>
     );
   }
