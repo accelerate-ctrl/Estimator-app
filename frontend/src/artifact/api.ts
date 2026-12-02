@@ -120,7 +120,7 @@ export function toApiError(e: any): ApiError {
 function unavailable(what: string): ApiError {
   return new ApiError(501, {
     code: "NOT_IN_CONNECTOR",
-    rule: `${what} needs the connector's pass-through (api_request), which this Estimator environment has not switched on yet. Until it is, use the web application for this step.`,
+    rule: `${what} is not available here yet. It needs an update to the Estimator's backend that has not been deployed to this environment (the connector's api_request tool, PLAN.md §56). It is not a permission or policy problem with your account. Until the update is deployed, use the web application for this step.`,
   });
 }
 
@@ -226,6 +226,7 @@ async function request(method: string, path: string, body?: any, form?: FormData
  * (backend/app/mcp/passthrough.py). The named tools cover part of the API; this
  * covers the rest, so every screen works here as it does in the web build. */
 let passthroughMissing = false;
+let passthroughWorked = false;
 
 async function toBase64(blob: Blob): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -252,12 +253,17 @@ async function passthrough(method: string, url: URL, body?: any, form?: FormData
   if (write) quietUntil = Date.now() + 60000;
   try {
     const res = await mcp.callTool(SERVER, "api_request", args, { cache: false });
+    passthroughWorked = true;
     if (write) { try { await mcp.invalidate(SERVER); } catch { /* nothing cached */ } }
     else setSync({ at: Date.now(), error: null });
     return res.payload;
   } catch (e: any) {
     const text = String(e?.message ?? "") + String(e?.result?.content?.[0]?.text ?? "");
-    if (/no such tool|unknown tool|not_in_manifest/i.test(text) || e?.code === "not_in_manifest") { passthroughMissing = true; throw unavailable("This step"); }
+    // Until the pass-through has answered once, a refusal of the TOOL ITSELF means this environment does not
+    // offer it yet. The Claude app reports a tool the connector does not list in more than one way, and one of
+    // them reads as an organisation policy block, which sent people looking for a policy that does not exist.
+    const toolRefused = /no such tool|unknown tool/i.test(text) || ["not_in_manifest", "blocked_by_policy", "server_not_found", "bad_request"].includes(e?.code);
+    if (!passthroughWorked && toolRefused) { passthroughMissing = true; throw unavailable("This step"); }
     throw toApiError(e);
   } finally {
     if (write) quietUntil = Date.now() + 1500;
