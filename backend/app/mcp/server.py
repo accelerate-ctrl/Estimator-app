@@ -119,7 +119,7 @@ def _content(payload: object) -> list[dict]:
 
 async def _tools_call(request: Request, email: str, msg_id, params: dict) -> JSONResponse:
     name = params.get("name")
-    if name == passthrough.NAME and passthrough.enabled():
+    if name in passthrough.NAMES and passthrough.enabled():
         return await _passthrough_call(request, email, msg_id, params)
     tool = BY_NAME.get(name)
     if tool is None:
@@ -194,19 +194,20 @@ def _tools_list() -> dict:
     tools = [{"name": t.name, "description": t.description,
               "inputSchema": t.schema(), "annotations": t.annotations()}
              for t in CATALOGUE]
-    if passthrough.enabled():                       # PLAN.md §56: off unless the environment turns it on
-        tools.append(passthrough.definition())
+    if passthrough.enabled():                       # PLAN.md §57: on unless the environment turns it off
+        tools.extend(passthrough.definitions())
     return {"tools": tools}
 
 
 async def _passthrough_call(request: Request, email: str, msg_id, params: dict) -> JSONResponse:
-    """`api_request` (app/mcp/passthrough.py): answered in the same shape as a named tool."""
+    """`api_read` and `api_request` (app/mcp/passthrough.py): answered in the same shape as a named tool."""
     args = params.get("arguments") or {}
     if not isinstance(args, dict):
         return _rpc_error(msg_id, -32602, "arguments must be an object")
     started = time.monotonic()
-    status, payload = await passthrough.call(request, email, args)
-    log.info("mcp tool %s %s %s -> %s in %dms (%s)", passthrough.NAME, args.get("method"), args.get("path"), status,
+    read_only = params.get("name") == passthrough.READ_NAME
+    status, payload = await passthrough.call(request, email, args, read_only=read_only)
+    log.info("mcp tool %s %s %s -> %s in %dms (%s)", params.get("name"), "GET" if read_only else args.get("method"), args.get("path"), status,
              int((time.monotonic() - started) * 1000), email)
     if status >= 400:
         detail = payload.get("detail") if isinstance(payload, dict) else payload

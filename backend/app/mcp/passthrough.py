@@ -1,4 +1,4 @@
-"""`api_request`: any route of this application, through the connector (PLAN.md §56).
+"""`api_read` and `api_request`: any route of this application, through the connector (PLAN.md §56, §57).
 
 The catalogue in tools.py is a curated list: one named tool per route, each with its own words. It
 leaves out much of the application on purpose, which is right for a conversation and wrong for the
@@ -11,11 +11,16 @@ recorded as `connector`. So `require_roles` runs, `record_audit` runs, and every
 tool can do nothing the person could not do in the browser, and it cannot be used to reach anything
 that is not a route under /api/.
 
+TWO TOOLS, ONE DISPATCH. `api_read` is GET and nothing else, and says so in its annotations
+(readOnlyHint), which is what lets a client cache it and keep a screen current by reading it again.
+`api_request` is every method. A page that shows data reads with the first and acts with the second.
+
 WHAT IT CHANGES, stated rather than discovered. The routes the catalogue deliberately left out (access
 administration, permanent deletion, synchronisation runs, imports, exports, the rule set and rate card)
 become reachable from any client of the connector, for a person whose roles already allow them in the
-browser. That was the product owner's line to draw (PLAN.md §19.4), so this tool is PROPOSED in §56 and
-is switched off unless ESTIMATOR_MCP_PASSTHROUGH=1: an environment turns it on, a deployment does not.
+browser. That was the product owner's line to draw (PLAN.md §19.4). It was proposed switched off in §56;
+the user asked on 2026-12-02 for the artifact to work "without any blocker", so it is ON by default
+(§57) and ESTIMATOR_MCP_PASSTHROUGH=0 switches it off in an environment that wants the old line back.
 
 Files travel as base64 in both directions: an upload in `files`, a download as `file` in the answer.
 """
@@ -28,6 +33,8 @@ import httpx
 from .. import channel, session
 
 NAME = "api_request"
+READ_NAME = "api_read"
+NAMES = (READ_NAME, NAME)
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 MAX_FILE_BYTES = 20 * 1024 * 1024
 
@@ -55,13 +62,27 @@ SCHEMA = {
 }
 ANNOTATIONS = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False}
 
+READ_DESCRIPTION = (
+    "Read any route of the Estimator's own API, as the signed-in person: a GET, and nothing else. Use a named "
+    "tool when one fits; this reads everything the named tools do not cover (the Admin Console, analytics, the "
+    "rule set and rate card, a file to download). `path` starts with /api/ and `query` is the route's own. A JSON "
+    "answer is returned as it is; a file as {file: {filename, content_type, content_base64}}. It changes nothing."
+)
+READ_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["path"],
+    "properties": {"path": SCHEMA["properties"]["path"], "query": SCHEMA["properties"]["query"]},
+}
+READ_ANNOTATIONS = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True}
+
 
 def enabled() -> bool:
-    return (os.environ.get("ESTIMATOR_MCP_PASSTHROUGH") or "").strip() in ("1", "true", "yes")
+    """On unless the environment says otherwise (PLAN.md §57)."""
+    return (os.environ.get("ESTIMATOR_MCP_PASSTHROUGH") or "1").strip().lower() not in ("0", "false", "no", "off")
 
 
-def definition() -> dict:
-    return {"name": NAME, "description": DESCRIPTION, "inputSchema": SCHEMA, "annotations": ANNOTATIONS}
+def definitions() -> list[dict]:
+    return [{"name": READ_NAME, "description": READ_DESCRIPTION, "inputSchema": READ_SCHEMA, "annotations": READ_ANNOTATIONS},
+            {"name": NAME, "description": DESCRIPTION, "inputSchema": SCHEMA, "annotations": ANNOTATIONS}]
 
 
 def _refuse(status: int, why: str) -> tuple[int, object]:
@@ -73,8 +94,11 @@ def _filename(disposition: str) -> str:
     return found.group(1) if found else "download"
 
 
-async def call(request, email: str, args: dict) -> tuple[int, object]:
-    """(status, payload) for one request, in the shape the named tools answer in."""
+async def call(request, email: str, args: dict, read_only: bool = False) -> tuple[int, object]:
+    """(status, payload) for one request, in the shape the named tools answer in. `read_only` is
+    `api_read`: the method is GET whatever was sent, and a body or a file is not looked at."""
+    if read_only:
+        args = {"method": "GET", "path": args.get("path"), "query": args.get("query")}
     method = str(args.get("method") or "").upper()
     path = str(args.get("path") or "")
     if method not in METHODS:

@@ -1,7 +1,21 @@
-// The artifact build against the real backend: every screen, then the estimating flow.
+// The artifact build against the real backend, through the real /mcp endpoint: every screen, the
+// estimating flow, the Excel export, free refinement, Claude's tools, live sync and a file upload.
+//
+//   1. a local database through `make db-gate`, and an ADMIN to walk as:
+//        INSERT INTO auth.app_user (user_id, email) VALUES ('tester@zennify.com','tester@zennify.com');
+//        INSERT INTO auth.user_role (user_id, role_code, granted_by) VALUES ('tester@zennify.com','ADMIN','local-test');
+//   2. the backend:  cd backend && ESTIMATOR_ENV=local ESTIMATOR_SESSION_SECRET=s ESTIMATOR_STORAGE_DIR=/tmp/est \
+//                      ESTIMATOR_DOWNLOAD_SECRET=d python -m uvicorn app.main:app --port 8000
+//   3. a connector token for that person, signed with the same secret:
+//        ESTIMATOR_SESSION_SECRET=s python -c "from app.mcp import tokens; print(tokens.mint(tokens.ACCESS, {'email':'tester@zennify.com','cid':'x','res':None}, 36000))"
+//   4. cd frontend && npm run build:artifact
+//   5. ESTIMATOR_TOKEN=<token> node qa/artifact/walk.js "$PWD/frontend/dist-artifact/index.html"
+//
+// It writes to the database it walks (an estimate, a refinement), so use a throwaway one.
 const { chromium } = require('playwright'); const fs = require('fs');
-const TOKEN = fs.readFileSync(__dirname + '/token.txt', 'utf8').trim();
+const TOKEN = String(process.env.ESTIMATOR_TOKEN || '').trim();
 const ARTIFACT = process.argv[2];
+const OUT = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'artifact-walk-'));   // screenshots and the per-screen report
 const ROUTES = ['/', '/catalogue', '/analytics', '/admin', ...fs.readFileSync(__dirname + '/routes.txt', 'utf8').trim().split(/\s+/)];
 let rpcId = 0; const calls = {};
 async function mcp(tool, args) {
@@ -22,8 +36,9 @@ async function mcp(tool, args) {
   await p.addInitScript(() => {
     window.__saved = [];
     const call = async (s, t, a) => { const r = await window.__mcp(t, a); if (r.error) throw r.error; return { payload: r.payload }; };
-    const mcp = { callTool: call, invalidate: async () => {}, listTools: async () => ({ servers: [] }),
-      watchTool: (s, t, a, h) => { call(s, t, a).then(r => h({ type: 'data', result: r }), e => h({ type: 'error', error: e })); return () => {}; } };
+    // a watch re-reads every 2 seconds here (30 in the Claude app), so the walk can see a change made elsewhere arrive
+    const mcp = { callTool: call, invalidate: async () => {}, listTools: async () => ({ servers: [], fileArgs: false }),
+      watchTool: (s, t, a, h) => { const once = () => call(s, t, a).then(r => h({ type: 'data', result: r }), e => h({ type: 'error', error: e })); once(); const id = setInterval(once, 2000); return () => clearInterval(id); } };
     const downloads = { save: async (x) => { window.__saved.push(x.filename + ':' + (x.data.byteLength ?? x.data.length)); return { status: 'saved' }; } };
     const sample = Object.assign(async (i, o) => window.__sampleImpl(i, o), { limits: async () => ({ tools: { maxCount: 32 } }) });
     window.claude = { use: async n => n === 'mcp' ? mcp : n === 'downloads' ? downloads : n === 'sample' ? sample : null };
@@ -48,12 +63,12 @@ async function mcp(tool, args) {
     await p.getByRole('button', { name: 'New estimate' }).click(); await p.waitForTimeout(1500);
     const add = p.locator('article.sc-card button', { hasText: /Add/ });
     for (let i = 0; i < 4; i++) { await add.nth(i).click(); await p.waitForTimeout(150); }
-    await p.screenshot({ path: 'e-work.png' });
+    await p.screenshot({ path: OUT + '/e-work.png' });
     await p.getByRole('button', { name: 'Save', exact: true }).click(); await p.waitForTimeout(2500);
     await p.locator('button.proceed').first().click(); await p.waitForTimeout(600);
     for (const [row, t] of [[0, 'Medium'], [1, 'No'], [2, 'Onshore'], [3, 'Medium']]) await p.locator('.modal.factors .setting-row').nth(row).locator('button', { hasText: t }).first().click();
     await p.getByRole('button', { name: 'Calculate full estimate' }).click(); await p.waitForTimeout(4000);
-    await p.screenshot({ path: 'e-results.png' });
+    await p.screenshot({ path: OUT + '/e-results.png' });
     const headline = await p.locator('.headline').first().textContent().catch(() => null);
     await p.getByRole('button', { name: 'Export to Excel' }).first().click(); await p.waitForTimeout(4000);
     console.log('FLOW', JSON.stringify({ path: await p.evaluate(() => window.estimatorPath), headline, saved: await p.evaluate(() => window.__saved), notices: await p.locator('.error-notice').allTextContents() }));
@@ -62,7 +77,7 @@ async function mcp(tool, args) {
     const gov = governed.payload.full_estimate.totals;
     await p.getByRole('button', { name: 'Refine freely' }).click(); await p.waitForSelector('.rf-layer .headline', { timeout: 15000 });
     const startHeadline = await p.locator('.rf-layer .headline').textContent();
-    await p.screenshot({ path: 'e-refine.png' });
+    await p.screenshot({ path: OUT + '/e-refine.png' });
     const pc = p.getByLabel('Principal Consultant bill rate'); await pc.fill('300'); await pc.blur(); await p.waitForTimeout(600);
     const cell = p.locator('.rf-layer').getByLabel('Project Manager, week 1', { exact: true }); await cell.fill('30'); await cell.blur(); await p.waitForTimeout(2200);
     const afterHeadline = await p.locator('.rf-layer .headline').textContent();
@@ -78,7 +93,7 @@ async function mcp(tool, args) {
       log.bad = await t.refine_change.execute({ ops: [{ op: 'set_rule', path: 'builderLadder', value: 'nonsense' }] }).then(() => 'accepted', e => 'refused: ' + e.message.slice(0, 60));
       opts.onText({ text: '**Done.** Contingency is now 15%.', delta: '' }); return { text: '**Done.** Contingency is now 15%.' }; }; });
     await p.getByRole('button', { name: 'Ask Claude' }).click(); await p.fill('#cx-box', 'raise contingency'); await p.keyboard.press('Enter'); await p.waitForTimeout(5000);
-    await p.screenshot({ path: 'e-claude.png' });
+    await p.screenshot({ path: OUT + '/e-claude.png' });
     const finalHeadline = await p.locator('.rf-layer .headline').textContent();
     const after = await mcp('get_revision', { revision_id: governed.payload.revision_id });
     const store = await mcp('list_prototype_estimates', {});
@@ -87,9 +102,22 @@ async function mcp(tool, args) {
       governedUnchanged: JSON.stringify(after.payload.full_estimate.totals) === JSON.stringify(gov), governedAdjustments: after.payload.staffing_adjustments.length,
       storedInDatabase: !!doc, storedRates: doc && doc.body.overrides.rates, storedRule: doc && doc.body.overrides.params && doc.body.overrides.params.contingencyPct.Medium, storedNote: doc && doc.body.notes, storedSummary: doc && doc.body.summary }));
     console.log('CLAUDE', JSON.stringify(await p.evaluate(() => window.__toolLog)));
+    // in sync: a change made in the database behind the page shows on the page without anyone navigating
+    await p.locator('.rf-layer .workbar button').first().click().catch(() => {});
+    await p.evaluate(() => window.estimatorGo('/')); await p.waitForTimeout(2500);
+    const renamed = 'Renamed elsewhere ' + Date.now();
+    const elsewhere = await fetch('http://127.0.0.1:8000/api/estimates/' + governed.payload.estimate_id, { method: 'PATCH', headers: { 'content-type': 'application/json', 'X-Dev-User': 'tester@zennify.com' }, body: JSON.stringify({ estimate_name: renamed }) });
+    const arrived = await p.waitForFunction(n => document.querySelector('#root').innerText.includes(n), renamed, { timeout: 12000 }).then(() => true, () => false);
+    console.log('SYNC', JSON.stringify({ changedElsewhere: elsewhere.status, shownWithoutNavigating: arrived }));
+    // an upload: the real rate card workbook, through the Admin Console's own file input
+    await p.evaluate(() => window.estimatorGo('/admin/estimating/rate-card')); await p.waitForTimeout(1800);
+    await p.locator('input[type=file]').first().setInputFiles(require('path').resolve(__dirname, '../../handoff/sources/estimating/Rate_Card-2026-10-16.xlsx')); await p.waitForTimeout(3500);
+    const draft = await mcp('api_read', { path: '/api/admin/estimating/rate-cards' });
+    console.log('UPLOAD', JSON.stringify({ draftCreated: !!(draft.payload && draft.payload.draft), rates: draft.payload && draft.payload.draft && (draft.payload.draft.rates || []).length, notices: await p.locator('.error-notice').allTextContents() }));
+    await mcp('api_request', { method: 'DELETE', path: '/api/admin/estimating/rate-cards/draft' });
   }
   console.log('tools used:', Object.entries(calls).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + '×' + v).join(' '));
   console.log('page errors:', errs.slice(0, 8));
-  fs.writeFileSync('e2e-report.json', JSON.stringify(report, null, 1));
+  fs.writeFileSync(OUT + '/report.json', JSON.stringify(report, null, 1));
   await b.close();
 })();

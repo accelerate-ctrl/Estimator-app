@@ -120,18 +120,22 @@ export function toApiError(e: any): ApiError {
 function unavailable(what: string): ApiError {
   return new ApiError(501, {
     code: "NOT_IN_CONNECTOR",
-    rule: `${what} is not available here yet. It needs an update to the Estimator's backend that has not been deployed to this environment (the connector's api_request tool, PLAN.md §56). It is not a permission or policy problem with your account. Until the update is deployed, use the web application for this step.`,
+    rule: `${what} is not available here yet. It needs the Estimator's connector to offer its api_read and api_request tools, which this environment's backend does not do yet (PLAN.md §57), or which Claude has not picked up: after a deployment, disconnect and reconnect the Estimator app connector in Claude. It is not a problem with your account or your roles.`,
   });
 }
 
 /* -------------------------------------------------------------------- sync */
 
-/** Kept in step with the database: the estimate list, an estimate and a
- * revision. Each one a screen reads is also watched through the connector,
- * re-read every POLL_MS while the page is visible and after every write. When a
- * watched answer differs from what the screens last saw, every loader re-reads
- * (components/common.tsx, useLoad listens for "estimator:refresh"). */
-const LIVE = new Set(["list_estimates", "get_estimate", "get_revision"]);
+/** Kept in step with the database: everything the screen in front of the person
+ * has read. Each read is also watched through the connector, re-read every
+ * POLL_MS while the page is visible and after every write. When a watched answer
+ * differs from what the screens last saw, every loader re-reads
+ * (components/common.tsx, useLoad listens for "estimator:refresh").
+ *
+ * This is reading again, not being told: the database cannot push to a page in
+ * the Claude app. A change made elsewhere shows within POLL_MS, sooner on
+ * "Refresh", at once after the page's own writes. */
+const MAX_WATCHES = 16;
 const watches = new Map<string, { off: () => void; last: string }>();
 let refreshTimer: number | undefined;
 
@@ -162,16 +166,16 @@ function stable(v: any): string {
     ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
 }
 
-function track(tool: ConnectorTool, args: Record<string, any>, payload: any) {
-  if (!LIVE.has(tool.name) || !mcp?.watchTool) return;
-  const key = tool.name + stable(args);
+function track(name: string, args: Record<string, any>, payload: any) {
+  if (!mcp?.watchTool || payload?.file) return;          // a file is fetched once, never watched
+  const key = name + stable(args);
   const json = JSON.stringify(payload);
   const seen = watches.get(key);
   if (seen) { seen.last = json; return; }
-  if (watches.size >= 8) { const first = watches.keys().next().value as string; watches.get(first)?.off(); watches.delete(first); }
+  if (watches.size >= MAX_WATCHES) { const first = watches.keys().next().value as string; watches.get(first)?.off(); watches.delete(first); }
   const entry = { last: json, off: () => {} };
   watches.set(key, entry);
-  entry.off = mcp.watchTool(SERVER, tool.name, args, (ev: any) => {
+  entry.off = mcp.watchTool(SERVER, name, args, (ev: any) => {
     if (ev.type === "error") { setSync({ at: sync.at, error: toApiError(ev.error).message }); return; }
     setSync({ at: ev.result?.cache?.storedAt ?? Date.now(), error: null });
     const now = JSON.stringify(ev.result?.payload);
@@ -204,7 +208,7 @@ async function request(method: string, path: string, body?: any, form?: FormData
     if (!tool.writes) {
       const res = await mcp.callTool(SERVER, tool.name, args, { cache: READ_CACHE });
       setSync({ at: res?.cache?.storedAt ?? Date.now(), error: null });
-      track(tool, args, res.payload);
+      if (tool.method === "GET") track(tool.name, args, res.payload);
       return res.payload;
     }
     quietUntil = Date.now() + 60000;
@@ -235,27 +239,38 @@ async function toBase64(blob: Blob): Promise<string> {
   return btoa(text);
 }
 
+/** Whether a file may travel beside the call instead of inside it (the Claude app stages it, so the
+ * 1 MiB limit on a call's arguments does not count it). Asked once. */
+let fileArgs: Promise<boolean> | null = null;
+const canSendFiles = () => (fileArgs ??= Promise.resolve(mcp.listTools?.()).then((r: any) => r?.fileArgs === true, () => false));
+
 async function passthrough(method: string, url: URL, body?: any, form?: FormData): Promise<any> {
   if (passthroughMissing) throw unavailable("This step");
-  const args: Record<string, any> = { method, path: url.pathname };
+  const read = method === "GET" && !form;
+  const args: Record<string, any> = read ? { path: url.pathname } : { method, path: url.pathname };
   const query: Record<string, string> = {};
   url.searchParams.forEach((v, k) => { query[k] = v; });
   if (Object.keys(query).length) args.query = query;
   if (form) {
-    const fields: Record<string, string> = {}; const parts: any[] = [];
+    const fields: Record<string, string> = {}; const uploads: [string, File][] = [];
     for (const [field, value] of Array.from(form.entries())) {
-      if (typeof value === "string") fields[field] = value;
-      else parts.push({ field, filename: value.name || "upload", content_type: value.type || "application/octet-stream", content_base64: await toBase64(value) });
+      if (typeof value === "string") fields[field] = value; else uploads.push([field, value]);
     }
-    args.files = parts; if (Object.keys(fields).length) args.form = fields;
-  } else if (body !== undefined) args.body = body;
-  const write = method !== "GET";
-  if (write) quietUntil = Date.now() + 60000;
+    // one file can be staged by the Claude app; more than one, or an app that cannot stage, sends them inline
+    const staged = uploads.length === 1 && await canSendFiles();
+    args.files = await Promise.all(uploads.map(async ([field, file]) => ({
+      field, filename: file.name || "upload", content_type: file.type || "application/octet-stream",
+      content_base64: staged ? { $file: { data: file, name: file.name || "upload", type: file.type || "application/octet-stream" } } : await toBase64(file),
+    })));
+    if (Object.keys(fields).length) args.form = fields;
+  } else if (!read && body !== undefined) args.body = body;
+  if (!read) quietUntil = Date.now() + 60000;
   try {
-    const res = await mcp.callTool(SERVER, "api_request", args, { cache: false });
+    const res = read ? await mcp.callTool(SERVER, "api_read", args, { cache: READ_CACHE })
+                     : await mcp.callTool(SERVER, "api_request", args, { cache: false });
     passthroughWorked = true;
-    if (write) { try { await mcp.invalidate(SERVER); } catch { /* nothing cached */ } }
-    else setSync({ at: Date.now(), error: null });
+    if (read) { setSync({ at: res?.cache?.storedAt ?? Date.now(), error: null }); track("api_read", args, res.payload); }
+    else { try { await mcp.invalidate(SERVER); } catch { /* nothing cached */ } }
     return res.payload;
   } catch (e: any) {
     const text = String(e?.message ?? "") + String(e?.result?.content?.[0]?.text ?? "");
@@ -266,7 +281,7 @@ async function passthrough(method: string, url: URL, body?: any, form?: FormData
     if (!passthroughWorked && toolRefused) { passthroughMissing = true; throw unavailable("This step"); }
     throw toApiError(e);
   } finally {
-    if (write) quietUntil = Date.now() + 1500;
+    if (!read) quietUntil = Date.now() + 1500;
   }
 }
 

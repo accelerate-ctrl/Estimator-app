@@ -6492,3 +6492,51 @@ Not tested: the artifact inside Claude against a deployed backend. That needs 56
 
 The self-contained prototype of §55 (`prototype/estimator/`) is superseded by this; its `app.js` was removed at the
 user's request and its engine and golden test are kept, because `refine/engine.js` is that engine.
+
+---
+
+## 57. The artifact without blockers: the pass-through on by default, every screen read live, uploads staged (2026-12-02; built and tested locally)
+
+**57.1 What was asked (the user, 2026-12-02).** After testing §56's artifact against the deployed development
+environment, where uploads and Analytics were refused: "Update the app such that it can allow the artifact to function
+seamlessly in claude and have the claude app and the gcp server in sync without any blocker such that what a user can
+do in the app, they can do the same through the artifact with an added feature of iteration in Claude. Be accurate."
+
+**57.2 What blocked it, and what was changed.**
+
+| Blocker | Cause | Change |
+|---|---|---|
+| Uploads, Analytics and most Admin Console screens refused | They need the pass-through, which §56 left off unless an environment variable was set, and which was not deployed. | The pass-through is **on by default**. `ESTIMATOR_MCP_PASSTHROUGH=0` switches it off. An ordinary deployment now carries everything (RUNBOOK). |
+| The refusal read "your organisation's policy blocks this action" | The Claude app reports a tool the connector does not list as `blocked_by_policy`; the page printed that literally. | Until the pass-through has answered once, a refusal of the tool itself says the backend does not offer it yet and how to fix it. |
+| Only three reads were kept current | Watching needs a read-only tool, and `api_request` is not one. | A second tool, **`api_read`**: GET only, annotated read-only. Every read of the screen in front of the person, named tool or pass-through, is watched and re-read (16 at most). |
+| A workbook over about 750 KB could not be uploaded | A tool call's arguments are limited to 1 MiB, base64 included. | One file is handed to the Claude app to stage beside the call (up to 16 MiB) when the app offers that; otherwise inline as before. |
+
+**57.3 Parity, stated exactly.** In the artifact a person can do what they can do in the web application, because the
+screens are the same code and every request reaches the same route as the same person. The differences that remain are
+the Claude app's, not the application's:
+
+- **Sync is polling.** The page re-reads the screen every 30 seconds while visible and at once after its own writes. The
+  database cannot push to it. A change made elsewhere can take up to 30 seconds to appear.
+- **Saving a file asks first.** A download goes through the Claude app, which shows the person a confirmation.
+- **There is no address bar.** Screens are reached through the application's own navigation; a link to one screen
+  cannot be shared.
+- **Signing in is the connector.** A person is whoever authorised their connector; "Sign out" is hidden. After a
+  deployment that adds tools, each person reconnects the connector once.
+- **One request, 20 MB.** A file up or down through the connector is limited to 20 MB (16 MiB when staged).
+
+**57.4 The governance change, on the record.** With the pass-through on by default, any client of the connector, a
+Claude conversation included, can ask for any route the person could use in the browser. §19.4 had kept access
+administration, permanent deletion, synchronisation runs and the publish flow out of the connector. The server still
+decides: roles, the audit ledger (channel `connector`) and every database rule apply. This was built on the user's
+instruction; the workspace owner can restore §19.4's line for an environment with `ESTIMATOR_MCP_PASSTHROUGH=0`.
+Migration 0029 is unchanged from §55.4 and is applied by the build's gate job like any migration.
+
+**57.5 Tested** (`qa/artifact/walk.js`, a freshly gated local database, the backend with no environment switch): 29
+screens with no error notice; the estimating flow through to a real Excel export; a refinement that starts $0.00 from
+the server's figure, diverges, is stored and leaves the revision unchanged; Claude's tools; **a rename made directly in
+the API appeared on the open page without navigating**; **the real rate card workbook uploaded through the Admin
+Console's file input and became a draft of 34 rates**. `tests/test_mcp_passthrough.py` (17).
+
+**Not tested, and why:** the artifact inside Claude against a deployed backend (nothing can be deployed from this
+session: it has no Google Cloud credentials); the staged-file path of an upload (only the Claude app offers it; the
+inline path is what the walk exercised).

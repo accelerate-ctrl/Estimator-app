@@ -1,7 +1,9 @@
-"""`api_request` (app/mcp/passthrough.py, PLAN.md §56): any route, as the person, and nothing more.
+"""`api_read` and `api_request` (app/mcp/passthrough.py, PLAN.md §56, §57): any route, as the person, and
+nothing more.
 
-What matters is what it cannot do: it is off unless the environment turns it on, it reaches only
-routes under /api/, and a person's roles refuse it exactly as they refuse them in the browser."""
+What matters is what they cannot do: they reach only routes under /api/, a person's roles refuse them
+exactly as they refuse them in the browser, the read tool cannot write, and an environment can switch
+both off."""
 import base64
 import json
 
@@ -15,7 +17,11 @@ from test_mcp import bearer, rpc
 
 @pytest.fixture
 def on(monkeypatch):
-    monkeypatch.setenv("ESTIMATOR_MCP_PASSTHROUGH", "1")
+    monkeypatch.delenv("ESTIMATOR_MCP_PASSTHROUGH", raising=False)       # the default
+
+
+def read(client, headers, **arguments):
+    return rpc(client, headers, "tools/call", {"name": passthrough.READ_NAME, "arguments": arguments}).json()
 
 
 def call(client, headers, **arguments):
@@ -27,17 +33,36 @@ def refused(body) -> dict:
     return json.loads(body["result"]["content"][0]["text"])
 
 
-def test_it_is_off_unless_the_environment_turns_it_on(client, writer):
+def test_an_environment_can_switch_it_off(client, writer, monkeypatch):
+    monkeypatch.setenv("ESTIMATOR_MCP_PASSTHROUGH", "0")
     headers = bearer(client)
     names = [t["name"] for t in rpc(client, headers, "tools/list").json()["result"]["tools"]]
-    assert passthrough.NAME not in names and len(names) == len(CATALOGUE)
+    assert passthrough.NAME not in names and passthrough.READ_NAME not in names and len(names) == len(CATALOGUE)
     assert "error" in call(client, headers, method="GET", path="/api/me")      # an unknown tool, as before
+    assert "error" in read(client, headers, path="/api/me")
+
+
+def test_the_read_tool_reads_and_cannot_write(client, writer, on):
+    headers = bearer(client)
+    tools = {t["name"]: t for t in rpc(client, headers, "tools/list").json()["result"]["tools"]}
+    assert tools["api_read"]["annotations"]["readOnlyHint"] is True and "method" not in tools["api_read"]["inputSchema"]["properties"]
+    assert read(client, headers, path="/api/me")["result"]["structuredContent"]["email"] == "tester@zennify.com"
+    assert len(read(client, headers, path="/api/scope-items", query={"limit": 2})["result"]["structuredContent"]["items"]) == 2
+    # a method, a body or a file sent to it is ignored: the request is a GET
+    sneaky = rpc(client, headers, "tools/call", {"name": "api_read", "arguments": {"method": "POST", "path": "/api/estimates", "body": {"estimate_name": "Sneaked in"}}}).json()
+    assert "estimates" in sneaky["result"]["structuredContent"]                 # GET /api/estimates answered: a list, nothing created
+    assert conn_count(client, headers) == 0
+    assert refused(read(client, headers, path="/mcp"))["status"] == 422
+
+
+def conn_count(client, headers) -> int:
+    return len(read(client, headers, path="/api/estimates", query={"include_archived": "true"})["result"]["structuredContent"]["estimates"])
 
 
 def test_it_is_listed_and_answers_as_the_person(client, writer, on):
     headers = bearer(client)
     tools = rpc(client, headers, "tools/list").json()["result"]["tools"]
-    assert len(tools) == len(CATALOGUE) + 1 and tools[-1]["name"] == passthrough.NAME
+    assert len(tools) == len(CATALOGUE) + 2 and tools[-1]["name"] == passthrough.NAME
     assert tools[-1]["annotations"]["readOnlyHint"] is False
     me = call(client, headers, method="GET", path="/api/me")["result"]["structuredContent"]
     assert me["email"] == "tester@zennify.com"
