@@ -63,8 +63,25 @@ export function useLoad<T>(fn: () => Promise<T>, deps: any[]): [T | null, () => 
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
+  // The artifact build raises this when the database changed under the screen
+  // (src/artifact/api.ts). Nothing in the web application raises it.
+  useEffect(() => {
+    const again = () => { void run(); };
+    window.addEventListener("estimator:refresh", again);
+    return () => window.removeEventListener("estimator:refresh", again);
+  }, [run]);
   return [data, run, error];
 }
+
+/** Asking the person a yes/no or for a line of text.
+ *
+ * The browser's own dialogs here. They are behind this object because a page
+ * framed by the Claude app is not allowed to open them, so the artifact build
+ * replaces these two with dialogs drawn in the page (src/artifact/dialogs.ts). */
+export const dialogs = {
+  confirm: async (message: string): Promise<boolean> => window.confirm(message),
+  prompt: async (message: string): Promise<string | null> => window.prompt(message),
+};
 
 /** The complexity tiers, named the one way the whole interface names them.
  *

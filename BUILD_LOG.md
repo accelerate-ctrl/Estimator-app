@@ -7754,14 +7754,21 @@ Separate commits from the proposed migration 0029 (not merged), so either ships 
   answer gives each entry's `table_header_row` for the runner to tell them apart. Family A fails only on library
   lines' names (migration 0029).
 
-## Artifact front end, first cut (2026-12-02)
+## Artifact build of the front end (2026-12-02)
 
-**What was added.** `artifact/index.html`: a single-page front end published as a Claude artifact. It holds no data and no rules. Every read and write is a call to the existing connector (`backend/app/mcp/`), so roles, audit, triggers and cost visibility apply unchanged, and the engine stays in `backend/app/engine/`.
+**What was added.** A second build of the same React front end, published as a Claude artifact. The screens are the application's own; only the transport differs. A first hand-written page (`artifact/index.html`) was replaced by this the same day and removed.
 
-- Covered: My Estimates, new estimate, new revision, scope lines from the library and custom lines, level, quantity and hours override, the four deal settings, calculate, try without saving, the full estimate (price, contingency, margin, timeline, staffing by role), the staffing plan adjusted week by week, the contingency tick, and a Claude panel that works on the open estimate through the same tools.
-- Sync: the estimate list and the open revision are watched through the connector and re-read every 30 seconds and after every write. This is polling, not a push from the database.
-- Not covered, because the connector does not expose them: the rule set and rate card publish flow, the Excel export, file imports, access administration. Cost columns appear only when the server returns them.
-- Nothing in the backend, the schema, the seeds or the tests was changed, so the database gate and the test suites were not re-run. The page was rendered once against recorded connector payloads; it has not yet been exercised against the live connector from inside Claude.
+- `frontend/src/artifact/api.ts` answers the screens' `api` calls through the "Estimator app" connector. Every connector tool is one API route, so a request is matched back to its tool by method and path. Roles, audit, triggers and cost visibility apply unchanged, and the engine stays in `backend/app/engine/`. A route with no tool is refused with `NOT_IN_CONNECTOR` and its reason; nothing is imitated.
+- `frontend/src/artifact/tools.ts` is generated from `backend/app/mcp/tools.py` by `frontend/scripts/gen_connector_tools.py` (76 tools). Re-run it when the catalogue changes.
+- `frontend/src/artifact/main.tsx` has no sign-in screen: identity is the account that authorised the connector. `ClaudeDock.tsx` is the "Ask Claude" panel, which changes an estimate only through the same API calls. `dialogs.ts` draws confirm and prompt in the page.
+- `npm run build:artifact` (`vite.artifact.config.ts`, then `scripts/inline_artifact.mjs`) writes one HTML document to `frontend/dist-artifact/index.html`.
+- Sync: the estimate list, the open estimate and the open revision are watched through the connector, re-read every 30 seconds while the page is visible and after every write. This is polling, not a push from the database.
+
+**Changes to the shared front end, behaviour of the web build unchanged.** `components/common.tsx`: `useLoad` re-reads on a window event `estimator:refresh` that only the artifact build raises, and a `dialogs` object wraps `window.confirm` and `window.prompt`. `Workspace.tsx` (leave with unsaved changes) and `OfferingReview.tsx` (two notes) ask through `dialogs`.
+
+**Not available in the artifact, because the connector has no tool:** renaming and deleting an estimate, Excel export, worksheet import, proposing a custom line to the library, the staffing preview while typing, Analytics, the rule set and rate card screens, access administration, sync runs, jobs, files and the database screens.
+
+**Verification.** `tsc --noEmit` and both builds pass. The artifact was rendered in a browser against recorded connector payloads: My Estimates, the workspace and the full estimate drew with no script error. Not run: the backend tests, the database gate and the browser suite (no backend, schema or seed file changed, but the browser suite does cover the three shared front-end files above and should be run before release). The artifact has not yet been exercised against the live connector from inside Claude.
 
 ---
 
