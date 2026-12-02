@@ -7834,6 +7834,31 @@ this session has no Google Cloud credentials.
 
 ---
 
+## The artifact without blockers (2026-12-02, PLAN.md §57)
+
+**What changed.** `backend/app/mcp/passthrough.py`: the pass-through is on unless `ESTIMATOR_MCP_PASSTHROUGH=0`, and a
+second tool, `api_read` (GET only, annotated read-only), sits beside `api_request`. `frontend/src/artifact/api.ts`:
+every read of the screen on show is watched and re-read (30 s, and after the page's own writes; 16 watches at most);
+a read with no named tool goes through `api_read`; one uploaded file is staged by the Claude app where it offers that;
+a pass-through the environment does not offer is reported as that. `RUNBOOK.md` gains "The Estimator as a Claude
+artifact"; `qa/artifact/walk.js` says how to run it and covers sync and an upload.
+
+**Verification.**
+- Backend: `tests/test_mcp_passthrough.py` (17), `test_mcp.py`, the contract tests, the catalogue walk and the store's
+  tests: 373 passed on a freshly gated database. The whole suite, run before `api_read` was added: 2,548 passed.
+- Front end: `tsc --noEmit`, the web build and the artifact build pass.
+- **The browser suite (`e2e/`), against the web build with the shared front-end changes of §56 and §57: 85 passed**
+  (5.0 min). The suite rewrites its screenshots and run files as it goes; those 26 regenerated files are committed
+  with this entry, as after earlier runs.
+- The artifact walk (PLAN.md §57.5), backend with no environment switch: 29 screens without an error notice; the
+  estimating flow and a real Excel export; refinement stored and the revision unchanged; Claude's tools; a change made
+  elsewhere shown without navigating; the rate card workbook uploaded and drafted (34 rates).
+
+**Not verified.** The artifact inside Claude against a deployed backend, and the staged-file upload path. Nothing was
+deployed from this session.
+
+---
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
