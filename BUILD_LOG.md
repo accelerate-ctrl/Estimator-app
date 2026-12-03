@@ -7895,6 +7895,25 @@ No backend file changed.
 
 ---
 
+## Working through the Claude chat, other platforms (2026-12-03, PLAN.md §60)
+
+**What changed** (artifact build only; no backend file). `ClaudeDock.tsx`: Follow changes (the page goes to the
+estimate that was just changed elsewhere, for example by Claude in a chat); tools `connectors`,
+`connector_tool_schema` and `connector_call` over the person's other connectors; `estimate` with `explain`; the
+conversation kept in the browser. `api.ts`: the bridge and the time of the page's last write are exported for those.
+The artifact declares Google Drive, Google Sheets, Gamma and Exa beside the Estimator app.
+`docs/claude/PROJECT_INSTRUCTIONS.md`: instructions for a Claude Project that estimates through the connector.
+
+**Verification.** `tsc --noEmit` and the artifact build pass. The built page starts in the artifact viewer's emulator
+with no error. `qa/artifact/walk.js` on the final build: the new checks (a second connector listed, described, called;
+an absent one reported; 16 explanation entries; follow mode going to an estimate changed from outside; the chat kept
+across a reload) and all earlier ones pass.
+
+**Not verified.** The real Drive, Sheets, Gamma and Exa connectors, the desktop install, the Claude Project with real
+Claude, and anything against a deployed backend.
+
+---
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

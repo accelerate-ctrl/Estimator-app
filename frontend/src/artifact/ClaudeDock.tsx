@@ -14,13 +14,17 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { api, onSync, refreshNow, refreshScreens, type SyncState } from "./api";
+import { SERVER, api, getMcp, lastLocalWrite, onSync, refreshNow, refreshScreens, type SyncState } from "./api";
 import { asContext, readAttachment, type Attachment } from "./attachments";
 import { change, closeRefine, effective, getRefine, onRefine, openRefine, type Op, type RefState } from "./refine/store";
 import { TOOLS } from "./tools";
 
 /** `context` is what Claude reads with a turn beyond what the bubble shows: the text of its attachments. */
 type Msg = { role: "user" | "assistant" | "did" | "error"; content: string; pending?: boolean; context?: string; files?: string[] };
+
+function savedChat(): Msg[] {
+  try { const kept = JSON.parse(window.localStorage.getItem("estimator-claude-chat") ?? "[]"); return Array.isArray(kept) ? kept.filter((m: any) => m && typeof m.content === "string" && !m.pending) : []; } catch { return []; }
+}
 
 /** What one conversation may carry in attachment text; the oldest attachments are dropped first. */
 const CONTEXT_BUDGET = 180_000;
@@ -44,6 +48,8 @@ const FRAME =
   "The timeline, staffing, price and margin are calculated by the server from the published rules and rate card; quote the figures a tool returned, never your own arithmetic. If you have not calculated, say the figure is not known yet. " +
   "When something is missing or ambiguous, say so and ask; do not fill the gap quietly.\n\n" +
   "BEYOND THE RULES. The estimate in the application is governed. When they want different rates, different rules, or hours and staffing set by hand, use the refinement space (`refine_open`, then `refine_change`): a working copy saved to Google Cloud that leaves the governed estimate unchanged. Say that this is what you are doing.\n\n" +
+  "OTHER PLATFORMS. The person may have connected other tools to Claude (for example Google Drive, Google Sheets, Gamma, Exa). `connectors` lists the ones this page may use and their tools, `connector_tool_schema` gives a tool's arguments, and `connector_call` uses one. Reading through them is fine whenever it helps (finding the scoping document in Drive, looking the client up). Creating or changing something outside the Estimator (a sheet, a deck, a file) happens only when they ask for it.\n\n" +
+  "HOW IT WAS CALCULATED. When they ask why a figure is what it is, call `estimate` with explain true: the application's own account of the size, the timeline, each role and the price comes back. Explain from that, not from memory.\n\n" +
   "When the application refuses something, tell them what it said.";
 
 /** Which model answers. "inherit" is the model the person is using in Claude itself, where the app tells
@@ -103,7 +109,9 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
   const nav = useNavigate();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [msgs, setMsgs] = useState<Msg[]>(savedChat);
+  const [follow, setFollow] = useState<boolean>(() => { try { return window.localStorage.getItem("estimator-follow") === "1"; } catch { return false; } });
+  const [followed, setFollowed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   const [sync, setSync] = useState<SyncState>({ at: null, error: null });
@@ -125,6 +133,37 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
   useEffect(() => { if (sample) sample.limits().then(setLimits).catch(() => setLimits(null)); }, [sample]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs, open]);
   useEffect(() => { closeRefine(); }, [pathname]);
+  // the conversation is kept in this browser, so closing the page or the desktop app does not lose it
+  useEffect(() => { if (busy) return; try { const keep = msgs.filter((m) => !m.pending).slice(-60); let text = JSON.stringify(keep);
+    if (text.length > 1_500_000) text = JSON.stringify(keep.map((m) => (m.context ? { ...m, context: undefined } : m)));
+    window.localStorage.setItem("estimator-claude-chat", text); } catch { /* not kept */ } }, [msgs, busy]);
+
+  /* FOLLOW MODE. The person talks to Claude in the ordinary Claude chat, with the Estimator connector; Claude
+   * changes estimates there; this page, open beside the chat or as the desktop app, goes to whatever changed.
+   * It reads the list of the person's estimates every 15 seconds and compares it with the last reading. A
+   * change this page made itself (within the last 10 seconds) is not followed: the person is already there. */
+  const seen = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!follow) { seen.current = null; return; }
+    let live = true;
+    const read = async () => {
+      if (document.visibilityState !== "visible") return;
+      let list: any[]; try { list = (await api.get("/api/estimates")).estimates ?? []; } catch { return; }
+      if (!live) return;
+      const now = new Map<string, string>(list.map((e: any) => [e.estimate_id, JSON.stringify([e.estimate_name, e.client_name, e.updated_at, e.status, e.latest_revision_id, e.latest_revision_status, e.scope_hours, e.revenue, e.staffed_hours, e.total_weeks, e.calculation_stale, e.include_contingency, e.adjusted])]));
+      const before = seen.current; seen.current = now;
+      if (!before || Date.now() - lastLocalWrite() < 10000) return;
+      const changed = list.filter((e: any) => before.get(e.estimate_id) !== now.get(e.estimate_id));
+      if (!changed.length) return;
+      const e = changed.sort((x: any, y: any) => String(y.updated_at).localeCompare(String(x.updated_at)))[0];
+      const to = e.latest_revision_status === "CALCULATED" && !e.calculation_stale ? `/estimates/${e.estimate_id}/results/${e.latest_revision_id}` : `/estimates/${e.estimate_id}`;
+      setFollowed(e.estimate_name); window.setTimeout(() => setFollowed(null), 6000);
+      if ((window as any).estimatorPath !== to) nav(to); else refreshScreens();
+    };
+    void read(); const timer = window.setInterval(read, 15000);
+    return () => { live = false; window.clearInterval(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [follow]);
   // the chat sits beside the application, as Claude sits beside a document, so nothing is hidden under it
   useEffect(() => { document.body.classList.toggle("cx-docked", open && !!sample); return () => document.body.classList.remove("cx-docked"); }, [open, sample]);
   useEffect(() => { desktop?.install?.state?.().then((st: string) => setInstall(st === "available" || st === "installed" ? st : null)).catch(() => {}); }, [desktop]);
@@ -214,7 +253,7 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
           return { estimate_id: estimate.estimate_id, revision_id: revisionId, lines: outcome, calculated: !!result, result, not_calculated_because: calcProblem ?? (result ? null : "No deal settings were given; pass settings to calculate.") };
         } },
       { name: "estimate", description: "One estimate as the database has it now, compactly: its deal settings, every line (line_id, scope item, name, platform, role, level, quantity, hours, any override and its assumptions), the calculated totals, the timeline, the staffing rows with their row_key, and anything the application says is incomplete. Without arguments, the estimate on screen. Read this before changing or discussing an estimate.",
-        inputSchema: obj({ revision_id: str, estimate_id: str }),
+        inputSchema: obj({ revision_id: str, estimate_id: str, explain: { type: "boolean", description: "Also return the application's own explanation of how each figure was produced." } }),
         execute: async (i: any) => {
           let rid: string | null = i.revision_id ? String(i.revision_id) : null;
           if (!rid && i.estimate_id) { const est = await api.get(`/api/estimates/${String(i.estimate_id)}`); const revs = est.revisions ?? []; rid = (revs.filter((r: any) => r.status !== "SUPERSEDED").at(-1) ?? revs.at(-1))?.revision_id ?? null; }
@@ -229,7 +268,8 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
               margin: fe.totals.margin_before_contingency ?? null, staffed_hours: fe.totals.staffed_hours, scope_hours: fe.totals.scope_hours, weeks: fe.derived?.total_weeks, builders: fe.derived?.builders, sprints: fe.derived?.sprints } : null,
             timeline: fe ? (fe.phases ?? []).map((ph: any) => `${ph.label}: ${ph.weeks} wk`) : null,
             staffing: fe ? (fe.rows ?? []).map((x: any) => ({ row_key: x.row_key, role: x.staffing_role, platform: x.platform_scope, hours: x.hours, bill_rate: x.bill_rate, revenue: x.revenue })) : null,
-            to_look_at: [...(r.gates ?? []).filter((g: any) => !g.ok).map((g: any) => g.text), ...(r.checks ?? []).filter((c: any) => !c.ok).map((c: any) => c.text)] });
+            to_look_at: [...(r.gates ?? []).filter((g: any) => !g.ok).map((g: any) => g.text), ...(r.checks ?? []).filter((c: any) => !c.ok).map((c: any) => c.text)],
+            ...(i.explain && fe ? { how_it_was_produced: (fe.description ?? []).map((d: any) => ({ about: d.title, value: d.value, explanation: d.text, notes: d.notes?.length ? d.notes : undefined })) } : {}) });
         } },
       { name: "compare_options", description: "What an estimate would be under other deal settings, WITHOUT changing or saving anything: for each option (any of complexity, risk, new_logo, location) the price, contingency, weeks, staffed hours and margin, beside the saved figures and the difference. Use this to answer 'what if' and 'how do we get under a budget' before anything is changed. Without revision_id, the estimate on screen.",
         inputSchema: obj({ revision_id: str, options: { type: "array", items: obj({ complexity: str, risk: str, new_logo: bool, location: str }) } }, ["options"]),
@@ -279,6 +319,28 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
         inputSchema: obj({ ops: { type: "array", items: { type: "object" } } }, ["ops"]),
         execute: async (i: any) => { const out = await change((i.ops ?? []) as Op[]); if (!out.ok) throw new Error(out.error); did(`Changed the refinement (${(i.ops ?? []).length} change${(i.ops ?? []).length === 1 ? "" : "s"})`); return out.summary; } },
       { name: "refine_close", description: "Close the refinement space and return to the application's screen. The refinement stays saved.", execute: async () => { closeRefine(); return { ok: true }; } },
+      { name: "connectors", description: "The other platforms this page may reach through the person's own Claude connectors (for example Google Drive, Google Sheets, Gamma, Exa): each with the tools it offers here. A connector they have not added is not listed.",
+        execute: async () => {
+          const listed = await getMcp().listTools();
+          const others = (listed?.servers ?? []).filter((x: any) => x.server !== SERVER && x.kind !== "artifact");
+          return others.length ? others.map((x: any) => ({ connector: x.server, status: x.authStatus, tools: (x.tools ?? []).map((t: any) => ({ tool: t.name, does: (t.description ?? "").slice(0, 160), read_only: t.annotations?.readOnlyHint === true })) }))
+            : { none: "No other connector is available to this page. The person can add one in Claude under Settings → Connectors." };
+        } },
+      { name: "connector_tool_schema", description: "The arguments one tool of another connector takes, as its JSON Schema. Read it before the first call to a tool.",
+        inputSchema: obj({ connector: str, tool: str }, ["connector", "tool"]),
+        execute: async (i: any) => { try { const d = await getMcp().describeTool(String(i.connector), String(i.tool)); return short({ description: d.description, inputSchema: d.inputSchema }, 12000); }
+          catch { return { unknown: "The schema is not available until the person has allowed this connector for the page; make the call and Claude will ask them, or go by the tool's description." }; } } },
+      { name: "connector_call", description: "Use one tool of another connector, as the person, with their own access. `input` is the tool's own arguments. The first use of a connector asks the person to allow it.",
+        inputSchema: obj({ connector: str, tool: str, input: { type: "object" } }, ["connector", "tool"]),
+        execute: async (i: any) => {
+          const server = String(i.connector); if (server === SERVER) throw new Error("Use estimator_api for the Estimator itself.");
+          try { const res = await getMcp().callTool(server, String(i.tool), i.input ?? {}, { cache: false }); did(`${server}: ${String(i.tool).replace(/_/g, " ")}`); return short(res.payload ?? res.content); }
+          catch (e: any) {
+            const why: Record<string, string> = { server_not_connected: `${server} is not connected for this person. They can add it in Claude under Settings → Connectors.`, needs_reauth: `${server} needs reconnecting in Claude under Settings → Connectors.`,
+              not_in_manifest: `This page is not allowed to use that tool of ${server}, or the person declined it.`, blocked_by_policy: `Their organisation does not allow that tool of ${server}.`, approval_required: `The person did not approve the call to ${server}.` };
+            throw new Error(why[e?.code] ?? `${server} answered: ${String(e?.message ?? e?.code ?? "an error").slice(0, 300)}`);
+          }
+        } },
     ];
   };
 
@@ -305,7 +367,9 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
     let wrote = false;
     const did = (label: string) => { wrote = true; setMsgs((m) => [...m.filter((x) => !x.pending), { role: "did", content: label }, ...m.filter((x) => x.pending)]); };
     let offered: any[] | undefined = limits?.tools ? tools(did) : undefined;
-    if (offered && limits.tools.maxCount && offered.length > limits.tools.maxCount) offered = offered.slice(0, limits.tools.maxCount);
+    // where the app limits how many tools one call may carry, the ones an estimate cannot be worked without go first
+    const rank = ["look", "library", "estimate", "build_estimate", "compare_options", "estimator_api", "refine_open", "refine_change", "refine_get", "connectors", "connector_call", "go_to", "connector_tool_schema", "api_routes", "refine_rules", "refine_close"];
+    if (offered && limits.tools.maxCount && offered.length > limits.tools.maxCount) offered = [...offered].sort((x, y) => rank.indexOf(x.name) - rank.indexOf(y.name)).slice(0, limits.tools.maxCount);
     const here = `They are on the screen ${pathname}${estimateId ? ` (estimate ${estimateId}${shownRevision ? `, revision ${shownRevision}` : ""})` : ""}` +
       `${getRefine().open ? ", with the refinement space open" : ""}.${offered ? "" : " In this view you have no tools, so advise only."}`;
     const settle = (final: Msg[]) => setMsgs((m) => [...m.filter((x) => !x.pending), ...final]);
@@ -347,6 +411,9 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
           <span className={sync.error ? "cx-dot off" : "cx-dot"} />
           {sync.error ? "Sync paused" : sync.at ? `In sync · ${new Date(sync.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Connecting"}
         </button>
+        <button className={follow ? "cx-sync on" : "cx-sync"} aria-pressed={follow} title="When on, this page goes to whichever of your estimates was just changed elsewhere, for example by Claude in a chat"
+                onClick={() => { const next = !follow; setFollow(next); try { window.localStorage.setItem("estimator-follow", next ? "1" : "0"); } catch { /* not kept */ } }}>
+          {follow ? (followed ? `Following: ${followed}` : "Following changes") : "Follow changes"}</button>
         {install && <button className="cx-sync" onClick={() => void (install === "installed" ? desktop.install.open?.() : desktop.install.request().then((r: string) => r === "installed" && setInstall("installed"))).catch(() => {})}>
           {install === "installed" ? "Open the desktop app" : "Install as a desktop app"}</button>}
         {estimateId && !refine.open && <button className="cx-refine" onClick={() => void startRefine()}>Refine freely</button>}

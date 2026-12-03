@@ -49,6 +49,11 @@ export function setDevUser(_email: string | null) { /* no stub in the artifact *
 
 let mcp: any = null;
 export function setMcp(m: any) { mcp = m; }
+/** The connector bridge itself, for the Claude panel's use of the person's other connectors. */
+export function getMcp(): any { return mcp; }
+/** When this page last wrote to the Estimator: follow mode tells its own changes from someone else's by it. */
+let lastWrite = 0;
+export function lastLocalWrite(): number { return lastWrite; }
 
 /* ---------------------------------------------------------------- matching */
 
@@ -211,7 +216,7 @@ async function request(method: string, path: string, body?: any, form?: FormData
       if (tool.method === "GET") track(tool.name, args, res.payload);
       return res.payload;
     }
-    quietUntil = Date.now() + 60000;
+    quietUntil = Date.now() + 60000; lastWrite = Date.now();
     try {
       const res = await mcp.callTool(SERVER, tool.name, args, { cache: false });
       try { await mcp.invalidate(SERVER); } catch { /* nothing cached */ }
@@ -264,7 +269,7 @@ async function passthrough(method: string, url: URL, body?: any, form?: FormData
     })));
     if (Object.keys(fields).length) args.form = fields;
   } else if (!read && body !== undefined) args.body = body;
-  if (!read) quietUntil = Date.now() + 60000;
+  if (!read) { quietUntil = Date.now() + 60000; lastWrite = Date.now(); }
   try {
     const res = read ? await mcp.callTool(SERVER, "api_read", args, { cache: READ_CACHE })
                      : await mcp.callTool(SERVER, "api_request", args, { cache: false });

@@ -6623,3 +6623,56 @@ each option beside the saved ones, changing nothing). The chat's Markdown now dr
 **Not tested:** the model the artifact will actually run on, inside Claude. The model in this test was the one in the
 development session, given exactly what the page sends; the artifact's own model may reason differently. Images,
 PowerPoint and the desktop install are still untested for the reason in §58.3.
+
+---
+
+## 60. Working through the Claude chat, other platforms, and the desktop app (2026-12-03; built and tested locally)
+
+**60.1 What was asked (the user, 2026-12-03).** "Build the artifact accurately such that it can be installed within
+claude and even the desktop itself … the artifact interact with claude.ai such that a user can iterate and refine
+estimate … a claude powered artifact that can be iterated through using claude.ai chat. The artifact should be able to
+be linked with other platforms through connectors."
+
+**60.2 What an artifact can and cannot be.** An artifact cannot contain the Claude chat itself: the only way a page can
+ask Claude anything is the platform's `sample` call, which has no memory, no project knowledge, no web search and a
+limited number of tool rounds (§59.3). So the design has two doors onto the same estimate, both on the person's own
+Claude plan:
+
+| Door | Who talks to Claude | How the estimate changes | Where it shows |
+|---|---|---|---|
+| The Claude chat (claude.ai, the desktop app) | The person, in an ordinary conversation, with the Estimator app connector | Claude calls the connector's tools; the database changes | The artifact, open beside the chat or installed as the desktop app, with **Follow changes** on |
+| The artifact's own Claude panel | The person, in the panel beside the application | Claude calls the page's tools, which call the same API | The same screen |
+
+**60.3 What was built** (`frontend/src/artifact/`; no backend change).
+
+- **Follow changes** (`ClaudeDock.tsx`). A switch in the corner. When on, the page reads the person's estimates every
+  15 seconds and goes to whichever one changed, on its full estimate when it is calculated and its scope otherwise. A
+  change the page made itself is not followed. This is what makes the chat door work: Claude changes an estimate in the
+  conversation and the screen follows.
+- **Project instructions** (`docs/claude/PROJECT_INSTRUCTIONS.md`): what a Claude Project needs so that Claude in the
+  chat estimates the way the panel does (propose, refine, build on a go-ahead, hours from the library, figures from
+  the server), written for the connector's named tools.
+- **Other platforms.** The artifact declares four more connectors: Google Drive (search, read, metadata, recent,
+  create), Google Sheets (read and write values), Gamma (generate a deck, its status, themes) and Exa (web search and
+  fetch). The panel's Claude has `connectors`, `connector_tool_schema` and `connector_call`. Each call is the person's
+  own connector with their own access; a connector they have not added is reported as that. Reading is free; creating
+  something outside the Estimator only on request.
+- **How it was calculated.** `estimate` with `explain` returns the application's own account of each figure
+  (`full_estimate.description`, 16 entries), so Claude explains from the server's words.
+- **A kept conversation.** The panel's chat is stored in the browser and is there when the page or the desktop app is
+  opened again.
+- **Desktop.** Declared in §58; no change. The page offers "Install as a desktop app" where the Claude desktop app
+  allows it, sets its own icon and a working window size, and asks for no desktop permission.
+
+**60.4 Tested.**
+- The built page opened in the artifact viewer's own emulator: it started (`ready`), with no error. That check has no
+  connector, so it shows the page's "works inside Claude with the Estimator app connector" card and nothing behind it.
+- `qa/artifact/walk.js` on the final build, local backend: a stand-in second connector listed, its schema read, a call
+  made and answered; a connector that is absent reported as not connected; 16 explanation entries returned; an estimate
+  changed from outside while the page showed another screen, and the page went to it; 12 chat messages still there
+  after a reload. Everything of §57.5, §58.3 and §59.5 still passes (29 screens, flow, export, refinement, upload).
+
+**Not tested, and why.** The real Google Drive, Sheets, Gamma and Exa connectors (the walk uses a stand-in; the real
+ones answer only inside Claude under a person's consent). The desktop install. The Claude Project with real Claude. And,
+as before, anything against a deployed backend: uploads, Analytics, most Admin Console screens and saving a refinement
+need the backend on this branch deployed and the connector reconnected (§57).
