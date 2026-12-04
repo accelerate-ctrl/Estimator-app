@@ -1,12 +1,27 @@
 # Handoff prompt for the team account's Claude Code session
 
-Open a Claude Code session in the team account on the repository `accelerate-ctrl/Estimator-app`, branch `main`,
+Open any Claude Code session in the team account (no repository needs to be attached; the repository is public)
 and paste everything below the line as the first message.
 
 ---
 
 You are taking over a finished piece of work. Your job is to **build and publish it from this account**, not to
 redesign or rebuild it. Read this whole message before you run anything.
+
+## 0. Get the code
+
+The repository is public: https://github.com/accelerate-ctrl/Estimator-app (default branch `main`). If it is not
+already in your working directory, clone it and work inside it:
+
+```bash
+git clone https://github.com/accelerate-ctrl/Estimator-app.git
+```
+
+```bash
+cd Estimator-app && git log --oneline -1
+```
+
+You only need to read and build. You will not push, so you need no write access to it.
 
 ## 1. What already exists
 
@@ -85,11 +100,13 @@ by git and must be built here.
 
 ## 4. What to do, in order
 
-1. Confirm you are on `main` at or after commit `06b5e6b`. Make no code changes.
+1. Confirm the clone is on `main` and that `git merge-base --is-ancestor 06b5e6b HEAD` succeeds. Make no code
+   changes.
 2. Build:
    ```bash
    cd frontend && npm ci && npm run build:artifact
    ```
+   Then confirm `frontend/dist-artifact/index.html` exists and is about 3 MB.
    If the type check or the build fails, stop and show me the error. Do not patch code to get past it.
 3. Read the artifact publishing guidance your tools provide before the first publish.
 4. Publish `frontend/dist-artifact/index.html` as a **new** artifact titled `Zennify Estimator`. Publish from the
@@ -132,7 +149,9 @@ the connector signs them in as themselves.
   run `python frontend/scripts/gen_connector_tools.py` first and tell me.
 - Do not add controls that do not work. Unsupported screens are already hidden automatically.
 - Do not put an API key anywhere. The chat uses each person's Claude plan.
-- Do not deploy to Google Cloud, and do not open a pull request unless I ask.
+- Do not deploy to Google Cloud, and do not push, fork or open a pull request unless I ask.
+- The repository is public, but its contents are Zennify's working data. Do not copy the scope item master, the
+  rate card or the estimating rules into the artifact page, a chat reply or any other service.
 
 ## 8. Known limits, so you do not "fix" them
 
