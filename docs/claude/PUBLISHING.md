@@ -1,0 +1,38 @@
+# Publishing the Estimator artifact, and moving it to another account
+
+The artifact is one file, built from this repository. It is not tied to the account it was first published from:
+publishing the same file from another account makes that account's own artifact. Nothing is transferred; there is
+no "move" for an artifact.
+
+## What the artifact is made of
+
+| Thing | Where it lives | Moves with a republish? |
+|---|---|---|
+| The page | `frontend/dist-artifact/index.html`, built by `cd frontend && npm run build:artifact` | Yes: it is the file you publish |
+| What the page may use | `frontend/artifact.capabilities.json` (Claude, files, the desktop app, the database, the connectors and their tools) | Yes: declare it on the new artifact |
+| Estimates, the library, rules, refinements | The Estimator's Cloud SQL database | Nothing to move: every copy of the artifact reads the same database through each person's connector |
+| People's conversations with Claude | The artifact's own database, private to each person | **No.** They belong to the artifact they were written in. A new artifact starts with none. |
+
+## To publish it from the organisation's team account
+
+1. Sign in to Claude with the team account, in a Claude Code session on this repository.
+2. `cd frontend && npm ci && npm run build:artifact`
+3. Ask Claude to publish `frontend/dist-artifact/index.html` as a new artifact titled "Zennify Estimator", then to
+   declare the capabilities in `frontend/artifact.capabilities.json` on it.
+4. In that account, the connector must be named exactly **Estimator app** (the page calls it by that name).
+5. Share the artifact with the organisation from its Share menu, at **Contributor**: a Viewer cannot save their
+   conversations. Estimates are not affected by the sharing level; they are saved by the connector under each
+   person's own Estimator account.
+6. Delete or unshare the artifact in the first account, so people do not end up on two copies.
+
+## What each person does once
+
+Open the artifact, allow the Estimator app connector when Claude asks, and allow Claude for the page. Other
+connectors (Google Drive, Google Sheets, Gamma, Exa, Atlassian) are asked for only when Claude first uses one, and
+only people who have added that connector are asked.
+
+## After a change to the application
+
+Rebuild and publish the file over the existing artifact. If `backend/app/mcp/tools.py` changed, run
+`python frontend/scripts/gen_connector_tools.py` first and update the Estimator app tool list in
+`frontend/artifact.capabilities.json`.
