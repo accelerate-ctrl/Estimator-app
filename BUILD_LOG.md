@@ -7941,6 +7941,37 @@ two objects are now named there with their plan reference. Nothing else changed:
 and 0 integrity violations. Verified on a fresh database: `make db-gate` passed, `make offering-gates` passed
 (ISOLATION CONFIRMED, SYNC CONFIRMED). Migration 0029 itself still awaits the owner (§55.4).
 
+## The plan for moving the artifact to the team account (2026-12-04)
+
+`docs/claude/TEAM_MIGRATION.md`: what is built and where, the migration in steps (publish again from the team
+account, prove it, pilot, cut over, retire the first artifact), what does not carry over (saved conversations, the
+link), the rollback, the decisions still with the owner, and a brief for the team account's session. Documentation
+only: no code, schema or test changed. The development backend was deployed by the owner today at image
+`v2.1.2-06b5e6b`.
+
+## The artifact finds the Estimator connector under either name (2026-12-04)
+
+In the team account the connector was added by an administrator as "Estimator MCP"; the page asked for "Estimator
+app" and Claude answered that connector access was not confirmed. The page now carries a list of names
+(`NAMES` in `frontend/src/artifact/api.ts`, from `VITE_ESTIMATOR_CONNECTORS`, default "Estimator app,Estimator MCP"),
+tries the ones Claude lists for the viewer first and uses the first that answers `whoami`
+(`findServer`, called by `main.tsx`). `frontend/artifact.capabilities.json` declares the same tools under both
+names. Nothing in the backend changed. Verified: `npm run build:artifact`; `qa/artifact/walk.js` against a local
+backend on a fresh `make db-gate` database, once as "Estimator app" and once with
+`ESTIMATOR_CONNECTOR="Estimator MCP"`: all screens, upload, export, refinement, 0 page errors both times.
+
+## opentelemetry-api held below 1.46 (2026-12-04)
+
+CI on pull request 38 failed in the backend tests (689 failed, 62 errors) with `TypeError: get_logger() takes 1
+positional argument but 3 positional arguments`. Cause, reproduced in a clean environment: `opentelemetry-api`
+1.46.0, released today, made `get_logger`'s `version` and `schema_url` keyword-only, and FastAPI 0.165.1 (which
+requires `opentelemetry-api`, unbounded) calls it positionally on every request. Nothing in the application
+changed. `backend/pyproject.toml` now holds `opentelemetry-api<1.46`, with the reason beside it; lift it when
+FastAPI releases against 1.46. The deployed image `v2.1.2-06b5e6b` was built before the release (it carries 1.45.3)
+and is not affected; an image built after it and before this change would fail on every request. Verified in a
+clean environment with fastapi 0.165.1 and opentelemetry-api 1.45.3 on a fresh `make db-gate` database: the backend
+suite ran with no failure for the 88% of it that fit the local time limit; CI runs the whole of it.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

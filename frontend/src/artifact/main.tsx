@@ -9,7 +9,7 @@ import App from "../App";
 import { dialogs, files } from "../components/common";
 import "../styles.css";
 import "./artifact.css";
-import { SERVER, fetchFile, probe, resetWatches, setMcp, toApiError, type Reach } from "./api";
+import { fetchFile, findServer, probe, resetWatches, setMcp, toApiError, type Reach } from "./api";
 import ClaudeDock from "./ClaudeDock";
 import RefineLayer from "./refine/RefineLayer";
 import { confirmInPage, promptInPage } from "./dialogs";
@@ -93,7 +93,7 @@ function Root() {
     if (!mcp) { setPhase({ state: "absent" }); return; }
     setMcp(mcp);
     try {
-      await mcp.callTool(SERVER, "whoami", {});
+      await findServer();
       // what this Estimator can serve decides what is drawn: a control that cannot work is not shown
       const can = await probe(); setReach(can); hideWhatCannotWork(can);
       setPhase({ state: "ready" });
