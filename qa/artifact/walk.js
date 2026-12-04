@@ -1,0 +1,201 @@
+// The artifact build against the real backend, through the real /mcp endpoint: every screen, the
+// estimating flow, the Excel export, free refinement, Claude's tools, live sync and a file upload.
+//
+//   1. a local database through `make db-gate`, and an ADMIN to walk as:
+//        INSERT INTO auth.app_user (user_id, email) VALUES ('tester@zennify.com','tester@zennify.com');
+//        INSERT INTO auth.user_role (user_id, role_code, granted_by) VALUES ('tester@zennify.com','ADMIN','local-test');
+//   2. the backend:  cd backend && ESTIMATOR_ENV=local ESTIMATOR_SESSION_SECRET=s ESTIMATOR_STORAGE_DIR=/tmp/est \
+//                      ESTIMATOR_DOWNLOAD_SECRET=d python -m uvicorn app.main:app --port 8000
+//   3. a connector token for that person, signed with the same secret:
+//        ESTIMATOR_SESSION_SECRET=s python -c "from app.mcp import tokens; print(tokens.mint(tokens.ACCESS, {'email':'tester@zennify.com','cid':'x','res':None}, 36000))"
+//   4. cd frontend && npm run build:artifact
+//   5. ESTIMATOR_TOKEN=<token> node qa/artifact/walk.js "$PWD/frontend/dist-artifact/index.html"
+//
+// It writes to the database it walks (an estimate, a refinement), so use a throwaway one.
+const { chromium } = require('playwright'); const fs = require('fs');
+const TOKEN = String(process.env.ESTIMATOR_TOKEN || '').trim();
+const ARTIFACT = process.argv[2];
+const OUT = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'artifact-walk-'));   // screenshots and the per-screen report
+const ROUTES = ['/', '/catalogue', '/analytics', '/admin', ...fs.readFileSync(__dirname + '/routes.txt', 'utf8').trim().split(/\s+/)];
+let rpcId = 0; const calls = {};
+async function mcp(tool, args) {
+  calls[tool] = (calls[tool] || 0) + 1;
+  const r = await fetch('http://127.0.0.1:8000/mcp', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + TOKEN },
+    body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name: tool, arguments: args || {} } }) });
+  const j = await r.json();
+  if (j.error) return { error: { code: 'tool_error', message: j.error.message } };
+  const res = j.result, text = res.content && res.content[0] && res.content[0].text;
+  if (res.isError) return { error: { code: 'tool_error', message: text, result: res } };
+  let payload = res.structuredContent; if (payload === undefined) { try { payload = JSON.parse(text); } catch { payload = text; } }
+  return { payload };
+}
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+  const errs = []; p.on('pageerror', e => errs.push('PAGEERR ' + String(e).slice(0, 200))); p.on('console', m => m.type() === 'error' && errs.push(m.text().slice(0, 200)));
+  await p.exposeFunction('__mcp', mcp);
+  const INIT = () => {
+    window.__saved = [];
+    // another connector the person has: a stand-in for Google Drive with one tool, so the page's use of other platforms can be walked
+    window.__other = [];
+    const call = async (s, t, a) => { if (s !== 'Estimator app') { window.__other.push(s + '.' + t + ' ' + JSON.stringify(a)); if (s !== 'Google Drive') throw { code: 'server_not_connected', server: s }; return { payload: { files: [{ id: 'f1', name: 'Northwind RFP.pdf' }] } }; }
+      if (window.__OLD && /^(api_read|api_request|.*_prototype_estimates?)$/.test(t)) throw { code: 'blocked_by_policy', server: s };   // a backend that does not offer the new tools
+      const r = await window.__mcp(t, a); if (r.error) throw r.error; return { payload: r.payload }; };
+    // a watch re-reads every 2 seconds here (30 in the Claude app), so the walk can see a change made elsewhere arrive
+    const mcp = { callTool: call, invalidate: async () => {}, listTools: async () => ({ servers: [{ server: 'Estimator app', authStatus: 'connected', tools: [] }, { server: 'Google Drive', authStatus: 'connected', tools: [{ name: 'search_files', description: 'Search files in Drive', annotations: { readOnlyHint: true } }] }], fileArgs: false }), describeTool: async () => ({ description: 'Search files', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }),
+      watchTool: (s, t, a, h) => { const once = () => call(s, t, a).then(r => h({ type: 'data', result: r }), e => h({ type: 'error', error: e })); once(); const id = setInterval(once, 2000); return () => clearInterval(id); } };
+    const downloads = { save: async (x) => { window.__saved.push(x.filename + ':' + (x.data.byteLength ?? x.data.length)); return { status: 'saved' }; } };
+    const sample = Object.assign(async (i, o) => { window.__asked = { modelTier: o.modelTier }; return window.__sampleImpl(i, o); }, { limits: async () => ({ tools: { maxCount: 32 }, modelTiers: ['default', 'complex', 'quick', 'inherit'] }) });
+    // the artifact's own database, private per person: a stand-in kept in this browser so a reload finds it again
+    const store = () => JSON.parse(localStorage.getItem('__fakedb') || '{}'), keep = (d) => localStorage.setItem('__fakedb', JSON.stringify(d));
+    const db = { collection: (path) => ({ path,
+      doc: (id) => ({ set: async (data) => { const d = store(); d[path + '/' + id] = data; keep(d); }, delete: async () => { const d = store(); delete d[path + '/' + id]; keep(d); }, get: async () => ({ exists: !!store()[path + '/' + id], data: () => store()[path + '/' + id] }) }),
+      where: () => ({ limit: () => ({ get: async () => ({ docs: Object.entries(store()).filter(([k]) => k.startsWith(path + '/')).map(([k, v]) => ({ id: k, data: () => v })) }) }) }) }) };
+    const user = { id: async () => 'u_walk' };
+    window.claude = { use: async n => n === 'mcp' ? mcp : n === 'downloads' ? downloads : n === 'sample' ? sample : n === 'db' ? db : n === 'user' ? user : null };
+  };
+  await p.addInitScript(INIT);
+  await p.goto('file://' + ARTIFACT); await p.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 });
+  const report = [];
+  for (const route of ROUTES) {
+    await p.evaluate(r => window.estimatorGo(r), route); await p.waitForTimeout(1600);
+    const notices = await p.locator('.error-notice').allTextContents();
+    const text = (await p.locator('#root').innerText()).replace(/\s+/g, ' ');
+    report.push({ route, ok: notices.length === 0, notices: notices.map(n => n.slice(0, 160)), chars: text.length, loading: /Loading…\s*$/.test(text.slice(-40)) });
+  }
+  const bad = report.filter(r => !r.ok);
+  console.log('SCREENS', report.length, 'with an error notice:', bad.length);
+  for (const r of bad) console.log('  ', r.route, '→', r.notices.join(' | '));
+  console.log('thin screens:', report.filter(r => r.chars < 250).map(r => r.route + ':' + r.chars).join(' ') || 'none');
+  if (process.argv[3] !== 'walk') {
+    // the estimating flow
+    await p.evaluate(() => window.estimatorGo('/')); await p.waitForTimeout(800);
+    const name = 'Artifact e2e ' + Date.now();
+    await p.locator('.home .actions input').first().fill(name);
+    await p.getByRole('button', { name: 'New estimate' }).click(); await p.waitForTimeout(1500);
+    const add = p.locator('article.sc-card button', { hasText: /Add/ });
+    for (let i = 0; i < 4; i++) { await add.nth(i).click(); await p.waitForTimeout(150); }
+    await p.screenshot({ path: OUT + '/e-work.png' });
+    await p.getByRole('button', { name: 'Save', exact: true }).click(); await p.waitForTimeout(2500);
+    await p.locator('button.proceed').first().click(); await p.waitForTimeout(600);
+    for (const [row, t] of [[0, 'Medium'], [1, 'No'], [2, 'Onshore'], [3, 'Medium']]) await p.locator('.modal.factors .setting-row').nth(row).locator('button', { hasText: t }).first().click();
+    await p.getByRole('button', { name: 'Calculate full estimate' }).click(); await p.waitForTimeout(4000);
+    await p.screenshot({ path: OUT + '/e-results.png' });
+    const headline = await p.locator('.headline').first().textContent().catch(() => null);
+    await p.getByRole('button', { name: 'Export to Excel' }).first().click(); await p.waitForTimeout(4000);
+    console.log('FLOW', JSON.stringify({ path: await p.evaluate(() => window.estimatorPath), headline, saved: await p.evaluate(() => window.__saved), notices: await p.locator('.error-notice').allTextContents() }));
+    // refine freely: the page's own engine must start from the governed figures, then diverge and be saved to the database
+    const governed = await mcp('get_revision', { revision_id: (await p.evaluate(() => window.estimatorPath)).split('/').pop() });
+    const gov = governed.payload.full_estimate.totals;
+    await p.getByRole('button', { name: 'Refine freely' }).click(); await p.waitForSelector('.rf-layer .headline', { timeout: 15000 });
+    const startHeadline = await p.locator('.rf-layer .headline').textContent();
+    await p.screenshot({ path: OUT + '/e-refine.png' });
+    const pc = p.getByLabel('Principal Consultant bill rate'); await pc.fill('300'); await pc.blur(); await p.waitForTimeout(600);
+    const cell = p.locator('.rf-layer').getByLabel('Project Manager, week 1', { exact: true }); await cell.fill('30'); await cell.blur(); await p.waitForTimeout(2200);
+    const afterHeadline = await p.locator('.rf-layer .headline').textContent();
+    const saveChip = await p.locator('.rf-layer .workbar .client').textContent();
+    // Claude, with its tools: the stub plays a model that reads, acts on the app and bends a rule
+    await p.evaluate(() => { window.__toolLog = {}; window.__sampleImpl = async (input, opts) => { const t = Object.fromEntries(opts.tools.map(x => [x.name, x])); const log = window.__toolLog;
+      log.names = opts.tools.map(x => x.name).join(','); log.frame = input[0].content.slice(0, 60);
+      const seen = await t.look.execute({}); log.look = seen.path + ' refine=' + seen.refinement.open;
+      log.me = (await t.estimator_api.execute({ method: 'GET', path: '/api/me' })).email;
+      log.analytics = Object.keys(await t.estimator_api.execute({ method: 'GET', path: '/api/analytics/overview' })).slice(0, 4).join(',');
+      log.rename = (await t.estimator_api.execute({ method: 'PATCH', path: '/api/estimates/' + seen.estimate_id, body: { client_name: 'Set by Claude' } }).then(() => 'ok', e => 'ERR ' + e.message));
+      log.rule = JSON.stringify(await t.refine_change.execute({ ops: [{ op: 'set_rule', path: 'contingencyPct.Medium', value: 0.15 }, { op: 'set_deal', include_contingency: true }, { op: 'note', text: 'Contingency raised by Claude' }] }));
+      log.bad = await t.refine_change.execute({ ops: [{ op: 'set_rule', path: 'builderLadder', value: 'nonsense' }] }).then(() => 'accepted', e => 'refused: ' + e.message.slice(0, 60));
+      opts.onText({ text: '**Done.** Contingency is now 15%.', delta: '' }); return { text: '**Done.** Contingency is now 15%.' }; }; });
+    await p.getByRole('button', { name: 'Ask Claude' }).click(); await p.fill('#cx-box', 'raise contingency'); await p.keyboard.press('Enter'); await p.waitForTimeout(5000);
+    await p.screenshot({ path: OUT + '/e-claude.png' });
+    const finalHeadline = await p.locator('.rf-layer .headline').textContent();
+    const after = await mcp('get_revision', { revision_id: governed.payload.revision_id });
+    const store = await mcp('list_prototype_estimates', {});
+    const doc = store.payload.estimates.find(d => d.doc_id === 'refine-' + governed.payload.revision_id);
+    console.log('REFINE', JSON.stringify({ governedRevenue: gov.revenue, startHeadline, afterHeadline, finalHeadline, saveChip,
+      governedUnchanged: JSON.stringify(after.payload.full_estimate.totals) === JSON.stringify(gov), governedAdjustments: after.payload.staffing_adjustments.length,
+      storedInDatabase: !!doc, storedRates: doc && doc.body.overrides.rates, storedRule: doc && doc.body.overrides.params && doc.body.overrides.params.contingencyPct.Medium, storedNote: doc && doc.body.notes, storedSummary: doc && doc.body.summary }));
+    console.log('CLAUDE', JSON.stringify(await p.evaluate(() => window.__toolLog)));
+    // scoping material: four kinds of document are read in the page and reach Claude as text; Claude then
+    // builds a whole estimate in one tool call. The stub plays the model: it checks what it was given and acts.
+    {
+      const os = require('os'), path = require('path');
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scoping-'));
+      fs.writeFileSync(path.join(dir, 'notes.txt'), 'Client wants an Agentforce pilot with two knowledge sources. MARKER-TXT');
+      const pdfPage = await b.newPage(); await pdfPage.setContent('<h1>Statement of need</h1><p>Agentforce analytics and a data library over external files. MARKER-PDF</p>');
+      await pdfPage.pdf({ path: path.join(dir, 'need.pdf') }); await pdfPage.close();
+      await p.evaluate(() => { window.__build = {}; window.__sampleImpl = async (input, opts) => {
+        const t = Object.fromEntries(opts.tools.map(x => [x.name, x])), log = window.__build, said = input.map(m => m.content).join('\n');
+        log.sawTxt = said.includes('MARKER-TXT'); log.sawPdf = said.includes('MARKER-PDF'); log.sawDocx = /<attachment name="Productized[^>]*>\s*\S/.test(said); log.sawXlsx = said.includes('[sheet:');
+        log.instructed = input[0].content.includes('HOW TO WORK ON AN ESTIMATE WITH THEM');
+        const platforms = await t.library.execute({}); log.platforms = platforms.length;
+        const lib = await t.library.execute({ platform: 'Agentforce' }); const ids = lib.items.split('\n').slice(0, 3).map(r => r.split(' | ')[0]); log.libraryRows = lib.items.split('\n').length;
+        const built = await t.build_estimate.execute({ name: 'Built from documents ' + Date.now(), client: 'Walk', lines: ids.map((si_id, n) => ({ si_id, level: 2, quantity: 1, assumptions: n === 0 ? 'Assumes two knowledge sources' : undefined })).concat([{ si_id: 'SI-NOT-REAL' }]),
+          custom_lines: [{ name: 'Pilot hypercare', platform: 'Agentforce', role: 'Consultant', low: 8, medium: 16, high: 24 }], settings: { complexity: 'Medium', risk: 'Low', new_logo: true, location: 'Onshore' } });
+        log.built = { added: built.lines.filter(l => l.added).length, refused: built.lines.filter(l => !l.added).map(l => l.si_id), calculated: built.calculated, revenue: built.result && built.result.revenue, weeks: built.result && built.result.weeks, revision: built.revision_id };
+        opts.onText({ text: 'Built.', delta: '' }); return { text: 'Built.' }; }; });
+      if (!(await p.locator('.cx-panel').count())) await p.getByRole('button', { name: 'Ask Claude' }).click();
+      await p.locator('#cx-attach').setInputFiles([path.join(dir, 'notes.txt'), path.join(dir, 'need.pdf'), path.resolve(__dirname, '../../handoff/sources/Productized_Offerings_GTM_Positioning.docx'), path.resolve(__dirname, '../../handoff/sources/estimating/Rate_Card-2026-10-16.xlsx')]);
+      await p.waitForFunction(() => document.querySelectorAll('.cx-composer .cx-file').length >= 4 && !/Reading/.test(document.querySelector('.cx-composer').innerText), null, { timeout: 30000 });
+      const chips = await p.locator('.cx-composer .cx-file').allTextContents();
+      await p.screenshot({ path: OUT + '/e-attach.png' });
+      await p.fill('#cx-box', 'Build the estimate from these'); await p.keyboard.press('Enter'); await p.waitForTimeout(7000);
+      const build = await p.evaluate(() => window.__build);
+      const made = build.built && build.built.revision ? await mcp('get_revision', { revision_id: build.built.revision }) : null;
+      console.log('BUILD', JSON.stringify({ chips, ...build, onScreen: await p.evaluate(() => window.estimatorPath), linesInDatabase: made && made.payload.lines.length, assumptionStored: made && made.payload.lines.some(l => /two knowledge sources/.test(l.deal_assumptions || '')), headline: await p.locator('#root .headline').first().textContent().catch(() => null) }));
+      await p.screenshot({ path: OUT + '/e-built.png' });
+    }
+    // other platforms, the application's own explanation, a kept conversation, and follow mode
+    {
+      await p.evaluate(() => { window.__more = {}; window.__sampleImpl = async (input, opts) => { const t = Object.fromEntries(opts.tools.map(x => [x.name, x])), log = window.__more;
+        const cs = await t.connectors.execute({}); log.connectors = cs.map(c => c.connector + ':' + c.tools.map(x => x.tool).join('+'));
+        log.schema = Object.keys((await t.connector_tool_schema.execute({ connector: 'Google Drive', tool: 'search_files' })).inputSchema.properties);
+        log.drive = JSON.stringify(await t.connector_call.execute({ connector: 'Google Drive', tool: 'search_files', input: { query: 'Northwind RFP' } }));
+        log.absent = await t.connector_call.execute({ connector: 'Gamma', tool: 'generate', input: {} }).then(() => 'called', e => e.message.slice(0, 40));
+        const e = await t.estimate.execute({ explain: true }); log.explained = (e.how_it_was_produced || []).length; log.firstExplanation = e.how_it_was_produced && e.how_it_was_produced[0].about;
+        opts.onText({ text: 'Looked.', delta: '' }); return { text: 'Looked.' }; }; });
+      await p.fill('#cx-box', 'find the RFP in Drive and explain the estimate'); await p.keyboard.press('Enter'); await p.waitForTimeout(3500);
+      const more = await p.evaluate(() => ({ ...window.__more, calls: window.__other }));
+      const before = await p.locator('.cx-msg').count();
+      const trace = await p.locator('.cx-work').last().evaluate(el => ({ summary: el.querySelector('summary').textContent, steps: [...el.querySelectorAll('li')].map(li => li.textContent) }));
+      const asked = await p.evaluate(() => window.__asked);
+      const controls = (await p.locator('.cx-bar button, .cx-panel header button').allTextContents()).map(x => x.trim());
+      const savedTo = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('__fakedb') || '{}')));
+      // the conversation is still there after the page is opened again, read back from the database
+      await p.reload(); await p.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 });
+      await p.getByRole('button', { name: 'Ask Claude' }).click(); await p.waitForTimeout(900);
+      const went = null;
+      await p.getByRole('button', { name: 'Chats' }).click(); await p.waitForTimeout(300);
+      console.log('MORE', JSON.stringify({ ...more, modelAsked: asked, trace, controls, conversationsInDatabase: savedTo.length, keptUnder: savedTo[0] && savedTo[0].split('/').slice(0, 3).join('/'), messagesBeforeReload: before, messagesAfterReload: 'see chats', chatsListed: await p.locator('.cx-chat').count() }));
+      await p.getByRole('button', { name: 'Back' }).click();
+    }
+    // in sync: a change made in the database behind the page shows on the page without anyone navigating
+    await p.locator('.rf-layer .workbar button').first().click().catch(() => {});
+    await p.evaluate(() => window.estimatorGo('/')); await p.waitForTimeout(2500);
+    const renamed = 'Renamed elsewhere ' + Date.now();
+    const elsewhere = await fetch('http://127.0.0.1:8000/api/estimates/' + governed.payload.estimate_id, { method: 'PATCH', headers: { 'content-type': 'application/json', 'X-Dev-User': 'tester@zennify.com' }, body: JSON.stringify({ estimate_name: renamed }) });
+    const arrived = await p.waitForFunction(n => document.querySelector('#root').innerText.includes(n), renamed, { timeout: 12000 }).then(() => true, () => false);
+    console.log('SYNC', JSON.stringify({ changedElsewhere: elsewhere.status, shownWithoutNavigating: arrived }));
+    // an upload: the real rate card workbook, through the Admin Console's own file input
+    await p.evaluate(() => window.estimatorGo('/admin/estimating/rate-card')); await p.waitForTimeout(1800);
+    await p.locator('input[type=file]').first().setInputFiles(require('path').resolve(__dirname, '../../handoff/sources/estimating/Rate_Card-2026-10-16.xlsx')); await p.waitForTimeout(3500);
+    const draft = await mcp('api_read', { path: '/api/admin/estimating/rate-cards' });
+    console.log('UPLOAD', JSON.stringify({ draftCreated: !!(draft.payload && draft.payload.draft), rates: draft.payload && draft.payload.draft && (draft.payload.draft.rates || []).length, notices: await p.locator('.error-notice').allTextContents() }));
+    await mcp('api_request', { method: 'DELETE', path: '/api/admin/estimating/rate-cards/draft' });
+  }
+  console.log('tools used:', Object.entries(calls).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + '×' + v).join(' '));
+  console.log('page errors:', errs.slice(0, 8));
+  fs.writeFileSync(OUT + '/report.json', JSON.stringify(report, null, 1));
+  // the same page against a backend that does not offer the new tools: nothing that cannot work is shown
+  {
+    const q = await b.newPage({ viewport: { width: 1440, height: 900 } }); await q.exposeFunction('__mcp', mcp);
+    await q.addInitScript(() => { window.__OLD = true; });
+    await q.addInitScript(INIT);
+    await q.goto('file://' + ARTIFACT); await q.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 }); await q.waitForTimeout(1500);
+    const home = (await q.locator('#root button:visible, #root a:visible').allTextContents()).map(x => x.trim()).filter(Boolean);
+    const est = (await mcp('list_estimates', {})).payload.estimates.find(e => e.latest_revision_status === 'CALCULATED');
+    await q.evaluate(pth => window.estimatorGo(pth), '/estimates/' + est.estimate_id + '/results/' + est.latest_revision_id); await q.waitForTimeout(2500);
+    const results = (await q.locator('#root button:visible, .cx-bar button:visible').allTextContents()).map(x => x.trim()).filter(Boolean);
+    console.log('OLD BACKEND', JSON.stringify({ analyticsShown: home.includes('Analytics'), importShown: home.some(x => /Import SDW/.test(x)), deleteShown: home.includes('Delete'), exportShown: results.includes('Export to Excel'), refineShown: results.includes('Refine freely'), askClaudeShown: results.includes('Ask Claude'), errors: await q.locator('.error-notice').count() }));
+    await q.close();
+  }
+  console.log('screenshots and report:', OUT);
+  await b.close();
+})();

@@ -25,7 +25,7 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 
 from .. import brand, channel, session
-from . import oauth, tokens
+from . import oauth, passthrough, tokens
 from .tools import BY_NAME, CATALOGUE
 
 router = APIRouter(tags=["mcp"], include_in_schema=False)
@@ -119,6 +119,8 @@ def _content(payload: object) -> list[dict]:
 
 async def _tools_call(request: Request, email: str, msg_id, params: dict) -> JSONResponse:
     name = params.get("name")
+    if name in passthrough.NAMES and passthrough.enabled():
+        return await _passthrough_call(request, email, msg_id, params)
     tool = BY_NAME.get(name)
     if tool is None:
         return _rpc_error(msg_id, -32602, f"no such tool: {name}")
@@ -189,9 +191,35 @@ def _initialize(params: dict, base: str) -> dict:
 
 
 def _tools_list() -> dict:
-    return {"tools": [{"name": t.name, "description": t.description,
-                       "inputSchema": t.schema(), "annotations": t.annotations()}
-                      for t in CATALOGUE]}
+    tools = [{"name": t.name, "description": t.description,
+              "inputSchema": t.schema(), "annotations": t.annotations()}
+             for t in CATALOGUE]
+    if passthrough.enabled():                       # PLAN.md §57: on unless the environment turns it off
+        tools.extend(passthrough.definitions())
+    return {"tools": tools}
+
+
+async def _passthrough_call(request: Request, email: str, msg_id, params: dict) -> JSONResponse:
+    """`api_read` and `api_request` (app/mcp/passthrough.py): answered in the same shape as a named tool."""
+    args = params.get("arguments") or {}
+    if not isinstance(args, dict):
+        return _rpc_error(msg_id, -32602, "arguments must be an object")
+    started = time.monotonic()
+    read_only = params.get("name") == passthrough.READ_NAME
+    status, payload = await passthrough.call(request, email, args, read_only=read_only)
+    log.info("mcp tool %s %s %s -> %s in %dms (%s)", params.get("name"), "GET" if read_only else args.get("method"), args.get("path"), status,
+             int((time.monotonic() - started) * 1000), email)
+    if status >= 400:
+        detail = payload.get("detail") if isinstance(payload, dict) else payload
+        return _rpc_result(msg_id, {"isError": True, "content": _content({"status": status, "refused": detail})})
+    # a file answer is not repeated as text: the base64 would be sent twice
+    if isinstance(payload, dict) and "file" in payload:
+        return _rpc_result(msg_id, {"content": [{"type": "text", "text": json.dumps({"file": {k: v for k, v in payload["file"].items() if k != "content_base64"}})}],
+                                    "structuredContent": payload})
+    result = {"content": _content(payload)}
+    if isinstance(payload, dict):
+        result["structuredContent"] = payload
+    return _rpc_result(msg_id, result)
 
 
 @router.post("/mcp")

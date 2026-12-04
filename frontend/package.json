@@ -6,12 +6,17 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:artifact": "tsc --noEmit && vite build --config vite.artifact.config.ts && node scripts/inline_artifact.mjs"
   },
   "dependencies": {
+    "decimal.js": "^10.4.3",
+    "fflate": "^0.8.2",
+    "pdfjs-dist": "^4.10.38",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.26.0"
+    "react-router-dom": "^6.26.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/react": "^18.3.3",

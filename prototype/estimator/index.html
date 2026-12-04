@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zennify Estimator Prototype</title>
+<!--
+  ZENNIFY ESTIMATOR, PROTOTYPE. A self-contained estimating app published as a Claude artifact.
+  It is separate from the governed web application: nothing here is enforced by a server.
+
+  HOW IT IS BUILT (for whoever edits it next, a person or Claude):
+    index.html     this shell
+    app.css        the web application's stylesheet, plus a short block of additions at the end
+    engine.js      the calculation: run(lines, deal, params, rates). A port of the governed engine,
+                   proven against its 23 golden cases (prototype/tests/engine_golden.mjs in the repository)
+    rules.json     the rule set (params) and the rate card (rates), bill and cost. Edit to change the defaults
+    library.json   the 387 scope items of the library
+    store.js       where estimates are saved: the Estimator database on Google Cloud through the
+                   "Estimator app" connector when it offers the store, else this artifact's own storage
+    app.js         every screen, the Excel export and the Claude panel
+
+  AN ESTIMATE is one JSON document: {id, name, client, deal, includeContingency, lines[], adjustments[],
+  overrides{params, rates}}. Everything shown is calculated from it on the spot, so changing the
+  document changes the estimate. A person can override the rules and rates for one estimate.
+-->
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="root"><div class="landing loading">Loading…</div></div>
+<div id="overlay"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/decimal.js/10.4.3/decimal.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="engine.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

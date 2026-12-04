@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from "react";
+import { files } from "./common";
 
 /** The chart kit of the Analytics area (handoff_v2/docs/12 §7, the dataviz method).
  *
@@ -44,11 +45,7 @@ export function toCsv(rows: Row[], columns?: string[]): string {
 }
 
 function download(name: string, text: string) {
-  const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  files.saveText(name, text);
 }
 
 /** The container: title, Chart/Table toggle, Copy, Download CSV. `csvUrl` downloads the server's
@@ -70,7 +67,7 @@ export function Figure({ title, sub, rows, columns, labels, csvUrl, csvName, tes
           <button className="linklike" onClick={() => setTable(!table)} data-testid={testid ? `${testid}-toggle` : undefined}>{table ? "Chart" : "Table"}</button>
           <button className="linklike" onClick={copy} data-testid={testid ? `${testid}-copy` : undefined}>{copied ? "Copied" : "Copy"}</button>
           <button className="linklike" data-testid={testid ? `${testid}-csv` : undefined}
-                  onClick={() => csvUrl ? window.open(csvUrl, "_blank", "noopener") : download(`${csvName ?? testid ?? "table"}.csv`, toCsv(rows, cols))}>Download CSV</button>
+                  onClick={() => csvUrl ? files.openCsv(csvUrl) : download(`${csvName ?? testid ?? "table"}.csv`, toCsv(rows, cols))}>Download CSV</button>
         </div>
       </figcaption>
       {rows.length === 0 ? (

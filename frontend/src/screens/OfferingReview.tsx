@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { Breadcrumbs } from "../App";
-import { ACCURACY_LABELS, LINK_STATUS_LABELS, METHOD_LABELS, VERDICT_LABELS, decisionLabel, serviceWords, targetWords, useLoad } from "../components/common";
+import { ACCURACY_LABELS, LINK_STATUS_LABELS, METHOD_LABELS, VERDICT_LABELS, decisionLabel, serviceWords, targetWords, useLoad, dialogs } from "../components/common";
 import { BulkBar, DataTable, Drawer, Feedback, FilterBar, KeyValue, PAGE, PageHeader, StatusPill, useAction, useUrlFilters, when } from "../console/components";
 
 /** Productised Offering Mapping Review — the decision row in schema offering
@@ -61,8 +61,8 @@ export default function OfferingReview() {
     for (const r of selectedRows) { await api.post(`/api/offering-review/items/${encodeURIComponent(r.si_id)}/confirm`); n += 1; }
     return n;
   }, (n: number) => `${n} automatic decision${n === 1 ? "" : "s"} confirmed under your name.`).then(() => setSelected(new Set()));
-  const revertOne = (r: any) => {
-    const note = window.prompt(`Why does ${r.si_id}'s automatic decision not stand? The note is recorded on the row.`);
+  const revertOne = async (r: any) => {
+    const note = await dialogs.prompt(`Why does ${r.si_id}'s automatic decision not stand? The note is recorded on the row.`);
     if (!note || !note.trim()) return;
     void run(() => api.post(`/api/offering-review/items/${encodeURIComponent(r.si_id)}/revert`, { note: note.trim() }), `${r.si_id} reverted — it is off every rail until a person decides it.`);
   };
@@ -320,7 +320,7 @@ function ReferenceChanges({ run, busy }: { run: any; busy: boolean }) {
                        <button className="primary compact" disabled={busy} data-testid={`or-ledger-apply-${r.change_id}`}
                                onClick={() => act(() => api.post(`/api/offering-review/reference-changes/${r.change_id}/apply`, {}), `${r.si_id}: the reference's row stands now; editable lines re-resolved.`)}>Apply</button>
                        <button className="danger-outline compact" disabled={busy} data-testid={`or-ledger-decline-${r.change_id}`}
-                               onClick={() => { const note = window.prompt("Why does the standing decision stay?"); if (note?.trim()) void act(() => api.post(`/api/offering-review/reference-changes/${r.change_id}/decline`, { note: note.trim() }), `${r.si_id}: declined; the decision stands.`); }}>Decline</button>
+                               onClick={async () => { const note = await dialogs.prompt("Why does the standing decision stay?"); if (note?.trim()) void act(() => api.post(`/api/offering-review/reference-changes/${r.change_id}/decline`, { note: note.trim() }), `${r.si_id}: declined; the decision stands.`); }}>Decline</button>
                      </span>) : null },
                  ]} />
     </div>

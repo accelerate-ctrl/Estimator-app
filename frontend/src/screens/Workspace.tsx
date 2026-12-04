@@ -5,7 +5,7 @@ import { canUseLibrary, type Me } from "../App";
 import AddToLibrary from "../components/AddToLibrary";
 import ScopeItemRecord, { fromLineSnapshot } from "../components/ScopeItemRecord";
 import CatalogueBrowser from "../components/CatalogueBrowser";
-import { resolutionLabel, Badge, ErrorNotice, Notice, TIERS, TIER_LABELS, factorLabel, factorMode, isFixedWithQuantity, startDownload, useLoad } from "../components/common";
+import { resolutionLabel, Badge, ErrorNotice, Notice, TIERS, TIER_LABELS, factorLabel, factorMode, isFixedWithQuantity, startDownload, useLoad, dialogs } from "../components/common";
 
 /** The estimate workspace in the prototype's build shape: the build bar, the
  * catalogue with its facet rail, the Estimate lines panel with its two ways of
@@ -479,8 +479,8 @@ export default function Workspace({ me }: { me: Me }) {
     // The working set exists only here, so walking out destroys it. This is the
     // one exit this screen owns; see the beforeunload effect for what the rest
     // of the interface does and does not cover.
-    if (pending > 0 && !window.confirm(
-        `${pending} unsaved change${pending === 1 ? "" : "s"} will be lost. Leave anyway?`)) {
+    if (pending > 0 && !(await dialogs.confirm(
+        `${pending} unsaved change${pending === 1 ? "" : "s"} will be lost. Leave anyway?`))) {
       return;
     }
     if (untouched) {

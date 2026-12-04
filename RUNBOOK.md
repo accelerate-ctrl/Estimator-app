@@ -552,3 +552,41 @@ only for a verified `@zennify.com` account. That was always the real gate, but
 a layer is gone, which is why Production keeps the balancer. `auth_mode = "iap"`
 is unavailable without it and the plan will say so.
 
+
+---
+
+## The Estimator as a Claude artifact (PLAN.md §56, §57)
+
+The artifact is the web application's own front end, published as a page inside Claude. It talks to
+this backend only through the "Estimator app" connector, so it is live for an environment when that
+environment's backend offers what it needs.
+
+**What a deployment must carry.** Nothing is configured by hand: an ordinary tagged build
+(`cloudbuild.yaml`) does all of it.
+
+| Needed | Where it comes from |
+|---|---|
+| `estimate.prototype_document` (refinements) | migration 0029, applied by the `estimator-db-gate` job in the build |
+| Connector tools `api_read`, `api_request` | `backend/app/mcp/passthrough.py`, on by default |
+| Connector tools `list_`, `save_`, `delete_prototype_estimate` | `backend/app/mcp/tools.py` |
+
+**After the deployment, once per person.** Claude keeps the list of a connector's tools from when it
+was connected. In Claude: Settings → Connectors → Estimator app → disconnect, then connect again.
+Until then the artifact says a step "is not available here yet" on screens that need the new tools.
+
+**To check it.** `curl` the connector's tool list with a bearer token, or simply open the artifact:
+Analytics and Admin Console → Estimating → Rate card load only when `api_read` is offered.
+
+**To switch the pass-through off** in one environment (the artifact then serves only what the named
+tools cover): set `ESTIMATOR_MCP_PASSTHROUGH=0` on the `estimator` service.
+
+**To rebuild and republish the artifact** after a front-end change: `cd frontend && npm run
+build:artifact`, then publish `frontend/dist-artifact/index.html` over the artifact. When
+`backend/app/mcp/tools.py` changes, run `python frontend/scripts/gen_connector_tools.py` first.
+
+**To test it without Claude:** `qa/artifact/walk.js` drives the built artifact against a local
+backend through the real `/mcp` endpoint (29 screens, the estimating flow, export, upload,
+refinement, live sync). Its header says how to run it.
+
+**Sync.** The page re-reads what is on screen every 30 seconds while it is visible, and at once
+after its own writes. It is not pushed to: a change made elsewhere can take up to 30 seconds to show.

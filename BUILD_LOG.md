@@ -7754,6 +7754,193 @@ Separate commits from the proposed migration 0029 (not merged), so either ships 
   answer gives each entry's `table_header_row` for the runner to tell them apart. Family A fails only on library
   lines' names (migration 0029).
 
+## Artifact build of the front end (2026-12-02)
+
+**What was added.** A second build of the same React front end, published as a Claude artifact. The screens are the application's own; only the transport differs. A first hand-written page (`artifact/index.html`) was replaced by this the same day and removed.
+
+- `frontend/src/artifact/api.ts` answers the screens' `api` calls through the "Estimator app" connector. Every connector tool is one API route, so a request is matched back to its tool by method and path. Roles, audit, triggers and cost visibility apply unchanged, and the engine stays in `backend/app/engine/`. A route with no tool is refused with `NOT_IN_CONNECTOR` and its reason; nothing is imitated.
+- `frontend/src/artifact/tools.ts` is generated from `backend/app/mcp/tools.py` by `frontend/scripts/gen_connector_tools.py` (76 tools). Re-run it when the catalogue changes.
+- `frontend/src/artifact/main.tsx` has no sign-in screen: identity is the account that authorised the connector. `ClaudeDock.tsx` is the "Ask Claude" panel, which changes an estimate only through the same API calls. `dialogs.ts` draws confirm and prompt in the page.
+- `npm run build:artifact` (`vite.artifact.config.ts`, then `scripts/inline_artifact.mjs`) writes one HTML document to `frontend/dist-artifact/index.html`.
+- Sync: the estimate list, the open estimate and the open revision are watched through the connector, re-read every 30 seconds while the page is visible and after every write. This is polling, not a push from the database.
+
+**Changes to the shared front end, behaviour of the web build unchanged.** `components/common.tsx`: `useLoad` re-reads on a window event `estimator:refresh` that only the artifact build raises, and a `dialogs` object wraps `window.confirm` and `window.prompt`. `Workspace.tsx` (leave with unsaved changes) and `OfferingReview.tsx` (two notes) ask through `dialogs`.
+
+**Not available in the artifact, because the connector has no tool:** renaming and deleting an estimate, Excel export, worksheet import, proposing a custom line to the library, the staffing preview while typing, Analytics, the rule set and rate card screens, access administration, sync runs, jobs, files and the database screens.
+
+**Verification.** `tsc --noEmit` and both builds pass. The artifact was rendered in a browser against recorded connector payloads: My Estimates, the workspace and the full estimate drew with no script error. Not run: the backend tests, the database gate and the browser suite (no backend, schema or seed file changed, but the browser suite does cover the three shared front-end files above and should be run before release). The artifact has not yet been exercised against the live connector from inside Claude.
+
+---
+
+## The Estimator prototype: a self-contained artifact (2026-12-02, PLAN.md §55)
+
+**What was added.** `prototype/estimator/`: a second, independent application, published as a Claude artifact and
+labelled PROTOTYPE. It calculates in the page, lets a person or Claude change anything in an estimate (lines, deal,
+staffing plan, rules, rates), and saves each estimate as one JSON document. It does not change the governed
+application, and CLAUDE.md's rules stand for the web application (§55.3 lists what differs in the prototype).
+
+- `engine.js`: a JavaScript port of `backend/app/engine/` (decimal.js, 28 digits). `prototype/tests/engine_golden.mjs`:
+  **23 of 23 golden vectors reproduced exactly** (derived values, phases, rows by week, rates, totals, checks, line
+  trace). The fact record and the description are not ported.
+- `rules.json`: the seed rule set and rate card (`handoff_v2/tests/v2_seed_expected.json`), cost rates included.
+  `library.json`: the 387 Scope Items as the development database serves them (blanks 13 / 188 / 109 / 239 preserved).
+- `app.js`: My Estimates, the scope workspace (platform and offering rails, search, custom lines, tier, role,
+  quantity, adjusted hours), the adjusting factors, the full estimate (timeline, staffing plan editable by week, build
+  lanes, checks, hours by platform and offering), rules and rates per estimate, Excel export, the Claude panel.
+- `store.js`: saves to Cloud SQL through the connector when it offers the store, else to the artifact's own storage.
+
+**The store on Google Cloud (proposed, not deployed).** Migration `0029_prototype_estimate_document.sql`,
+`backend/app/modules/prototype_store.py`, three connector tools (76 → 79), `docs/openapi.json` regenerated (additive),
+`frontend/src/artifact/tools.ts` regenerated. **0029 awaits the owner's approval (PLAN.md §55.4).**
+
+**Verification.** `make db-gate` passes on a fresh database with 0029 (validation, grants, v2 schema tests).
+`tests/test_prototype_store.py` (6) and the catalogue walk with the three tools pass. The prototype was driven in a
+browser end to end against local files: create, add from the library, calculate, adjust a week, change rules, export,
+Claude adding lines and changing rules through its tools, undo; no script error. Not verified: the artifact inside
+Claude (its storage, Claude panel and file save run only there), and the Cloud SQL store against a deployed backend.
+The browser suite (`e2e/`) was not run.
+
+---
+
+## The whole application as an artifact, free refinement, an open Claude panel (2026-12-02, PLAN.md §56)
+
+**What changed.** The artifact build now serves every screen of the application, adds a refinement space where an
+estimate can be changed without limit and saved to Cloud SQL, and replaces the scripted Claude panel with a
+conversation that can act on the whole application.
+
+- `backend/app/mcp/passthrough.py`: the connector tool `api_request`, any route under `/api/` as the person, files as
+  base64 both ways. Off unless `ESTIMATOR_MCP_PASSTHROUGH=1`. `tests/test_mcp_passthrough.py` (16 tests).
+- `frontend/src/artifact/api.ts`: a request with no named tool, an upload or a download goes through `api_request`.
+- `frontend/src/artifact/refine/`: `store.ts` (the working copy, its operations, saving), `RefineLayer.tsx` (the
+  screen), `engine.js` (the port of the engine), `defaults.ts` (the bundled copy of rules and rates).
+- `frontend/src/artifact/ClaudeDock.tsx`: tools `look`, `estimator_api`, `api_routes`, `go_to`, `refine_open`,
+  `refine_get`, `refine_rules`, `refine_change`, `refine_close`; Markdown answers.
+- Shared front end, web build's behaviour unchanged: `components/common.tsx` gains `files` (download, CSV, save text)
+  beside `dialogs`; the remaining `window.confirm` / `window.prompt` calls (Admin, Sync, DatabaseAccess,
+  ImportScopeItems, OfferingRules) and the downloads (viz) go through them. `decimal.js` is a new dependency, used by
+  the artifact build only.
+- `qa/artifact/walk.js`: the end-to-end walk of the artifact against a local backend.
+
+**Verification.** Backend suite before this entry's backend change: 2,532 passed (11 min 43 s, with 0029 and the
+store). After it: `test_mcp_passthrough.py`, `test_mcp.py`, the catalogue walk and the store's tests pass. `make
+db-gate` passes on a fresh database. `tsc --noEmit`, the web build and the artifact build pass. The walk (PLAN.md
+§56.5): 29 screens with no error notice; the estimating flow through to a real Excel export; a refinement that starts
+at the server's figure ($0.00 apart), diverges, is stored in `estimate.prototype_document` and leaves the revision
+unchanged; Claude's tools exercised. **Not run:** the browser suite in `e2e/`, which covers the shared front-end files
+changed here; the artifact inside Claude against a deployed backend.
+
+**Not live.** Migration 0029 and `ESTIMATOR_MCP_PASSTHROUGH` await the owner (PLAN.md §56.6). Nothing was deployed:
+this session has no Google Cloud credentials.
+
+---
+
+## The artifact without blockers (2026-12-02, PLAN.md §57)
+
+**What changed.** `backend/app/mcp/passthrough.py`: the pass-through is on unless `ESTIMATOR_MCP_PASSTHROUGH=0`, and a
+second tool, `api_read` (GET only, annotated read-only), sits beside `api_request`. `frontend/src/artifact/api.ts`:
+every read of the screen on show is watched and re-read (30 s, and after the page's own writes; 16 watches at most);
+a read with no named tool goes through `api_read`; one uploaded file is staged by the Claude app where it offers that;
+a pass-through the environment does not offer is reported as that. `RUNBOOK.md` gains "The Estimator as a Claude
+artifact"; `qa/artifact/walk.js` says how to run it and covers sync and an upload.
+
+**Verification.**
+- Backend: `tests/test_mcp_passthrough.py` (17), `test_mcp.py`, the contract tests, the catalogue walk and the store's
+  tests: 373 passed on a freshly gated database. The whole suite, run before `api_read` was added: 2,548 passed.
+- Front end: `tsc --noEmit`, the web build and the artifact build pass.
+- **The browser suite (`e2e/`), against the web build with the shared front-end changes of §56 and §57: 85 passed**
+  (5.0 min). The suite rewrites its screenshots and run files as it goes; those 26 regenerated files are committed
+  with this entry, as after earlier runs.
+- The artifact walk (PLAN.md §57.5), backend with no environment switch: 29 screens without an error notice; the
+  estimating flow and a real Excel export; refinement stored and the revision unchanged; Claude's tools; a change made
+  elsewhere shown without navigating; the rate card workbook uploaded and drafted (34 rates).
+
+**Not verified.** The artifact inside Claude against a deployed backend, and the staged-file upload path. Nothing was
+deployed from this session.
+
+---
+
+## Estimating by conversation (2026-12-02, PLAN.md §58)
+
+**What changed** (front end, artifact build only). `attachments.ts` reads PDF, Word, PowerPoint, Excel, text and image
+files in the page. `ClaudeDock.tsx`: a docked, Claude-style chat with attachments; tools `library` and `build_estimate`
+for building a whole estimate in one step; instructions to ask on material gaps and record assumptions on the line; an
+"Install as a desktop app" control. The artifact now declares `desktop` and `sample` with images. New dependencies,
+used by the artifact build only: `pdfjs-dist`, `xlsx`, `fflate`. The artifact is 3.2 MB.
+
+**Verification.** `tsc --noEmit`, the web build and the artifact build pass. The walk (PLAN.md §58.3): four document
+kinds read and delivered; an estimate built and calculated in one tool call, an unknown item refused with its reason,
+the assumption stored; and everything of the previous entry still passing (29 screens, flow, export, refinement, sync,
+upload). No backend file changed, so the backend and browser suites were not re-run.
+
+**Not verified.** Claude's own judgement on real scoping material, images, PowerPoint, and the desktop install, which
+run only inside Claude.
+
+---
+
+## Claude in the artifact: conversation before action, and the model (2026-12-02, PLAN.md §59)
+
+**What changed** (`frontend/src/artifact/`, artifact build only). `ClaudeDock.tsx`: the instructions to Claude are
+rewritten so it proposes and discusses before it builds, and changes nothing on an open question; the model asked for
+is `inherit` where offered, with a selector and a line saying which answered (it had been the platform's default
+tier); tools `estimate` and `compare_options`; Markdown tables. `qa/artifact/converse.js`: a conversation with the
+page in which a real model takes each turn through files.
+
+**Verification.** `tsc --noEmit`, the web build and the artifact build pass. `converse.js` (PLAN.md §59.5): four turns
+on a realistic RFP; a proposal with nothing created, a build on go-ahead ($213,150, 14 weeks), options compared with
+nothing changed, the chosen option applied ($191,150), and the database matching. The first run of turn 3 exposed
+answers too large to carry their totals; fixed and the conversation replayed. `walk.js` passes on the final build.
+No backend file changed.
+
+**Not verified.** The artifact's own model inside Claude.
+
+---
+
+## Working through the Claude chat, other platforms (2026-12-03, PLAN.md §60)
+
+**What changed** (artifact build only; no backend file). `ClaudeDock.tsx`: Follow changes (the page goes to the
+estimate that was just changed elsewhere, for example by Claude in a chat); tools `connectors`,
+`connector_tool_schema` and `connector_call` over the person's other connectors; `estimate` with `explain`; the
+conversation kept in the browser. `api.ts`: the bridge and the time of the page's last write are exported for those.
+The artifact declares Google Drive, Google Sheets, Gamma and Exa beside the Estimator app.
+`docs/claude/PROJECT_INSTRUCTIONS.md`: instructions for a Claude Project that estimates through the connector.
+
+**Verification.** `tsc --noEmit` and the artifact build pass. The built page starts in the artifact viewer's emulator
+with no error. `qa/artifact/walk.js` on the final build: the new checks (a second connector listed, described, called;
+an absent one reported; 16 explanation entries; follow mode going to an estimate changed from outside; the chat kept
+across a reload) and all earlier ones pass.
+
+**Not verified.** The real Drive, Sheets, Gamma and Exa connectors, the desktop install, the Claude Project with real
+Claude, and anything against a deployed backend.
+
+---
+
+## The artifact as the one place to estimate (2026-12-04, PLAN.md §61)
+
+**What changed** (artifact build only; no backend file). `ClaudeDock.tsx`: the model follows the person's Claude
+model, no selector; a live trace of Claude's steps under each answer; a Chats list; the estimate on screen sent with
+every message; Follow changes and the desktop buttons removed. `chats.ts` (new): conversations in the artifact's
+database, private per person, the browser as fallback. `api.ts`: `probe()` and one retry of a retryable read.
+`main.tsx`: controls the connected backend cannot serve are not drawn. `frontend/artifact.capabilities.json` and
+`docs/claude/PUBLISHING.md` (new); `docs/claude/PROJECT_INSTRUCTIONS.md` removed. The artifact now declares `db`,
+`user` and the Atlassian connector.
+
+**Verification.** `tsc --noEmit` and the artifact build pass; the built page starts in the artifact viewer's emulator
+with no error. `qa/artifact/walk.js` (PLAN.md §61.4): the new checks and all earlier ones pass, including a pass
+against a backend without the new tools.
+
+**Not verified.** Inside Claude: the real database capability, connectors and model.
+
+---
+
+## The isolation gate names migration 0029's objects (2026-12-04, PLAN.md §55.4)
+
+CI on the pull request failed at `make offering-gates`: `qa/offering_map/isolation_gate.py` reported ISOLATION BROKEN
+because migration 0029 adds `estimate.prototype_document` and `estimate.prototype_document_pkey` outside schema
+`offering`, and the gate allows a cross-schema migration only the objects it names (as it does for 0022 to 0028). The
+two objects are now named there with their plan reference. Nothing else changed: 0 changed, 0 removed, 0 relationship
+and 0 integrity violations. Verified on a fresh database: `make db-gate` passed, `make offering-gates` passed
+(ISOLATION CONFIRMED, SYNC CONFIRMED). Migration 0029 itself still awaits the owner (§55.4).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

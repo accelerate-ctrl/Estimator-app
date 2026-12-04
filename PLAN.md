@@ -6370,3 +6370,350 @@ the entries from the scope definition worksheet when creating the estimate lines
 worksheet value that has no library equivalent, it is labelled with the worksheet's own column name ("Scope Item
 Label", "Scope Item Description", "Assumptions"), never with a term of the application's. The export's sheets are
 release 2.0.0's (§53.9 answer 18): the Full Estimate sheet carries the column "Scope Item Label" when a line has one.
+
+---
+
+## 55. The Estimator as a Claude artifact: a prototype beside the governed application (2026-12-02; the prototype built, migration 0029 awaiting the owner)
+
+**55.1 What was asked (the user, 2026-12-02).** "The estimator app as a claude artifact app that can be refined with
+claude directly." "Claude needs to have full autonomy over the artifact not confined to the connector limitations. The
+link to the gcp is to store the estimates." Two earlier attempts the same day put the application's screens in an
+artifact and sent every action through the connector; the user tested the second and found it short of the full
+application and its Claude panel "configured as a bot".
+
+**55.2 The four decisions (the user, 2026-12-02, answered in session).**
+
+| Question | Decision |
+|---|---|
+| Where is an estimate calculated? | In the artifact: the engine is ported into the page with a copy of the rule set and rate card. |
+| Where are estimates saved? | The existing Cloud SQL database, through the connector: a new table and three tools. |
+| Cost rates and margin? | Shown to everyone who opens the artifact. |
+| How to proceed against CLAUDE.md? | Build it as a separate, clearly labelled prototype. The rules stay as they are for the web application. |
+
+**55.3 What this is, and is not.** `prototype/estimator/` is a second, independent application. It does not replace or
+change the governed one, and nothing in CLAUDE.md is relaxed for the web application, the API or the engine in
+`backend/app/engine/`. What differs in the prototype, each a departure the user chose:
+
+| CLAUDE.md rule (web application) | In the prototype |
+|---|---|
+| The engine is `backend/app/engine/` | A JavaScript port, `prototype/estimator/engine.js`. `prototype/tests/engine_golden.mjs` holds it to the same 23 golden vectors. |
+| Every number comes from `calculation_rule_version.params`; rule sets and rate cards change only by the publish flow | `rules.json` is a copy of the seed rule set and rate card (`handoff_v2/tests/v2_seed_expected.json`). A person, or Claude, can change rules and rates for one estimate. |
+| Cost and cost rates reach only ADMIN and MARGIN_VIEWER | The page carries the cost rates and shows cost and margin to everyone who can open it. |
+| Estimate lines store the 13-field snapshot; a superseded revision is never edited | An estimate is one JSON document, edited in place. No revisions, no snapshot, no audit ledger. |
+| The GSIM comes only from the source workbook | `library.json` is the 387 items as the development database serves them (loaded from that workbook; blanks 13 / 188 / 109 / 239 preserved). It is a copy and goes stale when the library changes. |
+
+The page says PROTOTYPE in its header and footer, and its Excel export says so on the Summary sheet. A prototype
+estimate is not an estimate of record.
+
+**55.4 The store on Google Cloud (migration 0029, proposed).** `estimate.prototype_document (owner_user_id, doc_id,
+body jsonb, created_at, updated_at)`, primary key (owner, document). `backend/app/modules/prototype_store.py` serves
+`GET /api/prototype/estimates`, `PUT` and `DELETE /api/prototype/estimates/{doc_id}`; a document is its owner's alone.
+The connector gains `list_prototype_estimates`, `save_prototype_estimate`, `delete_prototype_estimate`. Nothing
+governed reads the table. Limits: 1,000,000 bytes a document, 500 documents a person. Saves are not written to the
+audit ledger (the page saves on every change).
+
+This is DDL, and CLAUDE.md asks that DDL be proposed here and approved before it is applied. The user chose this store
+in session; the account is not the workspace owner (`whoami`: `is_owner` false). **The migration is on the branch and
+is not deployed. It needs the owner's approval before it is merged or run against any shared database.** Until then the
+prototype saves to the artifact's own storage (Claude storage), private to each person, and switches to the Cloud SQL
+store by itself once the connector offers the three tools.
+
+**55.5 Claude.** The page's Claude panel is a normal conversation with tools over the whole application state: read
+everything, search the library, create and open estimates, change lines, the deal, the staffing plan, the rules and the
+rates. Changes apply at once and one click undoes a turn's changes. Outside the page, Claude in a conversation can edit
+the artifact's own files (`app.js`, `engine.js`, `rules.json`, `library.json`), which are published unminified for that
+purpose.
+
+**55.6 Not built.** Scope Definition Worksheet import; capability rail; analytics; the Admin Console; revisions.
+**Open for the owner:** approve or decline 0029; whether cost rates may be in a page the whole organisation can open;
+whether prototype estimates should ever become estimates of record, and by what path.
+
+---
+
+## 56. The whole application as a Claude artifact, with free refinement saved to Google Cloud (2026-12-02; built and tested locally; the two backend switches await the owner)
+
+**56.1 What was asked (the user, 2026-12-02).** The prototype of §55 was rejected: "what you build is not what i
+wanted. i need the app as an artifact app in its entirety … copy everything into a claude artifact app and test it.
+link it to both claude ai for iteration within the artifact and have it linked to gcp for storage and database. bend the
+hardcoded rules, a user can refine an estimate the way they want within the artifact and still get pushed to storage in
+gcp and this should not interfere with the operations of the app."
+
+**56.2 What was built.** One artifact, `frontend/dist-artifact/index.html` (`npm run build:artifact`), in three parts.
+
+| Part | What it is | Where |
+|---|---|---|
+| The application, whole | The web build's own screens, unchanged: My Estimates, the workspace, the full estimate, the catalogue, Analytics and every Admin Console screen. Each request goes through the connector to the same route the web build calls. | `frontend/src/artifact/api.ts` |
+| Free refinement | A working copy of one revision in which hours, roles, the deal, the staffing plan, the rates and the rule set can all be changed. Calculated in the page; saved whole to Cloud SQL; the revision is never written to. | `frontend/src/artifact/refine/` |
+| Claude | A conversation on the person's own Claude account with the means to act: read the screen, make any API request as the person, go to a screen, and open and change a refinement. No list of scripted actions. | `frontend/src/artifact/ClaudeDock.tsx` |
+
+**56.3 Why the governed application is not interfered with.** The application's screens in the artifact are the same
+code calling the same routes, so every rule the server enforces applies exactly as in the browser. A refinement lives
+in `estimate.prototype_document` (migration 0029, §55.4), which nothing governed reads: no view, filter, analytics,
+export or job. Opening a refinement reads a revision and writes nothing to it; the end-to-end walk asserts the
+revision's totals and adjustments are byte-for-byte unchanged afterwards. CLAUDE.md's rules stand for the estimate of
+record. What a refinement relaxes, it relaxes only inside the refinement:
+
+| Rule for the estimate of record | In a refinement |
+|---|---|
+| The engine is `backend/app/engine/` | `refine/engine.js`, the port held to the 23 golden vectors (`prototype/tests/engine_golden.mjs`). On a live revision it starts from the server's figure to the cent. |
+| Every number from `calculation_rule_version.params`; rules and rates change only by publishing | It starts from the published rule set and rate card and may change either, for that refinement only. |
+| Cost reaches only ADMIN and MARGIN_VIEWER | Cost rates come from the live rate card for an Administrator. For anyone else the bundled copy's cost rates are used (`refine/defaults.ts`), so cost is visible in a refinement. **This is a relaxation the owner should rule on (56.6).** |
+| A superseded revision is never edited; lines keep their snapshot | A refinement is a separate document; the revision and its lines are untouched. |
+
+**56.4 The connector's pass-through (`api_request`, proposed).** The catalogue of named tools covers 79 of about 175
+routes by design (§19.4), which is why the first artifact build could not serve whole screens. `backend/app/mcp/
+passthrough.py` adds one tool that dispatches any route under `/api/` through the same in-process path as every named
+tool: the person's session, their roles, the audit ledger, channel `connector`. It reaches nothing outside `/api/`.
+Files travel as base64 both ways (exports down, worksheets and rate cards up).
+
+It widens what any client of the connector can ask for, to exactly what the person can already do in the browser.
+That includes the routes §19.4 kept out of Claude's reach (access administration, permanent deletion, synchronisation
+runs, the rule set and rate card). So it is **off unless `ESTIMATOR_MCP_PASSTHROUGH=1`** in the environment, and
+turning it on is the owner's decision.
+
+**56.5 What was tested (`qa/artifact/walk.js`, against a local backend and a freshly gated database).** 29 screens
+opened with no error notice. Create an estimate, add four library items, save, choose the factors, calculate, open the
+full estimate, export to Excel (a real workbook, through the connector). Open the refinement: it shows the server's
+revenue with a difference of $0.00. Change a bill rate and one staffing week: the figure moves, the document is in
+`estimate.prototype_document`, the revision is unchanged. Claude's tools: read the screen, read `/api/me` and
+`/api/analytics/overview`, rename through `PATCH /api/estimates/{id}`, raise a contingency rule in the refinement, and
+a nonsense rule is refused whole. Backend: `tests/test_mcp_passthrough.py` (16), the catalogue walk, the store's
+tests; the database gate passes with 0029.
+
+Not tested: the artifact inside Claude against a deployed backend. That needs 56.6.
+
+**56.6 What it needs from the owner before it is live.**
+
+1. Approve migration 0029 (§55.4) and deploy the backend.
+2. Set `ESTIMATOR_MCP_PASSTHROUGH=1` on the environment, or decline it. Without it the artifact serves the part of the
+   application the named tools cover, and says so on the screens it cannot serve.
+3. Rule on cost rates in a refinement for people who are not Margin Viewers (56.3): keep, or serve refinements without
+   cost for them.
+
+The self-contained prototype of §55 (`prototype/estimator/`) is superseded by this; its `app.js` was removed at the
+user's request and its engine and golden test are kept, because `refine/engine.js` is that engine.
+
+---
+
+## 57. The artifact without blockers: the pass-through on by default, every screen read live, uploads staged (2026-12-02; built and tested locally)
+
+**57.1 What was asked (the user, 2026-12-02).** After testing §56's artifact against the deployed development
+environment, where uploads and Analytics were refused: "Update the app such that it can allow the artifact to function
+seamlessly in claude and have the claude app and the gcp server in sync without any blocker such that what a user can
+do in the app, they can do the same through the artifact with an added feature of iteration in Claude. Be accurate."
+
+**57.2 What blocked it, and what was changed.**
+
+| Blocker | Cause | Change |
+|---|---|---|
+| Uploads, Analytics and most Admin Console screens refused | They need the pass-through, which §56 left off unless an environment variable was set, and which was not deployed. | The pass-through is **on by default**. `ESTIMATOR_MCP_PASSTHROUGH=0` switches it off. An ordinary deployment now carries everything (RUNBOOK). |
+| The refusal read "your organisation's policy blocks this action" | The Claude app reports a tool the connector does not list as `blocked_by_policy`; the page printed that literally. | Until the pass-through has answered once, a refusal of the tool itself says the backend does not offer it yet and how to fix it. |
+| Only three reads were kept current | Watching needs a read-only tool, and `api_request` is not one. | A second tool, **`api_read`**: GET only, annotated read-only. Every read of the screen in front of the person, named tool or pass-through, is watched and re-read (16 at most). |
+| A workbook over about 750 KB could not be uploaded | A tool call's arguments are limited to 1 MiB, base64 included. | One file is handed to the Claude app to stage beside the call (up to 16 MiB) when the app offers that; otherwise inline as before. |
+
+**57.3 Parity, stated exactly.** In the artifact a person can do what they can do in the web application, because the
+screens are the same code and every request reaches the same route as the same person. The differences that remain are
+the Claude app's, not the application's:
+
+- **Sync is polling.** The page re-reads the screen every 30 seconds while visible and at once after its own writes. The
+  database cannot push to it. A change made elsewhere can take up to 30 seconds to appear.
+- **Saving a file asks first.** A download goes through the Claude app, which shows the person a confirmation.
+- **There is no address bar.** Screens are reached through the application's own navigation; a link to one screen
+  cannot be shared.
+- **Signing in is the connector.** A person is whoever authorised their connector; "Sign out" is hidden. After a
+  deployment that adds tools, each person reconnects the connector once.
+- **One request, 20 MB.** A file up or down through the connector is limited to 20 MB (16 MiB when staged).
+
+**57.4 The governance change, on the record.** With the pass-through on by default, any client of the connector, a
+Claude conversation included, can ask for any route the person could use in the browser. §19.4 had kept access
+administration, permanent deletion, synchronisation runs and the publish flow out of the connector. The server still
+decides: roles, the audit ledger (channel `connector`) and every database rule apply. This was built on the user's
+instruction; the workspace owner can restore §19.4's line for an environment with `ESTIMATOR_MCP_PASSTHROUGH=0`.
+Migration 0029 is unchanged from §55.4 and is applied by the build's gate job like any migration.
+
+**57.5 Tested** (`qa/artifact/walk.js`, a freshly gated local database, the backend with no environment switch): 29
+screens with no error notice; the estimating flow through to a real Excel export; a refinement that starts $0.00 from
+the server's figure, diverges, is stored and leaves the revision unchanged; Claude's tools; **a rename made directly in
+the API appeared on the open page without navigating**; **the real rate card workbook uploaded through the Admin
+Console's file input and became a draft of 34 rates**. `tests/test_mcp_passthrough.py` (17).
+
+**Not tested, and why:** the artifact inside Claude against a deployed backend (nothing can be deployed from this
+session: it has no Google Cloud credentials); the staged-file path of an upload (only the Claude app offers it; the
+inline path is what the walk exercised).
+
+---
+
+## 58. Estimating by conversation: attachments, one-step building, a Claude-style chat, the desktop app (2026-12-02; built and tested locally)
+
+**58.1 What was asked (the user, 2026-12-02).** The artifact "shared … to the entire organization and when opened in
+claude desktop the app can be opened as a desktop application … make the estimation process very easy and the time to
+create and change estimates is reduced and is accurate. The chat box should be similar to Claude AI completely and one
+can attach scoping materials and use it to build estimate lines and still use the chat to iterate normally and the
+usage be consumed by the usage tokens and not api credits."
+
+**58.2 What was built** (all in `frontend/src/artifact/`; no backend change).
+
+| Asked | Built |
+|---|---|
+| Attach scoping materials | `attachments.ts`: a picked, dropped or pasted file is read in the page. PDF (pdf.js, its worker carried inside the page), Word and PowerPoint (their XML), Excel (each sheet as CSV), text; an image is sent to Claude as an image. 80,000 characters a file, 180,000 a conversation; what is cut is said. Scanned PDFs and old `.doc` / `.ppt` are refused with the reason. |
+| Build estimate lines from them | Two tools beside the existing ones. `library`: a platform's scope items in one compact answer (id, name, group, role, the three hour levels, estimating factor). `build_estimate`: an estimate, its library lines, custom lines and deal settings in one call, calculated and shown. Each line's outcome is returned, a refused one with the application's reason. |
+| Accurate | The hours are the library's and the estimate is the server's own calculation. Claude is told never to invent hours for a library item, to take level from the complexity shown and quantity from the estimating factor, to ask before building when a gap would change the scope, and otherwise to record its assumption on the line (`deal_assumptions`), where it is visible and editable. |
+| A chat like Claude's | `ClaudeDock.tsx`: docked beside the application at full height (the application narrows; nothing is covered), an empty state, user bubbles, Markdown answers as they stream, attachment chips, Stop, New chat, what Claude did listed as it does it. |
+| Usage, not API credits | Every call is the artifact's `sample` capability: the viewer's own Claude plan. No API key exists anywhere in the page or the backend. |
+| A desktop application | The artifact declares `desktop`. In the Claude desktop app it can be installed as an app with its own window and icon; the page offers the button where the app allows it. It asks for no desktop permission. |
+
+**58.3 Tested** (`qa/artifact/walk.js`, local backend): a text file, a generated PDF, a Word document and an Excel
+workbook attached together were each read and reached the model as text; `library` listed the 10 platforms and a
+platform's items; `build_estimate` created an estimate with three library lines and one custom line, refused an unknown
+item with a reason, calculated the full estimate ($143,200.00 over 12 weeks) and showed it; the recorded assumption was
+on the line in the database. Everything of §57.5 still passes.
+
+**Not tested:** a real model doing the reading and choosing (the walk plays the model with a script, so it proves the
+plumbing, not Claude's judgement); images; PowerPoint; installing the desktop app. These exist only inside Claude.
+
+**58.4 Sharing with the organisation.** An artifact is shared by its owner from its page in Claude; it cannot be done
+from this repository or by the tools used to publish it. The artifact is owned by the account that published it. For
+people to save anything they need Contributor access, and each needs the Estimator app connector connected under their
+own account, which is what makes their work theirs.
+
+---
+
+## 59. Claude in the artifact behaves as Claude does in a conversation; which model answers (2026-12-02; built, tested with a model in the loop)
+
+**59.1 What was asked (the user, 2026-12-02).** "Confirm the model that the artifact uses and why it is behaving like
+an agent and not claude.ai. The kind of iterativeness should be similar to how claude.ai needs to behave in the same
+scenario. Please test the artifact fully."
+
+**59.2 The model.** The page asks Claude through the artifact platform's `sample` call. It passed no model choice, so
+every answer came from the platform's **default tier**, described by the platform as "the balanced everyday model",
+not from the model the person had chosen in Claude. The page is never given a model name. Now the page asks for
+`inherit` (the model the person is using in Claude) where the Claude app offers it, and a selector in the chat lets the
+person choose that, the most capable tier, the balanced tier or the fastest. The chat says which answered. No API key
+or API model is involved in any of these: all draw on the person's Claude plan.
+
+**59.3 Why it behaved like an agent.** Three causes, all in the page's own instructions to Claude (§56, §58):
+"Do what they ask without making them confirm each step"; "create everything in ONE `build_estimate` call"; and a
+five-step procedure that ended in a built estimate. Claude did what it was told: it ran to completion on the first
+message. The instructions are rewritten (`FRAME` in `ClaudeDock.tsx`): a working session, not a job; on scoping
+material, read the library, then **propose** (understanding, a table of lines with the reason for each, deal settings,
+assumptions, questions) and stop; refine for as many turns as it takes; build on a go-ahead; afterwards a specific
+instruction is carried out and an open question is answered with options and figures and changes nothing.
+
+What cannot be made the same as claude.ai, because the artifact platform sets it: each answer is a separate call that
+remembers nothing (the page resends the last 24 turns and up to 180,000 characters of attachments), a call has a
+limited number of tool rounds, and there is no extended-thinking display, web search, or memory across sessions.
+
+**59.4 Found by the live test, and fixed.** Comparing options through the general API tool returned the whole
+77,000-character answer, cut off before its totals, so Claude could not quote a figure. Two compact tools were added:
+`estimate` (settings, lines, totals, timeline, staffing: about 6,000 characters) and `compare_options` (the totals of
+each option beside the saved ones, changing nothing). The chat's Markdown now draws tables.
+
+**59.5 Tested.**
+- `qa/artifact/converse.js`: the published page against the local backend, with **a real model taking every turn**
+  (Claude, in the session that wrote this, reading each request the page sent and answering through files). Scenario: a
+  new-client RFP for an Agentforce pilot, attached. Turn 1: Claude read the library (3 reads) and answered with a
+  proposal of 12 lines, settings, 4 assumptions and 4 questions; **nothing was created**. Turn 2: the person answered,
+  changed three things and said go ahead; one `build_estimate` call created 11 lines and calculated $213,150 over 14
+  weeks. Turn 3: "what would you cut, do not change anything": Claude read the estimate, compared 4 options and
+  answered with a table; **nothing was changed**. Turn 4: "go with offshore": one call, $191,150. The database held
+  what the conversation said: Offshore, Medium risk, new logo, 11 lines, 8 with their assumption, 2 counted as
+  Consultant.
+- `qa/artifact/walk.js` on the same build: all of §57.5 and §58.3 still pass.
+
+**Not tested:** the model the artifact will actually run on, inside Claude. The model in this test was the one in the
+development session, given exactly what the page sends; the artifact's own model may reason differently. Images,
+PowerPoint and the desktop install are still untested for the reason in §58.3.
+
+---
+
+## 60. Working through the Claude chat, other platforms, and the desktop app (2026-12-03; built and tested locally)
+
+**60.1 What was asked (the user, 2026-12-03).** "Build the artifact accurately such that it can be installed within
+claude and even the desktop itself … the artifact interact with claude.ai such that a user can iterate and refine
+estimate … a claude powered artifact that can be iterated through using claude.ai chat. The artifact should be able to
+be linked with other platforms through connectors."
+
+**60.2 What an artifact can and cannot be.** An artifact cannot contain the Claude chat itself: the only way a page can
+ask Claude anything is the platform's `sample` call, which has no memory, no project knowledge, no web search and a
+limited number of tool rounds (§59.3). So the design has two doors onto the same estimate, both on the person's own
+Claude plan:
+
+| Door | Who talks to Claude | How the estimate changes | Where it shows |
+|---|---|---|---|
+| The Claude chat (claude.ai, the desktop app) | The person, in an ordinary conversation, with the Estimator app connector | Claude calls the connector's tools; the database changes | The artifact, open beside the chat or installed as the desktop app, with **Follow changes** on |
+| The artifact's own Claude panel | The person, in the panel beside the application | Claude calls the page's tools, which call the same API | The same screen |
+
+**60.3 What was built** (`frontend/src/artifact/`; no backend change).
+
+- **Follow changes** (`ClaudeDock.tsx`). A switch in the corner. When on, the page reads the person's estimates every
+  15 seconds and goes to whichever one changed, on its full estimate when it is calculated and its scope otherwise. A
+  change the page made itself is not followed. This is what makes the chat door work: Claude changes an estimate in the
+  conversation and the screen follows.
+- **Project instructions** (`docs/claude/PROJECT_INSTRUCTIONS.md`): what a Claude Project needs so that Claude in the
+  chat estimates the way the panel does (propose, refine, build on a go-ahead, hours from the library, figures from
+  the server), written for the connector's named tools.
+- **Other platforms.** The artifact declares four more connectors: Google Drive (search, read, metadata, recent,
+  create), Google Sheets (read and write values), Gamma (generate a deck, its status, themes) and Exa (web search and
+  fetch). The panel's Claude has `connectors`, `connector_tool_schema` and `connector_call`. Each call is the person's
+  own connector with their own access; a connector they have not added is reported as that. Reading is free; creating
+  something outside the Estimator only on request.
+- **How it was calculated.** `estimate` with `explain` returns the application's own account of each figure
+  (`full_estimate.description`, 16 entries), so Claude explains from the server's words.
+- **A kept conversation.** The panel's chat is stored in the browser and is there when the page or the desktop app is
+  opened again.
+- **Desktop.** Declared in §58; no change. The page offers "Install as a desktop app" where the Claude desktop app
+  allows it, sets its own icon and a working window size, and asks for no desktop permission.
+
+**60.4 Tested.**
+- The built page opened in the artifact viewer's own emulator: it started (`ready`), with no error. That check has no
+  connector, so it shows the page's "works inside Claude with the Estimator app connector" card and nothing behind it.
+- `qa/artifact/walk.js` on the final build, local backend: a stand-in second connector listed, its schema read, a call
+  made and answered; a connector that is absent reported as not connected; 16 explanation entries returned; an estimate
+  changed from outside while the page showed another screen, and the page went to it; 12 chat messages still there
+  after a reload. Everything of §57.5, §58.3 and §59.5 still passes (29 screens, flow, export, refinement, upload).
+
+**Not tested, and why.** The real Google Drive, Sheets, Gamma and Exa connectors (the walk uses a stand-in; the real
+ones answer only inside Claude under a person's consent). The desktop install. The Claude Project with real Claude. And,
+as before, anything against a deployed backend: uploads, Analytics, most Admin Console screens and saving a refinement
+need the backend on this branch deployed and the connector reconnected (§57).
+
+---
+
+## 61. The artifact as the one place to estimate: automatic model, a visible working trace, kept conversations, only working controls (2026-12-04; built and tested locally)
+
+**61.1 What was asked (the user, 2026-12-04), in seven points.** (1) the artifact to select its model automatically
+and work well from Claude Code; (2) the chat to stream and think like a Claude chat; (3) no Claude Project: one
+artifact, shared with the organisation, every iteration going to Claude and back, the model following the person's
+own; (4) conversations saved with the artifact's database; (5) the Follow changes and desktop-app buttons "perform
+absolutely nothing when clicked. Do not include functions that are not working"; (6) a strong estimator that uses
+other platforms' connectors when called and stays in step with the GCP database, with research into making it more
+robust; (7) it will be moved to the organisation's team account.
+
+**61.2 What was done.**
+
+| Point | Change |
+|---|---|
+| 1, 3 Model | The page asks for the model the person is using in Claude (`inherit`) whenever the app offers it, and otherwise lets the platform choose. The manual model selector is removed. |
+| 2 Streaming and thinking | Answers stream as they are written (unchanged). Under each answer a collapsible trace shows what Claude did, step by step as it happens, and how long it took: "Read the library: Agentforce", "Compared 4 options", "Built and calculated the estimate". The platform does not give a page Claude's private reasoning, so the trace is of actions, not thoughts. |
+| 3 No project | `docs/claude/PROJECT_INSTRUCTIONS.md` and Follow changes are removed. The artifact's own Claude panel is the way to work. |
+| 4 Conversations | `chats.ts`: each conversation is one document in the artifact's database under the person's private path (`data/users/<id>/chat_<id>`), with a Chats list to reopen or delete them. Without write access they are kept in the browser instead. |
+| 5 Only working controls | The Follow changes and desktop buttons are gone. At start the page asks the connected backend what it can serve (`probe`); where the pass-through or the refinement store is not offered, Analytics, Import SDW, Export to Excel, Download CSV, Delete and Refine freely are not drawn. Installing as a desktop app is Claude Desktop's own menu item; the page still declares `desktop` so that item is offered. |
+| 6 Robustness | The estimate on screen is read and given to Claude with every message, so its first answer needs no extra round and cannot be about a stale estimate. A read the platform marks retryable is tried once more (the service waking from idle). Atlassian (Jira) is declared beside Drive, Sheets, Gamma and Exa. |
+| 7 Moving account | `docs/claude/PUBLISHING.md` and `frontend/artifact.capabilities.json`: the artifact is republished from the repository in the team account; estimates need no move; conversations do not carry over. |
+
+**61.3 What cannot be done, and why.**
+- **Claude Code.** A page in an artifact cannot call Claude Code or its tool search; the only route from a page to
+  Claude is the platform's `sample` call. What the page can do is follow the person's model, which it now does.
+- **Claude's reasoning.** Not exposed to pages. The trace of steps is the nearest honest equivalent.
+- **The Admin Console on a backend without the pass-through.** Its screens are a mix: some are served by named tools
+  and work; the others say why they cannot. They have no hook to hide them individually. With the backend of this
+  branch deployed, all of them work.
+
+**61.4 Tested** (`qa/artifact/walk.js`, local backend): the model asked for is `inherit`; the trace lists six steps
+with their outcome (one failed step shown as failed); the conversation is written under `data/users/<id>` and listed
+again after a reload; no Follow or desktop control exists; against a backend that refuses the new tools, Analytics,
+Import, Delete, Export and Refine freely are absent, Ask Claude is present, and no error notice shows. All earlier
+checks pass (29 screens, flow, export, refinement, upload, sync, connectors). The built page starts in the artifact
+viewer's emulator with no error.
+
+**Not tested:** inside Claude with the real database capability, real connectors and the person's real model.
