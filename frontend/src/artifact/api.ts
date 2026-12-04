@@ -244,7 +244,7 @@ export async function probe(): Promise<Reach> {
 /* ----------------------------------------------------------------- request */
 
 async function request(method: string, path: string, body?: any, form?: FormData) {
-  if (!mcp) throw new ApiError(503, { code: "NO_CONNECTOR", rule: "The Estimator app connector is not available in this view." });
+  if (!mcp) throw new ApiError(503, { code: "NO_CONNECTOR", rule: `The Estimator connector (${NAMES.join(" or ")}) is not available in this view.` });
   const url = new URL(path, "http://estimator.invalid");
   if (form) return passthrough(method, url, undefined, form);
   const query: Record<string, string> = {};

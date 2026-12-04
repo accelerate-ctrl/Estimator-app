@@ -9,7 +9,7 @@ import App from "../App";
 import { dialogs, files } from "../components/common";
 import "../styles.css";
 import "./artifact.css";
-import { fetchFile, findServer, probe, resetWatches, setMcp, toApiError, type Reach } from "./api";
+import { NAMES, fetchFile, findServer, probe, resetWatches, setMcp, toApiError, type Reach } from "./api";
 import ClaudeDock from "./ClaudeDock";
 import RefineLayer from "./refine/RefineLayer";
 import { confirmInPage, promptInPage } from "./dialogs";
@@ -119,8 +119,11 @@ function Root() {
     <div className="cx-gate">
       <div className="cx-card">
         <h2>Zennify Estimator</h2>
-        {phase.state === "connecting" && <p>Connecting to the Estimator. Claude may ask you to allow this page to use the Estimator app connector.</p>}
-        {phase.state === "absent" && <p>This page works inside Claude with the Estimator app connector. Open it in Claude, with the connector added in Settings → Connectors.</p>}
+        {phase.state === "connecting" && <p>Connecting to the Estimator. Claude may ask you to allow this page to use the {NAMES.join(" or ")} connector.</p>}
+        {phase.state === "absent" && (<>
+          <p>Claude did not give this page a way to reach connectors. The page needs the connector named {NAMES.join(" or ")}: open the page inside Claude (not as a downloaded file), signed in to an account that has that connector, and allow it when Claude asks.</p>
+          <button className="primary-btn" onClick={() => void connect()}>Try again</button>
+        </>)}
         {phase.state === "failed" && (<>
           <p className="error-notice">{phase.message}</p>
           <button className="primary-btn" onClick={() => void connect()}>Try again</button>
