@@ -21,7 +21,9 @@ The full plan for the move to the team account, with its checks and rollback, is
 2. `cd frontend && npm ci && npm run build:artifact`
 3. Ask Claude to publish `frontend/dist-artifact/index.html` as a new artifact titled "Zennify Estimator", then to
    declare the capabilities in `frontend/artifact.capabilities.json` on it.
-4. In that account, the connector must be named exactly **Estimator app** (the page calls it by that name).
+4. In that account, the connector must be named **Estimator app** or **Estimator MCP**: the page is declared for
+   both and uses whichever answers. For another name, build with `VITE_ESTIMATOR_CONNECTORS="Name one,Name two"`
+   and add a server of that name, with the same tools, to `frontend/artifact.capabilities.json`.
 5. Share the artifact with the organisation from its Share menu, at **Contributor**: a Viewer cannot save their
    conversations. Estimates are not affected by the sharing level; they are saved by the connector under each
    person's own Estimator account.

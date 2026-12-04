@@ -7949,6 +7949,17 @@ link), the rollback, the decisions still with the owner, and a brief for the tea
 only: no code, schema or test changed. The development backend was deployed by the owner today at image
 `v2.1.2-06b5e6b`.
 
+## The artifact finds the Estimator connector under either name (2026-12-04)
+
+In the team account the connector was added by an administrator as "Estimator MCP"; the page asked for "Estimator
+app" and Claude answered that connector access was not confirmed. The page now carries a list of names
+(`NAMES` in `frontend/src/artifact/api.ts`, from `VITE_ESTIMATOR_CONNECTORS`, default "Estimator app,Estimator MCP"),
+tries the ones Claude lists for the viewer first and uses the first that answers `whoami`
+(`findServer`, called by `main.tsx`). `frontend/artifact.capabilities.json` declares the same tools under both
+names. Nothing in the backend changed. Verified: `npm run build:artifact`; `qa/artifact/walk.js` against a local
+backend on a fresh `make db-gate` database, once as "Estimator app" and once with
+`ESTIMATOR_CONNECTOR="Estimator MCP"`: all screens, upload, export, refinement, 0 page errors both times.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

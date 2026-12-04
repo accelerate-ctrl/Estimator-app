@@ -14,7 +14,30 @@
  */
 import { TOOLS, type ConnectorTool } from "./tools";
 
-export const SERVER = "Estimator app";
+/** The connector's display name differs between Claude accounts (whoever added it named it). The page is
+ * declared for each name in NAMES and uses the first one that answers; SERVER is that name from then on. */
+export const NAMES: string[] = String((import.meta as any).env?.VITE_ESTIMATOR_CONNECTORS ?? "Estimator app,Estimator MCP")
+  .split(",").map((x) => x.trim()).filter(Boolean);
+export let SERVER = NAMES[0];
+
+/** Find the Estimator among the names this page is declared for. The ones Claude lists for this viewer are
+ * tried first; the first that answers whoami is used. When none answers, the most telling refusal is thrown
+ * (a connector that is there but needs attention, before one that is simply not in this account). */
+export async function findServer(): Promise<string> {
+  let order = NAMES.slice();
+  try {
+    const listed = await mcp.listTools();
+    const here = new Set((listed?.servers ?? []).map((x: any) => String(x.server)));
+    order = [...NAMES.filter((n) => here.has(n)), ...NAMES.filter((n) => !here.has(n))];
+  } catch { /* no list: try each name */ }
+  const absent = new Set(["server_not_connected", "not_in_manifest"]);
+  let telling: any = null, last: any = null;
+  for (const name of order) {
+    try { await mcp.callTool(name, "whoami", {}); SERVER = name; return name; }
+    catch (e: any) { last = e; if (!telling && !absent.has(e?.code)) { telling = e; SERVER = name; } }
+  }
+  throw telling ?? last ?? new Error("No Estimator connector answered.");
+}
 const READ_CACHE = { staleTime: 4000, gcTime: 300000 };
 const POLL_MS = 30000;
 
@@ -96,7 +119,7 @@ function coerce(tool: ConnectorTool, query: Record<string, string>): Record<stri
 
 const COPY: Record<string, [number, string]> = {
   needs_reauth: [401, "Reconnect the Estimator app connector in claude.ai Settings → Connectors, then reload this page."],
-  server_not_connected: [401, "Add the Estimator app connector in claude.ai Settings → Connectors, then reload this page."],
+  server_not_connected: [401, `Add the Estimator connector in claude.ai Settings → Connectors (this page looks for one named ${NAMES.join(" or ")}), then reload this page.`],
   selection_required: [401, "Choose which Estimator app connector this page uses when Claude asks, then try again."],
   not_in_manifest: [403, "This page is not allowed to use the Estimator app connector for you. Allow it when Claude asks, then try again."],
   consent_required: [403, "This page is not allowed to use the Estimator app connector for you. Allow it when Claude asks, then try again."],
@@ -119,7 +142,7 @@ export function toApiError(e: any): ApiError {
   }
   const known = COPY[e?.code];
   if (known) return new ApiError(known[0], { code: String(e.code).toUpperCase(), rule: known[1] });
-  return new ApiError(502, { code: "CONNECTOR", rule: `The request did not reach the Estimator${e?.message ? `: ${String(e.message).slice(0, 200)}` : "."}` });
+  return new ApiError(502, { code: "CONNECTOR", rule: `The request did not reach the Estimator${e?.message ? `: ${String(e.message).slice(0, 200)}` : "."} This page looks for a connector named ${NAMES.join(" or ")}.` });
 }
 
 function unavailable(what: string): ApiError {

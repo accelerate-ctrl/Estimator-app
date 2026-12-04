@@ -77,10 +77,12 @@ to §61 only if you need the reasoning.
 
 ## 3. The configuration
 
-**Connector.** The page calls the connector by name, so in this account it must be named exactly
-`Estimator app`. It points at the backend's MCP endpoint:
-`https://estimator-x6o36palzq-uc.a.run.app/mcp` (the development environment, the only one that carries the new
-tools today). If the connector is missing or named differently, stop and tell me; I add connectors, you do not.
+**Connector.** The page reaches the Estimator through a connector it finds by display name. It is built and
+declared for two names, `Estimator app` and `Estimator MCP`, and uses whichever one this account has. The
+connector points at the backend's MCP endpoint `https://estimator-x6o36palzq-uc.a.run.app/mcp` (development, the
+only environment that carries the new tools today). If this account's connector has a third name, do not ask an
+administrator to rename it: build with `VITE_ESTIMATOR_CONNECTORS="<that name>,Estimator app"`, add a server of
+that name with the same tool list to the declaration, and tell me.
 
 **Capabilities.** Declare exactly what is in `frontend/artifact.capabilities.json`, unchanged:
 
@@ -88,7 +90,7 @@ tools today). If the connector is missing or named differently, stop and tell me
 - `downloads`: exports
 - `desktop`: install as a desktop application
 - `db` and `user`: each person's saved conversations, private to them
-- `mcp`: the server `Estimator app` with the tools listed in the file (including `api_read`, `api_request`,
+- `mcp`: the servers `Estimator app` and `Estimator MCP`, each with the tools listed in the file (including `api_read`, `api_request`,
   `list_prototype_estimates`, `save_prototype_estimate`, `delete_prototype_estimate`), and the optional servers
   Google Drive, Google Sheets, Gamma, Exa and Atlassian with the tools listed there
 
@@ -137,7 +139,7 @@ If I report a failed check, diagnose it from the code and propose the fix to me 
 
 You cannot change who can see an artifact; I do that from the artifact's Share menu. Once the checks pass I will
 share it at **Contributor** (a Viewer cannot save conversations). Each person then does three things once: open
-it, allow the `Estimator app` connector, allow Claude for the page. They also need an Estimator account, because
+it, allow the Estimator connector, allow Claude for the page. They also need an Estimator account, because
 the connector signs them in as themselves.
 
 ## 7. Things you must not do

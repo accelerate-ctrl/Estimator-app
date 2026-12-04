@@ -10,6 +10,7 @@
 //        ESTIMATOR_SESSION_SECRET=s python -c "from app.mcp import tokens; print(tokens.mint(tokens.ACCESS, {'email':'tester@zennify.com','cid':'x','res':None}, 36000))"
 //   4. cd frontend && npm run build:artifact
 //   5. ESTIMATOR_TOKEN=<token> node qa/artifact/walk.js "$PWD/frontend/dist-artifact/index.html"
+//      (ESTIMATOR_CONNECTOR="Estimator MCP" walks it as an account where the connector has that name)
 //
 // It writes to the database it walks (an estimate, a refinement), so use a throwaway one.
 const { chromium } = require('playwright'); const fs = require('fs');
@@ -37,11 +38,11 @@ async function mcp(tool, args) {
     window.__saved = [];
     // another connector the person has: a stand-in for Google Drive with one tool, so the page's use of other platforms can be walked
     window.__other = [];
-    const call = async (s, t, a) => { if (s !== 'Estimator app') { window.__other.push(s + '.' + t + ' ' + JSON.stringify(a)); if (s !== 'Google Drive') throw { code: 'server_not_connected', server: s }; return { payload: { files: [{ id: 'f1', name: 'Northwind RFP.pdf' }] } }; }
+    const call = async (s, t, a) => { if (s !== (window.__NAME || 'Estimator app')) { window.__other.push(s + '.' + t + ' ' + JSON.stringify(a)); if (s !== 'Google Drive') throw { code: 'server_not_connected', server: s }; return { payload: { files: [{ id: 'f1', name: 'Northwind RFP.pdf' }] } }; }
       if (window.__OLD && /^(api_read|api_request|.*_prototype_estimates?)$/.test(t)) throw { code: 'blocked_by_policy', server: s };   // a backend that does not offer the new tools
       const r = await window.__mcp(t, a); if (r.error) throw r.error; return { payload: r.payload }; };
     // a watch re-reads every 2 seconds here (30 in the Claude app), so the walk can see a change made elsewhere arrive
-    const mcp = { callTool: call, invalidate: async () => {}, listTools: async () => ({ servers: [{ server: 'Estimator app', authStatus: 'connected', tools: [] }, { server: 'Google Drive', authStatus: 'connected', tools: [{ name: 'search_files', description: 'Search files in Drive', annotations: { readOnlyHint: true } }] }], fileArgs: false }), describeTool: async () => ({ description: 'Search files', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }),
+    const mcp = { callTool: call, invalidate: async () => {}, listTools: async () => ({ servers: [{ server: (window.__NAME || 'Estimator app'), authStatus: 'connected', tools: [] }, { server: 'Google Drive', authStatus: 'connected', tools: [{ name: 'search_files', description: 'Search files in Drive', annotations: { readOnlyHint: true } }] }], fileArgs: false }), describeTool: async () => ({ description: 'Search files', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }),
       watchTool: (s, t, a, h) => { const once = () => call(s, t, a).then(r => h({ type: 'data', result: r }), e => h({ type: 'error', error: e })); once(); const id = setInterval(once, 2000); return () => clearInterval(id); } };
     const downloads = { save: async (x) => { window.__saved.push(x.filename + ':' + (x.data.byteLength ?? x.data.length)); return { status: 'saved' }; } };
     const sample = Object.assign(async (i, o) => { window.__asked = { modelTier: o.modelTier }; return window.__sampleImpl(i, o); }, { limits: async () => ({ tools: { maxCount: 32 }, modelTiers: ['default', 'complex', 'quick', 'inherit'] }) });
@@ -53,6 +54,8 @@ async function mcp(tool, args) {
     const user = { id: async () => 'u_walk' };
     window.claude = { use: async n => n === 'mcp' ? mcp : n === 'downloads' ? downloads : n === 'sample' ? sample : n === 'db' ? db : n === 'user' ? user : null };
   };
+  // the connector's name in the account walked: the page must find it under any name it is declared for
+  if (process.env.ESTIMATOR_CONNECTOR) await p.addInitScript((n) => { window.__NAME = n; }, process.env.ESTIMATOR_CONNECTOR);
   await p.addInitScript(INIT);
   await p.goto('file://' + ARTIFACT); await p.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 });
   const report = [];
