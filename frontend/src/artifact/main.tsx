@@ -9,7 +9,7 @@ import App from "../App";
 import { dialogs, files } from "../components/common";
 import "../styles.css";
 import "./artifact.css";
-import { SERVER, fetchFile, resetWatches, setMcp, toApiError } from "./api";
+import { SERVER, fetchFile, probe, resetWatches, setMcp, toApiError, type Reach } from "./api";
 import ClaudeDock from "./ClaudeDock";
 import RefineLayer from "./refine/RefineLayer";
 import { confirmInPage, promptInPage } from "./dialogs";
@@ -58,6 +58,17 @@ function asDesktopApp(desktop: any) {
   desktop.window?.setOptions?.({ width: 1440, height: 900, minWidth: 1100, minHeight: 700 }).catch(() => {});
 }
 
+/** Where the connected backend has no pass-through yet, the controls that need it are taken off the
+ * screens: Analytics, and the buttons that upload, export, download or delete. They have no hook of
+ * their own in the application's markup, so they are found by their words as the screens draw. */
+function hideWhatCannotWork(can: Reach) {
+  document.body.classList.toggle("no-passthrough", !can.passthrough);
+  if (can.passthrough) return;
+  const words = /^(Import SDW…|Importing…|Export to Excel|Download CSV|Delete)$/;
+  const sweep = () => document.querySelectorAll<HTMLElement>("#root button").forEach((b) => { if (!b.hidden && words.test((b.textContent ?? "").trim())) b.hidden = true; });
+  sweep(); new MutationObserver(sweep).observe(document.getElementById("root")!, { childList: true, subtree: true });
+}
+
 function RouteWatch() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -73,7 +84,7 @@ type Phase = { state: "connecting" } | { state: "ready" } | { state: "absent" } 
 function Root() {
   const [phase, setPhase] = useState<Phase>({ state: "connecting" });
   const [sample, setSample] = useState<any>(null);
-  const [desktop, setDesktop] = useState<any>(null);
+  const [reach, setReach] = useState<Reach>({ passthrough: true, store: true });
 
   const connect = async () => {
     setPhase({ state: "connecting" });
@@ -83,9 +94,11 @@ function Root() {
     setMcp(mcp);
     try {
       await mcp.callTool(SERVER, "whoami", {});
+      // what this Estimator can serve decides what is drawn: a control that cannot work is not shown
+      const can = await probe(); setReach(can); hideWhatCannotWork(can);
       setPhase({ state: "ready" });
       claude.use("sample").then((s: any) => setSample(() => s)).catch(() => {});
-      claude.use("desktop").then((d: any) => { setDesktop(() => d); if (d?.app) asDesktopApp(d); }).catch(() => {});
+      claude.use("desktop").then((d: any) => { if (d?.app) asDesktopApp(d); }).catch(() => {});
     } catch (e) {
       setPhase({ state: "failed", message: toApiError(e).message });
     }
@@ -98,7 +111,7 @@ function Root() {
         <RouteWatch />
         <App />
         <RefineLayer />
-        <ClaudeDock sample={sample} desktop={desktop} />
+        <ClaudeDock sample={sample} canRefine={reach.store} />
       </MemoryRouter>
     );
   }

@@ -92,3 +92,19 @@ body.cx-docked .rf-layer { right: 440px; }
 .cx-attach, .cx-actions button { white-space: nowrap; flex: 0 0 auto; }
 .cx-note { font-size: 11.5px; color: var(--faint); margin-top: 4px; }
 .cx-sync.on { border-color: var(--bright-teal); color: var(--deep-teal); background: var(--light-teal); }
+
+/* what the connected Estimator cannot serve is not drawn */
+body.no-passthrough [data-testid="nav-analytics"], body.no-passthrough .menu a[href="/analytics"] { display: none !important; }
+/* Claude's work, shown under the answer it led to */
+.cx-work { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+.cx-work summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+.cx-work summary::before { content: "▸"; font-size: 10px; }
+.cx-work[open] summary::before { content: "▾"; }
+.cx-work ol { margin: 6px 0 0; padding: 0 0 0 4px; list-style: none; display: flex; flex-direction: column; gap: 3px; border-left: 2px solid var(--line); padding-left: 10px; }
+.cx-work li.failed { color: var(--danger); }
+.cx-work li.running { color: var(--deep-teal); }
+.cx-chat { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 2px 6px 2px 2px; }
+.cx-chat.on { border-color: var(--bright-teal); background: var(--light-teal); }
+.cx-chat-open { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 8px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; color: var(--ink); }
+.cx-chat-open b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-chat-open span { font-size: 11.5px; color: var(--muted); }

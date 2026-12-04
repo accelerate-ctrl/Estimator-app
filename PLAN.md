@@ -6676,3 +6676,44 @@ Claude plan:
 ones answer only inside Claude under a person's consent). The desktop install. The Claude Project with real Claude. And,
 as before, anything against a deployed backend: uploads, Analytics, most Admin Console screens and saving a refinement
 need the backend on this branch deployed and the connector reconnected (§57).
+
+---
+
+## 61. The artifact as the one place to estimate: automatic model, a visible working trace, kept conversations, only working controls (2026-12-04; built and tested locally)
+
+**61.1 What was asked (the user, 2026-12-04), in seven points.** (1) the artifact to select its model automatically
+and work well from Claude Code; (2) the chat to stream and think like a Claude chat; (3) no Claude Project: one
+artifact, shared with the organisation, every iteration going to Claude and back, the model following the person's
+own; (4) conversations saved with the artifact's database; (5) the Follow changes and desktop-app buttons "perform
+absolutely nothing when clicked. Do not include functions that are not working"; (6) a strong estimator that uses
+other platforms' connectors when called and stays in step with the GCP database, with research into making it more
+robust; (7) it will be moved to the organisation's team account.
+
+**61.2 What was done.**
+
+| Point | Change |
+|---|---|
+| 1, 3 Model | The page asks for the model the person is using in Claude (`inherit`) whenever the app offers it, and otherwise lets the platform choose. The manual model selector is removed. |
+| 2 Streaming and thinking | Answers stream as they are written (unchanged). Under each answer a collapsible trace shows what Claude did, step by step as it happens, and how long it took: "Read the library: Agentforce", "Compared 4 options", "Built and calculated the estimate". The platform does not give a page Claude's private reasoning, so the trace is of actions, not thoughts. |
+| 3 No project | `docs/claude/PROJECT_INSTRUCTIONS.md` and Follow changes are removed. The artifact's own Claude panel is the way to work. |
+| 4 Conversations | `chats.ts`: each conversation is one document in the artifact's database under the person's private path (`data/users/<id>/chat_<id>`), with a Chats list to reopen or delete them. Without write access they are kept in the browser instead. |
+| 5 Only working controls | The Follow changes and desktop buttons are gone. At start the page asks the connected backend what it can serve (`probe`); where the pass-through or the refinement store is not offered, Analytics, Import SDW, Export to Excel, Download CSV, Delete and Refine freely are not drawn. Installing as a desktop app is Claude Desktop's own menu item; the page still declares `desktop` so that item is offered. |
+| 6 Robustness | The estimate on screen is read and given to Claude with every message, so its first answer needs no extra round and cannot be about a stale estimate. A read the platform marks retryable is tried once more (the service waking from idle). Atlassian (Jira) is declared beside Drive, Sheets, Gamma and Exa. |
+| 7 Moving account | `docs/claude/PUBLISHING.md` and `frontend/artifact.capabilities.json`: the artifact is republished from the repository in the team account; estimates need no move; conversations do not carry over. |
+
+**61.3 What cannot be done, and why.**
+- **Claude Code.** A page in an artifact cannot call Claude Code or its tool search; the only route from a page to
+  Claude is the platform's `sample` call. What the page can do is follow the person's model, which it now does.
+- **Claude's reasoning.** Not exposed to pages. The trace of steps is the nearest honest equivalent.
+- **The Admin Console on a backend without the pass-through.** Its screens are a mix: some are served by named tools
+  and work; the others say why they cannot. They have no hook to hide them individually. With the backend of this
+  branch deployed, all of them work.
+
+**61.4 Tested** (`qa/artifact/walk.js`, local backend): the model asked for is `inherit`; the trace lists six steps
+with their outcome (one failed step shown as failed); the conversation is written under `data/users/<id>` and listed
+again after a reload; no Follow or desktop control exists; against a backend that refuses the new tools, Analytics,
+Import, Delete, Export and Refine freely are absent, Ask Claude is present, and no error notice shows. All earlier
+checks pass (29 screens, flow, export, refinement, upload, sync, connectors). The built page starts in the artifact
+viewer's emulator with no error.
+
+**Not tested:** inside Claude with the real database capability, real connectors and the person's real model.

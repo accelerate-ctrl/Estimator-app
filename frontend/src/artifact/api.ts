@@ -194,6 +194,30 @@ export async function refreshNow() {
   refreshScreens();
 }
 
+/** A read, tried again once when the platform says a retry may succeed (the service waking from
+ * idle, a brief network fault). Only reads: a write that failed this way may still have happened. */
+async function readOnce(name: string, args: Record<string, any>): Promise<any> {
+  try { return await mcp.callTool(SERVER, name, args, { cache: READ_CACHE }); }
+  catch (e: any) {
+    if (!e?.retryable) throw e;
+    await new Promise((r) => window.setTimeout(r, Math.min(e.retryAfterMs ?? 0, 8000) + 600 + Math.random() * 600));
+    return mcp.callTool(SERVER, name, args, { cache: READ_CACHE });
+  }
+}
+
+/** What the connected Estimator can serve. The artifact shows only what works: where the backend
+ * does not offer the pass-through or the refinement store yet, the controls that need them are
+ * not drawn (main.tsx). A fault that may pass is not taken for absence. */
+export type Reach = { passthrough: boolean; store: boolean };
+export async function probe(): Promise<Reach> {
+  const reach: Reach = { passthrough: true, store: true };
+  try { await mcp.callTool(SERVER, "api_read", { path: "/api/me" }, { cache: false }); passthroughWorked = true; }
+  catch (e: any) { if (!e?.retryable) { reach.passthrough = false; passthroughMissing = true; } }
+  try { await mcp.callTool(SERVER, "list_prototype_estimates", {}, { cache: false }); }
+  catch (e: any) { if (!e?.retryable) reach.store = false; }
+  return reach;
+}
+
 /* ----------------------------------------------------------------- request */
 
 async function request(method: string, path: string, body?: any, form?: FormData) {
@@ -211,7 +235,7 @@ async function request(method: string, path: string, body?: any, form?: FormData
   for (const k of Object.keys(args)) if (args[k] === undefined) delete args[k];
   try {
     if (!tool.writes) {
-      const res = await mcp.callTool(SERVER, tool.name, args, { cache: READ_CACHE });
+      const res = await readOnce(tool.name, args);
       setSync({ at: res?.cache?.storedAt ?? Date.now(), error: null });
       if (tool.method === "GET") track(tool.name, args, res.payload);
       return res.payload;
@@ -271,7 +295,7 @@ async function passthrough(method: string, url: URL, body?: any, form?: FormData
   } else if (!read && body !== undefined) args.body = body;
   if (!read) { quietUntil = Date.now() + 60000; lastWrite = Date.now(); }
   try {
-    const res = read ? await mcp.callTool(SERVER, "api_read", args, { cache: READ_CACHE })
+    const res = read ? await readOnce("api_read", args)
                      : await mcp.callTool(SERVER, "api_request", args, { cache: false });
     passthroughWorked = true;
     if (read) { setSync({ at: res?.cache?.storedAt ?? Date.now(), error: null }); track("api_read", args, res.payload); }

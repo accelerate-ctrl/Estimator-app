@@ -7914,6 +7914,24 @@ Claude, and anything against a deployed backend.
 
 ---
 
+## The artifact as the one place to estimate (2026-12-04, PLAN.md §61)
+
+**What changed** (artifact build only; no backend file). `ClaudeDock.tsx`: the model follows the person's Claude
+model, no selector; a live trace of Claude's steps under each answer; a Chats list; the estimate on screen sent with
+every message; Follow changes and the desktop buttons removed. `chats.ts` (new): conversations in the artifact's
+database, private per person, the browser as fallback. `api.ts`: `probe()` and one retry of a retryable read.
+`main.tsx`: controls the connected backend cannot serve are not drawn. `frontend/artifact.capabilities.json` and
+`docs/claude/PUBLISHING.md` (new); `docs/claude/PROJECT_INSTRUCTIONS.md` removed. The artifact now declares `db`,
+`user` and the Atlassian connector.
+
+**Verification.** `tsc --noEmit` and the artifact build pass; the built page starts in the artifact viewer's emulator
+with no error. `qa/artifact/walk.js` (PLAN.md §61.4): the new checks and all earlier ones pass, including a pass
+against a backend without the new tools.
+
+**Not verified.** Inside Claude: the real database capability, connectors and model.
+
+---
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

@@ -14,17 +14,11 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { SERVER, api, getMcp, lastLocalWrite, onSync, refreshNow, refreshScreens, type SyncState } from "./api";
+import { SERVER, api, getMcp, onSync, refreshNow, refreshScreens, type SyncState } from "./api";
 import { asContext, readAttachment, type Attachment } from "./attachments";
+import { deleteChat, newChatId, openChats, saveChat, where as chatsKeptIn, type Chat, type Msg, type Step } from "./chats";
 import { change, closeRefine, effective, getRefine, onRefine, openRefine, type Op, type RefState } from "./refine/store";
 import { TOOLS } from "./tools";
-
-/** `context` is what Claude reads with a turn beyond what the bubble shows: the text of its attachments. */
-type Msg = { role: "user" | "assistant" | "did" | "error"; content: string; pending?: boolean; context?: string; files?: string[] };
-
-function savedChat(): Msg[] {
-  try { const kept = JSON.parse(window.localStorage.getItem("estimator-claude-chat") ?? "[]"); return Array.isArray(kept) ? kept.filter((m: any) => m && typeof m.content === "string" && !m.pending) : []; } catch { return []; }
-}
 
 /** What one conversation may carry in attachment text; the oldest attachments are dropped first. */
 const CONTEXT_BUDGET = 180_000;
@@ -52,12 +46,28 @@ const FRAME =
   "HOW IT WAS CALCULATED. When they ask why a figure is what it is, call `estimate` with explain true: the application's own account of the size, the timeline, each role and the price comes back. Explain from that, not from memory.\n\n" +
   "When the application refuses something, tell them what it said.";
 
-/** Which model answers. "inherit" is the model the person is using in Claude itself, where the app tells
- * the page; the others are tiers. Nothing here is an API model id or an API key: every answer is drawn from
- * the person's own Claude plan. */
-const TIERS: [string, string][] = [["inherit", "Same model as my Claude chat"], ["complex", "Most capable"], ["default", "Balanced"], ["quick", "Fastest"]];
-const TIER_WORDS: Record<string, string> = { complex: "most capable tier", default: "balanced tier", quick: "fastest tier" };
-const savedTier = () => { try { return window.localStorage.getItem("estimator-claude-tier"); } catch { return null; } };
+/** How a step of Claude's work reads in the conversation. */
+function stepLabel(name: string, i: any): string {
+  switch (name) {
+    case "look": return "Looked at the screen";
+    case "library": return i?.platform ? `Read the library: ${i.platform}${i.group ? `, ${i.group}` : ""}${i.q ? ` (“${i.q}”)` : ""}` : i?.q ? `Searched the library for “${i.q}”` : "Read the library's platforms";
+    case "estimate": return i?.explain ? "Read how the estimate was calculated" : "Read the estimate";
+    case "compare_options": return `Compared ${(i?.options ?? []).length || "the"} option${(i?.options ?? []).length === 1 ? "" : "s"}`;
+    case "build_estimate": return i?.estimate_id ? "Updated and calculated the estimate" : "Built and calculated the estimate";
+    case "estimator_api": return `${String(i?.method ?? "GET").toUpperCase() === "GET" ? "Read" : "Changed"} ${String(i?.path ?? "").replace(/^\/api\//, "").replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "…")}`;
+    case "api_routes": return "Looked up the application's routes";
+    case "go_to": return "Opened a screen";
+    case "refine_open": return "Opened the refinement space";
+    case "refine_get": return "Read the refinement";
+    case "refine_rules": return "Read the rules and rates";
+    case "refine_change": return `Changed the refinement (${(i?.ops ?? []).length} change${(i?.ops ?? []).length === 1 ? "" : "s"})`;
+    case "refine_close": return "Closed the refinement space";
+    case "connectors": return "Checked the other connectors";
+    case "connector_tool_schema": return `Read how ${i?.connector ?? "a connector"} is used`;
+    case "connector_call": return `${i?.connector ?? "Connector"}: ${String(i?.tool ?? "").replace(/_/g, " ")}`;
+    default: return name.replace(/_/g, " ");
+  }
+}
 
 const SAMPLE_COPY: Record<string, string> = {
   not_granted: "Claude is not allowed for this page. Allow it when asked.",
@@ -105,13 +115,16 @@ function Markdown({ text }: { text: string }) {
 
 const short = (value: any, limit = 24000) => { const text = JSON.stringify(value); return text.length <= limit ? value : { truncated: true, note: `The answer is ${text.length} characters; this is the start. Ask for less (a narrower route, a limit) to see the rest.`, start: text.slice(0, limit) }; };
 
-export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?: any }) {
+export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefine: boolean }) {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
-  const [msgs, setMsgs] = useState<Msg[]>(savedChat);
-  const [follow, setFollow] = useState<boolean>(() => { try { return window.localStorage.getItem("estimator-follow") === "1"; } catch { return false; } });
-  const [followed, setFollowed] = useState<string | null>(null);
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [chatId, setChatId] = useState<string>(newChatId);
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [history, setHistory] = useState(false);
+  const [now, setNow] = useState(0);
+  const started = useRef(0);
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   const [sync, setSync] = useState<SyncState>({ at: null, error: null });
@@ -119,9 +132,7 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
   const [refine, setRefine] = useState<RefState>(getRefine());
   const [attached, setAttached] = useState<Attachment[]>([]);
   const [reading, setReading] = useState(0);
-  const [install, setInstall] = useState<"available" | "installed" | null>(null);
-  const [tier, setTier] = useState<string>(savedTier() ?? "inherit");
-  const [answeredBy, setAnsweredBy] = useState<string | null>(null);
+
   const picker = useRef<HTMLInputElement | null>(null);
   const ctl = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement | null>(null);
@@ -133,40 +144,18 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
   useEffect(() => { if (sample) sample.limits().then(setLimits).catch(() => setLimits(null)); }, [sample]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs, open]);
   useEffect(() => { closeRefine(); }, [pathname]);
-  // the conversation is kept in this browser, so closing the page or the desktop app does not lose it
-  useEffect(() => { if (busy) return; try { const keep = msgs.filter((m) => !m.pending).slice(-60); let text = JSON.stringify(keep);
-    if (text.length > 1_500_000) text = JSON.stringify(keep.map((m) => (m.context ? { ...m, context: undefined } : m)));
-    window.localStorage.setItem("estimator-claude-chat", text); } catch { /* not kept */ } }, [msgs, busy]);
-
-  /* FOLLOW MODE. The person talks to Claude in the ordinary Claude chat, with the Estimator connector; Claude
-   * changes estimates there; this page, open beside the chat or as the desktop app, goes to whatever changed.
-   * It reads the list of the person's estimates every 15 seconds and compares it with the last reading. A
-   * change this page made itself (within the last 10 seconds) is not followed: the person is already there. */
-  const seen = useRef<Map<string, string> | null>(null);
+  // the conversations kept for this person: the latest one is opened again, so nothing is lost on a reload
+  useEffect(() => { let live = true; void openChats().then((list) => { if (!live) return; setChats(list); if (list[0] && !log.current.length) { setChatId(list[0].id); setMsgs(list[0].msgs); } }); return () => { live = false; }; }, []);
   useEffect(() => {
-    if (!follow) { seen.current = null; return; }
-    let live = true;
-    const read = async () => {
-      if (document.visibilityState !== "visible") return;
-      let list: any[]; try { list = (await api.get("/api/estimates")).estimates ?? []; } catch { return; }
-      if (!live) return;
-      const now = new Map<string, string>(list.map((e: any) => [e.estimate_id, JSON.stringify([e.estimate_name, e.client_name, e.updated_at, e.status, e.latest_revision_id, e.latest_revision_status, e.scope_hours, e.revenue, e.staffed_hours, e.total_weeks, e.calculation_stale, e.include_contingency, e.adjusted])]));
-      const before = seen.current; seen.current = now;
-      if (!before || Date.now() - lastLocalWrite() < 10000) return;
-      const changed = list.filter((e: any) => before.get(e.estimate_id) !== now.get(e.estimate_id));
-      if (!changed.length) return;
-      const e = changed.sort((x: any, y: any) => String(y.updated_at).localeCompare(String(x.updated_at)))[0];
-      const to = e.latest_revision_status === "CALCULATED" && !e.calculation_stale ? `/estimates/${e.estimate_id}/results/${e.latest_revision_id}` : `/estimates/${e.estimate_id}`;
-      setFollowed(e.estimate_name); window.setTimeout(() => setFollowed(null), 6000);
-      if ((window as any).estimatorPath !== to) nav(to); else refreshScreens();
-    };
-    void read(); const timer = window.setInterval(read, 15000);
-    return () => { live = false; window.clearInterval(timer); };
+    if (busy) return; const kept = msgs.filter((m) => !m.pending); if (!kept.length) return;
+    const chat: Chat = { id: chatId, title: (kept.find((m) => m.role === "user")?.content ?? "Conversation").slice(0, 70), updatedAt: new Date().toISOString(), estimateId, msgs: kept };
+    setChats((list) => [chat, ...list.filter((c) => c.id !== chatId)]);
+    void saveChat(chat);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [follow]);
-  // the chat sits beside the application, as Claude sits beside a document, so nothing is hidden under it
+  }, [msgs, busy]);
+  // while Claude works, the time it has taken is shown, as it is in a Claude chat
+  useEffect(() => { if (!busy) return; const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, [busy]);
   useEffect(() => { document.body.classList.toggle("cx-docked", open && !!sample); return () => document.body.classList.remove("cx-docked"); }, [open, sample]);
-  useEffect(() => { desktop?.install?.state?.().then((st: string) => setInstall(st === "available" || st === "installed" ? st : null)).catch(() => {}); }, [desktop]);
 
   const attach = async (list: FileList | File[] | null) => {
     const picked = Array.from(list ?? []).slice(0, 8); if (!picked.length) return;
@@ -352,8 +341,9 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
     const mine: Msg = { role: "user", content: question.trim() || "Here is the scoping material.", files: sending.map((x) => x.name),
       context: [...texts.map(asContext), ...(images.length ? [`(${images.length} image${images.length === 1 ? "" : "s"} attached: ${images.map((x) => x.name).join(", ")}${canImages ? "" : "; this view cannot send images, so you cannot see them. Say so."})`] : [])].join("\n\n") || undefined };
     const history = [...log.current.filter((m) => !m.pending), mine];
-    setMsgs([...history, { role: "assistant", content: "", pending: true }]);
-    setBusy(true); setText(""); setAttached([]);
+    setMsgs([...history, { role: "assistant", content: "", pending: true, steps: [] }]);
+    started.current = Date.now(); setNow(Date.now());
+    setBusy(true); setText(""); setAttached([]); setHistory(false);
     ctl.current = new AbortController();
     // what Claude reads: each turn with the text of its attachments; when a long conversation outgrows the
     // budget, the oldest attachments are left out and their turn says so
@@ -365,23 +355,39 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
     }).reverse();
     while (turns.length && turns[0].role !== "user") turns.shift();
     let wrote = false;
-    const did = (label: string) => { wrote = true; setMsgs((m) => [...m.filter((x) => !x.pending), { role: "did", content: label }, ...m.filter((x) => x.pending)]); };
+    const did = (_label: string) => { wrote = true; };
+    // every step Claude takes is shown as it happens, under the answer it belongs to, the way a Claude chat shows its work
+    const step = (label: string): ((state: Step["state"]) => void) => {
+      let at = -1;
+      setMsgs((m) => m.map((x) => { if (!x.pending) return x; const steps = [...(x.steps ?? []), { label, state: "running" as const }]; at = steps.length - 1; return { ...x, steps }; }));
+      return (state) => setMsgs((m) => m.map((x) => (x.pending && x.steps && at >= 0 ? { ...x, steps: x.steps.map((st, k) => (k === at ? { ...st, state } : st)) } : x)));
+    };
     let offered: any[] | undefined = limits?.tools ? tools(did) : undefined;
+    // the estimate on screen is read once and put in front of Claude, so the first answer needs no round to find it
+    let onScreen = "";
+    if (offered && estimateId && !getRefine().open) {
+      const finish = step("Read the estimate on screen");
+      try { onScreen = `\n\nThe estimate on their screen, as the database has it now:\n${JSON.stringify(await offered.find((t) => t.name === "estimate").execute({}))}`; finish("done"); } catch { finish("failed"); }
+    }
     // where the app limits how many tools one call may carry, the ones an estimate cannot be worked without go first
     const rank = ["look", "library", "estimate", "build_estimate", "compare_options", "estimator_api", "refine_open", "refine_change", "refine_get", "connectors", "connector_call", "go_to", "connector_tool_schema", "api_routes", "refine_rules", "refine_close"];
     if (offered && limits.tools.maxCount && offered.length > limits.tools.maxCount) offered = [...offered].sort((x, y) => rank.indexOf(x.name) - rank.indexOf(y.name)).slice(0, limits.tools.maxCount);
+    offered = offered?.map((t) => ({ ...t, execute: async (input: any, context: any) => { const finish = step(stepLabel(t.name, input)); try { const out = await t.execute(input, context); finish("done"); return out; } catch (e) { finish("failed"); throw e; } } }));
     const here = `They are on the screen ${pathname}${estimateId ? ` (estimate ${estimateId}${shownRevision ? `, revision ${shownRevision}` : ""})` : ""}` +
-      `${getRefine().open ? ", with the refinement space open" : ""}.${offered ? "" : " In this view you have no tools, so advise only."}`;
-    const settle = (final: Msg[]) => setMsgs((m) => [...m.filter((x) => !x.pending), ...final]);
+      `${getRefine().open ? ", with the refinement space open" : ""}.${offered ? "" : " In this view you have no tools, so advise only."}${onScreen}`;
+    // the answer keeps the steps that led to it and how long it took
+    const settle = (final: Msg[]) => setMsgs((m) => { const live = m.find((x) => x.pending); const took = Date.now() - started.current;
+      return [...m.filter((x) => !x.pending), ...final.map((f, k) => (k === 0 && f.role === "assistant" ? { ...f, steps: live?.steps, tookMs: took } : f)),
+        ...(final[0]?.role !== "assistant" && live?.steps?.length ? [] : [])]; });
     try {
+      // the model is the one the person is using in Claude, wherever the app tells the page; nothing to choose
+      const tiers: string[] = limits?.modelTiers ?? [];
       const out = await sample([{ role: "user", content: `${FRAME}\n\n${here}` }, ...turns], {
-        cache: false, signal: ctl.current.signal, tools: offered, modelTier: modelTier(),
+        cache: false, signal: ctl.current.signal, tools: offered, ...(tiers.includes("inherit") ? { modelTier: "inherit" } : {}),
         ...(canImages && images.length ? { images: images.slice(0, limits.images.maxCount).map((x) => x.blob as Blob) } : {}),
         onText: ({ text: t }: { text: string }) => setMsgs((m) => m.map((x) => (x.pending ? { ...x, content: t } : x))),
       });
       settle([{ role: "assistant", content: out.text }]);
-      // with "inherit" the page is not told which model answered; with a tier it is told the tier that did
-      setAnsweredBy(modelTier() === "inherit" ? "the model you are using in Claude" : TIER_WORDS[out.modelTierApplied] ?? null);
     } catch (e: any) {
       const kept: Msg[] = e?.text ? [{ role: "assistant", content: e.text }] : [];
       if (e?.code !== "cancelled") kept.push({ role: "error", content: e?.code === "image_rejected" ? "Claude could not take one of the images. Try a JPEG or PNG." : SAMPLE_COPY[e?.code] ?? "Claude could not finish. Send again to retry." });
@@ -391,18 +397,26 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
     if (wrote) refreshScreens();
   };
 
-  /** The tier to ask for: the person's choice where this view accepts it, else the balanced tier. */
-  function modelTier(): string {
-    const offered: string[] = limits?.modelTiers ?? ["default", "complex", "quick"];
-    return offered.includes(tier) ? tier : "default";
-  }
-  const tiersOffered = TIERS.filter(([k]) => (limits?.modelTiers ?? ["default", "complex", "quick"]).includes(k));
+  const startChat = () => { setChatId(newChatId()); setMsgs([]); setAttached([]); setHistory(false); };
+  const followsChat = (limits?.modelTiers ?? []).includes("inherit");
 
   const ideas = refine.open
     ? ["Cut the price by 10% and show me two ways to get there.", "What happens if the Project Manager is at 15% instead of 25%?", "Bill the Principal Consultant at $300 and add a week of post go-live."]
     : estimateId
       ? ["Where is this estimate heaviest, and what would you trim?", "Open a refinement and try Offshore delivery with a 15% contingency.", "Explain how the staffing plan was worked out."]
       : ["Build an estimate from the scoping documents I attach.", "Start an estimate for an Agentforce pilot at a regional bank and draft its scope.", "Which of my estimates need recalculating?"];
+
+  const work = (m: Msg) => {
+    const steps = m.steps ?? []; if (!m.pending && !steps.length) return null;
+    const secs = Math.max(1, Math.round((m.pending ? now - started.current : m.tookMs ?? 0) / 1000));
+    const running = steps.find((st) => st.state === "running");
+    return (
+      <details className="cx-work" open={m.pending ? true : undefined}>
+        <summary>{m.pending ? `${running ? running.label : m.content ? "Writing" : "Thinking"}… ${secs}s` : `Worked for ${secs}s${steps.length ? ` · ${steps.length} step${steps.length === 1 ? "" : "s"}` : ""}`}</summary>
+        {steps.length > 0 && <ol>{steps.map((st, k) => <li key={k} className={st.state}>{st.state === "done" ? "✓" : st.state === "failed" ? "✕" : "…"} {st.label}</li>)}</ol>}
+      </details>
+    );
+  };
 
   return (
     <>
@@ -411,12 +425,7 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
           <span className={sync.error ? "cx-dot off" : "cx-dot"} />
           {sync.error ? "Sync paused" : sync.at ? `In sync · ${new Date(sync.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Connecting"}
         </button>
-        <button className={follow ? "cx-sync on" : "cx-sync"} aria-pressed={follow} title="When on, this page goes to whichever of your estimates was just changed elsewhere, for example by Claude in a chat"
-                onClick={() => { const next = !follow; setFollow(next); try { window.localStorage.setItem("estimator-follow", next ? "1" : "0"); } catch { /* not kept */ } }}>
-          {follow ? (followed ? `Following: ${followed}` : "Following changes") : "Follow changes"}</button>
-        {install && <button className="cx-sync" onClick={() => void (install === "installed" ? desktop.install.open?.() : desktop.install.request().then((r: string) => r === "installed" && setInstall("installed"))).catch(() => {})}>
-          {install === "installed" ? "Open the desktop app" : "Install as a desktop app"}</button>}
-        {estimateId && !refine.open && <button className="cx-refine" onClick={() => void startRefine()}>Refine freely</button>}
+        {canRefine && estimateId && !refine.open && <button className="cx-refine" onClick={() => void startRefine()}>Refine freely</button>}
         {sample && !open && <button className="cx-open" aria-expanded={false} onClick={() => setOpen(true)}>Ask Claude</button>}
       </div>
       {open && sample && (
@@ -424,22 +433,35 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
                onDragOver={(e) => { e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); void attach(e.dataTransfer.files); }}>
           <header>
             <b>Claude</b>
-            {msgs.length > 0 && !busy && <button className="linklike" onClick={() => { setMsgs([]); setAttached([]); }}>New chat</button>}
+            {chats.length > 0 && !busy && <button className="linklike" aria-expanded={history} onClick={() => setHistory(!history)}>{history ? "Back" : "Chats"}</button>}
+            {msgs.length > 0 && !busy && <button className="linklike" onClick={startChat}>New chat</button>}
             <button className="cx-close" aria-label="Close Claude" title="Close" onClick={() => setOpen(false)}>×</button>
           </header>
+          {history ? (
+            <div className="cx-msgs">
+              <div className="cx-hint">Your conversations, kept in {chatsKeptIn() === "database" ? "this app's storage, private to you" : "this browser"}.</div>
+              {chats.map((c) => (
+                <div key={c.id} className={`cx-chat${c.id === chatId ? " on" : ""}`}>
+                  <button className="cx-chat-open" onClick={() => { setChatId(c.id); setMsgs(c.msgs); setHistory(false); }}>
+                    <b>{c.title}</b><span>{new Date(c.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · {c.msgs.filter((m) => m.role !== "error").length} messages</span></button>
+                  <button className="cx-close" aria-label={`Delete the conversation ${c.title}`} title="Delete this conversation"
+                          onClick={() => { void deleteChat(c.id); setChats((list) => list.filter((x) => x.id !== c.id)); if (c.id === chatId) { setChatId(newChatId()); setMsgs([]); } }}>×</button>
+                </div>))}
+            </div>
+          ) : (
           <div className="cx-msgs">
             {msgs.length === 0 && (<div className="cx-empty">
               <div className="cx-hello">How can I help with this estimate?</div>
-              <div className="cx-hint">Describe the work or attach the scoping material (PDF, Word, Excel, PowerPoint, text or images). I will propose the scope, we can go back and forth on it, and I build the estimate when you say so. This uses your own Claude plan.</div>
+              <div className="cx-hint">Describe the work or attach the scoping material (PDF, Word, Excel, PowerPoint, text or images). I will propose the scope, we can go back and forth on it, and I build the estimate when you say so.</div>
               {ideas.map((t) => <button key={t} className="cx-idea" onClick={() => { if (attached.length || !/attach/.test(t)) void ask(t); else picker.current?.click(); }}>{t}</button>)}
             </div>)}
             {msgs.map((m, i) => m.role === "assistant"
-              ? <div key={i} className="cx-msg assistant">{m.content ? <Markdown text={m.content} /> : <p className="cx-thinking">Thinking…</p>}</div>
+              ? <div key={i} className="cx-msg assistant">{work(m)}{m.content ? <Markdown text={m.content} /> : null}</div>
               : m.role === "user"
                 ? <div key={i} className="cx-msg user">{m.files?.length ? <div className="cx-files">{m.files.map((f) => <span key={f} className="cx-file">{f}</span>)}</div> : null}{m.content}</div>
-                : <div key={i} className={`cx-msg ${m.role === "did" ? "done" : m.role}`}>{m.role === "did" ? `✓ ${m.content}` : m.content}</div>)}
+                : <div key={i} className="cx-msg error">{m.content}</div>)}
             <div ref={end} />
-          </div>
+          </div>)}
           <form className="cx-composer" onSubmit={(e) => { e.preventDefault(); void ask(text); }}>
             {(attached.length > 0 || reading > 0) && <div className="cx-files">
               {attached.map((a) => <span key={a.id} className={`cx-file${a.error ? " bad" : ""}`} title={a.error ?? (a.kind === "image" ? "Image" : `${(a.chars ?? 0).toLocaleString()} characters read${a.truncated ? ", the start is sent" : ""}`)}>
@@ -452,15 +474,10 @@ export default function ClaudeDock({ sample, desktop }: { sample: any; desktop?:
                       onChange={(e) => setText(e.target.value)}
                       onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void attach(e.clipboardData.files); } }}
                       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void ask(text); } }} />
-            <div className="cx-note">{answeredBy ? `Answered by ${answeredBy}, on your Claude plan` : "Uses your Claude plan"}</div>
             <div className="cx-actions">
               <input ref={picker} id="cx-attach" type="file" multiple hidden accept=".pdf,.docx,.pptx,.xlsx,.xlsm,.xls,.csv,.txt,.md,.json,.xml,.html,image/*" onChange={(e) => { void attach(e.target.files); e.target.value = ""; }} />
               <button type="button" className="cx-attach" aria-label="Attach files" title="Attach scoping material" onClick={() => picker.current?.click()}>＋ Attach</button>
-              <select id="cx-tier" className="cx-tier" aria-label="Which Claude model answers" title="Which Claude model answers. Drawn from your own Claude plan." value={modelTier()}
-                      onChange={(e) => { setTier(e.target.value); try { window.localStorage.setItem("estimator-claude-tier", e.target.value); } catch { /* not kept */ } }}>
-                {tiersOffered.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-              </select>
-              <span className="cx-plan" />
+              <span className="cx-plan">{followsChat ? "The model you use in Claude, on your plan" : "On your Claude plan"}</span>
               {busy ? <button type="button" className="secondary" onClick={() => ctl.current?.abort()}>Stop</button>
                     : <button type="submit" className="primary-btn" disabled={reading > 0 || (!text.trim() && !attached.some((a) => !a.error))}>Send</button>}
             </div>

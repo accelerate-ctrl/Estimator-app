@@ -33,19 +33,27 @@ async function mcp(tool, args) {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
   const errs = []; p.on('pageerror', e => errs.push('PAGEERR ' + String(e).slice(0, 200))); p.on('console', m => m.type() === 'error' && errs.push(m.text().slice(0, 200)));
   await p.exposeFunction('__mcp', mcp);
-  await p.addInitScript(() => {
+  const INIT = () => {
     window.__saved = [];
     // another connector the person has: a stand-in for Google Drive with one tool, so the page's use of other platforms can be walked
     window.__other = [];
     const call = async (s, t, a) => { if (s !== 'Estimator app') { window.__other.push(s + '.' + t + ' ' + JSON.stringify(a)); if (s !== 'Google Drive') throw { code: 'server_not_connected', server: s }; return { payload: { files: [{ id: 'f1', name: 'Northwind RFP.pdf' }] } }; }
+      if (window.__OLD && /^(api_read|api_request|.*_prototype_estimates?)$/.test(t)) throw { code: 'blocked_by_policy', server: s };   // a backend that does not offer the new tools
       const r = await window.__mcp(t, a); if (r.error) throw r.error; return { payload: r.payload }; };
     // a watch re-reads every 2 seconds here (30 in the Claude app), so the walk can see a change made elsewhere arrive
     const mcp = { callTool: call, invalidate: async () => {}, listTools: async () => ({ servers: [{ server: 'Estimator app', authStatus: 'connected', tools: [] }, { server: 'Google Drive', authStatus: 'connected', tools: [{ name: 'search_files', description: 'Search files in Drive', annotations: { readOnlyHint: true } }] }], fileArgs: false }), describeTool: async () => ({ description: 'Search files', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }),
       watchTool: (s, t, a, h) => { const once = () => call(s, t, a).then(r => h({ type: 'data', result: r }), e => h({ type: 'error', error: e })); once(); const id = setInterval(once, 2000); return () => clearInterval(id); } };
     const downloads = { save: async (x) => { window.__saved.push(x.filename + ':' + (x.data.byteLength ?? x.data.length)); return { status: 'saved' }; } };
-    const sample = Object.assign(async (i, o) => window.__sampleImpl(i, o), { limits: async () => ({ tools: { maxCount: 32 } }) });
-    window.claude = { use: async n => n === 'mcp' ? mcp : n === 'downloads' ? downloads : n === 'sample' ? sample : null };
-  });
+    const sample = Object.assign(async (i, o) => { window.__asked = { modelTier: o.modelTier }; return window.__sampleImpl(i, o); }, { limits: async () => ({ tools: { maxCount: 32 }, modelTiers: ['default', 'complex', 'quick', 'inherit'] }) });
+    // the artifact's own database, private per person: a stand-in kept in this browser so a reload finds it again
+    const store = () => JSON.parse(localStorage.getItem('__fakedb') || '{}'), keep = (d) => localStorage.setItem('__fakedb', JSON.stringify(d));
+    const db = { collection: (path) => ({ path,
+      doc: (id) => ({ set: async (data) => { const d = store(); d[path + '/' + id] = data; keep(d); }, delete: async () => { const d = store(); delete d[path + '/' + id]; keep(d); }, get: async () => ({ exists: !!store()[path + '/' + id], data: () => store()[path + '/' + id] }) }),
+      where: () => ({ limit: () => ({ get: async () => ({ docs: Object.entries(store()).filter(([k]) => k.startsWith(path + '/')).map(([k, v]) => ({ id: k, data: () => v })) }) }) }) }) };
+    const user = { id: async () => 'u_walk' };
+    window.claude = { use: async n => n === 'mcp' ? mcp : n === 'downloads' ? downloads : n === 'sample' ? sample : n === 'db' ? db : n === 'user' ? user : null };
+  };
+  await p.addInitScript(INIT);
   await p.goto('file://' + ARTIFACT); await p.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 });
   const report = [];
   for (const route of ROUTES) {
@@ -146,17 +154,17 @@ async function mcp(tool, args) {
       await p.fill('#cx-box', 'find the RFP in Drive and explain the estimate'); await p.keyboard.press('Enter'); await p.waitForTimeout(3500);
       const more = await p.evaluate(() => ({ ...window.__more, calls: window.__other }));
       const before = await p.locator('.cx-msg').count();
-      // follow mode: switched on, then an estimate is changed from outside; the page goes to it
-      await p.getByRole('button', { name: 'Follow changes' }).click(); await p.waitForTimeout(2500);
-      await p.evaluate(() => window.estimatorGo('/catalogue')); await p.waitForTimeout(11000);
-      const other = (await mcp('list_estimates', {})).payload.estimates.find(e => e.latest_revision_status === 'CALCULATED');
-      await fetch('http://127.0.0.1:8000/api/estimates/' + other.estimate_id, { method: 'PATCH', headers: { 'content-type': 'application/json', 'X-Dev-User': 'tester@zennify.com' }, body: JSON.stringify({ client_name: 'Changed in a chat ' + Date.now() }) });
-      const went = await p.waitForFunction(id => (window.estimatorPath || '').includes(id), other.estimate_id, { timeout: 25000 }).then(() => true, () => false);
-      await p.getByRole('button', { name: /Following/ }).click();
-      // the conversation is still there after the page is opened again
+      const trace = await p.locator('.cx-work').last().evaluate(el => ({ summary: el.querySelector('summary').textContent, steps: [...el.querySelectorAll('li')].map(li => li.textContent) }));
+      const asked = await p.evaluate(() => window.__asked);
+      const controls = (await p.locator('.cx-bar button, .cx-panel header button').allTextContents()).map(x => x.trim());
+      const savedTo = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('__fakedb') || '{}')));
+      // the conversation is still there after the page is opened again, read back from the database
       await p.reload(); await p.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 });
-      await p.getByRole('button', { name: 'Ask Claude' }).click(); await p.waitForTimeout(500);
-      console.log('MORE', JSON.stringify({ ...more, followedToChangedEstimate: went, messagesBeforeReload: before, messagesAfterReload: await p.locator('.cx-msg').count() }));
+      await p.getByRole('button', { name: 'Ask Claude' }).click(); await p.waitForTimeout(900);
+      const went = null;
+      await p.getByRole('button', { name: 'Chats' }).click(); await p.waitForTimeout(300);
+      console.log('MORE', JSON.stringify({ ...more, modelAsked: asked, trace, controls, conversationsInDatabase: savedTo.length, keptUnder: savedTo[0] && savedTo[0].split('/').slice(0, 3).join('/'), messagesBeforeReload: before, messagesAfterReload: 'see chats', chatsListed: await p.locator('.cx-chat').count() }));
+      await p.getByRole('button', { name: 'Back' }).click();
     }
     // in sync: a change made in the database behind the page shows on the page without anyone navigating
     await p.locator('.rf-layer .workbar button').first().click().catch(() => {});
@@ -175,6 +183,19 @@ async function mcp(tool, args) {
   console.log('tools used:', Object.entries(calls).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + '×' + v).join(' '));
   console.log('page errors:', errs.slice(0, 8));
   fs.writeFileSync(OUT + '/report.json', JSON.stringify(report, null, 1));
+  // the same page against a backend that does not offer the new tools: nothing that cannot work is shown
+  {
+    const q = await b.newPage({ viewport: { width: 1440, height: 900 } }); await q.exposeFunction('__mcp', mcp);
+    await q.addInitScript(() => { window.__OLD = true; });
+    await q.addInitScript(INIT);
+    await q.goto('file://' + ARTIFACT); await q.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 }); await q.waitForTimeout(1500);
+    const home = (await q.locator('#root button:visible, #root a:visible').allTextContents()).map(x => x.trim()).filter(Boolean);
+    const est = (await mcp('list_estimates', {})).payload.estimates.find(e => e.latest_revision_status === 'CALCULATED');
+    await q.evaluate(pth => window.estimatorGo(pth), '/estimates/' + est.estimate_id + '/results/' + est.latest_revision_id); await q.waitForTimeout(2500);
+    const results = (await q.locator('#root button:visible, .cx-bar button:visible').allTextContents()).map(x => x.trim()).filter(Boolean);
+    console.log('OLD BACKEND', JSON.stringify({ analyticsShown: home.includes('Analytics'), importShown: home.some(x => /Import SDW/.test(x)), deleteShown: home.includes('Delete'), exportShown: results.includes('Export to Excel'), refineShown: results.includes('Refine freely'), askClaudeShown: results.includes('Ask Claude'), errors: await q.locator('.error-notice').count() }));
+    await q.close();
+  }
   console.log('screenshots and report:', OUT);
   await b.close();
 })();
