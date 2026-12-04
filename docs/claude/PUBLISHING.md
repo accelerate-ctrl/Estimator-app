@@ -4,6 +4,8 @@ The artifact is one file, built from this repository. It is not tied to the acco
 publishing the same file from another account makes that account's own artifact. Nothing is transferred; there is
 no "move" for an artifact.
 
+The full plan for the move to the team account, with its checks and rollback, is `TEAM_MIGRATION.md` beside this file.
+
 ## What the artifact is made of
 
 | Thing | Where it lives | Moves with a republish? |

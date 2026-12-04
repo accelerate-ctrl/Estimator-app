@@ -7941,6 +7941,14 @@ two objects are now named there with their plan reference. Nothing else changed:
 and 0 integrity violations. Verified on a fresh database: `make db-gate` passed, `make offering-gates` passed
 (ISOLATION CONFIRMED, SYNC CONFIRMED). Migration 0029 itself still awaits the owner (§55.4).
 
+## The plan for moving the artifact to the team account (2026-12-04)
+
+`docs/claude/TEAM_MIGRATION.md`: what is built and where, the migration in steps (publish again from the team
+account, prove it, pilot, cut over, retire the first artifact), what does not carry over (saved conversations, the
+link), the rollback, the decisions still with the owner, and a brief for the team account's session. Documentation
+only: no code, schema or test changed. The development backend was deployed by the owner today at image
+`v2.1.2-06b5e6b`.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
