@@ -7985,6 +7985,19 @@ A tool result that arrives without `payload` is read from its structured content
 page errors. Not verified: inside Claude in the team account, where the cause of the empty answer is still to be
 read from the new card.
 
+## The artifact build carries one copy of the connector client on every system (2026-12-04)
+
+The artifact built in the team account kept showing the web sign-in screen after the connector was allowed.
+Probable cause: `frontend/vite.artifact.config.ts` returned the swapped module's path as the operating system
+writes it. On Windows that has backslashes, which the bundler takes for a different module from the same file
+imported by `artifact/main.tsx`, so the page held two copies of the connector client: the gate connected one, the
+screens asked the other, which had none, and `/api/me` failed. Both paths are now in the bundler's own form
+(`normalizePath`); `scripts/inline_artifact.mjs` refuses a page in which the client appears other than once; and the
+connector handle and name are also kept on the page (`setMcp`, `held` in `frontend/src/artifact/api.ts`). Verified
+on Linux: the build; a build with the swapped path deliberately written in a second form is refused by the new
+check; `qa/artifact/walk.js` as "Estimator MCP" on a fresh database, 0 page errors. Not verified: a build on
+Windows, which this environment does not have.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

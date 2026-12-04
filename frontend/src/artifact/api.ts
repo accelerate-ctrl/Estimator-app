@@ -33,7 +33,7 @@ export async function findServer(): Promise<string> {
   const absent = new Set(["server_not_connected", "not_in_manifest"]);
   let telling: any = null, last: any = null;
   for (const name of order) {
-    try { await call(name, "whoami", {}); SERVER = name; return name; }
+    try { await call(name, "whoami", {}); SERVER = name; PAGE.__estimatorServer = name; return name; }
     catch (e: any) { last = e; if (!telling && !absent.has(e?.code)) { telling = e; SERVER = name; } }
   }
   throw telling ?? last ?? new Error("No Estimator connector answered.");
@@ -71,7 +71,14 @@ export function devUser(): string | null { return null; }
 export function setDevUser(_email: string | null) { /* no stub in the artifact */ }
 
 let mcp: any = null;
-export function setMcp(m: any) { mcp = m; }
+// The handle and the name are also kept on the page itself, so that code which reaches this module by
+// another route still finds the connector the gate connected.
+const PAGE: any = globalThis as any;
+export function setMcp(m: any) { mcp = m; PAGE.__estimatorMcp = m; }
+function held(): boolean {
+  if (!mcp && PAGE.__estimatorMcp) { mcp = PAGE.__estimatorMcp; if (PAGE.__estimatorServer) SERVER = PAGE.__estimatorServer; }
+  return !!mcp;
+}
 /** The connector bridge itself, for the Claude panel's use of the person's other connectors. */
 export function getMcp(): any { return mcp; }
 
@@ -261,7 +268,7 @@ export async function probe(): Promise<Reach> {
 /* ----------------------------------------------------------------- request */
 
 async function request(method: string, path: string, body?: any, form?: FormData) {
-  if (!mcp) throw new ApiError(503, { code: "NO_CONNECTOR", rule: `The Estimator connector (${NAMES.join(" or ")}) is not available in this view.` });
+  if (!held()) throw new ApiError(503, { code: "NO_CONNECTOR", rule: `The Estimator connector (${NAMES.join(" or ")}) is not available in this view.` });
   const url = new URL(path, "http://estimator.invalid");
   if (form) return passthrough(method, url, undefined, form);
   const query: Record<string, string> = {};
