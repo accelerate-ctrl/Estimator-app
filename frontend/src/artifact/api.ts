@@ -33,7 +33,7 @@ export async function findServer(): Promise<string> {
   const absent = new Set(["server_not_connected", "not_in_manifest"]);
   let telling: any = null, last: any = null;
   for (const name of order) {
-    try { await mcp.callTool(name, "whoami", {}); SERVER = name; return name; }
+    try { await call(name, "whoami", {}); SERVER = name; PAGE.__estimatorServer = name; return name; }
     catch (e: any) { last = e; if (!telling && !absent.has(e?.code)) { telling = e; SERVER = name; } }
   }
   throw telling ?? last ?? new Error("No Estimator connector answered.");
@@ -71,9 +71,33 @@ export function devUser(): string | null { return null; }
 export function setDevUser(_email: string | null) { /* no stub in the artifact */ }
 
 let mcp: any = null;
-export function setMcp(m: any) { mcp = m; }
+// The handle and the name are also kept on the page itself, so that code which reaches this module by
+// another route still finds the connector the gate connected.
+const PAGE: any = globalThis as any;
+export function setMcp(m: any) { mcp = m; PAGE.__estimatorMcp = m; }
+function held(): boolean {
+  if (!mcp && PAGE.__estimatorMcp) { mcp = PAGE.__estimatorMcp; if (PAGE.__estimatorServer) SERVER = PAGE.__estimatorServer; }
+  return !!mcp;
+}
 /** The connector bridge itself, for the Claude panel's use of the person's other connectors. */
 export function getMcp(): any { return mcp; }
+
+/** What a tool answered, as data. The platform gives it as `payload`; where a view gives only the tool's
+ * raw result, the same data is read from its structured content or its JSON text. */
+export function payloadOf(res: any): any {
+  if (res == null) return res;
+  if (res.payload !== undefined) return res.payload;
+  const raw = res.result ?? res;
+  if (raw?.structuredContent !== undefined) return raw.structuredContent;
+  const text = raw?.content?.find?.((c: any) => c?.type === "text")?.text;
+  if (typeof text === "string") { try { return JSON.parse(text); } catch { return text; } }
+  return undefined;
+}
+async function call(server: string, name: string, args: any, opts?: any): Promise<any> {
+  const res = await mcp.callTool(server, name, args, opts);
+  if (res && typeof res === "object" && res.payload === undefined) { try { res.payload = payloadOf(res); } catch { return { ...res, payload: payloadOf(res) }; } }
+  return res;
+}
 /** When this page last wrote to the Estimator: follow mode tells its own changes from someone else's by it. */
 let lastWrite = 0;
 export function lastLocalWrite(): number { return lastWrite; }
@@ -206,7 +230,7 @@ function track(name: string, args: Record<string, any>, payload: any) {
   entry.off = mcp.watchTool(SERVER, name, args, (ev: any) => {
     if (ev.type === "error") { setSync({ at: sync.at, error: toApiError(ev.error).message }); return; }
     setSync({ at: ev.result?.cache?.storedAt ?? Date.now(), error: null });
-    const now = JSON.stringify(ev.result?.payload);
+    const now = JSON.stringify(payloadOf(ev.result));
     if (now !== entry.last) { entry.last = now; refreshScreens(); }
   }, { cache: READ_CACHE, refetchInterval: POLL_MS });
 }
@@ -220,11 +244,11 @@ export async function refreshNow() {
 /** A read, tried again once when the platform says a retry may succeed (the service waking from
  * idle, a brief network fault). Only reads: a write that failed this way may still have happened. */
 async function readOnce(name: string, args: Record<string, any>): Promise<any> {
-  try { return await mcp.callTool(SERVER, name, args, { cache: READ_CACHE }); }
+  try { return await call(SERVER, name, args, { cache: READ_CACHE }); }
   catch (e: any) {
     if (!e?.retryable) throw e;
     await new Promise((r) => window.setTimeout(r, Math.min(e.retryAfterMs ?? 0, 8000) + 600 + Math.random() * 600));
-    return mcp.callTool(SERVER, name, args, { cache: READ_CACHE });
+    return call(SERVER, name, args, { cache: READ_CACHE });
   }
 }
 
@@ -234,9 +258,9 @@ async function readOnce(name: string, args: Record<string, any>): Promise<any> {
 export type Reach = { passthrough: boolean; store: boolean };
 export async function probe(): Promise<Reach> {
   const reach: Reach = { passthrough: true, store: true };
-  try { await mcp.callTool(SERVER, "api_read", { path: "/api/me" }, { cache: false }); passthroughWorked = true; }
+  try { await call(SERVER, "api_read", { path: "/api/me" }, { cache: false }); passthroughWorked = true; }
   catch (e: any) { if (!e?.retryable) { reach.passthrough = false; passthroughMissing = true; } }
-  try { await mcp.callTool(SERVER, "list_prototype_estimates", {}, { cache: false }); }
+  try { await call(SERVER, "list_prototype_estimates", {}, { cache: false }); }
   catch (e: any) { if (!e?.retryable) reach.store = false; }
   return reach;
 }
@@ -244,7 +268,7 @@ export async function probe(): Promise<Reach> {
 /* ----------------------------------------------------------------- request */
 
 async function request(method: string, path: string, body?: any, form?: FormData) {
-  if (!mcp) throw new ApiError(503, { code: "NO_CONNECTOR", rule: "The Estimator app connector is not available in this view." });
+  if (!held()) throw new ApiError(503, { code: "NO_CONNECTOR", rule: `The Estimator connector (${NAMES.join(" or ")}) is not available in this view.` });
   const url = new URL(path, "http://estimator.invalid");
   if (form) return passthrough(method, url, undefined, form);
   const query: Record<string, string> = {};
@@ -265,7 +289,7 @@ async function request(method: string, path: string, body?: any, form?: FormData
     }
     quietUntil = Date.now() + 60000; lastWrite = Date.now();
     try {
-      const res = await mcp.callTool(SERVER, tool.name, args, { cache: false });
+      const res = await call(SERVER, tool.name, args, { cache: false });
       try { await mcp.invalidate(SERVER); } catch { /* nothing cached */ }
       return res.payload;
     } finally {
@@ -319,7 +343,7 @@ async function passthrough(method: string, url: URL, body?: any, form?: FormData
   if (!read) { quietUntil = Date.now() + 60000; lastWrite = Date.now(); }
   try {
     const res = read ? await readOnce("api_read", args)
-                     : await mcp.callTool(SERVER, "api_request", args, { cache: false });
+                     : await call(SERVER, "api_request", args, { cache: false });
     passthroughWorked = true;
     if (read) { setSync({ at: res?.cache?.storedAt ?? Date.now(), error: null }); track("api_read", args, res.payload); }
     else { try { await mcp.invalidate(SERVER); } catch { /* nothing cached */ } }

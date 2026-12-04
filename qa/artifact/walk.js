@@ -190,6 +190,7 @@ async function mcp(tool, args) {
   {
     const q = await b.newPage({ viewport: { width: 1440, height: 900 } }); await q.exposeFunction('__mcp', mcp);
     await q.addInitScript(() => { window.__OLD = true; });
+    if (process.env.ESTIMATOR_CONNECTOR) await q.addInitScript((n) => { window.__NAME = n; }, process.env.ESTIMATOR_CONNECTOR);
     await q.addInitScript(INIT);
     await q.goto('file://' + ARTIFACT); await q.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 }); await q.waitForTimeout(1500);
     const home = (await q.locator('#root button:visible, #root a:visible').allTextContents()).map(x => x.trim()).filter(Boolean);

@@ -7972,6 +7972,32 @@ and is not affected; an image built after it and before this change would fail o
 clean environment with fastapi 0.165.1 and opentelemetry-api 1.45.3 on a fresh `make db-gate` database: the backend
 suite ran with no failure for the 88% of it that fit the local time limit; CI runs the whole of it.
 
+## The artifact never falls through to the web sign-in screen (2026-12-04)
+
+In the team account the artifact, once allowed, showed the web build's sign-in page, whose Google button cannot
+work inside Claude ("not found"). The application shows that page when its first question, `/api/me`, fails or
+comes back empty, and the artifact's gate had only asked the connector `whoami`, not that question. The gate
+(`frontend/src/artifact/main.tsx`) now asks `/api/me` itself before it draws the application and, when there is no
+account in the answer, stops at its own card with the reason and the connector's error code, and a Try again button.
+A tool result that arrives without `payload` is read from its structured content or JSON text (`payloadOf` in
+`frontend/src/artifact/api.ts`). The cards name the connector the page was built for. Verified:
+`npm run build:artifact`; `qa/artifact/walk.js` with `ESTIMATOR_CONNECTOR="Estimator MCP"` on a fresh database, 0
+page errors. Not verified: inside Claude in the team account, where the cause of the empty answer is still to be
+read from the new card.
+
+## The artifact build carries one copy of the connector client on every system (2026-12-04)
+
+The artifact built in the team account kept showing the web sign-in screen after the connector was allowed.
+Probable cause: `frontend/vite.artifact.config.ts` returned the swapped module's path as the operating system
+writes it. On Windows that has backslashes, which the bundler takes for a different module from the same file
+imported by `artifact/main.tsx`, so the page held two copies of the connector client: the gate connected one, the
+screens asked the other, which had none, and `/api/me` failed. Both paths are now in the bundler's own form
+(`normalizePath`); `scripts/inline_artifact.mjs` refuses a page in which the client appears other than once; and the
+connector handle and name are also kept on the page (`setMcp`, `held` in `frontend/src/artifact/api.ts`). Verified
+on Linux: the build; a build with the swapped path deliberately written in a second form is refused by the new
+check; `qa/artifact/walk.js` as "Estimator MCP" on a fresh database, 0 page errors. Not verified: a build on
+Windows, which this environment does not have.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

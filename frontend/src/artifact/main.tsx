@@ -9,7 +9,7 @@ import App from "../App";
 import { dialogs, files } from "../components/common";
 import "../styles.css";
 import "./artifact.css";
-import { fetchFile, findServer, probe, resetWatches, setMcp, toApiError, type Reach } from "./api";
+import { NAMES, api, fetchFile, findServer, probe, resetWatches, setMcp, toApiError, type Reach } from "./api";
 import ClaudeDock from "./ClaudeDock";
 import RefineLayer from "./refine/RefineLayer";
 import { confirmInPage, promptInPage } from "./dialogs";
@@ -94,13 +94,21 @@ function Root() {
     setMcp(mcp);
     try {
       await findServer();
+      // the application's own first question, asked here: a page that cannot say who the person is stops at
+      // this card with the reason, and never falls through to the web build's sign-in screen
+      const who: any = await api.get("/api/me");
+      if (!who || typeof who !== "object" || !(who.email || who.user_id)) {
+        const got = who === undefined ? "nothing" : typeof who === "string" ? `text: ${who.slice(0, 160)}` : JSON.stringify(who)?.slice(0, 160);
+        setPhase({ state: "failed", message: `The connector answered, but not with an account (received ${got}). Reconnect the ${NAMES.join(" or ")} connector in Claude under Settings → Connectors, then try again.` });
+        return;
+      }
       // what this Estimator can serve decides what is drawn: a control that cannot work is not shown
       const can = await probe(); setReach(can); hideWhatCannotWork(can);
       setPhase({ state: "ready" });
       claude.use("sample").then((s: any) => setSample(() => s)).catch(() => {});
       claude.use("desktop").then((d: any) => { if (d?.app) asDesktopApp(d); }).catch(() => {});
     } catch (e) {
-      setPhase({ state: "failed", message: toApiError(e).message });
+      const err = toApiError(e); setPhase({ state: "failed", message: `${err.message} [${err.code}${(e as any)?.code ? ` · ${(e as any).code}` : ""}]` });
     }
   };
   useEffect(() => { void connect(); }, []);
@@ -119,8 +127,11 @@ function Root() {
     <div className="cx-gate">
       <div className="cx-card">
         <h2>Zennify Estimator</h2>
-        {phase.state === "connecting" && <p>Connecting to the Estimator. Claude may ask you to allow this page to use the Estimator app connector.</p>}
-        {phase.state === "absent" && <p>This page works inside Claude with the Estimator app connector. Open it in Claude, with the connector added in Settings → Connectors.</p>}
+        {phase.state === "connecting" && <p>Connecting to the Estimator. Claude may ask you to allow this page to use the {NAMES.join(" or ")} connector.</p>}
+        {phase.state === "absent" && (<>
+          <p>Claude did not give this page a way to reach connectors. The page needs the connector named {NAMES.join(" or ")}: open the page inside Claude (not as a downloaded file), signed in to an account that has that connector, and allow it when Claude asks.</p>
+          <button className="primary-btn" onClick={() => void connect()}>Try again</button>
+        </>)}
         {phase.state === "failed" && (<>
           <p className="error-notice">{phase.message}</p>
           <button className="primary-btn" onClick={() => void connect()}>Try again</button>

@@ -1,6 +1,6 @@
 import path from "node:path";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, normalizePath, type Plugin } from "vite";
 
 /** The artifact build: the same screens, published as a page inside Claude.
  *
@@ -12,8 +12,12 @@ import { defineConfig, type Plugin } from "vite";
  *     not served from the root of a site.
  * scripts/inline_artifact.mjs then folds the output into one HTML document.
  */
-const real = path.resolve(__dirname, "src/api.ts");
-const swap = path.resolve(__dirname, "src/artifact/api.ts");
+// Both are kept in the form the bundler itself uses for a module's id (forward slashes). On Windows a path
+// with backslashes names the same file but a different module, so the page was built with two copies of the
+// connector client: the gate connected one, the screens asked the other, which had no connector, and the
+// application fell through to the web sign-in screen. scripts/inline_artifact.mjs refuses such a build.
+const real = normalizePath(path.resolve(__dirname, "src/api.ts"));
+const swap = normalizePath(path.resolve(__dirname, "src/artifact/api.ts"));
 
 const connectorApi: Plugin = {
   name: "connector-api",
@@ -21,7 +25,7 @@ const connectorApi: Plugin = {
   async resolveId(source, importer, options) {
     if (!importer || !/(^|\/)api$/.test(source)) return null;
     const found = await this.resolve(source, importer, { ...options, skipSelf: true });
-    return found && path.normalize(found.id) === real ? swap : null;
+    return found && normalizePath(found.id) === real ? swap : null;
   },
 };
 
