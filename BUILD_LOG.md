@@ -7932,6 +7932,15 @@ against a backend without the new tools.
 
 ---
 
+## The isolation gate names migration 0029's objects (2026-12-04, PLAN.md §55.4)
+
+CI on the pull request failed at `make offering-gates`: `qa/offering_map/isolation_gate.py` reported ISOLATION BROKEN
+because migration 0029 adds `estimate.prototype_document` and `estimate.prototype_document_pkey` outside schema
+`offering`, and the gate allows a cross-schema migration only the objects it names (as it does for 0022 to 0028). The
+two objects are now named there with their plan reference. Nothing else changed: 0 changed, 0 removed, 0 relationship
+and 0 integrity violations. Verified on a fresh database: `make db-gate` passed, `make offering-gates` passed
+(ISOLATION CONFIRMED, SYNC CONFIRMED). Migration 0029 itself still awaits the owner (§55.4).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
