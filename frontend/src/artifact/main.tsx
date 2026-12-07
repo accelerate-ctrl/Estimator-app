@@ -69,6 +69,14 @@ function hideWhatCannotWork(can: Reach) {
   sweep(); new MutationObserver(sweep).observe(document.getElementById("root")!, { childList: true, subtree: true });
 }
 
+/* A link out of the page that asks for a new tab opens nothing in the Claude desktop app; a plain link is
+ * followed by the viewer itself, in the app and in a browser alike. So the request for a new tab is taken off
+ * a link as it is clicked. The screens are shared with the web build, where the new tab is right. */
+document.addEventListener("click", (e) => {
+  const a = (e.target as HTMLElement | null)?.closest?.('a[target="_blank"]') as HTMLAnchorElement | null;
+  if (a && /^https?:/i.test(a.getAttribute("href") ?? "")) a.removeAttribute("target");
+}, true);
+
 function RouteWatch() {
   const { pathname } = useLocation();
   const navigate = useNavigate();

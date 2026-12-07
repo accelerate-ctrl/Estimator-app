@@ -165,6 +165,10 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     assert any(l["line_id"] == line_id for l in rev["lines"])
     assert rev["full_estimate"] is not None and rev["full_estimate"]["rule_version"] == "v2.0.0"
     # Try changes (API-016): the same lines under other deal settings, nothing written
+    # the estimate in words, by topic, and the same revision in summary (PLAN.md §62)
+    topics = call("explain_revision", revision_id=revision_id)["topics"]
+    assert topics and call("explain_revision", revision_id=revision_id, topics=[topics[0]["key"]])["explanation"][0]["text"]
+    assert call("get_revision", revision_id=revision_id, detail="summary")["lines"]["rows"]
     tried = call("try_revision_settings", revision_id=revision_id, complexity="High", risk="High", new_logo=True, location="Offshore")
     assert tried["tried"]["settings"]["risk"] == "High" and "delta" in tried
     # …or only the setting to vary: the others are the revision's own

@@ -6717,3 +6717,84 @@ checks pass (29 screens, flow, export, refinement, upload, sync, connectors). Th
 viewer's emulator with no error.
 
 **Not tested:** inside Claude with the real database capability, real connectors and the person's real model.
+
+## 62. The connector answers a conversation compactly, and says what is true of its answers (2026-12-07; built and tested locally, awaiting the owner; four further changes proposed and not built)
+
+**The need (the hand-off of 2026-12-07 from the account that publishes the artifact).** People now work on
+estimates in an ordinary Claude chat through the connector; the artifact's "Ask Claude" opens one, with no prompt of
+ours in it. Measured there on a two-line estimate: `calculate_revision` 55 KB, `get_revision` 65 KB,
+`try_revision_settings` 109 KB; a chat spent about 95,000 tokens on its first answer and 308,000 after three turns.
+Measured here on the local database before any change: `get_revision` on four lines 77 KB, of which the estimate
+described in words is 41 KB and the fact record 11 KB; on fifty lines 225 KB. The owner has ruled that the link to
+the chat carries no prompt, procedure or rules, so what a chat must know has to be said by the connector itself.
+
+**62.1 `detail` on the three tools that return a full estimate (built).** `get_revision`, `calculate_revision` and
+`try_revision_settings` take `detail`: `full` is the application's own answer, unchanged; `summary` is the same
+answer with parts left out. It is made in the connector (`backend/app/mcp/compact.py`) from the payload the route
+returned for that person: the route, the engine and the roles are the same, nothing is calculated, rounded or
+derived, and a cost the person may not see is not in the summary either. Left out, and named in the answer's
+`left_out` with the way to read each: the lines' 13-field snapshots, each line's offering and its share of the
+staffed hours, revenue and cost, the staffing hours week by week, the fact record, and the estimate in words. The
+lines are a table (one list of column names, one row of values per line), and a check or gate names its lines by
+line number. Measured: fifty lines 225 KB to 14.7 KB; four lines 77 KB to 8 KB; `calculate_revision` on fifty lines
+6.6 KB; `try_revision_settings` 11.8 KB.
+
+**62.2 The default stays `full`, by setting (a departure from the hand-off, which asked for `summary`).** The
+artifact's screens read these same named tools and need the whole record; the artifact published today sends no
+`detail`. A default of `summary` would empty its Results screen the moment the backend was deployed. So: the
+default is `full`; `ESTIMATOR_MCP_DETAIL_DEFAULT=summary` turns it over without a release; the page now asks for
+`full` by name (`full: true` in the generated `tools.ts`), and sends the request as before to a backend that
+refuses the argument. The order is therefore: deploy the backend; publish the artifact built from this commit;
+then set the default to `summary`. Until the last step a chat is steered by the tools' descriptions and the
+connector's instructions, which both say to pass `detail='summary'` in a conversation.
+
+**62.3 `explain_revision` (built).** The estimate in words, by topic: without `topics`, the list of topics with
+each one's value (2 KB); with them, the text and working of those asked for. It reads the same route as
+`get_revision` and changes nothing. The page does not use it and its route table leaves it out.
+
+**62.4 What is true of every answer, in the connector's instructions (built).** Five statements of fact, added to
+`INSTRUCTIONS` in `backend/app/mcp/server.py`: where a Scope Item's identifier, role and hours come from; what a
+line's hours are and what an adjustment is; that price, weeks, staffing, contingency and margin exist only as the
+calculation returns them, and that trying varies settings, not lines; `detail`; and that a write is recorded under
+the person, to be described and agreed before it is made.
+
+**62.5 `create_estimate` said what it does not do (built: the description, not the behaviour).** A repeated
+`estimate_id` is not refused: it creates nothing and returns the estimate the id already names, unchanged, and
+`ID_TAKEN` is for an id that is someone else's. That is the safe behaviour for a retry, so the description now says
+it and a test holds it. `add_line` and `add_custom_line` already said only "safe to retry".
+
+**Proposed, not built; each needs the owner.**
+
+- **62.6 `try_revision_lines`: the effect of changing lines, without writing.** A route beside `/try` that applies
+  line changes (level, quantity, adjusted hours, role, an added library item, a removed line) to the revision's
+  lines in memory and runs the same gates and the same engine, storing nothing. It needs the gates to take lines
+  that are not in the database and a snapshot taken for an added item without a line being made, so it is engine
+  -adjacent work under document 11 and wants its own TRD entry and tests against the golden vectors.
+- **62.7 Publishing and sync as jobs.** Publishing a rule set or a rate card recalculates every open revision
+  inside one request. A job with an identifier returned at once, and a route to read its state, needs somewhere to
+  keep the job (a table: DDL) and a worker; the existing Cloud Run jobs are the natural home.
+- **62.8 Production.** The organisation's connector points at the development backend. Before a wider rollout: the
+  same build in production, the connector pointed at it under the same name, and `whoami` reporting production.
+- **62.9 Outcomes.** Recording won or lost and delivered hours, and calibrating library hours from them, is out of
+  scope in the version 2 requirements and `insight.estimate_outcome` is never written. Listed so it is not lost.
+
+**Also in this change, from the same hand-off.** In the artifact: "Download the template" on the import screen
+goes through the file helper the exports use; a link that asks for a new tab is followed as a plain link (a new tab
+opens nothing in the Claude desktop app); and the person's identity, once read, answers a later failure to read it
+again, so the web build's sign-in screen cannot appear after start-up. `qa/artifact/walk.js` now stages an upload
+as the Claude app does by default (`ESTIMATOR_STAGE=refuse` and `inline` are the other two routes).
+
+**Not in this change.** The hand-off's front-end patch (the loading screen, `grounding.ts`, the plain link to
+Claude, the page re-reading on focus) was not supplied with it and is not in the repository: the artifact the team
+account publishes still differs from this branch by that patch. The floating bar lying over the last row of My
+estimates is left until the patch is in, because the patch changes the same two files.
+
+**Tested (local database, fresh `make db-gate`).** `backend/tests/test_mcp_compact.py`, 11 tests: `full` is the
+default and equals the route's answer; the setting turns the default over; a summary has the same totals, derived
+values, staffing rows, phases, lines and flags and none of the bulk, and is under a quarter of the size; cost is in
+the summary only where it is in the full answer; calculating and trying in summary; the explanation listed and read
+by topic; a revision never calculated; a bad `detail` and a refusal; a repeated estimate id; and the module on a
+hand-made payload. The catalogue walk calls the new tool. The connector's four test files: 58 passed. The artifact
+walk on the rebuilt page against the new backend: 29 screens, the flow, export, a staged upload, refinement, sync,
+0 page errors. **Not tested:** the whole backend suite locally (CI runs it); a real Claude chat's token use with
+`summary`, which is the hand-off's own acceptance and can only be measured there.

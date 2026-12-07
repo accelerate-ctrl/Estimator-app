@@ -8028,6 +8028,24 @@ estimating flow, export, upload, refinement, sync; 0 page errors); the pictures 
 workspace after an import, the home screen, analytics and the full estimate. Published to the first account's
 artifact for the owner to try before the team account's.
 
+## Compact connector answers for a conversation (2026-12-07, PLAN.md §62)
+
+From the hand-off written in the account that publishes the artifact. `backend/app/mcp/compact.py` (new):
+`detail` (`summary` or `full`) on `get_revision`, `calculate_revision` and `try_revision_settings`, the summary made
+in the connector from the route's own answer; `explain_revision` (the estimate in words, by topic); five statements
+of fact added to the connector's instructions; `create_estimate`'s description corrected to what it does. The
+default is `full` and `ESTIMATOR_MCP_DETAIL_DEFAULT=summary` turns it over, because the published artifact's
+screens read these tools without `detail` (§62.2). Fifty lines: 225 KB to 14.7 KB. The page asks for `full` by name
+(`frontend/scripts/gen_connector_tools.py`, `tools.ts`, `api.ts`) and `frontend/artifact.capabilities.json` lists
+`explain_revision`. Three artifact defects from the hand-off fixed (the template download, new-tab links, the
+sign-in screen after start-up); the walk stages uploads as Claude does. No DDL, no route, no engine or rule change;
+`docs/openapi.json` is unchanged. Tests: `test_mcp_compact.py` (11), the connector's four files 58 passed, the
+artifact walk clean. Proposed and not built: `try_revision_lines`, jobs for publishing, production, outcomes
+(§62.6 to §62.9). Not supplied and so not merged: the hand-off's front-end patch.
+
+**Order of rollout:** deploy the backend, publish the artifact from this commit (re-declaring its tools, for
+`explain_revision`), then set `ESTIMATOR_MCP_DETAIL_DEFAULT=summary` on the `estimator` service.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

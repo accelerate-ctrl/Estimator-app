@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { Breadcrumbs } from "../../App";
-import { useLoad, dialogs } from "../../components/common";
+import { useLoad, dialogs, files } from "../../components/common";
 import { DataTable, Feedback, KeyValue, PAGE, PageHeader, StatusPill, useAction, when } from "../../console/components";
 
 /** Adding Scope Items from a spreadsheet (PLAN.md §19.4): upload, check the
@@ -64,7 +64,8 @@ export default function ImportScopeItems() {
       <Breadcrumbs trail={[{ label: "Admin Console", to: "/admin" }, { label: "Import from spreadsheet" }]} />
       <PageHeader eyebrow="SCOPE LIBRARY" title="Import Scope Items from a spreadsheet"
                   lede={<>Columns are matched to the master's thirteen fields by name; every row is checked the way the form checks one; the valid rows become candidates that <b>wait for a person</b> under <Link to="/admin/candidates">Candidates</Link>. Identifiers are minted on publication, never imported, and a blank cell stays blank.</>}
-                  actions={<a className="secondary-btn" href="/api/admin/scope-items/imports/template" data-testid="imp-template">Download the template</a>} />
+                  actions={<a className="secondary-btn" href="/api/admin/scope-items/imports/template" data-testid="imp-template"
+                             onClick={(e) => { e.preventDefault(); files.download("/api/admin/scope-items/imports/template"); }}>Download the template</a>} />
       <Feedback error={error} notice={notice} onDismissError={() => setError(null)} onDismissNotice={() => setNotice(null)} />
 
       {/* ---- 1. upload ---- */}

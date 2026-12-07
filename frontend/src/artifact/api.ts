@@ -267,6 +267,14 @@ export async function probe(): Promise<Reach> {
 
 /* ----------------------------------------------------------------- request */
 
+/** Who the person is, as the connector first said. It does not change while the page is open, so a later
+ * failure to read it again is answered with it: the screens then report their own failures, and the
+ * application does not take a passing fault for a person who is not signed in. */
+let knownMe: any = null;
+
+/** Set once a backend has refused `detail`: it is an older one, whose answer is the full record anyway. */
+let detailUnknown = false;
+
 async function request(method: string, path: string, body?: any, form?: FormData) {
   if (!held()) throw new ApiError(503, { code: "NO_CONNECTOR", rule: `The Estimator connector (${NAMES.join(" or ")}) is not available in this view.` });
   const url = new URL(path, "http://estimator.invalid");
@@ -280,11 +288,15 @@ async function request(method: string, path: string, body?: any, form?: FormData
   const { tool, params } = hit;
   const args: Record<string, any> = { ...coerce(tool, query), ...fields, ...params };
   for (const k of Object.keys(args)) if (args[k] === undefined) delete args[k];
+  // the screens are drawn from the whole record; a tool that can answer in summary is asked for it in full
+  const asked = !!tool.full && !detailUnknown;
+  if (asked) args.detail = "full";
   try {
     if (!tool.writes) {
       const res = await readOnce(tool.name, args);
       setSync({ at: res?.cache?.storedAt ?? Date.now(), error: null });
       if (tool.method === "GET") track(tool.name, args, res.payload);
+      if (url.pathname === "/api/me" && res.payload && typeof res.payload === "object") knownMe = res.payload;
       return res.payload;
     }
     quietUntil = Date.now() + 60000; lastWrite = Date.now();
@@ -296,7 +308,12 @@ async function request(method: string, path: string, body?: any, form?: FormData
       quietUntil = Date.now() + 1500;
     }
   } catch (e) {
-    throw toApiError(e);
+    const err = toApiError(e);
+    // a backend from before `detail` refuses the argument as one it does not know, and has done nothing:
+    // the request is sent as it always was, and `detail` is not sent again
+    if (method === "GET" && url.pathname === "/api/me" && knownMe) return knownMe;
+    if (asked && err.status === 422 && /detail/i.test(JSON.stringify(err.detail ?? err.message))) { detailUnknown = true; return request(method, path, body, form); }
+    throw err;
   }
 }
 

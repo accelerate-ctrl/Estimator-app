@@ -40,6 +40,7 @@ from urllib.parse import quote
 import re
 
 from ..modules.data_quality import DQ_VIEWS
+from . import compact
 
 # Digits included deliberately: l3_id, l4_key, l1_key and si_id all carry one,
 # and a pattern of [a-z_]+ matched none of them — which left the placeholder
@@ -59,14 +60,26 @@ class Tool:
     required: tuple = ()
     writes: bool = False
     destructive: bool = False
+    # how the connector may shorten this tool's answer for a conversation (app/mcp/compact.py): "revision",
+    # "calculation" and "try" take `detail`; "explain" reads one part of the revision's answer. The route
+    # is the same and never sees these arguments.
+    shape: str = ""
 
     @property
     def path_params(self) -> list[str]:
         return PATH_PARAM.findall(self.path)
 
     def schema(self) -> dict:
-        return {"type": "object", "properties": self.properties,
+        properties = dict(self.properties)
+        if self.shape in compact.SHAPES:
+            properties["detail"] = compact.DETAIL
+        return {"type": "object", "properties": properties,
                 "required": list(self.required), "additionalProperties": False}
+
+    @property
+    def connector_only(self) -> tuple:
+        """Arguments the connector itself answers; they are not the route's and are not sent to it."""
+        return ("detail",) if self.shape in compact.SHAPES else ("topics",) if self.shape == "explain" else ()
 
     def annotations(self) -> dict:
         return {"readOnlyHint": not self.writes,
@@ -242,7 +255,9 @@ CATALOGUE: tuple[Tool, ...] = (
     Tool("create_estimate",
          "Create an estimate. It starts with revision 1 in DRAFT, owned by you. "
          "Pass estimate_id — any identifier you mint yourself — to make the call safe to retry: a second "
-         "call with the same id is refused as ID_TAKEN rather than creating a second estimate.",
+         "call with the same id creates nothing and returns the estimate that id already names, UNCHANGED "
+         "(the name and client sent the second time are ignored, so compare what comes back). An id that "
+         "belongs to someone else is refused as ID_TAKEN.",
          "POST", "/api/estimates",
          {"estimate_name": {"type": "string", "minLength": 1},
           "client_name": _STR, "estimate_id": _IDEMPOTENCY}, ("estimate_name",), writes=True),
@@ -250,8 +265,20 @@ CATALOGUE: tuple[Tool, ...] = (
          "One revision in full: its settings, its lines with their 13-field snapshots, and the last "
          "calculation run with its full estimate (timeline, staffing plan by week, revenue, contingency; cost "
          "and margin before contingency only for Administrators and Margin Viewers). A superseded revision "
-         "is readable and never editable.",
-         "GET", "/api/revisions/{revision_id}", {"revision_id": _STR}, ("revision_id",)),
+         "is readable and never editable. In a conversation pass detail='summary': the same figures in a "
+         "few KB, without the line snapshots, the hours by week and the long explanation (explain_revision "
+         "has that).",
+         "GET", "/api/revisions/{revision_id}", {"revision_id": _STR}, ("revision_id",), shape="revision"),
+    Tool("explain_revision",
+         "Why each figure of a revision's calculated estimate is what it is, in words: the rule that produced "
+         "it, what went into it and what would change it. Without topics, the list of topics (build hours, "
+         "size, weeks, each staffing row, contingency, price) with each one's value; with topics=[key, ...], "
+         "the text and working of those. It reads the stored estimate and changes nothing.",
+         "GET", "/api/revisions/{revision_id}",
+         {"revision_id": _STR,
+          "topics": {"type": "array", "items": {"type": "string"},
+                     "description": "Topic keys from this tool's own list. Leave out to get the list."}},
+         ("revision_id",), shape="explain"),
     Tool("create_revision",
          "Open a new revision of an estimate, copying the current one. The previous revision becomes "
          "superseded and can no longer be changed.",
@@ -308,14 +335,16 @@ CATALOGUE: tuple[Tool, ...] = (
          "Try changes: the full estimate the revision's lines would give with other deal settings, beside the "
          "calculated one, with the difference per staffed row and on the totals. Send only the settings to vary; "
          "any left out are the revision's own (note the names: complexity, risk, new_logo, location). Nothing is "
-         "written or recorded; apply it with set_revision_settings and calculate_revision.",
+         "written or recorded; apply it with set_revision_settings and calculate_revision. It varies the deal "
+         "settings only: the effect of changing a line is not known until the line is changed and the revision "
+         "calculated. In a conversation pass detail='summary'.",
          "POST", "/api/revisions/{revision_id}/try",
          {"revision_id": _STR,
           "complexity": {"type": "string", "enum": ["Low", "Medium", "High"], "description": "Overall complexity to try."},
           "risk": {"type": "string", "enum": ["Low", "Medium", "High"], "description": "Risk level to try; it sets the contingency."},
           "new_logo": {"type": "boolean", "description": "New-logo client to try."},
           "location": {"type": "string", "enum": ["Onshore", "Nearshore", "Offshore"], "description": "Delivery location to try."}},
-         ("revision_id",)),
+         ("revision_id",), shape="try"),
     Tool("clear_revision_lines",
          "Remove every line from an editable revision at once. Requires confirm=true. Stored calculation runs "
          "are kept and the revision reads as stale until it is calculated again.",
@@ -388,14 +417,14 @@ CATALOGUE: tuple[Tool, ...] = (
          "hours, or settings never chosen, answer ESTIMATE_GATES_FAILED with every gate and no estimate. An "
          "incomplete line, an unrecognised role or a build line on an unknown platform is reported (gates G1 to "
          "G3, and the checks) and never blocks: the line is calculated with the hours it has. Every other check "
-         "reports and never blocks.",
+         "reports and never blocks. In a conversation pass detail='summary'.",
          "POST", "/api/revisions/{revision_id}/calculate",
          {"revision_id": _STR,
           "complexity": {"type": "string", "enum": ["Low", "Medium", "High"], "description": "Overall complexity."},
           "risk": {"type": "string", "enum": ["Low", "Medium", "High"], "description": "Risk level; it sets the contingency."},
           "new_logo": {"type": "boolean", "description": "Whether the client is a new logo."},
           "location": {"type": "string", "enum": ["Onshore", "Nearshore", "Offshore"], "description": "Development team location."}},
-         ("revision_id",), writes=True),
+         ("revision_id",), writes=True, shape="calculation"),
 
     # ------------------------------------------- the artifact prototype's store (PLAN.md §55)
     Tool("list_prototype_estimates",

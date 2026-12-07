@@ -577,6 +577,12 @@ Until then the artifact says a step "is not available here yet" on screens that 
 **To check it.** `curl` the connector's tool list with a bearer token, or simply open the artifact:
 Analytics and Admin Console → Estimating → Rate card load only when `api_read` is offered.
 
+**Compact answers for a Claude chat (PLAN.md §62).** `get_revision`, `calculate_revision` and
+`try_revision_settings` take `detail`; a call that does not say gets `full`. Once every published
+artifact is built from a commit that asks for `full` by name, set `ESTIMATOR_MCP_DETAIL_DEFAULT=summary`
+on the `estimator` service so a chat gets the short answer without asking. Setting it before then
+empties the Results screen of an older artifact.
+
 **To switch the pass-through off** in one environment (the artifact then serves only what the named
 tools cover): set `ESTIMATOR_MCP_PASSTHROUGH=0` on the `estimator` service.
 
