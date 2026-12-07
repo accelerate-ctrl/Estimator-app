@@ -31,7 +31,8 @@ async function mcp(tool, args) {
   return { payload };
 }
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+  const b = await chromium.launch(); const [VW, VH] = String(process.env.ESTIMATOR_VIEW || '1440x900').split('x').map(Number);   // the width of the Claude panel the page is read in
+  const p = await b.newPage({ viewport: { width: VW, height: VH } });
   const errs = []; p.on('pageerror', e => errs.push('PAGEERR ' + String(e).slice(0, 200))); p.on('console', m => m.type() === 'error' && errs.push(m.text().slice(0, 200)));
   await p.exposeFunction('__mcp', mcp);
   const INIT = () => {
@@ -66,7 +67,19 @@ async function mcp(tool, args) {
     await p.evaluate(r => window.estimatorGo(r), route); await p.waitForTimeout(1600);
     const notices = await p.locator('.error-notice').allTextContents();
     const text = (await p.locator('#root').innerText()).replace(/\s+/g, ' ');
+    if (process.env.ESTIMATOR_SHOTS) await p.screenshot({ path: OUT + '/r' + String(report.length).padStart(2, '0') + route.replace(/[^a-z0-9]+/gi, '_') + '.png' });
     report.push({ route, ok: notices.length === 0, notices: notices.map(n => n.slice(0, 160)), chars: text.length, loading: /Loading…\s*$/.test(text.slice(-40)) });
+  }
+  // ESTIMATOR_SHOTS=only: pictures of every screen at ESTIMATOR_VIEW, then a worksheet imported through the screen's own control
+  if (process.env.ESTIMATOR_SHOTS === 'only') {
+    await p.evaluate(() => window.estimatorGo('/')); await p.waitForTimeout(1200);
+    const made = (await mcp('create_estimate', { estimate_name: 'Shots ' + Date.now() })).payload;
+    await p.evaluate(id => window.estimatorGo('/estimates/' + id), made.estimate_id); await p.waitForTimeout(2500);
+    await p.screenshot({ path: OUT + '/s1-workspace-empty.png' });
+    await p.locator('[data-testid="import-file"]').setInputFiles(__dirname + '/../../handoff_v2/qa/sdw_corpus/sheets/01_standard.xlsx'); await p.waitForTimeout(5000);
+    await p.screenshot({ path: OUT + '/s2-workspace-imported.png' });
+    await p.screenshot({ path: OUT + '/s3-workspace-imported-full.png', fullPage: true });
+    console.log('shots:', OUT); await b.close(); return;
   }
   const bad = report.filter(r => !r.ok);
   console.log('SCREENS', report.length, 'with an error notice:', bad.length);

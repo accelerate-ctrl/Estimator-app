@@ -8011,6 +8011,23 @@ Verified: the build; the walk in that mode as "Estimator MCP" on a fresh databas
 the rate card draft created, 29 screens, 0 page errors). Not verified: that the staged route is what the team
 account's organisation refuses; if `api_request` itself is refused there, the new message will say so.
 
+## The artifact laid out for a Claude panel (2026-12-07)
+
+The owner, after a worksheet import in the artifact: "the UI is not similar to the one in the web application".
+The screens are the web application's own, laid out for a browser window some 1440 wide; a Claude panel is
+commonly 800 to 1200, where the workspace's three columns squeezed the estimate's lines until the role control, the
+quantity and "+ Library" were cut off and the Claude buttons lay over the list. `frontend/src/artifact/artifact.css`
+(the artifact build only; the web build is unchanged) now, below 1320: lays the platform list across the top of the
+catalogue in columns, gives the lines panel a fixed share, lets a line's controls and the panel's head wrap, keeps
+the estimate's header in whole groups, and reduces the sync note to its dot; below 1000 the top bar drops its
+labels; below 900 the workspace is one column with the estimate's lines first. At every width the role control is
+drawn as the Level control beside it. `qa/artifact/walk.js` takes `ESTIMATOR_VIEW=WxH` for the panel's size and
+`ESTIMATOR_SHOTS` to keep a picture of every screen (`only`: the pictures and a worksheet imported through the
+screen's own control, without the rest of the walk). Verified: the build; the walk at 1100x800 (29 screens, the
+estimating flow, export, upload, refinement, sync; 0 page errors); the pictures at 820 and 1100 read by eye for the
+workspace after an import, the home screen, analytics and the full estimate. Published to the first account's
+artifact for the owner to try before the team account's.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
