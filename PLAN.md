@@ -6784,10 +6784,17 @@ opens nothing in the Claude desktop app); and the person's identity, once read, 
 again, so the web build's sign-in screen cannot appear after start-up. `qa/artifact/walk.js` now stages an upload
 as the Claude app does by default (`ESTIMATOR_STAGE=refuse` and `inline` are the other two routes).
 
-**Not in this change.** The hand-off's front-end patch (the loading screen, `grounding.ts`, the plain link to
-Claude, the page re-reading on focus) was not supplied with it and is not in the repository: the artifact the team
-account publishes still differs from this branch by that patch. The floating bar lying over the last row of My
-estimates is left until the patch is in, because the patch changes the same two files.
+**62.10 The hand-off's front-end patch (merged the same day, once supplied).** `artifact-changes.patch`, made
+in the publishing account against `e3b0cfe`, applied without conflict: a loading screen in the page's own HTML,
+told which start-up step is running; `grounding.ts` (the whole library read once and every proposed line checked
+against it, a long document read in full part by part with each item's quote looked up in the text, and an audit
+of each answer shown to the person); "Ask Claude" as a plain link to a new Claude chat with nothing written in it
+(`handoff.ts`), and "Ask here" for the chat in the page; the page re-reading when its window regains focus; no
+80,000-character cut-off on an attachment. Two things were changed on the way in: the styles of a hand-off dialog
+that no longer exists were left out, and My estimates is given room at the bottom so its last row scrolls clear of
+the Claude buttons (the hand-off's defect 4). Its 34 checks are `qa/artifact/grounding/` with `run.sh`. **One
+reversal to note:** the chat in the page now asks for the most capable model tier with high effort where there is
+material or an estimate, where §61 had it follow the model the person uses in Claude.
 
 **Tested (local database, fresh `make db-gate`).** `backend/tests/test_mcp_compact.py`, 11 tests: `full` is the
 default and equals the route's answer; the setting turns the default over; a summary has the same totals, derived

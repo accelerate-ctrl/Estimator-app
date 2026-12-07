@@ -8046,6 +8046,20 @@ artifact walk clean. Proposed and not built: `try_revision_lines`, jobs for publ
 **Order of rollout:** deploy the backend, publish the artifact from this commit (re-declaring its tools, for
 `explain_revision`), then set `ESTIMATOR_MCP_DETAIL_DEFAULT=summary` on the `estimator` service.
 
+## The publishing account's front-end patch merged (2026-12-07, PLAN.md §62.10)
+
+`artifact-changes.patch` from the hand-off archive, applied to the branch without conflict: the loading screen
+(`frontend/artifact.html`, `main.tsx`), `frontend/src/artifact/grounding.ts` and `handoff.ts` (new),
+`ClaudeDock.tsx`, `chats.ts`, `attachments.ts`, `artifact.css`. Left out: the styles of the removed hand-off
+dialog. Added: room under My estimates for the Claude buttons. The 34 grounding checks are in
+`qa/artifact/grounding/` (`run.sh`): 34 ok. `qa/artifact/walk.js` and `converse.js` open the in-page chat by
+"Ask here", give the stand-in `sample.json`, and report that "Ask Claude" is a plain link to
+`https://claude.ai/new` with no target. Verified: type check, build (3,289 KB), the full walk against the new
+backend (29 screens, the chat's tools including `check_proposal`, a build from four attached files, a staged
+upload, refinement; 0 page errors). The archive's file paths use backslashes: it was made on Windows, which is
+the system the duplicate-module fault of 2026-12-04 was inferred for. Not verified: the loading screen and the
+reader passes inside Claude; the stand-in for Claude here answers no reader call.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

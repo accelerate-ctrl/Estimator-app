@@ -169,3 +169,17 @@ body.no-passthrough [data-testid="nav-analytics"], body.no-passthrough .menu a[h
   .scopebar .divider { display: none; }
   .scopebar .lines { margin-left: auto; }
 }
+
+/* what the page itself checked about an answer (./grounding) */
+.cx-checks { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; background: var(--light-teal); color: var(--ink-2); display: flex; flex-direction: column; gap: 4px; }
+.cx-checks p { margin: 0; }
+.cx-checks.bad { background: var(--notice-bg); border: 1px solid var(--notice-line); color: #7a3f06; }
+
+/* the hand-off to a full Claude chat is the main action; the in-page chat is the small one beside it */
+a.cx-open { text-decoration: none; display: inline-block; }
+.cx-here { background: var(--paper); color: var(--deep-teal); border: 1px solid var(--line); border-radius: 99px; padding: 9px 14px; font-weight: 600; font-size: 13px; cursor: pointer; }
+.cx-here:hover { border-color: var(--bright-teal); }
+
+/* the Claude buttons float over the bottom right corner: the last row of a list can be scrolled clear of them */
+.home { padding-bottom: 96px; }
+@media (max-width: 1320px) { .cx-here { padding: 8px 12px; } }

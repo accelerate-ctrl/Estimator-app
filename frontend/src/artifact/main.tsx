@@ -87,6 +87,16 @@ function RouteWatch() {
   return null;
 }
 
+/** The loading screen is part of the page's own HTML (artifact.html), so it is on screen before this script
+ * has loaded. Here it is told which real start-up step is running, and taken away when start-up ends. */
+function loading(stage: number | null, line?: string) {
+  const el = document.getElementById("zl"); if (!el) return;
+  if (stage === null) { el.classList.add("zl-out"); window.setTimeout(() => { if (el.classList.contains("zl-out")) el.hidden = true; }, 500); return; }
+  el.hidden = false; el.classList.remove("zl-out");
+  const status = document.getElementById("zl-status"); if (status && line) status.textContent = line;
+  Array.from(document.getElementById("zl-steps")?.children ?? []).forEach((li, k) => { li.className = k < stage ? "done" : k === stage ? "on" : ""; });
+}
+
 type Phase = { state: "connecting" } | { state: "ready" } | { state: "absent" } | { state: "failed"; message: string };
 
 function Root() {
@@ -95,13 +105,13 @@ function Root() {
   const [reach, setReach] = useState<Reach>({ passthrough: true, store: true });
 
   const connect = async () => {
-    setPhase({ state: "connecting" });
+    setPhase({ state: "connecting" }); loading(0, "Connecting to the Estimator");
     const claude = (window as any).claude;
     const mcp = claude?.use ? await claude.use("mcp") : null;
     if (!mcp) { setPhase({ state: "absent" }); return; }
     setMcp(mcp);
     try {
-      await findServer();
+      await findServer(); loading(1, "Reading your account and roles");
       // the application's own first question, asked here: a page that cannot say who the person is stops at
       // this card with the reason, and never falls through to the web build's sign-in screen
       const who: any = await api.get("/api/me");
@@ -111,6 +121,7 @@ function Root() {
         return;
       }
       // what this Estimator can serve decides what is drawn: a control that cannot work is not shown
+      loading(2, "Loading the scope library and rules");
       const can = await probe(); setReach(can); hideWhatCannotWork(can);
       setPhase({ state: "ready" });
       claude.use("sample").then((s: any) => setSample(() => s)).catch(() => {});
@@ -120,6 +131,7 @@ function Root() {
     }
   };
   useEffect(() => { void connect(); }, []);
+  useEffect(() => { if (phase.state !== "connecting") loading(null); }, [phase]);
 
   if (phase.state === "ready") {
     return (

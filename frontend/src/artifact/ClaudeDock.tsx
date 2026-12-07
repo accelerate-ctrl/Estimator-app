@@ -16,9 +16,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { SERVER, api, getMcp, onSync, refreshNow, refreshScreens, type SyncState } from "./api";
 import { asContext, readAttachment, type Attachment } from "./attachments";
+import { DIRECT_CHARS, DIRECT_TOTAL, auditAnswer, checkProposal, readWhole } from "./grounding";
 import { deleteChat, newChatId, openChats, saveChat, where as chatsKeptIn, type Chat, type Msg, type Step } from "./chats";
 import { change, closeRefine, effective, getRefine, onRefine, openRefine, type Op, type RefState } from "./refine/store";
 import { TOOLS } from "./tools";
+import { CLAUDE_CHAT_URL } from "./handoff";
 
 /** What one conversation may carry in attachment text; the oldest attachments are dropped first. */
 const CONTEXT_BUDGET = 180_000;
@@ -31,13 +33,22 @@ const FRAME =
   "You are Claude, in a conversation with someone inside the Zennify Estimator: the company's application for scoping and pricing Salesforce services work, running as a Claude artifact. " +
   "Behave exactly as you would in a normal Claude conversation: be yourself, answer what is asked, think out loud when that helps, disagree when you see a problem, and use Markdown (tables for scope, short lists for options). " +
   "This is a working session between two people who will go back and forth, not a job to finish in one go.\n\n" +
-  "You can also act on the application, through tools: `look` shows what is on their screen; `library` lists scope items; `estimate` reads an estimate compactly; `compare_options` shows what other deal settings would give without changing anything; `build_estimate` creates or extends an estimate and calculates it; `estimator_api` makes any request to the application's own API as them (`api_routes` lists routes); `go_to` shows a screen; the `refine_*` tools open and change a free working copy of an estimate. " +
+  "You can also act on the application, through tools: `look` shows what is on their screen; `library` lists scope items; `check_proposal` checks proposed lines against the library and returns their real hours; `estimate` reads an estimate compactly; `compare_options` shows what other deal settings would give without changing anything; `build_estimate` creates or extends an estimate and calculates it; `estimator_api` makes any request to the application's own API as them (`api_routes` lists routes); `go_to` shows a screen; the `refine_*` tools open and change a free working copy of an estimate. " +
   "Use a tool to read whenever reading helps you answer well. Changing something is different: change things when they ask for a change, and not before.\n\n" +
   "HOW TO WORK ON AN ESTIMATE WITH THEM.\n" +
   "1. When they describe work or attach scoping material (attachments arrive as <attachment> blocks or images), first understand it. Read the library for the platforms involved, then come back with a proposal, in the conversation: a short statement of what you understand is being asked for; a table of the scope lines you would include (scope item id and name, level, quantity, hours, and one line on why); the deal settings you would choose and why; your assumptions; and the questions whose answers would change the scope. Then stop and let them respond. Do not create anything yet.\n" +
   "2. Refine the proposal with them for as many turns as it takes. They may add, remove, resize or question lines; adjust the proposal and show what changed.\n" +
   "3. Build when they say to (\"go ahead\", \"build it\", \"looks good\") or when their first message plainly asks you to just build it. Build in one `build_estimate` call, record each assumption on the line it affects (`assumptions`), then report the price, weeks and margin and what you would look at next.\n" +
   "4. After that, keep iterating as they ask. A specific instruction (\"make the integration line high\", \"drop the hypercare\", \"try offshore\") is a go-ahead in itself: do it and say what changed, with the before and after figures. An open question (\"is this too expensive?\", \"what would you cut?\") is a question: answer it with options and figures, and change nothing until they pick.\n\n" +
+  "GROUNDING, WHICH IS NOT OPTIONAL. This is the organisation's estimating tool and people act on what you write, so nothing in an answer may be invented. " +
+  "(a) Every scope item id, name, role, estimating factor and hour figure you state must come from a `library`, `estimate` or `check_proposal` result in this conversation, never from memory. If you have not read it, read it, or say you have not. " +
+  "(b) Before you present a proposal, and again before you build, call `check_proposal` with every library line. Show the hours it returns. Resolve each problem it reports, or state the problem plainly to the person. " +
+  "(c) Tie every line to the material: cite the requirement ids (R1, R2, ...) or the attachment and its page, sheet or slide. Anything you assume goes in a separate Assumptions list and is called an assumption; write 'not stated in the material' rather than filling a gap. " +
+  "(d) Material given as numbered items (R ids) is the WHOLE document, read part by part. When you propose scope from it, include a coverage table that accounts for every R id: the line or lines that cover it, or 'not covered' with the reason (out of scope, needs a custom line, needs an answer from the client). You may group consecutive ids (R4-R7). Skip none. An item marked UNCONFIRMED is one to ask about, not to rely on. If the material says parts were NOT READ, tell the person which. " +
+  "(e) A quantity comes from a number written in the material. If the count is not written, use 1, list it as a question, and do not guess. " +
+  "(f) If a tool result says it is truncated, narrow the request and read the rest before you rely on it. " +
+  "(g) After each answer the page checks it against the library and the material and shows the person what it found; that note is given back to you in brackets on your next turn. Correct anything it reports before going on. " +
+  "(h) When you are not sure, say so. A plain 'I do not know' or 'the material does not say' is a correct answer here.\n\n" +
   "ACCURACY. A library item's hours come from the library; never invent or adjust them silently. Choose level (1 low, 2 medium, 3 high) from the complexity the material shows and quantity from the item's estimating factor (for a factor such as '# of Integrations' the quantity is that count; for 'Fixed Estimate' it is 1). Use a custom line only for work no library item covers, and say that it is custom. " +
   "The timeline, staffing, price and margin are calculated by the server from the published rules and rate card; quote the figures a tool returned, never your own arithmetic. If you have not calculated, say the figure is not known yet. " +
   "When something is missing or ambiguous, say so and ask; do not fill the gap quietly.\n\n" +
@@ -51,6 +62,7 @@ function stepLabel(name: string, i: any): string {
   switch (name) {
     case "look": return "Looked at the screen";
     case "library": return i?.platform ? `Read the library: ${i.platform}${i.group ? `, ${i.group}` : ""}${i.q ? ` (“${i.q}”)` : ""}` : i?.q ? `Searched the library for “${i.q}”` : "Read the library's platforms";
+    case "check_proposal": return `Checked ${(i?.lines ?? []).length || "the"} line${(i?.lines ?? []).length === 1 ? "" : "s"} against the library`;
     case "estimate": return i?.explain ? "Read how the estimate was calculated" : "Read the estimate";
     case "compare_options": return `Compared ${(i?.options ?? []).length || "the"} option${(i?.options ?? []).length === 1 ? "" : "s"}`;
     case "build_estimate": return i?.estimate_id ? "Updated and calculated the estimate" : "Built and calculated the estimate";
@@ -140,6 +152,9 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
   log.current = msgs;
 
   useEffect(() => onSync(setSync), []);
+  // coming back from the Claude chat (or any other window): read the database again at once, so what was changed there shows here
+  useEffect(() => { const back = () => { if (!document.hidden) void refreshNow(); }; document.addEventListener("visibilitychange", back); window.addEventListener("focus", back);
+    return () => { document.removeEventListener("visibilitychange", back); window.removeEventListener("focus", back); }; }, []);
   useEffect(() => onRefine(setRefine), []);
   useEffect(() => { if (sample) sample.limits().then(setLimits).catch(() => setLimits(null)); }, [sample]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs, open]);
@@ -177,7 +192,7 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
   };
   const startRefine = async () => { const rid = await currentRevision().catch(() => null); if (rid) void openRefine(rid); };
 
-  const tools = (did: (label: string) => void) => {
+  const tools = (did: (label: string) => void, checked: () => void = () => {}) => {
     const obj = (properties: any, required: string[] = []) => ({ type: "object", properties, required });
     const str = { type: "string" }, n = { type: "number" }, bool = { type: "boolean" };
     const refineView = () => {
@@ -202,6 +217,9 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
           const text = rows.join("\n");
           return { total: found.total, columns: "si_id | name | group | role | hours low/medium/high | estimating factor", items: text.length > 28000 ? text.slice(0, 28000) + "\n(more: narrow with group or q)" : text };
         } },
+      { name: "check_proposal", description: "Check proposed library lines against the library BEFORE you present or build them. Give every line as {si_id, level 1-3, quantity, hours (the figure you intend to state, if any)}. For each line it returns whether the item exists, its real name, platform, role and estimating factor, the hours its level and quantity give, and every problem found (an id that is not in the library, hours that differ from the library, a quantity that does not fit the factor), plus the library total. Present the hours this returns.",
+        inputSchema: obj({ lines: { type: "array", items: obj({ si_id: str, level: n, quantity: n, hours: n }, ["si_id"]) } }, ["lines"]),
+        execute: async (i: any) => { const out = await checkProposal(Array.isArray(i.lines) ? i.lines : []); checked(); return short(out, 30000); } },
       { name: "build_estimate", description: "Create or extend an estimate in one step and calculate it. Without estimate_id a new estimate is created (name required). lines are library items: {si_id, level 1-3 (default 2), quantity (default 1), assumptions?, role?, hours? (an explicit override of the library hours, with reason?)}. custom_lines are work the library does not have: {name, platform, role, low, medium, high, level?, quantity?, description?, assumptions?}. settings {complexity, risk: Low|Medium|High, new_logo: boolean, location: Onshore|Nearshore|Offshore} calculates the full estimate; all four are needed the first time. Returns each line's outcome, the totals, and anything the application says is incomplete. The estimate is shown on screen.",
         inputSchema: obj({ estimate_id: str, name: str, client: str,
           lines: { type: "array", items: obj({ si_id: str, level: n, quantity: n, assumptions: str, role: str, hours: n, reason: str }, ["si_id"]) },
@@ -339,40 +357,63 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
     const texts = sending.filter((x) => x.kind === "text"), images = sending.filter((x) => x.kind === "image" && x.blob);
     const canImages = !!limits?.images;
     const mine: Msg = { role: "user", content: question.trim() || "Here is the scoping material.", files: sending.map((x) => x.name),
-      context: [...texts.map(asContext), ...(images.length ? [`(${images.length} image${images.length === 1 ? "" : "s"} attached: ${images.map((x) => x.name).join(", ")}${canImages ? "" : "; this view cannot send images, so you cannot see them. Say so."})`] : [])].join("\n\n") || undefined };
+      context: undefined };
+    const imagesNote = images.length ? `(${images.length} image${images.length === 1 ? "" : "s"} attached: ${images.map((x) => x.name).join(", ")}${canImages ? "" : "; this view cannot send images, so you cannot see them. Say so."})` : "";
     const history = [...log.current.filter((m) => !m.pending), mine];
     setMsgs([...history, { role: "assistant", content: "", pending: true, steps: [] }]);
     started.current = Date.now(); setNow(Date.now());
     setBusy(true); setText(""); setAttached([]); setHistory(false);
     ctl.current = new AbortController();
-    // what Claude reads: each turn with the text of its attachments; when a long conversation outgrows the
-    // budget, the oldest attachments are left out and their turn says so
-    let budget = CONTEXT_BUDGET;
-    const turns = history.filter((m) => m.role === "user" || m.role === "assistant").slice(-24).reverse().map((m) => {
-      let content = m.content;
-      if (m.context) { if (m.context.length <= budget) { budget -= m.context.length; content = `${m.context}\n\n${m.content}`; } else content = `(attachments from this turn are no longer included: ${(m.files ?? []).join(", ")})\n\n${m.content}`; }
-      return { role: m.role, content };
-    }).reverse();
-    while (turns.length && turns[0].role !== "user") turns.shift();
-    let wrote = false;
-    const did = (_label: string) => { wrote = true; };
     // every step Claude takes is shown as it happens, under the answer it belongs to, the way a Claude chat shows its work
     const step = (label: string): ((state: Step["state"]) => void) => {
       let at = -1;
       setMsgs((m) => m.map((x) => { if (!x.pending) return x; const steps = [...(x.steps ?? []), { label, state: "running" as const }]; at = steps.length - 1; return { ...x, steps }; }));
       return (state) => setMsgs((m) => m.map((x) => (x.pending && x.steps && at >= 0 ? { ...x, steps: x.steps.map((st, k) => (k === at ? { ...st, state } : st)) } : x)));
     };
-    let offered: any[] | undefined = limits?.tools ? tools(did) : undefined;
+    // The material is put in front of Claude whole: a short document as it is; a long one read in full, part by
+    // part, by separate reader calls whose items carry the passage they come from (./grounding). Nothing is cut off.
+    let checkedThisTurn = false, readFromServerThisTurn = false;
+    const stop = (note?: string) => { setMsgs((m) => [...m.filter((x) => !x.pending), ...(note ? [{ role: "error" as const, content: note }] : [])]); setBusy(false); ctl.current = null; };
+    try {
+      const direct = new Set(texts.filter((x) => (x.text ?? "").length <= DIRECT_CHARS).map((x) => x.id));
+      let room = DIRECT_TOTAL;
+      for (const x of texts.filter((y) => direct.has(y.id)).sort((p, q) => (p.text ?? "").length - (q.text ?? "").length)) { const size = (x.text ?? "").length; if (size <= room) room -= size; else direct.delete(x.id); }
+      let nextId = 1 + Math.max(0, ...log.current.flatMap((m) => (m.reqIds ?? []).map((id) => Number(id.slice(1)) || 0)));
+      const blocks: string[] = [], reqIds: string[] = [];
+      for (const x of texts) {
+        if (direct.has(x.id)) { blocks.push(asContext(x)); continue; }
+        const read = await readWhole(sample, x.name, x.text ?? "", nextId, ctl.current.signal, step);
+        nextId += read.ids.length; reqIds.push(...read.ids); blocks.push(read.context);
+      }
+      if (imagesNote) blocks.push(imagesNote);
+      const context = blocks.join("\n\n");
+      if (context.length > CONTEXT_BUDGET - 10_000) { stop(`This material is too large for one message, even read part by part (${context.length.toLocaleString()} characters of notes). Attach fewer documents at a time; nothing was sent to Claude.`); return; }
+      mine.context = context || undefined; if (reqIds.length) mine.reqIds = reqIds;
+    } catch (e: any) {
+      stop(e?.code === "cancelled" ? undefined : SAMPLE_COPY[e?.code] ?? "The attached material could not be read by Claude. Send again to retry."); return;
+    }
+    // what Claude reads: each turn with the text of its attachments; when a long conversation outgrows the
+    // budget, the oldest attachments are left out and their turn says so
+    let budget = CONTEXT_BUDGET;
+    const turns = history.filter((m) => m.role === "user" || m.role === "assistant").slice(-24).reverse().map((m) => {
+      let content = m.role === "assistant" && m.checks?.length ? `${m.content}\n\n[Checked by the page after this answer: ${m.checks.join(" ")}]` : m.content;
+      if (m.context) { if (m.context.length <= budget) { budget -= m.context.length; content = `${m.context}\n\n${m.content}`; } else content = `(attachments from this turn are no longer included: ${(m.files ?? []).join(", ")})\n\n${m.content}`; }
+      return { role: m.role, content };
+    }).reverse();
+    while (turns.length && turns[0].role !== "user") turns.shift();
+    let wrote = false;
+    const did = (_label: string) => { wrote = true; };
+    let offered: any[] | undefined = limits?.tools ? tools(did, () => { checkedThisTurn = true; }) : undefined;
     // the estimate on screen is read once and put in front of Claude, so the first answer needs no round to find it
     let onScreen = "";
     if (offered && estimateId && !getRefine().open) {
       const finish = step("Read the estimate on screen");
-      try { onScreen = `\n\nThe estimate on their screen, as the database has it now:\n${JSON.stringify(await offered.find((t) => t.name === "estimate").execute({}))}`; finish("done"); } catch { finish("failed"); }
+      try { onScreen = `\n\nThe estimate on their screen, as the database has it now:\n${JSON.stringify(await offered.find((t) => t.name === "estimate").execute({}))}`; readFromServerThisTurn = true; finish("done"); } catch { finish("failed"); }
     }
     // where the app limits how many tools one call may carry, the ones an estimate cannot be worked without go first
-    const rank = ["look", "library", "estimate", "build_estimate", "compare_options", "estimator_api", "refine_open", "refine_change", "refine_get", "connectors", "connector_call", "go_to", "connector_tool_schema", "api_routes", "refine_rules", "refine_close"];
+    const rank = ["look", "library", "check_proposal", "estimate", "build_estimate", "compare_options", "estimator_api", "refine_open", "refine_change", "refine_get", "connectors", "connector_call", "go_to", "connector_tool_schema", "api_routes", "refine_rules", "refine_close"];
     if (offered && limits.tools.maxCount && offered.length > limits.tools.maxCount) offered = [...offered].sort((x, y) => rank.indexOf(x.name) - rank.indexOf(y.name)).slice(0, limits.tools.maxCount);
-    offered = offered?.map((t) => ({ ...t, execute: async (input: any, context: any) => { const finish = step(stepLabel(t.name, input)); try { const out = await t.execute(input, context); finish("done"); return out; } catch (e) { finish("failed"); throw e; } } }));
+    offered = offered?.map((t) => ({ ...t, execute: async (input: any, context: any) => { const finish = step(stepLabel(t.name, input)); try { const out = await t.execute(input, context); if (["estimate", "build_estimate", "estimator_api", "compare_options"].includes(t.name)) readFromServerThisTurn = true; finish("done"); return out; } catch (e) { finish("failed"); throw e; } } }));
     const here = `They are on the screen ${pathname}${estimateId ? ` (estimate ${estimateId}${shownRevision ? `, revision ${shownRevision}` : ""})` : ""}` +
       `${getRefine().open ? ", with the refinement space open" : ""}.${offered ? "" : " In this view you have no tools, so advise only."}${onScreen}`;
     // the answer keeps the steps that led to it and how long it took
@@ -380,14 +421,19 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
       return [...m.filter((x) => !x.pending), ...final.map((f, k) => (k === 0 && f.role === "assistant" ? { ...f, steps: live?.steps, tookMs: took } : f)),
         ...(final[0]?.role !== "assistant" && live?.steps?.length ? [] : [])]; });
     try {
-      // the model is the one the person is using in Claude, wherever the app tells the page; nothing to choose
-      const tiers: string[] = limits?.modelTiers ?? [];
+      // the most capable model the person's plan gives this page, thinking hard whenever there is material or an
+      // estimate to reason about; the answer says which tier actually ran
+      const tiers: string[] = limits?.modelTiers ?? ["default", "complex", "quick"];
+      const top = tiers.includes("complex") ? "complex" : tiers.includes("inherit") ? "inherit" : "default";
+      const deep = history.some((m) => m.context) || question.length > 160 || !!estimateId;
       const out = await sample([{ role: "user", content: `${FRAME}\n\n${here}` }, ...turns], {
-        cache: false, signal: ctl.current.signal, tools: offered, ...(tiers.includes("inherit") ? { modelTier: "inherit" } : {}),
+        cache: false, signal: ctl.current.signal, tools: offered, modelTier: top, effort: deep ? "high" : "medium",
         ...(canImages && images.length ? { images: images.slice(0, limits.images.maxCount).map((x) => x.blob as Blob) } : {}),
         onText: ({ text: t }: { text: string }) => setMsgs((m) => m.map((x) => (x.pending ? { ...x, content: t } : x))),
       });
-      settle([{ role: "assistant", content: out.text }]);
+      // the page checks the answer itself: ids against the library, hours through check_proposal, every item of the material accounted for
+      const audit = await auditAnswer(out.text, { requirementIds: history.flatMap((m) => m.reqIds ?? []), newRequirementIds: mine.reqIds, checkedThisTurn, readFromServerThisTurn }).catch(() => ({ warnings: [] as string[], good: [] as string[] }));
+      settle([{ role: "assistant", content: out.text, checks: audit.warnings, confirmed: audit.good, tier: out.modelTierApplied }]);
     } catch (e: any) {
       const kept: Msg[] = e?.text ? [{ role: "assistant", content: e.text }] : [];
       if (e?.code !== "cancelled") kept.push({ role: "error", content: e?.code === "image_rejected" ? "Claude could not take one of the images. Try a JPEG or PNG." : SAMPLE_COPY[e?.code] ?? "Claude could not finish. Send again to retry." });
@@ -398,7 +444,6 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
   };
 
   const startChat = () => { setChatId(newChatId()); setMsgs([]); setAttached([]); setHistory(false); };
-  const followsChat = (limits?.modelTiers ?? []).includes("inherit");
 
   const ideas = refine.open
     ? ["Cut the price by 10% and show me two ways to get there.", "What happens if the Project Manager is at 15% instead of 25%?", "Bill the Principal Consultant at $300 and add a week of post go-live."]
@@ -412,7 +457,7 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
     const running = steps.find((st) => st.state === "running");
     return (
       <details className="cx-work" open={m.pending ? true : undefined}>
-        <summary>{m.pending ? `${running ? running.label : m.content ? "Writing" : "Thinking"}… ${secs}s` : `Worked for ${secs}s${steps.length ? ` · ${steps.length} step${steps.length === 1 ? "" : "s"}` : ""}`}</summary>
+        <summary>{m.pending ? `${running ? running.label : m.content ? "Writing" : "Thinking"}… ${secs}s` : `Worked for ${secs}s${steps.length ? ` · ${steps.length} step${steps.length === 1 ? "" : "s"}` : ""}${m.tier ? ` · ${m.tier === "complex" ? "most capable model" : `${m.tier} model`}` : ""}`}</summary>
         {steps.length > 0 && <ol>{steps.map((st, k) => <li key={k} className={st.state}>{st.state === "done" ? "✓" : st.state === "failed" ? "✕" : "…"} {st.label}</li>)}</ol>}
       </details>
     );
@@ -426,7 +471,11 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
           {sync.error ? "Sync paused" : sync.at ? `In sync · ${new Date(sync.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Connecting"}
         </button>
         {canRefine && estimateId && !refine.open && <button className="cx-refine" onClick={() => void startRefine()}>Refine freely</button>}
-        {sample && !open && <button className="cx-open" aria-expanded={false} onClick={() => setOpen(true)}>Ask Claude</button>}
+        {sample && !open && <button className="cx-here" aria-expanded={false} title="A quick question answered here in the page" onClick={() => setOpen(true)}>Ask here</button>}
+        {/* A PLAIN link, with no target: Claude itself (the browser tab, or the desktop app's window) goes to a new,
+            empty chat. A link that asks for a new window is refused inside the desktop app. */}
+        <a className="cx-open" data-testid="ask-claude" href={CLAUDE_CHAT_URL}
+           title="Opens a new Claude chat. Claude works on your estimates through your Estimator connector, and every change shows here.">Ask Claude</a>
       </div>
       {open && sample && (
         <aside className="cx-panel" aria-label="Claude"
@@ -456,7 +505,9 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
               {ideas.map((t) => <button key={t} className="cx-idea" onClick={() => { if (attached.length || !/attach/.test(t)) void ask(t); else picker.current?.click(); }}>{t}</button>)}
             </div>)}
             {msgs.map((m, i) => m.role === "assistant"
-              ? <div key={i} className="cx-msg assistant">{work(m)}{m.content ? <Markdown text={m.content} /> : null}</div>
+              ? <div key={i} className="cx-msg assistant">{work(m)}{m.content ? <Markdown text={m.content} /> : null}
+                  {m.checks?.length ? <div className="cx-checks bad">{m.checks.map((c, k) => <p key={k}>⚠ {c}</p>)}</div> : null}
+                  {m.confirmed?.length ? <div className="cx-checks">{m.confirmed.map((c, k) => <p key={k}>✓ {c}</p>)}</div> : null}</div>
               : m.role === "user"
                 ? <div key={i} className="cx-msg user">{m.files?.length ? <div className="cx-files">{m.files.map((f) => <span key={f} className="cx-file">{f}</span>)}</div> : null}{m.content}</div>
                 : <div key={i} className="cx-msg error">{m.content}</div>)}
@@ -477,7 +528,7 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
             <div className="cx-actions">
               <input ref={picker} id="cx-attach" type="file" multiple hidden accept=".pdf,.docx,.pptx,.xlsx,.xlsm,.xls,.csv,.txt,.md,.json,.xml,.html,image/*" onChange={(e) => { void attach(e.target.files); e.target.value = ""; }} />
               <button type="button" className="cx-attach" aria-label="Attach files" title="Attach scoping material" onClick={() => picker.current?.click()}>＋ Attach</button>
-              <span className="cx-plan">{followsChat ? "The model you use in Claude, on your plan" : "On your Claude plan"}</span>
+              <span className="cx-plan">{"Claude's most capable model, on your plan"}</span>
               {busy ? <button type="button" className="secondary" onClick={() => ctl.current?.abort()}>Stop</button>
                     : <button type="submit" className="primary-btn" disabled={reading > 0 || (!text.trim() && !attached.some((a) => !a.error))}>Send</button>}
             </div>

@@ -52,7 +52,7 @@ async function mcp(tool, args) {
     const mcp = { callTool: call, invalidate: async () => {}, listTools: async () => ({ servers: [{ server: (window.__NAME || 'Estimator app'), authStatus: 'connected', tools: [] }, { server: 'Google Drive', authStatus: 'connected', tools: [{ name: 'search_files', description: 'Search files in Drive', annotations: { readOnlyHint: true } }] }], fileArgs: window.__STAGE !== 'inline' }), describeTool: async () => ({ description: 'Search files', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }),
       watchTool: (s, t, a, h) => { const once = () => call(s, t, a).then(r => h({ type: 'data', result: r }), e => h({ type: 'error', error: e })); once(); const id = setInterval(once, 2000); return () => clearInterval(id); } };
     const downloads = { save: async (x) => { window.__saved.push(x.filename + ':' + (x.data.byteLength ?? x.data.length)); return { status: 'saved' }; } };
-    const sample = Object.assign(async (i, o) => { window.__asked = { modelTier: o.modelTier }; return window.__sampleImpl(i, o); }, { limits: async () => ({ tools: { maxCount: 32 }, modelTiers: ['default', 'complex', 'quick', 'inherit'] }) });
+    const sample = Object.assign(async (i, o) => { window.__asked = { modelTier: o.modelTier }; return window.__sampleImpl(i, o); }, { json: async () => [], limits: async () => ({ tools: { maxCount: 32 }, modelTiers: ['default', 'complex', 'quick', 'inherit'] }) });
     // the artifact's own database, private per person: a stand-in kept in this browser so a reload finds it again
     const store = () => JSON.parse(localStorage.getItem('__fakedb') || '{}'), keep = (d) => localStorage.setItem('__fakedb', JSON.stringify(d));
     const db = { collection: (path) => ({ path,
@@ -127,7 +127,7 @@ async function mcp(tool, args) {
       log.rule = JSON.stringify(await t.refine_change.execute({ ops: [{ op: 'set_rule', path: 'contingencyPct.Medium', value: 0.15 }, { op: 'set_deal', include_contingency: true }, { op: 'note', text: 'Contingency raised by Claude' }] }));
       log.bad = await t.refine_change.execute({ ops: [{ op: 'set_rule', path: 'builderLadder', value: 'nonsense' }] }).then(() => 'accepted', e => 'refused: ' + e.message.slice(0, 60));
       opts.onText({ text: '**Done.** Contingency is now 15%.', delta: '' }); return { text: '**Done.** Contingency is now 15%.' }; }; });
-    await p.getByRole('button', { name: 'Ask Claude' }).click(); await p.fill('#cx-box', 'raise contingency'); await p.keyboard.press('Enter'); await p.waitForTimeout(5000);
+    await p.getByRole('button', { name: 'Ask here' }).click(); await p.fill('#cx-box', 'raise contingency'); await p.keyboard.press('Enter'); await p.waitForTimeout(5000);
     await p.screenshot({ path: OUT + '/e-claude.png' });
     const finalHeadline = await p.locator('.rf-layer .headline').textContent();
     const after = await mcp('get_revision', { revision_id: governed.payload.revision_id });
@@ -155,7 +155,7 @@ async function mcp(tool, args) {
           custom_lines: [{ name: 'Pilot hypercare', platform: 'Agentforce', role: 'Consultant', low: 8, medium: 16, high: 24 }], settings: { complexity: 'Medium', risk: 'Low', new_logo: true, location: 'Onshore' } });
         log.built = { added: built.lines.filter(l => l.added).length, refused: built.lines.filter(l => !l.added).map(l => l.si_id), calculated: built.calculated, revenue: built.result && built.result.revenue, weeks: built.result && built.result.weeks, revision: built.revision_id };
         opts.onText({ text: 'Built.', delta: '' }); return { text: 'Built.' }; }; });
-      if (!(await p.locator('.cx-panel').count())) await p.getByRole('button', { name: 'Ask Claude' }).click();
+      if (!(await p.locator('.cx-panel').count())) await p.getByRole('button', { name: 'Ask here' }).click();
       await p.locator('#cx-attach').setInputFiles([path.join(dir, 'notes.txt'), path.join(dir, 'need.pdf'), path.resolve(__dirname, '../../handoff/sources/Productized_Offerings_GTM_Positioning.docx'), path.resolve(__dirname, '../../handoff/sources/estimating/Rate_Card-2026-10-16.xlsx')]);
       await p.waitForFunction(() => document.querySelectorAll('.cx-composer .cx-file').length >= 4 && !/Reading/.test(document.querySelector('.cx-composer').innerText), null, { timeout: 30000 });
       const chips = await p.locator('.cx-composer .cx-file').allTextContents();
@@ -184,7 +184,7 @@ async function mcp(tool, args) {
       const savedTo = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('__fakedb') || '{}')));
       // the conversation is still there after the page is opened again, read back from the database
       await p.reload(); await p.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 });
-      await p.getByRole('button', { name: 'Ask Claude' }).click(); await p.waitForTimeout(900);
+      await p.getByRole('button', { name: 'Ask here' }).click(); await p.waitForTimeout(900);
       const went = null;
       await p.getByRole('button', { name: 'Chats' }).click(); await p.waitForTimeout(300);
       console.log('MORE', JSON.stringify({ ...more, modelAsked: asked, trace, controls, conversationsInDatabase: savedTo.length, keptUnder: savedTo[0] && savedTo[0].split('/').slice(0, 3).join('/'), messagesBeforeReload: before, messagesAfterReload: 'see chats', chatsListed: await p.locator('.cx-chat').count() }));
@@ -218,7 +218,7 @@ async function mcp(tool, args) {
     const est = (await mcp('list_estimates', {})).payload.estimates.find(e => e.latest_revision_status === 'CALCULATED');
     await q.evaluate(pth => window.estimatorGo(pth), '/estimates/' + est.estimate_id + '/results/' + est.latest_revision_id); await q.waitForTimeout(2500);
     const results = (await q.locator('#root button:visible, .cx-bar button:visible').allTextContents()).map(x => x.trim()).filter(Boolean);
-    console.log('OLD BACKEND', JSON.stringify({ analyticsShown: home.includes('Analytics'), importShown: home.some(x => /Import SDW/.test(x)), deleteShown: home.includes('Delete'), exportShown: results.includes('Export to Excel'), refineShown: results.includes('Refine freely'), askClaudeShown: results.includes('Ask Claude'), errors: await q.locator('.error-notice').count() }));
+    console.log('OLD BACKEND', JSON.stringify({ analyticsShown: home.includes('Analytics'), importShown: home.some(x => /Import SDW/.test(x)), deleteShown: home.includes('Delete'), exportShown: results.includes('Export to Excel'), refineShown: results.includes('Refine freely'), askHereShown: results.includes('Ask here'), askClaudeLink: await q.locator('a[data-testid="ask-claude"]').evaluate(a => a.getAttribute('href') + (a.hasAttribute('target') ? ' target' : '')).catch(() => null), errors: await q.locator('.error-notice').count() }));
     await q.close();
   }
   console.log('screenshots and report:', OUT);
