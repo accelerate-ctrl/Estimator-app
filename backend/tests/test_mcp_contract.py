@@ -50,7 +50,9 @@ def _route_fields(spec, op) -> tuple[set, set, set]:
 def test_every_declared_property_is_something_the_route_accepts(spec, tool):
     op = _operation(spec, tool)
     query, body, _ = _route_fields(spec, op)
-    declared = set(tool.properties)
+    # an argument the connector answers itself (app/mcp/compact.py) is not the route's and is never sent to it,
+    # so it cannot be a silent no-op there; the test below holds the connector to answering it
+    declared = set(tool.properties) - set(tool.connector_only)
     unknown = sorted(declared - query - body - set(tool.path_params))
     assert not unknown, (
         f"{tool.name} declares {unknown}, which {tool.method} {tool.path} does not accept. "
@@ -115,3 +117,19 @@ def test_no_tool_claims_a_role_the_application_does_not_gate_on():
     assert GOVERNED == ("ADMIN",)
     for tool in CATALOGUE:
         assert "Reviewer role" not in tool.description, tool.name
+
+
+def test_an_argument_the_connector_answers_never_reaches_the_route():
+    """`detail` and `topics` belong to the connector. Only a tool with a shape may have one, the server takes
+    it out before the route's arguments are split, and what is left is exactly what the route is sent."""
+    from app.mcp import compact
+    shaped = [t for t in CATALOGUE if t.connector_only]
+    assert sorted(t.name for t in shaped) == ["calculate_revision", "explain_revision", "get_revision", "try_revision_settings"]
+    for tool in shaped:
+        assert tool.shape in compact.SHAPES or tool.shape == "explain"
+        args = {"revision_id": "r", **{name: "x" for name in tool.connector_only}}
+        own = {name: args.pop(name) for name in tool.connector_only if name in args}
+        url, query, body = tool.split(args)
+        assert set(own) == set(tool.connector_only)
+        assert not (set(tool.connector_only) & set(query)) and not (set(tool.connector_only) & set(body or {}))
+    assert all(not t.connector_only for t in CATALOGUE if not t.shape)
