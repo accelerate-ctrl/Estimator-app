@@ -23,6 +23,9 @@ html = html.replace(/<link rel="stylesheet"[^>]*href="\.\/([^"]+)"[^>]*>/g, (_m,
 html = html.replace(/<script type="module"[^>]*src="\.\/([^"]+)"[^>]*><\/script>/g, (_m, src) =>
   `<script type="module">${inlineBrand(fs.readFileSync(path.join(dist, src), "utf8")).replace(/<\/script/gi, "<\\/script")}</script>`);
 if (/(src|href)="\.\//.test(html)) throw new Error("something in the page still points at a separate file");
+// One copy of the connector client, or the gate and the screens would not share a connector (vite.artifact.config.ts).
+const copies = html.split("The request did not reach the Estimator").length - 1;
+if (copies !== 1) throw new Error(`the connector client is in the page ${copies} times; it must be there exactly once`);
 const out = path.join(dist, "index.html");
 fs.writeFileSync(out, html.startsWith("<!doctype") ? "<!DOCTYPE html>" + html.slice("<!doctype html>".length) : html);
 console.log(`${out}: ${(fs.statSync(out).size / 1024).toFixed(0)} KB`);

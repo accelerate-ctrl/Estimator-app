@@ -7972,6 +7972,94 @@ and is not affected; an image built after it and before this change would fail o
 clean environment with fastapi 0.165.1 and opentelemetry-api 1.45.3 on a fresh `make db-gate` database: the backend
 suite ran with no failure for the 88% of it that fit the local time limit; CI runs the whole of it.
 
+## The artifact never falls through to the web sign-in screen (2026-12-04)
+
+In the team account the artifact, once allowed, showed the web build's sign-in page, whose Google button cannot
+work inside Claude ("not found"). The application shows that page when its first question, `/api/me`, fails or
+comes back empty, and the artifact's gate had only asked the connector `whoami`, not that question. The gate
+(`frontend/src/artifact/main.tsx`) now asks `/api/me` itself before it draws the application and, when there is no
+account in the answer, stops at its own card with the reason and the connector's error code, and a Try again button.
+A tool result that arrives without `payload` is read from its structured content or JSON text (`payloadOf` in
+`frontend/src/artifact/api.ts`). The cards name the connector the page was built for. Verified:
+`npm run build:artifact`; `qa/artifact/walk.js` with `ESTIMATOR_CONNECTOR="Estimator MCP"` on a fresh database, 0
+page errors. Not verified: inside Claude in the team account, where the cause of the empty answer is still to be
+read from the new card.
+
+## The artifact build carries one copy of the connector client on every system (2026-12-04)
+
+The artifact built in the team account kept showing the web sign-in screen after the connector was allowed.
+Probable cause: `frontend/vite.artifact.config.ts` returned the swapped module's path as the operating system
+writes it. On Windows that has backslashes, which the bundler takes for a different module from the same file
+imported by `artifact/main.tsx`, so the page held two copies of the connector client: the gate connected one, the
+screens asked the other, which had none, and `/api/me` failed. Both paths are now in the bundler's own form
+(`normalizePath`); `scripts/inline_artifact.mjs` refuses a page in which the client appears other than once; and the
+connector handle and name are also kept on the page (`setMcp`, `held` in `frontend/src/artifact/api.ts`). Verified
+on Linux: the build; a build with the swapped path deliberately written in a second form is refused by the new
+check; `qa/artifact/walk.js` as "Estimator MCP" on a fresh database, 0 page errors. Not verified: a build on
+Windows, which this environment does not have.
+
+## A refused file route no longer stops an upload in the artifact (2026-12-07)
+
+In the team account everything in the artifact worked except building an estimate from a Solution Design Worksheet:
+Claude answered `blocked_by_policy`. An upload is the one request the page sends with a file staged by the Claude
+app (the `$file` route), which a view or an organisation may refuse before the connector is reached. The page
+(`passthrough` in `frontend/src/artifact/api.ts`) now sends the same request once more with the file inside the
+call when the staged route is refused, where it fits the platform's 1 MiB limit on a call's arguments, and says so
+with the file's size when it does not. A policy refusal that remains names the tool and whether a file was staged.
+`qa/artifact/walk.js` takes `ESTIMATOR_STAGE=refuse` for a view that offers the staged route and then refuses it.
+Verified: the build; the walk in that mode as "Estimator MCP" on a fresh database (the staged route refused once,
+the rate card draft created, 29 screens, 0 page errors). Not verified: that the staged route is what the team
+account's organisation refuses; if `api_request` itself is refused there, the new message will say so.
+
+## The artifact laid out for a Claude panel (2026-12-07)
+
+The owner, after a worksheet import in the artifact: "the UI is not similar to the one in the web application".
+The screens are the web application's own, laid out for a browser window some 1440 wide; a Claude panel is
+commonly 800 to 1200, where the workspace's three columns squeezed the estimate's lines until the role control, the
+quantity and "+ Library" were cut off and the Claude buttons lay over the list. `frontend/src/artifact/artifact.css`
+(the artifact build only; the web build is unchanged) now, below 1320: lays the platform list across the top of the
+catalogue in columns, gives the lines panel a fixed share, lets a line's controls and the panel's head wrap, keeps
+the estimate's header in whole groups, and reduces the sync note to its dot; below 1000 the top bar drops its
+labels; below 900 the workspace is one column with the estimate's lines first. At every width the role control is
+drawn as the Level control beside it. `qa/artifact/walk.js` takes `ESTIMATOR_VIEW=WxH` for the panel's size and
+`ESTIMATOR_SHOTS` to keep a picture of every screen (`only`: the pictures and a worksheet imported through the
+screen's own control, without the rest of the walk). Verified: the build; the walk at 1100x800 (29 screens, the
+estimating flow, export, upload, refinement, sync; 0 page errors); the pictures at 820 and 1100 read by eye for the
+workspace after an import, the home screen, analytics and the full estimate. Published to the first account's
+artifact for the owner to try before the team account's.
+
+## Compact connector answers for a conversation (2026-12-07, PLAN.md §62)
+
+From the hand-off written in the account that publishes the artifact. `backend/app/mcp/compact.py` (new):
+`detail` (`summary` or `full`) on `get_revision`, `calculate_revision` and `try_revision_settings`, the summary made
+in the connector from the route's own answer; `explain_revision` (the estimate in words, by topic); five statements
+of fact added to the connector's instructions; `create_estimate`'s description corrected to what it does. The
+default is `full` and `ESTIMATOR_MCP_DETAIL_DEFAULT=summary` turns it over, because the published artifact's
+screens read these tools without `detail` (§62.2). Fifty lines: 225 KB to 14.7 KB. The page asks for `full` by name
+(`frontend/scripts/gen_connector_tools.py`, `tools.ts`, `api.ts`) and `frontend/artifact.capabilities.json` lists
+`explain_revision`. Three artifact defects from the hand-off fixed (the template download, new-tab links, the
+sign-in screen after start-up); the walk stages uploads as Claude does. No DDL, no route, no engine or rule change;
+`docs/openapi.json` is unchanged. Tests: `test_mcp_compact.py` (11), the connector's four files 58 passed, the
+artifact walk clean. Proposed and not built: `try_revision_lines`, jobs for publishing, production, outcomes
+(§62.6 to §62.9). Not supplied and so not merged: the hand-off's front-end patch.
+
+**Order of rollout:** deploy the backend, publish the artifact from this commit (re-declaring its tools, for
+`explain_revision`), then set `ESTIMATOR_MCP_DETAIL_DEFAULT=summary` on the `estimator` service.
+
+## The publishing account's front-end patch merged (2026-12-07, PLAN.md §62.10)
+
+`artifact-changes.patch` from the hand-off archive, applied to the branch without conflict: the loading screen
+(`frontend/artifact.html`, `main.tsx`), `frontend/src/artifact/grounding.ts` and `handoff.ts` (new),
+`ClaudeDock.tsx`, `chats.ts`, `attachments.ts`, `artifact.css`. Left out: the styles of the removed hand-off
+dialog. Added: room under My estimates for the Claude buttons. The 34 grounding checks are in
+`qa/artifact/grounding/` (`run.sh`): 34 ok. `qa/artifact/walk.js` and `converse.js` open the in-page chat by
+"Ask here", give the stand-in `sample.json`, and report that "Ask Claude" is a plain link to
+`https://claude.ai/new` with no target. Verified: type check, build (3,289 KB), the full walk against the new
+backend (29 screens, the chat's tools including `check_proposal`, a build from four attached files, a staged
+upload, refinement; 0 page errors). The archive's file paths use backslashes: it was made on Windows, which is
+the system the duplicate-module fault of 2026-12-04 was inferred for. Not verified: the loading screen and the
+reader passes inside Claude; the stand-in for Claude here answers no reader call.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

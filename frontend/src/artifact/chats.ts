@@ -10,7 +10,9 @@
  * its oldest attachments is dropped from the saved copy (the messages stay).
  */
 export type Step = { label: string; state: "running" | "done" | "failed" };
-export type Msg = { role: "user" | "assistant" | "error"; content: string; pending?: boolean; context?: string; files?: string[]; steps?: Step[]; tookMs?: number };
+export type Msg = { role: "user" | "assistant" | "error"; content: string; pending?: boolean; context?: string; files?: string[]; steps?: Step[]; tookMs?: number;
+  /** requirement ids read from this turn's material; what the page found when it checked an answer; the model tier that answered */
+  reqIds?: string[]; checks?: string[]; confirmed?: string[]; tier?: string };
 export type Chat = { id: string; title: string; updatedAt: string; estimateId: string | null; msgs: Msg[] };
 
 const LOCAL = "estimator-claude-chats";

@@ -8,7 +8,7 @@
 export type Attachment = { id: string; name: string; kind: "text" | "image"; text?: string; blob?: Blob; chars?: number; truncated?: boolean; error?: string };
 
 /** One attachment is at most this much text; past it the rest is left out and Claude is told so. */
-export const MAX_CHARS = 80_000;
+export const MAX_CHARS = 3_000_000;
 
 const id = () => Math.random().toString(36).slice(2, 10);
 const ext = (name: string) => (/\.([a-z0-9]+)$/i.exec(name)?.[1] ?? "").toLowerCase();

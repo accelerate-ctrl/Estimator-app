@@ -33,7 +33,7 @@ export async function findServer(): Promise<string> {
   const absent = new Set(["server_not_connected", "not_in_manifest"]);
   let telling: any = null, last: any = null;
   for (const name of order) {
-    try { await mcp.callTool(name, "whoami", {}); SERVER = name; return name; }
+    try { await call(name, "whoami", {}); SERVER = name; PAGE.__estimatorServer = name; return name; }
     catch (e: any) { last = e; if (!telling && !absent.has(e?.code)) { telling = e; SERVER = name; } }
   }
   throw telling ?? last ?? new Error("No Estimator connector answered.");
@@ -71,9 +71,33 @@ export function devUser(): string | null { return null; }
 export function setDevUser(_email: string | null) { /* no stub in the artifact */ }
 
 let mcp: any = null;
-export function setMcp(m: any) { mcp = m; }
+// The handle and the name are also kept on the page itself, so that code which reaches this module by
+// another route still finds the connector the gate connected.
+const PAGE: any = globalThis as any;
+export function setMcp(m: any) { mcp = m; PAGE.__estimatorMcp = m; }
+function held(): boolean {
+  if (!mcp && PAGE.__estimatorMcp) { mcp = PAGE.__estimatorMcp; if (PAGE.__estimatorServer) SERVER = PAGE.__estimatorServer; }
+  return !!mcp;
+}
 /** The connector bridge itself, for the Claude panel's use of the person's other connectors. */
 export function getMcp(): any { return mcp; }
+
+/** What a tool answered, as data. The platform gives it as `payload`; where a view gives only the tool's
+ * raw result, the same data is read from its structured content or its JSON text. */
+export function payloadOf(res: any): any {
+  if (res == null) return res;
+  if (res.payload !== undefined) return res.payload;
+  const raw = res.result ?? res;
+  if (raw?.structuredContent !== undefined) return raw.structuredContent;
+  const text = raw?.content?.find?.((c: any) => c?.type === "text")?.text;
+  if (typeof text === "string") { try { return JSON.parse(text); } catch { return text; } }
+  return undefined;
+}
+async function call(server: string, name: string, args: any, opts?: any): Promise<any> {
+  const res = await mcp.callTool(server, name, args, opts);
+  if (res && typeof res === "object" && res.payload === undefined) { try { res.payload = payloadOf(res); } catch { return { ...res, payload: payloadOf(res) }; } }
+  return res;
+}
 /** When this page last wrote to the Estimator: follow mode tells its own changes from someone else's by it. */
 let lastWrite = 0;
 export function lastLocalWrite(): number { return lastWrite; }
@@ -206,7 +230,7 @@ function track(name: string, args: Record<string, any>, payload: any) {
   entry.off = mcp.watchTool(SERVER, name, args, (ev: any) => {
     if (ev.type === "error") { setSync({ at: sync.at, error: toApiError(ev.error).message }); return; }
     setSync({ at: ev.result?.cache?.storedAt ?? Date.now(), error: null });
-    const now = JSON.stringify(ev.result?.payload);
+    const now = JSON.stringify(payloadOf(ev.result));
     if (now !== entry.last) { entry.last = now; refreshScreens(); }
   }, { cache: READ_CACHE, refetchInterval: POLL_MS });
 }
@@ -220,11 +244,11 @@ export async function refreshNow() {
 /** A read, tried again once when the platform says a retry may succeed (the service waking from
  * idle, a brief network fault). Only reads: a write that failed this way may still have happened. */
 async function readOnce(name: string, args: Record<string, any>): Promise<any> {
-  try { return await mcp.callTool(SERVER, name, args, { cache: READ_CACHE }); }
+  try { return await call(SERVER, name, args, { cache: READ_CACHE }); }
   catch (e: any) {
     if (!e?.retryable) throw e;
     await new Promise((r) => window.setTimeout(r, Math.min(e.retryAfterMs ?? 0, 8000) + 600 + Math.random() * 600));
-    return mcp.callTool(SERVER, name, args, { cache: READ_CACHE });
+    return call(SERVER, name, args, { cache: READ_CACHE });
   }
 }
 
@@ -234,17 +258,25 @@ async function readOnce(name: string, args: Record<string, any>): Promise<any> {
 export type Reach = { passthrough: boolean; store: boolean };
 export async function probe(): Promise<Reach> {
   const reach: Reach = { passthrough: true, store: true };
-  try { await mcp.callTool(SERVER, "api_read", { path: "/api/me" }, { cache: false }); passthroughWorked = true; }
+  try { await call(SERVER, "api_read", { path: "/api/me" }, { cache: false }); passthroughWorked = true; }
   catch (e: any) { if (!e?.retryable) { reach.passthrough = false; passthroughMissing = true; } }
-  try { await mcp.callTool(SERVER, "list_prototype_estimates", {}, { cache: false }); }
+  try { await call(SERVER, "list_prototype_estimates", {}, { cache: false }); }
   catch (e: any) { if (!e?.retryable) reach.store = false; }
   return reach;
 }
 
 /* ----------------------------------------------------------------- request */
 
+/** Who the person is, as the connector first said. It does not change while the page is open, so a later
+ * failure to read it again is answered with it: the screens then report their own failures, and the
+ * application does not take a passing fault for a person who is not signed in. */
+let knownMe: any = null;
+
+/** Set once a backend has refused `detail`: it is an older one, whose answer is the full record anyway. */
+let detailUnknown = false;
+
 async function request(method: string, path: string, body?: any, form?: FormData) {
-  if (!mcp) throw new ApiError(503, { code: "NO_CONNECTOR", rule: "The Estimator app connector is not available in this view." });
+  if (!held()) throw new ApiError(503, { code: "NO_CONNECTOR", rule: `The Estimator connector (${NAMES.join(" or ")}) is not available in this view.` });
   const url = new URL(path, "http://estimator.invalid");
   if (form) return passthrough(method, url, undefined, form);
   const query: Record<string, string> = {};
@@ -256,23 +288,32 @@ async function request(method: string, path: string, body?: any, form?: FormData
   const { tool, params } = hit;
   const args: Record<string, any> = { ...coerce(tool, query), ...fields, ...params };
   for (const k of Object.keys(args)) if (args[k] === undefined) delete args[k];
+  // the screens are drawn from the whole record; a tool that can answer in summary is asked for it in full
+  const asked = !!tool.full && !detailUnknown;
+  if (asked) args.detail = "full";
   try {
     if (!tool.writes) {
       const res = await readOnce(tool.name, args);
       setSync({ at: res?.cache?.storedAt ?? Date.now(), error: null });
       if (tool.method === "GET") track(tool.name, args, res.payload);
+      if (url.pathname === "/api/me" && res.payload && typeof res.payload === "object") knownMe = res.payload;
       return res.payload;
     }
     quietUntil = Date.now() + 60000; lastWrite = Date.now();
     try {
-      const res = await mcp.callTool(SERVER, tool.name, args, { cache: false });
+      const res = await call(SERVER, tool.name, args, { cache: false });
       try { await mcp.invalidate(SERVER); } catch { /* nothing cached */ }
       return res.payload;
     } finally {
       quietUntil = Date.now() + 1500;
     }
   } catch (e) {
-    throw toApiError(e);
+    const err = toApiError(e);
+    // a backend from before `detail` refuses the argument as one it does not know, and has done nothing:
+    // the request is sent as it always was, and `detail` is not sent again
+    if (method === "GET" && url.pathname === "/api/me" && knownMe) return knownMe;
+    if (asked && err.status === 422 && /detail/i.test(JSON.stringify(err.detail ?? err.message))) { detailUnknown = true; return request(method, path, body, form); }
+    throw err;
   }
 }
 
@@ -291,6 +332,11 @@ async function toBase64(blob: Blob): Promise<string> {
   return btoa(text);
 }
 
+/** Refusals that can be about the staged file's route, not about the request itself. */
+const STAGE_REFUSED = new Set(["blocked_by_policy", "capability_disabled", "bad_request", "transform_error"]);
+/** base64 characters that fit a call's arguments with room for the rest of the request. */
+const INLINE_LIMIT = 960 * 1024;
+
 /** Whether a file may travel beside the call instead of inside it (the Claude app stages it, so the
  * 1 MiB limit on a call's arguments does not count it). Asked once. */
 let fileArgs: Promise<boolean> | null = null;
@@ -298,6 +344,7 @@ const canSendFiles = () => (fileArgs ??= Promise.resolve(mcp.listTools?.()).then
 
 async function passthrough(method: string, url: URL, body?: any, form?: FormData): Promise<any> {
   if (passthroughMissing) throw unavailable("This step");
+  let staged = false; let inline: null | (() => Promise<any[]>) = null;
   const read = method === "GET" && !form;
   const args: Record<string, any> = read ? { path: url.pathname } : { method, path: url.pathname };
   const query: Record<string, string> = {};
@@ -309,17 +356,33 @@ async function passthrough(method: string, url: URL, body?: any, form?: FormData
       if (typeof value === "string") fields[field] = value; else uploads.push([field, value]);
     }
     // one file can be staged by the Claude app; more than one, or an app that cannot stage, sends them inline
-    const staged = uploads.length === 1 && await canSendFiles();
-    args.files = await Promise.all(uploads.map(async ([field, file]) => ({
+    staged = uploads.length === 1 && await canSendFiles();
+    const pack = async (stage: boolean) => Promise.all(uploads.map(async ([field, file]) => ({
       field, filename: file.name || "upload", content_type: file.type || "application/octet-stream",
-      content_base64: staged ? { $file: { data: file, name: file.name || "upload", type: file.type || "application/octet-stream" } } : await toBase64(file),
+      content_base64: stage ? { $file: { data: file, name: file.name || "upload", type: file.type || "application/octet-stream" } } : await toBase64(file),
     })));
+    inline = () => pack(false);
+    args.files = await pack(staged);
     if (Object.keys(fields).length) args.form = fields;
   } else if (!read && body !== undefined) args.body = body;
   if (!read) { quietUntil = Date.now() + 60000; lastWrite = Date.now(); }
   try {
-    const res = read ? await readOnce("api_read", args)
-                     : await mcp.callTool(SERVER, "api_request", args, { cache: false });
+    let res: any;
+    if (read) res = await readOnce("api_read", args);
+    else {
+      try { res = await call(SERVER, "api_request", args, { cache: false }); }
+      catch (e: any) {
+        // A file staged by the Claude app travels by a separate route, which a view or an organisation may not
+        // allow. The refusal comes before the connector is reached, so the same request is sent once more with
+        // the file inside the call, where it fits (the platform's limit on a call's arguments is 1 MiB).
+        if (!(staged && inline && STAGE_REFUSED.has(e?.code))) throw e;
+        const files = await inline();
+        const size = files.reduce((n, f) => n + String(f.content_base64).length, 0);
+        if (size > INLINE_LIMIT) throw new ApiError(413, { code: "FILE_TOO_LARGE_HERE", rule: `Claude did not accept this file by its upload route here (${e.code}), and at ${(size * 0.75 / 1024).toFixed(0)} KB it is too large to send inside the request (about ${(INLINE_LIMIT * 0.75 / 1024).toFixed(0)} KB). Remove unused sheets or images from the workbook, or upload it in the web application.` });
+        staged = false;
+        res = await call(SERVER, "api_request", { ...args, files }, { cache: false });
+      }
+    }
     passthroughWorked = true;
     if (read) { setSync({ at: res?.cache?.storedAt ?? Date.now(), error: null }); track("api_read", args, res.payload); }
     else { try { await mcp.invalidate(SERVER); } catch { /* nothing cached */ } }
@@ -331,6 +394,7 @@ async function passthrough(method: string, url: URL, body?: any, form?: FormData
     // them reads as an organisation policy block, which sent people looking for a policy that does not exist.
     const toolRefused = /no such tool|unknown tool/i.test(text) || ["not_in_manifest", "blocked_by_policy", "server_not_found", "bad_request"].includes(e?.code);
     if (!passthroughWorked && toolRefused) { passthroughMissing = true; throw unavailable("This step"); }
+    if (e?.code === "blocked_by_policy" && !(e instanceof ApiError)) throw new ApiError(403, { code: "BLOCKED_BY_POLICY", rule: `Claude refused the connector tool ${read ? "api_read" : "api_request"} for you (${SERVER}${form ? `, file ${staged ? "staged" : "sent inside the request"}` : ""}): your organisation's settings for this connector do not allow it. Reads and the estimate's own tools are not affected. An organisation owner can allow the tool under the connector's settings in Claude.` });
     throw toApiError(e);
   } finally {
     if (!read) quietUntil = Date.now() + 1500;

@@ -108,3 +108,78 @@ body.no-passthrough [data-testid="nav-analytics"], body.no-passthrough .menu a[h
 .cx-chat-open { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 8px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; color: var(--ink); }
 .cx-chat-open b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-chat-open span { font-size: 11.5px; color: var(--muted); }
+
+/* ---- read in a Claude panel ----
+   The screens were laid out for a browser window some 1440 wide. A Claude panel is commonly 800 to 1200, where
+   the workspace's three columns squeezed the estimate's lines until their controls were cut off. Only the
+   arrangement changes here, and only in the artifact: the same parts, the same words, the same order of work. */
+.cx-bar { bottom: 70px; }
+.build .cart-lines { padding-bottom: 52px; }      /* the last line can be scrolled clear of the Claude buttons */
+
+@media (max-width: 1320px) {
+  /* the platform list lies across the top of the catalogue, in columns, and gives its width to the two lists */
+  .workspace .catalogue-panes { flex-direction: column; }
+  .workspace .rail { width: 100%; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-card); padding: 10px 12px; }
+  .workspace .rail .rail-seg { max-width: 300px; }
+  .workspace .rail .rail-seg + div { columns: 190px auto; column-gap: 10px; max-height: 178px; overflow-y: auto; margin-top: 8px; }
+  .workspace .rail .rail-seg + div > * { break-inside: avoid; }
+  .workspace .rail .node { margin-bottom: 0; padding: 4px 8px; }
+  .workspace .rail .rail-note { display: none; }
+  .workspace .catalogue { flex: 1 1 0; }
+  .workspace .cart { flex: 0 0 clamp(390px, 41%, 470px); min-width: 0; }
+  /* a line's controls wrap onto a second row; nothing is cut off */
+  .cart-head { flex-wrap: wrap; row-gap: 6px; }
+  .ln-ctl { flex-wrap: wrap; flex-shrink: 1; row-gap: 6px; min-width: 0; }
+  .ln-ctl select.ln-role { max-width: 100%; flex: 1 1 150px; }
+  .ln-r3 { row-gap: 6px; }
+  .ln-r3 .spacer { flex: 1 1 0; min-width: 0; }
+  /* the sync note keeps its dot and drops its words, which the dot's colour and its tooltip still say */
+  .cx-sync { font-size: 0; padding: 9px; gap: 0; }
+  .cx-open, .cx-refine { padding: 9px 14px; font-size: 13px; }
+}
+
+/* the role control reads as the Level control beside it does, at every width */
+.ln-ctl select.ln-role { border: 1px solid var(--line); background-color: var(--paper); border-radius: 7px; padding: 4px 22px 4px 8px; font-size: 12px; font-weight: 600; color: var(--ink); height: 28px; appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 12px) 11px, calc(100% - 8px) 11px; background-size: 4px 4px; background-repeat: no-repeat; cursor: pointer; text-overflow: ellipsis; }
+.ln-ctl .ln-tier { height: 28px; }
+
+@media (max-width: 1320px) {
+  /* the estimate's header keeps to one row where it can, and wraps as a whole group where it cannot */
+  .esthead { flex-wrap: wrap; row-gap: 8px; }
+  .esthead .title input.est-name { width: 250px; max-width: 34vw; }
+  .esthead .title input.est-client { width: 220px; max-width: 30vw; }
+  .esthead .spacer { flex: 1 1 8px; }
+  .esthead .group + .group { padding-left: 8px; }
+  .esthead .proceed.compact { padding: 8px 12px; }
+  .esthead .group:last-child { margin-left: auto; }   /* wrapped, the way forward stays at the right edge */
+}
+
+@media (max-width: 1000px) {
+  .topbar { padding: 0 12px; gap: 8px; }
+  .topbar .divider, .topbar .wordmark-sm, .topbar .release, .topbar .account-btn .addr { display: none; }
+  .topbar .navlinks { margin-left: 0; overflow-x: auto; scrollbar-width: none; }
+  .topbar .navlink { padding: 6px 9px; font-size: 13px; white-space: nowrap; }
+}
+
+@media (max-width: 900px) {
+  /* one column: the estimate's lines first, because they are what is being built; the catalogue under them */
+  .workspace { flex-direction: column; }
+  .workspace .cart { order: -1; flex: none; width: 100%; max-height: 58vh; }
+  .workspace .catalogue { width: 100%; flex: none; }
+  .scopebar .roles { display: none; }
+  .scopebar .divider { display: none; }
+  .scopebar .lines { margin-left: auto; }
+}
+
+/* what the page itself checked about an answer (./grounding) */
+.cx-checks { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; background: var(--light-teal); color: var(--ink-2); display: flex; flex-direction: column; gap: 4px; }
+.cx-checks p { margin: 0; }
+.cx-checks.bad { background: var(--notice-bg); border: 1px solid var(--notice-line); color: #7a3f06; }
+
+/* the hand-off to a full Claude chat is the main action; the in-page chat is the small one beside it */
+a.cx-open { text-decoration: none; display: inline-block; }
+.cx-here { background: var(--paper); color: var(--deep-teal); border: 1px solid var(--line); border-radius: 99px; padding: 9px 14px; font-weight: 600; font-size: 13px; cursor: pointer; }
+.cx-here:hover { border-color: var(--bright-teal); }
+
+/* the Claude buttons float over the bottom right corner: the last row of a list can be scrolled clear of them */
+.home { padding-bottom: 96px; }
+@media (max-width: 1320px) { .cx-here { padding: 8px 12px; } }

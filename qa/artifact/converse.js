@@ -55,7 +55,7 @@ async function mcp(tool, args) {
     window.claude = { use: async name => name === 'mcp' ? mcp : name === 'sample' ? sample : name === 'downloads' ? { save: async () => ({ status: 'saved' }) } : null };
   });
   await p.goto('file://' + ARTIFACT); await p.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 });
-  await p.getByRole('button', { name: 'Ask Claude' }).click();
+  await p.getByRole('button', { name: 'Ask here' }).click();
   for (let k = 1; ; k++) {
     const user = await wait(path.join(DIR, `user-${k}.json`));
     if (user.end) break;

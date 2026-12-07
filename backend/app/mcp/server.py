@@ -26,6 +26,7 @@ from fastapi.responses import JSONResponse
 
 from .. import brand, channel, session
 from . import oauth, passthrough, tokens
+from . import compact
 from .tools import BY_NAME, CATALOGUE
 
 router = APIRouter(tags=["mcp"], include_in_schema=False)
@@ -61,6 +62,21 @@ Three things worth knowing before you use these tools.
    staffing plan or price until its scope is complete: calculate_revision and get_revision list the
    gates and the lines to fix. The staffing plan the rules produce can then be adjusted by hand,
    row by row and week by week, and the rules' own figures stay readable.
+
+What is true of every answer here, so that nothing has to be guessed.
+
+- A Scope Item's identifier, name, role, estimating factor and hours are only what search_scope_items
+  and get_scope_item return. There is no item these tools do not return.
+- A line's hours are its level's hours times its quantity. Any other figure is an adjustment and is
+  recorded as one (adjusted_hours); say so when you make one.
+- Price, weeks, staffing, contingency and margin exist only as calculate_revision and
+  try_revision_settings return them. try_revision_settings varies the deal settings, not the lines:
+  the effect of changing a line is known once it is changed and the revision calculated.
+- get_revision, calculate_revision and try_revision_settings take detail. Pass detail='summary' in a
+  conversation: the same figures in a few KB. 'full' is the application's whole record, 60 KB or more
+  for a small estimate. explain_revision says why a figure is what it is.
+- Every write is recorded under the person. Say what will change, and wait for their go-ahead,
+  before changing an estimate.
 
 You are acting as the person who authorised this connector. Their roles decide what succeeds, and
 anything you change is recorded in the audit log under their address. Decisions that approve linkage
@@ -134,6 +150,15 @@ async def _tools_call(request: Request, email: str, msg_id, params: dict) -> JSO
                                     "content": _content({"error": "missing required arguments",
                                                          "missing": missing})})
 
+    # what the connector itself answers is taken out before the route sees the rest (app/mcp/compact.py)
+    own = {name: args.pop(name) for name in tool.connector_only if name in args}
+    detail = own.get("detail") or compact.default()
+    if tool.shape in compact.SHAPES and detail not in (compact.SUMMARY, compact.FULL):
+        return _rpc_result(msg_id, {"isError": True, "content": _content({"error": "detail is 'summary' or 'full'"})})
+    topics = own.get("topics")
+    if topics is not None and not (isinstance(topics, list) and all(isinstance(t, str) for t in topics)):
+        return _rpc_result(msg_id, {"isError": True, "content": _content({"error": "topics is a list of topic keys"})})
+
     url, query, body = tool.split(args)
     started = time.monotonic()
     status, payload = await _call_api(request, email, tool.method, url, query, body)
@@ -149,6 +174,14 @@ async def _tools_call(request: Request, email: str, msg_id, params: dict) -> JSO
         return _rpc_result(msg_id, {"isError": True,
                                     "content": _content({"status": status, "refused": detail})})
 
+    if isinstance(payload, dict):
+        if tool.shape == "explain":
+            payload = compact.explanation(payload, topics)
+        elif tool.shape in compact.SHAPES and detail == compact.SUMMARY:
+            payload = compact.SHAPES[tool.shape](payload)
+            # the text of a summary is written without indentation: it is read by a model, and the spaces cost
+            return _rpc_result(msg_id, {"content": [{"type": "text", "text": json.dumps(payload, separators=(",", ":"), default=str)}],
+                                        "structuredContent": payload})
     result = {"content": _content(payload)}
     if isinstance(payload, dict):
         result["structuredContent"] = payload

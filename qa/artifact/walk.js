@@ -31,7 +31,8 @@ async function mcp(tool, args) {
   return { payload };
 }
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+  const b = await chromium.launch(); const [VW, VH] = String(process.env.ESTIMATOR_VIEW || '1440x900').split('x').map(Number);   // the width of the Claude panel the page is read in
+  const p = await b.newPage({ viewport: { width: VW, height: VH } });
   const errs = []; p.on('pageerror', e => errs.push('PAGEERR ' + String(e).slice(0, 200))); p.on('console', m => m.type() === 'error' && errs.push(m.text().slice(0, 200)));
   await p.exposeFunction('__mcp', mcp);
   const INIT = () => {
@@ -39,13 +40,19 @@ async function mcp(tool, args) {
     // another connector the person has: a stand-in for Google Drive with one tool, so the page's use of other platforms can be walked
     window.__other = [];
     const call = async (s, t, a) => { if (s !== (window.__NAME || 'Estimator app')) { window.__other.push(s + '.' + t + ' ' + JSON.stringify(a)); if (s !== 'Google Drive') throw { code: 'server_not_connected', server: s }; return { payload: { files: [{ id: 'f1', name: 'Northwind RFP.pdf' }] } }; }
-      if (window.__OLD && /^(api_read|api_request|.*_prototype_estimates?)$/.test(t)) throw { code: 'blocked_by_policy', server: s };   // a backend that does not offer the new tools
+      if (window.__OLD && /^(api_read|api_request|.*_prototype_estimates?)$/.test(t)) throw { code: 'blocked_by_policy', server: s };
+      // ESTIMATOR_STAGE=refuse: a view that offers the staged file route and then refuses it, as an organisation's settings can
+      // a file staged by the Claude app arrives at the connector as its base64, as the real app delivers it (the default here)
+      if (window.__STAGE !== 'refuse' && a && Array.isArray(a.files)) for (const f of a.files) if (f && f.content_base64 && f.content_base64.$file) {
+        const bytes = new Uint8Array(await new Blob([f.content_base64.$file.data]).arrayBuffer()); let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        f.content_base64 = btoa(bin); window.__staged = (window.__staged || 0) + 1; }
+      if (window.__STAGE === 'refuse' && (a?.files || []).some(f => f && typeof f.content_base64 === 'object')) { window.__stageRefused = (window.__stageRefused || 0) + 1; throw { code: 'blocked_by_policy', server: s, message: 'blocked' }; }   // a backend that does not offer the new tools
       const r = await window.__mcp(t, a); if (r.error) throw r.error; return { payload: r.payload }; };
     // a watch re-reads every 2 seconds here (30 in the Claude app), so the walk can see a change made elsewhere arrive
-    const mcp = { callTool: call, invalidate: async () => {}, listTools: async () => ({ servers: [{ server: (window.__NAME || 'Estimator app'), authStatus: 'connected', tools: [] }, { server: 'Google Drive', authStatus: 'connected', tools: [{ name: 'search_files', description: 'Search files in Drive', annotations: { readOnlyHint: true } }] }], fileArgs: false }), describeTool: async () => ({ description: 'Search files', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }),
+    const mcp = { callTool: call, invalidate: async () => {}, listTools: async () => ({ servers: [{ server: (window.__NAME || 'Estimator app'), authStatus: 'connected', tools: [] }, { server: 'Google Drive', authStatus: 'connected', tools: [{ name: 'search_files', description: 'Search files in Drive', annotations: { readOnlyHint: true } }] }], fileArgs: window.__STAGE !== 'inline' }), describeTool: async () => ({ description: 'Search files', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }),
       watchTool: (s, t, a, h) => { const once = () => call(s, t, a).then(r => h({ type: 'data', result: r }), e => h({ type: 'error', error: e })); once(); const id = setInterval(once, 2000); return () => clearInterval(id); } };
     const downloads = { save: async (x) => { window.__saved.push(x.filename + ':' + (x.data.byteLength ?? x.data.length)); return { status: 'saved' }; } };
-    const sample = Object.assign(async (i, o) => { window.__asked = { modelTier: o.modelTier }; return window.__sampleImpl(i, o); }, { limits: async () => ({ tools: { maxCount: 32 }, modelTiers: ['default', 'complex', 'quick', 'inherit'] }) });
+    const sample = Object.assign(async (i, o) => { window.__asked = { modelTier: o.modelTier }; return window.__sampleImpl(i, o); }, { json: async () => [], limits: async () => ({ tools: { maxCount: 32 }, modelTiers: ['default', 'complex', 'quick', 'inherit'] }) });
     // the artifact's own database, private per person: a stand-in kept in this browser so a reload finds it again
     const store = () => JSON.parse(localStorage.getItem('__fakedb') || '{}'), keep = (d) => localStorage.setItem('__fakedb', JSON.stringify(d));
     const db = { collection: (path) => ({ path,
@@ -56,6 +63,8 @@ async function mcp(tool, args) {
   };
   // the connector's name in the account walked: the page must find it under any name it is declared for
   if (process.env.ESTIMATOR_CONNECTOR) await p.addInitScript((n) => { window.__NAME = n; }, process.env.ESTIMATOR_CONNECTOR);
+  // ESTIMATOR_STAGE: how an upload travels. Unset: staged by the app, as in Claude. 'refuse': the staged route is refused. 'inline': the view offers none.
+  if (process.env.ESTIMATOR_STAGE) await p.addInitScript((m) => { window.__STAGE = m; }, process.env.ESTIMATOR_STAGE);
   await p.addInitScript(INIT);
   await p.goto('file://' + ARTIFACT); await p.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 });
   const report = [];
@@ -63,7 +72,19 @@ async function mcp(tool, args) {
     await p.evaluate(r => window.estimatorGo(r), route); await p.waitForTimeout(1600);
     const notices = await p.locator('.error-notice').allTextContents();
     const text = (await p.locator('#root').innerText()).replace(/\s+/g, ' ');
+    if (process.env.ESTIMATOR_SHOTS) await p.screenshot({ path: OUT + '/r' + String(report.length).padStart(2, '0') + route.replace(/[^a-z0-9]+/gi, '_') + '.png' });
     report.push({ route, ok: notices.length === 0, notices: notices.map(n => n.slice(0, 160)), chars: text.length, loading: /Loading…\s*$/.test(text.slice(-40)) });
+  }
+  // ESTIMATOR_SHOTS=only: pictures of every screen at ESTIMATOR_VIEW, then a worksheet imported through the screen's own control
+  if (process.env.ESTIMATOR_SHOTS === 'only') {
+    await p.evaluate(() => window.estimatorGo('/')); await p.waitForTimeout(1200);
+    const made = (await mcp('create_estimate', { estimate_name: 'Shots ' + Date.now() })).payload;
+    await p.evaluate(id => window.estimatorGo('/estimates/' + id), made.estimate_id); await p.waitForTimeout(2500);
+    await p.screenshot({ path: OUT + '/s1-workspace-empty.png' });
+    await p.locator('[data-testid="import-file"]').setInputFiles(__dirname + '/../../handoff_v2/qa/sdw_corpus/sheets/01_standard.xlsx'); await p.waitForTimeout(5000);
+    await p.screenshot({ path: OUT + '/s2-workspace-imported.png' });
+    await p.screenshot({ path: OUT + '/s3-workspace-imported-full.png', fullPage: true });
+    console.log('shots:', OUT); await b.close(); return;
   }
   const bad = report.filter(r => !r.ok);
   console.log('SCREENS', report.length, 'with an error notice:', bad.length);
@@ -106,7 +127,7 @@ async function mcp(tool, args) {
       log.rule = JSON.stringify(await t.refine_change.execute({ ops: [{ op: 'set_rule', path: 'contingencyPct.Medium', value: 0.15 }, { op: 'set_deal', include_contingency: true }, { op: 'note', text: 'Contingency raised by Claude' }] }));
       log.bad = await t.refine_change.execute({ ops: [{ op: 'set_rule', path: 'builderLadder', value: 'nonsense' }] }).then(() => 'accepted', e => 'refused: ' + e.message.slice(0, 60));
       opts.onText({ text: '**Done.** Contingency is now 15%.', delta: '' }); return { text: '**Done.** Contingency is now 15%.' }; }; });
-    await p.getByRole('button', { name: 'Ask Claude' }).click(); await p.fill('#cx-box', 'raise contingency'); await p.keyboard.press('Enter'); await p.waitForTimeout(5000);
+    await p.getByRole('button', { name: 'Ask here' }).click(); await p.fill('#cx-box', 'raise contingency'); await p.keyboard.press('Enter'); await p.waitForTimeout(5000);
     await p.screenshot({ path: OUT + '/e-claude.png' });
     const finalHeadline = await p.locator('.rf-layer .headline').textContent();
     const after = await mcp('get_revision', { revision_id: governed.payload.revision_id });
@@ -134,7 +155,7 @@ async function mcp(tool, args) {
           custom_lines: [{ name: 'Pilot hypercare', platform: 'Agentforce', role: 'Consultant', low: 8, medium: 16, high: 24 }], settings: { complexity: 'Medium', risk: 'Low', new_logo: true, location: 'Onshore' } });
         log.built = { added: built.lines.filter(l => l.added).length, refused: built.lines.filter(l => !l.added).map(l => l.si_id), calculated: built.calculated, revenue: built.result && built.result.revenue, weeks: built.result && built.result.weeks, revision: built.revision_id };
         opts.onText({ text: 'Built.', delta: '' }); return { text: 'Built.' }; }; });
-      if (!(await p.locator('.cx-panel').count())) await p.getByRole('button', { name: 'Ask Claude' }).click();
+      if (!(await p.locator('.cx-panel').count())) await p.getByRole('button', { name: 'Ask here' }).click();
       await p.locator('#cx-attach').setInputFiles([path.join(dir, 'notes.txt'), path.join(dir, 'need.pdf'), path.resolve(__dirname, '../../handoff/sources/Productized_Offerings_GTM_Positioning.docx'), path.resolve(__dirname, '../../handoff/sources/estimating/Rate_Card-2026-10-16.xlsx')]);
       await p.waitForFunction(() => document.querySelectorAll('.cx-composer .cx-file').length >= 4 && !/Reading/.test(document.querySelector('.cx-composer').innerText), null, { timeout: 30000 });
       const chips = await p.locator('.cx-composer .cx-file').allTextContents();
@@ -163,7 +184,7 @@ async function mcp(tool, args) {
       const savedTo = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('__fakedb') || '{}')));
       // the conversation is still there after the page is opened again, read back from the database
       await p.reload(); await p.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 });
-      await p.getByRole('button', { name: 'Ask Claude' }).click(); await p.waitForTimeout(900);
+      await p.getByRole('button', { name: 'Ask here' }).click(); await p.waitForTimeout(900);
       const went = null;
       await p.getByRole('button', { name: 'Chats' }).click(); await p.waitForTimeout(300);
       console.log('MORE', JSON.stringify({ ...more, modelAsked: asked, trace, controls, conversationsInDatabase: savedTo.length, keptUnder: savedTo[0] && savedTo[0].split('/').slice(0, 3).join('/'), messagesBeforeReload: before, messagesAfterReload: 'see chats', chatsListed: await p.locator('.cx-chat').count() }));
@@ -180,7 +201,7 @@ async function mcp(tool, args) {
     await p.evaluate(() => window.estimatorGo('/admin/estimating/rate-card')); await p.waitForTimeout(1800);
     await p.locator('input[type=file]').first().setInputFiles(require('path').resolve(__dirname, '../../handoff/sources/estimating/Rate_Card-2026-10-16.xlsx')); await p.waitForTimeout(3500);
     const draft = await mcp('api_read', { path: '/api/admin/estimating/rate-cards' });
-    console.log('UPLOAD', JSON.stringify({ draftCreated: !!(draft.payload && draft.payload.draft), rates: draft.payload && draft.payload.draft && (draft.payload.draft.rates || []).length, notices: await p.locator('.error-notice').allTextContents() }));
+    console.log('UPLOAD', JSON.stringify({ draftCreated: !!(draft.payload && draft.payload.draft), rates: draft.payload && draft.payload.draft && (draft.payload.draft.rates || []).length, staged: await p.evaluate(() => window.__staged || 0), stagedRouteRefused: await p.evaluate(() => window.__stageRefused || 0), notices: await p.locator('.error-notice').allTextContents() }));
     await mcp('api_request', { method: 'DELETE', path: '/api/admin/estimating/rate-cards/draft' });
   }
   console.log('tools used:', Object.entries(calls).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + '×' + v).join(' '));
@@ -190,13 +211,14 @@ async function mcp(tool, args) {
   {
     const q = await b.newPage({ viewport: { width: 1440, height: 900 } }); await q.exposeFunction('__mcp', mcp);
     await q.addInitScript(() => { window.__OLD = true; });
+    if (process.env.ESTIMATOR_CONNECTOR) await q.addInitScript((n) => { window.__NAME = n; }, process.env.ESTIMATOR_CONNECTOR);
     await q.addInitScript(INIT);
     await q.goto('file://' + ARTIFACT); await q.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 }); await q.waitForTimeout(1500);
     const home = (await q.locator('#root button:visible, #root a:visible').allTextContents()).map(x => x.trim()).filter(Boolean);
     const est = (await mcp('list_estimates', {})).payload.estimates.find(e => e.latest_revision_status === 'CALCULATED');
     await q.evaluate(pth => window.estimatorGo(pth), '/estimates/' + est.estimate_id + '/results/' + est.latest_revision_id); await q.waitForTimeout(2500);
     const results = (await q.locator('#root button:visible, .cx-bar button:visible').allTextContents()).map(x => x.trim()).filter(Boolean);
-    console.log('OLD BACKEND', JSON.stringify({ analyticsShown: home.includes('Analytics'), importShown: home.some(x => /Import SDW/.test(x)), deleteShown: home.includes('Delete'), exportShown: results.includes('Export to Excel'), refineShown: results.includes('Refine freely'), askClaudeShown: results.includes('Ask Claude'), errors: await q.locator('.error-notice').count() }));
+    console.log('OLD BACKEND', JSON.stringify({ analyticsShown: home.includes('Analytics'), importShown: home.some(x => /Import SDW/.test(x)), deleteShown: home.includes('Delete'), exportShown: results.includes('Export to Excel'), refineShown: results.includes('Refine freely'), askHereShown: results.includes('Ask here'), askClaudeLink: await q.locator('a[data-testid="ask-claude"]').evaluate(a => a.getAttribute('href') + (a.hasAttribute('target') ? ' target' : '')).catch(() => null), errors: await q.locator('.error-notice').count() }));
     await q.close();
   }
   console.log('screenshots and report:', OUT);
