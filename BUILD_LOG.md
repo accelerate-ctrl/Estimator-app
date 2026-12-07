@@ -7998,6 +7998,19 @@ on Linux: the build; a build with the swapped path deliberately written in a sec
 check; `qa/artifact/walk.js` as "Estimator MCP" on a fresh database, 0 page errors. Not verified: a build on
 Windows, which this environment does not have.
 
+## A refused file route no longer stops an upload in the artifact (2026-12-07)
+
+In the team account everything in the artifact worked except building an estimate from a Solution Design Worksheet:
+Claude answered `blocked_by_policy`. An upload is the one request the page sends with a file staged by the Claude
+app (the `$file` route), which a view or an organisation may refuse before the connector is reached. The page
+(`passthrough` in `frontend/src/artifact/api.ts`) now sends the same request once more with the file inside the
+call when the staged route is refused, where it fits the platform's 1 MiB limit on a call's arguments, and says so
+with the file's size when it does not. A policy refusal that remains names the tool and whether a file was staged.
+`qa/artifact/walk.js` takes `ESTIMATOR_STAGE=refuse` for a view that offers the staged route and then refuses it.
+Verified: the build; the walk in that mode as "Estimator MCP" on a fresh database (the staged route refused once,
+the rate card draft created, 29 screens, 0 page errors). Not verified: that the staged route is what the team
+account's organisation refuses; if `api_request` itself is refused there, the new message will say so.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

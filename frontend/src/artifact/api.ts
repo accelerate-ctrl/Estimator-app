@@ -315,6 +315,11 @@ async function toBase64(blob: Blob): Promise<string> {
   return btoa(text);
 }
 
+/** Refusals that can be about the staged file's route, not about the request itself. */
+const STAGE_REFUSED = new Set(["blocked_by_policy", "capability_disabled", "bad_request", "transform_error"]);
+/** base64 characters that fit a call's arguments with room for the rest of the request. */
+const INLINE_LIMIT = 960 * 1024;
+
 /** Whether a file may travel beside the call instead of inside it (the Claude app stages it, so the
  * 1 MiB limit on a call's arguments does not count it). Asked once. */
 let fileArgs: Promise<boolean> | null = null;
@@ -322,6 +327,7 @@ const canSendFiles = () => (fileArgs ??= Promise.resolve(mcp.listTools?.()).then
 
 async function passthrough(method: string, url: URL, body?: any, form?: FormData): Promise<any> {
   if (passthroughMissing) throw unavailable("This step");
+  let staged = false; let inline: null | (() => Promise<any[]>) = null;
   const read = method === "GET" && !form;
   const args: Record<string, any> = read ? { path: url.pathname } : { method, path: url.pathname };
   const query: Record<string, string> = {};
@@ -333,17 +339,33 @@ async function passthrough(method: string, url: URL, body?: any, form?: FormData
       if (typeof value === "string") fields[field] = value; else uploads.push([field, value]);
     }
     // one file can be staged by the Claude app; more than one, or an app that cannot stage, sends them inline
-    const staged = uploads.length === 1 && await canSendFiles();
-    args.files = await Promise.all(uploads.map(async ([field, file]) => ({
+    staged = uploads.length === 1 && await canSendFiles();
+    const pack = async (stage: boolean) => Promise.all(uploads.map(async ([field, file]) => ({
       field, filename: file.name || "upload", content_type: file.type || "application/octet-stream",
-      content_base64: staged ? { $file: { data: file, name: file.name || "upload", type: file.type || "application/octet-stream" } } : await toBase64(file),
+      content_base64: stage ? { $file: { data: file, name: file.name || "upload", type: file.type || "application/octet-stream" } } : await toBase64(file),
     })));
+    inline = () => pack(false);
+    args.files = await pack(staged);
     if (Object.keys(fields).length) args.form = fields;
   } else if (!read && body !== undefined) args.body = body;
   if (!read) { quietUntil = Date.now() + 60000; lastWrite = Date.now(); }
   try {
-    const res = read ? await readOnce("api_read", args)
-                     : await call(SERVER, "api_request", args, { cache: false });
+    let res: any;
+    if (read) res = await readOnce("api_read", args);
+    else {
+      try { res = await call(SERVER, "api_request", args, { cache: false }); }
+      catch (e: any) {
+        // A file staged by the Claude app travels by a separate route, which a view or an organisation may not
+        // allow. The refusal comes before the connector is reached, so the same request is sent once more with
+        // the file inside the call, where it fits (the platform's limit on a call's arguments is 1 MiB).
+        if (!(staged && inline && STAGE_REFUSED.has(e?.code))) throw e;
+        const files = await inline();
+        const size = files.reduce((n, f) => n + String(f.content_base64).length, 0);
+        if (size > INLINE_LIMIT) throw new ApiError(413, { code: "FILE_TOO_LARGE_HERE", rule: `Claude did not accept this file by its upload route here (${e.code}), and at ${(size * 0.75 / 1024).toFixed(0)} KB it is too large to send inside the request (about ${(INLINE_LIMIT * 0.75 / 1024).toFixed(0)} KB). Remove unused sheets or images from the workbook, or upload it in the web application.` });
+        staged = false;
+        res = await call(SERVER, "api_request", { ...args, files }, { cache: false });
+      }
+    }
     passthroughWorked = true;
     if (read) { setSync({ at: res?.cache?.storedAt ?? Date.now(), error: null }); track("api_read", args, res.payload); }
     else { try { await mcp.invalidate(SERVER); } catch { /* nothing cached */ } }
@@ -355,6 +377,7 @@ async function passthrough(method: string, url: URL, body?: any, form?: FormData
     // them reads as an organisation policy block, which sent people looking for a policy that does not exist.
     const toolRefused = /no such tool|unknown tool/i.test(text) || ["not_in_manifest", "blocked_by_policy", "server_not_found", "bad_request"].includes(e?.code);
     if (!passthroughWorked && toolRefused) { passthroughMissing = true; throw unavailable("This step"); }
+    if (e?.code === "blocked_by_policy" && !(e instanceof ApiError)) throw new ApiError(403, { code: "BLOCKED_BY_POLICY", rule: `Claude refused the connector tool ${read ? "api_read" : "api_request"} for you (${SERVER}${form ? `, file ${staged ? "staged" : "sent inside the request"}` : ""}): your organisation's settings for this connector do not allow it. Reads and the estimate's own tools are not affected. An organisation owner can allow the tool under the connector's settings in Claude.` });
     throw toApiError(e);
   } finally {
     if (!read) quietUntil = Date.now() + 1500;
