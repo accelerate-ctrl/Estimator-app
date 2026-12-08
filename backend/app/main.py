@@ -100,6 +100,8 @@ def create_app() -> FastAPI:
         if request.headers.get(channel.TOKEN_HEADER) != request.app.state.channel_token:
             claimed = "browser"
         token = channel.set_channel(claimed)
+        # the client marker is the connector's to pass and nobody else's (app/channel.py)
+        client_token = channel.set_client(request.headers.get(channel.CLIENT_HEADER) if claimed == "connector" else None)
         try:
             response = await call_next(request)
             # COMMIT BEFORE THE CLIENT IS TOLD. Without this the commit happens
@@ -123,6 +125,7 @@ def create_app() -> FastAPI:
             await run_in_threadpool(db.commit_request_connection, request)
             return response
         finally:
+            channel.reset_client(client_token)
             channel.reset(token)
 
     # Liveness for the platform and the console (PLAN.md §19.3): no session, no

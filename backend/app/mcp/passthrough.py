@@ -54,6 +54,7 @@ SCHEMA = {
         "query": {"type": "object", "description": "Query parameters."},
         "body": {"description": "The JSON body, for a route that takes one."},
         "form": {"type": "object", "description": "Plain form fields sent beside `files`."},
+        "client": channel.CLIENT_SPEC,
         "files": {"type": "array", "description": "Files to upload as multipart form data.",
                   "items": {"type": "object", "required": ["field", "filename", "content_base64"],
                             "properties": {"field": {"type": "string"}, "filename": {"type": "string"},
@@ -106,6 +107,11 @@ async def call(request, email: str, args: dict, read_only: bool = False) -> tupl
     # A route under /api/ and nothing else: not the connector itself, not the sign-in pages, not another host.
     if not path.startswith("/api/") or "://" in path or ".." in path or "\\" in path:
         return _refuse(422, "path is a route of this application and starts with /api/.")
+    # which client says it is writing (app/channel.py): a label for the audit log, one of two words, never a permission
+    marker = None if read_only else args.get("client")
+    if marker is not None and marker not in channel.CLIENTS:
+        return 422, {"detail": {"code": "VALIDATION", "rule": f"client is one of {', '.join(channel.CLIENTS)}.",
+                                "fields": [{"field": "client", "message": f"must be one of {', '.join(channel.CLIENTS)}"}]}}
     query = args.get("query") or None
     if query is not None and not isinstance(query, dict):
         return _refuse(422, "query is an object.")
@@ -127,8 +133,9 @@ async def call(request, email: str, args: dict, read_only: bool = False) -> tupl
     async with httpx.AsyncClient(transport=transport, base_url="http://estimator.internal", timeout=120.0,
                                  cookies={session.COOKIE_NAME: session.issue(email)},
                                  headers={"X-Dev-User": email, channel.HEADER: "connector",
-                                          channel.TOKEN_HEADER: request.app.state.channel_token}) as client:
-        response = await client.request(method, path, params=query, **kwargs)
+                                          channel.TOKEN_HEADER: request.app.state.channel_token,
+                                          **({channel.CLIENT_HEADER: marker} if marker else {})}) as http:
+        response = await http.request(method, path, params=query, **kwargs)
 
     kind = (response.headers.get("content-type") or "").lower()
     if "json" in kind:

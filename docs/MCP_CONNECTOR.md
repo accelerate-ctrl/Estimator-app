@@ -216,6 +216,26 @@ environment runs: `whoami` returns `version`, and a server still on 1.x describe
 "HOURS ONLY" and offers the version 1 tools. Nothing in the connector's own configuration selects
 the version; deploying version 2 to the environment does.
 
+## What every answer keeps to (PLAN.md §62, §63)
+
+- **`detail`.** `get_revision`, `calculate_revision` and `try_revision_settings` take `detail`: `summary` (the same
+  figures in a few KB) or `full` (the application's whole record). A call that does not say gets `full`, unless the
+  service sets `ESTIMATOR_MCP_DETAIL_DEFAULT=summary`. `search_scope_items` takes it too, and its default is always
+  `full`. In a summary, a line's `level_hours` is the selected level's hours for one unit, `hours` is what the line
+  contributes now, and `more.adjusted_hours` is an adjustment.
+- **A write's answer.** `add_line`, `add_custom_line` and `update_line` answer with `current_hours` (what the line
+  contributes now), `calculation_stale`, and `resolved_hours`, which is what the last calculation wrote and is null
+  while that calculation is stale.
+- **From a staffing row to its explanation.** Each row carries `explain_topic`; `explain_revision` takes that, or
+  the row's own `row_key`.
+- **Settings.** `get_revision` says `settings_chosen`. A new revision shows default settings nobody chose; the
+  first `calculate_revision` must carry all four.
+- **`client`.** A tool that writes takes an optional `client`, `artifact` or `chat`, recorded beside the change in
+  the audit log with `channel: connector`. It is a label and gives no permission.
+- **An id you mint** (`estimate_id`, `line_id`) is a UUID.
+- **A refusal** is always `{"status", "refused": {"code", "rule", "fields"?}}`. Every code is in
+  `docs/ERROR_CODES.md`.
+
 ## Operating it
 
 **Nothing to deploy beyond the image.** The endpoint is part of the same Cloud

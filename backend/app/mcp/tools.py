@@ -40,6 +40,7 @@ from urllib.parse import quote
 import re
 
 from ..modules.data_quality import DQ_VIEWS
+from .. import channel
 from . import compact
 
 # Digits included deliberately: l3_id, l4_key, l1_key and si_id all carry one,
@@ -72,14 +73,17 @@ class Tool:
     def schema(self) -> dict:
         properties = dict(self.properties)
         if self.shape in compact.SHAPES:
-            properties["detail"] = compact.DETAIL
+            properties["detail"] = compact.detail_spec(self.shape)
+        if self.writes:
+            properties["client"] = channel.CLIENT_SPEC
         return {"type": "object", "properties": properties,
                 "required": list(self.required), "additionalProperties": False}
 
     @property
     def connector_only(self) -> tuple:
         """Arguments the connector itself answers; they are not the route's and are not sent to it."""
-        return ("detail",) if self.shape in compact.SHAPES else ("topics",) if self.shape == "explain" else ()
+        own = ("detail",) if self.shape in compact.SHAPES else ("topics",) if self.shape == "explain" else ()
+        return own + (("client",) if self.writes else ())
 
     def annotations(self) -> dict:
         return {"readOnlyHint": not self.writes,
@@ -126,8 +130,11 @@ _PAGING = {"limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default"
            "offset": {"type": "integer", "minimum": 0, "default": 0}}
 # the two creates were built to be retried (409 ID_TAKEN on a repeat); a
 # dispatcher timeout or a client retry duplicates the row without this
-_IDEMPOTENCY = {"type": "string",
-                "description": "Optional identifier you mint yourself so a retry cannot create a second row."}
+# An id the caller mints is a UUID: the routes take nothing else (422 VALIDATION), so the schema says so before
+# the call instead of after it (PLAN.md §63, D1).
+_IDEMPOTENCY = {"type": "string", "format": "uuid",
+                "description": "Optional. A UUID you mint yourself, for example 3f2b8c1e-5a47-4d0b-9c6e-2f1a7b8d9e10, "
+                               "so that a retry cannot create a second row. Anything that is not a UUID is refused."}
 # the route's list is closed and answers 404 for anything outside it, with no
 # 422 for the catalogue walk to catch — so the closed list belongs here too
 _DQ_VIEW = {"type": "string", "enum": list(DQ_VIEWS),
@@ -164,7 +171,9 @@ CATALOGUE: tuple[Tool, ...] = (
          "Search the Global Scope Item Master (387 items). Filter by ONE rail only: platform/group, "
          "or capability (l1/l2), or offering, or delivery_service. Combining rails is refused, because "
          "the three rails are different questions and an item can answer them differently. "
-         "`q` matches the template name and description.",
+         "`q` matches the template name and description. In a conversation pass detail='summary': one row per "
+         "item (id, platform, group, name, role, the three level hours, estimating factor, primary offering); "
+         "the full answer carries every item's description and assumptions and is some 95 KB for forty items.",
          "GET", "/api/scope-items",
          {"platform": _STR, "group": _STR, "l1": {"type": "string", "description": "L1 capability key."},
           "l2": {"type": "string", "description": "L2 sub-capability id, e.g. P4C1.4.2."},
@@ -172,7 +181,7 @@ CATALOGUE: tuple[Tool, ...] = (
           "delivery_service": {"type": "boolean", "description": "Only items classified as delivery/service activities."},
           "q": {"type": "string", "description": "Free text over template name and description."},
           "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50},
-          "offset": {"type": "integer", "minimum": 0, "default": 0}}),
+          "offset": {"type": "integer", "minimum": 0, "default": 0}}, shape="items"),
     Tool("get_scope_item",
          "One Scope Item with all 13 supplied fields. Blank Assumptions, Estimating Factor, Scoping "
          "Guidance or Scoping Questions are blank in the source workbook and are never filled in.",
@@ -253,8 +262,10 @@ CATALOGUE: tuple[Tool, ...] = (
          "One of your estimates with its revisions. Someone else's estimate is refused.",
          "GET", "/api/estimates/{estimate_id}", {"estimate_id": _STR}, ("estimate_id",)),
     Tool("create_estimate",
-         "Create an estimate. It starts with revision 1 in DRAFT, owned by you. "
-         "Pass estimate_id — any identifier you mint yourself — to make the call safe to retry: a second "
+         "Create an estimate. It starts with revision 1 in DRAFT, owned by you. The revision's four deal settings "
+         "read Medium complexity, Medium risk, not a new logo and Onshore: those are placeholders nobody has chosen "
+         "(get_revision says settings_chosen=false), and the first calculate_revision must carry all four. "
+         "Pass estimate_id — a UUID you mint yourself (for example 3f2b8c1e-5a47-4d0b-9c6e-2f1a7b8d9e10) — to make the call safe to retry: a second "
          "call with the same id creates nothing and returns the estimate that id already names, UNCHANGED "
          "(the name and client sent the second time are ignored, so compare what comes back). An id that "
          "belongs to someone else is refused as ID_TAKEN.",
@@ -285,9 +296,11 @@ CATALOGUE: tuple[Tool, ...] = (
          "POST", "/api/estimates/{estimate_id}/revisions", {"estimate_id": _STR}, ("estimate_id",),
          writes=True, destructive=True),
     Tool("set_revision_settings",
-         "Set the four deal settings the rules use: complexity, risk (which sets the contingency), new logo "
-         "and delivery location. All four are required together. Overall size is derived from the build hours "
-         "when the estimate is calculated and cannot be set.",
+         "Store the four deal settings the rules use: complexity, risk (which sets the contingency), new logo and "
+         "delivery location. This tool takes all four together. Storing them here is not choosing them for "
+         "the first calculation: a revision never calculated still needs calculate_revision to carry all four "
+         "(get_revision's settings_chosen says whether that has happened). Overall size is derived from the build "
+         "hours when the estimate is calculated and cannot be set.",
          "PUT", "/api/revisions/{revision_id}/settings",
          {"revision_id": _STR,
           "overall_complexity": {"type": "string", "enum": ["Low", "Medium", "High"]},
@@ -355,7 +368,7 @@ CATALOGUE: tuple[Tool, ...] = (
          "Add a Scope Item to a revision. The line stores its own 13-field snapshot and frozen "
          "attribution at this moment; it is never re-read from the master afterwards. A role other than the "
          "item's may be chosen for this estimate (role); only a role the rules count puts the hours in the estimate. "
-         "Pass line_id — any identifier you mint yourself — to make the call safe to retry.",
+         "Pass line_id — a UUID you mint yourself (for example 3f2b8c1e-5a47-4d0b-9c6e-2f1a7b8d9e10) — to make the call safe to retry.",
          "POST", "/api/revisions/{revision_id}/lines",
          {"revision_id": _STR, "si_id": _SI,
           "selected_complexity": {"type": "integer", "minimum": 1, "maximum": 3, "default": 2,
@@ -369,7 +382,7 @@ CATALOGUE: tuple[Tool, ...] = (
          "≤ High), on one of the platforms and one of the six library roles (vocabulary lists both). It "
          "is estimated, staffed and priced like any other line, resolves to no offering, and the custom "
          "-scope scout watches for it recurring. Prefer a library item when one fits (search_scope_items). "
-         "Pass line_id — any identifier you mint yourself — to make the call safe to retry.",
+         "Pass line_id — a UUID you mint yourself (for example 3f2b8c1e-5a47-4d0b-9c6e-2f1a7b8d9e10) — to make the call safe to retry.",
          "POST", "/api/revisions/{revision_id}/lines/custom",
          {"revision_id": _STR, "template_name": {"type": "string", "minLength": 1},
           "platform": {"type": "string", "minLength": 1, "description": "A platform the library knows, e.g. Financial Services Cloud."},
