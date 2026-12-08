@@ -8060,6 +8060,57 @@ upload, refinement; 0 page errors). The archive's file paths use backslashes: it
 the system the duplicate-module fault of 2026-12-04 was inferred for. Not verified: the loading screen and the
 reader passes inside Claude; the stand-in for Claude here answers no reader call.
 
+## Pipeline hardening after the readiness QA of 8 December 2026 (2026-12-08, PLAN.md §63)
+
+Branch `claude/pipeline-hardening-1796687816`, from `main` at `dac6f1a`. Nothing deployed; no pull request opened.
+No engine, rule set, rate card or DDL change; no tool, argument or answer field renamed or removed; the artifact
+(`frontend/`) not changed. Deviations recorded: D-2.2.1, D-2.2.2.
+
+**Defects (a failing test first: `backend/tests/test_pipeline_defects.py`, 9 tests, 9 failed before, 9 pass).**
+D1 `backend/app/mcp/tools.py` (`_IDEMPOTENCY`: `format: uuid`, the three descriptions). D2
+`backend/app/mcp/compact.py` (`_lines`: `level_hours` from the snapshot, `hours` from `current_hours`). D3
+`backend/app/modules/estimates.py` (`_written`: `current_hours`, `calculation_stale`, `resolved_hours` null while
+stale; the seven places a write answers with a line). D4 `backend/app/modules/full_estimate.py` (`described`:
+`explain_topic` from each entry's `covers`) and `compact.explanation` (a row key as an alias). D5
+`backend/app/channel.py` (`CLIENTS`, `CLIENT_SPEC`, the request-scoped marker), `main.py` (read only on the
+connector's own request), `events.py` (`record_audit` writes it), `mcp/server.py`, `mcp/passthrough.py`,
+`mcp/tools.py` (an optional `client` on every tool that writes). D6 `compact.items` and
+`search_scope_items(detail=...)`, default `full`.
+
+**Gaps.** G1 `settings_chosen` on the revision payload and in the summary; the descriptions of `create_estimate`
+and `set_revision_settings`. G2, G5, G6 `backend/tests/test_pipeline_gaps.py` (9 tests). G4
+`backend/tests/test_pipeline_concurrency.py` (4 tests, real concurrent connections). G6 also
+`mcp/server.py` (`_refusal`, `_own_refusal`: one shape), `scripts/gen_error_codes.py` and `docs/ERROR_CODES.md`
+(200 codes, each once). G3 `docs/DEPLOY_PRODUCTION.md` (a checklist; not performed).
+
+**Regression suite.** `backend/tests/test_pipeline_e2e.py`, 10 tests through the connector on the seeded database.
+
+**Earlier tests brought in line with the corrected meaning.** `test_mcp_compact.py` (two assertions that held the
+defective `level_hours`), `test_mcp_contract.py` (the arguments the connector answers itself now include `client`
+and the library's `detail`).
+
+**Verified.**
+
+- `make db-gate` on a fresh database: "validation gate passed: all checks true, 3 rejections fired, 1 acceptance
+  accepted, metrics match the facts register"; "v2 schema tests passed"; "PHASE 0 GATE: PASSED on a fresh database".
+- The new files: defects 9 passed; gaps 9 passed; concurrency 4 passed; end to end 10 passed.
+- The connector's files and the golden vectors together (`test_mcp*.py`, `test_engine_golden.py`): 435 passed.
+- The whole backend suite: first run 2,594 passed and 3 failed, all three being the earlier tests named above;
+  after bringing them in line, the second full run is recorded in the next commit.
+- `docs/openapi.json` regenerated with the libraries CI installs: unchanged.
+- The unchanged artifact (`npm run build:artifact` from this branch's untouched `frontend/`) walked against the
+  changed backend with `qa/artifact/walk.js`: 29 screens, the estimating flow, export, a build from four attached
+  files, a staged upload, refinement, sync; 0 page errors.
+- Nothing the artifact uses was renamed or removed: `frontend/src/artifact/` was searched for every tool and field
+  touched. It reads `current_hours` (kept; now also on write answers), `calculation_stale` (kept), `row_key`
+  (kept), `line_id` and `estimate_id` (kept; it mints none itself that is not a UUID), `j.refused` and `j.error`
+  on a refusal (both kept), `refused.fields` (kept, `field` and `message`). It does not read `resolved_hours`
+  from a write's answer, `explain_topic`, `settings_chosen` or `client`.
+
+**Not verified.** Anything in Claude itself or against the deployed backend (this branch is not deployed); a
+build or a test run on Windows; a production deployment (the checklist is written from the repository, and its
+callback path, variables and scripts were read from the code, but no step was run).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

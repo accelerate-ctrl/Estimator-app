@@ -120,16 +120,22 @@ def test_no_tool_claims_a_role_the_application_does_not_gate_on():
 
 
 def test_an_argument_the_connector_answers_never_reaches_the_route():
-    """`detail` and `topics` belong to the connector. Only a tool with a shape may have one, the server takes
-    it out before the route's arguments are split, and what is left is exactly what the route is sent."""
+    """`detail`, `topics` and `client` belong to the connector. `detail` is on the tools that can answer in summary,
+    `topics` on the explanation, `client` on every tool that writes and on no other; the server takes them out
+    before the route's arguments are split, and what is left is exactly what the route is sent."""
     from app.mcp import compact
-    shaped = [t for t in CATALOGUE if t.connector_only]
-    assert sorted(t.name for t in shaped) == ["calculate_revision", "explain_revision", "get_revision", "try_revision_settings"]
-    for tool in shaped:
-        assert tool.shape in compact.SHAPES or tool.shape == "explain"
-        args = {"revision_id": "r", **{name: "x" for name in tool.connector_only}}
+    with_detail = sorted(t.name for t in CATALOGUE if "detail" in t.connector_only)
+    assert with_detail == ["calculate_revision", "get_revision", "search_scope_items", "try_revision_settings"]
+    assert [t.name for t in CATALOGUE if "topics" in t.connector_only] == ["explain_revision"]
+    assert all(("client" in t.connector_only) is t.writes for t in CATALOGUE)
+    for tool in CATALOGUE:
+        assert set(tool.connector_only) <= {"detail", "topics", "client"}
+        if "detail" in tool.connector_only:
+            assert tool.shape in compact.SHAPES
+        if not tool.connector_only:
+            continue
+        args = {name: "x" for name in tool.required} | {name: "x" for name in tool.connector_only}
         own = {name: args.pop(name) for name in tool.connector_only if name in args}
         url, query, body = tool.split(args)
         assert set(own) == set(tool.connector_only)
-        assert not (set(tool.connector_only) & set(query)) and not (set(tool.connector_only) & set(body or {}))
-    assert all(not t.connector_only for t in CATALOGUE if not t.shape)
+        assert not (set(tool.connector_only) & set(query)) and not (set(tool.connector_only) & set(body or {})), tool.name

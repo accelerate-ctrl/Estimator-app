@@ -88,7 +88,9 @@ def test_a_summary_has_the_same_figures_and_none_of_the_bulk(client, calculated)
     for row, line in zip(table["rows"], full["lines"]):
         assert row[at["line_id"]] == line["line_id"] and row[at["si_id"]] == line["si_id"]
         assert row[at["quantity"]] == line["quantity"] and row[at["level"]] == line["selected_complexity"]
-        assert row[at["hours"]] == line["resolved_hours"] and row[at["level_hours"]] == line["current_hours"]
+        # level_hours is the selected level's hours for one unit; hours is what the line contributes now (PLAN.md §63, D2)
+        assert row[at["level_hours"]] == line[f"snap_level_{line['selected_complexity']}_hours"]
+        assert row[at["hours"]] == line["current_hours"] == line["resolved_hours"]
     adjusted = table["rows"][0][at["more"]]
     assert adjusted["adjusted_hours"] == 77 and adjusted["adjustment_reason"] == "agreed with the client"
 
@@ -172,7 +174,8 @@ def test_the_summary_only_chooses_fields():
     payload = {"revision_id": "r", "new_logo": False, "include_contingency": False,
                "lines": [{"line_id": "a", "line_no": 1, "line_kind": "CUSTOM", "si_id": None, "name_used": "Thing",
                           "snap_platform": "P", "role_used": "Developer", "selected_complexity": 2, "quantity": 3.0,
-                          "current_hours": 8.0, "resolved_hours": 24.0, "snap_description": "long", "not_scope": False}],
+                          "snap_level_1_hours": 4.0, "snap_level_2_hours": 8.0, "snap_level_3_hours": 12.0,
+                          "current_hours": 24.0, "resolved_hours": 20.0, "snap_description": "long", "not_scope": False}],
                "full_estimate": {"totals": {"revenue": 1234.5}, "derived": {"size": "Small"}, "settings": {}, "phases": [],
                                  "rows": [{"row_key": "dev", "hours": 24.0, "weekly_hours": [8, 8, 8]}],
                                  "lines": [{"line_id": "a", "line_no": 1}],
