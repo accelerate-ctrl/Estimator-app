@@ -8096,7 +8096,7 @@ and the library's `detail`).
 - The new files: defects 9 passed; gaps 9 passed; concurrency 4 passed; end to end 10 passed.
 - The connector's files and the golden vectors together (`test_mcp*.py`, `test_engine_golden.py`): 435 passed.
 - The whole backend suite: first run 2,594 passed and 3 failed, all three being the earlier tests named above;
-  after bringing them in line, the second full run is recorded in the next commit.
+  after bringing them in line, on a freshly rebuilt database: `2597 passed in 849.45s`.
 - `docs/openapi.json` regenerated with the libraries CI installs: unchanged.
 - The unchanged artifact (`npm run build:artifact` from this branch's untouched `frontend/`) walked against the
   changed backend with `qa/artifact/walk.js`: 29 screens, the estimating flow, export, a build from four attached
