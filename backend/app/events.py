@@ -28,6 +28,8 @@ def record_audit(db, actor, action, entity, entity_id, detail=None):
     # ledger can answer whether a decision was made on a screen or through
     # Claude (PLAN.md §19.3); the actor is the person either way
     payload = {**(detail or {}), "channel": channel.current()}
+    if channel.client():                       # which client of the connector said it was writing (app/channel.py)
+        payload["client"] = channel.client()
     db.execute(
         "INSERT INTO audit.audit_event (actor, action, entity, entity_id, detail) VALUES (%s, %s, %s, %s, %s)",
         (actor, action, entity, str(entity_id), Jsonb(payload)),

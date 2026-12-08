@@ -6805,3 +6805,91 @@ hand-made payload. The catalogue walk calls the new tool. The connector's four t
 walk on the rebuilt page against the new backend: 29 screens, the flow, export, a staged upload, refinement, sync,
 0 page errors. **Not tested:** the whole backend suite locally (CI runs it); a real Claude chat's token use with
 `summary`, which is the hand-off's own acceptance and can only be measured there.
+
+## 63. Hardening the pipeline for the organisation: the defects and gaps of the readiness QA of 8 December 2026 (2026-12-08; built and tested locally on its own branch, not pushed; four points for the owner)
+
+The pipeline is: the artifact or a Claude chat → the connector → the API → PostgreSQL → the version 2 engine. A
+readiness QA on 8 December passed every accuracy and sync test and listed six defects and six gaps. This section
+is what was done about each. Nothing here changes the engine's arithmetic, the rule set, the rate card or any
+DDL; every change is in the API layer, the connector, an answer's shape or the documents. No tool, argument or
+answer field was renamed or removed; what is new is optional or additive. The artifact was not changed.
+
+**The defects (each has a test in `backend/tests/test_pipeline_defects.py` that failed before its fix).**
+
+- **D1. A minted id is a UUID, and the tool now says so.** `create_estimate.estimate_id`, `add_line.line_id` and
+  `add_custom_line.line_id` are declared `format: uuid` and described as "a UUID you mint yourself", with an
+  example. The routes already refused anything else (422 `VALIDATION`). No other argument is minted by the caller
+  (`save_prototype_estimate.doc_id` is free text by design and says so).
+- **D2. `level_hours` in a summary is the level's hours for one unit.** It was read from the line's resolved
+  figure, so an adjusted line showed its adjustment there (45 where the library's unit figure is 20). It is now
+  the snapshot's hours for the selected level; `hours` is what the line contributes now (the database's
+  `line_resolved_hours`, the figure the calculation uses; it was the last run's, which is stale after an edit);
+  `more.adjusted_hours` carries the adjustment. The summaries of `calculate_revision` and `try_revision_settings`
+  carry no line table, so they had no such column.
+- **D3. A write no longer answers with the hours from before it.** `add_line`, `add_custom_line` and
+  `update_line` answer with `current_hours` (the same resolver), `calculation_stale` (by the same input hash
+  `get_revision` compares), and `resolved_hours: null` while the calculation is stale. `resolved_hours` remains
+  what the last calculation wrote; a figure from a run that no longer describes the line is not served as the
+  line's. A call that changes nothing leaves the calculation current and returns the run's figure, which is true.
+- **D4. A staffing row leads to its explanation.** Each row carries `explain_topic`, read from what each entry of
+  the description says it `covers` (never rebuilt from the shape of a key), in the full answer and the summary;
+  `explain_revision` accepts a row's `row_key` for the topic that explains it.
+- **D5. The audit says which client wrote.** Every tool that writes, and `api_request`, takes an optional
+  `client`: `artifact` or `chat`. The connector passes it on its own in-process request and `record_audit` writes
+  it beside `channel`. It is a label the caller wrote: one of two words, believed only from the connector (the
+  same per-process token as the channel), never read when deciding what a person may do, absent when the caller
+  did not say. The artifact does not send it yet (the artifact is not changed in this work); until it does, its
+  writes carry no `client` and a chat's carry `chat` only where the chat says so.
+- **D6. The library answers a conversation compactly.** `search_scope_items` takes `detail`; `summary` is a table
+  of id, platform, group, name, role, the three level hours, estimating factor and primary offering (a blank
+  factor stays null). The default stays `full` and does not follow `ESTIMATOR_MCP_DETAIL_DEFAULT`: the artifact's
+  screens and its grounding read this tool in full.
+
+**The gaps.**
+
+- **G1. Defaults are shown and are not chosen (verified correct, made plain).** A new revision reads Medium,
+  Medium, not a new logo, Onshore because the columns are NOT NULL with defaults; gate G5 is met only when a
+  calculation carries all four, or the owner has calculated before. That is what `calculate_revision` said. What
+  did not say it: `create_estimate` (now does), `set_revision_settings` (now says storing is not choosing), and
+  the answer itself: `get_revision` now carries `settings_chosen`. Storing them unset would need the columns to
+  allow NULL, which is DDL and is not proposed: the flag says the same thing without it.
+- **G2. What each role sees (tests added).** As an estimator with no role, through every read tool and both
+  detail levels, the pass-through and the Excel export: no `cost` and no `cost_rate` anywhere, and no sentence of
+  the explanation speaks of cost or margin. As a Margin Viewer: both are there. Another person's estimate cannot
+  be read or changed by anyone, an Administrator included: seventeen attempts, each 403 with nothing of the
+  estimate in it, and the estimate unchanged.
+- **G3. Production.** `docs/DEPLOY_PRODUCTION.md`: a checklist of what must change, not performed.
+- **G4. Concurrency and idempotency (tests added, on real concurrent connections).** 8 and 20 parallel adds land
+  with unique, contiguous line numbers; one `line_id` racing itself eight ways makes one line, one audit row; a
+  calculation racing a line change stores a run whose input hash and scope hours are the before's or the
+  after's, never a mix, over six rounds.
+- **G5. Stale and outdated (verified, with one clarification).** Every write to a line or a setting makes the
+  calculation stale and only a calculation clears it, with this exception, which is correct: a write that returns
+  the revision to inputs already calculated is served that stored run (same input hash) and is not stale. A
+  published rule set or rate card leaves a frozen revision on its own figures with `rules_outdated` or
+  `rate_card_outdated` true, and recalculates an open one onto the new versions. The artifact reads all three flags.
+- **G6. One shape for every refusal.** `{"status", "refused": {"code", "rule", "fields"?}}` for every tool,
+  including the answers that were not the routes' own (a path that does not exist, an argument the connector
+  refuses itself). `docs/ERROR_CODES.md` lists every code once, generated from the source by
+  `scripts/gen_error_codes.py`; a test fails when the two differ.
+
+**The regression suite** (`backend/tests/test_pipeline_e2e.py`, ten tests through the connector on the seeded
+database, asserting computed values with thresholds and percentages read from the active rule set at the time of
+the test): line arithmetic; staffing rows and totals; contingency and both margins; size at each threshold;
+part-time lanes and `LANE_SHORTFALL`; determinism; a what-if that writes nothing; the refusals; the sync contract
+between the connector and the web application's routes; the golden file.
+
+**For the owner.**
+
+1. **Margin.** The QA asked that margin be withheld from estimators. CLAUDE.md and D-2.1.4 show it to every
+   estimator. The rule of record was kept and the tests hold it (D-2.2.2). Say if it should change.
+2. **G1.** Should `set_revision_settings` with all four count as choosing them? Today only a calculation that
+   carries them does. No change was made.
+3. **A filter outside its list.** A few list tools answer an unknown filter value (for example a `status` that is
+   not one of the tool's) with an empty list, not a refusal. The connector does not enforce the lists itself,
+   because the artifact's screens route their own requests through the same tools and the lists in the tool
+   definitions are narrower than some routes accept; enforcing them could refuse a screen. It needs a pass over
+   each route's own vocabulary first.
+4. **The artifact.** To use what is new it needs three small changes, deliberately not made here: send
+   `client: "artifact"` on its writes; ask `search_scope_items` for `detail: "full"` by name once the generated
+   tool list is regenerated; and it may show `explain_topic` and `settings_chosen`.

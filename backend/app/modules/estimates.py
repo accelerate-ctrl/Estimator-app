@@ -240,6 +240,36 @@ def _with_missing(line: dict, db=None) -> dict:
             "name_used": name_in_effect(line), "not_scope": not_scope(line)}
 
 
+def _written(db, line: dict, *, confirm: bool = False) -> dict:
+    """A line as a write answers with it (PLAN.md §63, D3).
+
+    `resolved_hours` is what the LAST CALCULATION wrote on the line. The route used to hand it back
+    untouched, so a line whose hours had just been changed to 45 answered 60, and a caller that
+    read the answer showed the figure from before the change. The answer now carries two things
+    that are true the moment the write lands:
+
+      current_hours      what the line contributes now, from estimate.line_resolved_hours, the one
+                         function the calculation and the revision payload already use;
+      calculation_stale  whether the revision's stored calculation no longer describes it, by the
+                         same input hash get_revision compares.
+
+    and `resolved_hours` is null while the calculation is stale: a figure from a run that no longer
+    describes the line is not served as the line's. A write that changed nothing leaves the
+    calculation current, and then the run's figure is still the line's and is returned."""
+    out = _with_missing(line, db if confirm else None)
+    revision_id = line["revision_id"]
+    out["current_hours"] = db.execute(
+        "SELECT estimate.line_resolved_hours(l) AS h FROM estimate.estimate_line l WHERE l.line_id = %s", (line["line_id"],)).fetchone()["h"]
+    rev = db.execute("SELECT * FROM estimate.estimate_revision WHERE revision_id = %s", (revision_id,)).fetchone()
+    current = input_hash(input_snapshot(rev, line_rows(db, revision_id), adjustment_rows(db, revision_id)))
+    runs = db.execute("SELECT count(*) AS n, coalesce(bool_or(input_hash = %s), false) AS current FROM estimate.calculation_run WHERE revision_id = %s",
+                      (current, revision_id)).fetchone()
+    out["calculation_stale"] = bool(runs["n"]) and not runs["current"]
+    if out["calculation_stale"]:
+        out["resolved_hours"] = None
+    return out
+
+
 def offered_roles(db, library_role: str) -> list[str]:
     """The roles a library line may count as on an estimate (PLAN.md §53.9 answer 12): the active rule set's four scope
     roles, in its spelling, and the library's own role for the line. Without an active rule set, the library's roles."""
@@ -565,6 +595,10 @@ def _revision_payload(db, rev, viewer: User | None = None):
             # decision D30: a reason for adjusted hours is optional; the lines that carry none are counted, never refused
             "adjusted_without_reason": without_reason,
             "rules_outdated": rules_outdated, "rate_card_outdated": rate_card_outdated,
+            # gate G5's answer as a plain fact (PLAN.md §63, G1): a new revision SHOWS Medium, Medium, not a new logo
+            # and Onshore because the columns are NOT NULL with defaults, and nobody has chosen them. They are chosen
+            # when a calculation carries all four, which is what makes this true.
+            "settings_chosen": gates.settings_were_chosen(db, rev["revision_id"]),
             "active_rule_version": active["rules"], "active_rate_card_version": active["card"],
             # document 12 §2: the settings modal's risk pills carry the contingency each sets, read from the active rules
             "rules_in_force": {"rule_version": active["rules"], "rate_card_version": active["card"], "contingency_pct": active["contingency_pct"] or {}},
@@ -1129,7 +1163,7 @@ def add_gsim_line(revision_id: UUID, body: GsimLineCreate,
             if existing["revision_id"] != revision_id:
                 raise HTTPException(status_code=409, detail={
                     "code": "ID_TAKEN", "rule": "This line id belongs to another revision."})
-            return _with_missing(existing)  # idempotent retry on this revision
+            return _written(db, existing)  # idempotent retry on this revision
     line = db.execute(
         """
         INSERT INTO estimate.estimate_line
@@ -1164,7 +1198,7 @@ def add_gsim_line(revision_id: UUID, body: GsimLineCreate,
                         "role": role_in_effect(line), "library_role": line["snap_role"]})
     record_audit(db, user.user_id, "ADD_LINE", "estimate.estimate_line", line["line_id"],
                  {"si_id": body.si_id, "revision_id": str(revision_id)})
-    return _with_missing(line)
+    return _written(db, line)
 
 
 @router.post("/revisions/{revision_id}/lines/custom", status_code=201)
@@ -1189,7 +1223,7 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
             if existing["revision_id"] != revision_id:
                 raise HTTPException(status_code=409, detail={
                     "code": "ID_TAKEN", "rule": "This line id belongs to another revision."})
-            return _with_missing(existing)  # idempotent retry on this revision
+            return _written(db, existing)  # idempotent retry on this revision
     line = db.execute(
         """
         INSERT INTO estimate.estimate_line
@@ -1217,7 +1251,7 @@ def add_custom_line(revision_id: UUID, body: CustomLineCreate,
                  after={"line_kind": "CUSTOM", "template_name": body.template_name, "platform": body.platform})
     record_audit(db, user.user_id, "ADD_CUSTOM_LINE", "estimate.estimate_line", line["line_id"],
                  {"template_name": body.template_name})
-    return _with_missing(line)
+    return _written(db, line)
 
 
 @router.patch("/lines/{line_id}")
@@ -1324,8 +1358,8 @@ def update_line(line_id: UUID, body: LineUpdate,
         record_audit(db, user.user_id, "CLEAR_LINE_OFFERING_OVERRIDE", "estimate.estimate_line", line_id)
     if not updates:
         if resolution_changed:
-            return _with_missing(db.execute(f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (line_id,)).fetchone(), db)
-        return _with_missing(line, db)
+            return _written(db, db.execute(f"SELECT {LINE_COLUMNS} FROM estimate.estimate_line WHERE line_id = %s", (line_id,)).fetchone(), confirm=True)
+        return _written(db, line, confirm=True)
     sets = ", ".join(f"{col} = %({col})s" for col in updates)
     updated = db.execute(
         f"UPDATE estimate.estimate_line SET {sets} WHERE line_id = %(line_id)s RETURNING *",
@@ -1336,7 +1370,7 @@ def update_line(line_id: UUID, body: LineUpdate,
                      line["si_id"], before=before, after=after)
     record_audit(db, user.user_id, "UPDATE_LINE", "estimate.estimate_line", line_id,
                  {k: str(v) for k, v in updates.items()})
-    return _with_missing(updated, db)
+    return _written(db, updated, confirm=True)
 
 
 @router.delete("/lines/{line_id}")

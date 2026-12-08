@@ -105,6 +105,13 @@ def described(payload: dict) -> dict:
     run's fact record by fixed templates (PLAN.md §52.8; `describe.py`). It names no cost and no
     margin, so it is the same for every reader. Empty for a run stored before the fact record."""
     payload["description"] = describe.of(payload)
+    # each staffing row names the entry that explains it (PLAN.md §63, D4): a row's key and its entry's key differ
+    # (the part-time row of a lane is `lane:X|consultant|pt`, its entry `lane:X|consultant`), and the entry already
+    # says which rows it covers, so the link is read from there and never rebuilt from the shape of a key
+    topic = {covered: entry["key"] for entry in payload["description"] for covered in entry.get("covers") or []}
+    for row in payload.get("rows") or []:
+        if row.get("row_key") in topic:
+            row["explain_topic"] = topic[row["row_key"]]
     return payload
 
 

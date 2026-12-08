@@ -102,7 +102,7 @@ def _rpc_result(msg_id, result: dict) -> JSONResponse:
 
 
 async def _call_api(request: Request, email: str, method: str, url: str,
-                    query: dict, body: dict | None) -> tuple[int, object]:
+                    query: dict, body: dict | None, client: str | None = None) -> tuple[int, object]:
     """Dispatch one request through this same application as `email`.
 
     In process, over ASGI — it never leaves the container, so the minted session
@@ -119,14 +119,54 @@ async def _call_api(request: Request, email: str, method: str, url: str,
                                  # The token is this process's own and goes nowhere
                                  # else, so only an in-process dispatch can claim it.
                                  headers={"X-Dev-User": email, channel.HEADER: "connector",
-                                          channel.TOKEN_HEADER: request.app.state.channel_token}) as client:
-        response = await client.request(
+                                          channel.TOKEN_HEADER: request.app.state.channel_token,
+                                          **({channel.CLIENT_HEADER: client} if client else {})}) as http:
+        response = await http.request(
             method, url, params=query or None, json=body if body is not None else None,
         )
     try:
         return response.status_code, response.json()
     except Exception:
         return response.status_code, {"detail": response.text[:2000]}
+
+
+# ONE SHAPE FOR EVERY REFUSAL (PLAN.md §63, G6; docs/ERROR_CODES.md):
+#
+#     {"status": <HTTP status>, "refused": {"code": ..., "rule": one sentence, "fields": [{"field", "message"}]}}
+#
+# `fields` is there for a validation refusal and only then. The application's routes already answer
+# {"code", "rule"}; what did not were the few answers that are not the routes' own: a path that does not exist
+# (a bare string), a validation list from a model the handler in main.py had not shaped, and the connector's
+# own refusals of an argument. They are given the same shape here, so a client reads one thing.
+_CODE_BY_STATUS = {400: "BAD_REQUEST", 401: "NOT_AUTHENTICATED", 403: "FORBIDDEN", 404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED",
+                   409: "CONFLICT", 413: "TOO_LARGE", 422: "VALIDATION", 429: "SERVICE_BUSY", 503: "SERVICE_BUSY"}
+
+
+def _refusal(status: int, payload: object) -> dict:
+    detail = payload.get("detail", payload) if isinstance(payload, dict) else payload
+    if isinstance(detail, dict) and isinstance(detail.get("code"), str) and "rule" in detail:
+        refused = detail
+    elif isinstance(detail, list):                       # a validation list that reached here unshaped
+        fields = [{"field": ".".join(str(p) for p in (e.get("loc") or []) if p not in ("body", "query", "path")) or "request",
+                   "message": str(e.get("msg", ""))} for e in detail if isinstance(e, dict)]
+        refused = {"code": "VALIDATION", "rule": "; ".join(f"{f["field"]}: {f["message"]}" for f in fields) or "The request is not valid.",
+                   "fields": fields}
+    else:
+        code = (detail.get("code") if isinstance(detail, dict) and isinstance(detail.get("code"), str) else None) \
+            or _CODE_BY_STATUS.get(status, "SERVER_ERROR" if status >= 500 else "REFUSED")
+        rule = detail.get("rule") if isinstance(detail, dict) and detail.get("rule") else detail if isinstance(detail, str) and detail else "The request was refused."
+        refused = {**(detail if isinstance(detail, dict) else {}), "code": code, "rule": str(rule) if not isinstance(rule, str) else rule}
+    if refused.get("code") == "VALIDATION" and not isinstance(refused.get("fields"), list):
+        refused = {**refused, "fields": []}
+    return {"isError": True, "content": _content({"status": status, "refused": refused})}
+
+
+def _own_refusal(rule: str, field: str, **also) -> dict:
+    """A refusal of an argument by the connector itself, before any route is asked. `error` (and `missing`) are
+    kept as they were for a client that reads them; `status` and `refused` are the shape every refusal has."""
+    return {"isError": True, "content": _content({
+        "status": 422, "refused": {"code": "VALIDATION", "rule": rule, "fields": [{"field": field, "message": rule}]},
+        "error": rule, **also})}
 
 
 def _content(payload: object) -> list[dict]:
@@ -146,22 +186,27 @@ async def _tools_call(request: Request, email: str, msg_id, params: dict) -> JSO
         return _rpc_error(msg_id, -32602, "arguments must be an object")
     missing = [r for r in tool.required if args.get(r) in (None, "")]
     if missing:
-        return _rpc_result(msg_id, {"isError": True,
-                                    "content": _content({"error": "missing required arguments",
-                                                         "missing": missing})})
+        refusal = _own_refusal("missing required arguments: " + ", ".join(missing), missing[0], missing=missing)
+        body = json.loads(refusal["content"][0]["text"])
+        body["error"] = "missing required arguments"            # the wording a client may already match on
+        body["refused"]["fields"] = [{"field": name, "message": "required"} for name in missing]
+        return _rpc_result(msg_id, {"isError": True, "content": _content(body)})
 
     # what the connector itself answers is taken out before the route sees the rest (app/mcp/compact.py)
     own = {name: args.pop(name) for name in tool.connector_only if name in args}
-    detail = own.get("detail") or compact.default()
+    detail = own.get("detail") or compact.default_for(tool.shape)
     if tool.shape in compact.SHAPES and detail not in (compact.SUMMARY, compact.FULL):
-        return _rpc_result(msg_id, {"isError": True, "content": _content({"error": "detail is 'summary' or 'full'"})})
+        return _rpc_result(msg_id, _own_refusal("detail is 'summary' or 'full'", "detail"))
+    client = own.get("client")
+    if client is not None and client not in channel.CLIENTS:
+        return _rpc_result(msg_id, _own_refusal(f"client is one of {', '.join(channel.CLIENTS)}.", "client"))
     topics = own.get("topics")
     if topics is not None and not (isinstance(topics, list) and all(isinstance(t, str) for t in topics)):
-        return _rpc_result(msg_id, {"isError": True, "content": _content({"error": "topics is a list of topic keys"})})
+        return _rpc_result(msg_id, _own_refusal("topics is a list of topic keys", "topics"))
 
     url, query, body = tool.split(args)
     started = time.monotonic()
-    status, payload = await _call_api(request, email, tool.method, url, query, body)
+    status, payload = await _call_api(request, email, tool.method, url, query, body, client)
     log.info("mcp tool %s -> %s in %dms (%s)", name, status,
              int((time.monotonic() - started) * 1000), email)
 
@@ -170,9 +215,7 @@ async def _tools_call(request: Request, email: str, msg_id, params: dict) -> JSO
         # why and choose differently, and the application's own rule text is
         # the best explanation there is. A 403 here is the role system doing
         # its job and should be reported as such, not retried.
-        detail = payload.get("detail") if isinstance(payload, dict) else payload
-        return _rpc_result(msg_id, {"isError": True,
-                                    "content": _content({"status": status, "refused": detail})})
+        return _rpc_result(msg_id, _refusal(status, payload))
 
     if isinstance(payload, dict):
         if tool.shape == "explain":
@@ -243,8 +286,7 @@ async def _passthrough_call(request: Request, email: str, msg_id, params: dict) 
     log.info("mcp tool %s %s %s -> %s in %dms (%s)", params.get("name"), "GET" if read_only else args.get("method"), args.get("path"), status,
              int((time.monotonic() - started) * 1000), email)
     if status >= 400:
-        detail = payload.get("detail") if isinstance(payload, dict) else payload
-        return _rpc_result(msg_id, {"isError": True, "content": _content({"status": status, "refused": detail})})
+        return _rpc_result(msg_id, _refusal(status, payload))
     # a file answer is not repeated as text: the base64 would be sent twice
     if isinstance(payload, dict) and "file" in payload:
         return _rpc_result(msg_id, {"content": [{"type": "text", "text": json.dumps({"file": {k: v for k, v in payload["file"].items() if k != "content_base64"}})}],
