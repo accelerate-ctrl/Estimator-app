@@ -6858,7 +6858,14 @@ answer field was renamed or removed; what is new is optional or additive. The ar
   the explanation speaks of cost or margin. As a Margin Viewer: both are there. Another person's estimate cannot
   be read or changed by anyone, an Administrator included: seventeen attempts, each 403 with nothing of the
   estimate in it, and the estimate unchanged.
-- **G3. Production.** `docs/DEPLOY_PRODUCTION.md`: a checklist of what must change, not performed.
+- **G3. Production (settled by the owner, 2026-12-08).** A checklist for a separate production environment was
+  written (`docs/DEPLOY_PRODUCTION.md`) and then withdrawn. The owner: "The established production and
+  availability is just okay because it serves less than 50 people." The environment that runs today is the
+  organisation's. Its name, `development`, changes nothing a person meets: sign-in, secure cookies, roles and the
+  connector behave as under `production`; only the dataset snapshot job does not run. Its sizing
+  (`infra/development/main.tf`: a shared-core database in one zone, daily backups kept for seven days, no
+  point-in-time recovery, no warm instance) was put to the owner and accepted as it is. The checklist stays in
+  the history at commit `a110c5e` if a separate environment is ever wanted.
 - **G4. Concurrency and idempotency (tests added, on real concurrent connections).** 8 and 20 parallel adds land
   with unique, contiguous line numbers; one `line_id` racing itself eight ways makes one line, one audit row; a
   calculation racing a line change stores a run whose input hash and scope hours are the before's or the

@@ -8111,6 +8111,13 @@ and the library's `detail`).
 build or a test run on Windows; a production deployment (the checklist is written from the repository, and its
 callback path, variables and scripts were read from the code, but no step was run).
 
+## The production checklist withdrawn (2026-12-08, PLAN.md §63 G3)
+
+`docs/DEPLOY_PRODUCTION.md` removed at the owner's instruction: the environment that runs today is the
+organisation's, and its availability and backups are accepted as they are for fewer than fifty people. Recorded in
+`PLAN.md` §63 (G3) and in `RUNBOOK.md`. Documentation only; one docstring in `backend/tests/test_pipeline_gaps.py`
+no longer names the removed file. Nothing in the infrastructure was changed.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
