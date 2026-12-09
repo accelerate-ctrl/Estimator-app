@@ -7015,3 +7015,20 @@ estimating flow, export, a build from four files, a staged upload, refinement, 0
 list withheld from the page, so that refused tools had to fall back: the same. **Not tested:** in Claude itself,
 where the app, not this stand-in, decides which tools a page may call; a Claude chat building an estimate with
 `edit_lines`.
+
+**65.8 The pass-through and the page cannot fall out of step (the owner, 2026-12-09: "ensure it is properly
+included to ensure the artifact app is not interfered with and the pipeline is seamless").** The short list makes
+the page depend on `api_read` and `api_request` for every route that has no listed tool, so four things now hold
+that dependency in place. (1) Without the pass-through the whole catalogue is listed
+(`tools.listed_names`): `ESTIMATOR_MCP_PASSTHROUGH=0` and the short list cannot combine into a page with nothing
+to call. (2) A test fails if what the connector lists, what the page declares
+(`frontend/artifact.capabilities.json`) and the page's generated route table (`tools.ts`) stop agreeing. (3) The
+page marks every change it makes `client: "artifact"`, by a named tool or by the pass-through, so the audit log
+tells a save in the page from a change in a chat; a backend that does not know the argument is sent the request
+again without it. (4) The message for a change Claude wanted approved and was not says what to choose.
+Walked: 29 screens and the flows with the backend's nineteen tools; sixteen changes made by the page, sixteen
+audit rows with `channel: connector` and `client: artifact`. The connector's, pipeline's and golden tests: 479
+passed. **Still true and not changed:** `api_request` can call any route the person's roles allow, a chat
+included; it is described as the page's and the instructions tell Claude not to use it for administration, which
+steers and does not prevent. Preventing it needs the connector to know the page from a chat, which it cannot today.
+

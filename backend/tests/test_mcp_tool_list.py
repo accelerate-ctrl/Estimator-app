@@ -179,3 +179,46 @@ def test_the_instructions_say_what_the_tools_are_for_and_when_not_to_use_them(cl
     for name in passthrough.NAMES:
         description = next(t["description"] for t in tools(client, bearer(client)) if t["name"] == name)
         assert description.startswith("FOR THE ESTIMATOR PAGE, NOT FOR A CONVERSATION")
+
+
+def test_without_the_pass_through_the_whole_catalogue_is_listed(client, writer, steward, monkeypatch):
+    """The Estimator page needs every route. With the pass-through it reaches them through two tools; without it,
+    it needs the named ones, so they are listed: the two settings cannot leave the page with nothing to call."""
+    monkeypatch.setenv("ESTIMATOR_MCP_PASSTHROUGH", "0")
+    admin = names(client, bearer(client, email="steward@zennify.com"))
+    assert admin == [t.name for t in CATALOGUE] and not set(passthrough.NAMES) & set(admin)
+    for name in ("add_line", "update_line", "remove_line", "set_revision_settings", "console_overview"):
+        assert name in admin
+
+
+def test_the_pages_declaration_and_route_table_are_in_step_with_the_connector():
+    """Three things have to agree for the page to work in Claude: what the connector lists, what the page
+    declares it may call (`frontend/artifact.capabilities.json`), and the page's table of routes and tools
+    (`frontend/src/artifact/tools.ts`, generated). A tool added to the list and not declared is one the page is
+    refused; a route changed and not regenerated is one the page calls wrongly."""
+    import re
+    import subprocess
+    import sys
+    from pathlib import Path
+    repo = Path(__file__).resolve().parents[2]
+    declared = json.loads((repo / "frontend" / "artifact.capabilities.json").read_text(encoding="utf-8"))
+    expected = [t.name for t in CATALOGUE if t.name in LISTED] + list(passthrough.NAMES)
+    estimator = [s for s in declared["mcp"]["servers"] if s["server"].startswith("Estimator")]
+    assert estimator, "the page declares no Estimator connector"
+    for server in estimator:
+        assert server["tools"] == expected, server["server"]
+    # the pass-through is declared and listed last, both names: the page reads and writes every other route by it
+    assert expected[-2:] == ["api_read", "api_request"]
+
+    table = (repo / "frontend" / "src" / "artifact" / "tools.ts").read_text(encoding="utf-8")
+    before = table
+    try:
+        made = subprocess.run([sys.executable, str(repo / "frontend" / "scripts" / "gen_connector_tools.py")], capture_output=True, text=True, cwd=repo)
+        assert made.returncode == 0, made.stderr
+        assert (repo / "frontend" / "src" / "artifact" / "tools.ts").read_text(encoding="utf-8") == before, \
+            "frontend/src/artifact/tools.ts is out of date: run python frontend/scripts/gen_connector_tools.py"
+    finally:
+        (repo / "frontend" / "src" / "artifact" / "tools.ts").write_text(before, encoding="utf-8")
+    # every route the listed tools serve is in the table, so the page prefers a listed tool to the pass-through
+    in_table = set(re.findall(r'"name": "([a-z_]+)"', table))
+    assert {n for n in LISTED if BY_NAME[n].shape != "explain"} <= in_table

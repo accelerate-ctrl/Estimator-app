@@ -210,6 +210,9 @@ async function mcp(tool, args) {
     await p.evaluate(() => window.estimatorGo('/admin/estimating/rate-card')); await p.waitForTimeout(1800);
     await p.locator('input[type=file]').first().setInputFiles(require('path').resolve(__dirname, '../../handoff/sources/estimating/Rate_Card-2026-10-16.xlsx')); await p.waitForTimeout(3500);
     const draft = await mcp('api_read', { path: '/api/admin/estimating/rate-cards' });
+    // every change the page made says so in the audit log: client 'artifact', beside channel 'connector' (PLAN.md §63, D5)
+    const audited = ((await mcp('audit_log', { limit: 200 })).payload.events || (await mcp('audit_log', { limit: 200 })).payload.rows || []).map(e => e.detail || {}).filter(d => d.channel === 'connector');
+    console.log('AUDIT', JSON.stringify({ fromTheConnector: audited.length, saidArtifact: audited.filter(d => d.client === 'artifact').length }));
     console.log('UPLOAD', JSON.stringify({ draftCreated: !!(draft.payload && draft.payload.draft), rates: draft.payload && draft.payload.draft && (draft.payload.draft.rates || []).length, staged: await p.evaluate(() => window.__staged || 0), stagedRouteRefused: await p.evaluate(() => window.__stageRefused || 0), refusedAsNotListed: await p.evaluate(() => window.__notListed || 0), notices: await p.locator('.error-notice').allTextContents() }));
     await mcp('api_request', { method: 'DELETE', path: '/api/admin/estimating/rate-cards/draft' });
   }
