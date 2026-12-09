@@ -247,8 +247,9 @@ def test_a_notification_is_accepted_and_answered_with_nothing(client, writer):
     assert r.content == b""
 
 
-def test_tools_list_is_well_formed_and_marks_the_writers(client, writer):
-    tools = rpc(client, bearer(client), "tools/list").json()["result"]["tools"]
+def test_tools_list_is_well_formed_and_marks_the_writers(client, writer, steward):
+    # as an Administrator, who is listed every tool; a person with fewer roles is listed fewer (test_mcp_tool_list.py)
+    tools = rpc(client, bearer(client, email="steward@zennify.com"), "tools/list").json()["result"]["tools"]
     # the catalogue, and the two pass-through tools that are on unless an environment turns them off (PLAN.md §57)
     assert len(tools) == len(CATALOGUE) + 2 and [t["name"] for t in tools[-2:]] == ["api_read", "api_request"]
     for tool in tools:

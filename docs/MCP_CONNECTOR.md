@@ -216,6 +216,18 @@ environment runs: `whoami` returns `version`, and a server still on 1.x describe
 "HOURS ONLY" and offers the version 1 tools. Nothing in the connector's own configuration selects
 the version; deploying version 2 to the environment does.
 
+## Which tools a person is listed, and when Claude uses them (PLAN.md §64)
+
+A person is listed the tools their roles allow: 42 for an estimator with no role, all 82 for an Administrator. A
+tool whose route requires a role the person does not hold is left out of their list; the route still enforces
+the role, and nothing is decided by the list. After a role is granted, the person reconnects the connector to see
+its tools.
+
+The connector's instructions tell Claude to use the tools only when the person asks for something that lives in
+the Estimator, or names it, and not for general Salesforce questions, writing, or at the start of a conversation.
+A person who wants it used less can also turn the connector off for a conversation from the chat's tools menu, or
+set its tools to ask before each use in Settings → Connectors.
+
 ## What every answer keeps to (PLAN.md §62, §63)
 
 - **`detail`.** `get_revision`, `calculate_revision` and `try_revision_settings` take `detail`: `summary` (the same

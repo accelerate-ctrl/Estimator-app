@@ -8118,6 +8118,21 @@ organisation's, and its availability and backups are accepted as they are for fe
 `PLAN.md` §63 (G3) and in `RUNBOOK.md`. Documentation only; one docstring in `backend/tests/test_pipeline_gaps.py`
 no longer names the removed file. Nothing in the infrastructure was changed.
 
+## A shorter tool list for each person, and instructions that say when not to use the connector (2026-12-09, PLAN.md §64)
+
+From two people's words about the connector in Claude: the list to approve is overwhelming, and Claude reaches for
+it too often. `backend/app/mcp/server.py`: `tools/list` leaves out a tool whose route requires a role the person
+does not hold (`_roles_by_route`, `_tools_list`), read from the routes' own `require_roles`
+(`backend/app/identity.py`: `required_roles`; `backend/app/main.py`: `app.state.api_routers`); the connector's
+`INSTRUCTIONS` begin with when the tools are for and when they are not. An estimator with no role: 42 tools
+(27 read, 15 write), where everyone was listed 82. No tool renamed or removed; the routes enforce roles as before
+and a tool not listed still answers 403. No DDL, engine or rule change; the artifact not changed;
+`docs/openapi.json` unchanged (no route changed). Tests: `backend/tests/test_mcp_tool_list.py` (4);
+`test_mcp.py`, `test_mcp_passthrough.py` and `test_pipeline_defects.py` ask as an Administrator where they
+assumed one list. The connector's and the pipeline's suites: 419 passed on a fresh `make db-gate` database
+(PHASE 0 GATE passed). Not verified: Claude's own behaviour with the new instructions, and the artifact in Claude
+as a person with no role.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

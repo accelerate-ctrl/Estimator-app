@@ -238,4 +238,7 @@ def require_roles(*codes: str):
             )
         return user
 
+    # what this dependency asks for, readable without calling it: the connector lists a person the tools whose
+    # routes they may use (app/mcp/server.py), and reads the requirement from here, the one place it is stated
+    check.required_roles = frozenset(allowed)
     return check

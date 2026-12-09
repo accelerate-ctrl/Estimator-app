@@ -193,7 +193,7 @@ def test_d5_the_audit_says_which_client_wrote(client, estimate, conn):
 def test_d5_the_marker_is_a_label_and_is_believed_only_from_the_connector(client, writer, conn):
     """It gives nothing and is not read from a browser request: roles decide, as before."""
     headers = bearer(client)
-    assert refused(client, headers, "console_overview", client="artifact") if "client" in listed(client, headers)["console_overview"]["inputSchema"]["properties"] else True
+    assert "client" not in listed(client, headers)["whoami"]["inputSchema"]["properties"]         # a tool that only reads has no such argument
     denied = refused(client, headers, "api_request", method="POST", path="/api/admin/estimating/rules/draft", body={}, client="artifact")
     assert denied["status"] in (403, 404, 405)
     made = client.post("/api/estimates", json={"estimate_name": "From a browser"},

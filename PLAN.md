@@ -6900,3 +6900,46 @@ between the connector and the web application's routes; the golden file.
 4. **The artifact.** To use what is new it needs three small changes, deliberately not made here: send
    `client: "artifact"` on its writes; ask `search_scope_items` for `detail: "full"` by name once the generated
    tool list is regenerated; and it may show `explain_topic` and `settings_chosen`.
+
+## 64. The connector lists a person the tools they can use, and tells Claude when the tools are for (2026-12-09; built and tested locally)
+
+**The need.** Two things said by people using the connector in Claude. The list of tools to approve "is too long
+for a user and it is really overwhelming": every person was shown all 82. And: "im finding claude wants to use it
+a lot, so wanting to narrow down when its called automatically": the instructions the connector gives Claude said
+what the Estimator is and how its tools behave, and nothing about when not to reach for them.
+
+**64.1 A person is listed the tools their roles allow.** `tools/list` now leaves out a tool whose route requires
+a role the person does not hold. An estimator with no role is listed 42 tools (27 that read, 15 that write): the
+library, their estimates, the calculation, the artifact's store and the pass-through. An Administrator is listed
+all 82. The requirement is read from the routes' own `require_roles` dependency (`identity.require_roles` now
+carries it as `required_roles`; `main.py` keeps the routers it includes), so no list of administrative tools is
+typed anywhere and a new governed route is left out by itself.
+
+It decides nothing. The routes enforce the roles exactly as before; a call to a tool that is not listed is still
+dispatched and answers `403 FORBIDDEN` as it always did, never "no such tool"; where a person's roles cannot be
+read, every tool is listed. A role granted later adds its tools the next time Claude reads the list, which is when
+the person reconnects the connector.
+
+**64.2 The instructions begin with when to use the tools and when not to.** Added at the head of the connector's
+`instructions`: use them only when the person asks for something that lives in the Estimator, or names it; not
+for general questions about Salesforce, a client or a project; not for writing or summarising unless figures from
+an estimate are asked for; not at the start of a conversation (no `whoami`, `list_estimates` or `vocabulary`
+before something is asked that needs them); when unclear, ask in one line and call nothing.
+
+**What this does not do.** How readily Claude reaches for a connector is Claude's judgement, steered by these
+instructions and the tools' descriptions, not controlled by them; the instructions make an unasked call less
+likely, not impossible. What a person can do themselves, today, without any change here: turn the connector off
+for a conversation from the tools menu of the chat, or set its tools to ask before each use in Settings →
+Connectors. Whether a tool is approved once or each time is Claude's setting and the organisation's, not the
+connector's.
+
+**The artifact.** Its declaration names all the tools; a person is given the ones in their own list. An estimator
+is not shown the Admin Console, whose tools are the ones left out. Not tested: the artifact in Claude as a person
+with no role, where Claude itself refuses a tool that is not in the person's list before the backend is asked;
+the page already treats a refused tool as a step that is not available.
+
+**Tested.** `backend/tests/test_mcp_tool_list.py`, 4 tests: an estimator's list and an Administrator's; that a
+tool is absent if and only if its route requires a role, and that each absent tool still answers 403 when called;
+a granted role adds its tools; the instructions. Three earlier tests that assumed one list for everyone now ask as
+an Administrator. The connector's and the pipeline's suites together: 419 passed, on a fresh `make db-gate`
+database.

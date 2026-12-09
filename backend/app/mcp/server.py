@@ -47,6 +47,22 @@ SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = """The Zennify Estimator: a governed catalogue of 387 Scope Items, the Capability
 Catalogue they map to, the Productised Offerings they belong to, and the estimates built from them.
 
+WHEN TO USE THESE TOOLS, AND WHEN NOT TO. Use them only when the person asks for something that lives in
+the Estimator: one of their estimates, the price, timeline or staffing of an estimate, the Scope Item
+library and its hours, or (for an Administrator) the Estimator's own review and governance screens, or
+when they name the Estimator. Do not use them for anything else, and do not call one "to check" or to
+gather context:
+
+- not for general questions about Salesforce, its products, a client or a project, even where a Scope
+  Item might touch the subject: answer those from what you know, and offer the Estimator only if they
+  want hours or a price;
+- not for writing, summarising, planning, email, or documents, unless the person asks for figures from
+  one of their estimates to go into it;
+- not at the start of a conversation: do not call whoami, list_estimates or vocabulary before the person
+  has asked for something these tools are needed for;
+- when it is unclear whether they want the Estimator, ask them in one line, and do not call a tool to
+  find out.
+
 Three things worth knowing before you use these tools.
 
 1. The three rails answer different questions. Platform/Group is where an item lives, capability is
@@ -266,10 +282,56 @@ def _initialize(params: dict, base: str) -> dict:
     }
 
 
-def _tools_list() -> dict:
+def _roles_by_route(app) -> dict:
+    """{(METHOD, path): the roles one of which the route requires} for every route that requires any, read from
+    the routes' own `require_roles` dependencies: the one place a role is required, so nothing is typed twice."""
+    cached = getattr(app.state, "mcp_roles_by_route", None)
+    if cached is not None:
+        return cached
+
+    def required(dependant) -> set | None:
+        roles = getattr(getattr(dependant, "call", None), "required_roles", None)        # identity.require_roles
+        if roles is not None:
+            return set(roles)
+        for sub in getattr(dependant, "dependencies", None) or []:
+            found = required(sub)
+            if found is not None:
+                return found
+        return None
+
+    out = {}
+    for router, prefix in getattr(app.state, "api_routers", None) or []:
+        for route in router.routes:
+            dependant = getattr(route, "dependant", None)
+            roles = required(dependant) if dependant is not None else None
+            if roles is not None:
+                for method in getattr(route, "methods", None) or ():
+                    out[(method, prefix + route.path)] = roles
+    app.state.mcp_roles_by_route = out
+    return out
+
+
+async def _tools_list(request: Request | None = None, email: str | None = None) -> dict:
+    """The tools THIS PERSON can use (PLAN.md §64). A tool whose route requires a role the person does not hold is
+    left out of their list: it would answer 403 FORBIDDEN every time, and listing it only lengthens what Claude
+    reads and what the person is asked to approve. An estimator with no role sees the estimating and library
+    tools; an Administrator sees all of them. Nothing is decided here: the routes enforce the roles exactly as
+    before, and a call to a tool that is not listed is still dispatched and still answered by its route. Where the
+    person's roles cannot be read, every tool is listed."""
+    held = None
+    if request is not None and email:
+        try:
+            status, me = await _call_api(request, email, "GET", "/api/me", {}, None)
+            if status == 200 and isinstance(me, dict) and isinstance(me.get("roles"), list):
+                held = set(me["roles"])
+        except Exception:                                  # noqa: BLE001 — the list is a convenience; the routes decide
+            held = None
+    needs = _roles_by_route(request.app) if held is not None else {}
     tools = [{"name": t.name, "description": t.description,
               "inputSchema": t.schema(), "annotations": t.annotations()}
-             for t in CATALOGUE]
+             for t in CATALOGUE
+             # listed when the route asks for no role, or for one the person holds
+             if held is None or not needs.get((t.method, t.path)) or needs[(t.method, t.path)] & held]
     if passthrough.enabled():                       # PLAN.md §57: on unless the environment turns it off
         tools.extend(passthrough.definitions())
     return {"tools": tools}
@@ -330,7 +392,7 @@ async def mcp(request: Request):
     if method == "ping":
         return _rpc_result(msg_id, {})
     if method == "tools/list":
-        return _rpc_result(msg_id, _tools_list())
+        return _rpc_result(msg_id, await _tools_list(request, email))
     if method == "tools/call":
         return await _tools_call(request, email, msg_id, params)
     if method in ("resources/list", "prompts/list"):

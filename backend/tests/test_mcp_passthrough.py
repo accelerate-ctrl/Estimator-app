@@ -33,11 +33,13 @@ def refused(body) -> dict:
     return json.loads(body["result"]["content"][0]["text"])
 
 
-def test_an_environment_can_switch_it_off(client, writer, monkeypatch):
+def test_an_environment_can_switch_it_off(client, writer, steward, monkeypatch):
     monkeypatch.setenv("ESTIMATOR_MCP_PASSTHROUGH", "0")
     headers = bearer(client)
+    everything = [t["name"] for t in rpc(client, bearer(client, email="steward@zennify.com"), "tools/list").json()["result"]["tools"]]
+    assert len(everything) == len(CATALOGUE)                                    # an Administrator's list: the catalogue and nothing more
     names = [t["name"] for t in rpc(client, headers, "tools/list").json()["result"]["tools"]]
-    assert passthrough.NAME not in names and passthrough.READ_NAME not in names and len(names) == len(CATALOGUE)
+    assert passthrough.NAME not in names and passthrough.READ_NAME not in names and set(names) <= set(everything)
     assert "error" in call(client, headers, method="GET", path="/api/me")      # an unknown tool, as before
     assert "error" in read(client, headers, path="/api/me")
 
@@ -62,7 +64,8 @@ def conn_count(client, headers) -> int:
 def test_it_is_listed_and_answers_as_the_person(client, writer, on):
     headers = bearer(client)
     tools = rpc(client, headers, "tools/list").json()["result"]["tools"]
-    assert len(tools) == len(CATALOGUE) + 2 and tools[-1]["name"] == passthrough.NAME
+    # the pass-through is listed for everyone, last, after the tools the person's roles allow (test_mcp_tool_list.py)
+    assert [t["name"] for t in tools[-2:]] == [passthrough.READ_NAME, passthrough.NAME] and len(tools) <= len(CATALOGUE) + 2
     assert tools[-1]["annotations"]["readOnlyHint"] is False
     me = call(client, headers, method="GET", path="/api/me")["result"]["structuredContent"]
     assert me["email"] == "tester@zennify.com"
