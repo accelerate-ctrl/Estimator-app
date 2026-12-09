@@ -1155,7 +1155,7 @@ export function fmt(n: number): string {
  * Not on the screen any more (the data stays, and the workbook prints it): the
  * frozen attribution and the per-line offering override. A line's offering is
  * the mapping of record (§43) and the reviewer's screen is where it changes. */
-function CartLine({ line, editable, act, me, roles, platforms, scopeRules, counted, onStage, onSaveLine, onRemove, onSwap }:
+export function CartLine({ line, editable, act, me, roles, platforms, scopeRules, counted, onStage, onSaveLine, onRemove, onSwap }:
                   { line: any; editable: boolean; act: any; me: Me; roles: string[]; platforms: string[]; scopeRules?: any; counted: string[];
                     onStage: (patch: any) => void; onSaveLine: (patch: any) => void; onRemove: () => void;
                     onSwap?: (siId: string) => Promise<void> }) {
@@ -1669,7 +1669,7 @@ const FACTOR_EFFECTS: Record<string, Record<string, string>> = {
   },
 };
 
-function SettingsModal({ revision, onClose, editable, onProceed }: any) {
+export function SettingsModal({ revision, onClose, editable, onProceed }: any) {
   // The primary action writes lines, may create the estimate, and runs a
   // calculation. It had no in-flight state at all, so it stayed live through
   // all of that — and a double press on an unsaved workspace made two estimates.
@@ -1791,7 +1791,7 @@ function SettingsModal({ revision, onClose, editable, onProceed }: any) {
  * offer a role the database does not have. A unit not yet in the list is
  * allowed: publication grows the vocabulary (product owner decision 1).
  */
-function CustomLineForm({ onClose, onAdd }: any) {
+export function CustomLineForm({ onClose, onAdd, chooseLevel }: any) {
   const [form, setForm] = useState<any>({
     template_name: "", platform: "", group: "Custom", description: "", assumptions: "",
     scoping_guidance: "", scoping_questions: "",
@@ -1801,7 +1801,7 @@ function CustomLineForm({ onClose, onAdd }: any) {
     // intermediate value like "2." and React writes the coerced number back
     // over it. The comment below promises 2.5 integrations and the column is
     // numeric(10,2); this is what lets anyone actually type one.
-    factor_mode: "fixed", unit_label: "", hours: "", quantity: "1", role: "",
+    factor_mode: "fixed", unit_label: "", hours: "", quantity: "1", role: "", level: null,
   });
   const [platforms] = useLoad<any>(() => api.get("/api/scope-items/platforms"), []);
   const [vocab] = useLoad<any>(() => api.get("/api/reference/vocabulary"), []);
@@ -1821,7 +1821,7 @@ function CustomLineForm({ onClose, onAdd }: any) {
   const qtyOk = form.quantity !== "" && Number.isFinite(qtyNum) && qtyNum > 0;
   const total = hoursGiven && qtyOk ? hoursNum * qtyNum : 0;
   const ready = form.template_name.trim() && form.platform && hoursOk && qtyOk
-    && (!perUnit || form.unit_label.trim());
+    && (!perUnit || form.unit_label.trim()) && (!chooseLevel || form.level);
   // Say WHICH field is not ready. The readiness check gained the quantity when
   // "= 8 h" could be promised for a line the API would refuse — but a disabled
   // button with no reason is its own dead end, which is what a cleared box
@@ -1831,6 +1831,7 @@ function CustomLineForm({ onClose, onAdd }: any) {
     : !hoursOk ? "Hours must be a number of zero or more."
     : !qtyOk ? "Quantity must be a number above zero."
     : perUnit && !form.unit_label.trim() ? "Name the unit."
+    : chooseLevel && !form.level ? "Choose the level."
     : null;
 
   const stillNeeds = [!form.role && "a role"].filter(Boolean) as string[];
@@ -1847,6 +1848,7 @@ function CustomLineForm({ onClose, onAdd }: any) {
       estimating_factor: perUnit ? form.unit_label.trim() : "Fixed Estimate",
       role: form.role, quantity: qtyNum,
       level_1_hours: hours, level_2_hours: hours, level_3_hours: hours,
+      ...(chooseLevel ? { selected_complexity: form.level } : {}),
     });
     onClose();
   };
@@ -1898,6 +1900,17 @@ function CustomLineForm({ onClose, onAdd }: any) {
           </>
         )}
       </div>
+      {chooseLevel && (
+        <>
+          <div className="eyebrow quiet">LEVEL ON THIS ESTIMATE</div>
+          <div className="segmented" role="group" aria-label="Level" data-testid="cf-level">
+            {["Low", "Medium", "High"].map((name, i) => (
+              <button key={name} type="button" className={form.level === i + 1 ? "active" : ""} aria-pressed={form.level === i + 1}
+                      onClick={() => set("level", i + 1)}>{name}</button>
+            ))}
+          </div>
+        </>
+      )}
       <div className="two arith-row">
         <div>
           <div className="eyebrow quiet">QUANTITY</div>

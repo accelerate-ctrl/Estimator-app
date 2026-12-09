@@ -9,6 +9,12 @@ import App from "../App";
 import { dialogs, files } from "../components/common";
 import "../styles.css";
 import "./artifact.css";
+import "./redesign/redesign.css";
+import "./redesign/workspace.css";
+import RHome from "./redesign/Home";
+import RStudio from "./redesign/Studio";
+import RFullEstimate from "./redesign/FullEstimate";
+import RLibrary from "./redesign/Library";
 import { NAMES, api, fetchFile, findServer, learnTools, probe, resetWatches, setMcp, toApiError, type Reach } from "./api";
 import ClaudeDock from "./ClaudeDock";
 import RefineLayer from "./refine/RefineLayer";
@@ -137,7 +143,7 @@ function Root() {
     return (
       <MemoryRouter>
         <RouteWatch />
-        <App />
+        <App screens={{ home: (me) => <RHome me={me} />, workspace: (me) => <RStudio me={me} />, results: (me) => <RFullEstimate me={me} />, catalogue: (me) => <RLibrary me={me} /> }} />
         <RefineLayer />
         <ClaudeDock sample={sample} canRefine={reach.store} />
       </MemoryRouter>

@@ -183,3 +183,53 @@ a.cx-open { text-decoration: none; display: inline-block; }
 /* the Claude buttons float over the bottom right corner: the last row of a list can be scrolled clear of them */
 .home { padding-bottom: 96px; }
 @media (max-width: 1320px) { .cx-here { padding: 8px 12px; } }
+
+/* Analytics is not offered in the artifact (organisation deployment) */
+[data-testid="nav-analytics"], .topbar .account .menu a[href="/analytics"] { display: none !important; }
+
+/* ---- Claude's window: it floats over the application, moves by its title bar, sizes from its corner, and can be
+   minimised to its title bar or maximised to fill the page (the title bar's buttons, or a double-click on it) ---- */
+.cx-panel.cx-win { position: fixed; right: auto; bottom: auto; max-width: none; border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 16px 48px rgba(12, 40, 42, 0.28); z-index: 330; overflow: hidden; transition: left .18s ease, top .18s ease, width .18s ease, height .18s ease; }
+.cx-panel.cx-win.moving { transition: none; user-select: none; }
+.cx-panel.cx-win.moving .cx-msgs { pointer-events: none; }
+.cx-panel.cx-win header { cursor: move; touch-action: none; height: 48px; flex: none; }
+.cx-panel.cx-win.max header, .cx-panel.cx-win.min header { cursor: default; }
+.cx-panel.cx-win.min { border-radius: 10px; }
+.cx-panel.cx-win.min .cx-msgs, .cx-panel.cx-win.min form.cx-composer { display: none; }
+.cx-panel.cx-win.min header { border-bottom: 0; }
+.cx-winbtn { background: none; border: 0; width: 30px; height: 30px; display: grid; place-items: center; color: var(--muted); cursor: pointer; border-radius: 6px; padding: 0; flex: none; }
+.cx-winbtn:hover { color: var(--ink); background: var(--light-teal); }
+.cx-winbtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.cx-corner { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; z-index: 3; }
+.cx-corner::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint); }
+/* a table Claude writes keeps its headings on one line and scrolls inside its own frame when the window is narrow */
+.cx-panel.cx-win .cx-table table { min-width: 440px; }
+.cx-panel.cx-win .cx-table th { white-space: nowrap; }
+.cx-panel.cx-win .cx-table td { overflow-wrap: normal; word-break: normal; }
+/* nothing is pushed aside any more */
+body.cx-docked #root { margin-right: 0; }
+
+/* the refinement's deal and scope lines, one above the other, each the full width: a line's name, platform, role and
+   hours are never cut off */
+.rf-layer .rf-stack { display: flex; flex-direction: column; gap: 18px; margin-top: 22px; }
+.rf-layer .rf-deal { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 6px 28px; align-items: start; }
+.rf-layer .rf-deal > h3, .rf-layer .rf-deal > label.check, .rf-layer .rf-deal > textarea { grid-column: 1 / -1; }
+.rf-layer .rf-deal > h3 { margin: 4px 0 2px; font-size: 15px; }
+.rf-table-wrap { overflow-x: auto; }
+table.grid.rf-lines { width: 100%; min-width: 820px; table-layout: fixed; border-collapse: collapse; }
+.rf-lines col.c-plat { width: 210px; }
+.rf-lines col.c-role { width: 280px; }
+.rf-lines col.c-hours { width: 150px; }
+.rf-lines col.c-act { width: 100px; }
+.rf-lines th, .rf-lines td { padding: 10px 14px; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.rf-lines td select { width: 100%; min-width: 0; height: 38px; }
+.rf-lines td .rf-num { width: 100%; max-width: 120px; height: 38px; }
+.rf-lines td.r, .rf-lines th.r { text-align: right; }
+.rf-lines td:last-child { text-align: right; }
+.rf-lines td .small { display: block; margin-top: 2px; }
+.rf-add { display: grid; grid-template-columns: minmax(0, 1fr) 210px 280px 150px 100px; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.rf-add input:not(.rf-num), .rf-add select { min-width: 0; width: 100%; height: 38px; }
+.rf-add .rf-num { width: 100%; height: 38px; }
+@media (max-width: 1000px) { .rf-add { grid-template-columns: 1fr 1fr; } }
+.rf-layer table.grid.rf-lines td, .rf-layer table.grid.rf-lines th { vertical-align: middle !important; }

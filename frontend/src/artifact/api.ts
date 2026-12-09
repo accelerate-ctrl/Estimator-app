@@ -395,7 +395,8 @@ async function passthrough(method: string, url: URL, body?: any, form?: FormData
     args.files = await pack(staged);
     if (Object.keys(fields).length) args.form = fields;
   } else if (!read && body !== undefined) args.body = body;
-  if (!read) { quietUntil = Date.now() + 60000; lastWrite = Date.now(); }
+  // a write says it came from this page, so the audit log can tell it from a chat (a label only, never a permission)
+  if (!read) { args.client = "artifact"; quietUntil = Date.now() + 60000; lastWrite = Date.now(); }
   try {
     let res: any;
     if (read) res = await readOnce("api_read", args);

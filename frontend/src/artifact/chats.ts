@@ -25,7 +25,7 @@ export const where = () => place;
 export const newChatId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 function fit(chat: Chat): Chat {
-  const msgs = chat.msgs.filter((m) => !m.pending).slice(-80).map((m) => ({ ...m }));
+  const msgs = chat.msgs.filter((m) => !m.pending).slice(-400).map((m) => ({ ...m }));
   for (let i = 0; i < msgs.length && JSON.stringify(msgs).length > LIMIT; i++) if (msgs[i].context) msgs[i].context = undefined;
   return { ...chat, msgs: JSON.parse(JSON.stringify(msgs)) };
 }
