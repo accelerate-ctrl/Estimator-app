@@ -165,6 +165,9 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     assert any(l["line_id"] == line_id for l in rev["lines"])
     assert rev["full_estimate"] is not None and rev["full_estimate"]["rule_version"] == "v2.0.0"
     # Try changes (API-016): the same lines under other deal settings, nothing written
+    # several line changes in one call (PLAN.md §65): a line added and removed again, so what follows is unchanged
+    batch = call("edit_lines", revision_id=revision_id, add=[{"si_id": si, "quantity": 2}])
+    assert call("edit_lines", revision_id=revision_id, remove=[batch["added"][0]["line_id"]])["lines"] == batch["lines"] - 1
     # the estimate in words, by topic, and the same revision in summary (PLAN.md §62)
     topics = call("explain_revision", revision_id=revision_id)["topics"]
     assert topics and call("explain_revision", revision_id=revision_id, topics=[topics[0]["key"]])["explanation"][0]["text"]

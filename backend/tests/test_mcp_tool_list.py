@@ -1,0 +1,181 @@
+"""What the connector lists a person, and what it tells Claude the tools are for (PLAN.md §64, §65)."""
+import json
+
+from app.mcp import passthrough
+from app.mcp.server import INSTRUCTIONS, _roles_by_route
+from app.mcp.tools import BY_NAME, CATALOGUE, LISTED
+from conftest import grant
+from test_mcp import bearer, rpc
+from test_pipeline_defects import data, refused
+
+SETTINGS = {"complexity": "Medium", "risk": "Medium", "new_logo": False, "location": "Onshore"}
+
+
+def tools(client, headers) -> list[dict]:
+    return rpc(client, headers, "tools/list").json()["result"]["tools"]
+
+
+def names(client, headers) -> list[str]:
+    return [t["name"] for t in tools(client, headers)]
+
+
+def test_everyone_is_listed_the_short_list_and_it_is_short(client, writer, steward):
+    estimator = names(client, bearer(client))                              # tester@: signed in, no role
+    admin = names(client, bearer(client, email="steward@zennify.com"))     # an Administrator
+    assert estimator == admin == [t.name for t in CATALOGUE if t.name in LISTED] + list(passthrough.NAMES)
+    assert len(estimator) <= 20, len(estimator)
+    # nothing of the administration is in it, for anyone: that is done in the application
+    needs = _roles_by_route(client.app)
+    assert not [n for n in LISTED if needs.get((BY_NAME[n].method, BY_NAME[n].path))]
+    # and of what is listed, few tools write
+    writers = [t["name"] for t in tools(client, bearer(client)) if t["annotations"]["readOnlyHint"] is False]
+    assert sorted(writers) == sorted(["create_estimate", "create_revision", "edit_lines", "calculate_revision", "set_include_contingency",
+                                      "set_staffing_adjustment", "clear_staffing_adjustments", "api_request"])
+
+
+def test_the_short_list_builds_changes_and_prices_an_estimate_end_to_end(client, writer):
+    """Only tools that are listed are called here: find scope, create, add every line in one call, calculate,
+    read, explain, try, change, recalculate, adjust the plan, open a new revision."""
+    headers = bearer(client)
+    allowed = set(names(client, headers))
+
+    def use(name, **arguments):
+        assert name in allowed, name
+        return data(client, headers, name, **arguments)
+
+    platform = use("list_platforms")["platforms"][0]["platform_name"] if "platforms" in use("list_platforms") else "Data Cloud"
+    found = use("search_scope_items", platform="Data Cloud", limit=5, detail="summary")
+    ids = [row[0] for row in found["items"]["rows"]]
+    one = use("get_scope_item", si_id=ids[0])
+    assert one["si_id"] == ids[0] and platform
+    role = next(r for r in use("vocabulary")["roles"] if r == "Developer")
+
+    revision_id = use("create_estimate", estimate_name="Short list")["revisions"][0]["revision_id"]
+    built = use("edit_lines", revision_id=revision_id,
+                add=[{"si_id": ids[0]}, {"si_id": ids[1], "selected_complexity": 3, "quantity": 2},
+                     {"si_id": ids[2], "adjusted_hours": 30, "adjustment_reason": "agreed with the client"}],
+                add_custom=[{"template_name": "Data clean-up", "platform": "Data Cloud", "role": role,
+                             "level_1_hours": 10, "level_2_hours": 20, "level_3_hours": 30}])
+    assert [l["line_no"] for l in built["added"]] == [1, 2, 3, 4] and built["lines"] == 4 and built["removed"] == []
+    assert built["added"][2]["adjusted_hours"] == 30 and built["added"][2]["hours"] == 30 and built["added"][3]["hours"] == 20
+    assert built["line_hours"] == sum(l["hours"] for l in built["added"]) and built["calculation_stale"] is False
+
+    priced = use("calculate_revision", revision_id=revision_id, detail="summary", **SETTINGS)["full_estimate"]["totals"]
+    assert priced["revenue"] > 0 and priced["scope_hours"] == built["line_hours"]
+    read = use("get_revision", revision_id=revision_id, detail="summary")
+    assert len(read["lines"]["rows"]) == 4 and read["calculation_stale"] is False
+    assert use("explain_revision", revision_id=revision_id)["topics"]
+    assert use("try_revision_settings", revision_id=revision_id, risk="High", detail="summary")["tried"]["totals"]["contingency"] > 0
+
+    by_no = {l["line_no"]: l["line_id"] for l in built["added"]}
+    changed = use("edit_lines", revision_id=revision_id, remove=[by_no[1]],
+                  update=[{"line_id": by_no[2], "quantity": 4}, {"line_id": by_no[3], "clear_override": True}],
+                  add=[{"si_id": ids[3]}])
+    assert changed["removed"] == [by_no[1]] and changed["lines"] == 4 and changed["calculation_stale"] is True
+    assert [u["quantity"] for u in changed["updated"]] == [4, 1] and "adjusted_hours" not in changed["updated"][1]
+    again = use("calculate_revision", revision_id=revision_id, detail="summary")["full_estimate"]["totals"]
+    assert again["scope_hours"] == changed["line_hours"] != priced["scope_hours"]
+
+    use("set_include_contingency", revision_id=revision_id, include_contingency=True)
+    row = use("get_revision", revision_id=revision_id, detail="summary")["full_estimate"]["rows"][0]
+    use("set_staffing_adjustment", revision_id=revision_id, row_key=row["row_key"], scope="row", hours=3)
+    assert use("get_revision", revision_id=revision_id, detail="summary")["staffing_adjustments"]
+    use("clear_staffing_adjustments", revision_id=revision_id)
+    estimate_id = read["estimate_id"]
+    assert any(e["estimate_id"] == estimate_id for e in use("list_estimates")["estimates"])
+    assert len(use("get_estimate", estimate_id=estimate_id)["revisions"]) == 1
+    assert use("create_revision", estimate_id=estimate_id)["revision_no"] == 2
+    assert use("whoami")["email"] == "tester@zennify.com"
+
+
+def test_several_line_changes_are_all_or_nothing_and_say_which_item_was_refused(client, writer, conn):
+    headers = bearer(client)
+    revision_id = data(client, headers, "create_estimate", estimate_name="Batch")["revisions"][0]["revision_id"]
+    ids = [i["si_id"] for i in data(client, headers, "search_scope_items", platform="Data Cloud", limit=3)["items"]]
+    first = data(client, headers, "edit_lines", revision_id=revision_id, add=[{"si_id": ids[0]}, {"si_id": ids[1]}])
+    line = first["added"][0]["line_id"]
+    count = lambda: conn.execute("SELECT count(*) AS n FROM estimate.estimate_line WHERE revision_id = %s", (revision_id,)).fetchone()["n"]   # noqa: E731
+    audits = lambda: conn.execute("SELECT count(*) AS n FROM audit.audit_event").fetchone()["n"]                                             # noqa: E731
+    before = (count(), audits())
+
+    # one bad item among good ones: nothing is applied, and the refusal names the item
+    no = refused(client, headers, "edit_lines", revision_id=revision_id, remove=[line],
+                 update=[{"line_id": first["added"][1]["line_id"], "quantity": 9}], add=[{"si_id": ids[2]}, {"si_id": "SI-NO-SUCH-ITEM"}])
+    assert (no["status"], no["refused"]["code"]) == (404, "SCOPE_ITEM_NOT_FOUND")
+    assert no["refused"]["item"] == {"list": "add", "index": 1} and "add[1]" in no["refused"]["rule"] and "Nothing in this request" in no["refused"]["rule"]
+    assert (count(), audits()) == before
+    assert data(client, headers, "get_revision", revision_id=revision_id)["lines"][1]["quantity"] == 1
+
+    cases = [({"update": [{"line_id": line, "adjusted_hours": 5, "clear_override": True}]}, 422, "OVERRIDE_AMBIGUOUS", {"list": "update", "index": 0}),
+             ({"add": [{"si_id": ids[2], "quantity": 0}]}, 422, "VALIDATION", None),
+             ({"remove": ["00000000-0000-4000-8000-000000000000"]}, 404, "LINE_NOT_FOUND", {"list": "remove", "index": 0}),
+             ({}, 422, "NOTHING_TO_CHANGE", None),
+             ({"add": [{"si_id": ids[0]}] * 201}, 422, "TOO_MANY_CHANGES", None)]
+    for arguments, status, code, item in cases:
+        no = refused(client, headers, "edit_lines", revision_id=revision_id, **arguments)
+        assert (no["status"], no["refused"]["code"]) == (status, code), (arguments if len(str(arguments)) < 200 else "201 adds", no)
+        if item:
+            assert no["refused"]["item"] == item
+    assert (count(), audits()) == before
+
+    # a line of another revision is not this revision's to change
+    other = data(client, headers, "create_estimate", estimate_name="Other")["revisions"][0]["revision_id"]
+    theirs = data(client, headers, "edit_lines", revision_id=other, add=[{"si_id": ids[0]}])["added"][0]["line_id"]
+    for arguments in ({"remove": [theirs]}, {"update": [{"line_id": theirs, "quantity": 3}]}):
+        assert refused(client, headers, "edit_lines", revision_id=revision_id, **arguments)["refused"]["code"] == "LINE_NOT_FOUND"
+    assert data(client, headers, "get_revision", revision_id=other)["lines"][0]["quantity"] == 1
+
+    # each item is recorded exactly as its single call would have been, with the client that made it
+    done = data(client, headers, "edit_lines", revision_id=revision_id, remove=[line], add=[{"si_id": ids[2]}], client="chat")
+    actions = [r["action"] for r in conn.execute("SELECT action, detail FROM audit.audit_event ORDER BY event_id DESC LIMIT 2").fetchall()]
+    assert sorted(actions) == ["ADD_LINE", "REMOVE_LINE"] and done["lines"] == 2
+    assert conn.execute("SELECT detail FROM audit.audit_event ORDER BY event_id DESC LIMIT 1").fetchone()["detail"]["client"] == "chat"
+    # a repeated line_id in a retried call makes no second line
+    mine = "7d0d6b3a-2f39-4e0b-9a55-0e9f2f4b6c11"
+    a = data(client, headers, "edit_lines", revision_id=revision_id, add=[{"si_id": ids[0], "line_id": mine}])
+    b = data(client, headers, "edit_lines", revision_id=revision_id, add=[{"si_id": ids[0], "line_id": mine}])
+    assert a["lines"] == b["lines"] == 3 and a["added"][0]["line_id"] == b["added"][0]["line_id"] == mine
+
+
+def test_a_tool_that_is_not_listed_is_still_answered(client, writer):
+    """The Estimator page and saved conversations may call a tool by its older name; it is dispatched as before."""
+    headers = bearer(client)
+    listed = set(names(client, headers))
+    revision_id = data(client, headers, "create_estimate", estimate_name="Older names")["revisions"][0]["revision_id"]
+    si = data(client, headers, "search_scope_items", platform="Data Cloud", limit=1)["items"][0]["si_id"]
+    for name in ("add_line", "update_line", "remove_line", "validate_revision", "set_revision_settings", "list_capabilities", "current_release"):
+        assert name not in listed and name in BY_NAME
+    line = data(client, headers, "add_line", revision_id=revision_id, si_id=si)
+    assert data(client, headers, "update_line", line_id=line["line_id"], quantity=2)["quantity"] == 2
+    assert data(client, headers, "validate_revision", revision_id=revision_id) is not None
+    assert data(client, headers, "remove_line", line_id=line["line_id"])["removed"] == line["line_id"]
+    governed = rpc(client, headers, "tools/call", {"name": "console_overview", "arguments": {}}).json()
+    assert json.loads(governed["result"]["content"][0]["text"])["refused"]["code"] == "FORBIDDEN"      # dispatched, and the route decided
+
+
+def test_the_whole_catalogue_can_be_listed_again_by_setting_and_then_follows_the_roles(client, writer, conn, monkeypatch):
+    monkeypatch.setenv("ESTIMATOR_MCP_TOOLS", "all")
+    estimator = set(names(client, bearer(client)))
+    needs = _roles_by_route(client.app)
+    assert len(needs) >= 30
+    for tool in CATALOGUE:                                  # absent if and only if its route requires a role
+        assert (tool.name not in estimator) is bool(needs.get((tool.method, tool.path))), tool.name
+    grant(conn, "tester@zennify.com", "ADMIN")
+    assert set(names(client, bearer(client))) == {t.name for t in CATALOGUE} | set(passthrough.NAMES)
+
+
+def test_the_instructions_say_what_the_tools_are_for_and_when_not_to_use_them(client, writer):
+    said = rpc(client, bearer(client), "initialize", {"protocolVersion": "2025-06-18"}).json()["result"]["instructions"]
+    assert said == INSTRUCTIONS
+    opening = said[: said.index("Three things worth knowing")]
+    for phrase in ("WHEN TO USE THESE TOOLS, AND WHEN NOT TO", "Use them only when the person asks", "not for general questions about Salesforce",
+                   "not at the start of a conversation", "ask them in one line", "WHAT THESE TOOLS ARE FOR",
+                   "edit_lines with every line in one call", "Administration", "is\ndone in the Estimator application"):
+        assert phrase in opening, phrase
+    # every tool the instructions name is one a person is listed
+    import re
+    named = set(re.findall(r"\b([a-z]+(?:_[a-z]+)+)\b", opening)) & set(BY_NAME) | {"api_read", "api_request"}
+    assert named <= set(LISTED) | set(passthrough.NAMES), sorted(named - set(LISTED) - set(passthrough.NAMES))
+    for name in passthrough.NAMES:
+        description = next(t["description"] for t in tools(client, bearer(client)) if t["name"] == name)
+        assert description.startswith("FOR THE ESTIMATOR PAGE, NOT FOR A CONVERSATION")

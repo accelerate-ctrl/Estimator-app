@@ -106,11 +106,32 @@ export function lastLocalWrite(): number { return lastWrite; }
 
 const COMPILED = TOOLS.map((t) => ({ tool: t, segs: t.path.split("/") }));
 
+/** The named tools the connector lists for this person, once known. The connector lists a short set (what
+ * building an estimate takes) and answers everything else through its pass-through; which names it lists is
+ * the connector's to say and changes without this page being rebuilt. A request whose named tool is not
+ * listed is sent by the pass-through, which serves every route. null: not known, every name is tried. */
+let available: Set<string> | null = null;
+
+/** Ask the connector which tools it lists for this person. Called once the person has allowed the connector
+ * (before that the app lists the page's own declaration, which says nothing about the connector). */
+export async function learnTools(): Promise<void> {
+  try {
+    const listed = await mcp.listTools();
+    const mine = (listed?.servers ?? []).find((x: any) => String(x.server) === SERVER);
+    const names: string[] = (mine?.tools ?? []).map((t: any) => String(t?.name ?? "")).filter(Boolean);
+    // a list that names the pass-through is the connector's real one; anything less is not relied on
+    available = names.includes("api_read") && names.includes("api_request") ? new Set(names) : null;
+  } catch { available = null; }
+}
+const usable = (name: string) => available === null || available.has(name);
+/** Refusals that mean the app would not call the tool at all: it is not one the connector lists. */
+const NOT_LISTED = new Set(["not_in_manifest", "blocked_by_policy", "server_not_found"]);
+
 function match(method: string, pathname: string, keys: string[]): { tool: ConnectorTool; params: Record<string, string> } | null {
   const segs = pathname.split("/");
   let best: { tool: ConnectorTool; params: Record<string, string>; score: number } | null = null;
   for (const { tool, segs: want } of COMPILED) {
-    if (tool.method !== method || want.length !== segs.length) continue;
+    if (tool.method !== method || want.length !== segs.length || !usable(tool.name)) continue;
     const params: Record<string, string> = {};
     let literal = 0, ok = true;
     for (let i = 0; i < want.length; i++) {
@@ -260,8 +281,9 @@ export async function probe(): Promise<Reach> {
   const reach: Reach = { passthrough: true, store: true };
   try { await call(SERVER, "api_read", { path: "/api/me" }, { cache: false }); passthroughWorked = true; }
   catch (e: any) { if (!e?.retryable) { reach.passthrough = false; passthroughMissing = true; } }
-  try { await call(SERVER, "list_prototype_estimates", {}, { cache: false }); }
-  catch (e: any) { if (!e?.retryable) reach.store = false; }
+  // the refinement store, asked for the way a screen asks: by its route, through whichever tool serves it
+  try { await request("GET", "/api/prototype/estimates"); }
+  catch (e: any) { if (!(e instanceof ApiError) || (e.status < 500 && e.status !== 429)) reach.store = false; }
   return reach;
 }
 
@@ -307,7 +329,15 @@ async function request(method: string, path: string, body?: any, form?: FormData
     } finally {
       quietUntil = Date.now() + 1500;
     }
-  } catch (e) {
+  } catch (e: any) {
+    // The app refused to call this tool at all: the connector does not list it (its list is short, and may have
+    // changed since this page learnt it). Nothing reached the Estimator, so the same request is sent once more,
+    // now without that name, which routes it to another tool or to the pass-through.
+    if (NOT_LISTED.has(e?.code) && !passthroughMissing && usable(tool.name) && (available === null || available.has("api_request"))) {
+      available = new Set(available ?? TOOLS.map((t) => t.name).concat(["api_read", "api_request"]));
+      available.delete(tool.name);
+      return request(method, path, body, form);
+    }
     const err = toApiError(e);
     // a backend from before `detail` refuses the argument as one it does not know, and has done nothing:
     // the request is sent as it always was, and `detail` is not sent again

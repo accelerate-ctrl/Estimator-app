@@ -8111,6 +8111,51 @@ and the library's `detail`).
 build or a test run on Windows; a production deployment (the checklist is written from the repository, and its
 callback path, variables and scripts were read from the code, but no step was run).
 
+## The production checklist withdrawn (2026-12-08, PLAN.md §63 G3)
+
+`docs/DEPLOY_PRODUCTION.md` removed at the owner's instruction: the environment that runs today is the
+organisation's, and its availability and backups are accepted as they are for fewer than fifty people. Recorded in
+`PLAN.md` §63 (G3) and in `RUNBOOK.md`. Documentation only; one docstring in `backend/tests/test_pipeline_gaps.py`
+no longer names the removed file. Nothing in the infrastructure was changed.
+
+## A shorter tool list for each person, and instructions that say when not to use the connector (2026-12-09, PLAN.md §64)
+
+From two people's words about the connector in Claude: the list to approve is overwhelming, and Claude reaches for
+it too often. `backend/app/mcp/server.py`: `tools/list` leaves out a tool whose route requires a role the person
+does not hold (`_roles_by_route`, `_tools_list`), read from the routes' own `require_roles`
+(`backend/app/identity.py`: `required_roles`; `backend/app/main.py`: `app.state.api_routers`); the connector's
+`INSTRUCTIONS` begin with when the tools are for and when they are not. An estimator with no role: 42 tools
+(27 read, 15 write), where everyone was listed 82. No tool renamed or removed; the routes enforce roles as before
+and a tool not listed still answers 403. No DDL, engine or rule change; the artifact not changed;
+`docs/openapi.json` unchanged (no route changed). Tests: `backend/tests/test_mcp_tool_list.py` (4);
+`test_mcp.py`, `test_mcp_passthrough.py` and `test_pipeline_defects.py` ask as an Administrator where they
+assumed one list. The connector's and the pipeline's suites: 419 passed on a fresh `make db-gate` database
+(PHASE 0 GATE passed). Not verified: Claude's own behaviour with the new instructions, and the artifact in Claude
+as a person with no role.
+
+## Nineteen tools, and one call for the lines (2026-12-09, PLAN.md §65)
+
+At the owner's instruction after §64. `backend/app/mcp/tools.py`: `LISTED` (17 named tools; with the two
+pass-through tools a person is listed 19, where it was 82), `listed_names` (`ESTIMATOR_MCP_TOOLS=all` lists the
+whole catalogue), the tool `edit_lines`. `backend/app/modules/estimates.py`: the route
+`POST /api/revisions/{revision_id}/lines/batch` (`edit_lines`, `LineBatch`), each item handed to the single-line
+route's own function in one transaction, all or nothing; `_calculation_stale` taken out of `_written` for both.
+`backend/app/mcp/server.py`: the list, and the instructions' short path. `backend/app/mcp/passthrough.py`: the
+two descriptions. `docs/openapi.json` and `docs/ERROR_CODES.md` regenerated (one route, two codes). No DDL, engine
+or rule change; no tool removed: every name is still answered when called.
+
+The page: `frontend/src/artifact/api.ts` (`learnTools`, routing by the tools the connector lists, a fallback to
+the pass-through when a tool is refused, the store probed by its route), `main.tsx`, `tools.ts` regenerated,
+`frontend/artifact.capabilities.json` naming the nineteen. `qa/artifact/walk.js` reads the backend's own list
+and refuses the page any other tool, and takes `ESTIMATOR_LIST=hidden`.
+
+Verified: `make db-gate` PHASE 0 GATE passed on a fresh database; `test_mcp_tool_list.py` 6 passed; the
+connector's, the pipeline's and the golden tests 477 passed; grounding 34 ok; the artifact walk twice (the list
+told, the list withheld), 29 screens and 0 page errors each. Earlier tests that read the definitions of tools now
+off the list ask for the whole catalogue. Not verified: Claude itself.
+
+**Order of rollout: the page first, then the backend** (PLAN.md §65.6).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

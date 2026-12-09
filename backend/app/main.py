@@ -186,11 +186,15 @@ def create_app() -> FastAPI:
 
     # scope_item_import before scope_item_admin: /admin/scope-items/imports would
     # otherwise be read by /admin/scope-items/{si_id} as an identifier
-    for module in (me, reference, scope_items, capabilities, offerings, data_quality,
+    api_modules = (me, reference, scope_items, capabilities, offerings, data_quality,
                    estimates, calculation, imports, exports, candidates,
                    mapping_review, offering_review, offering_governance, platforms, scout, sync, audit_log, admin, pattern_changes,
-                   scope_item_import, scope_item_admin, console, estimating_admin, analytics, prototype_store):
+                   scope_item_import, scope_item_admin, console, estimating_admin, analytics, prototype_store)
+    for module in api_modules:
         app.include_router(module.router, prefix="/api")
+    # the routers of the API with the prefix each is served under, for the connector's reading of which routes
+    # require a role (app/mcp/server.py); kept here so it does not depend on how the framework nests routers
+    app.state.api_routers = [(module.router, "/api") for module in api_modules]
 
     # The connector. Not under /api: the OAuth discovery documents have fixed
     # well-known paths a client will not look for anywhere else, and /mcp is a

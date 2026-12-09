@@ -9,7 +9,7 @@ import App from "../App";
 import { dialogs, files } from "../components/common";
 import "../styles.css";
 import "./artifact.css";
-import { NAMES, api, fetchFile, findServer, probe, resetWatches, setMcp, toApiError, type Reach } from "./api";
+import { NAMES, api, fetchFile, findServer, learnTools, probe, resetWatches, setMcp, toApiError, type Reach } from "./api";
 import ClaudeDock from "./ClaudeDock";
 import RefineLayer from "./refine/RefineLayer";
 import { confirmInPage, promptInPage } from "./dialogs";
@@ -111,7 +111,7 @@ function Root() {
     if (!mcp) { setPhase({ state: "absent" }); return; }
     setMcp(mcp);
     try {
-      await findServer(); loading(1, "Reading your account and roles");
+      await findServer(); await learnTools(); loading(1, "Reading your account and roles");
       // the application's own first question, asked here: a page that cannot say who the person is stops at
       // this card with the reason, and never falls through to the web build's sign-in screen
       const who: any = await api.get("/api/me");

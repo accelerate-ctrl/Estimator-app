@@ -216,6 +216,30 @@ environment runs: `whoami` returns `version`, and a server still on 1.x describe
 "HOURS ONLY" and offers the version 1 tools. Nothing in the connector's own configuration selects
 the version; deploying version 2 to the environment does.
 
+## Which tools a person is listed, and when Claude uses them (PLAN.md §64, §65)
+
+A person is listed nineteen tools: what building, changing and reading an estimate end to end takes.
+
+| For | Tools |
+|---|---|
+| Who the connector acts as | `whoami` |
+| The library | `list_platforms`, `vocabulary`, `search_scope_items`, `get_scope_item` |
+| Estimates and their revisions | `list_estimates`, `get_estimate`, `create_estimate`, `create_revision` |
+| The lines, several changes in one call | `edit_lines` |
+| The price | `calculate_revision`, `try_revision_settings` |
+| Reading it | `get_revision`, `explain_revision` |
+| What is shown, and the plan | `set_include_contingency`, `set_staffing_adjustment`, `clear_staffing_adjustments` |
+| The Estimator page's own way in | `api_read`, `api_request` |
+
+Administration is done in the application and is not on the list for anyone. Every other tool described below is
+still answered when called by name; it is only not listed. `ESTIMATOR_MCP_TOOLS=all` on the service lists the
+whole catalogue again, each person seeing what their roles allow.
+
+The connector's instructions tell Claude to use the tools only when the person asks for something that lives in
+the Estimator, or names it, and not for general Salesforce questions, writing, or at the start of a conversation.
+A person who wants it used less can also turn the connector off for a conversation from the chat's tools menu, or
+set its tools to ask before each use in Settings → Connectors.
+
 ## What every answer keeps to (PLAN.md §62, §63)
 
 - **`detail`.** `get_revision`, `calculate_revision` and `try_revision_settings` take `detail`: `summary` (the same

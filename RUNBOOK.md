@@ -577,6 +577,13 @@ Until then the artifact says a step "is not available here yet" on screens that 
 **To check it.** `curl` the connector's tool list with a bearer token, or simply open the artifact:
 Analytics and Admin Console → Estimating → Rate card load only when `api_read` is offered.
 
+**This environment is the organisation's (PLAN.md §63, G3; the owner, 2026-12-08).** There is one
+environment. It is named `development` in Terraform and `whoami` says so; the name changes nothing a
+person meets. It is sized for fewer than fifty people, by the owner's decision: a shared-core database
+in one zone, a daily backup kept for seven days and no point-in-time recovery (so a restore goes back
+to the last daily backup), and no warm instance (the first request after a quiet spell waits for a
+start). The settings are in `infra/development/main.tf` should that change.
+
 **Compact answers for a Claude chat (PLAN.md §62).** `get_revision`, `calculate_revision` and
 `try_revision_settings` take `detail`; a call that does not say gets `full`. Once every published
 artifact is built from a commit that asks for `full` by name, set `ESTIMATOR_MCP_DETAIL_DEFAULT=summary`

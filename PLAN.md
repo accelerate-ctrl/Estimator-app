@@ -6858,7 +6858,14 @@ answer field was renamed or removed; what is new is optional or additive. The ar
   the explanation speaks of cost or margin. As a Margin Viewer: both are there. Another person's estimate cannot
   be read or changed by anyone, an Administrator included: seventeen attempts, each 403 with nothing of the
   estimate in it, and the estimate unchanged.
-- **G3. Production.** `docs/DEPLOY_PRODUCTION.md`: a checklist of what must change, not performed.
+- **G3. Production (settled by the owner, 2026-12-08).** A checklist for a separate production environment was
+  written (`docs/DEPLOY_PRODUCTION.md`) and then withdrawn. The owner: "The established production and
+  availability is just okay because it serves less than 50 people." The environment that runs today is the
+  organisation's. Its name, `development`, changes nothing a person meets: sign-in, secure cookies, roles and the
+  connector behave as under `production`; only the dataset snapshot job does not run. Its sizing
+  (`infra/development/main.tf`: a shared-core database in one zone, daily backups kept for seven days, no
+  point-in-time recovery, no warm instance) was put to the owner and accepted as it is. The checklist stays in
+  the history at commit `a110c5e` if a separate environment is ever wanted.
 - **G4. Concurrency and idempotency (tests added, on real concurrent connections).** 8 and 20 parallel adds land
   with unique, contiguous line numbers; one `line_id` racing itself eight ways makes one line, one audit row; a
   calculation racing a line change stores a run whose input hash and scope hours are the before's or the
@@ -6893,3 +6900,118 @@ between the connector and the web application's routes; the golden file.
 4. **The artifact.** To use what is new it needs three small changes, deliberately not made here: send
    `client: "artifact"` on its writes; ask `search_scope_items` for `detail: "full"` by name once the generated
    tool list is regenerated; and it may show `explain_topic` and `settings_chosen`.
+
+## 64. The connector lists a person the tools they can use, and tells Claude when the tools are for (2026-12-09; built and tested locally)
+
+**The need.** Two things said by people using the connector in Claude. The list of tools to approve "is too long
+for a user and it is really overwhelming": every person was shown all 82. And: "im finding claude wants to use it
+a lot, so wanting to narrow down when its called automatically": the instructions the connector gives Claude said
+what the Estimator is and how its tools behave, and nothing about when not to reach for them.
+
+**64.1 A person is listed the tools their roles allow.** `tools/list` now leaves out a tool whose route requires
+a role the person does not hold. An estimator with no role is listed 42 tools (27 that read, 15 that write): the
+library, their estimates, the calculation, the artifact's store and the pass-through. An Administrator is listed
+all 82. The requirement is read from the routes' own `require_roles` dependency (`identity.require_roles` now
+carries it as `required_roles`; `main.py` keeps the routers it includes), so no list of administrative tools is
+typed anywhere and a new governed route is left out by itself.
+
+It decides nothing. The routes enforce the roles exactly as before; a call to a tool that is not listed is still
+dispatched and answers `403 FORBIDDEN` as it always did, never "no such tool"; where a person's roles cannot be
+read, every tool is listed. A role granted later adds its tools the next time Claude reads the list, which is when
+the person reconnects the connector.
+
+**64.2 The instructions begin with when to use the tools and when not to.** Added at the head of the connector's
+`instructions`: use them only when the person asks for something that lives in the Estimator, or names it; not
+for general questions about Salesforce, a client or a project; not for writing or summarising unless figures from
+an estimate are asked for; not at the start of a conversation (no `whoami`, `list_estimates` or `vocabulary`
+before something is asked that needs them); when unclear, ask in one line and call nothing.
+
+**What this does not do.** How readily Claude reaches for a connector is Claude's judgement, steered by these
+instructions and the tools' descriptions, not controlled by them; the instructions make an unasked call less
+likely, not impossible. What a person can do themselves, today, without any change here: turn the connector off
+for a conversation from the tools menu of the chat, or set its tools to ask before each use in Settings →
+Connectors. Whether a tool is approved once or each time is Claude's setting and the organisation's, not the
+connector's.
+
+**The artifact.** Its declaration names all the tools; a person is given the ones in their own list. An estimator
+is not shown the Admin Console, whose tools are the ones left out. Not tested: the artifact in Claude as a person
+with no role, where Claude itself refuses a tool that is not in the person's list before the backend is asked;
+the page already treats a refused tool as a step that is not available.
+
+**Tested.** `backend/tests/test_mcp_tool_list.py`, 4 tests: an estimator's list and an Administrator's; that a
+tool is absent if and only if its route requires a role, and that each absent tool still answers 403 when called;
+a granted role adds its tools; the instructions. Three earlier tests that assumed one list for everyone now ask as
+an Administrator. The connector's and the pipeline's suites together: 419 passed, on a fresh `make db-gate`
+database.
+
+## 65. A short list of tools, for building and changing an estimate end to end (2026-12-09; built and tested locally)
+
+**The owner, after §64 brought the list to 42:** "reduce the tools or merge the ones that are the same. 42 is
+still long. focus more on the tools essential for building the estimates in full. Admin activities to be done
+within the app. The tools remaining should be able to build change and edit the estimates efficiently end to end."
+
+**65.1 What a person is listed: 19 tools, where it was 82.** `tools.LISTED` in `backend/app/mcp/tools.py`:
+
+| For | Tools |
+|---|---|
+| Who the connector acts as | `whoami` |
+| The library | `list_platforms`, `vocabulary`, `search_scope_items`, `get_scope_item` |
+| Estimates and their revisions | `list_estimates`, `get_estimate`, `create_estimate`, `create_revision` |
+| The lines | `edit_lines` (new) |
+| The price | `calculate_revision`, `try_revision_settings` |
+| Reading it | `get_revision`, `explain_revision` |
+| What is shown, and the plan | `set_include_contingency`, `set_staffing_adjustment`, `clear_staffing_adjustments` |
+| The Estimator page's own way in | `api_read`, `api_request` |
+
+Eight of them write. Nothing of the administration is listed, for anyone, an Administrator included: the
+library's review, the rule set and rate card, people and roles, imports and analytics are done in the
+application. The same list for every person; the rule of §64 still applies to it.
+
+**65.2 What was merged.** Five tools for the lines (`add_line`, `add_custom_line`, `update_line`, `remove_line`,
+`clear_revision_lines`) are one, `edit_lines`. Left off the list because another listed tool already says it:
+`set_revision_settings` (`calculate_revision` carries the settings), `validate_revision` and
+`list_staffing_adjustments` (`get_revision` carries the gates and the adjustments), `current_release`. Left off
+because they are not needed to build an estimate: the capability and offering look-ups, and the page's document
+store.
+
+**65.3 `edit_lines`: several line changes in one call, all or nothing.** A new route,
+`POST /api/revisions/{revision_id}/lines/batch`, taking `remove`, `update`, `add` and `add_custom`, applied in
+that order, at most 200 items. It has no rules of its own: each item is handed to the function the single-line
+route uses, in the request's one transaction, so every refusal, snapshot, event and audit row is the one a single
+call would have produced. If any item is refused nothing is kept, and the refusal names the item (`item`: the
+list and the position). A library line may carry `adjusted_hours` as it is added. A line named in `update` or
+`remove` must be a line of that revision. It answers with each line added or changed, the number of lines and
+their hours, and whether the calculation is now stale. Building a thirty-line estimate was thirty calls and is one.
+No DDL; `docs/openapi.json` gains the route; two refusal codes (`NOTHING_TO_CHANGE`, `TOO_MANY_CHANGES`).
+
+**65.4 Nothing is removed.** Every tool of the catalogue is still answered when called by name, with the roles
+enforced by its route as before: a saved conversation that names an older tool, or a script, works.
+`ESTIMATOR_MCP_TOOLS=all` on the service lists the whole catalogue again (by the rule of §64) without a release.
+
+**65.5 The Estimator page.** The app in which the page runs calls only tools the connector lists, so a page
+that asks for `add_line` by name would be refused once the list is short. The page now asks the connector which
+tools it lists (`learnTools` in `frontend/src/artifact/api.ts`) and sends a request whose named tool is not
+listed through the pass-through, which serves every route; and where it was not told and a tool is refused, it
+sends the request once more that way (nothing reached the Estimator the first time). So the same page works
+with a backend that lists everything and one that lists nineteen. Its declaration
+(`frontend/artifact.capabilities.json`) now names the nineteen, so the "allow" window a person sees is short too.
+
+**65.6 The order of rollout matters.** The page that is published today asks for tools by name and has no such
+fallback. (1) Publish the page built from this commit, and re-declare its tools. (2) Then deploy the backend. In
+the other order the published page loses its line editing and its Admin Console until it is republished;
+`ESTIMATOR_MCP_TOOLS=all` restores it at once if that happens. (3) Each person reconnects the connector.
+
+**65.7 The instructions** name the short path (find the scope, `create_estimate`, `edit_lines`,
+`calculate_revision`, read, change, recalculate) and say that administration is done in the application. The two
+pass-through tools are described as the page's and not a conversation's.
+
+**Tested (fresh `make db-gate` database).** `backend/tests/test_mcp_tool_list.py`, 6 tests: the list and what
+is on it; an estimate found, built in one call, priced, read, explained, tried, changed, re-priced, adjusted and
+revised using only listed tools; all-or-nothing with the item named, the limits, another revision's line, the
+audit rows and a repeated `line_id`; an unlisted tool still answered; the whole catalogue by setting; the
+instructions. The connector's, the pipeline's and the golden tests together: 477 passed. The grounding checks: 34.
+The page, rebuilt, walked by `qa/artifact/walk.js` against the backend's real list of nineteen: 29 screens, the
+estimating flow, export, a build from four files, a staged upload, refinement, 0 page errors; and again with the
+list withheld from the page, so that refused tools had to fall back: the same. **Not tested:** in Claude itself,
+where the app, not this stand-in, decides which tools a page may call; a Claude chat building an estimate with
+`edit_lines`.

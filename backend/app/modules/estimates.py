@@ -240,6 +240,16 @@ def _with_missing(line: dict, db=None) -> dict:
             "name_used": name_in_effect(line), "not_scope": not_scope(line)}
 
 
+def _calculation_stale(db, revision_id) -> bool:
+    """Whether the revision has been calculated and no stored run describes it as it stands now: the same
+    comparison of input hashes the revision payload makes."""
+    rev = db.execute("SELECT * FROM estimate.estimate_revision WHERE revision_id = %s", (revision_id,)).fetchone()
+    current = input_hash(input_snapshot(rev, line_rows(db, revision_id), adjustment_rows(db, revision_id)))
+    runs = db.execute("SELECT count(*) AS n, coalesce(bool_or(input_hash = %s), false) AS current FROM estimate.calculation_run WHERE revision_id = %s",
+                      (current, revision_id)).fetchone()
+    return bool(runs["n"]) and not runs["current"]
+
+
 def _written(db, line: dict, *, confirm: bool = False) -> dict:
     """A line as a write answers with it (PLAN.md §63, D3).
 
@@ -260,11 +270,7 @@ def _written(db, line: dict, *, confirm: bool = False) -> dict:
     revision_id = line["revision_id"]
     out["current_hours"] = db.execute(
         "SELECT estimate.line_resolved_hours(l) AS h FROM estimate.estimate_line l WHERE l.line_id = %s", (line["line_id"],)).fetchone()["h"]
-    rev = db.execute("SELECT * FROM estimate.estimate_revision WHERE revision_id = %s", (revision_id,)).fetchone()
-    current = input_hash(input_snapshot(rev, line_rows(db, revision_id), adjustment_rows(db, revision_id)))
-    runs = db.execute("SELECT count(*) AS n, coalesce(bool_or(input_hash = %s), false) AS current FROM estimate.calculation_run WHERE revision_id = %s",
-                      (current, revision_id)).fetchone()
-    out["calculation_stale"] = bool(runs["n"]) and not runs["current"]
+    out["calculation_stale"] = _calculation_stale(db, revision_id)
     if out["calculation_stale"]:
         out["resolved_hours"] = None
     return out
@@ -1387,6 +1393,98 @@ def remove_line(line_id: UUID, db=Depends(get_db), user: User = Depends(current_
                  line["si_id"], before={"line_no": line["line_no"], "template_name": line["snap_template_name"]})
     record_audit(db, user.user_id, "REMOVE_LINE", "estimate.estimate_line", line_id)
     return {"removed": line_id}
+
+
+# ---------------- several line changes in one request (PLAN.md §65) ----------------
+
+class BatchLibraryLine(GsimLineCreate):
+    """A library line to add, with the hours adjusted in the same step where they are."""
+    adjusted_hours: Decimal | None = Field(None, ge=0)
+    adjustment_reason: str | None = None
+
+
+class BatchLineChange(LineUpdate):
+    line_id: UUID
+
+
+class LineBatch(BaseModel):
+    """What to do to a revision's lines, applied in this order: remove, change, add library lines, add custom
+    lines. Every list may be empty; together they hold at most 200 items."""
+    remove: list[UUID] = Field(default_factory=list)
+    update: list[BatchLineChange] = Field(default_factory=list)
+    add: list[BatchLibraryLine] = Field(default_factory=list)
+    add_custom: list[CustomLineCreate] = Field(default_factory=list)
+
+
+BATCH_LIMIT = 200
+
+
+def _brief(line: dict) -> dict:
+    """A line as a batch answers with it: what identifies it and what it contributes now."""
+    return {"line_id": line["line_id"], "line_no": line["line_no"], "si_id": line.get("si_id"), "name": line.get("name_used"),
+            "platform": line.get("snap_platform"), "role": line.get("role_used"), "level": line.get("selected_complexity"),
+            "quantity": line.get("quantity"), "hours": line.get("current_hours"),
+            **({"adjusted_hours": line["adjusted_hours"]} if line.get("adjusted_hours") is not None else {}),
+            **({"missing": line["missing"]} if line.get("missing") else {})}
+
+
+@router.post("/revisions/{revision_id}/lines/batch")
+def edit_lines(revision_id: UUID, body: LineBatch, db=Depends(get_db), user: User = Depends(current_user)):
+    """Several changes to a revision's lines in one request, ALL OR NOTHING.
+
+    Building an estimate through the connector was one call per line: thirty lines, thirty requests, thirty
+    approvals. This route takes the lot. It has no rules of its own: each item is handed to the same function
+    the single-line routes are (`add_gsim_line`, `add_custom_line`, `update_line`, `remove_line`), in this
+    request's one transaction, so every refusal, every snapshot, every event and every audit row is exactly
+    the one a single call would have produced. A refusal of any item refuses the request and nothing of it is
+    kept; the refusal says which item (`item`: the list and the position in it). A line named in `update`
+    or `remove` must be a line of this revision."""
+    rev, _ = _revision_for(db, user, revision_id, write=True)
+    count = len(body.remove) + len(body.update) + len(body.add) + len(body.add_custom)
+    if count == 0:
+        raise HTTPException(status_code=422, detail={"code": "NOTHING_TO_CHANGE", "rule": "Send at least one line to add, change or remove."})
+    if count > BATCH_LIMIT:
+        raise HTTPException(status_code=422, detail={
+            "code": "TOO_MANY_CHANGES", "rule": f"One request changes at most {BATCH_LIMIT} lines; this one has {count}. Send them in parts."})
+
+    def step(which: str, index: int, fn):
+        try:
+            return fn()
+        except HTTPException as refused:
+            detail = refused.detail if isinstance(refused.detail, dict) else {"code": "REFUSED", "rule": str(refused.detail)}
+            raise HTTPException(status_code=refused.status_code, detail={
+                **detail, "item": {"list": which, "index": index},
+                "rule": f"{which}[{index}]: {detail.get('rule', '')} Nothing in this request was applied."}) from None
+
+    def own(line_id) -> None:
+        row = db.execute("SELECT revision_id FROM estimate.estimate_line WHERE line_id = %s", (line_id,)).fetchone()
+        if row is None or row["revision_id"] != revision_id:
+            raise HTTPException(status_code=404, detail={"code": "LINE_NOT_FOUND", "rule": f"No line {line_id} on this revision."})
+
+    removed, updated, added = [], [], []
+    for i, line_id in enumerate(body.remove):
+        step("remove", i, lambda: (own(line_id), remove_line(line_id, db=db, user=user)))
+        removed.append(line_id)
+    for i, change in enumerate(body.update):
+        fields = LineUpdate(**change.model_dump(exclude={"line_id"}))
+        updated.append(_brief(step("update", i, lambda: (own(change.line_id), update_line(change.line_id, fields, db=db, user=user))[1])))
+    for i, new in enumerate(body.add):
+        def add_one(new=new):
+            line = add_gsim_line(revision_id, GsimLineCreate(**new.model_dump(exclude={"adjusted_hours", "adjustment_reason"})), db=db, user=user)
+            if new.adjusted_hours is not None:
+                line = update_line(line["line_id"], LineUpdate(adjusted_hours=new.adjusted_hours, adjustment_reason=new.adjustment_reason), db=db, user=user)
+            return line
+        added.append(_brief(step("add", i, add_one)))
+    for i, new in enumerate(body.add_custom):
+        added.append(_brief(step("add_custom", i, lambda: add_custom_line(revision_id, new, db=db, user=user))))
+
+    totals = db.execute(
+        "SELECT count(*) AS lines, coalesce(sum(estimate.line_resolved_hours(l)), 0) AS hours FROM estimate.estimate_line l WHERE revision_id = %s",
+        (revision_id,)).fetchone()
+    return {"revision_id": revision_id, "added": added, "updated": updated, "removed": removed,
+            "lines": totals["lines"], "line_hours": totals["hours"],
+            "calculation_stale": _calculation_stale(db, revision_id),
+            "next": "calculate_revision produces the timeline, staffing and price for these lines."}
 
 
 # There is no sign-off step. An estimate belongs to the person who built it:

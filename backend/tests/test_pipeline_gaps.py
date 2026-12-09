@@ -1,6 +1,6 @@
 """The gaps of the org-readiness QA of 2026-12-08 (PLAN.md §63): G1 the first calculation's settings, G2 what each
 role sees through the connector, G5 the stale and outdated flags, G6 one shape for every refusal. G4 (concurrency)
-is test_pipeline_concurrency.py; G3 (production) is docs/DEPLOY_PRODUCTION.md."""
+is test_pipeline_concurrency.py; G3 (production) was settled by the owner on 2026-12-08: the one environment is the organisation's (PLAN.md §63)."""
 import base64
 import io
 import json

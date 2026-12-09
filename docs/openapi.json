@@ -234,6 +234,311 @@
         "title": "AlignRequest",
         "type": "object"
       },
+      "BatchLibraryLine": {
+        "description": "A library line to add, with the hours adjusted in the same step where they are.",
+        "properties": {
+          "adjusted_hours": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusted Hours"
+          },
+          "adjustment_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjustment Reason"
+          },
+          "deal_assumptions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deal Assumptions"
+          },
+          "line_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Id"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "1",
+            "title": "Quantity"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "selected_complexity": {
+            "default": 2,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Selected Complexity",
+            "type": "integer"
+          },
+          "si_id": {
+            "title": "Si Id",
+            "type": "string"
+          },
+          "story_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Story Name"
+          }
+        },
+        "required": [
+          "si_id"
+        ],
+        "title": "BatchLibraryLine",
+        "type": "object"
+      },
+      "BatchLineChange": {
+        "properties": {
+          "adjusted_hours": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusted Hours"
+          },
+          "adjustment_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjustment Reason"
+          },
+          "clear_offering_override": {
+            "default": false,
+            "title": "Clear Offering Override",
+            "type": "boolean"
+          },
+          "clear_override": {
+            "default": false,
+            "title": "Clear Override",
+            "type": "boolean"
+          },
+          "deal_assumptions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deal Assumptions"
+          },
+          "level_1_hours": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level 1 Hours"
+          },
+          "level_2_hours": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level 2 Hours"
+          },
+          "level_3_hours": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level 3 Hours"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "override_capability_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Capability Id"
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "selected_complexity": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Complexity"
+          },
+          "story_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Story Name"
+          },
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name"
+          }
+        },
+        "required": [
+          "line_id"
+        ],
+        "title": "BatchLineChange",
+        "type": "object"
+      },
       "Body_create_import_api_revisions__revision_id__imports_post": {
         "properties": {
           "file": {
@@ -1383,6 +1688,42 @@
           "reason"
         ],
         "title": "LifecycleBody",
+        "type": "object"
+      },
+      "LineBatch": {
+        "description": "What to do to a revision's lines, applied in this order: remove, change, add library lines, add custom\nlines. Every list may be empty; together they hold at most 200 items.",
+        "properties": {
+          "add": {
+            "items": {
+              "$ref": "#/components/schemas/BatchLibraryLine"
+            },
+            "title": "Add",
+            "type": "array"
+          },
+          "add_custom": {
+            "items": {
+              "$ref": "#/components/schemas/CustomLineCreate"
+            },
+            "title": "Add Custom",
+            "type": "array"
+          },
+          "remove": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Remove",
+            "type": "array"
+          },
+          "update": {
+            "items": {
+              "$ref": "#/components/schemas/BatchLineChange"
+            },
+            "title": "Update",
+            "type": "array"
+          }
+        },
+        "title": "LineBatch",
         "type": "object"
       },
       "LineUpdate": {
@@ -9783,6 +10124,58 @@
           }
         },
         "summary": "Add Gsim Line",
+        "tags": [
+          "estimates"
+        ]
+      }
+    },
+    "/api/revisions/{revision_id}/lines/batch": {
+      "post": {
+        "description": "Several changes to a revision's lines in one request, ALL OR NOTHING.\n\nBuilding an estimate through the connector was one call per line: thirty lines, thirty requests, thirty\napprovals. This route takes the lot. It has no rules of its own: each item is handed to the same function\nthe single-line routes are (`add_gsim_line`, `add_custom_line`, `update_line`, `remove_line`), in this\nrequest's one transaction, so every refusal, every snapshot, every event and every audit row is exactly\nthe one a single call would have produced. A refusal of any item refuses the request and nothing of it is\nkept; the refusal says which item (`item`: the list and the position in it). A line named in `update`\nor `remove` must be a line of this revision.",
+        "operationId": "edit_lines_api_revisions__revision_id__lines_batch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Lines",
         "tags": [
           "estimates"
         ]
