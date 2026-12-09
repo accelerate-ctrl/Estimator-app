@@ -33,7 +33,7 @@ const LT01 = [
 
 test.beforeAll(() => { fs.mkdirSync(OUT, { recursive: true }); for (const f of fs.readdirSync(OUT)) if (f.endsWith(".png")) fs.unlinkSync(path.join(OUT, f)); });
 
-test("LT-01 end to end: build, settings, results, try changes, export, the console, analytics", async ({ page, browser, request }) => {
+test("LT-01 end to end: build, settings, results, try changes, export, the console", async ({ page, browser, request }) => {
   // 1. the workspace: a new estimate, the LT-01 scope as custom lines named after the workbook's items
   await page.goto("");
   await enter(page);
@@ -124,31 +124,7 @@ test("LT-01 end to end: build, settings, results, try changes, export, the conso
   await expect(a.getByTestId("est-history")).toBeVisible();
   await shot(a, "admin_history");
 
-  // 9. analytics (an Administrator sees cost; the estimator does not)
-  await a.goto("analytics");
-  await expect(a.getByTestId("kpi-estimates")).toContainText(/\d+/);
-  await shot(a, "analytics_overview_admin");
-  await a.getByTestId("analytics-tab-offerings").click();
-  await expect(a.getByTestId("viz-ranked")).toBeVisible();
-  await shot(a, "analytics_offerings");
-  await a.getByTestId("analytics-tab-gaps").click();
-  await expect(a.getByTestId("viz-split")).toBeVisible();
-  await shot(a, "analytics_gaps_custom_scope");
-  await a.getByTestId("analytics-tab-behaviour").click();
-  await expect(a.getByTestId("viz-tiers")).toBeVisible();
-  await shot(a, "analytics_behaviour");
-  await a.getByTestId("analytics-tab-delivery").click();
-  await expect(a.getByTestId("viz-duration")).toBeVisible();
-  await shot(a, "analytics_delivery");
-  await a.getByTestId("analytics-tab-insights").click();
-  await expect(a.getByTestId("analytics-insights-list")).toBeVisible();
-  await shot(a, "analytics_insights");
   await admin.close();
-  await page.goto("analytics");
-  await enter(page);
-  await page.getByTestId("analytics-tab-delivery").click();
-  await expect(page.getByTestId("viz-roles-table")).not.toContainText(/cost/i);
-  await shot(page, "analytics_delivery_estimator_no_cost");
 
   // 10. the results page for the margin viewer's view is the Administrator's own estimate — recorded through the API
   const mv = await (await request.get(`${API}/api/revisions/${rev}`, { headers: ESTIMATOR })).json();

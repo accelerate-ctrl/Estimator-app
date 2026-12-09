@@ -352,7 +352,7 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
         inputSchema: obj({ contains: { type: "string", description: "Only routes whose path or name contains this." } }),
         execute: async (i: any) => { const q = String(i.contains || "").toLowerCase();
           return TOOLS.filter((t) => !q || (t.path + " " + t.name).toLowerCase().includes(q)).map((t) => ({ method: t.method, path: t.path, purpose: t.name.replace(/_/g, " "), fields: Object.keys(t.props), required: t.required })); } },
-      { name: "go_to", description: "Show a screen of the application: / (My estimates), /estimates/{estimate_id} (scope), /estimates/{estimate_id}/results/{revision_id} (full estimate), /catalogue, /analytics, /admin and the screens under it.",
+      { name: "go_to", description: "Show a screen of the application: / (My estimates), /estimates/{estimate_id} (scope), /estimates/{estimate_id}/results/{revision_id} (full estimate), /catalogue, /admin and the screens under it.",
         inputSchema: obj({ path: str }, ["path"]), execute: async (i: any) => { nav(String(i.path)); return { ok: true }; } },
       { name: "refine_open", description: "Open the refinement space on a revision: a working copy where anything can be changed, saved to Google Cloud, leaving the governed estimate as it is. Without revision_id, the one on screen. Returns the copy and its calculated result.",
         inputSchema: obj({ revision_id: str }),

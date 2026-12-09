@@ -3,7 +3,6 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-r
 import { ApiError, api, devUser, setDevUser } from "./api";
 import AdminShell from "./console/AdminShell";
 import Admin from "./screens/Admin";
-import Analytics from "./screens/Analytics";
 import Audit from "./screens/Audit";
 import CapabilityReview from "./screens/CapabilityReview";
 import DataQuality from "./screens/DataQuality";
@@ -174,9 +173,8 @@ export function signOut() {
   window.location.replace(SIGN_OUT);
 }
 
-/** Screens a build may draw in place of the shared ones, and an entry of its own for the account menu. The artifact
- * build always draws them; the web build draws them for a person who has chosen the new screens (main.tsx). */
-export type ScreenOverrides = { home?: (me: Me) => ReactNode; workspace?: (me: Me) => ReactNode; results?: (me: Me) => ReactNode; catalogue?: (me: Me) => ReactNode; catalogueLabel?: string; menu?: ReactNode };
+/** Screens a build draws in place of the earlier shared ones: the artifact build and the web build both do (main.tsx). */
+export type ScreenOverrides = { home?: (me: Me) => ReactNode; workspace?: (me: Me) => ReactNode; results?: (me: Me) => ReactNode; catalogue?: (me: Me) => ReactNode; catalogueLabel?: string };
 
 export default function App({ screens }: { screens?: ScreenOverrides } = {}) {
   const [me, setMe] = useState<Me | null>(null);
@@ -222,12 +220,10 @@ export default function App({ screens }: { screens?: ScreenOverrides } = {}) {
 
   return (
     <div>
-      <Topbar me={me} release={release} catalogueLabel={screens?.catalogueLabel} menu={screens?.menu} />
+      <Topbar me={me} release={release} catalogueLabel={screens?.catalogueLabel} />
       <Routes>
         <Route path="/" element={screens?.home ? screens.home(me) : <Home me={me} />} />
         <Route path="/catalogue" element={screens?.catalogue ? screens.catalogue(me) : <Framed><ScopeCatalogue /></Framed>} />
-        {/* no tab leads here since PLAN.md §67 (the owner: "remove the analytics tab"); the page stays at its address */}
-        <Route path="/analytics" element={<Framed><Analytics me={me} /></Framed>} />
         <Route path="/estimates/:estimateId" element={screens?.workspace ? screens.workspace(me) : <Workspace me={me} />} />
         <Route path="/estimates/:estimateId/results/:revisionId" element={screens?.results ? screens.results(me) : <Framed><Results me={me} /></Framed>} />
         {/* the console: one shell, every governed screen inside it, guarded by
@@ -280,7 +276,7 @@ function Framed({ children }: { children: React.ReactNode }) {
  * account that is not an Administrator sees no Admin Console link, because
  * there is nothing behind it for them.
  */
-function Topbar({ me, release, catalogueLabel = "Scope catalogue", menu }: { me: Me; release: any; catalogueLabel?: string; menu?: ReactNode }) {
+function Topbar({ me, release, catalogueLabel = "Scope catalogue" }: { me: Me; release: any; catalogueLabel?: string }) {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -351,7 +347,6 @@ function Topbar({ me, release, catalogueLabel = "Scope catalogue", menu }: { me:
             <Link to="/" role="menuitem" onClick={() => setMenuOpen(false)}>My estimates</Link>
             <Link to="/catalogue" role="menuitem" onClick={() => setMenuOpen(false)}>{catalogueLabel}</Link>
             {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Admin Console</Link>}
-            {menu}
             <a
               className="out"
               href={SIGN_OUT}
@@ -429,7 +424,7 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
         <img className="art art-main" src="/brand/landing-illustration.png" alt="" aria-hidden="true" />
         <img className="art art-swoosh" src="/brand/landing-swoosh.png" alt="" aria-hidden="true" />
         <div className="mark">
-          <img className="zen" src="/brand/zennify-wordmark-dark.png" alt="Zennify" />
+          <img className="zen" src="/brand/zennify-wordmark-light.png" alt="Zennify" />
           <span className="bar" />
           <span className="est">ESTIMATOR</span>
         </div>
@@ -450,7 +445,6 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
             <span>SDW import</span>
             <span>Excel export</span>
             <span>Full estimate</span>
-            <span>Live analytics</span>
           </div>
         </div>
         <div className="foot">

@@ -36,7 +36,7 @@ test.describe("as an estimator", () => {
   test.use({ extraHTTPHeaders: ESTIMATOR });
   const NAME = `ZR-02 redesigned screens ${Date.now()}`;  // the name is the list's hook, so a rerun on the same database stays its own
 
-  test("ZR-01: the redesigned screens are what a person sees after signing in, with no Analytics tab; the account menu switches to the classic ones and back", async ({ page }) => {
+  test("ZR-01: after signing in a person is in the redesigned screens, with no Analytics tab or page and no way back to the earlier screens", async ({ page }) => {
     await page.goto("");
     await enter(page);
     await expect(page.getByTestId("zr-home")).toBeVisible();
@@ -45,17 +45,12 @@ test.describe("as an estimator", () => {
     await expect(page.getByTestId("nav-analytics")).toHaveCount(0);
     await page.getByTestId("account-menu").click();
     await expect(page.getByRole("menuitem", { name: "Analytics" })).toHaveCount(0);
-    await expect(page.getByTestId("screens-switch")).toHaveText("Use the classic screens");
-    await page.getByTestId("screens-switch").click();
-    await expect(page.getByTestId("new-estimate-name")).toBeVisible();
-    await expect(page.getByTestId("zr-home")).toHaveCount(0);
-    await expect(page.getByTestId("nav-analytics")).toHaveCount(0);
-    await page.reload();
-    await expect(page.getByTestId("zr-home")).toHaveCount(0);
-    await page.getByTestId("account-menu").click();
-    await expect(page.getByTestId("screens-switch")).toHaveText("Use the new screens");
-    await page.getByTestId("screens-switch").click();
+    await expect(page.getByTestId("screens-switch")).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: /classic/i })).toHaveCount(0);
+    // the address the Analytics page had leads home
+    await page.goto("analytics");
     await expect(page.getByTestId("zr-home")).toBeVisible();
+    await expect(page).not.toHaveURL(/analytics/);
   });
 
   test("ZR-02: an estimate is named, scoped, calculated and read back, every figure the API's own", async ({ page, request }) => {
@@ -151,7 +146,7 @@ test.describe("as an estimator", () => {
     expect(writes).toEqual([]);
   });
 
-  test("ZR-04: the estimate made in the new screens opens in the classic ones with the same line and the same price", async ({ page, request }) => {
+  test("ZR-04: the estimate made in the redesigned screens reads the same price in the earlier ones the acceptance suite still runs in", async ({ page, request }) => {
     await page.addInitScript(() => window.localStorage.setItem("estimator.screens", "classic"));
     await page.goto("");
     await enter(page);

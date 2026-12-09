@@ -8239,6 +8239,28 @@ Verified on a fresh `make db-fresh migrate bootstrap seed` database: the browser
 clean; the web and artifact builds. No backend file changed, so the backend suite of the entry above stands
 (2609 passed). The approved criteria are now proven on screens that are not the default (PLAN.md §67.2).
 
+## Analytics removed; the front door in the artifact's design; the earlier screens withdrawn from use (2026-12-09, PLAN.md §68)
+
+The owner's decisions. Front end, tests and documents only: no DDL, engine, rule, rate card, API or connector change.
+
+Deleted: `frontend/src/screens/Analytics.tsx`, `frontend/src/components/viz.tsx`, the `/analytics` route,
+`e2e/tests/analytics.spec.ts` (AC-056 to AC-062) and step 9 of `e2e/tests/qa_lt01.spec.ts`. The `analytics` schema,
+jobs and `/api/analytics/*` stay (PLAN.md §68.1). `frontend/src/styles.css`, `frontend/public/welcome.html`,
+`App.tsx` (`Landing`): the front door in the artifact's design, markup and hooks unchanged; the welcome page's
+version 1 wording replaced. `frontend/src/main.tsx`, `App.tsx`: the account menu's switch removed; the redesigned
+screens for everyone; the earlier ones reached only by the acceptance suite's key until their criteria are moved or
+withdrawn (PLAN.md §68.3). `artifact/ClaudeDock.tsx`, `qa/artifact/walk.js`: no `/analytics` screen named or walked.
+`e2e/tests/z_redesign.spec.ts`: ZR-01 asserts no Analytics tab or page and no way to the earlier screens.
+
+Measured before deciding: with the redesigned screens drawn for the acceptance suite, each test run to its end,
+56 of 78 failed (PLAN.md §68.3 sorts them into four kinds). None was edited.
+
+Verified on a fresh `make db-fresh migrate bootstrap seed` database: the browser suite, 83 passed (the 90 before,
+less the seven Analytics tests); `tsc --noEmit` clean; the web and artifact builds; the artifact walk through
+`/mcp`: 28 screens, 0 error notices, 0 page errors, the flow to a calculated estimate and its export, 16 of 16
+changes audited as `client: artifact`, the worksheet upload staged. No backend file changed since the 2609 passed
+above.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

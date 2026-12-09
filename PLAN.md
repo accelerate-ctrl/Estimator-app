@@ -7108,3 +7108,65 @@ default. The default screens are proven by five tests of their own and by the ar
 2. Whether the Analytics page itself is removed (its route, its API and its eleven browser tests), or kept at its
    address for administrators.
 
+## 68. Analytics removed from the application; the front door in the artifact's design; the earlier screens withdrawn from use (2026-12-09; the owner's decisions on §67.3)
+
+**The owner:** "Remove the analytics completely, or redesign it in a less overwhelming way [...] not a bunch of
+numbers and graphs that nobody can follow along. The only screen being kept from the old design is the landing page.
+Try to make it aligned to the artifact design without the ask here and refine here hanging features."
+
+### 68.1 Analytics
+
+Removed, the first of the two options given. The screen (`screens/Analytics.tsx`), its chart kit
+(`components/viz.tsx`), its route and its browser tests (`e2e/tests/analytics.spec.ts`, the seven criteria AC-056 to
+AC-062, and step 9 of LT-01) are deleted; `/analytics` now leads home. Withdrawn with the
+screen: the charts and tables of the five Analytics tabs, their Copy and Download CSV, and the route from "custom
+scope delivered repeatedly" to Propose to library (the Admin Console's own candidates and pattern screens remain).
+
+Not removed: the `analytics` schema, its views and jobs, and the `/api/analytics/*` routes. The Admin Console's
+overview and the nightly insight job read them, the backend suites test them, and the artifact's chat answers from
+them. Removing those is a schema and API change and would be proposed here first.
+
+A redesigned Analytics, should the owner want one later, starts from questions a person asks (what do we sell most,
+where do estimates drift from delivery, what custom scope keeps recurring), one plain-language answer each, with the
+figure behind it on request. Not built.
+
+### 68.2 The front door
+
+The two pages a person sees before the application (`frontend/public/welcome.html`, served before sign-in, and the
+`Landing` of `App.tsx`) keep their markup, their hooks and their behaviour, and take the artifact's design: the pitch
+on the deep green of the application's header, white type with teal accents, 4px corners, one teal action. The
+welcome page's text, which still described version 1 as resolving hours only, now says what the application does.
+"Live analytics" is taken off the list of what it offers.
+
+The web application has no "Ask here" and no "Refine freely": those are the artifact's (`artifact/ClaudeDock.tsx`,
+`artifact/refine/`), which the web build never includes. ZR-01 and the build confirm it; nothing was added.
+
+### 68.3 The earlier screens
+
+Nothing in the application leads to the earlier My estimates, workspace, results and catalogue screens any more: the
+account menu's switch of §66 and §67 is removed. Their code cannot be deleted in the same change, for a reason the
+owner needs to decide on. Run against the redesigned screens, 56 of the 78 remaining acceptance tests fail
+(measured, each run to its end), because they describe the earlier screens. They fall into four kinds:
+
+1. **Behaviour the redesigned screens deliberately replace.** AC-025, AC-025b, AC-031, AC-029: a workspace that
+   writes nothing until Save, and Proceed from a never-saved draft. The redesign asks the name first and saves each
+   change as it is made. To be withdrawn or rewritten to the new behaviour.
+2. **Features the redesigned screens do not have.** AC-001, AC-002, AC-003, AC-022, AC-027, AC-042: the three rails
+   with distinct counts and the trace panel with the thirteen fields as one record. AC-021, AC-026: the home list of
+   five with the rest offered. AC-015: the breadcrumbs. To be built into the redesign, or withdrawn.
+3. **The same behaviour under different hooks and wording.** Most of the rest (AC-006, AC-007, AC-016, AC-028,
+   AC-032, AC-039, AC-045 to AC-055, AC-068, REF-UI-01 to REF-UI-12, LT-01): calculation, adjustments, the factors
+   step, try changes, contingency, staffing adjustments, export, worksheets. To be moved to the redesigned screens,
+   with their approved wordings checked against what the redesign says.
+4. **Console criteria that pass through an earlier screen on the way** (AC-008, AC-009, AC-010, AC-012, AC-014,
+   AC-020, AC-033, AC-041, AC-043, AC-044, AC-064, AC-067). To be re-routed; the console itself is unchanged.
+
+Until that is done the acceptance suite, and only it, still reaches the earlier screens, through one key the front
+end honours (`main.tsx`). That is a temporary arrangement. It fits none of the categories of
+`docs/qa/DEVIATIONS.md`, so it is a plan change and is recorded here, not there.
+
+### 68.4 For the owner
+
+1. For kinds 1 and 2 above: which criteria are withdrawn, and which features the redesign must gain.
+2. Whether the `analytics` schema, jobs and API are also to go (§68.1).
+
