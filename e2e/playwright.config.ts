@@ -40,6 +40,10 @@ export default defineConfig({
     // then resolves under /app, while an absolute page.goto("/") still reaches
     // the front door — which is exactly the pair the sign-out tests need.
     baseURL: "http://localhost:8123/app/",
+    // The acceptance criteria written for the classic screens are run in the classic screens: the choice a person
+    // makes with "Use the classic screens" is made here for every test. The redesigned screens, which are what a
+    // person sees after signing in, have their own file (z_redesign.spec.ts), which starts with no choice made.
+    storageState: { cookies: [], origins: [{ origin: "http://localhost:8123", localStorage: [{ name: "estimator.screens", value: "classic" }] }] },
     launchOptions: { executablePath: chromiumPath() },
   },
   webServer: {

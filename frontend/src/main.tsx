@@ -34,18 +34,18 @@ window.addEventListener("pageshow", (e) => {
   if ((e as PageTransitionEvent).persisted) window.location.reload();
 });
 
-/** Which screens a person works in: the classic ones, or the redesigned ones the Claude artifact draws.
+/** Which screens a person works in: the redesigned ones the Claude artifact draws, or the classic ones.
  *
  * Both are the same application over the same routes; only My estimates, the workspace, the full estimate and the
- * Scope catalogue differ. The choice is the person's, made from the account menu and kept in this browser. The
- * build's default is VITE_ESTIMATOR_SCREENS ("classic" unless set to "new"); the acceptance suite follows the
- * classic screens, which is why they stay the default until it follows the new ones. */
+ * Scope catalogue differ. The redesigned screens are what a person sees after signing in (the owner, PLAN.md §67).
+ * "Use the classic screens" in the account menu returns to the earlier ones, kept in this browser; the acceptance
+ * suite of the classic screens runs with that choice made. VITE_ESTIMATOR_SCREENS=classic makes them a build's default. */
 const SCREENS_KEY = "estimator.screens";
 function chosenScreens(): "classic" | "new" {
   let kept: string | null = null;
   try { kept = window.localStorage.getItem(SCREENS_KEY); } catch { /* storage refused: the default */ }
   if (kept === "new" || kept === "classic") return kept;
-  return (import.meta as any).env?.VITE_ESTIMATOR_SCREENS === "new" ? "new" : "classic";
+  return (import.meta as any).env?.VITE_ESTIMATOR_SCREENS === "classic" ? "classic" : "new";
 }
 const NEW_SCREENS = chosenScreens() === "new";
 function switchScreens(e: React.MouseEvent) {
@@ -55,7 +55,7 @@ function switchScreens(e: React.MouseEvent) {
 }
 const menu = (
   <a href={`${APP_BASE}/`} role="menuitem" data-testid="screens-switch" onClick={switchScreens}>
-    {NEW_SCREENS ? "Use the classic screens" : "Try the new screens"}
+    {NEW_SCREENS ? "Use the classic screens" : "Use the new screens"}
   </a>
 );
 const screens: ScreenOverrides = NEW_SCREENS

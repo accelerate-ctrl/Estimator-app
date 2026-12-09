@@ -7071,3 +7071,40 @@ redesigned flow in the artifact build.
 2. The catalogue search reads names and descriptions, not identifiers, in both sets of screens (the API's `q`). An
    identifier typed into the new search finds nothing. Left as it is; a change would be to the API.
 
+## 67. The redesigned screens are the web application; no Analytics tab (2026-12-09; the owner's decision on §66.4 point 1)
+
+**The owner, after §66 was deployed:** "the build did not change the ui and ux. What I wanted is to have the web app
+after login to look and interact like the artifact in design and remove the analytics tab."
+
+### 67.1 What changes
+
+1. **The default.** A person who signs in to the web application sees the redesigned screens (My estimates, the
+   workspace, the full estimate, the Scope catalogue), the same components the artifact draws. `main.tsx` chooses
+   them unless the person has chosen otherwise or the build sets `VITE_ESTIMATOR_SCREENS=classic`.
+2. **The classic screens are kept, behind the account menu** ("Use the classic screens"; "Use the new screens"
+   returns). They hold the behaviours of §66.2 that the redesigned screens do not yet carry, so nothing approved is
+   removed from the application.
+3. **No Analytics tab.** The link is taken off the navigation bar and the account menu, in the web application and
+   the artifact alike (one shared bar). The page and its API stay at `/analytics`; nothing in the application
+   leads to it. Removing the page itself is a further decision (§67.3).
+
+No DDL, engine, rule, rate card, route or connector change.
+
+### 67.2 The acceptance suite
+
+The criteria written for the classic screens run in the classic screens: `e2e/playwright.config.ts` makes the
+person's choice ("classic") for every test, exactly as the account menu does. No criterion is edited, skipped or
+withdrawn. The redesigned screens are held by `e2e/tests/z_redesign.spec.ts`, which starts with no choice made, so
+ZR-01 asserts what a person sees after signing in: the redesigned My estimates, no Analytics tab, and the switch
+both ways.
+
+This leaves a gap the owner should know of: the approved criteria are proven on screens that are no longer the
+default. The default screens are proven by five tests of their own and by the artifact walk, not by the eighty-five.
+
+### 67.3 For the owner
+
+1. Which of the classic screens' behaviours (§66.2) the redesigned screens must gain, and which are withdrawn; then
+   the criteria move to the redesigned screens and the classic ones can be retired.
+2. Whether the Analytics page itself is removed (its route, its API and its eleven browser tests), or kept at its
+   address for administrators.
+

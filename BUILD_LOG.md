@@ -8223,6 +8223,22 @@ a calculated estimate and its export, free refinement saved with the governed fi
 audited as `client: artifact`, the worksheet upload staged. Not verified here: the published artifact and the
 deployed backend, which this session cannot reach.
 
+## The redesigned screens are the web application; no Analytics tab (2026-12-09, PLAN.md §67)
+
+The owner's decision after §66 was deployed: the web application is to look and work like the artifact after
+sign-in, and the Analytics tab is to go. Front end and tests only.
+
+`frontend/src/main.tsx`: the redesigned screens are the default; the classic ones only by the person's choice or
+`VITE_ESTIMATOR_SCREENS=classic`; the menu entry reads "Use the classic screens" / "Use the new screens".
+`frontend/src/App.tsx`: the Analytics link removed from the navigation bar and the account menu (web and artifact,
+one bar); the route `/analytics` stays. `e2e/playwright.config.ts`: the classic choice made for every test, so the
+classic screens' criteria run where they were written; none edited. `e2e/tests/z_redesign.spec.ts`: starts with no
+choice; ZR-01 asserts the redesigned screens after sign-in, no Analytics tab, the switch both ways. `RUNBOOK.md`.
+
+Verified on a fresh `make db-fresh migrate bootstrap seed` database: the browser suite, 90 passed; `tsc --noEmit`
+clean; the web and artifact builds. No backend file changed, so the backend suite of the entry above stands
+(2609 passed). The approved criteria are now proven on screens that are not the default (PLAN.md §67.2).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

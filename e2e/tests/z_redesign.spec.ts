@@ -10,6 +10,8 @@ const ESTIMATOR = { "X-Dev-User": "e2e-estimator@zennify.com" };
 const ITEM = "SI-DC-037";
 
 test.describe.configure({ mode: "serial" });
+// no choice of screens made: what a person sees after signing in
+test.use({ storageState: { cookies: [], origins: [] } });
 
 async function enter(page: Page) {
   await expect(page.getByTestId("sign-in")).toHaveCount(0, { timeout: 15_000 });
@@ -34,25 +36,29 @@ test.describe("as an estimator", () => {
   test.use({ extraHTTPHeaders: ESTIMATOR });
   const NAME = `ZR-02 redesigned screens ${Date.now()}`;  // the name is the list's hook, so a rerun on the same database stays its own
 
-  test("ZR-01: the classic screens are the default, and the account menu switches to the new ones and back", async ({ page }) => {
+  test("ZR-01: the redesigned screens are what a person sees after signing in, with no Analytics tab; the account menu switches to the classic ones and back", async ({ page }) => {
     await page.goto("");
     await enter(page);
-    await expect(page.getByTestId("zr-home")).toHaveCount(0);
-    await page.getByTestId("account-menu").click();
-    await expect(page.getByTestId("screens-switch")).toHaveText("Try the new screens");
-    await page.getByTestId("screens-switch").click();
     await expect(page.getByTestId("zr-home")).toBeVisible();
-    await page.reload();
-    await expect(page.getByTestId("zr-home")).toBeVisible();
+    await expect(page.getByTestId("nav-estimates")).toBeVisible();
+    await expect(page.getByTestId("nav-catalogue")).toBeVisible();
+    await expect(page.getByTestId("nav-analytics")).toHaveCount(0);
     await page.getByTestId("account-menu").click();
+    await expect(page.getByRole("menuitem", { name: "Analytics" })).toHaveCount(0);
     await expect(page.getByTestId("screens-switch")).toHaveText("Use the classic screens");
     await page.getByTestId("screens-switch").click();
     await expect(page.getByTestId("new-estimate-name")).toBeVisible();
     await expect(page.getByTestId("zr-home")).toHaveCount(0);
+    await expect(page.getByTestId("nav-analytics")).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId("zr-home")).toHaveCount(0);
+    await page.getByTestId("account-menu").click();
+    await expect(page.getByTestId("screens-switch")).toHaveText("Use the new screens");
+    await page.getByTestId("screens-switch").click();
+    await expect(page.getByTestId("zr-home")).toBeVisible();
   });
 
   test("ZR-02: an estimate is named, scoped, calculated and read back, every figure the API's own", async ({ page, request }) => {
-    await page.addInitScript(() => window.localStorage.setItem("estimator.screens", "new"));
     await page.goto("");
     await enter(page);
     await expect(page.getByTestId("zr-home")).toBeVisible();
@@ -125,7 +131,6 @@ test.describe("as an estimator", () => {
 
   test("ZR-03: the Scope catalogue page reads by platform, capability, offering and delivery service, and changes nothing", async ({ page, request }) => {
     const item = await (await request.get(`/api/scope-items/${ITEM}`)).json();
-    await page.addInitScript(() => window.localStorage.setItem("estimator.screens", "new"));
     const writes: string[] = [];
     page.on("request", (r) => { if (r.url().includes("/api/") && r.method() !== "GET") writes.push(`${r.method()} ${r.url()}`); });
     await page.goto("catalogue");
@@ -147,6 +152,7 @@ test.describe("as an estimator", () => {
   });
 
   test("ZR-04: the estimate made in the new screens opens in the classic ones with the same line and the same price", async ({ page, request }) => {
+    await page.addInitScript(() => window.localStorage.setItem("estimator.screens", "classic"));
     await page.goto("");
     await enter(page);
     const mine = (await (await request.get("/api/estimates")).json()).estimates.find((e: any) => e.estimate_name === NAME);
@@ -170,7 +176,6 @@ test.describe("as an administrator", () => {
     const fe = (await (await request.get(`/api/revisions/${revisionId}`)).json()).full_estimate;
     expect(fe.totals.cost).toBeDefined();
 
-    await page.addInitScript(() => window.localStorage.setItem("estimator.screens", "new"));
     await page.goto(`estimates/${est.estimate_id}/results/${revisionId}`);
     await enter(page);
     await expect(page.getByTestId("zr-fe")).toBeVisible();

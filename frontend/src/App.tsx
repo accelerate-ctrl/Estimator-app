@@ -226,6 +226,7 @@ export default function App({ screens }: { screens?: ScreenOverrides } = {}) {
       <Routes>
         <Route path="/" element={screens?.home ? screens.home(me) : <Home me={me} />} />
         <Route path="/catalogue" element={screens?.catalogue ? screens.catalogue(me) : <Framed><ScopeCatalogue /></Framed>} />
+        {/* no tab leads here since PLAN.md §67 (the owner: "remove the analytics tab"); the page stays at its address */}
         <Route path="/analytics" element={<Framed><Analytics me={me} /></Framed>} />
         <Route path="/estimates/:estimateId" element={screens?.workspace ? screens.workspace(me) : <Workspace me={me} />} />
         <Route path="/estimates/:estimateId/results/:revisionId" element={screens?.results ? screens.results(me) : <Framed><Results me={me} /></Framed>} />
@@ -288,7 +289,6 @@ function Topbar({ me, release, catalogueLabel = "Scope catalogue", menu }: { me:
   const links: Array<{ to: string; label: string; match: (p: string) => boolean }> = [
     { to: "/", label: "My estimates", match: (p) => p === "/" || p.startsWith("/estimates") },
     { to: "/catalogue", label: catalogueLabel, match: (p) => p.startsWith("/catalogue") },
-    { to: "/analytics", label: "Analytics", match: (p) => p.startsWith("/analytics") },
   ];
   if (admin) links.push({ to: "/admin", label: "Admin Console", match: (p) => p.startsWith("/admin") || ["/data-quality", "/sync", "/audit"].includes(p) });
 
@@ -350,7 +350,6 @@ function Topbar({ me, release, catalogueLabel = "Scope catalogue", menu }: { me:
             </div>
             <Link to="/" role="menuitem" onClick={() => setMenuOpen(false)}>My estimates</Link>
             <Link to="/catalogue" role="menuitem" onClick={() => setMenuOpen(false)}>{catalogueLabel}</Link>
-            <Link to="/analytics" role="menuitem" onClick={() => setMenuOpen(false)}>Analytics</Link>
             {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Admin Console</Link>}
             {menu}
             <a
